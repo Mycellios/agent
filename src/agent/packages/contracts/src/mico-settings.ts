@@ -233,7 +233,7 @@ export const MorningBriefUpdate = z.object({
 export type MorningBriefUpdate = z.infer<typeof MorningBriefUpdate>;
 
 /** Why the evening check of open loops is not running right now, although it is on. */
-export const OpenLoopsPausedReason = z.enum(["inactive", "no_timezone", "engine"]);
+export const OpenLoopsPausedReason = z.enum(["inactive", "no_timezone", "engine", "routine_limit"]);
 export type OpenLoopsPausedReason = z.infer<typeof OpenLoopsPausedReason>;
 /** What the settings screen shows about one Mico's evening check of open loops. */
 export const OpenLoopsState = z.object({
@@ -245,7 +245,9 @@ export const OpenLoopsState = z.object({
   timezone: z.string().nullable(),
   /**
    * Not running although on: two weeks without the person or no time zone (it resumes on its own),
-   * or the Mico now answers with a CLI engine, which cannot hold the check's limits.
+   * the Mico now answers with a CLI engine or a model on its PC, which cannot hold the check's
+   * limits, or (`routine_limit`) it is on by default but not made yet and the Mico has no free
+   * routine slot. Older clients that do not know a reason show none.
    */
   pausedReason: OpenLoopsPausedReason.nullable(),
   routineId: z.string().nullable(),

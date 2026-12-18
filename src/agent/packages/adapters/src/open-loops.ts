@@ -37,7 +37,7 @@ import {
   openLoopsContentGate,
   openLoopsCron,
   openLoopsEnabled,
-  openLoopsEngineAllowed,
+  openLoopsMicoAllowed,
   openLoopsIdle,
   openLoopsNote,
   openLoopsRunNonce,
@@ -107,12 +107,12 @@ function lockBot(tx: Tx, botId: string) {
 async function withOpenLoopsRecord<T>(
   tx: Tx,
   scope: BotScope,
-  decide: (current: OpenLoopsSetting | null, bot: { agentEngine: string | null }) => Promise<{ next?: OpenLoopsSetting | null; result: T }> | { next?: OpenLoopsSetting | null; result: T },
+  decide: (current: OpenLoopsSetting | null, bot: { agentEngine: string | null; modelProvider: string | null }) => Promise<{ next?: OpenLoopsSetting | null; result: T }> | { next?: OpenLoopsSetting | null; result: T },
 ): Promise<{ result: T } | "missing" | "unreadable"> {
   await lockBot(tx, scope.botId);
   const bot = await tx.bot.findFirst({
     where: { id: scope.botId, spaceId: scope.spaceId, userId: scope.userId, archivedAt: null },
-    select: { micoPreferences: true, agentEngine: true },
+    select: { micoPreferences: true, agentEngine: true, modelProvider: true },
   });
   if (!bot) return "missing";
   const parsed = parsePreferences(bot.micoPreferences);
@@ -373,7 +373,7 @@ export async function openLoopsStatus(
   }
   const bot = await prisma.bot.findFirst({
     where: { id: scope.botId, spaceId: scope.spaceId, userId: scope.userId, archivedAt: null },
-    select: { micoPreferences: true, agentEngine: true },
+    select: { micoPreferences: true, agentEngine: true, modelProvider: true },
   });
   if (!bot) return null;
   const parsed = parsePreferences(bot.micoPreferences);
@@ -385,8 +385,10 @@ export async function openLoopsStatus(
   // Mico's first open loop), unless a routine exists and its owner paused it.
   const enabled = stored ? Boolean(stored.enabled && routine?.active) : Boolean(setting?.enabled && (routine ? routine.active : true));
   let pausedReason: OpenLoopsState["pausedReason"] = null;
-  if (enabled && !openLoopsEngineAllowed(bot.agentEngine)) pausedReason = "engine";
+  if (enabled && !openLoopsMicoAllowed(bot)) pausedReason = "engine";
   else if (enabled && !timezone) pausedReason = "no_timezone";
+  // On by default but not made yet, and the Mico has no free routine slot: it could not be made now.
+  else if (enabled && !routine && await prisma.routine.count({ where: { spaceId: scope.spaceId, botId: scope.botId, active: true } }) >= MAX_ACTIVE_ROUTINES_PER_BOT) pausedReason = "routine_limit";
   else if (enabled && openLoopsIdle(await lastOwnerActivity(prisma, scope), validDate(setting?.since), now)) pausedReason = "inactive";
   return {
     available: true,
@@ -448,7 +450,7 @@ export async function updateOpenLoops(
       const turnOn = patch.enabled === true || (patch.enabled === undefined && !current);
       if (turnOn) {
         if (!timezone) return { result: { ok: false, code: "no_timezone" } };
-        if (!openLoopsEngineAllowed(bot.agentEngine)) return { result: { ok: false, code: "engine" } };
+        if (!openLoopsMicoAllowed(bot)) return { result: { ok: false, code: "engine" } };
         setting.enabled = true;
         setting.since = now.toISOString();
       } else if (patch.enabled === false) {
@@ -633,9 +635,9 @@ export async function evaluateOpenLoops(
   const setting = parsed.success ? effectiveOpenLoopsSetting(parsed.data.openLoops) : undefined;
   if (!setting?.enabled) return { run: false, reason: "paused" };
   const scope = { spaceId: routine.spaceId, userId: routine.userId, botId: routine.botId };
-  const bot = await prisma.bot.findFirst({ where: { id: routine.botId, spaceId: routine.spaceId, userId: routine.userId, archivedAt: null }, select: { agentEngine: true } });
+  const bot = await prisma.bot.findFirst({ where: { id: routine.botId, spaceId: routine.spaceId, userId: routine.userId, archivedAt: null }, select: { agentEngine: true, modelProvider: true } });
   if (!bot) return { run: false, reason: "not_owner" };
-  if (!openLoopsEngineAllowed(bot.agentEngine)) return { run: false, reason: "engine" };
+  if (!openLoopsMicoAllowed(bot)) return { run: false, reason: "engine" };
   const [timezone, lastActivityAt, scheduledRunsAt] = await Promise.all([
     morningBriefTimeZone(prisma, routine.userId),
     lastOwnerActivity(prisma, scope),
@@ -688,7 +690,7 @@ export async function claimOpenLoopsRun(
         if (claimed.count !== 1) return { result: null };
         if (!openLoopsEnabled(env)) return { result: { skipped: "off", advanced: true } };
         if (!current.enabled) return { result: { skipped: "paused", advanced: true } };
-        if (!openLoopsEngineAllowed(bot.agentEngine)) return { result: { skipped: "engine", advanced: true } };
+        if (!openLoopsMicoAllowed(bot)) return { result: { skipped: "engine", advanced: true } };
         const timezone = await morningBriefTimeZone(tx, routine.userId);
         if (!timezone) return { result: { skipped: "no_timezone", advanced: true } };
         if (timezone !== routine.timezone) return { result: { skipped: "timezone_changed", advanced: true } };
@@ -747,7 +749,7 @@ export async function queueManualOpenLoops(
       if (!effectiveOpenLoopsSetting(current).enabled) return { result: { ok: false, code: "paused" } };
       const routine = await openLoopsRoutine(tx, scope);
       if (!routine?.active) return { result: { ok: false, code: "paused" } };
-      if (!openLoopsEngineAllowed(bot.agentEngine)) return { result: { ok: false, code: "engine" } };
+      if (!openLoopsMicoAllowed(bot)) return { result: { ok: false, code: "engine" } };
       const pending = await tx.run.findFirst({
         where: {
           spaceId: scope.spaceId, botId: scope.botId, routineId: routine.id, trigger: "routine",
@@ -833,14 +835,14 @@ async function admitOpenLoopsTurn(prisma: PrismaClient, run: CheckRun, env: Env,
   if (!routine.active) return { ok: false, reason: "paused" };
   const bot = await prisma.bot.findFirst({
     where: { id: run.botId, spaceId: run.spaceId, userId: run.userId, archivedAt: null },
-    select: { micoPreferences: true, agentEngine: true },
+    select: { micoPreferences: true, agentEngine: true, modelProvider: true },
   });
   if (!bot) return { ok: false, reason: "not_owner" };
   const parsed = parsePreferences(bot.micoPreferences);
   const setting = parsed.success ? effectiveOpenLoopsSetting(parsed.data.openLoops) : undefined;
   if (!setting?.enabled) return { ok: false, reason: "paused" };
   if (!manual && setting.attemptRunId !== run.id) return { ok: false, reason: "not_admitted" };
-  if (!openLoopsEngineAllowed(bot.agentEngine)) return { ok: false, reason: "engine" };
+  if (!openLoopsMicoAllowed(bot)) return { ok: false, reason: "engine" };
   let timezone: string | null = null;
   if (!manual) {
     timezone = await morningBriefTimeZone(prisma, run.userId);

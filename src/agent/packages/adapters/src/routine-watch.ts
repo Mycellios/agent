@@ -125,6 +125,30 @@ export async function checkRoutineWatch(
   return compareReading(previous, reading, now);
 }
 
+/**
+ * The Mico's open or parked scratchpad items that count as forgotten now, oldest first: what the
+ * pending review is about. Database only. Phase 5: an open loop (marked title) is forgotten after
+ * 3 hours while its switch is on. The watch and the executor (right before a review turn) read the
+ * same thing, so a review never starts a model turn once nothing is forgotten any more.
+ */
+export async function readForgottenReviewItems(
+  prisma: Pick<RoutineWatchDeps["prisma"], "scratchpadItem">,
+  scope: { spaceId: string; botId: string; userId: string },
+  now: Date,
+  env: Record<string, string | undefined> = process.env,
+): Promise<{ id: string; title: string; updatedAt: Date }[]> {
+  const rows = await prisma.scratchpadItem.findMany({
+    where: {
+      spaceId: scope.spaceId,
+      botId: scope.botId,
+      userId: scope.userId,
+      status: { in: ["open", "parked"] },
+    },
+    select: { id: true, title: true, updatedAt: true },
+  });
+  return forgottenScratchpadItems(rows, now, { openLoops: openLoopsEnabled(env) });
+}
+
 /** Fingerprint while no open item has been forgotten. */
 const PENDING_NONE = "pending:none";
 
@@ -149,23 +173,13 @@ async function checkPending(
     state: { checkedAt: now.toISOString(), outcome, fingerprint, detail: null, ...carried },
   });
   if (!pendingReviewEnabled()) return settle(previous?.fingerprint ?? PENDING_NONE, "unchanged");
-  let rows: { id: string; title: string; updatedAt: Date }[];
+  let forgotten: { id: string; title: string; updatedAt: Date }[];
   try {
-    rows = await deps.prisma.scratchpadItem.findMany({
-      where: {
-        spaceId: routine.spaceId,
-        botId: routine.botId,
-        userId: routine.userId,
-        status: { in: ["open", "parked"] },
-      },
-      select: { id: true, title: true, updatedAt: true },
-    });
+    forgotten = await readForgottenReviewItems(deps.prisma, routine, now);
   } catch {
     // A busy or briefly unreachable database must not switch the review off for good.
     throw new RoutineWatchRetry("The open work could not be read just now.");
   }
-  // Phase 5: an open loop (marked title) is forgotten after 3 hours while its switch is on.
-  const forgotten = forgottenScratchpadItems(rows, now, { openLoops: openLoopsEnabled() });
   if (forgotten.length === 0) return settle(PENDING_NONE, previous ? "unchanged" : "baseline");
   const fingerprint = createHash("sha256")
     .update(now.toISOString().slice(0, 10))

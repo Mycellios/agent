@@ -23,6 +23,8 @@ import {
   updateOpenLoops,
   type OpenLoopsGiven,
 } from "./open-loops.js";
+import { ensurePendingReviewRoutine } from "./pending-review.js";
+import { MAX_ACTIVE_ROUTINES_PER_BOT } from "./schedule-tools.js";
 import { listScratchpadItemsFromTool, updateScratchpadItemFromTool } from "./scratchpad-tools.js";
 import { classifyManagedRoutineRun } from "./proactive-look.js";
 
@@ -498,6 +500,58 @@ describePostgres("Open loops (PostgreSQL)", () => {
     const late = await mico(owner);
     expect(await runAsTenant(tenant(late), () => ensureOpenLoopsRoutine(deps() as never, scopeOf(late), switchedOff, now))).toEqual({ ok: false, code: "off" });
     expect(await system.routine.count({ where: { botId: late.botId } })).toBe(0);
+  });
+
+  it("never passes the per-Mico routine limit when its pending review and its evening check are made at the same time (five times)", async () => {
+    for (let round = 0; round < 5; round += 1) {
+      const owner = await provision();
+      // One free slot left: 49 active ordinary routines.
+      await system.routine.createMany({ data: Array.from({ length: MAX_ACTIVE_ROUTINES_PER_BOT - 1 }, (_, index) => ({
+        spaceId: owner.spaceId, botId: owner.botId, userId: owner.userId, threadId: owner.threadId,
+        name: `Routine ${index}`, prompt: "fixture", crons: ["0 9 * * *"], timezone: "Europe/Madrid", active: true,
+      })) });
+      const [review, loops] = await Promise.all([
+        runAsTenant(tenant(owner), () => ensurePendingReviewRoutine(deps() as never, { ...scopeOf(owner), threadId: owner.threadId }, {}, now)),
+        runAsTenant(tenant(owner), () => ensureOpenLoopsRoutine(deps() as never, scopeOf(owner), {}, now)),
+      ]);
+      expect(await system.routine.count({ where: { botId: owner.botId, active: true } })).toBe(MAX_ACTIVE_ROUTINES_PER_BOT);
+      // Exactly one of the two took the last slot; the other was refused without leaving a row.
+      const made = [review === "created", loops.ok && await system.routine.count({ where: { botId: owner.botId, createdByTokenName: OPEN_LOOPS_SOURCE } }) === 1];
+      expect(made.filter(Boolean)).toHaveLength(1);
+      expect(await system.routine.count({ where: { botId: owner.botId } })).toBe(MAX_ACTIVE_ROUTINES_PER_BOT);
+    }
+  });
+
+  it("reports a check it cannot make yet (no free routine slot) as paused, and refuses a Mico whose model lives on its PC before making or queueing anything", async () => {
+    const unset = {};
+    const owner = await provision();
+    await system.routine.createMany({ data: Array.from({ length: MAX_ACTIVE_ROUTINES_PER_BOT }, (_, index) => ({
+      spaceId: owner.spaceId, botId: owner.botId, userId: owner.userId, threadId: owner.threadId,
+      name: `Routine ${index}`, prompt: "fixture", crons: ["0 9 * * *"], timezone: "Europe/Madrid", active: true,
+    })) });
+    // On by default, but the routine cannot be made: the screen says so instead of on and running.
+    expect(await status(owner, unset)).toMatchObject({ enabled: true, pausedReason: "routine_limit", routineId: null, nextRunAt: null });
+    expect(await runAsTenant(tenant(owner), () => ensureOpenLoopsRoutine(deps() as never, scopeOf(owner), unset, now))).toMatchObject({ ok: false, code: "failed" });
+    expect(await system.routine.count({ where: { botId: owner.botId, createdByTokenName: OPEN_LOOPS_SOURCE } })).toBe(0);
+    // A slot frees up: no longer paused.
+    const one = await system.routine.findFirstOrThrow({ where: { botId: owner.botId } });
+    await system.routine.update({ where: { id: one.id }, data: { active: false } });
+    expect(await status(owner, unset)).toMatchObject({ enabled: true, pausedReason: null });
+
+    // A Pi Mico whose model lives on its PC: shown paused for its engine, never made, never queued.
+    const local = await mico(owner);
+    await system.bot.update({ where: { id: local.botId }, data: { modelProvider: "device", modelId: "qwen3-4b" } });
+    expect(await status(local, unset)).toMatchObject({ enabled: true, pausedReason: "engine" });
+    expect(await runAsTenant(tenant(local), () => ensureOpenLoopsRoutine(deps() as never, scopeOf(local), unset, now))).toEqual({ ok: false, code: "engine" });
+    expect(await update(local, { hour: 20 }, unset)).toEqual({ ok: false, code: "engine" });
+    expect(await system.routine.count({ where: { botId: local.botId } })).toBe(0);
+    // Its routine made earlier (before the model moved to the PC): Run now queues nothing.
+    await system.bot.update({ where: { id: local.botId }, data: { modelProvider: null, modelId: null } });
+    expect(await update(local, { enabled: true }, unset)).toEqual({ ok: true });
+    await system.bot.update({ where: { id: local.botId }, data: { modelProvider: "device", modelId: "qwen3-4b" } });
+    await openQuestion(local);
+    expect(await manual(local)).toEqual({ ok: false, code: "engine" });
+    expect(await checkRuns(local.botId)).toEqual([]);
   });
 
   it("claims one scheduled check a day per Mico, even with ten wake-ups at once (five times), and Run now never spends it", async () => {

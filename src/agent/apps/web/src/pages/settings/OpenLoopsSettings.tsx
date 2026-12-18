@@ -79,7 +79,10 @@ export function OpenLoopsSettings({ bots }: { bots: Bot[] }) {
   // On by default but not made yet (no saved setting, no routine): choosing an hour or Run now makes
   // it, which needs a time zone first.
   const notMadeYet = Boolean(state?.enabled && !state.routineId);
-  const locked = !state || saving || !available || state.unreadable || !onServer || (notMadeYet && !timezone);
+  // The server says it cannot run here (a model on the Mico's PC) or cannot be made yet (no free
+  // routine slot): choosing an hour or Run now would only be refused.
+  const blocked = state?.pausedReason === "engine" || state?.pausedReason === "routine_limit";
+  const locked = !state || saving || !available || state.unreadable || !onServer || blocked || (notMadeYet && !timezone);
   const lastCheck = state?.lastCheckAt ? new Date(state.lastCheckAt).toLocaleString() : null;
   return <SettingsGroup title={t`Evening check of open loops`}>
     <div className="space-y-3 px-4 py-3" data-testid="open-loops-settings">
@@ -92,6 +95,7 @@ export function OpenLoopsSettings({ bots }: { bots: Bot[] }) {
       {state && available && !timezone && <p role="status" className="text-sm">{t`Save your time zone in your profile so the check runs in your evening.`}</p>}
       {state && available && (!onServer || state.pausedReason === "engine") && <p role="status" className="text-sm">{t`The evening check needs a Mico that answers with a model on the server, not with a CLI on a computer.`}</p>}
       {state?.pausedReason === "inactive" && <p role="status" className="text-sm">{t`Paused: you have not used Mycellios for two weeks. It starts again after your next message.`}</p>}
+      {state?.pausedReason === "routine_limit" && <p role="status" className="text-sm">{t`Not set up yet: this Mico has reached its limit of active routines. Pause or delete one of its routines to make room for the evening check.`}</p>}
     </div>
     <SettingsRow label={t`Check open loops in the evening`}
       description={state && available ? (timezone ? t`Time zone: ${timezone}` : t`No time zone saved`) : undefined}
@@ -104,7 +108,7 @@ export function OpenLoopsSettings({ bots }: { bots: Bot[] }) {
     <div className="space-y-3 px-4 py-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-sm text-muted-foreground">{lastCheck ? t`Last evening check: ${lastCheck}` : t`Run now does not use up the evening check.`}</p>
-        <Button size="sm" disabled={saving || !state?.enabled || (!state.routineId && !timezone) || !available || !onServer} onClick={() => void runNow()}>{t`Run now`}</Button>
+        <Button size="sm" disabled={saving || !state?.enabled || (!state.routineId && !timezone) || !available || !onServer || blocked} onClick={() => void runNow()}>{t`Run now`}</Button>
       </div>
       {notice && <p role="status" className="text-sm text-muted-foreground">{notice}</p>}
       {error && <p role="alert" className="text-sm text-destructive">{error}</p>}

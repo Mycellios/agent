@@ -8,7 +8,7 @@ import type {
 import { MEMORY_REVISION_CONFLICT_ERROR } from "@mycellios/adapter-kit";
 import type { ModelRoleSettings } from "@mycellios/contracts";
 import type { ActionApprovalRule } from "@mycellios/core";
-import { inboundRoutineBlock, MORNING_BRIEF_MAX_OUTPUT_TOKENS, MORNING_BRIEF_SOURCE, MORNING_BRIEF_TOOL_NAMES, OPEN_LOOPS_MAX_OUTPUT_TOKENS, OPEN_LOOPS_PROMPT, OPEN_LOOPS_RUN_NONCE_PREFIX, OPEN_LOOPS_SOURCE, OPEN_LOOPS_TOOL_NAMES, PROACTIVE_LOOK_SOURCE, PROACTIVE_LOOK_TOOL_NAMES } from "@mycellios/core";
+import { inboundRoutineBlock, MORNING_BRIEF_MAX_OUTPUT_TOKENS, MORNING_BRIEF_SOURCE, MORNING_BRIEF_TOOL_NAMES, OPEN_LOOPS_MAX_OUTPUT_TOKENS, OPEN_LOOPS_PROMPT, OPEN_LOOPS_RUN_NONCE_PREFIX, OPEN_LOOPS_SOURCE, OPEN_LOOPS_TOOL_NAMES, PENDING_REVIEW_SOURCE, PROACTIVE_LOOK_SOURCE, PROACTIVE_LOOK_TOOL_NAMES } from "@mycellios/core";
 import { approvalEffectKey, toolEffectIdempotencyKey } from "@mycellios/core/node/approval-effect-key";
 import type { PrismaClient } from "@mycellios/db";
 import { createPendingSteeringRun, Prisma, sendUserMessage } from "@mycellios/db";
@@ -3019,6 +3019,61 @@ describe("password manager on the owner's PC", () => {
       expect.anything(),
     );
     expect(f.results.some(isApprovalPausedResult)).toBe(false);
+  });
+});
+
+describe("pending review turns", () => {
+  const review = { createdByTokenName: PENDING_REVIEW_SOURCE };
+  const DAY = 24 * 60 * 60 * 1000;
+  const item = (id: string, title: string, updatedAt: Date) => ({ id, botId: "bot-1", title, status: "open", notes: "", createdAt: updatedAt, updatedAt });
+  const forgottenItem = () => item("item-old", "Send the invoice", new Date(Date.now() - 2 * DAY));
+  const freshItem = () => item("item-new", "Call the plumber", new Date(Date.now() - 60_000));
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it("starts its turn while an item is still forgotten", async () => {
+    const f = fixture({ trigger: "routine", routineRow: review });
+    f.prisma.scratchpadItem.findMany = vi.fn(async () => [forgottenItem(), freshItem()]) as never;
+    await f.run();
+    expect(f.runtimeRun).toHaveBeenCalledOnce();
+  });
+
+  it("ends quiet with no model call when the last forgotten item was finished before it started", async () => {
+    // The watch saw a forgotten item; by dispatch only a fresh one is left.
+    const f = fixture({ trigger: "routine", routineRow: review });
+    f.prisma.scratchpadItem.findMany = vi.fn(async () => [freshItem()]) as never;
+    await f.run(false, false);
+    expect(f.runtimeRun).not.toHaveBeenCalled();
+    expect(f.finalizeRun).toHaveBeenCalledWith(expect.objectContaining({ outcome: "completed", blocks: [], quiet: true }));
+  });
+
+  it("ends quiet with no model call on Run now when nothing is open", async () => {
+    const f = fixture({ trigger: "routine", routineRow: review, runFields: { clientNonce: "routine-test:abc" } });
+    await f.run(false, false);
+    expect(f.runtimeRun).not.toHaveBeenCalled();
+    expect(f.finalizeRun).toHaveBeenCalledWith(expect.objectContaining({ outcome: "completed", blocks: [], quiet: true }));
+  });
+
+  it("ends quiet with no model call when the operator switched reviews off", async () => {
+    vi.stubEnv("MYCELLIOS_PENDING_REVIEW", "off");
+    const f = fixture({ trigger: "routine", routineRow: review });
+    f.prisma.scratchpadItem.findMany = vi.fn(async () => [forgottenItem()]) as never;
+    await f.run(false, false);
+    expect(f.runtimeRun).not.toHaveBeenCalled();
+    expect(f.finalizeRun).toHaveBeenCalledWith(expect.objectContaining({ outcome: "completed", blocks: [], quiet: true }));
+  });
+
+  it("keeps a review that an earlier attempt already started (its own writes may have emptied the list)", async () => {
+    const f = fixture({ trigger: "routine", routineRow: review, runFields: { startedAt: new Date(Date.now() - 60_000) } });
+    await f.run();
+    expect(f.runtimeRun).toHaveBeenCalledOnce();
+  });
+
+  it("leaves an ordinary routine with nothing forgotten unchanged", async () => {
+    const f = fixture({ trigger: "routine", routineRow: { createdByTokenName: null } });
+    await f.run();
+    expect(f.runtimeRun).toHaveBeenCalledOnce();
   });
 });
 

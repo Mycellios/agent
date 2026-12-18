@@ -8,7 +8,7 @@ import { NATIVE_PROJECT_INSTRUCTIONS } from "@mycellios/core/native-project-inst
 import { agentTaskInstructions, micoBehaviorInstructions } from "./mico-behavior.js";
 import { AGENT_TASK_TOOL_NAMES, agentTaskToolsAllowed, isAgentTaskToolName, runAgentTaskTool } from "./agent-tasks.js";
 import { AGENT_TASK_SURFACE_ERROR, AGENT_TASK_WAIT_REFUSAL, EVENT_WAIT_GUIDANCE, EVENT_WAIT_SURFACE_ERROR, HISTORY_ACROSS_GUIDANCE, historyAcrossAllowed, PIN_MESSAGE_GUIDANCE } from "@mycellios/core";
-import { isMorningBriefRun, isOpenLoopItem, isOpenLoopsRun, isPersonRequestedRoutineRun, isTopicLoopItem, OPEN_LOOPS_PROMPT, managedRoutineSource, managedRoutineTriggerValid, missedRoutineOccurrences, MORNING_BRIEF_MAX_OUTPUT_TOKENS, MORNING_BRIEF_SOURCE, morningBriefEngineAllowed, MORNING_BRIEF_TOOL_NAMES, boundOpenLoopsReply, OPEN_LOOPS_MAX_OUTPUT_TOKENS, OPEN_LOOPS_NOTIFICATION_BODY, OPEN_LOOPS_SOURCE, OPEN_LOOPS_TOOL_NAMES, openLoopsEnabled, openLoopsEngineAllowed, openLoopsInstruction, PENDING_REVIEW_TOOL_NAMES, pendingReviewEnabled, PROACTIVE_LOOK_SOURCE, PROACTIVE_LOOK_TOOL_NAMES, proactiveLookAllowsConnectorTool, routineFailureReason } from "@mycellios/core";
+import { isMorningBriefRun, isOpenLoopItem, isOpenLoopsRun, isPersonRequestedRoutineRun, isTopicLoopItem, OPEN_LOOPS_PROMPT, managedRoutineSource, managedRoutineTriggerValid, missedRoutineOccurrences, MORNING_BRIEF_MAX_OUTPUT_TOKENS, MORNING_BRIEF_SOURCE, morningBriefEngineAllowed, MORNING_BRIEF_TOOL_NAMES, boundOpenLoopsReply, OPEN_LOOPS_MAX_OUTPUT_TOKENS, OPEN_LOOPS_NOTIFICATION_BODY, OPEN_LOOPS_SOURCE, OPEN_LOOPS_TOOL_NAMES, openLoopsEnabled, openLoopsEngineAllowed, openLoopsInstruction, PENDING_REVIEW_SOURCE, PENDING_REVIEW_TOOL_NAMES, pendingReviewEnabled, PROACTIVE_LOOK_SOURCE, PROACTIVE_LOOK_TOOL_NAMES, proactiveLookAllowsConnectorTool, routineFailureReason } from "@mycellios/core";
 import { type HistoryAccess, runHistoryTool, runPinMessageTool } from "./history-tools.js";
 import { agentNewChatTool, requestAgentNewChat, finishAgentNewChat } from "./agent-new-chat.js";
 import { planCardTool } from "./plan-card.js";
@@ -533,7 +533,7 @@ import {
 import { findPendingRoutineTick, foldIntoLimitWait, foldIntoPcPause, routineTimerNonce } from "./routine-coalescing.js";
 import { lateRoutineRunInstruction } from "./routine-lateness.js";
 import { routineLimitChoice, settleRoutineAtLimit } from "./routine-limit.js";
-import { routineTaskInstructions, tickRoutineWatch } from "./routine-watch.js";
+import { readForgottenReviewItems, routineTaskInstructions, tickRoutineWatch } from "./routine-watch.js";
 import { renderRoutineHandoff } from "./routine-context.js";
 import { lazyRunComputer } from "./run-computer.js";
 import { escalateFailureToPrincipal } from "./principal-help.js";
@@ -4330,6 +4330,30 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
         getLogger().info("open_loops.quiet_before_model", { "run.id": runId, reason: loopsQuietReason });
         await quietRunBeforeTurn(deps, run, { attemptId: quietAttempt.id, workerId, fence, live: loopsTurn });
         return;
+      }
+      // A pending review (scheduled or Run now) starts its first attempt only while something is still
+      // forgotten: the last item may have been finished since the watch saw it, or Run now was asked
+      // with nothing open. Read again here, before any PC wait, computer, Credit reservation or model
+      // call; otherwise it ends quiet (nothing posted). Only a run of the review routine itself (by its
+      // provenance): a queued run whose routine was deleted keeps the review's limits as before.
+      const reviewRoutine = managedRoutineKind === "review" && !current.startedAt && run.routineId
+        ? await deps.prisma.routine.findUnique({ where: { id: run.routineId }, select: { createdByTokenName: true, createdByTokenId: true } })
+        : null;
+      if (reviewRoutine && managedRoutineSource(reviewRoutine) === PENDING_REVIEW_SOURCE) {
+        const reviewQuietReason = !pendingReviewEnabled() ? "off"
+          : (await readForgottenReviewItems(deps.prisma, run, new Date())).length === 0 ? "nothing_forgotten"
+          : null;
+        if (reviewQuietReason) {
+          const claimed = await deps.prisma.run.updateMany({
+            where: { id: runId, status: "running", leaseOwner: workerId, leaseFence: fence },
+            data: { waitingForDevice: null },
+          });
+          if (claimed.count !== 1) return;
+          const quietAttempt = await deps.prisma.attempt.create({ data: { runId, fence, status: "running" } });
+          getLogger().info("pending_review.quiet_before_model", { "run.id": runId, reason: reviewQuietReason });
+          await quietRunBeforeTurn(deps, run, { attemptId: quietAttempt.id, workerId, fence });
+          return;
+        }
       }
       // Unattended work of a This PC Mico waits for its home PC while it is away, before any
       // attempt, workspace or engine (specs/pc-away-work). Member turns never use the PC.

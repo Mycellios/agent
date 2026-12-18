@@ -1,4 +1,4 @@
-import { OPEN_LOOPS_DEFAULT_HOUR, type OpenLoopsSetting } from "@mycellios/contracts";
+import { isDeviceModelProvider, OPEN_LOOPS_DEFAULT_HOUR, type OpenLoopsSetting } from "@mycellios/contracts";
 import { localClock, morningBriefIdle } from "./morning-brief.js";
 import { killSwitchOn } from "./operator-switch.js";
 import { escapePromptData } from "./prompt-data.js";
@@ -193,6 +193,15 @@ export function isManualOpenLoopsRun(run: { trigger: string; clientNonce?: strin
 /** Only the server's Pi loop passes the check's output ceiling and tool limits; never a CLI engine. */
 export function openLoopsEngineAllowed(agentEngine: string | null | undefined): boolean {
   return (agentEngine ?? "pi") === "pi";
+}
+
+/**
+ * A Mico whose check could actually run: the server's Pi loop AND a model the server can call. A Pi
+ * Mico whose saved model lives on its PC (a device model) is refused like a CLI engine: the check's
+ * excerpts never go to a PC, so every such turn would only end quiet.
+ */
+export function openLoopsMicoAllowed(bot: { agentEngine: string | null | undefined; modelProvider?: string | null }): boolean {
+  return openLoopsEngineAllowed(bot.agentEngine) && !isDeviceModelProvider(bot.modelProvider);
 }
 
 /**

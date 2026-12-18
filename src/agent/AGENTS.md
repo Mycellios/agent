@@ -298,7 +298,12 @@
   atomic and a deleted routine final even after the history is cleared; the routine is identified
   by `PENDING_REVIEW_SOURCE` in its provenance, never by name. Never create it from a routine,
   webhook, group or member turn. Its turn gets only `PENDING_REVIEW_TOOL_NAMES`, enforced on the
-  final tool list, connector discovery and dispatch. Test runs also need the switch. A queued review whose routine was deleted or retriggered stays
+  final tool list, connector discovery and dispatch. Test runs also need the switch. Before its first attempt (scheduled or Run
+  now) the executor re-reads the forgotten items (`readForgottenReviewItems`, the watch's own reader) and ends a run of the review
+  routine quiet, before any PC wait, computer, Credit reservation or model call, when the switch is off or nothing is forgotten. It
+  is created through `createScheduleFromTool` with `lockBot`: the limit (`MAX_ACTIVE_ROUTINES_PER_BOT`) is checked again with the
+  insert under the Mico row lock, the lock the evening check takes for its own count and insert, so the two made at once never pass
+  it (Mico row, then routine row; no other lock). A queued review whose routine was deleted or retriggered stays
   restricted; preferences the server cannot read are never rewritten, and the Mico settings
   update takes the same row lock. Check
   `pending-review`, `routine-watch` and `executor` tests.
@@ -449,7 +454,10 @@
   `openLoops.*` procedures turn it off, back on or change its hour; settings are the strict `openLoops` record in that Mico's `Bot.micoPreferences`
   (hour 16..21, default 19, plus `since`, `lastAt`, `attemptRunId`), written under the Mico row lock (then the
   routine row; no person lock). Needs a saved `User.timezone` (no UTC guess; a zone change realigns it with
-  `realignOpenLoopsTimezone`, only while the switch and that Mico's setting are on) and the Pi engine. The routine
+  `realignOpenLoopsTimezone`, only while the switch and that Mico's setting are on) and the Pi engine with a model the
+  server calls (`openLoopsMicoAllowed`: a device model on the Mico's PC is refused as `engine` in status, setup, admission
+  and Run now, which the API refuses before making a routine or queueing). Status reports `routine_limit` while the check
+  is on by default but not made yet and the Mico has no free routine slot. The routine
   editor changes only its name and notifications directly; on/off goes through `updateOpenLoops`
   (`updateOpenLoopsRoutine`), which alone computes its schedule from the saved zone. `evaluateOpenLoops` (in `wakeRoutine`, no writes) checks switch,
   setting, engine, zone, the [hour, hour+3h) local window, one scheduled check per local day of this Mico (record and

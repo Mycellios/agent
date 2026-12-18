@@ -96,6 +96,8 @@ export async function ensurePendingReviewRoutine(
     prompt: PENDING_REVIEW_PROMPT,
     schedule: { watch: { kind: "pending", everyMinutes: PENDING_REVIEW_EVERY_MINUTES } },
     provenance: { createdByTokenName: PENDING_REVIEW_SOURCE },
+    // Made at the same moment as the evening check perhaps: both count and insert under the Mico's lock.
+    lockBot: true,
   })).catch((error: unknown) => ({ error: error instanceof Error ? error.name : "failed" }));
 
   if ("error" in created) {

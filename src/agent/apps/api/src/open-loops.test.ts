@@ -162,6 +162,25 @@ describe("open loops API", () => {
     expect(queued.queueOpenLoopsRun).toHaveBeenCalledTimes(1);
   });
 
+  it.each([
+    ["a Pi Mico whose model lives on its PC", { agentEngine: "pi", modelProvider: "device" }],
+    ["a Mico on a CLI engine", { agentEngine: "claude", modelProvider: null }],
+  ])("refuses Run now for %s before making a routine or queueing a run", async (_label, mico) => {
+    vi.stubEnv("MYCELLIOS_OPEN_LOOPS", undefined);
+    for (const routine of [null, undefined]) {
+      const f = fixture(routine === null ? { routine: null } : {});
+      f.prisma.bot.findFirst.mockResolvedValue({ id: "bot1", thread: { id: "main" }, micoPreferences: null, ...mico } as never);
+      await expect(f.client.openLoops.runNow({ botId: "bot1" })).rejects.toMatchObject({
+        code: "BAD_REQUEST",
+        message: "This Mico answers with a CLI engine or a model on its computer. The evening check needs a Mico that answers with a model on the server.",
+      });
+      expect(f.prisma.routine.findFirst).not.toHaveBeenCalled();
+      expect(f.jobs.enqueue).not.toHaveBeenCalled();
+    }
+    expect(adapters.ensureOpenLoopsRoutine).not.toHaveBeenCalled();
+    expect(queued.queueOpenLoopsRun).not.toHaveBeenCalled();
+  });
+
   it("refuses a test run of the check routine while the switch is off, and sends it through the check's admission when on", async () => {
     vi.stubEnv("MYCELLIOS_OPEN_LOOPS", "false");
     const f = fixture();

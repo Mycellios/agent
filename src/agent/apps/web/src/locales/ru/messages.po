@@ -8767,6 +8767,10 @@ msgstr "Сохраните часовой пояс в профиле, чтобы
 msgid "Paused: you have not used Mycellios for two weeks. It starts again after your next message."
 msgstr "Приостановлено: вы не пользовались Mycellios две недели. Она возобновится после вашего следующего сообщения."
 
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "Not set up yet: this Mico has reached its limit of active routines. Pause or delete one of its routines to make room for the evening check."
+msgstr "Ещё не настроена: у этого Mico достигнут лимит активных задач. Приостановите или удалите одну из его задач, чтобы освободить место для вечерней проверки."
+
 #: src/pages/settings/MorningBriefSettings.tsx
 msgid "Paused: this Mico now answers with a CLI on a computer. Pick a Mico that answers with a model on the server."
 msgstr "На паузе: этот Mico теперь отвечает через CLI на компьютере. Выберите Mico, который отвечает моделью на сервере."

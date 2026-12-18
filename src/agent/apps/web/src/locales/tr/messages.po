@@ -8766,6 +8766,10 @@ msgstr "Özetin senin sabahında gelmesi için profilinde saat dilimini kaydet."
 msgid "Paused: you have not used Mycellios for two weeks. It starts again after your next message."
 msgstr "Duraklatıldı: Mycellios'u iki haftadır kullanmadın. Bir sonraki mesajından sonra yeniden başlar."
 
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "Not set up yet: this Mico has reached its limit of active routines. Pause or delete one of its routines to make room for the evening check."
+msgstr "Henüz kurulmadı: Bu Mico etkin rutin sınırına ulaştı. Akşam kontrolüne yer açmak için rutinlerinden birini duraklat ya da sil."
+
 #: src/pages/settings/MorningBriefSettings.tsx
 msgid "Paused: this Mico now answers with a CLI on a computer. Pick a Mico that answers with a model on the server."
 msgstr "Duraklatıldı: Bu Mico artık bir bilgisayardaki CLI ile yanıt veriyor. Sunucudaki bir modelle yanıt veren bir Mico seçin."

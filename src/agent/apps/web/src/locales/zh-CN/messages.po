@@ -8766,6 +8766,10 @@ msgstr "请在个人资料中保存你的时区，以便简报在你的早上送
 msgid "Paused: you have not used Mycellios for two weeks. It starts again after your next message."
 msgstr "已暂停：你已有两周没有使用 Mycellios。在你发送下一条消息后会重新开始。"
 
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "Not set up yet: this Mico has reached its limit of active routines. Pause or delete one of its routines to make room for the evening check."
+msgstr "尚未设置：此 Mico 的活动例行任务已达上限。请暂停或删除其中一个例行任务，为晚间检查腾出位置。"
+
 #: src/pages/settings/MorningBriefSettings.tsx
 msgid "Paused: this Mico now answers with a CLI on a computer. Pick a Mico that answers with a model on the server."
 msgstr "已暂停：这个 Mico 现在通过电脑上的 CLI 回答。请选择一个通过服务器上的模型回答的 Mico。"

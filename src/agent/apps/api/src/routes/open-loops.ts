@@ -1,7 +1,7 @@
 import { ORPCError } from "@orpc/server";
 import { runContinueJob } from "@mycellios/adapter-kit";
 import { ensureOpenLoopsRoutine, openLoopsStatus, updateOpenLoops } from "@mycellios/adapters";
-import { OPEN_LOOPS_SOURCE, openLoopsEnabled } from "@mycellios/core";
+import { OPEN_LOOPS_SOURCE, openLoopsEnabled, openLoopsMicoAllowed } from "@mycellios/core";
 import { getLogger } from "@mycellios/logging";
 import { queueOpenLoopsRun } from "../routine-rerun.js";
 import type { RouterContext } from "./context.js";
@@ -11,7 +11,7 @@ export const OPEN_LOOPS_REFUSALS = {
   not_found: ["NOT_FOUND", "Mico not found."],
   no_timezone: ["BAD_REQUEST", "Save your time zone in your profile first."],
   unreadable: ["CONFLICT", "This Mico's saved preferences could not be read, so they were not changed."],
-  engine: ["BAD_REQUEST", "This Mico answers with a CLI engine. The evening check needs a Mico that answers with a model on the server."],
+  engine: ["BAD_REQUEST", "This Mico answers with a CLI engine or a model on its computer. The evening check needs a Mico that answers with a model on the server."],
   failed: ["BAD_REQUEST", "The evening check could not be set up. Try again."],
   paused: ["BAD_REQUEST", "Turn the evening check on first."],
 } as const;
@@ -44,6 +44,13 @@ export function openLoopsRoutes(ctx: RouterContext) {
       runNow: authed.openLoops.runNow.handler(async ({ context, input }) => {
         // A press from a page opened before the switch went off reads nothing at all.
         if (!openLoopsEnabled()) throw new ORPCError(OPEN_LOOPS_REFUSALS.off[0], { message: OPEN_LOOPS_REFUSALS.off[1] });
+        // A Mico whose check could never run (a CLI engine, or a model on its PC) gets no routine and
+        // no queued run that would only end quiet: refused before anything is made or queued.
+        const mico = await deps.prisma.bot.findFirst({
+          where: { id: input.botId, spaceId: context.actor.spaceId, userId: context.actor.userId, archivedAt: null },
+          select: { agentEngine: true, modelProvider: true },
+        });
+        if (mico && !openLoopsMicoAllowed(mico)) throw new ORPCError(OPEN_LOOPS_REFUSALS.engine[0], { message: OPEN_LOOPS_REFUSALS.engine[1] });
         const findRoutine = () => deps.prisma.routine.findFirst({
           where: {
             spaceId: context.actor.spaceId,

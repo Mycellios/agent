@@ -138,6 +138,25 @@ it("explains a pause for inactivity", async () => {
   expect(el.textContent).toContain("Paused: you have not used Mycellios for two weeks.");
 });
 
+it("says the check cannot be set up yet when the Mico has no free routine slot, and offers no hour or Run now", async () => {
+  const runNow = vi.fn();
+  mocked.client = { openLoops: { status: vi.fn(async () => state({ enabled: true, routineId: null, pausedReason: "routine_limit" })), update: vi.fn(), runNow } } as unknown as RpcClient;
+  await render();
+  expect(el.textContent).toContain("Not set up yet: this Mico has reached its limit of active routines.");
+  expect((control("Evening time") as HTMLSelectElement).disabled).toBe(true);
+  expect((button("Run now") as HTMLButtonElement).disabled).toBe(true);
+  // Turning it off still works.
+  expect((control(SWITCH) as HTMLButtonElement).disabled).toBe(false);
+});
+
+it("offers no hour or Run now for a Pi Mico whose model lives on its PC (the server reports the engine pause)", async () => {
+  mocked.client = { openLoops: { status: vi.fn(async () => state({ enabled: true, routineId: null, pausedReason: "engine" })), update: vi.fn(), runNow: vi.fn() } } as unknown as RpcClient;
+  await render();
+  expect(el.textContent).toContain("needs a Mico that answers with a model on the server");
+  expect((control("Evening time") as HTMLSelectElement).disabled).toBe(true);
+  expect((button("Run now") as HTMLButtonElement).disabled).toBe(true);
+});
+
 it("refuses a Mico that answers with a CLI on a computer", async () => {
   const status = vi.fn(async () => state());
   mocked.client = { openLoops: { status, update: vi.fn(), runNow: vi.fn() } } as unknown as RpcClient;

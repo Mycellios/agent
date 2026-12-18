@@ -8766,6 +8766,10 @@ msgstr "Salve seu fuso horário no perfil para que o resumo chegue na sua manhã
 msgid "Paused: you have not used Mycellios for two weeks. It starts again after your next message."
 msgstr "Pausado: você não usa o Mycellios há duas semanas. Ele volta depois da sua próxima mensagem."
 
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "Not set up yet: this Mico has reached its limit of active routines. Pause or delete one of its routines to make room for the evening check."
+msgstr "Ainda não configurada: este Mico atingiu o limite de rotinas ativas. Pause ou exclua uma das rotinas dele para abrir espaço para a verificação noturna."
+
 #: src/pages/settings/MorningBriefSettings.tsx
 msgid "Paused: this Mico now answers with a CLI on a computer. Pick a Mico that answers with a model on the server."
 msgstr "Pausado: este Mico agora responde com uma CLI em um computador. Escolha um Mico que responda com um modelo no servidor."
