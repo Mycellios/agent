@@ -6031,7 +6031,7 @@ msgstr "Coste IA no disponible"
 
 #: src/pages/model-settings/provider-list.tsx
 msgid "All providers"
-msgstr ""
+msgstr "Todos los proveedores"
 
 #. placeholder {0}: rule.matchValue
 #: src/components/ApprovalRulesSettings.tsx

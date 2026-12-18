@@ -83,6 +83,22 @@ describe("ChatModelPicker", () => {
       input.dispatchEvent(new Event("input", { bubbles: true }));
     });
 
+  it("starts with the active model and searches across connections without switching providers", async () => {
+    const list = [
+      { key: "google::gemini", provider: "google", providerLabel: "Google", label: "Gemini" },
+      ...choices(3).slice(1),
+    ];
+    const current = list[3]!.key;
+    act(() => root.render(<ChatModelPicker id="model" inline choices={list} value={current} defaultKey={current} onChange={onChange} />));
+    expect(options()[0]?.getAttribute("data-checked")).toBe("true");
+    expect(options()[0]?.textContent).toContain("Default model");
+    expect([...container.querySelectorAll("[cmdk-group-heading]")].map(node => node.textContent)).toEqual(["OpenRouter", "Google"]);
+    search("Gemini");
+    expect(options()).toHaveLength(1);
+    await act(async () => (options()[0] as HTMLElement).click());
+    expect(onChange).toHaveBeenCalledExactlyOnceWith("google::gemini");
+  });
+
   it.each([
     ["desktop", "On the Mico's PC"],
     ["server", "In the cloud"],
@@ -94,11 +110,11 @@ describe("ChatModelPicker", () => {
     ];
     act(() => root.render(<ChatModelPicker id="model" inline choices={list} value={list[0]!.key} onChange={onChange} nativeHost={nativeHost} />));
     const provider = container.querySelector<HTMLButtonElement>('button[aria-label="Provider"]')!;
-    expect(provider.textContent).toBe("OpenCode");
+    expect(provider.textContent).toBe("All providers");
     await act(async () => provider.click());
     expect([...document.querySelectorAll('[data-slot="select-item"]')].map(item => item.textContent))
-      .toEqual(["OpenCode", "On your PC"]);
-    const sameProvider = [...document.querySelectorAll<HTMLElement>('[data-slot="select-item"]')][0]!;
+      .toEqual(["All providers", "OpenCode", "On your PC"]);
+    const sameProvider = [...document.querySelectorAll<HTMLElement>('[data-slot="select-item"]')][1]!;
     await act(async () => sameProvider.click());
     const routes = container.querySelector('[role="group"][aria-label="OpenCode"]');
     const buttons = [...routes!.querySelectorAll("button")];

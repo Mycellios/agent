@@ -1,6 +1,6 @@
 ## Improved
 
-- The chat model picker gives model names room to wrap and groups each provider's connections together. A Mico with a custom model can go back to following the general model from the same menu.
+- The chat model picker searches across providers at once, groups models by connection and shows long names in full. A Mico with a custom model can go back to following the general model from the same menu.
 - Settings → Models shows the default model and the shared backups together. It can suggest a backup from another connection that is already included.
 
 ## Fixed

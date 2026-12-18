@@ -21,12 +21,12 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@mycellios/ui-web";
-import { Check, ChevronDownIcon, Settings2 } from "lucide-react";
+import { ChevronDownIcon, Settings2 } from "lucide-react";
 import { useId, useMemo, useState, type ReactNode } from "react";
 import { InfoTooltip } from "../../components/InfoTooltip";
 import { SmallContextHint, SmallContextMark } from "../../components/SmallContextMark";
 import { TextOnlyMark } from "../../components/TextOnlyMark";
-import { providerLogoKey } from "../../components/ProviderLogo";
+import { ProviderLogo, providerLogoKey } from "../../components/ProviderLogo";
 
 const PROVIDER_BRANDS: Partial<Record<string, string>> = {
   openai: "ChatGPT",
@@ -70,7 +70,7 @@ export function ChatModelPicker({
   providerIds?: Readonly<Record<string, string>>;
   nativeHost?: "desktop" | "server";
   initialProvider?: string | null;
-  onProviderChange?: (provider: string) => void;
+  onProviderChange?: (provider: string | null) => void;
   modelOrigins?: Readonly<Record<string, "network" | "antseed">>;
   /** AntSeed models with an exact-zero price; they lead the AntSeed group. */
   freeModels?: ReadonlySet<string>;
@@ -89,12 +89,14 @@ export function ChatModelPicker({
   const [query, setQuery] = useState("");
   const [olderOpen, setOlderOpen] = useState<ReadonlySet<string>>(() => new Set());
   const providers = [...new Set([...Object.keys(providerIds ?? {}), ...choices.flatMap((choice) => choice.providerLabel ? [choice.providerLabel] : [])])];
-  const [provider, setProvider] = useState(() =>
-    initialProvider ?? choices.find((choice) => choice.key === (value || defaultKey))?.providerLabel ?? null,
-  );
-  const activeProvider = provider && providers.includes(provider) ? provider : providers[0];
+  const current = choices.find(choice => choice.key === (value || defaultKey))?.providerLabel;
+  const multiple = new Set(choices.map(choice => choice.providerLabel).filter(Boolean)).size > 1;
+  const [provider, setProvider] = useState(initialProvider ?? null);
+  const all = inline && multiple && (!provider || !providers.includes(provider));
+  const activeProvider = all ? undefined : provider && providers.includes(provider) ? provider : current ?? providers[0];
   const providerId = (name: string) =>
     providerIds?.[name] ?? choices.find(choice => choice.providerLabel === name)?.provider;
+  const runProgram = (program: string) => t`Run ${program}`;
   const providerOrigin = (name: string) => {
     const id = providerId(name);
     if (id?.startsWith("native-")) {
@@ -106,28 +108,34 @@ export function ChatModelPicker({
   };
   const unavailableKeys = new Map(choices.filter(choice => choice.unavailable).map(choice => [choice.key, choice.unavailableLabel] as const));
   const grouped = useMemo(() => {
-    if (!inline || !activeProvider) return groupModelChoices(choices, query);
-    const data = filterModelChoices(choices.filter(choice => choice.providerLabel === activeProvider), query);
-    return [{ key: activeProvider, heading: undefined, data: data.map(choice => ({
-      ...choice, title: choice.title ?? choice.modelLabel ?? choice.label,
-    })) }];
-  }, [choices, inline, activeProvider, query]);
-  const networkHeading = t`Mycellios network`;
-  const antseedHeading = "AntSeed";
-  const showNetworkSection = inline && activeProvider === "Mycellios" && modelOrigins !== undefined;
-  const antseedChoices = showNetworkSection ? grouped.flatMap(section => section.data.filter(choice => modelOrigins[choice.key] === "antseed")) : [];
-  const keepNetworkSection = showNetworkSection && !query.trim();
-  const sections = showNetworkSection
-    ? [
-      { key: "mycellios-network", heading: networkHeading, data: grouped.flatMap(section => section.data.filter(choice => modelOrigins[choice.key] === "network")) },
-      // Free AntSeed models get their own heading, so people find them without reading prices.
-      // The recommended free route leads, so it is not lost among dozens of free sellers.
-      { key: "mycellios-antseed-free", heading: t`Free`, data: antseedChoices.filter(choice => freeModels?.has(choice.key))
+    if (!inline) return groupModelChoices(choices, query);
+    const groups = new Map<string, ChatModelChoice[]>();
+    if (activeProvider === "Mycellios") groups.set(activeProvider, []);
+    for (const choice of filterModelChoices(choices, query)) {
+      const name = choice.providerLabel ?? "";
+      if (!all && activeProvider && name !== activeProvider) continue;
+      const data = groups.get(name) ?? [];
+      const row = { ...choice, title: choice.title ?? choice.modelLabel ?? choice.label };
+      if (choice.key === value && !query.trim() && name !== "Mycellios") data.unshift(row);
+      else data.push(row);
+      groups.set(name, data);
+    }
+    return [...groups].sort(([a], [b]) => Number(b === current) - Number(a === current))
+      .map(([key, data]) => ({ key, heading: all ? key : undefined, data }));
+  }, [choices, inline, activeProvider, all, current, query, value]);
+  const keepNetworkSection = inline && !query.trim() && modelOrigins !== undefined &&
+    (activeProvider === "Mycellios" || grouped.some(section => section.key === "Mycellios"));
+  const sections = grouped.flatMap(section => {
+    if (!inline || section.key !== "Mycellios" || !modelOrigins) return [section];
+    const external = section.data.filter(choice => modelOrigins[choice.key] === "antseed");
+    return [
+      { key: "mycellios-network", heading: t`Mycellios network`, data: section.data.filter(choice => modelOrigins[choice.key] === "network") },
+      { key: "mycellios-antseed-free", heading: t`Free`, data: external.filter(choice => freeModels?.has(choice.key))
         .sort((a, b) => Number(Boolean(recommendedModels?.has(b.key))) - Number(Boolean(recommendedModels?.has(a.key)))) },
-      { key: "mycellios-antseed", heading: antseedHeading, data: antseedChoices.filter(choice => !freeModels?.has(choice.key)) },
-      ...grouped.map(section => ({ ...section, data: section.data.filter(choice => !modelOrigins[choice.key]) })),
-    ].filter(section => section.data.length || keepNetworkSection && section.key === "mycellios-network")
-    : grouped;
+      { key: "mycellios-antseed", heading: "AntSeed", data: external.filter(choice => !freeModels?.has(choice.key)) },
+      { ...section, data: section.data.filter(choice => !modelOrigins[choice.key]) },
+    ].filter(group => group.data.length || keepNetworkSection && group.key === "mycellios-network");
+  });
   const selected = choices.find((choice) => choice.key === value) ?? choices[0];
   const textOnly = selected?.images === false;
   const imagesHint = <span id={imagesHintId} hidden>{t`Can't read images`}</span>;
@@ -194,7 +202,7 @@ export function ChatModelPicker({
     <Command
       id={inline ? id : undefined}
       shouldFilter={false}
-      className={`h-auto min-h-0 max-h-(--available-height) rounded-none bg-popover *:data-[slot=command-input-wrapper]:shrink-0 ${inline ? "*:data-[slot=command-input-wrapper]:p-0 [&_[data-slot=input-group]]:h-8! [&_[data-slot=input-group]]:rounded-md! [&_[data-slot=input-group]]:border-0! [&_[data-slot=input-group]]:bg-muted/50! [&_[data-slot=input-group-addon]]:hidden [&_[data-slot=command-input]]:px-2.5" : ""}`}
+      className={`h-auto min-h-0 max-h-(--available-height) rounded-none bg-popover *:data-[slot=command-input-wrapper]:shrink-0 ${inline ? "*:data-[slot=command-input-wrapper]:p-0 [&_[data-slot=input-group]]:h-8! [&_[data-slot=input-group]]:rounded-md! [&_[data-slot=input-group]]:border-0! [&_[data-slot=input-group]]:bg-muted/50! [&_[data-slot=command-input]]:pe-2.5" : ""}`}
     >
       <CommandInput
         value={query}
@@ -208,7 +216,13 @@ export function ChatModelPicker({
         </CommandEmpty> : null}
         {sections.map((section) => (
           <CommandGroup key={section.key} forceMount={keepNetworkSection && section.key === "mycellios-network"}
-            className={inline ? "p-0 pt-1" : undefined} heading={section.heading}>
+            className={inline ? "p-0 pt-1" : undefined} heading={all && section.heading ? (
+              <span className="flex items-center gap-2 py-0.5 font-semibold">
+                <ProviderLogo name={section.data[0]?.providerLabel ?? "Mycellios"} providerId={section.data[0]?.provider} />
+                <span className="min-w-0 wrap-anywhere">{section.data[0]?.provider?.startsWith("native-") ? runProgram(section.heading) : section.heading}</span>
+                {section.data[0]?.provider?.startsWith("native-") ? <span className="min-w-0 wrap-anywhere font-normal">· {providerOrigin(section.key)}</span> : null}
+              </span>
+            ) : section.heading}>
             {section.key === "mycellios-network" && section.data.length === 0 && mycelliosCatalogReady ? (
               <p role="status" className="px-2.5 py-2 text-xs text-muted-foreground">{t`No chat models available right now.`}</p>
             ) : null}
@@ -222,7 +236,7 @@ export function ChatModelPicker({
                 data-checked={choice.key === value}
                 disabled={unavailableKeys.has(choice.key)}
                 className={inline
-                  ? "min-h-9 items-start gap-2 rounded-md px-2.5 py-2 text-sm [&>svg:last-child]:hidden"
+                  ? "min-h-10 gap-2 rounded-md px-2.5 py-2 text-sm pointer-coarse:min-h-11 data-[checked=true]:font-medium"
                   : undefined}
                 aria-describedby={describedBy(choice)}
                 onSelect={() => {
@@ -230,11 +244,10 @@ export function ChatModelPicker({
                   openChange(false);
                 }}
               >
-                {inline ? <Check aria-hidden className={`mt-0.5 size-4 shrink-0 ${choice.key === value ? "" : "invisible"}`} /> : null}
                 <span className="flex min-w-0 flex-1 flex-col items-start">
                   <span className="max-w-full whitespace-normal wrap-anywhere" dir="auto">{choice.title ?? choice.label}</span>
                   {inline && choice.key && choice.key === defaultKey ? (
-                    <span id={defaultHintId} className="text-xs text-muted-foreground">{t`Default model`}</span>
+                    <span id={defaultHintId} className="text-xs font-normal text-muted-foreground">{t`Default model`}</span>
                   ) : null}
                   {unavailableKeys.has(choice.key) ? <span className="text-xs text-muted-foreground">{unavailableKeys.get(choice.key) ?? t`Unavailable`}</span> : null}
                 </span>
@@ -308,12 +321,18 @@ export function ChatModelPicker({
           <div className="flex flex-wrap items-center gap-2">
             {providers.length ? (
               <OptionSelect aria-label={t`Provider`} size="sm"
-                className="min-h-8 min-w-0 flex-1 py-1.5 data-[size=sm]:h-auto *:data-[slot=select-value]:whitespace-normal *:data-[slot=select-value]:wrap-anywhere"
-                value={activeFamilyKey ?? null}
-                options={[...families].map(([value, family]) => ({
+                className="min-h-8 min-w-0 flex-1 border-0 bg-transparent px-2 py-1.5 font-medium shadow-none dark:bg-transparent data-[size=sm]:h-auto *:data-[slot=select-value]:whitespace-normal *:data-[slot=select-value]:wrap-anywhere"
+                value={all ? "all" : activeFamilyKey ?? null}
+                options={[...(multiple ? [{ value: "all", label: t`All providers` }] : []), ...[...families].map(([value, family]) => ({
                   value, label: family.routes.length > 1 ? family.label : family.routes[0]!.name,
-                }))}
+                }))]}
                 onValueChange={key => {
+                  if (key === "all") {
+                    setProvider(null);
+                    onProviderChange?.(null);
+                    setQuery("");
+                    return;
+                  }
                   const route = families.get(key)?.routes[0];
                   if (route && key !== activeFamilyKey) browseProvider(route.name);
                 }} />
@@ -338,7 +357,7 @@ export function ChatModelPicker({
               const program = id === "native-codex" ? "Codex" : name;
               const providerName = name === `${activeFamily.label} · ${source}` ? source : name;
               const title = runsProgram
-                ? t`Run ${program}`
+                ? runProgram(program)
                 : providerName;
               return (
                 <Button key={name} type="button" size="sm" variant={name === activeProvider ? "secondary" : "ghost"}
@@ -355,7 +374,7 @@ export function ChatModelPicker({
         {!hasAlternatives && activeProvider && (linkedPc || activeId?.startsWith("native-")) ? (
           <p className="px-1 text-xs text-muted-foreground">{linkedPc ? t`Via a linked PC` : providerOrigin(activeProvider)}</p>
         ) : null}
-        {providerContent?.(activeProvider ?? "") ?? options}
+        {(activeProvider && providerContent?.(activeProvider)) ?? options}
         {activeProvider && catalogProviders?.includes(activeProvider) && onExplore ? (
           <Button type="button" variant="ghost" size="sm" className="mt-1 w-full justify-start gap-2" onClick={() => onExplore(activeProvider)}>
             {t`Explore catalog`}

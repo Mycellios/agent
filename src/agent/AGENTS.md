@@ -2926,7 +2926,9 @@
   > Models manages provider connections. Preserve saved account and Space model
   defaults and fallbacks. A specific choice updates only that Mico and can run
   with its own connection even if the account has no general model. The header
-  uses one provider selector above a full-width searchable model list. Keep
+  searches all connected model lists by default, grouped by provider, with an
+  optional provider filter. Keep the active provider first and preserve the
+  Mycellios network, free and external ordering within its group. Keep
   model names readable at mobile widths. Mark the effective selection and let
   a Mico with an override return to the general model by clearing its override.
   Reselecting an inherited model keeps inheritance. Shared defaults and backups
