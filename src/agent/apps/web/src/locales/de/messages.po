@@ -8771,6 +8771,10 @@ msgstr "Pausiert: Du hast Mycellios zwei Wochen lang nicht genutzt. Es startet w
 msgid "Not set up yet: this Mico has reached its limit of active routines. Pause or delete one of its routines to make room for the evening check."
 msgstr "Noch nicht eingerichtet: Dieser Mico hat sein Limit an aktiven Routinen erreicht. Pausiere oder lösche eine seiner Routinen, um Platz für den abendlichen Check zu schaffen."
 
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "Not set up yet: another active routine of this Mico is already called \"Open loops\". Rename, pause or delete it to make room for the evening check."
+msgstr "Noch nicht eingerichtet: Eine andere aktive Routine dieses Mico heißt bereits \"Open loops\". Benenne sie um, pausiere oder lösche sie, um Platz für den abendlichen Check zu schaffen."
+
 #: src/pages/settings/MorningBriefSettings.tsx
 msgid "Paused: this Mico now answers with a CLI on a computer. Pick a Mico that answers with a model on the server."
 msgstr "Pausiert: Dieser Mico antwortet jetzt mit einer CLI auf einem Computer. Wähle einen Mico, der mit einem Modell auf dem Server antwortet."

@@ -8770,6 +8770,10 @@ msgstr "一時停止中：2 週間 Mycellios を使用していません。次�
 msgid "Not set up yet: this Mico has reached its limit of active routines. Pause or delete one of its routines to make room for the evening check."
 msgstr "まだ設定されていません：この Mico は有効なルーティンの上限に達しています。夕方チェックの枠を空けるには、ルーティンのいずれかを一時停止するか削除してください。"
 
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "Not set up yet: another active routine of this Mico is already called \"Open loops\". Rename, pause or delete it to make room for the evening check."
+msgstr "まだ設定されていません：この Mico の別の有効なルーティンがすでに \"Open loops\" という名前です。夕方チェックの枠を空けるには、その名前を変更するか、一時停止または削除してください。"
+
 #: src/pages/settings/MorningBriefSettings.tsx
 msgid "Paused: this Mico now answers with a CLI on a computer. Pick a Mico that answers with a model on the server."
 msgstr "一時停止中：この Mico は現在コンピューター上の CLI で応答します。サーバー上のモデルで応答する Mico を選んでください。"

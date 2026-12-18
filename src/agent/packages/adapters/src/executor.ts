@@ -533,7 +533,14 @@ import {
 import { findPendingRoutineTick, foldIntoLimitWait, foldIntoPcPause, routineTimerNonce } from "./routine-coalescing.js";
 import { lateRoutineRunInstruction } from "./routine-lateness.js";
 import { routineLimitChoice, settleRoutineAtLimit } from "./routine-limit.js";
-import { readForgottenReviewItems, routineTaskInstructions, tickRoutineWatch } from "./routine-watch.js";
+import {
+  parseRoutineWatchState,
+  pendingReviewClaimState,
+  readForgottenReviewItems,
+  releasePendingReviewClaim,
+  routineTaskInstructions,
+  tickRoutineWatch,
+} from "./routine-watch.js";
 import { renderRoutineHandoff } from "./routine-context.js";
 import { lazyRunComputer } from "./run-computer.js";
 import { escalateFailureToPrincipal } from "./principal-help.js";
@@ -3825,6 +3832,15 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
         }
         admittedBriefRun = check.run;
       }
+      // A scheduled pending review's claim is provisional: it names the instant its run is made (also
+      // the run's createdAt), so a run that ends quiet before any model turn can give exactly this
+      // claim back (releasePendingReviewClaim) instead of holding off the next real review.
+      const reviewClaimedAt = watchTick?.run && managedSource === PENDING_REVIEW_SOURCE ? new Date() : null;
+      const claimedWatchState = watchTick?.run
+        ? reviewClaimedAt
+          ? pendingReviewClaimState(watchTick.state, parseRoutineWatchState(routine.watchState), reviewClaimedAt)
+          : watchTick.state
+        : undefined;
       const claimGeneric = () => deps.prisma.$transaction(async (tx) => {
         const updated = await tx.routine.updateMany({
           where: {
@@ -3837,7 +3853,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
             lastRunAt: new Date(),
             nextRunAt,
             ...(nextRunAt ? {} : { active: false }),
-            ...(watchTick?.run ? { watchState: watchTick.state } : {}),
+            ...(claimedWatchState ? { watchState: claimedWatchState } : {}),
           },
         });
         if (updated.count !== 1) return null;
@@ -3930,6 +3946,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
             routineId: routine.id,
             ...(timerTick ? { clientNonce: routineTimerNonce(routine.id, scheduledFor) } : {}),
             ...(offline > 0 ? { missedRuns: offline, missedReason: "offline" } : {}),
+            ...(reviewClaimedAt ? { createdAt: reviewClaimedAt } : {}),
             ...routineRunModelPin(currentModel),
           },
         });
@@ -4194,6 +4211,8 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
         ? run.checkpoint : null;
       let { resumeCheckpoint, heldForTakeover, resumeHeldLease, takeoverResume } =
         takeoverContinuePlan(run);
+      // What an earlier attempt left to continue from, read before the claim below clears it.
+      const checkpointAtClaim = run.checkpoint;
 
       const fence = nextFence(run.leaseFence);
       const now = new Date();
@@ -4331,17 +4350,22 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
         await quietRunBeforeTurn(deps, run, { attemptId: quietAttempt.id, workerId, fence, live: loopsTurn });
         return;
       }
-      // A pending review (scheduled or Run now) starts its first attempt only while something is still
+      // A pending review (scheduled or Run now) reaches the model only while the operator switch is on
+      // (checked on every attempt) and, before it has done anything, while something is still
       // forgotten: the last item may have been finished since the watch saw it, or Run now was asked
-      // with nothing open. Read again here, before any PC wait, computer, Credit reservation or model
-      // call; otherwise it ends quiet (nothing posted). Only a run of the review routine itself (by its
-      // provenance): a queued run whose routine was deleted keeps the review's limits as before.
-      const reviewRoutine = managedRoutineKind === "review" && !current.startedAt && run.routineId
+      // with nothing open. Read again here, on the first attempt, after a setup failure and after a
+      // restart with no prior work, before any PC wait, computer, Credit reservation or model call;
+      // otherwise it ends quiet (nothing posted). A run that already worked (a checkpoint to resume, a
+      // tool call or message of its own) continues: its own edits may have emptied the list. Only a
+      // run of the review routine itself (by its provenance): a queued run whose routine was deleted
+      // keeps the review's limits as before.
+      const reviewRoutine = managedRoutineKind === "review" && run.routineId
         ? await deps.prisma.routine.findUnique({ where: { id: run.routineId }, select: { createdByTokenName: true, createdByTokenId: true } })
         : null;
       if (reviewRoutine && managedRoutineSource(reviewRoutine) === PENDING_REVIEW_SOURCE) {
+        const priorWork = await reviewRunHasPriorWork(deps.prisma, current, Boolean(checkpointAtClaim || resumeCheckpoint || heldForTakeover || takeoverResume));
         const reviewQuietReason = !pendingReviewEnabled() ? "off"
-          : (await readForgottenReviewItems(deps.prisma, run, new Date())).length === 0 ? "nothing_forgotten"
+          : !priorWork && (await readForgottenReviewItems(deps.prisma, run, new Date())).length === 0 ? "nothing_forgotten"
           : null;
         if (reviewQuietReason) {
           const claimed = await deps.prisma.run.updateMany({
@@ -4349,6 +4373,10 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
             data: { waitingForDevice: null },
           });
           if (claimed.count !== 1) return;
+          // No review happened: a scheduled run gives its claim back (never a Run now or a retry run).
+          if (!priorWork && !current.clientNonce && !current.retryOfRunId) {
+            await releasePendingReviewClaim(deps.prisma, run.routineId!, current.createdAt).catch(() => false);
+          }
           const quietAttempt = await deps.prisma.attempt.create({ data: { runId, fence, status: "running" } });
           getLogger().info("pending_review.quiet_before_model", { "run.id": runId, reason: reviewQuietReason });
           await quietRunBeforeTurn(deps, run, { attemptId: quietAttempt.id, workerId, fence });
@@ -13738,6 +13766,26 @@ const RUN_SETUP_RETRY_ERROR = "Run setup failed; retrying";
  * Setup failures in a row before the current attempt. Busy-computer and database waits are
  * setup_failed attempts without an error; they neither count nor break the streak.
  */
+/**
+ * Whether an earlier attempt of this pending review already did something its next attempt must
+ * continue from: a checkpoint or takeover to resume, or anything of its turn recorded in the thread
+ * (a tool call, a message). Never true before the run's first start, nor after a setup failure or a
+ * restart that never reached its turn (only the start and the routine's own firing are recorded then).
+ */
+async function reviewRunHasPriorWork(
+  prisma: PrismaClient,
+  run: { id: string; startedAt: Date | null },
+  resuming: boolean,
+): Promise<boolean> {
+  if (resuming) return true;
+  if (!run.startedAt) return false;
+  const turn = await prisma.event.findFirst({
+    where: { runId: run.id, type: { notIn: ["run.started", "routine.fired"] } },
+    select: { id: true },
+  });
+  return turn !== null;
+}
+
 async function setupFailureStreak(prisma: PrismaClient, runId: string): Promise<number> {
   const recent = await prisma.attempt.findMany({
     where: {

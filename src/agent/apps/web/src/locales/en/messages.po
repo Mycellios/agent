@@ -20270,6 +20270,10 @@ msgstr "Paused: you have not used Mycellios for two weeks. It starts again after
 msgid "Not set up yet: this Mico has reached its limit of active routines. Pause or delete one of its routines to make room for the evening check."
 msgstr "Not set up yet: this Mico has reached its limit of active routines. Pause or delete one of its routines to make room for the evening check."
 
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "Not set up yet: another active routine of this Mico is already called \"Open loops\". Rename, pause or delete it to make room for the evening check."
+msgstr "Not set up yet: another active routine of this Mico is already called \"Open loops\". Rename, pause or delete it to make room for the evening check."
+
 #: src/pages/settings/MorningBriefSettings.tsx
 msgid "Paused: this Mico now answers with a CLI on a computer. Pick a Mico that answers with a model on the server."
 msgstr "Paused: this Mico now answers with a CLI on a computer. Pick a Mico that answers with a model on the server."

@@ -7,11 +7,12 @@ import {
   type Bot,
   type OpenLoopsState,
 } from "@mycellios/contracts";
+import { openLoopsMicoAllowed } from "@mycellios/core";
 import { Button, OptionSelect, Switch } from "@mycellios/ui-web";
 import { SettingsGroup, SettingsRow } from "../../components/SettingsRows";
 import { useSpaceRpc } from "../../lib/space-rpc";
 import type { RpcClient } from "../../lib/rpc";
-import { morningBriefBotAllowed, morningBriefMissing } from "./MorningBriefSettings";
+import { morningBriefMissing } from "./MorningBriefSettings";
 
 const HOURS = Array.from({ length: OPEN_LOOPS_HOUR_MAX - OPEN_LOOPS_HOUR_MIN + 1 }, (_, index) => OPEN_LOOPS_HOUR_MIN + index);
 
@@ -48,7 +49,9 @@ export function OpenLoopsSettings({ bots }: { bots: Bot[] }) {
   }, [client, selected]);
   if (!loops || bots.length === 0 || missing === client) return null;
   const bot = bots.find((item) => item.id === selected);
-  const onServer = bot ? morningBriefBotAllowed(bot) : false;
+  // The server's own rule (Pi loop, and not a model that lives on the Mico's PC): a check that is off
+  // is offered back only where it could run; turning it off stays possible while it is on.
+  const onServer = bot ? openLoopsMicoAllowed({ agentEngine: bot.agentEngine, modelProvider: bot.modelProvider }) : false;
   const available = state?.available ?? false;
   const timezone = state?.timezone ?? null;
   async function change(patch: { enabled?: boolean; hour?: number }) {
@@ -80,8 +83,8 @@ export function OpenLoopsSettings({ bots }: { bots: Bot[] }) {
   // it, which needs a time zone first.
   const notMadeYet = Boolean(state?.enabled && !state.routineId);
   // The server says it cannot run here (a model on the Mico's PC) or cannot be made yet (no free
-  // routine slot): choosing an hour or Run now would only be refused.
-  const blocked = state?.pausedReason === "engine" || state?.pausedReason === "routine_limit";
+  // routine slot, or another routine has its name): choosing an hour or Run now would only be refused.
+  const blocked = state?.pausedReason === "engine" || state?.pausedReason === "routine_limit" || state?.pausedReason === "name_taken";
   const locked = !state || saving || !available || state.unreadable || !onServer || blocked || (notMadeYet && !timezone);
   const lastCheck = state?.lastCheckAt ? new Date(state.lastCheckAt).toLocaleString() : null;
   return <SettingsGroup title={t`Evening check of open loops`}>
@@ -96,6 +99,7 @@ export function OpenLoopsSettings({ bots }: { bots: Bot[] }) {
       {state && available && (!onServer || state.pausedReason === "engine") && <p role="status" className="text-sm">{t`The evening check needs a Mico that answers with a model on the server, not with a CLI on a computer.`}</p>}
       {state?.pausedReason === "inactive" && <p role="status" className="text-sm">{t`Paused: you have not used Mycellios for two weeks. It starts again after your next message.`}</p>}
       {state?.pausedReason === "routine_limit" && <p role="status" className="text-sm">{t`Not set up yet: this Mico has reached its limit of active routines. Pause or delete one of its routines to make room for the evening check.`}</p>}
+      {state?.pausedReason === "name_taken" && <p role="status" className="text-sm">{t`Not set up yet: another active routine of this Mico is already called "Open loops". Rename, pause or delete it to make room for the evening check.`}</p>}
     </div>
     <SettingsRow label={t`Check open loops in the evening`}
       description={state && available ? (timezone ? t`Time zone: ${timezone}` : t`No time zone saved`) : undefined}

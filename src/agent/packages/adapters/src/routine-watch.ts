@@ -20,7 +20,7 @@ import {
   pendingReviewEnabled,
   watchToolRefusal,
 } from "@mycellios/core";
-import type { ComputerMode, PrismaClient, ThreadEvents } from "@mycellios/db";
+import type { ComputerMode, Prisma, PrismaClient, ThreadEvents } from "@mycellios/db";
 import {
   appendEventInTransaction,
   createThreadMessageInTransaction,
@@ -181,9 +181,7 @@ async function checkPending(
     throw new RoutineWatchRetry("The open work could not be read just now.");
   }
   if (forgotten.length === 0) return settle(PENDING_NONE, previous ? "unchanged" : "baseline");
-  const fingerprint = createHash("sha256")
-    .update(now.toISOString().slice(0, 10))
-    .digest("hex");
+  const fingerprint = pendingDayFingerprint(now);
   const reviewedAt = lastReview ? Date.parse(lastReview) : Number.NaN;
   // One review per UTC day and never closer than 20 hours, so nothing that appears, vanishes and
   // reappears, and no short interval, can start a second one.
@@ -204,6 +202,61 @@ async function checkPending(
       entries: { lastReview: now.toISOString() },
     },
   };
+}
+
+/** The pending review's fingerprint for one UTC day (one review a day at most). */
+function pendingDayFingerprint(at: Date): string {
+  return createHash("sha256").update(at.toISOString().slice(0, 10)).digest("hex");
+}
+
+/**
+ * The state a scheduled pending review records when its run is made. Provisional: `lastReview` is the
+ * instant the run was made (the run's own `createdAt`, so its turn can name it), the day fingerprint is
+ * that instant's, and `previousReview` keeps the review before it. A run that then ends quiet before
+ * any model turn gives exactly this claim back (releasePendingReviewClaim).
+ */
+export function pendingReviewClaimState(
+  state: RoutineWatchState,
+  previous: RoutineWatchState | null,
+  claimedAt: Date,
+): RoutineWatchState {
+  const earlier = previous?.entries?.lastReview;
+  return {
+    ...state,
+    fingerprint: pendingDayFingerprint(claimedAt),
+    entries: { lastReview: claimedAt.toISOString(), ...(earlier ? { previousReview: earlier } : {}) },
+  };
+}
+
+/**
+ * Gives back the claim of a scheduled pending review whose run ended quiet before any model turn: no
+ * review happened, so the next check may run one (still at least PENDING_REVIEW_MIN_GAP_MS after the
+ * review before it). Only while the routine still holds exactly this claim (its `lastReview` is the
+ * run's `createdAt` and its day fingerprint that day's): a newer or an earlier actual review, or any
+ * other state, is left as it is. One compare-and-set on the state read; false when nothing changed.
+ */
+export async function releasePendingReviewClaim(
+  prisma: Pick<PrismaClient, "routine">,
+  routineId: string,
+  claimedAt: Date,
+): Promise<boolean> {
+  const row = await prisma.routine.findUnique({ where: { id: routineId }, select: { watchState: true } });
+  const state = parseRoutineWatchState(row?.watchState);
+  if (!row || !state) return false;
+  if (state.entries?.lastReview !== claimedAt.toISOString() || state.fingerprint !== pendingDayFingerprint(claimedAt)) return false;
+  const earlier = state.entries.previousReview;
+  const released: RoutineWatchState = {
+    checkedAt: state.checkedAt,
+    outcome: "unchanged",
+    fingerprint: PENDING_NONE,
+    detail: null,
+    ...(earlier ? { entries: { lastReview: earlier } } : {}),
+  };
+  const updated = await prisma.routine.updateMany({
+    where: { id: routineId, watchState: { equals: row.watchState as Prisma.InputJsonValue } },
+    data: { watchState: released },
+  });
+  return updated.count === 1;
 }
 
 type Reading = {

@@ -8769,6 +8769,10 @@ msgstr "מושהה: לא השתמשת ב-Mycellios במשך שבועיים. הו
 msgid "Not set up yet: this Mico has reached its limit of active routines. Pause or delete one of its routines to make room for the evening check."
 msgstr "עדיין לא הוגדרה: Mico הזה הגיע למגבלת הרוטינות הפעילות שלו. השהו או מחקו אחת מהרוטינות שלו כדי לפנות מקום לבדיקת הערב."
 
+#: src/pages/settings/OpenLoopsSettings.tsx
+msgid "Not set up yet: another active routine of this Mico is already called \"Open loops\". Rename, pause or delete it to make room for the evening check."
+msgstr "עדיין לא הוגדרה: רוטינה פעילה אחרת של Mico הזה כבר נקראת \"Open loops\". שנו את שמה, השהו או מחקו אותה כדי לפנות מקום לבדיקת הערב."
+
 #: src/pages/settings/MorningBriefSettings.tsx
 msgid "Paused: this Mico now answers with a CLI on a computer. Pick a Mico that answers with a model on the server."
 msgstr "מושהה: ה-Mico הזה עונה כעת באמצעות CLI במחשב. בחרו Mico שעונה באמצעות מודל בשרת."

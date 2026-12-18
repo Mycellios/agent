@@ -21,6 +21,7 @@ import {
   findRoutineOwnThread,
   followRoutineRenameInTransaction,
   routineRunIn,
+  withTransactionRetry,
 } from "@mycellios/db";
 
 import { localDateTime } from "./current-time.js";
@@ -351,9 +352,30 @@ type RoutineLimitScope = {
   grouped: boolean;
   threadId: string | null;
   name: string;
-  /** Check again together with the insert, under the Mico's row lock. */
-  lockBot: boolean;
 };
+
+type Tx = Parameters<Parameters<PrismaClient["$transaction"]>[0]>[0];
+
+/**
+ * The one lock order of every transaction that writes a Mico's routines or the runs of its managed
+ * routines (creation by any tool, API or managed setup, the evening check's claim and Run now):
+ *
+ *   1. the chat thread the new row points at, FOR KEY SHARE (the lock its foreign key takes anyway),
+ *      taken first because publication (finalizeRun) and every other chat write lock that thread
+ *      FOR UPDATE first and the Mico's row last (it touches `bots.updatedAt` at the end);
+ *   2. the Mico's row, FOR UPDATE: two creators of one Mico take turns, so the count of active
+ *      routines and the insert are one step and MAX_ACTIVE_ROUTINES_PER_BOT holds for all of them;
+ *   3. its routine rows.
+ *
+ * Taking the Mico first and reaching the thread through the insert's foreign key deadlocked against a
+ * publication in that chat (40P01). Nothing else is locked (no Needs-you lock) and nothing outside
+ * the database is awaited inside; wake-ups and thread events are sent after the commit. The morning
+ * brief, off by default, still takes the person's lock and then the Mico's row before its insert.
+ */
+export async function lockRoutineWriters(tx: Tx, target: { threadId: string | null; botId: string }) {
+  if (target.threadId) await tx.$queryRaw`SELECT id FROM threads WHERE id = ${target.threadId} FOR KEY SHARE`;
+  await tx.$queryRaw`SELECT id FROM bots WHERE id = ${target.botId} FOR UPDATE`;
+}
 
 /** Why this routine may not be added now (an active one of the same name, or the limit), if so. */
 async function routineLimitRefusal(
@@ -381,24 +403,23 @@ async function routineLimitRefusal(
 }
 
 /**
- * Inserts the routine. With `lockBot` the limit is checked again and the row inserted in one
- * transaction under the Mico's row lock (`SELECT ... FOR UPDATE` on bots), the lock the evening
- * check of open loops takes before its own count and insert, so two managed routines made at the
- * same moment take turns and never pass MAX_ACTIVE_ROUTINES_PER_BOT. Lock order: the Mico's row,
- * then the routine row, as everywhere else; nothing else is locked or awaited inside.
+ * Inserts the routine for every creator: the limit and the name are checked again and the row
+ * inserted in one transaction under lockRoutineWriters (its thread, then the Mico's row), so two
+ * creations at the same moment (a tool, the API, the pending review, the evening check) take turns
+ * and never pass MAX_ACTIVE_ROUTINES_PER_BOT. Database only, retried on a serialization failure or
+ * deadlock; the caller enqueues the wake-up and announces the routine after it returns.
  */
 async function insertWithinRoutineLimit(
   prisma: PrismaClient,
   scope: RoutineLimitScope,
   data: Prisma.RoutineUncheckedCreateInput,
 ): Promise<{ row: Awaited<ReturnType<PrismaClient["routine"]["create"]>> } | { error: string }> {
-  if (!scope.lockBot) return { row: await prisma.routine.create({ data }) };
-  return prisma.$transaction(async (tx) => {
-    await tx.$queryRaw`SELECT id FROM bots WHERE id = ${scope.botId} FOR UPDATE`;
+  return withTransactionRetry(() => prisma.$transaction(async (tx) => {
+    await lockRoutineWriters(tx, { threadId: scope.threadId, botId: scope.botId });
     const refused = await routineLimitRefusal(tx, scope);
     if (refused) return { error: refused };
     return { row: await tx.routine.create({ data }) };
-  });
+  }));
 }
 
 /**
@@ -423,11 +444,6 @@ export async function createScheduleFromTool(
     schedule: Record<string, unknown>;
     /** Set only by the routine API, so the row is marked as created by a token from the start. */
     provenance?: Partial<RoutineProvenance>;
-    /**
-     * Check the limit and insert under the Mico's row lock (see insertWithinRoutineLimit). Set by
-     * the managed pending review, which may be made at the same moment as the evening check.
-     */
-    lockBot?: boolean;
   },
 ) {
   const routineBotId = input.target?.botId ?? input.botId;
@@ -445,7 +461,7 @@ export async function createScheduleFromTool(
   const routineThreadId = input.target?.threadId ?? ownThreadId;
   const grouped = !input.target && input.inGroup;
 
-  const limit = { spaceId: input.spaceId, botId: routineBotId, grouped: Boolean(grouped), threadId: routineThreadId, name, lockBot: input.lockBot === true };
+  const limit = { spaceId: input.spaceId, botId: routineBotId, grouped: Boolean(grouped), threadId: routineThreadId, name };
   const refused = await routineLimitRefusal(deps.prisma, limit);
   if (refused) return { error: refused };
 
@@ -532,7 +548,7 @@ async function createWatchFromTool(
     timezone: string;
     schedule: Record<string, unknown>;
     provenance?: Partial<RoutineProvenance>;
-    /** The limit createScheduleFromTool checked; checked again with the insert when it locks the Mico. */
+    /** The limit createScheduleFromTool checked; checked again with the insert, under the locks. */
     limit: RoutineLimitScope;
   },
 ) {

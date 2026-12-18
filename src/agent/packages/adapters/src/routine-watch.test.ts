@@ -12,6 +12,8 @@ import {
   describeEntryChanges,
   FILES_SCRIPT,
   parseRoutineWatch,
+  pendingReviewClaimState,
+  releasePendingReviewClaim,
   RoutineWatchRetry,
   readItems,
   resolveWatchPath,
@@ -102,6 +104,52 @@ describe("compareReading", () => {
   it("compares against the last good fingerprint after a failed check", () => {
     const failed = { checkedAt: "x", outcome: "failed" as const, fingerprint: "b", detail: "boom" };
     expect(compareReading(failed, reading, NOW).changed).toBe(false);
+  });
+});
+
+describe("pending review claims", () => {
+  const claimedAt = new Date("2026-12-17T19:00:00.123Z");
+  const changed = { checkedAt: "2026-12-17T19:00:00.100Z", outcome: "changed" as const, fingerprint: "tick", detail: "1 item", entries: { lastReview: "2026-12-17T19:00:00.100Z" } };
+  const fake = (watchState: unknown) => {
+    const updateMany = vi.fn(async (_query: unknown) => ({ count: 1 }));
+    return { prisma: { routine: { findUnique: vi.fn(async () => ({ watchState })), updateMany } }, updateMany };
+  };
+
+  it("names the instant its run was made and keeps the review before it", () => {
+    const claim = pendingReviewClaimState(changed, { ...changed, outcome: "unchanged", entries: { lastReview: "2026-12-15T19:00:00.000Z" } }, claimedAt);
+    expect(claim.entries).toEqual({ lastReview: claimedAt.toISOString(), previousReview: "2026-12-15T19:00:00.000Z" });
+    expect(pendingReviewClaimState(changed, null, claimedAt).entries).toEqual({ lastReview: claimedAt.toISOString() });
+  });
+
+  it("gives back only that exact claim, with one compare-and-set", async () => {
+    const claim = pendingReviewClaimState(changed, { ...changed, entries: { lastReview: "2026-12-15T19:00:00.000Z" } }, claimedAt);
+    const { prisma, updateMany } = fake(claim);
+    expect(await releasePendingReviewClaim(prisma as never, "routine-1", claimedAt)).toBe(true);
+    expect(updateMany).toHaveBeenCalledWith({
+      where: { id: "routine-1", watchState: { equals: claim } },
+      data: { watchState: { checkedAt: claim.checkedAt, outcome: "unchanged", fingerprint: "pending:none", detail: null, entries: { lastReview: "2026-12-15T19:00:00.000Z" } } },
+    });
+    // Without a review before it, none is invented.
+    const first = fake(pendingReviewClaimState(changed, null, claimedAt));
+    expect(await releasePendingReviewClaim(first.prisma as never, "routine-1", claimedAt)).toBe(true);
+    const written = first.updateMany.mock.calls[0]![0] as { data: { watchState: Record<string, unknown> } };
+    expect(written.data.watchState).not.toHaveProperty("entries");
+  });
+
+  it("leaves a newer or an earlier review, another day's fingerprint and an unreadable state alone", async () => {
+    const claim = pendingReviewClaimState(changed, null, claimedAt);
+    for (const state of [
+      pendingReviewClaimState(changed, null, new Date(claimedAt.getTime() + 86_400_000)),
+      pendingReviewClaimState(changed, null, new Date(claimedAt.getTime() - 86_400_000)),
+      { ...claim, fingerprint: "pending:none" },
+      { ...claim, entries: undefined },
+      { not: "a watch state" },
+      null,
+    ]) {
+      const { prisma, updateMany } = fake(state);
+      expect(await releasePendingReviewClaim(prisma as never, "routine-1", claimedAt)).toBe(false);
+      expect(updateMany).not.toHaveBeenCalled();
+    }
   });
 });
 

@@ -21,6 +21,7 @@ import { capBriefModel, createRunExecutor } from "./executor.js";
 import { FakeWebProvider } from "./fake-web.js";
 import type * as FleetToolsModule from "./fleet-tools.js";
 import { catalogEntries, resolveCatalogCall } from "./lazy-tool-catalog.js";
+import { pendingReviewClaimState } from "./routine-watch.js";
 
 vi.mock("./computer-lifecycle.js", async (importOriginal) => ({
   ...(await importOriginal<typeof ComputerLifecycleModule>()),
@@ -443,6 +444,8 @@ function fixture({
         id: "event-1",
         ...data,
       })),
+      // What an earlier attempt of this run recorded of its turn (none unless a test says so).
+      findFirst: vi.fn(async (_query?: unknown): Promise<{ id: string } | null> => null),
     },
     task: { findUniqueOrThrow: vi.fn(async () => ({ id: run.taskId, prompt: taskPrompt })) },
     connection: {
@@ -515,6 +518,7 @@ function fixture({
       findUnique: vi.fn(async () =>
         routineRow ? { spaceId: run.spaceId, userId: run.userId, botId: run.botId, ...routineRow } : null,
       ),
+      updateMany: vi.fn(async (_query?: unknown) => ({ count: 1 })),
     },
     actionAutoReviewPreference: {
       findUnique: vi.fn(async () =>
@@ -3066,8 +3070,96 @@ describe("pending review turns", () => {
 
   it("keeps a review that an earlier attempt already started (its own writes may have emptied the list)", async () => {
     const f = fixture({ trigger: "routine", routineRow: review, runFields: { startedAt: new Date(Date.now() - 60_000) } });
+    // The earlier attempt's turn called a tool (recorded in the thread) before the worker stopped.
+    f.prisma.event.findFirst.mockResolvedValue({ id: "event-tool" });
     await f.run();
     expect(f.runtimeRun).toHaveBeenCalledOnce();
+    expect(f.prisma.event.findFirst).toHaveBeenCalledWith(expect.objectContaining({
+      where: { runId: "run-1", type: { notIn: ["run.started", "routine.fired"] } },
+    }));
+  });
+
+  it("keeps a review resumed from its checkpoint even with nothing forgotten", async () => {
+    const f = fixture({ trigger: "routine", routineRow: review, runFields: { startedAt: new Date(Date.now() - 60_000), status: "waiting_input", checkpoint: "resume-after-approval" } });
+    await f.run();
+    expect(f.runtimeRun).toHaveBeenCalledOnce();
+  });
+
+  it.each([true, false])("ends quiet with no model call when a setup failure is retried after the list emptied (switch off: %s)", async (off) => {
+    const f = fixture({ trigger: "routine", routineRow: review });
+    f.prisma.scratchpadItem.findMany.mockResolvedValueOnce([forgottenItem()] as never);
+    // The first attempt stamps its start, then fails to read the thread and is queued again.
+    f.prisma.thread.findUniqueOrThrow.mockRejectedValueOnce(new Error("too many clients already"));
+    await expect(f.run(false, false)).rejects.toThrow("Run setup failed; retrying");
+    expect(f.runtimeRun).not.toHaveBeenCalled();
+    const row = await f.prisma.run.findUnique();
+    expect((row as { startedAt?: unknown }).startedAt).toBeInstanceOf(Date);
+    expect(f.prisma.attempt.update.mock.calls[0]?.[0]).toMatchObject({ data: { status: "setup_failed" } });
+    f.prisma.attempt.update.mockClear();
+    // Meanwhile the last forgotten item was finished (the fixture's list is now empty).
+    if (off) vi.stubEnv("MYCELLIOS_PENDING_REVIEW", "off");
+    await f.run(false, false);
+    expect(f.runtimeRun).not.toHaveBeenCalled();
+    expect(f.finalizeRun).toHaveBeenCalledWith(expect.objectContaining({ outcome: "completed", blocks: [], quiet: true }));
+  });
+
+  it("ends quiet with no model call on a restart that never reached its turn and finds nothing forgotten", async () => {
+    // A worker stopped after stamping the start (only run.started recorded): nothing to continue from.
+    const f = fixture({ trigger: "routine", routineRow: review, runFields: { startedAt: new Date(Date.now() - 10 * 60_000) } });
+    await f.run(false, false);
+    expect(f.runtimeRun).not.toHaveBeenCalled();
+    expect(f.finalizeRun).toHaveBeenCalledWith(expect.objectContaining({ outcome: "completed", blocks: [], quiet: true }));
+  });
+
+  it("checks the operator switch on every attempt, also after the review already worked", async () => {
+    vi.stubEnv("MYCELLIOS_PENDING_REVIEW", "off");
+    const f = fixture({ trigger: "routine", routineRow: review, runFields: { startedAt: new Date(Date.now() - 60_000) } });
+    f.prisma.event.findFirst.mockResolvedValue({ id: "event-tool" });
+    f.prisma.scratchpadItem.findMany = vi.fn(async () => [forgottenItem()]) as never;
+    await f.run(false, false);
+    expect(f.runtimeRun).not.toHaveBeenCalled();
+    expect(f.finalizeRun).toHaveBeenCalledWith(expect.objectContaining({ outcome: "completed", blocks: [], quiet: true }));
+    // It worked before: its claim is not given back.
+    expect(f.prisma.routine.updateMany).not.toHaveBeenCalled();
+  });
+
+  it("gives back only its own scheduled claim when it ends quiet before the model", async () => {
+    const createdAt = new Date("2026-12-17T19:00:00.000Z");
+    const f = fixture({ trigger: "routine", routineRow: review, runFields: { createdAt } });
+    const claim = pendingReviewClaimState(
+      { checkedAt: createdAt.toISOString(), outcome: "changed", fingerprint: "x", detail: "1 item", entries: { lastReview: createdAt.toISOString() } },
+      { checkedAt: "2026-12-15T19:00:00.000Z", outcome: "unchanged", fingerprint: "pending:none", detail: null, entries: { lastReview: "2026-12-15T19:00:00.000Z" } },
+      createdAt,
+    );
+    f.prisma.routine.findUnique.mockImplementation((async (query: { select?: Record<string, unknown> }) =>
+      query?.select && "watchState" in query.select ? { watchState: claim } : { spaceId: "space-1", userId: "user-1", botId: "bot-1", ...review }) as never);
+    await f.run(false, false);
+    expect(f.runtimeRun).not.toHaveBeenCalled();
+    expect(f.prisma.routine.updateMany).toHaveBeenCalledOnce();
+    expect(f.prisma.routine.updateMany.mock.calls[0]?.[0]).toEqual({
+      where: { id: "routine-look", watchState: { equals: claim } },
+      data: { watchState: { checkedAt: createdAt.toISOString(), outcome: "unchanged", fingerprint: "pending:none", detail: null, entries: { lastReview: "2026-12-15T19:00:00.000Z" } } },
+    });
+  });
+
+  it.each([
+    ["a Run now", { clientNonce: "routine-test:abc" }],
+    ["a newer review", {}],
+  ])("leaves the review state alone for %s", async (label, extra) => {
+    const createdAt = new Date("2026-12-17T19:00:00.000Z");
+    const f = fixture({ trigger: "routine", routineRow: review, runFields: { createdAt, ...extra } });
+    // A Run now made no claim; a newer actual review recorded its own instant.
+    const lastReview = label === "a newer review" ? "2026-12-18T19:00:00.000Z" : createdAt.toISOString();
+    const state = pendingReviewClaimState(
+      { checkedAt: lastReview, outcome: "changed", fingerprint: "x", detail: "1 item", entries: { lastReview } },
+      null,
+      new Date(lastReview),
+    );
+    f.prisma.routine.findUnique.mockImplementation((async (query: { select?: Record<string, unknown> }) =>
+      query?.select && "watchState" in query.select ? { watchState: state } : { spaceId: "space-1", userId: "user-1", botId: "bot-1", ...review }) as never);
+    await f.run(false, false);
+    expect(f.runtimeRun).not.toHaveBeenCalled();
+    expect(f.prisma.routine.updateMany).not.toHaveBeenCalled();
   });
 
   it("leaves an ordinary routine with nothing forgotten unchanged", async () => {

@@ -187,3 +187,35 @@ it("shows a load error otherwise", async () => {
   await render();
   expect(el.textContent).toContain("Could not load the evening check.");
 });
+
+it("offers turning off, but never back on, for a Pi Mico whose model lives on its PC", async () => {
+  // The server refuses to turn it on for such a Mico; after off it reports no pause reason.
+  let current = state({ enabled: true, pausedReason: "engine" });
+  const update = vi.fn(async (input: { botId: string; enabled?: boolean }) => {
+    if (input.enabled) throw new Error("engine");
+    current = state({ enabled: false, pausedReason: null });
+    return current;
+  });
+  mocked.client = { openLoops: { status: vi.fn(async () => current), update, runNow: vi.fn() } } as unknown as RpcClient;
+  await render([{ ...bots[0]!, agentEngine: "pi", modelProvider: "device", modelId: "device-test" } as Bot]);
+  expect((control(SWITCH) as HTMLButtonElement).disabled).toBe(false);
+  await act(async () => control(SWITCH).click());
+  expect(update).toHaveBeenCalledWith({ botId: "one", enabled: false });
+  expect(control(SWITCH).getAttribute("aria-checked")).toBe("false");
+  // Off now: the switch is not offered back and the reason stays visible.
+  expect((control(SWITCH) as HTMLButtonElement).disabled).toBe(true);
+  expect(el.textContent).toContain("needs a Mico that answers with a model on the server");
+  await act(async () => control(SWITCH).click());
+  expect(update).toHaveBeenCalledTimes(1);
+  expect(el.querySelector("[role=alert]")).toBeNull();
+});
+
+it("explains that another routine already has the check's name and offers no hour or Run now", async () => {
+  mocked.client = { openLoops: { status: vi.fn(async () => state({ enabled: true, routineId: null, pausedReason: "name_taken" })), update: vi.fn(), runNow: vi.fn() } } as unknown as RpcClient;
+  await render();
+  expect(el.textContent).toContain('another active routine of this Mico is already called "Open loops"');
+  expect((control("Evening time") as HTMLSelectElement).disabled).toBe(true);
+  expect((button("Run now") as HTMLButtonElement).disabled).toBe(true);
+  // Turning it off still works.
+  expect((control(SWITCH) as HTMLButtonElement).disabled).toBe(false);
+});
