@@ -17,6 +17,8 @@
 
 ### Fixed
 
+- Lens asks for a fresh decision if a new spoken command refers to a button from a previous page.
+
 - Lens can finish a spoken command when background noise fluctuates after speech.
 
 - Lens waits for the model to finish processing a tool result before sending a separate screen update, to prevent turn queue overflows.

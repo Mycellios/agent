@@ -797,7 +797,7 @@ it("enables compact video before hybrid audio and keeps hosted sessions unchange
   hosted.session.close();
 });
 
-it("requests one fresh decision for a stale resume on a new spoken order", async () => {
+it.each(["resume","target"])("requests one fresh decision for a stale %s on a new spoken order", async field => {
   vi.useFakeTimers();
   const f=hybridSession();
   try {
@@ -818,7 +818,7 @@ it("requests one fresh decision for a stale resume on a new spoken order", async
     f.emit("response.created",{id:"summary"});
     f.emit("response.done",{id:"summary",status:"completed",usage});
     f.voice(6); f.voice(10,0); f.session.receive("2:./9j/BBBB");
-    respond("stale",{action:"search",query:"vuelo",resume:token});
+    respond("stale",field==="resume" ? {action:"search",query:"vuelo",resume:token} : {action:"click",target:0});
     expect(f.run).toHaveBeenCalledTimes(1);
     expect(f.events().at(-1).type).toBe("response.create");
     expect(f.events().filter(e=>e.type==="session.update").at(-1).session.tools[0].function.parameters.properties.resume).toBeUndefined();

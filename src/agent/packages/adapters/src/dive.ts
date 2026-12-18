@@ -412,7 +412,11 @@ export class DiveSession {
         this.control && this.controlEnabled && !this.stopped && !this.approval) {
       const [id,raw] = [...calls][0]!;
       let stale = false;
-      try { stale = typeof raw === "string" && raw.length <= 2048 && typeof JSON.parse(raw)?.resume === "string"; }
+      try {
+        const args = typeof raw === "string" && raw.length <= 2048 ? JSON.parse(raw) : undefined;
+        // A target index is scoped to its tool result even when Qwen omits resume.
+        stale = typeof args?.resume === "string" || Number.isInteger(args?.target);
+      }
       catch { /* Malformed calls follow the normal rejection path. */ }
       if (stale) {
         this.retriedTurn = turn;
