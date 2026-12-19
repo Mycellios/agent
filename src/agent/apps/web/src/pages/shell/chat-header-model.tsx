@@ -1,4 +1,5 @@
 import { useLingui } from "@lingui/react/macro";
+import { isMagnitudeLoopback, MAGNITUDE_SPLIT_ID } from "@mycellios/contracts";
 import type { AcpAgentEngine, Bot, Me, ModelCatalogEntry, ModelCredential, NativeAccountEngine, ThinkingLevel } from "@mycellios/contracts";
 import { compatibleConnectionName, isAcpAgentEngine, ThinkingLevelSchema, isMycelliosBaseUrl, MAGNITUDE_AUTO_MODEL_ID, OPENAI_COMPATIBLE_PROVIDER_ID, parsePairedAntseedModelId } from "@mycellios/contracts";
 import { chatModelChoices, connectedModelChoices, credentialForModel, modelOptionKey, parseModelOptionKey, resolveSelectableModelId } from "@mycellios/core";
@@ -80,6 +81,8 @@ export function ChatHeaderModel({ bot, me: initialMe, onSave, onConnections, rec
   const [lastProvider, setLastProvider] = useState<string | null>(null);
   const [pickerRevision, setPickerRevision] = useState(0);
   const [exploring, setExploring] = useState<string | null>(null);
+  const [split, setSplit] = useState<{ connection: ModelCredential; botId: string; spaceId: string } | null>(null);
+  const splitName = t`Magnitude · Distributed · 1.2B`;
   const [saving, setSaving] = useState(false);
   const busy = useRef(false);
   const [error, setError] = useState<string | null>(null);
@@ -218,6 +221,9 @@ export function ChatHeaderModel({ bot, me: initialMe, onSave, onConnections, rec
     const label = mycelliosCatalog.data?.some(entry => entry.provider === choice.provider && entry.id === choice.modelId)
       ? "Mycellios" : connection?.label ?? choice.providerLabel ?? choice.provider;
     if (!sources.has(label)) sources.set(label, { provider: choice.provider });
+    if (choice.provider === OPENAI_COMPATIBLE_PROVIDER_ID && choice.modelId === MAGNITUDE_SPLIT_ID) {
+      return { ...choice, providerLabel: label, label: splitName, title: splitName, contextWindow: 2048 };
+    }
     const name = choice.modelLabel && choice.modelLabel !== choice.modelId ? choice.modelLabel
       : choice.modelId.startsWith("mycellios/") ? choice.modelId.split("/").at(-1)! : choice.modelId;
     return { ...choice, providerLabel: label, label: `${name} (${label})`, title: name };
@@ -304,26 +310,48 @@ export function ChatHeaderModel({ bot, me: initialMe, onSave, onConnections, rec
     finally { busy.current = false; setSaving(false); }
   }
 
+  function reviewSplit(connection?: ModelCredential | null) {
+    if (!me || !connection || !isMagnitudeLoopback(connection.baseUrl) || !connection.hasKey) {
+      setError(t`Connect the private Magnitude server first.`);
+      return;
+    }
+    setError(null);
+    setSplit({ connection, botId: bot.id, spaceId: me.spaceId });
+  }
+
   function pickCatalog(modelId: string, use: boolean) {
     if (!explorer || !me || !explorer.connection) return;
-    const source = explorer, original = explorer.connection;
+    if (use && modelId === MAGNITUDE_SPLIT_ID && explorer.provider === OPENAI_COMPATIBLE_PROVIDER_ID) {
+      reviewSplit(explorer.connection);
+      return;
+    }
+    saveConnectionModel(explorer.connection, modelId, use);
+  }
+
+  function saveConnectionModel(original: ModelCredential, modelId: string, use: boolean) {
+    if (!me) return;
     void save(async () => {
       const context = { spaceId: me.spaceId };
       const latest = await rpc.models.credentials(undefined, { context });
       const connection = latest.find(entry => entry.id === original.id);
-      if (!connection || connection.baseUrl !== original.baseUrl || isMycelliosBaseUrl(connection.baseUrl))
+      if (!connection || connection.provider !== original.provider || connection.baseUrl !== original.baseUrl ||
+          (modelId === MAGNITUDE_SPLIT_ID && !connection.hasKey) || isMycelliosBaseUrl(connection.baseUrl))
         throw new Error(t`This connection has changed. Open the catalog again.`);
       if (use && latest.some(entry => entry.id !== connection.id && entry.provider === connection.provider && savedModelIds(entry).includes(modelId)))
         throw new Error(t`This model is already enabled on another connection. Use it from that connection.`);
       const updated = await enableCompatibleModel(rpc, me.spaceId, connection, modelId, t`This connection has reached its enabled model limit.`);
       await writeSaved(queryClient, queries.models.credentials.queryKey(), () => latest.map(entry => entry.id === updated.id
         ? { ...entry, modelId: entry.modelId ?? updated.modelId, enabledModelIds: updated.enabledModelIds } : entry));
-      if (use) await onSave({ agentEngine: "pi", modelProvider: source.provider, modelId, thinkingLevel: null });
+      if (use) await onSave({ agentEngine: "pi", modelProvider: original.provider, modelId, thinkingLevel: null });
     }, use);
   }
 
   function choose(key: string) {
     if (choices.some(choice => choice.key === key && "unavailable" in choice && choice.unavailable)) return;
+    if (key === modelOptionKey(OPENAI_COMPATIBLE_PROVIDER_ID, MAGNITUDE_SPLIT_ID)) {
+      reviewSplit(credentials.find(c => c.provider === OPENAI_COMPATIBLE_PROVIDER_ID && savedModelIds(c).includes(MAGNITUDE_SPLIT_ID)));
+      return;
+    }
     if (!value && key === defaultKey) {
       setOpen(false);
       return;
@@ -360,7 +388,7 @@ export function ChatHeaderModel({ bot, me: initialMe, onSave, onConnections, rec
   }
   return (
     <div className={recovery ? "ml-2 inline-flex" : "app-no-drag flex min-w-0 shrink-0 items-center gap-0.5"} data-testid={recovery ? "composer-error-model" : "chat-header-model"}>
-      <Popover modal={recovery} open={open} onOpenChange={next => { if (!busy.current) { setOpen(next); setExploring(null); setLastProvider(null); setError(null); if (next && me) refreshPicker(); } }}>
+      <Popover modal={recovery} open={open} onOpenChange={next => { if (!busy.current) { setOpen(next); setSplit(null); setExploring(null); setLastProvider(null); setError(null); if (next && me) refreshPicker(); } }}>
         <PopoverTrigger type="button" title={label} onPointerEnter={() => setWantEngines(true)} onFocus={() => setWantEngines(true)} data-mobile-chat-action={inMenu || undefined} aria-label={recovery ? label : t`Model`} className={recovery
           ? "inline-flex items-center gap-1 font-medium underline underline-offset-2 hover:text-foreground"
           : "app-no-drag flex h-8 min-w-0 max-w-64 items-center gap-1.5 rounded-md px-2 text-xs font-normal text-foreground outline-none hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring @max-[32rem]:size-8 @max-[32rem]:justify-center @max-[32rem]:gap-0 @max-[32rem]:px-0"}>
@@ -379,7 +407,16 @@ export function ChatHeaderModel({ bot, me: initialMe, onSave, onConnections, rec
           : "app-no-drag w-[440px] max-w-[calc(100vw-24px)] max-h-(--available-height) gap-0 overflow-y-auto p-0"}>
           {recovery ? <label htmlFor={`${id}-model`} className="text-xs font-medium">{t`Model`}</label> : null}
           {recovery ? <p className="text-xs text-muted-foreground">{t`This changes the model for this Mico. Your message stays in the chat.`}</p> : null}
-          {credentialsQuery.isPending || catalogQuery.isPending ? (
+          {split && split.botId === bot.id && split.spaceId === me?.spaceId ? (
+            <div className="grid gap-3 p-4 text-sm">
+              <strong>{splitName}</strong>
+              <p className="text-muted-foreground">{t`A second trusted computer processes model data from this conversation. Private text only, without tools or automatic backup.`}</p>
+              <div className="flex flex-wrap justify-end gap-2">
+                <Button size="sm" variant="ghost" disabled={saving} onClick={() => { setSplit(null); setError(null); }}>{t`Cancel`}</Button>
+                <Button size="sm" disabled={saving} onClick={() => saveConnectionModel(split.connection, MAGNITUDE_SPLIT_ID, true)}>{t`Use distributed chat`}</Button>
+              </div>
+            </div>
+          ) : credentialsQuery.isPending || catalogQuery.isPending ? (
             <div className="grid min-h-28 place-items-center">
               <Spinner aria-label={t`Loading models…`} className="text-muted-foreground" />
             </div>

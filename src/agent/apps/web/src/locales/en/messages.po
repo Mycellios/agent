@@ -20784,3 +20784,19 @@ msgstr "Hide these alerts"
 
 msgid "Qwen Omni · 15 min · Up to 0.20 Credits including the 4% fee"
 msgstr "Qwen Omni · 15 min · Up to 0.20 Credits including the 4% fee"
+
+#: src/pages/shell/chat-header-model.tsx
+msgid "Magnitude · Distributed · 1.2B"
+msgstr "Magnitude · Distributed · 1.2B"
+
+#: src/pages/shell/chat-header-model.tsx
+msgid "A second trusted computer processes model data from this conversation. Private text only, without tools or automatic backup."
+msgstr "A second trusted computer processes model data from this conversation. Private text only, without tools or automatic backup."
+
+#: src/pages/shell/chat-header-model.tsx
+msgid "Connect the private Magnitude server first."
+msgstr "Connect the private Magnitude server first."
+
+#: src/pages/shell/chat-header-model.tsx
+msgid "Use distributed chat"
+msgstr "Use distributed chat"

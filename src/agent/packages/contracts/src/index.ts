@@ -22,6 +22,7 @@ export * from "./desktop.js";
 export * from "./native-screen.js";
 export * from "./desktop-homes.js";
 export * from "./device-models.js";
+export * from "./magnitude-split.js";
 export * from "./private-micos.js";
 export * from "./domain.js";
 export * from "./events.js";

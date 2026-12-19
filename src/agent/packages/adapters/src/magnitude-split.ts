@@ -1,8 +1,6 @@
 import type { AgentRunRequest } from "@mycellios/adapter-kit";
-import { OPENAI_COMPATIBLE_PROVIDER_ID } from "@mycellios/contracts";
-
-// Deliberately outside the device catalog. The tail sees model activations.
-export const MAGNITUDE_SPLIT_ID = "mycellios-magnitude-split-lfm2.5-1.2b";
+import { isMagnitudeLoopback, MAGNITUDE_SPLIT_ID, OPENAI_COMPATIBLE_PROVIDER_ID } from "@mycellios/contracts";
+export { MAGNITUDE_SPLIT_ID };
 
 export function isMagnitudeSplit(provider?: string | null, id?: string | null) {
   return provider === OPENAI_COMPATIBLE_PROVIDER_ID && id === MAGNITUDE_SPLIT_ID;
@@ -10,7 +8,7 @@ export function isMagnitudeSplit(provider?: string | null, id?: string | null) {
 
 export function splitChatRequest(request: AgentRunRequest): AgentRunRequest {
   const { model } = request;
-  if (!model.allowPrivateEndpoint || !/^http:\/\/127\.0\.0\.1:\d{1,5}\/v1\/?$/.test(model.baseUrl ?? "") ||
+  if (!model.allowPrivateEndpoint || !isMagnitudeLoopback(model.baseUrl) ||
       !/^[a-zA-Z0-9_-]{32,128}$/.test(model.apiKey ?? "") || model.desktopTransport || model.oauth ||
       model.headers && Object.keys(model.headers).length) {
     throw new Error("Distributed Magnitude needs the authenticated Engine loopback connection on a private worker.");

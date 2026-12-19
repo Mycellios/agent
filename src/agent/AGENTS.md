@@ -1658,7 +1658,9 @@
   The separate self-hosted OpenAI-compatible `mycellios-magnitude-split-lfm2.5-1.2b`
   trial needs operator-enabled private endpoints and the authenticated Engine
   loopback server. A trusted second computer sees activations and token IDs.
-  Keep it outside the device catalog and automatic backups. Only direct private
+  Keep it outside the device catalog and automatic backups. Require an explicit
+  Mico override and review the second computer in ChatHeaderModel before saving.
+  Check chat-header-model including cancellation and a changed connection. Only direct private
   owner Pi text turns are supported, without tools or paid fallback. Check
   magnitude-split and run `node --import tsx scripts/verify-magnitude-split.ts`
   against the private split trial described in Engine's development guide.
