@@ -1,4 +1,5 @@
 import { i18n } from "@lingui/core";
+import { generateMessageId } from "@lingui/message-utils/generateMessageId";
 import { integrationText, type MarketingIntegration } from "../../../../../../contracts/marketing-integrations";
 
 /** Plain-language help an integration can show next to its connect action. Every field is optional content;
@@ -26,7 +27,7 @@ export type IntegrationGuideContent = { guide?: () => IntegrationGuide; prompts?
  */
 function translate(text: string, name: string): string {
   // Before a locale is active (tests, first paint) the English text itself is the right answer.
-  return integrationText(i18n.locale ? i18n._({ id: text, message: text, values: { name } }) : text, name);
+  return integrationText(i18n.locale ? i18n._({ id: generateMessageId(text), message: text, values: { name } }) : text, name);
 }
 
 /** The guide of an app the contract describes, in the interface language. */

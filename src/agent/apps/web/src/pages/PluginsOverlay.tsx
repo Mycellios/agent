@@ -142,6 +142,7 @@ export function PluginsOverlay({
   const [authType, setAuthType] = useState<"none" | "bearer" | "header">("bearer");
   const [authName, setAuthName] = useState("x-api-key");
   const [pending, setPending] = useState<string | null>(null);
+  const [signingIn, setSigningIn] = useState(false);
   const [catalogError, setCatalogError] = useState<string | null>(null);
   const [sourceError, setSourceError] = useState<string | null>(null);
   const [sourceHint, setSourceHint] = useState<string | null>(null);
@@ -307,7 +308,12 @@ export function PluginsOverlay({
     return visible.every((item) => item.slug === "composio-connect") ? app : null;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [catalog, query, visible, connections]);
-  const rendered = groupByCategory(visible, (item) => appCategory(item.slug))
+  // A focused app search replaces the generic Composio entry so the person sees one clear action.
+  const listed = useMemo(
+    () => (composioHint ? visible.filter((item) => item.slug !== "composio-connect") : visible),
+    [visible, composioHint],
+  );
+  const rendered = groupByCategory(listed, (item) => appCategory(item.slug))
     .flatMap((group) => [...group.items].sort((a, b) => appPriority(a.slug) - appPriority(b.slug)))
     .slice(0, visibleCount);
 
@@ -348,6 +354,7 @@ export function PluginsOverlay({
   async function connectBuiltin(app: BuiltinIntegration, key?: string, options: BuiltinConnectOptions = {}) {
     if (pending) return;
     setPending(`${BUILTIN_CONNECTOR}:${app.slug}`);
+    setSigningIn(key === undefined);
     setCatalogError(null);
     const controller = new AbortController();
     builtinSignIn.current = controller;
@@ -355,7 +362,7 @@ export function PluginsOverlay({
       await connectBuiltinIntegration(app, rpc, key, undefined, { ...options, signal: controller.signal });
       setKeyApp(null); setKeyTarget({}); setAppKey("");
     } catch (err) { setCatalogError(errorText(err, t`Could not connect`)); }
-    finally { if (builtinSignIn.current === controller) builtinSignIn.current = null; setPending(null); void mcpQuery.refetch(); }
+    finally { if (builtinSignIn.current === controller) builtinSignIn.current = null; setPending(null); setSigningIn(false); void mcpQuery.refetch(); }
   }
   /** Removes one registered account, or every account of the app when none is given. Each removal drops that
    * account's saved sign-in or key, and any Mico's access to it. */
@@ -700,7 +707,7 @@ export function PluginsOverlay({
         app={app}
         servers={builtinServers(app, mcpServers)}
         busy={Boolean(pending)}
-        signingIn={!appKey.trim()}
+        signingIn={signingIn}
         activeBotId={activeBotId}
         onBack={closeDetail}
         onConnect={() => void connect(item)}
@@ -984,7 +991,7 @@ export function PluginsOverlay({
             <BuiltinConnectBody
               app={keyApp}
               busy={Boolean(pending)}
-              signingIn={!appKey.trim()}
+              signingIn={signingIn}
               appKey={appKey}
               error={catalogError}
               onKeyChange={setAppKey}
@@ -1116,7 +1123,7 @@ export function PluginsOverlay({
                   </>
                 ) : (
                   <>
-                    <p><Trans>{composioHint} connects through your own Composio account. Sign in with Composio once and your Micos can use it.</Trans></p>
+                    <p><Trans>To use {composioHint}, connect your Composio account. Sign in once and your Micos can use it.</Trans></p>
                     <Button size="sm" onClick={openOwnComposio} data-testid="composio-search-connect"><Trans>Connect with Composio</Trans></Button>
                   </>
                 )}
@@ -1140,7 +1147,7 @@ export function PluginsOverlay({
                 </div>
               </section>
             ))}
-            {composioItem && (!query.trim() || composioMatches.length > 0) ? (
+            {composioItem && (!query.trim() || composioMatches.length > 0) && (!composioHint || composioReady) ? (
               <section className="rk-market-group" data-testid="composio-apps">
                 <h2><Trans>Apps through Composio</Trans><span>{composioDirectory.length || COMPOSIO_APPS.length}</span></h2>
                 <p className="mb-2 text-xs text-muted-foreground">
@@ -1183,7 +1190,7 @@ export function PluginsOverlay({
                 )}
               </section>
             ) : null}
-            {visible.length > rendered.length ? (
+            {listed.length > rendered.length ? (
               <Button
                 variant="ghost"
                 onClick={() => setVisibleCount((count) => count + CONNECTION_CATALOG_PAGE_SIZE)}

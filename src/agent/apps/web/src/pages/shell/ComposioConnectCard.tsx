@@ -32,7 +32,7 @@ function Logo({ src, name, size }: { src: string | null; name: string; size: num
 }
 
 /**
- * Composio in the chat: the same key-first connection as Integrations, without leaving the conversation.
+ * Composio in the chat: the same sign-in-first connection as Integrations, without leaving the conversation.
  * Connecting registers the account, gives this Mico access to it and wakes the Mico so it can carry on
  * with the app the person was talking about.
  */

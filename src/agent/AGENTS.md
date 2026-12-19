@@ -1573,21 +1573,22 @@
   uses Stop. A turn waiting for an answer retains Send. The + menu has one Voice entry and one supported-file picker.
   Preserve recording cancellation, Space/Mico ownership and explicit Send.
 
-- Composio's connect dialog is key-first (`keyPage` on its built-in): the button opens the provider's page in the
-  system browser (password managers work), `ck_` keys connect and `ak_` project keys are refused in the dialog;
-  the in-app sign-in stays as a cancellable alternative (`connectMcpOauth` takes an AbortSignal). Integrations also
-  lists every app Composio offers (`composio-apps.json`, loaded as its own chunk and refreshed with
-  `node scripts/generate-composio-apps.mjs`; `COMPOSIO_APPS` is only the popular shortcut list): a Mico is asked to
-  connect the picked app when Composio is connected, otherwise the key dialog opens. The directory only names apps;
-  never treat it as proof that an app is connected. Verify BuiltinConnectBody, PluginsOverlay, composio-apps and
-  mcp-connect tests.
+- Composio's connect dialog is sign-in first (`keyPage` on its built-in): "Sign in with Composio" opens the browser
+  sign-in and can be cancelled (`connectMcpOauth` takes an AbortSignal); a personal `ck_` key sits in a quiet
+  "Use an API key instead" fold, where the provider page opens in the system browser and `ak_` project keys are
+  refused in the dialog. Integrations also lists every app Composio offers (`composio-apps.json`, loaded as its own
+  chunk and refreshed with `node scripts/generate-composio-apps.mjs`; `COMPOSIO_APPS` is only the popular shortcut
+  list): searching a popular app such as Gmail shows one focused hint and its sign-in dialog instead of the generic
+  Composio tile or the full directory until Composio is connected; once connected, picking an app asks a Mico to
+  connect it. The directory only names apps; never treat it as proof that an app is connected. Verify
+  BuiltinConnectBody, PluginsOverlay, composio-apps and mcp-connect tests.
 - `connect_app` is also the proactive offer: the Mico shows the card as soon as a
   conversation turns to an app it has no tool for. An app no managed provider lists
   (the shared Composio account is retired) goes through the person's own Composio:
   `connectApp` shows the Composio card (`composioConnectCard`, `forApp` names the app and
   its logo), or the ordinary `mcp_approval` card when their Composio exists but this Mico
   has no assignment, or only says Composio is ready. The web card (`ComposioConnectCard`)
-  reuses the key-first `BuiltinConnectBody`, then assigns the Mico and calls
+  reuses the sign-in-first `BuiltinConnectBody`, then assigns the Mico and calls
   `onboarding.appConnected`; the server paints the card only when an enabled Composio server
   is usable by that Mico and queues one wake-up run (`queueMcpConnectedRun`) the first time.
   Mobile has no key step and points to the web or desktop app. Verify connect-app,

@@ -79,17 +79,25 @@ function type(input: HTMLInputElement, value: string) {
   });
 }
 const connectButton = () =>
-  [...host.querySelectorAll("button")].find((button) => button.textContent === "Connect")!;
+  [...host.querySelectorAll("button")].find((button) => button.textContent === "Connect with key")!;
+function openKeyDisclosure() {
+  const trigger = host.querySelector('[data-testid="builtin-key-disclosure"] button') as HTMLButtonElement;
+  act(() => trigger.click());
+}
 
 it("explains why it is shown, naming the app the person was talking about", () => {
   mount();
   expect(host.textContent).toContain("Connect Composio");
   expect(host.querySelector('[data-testid="composio-for-app"]')?.textContent).toContain("Discord");
+  expect(host.querySelector('[data-testid="builtin-sign-in"]')).not.toBeNull();
+  expect(host.querySelector('[data-testid="builtin-key-disclosure"]')).not.toBeNull();
+  openKeyDisclosure();
   expect(host.querySelector('[data-testid="builtin-open-key-page"]')).not.toBeNull();
 });
 
 it("connects with a pasted key, lets this Mico use Composio and wakes it", async () => {
   mount({ messageId: "message" });
+  openKeyDisclosure();
   type(host.querySelector('input[type="password"]') as HTMLInputElement, "ck_personal");
   calls.list.mockResolvedValueOnce([]).mockResolvedValue([calls.server]);
   await act(async () => connectButton().click());
@@ -113,6 +121,7 @@ it("connects with a pasted key, lets this Mico use Composio and wakes it", async
 
 it("refuses a project key without calling the server", () => {
   mount();
+  openKeyDisclosure();
   type(host.querySelector('input[type="password"]') as HTMLInputElement, "ak_project");
   expect(host.querySelector('[data-testid="builtin-project-key"]')).not.toBeNull();
   expect(connectButton().disabled).toBe(true);
@@ -121,6 +130,7 @@ it("refuses a project key without calling the server", () => {
 
 it("shows the failure and grants nothing when the key does not work", async () => {
   mount();
+  openKeyDisclosure();
   calls.test.mockResolvedValueOnce({ health: { status: "error", message: "Invalid key" } } as never);
   type(host.querySelector('input[type="password"]') as HTMLInputElement, "ck_bad");
   await act(async () => connectButton().click());

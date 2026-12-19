@@ -117,7 +117,7 @@ it("finishes browser authorization through the server when Desktop returns no po
   }
 });
 
-it("renders the key-first Composio card instead of the provider authorize button", async () => {
+it("renders the sign-in-first Composio card instead of the provider authorize button", async () => {
   const host = document.createElement("div");
   document.body.append(host);
   const root = createRoot(host);

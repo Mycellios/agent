@@ -100,8 +100,8 @@ export function ExamplePrompts({ prompts, disabled, onStartChat }: { prompts: re
       <p className="text-sm font-medium"><Trans>Try asking</Trans></p>
       <div className="flex flex-wrap gap-2">
         {prompts.map(prompt => onStartChat
-          ? <Button key={prompt} type="button" variant="outline" size="sm" className="h-auto whitespace-normal py-1.5 text-start" disabled={disabled} onClick={() => onStartChat(prompt)}>{prompt}</Button>
-          : <Badge key={prompt} variant="secondary" className="h-auto whitespace-normal py-1 font-normal">{prompt}</Badge>)}
+          ? <Button key={prompt} type="button" variant="outline" size="sm" className="h-auto! max-w-full min-w-0 whitespace-normal! py-1.5 text-start" disabled={disabled} onClick={() => onStartChat(prompt)}>{prompt}</Button>
+          : <Badge key={prompt} variant="secondary" className="h-auto! max-w-full whitespace-normal! py-1 font-normal">{prompt}</Badge>)}
       </div>
     </div>
   );

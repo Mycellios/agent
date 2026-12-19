@@ -148,7 +148,7 @@ function OnboardingFocusOptionLabel({
   }
 }
 
-// Composio's key-first connection is only needed when its card appears, so it loads on demand.
+// Composio's sign-in-first connection is only needed when its card appears, so it loads on demand.
 const ComposioConnectCard = lazyComponent(() =>
   import("./ComposioConnectCard").then((module) => module.ComposioConnectCard),
 );

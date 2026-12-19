@@ -6,9 +6,8 @@ export type BuiltinIntegrationKey = { header: string; prefix: string; placeholde
 /** `oauth-or-key` offers the provider's browser sign-in first and a personal key as the alternative. */
 export type BuiltinIntegration = { slug: string; name: string; endpoint: string; logo: string;
   auth: "oauth" | "key" | "oauth-or-key"; key?: BuiltinIntegrationKey;
-  /** Page of the provider where the person copies a personal key. When set, the connect dialog leads with
-   * "open that page, paste the key" (it opens in the normal browser, so password managers work) and keeps
-   * the in-app sign-in as the quiet alternative. */
+  /** Page of the provider where the person copies a personal key. The dialog leads with the provider's browser
+   * sign-in and keeps the personal key as the quiet alternative under "Use an API key instead". */
   keyPage?: string;
   /** Optional plain-language help and example requests shown on the app's page and in the connect dialog. */
   guide?: () => IntegrationGuide; prompts?: () => string[];
