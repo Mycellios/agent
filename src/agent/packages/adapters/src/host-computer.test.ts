@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import {
   mkdir,
   mkdtemp,
@@ -64,6 +65,21 @@ describe("native host computer transport", () => {
       expect(win32NtRelativeAvailable()).toBe(true);
     },
   );
+
+  it("serializes competing edits, rejects a stale version and never recreates a missing note", async () => {
+    const file = "notas/plan.md";
+    await client.createFile(computer, { path: file, content: Buffer.from("lunes") }, context);
+    const expectedSha256 = createHash("sha256").update("lunes").digest("hex");
+    const change = (text: string, path = file) =>
+      client.replaceFile(computer, { path, expectedSha256, content: Buffer.from(text) }, context);
+    expect(await change("martes", "notas/ausente.md")).toBe("conflict");
+    const results = await Promise.all([change("martes"), change("jueves")]);
+    expect([...results].sort()).toEqual(["conflict", "replaced"]);
+    expect(await change("viernes")).toBe("conflict");
+    expect(Buffer.from(await client.readFile(computer, file, context)).toString())
+      .toBe(results[0] === "replaced" ? "martes" : "jueves");
+    expect((await client.listFiles(computer, "notas", context)).map(entry => entry.path)).toEqual([file]);
+  });
 
   it("creates a note only once even when two clients race", async () => {
     const file = "notas/plan.md";

@@ -256,6 +256,8 @@ import {
 import { privateApprovalTarget, requiresPrivateApproval } from "./private-required-approval.js";
 import type { ApprovalPausedToolResult } from "./approval-effect.js";
 import { magnitudeNoteRequest } from "./magnitude-note.js";
+import { executeMagnitudeEdit, magnitudeEditArgs, magnitudeEditRequest } from "./magnitude-edit.js";
+import { isDeepStrictEqual } from "node:util";
 import {
   approvalPausedToolResult,
   approvalReplayPathError,
@@ -6272,19 +6274,22 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
           return runTainted;
         };
         const noteRequest = lightRun && runModelId.startsWith("magnitude-") && run.trigger === "user"
-          ? magnitudeNoteRequest(task.prompt) : undefined;
+          ? magnitudeNoteRequest(task.prompt) ?? magnitudeEditRequest(task.prompt) : undefined;
         const noteBlocks = sourceMessage?.blocks as MessageBlock[] | undefined;
-        const note = noteRequest?.kind === "note" && ownerPrivateChat && run.userId === bot.userId &&
+        const admittedNote = (noteRequest?.kind === "note" || noteRequest?.kind === "edit") &&
+          ownerPrivateChat && run.userId === bot.userId &&
           thread.botId === bot.id && sourceMessage?.role === "user" &&
           sourceMessage?.threadId === thread.id && noteBlocks?.length === 1 && noteBlocks[0]?.kind === "text" &&
           noteBlocks[0].text.trim() === task.prompt.trim() && !voiceCall && !thread.taskBotId &&
           computerKind === "desktop" && !context.projectSessionId && !hostEnvironment?.projectPath &&
           !isolatedProjectRun && !heldForTakeover && !workflowCorrection
           ? noteRequest : undefined;
+        const note = admittedNote?.kind === "note" ? admittedNote : undefined;
+        const edit = admittedNote?.kind === "edit" ? admittedNote : undefined;
         // The creation intro only asks what the bot is for (see selectBuiltinToolsForRun),
         // so it gets no connector tools either.
         const tools =
-          noteRequest ? builtins.filter(tool => note && tool.name === "write_file")
+          noteRequest ? builtins.filter(tool => (note && tool.name === "write_file") || (edit && tool.name === "edit_file"))
             : workflowCorrection ? builtins.filter(tool => tool.name === workflowAnswerEffect)
             : run.trigger === "created" ? builtins : [...builtins, ...exposedConnectorTools];
         const taskCatalogInstruction = tools.some((tool) => tool.name === "task_catalog")
@@ -6726,7 +6731,10 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
           observer?: AgentToolExecutionObserver,
         ) => {
           context.signal.throwIfAborted();
-          if (noteRequest && (!note || _route || name !== "write_file" || !tools.length ||
+          if (edit) {
+            if (_route || name !== "edit_file" || !tools.length || !isDeepStrictEqual(args, magnitudeEditArgs(edit)))
+              return { error: "Only the exact note edits requested by the owner are allowed." };
+          } else if (noteRequest && (!note || _route || name !== "write_file" || !tools.length ||
             args.path !== note.path || args.content !== note.content))
             return { error: "Only the exact new note requested by the owner is allowed." };
           // An approved media model and Credit ceiling come only from the person's answer to the
@@ -8333,6 +8341,19 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
             const newString = textContentArg(args.new_string, "");
             const storedPath = resolveBotWorkspacePath(computerMode, bot.id, filePath);
             const computer = await getRunComputer("tool", name);
+            if (noteRequest) {
+              if (!edit || !isDeepStrictEqual(args, magnitudeEditArgs(edit)))
+                return finish({ error: "The approved edit does not match the request." });
+              try {
+                const outcome = await executeMagnitudeEdit(edit, deps.sandbox, computer, storedPath, context,
+                  MAX_MODEL_FILE_BYTES, () => workspaceCheckpoint.markDirty());
+                await recordComputerAction("edit_file", filePath, outcome);
+                return finish(outcome);
+              } catch (error) {
+                await recordComputerAction("edit_file", filePath, { error: "Could not verify note edit" });
+                throw error;
+              }
+            }
             let bytes: Uint8Array;
             try {
               bytes = await deps.sandbox.readFile(computer, storedPath, context, {
@@ -11600,6 +11621,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
               },
               prompt,
               ...(note ? { deviceCreateOnly: true as const } : {}),
+              ...(edit ? { deviceEditOnly: true as const } : {}),
               // Keep an explicit executor override, but let the runtime select
               // cache-aware context for connections declaring a cache window.
               contextStrategy: deps.contextStrategy,

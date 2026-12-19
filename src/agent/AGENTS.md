@@ -1643,6 +1643,14 @@
   and an exclusive open in the Mico workspace. Never fall back to writeFile.
   Verify magnitude-note, executor-readonly-approval, host-computer and real
   create/retry turns with both sizes and Auto.
+  Direct edits such as `En notas/plan.md cambia "lunes" por "martes" y "10" por "12"`
+  use one approved edit_file effect for up to five literal replacements in one
+  note. Bind all pairs to the owner's message, match unique disjoint spans in
+  the same original, and keep file contents out of the model response. Require
+  Desktop replaceFile with the original SHA-256, serialized with other host
+  writes. Read back and compare all bytes before confirming. Verify magnitude-edit,
+  executor-readonly-approval, desktop-sandbox-write-containment, host-computer,
+  host-group-folders and the real edit/refusal turns.
   Verify local-models, magnitude-service, magnitude-selection, device-model-runtime,
   local-models-panel, chat-header-model and preload tests. Run
   `apps/desktop/scripts/verify-local-models.ts` and `verify-local-model-turn.ts` on

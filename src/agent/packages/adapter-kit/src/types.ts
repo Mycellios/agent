@@ -165,7 +165,7 @@ export interface PortableFile {
   path: string;
   content: Uint8Array;
   executable?: boolean;
-  /** Only the PC host honors it, for shared group folders: write only over this content. */
+  /** Required for replaceFile. Ordinary writeFile honors it only for shared group folders. */
   expectedSha256?: string;
 }
 
@@ -663,6 +663,8 @@ export interface AgentRunRequest {
   sourceMessageId?: string | null;
   /** The executor has restricted this turn to exclusive creation of a literal note. */
   deviceCreateOnly?: true;
+  /** The executor has restricted this turn to a checked, literal note edit. */
+  deviceEditOnly?: true;
   prompt: string;
   instructions: string;
   history: Array<{

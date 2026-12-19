@@ -1,5 +1,5 @@
 import { constants } from "node:fs";
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import {
   lstat,
   mkdir,
@@ -7,6 +7,7 @@ import {
   readdir,
   readFile,
   realpath,
+  rename,
   rm,
   rmdir,
   stat,
@@ -56,7 +57,7 @@ import { type CommandSandboxSettings, overlaySandboxEnvironment } from "./comman
 import { prepareSandboxedCommand, type SandboxLaunch } from "./desktop-command-sandbox.js";
 import { gitBashPath, nativeShellWorkingDirectory } from "./native-shell.js";
 import { NativeCommandJournal } from "./native-command-journal.js";
-import { HOST_COMPUTER_MAX_WORKSPACE_FILE_BYTES } from "./host-computer-protocol.js";
+import { HOST_COMPUTER_MAX_FILE_BYTES, HOST_COMPUTER_MAX_WORKSPACE_FILE_BYTES } from "./host-computer-protocol.js";
 import { isWorkspaceTransferExcluded, PC_WORKSPACE_MISSING } from "./workspace-transfer.js";
 
 function isMissingFileError(error: unknown): boolean {
@@ -521,6 +522,74 @@ export class DesktopSandboxProvider implements SandboxProvider {
       await handle.close();
     }
     return "created";
+  }
+
+  /** Stage a complete note beside its original. The host holds the per-file
+   * write queue across the version check and rename. Never truncate the source. */
+  async replaceFile(computer: ComputerRef, file: PortableFile & { expectedSha256: string },
+    context: AdapterContext): Promise<"replaced" | "conflict"> {
+    const home = await realpath(this.requiredBox(computer).home);
+    const relative = normalizeDesktopWorkspacePath(file.path);
+    const target = path.resolve(home, relative);
+    if (!isAllowedDesktopPath(target, [home]) || !/\.(md|txt)$/i.test(relative) ||
+        file.content.byteLength > HOST_COMPUTER_MAX_FILE_BYTES) throw new Error("Invalid note");
+    const parent = path.dirname(target);
+    if (await realpath(parent) !== parent) throw new Error("Linked note folder");
+    const directory = await open(parent, constants.O_RDONLY | (constants.O_DIRECTORY ?? 0));
+    try {
+      const root = await assertContainedDirectoryHandle(directory, parent, home);
+      const child = (name: string) => childPathViaDirFd(directory.fd, name) ?? path.join(root, name);
+      const name = path.basename(target);
+      const original = child(name);
+      const before = await lstat(original, { bigint: true });
+      if (!before.isFile() || before.nlink !== 1n || (before.mode & 0o111n) ||
+          before.size > HOST_COMPUTER_MAX_FILE_BYTES) throw new Error("Expected a regular text note");
+      const stage = child(".mico-" + randomUUID() + ".tmp");
+      const temp = await open(stage, "wx", 0o600);
+      let installed = false;
+      try {
+        await assertContainedFileHandle(temp, home, directory, root, path.basename(stage));
+        await temp.writeFile(file.content);
+        await temp.chmod(Number(before.mode & 0o777n));
+        await temp.sync();
+        const staged = await temp.stat({ bigint: true });
+        const source = await open(original, constants.O_RDWR | O_NOFOLLOW | (constants.O_NONBLOCK ?? 0));
+        try {
+          const current = await source.stat({ bigint: true });
+          if (current.ino !== before.ino || current.dev !== before.dev || current.size !== before.size)
+            return "conflict";
+          await assertContainedFileHandle(source, home, directory, root, name);
+          const bytes = await source.readFile();
+          if (createHash("sha256").update(bytes).digest("hex") !== file.expectedSha256) return "conflict";
+          if (await assertContainedDirectoryHandle(directory, parent, home) !== root) return "conflict";
+          const ready = await lstat(stage, { bigint: true });
+          const latest = await lstat(original, { bigint: true });
+          if (ready.ino !== staged.ino || ready.dev !== staged.dev || ready.nlink !== 1n ||
+              ready.size !== BigInt(file.content.byteLength) || ready.ctimeNs !== staged.ctimeNs ||
+              latest.ino !== current.ino || latest.dev !== current.dev || latest.ctimeNs !== current.ctimeNs ||
+              latest.nlink !== 1n) return "conflict";
+          context.signal.throwIfAborted();
+          await rename(stage, original);
+          installed = true;
+          return "replaced";
+        } finally {
+          await source.close();
+        }
+      } finally {
+        if (!installed) {
+          const held = await temp.stat({ bigint: true }).catch(() => undefined);
+          const named = await lstat(stage, { bigint: true }).catch(() => undefined);
+          if (held && named && held.ino === named.ino && held.dev === named.dev)
+            await unlink(stage).catch(() => undefined);
+        }
+        await temp.close();
+      }
+    } catch (error) {
+      if (isMissingFileError(error)) return "conflict";
+      throw error;
+    } finally {
+      await directory.close();
+    }
   }
 
   async writeFile(computer: ComputerRef, file: PortableFile) {

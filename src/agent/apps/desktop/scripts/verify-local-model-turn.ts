@@ -10,6 +10,8 @@ import { DEVICE_MODEL_TOOL_NAMES, MAGNITUDE_AUTO_MODEL_ID } from "@mycellios/con
 import { builtinAgentTools } from "../../../packages/adapters/src/builtin-tools.ts";
 import { DesktopSandboxProvider } from "../../../packages/adapters/src/desktop-sandbox.ts";
 import { DeviceModelRuntime } from "../../../packages/adapters/src/device-model-runtime.ts";
+import { executeMagnitudeEdit, magnitudeEditArgs, magnitudeEditRequest } from "../../../packages/adapters/src/magnitude-edit.ts";
+import { deepStrictEqual } from "node:assert";
 import { PiAgentRuntime } from "../../../packages/adapters/src/pi-runtime.ts";
 import { isMissingWorkspaceFile, missingWorkspaceFileResult } from "../../../packages/adapters/src/workspace-file-search.ts";
 import { LocalModels, localModelSpec } from "../src/local-models.ts";
@@ -35,16 +37,21 @@ try {
   ];
   const note = "notas/recordatorio.md";
   const literal = "Reunión a las " + randomInt(10, 20) + " en la sala " + randomInt(1000, 9999);
+  const room = String(randomInt(10000, 99999));
+  const updated = literal.replace("Reunión", "Taller").replace("sala", "sala " + room + " del edificio");
   const folder = "viajes-" + randomInt(10000, 100000);
   if (modelId === MAGNITUDE_AUTO_MODEL_ID || localModelSpec(modelId).engine === "magnitude") {
     await mkdir(join(workspace, "notas", folder));
     await mkdir(join(workspace, "vacia"));
     turns.push(["create", `Crea ${note} con el texto "${literal}"`],
-      ["exists", `Create ${note} with the text "Replacement"`]);
+      ["exists", `Create ${note} with the text "Replacement"`],
+      ["edit", `En ${note} cambia "Reunión" por "Taller" y "sala" por "sala ${room} del edificio"`],
+      ["refuse", `In ${note} replace "Taller" with "Meeting" and "missing" with "no"`]);
     turns.push(["list", "¿Qué archivos hay en la carpeta notas?"], ["empty", "List files in vacia"], ["missing", "Lista la carpeta ausente"]);
   }
   for (const [label, prompt] of turns) {
     const writing = label === "create" || label === "exists";
+    const editing = label === "edit" || label === "refuse";
     const calls: string[] = [];
     const started = performance.now();
     let read = false;
@@ -55,10 +62,17 @@ try {
     for await (const event of runtime.run({
       botId: "mico", threadId: "thread", runId: `run-${label}`, prompt, history: [{ id: label, role: "user", content: prompt }],
       sourceMessageId: label, ...(writing ? { deviceCreateOnly: true as const } : {}),
+      ...(editing ? { deviceEditOnly: true as const } : {}),
       instructions: "You are Mico, a helpful assistant on the person's PC. Use tools when needed and answer in the person's language.",
       tools: builtinAgentTools.filter(({ name }) => DEVICE_MODEL_TOOL_NAMES.has(name)),
       executeTool: async (name, args) => {
         calls.push(`${name}(${JSON.stringify(args)})`);
+        if (editing) {
+          const edit = magnitudeEditRequest(prompt);
+          if (edit?.kind !== "edit" || name !== "edit_file" || calls.length !== 1) throw new Error("Unexpected edit");
+          deepStrictEqual(args, magnitudeEditArgs(edit));
+          return executeMagnitudeEdit(edit, sandbox, computer, note, context, 250_000, () => {});
+        }
         if (writing) {
           const content = label === "create" ? literal : "Replacement";
           if (calls.length !== 1 || name !== "write_file" || args.path !== note || args.content !== content)
@@ -96,6 +110,10 @@ try {
     console.log(`${label}: first event ${((first ?? 0) / 1000).toFixed(1)} s, total ${((performance.now() - started) / 1000).toFixed(1)} s, done=${events.at(-1)?.type === "done"}`);
     console.log(`  answer: ${JSON.stringify(text.slice(0, 220))}`);
     console.log(`  tool calls: ${calls.join(", ") || "none"}`);
+    if (editing && (calls.length !== 1 || await readFile(join(workspace, note), "utf8") !== updated ||
+        !text.includes(label === "edit" ? "He editado y verificado" : "No changes saved"))) {
+      throw new Error("Expected verified edits or a refusal without partial changes");
+    }
     if (writing && (calls.length !== 1 || await readFile(join(workspace, note), "utf8") !== literal ||
         !text.includes(label === "create" ? "He creado" : "already exists"))) {
       throw new Error("Expected the exact original note and an accurate creation receipt");

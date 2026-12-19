@@ -108,6 +108,7 @@ function safeFields(value: Record<string, unknown>) {
       "isRunning",
       "readFile",
       "createFile",
+      "replaceFile",
       "writeFile",
       "listFiles",
       "abort",

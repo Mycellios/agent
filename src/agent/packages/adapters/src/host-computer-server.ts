@@ -12,6 +12,7 @@ import { AppControlRunner } from "./app-control-runner.js";
 import { DesktopAgentHost } from "./desktop-agent-host.js";
 import { safeNativeCommandError } from "./native-command-journal.js";
 import { DesktopSandboxProvider } from "./desktop-sandbox.js";
+import { normalizeDesktopWorkspacePath } from "./desktop-sandbox-paths.js";
 import {
   type CommandSandboxSettings,
   commandSandboxFeatureEnabled,
@@ -59,7 +60,7 @@ const MAX_NATIVE_OBSERVERS = 24;
 export { appControlBinary } from "./app-control-runner.js";
 
 const isFileWrite = (method: string | undefined) =>
-  method === "createFile" || method === "writeFile" || method === "writeFileChunk";
+  method === "createFile" || method === "replaceFile" || method === "writeFile" || method === "writeFileChunk";
 const canChangeDesktop = (method: string | undefined) =>
   method === "agentRun" || method === "execute" || method === "appControl";
 
@@ -173,7 +174,8 @@ export async function startHostComputerServer(options: {
   // Only the native folder picker adds to it; a run reaches a grant only when the server
   // names both its group and the folder id, so a dangling or removed folder is unreachable.
   const groupFolders = new Map<string, Map<string, string>>();
-  // Writes to one shared file run one after another, so a content check holds until the write.
+  // Serialize all file RPCs that write the same target, including ordinary writes
+  // racing a conditional replacement in a Mico's private workspace.
   const sharedWrites = new Map<string, Promise<unknown>>();
   function sharedWrite<T>(key: string, write: () => Promise<T>): Promise<T> {
     const previous = sharedWrites.get(key) ?? Promise.resolve();
@@ -190,7 +192,7 @@ export async function startHostComputerServer(options: {
    * system ignores case (Windows, and macOS by default), so Index.html and index.html share it.
    */
   async function sharedFileKey(root: string, relative: string) {
-    const file = path.resolve(root, relative);
+    const file = path.resolve(root, normalizeDesktopWorkspacePath(relative));
     const parent = await realpath(path.dirname(file)).catch(() => path.dirname(file));
     const name = path.basename(file);
     const folded = process.platform === "win32" || process.platform === "darwin";
@@ -543,6 +545,7 @@ export async function startHostComputerServer(options: {
         "execute",
         "readFile",
         "createFile",
+        "replaceFile",
         "writeFile",
         "writeFileChunk",
         "listFiles",
@@ -854,13 +857,26 @@ export async function startHostComputerServer(options: {
         yield Buffer.from(bytes).toString("base64");
         break;
       }
+      case "replaceFile": {
+        const target = await fileTarget(input.file.path);
+        if (target.project || input.projectSessionId || input.groupId || ("shared" in target && target.shared))
+          throw new Error("Checked editing requires the Mico workspace");
+        const file = input.file;
+        yield await sharedWrite(await sharedFileKey(target.computer.providerRef, target.path), () =>
+          target.provider.replaceFile(target.computer, {
+            path: target.path, content: Buffer.from(file.content, "base64"), expectedSha256: file.expectedSha256,
+          }, context));
+        break;
+      }
       case "createFile": {
         const target = await fileTarget(input.file.path);
         if (target.project || ("shared" in target && target.shared))
           throw new Error("Exclusive creation requires the Mico workspace");
-        yield await target.provider.createFile(target.computer, {
-          path: target.path, content: Buffer.from(input.file.content, "base64"),
-        });
+        const file = input.file;
+        yield await sharedWrite(await sharedFileKey(target.computer.providerRef, target.path), () =>
+          target.provider.createFile(target.computer, {
+            path: target.path, content: Buffer.from(file.content, "base64"),
+          }));
         break;
       }
       case "writeFile": {
@@ -891,7 +907,7 @@ export async function startHostComputerServer(options: {
             }
             await write();
           });
-        } else await write();
+        } else await sharedWrite(await sharedFileKey(target.computer.providerRef, target.path), write);
         yield null;
         break;
       }
@@ -907,7 +923,7 @@ export async function startHostComputerServer(options: {
         // Pieces of a shared file wait for, and hold off, other writes to the same file.
         if ("shared" in target && target.shared)
           await sharedWrite(await sharedFileKey(target.shared.root, target.path), writeChunk);
-        else await writeChunk();
+        else await sharedWrite(await sharedFileKey(target.computer.providerRef, target.path), writeChunk);
         yield null;
         break;
       }

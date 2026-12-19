@@ -256,6 +256,8 @@ export interface SandboxProvider {
   ): Promise<Uint8Array>;
   /** Exclusive create. Never emulate with a read followed by writeFile. */
   createFile?(computer: ComputerRef, file: PortableFile, context: AdapterContext): Promise<"created" | "exists">;
+  /** Replace an existing file only if it still matches the reviewed bytes. */
+  replaceFile?(computer: ComputerRef, file: PortableFile & { expectedSha256: string }, context: AdapterContext): Promise<"replaced" | "conflict">;
   writeFile(computer: ComputerRef, file: PortableFile, context: AdapterContext): Promise<void>;
   exportWorkspace(computer: ComputerRef, context: AdapterContext): AsyncIterable<PortableFile>;
   importWorkspace(

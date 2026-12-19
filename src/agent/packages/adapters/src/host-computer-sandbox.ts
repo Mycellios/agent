@@ -408,6 +408,15 @@ export class HostComputerSandbox implements SandboxProvider {
     return result;
   }
 
+  async replaceFile(computer: ComputerRef, file: PortableFile & { expectedSha256: string }, context: AdapterContext): Promise<"replaced" | "conflict"> {
+    const result = await this.one<unknown>({
+      method: "replaceFile", botId: computer.botId,
+      file: { path: file.path, content: Buffer.from(file.content).toString("base64"), expectedSha256: file.expectedSha256 },
+    }, context);
+    if (result !== "replaced" && result !== "conflict") throw new Error("Missing checked edit receipt");
+    return result;
+  }
+
   async writeFile(computer: ComputerRef, file: PortableFile, context: AdapterContext) {
     await this.one(
       {

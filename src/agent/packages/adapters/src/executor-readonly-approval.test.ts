@@ -586,6 +586,8 @@ function fixture({
   let lastRequest: AgentRunRequest | undefined;
   const createFile = vi.fn(async () => "created");
   const writeFile = vi.fn();
+  const readFile = vi.fn(async () => Buffer.from("lunes a las 10"));
+  const replaceFile = vi.fn(async () => "replaced");
   const runtimeRun = vi.fn(async function* (request: AgentRunRequest) {
     lastRequest = request;
     offeredTools = request.tools.map((tool) => tool.name);
@@ -651,6 +653,8 @@ function fixture({
     sandbox: {
       createFile,
       writeFile,
+      readFile,
+      replaceFile,
       describe: () => ({ capabilities: { graphical: false } }),
       ...(pcAppControl === undefined
         ? {}
@@ -711,6 +715,8 @@ function fixture({
     offeredTools: () => offeredTools,
     createFile,
     writeFile,
+    readFile,
+    replaceFile,
     lastRequest: () => lastRequest,
     runtimeRun,
     finalizeRun,
@@ -842,6 +848,69 @@ it("enqueues pending work when an approval pauses its current run", async () => 
   expect(f.enqueue).toHaveBeenCalledWith(
     expect.objectContaining({ payload: { runId: "pending-run" } }),
   );
+});
+
+describe("Magnitude checked edits", () => {
+  const args = { path: "docs/nota.md", old_string: "lunes", new_string: "martes",
+    additional_edits: [{ old_string: "10", new_string: "12" }] };
+  function editFixture(effect: "always_allow" | "require_approval" = "always_allow") {
+    const f = fixture({
+      name: "edit_file", builtin: true, pcAppControl: false, pcPasswords: false,
+      sourceRole: "user", botModelProvider: "device", botModelId: "magnitude-auto",
+      prompt: 'En docs/nota.md cambia "lunes" por "martes" y "10" por "12"',
+      rules: [{ effect, matchKind: "tool", matchValue: "edit_file" }],
+    });
+    f.setCalls([{ args, executionId: "edit" }]);
+    return f;
+  }
+
+  it("checks the whole edit against the original then verifies the saved bytes", async () => {
+    const f = editFixture();
+    f.readFile.mockResolvedValueOnce(Buffer.from("lunes a las 10")).mockResolvedValueOnce(Buffer.from("martes a las 12"));
+    await f.run();
+    expect(f.offeredTools()).toEqual(["edit_file"]);
+    expect(f.lastRequest()?.deviceEditOnly).toBe(true);
+    expect(f.replaceFile).toHaveBeenCalledExactlyOnceWith(expect.anything(),
+      { path: args.path, content: Buffer.from("martes a las 12"), expectedSha256: expect.stringMatching(/^[a-f0-9]{64}$/) },
+      expect.anything());
+    expect(f.readFile).toHaveBeenCalledTimes(2);
+    expect(f.writeFile).not.toHaveBeenCalled();
+    expect(f.results[0]).toMatchObject({ ok: true, verified: true, replacements: 2 });
+  });
+
+  it("pauses for approval before touching the note", async () => {
+    const f = editFixture("require_approval");
+    await f.run();
+    expect(f.pauseRunForInput).toHaveBeenCalledOnce();
+    expect(f.readFile).not.toHaveBeenCalled();
+    expect(f.replaceFile).not.toHaveBeenCalled();
+  });
+
+  it("denies substitutions, omitted changes, replace_all and alternate tools", async () => {
+    const f = editFixture();
+    f.setCalls([
+      { args: { ...args, path: "other.md" }, executionId: "path" },
+      { args: { ...args, additional_edits: [] }, executionId: "partial" },
+      { args: { ...args, replace_all: true }, executionId: "all" },
+      { name: "write_file", args, executionId: "write" },
+    ]);
+    await f.run();
+    expect(f.results).toEqual(Array(4).fill({ error: expect.stringContaining("exact note edits") }));
+    expect(f.readFile).not.toHaveBeenCalled();
+    expect(f.writeFile).not.toHaveBeenCalled();
+    expect(f.replaceFile).not.toHaveBeenCalled();
+  });
+
+  it.each(["conflict", "unverified", "missing_text", "ambiguous"])("does not confirm or retry %s", async error => {
+    const f = editFixture();
+    if (error === "conflict") f.replaceFile.mockResolvedValue("conflict");
+    if (error === "missing_text") f.readFile.mockResolvedValue(Buffer.from("lunes"));
+    if (error === "ambiguous") f.readFile.mockResolvedValue(Buffer.from("lunes lunes 10"));
+    await f.run();
+    expect(f.results[0]).toEqual({ path: args.path, error });
+    expect(f.replaceFile).toHaveBeenCalledTimes(error === "conflict" || error === "unverified" ? 1 : 0);
+    expect(f.writeFile).not.toHaveBeenCalled();
+  });
 });
 
 describe("Magnitude literal notes", () => {
