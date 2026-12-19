@@ -137,21 +137,21 @@ function AutomaticBackup({ userId, spaceId }: {
       {read.data?.enabled && <div className="flex w-full flex-wrap items-center justify-between gap-x-2 rounded-xl bg-muted/50 px-3 py-1.5 text-[13px] text-muted-foreground">
         <span className="flex items-center gap-1">
           <Coins aria-hidden className="me-1 size-4" />
-          {t`If a charge is pending`}
-          <InfoTooltip label={t`If a charge is pending`} icon="info">
-            {t`All Micos share this daily limit for another model. Both requests may be charged. Each maximum counts until midnight UTC.`}
+          {t`Use Credits for backups`}
+          <InfoTooltip label={t`Use Credits for backups`} icon="info">
+            {t`If the first charge is unconfirmed, a Mico can use Credits to try another model. Both requests may be charged. All Micos share the daily limit. Each attempt counts at its maximum cost until 00:00 UTC.`}
           </InfoTooltip>
         </span>
         <DropdownMenu>
           <DropdownMenuTrigger render={<Button variant="ghost" size="sm" className="gap-1 px-1.5 text-[13px] tabular-nums text-foreground" disabled={read.isFetching || read.isError || write.isPending} />}>
-            {read.data.limit ? dailyLabel(read.data.limit / 1_000_000) : t`Included only`}
+            {read.data.limit ? dailyLabel(read.data.limit / 1_000_000) : t`Do not use Credits`}
             <ChevronDown className="size-3.5 text-muted-foreground" />
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="min-w-[13rem] tabular-nums">
             <div className="px-2 py-1.5 text-xs text-muted-foreground">{t`Shared by all Micos`}</div>
             <DropdownMenuRadioGroup value={String(read.data.limit)} onValueChange={value =>
               write.mutate({ revision: read.data.revision, patch: { pendingBackupDailyMicros: Number(value) } })}>
-              <DropdownMenuRadioItem value="0">{t`Included only`}</DropdownMenuRadioItem>
+              <DropdownMenuRadioItem value="0">{t`Do not use Credits`}</DropdownMenuRadioItem>
               <DropdownMenuSeparator />
               {[0.25, 0.5, 1, 2, 5, 10].map(amount =>
                 <DropdownMenuRadioItem key={amount} value={String(amount * 1_000_000)}>{dailyLabel(amount)}</DropdownMenuRadioItem>)}
