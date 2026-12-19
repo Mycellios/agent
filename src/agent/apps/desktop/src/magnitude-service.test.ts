@@ -20,7 +20,7 @@ afterEach(async () => {
   for (const folder of folders.splice(0)) await rm(folder, { recursive: true, force: true });
 });
 
-it("pins both Liquid models and never automatically selects Magnitude", async () => {
+it("pins both Liquid models outside the general llama.cpp recommendations", async () => {
   const folder = await mkdtemp(join(tmpdir(), "magnitude-"));
   folders.push(folder);
   const status = await new LocalModels(folder).status();

@@ -1,6 +1,6 @@
 import { useLingui } from "@lingui/react/macro";
 import type { AcpAgentEngine, Bot, Me, ModelCatalogEntry, ModelCredential, NativeAccountEngine, ThinkingLevel } from "@mycellios/contracts";
-import { compatibleConnectionName, isAcpAgentEngine, ThinkingLevelSchema, isMycelliosBaseUrl, OPENAI_COMPATIBLE_PROVIDER_ID, parsePairedAntseedModelId } from "@mycellios/contracts";
+import { compatibleConnectionName, isAcpAgentEngine, ThinkingLevelSchema, isMycelliosBaseUrl, MAGNITUDE_AUTO_MODEL_ID, OPENAI_COMPATIBLE_PROVIDER_ID, parsePairedAntseedModelId } from "@mycellios/contracts";
 import { chatModelChoices, connectedModelChoices, credentialForModel, modelOptionKey, parseModelOptionKey, resolveSelectableModelId } from "@mycellios/core";
 import { Button, OptionSelect, Popover, PopoverContent, PopoverTrigger, Spinner, Switch } from "@mycellios/ui-web";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -154,7 +154,9 @@ export function ChatHeaderModel({ bot, me: initialMe, onSave, onConnections, rec
   useEffect(() => {
     if (warmModelId) void localModelsBridge()?.warm?.(warmModelId).catch(() => undefined);
   }, [warmModelId]);
-  const deviceName = (modelId: string) => local.status?.models.find(model => model.id === modelId)?.name ?? modelId;
+  const deviceName = (modelId: string) => modelId === MAGNITUDE_AUTO_MODEL_ID
+    ? `Magnitude · ${t`Automatic`}`
+    : local.status?.models.find(model => model.id === modelId)?.name ?? modelId;
   const nativeEngine = bot.agentEngine && bot.agentEngine !== "pi" ? bot.agentEngine : null;
   const nativeName = nativeEngine ? NATIVE_PROVIDERS[nativeEngine] : undefined;
   const override = bot.modelProvider && bot.modelId

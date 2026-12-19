@@ -1,19 +1,20 @@
 // Pinned engines and GGUFs downloaded on request, served only on loopback with a
-// per-start key. Magnitude is an explicit choice outside the llama.cpp recommendations.
+// per-start key. Magnitude Auto is opt-in, separate from the llama.cpp recommendations.
 import { createHash, randomBytes } from "node:crypto";
 import { createReadStream, createWriteStream } from "node:fs";
 import { chmod, mkdir, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import { createServer } from "node:net";
-import { totalmem } from "node:os";
+import { freemem, totalmem } from "node:os";
 import { join, toNamespacedPath } from "node:path";
 import { spawn, type ChildProcess } from "node:child_process";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
-import type {
-  LocalModelFit, LocalModelInfo, LocalModelJobPhase, LocalModelSpeed, LocalModelsStatus,
+import {
+  MAGNITUDE_AUTO_MODEL_ID, type LocalModelFit, type LocalModelInfo, type LocalModelJobPhase, type LocalModelSpeed, type LocalModelsStatus,
 } from "@mycellios/contracts";
 import { windowsProcessTree, type NativeProcessTree } from "../../../packages/adapters/src/desktop-process-tree.js";
 
+import { localDiskBytes, selectMagnitude } from "./magnitude-selection.js";
 import { magnitudeEndpoint, magnitudeLaunch, magnitudeTarget, measureMagnitude } from "./magnitude-service.js";
 import manifest from "./local-models.json" with { type: "json" };
 
@@ -58,7 +59,7 @@ export function parseDevices(output: string): Device[] {
     const kind = /apple/i.test(name) ? "apple"
       : /nvidia|geforce|rtx|gtx|quadro|radeon\s+(rx|pro)|\brx\s?\d|arc\s+a\d|arc\s+b\d/i.test(name) ? "discrete"
         : "integrated";
-    devices.push({ name, memoryMiB: Number(match[2]), kind });
+    devices.push({ name, memoryMiB: Number(match[2]), freeMiB: Number(match[3]), kind });
   }
   return devices;
 }
@@ -97,11 +98,11 @@ export function modelFit(model: LocalModelSpec, hardware: Hardware, speed: Local
   return speed.generation >= SLOW_FLOOR ? "slower" : "very-slow";
 }
 
-const manualModelIds = new Set(manifest.models.filter((model) => model.engine === "magnitude").map((model) => model.id));
+const magnitudeModelIds = new Set(manifest.models.filter((model) => model.engine === "magnitude").map((model) => model.id));
 
 /** Fast default: the largest model meeting the floor. Smarter: the largest that still runs acceptably. */
 export function recommendModels(models: Pick<LocalModelInfo, "id" | "bytes" | "fit">[]) {
-  const bySize = models.filter(({ id }) => !manualModelIds.has(id)).sort((a, b) => b.bytes - a.bytes);
+  const bySize = models.filter(({ id }) => !magnitudeModelIds.has(id)).sort((a, b) => b.bytes - a.bytes);
   const recommended = bySize.find((model) => model.fit === "fast")?.id;
   const smarter = bySize.find((model) => model.fit === "slower" && model.id !== recommended)?.id;
   return { recommended, smarter };
@@ -164,6 +165,7 @@ export class LocalModels {
   private idleTimer?: ReturnType<typeof setTimeout>;
   private saveTimer?: ReturnType<typeof setTimeout>;
   private hardware?: Promise<Hardware>;
+  private hardwareCheckedAt = 0;
   private inspecting?: Promise<void>;
   private store?: Store;
 
@@ -184,9 +186,9 @@ export class LocalModels {
 
   private async saveSpeed(modelId: string, speed: { prefill: number; generation: number }) {
     const store = await this.readStore();
-    // Keep the best measurement: one taken while other work shares the GPU (a game, a build,
-    // another model) would otherwise make a model that runs well here look slow.
-    const previous = store.speeds[modelId];
+    // Magnitude Auto uses the latest benchmark, so a slower remeasurement can
+    // demote a model. Keep the existing peak policy for llama.cpp.
+    const previous = magnitudeModelIds.has(modelId) ? undefined : store.speeds[modelId];
     store.speeds[modelId] = {
       prefill: Math.max(speed.prefill, previous?.prefill ?? 0),
       generation: Math.max(speed.generation, previous?.generation ?? 0),
@@ -210,9 +212,11 @@ export class LocalModels {
     return stat(binary).then((info) => info.isFile(), () => false);
   }
 
-  /** The PC's devices, read once from the engine itself when it is installed. */
+  /** Refresh free VRAM without spawning a probe for every status poll. */
   private detectHardware(): Promise<Hardware> {
-    this.hardware ??= (async () => {
+    if (this.hardware && Date.now() - this.hardwareCheckedAt < 60_000) return this.hardware;
+    this.hardwareCheckedAt = Date.now();
+    this.hardware = (async () => {
       let devices: Device[] = [];
       if (await this.engineInstalled()) {
         devices = parseDevices(await run(this.engineBinary()!, ["--list-devices"], { cwd: this.engineDirectory(), timeoutMs: 30_000 }).catch(() => ""));
@@ -228,23 +232,36 @@ export class LocalModels {
     const supported = Boolean(engineTarget());
     const hardware = await this.detectHardware();
     const store = await this.readStore();
-    const catalog = manifest.models.filter((model) => model.engine !== "magnitude" || magnitudeTarget());
+    const target = magnitudeTarget();
+    const catalog = manifest.models.filter((model) => model.engine !== "magnitude" || target);
+    const magnitude = catalog.find((model) => model.engine === "magnitude");
+    const hasMagnitude = !!magnitude && await this.engineInstalled(magnitude);
     const models: LocalModelInfo[] = await Promise.all(catalog.map(async (model) => {
-      const saved = store.speeds[model.id];
+      const sample = store.speeds[model.id];
+      const saved = sample && Number.isFinite(sample.generation) && sample.generation > 0 &&
+        Number.isFinite(sample.prefill) && sample.prefill >= 0 ? sample : undefined;
       const speed: LocalModelSpeed = saved ? { prefill: saved.prefill, generation: saved.generation, measured: true } : estimatedSpeed(model, hardware);
       return {
         id: model.id, name: model.name, publisher: model.publisher, license: model.license, source: model.source,
         bytes: model.bytes, contextWindow: model.contextWindow,
         ...(model.engine === "magnitude" ? { engine: "magnitude" as const } : {}),
-        installed: (model.engine !== "magnitude" || Boolean(saved) && await this.engineInstalled(model)) &&
+        installed: (model.engine !== "magnitude" || Boolean(saved) && hasMagnitude) &&
           await stat(this.modelPath(model)).then((info) => info.size === model.bytes, () => false),
         fit: modelFit(model, hardware, speed), speed,
       };
     }));
     const { recommended, smarter } = supported ? recommendModels(models) : {};
+    const loaded = this.loaded?.modelId;
+    // macOS reports only unused pages, excluding the reclaimable cache. There
+    // the physical/unified budget is a better bound than the instantaneous value.
+    const availableRam = process.platform === "darwin" ? totalmem() : process.availableMemory?.() ?? freemem();
+    const magnitudeAuto = target ? selectMagnitude({ hardware, models, loaded }, {
+      availableRam, availableDisk: await localDiskBytes(this.directory), engine: hasMagnitude ? undefined : target,
+    }) : undefined;
     const job = this.job && { modelId: this.job.modelId, phase: this.job.phase, downloaded: this.job.downloaded, total: this.job.total, ...(this.job.error ? { error: this.job.error } : {}) };
     return {
       supported, inspected: await this.engineInstalled() || (process.platform === "darwin" && process.arch === "arm64"), hardware, models,
+      ...(target ? { magnitudeAuto } : {}),
       ...(recommended ? { recommended } : {}), ...(smarter ? { smarter } : {}),
       ...(job ? { job } : {}), ...(this.loaded ? { loaded: this.loaded.modelId } : {}),
     };
@@ -375,9 +392,19 @@ export class LocalModels {
     await rename(partial, target);
   }
 
+  /** Resolve only an already installed model. The chat picker owns download consent. */
+  private async resolveAuto() {
+    const { magnitudeAuto, models } = await this.status();
+    const chosen = models.find((model) => model.id === magnitudeAuto?.modelId);
+    if (!chosen?.installed || chosen.engine !== "magnitude") {
+      throw new Error("No installed Magnitude model fits this PC right now. Choose a model under On your PC.");
+    }
+    return chosen.id;
+  }
+
   /** The loaded model's loopback endpoint, loading it (and unloading another) when needed. */
   async endpoint(modelId: string, cancel?: AbortSignal): Promise<LocalModelEndpoint> {
-    const model = localModelSpec(modelId);
+    const model = localModelSpec(modelId === MAGNITUDE_AUTO_MODEL_ID ? await this.resolveAuto() : modelId);
     const signal = cancel ? AbortSignal.any([this.closing.signal, cancel]) : this.closing.signal;
     signal.throwIfAborted();
     if (this.loaded?.modelId === model.id && this.loaded.process.exitCode === null) {
@@ -541,8 +568,12 @@ export class LocalModels {
 
   /** Load an installed model ahead of use (a chat with it opened), so its first answer starts at once. */
   async warm(modelId: unknown) {
-    const model = localModelSpec(modelId);
     if (this.working) return;
+    if (modelId === MAGNITUDE_AUTO_MODEL_ID) {
+      await this.endpoint(modelId);
+      return;
+    }
+    const model = localModelSpec(modelId);
     if (!(await stat(this.modelPath(model)).then((info) => info.size === model.bytes, () => false))) return;
     await this.endpoint(model.id);
   }

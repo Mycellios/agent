@@ -79,6 +79,13 @@ async function render(engine: Bot["agentEngine"] = "codex") {
   act(() => root.render(<ChatHeaderModel bot={{ id: "bot", agentEngine: engine, modelProvider: null, modelId: null, thinkingLevel: "medium" } as Bot} me={fixtures.me as Me} onSave={save} onConnections={() => {}} />));
   await act(async () => container.querySelector<HTMLButtonElement>("[data-open]")!.click());
 }
+it("labels Magnitude automatic mode even before the PC catalog arrives", async () => {
+  await act(async () => root.render(<ChatHeaderModel bot={{ id: "bot", agentEngine: "pi", modelProvider: "device",
+    modelId: "magnitude-auto", thinkingLevel: null } as Bot} me={fixtures.me as Me} onSave={save} onConnections={() => {}} />));
+  expect(container.querySelector("[data-trigger]")?.textContent).toContain("Magnitude · Automatic");
+  expect(save).not.toHaveBeenCalled();
+});
+
 it("reuses recent account reads across Micos and refreshes older connections when the picker opens", async () => {
   queryCalls.length = 0; refetch.mockClear();
   act(() => root.render(<ChatHeaderModel bot={{ id: "bot", agentEngine: "pi", modelProvider: null, modelId: null, thinkingLevel: "medium" } as Bot} me={fixtures.me as Me} onSave={save} onConnections={() => {}} />));

@@ -4,6 +4,9 @@
 /** Provider id of a model served by Desktop on the Mico's own PC. */
 export const DEVICE_MODEL_PROVIDER_ID = "device";
 
+/** Opt-in device choice. Only Desktop resolves this to an installed Magnitude model. */
+export const MAGNITUDE_AUTO_MODEL_ID = "magnitude-auto";
+
 /** Context window the light mode is sized for; Desktop loads each model with its own. */
 export const DEVICE_MODEL_CONTEXT_WINDOW = 16_384;
 export const DEVICE_MODEL_MAX_TOKENS = 2_048;

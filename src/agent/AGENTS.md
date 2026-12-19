@@ -1616,12 +1616,20 @@
   llama-server b12613 engine reads a key file and restores the slot saved
   on unload and after turns (slot files live in the profile, deleted with the model). The default model is the fastest that meets the speed
   floor measured on that PC (after a warm-up request), never the largest that fits.
-  Magnitude 0.3.41 is a manual choice for LFM2.5 Q8_0 (350M or 1.2B Instruct).
+  Magnitude 0.3.41 offers fixed LFM2.5 Q8_0 choices (350M and 1.2B Instruct) and
+  the opt-in `device` id `magnitude-auto`. Only Desktop resolves Auto at warm-up and
+  on each turn. Prefer a usable installation, then the larger model meeting the
+  20 tokens/s floor, or the faster alternative at 10 tokens/s or more. Check available
+  RAM, dedicated VRAM and staging space. The latest local measurement replaces the
+  estimate. Only a confirmed concrete download can install a model. Keep Auto out
+  of llama.cpp recommendations and never change an explicitly selected id.
   Start only the pinned inference service with a private environment key and the selected
   GGUF. Verify its startup identity and single local model. Keep its served id in Desktop,
   outside saved choices, recommendations, llama.cpp slot operations and fallback routes.
-  Verify local-models, magnitude-service, device-model-runtime, local-models-panel and preload tests, plus
-  `apps/desktop/scripts/verify-local-models.ts` and `verify-local-model-turn.ts` on real hardware.
+  Verify local-models, magnitude-service, magnitude-selection, device-model-runtime,
+  local-models-panel, chat-header-model and preload tests. Run
+  `apps/desktop/scripts/verify-local-models.ts` and `verify-local-model-turn.ts` on
+  real hardware with the same profile directory and `magnitude-auto`.
 - Private Micos (specs/private-mico/spec.md) keep every part of their content in Desktop's
   encrypted store (`apps/desktop/src/private-micos`): `node:sqlite` per account scope, rows
   sealed with AES-256-GCM under a `safeStorage`-wrapped key, deleted on sign-out or another
