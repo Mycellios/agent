@@ -32,39 +32,30 @@ export function BuiltinConnectBody({ app, busy, signingIn, appKey, error, onKeyC
     const keyBusy = busy && !signingIn;
     const waiting = busy && signingIn;
     return (
-      <div className="space-y-5" data-testid="builtin-connect-body">
+      <div className="space-y-4" data-testid="builtin-connect-body">
         {guide ? <p className="text-sm text-muted-foreground">{guide.summary}</p> : null}
-        <ol className="space-y-5">
-          <li className="space-y-2">
-            <p className="text-sm font-medium">{t`1. Get your key`}</p>
+        <Button type="button" className="w-full" data-testid="builtin-sign-in" disabled={busy && !waiting} onClick={waiting ? onCancelSignIn : onSignIn}>
+          {waiting ? t`Waiting for the sign-in window… Cancel` : t`Sign in with ${app.name}`}
+        </Button>
+        {error ? <p role="alert" className="text-sm text-destructive">{error}</p> : null}
+        <Disclosure summary={<Trans>Use an API key instead</Trans>} summaryClassName="text-sm text-muted-foreground" data-testid="builtin-key-disclosure">
+          <div className="space-y-3 pt-3">
             <p className="text-xs text-muted-foreground">{t`Open Composio, go to Settings → Sessions & API Key and copy the key that starts with ck_.`}</p>
-            <Button type="button" variant="outline" data-testid="builtin-open-key-page" onClick={() => window.open(app.keyPage, "_blank", "noopener,noreferrer")}>
+            <Button type="button" variant="outline" size="sm" data-testid="builtin-open-key-page" onClick={() => window.open(app.keyPage, "_blank", "noopener,noreferrer")}>
               {t`Open ${app.name}`}
             </Button>
-          </li>
-          <li className="space-y-2">
             <form className="space-y-2" onSubmit={event => { event.preventDefault(); if (check === "ok") onSubmitKey(); }}>
-              <label className="block space-y-2 text-sm font-medium"><span>{t`2. Paste it here`}</span>
-                <Input type="password" autoComplete="off" value={appKey} onChange={event => onKeyChange(event.target.value)}
+              <label htmlFor="builtin-composio-key" className="block space-y-2 text-sm"><span>{t`API key`}</span>
+                <Input id="builtin-composio-key" type="password" autoComplete="off" value={appKey} onChange={event => onKeyChange(event.target.value)}
                   placeholder={builtinKey(app).placeholder} disabled={keyBusy} aria-invalid={check === "project-key"} />
               </label>
               {check === "project-key" ? <p role="alert" className="text-xs text-destructive" data-testid="builtin-project-key">{t`That is a project key (ak_). Use your personal key, which starts with ck_.`}</p> : null}
-              {error ? <p role="alert" className="text-sm text-destructive">{error}</p> : null}
-              <Button type="submit" className="w-full" disabled={check !== "ok" || busy}>
-                {keyBusy ? t`Connecting…` : t`Connect`}
+              <Button type="submit" variant="outline" className="w-full" disabled={check !== "ok" || busy}>
+                {keyBusy ? t`Connecting…` : t`Connect with key`}
               </Button>
             </form>
-          </li>
-        </ol>
-        {withSignIn ? (
-          <Disclosure summary={t`Or sign in with ${app.name} instead`} summaryClassName="text-sm text-muted-foreground" data-testid="builtin-signin-disclosure">
-            <div className="space-y-2 pt-3">
-              <Button type="button" variant="outline" className="w-full" data-testid="builtin-sign-in" disabled={busy && !waiting} onClick={waiting ? onCancelSignIn : onSignIn}>
-                {waiting ? t`Waiting for the sign-in window… Cancel` : t`Sign in with ${app.name}`}
-              </Button>
-            </div>
-          </Disclosure>
-        ) : null}
+          </div>
+        </Disclosure>
         <ExamplePrompts prompts={prompts} disabled={busy} onStartChat={onStartChat} />
         {guide ? <GuideDisclosures guide={guide} locale={i18n.locale} /> : null}
       </div>
@@ -72,8 +63,8 @@ export function BuiltinConnectBody({ app, busy, signingIn, appKey, error, onKeyC
   }
   const keyForm = (
     <form className="space-y-3" onSubmit={event => { event.preventDefault(); onSubmitKey(); }}>
-      <label className="block space-y-2 text-sm"><span>{t`API key`}</span>
-        <Input type="password" autoComplete="off" value={appKey} onChange={event => onKeyChange(event.target.value)}
+      <label htmlFor="builtin-api-key" className="block space-y-2 text-sm"><span>{t`API key`}</span>
+        <Input id="builtin-api-key" type="password" autoComplete="off" value={appKey} onChange={event => onKeyChange(event.target.value)}
           placeholder={builtinKey(app).placeholder} required disabled={busy} />
       </label>
       {app.slug === "composio-connect" ? <p className="text-xs text-muted-foreground">{t`Use your own Composio Connect key that starts with ck_ (Composio → Settings → Sessions & API Key). A project key that starts with ak_ does not work here.`}</p> : null}

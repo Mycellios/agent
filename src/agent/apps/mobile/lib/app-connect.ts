@@ -6,7 +6,7 @@ export type AppConnectBlock = Extract<MessageBlock, { kind: "app_connect" }>;
 
 export function appConnectPresentation(block: AppConnectBlock, busy = false) {
   const connected = block.status === "connected";
-  // Composio takes a personal key pasted on the web or desktop app; this app has no such step.
+  // Composio connects from the web or desktop app; this app has no connect step.
   const elsewhere = !connected && isComposioConnectBlock(block);
   return {
     title: block.name,

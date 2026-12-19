@@ -265,15 +265,16 @@ async function search(text: string) {
   await act(async () => { setValue.call(input, text); input.dispatchEvent(new Event("input", { bubbles: true })); });
 }
 
-it("finds Composio when searching an app it reaches and offers to connect it", async () => {
+it("finds one Composio hint when searching an app it reaches and opens the sign-in dialog", async () => {
   await mount();
   await search("gmail");
   expect(host.textContent).not.toContain("No apps match your search.");
-  expect(tile("Composio")).toBeTruthy();
-  expect(byId("composio-search-hint")!.textContent).toContain("Gmail connects through your own Composio account");
+  expect(tile("Composio")).toBeUndefined();
+  expect(byId("composio-search-hint")!.textContent).toContain("To use Gmail, connect your Composio account");
+  expect(byId("composio-apps")).toBeNull();
   await act(async () => byId("composio-search-connect")!.click());
-  expect(document.body.querySelector('[data-testid="builtin-connect-body"]')).toBeTruthy();
-  expect(document.body.querySelector('[data-testid="builtin-sign-in"]')).toBeTruthy();
+  const dialog = document.body.querySelector('[data-testid="builtin-connect-body"]')!;
+  expect(dialog.querySelector('[data-testid="builtin-sign-in"]')).toBeTruthy();
 });
 
 it("shows no Composio hint for an unrelated search, and lists the matching app to ask a Mico once Composio is connected", async () => {
@@ -295,13 +296,15 @@ it("shows no Composio hint for an unrelated search, and lists the matching app t
   expect(onStartChat).toHaveBeenCalledWith("Connect Gmail through my Composio account.");
 });
 
-it("lists the apps that work through Composio, asking a Mico once it is connected and opening the key dialog before", async () => {
+it("lists the apps that work through Composio, asking a Mico once it is connected and opening the connect dialog before", async () => {
   await mount({ onStartChat: vi.fn() });
   const section = byId("composio-apps")!;
   expect(section.textContent).toContain("Google Sheets");
   expect(section.textContent).toContain("Connect Composio first");
   await act(async () => ([...section.querySelectorAll("button")].find(b => b.textContent === "Google Sheets") as HTMLButtonElement).click());
-  expect(document.body.querySelector('[data-testid="builtin-open-key-page"]')).toBeTruthy();
+  const dialog = document.body.querySelector('[data-testid="builtin-connect-body"]')!;
+  expect(dialog.querySelector('[data-testid="builtin-sign-in"]')).toBeTruthy();
+  expect(dialog.querySelector('[data-testid="builtin-key-disclosure"]')).toBeTruthy();
 });
 
 it("asks a Mico to connect the picked app when Composio is already connected", async () => {

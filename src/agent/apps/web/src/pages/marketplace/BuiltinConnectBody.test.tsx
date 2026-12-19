@@ -29,31 +29,39 @@ function mount(slug: string, props: Props = {}) {
   return handlers;
 }
 const buttons = () => [...host.querySelectorAll("button")];
+function openKeyDisclosure() {
+  const trigger = host.querySelector('[data-testid="builtin-key-disclosure"] button') as HTMLButtonElement;
+  act(() => trigger.click());
+}
 
-it("leads Composio with opening the key page and pasting the key, and keeps sign-in as the alternative", () => {
+it("leads Composio with signing in and keeps the personal key as the quiet alternative", () => {
   const open = vi.spyOn(window, "open").mockReturnValue(null);
   const { onSignIn, onSubmitKey } = mount("composio-connect", { appKey: "ck_abc" });
   const all = buttons();
-  expect(all[0]!.getAttribute("data-testid")).toBe("builtin-open-key-page");
+  expect(all[0]!.getAttribute("data-testid")).toBe("builtin-sign-in");
   act(() => all[0]!.click());
-  expect(open).toHaveBeenCalledWith("https://dashboard.composio.dev/", "_blank", "noopener,noreferrer");
-  open.mockRestore();
-  // The key field is in plain sight, before the sign-in alternative.
+  expect(onSignIn).toHaveBeenCalledTimes(1);
+  // The key field stays folded behind the API key alternative, after the sign-in action.
+  expect(host.querySelector('[data-testid="builtin-signin-disclosure"]')).toBeNull();
+  openKeyDisclosure();
   const input = host.querySelector('input[type="password"]')!;
   const signIn = host.querySelector('[data-testid="builtin-sign-in"]')!;
-  expect(host.querySelector('[data-testid="builtin-signin-disclosure"]')!.contains(input)).toBe(false);
-  expect(input.compareDocumentPosition(signIn) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-  const connect = all.find(button => button.textContent === "Connect")!;
+  expect(host.querySelector('[data-testid="builtin-key-disclosure"]')!.contains(input)).toBe(true);
+  expect(signIn.compareDocumentPosition(input) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  const openPage = host.querySelector('[data-testid="builtin-open-key-page"]') as HTMLButtonElement;
+  act(() => openPage.click());
+  expect(open).toHaveBeenCalledWith("https://dashboard.composio.dev/", "_blank", "noopener,noreferrer");
+  open.mockRestore();
+  const connect = buttons().find(button => button.textContent === "Connect with key")!;
   act(() => connect.click());
   expect(onSubmitKey).toHaveBeenCalledTimes(1);
-  act(() => (signIn as HTMLButtonElement).click());
-  expect(onSignIn).toHaveBeenCalledTimes(1);
 });
 
 it("refuses a Composio project key (ak_) with a plain explanation before any request", () => {
   const { onSubmitKey } = mount("composio-connect", { appKey: "ak_project" });
+  openKeyDisclosure();
   expect(host.querySelector('[data-testid="builtin-project-key"]')!.textContent).toContain("project key (ak_)");
-  const connect = buttons().find(button => button.textContent === "Connect")! as HTMLButtonElement;
+  const connect = buttons().find(button => button.textContent === "Connect with key")! as HTMLButtonElement;
   expect(connect.disabled).toBe(true);
   act(() => host.querySelector("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })));
   expect(onSubmitKey).not.toHaveBeenCalled();
@@ -113,6 +121,7 @@ it("only lists the example requests when nothing can start a chat", () => {
 
 it("disables the key while it connects and reports an error", () => {
   mount("composio-connect", { busy: true, signingIn: false, appKey: "ck_abc", error: "Could not connect" });
+  openKeyDisclosure();
   expect((host.querySelector('input[type="password"]') as HTMLInputElement).disabled).toBe(true);
   expect(buttons().find(button => button.textContent === "Connecting…")).toBeTruthy();
   expect(host.querySelector('[role="alert"]')!.textContent).toBe("Could not connect");
@@ -142,5 +151,5 @@ it("leaves the summary, guide and example requests out when the app page already
   expect(host.querySelector('[data-testid="integration-guide"]')).toBeNull();
   expect(host.querySelector('[data-testid="integration-prompts"]')).toBeNull();
   expect(host.textContent).not.toContain("more than 1,000 other apps");
-  expect(host.querySelector('[data-testid="builtin-signin-disclosure"]')).toBeTruthy();
+  expect(host.querySelector('[data-testid="builtin-key-disclosure"]')).toBeTruthy();
 });
