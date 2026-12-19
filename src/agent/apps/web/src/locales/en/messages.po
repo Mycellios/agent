@@ -20747,16 +20747,16 @@ msgid "Charge under review."
 msgstr "Charge under review."
 
 #: src/pages/ModelRoleSettings.tsx
-msgid "If a charge is pending"
-msgstr "If a charge is pending"
+msgid "Use Credits for backups"
+msgstr "Use Credits for backups"
 
 #: src/pages/ModelRoleSettings.tsx
-msgid "All Micos share this daily limit for another model. Both requests may be charged. Each maximum counts until midnight UTC."
-msgstr "All Micos share this daily limit for another model. Both requests may be charged. Each maximum counts until midnight UTC."
+msgid "If the first charge is unconfirmed, a Mico can use Credits to try another model. Both requests may be charged. All Micos share the daily limit. Each attempt counts at its maximum cost until 00:00 UTC."
+msgstr "If the first charge is unconfirmed, a Mico can use Credits to try another model. Both requests may be charged. All Micos share the daily limit. Each attempt counts at its maximum cost until 00:00 UTC."
 
 #: src/pages/ModelRoleSettings.tsx
-msgid "Included only"
-msgstr "Included only"
+msgid "Do not use Credits"
+msgstr "Do not use Credits"
 
 #: src/pages/ModelRoleSettings.tsx
 msgid "{amount} Credits/day"

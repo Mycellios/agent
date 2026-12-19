@@ -657,8 +657,10 @@ it("sets one daily pending-charge budget without changing individual models", as
   preferences.updateMicos.mockResolvedValue({ revision: 8, defaults: { automaticBackup: true, pendingBackupDailyMicros: 500000 } });
   const view = await renderSettings(true, testQueryClient(), "account", true, vi.fn());
   try {
-    await vi.waitFor(() => expect(buttons(view.container, "Included only")).toHaveLength(1));
-    await click(buttons(view.container, "Included only")[0]);
+    await vi.waitFor(() => expect(buttons(view.container, "Do not use Credits")).toHaveLength(1));
+    expect(view.container.textContent).toContain("Use Credits for backups");
+    await click(buttons(view.container, "Do not use Credits")[0]);
+    await vi.waitFor(() => expect(document.querySelector('[role="menuitemradio"][aria-checked="true"]')?.textContent).toBe("Do not use Credits"));
     const option = () => Array.from(document.querySelectorAll('[role="menuitemradio"]')).find(item => item.textContent === "0.5 Credits/day");
     await vi.waitFor(() => expect(option()).toBeTruthy());
     await click(option());
