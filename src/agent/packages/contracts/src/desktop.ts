@@ -55,6 +55,8 @@ export interface LocalModelSpeed {
 }
 export interface LocalModelInfo {
   id: string;
+  /** Optional, explicitly selected engine. Absent for the standard local catalog. */
+  engine?: "magnitude";
   name: string;
   publisher: string;
   license: string;

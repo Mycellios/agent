@@ -63,6 +63,27 @@ it("resolves the model to this PC's loopback server and runs it in light mode", 
   expect(ordinary.run).toHaveBeenCalledTimes(1);
 });
 
+it("uses the owned Magnitude service's local id only in Pi and never falls back", async () => {
+  const ordinary = { describe, abort: vi.fn(), run: vi.fn() };
+  const light = { describe, abort: vi.fn(), run: vi.fn(async function* (_request: AgentRunRequest) { yield { type: "done" as const }; }) };
+  const servedModelId = "local:lfm2.5-350m-q8_0:1738429f0359";
+  const resolve = vi.fn(async () => ({ baseUrl: "http://127.0.0.1:4200/v1", apiKey: "temporary", contextWindow: 16384, servedModelId }));
+  const runtime = new DeviceModelRuntime(ordinary, light, resolve);
+  const request = { ...deviceRequest(), model: { provider: "device", id: "magnitude-lfm2.5-350m" },
+    fallbackModels: [{ provider: "openai", id: "gpt-4o" }], resolveFallbackModel: vi.fn() };
+  await collect(runtime.run(request, context));
+  expect(resolve).toHaveBeenCalledWith(request.model.id);
+  const sent = light.run.mock.calls[0]![0];
+  expect(sent.model).toMatchObject({ id: servedModelId, apiKey: "temporary", allowPrivateEndpoint: true });
+  expect(sent.fallbackModels).toBeUndefined();
+  expect(sent.resolveFallbackModel).toBeUndefined();
+  expect(request.model.id).toBe("magnitude-lfm2.5-350m");
+  resolve.mockRejectedValueOnce(new Error("Model unavailable"));
+  await expect(collect(runtime.run(request, context))).rejects.toThrow("Model unavailable");
+  expect(ordinary.run).not.toHaveBeenCalled();
+  expect(light.run).toHaveBeenCalledOnce();
+});
+
 it("generates an isolated local draft on the original loopback model without tools", async () => {
   const ordinary = { describe, abort: vi.fn(), run: vi.fn() };
   const light = { describe, abort: vi.fn(), run: vi.fn(async function* (input: AgentRunRequest) {

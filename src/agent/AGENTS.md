@@ -1606,16 +1606,21 @@
   with a capable Desktop) and never runs such a turn. DesktopAgentRuntime refuses every
   server route with DEVICE_MODEL_OFFLINE_ERROR, piFallback skips it, server Pi refuses it, and
   shared-member turns fail as unpayable. Desktop's DeviceModelRuntime maps the id to
-  LocalModels' loopback `llama-server` (pinned b12613 build and GGUF files, size and SHA-256
-  checked, per-start key file, random loopback port, idle unload) and runs Pi with a small
+  LocalModels' private loopback endpoint (pinned engines and GGUF files, size and SHA-256
+  checked, per-start key, random loopback port, idle unload) and runs Pi with a small
   eager tool budget, Pi `light` mode (short style, no turn-style reminder, no work-plan loop)
   and no fallbacks; the executor's `lightRun` drops the long instruction sections and uses
   formatCurrentTimeNote. After studio approval, the device model only drafts scenes in
   a tool-free, ephemeral pass. The executor validates them, renders and confirms delivery
-  only on the actual attachment receipt. Opening such a chat warms the model; loads restore the slot saved
+  only on the actual attachment receipt. Opening a chat warms the model. The standard
+  llama-server b12613 engine reads a key file and restores the slot saved
   on unload and after turns (slot files live in the profile, deleted with the model). The default model is the fastest that meets the speed
-  floor measured on that PC (after a warm-up request), never the largest that fits. Verify
-  local-models, device-model-runtime, local-models-panel and preload tests, plus
+  floor measured on that PC (after a warm-up request), never the largest that fits.
+  Magnitude 0.3.41 is a manual choice for LFM2.5 Q8_0 (350M or 1.2B Instruct).
+  Start only the pinned inference service with a private environment key and the selected
+  GGUF. Verify its startup identity and single local model. Keep its served id in Desktop,
+  outside saved choices, recommendations, llama.cpp slot operations and fallback routes.
+  Verify local-models, magnitude-service, device-model-runtime, local-models-panel and preload tests, plus
   `apps/desktop/scripts/verify-local-models.ts` and `verify-local-model-turn.ts` on real hardware.
 - Private Micos (specs/private-mico/spec.md) keep every part of their content in Desktop's
   encrypted store (`apps/desktop/src/private-micos`): `node:sqlite` per account scope, rows

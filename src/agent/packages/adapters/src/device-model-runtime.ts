@@ -6,7 +6,13 @@ import {
 import { FOLLOW_UP_INSTRUCTIONS, FOLLOW_UP_PROMPT_TIMEOUT_MS, followUpPrompt } from "./follow-up-prompt.js";
 
 /** Desktop's loopback server for one local model (apps/desktop/src/local-models.ts). */
-export type DeviceModelEndpoint = { baseUrl: string; apiKey: string; contextWindow: number };
+export type DeviceModelEndpoint = {
+  baseUrl: string;
+  apiKey: string;
+  contextWindow: number;
+  /** Runtime-only name for an installed model, resolved by Desktop after launch. */
+  servedModelId?: string;
+};
 export type DeviceModelResolver = (modelId: string) => Promise<DeviceModelEndpoint>;
 
 /**
@@ -82,7 +88,7 @@ export class DeviceModelRuntime implements AgentRuntime {
       }),
       model: {
         provider: OPENAI_COMPATIBLE_PROVIDER_ID,
-        id: request.model.id,
+        id: endpoint.servedModelId ?? request.model.id,
         baseUrl: endpoint.baseUrl,
         apiKey: endpoint.apiKey,
         // The endpoint is this PC's own loopback server, started by Desktop.

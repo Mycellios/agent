@@ -54,6 +54,43 @@ it("offers the fastest model with one button, installs it and assigns it to the 
   expect(bridge.inspect).not.toHaveBeenCalled();
 });
 
+it("shows manual Magnitude downloads with their size and assigns only the successful selection", async () => {
+  const status = base();
+  const id = "magnitude-lfm2.5-350m";
+  const name = "LFM2.5 350M · Magnitude";
+  status.models.push({ ...model(id, name, 379217632, "fast", 30), engine: "magnitude" },
+    { ...model("magnitude-lfm2.5-1.2b-instruct", "LFM2.5 1.2B Instruct · Magnitude", 1246253888, "too-large", 12), engine: "magnitude" });
+  const install = vi.fn(async (_id: string) => {}).mockRejectedValueOnce(new Error("Cancelled"));
+  nativeMock.bridge = { localModels: { status: vi.fn(async () => status), inspect: vi.fn(), install, cancel: vi.fn(), remove: vi.fn(), unload: vi.fn() } };
+  const onUse = vi.fn();
+  const div = await mount(<LocalModelsPanel onUse={onUse} />);
+  const section = div.querySelector('section[aria-label="Magnitude"]')!;
+  expect(section.textContent).toContain("379 MB");
+  expect(section.textContent).toContain("1.2 GB");
+  expect(section.querySelectorAll("button")).toHaveLength(1);
+  const installButton = section.querySelector("button")!;
+  expect(installButton.getAttribute("aria-label")).toContain(name);
+  expect(install).not.toHaveBeenCalled();
+  await act(async () => installButton.click());
+  expect(install).toHaveBeenCalledWith(id);
+  expect(onUse).not.toHaveBeenCalled();
+  await act(async () => installButton.click());
+  expect(onUse).toHaveBeenCalledExactlyOnceWith(id);
+});
+
+it("shows the engine download separately and lets the user cancel before selection", async () => {
+  const status = base();
+  status.job = { modelId: "magnitude-lfm2.5-350m", phase: "engine", downloaded: 50_000_000, total: 199_896_976 };
+  const cancel = vi.fn(async () => { status.job = undefined; });
+  nativeMock.bridge = { localModels: { status: vi.fn(async () => status), inspect: vi.fn(), install: vi.fn(), cancel, remove: vi.fn(), unload: vi.fn() } };
+  const onUse = vi.fn();
+  const div = await mount(<LocalModelsPanel onUse={onUse} />);
+  expect(div.textContent).toContain("50 MB / 200 MB");
+  await act(async () => button(div, "Cancel")!.click());
+  expect(cancel).toHaveBeenCalledOnce();
+  expect(onUse).not.toHaveBeenCalled();
+});
+
 it("shows the smarter, slower model only on request", async () => {
   nativeMock.bridge = { localModels: { status: vi.fn(async () => base()), inspect: vi.fn(), install: vi.fn(), cancel: vi.fn(), remove: vi.fn(), unload: vi.fn() } };
   const div = await mount(<LocalModelsPanel onUse={vi.fn()} />);
@@ -76,6 +113,22 @@ it("checks the PC's devices before recommending", async () => {
   nativeMock.bridge = { localModels: { status: vi.fn(async () => status), inspect, install: vi.fn(), cancel: vi.fn(), remove: vi.fn(), unload: vi.fn() } };
   await mount(<LocalModelsPanel onUse={vi.fn()} />);
   expect(inspect).toHaveBeenCalledOnce();
+});
+
+it("selects an installed Magnitude model offline without fetching the recommendation engine", async () => {
+  const status = { ...base(), inspected: false };
+  const id = "magnitude-lfm2.5-350m";
+  status.models.push({ ...model(id, "LFM2.5 350M · Magnitude", 379217632, "fast", 30, true), engine: "magnitude" });
+  const bridge = { status: vi.fn(async () => status), inspect: vi.fn(), install: vi.fn(), cancel: vi.fn(), remove: vi.fn(), unload: vi.fn() };
+  nativeMock.bridge = { localModels: bridge };
+  const onUse = vi.fn();
+  const div = await mount(<LocalModelsPanel onUse={onUse} />);
+  await act(async () => div.querySelector<HTMLButtonElement>("button[aria-pressed]")!.click());
+  expect(onUse).toHaveBeenCalledWith(id);
+  expect(bridge.install).not.toHaveBeenCalled();
+  expect(bridge.inspect).not.toHaveBeenCalled();
+  await act(async () => button(div, "Add another model")!.click());
+  expect(bridge.inspect).toHaveBeenCalledOnce();
 });
 
 it("lists installed models and switches between them", async () => {

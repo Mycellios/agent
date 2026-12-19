@@ -39,6 +39,7 @@ try {
     }
     console.log(`${label}: first event ${((first ?? 0) / 1000).toFixed(1)} s, total ${((performance.now() - started) / 1000).toFixed(1)} s, done=${events.at(-1)?.type === "done"}`);
     console.log(`  answer: ${JSON.stringify(text.slice(0, 220))}`);
+    if (!text.trim() || events.at(-1)?.type !== "done") throw new Error(`Incomplete ${label} chat turn`);
   }
   console.log(`tool calls: ${calls.join(", ") || "none"}`);
 } finally {

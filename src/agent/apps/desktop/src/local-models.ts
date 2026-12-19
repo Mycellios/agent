@@ -1,13 +1,11 @@
-// Local models on this PC (specs/local-models/spec.md): a pinned llama.cpp `llama-server`
-// and pinned GGUF files, downloaded on request, verified by size and SHA-256, served only
-// on loopback with a per-start key. Speed decides the default: the fastest model that
-// still meets the floor, never the largest that fits.
+// Pinned engines and GGUFs downloaded on request, served only on loopback with a
+// per-start key. Magnitude is an explicit choice outside the llama.cpp recommendations.
 import { createHash, randomBytes } from "node:crypto";
 import { createReadStream, createWriteStream } from "node:fs";
 import { chmod, mkdir, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import { createServer } from "node:net";
 import { totalmem } from "node:os";
-import { join } from "node:path";
+import { join, toNamespacedPath } from "node:path";
 import { spawn, type ChildProcess } from "node:child_process";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
@@ -16,10 +14,11 @@ import type {
 } from "@mycellios/contracts";
 import { windowsProcessTree, type NativeProcessTree } from "../../../packages/adapters/src/desktop-process-tree.js";
 
+import { magnitudeEndpoint, magnitudeLaunch, magnitudeTarget, measureMagnitude } from "./magnitude-service.js";
 import manifest from "./local-models.json" with { type: "json" };
 
 export type LocalModelSpec = (typeof manifest.models)[number];
-type EngineTarget = { url: string; bytes: number; sha256: string; binary: string };
+type EngineTarget = { url: string; bytes: number; sha256: string; binary: string; nativeBuild?: string };
 type Hardware = LocalModelsStatus["hardware"];
 type Device = NonNullable<Hardware["gpu"]>;
 
@@ -33,6 +32,14 @@ const SAVE_AFTER_USE_MS = 45_000;
 
 export function engineTarget(platform = process.platform, arch = process.arch): EngineTarget | undefined {
   return (manifest.engine.targets as Record<string, EngineTarget>)[`${platform}-${arch}`];
+}
+
+function engineVersion(model?: LocalModelSpec) {
+  return model?.engine === "magnitude" ? `magnitude-${manifest.magnitude.version}` : manifest.engine.version;
+}
+
+function targetFor(model?: LocalModelSpec): EngineTarget | undefined {
+  return model?.engine === "magnitude" ? magnitudeTarget() : engineTarget();
 }
 
 export function localModelSpec(id: unknown): LocalModelSpec {
@@ -90,9 +97,11 @@ export function modelFit(model: LocalModelSpec, hardware: Hardware, speed: Local
   return speed.generation >= SLOW_FLOOR ? "slower" : "very-slow";
 }
 
+const manualModelIds = new Set(manifest.models.filter((model) => model.engine === "magnitude").map((model) => model.id));
+
 /** Fast default: the largest model meeting the floor. Smarter: the largest that still runs acceptably. */
 export function recommendModels(models: Pick<LocalModelInfo, "id" | "bytes" | "fit">[]) {
-  const bySize = [...models].sort((a, b) => b.bytes - a.bytes);
+  const bySize = models.filter(({ id }) => !manualModelIds.has(id)).sort((a, b) => b.bytes - a.bytes);
   const recommended = bySize.find((model) => model.fit === "fast")?.id;
   const smarter = bySize.find((model) => model.fit === "slower" && model.id !== recommended)?.id;
   return { recommended, smarter };
@@ -141,7 +150,7 @@ function minimalEnv() {
     .filter(([key]) => /^(PATH|SYSTEMROOT|WINDIR|TEMP|TMP|HOME|USERPROFILE|LANG|LC_.*|LD_LIBRARY_PATH|XDG_RUNTIME_DIR)$/i.test(key)));
 }
 
-export type LocalModelEndpoint = { modelId: string; baseUrl: string; apiKey: string; contextWindow: number };
+export type LocalModelEndpoint = { modelId: string; servedModelId?: string; baseUrl: string; apiKey: string; contextWindow: number };
 type Loaded = LocalModelEndpoint & { process: ChildProcess; tree?: NativeProcessTree; server: string };
 type Store = { speeds: Record<string, { prefill: number; generation: number; at: string }> };
 
@@ -160,7 +169,7 @@ export class LocalModels {
 
   constructor(private readonly directory: string, private readonly fetcher: typeof fetch = fetch) {}
 
-  private get engineDirectory() { return join(this.directory, "engine", manifest.engine.version); }
+  private engineDirectory(model?: LocalModelSpec) { return join(this.directory, "engine", engineVersion(model)); }
   private get slotDirectory() { return join(this.directory, "slots"); }
   private modelPath(model: LocalModelSpec) { return join(this.directory, "models", `${model.id}-${model.sha256.slice(0, 12)}.gguf`); }
 
@@ -189,14 +198,16 @@ export class LocalModels {
     await rename(temporary, join(this.directory, "state.json"));
   }
 
-  private engineBinary() {
-    const target = engineTarget();
-    return target ? join(this.engineDirectory, target.binary) : undefined;
+  private engineBinary(model?: LocalModelSpec) {
+    const target = targetFor(model);
+    return target ? join(this.engineDirectory(model), target.binary) : undefined;
   }
 
-  private async engineInstalled() {
-    const binary = this.engineBinary();
-    return Boolean(binary && await stat(binary).then((info) => info.isFile(), () => false));
+  private async engineInstalled(model?: LocalModelSpec, verify = false) {
+    const binary = this.engineBinary(model);
+    if (!binary) return false;
+    if (verify && model?.engine === "magnitude") return verifiedFile(binary, magnitudeTarget()!.executable);
+    return stat(binary).then((info) => info.isFile(), () => false);
   }
 
   /** The PC's devices, read once from the engine itself when it is installed. */
@@ -204,7 +215,7 @@ export class LocalModels {
     this.hardware ??= (async () => {
       let devices: Device[] = [];
       if (await this.engineInstalled()) {
-        devices = parseDevices(await run(this.engineBinary()!, ["--list-devices"], { cwd: this.engineDirectory, timeoutMs: 30_000 }).catch(() => ""));
+        devices = parseDevices(await run(this.engineBinary()!, ["--list-devices"], { cwd: this.engineDirectory(), timeoutMs: 30_000 }).catch(() => ""));
       } else if (process.platform === "darwin" && process.arch === "arm64") {
         devices = [{ name: "Apple GPU", memoryMiB: Math.round(totalmem() / 1048576 * 0.7), kind: "apple" }];
       }
@@ -217,13 +228,16 @@ export class LocalModels {
     const supported = Boolean(engineTarget());
     const hardware = await this.detectHardware();
     const store = await this.readStore();
-    const models: LocalModelInfo[] = await Promise.all(manifest.models.map(async (model) => {
+    const catalog = manifest.models.filter((model) => model.engine !== "magnitude" || magnitudeTarget());
+    const models: LocalModelInfo[] = await Promise.all(catalog.map(async (model) => {
       const saved = store.speeds[model.id];
       const speed: LocalModelSpeed = saved ? { prefill: saved.prefill, generation: saved.generation, measured: true } : estimatedSpeed(model, hardware);
       return {
         id: model.id, name: model.name, publisher: model.publisher, license: model.license, source: model.source,
         bytes: model.bytes, contextWindow: model.contextWindow,
-        installed: await stat(this.modelPath(model)).then((info) => info.size === model.bytes, () => false),
+        ...(model.engine === "magnitude" ? { engine: "magnitude" as const } : {}),
+        installed: (model.engine !== "magnitude" || Boolean(saved) && await this.engineInstalled(model)) &&
+          await stat(this.modelPath(model)).then((info) => info.size === model.bytes, () => false),
         fit: modelFit(model, hardware, speed), speed,
       };
     }));
@@ -247,24 +261,30 @@ export class LocalModels {
   /** Download, verify, load and measure a model. One install at a time. */
   install(modelId: unknown): Promise<void> {
     const model = localModelSpec(modelId);
-    if (!engineTarget()) return Promise.reject(new Error("Local models are not available on this PC"));
+    const target = targetFor(model);
+    if (!target) return Promise.reject(new Error("Local models are not available on this PC"));
     if (this.working) {
       if (this.job?.modelId === model.id) return this.working;
       return Promise.reject(new Error("Another local model is being installed"));
     }
     const abort = new AbortController();
-    this.job = { modelId: model.id, phase: "engine", downloaded: 0, total: model.bytes, abort };
+    this.job = { modelId: model.id, phase: "engine", downloaded: 0, total: target.bytes, abort };
     this.working = (async () => {
       await this.inspecting?.catch(() => undefined);
-      await this.installEngine(abort.signal);
+      await this.installEngine(abort.signal, model);
+      abort.signal.throwIfAborted();
       this.setPhase("download", 0, model.bytes);
       await this.download(model.url, this.modelPath(model), model, abort.signal);
+      abort.signal.throwIfAborted();
       this.setPhase("load", model.bytes, model.bytes);
-      await this.endpoint(model.id);
+      const endpoint = await this.endpoint(model.id, abort.signal);
+      abort.signal.throwIfAborted();
       this.setPhase("measure", model.bytes, model.bytes);
-      await this.measure(model.id);
+      await this.measure(endpoint, abort.signal);
+      abort.signal.throwIfAborted();
       this.job = undefined;
-    })().catch((error: unknown) => {
+    })().catch(async (error: unknown) => {
+      if (model.engine === "magnitude" && this.loaded?.modelId === model.id) await this.unload();
       if (this.job) this.job.error = abort.signal.aborted ? "Cancelled" : "The model could not be installed. Try again to resume the download.";
       throw error;
     }).finally(() => { this.working = undefined; });
@@ -294,30 +314,36 @@ export class LocalModels {
     if (this.job) Object.assign(this.job, { phase, downloaded, total });
   }
 
-  private async installEngine(signal: AbortSignal) {
-    if (await this.engineInstalled()) return;
-    const target = engineTarget()!;
+  private async installEngine(signal: AbortSignal, model?: LocalModelSpec) {
+    if (await this.engineInstalled(model, true)) return;
+    const target = targetFor(model)!;
+    const version = engineVersion(model);
+    const directory = this.engineDirectory(model);
     const root = join(this.directory, "engine");
-    const archive = join(root, `${manifest.engine.version}${target.url.endsWith(".zip") ? ".zip" : ".tar.gz"}`);
+    const archive = join(root, `${version}${target.url.endsWith(".zip") ? ".zip" : ".tar.gz"}`);
     this.setPhase("engine", 0, target.bytes);
     await this.download(target.url, archive, target, signal);
-    const staging = join(root, `${manifest.engine.version}.staging-${process.pid}`);
+    const staging = join(root, `${version}.staging-${process.pid}`);
     await rm(staging, { recursive: true, force: true });
     await mkdir(staging, { recursive: true });
     try {
       await run(systemTar(), ["-xf", archive, "-C", staging], { timeoutMs: 120_000 });
       const binary = join(staging, target.binary);
-      if (!(await stat(binary).then((info) => info.isFile(), () => false))) throw new Error("Engine archive is missing llama-server");
+      if (!(await stat(binary).then((info) => info.isFile(), () => false))) throw new Error("Engine archive is missing its executable");
       if (process.platform !== "win32") await chmod(binary, 0o755);
-      await rm(this.engineDirectory, { recursive: true, force: true });
-      await rename(staging, this.engineDirectory);
+      if (target.nativeBuild) {
+        await writeFile(join(staging, "installation.json"), JSON.stringify({ schemaVersion: 1, nativeBuild: target.nativeBuild }));
+      }
+      signal.throwIfAborted();
+      await rm(directory, { recursive: true, force: true });
+      await rename(staging, directory);
     } catch (error) {
       await rm(staging, { recursive: true, force: true });
       throw error;
     } finally {
       await rm(archive, { force: true });
     }
-    this.hardware = undefined;
+    if (!target.nativeBuild) this.hardware = undefined;
   }
 
   /** Resumable download into `<target>.partial`, then size and SHA-256 checks before the rename. */
@@ -350,25 +376,36 @@ export class LocalModels {
   }
 
   /** The loaded model's loopback endpoint, loading it (and unloading another) when needed. */
-  async endpoint(modelId: string): Promise<LocalModelEndpoint> {
+  async endpoint(modelId: string, cancel?: AbortSignal): Promise<LocalModelEndpoint> {
     const model = localModelSpec(modelId);
-    this.closing.signal.throwIfAborted();
-    this.touch();
-    if (this.loaded?.modelId === model.id && this.loaded.process.exitCode === null) return this.loaded;
+    const signal = cancel ? AbortSignal.any([this.closing.signal, cancel]) : this.closing.signal;
+    signal.throwIfAborted();
+    if (this.loaded?.modelId === model.id && this.loaded.process.exitCode === null) {
+      this.touch();
+      return this.loaded;
+    }
     while (this.loading) {
       const pending = await this.loading.catch(() => undefined);
-      this.closing.signal.throwIfAborted();
+      signal.throwIfAborted();
       if (pending?.modelId === model.id) return pending;
     }
-    this.loading = this.start(model).finally(() => { this.loading = undefined; });
+    this.loading = this.start(model, signal).then((loaded) => {
+      this.touch();
+      return loaded;
+    }).finally(() => { this.loading = undefined; });
     return this.loading;
   }
 
-  private async start(model: LocalModelSpec): Promise<LocalModelEndpoint> {
+  private async start(model: LocalModelSpec, signal: AbortSignal): Promise<LocalModelEndpoint> {
     await this.unload();
-    if (!(await this.engineInstalled())) throw new Error("The local model engine is not installed");
+    if (!(await this.engineInstalled(model, true))) throw new Error("The local model engine is missing or failed verification");
     const path = this.modelPath(model);
     if (!(await stat(path).then((info) => info.size === model.bytes, () => false))) throw new Error("This local model is not installed");
+    if (model.engine === "magnitude") {
+      signal.throwIfAborted();
+      if (!(await verifiedFile(path, model))) throw new Error("Magnitude model failed verification");
+      return this.startMagnitude(model, path, signal);
+    }
     const port = await freePort();
     const apiKey = randomBytes(24).toString("base64url");
     // Keys of earlier starts that ended abruptly are useless; remove them too.
@@ -377,7 +414,6 @@ export class LocalModels {
     }
     const keyFile = join(this.directory, `key-${process.pid}.txt`);
     await mkdir(this.slotDirectory, { recursive: true });
-    const signal = this.closing.signal;
     signal.throwIfAborted();
     await writeFile(keyFile, apiKey, { mode: 0o600 });
     const args = [
@@ -390,7 +426,7 @@ export class LocalModels {
       await rm(keyFile, { force: true });
       signal.throwIfAborted();
     }
-    const child = spawn(this.engineBinary()!, args, { cwd: this.engineDirectory, windowsHide: true, stdio: ["ignore", "ignore", "ignore"], env: minimalEnv() });
+    const child = spawn(this.engineBinary()!, args, { cwd: this.engineDirectory(), windowsHide: true, stdio: ["ignore", "ignore", "ignore"], env: minimalEnv() });
     let tree: NativeProcessTree | undefined;
     child.once("exit", () => {
       tree?.close();
@@ -428,6 +464,41 @@ export class LocalModels {
     }
   }
 
+  private async startMagnitude(model: LocalModelSpec, path: string, cancel: AbortSignal): Promise<Loaded> {
+    const target = magnitudeTarget()!;
+    const directory = this.engineDirectory(model);
+    const apiKey = randomBytes(32).toString("base64url");
+    const instanceId = randomBytes(16).toString("hex");
+    const launch = await magnitudeLaunch(this.directory, directory, path, instanceId, apiKey, minimalEnv());
+    cancel.throwIfAborted();
+    const child = spawn(toNamespacedPath(this.engineBinary(model)!), launch.args, {
+      // On Unix the stdin watchdog requires its own process group so it can also
+      // reap the worker if Desktop disappears. Keep the parent channel open.
+      cwd: directory, detached: process.platform !== "win32", windowsHide: true,
+      stdio: ["pipe", "pipe", "ignore"], env: launch.env,
+    });
+    child.stdin.on("error", () => undefined);
+    let tree: NativeProcessTree | undefined;
+    child.once("exit", () => {
+      tree?.close();
+      if (this.loaded?.process === child) this.loaded = undefined;
+    });
+    child.once("error", () => undefined);
+    const signal = AbortSignal.any([cancel, AbortSignal.timeout(300_000)]);
+    try {
+      if (process.platform === "win32" && child.pid) tree = windowsProcessTree(child.pid);
+      const endpoint = await magnitudeEndpoint(child, instanceId, target.nativeBuild, apiKey, model.contextWindow, signal, this.fetcher);
+      const loaded = { ...endpoint, modelId: model.id, process: child, tree };
+      await this.prime(loaded, signal);
+      signal.throwIfAborted();
+      this.loaded = loaded;
+      return loaded;
+    } catch (error) {
+      await this.stopEngine(child, tree);
+      throw error;
+    }
+  }
+
   /**
    * Make the first real turn fast: one tiny request compiles the GPU kernels (the first
    * request after a load ran at a fifth of the speed), then the prompt this model had
@@ -435,6 +506,16 @@ export class LocalModels {
    */
   private async prime(loaded: Loaded, signal: AbortSignal) {
     const headers = { "content-type": "application/json", authorization: `Bearer ${loaded.apiKey}` };
+    if (loaded.servedModelId) {
+      const response = await this.fetcher(`${loaded.baseUrl}/chat/completions`, {
+        method: "POST", headers, signal, redirect: "error",
+        body: JSON.stringify({ model: loaded.servedModelId, messages: [{ role: "user", content: "Hi" }], max_tokens: 1, temperature: 0 }),
+      });
+      if (!response.ok || (await response.json() as { model: string }).model !== loaded.servedModelId) {
+        throw new Error("Magnitude could not load this model");
+      }
+      return;
+    }
     await this.fetcher(`${loaded.baseUrl}/chat/completions`, {
       method: "POST", headers, signal: AbortSignal.any([signal, AbortSignal.timeout(120_000)]),
       body: JSON.stringify({ messages: [{ role: "user", content: "Hi" }], max_tokens: 1, temperature: 0, cache_prompt: false }),
@@ -451,6 +532,7 @@ export class LocalModels {
 
   /** Keep the prompt the model has read, so the next load does not read it again. */
   private async saveSlot(loaded: Loaded) {
+    if (loaded.servedModelId) return;
     await this.fetcher(`${loaded.server}/slots/0?action=save`, {
       method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${loaded.apiKey}` },
       body: JSON.stringify({ filename: slotFile(loaded.modelId) }), signal: AbortSignal.timeout(10_000),
@@ -466,15 +548,20 @@ export class LocalModels {
   }
 
   /** Measure this PC's real speed with a short agent-like request and remember it. */
-  private async measure(modelId: string) {
-    const endpoint = await this.endpoint(modelId);
+  private async measure(endpoint: LocalModelEndpoint, signal: AbortSignal) {
+    const { modelId, servedModelId } = endpoint;
     const filler = "You help the person with files and the web. Keep answers short and check before changing anything. ";
+    if (servedModelId) {
+      const speed = await measureMagnitude({ ...endpoint, servedModelId }, filler.repeat(24),
+        this.fetcher, AbortSignal.any([signal, AbortSignal.timeout(120_000)]));
+      return this.saveSpeed(modelId, speed);
+    }
     const ask = async (content: string, maxTokens: number) => {
       const response = await this.fetcher(`${endpoint.baseUrl}/chat/completions`, {
         method: "POST",
         headers: { "content-type": "application/json", authorization: `Bearer ${endpoint.apiKey}` },
         body: JSON.stringify({ messages: [{ role: "system", content }, { role: "user", content: "Explain in two sentences what a file is." }], max_tokens: maxTokens, temperature: 0, cache_prompt: false }),
-        signal: AbortSignal.timeout(120_000),
+        signal: AbortSignal.any([signal, AbortSignal.timeout(120_000)]),
       });
       if (!response.ok) throw new Error("The local model did not answer");
       return (await response.json() as { timings?: { prompt_per_second?: number; predicted_per_second?: number } }).timings;
@@ -489,7 +576,7 @@ export class LocalModels {
     clearTimeout(this.idleTimer);
     this.idleTimer = setTimeout(() => { void this.unload(); }, IDLE_UNLOAD_MS);
     this.idleTimer.unref?.();
-    this.scheduleSave(SAVE_AFTER_USE_MS);
+    if (!this.loaded?.servedModelId) this.scheduleSave(SAVE_AFTER_USE_MS);
   }
 
   /**
@@ -501,7 +588,7 @@ export class LocalModels {
     clearTimeout(this.saveTimer);
     this.saveTimer = setTimeout(async () => {
       const loaded = this.loaded;
-      if (!loaded || loaded.process.exitCode !== null) return;
+      if (!loaded || loaded.servedModelId || loaded.process.exitCode !== null) return;
       const busy = await this.fetcher(`${loaded.server}/slots`, {
         headers: { authorization: `Bearer ${loaded.apiKey}` }, signal: AbortSignal.timeout(5_000),
       }).then(async (response) => ((await response.json()) as { is_processing?: boolean }[]).some((slot) => slot.is_processing), () => false);
@@ -536,9 +623,13 @@ export class LocalModels {
     let timeout: ReturnType<typeof setTimeout> | undefined;
     const exited = new Promise<true>(resolve => child.once("exit", () => resolve(true)));
     try {
-      if (tree) tree.kill(); else child.kill();
+      // Only Magnitude has a parent control channel. EOF is reserved for an abrupt exit.
+      if (child.stdin?.writable) child.stdin.write('{"type":"shutdown"}\n');
+      else if (tree) tree.kill();
+      else child.kill();
       const stopped = await Promise.race([exited, new Promise<false>(resolve => { timeout = setTimeout(() => resolve(false), 5_000); })]);
       if (!stopped) {
+        child.stdin?.destroy();
         if (tree) tree.close(); else child.kill("SIGKILL");
       }
     } finally {

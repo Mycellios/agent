@@ -22,14 +22,15 @@ function InstallProgress({ status, onCancel }: { status: LocalModelsStatus; onCa
   const model = status.models.find((entry) => entry.id === job.modelId);
   const phase = job.phase === "engine" ? t`Preparing this PC…` : job.phase === "download" ? t`Downloading ${model?.name ?? ""}…`
     : job.phase === "verify" ? t`Checking the download…` : job.phase === "load" ? t`Loading the model…` : t`Measuring its speed on this PC…`;
-  const share = job.phase === "download" && job.total ? Math.min(1, job.downloaded / job.total) : job.phase === "engine" ? 0 : 1;
+  const downloading = job.phase === "download" || job.phase === "engine";
+  const share = downloading ? Math.min(1, job.downloaded / Math.max(job.total, 1)) : 1;
   return <div className="grid gap-2 px-1 py-1" role="status" aria-live="polite">
     <p className="text-sm">{phase}</p>
     <div className="h-1.5 overflow-hidden rounded-full bg-muted" aria-hidden>
       <div className="h-full rounded-full bg-primary transition-[width]" style={{ width: `${Math.round(share * 100)}%` }} />
     </div>
     <div className="flex items-center justify-between text-xs text-muted-foreground tabular-nums">
-      <span>{job.phase === "download" ? `${formatModelSize(job.downloaded)} / ${formatModelSize(job.total)}` : t`This only happens once.`}</span>
+      <span>{downloading ? `${job.downloaded ? formatModelSize(job.downloaded) : "0 MB"} / ${formatModelSize(job.total)}` : t`This only happens once.`}</span>
       <Button type="button" variant="ghost" size="sm" onClick={onCancel}>{t`Cancel`}</Button>
     </div>
   </div>;
@@ -53,9 +54,11 @@ export function LocalModelsPanel({ value, onUse, disabled = false }: {
   // The engine reads this PC's devices; until then the recommendation is only a guess.
   useEffect(() => {
     if (!status || status.inspected || !status.supported || inspected.current) return;
+    // Switching installed models must also work offline without fetching another engine.
+    if (!adding && status.models.some((model) => model.installed)) return;
     inspected.current = true;
     void act((bridge) => bridge.inspect()).catch(() => undefined);
-  }, [status, act]);
+  }, [status, act, adding]);
 
   if (!status) return error
     ? <p role="alert" className="px-1 py-2 text-xs text-destructive">{errorText(error)}</p>
@@ -70,6 +73,7 @@ export function LocalModelsPanel({ value, onUse, disabled = false }: {
   }).catch(() => undefined);
   if (status.job && !status.job.error) return <InstallProgress status={status} onCancel={() => void act((bridge) => bridge.cancel()).catch(() => undefined)} />;
 
+  const magnitude = status.models.filter((model) => model.engine === "magnitude" && !model.installed);
   const recommended = status.models.find((model) => model.id === status.recommended);
   const smarter = status.models.find((model) => model.id === status.smarter);
   const offer = !installed.length || adding;
@@ -112,6 +116,24 @@ export function LocalModelsPanel({ value, onUse, disabled = false }: {
           {smarter.installed ? t`Use it` : t`Install and use`}
         </Button>
       </div> : <Button type="button" variant="ghost" size="sm" className="justify-start" onClick={() => setShowSmarter(true)}>{t`Smarter, slower`}</Button> : null}
+      {magnitude.length ? <section aria-label="Magnitude" className="grid gap-2 border-t border-border pt-3">
+        {magnitude.map((model) => <div key={model.id} className="grid gap-1.5">
+          <div className="flex items-baseline justify-between gap-2">
+            <span className="min-w-0 text-sm">{model.name}</span>
+            <span className="shrink-0 text-xs text-muted-foreground tabular-nums">{formatModelSize(model.bytes)}</span>
+          </div>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <a className="text-xs text-muted-foreground underline" href={model.source} target="_blank" rel="noreferrer">
+              {model.publisher} · {model.license}
+            </a>
+            {model.fit === "too-large" ? <FitPill model={model} /> :
+              <Button type="button" variant="outline" size="sm" disabled={disabled || busy}
+                aria-label={`${t`Install and use`} ${model.name}`} onClick={() => void install(model.id)}>
+                {t`Install and use`}
+              </Button>}
+          </div>
+        </div>)}
+      </section> : null}
       {status.job?.error ? <p role="alert" className="text-xs text-destructive">{status.job.error === "Cancelled" ? t`Installation cancelled.` : t`The model could not be installed. Try again to resume the download.`}</p> : null}
       {error && !status.job?.error ? <p role="alert" className="text-xs text-destructive">{errorText(error)}</p> : null}
     </div> : <Button type="button" variant="ghost" size="sm" className="justify-start" onClick={() => setAdding(true)}>{t`Add another model`}</Button>}

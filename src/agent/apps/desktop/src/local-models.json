@@ -76,6 +76,81 @@
       "sha256": "27cd6c432c7672cb812a92f611cf3ba7bbc35928262bb1e1253ff4ee6ae35901",
       "activeBytes": 2076000000,
       "contextWindow": 32768
+    },
+    {
+      "id": "magnitude-lfm2.5-1.2b-instruct",
+      "name": "LFM2.5 1.2B Instruct · Magnitude",
+      "engine": "magnitude",
+      "publisher": "Liquid AI",
+      "license": "lfm1.0",
+      "source": "https://huggingface.co/LiquidAI/LFM2.5-1.2B-Instruct-GGUF",
+      "url": "https://huggingface.co/LiquidAI/LFM2.5-1.2B-Instruct-GGUF/resolve/8ed288026e23958ad9dfa92d53ed773a8eee7125/LFM2.5-1.2B-Instruct-Q8_0.gguf",
+      "bytes": 1246253888,
+      "sha256": "f6b981dcb86917fa463f78a362320bd5e2dc45445df147287eedb85e5a30d26a",
+      "activeBytes": 1246253888,
+      "contextWindow": 16384
+    },
+    {
+      "id": "magnitude-lfm2.5-350m",
+      "name": "LFM2.5 350M · Magnitude",
+      "engine": "magnitude",
+      "publisher": "Liquid AI",
+      "license": "lfm1.0",
+      "source": "https://huggingface.co/LiquidAI/LFM2.5-350M-GGUF",
+      "url": "https://huggingface.co/LiquidAI/LFM2.5-350M-GGUF/resolve/657e078c94084481950a2d555a941481f715536b/LFM2.5-350M-Q8_0.gguf",
+      "bytes": 379217632,
+      "sha256": "be036a757295e550098b85e13f6af2735d0fa73b41e1156a40c7d8e8e32a5766",
+      "activeBytes": 379217632,
+      "contextWindow": 16384
     }
-  ]
+  ],
+  "magnitude": {
+    "version": "0.3.41",
+    "targets": {
+      "linux-x64": {
+        "url": "https://github.com/magnitudedev/magnitude/releases/download/%40magnitudedev/cli%400.3.41/magnitude-icn-base-linux-x64-gnu.tar.gz",
+        "bytes": 199896976,
+        "sha256": "17dade6ce75482bd636b9fba5b117cc157714f3438bfe9483fc2881c72082b35",
+        "binary": "bin/magnitude-inference",
+        "nativeBuild": "0.1.0+src.5f0523891714cf93800912a3",
+        "executable": {
+          "bytes": 385129112,
+          "sha256": "878c27dfd793db103220f3f4b3c78e13f4382b680ede1e8c36290bab269ef0e7"
+        }
+      },
+      "win32-x64": {
+        "url": "https://github.com/magnitudedev/magnitude/releases/download/%40magnitudedev/cli%400.3.41/magnitude-icn-base-windows-x64-msvc.tar.gz",
+        "bytes": 187320326,
+        "sha256": "a5bb61e09a96f6102e5223f8faa2d8d66151d17e371f2e7b177d65991d38d532",
+        "binary": "bin/magnitude-inference.exe",
+        "nativeBuild": "0.1.0+src.712e8e1c49d1b2c8a6a10e31",
+        "executable": {
+          "bytes": 357160248,
+          "sha256": "6ff8dcbea2af273962102c638db18109cf179d4285d9858a83c9720243b5fbc4"
+        }
+      },
+      "darwin-x64": {
+        "url": "https://github.com/magnitudedev/magnitude/releases/download/%40magnitudedev/cli%400.3.41/magnitude-icn-base-darwin-x64.tar.gz",
+        "bytes": 151092749,
+        "sha256": "90f04e5e527707282c7492aa75abfc8c30972aba902c8a9b5c4332a33051eec2",
+        "binary": "bin/magnitude-inference",
+        "nativeBuild": "0.1.0+src.ecbb454dc1cdcaa26076174b",
+        "executable": {
+          "bytes": 367744768,
+          "sha256": "77f741b80a44d063460ddf9d9f809d904c443a09ad5f3724e45de8181e22919f"
+        }
+      },
+      "darwin-arm64": {
+        "url": "https://github.com/magnitudedev/magnitude/releases/download/%40magnitudedev/cli%400.3.41/magnitude-icn-base-darwin-arm64.tar.gz",
+        "bytes": 123914157,
+        "sha256": "272168fe71c3f1723b47806e8bf0eaf98fdc46041d21e692b14358f8432af150",
+        "binary": "bin/magnitude-inference",
+        "nativeBuild": "0.1.0+src.585a67f865d21a2c9efda115",
+        "executable": {
+          "bytes": 294793744,
+          "sha256": "06134dbeaeaa89186ec188db37a3f8b990ed9d2c563cc9d6fdc9f19fddf9b667"
+        }
+      }
+    }
+  }
 }
