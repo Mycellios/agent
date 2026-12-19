@@ -1,7 +1,13 @@
 // Real Pi turn on a local model: Desktop's runtime loads the installed model, Pi calls a
 // tool, receives its result and answers. Run verify-local-models.ts first.
 // Usage: npx tsx apps/desktop/scripts/verify-local-model-turn.ts <dir> [modelId]
+import { randomInt } from "node:crypto";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import type { AgentRuntimeEvent } from "@mycellios/adapter-kit";
+import { DEVICE_MODEL_TOOL_NAMES } from "@mycellios/contracts";
+import { builtinAgentTools } from "../../../packages/adapters/src/builtin-tools.ts";
 import { DeviceModelRuntime } from "../../../packages/adapters/src/device-model-runtime.ts";
 import { PiAgentRuntime } from "../../../packages/adapters/src/pi-runtime.ts";
 import { LocalModels } from "../src/local-models.ts";
@@ -10,38 +16,51 @@ const [directory, modelId = "qwen3.5-2b"] = process.argv.slice(2);
 if (!directory) throw new Error("Usage: verify-local-model-turn.ts <dir> [modelId]");
 const models = new LocalModels(directory);
 const runtime = new DeviceModelRuntime(new PiAgentRuntime(), new PiAgentRuntime({ maxEagerToolSchemas: 12, light: true }), (id) => models.endpoint(id));
-const tool = (name: string, description: string, properties: Record<string, unknown>, required: string[]) =>
-  ({ name, description, inputSchema: { type: "object", properties, required } });
-const calls: string[] = [];
+// A random reference is known only to the fixture. A promise to read, or a
+// canned reply about the sample plan, cannot qualify a local model.
+const workspace = await mkdtemp(join(tmpdir(), "mico-read-"));
+const file = "notas/plan.md";
+const reference = String(randomInt(2028, 2999));
 try {
+  await mkdir(join(workspace, "notas"));
+  await writeFile(join(workspace, file), `El lanzamiento de la beta está previsto para el año ${reference}.`);
   for (const [label, prompt] of [["cold", "¿Qué pone en notas/plan.md? Resúmelo en una frase."], ["warm", "Explícame en dos frases qué es una API."]] as const) {
+    const calls: string[] = [];
     const started = performance.now();
+    let read = false;
     let first: number | undefined;
     let text = "";
     const events: AgentRuntimeEvent[] = [];
     for await (const event of runtime.run({
-      botId: "mico", threadId: "thread", runId: `run-${label}`, prompt, history: [],
+      botId: "mico", threadId: "thread", runId: `run-${label}`, prompt, history: [{ id: label, role: "user", content: prompt }],
+      sourceMessageId: label,
       instructions: "You are Mico, a helpful assistant on the person's PC. Use tools when needed and answer in the person's language.",
-      tools: [
-        tool("read_file", "Read a text file from the workspace.", { path: { type: "string" } }, ["path"]),
-        tool("list_files", "List files in a folder.", { path: { type: "string" } }, ["path"]),
-        tool("web_search", "Search the web.", { query: { type: "string" } }, ["query"]),
-      ],
+      tools: builtinAgentTools.filter(({ name }) => DEVICE_MODEL_TOOL_NAMES.has(name)),
       executeTool: async (name, args) => {
         calls.push(`${name}(${JSON.stringify(args)})`);
-        return name === "read_file" ? "# Plan\nLanzar la beta el 15 de diciembre, con modelos locales y pruebas en 3 PCs." : "[]";
+        if (label !== "cold" || name !== "read_file" || args.path !== file || calls.length !== 1) {
+          throw new Error("Unexpected tool call");
+        }
+        const content = await readFile(join(workspace, file), "utf8");
+        read = true;
+        return { path: file, content };
       },
       model: { provider: "device", id: modelId, contextWindow: 16384, maxTokens: 2048 },
     }, { userId: "owner", spaceId: "space", botId: "mico", runId: `run-${label}`, traceId: "t", operationId: "o", signal: AbortSignal.timeout(300_000) })) {
       events.push(event);
-      if (first === undefined && (event.type === "text" || event.type === "tool_call")) first = performance.now() - started;
-      if (event.type === "text") text += event.text;
+      if (first === undefined && (event.type === "text" || event.type === "tool")) first = performance.now() - started;
+      if (event.type === "turn") text = "";
+      if (event.type === "text") text = (event.replace ? "" : text) + event.text;
+      if (event.type === "done") text = event.text ?? text;
     }
     console.log(`${label}: first event ${((first ?? 0) / 1000).toFixed(1)} s, total ${((performance.now() - started) / 1000).toFixed(1)} s, done=${events.at(-1)?.type === "done"}`);
     console.log(`  answer: ${JSON.stringify(text.slice(0, 220))}`);
+    console.log(`  tool calls: ${calls.join(", ") || "none"}`);
+    if (label === "cold" && (!read || calls.length !== 1 || !text.includes(reference))) throw new Error("Missing file evidence");
+    if (label === "warm" && (calls.length || !/\bAPI\b/i.test(text))) throw new Error("Expected a direct answer without tools");
     if (!text.trim() || events.at(-1)?.type !== "done") throw new Error(`Incomplete ${label} chat turn`);
   }
-  console.log(`tool calls: ${calls.join(", ") || "none"}`);
 } finally {
-  await models.unload();
+  await rm(workspace, { recursive: true, force: true });
+  await models.shutdown();
 }

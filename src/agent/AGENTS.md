@@ -1626,6 +1626,12 @@
   Start only the pinned inference service with a private environment key and the selected
   GGUF. Verify its startup identity and single local model. Keep its served id in Desktop,
   outside saved choices, recommendations, llama.cpp slot operations and fallback routes.
+  For direct, single-file Magnitude reads, constrain the initial Pi tool choice
+  to the existing built-in read_file and the requested relative path. Keep host
+  authorization, pause and completion handling. Never execute a call parsed from
+  prose or report a summary without a successful read. The real turn check uses
+  a temporary file with a random year and requires one matching read, the year
+  in the reply and no tool use on the separate definition question.
   Verify local-models, magnitude-service, magnitude-selection, device-model-runtime,
   local-models-panel, chat-header-model and preload tests. Run
   `apps/desktop/scripts/verify-local-models.ts` and `verify-local-model-turn.ts` on
