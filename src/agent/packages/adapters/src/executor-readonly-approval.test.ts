@@ -22,6 +22,8 @@ import { FakeWebProvider } from "./fake-web.js";
 import type * as FleetToolsModule from "./fleet-tools.js";
 import { catalogEntries, resolveCatalogCall } from "./lazy-tool-catalog.js";
 import { pendingReviewClaimState } from "./routine-watch.js";
+import { MAGNITUDE_SPLIT_ID } from "./magnitude-split.js";
+import { serializeModelSecret } from "./pi-oauth.js";
 
 vi.mock("./computer-lifecycle.js", async (importOriginal) => ({
   ...(await importOriginal<typeof ComputerLifecycleModule>()),
@@ -500,7 +502,7 @@ function fixture({
       })),
     },
     taughtSkill: { findMany: vi.fn(async () => taughtSkills.map((skill, index) => ({ id: `skill-${index}`, status: "saved", ...skill }))) },
-    chatGroup: { findMany: vi.fn(async () => []) },
+    chatGroup: { findMany: vi.fn(async () => []), findUnique: vi.fn(async () => null) },
     botSection: { findMany: vi.fn(async () => []) },
     agentSecret: { findMany: vi.fn(async () => []) },
     botSecret: { findMany: vi.fn(async () => []) },
@@ -696,7 +698,11 @@ function fixture({
     ...(notifications ? { notifications } : {}),
     secrets,
     autoReview: nativeReview ? undefined : autoReviewProvider,
-    secretStore: { load: async () => "fake-review-api-key" },
+    mcpAllowPrivateEndpoint: botModelId === MAGNITUDE_SPLIT_ID,
+    secretStore: { load: async () => botModelId === MAGNITUDE_SPLIT_ID ? serializeModelSecret({
+      kind: "openai_compatible", baseUrl: "http://127.0.0.1:31859/v1",
+      apiKey: "a".repeat(43), enabledModelIds: [MAGNITUDE_SPLIT_ID],
+    }) : "fake-review-api-key" },
     shutdownSignal,
     web,
   } as unknown as Parameters<typeof createRunExecutor>[0]);
@@ -848,6 +854,46 @@ it("enqueues pending work when an approval pauses its current run", async () => 
   expect(f.enqueue).toHaveBeenCalledWith(
     expect.objectContaining({ payload: { runId: "pending-run" } }),
   );
+});
+
+describe("Magnitude distributed chat admission", () => {
+  function splitFixture() {
+    const f = fixture({
+      sourceRole: "user", prompt: "Hola", botModelProvider: "openai-compatible", botModelId: MAGNITUDE_SPLIT_ID,
+      agentEngine: "pi", pcPasswords: false, builtin: true, name: "read_file",
+    });
+    f.setCalls([]);
+    f.prisma.userModelCredential.findFirst.mockResolvedValue({
+      id: "split", userId: "user-1", provider: "openai-compatible", label: "Split",
+      secretId: "review-secret", createdAt: new Date(0), updatedAt: new Date(0),
+    });
+    f.prisma.message.findMany.mockResolvedValue([{
+      id: "source-1", seq: 1, role: "user", runId: "run-1", createdAt: new Date(),
+      blocks: [{ kind: "text", text: "Hola" }],
+    }] as never);
+    return f;
+  }
+
+  it("passes the owner's question without tools or automatic backups", async () => {
+    const f = splitFixture();
+    await f.run();
+    expect(f.lastRequest()).toMatchObject({
+      model: { id: MAGNITUDE_SPLIT_ID, allowPrivateEndpoint: true },
+      prompt: "Hola", tools: [], fallbackModels: [],
+    });
+  });
+
+  it("rejects a shared thread before invoking Pi", async () => {
+    const f = splitFixture();
+    f.prisma.thread.findUniqueOrThrow.mockResolvedValue({
+      id: "thread-1", botId: "bot-1", userId: "user-1", groupId: "group",
+    } as never);
+    await f.run(true, false);
+    expect(f.runtimeRun).not.toHaveBeenCalled();
+    expect(f.finalizeRun).toHaveBeenCalledWith(expect.objectContaining({
+      outcome: "failed", error: expect.stringContaining("private Pi text chat"),
+    }));
+  });
 });
 
 describe("Magnitude checked edits", () => {

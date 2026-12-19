@@ -1,5 +1,6 @@
 import { isPausingAskTool, pausingQuestionnaire, studioTurnHint } from "./ask-user-questionnaire.js";
 import { magnitudeToolOptions } from "./magnitude-turn.js";
+import { isMagnitudeSplit, splitChatRequest } from "./magnitude-split.js";
 import { createHash, randomUUID } from "node:crypto";
 import { turnStyleReminder, withMicoConversationInstructions } from "./conversation-style.js";
 import { QUICK_CHAT_REACTION_TOOL } from "./quick-chat-reaction.js";
@@ -204,7 +205,7 @@ const MODELS_DEV_RUN_WAIT_MS = 5_000;
  * until its first read, so such a run waits a bounded time for it. Bundled models never wait.
  */
 async function warmModelsDevFor(model: AgentRunRequest["model"]): Promise<void> {
-  if (model.desktopTransport) return;
+  if (model.desktopTransport || isMagnitudeSplit(model.provider, model.id)) return;
   const bundled = catalogModels().getModel(canonicalPiProviderId(model.provider), model.id);
   await modelsDevCatalog.read(bundled ? 0 : MODELS_DEV_RUN_WAIT_MS).catch(() => undefined);
 }
@@ -386,9 +387,12 @@ export class PiAgentRuntime implements AgentRuntime {
     controller: AbortController,
     context?: Partial<AdapterContext>,
   ): AsyncGenerator<AgentRuntimeEvent, void> {
-    const continuity = new WorkContinuation(!this.light && workContinuationEnabled(request));
+    const split = isMagnitudeSplit(request.model.provider, request.model.id);
+    if (split) request = splitChatRequest(request);
+    const light = this.light || split;
+    const continuity = new WorkContinuation(!light && workContinuationEnabled(request));
     const setupStartedAt = Date.now();
-    if (!this.light) request = withWorkContinuation(request, continuity);
+    if (!light) request = withWorkContinuation(request, continuity);
     const signal = context?.signal
       ? AbortSignal.any([controller.signal, context.signal])
       : controller.signal;
@@ -518,7 +522,7 @@ export class PiAgentRuntime implements AgentRuntime {
               ? fallbackPrompt : withLiveTurnNarration(fallbackPrompt));
         // Internal summaries already have explicit instructions and a tightly
         // measured input budget. User-facing style must not consume that reserve.
-        const withTone = request.usageOperationKind === "compaction"
+        const withTone = split || request.usageOperationKind === "compaction"
           ? baseSystemPrompt : this.light ? `${baseSystemPrompt}\n\n${LIGHT_STYLE}` : withMicoConversationInstructions(baseSystemPrompt);
         const systemPrompt =
           toolDefs.some((tool) => tool.name === "edit_file") && !withTone.includes("File changes:")
@@ -775,7 +779,7 @@ export class PiAgentRuntime implements AgentRuntime {
           ...(request.currentTurnImages ?? []),
           ...initialSteering.flatMap((item) => item.images ?? []),
         ]);
-        const reminder = this.light || request.allowSilentEmpty || request.script || request.finishCheck === "returned-work"
+        const reminder = light || request.allowSilentEmpty || request.script || request.finishCheck === "returned-work"
           || request.usageOperationKind === "compaction" ? null
           : studioTurnHint(request.prompt, request.tools) ?? turnStyleReminder(systemPrompt, request.tools.some(tool => tool.name === QUICK_CHAT_REACTION_TOOL));
         const firstPrompt = reminder ? `${reminder}\n\n${initialPrompt}` : initialPrompt;
