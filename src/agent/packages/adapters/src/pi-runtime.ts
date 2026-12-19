@@ -1,5 +1,5 @@
 import { isPausingAskTool, pausingQuestionnaire, studioTurnHint } from "./ask-user-questionnaire.js";
-import { magnitudeReadOptions } from "./magnitude-turn.js";
+import { magnitudeToolOptions } from "./magnitude-turn.js";
 import { createHash, randomUUID } from "node:crypto";
 import { turnStyleReminder, withMicoConversationInstructions } from "./conversation-style.js";
 import { QUICK_CHAT_REACTION_TOOL } from "./quick-chat-reaction.js";
@@ -814,7 +814,7 @@ export class PiAgentRuntime implements AgentRuntime {
             fallbackAwareModelStream(
               fallbackState,
               ctx,
-              withStableSystemCache(withAutomatedLabels(magnitudeReadOptions(request, {
+              withStableSystemCache(withAutomatedLabels(magnitudeToolOptions(request, {
                 ...options, fetch: this.modelFetch ?? options?.fetch,
               }))),
             ),

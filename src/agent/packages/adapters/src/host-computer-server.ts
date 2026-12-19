@@ -58,7 +58,8 @@ const MAX_NATIVE_OBSERVERS = 24;
 
 export { appControlBinary } from "./app-control-runner.js";
 
-const isFileWrite = (method: string | undefined) => method === "writeFile" || method === "writeFileChunk";
+const isFileWrite = (method: string | undefined) =>
+  method === "createFile" || method === "writeFile" || method === "writeFileChunk";
 const canChangeDesktop = (method: string | undefined) =>
   method === "agentRun" || method === "execute" || method === "appControl";
 
@@ -541,6 +542,7 @@ export async function startHostComputerServer(options: {
       [
         "execute",
         "readFile",
+        "createFile",
         "writeFile",
         "writeFileChunk",
         "listFiles",
@@ -850,6 +852,15 @@ export async function startHostComputerServer(options: {
         });
         if (passwords?.contains(input.botId, bytes)) throw new Error(PASSWORD_FILE_REFUSAL);
         yield Buffer.from(bytes).toString("base64");
+        break;
+      }
+      case "createFile": {
+        const target = await fileTarget(input.file.path);
+        if (target.project || ("shared" in target && target.shared))
+          throw new Error("Exclusive creation requires the Mico workspace");
+        yield await target.provider.createFile(target.computer, {
+          path: target.path, content: Buffer.from(input.file.content, "base64"),
+        });
         break;
       }
       case "writeFile": {

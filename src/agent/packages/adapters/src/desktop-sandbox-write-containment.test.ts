@@ -80,6 +80,17 @@ async function pathExists(target: string) {
 }
 
 describe("desktop sandbox write containment without O_NOFOLLOW", () => {
+  it("never opens or replaces a link during exclusive creation", async () => {
+    const { root, desktop, computer } = await fixture("exclusive");
+    const outside = path.join(root, "outside.txt");
+    await writeFile(outside, "before");
+    for (const [name, makeLink] of [["link.txt", symlink], ["hard.txt", link]] as const) {
+      await makeLink(outside, path.join(computer.providerRef, name));
+      expect(await desktop.createFile(computer, { path: name, content: Buffer.from("after") })).toBe("exists");
+    }
+    expect(await readFile(outside, "utf8")).toBe("before");
+  });
+
   it("rejects an existing final symlink without changing its outside target", async () => {
     const { root, desktop, computer } = await fixture("static-link");
     const outside = path.join(root, "outside.txt");

@@ -164,6 +164,7 @@ function fixture({
   agentEngine,
   runFields,
   botModelProvider,
+  botModelId = "local-model",
   notifications,
   personalMemory,
   taughtSkills = [],
@@ -180,6 +181,7 @@ function fixture({
   runFields?: Record<string, unknown>;
   /** The Mico's own model provider (e.g. a model that lives on its PC). */
   botModelProvider?: string;
+  botModelId?: string;
   /** Sets a read-only flag on the catalog's own execute tool (the resolved tool keeps `readOnly`). */
   catalogEntryReadOnly?: boolean;
   /** The routine this routine run belongs to (its provenance decides if the run is restricted). */
@@ -386,7 +388,7 @@ function fixture({
         disabledBuiltinTools,
         fleetManagement,
         ...(agentEngine ? { agentEngine } : {}),
-        ...(botModelProvider ? { modelProvider: botModelProvider, modelId: "local-model" } : {}),
+        ...(botModelProvider ? { modelProvider: botModelProvider, modelId: botModelId } : {}),
         ...(personalMemory || pcPasswords !== undefined || pcT3 !== undefined ? { userId: botOwner ?? run.userId } : {}),
         computerId: "computer-1",
         computer:
@@ -424,13 +426,14 @@ function fixture({
     },
     thread: {
       findFirst: vi.fn(async () => null),
-      findUniqueOrThrow: vi.fn(async () => ({ id: run.threadId, groupId: null })),
+      findUniqueOrThrow: vi.fn(async () => ({ id: run.threadId, groupId: null,
+        ...(botModelProvider ? { userId: run.userId, botId: run.botId } : {}) })),
       update: vi.fn(async () => ({ nextMessageSeq: 2, nextEventSeq: 2 })),
     },
     message: {
       findFirst: vi.fn(async () => null),
       findUnique: vi.fn(async () =>
-        sourceRole ? { role: sourceRole, blocks: [{ kind: "text", text: prompt }], ...(chromeTabs?.sessionKey ? { browserSessionKey: chromeTabs.sessionKey } : {}) } : null,
+        sourceRole ? { role: sourceRole, blocks: [{ kind: "text", text: prompt }], ...(botModelProvider ? { threadId: run.threadId } : {}), ...(chromeTabs?.sessionKey ? { browserSessionKey: chromeTabs.sessionKey } : {}) } : null,
       ),
       findMany: vi.fn(async () => []),
       create: vi.fn(async ({ data }: { data: Record<string, unknown> }) => ({
@@ -581,6 +584,8 @@ function fixture({
     return fakeFetch(request, context);
   };
   let lastRequest: AgentRunRequest | undefined;
+  const createFile = vi.fn(async () => "created");
+  const writeFile = vi.fn();
   const runtimeRun = vi.fn(async function* (request: AgentRunRequest) {
     lastRequest = request;
     offeredTools = request.tools.map((tool) => tool.name);
@@ -644,6 +649,8 @@ function fixture({
     },
     ...(chromeTabs ? { chromeTabs: chromeTabsClient } : {}),
     sandbox: {
+      createFile,
+      writeFile,
       describe: () => ({ capabilities: { graphical: false } }),
       ...(pcAppControl === undefined
         ? {}
@@ -702,6 +709,8 @@ function fixture({
       outsideSteering = value;
     },
     offeredTools: () => offeredTools,
+    createFile,
+    writeFile,
     lastRequest: () => lastRequest,
     runtimeRun,
     finalizeRun,
@@ -833,6 +842,61 @@ it("enqueues pending work when an approval pauses its current run", async () => 
   expect(f.enqueue).toHaveBeenCalledWith(
     expect.objectContaining({ payload: { runId: "pending-run" } }),
   );
+});
+
+describe("Magnitude literal notes", () => {
+  const args = { path: "docs/nota.md", content: "Reunión a las 10" };
+  function noteFixture(effect: "always_allow" | "require_approval" = "always_allow", botOwner = "user-1") {
+    const f = fixture({
+      name: "write_file", builtin: true, pcAppControl: false, pcPasswords: false, botOwner,
+      sourceRole: "user", botModelProvider: "device", botModelId: "magnitude-auto",
+      prompt: 'Crea docs/nota.md con el texto "Reunión a las 10"',
+      rules: [{ effect, matchKind: "tool", matchValue: "write_file" }],
+    });
+    f.setCalls([{ args, executionId: "note" }]);
+    return f;
+  }
+
+  it.each(["created", "exists"])("reports the exclusive result %s and never uses ordinary writes", async outcome => {
+    const f = noteFixture();
+    f.createFile.mockResolvedValue(outcome);
+    await f.run();
+    expect(f.offeredTools()).toEqual(["write_file"]);
+    expect(f.lastRequest()?.deviceCreateOnly).toBe(true);
+    expect(f.createFile).toHaveBeenCalledExactlyOnceWith(expect.anything(),
+      { path: args.path, content: new TextEncoder().encode(args.content) }, expect.anything());
+    expect(f.writeFile).not.toHaveBeenCalled();
+    expect(f.results[0]).toMatchObject({ path: args.path, [outcome]: true });
+  });
+
+  it("respects the owner's approval rule before creating anything", async () => {
+    const f = noteFixture("require_approval");
+    await f.run();
+    expect(f.pauseRunForInput).toHaveBeenCalledOnce();
+    expect(f.createFile).not.toHaveBeenCalled();
+    expect(f.writeFile).not.toHaveBeenCalled();
+  });
+
+  it("does not offer or execute a note for a different owner", async () => {
+    const f = noteFixture("always_allow", "other");
+    await f.run();
+    expect(f.offeredTools()).toEqual([]);
+    expect(f.createFile).not.toHaveBeenCalled();
+    expect(f.writeFile).not.toHaveBeenCalled();
+  });
+
+  it("rejects a different tool, path or body on the executor", async () => {
+    const f = noteFixture();
+    f.setCalls([
+      { name: "shell", args, executionId: "other" },
+      { args: { ...args, path: "otra.md" }, executionId: "wrong" },
+      { args: { ...args, content: "other" }, executionId: "changed" },
+    ]);
+    await f.run();
+    expect(f.results).toEqual(Array(3).fill({ error: expect.stringContaining("exact new note") }));
+    expect(f.createFile).not.toHaveBeenCalled();
+    expect(f.writeFile).not.toHaveBeenCalled();
+  });
 });
 
 describe("disabled builtins", () => {

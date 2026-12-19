@@ -254,6 +254,8 @@ export interface SandboxProvider {
     context: AdapterContext,
     options?: { maxBytes?: number },
   ): Promise<Uint8Array>;
+  /** Exclusive create. Never emulate with a read followed by writeFile. */
+  createFile?(computer: ComputerRef, file: PortableFile, context: AdapterContext): Promise<"created" | "exists">;
   writeFile(computer: ComputerRef, file: PortableFile, context: AdapterContext): Promise<void>;
   exportWorkspace(computer: ComputerRef, context: AdapterContext): AsyncIterable<PortableFile>;
   importWorkspace(

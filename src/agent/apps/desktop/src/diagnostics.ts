@@ -107,6 +107,7 @@ function safeFields(value: Record<string, unknown>) {
       "environment",
       "isRunning",
       "readFile",
+      "createFile",
       "writeFile",
       "listFiles",
       "abort",

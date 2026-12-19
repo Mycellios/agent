@@ -661,6 +661,8 @@ export interface AgentRunRequest {
   runId: string;
   routineId?: string | null;
   sourceMessageId?: string | null;
+  /** The executor has restricted this turn to exclusive creation of a literal note. */
+  deviceCreateOnly?: true;
   prompt: string;
   instructions: string;
   history: Array<{

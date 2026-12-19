@@ -163,6 +163,7 @@ export const hostComputerRequest = z.discriminatedUnion("method", [
     path: z.string().max(4096),
     maxBytes: z.number().int().positive().max(HOST_COMPUTER_MAX_FILE_BYTES).optional(),
   }),
+  z.object({ ...base, method: z.literal("createFile"), file: file.pick({ path: true, content: true }) }),
   z.object({ ...base, method: z.literal("writeFile"), file }),
   z.object({
     ...base,

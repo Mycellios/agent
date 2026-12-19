@@ -505,6 +505,24 @@ export class DesktopSandboxProvider implements SandboxProvider {
     return new Uint8Array(await readFile(target));
   }
 
+  async createFile(computer: ComputerRef, file: PortableFile): Promise<"created" | "exists"> {
+    const box = this.requiredBox(computer);
+    const target = await localWorkspaceTarget(box.home, file.path, false);
+    let handle: ContainedHandle;
+    try {
+      handle = await openContainedWorkspaceFile(box.home, target, 0o600, true);
+    } catch (error) {
+      if (hasErrorCode(error, "EEXIST")) return "exists";
+      throw error;
+    }
+    try {
+      await handle.writeFile(file.content);
+    } finally {
+      await handle.close();
+    }
+    return "created";
+  }
+
   async writeFile(computer: ComputerRef, file: PortableFile) {
     const box = this.requiredBox(computer);
     const target = await localWorkspaceTarget(box.home, file.path, false);
@@ -743,7 +761,7 @@ async function localWorkspaceTarget(home: string, relative: string, mustExist: b
   return resolved;
 }
 
-async function openContainedWorkspaceFile(home: string, target: string, mode: number) {
+async function openContainedWorkspaceFile(home: string, target: string, mode: number, exclusive = false) {
   const resolvedHome = await realpath(home);
   const parentPath = path.dirname(target);
   const name = path.basename(target);
@@ -777,9 +795,11 @@ async function openContainedWorkspaceFile(home: string, target: string, mode: nu
       // Open/create relative to the held parent HANDLE so a junction swap of the
       // parent pathname cannot redirect the write (true openat-style on Windows).
       try {
-        handle = openExistingChildViaDirectoryFdWin32(parentHandle.fd, name);
+        if (!exclusive) handle = openExistingChildViaDirectoryFdWin32(parentHandle.fd, name);
       } catch (error) {
         if (!hasErrorCode(error, "ENOENT")) throw error;
+      }
+      if (!handle) {
         handle = createExclusiveChildViaDirectoryFdWin32(parentHandle.fd, name);
         created = true;
         await handle.chmod(mode).catch(() => undefined);
@@ -796,9 +816,11 @@ async function openContainedWorkspaceFile(home: string, target: string, mode: nu
 
       try {
         // Opening without O_TRUNC makes following a Windows reparse point non-destructive.
-        handle = await open(openedPath, constants.O_WRONLY | O_NOFOLLOW);
+        if (!exclusive) handle = await open(openedPath, constants.O_WRONLY | O_NOFOLLOW);
       } catch (error) {
         if (!hasErrorCode(error, "ENOENT")) throw error;
+      }
+      if (!handle) {
         handle = await open(
           openedPath,
           constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | O_NOFOLLOW,

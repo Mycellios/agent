@@ -255,6 +255,7 @@ import {
 } from "./approval-ask.js";
 import { privateApprovalTarget, requiresPrivateApproval } from "./private-required-approval.js";
 import type { ApprovalPausedToolResult } from "./approval-effect.js";
+import { magnitudeNoteRequest } from "./magnitude-note.js";
 import {
   approvalPausedToolResult,
   approvalReplayPathError,
@@ -6270,10 +6271,21 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
           if ((await earlierAttemptPromise) || (await receivedOutsideMessage())) runTainted = true;
           return runTainted;
         };
+        const noteRequest = lightRun && runModelId.startsWith("magnitude-") && run.trigger === "user"
+          ? magnitudeNoteRequest(task.prompt) : undefined;
+        const noteBlocks = sourceMessage?.blocks as MessageBlock[] | undefined;
+        const note = noteRequest?.kind === "note" && ownerPrivateChat && run.userId === bot.userId &&
+          thread.botId === bot.id && sourceMessage?.role === "user" &&
+          sourceMessage?.threadId === thread.id && noteBlocks?.length === 1 && noteBlocks[0]?.kind === "text" &&
+          noteBlocks[0].text.trim() === task.prompt.trim() && !voiceCall && !thread.taskBotId &&
+          computerKind === "desktop" && !context.projectSessionId && !hostEnvironment?.projectPath &&
+          !isolatedProjectRun && !heldForTakeover && !workflowCorrection
+          ? noteRequest : undefined;
         // The creation intro only asks what the bot is for (see selectBuiltinToolsForRun),
         // so it gets no connector tools either.
         const tools =
-          workflowCorrection ? builtins.filter(tool => tool.name === workflowAnswerEffect)
+          noteRequest ? builtins.filter(tool => note && tool.name === "write_file")
+            : workflowCorrection ? builtins.filter(tool => tool.name === workflowAnswerEffect)
             : run.trigger === "created" ? builtins : [...builtins, ...exposedConnectorTools];
         const taskCatalogInstruction = tools.some((tool) => tool.name === "task_catalog")
           ? TASK_CATALOG_GUIDANCE
@@ -6714,6 +6726,9 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
           observer?: AgentToolExecutionObserver,
         ) => {
           context.signal.throwIfAborted();
+          if (noteRequest && (!note || _route || name !== "write_file" || !tools.length ||
+            args.path !== note.path || args.content !== note.content))
+            return { error: "Only the exact new note requested by the owner is allowed." };
           // An approved media model and Credit ceiling come only from the person's answer to the
           // price card (restored with the approved request below), never from the model.
           if (
@@ -8282,11 +8297,21 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
             const content = new TextEncoder().encode(textContentArg(args.content, ""));
             workspaceCheckpoint.markDirty();
             try {
-              await deps.sandbox.writeFile(
-                await getRunComputer("tool", name),
-                { path: resolveBotWorkspacePath(computerMode, bot.id, filePath), content },
-                context,
-              );
+              const computer = await getRunComputer("tool", name);
+              const file = { path: resolveBotWorkspacePath(computerMode, bot.id, filePath), content };
+              if (noteRequest) {
+                if (!note || filePath !== note.path || args.content !== note.content ||
+                    computer.kind !== "desktop" || !deps.sandbox.createFile)
+                  return finish({ error: "Exclusive creation unavailable" });
+                const outcome = await deps.sandbox.createFile(computer, file, context);
+                if (outcome !== "created") {
+                  const error = outcome === "exists" ? "File already exists" : "Creation unconfirmed";
+                  await recordComputerAction("write_file", filePath, { error });
+                  return finish({ error, exists: outcome === "exists", path: filePath });
+                }
+              } else {
+                await deps.sandbox.writeFile(computer, file, context);
+              }
             } catch (error) {
               await recordComputerAction("write_file", filePath, {
                 error: error instanceof Error ? error.message : "could not write file",
@@ -8294,7 +8319,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
               throw error;
             }
             await recordComputerAction("write_file", filePath, { bytes: content.byteLength });
-            return finish({ ok: true, path: filePath });
+            return finish({ ok: true, path: filePath, ...(note ? { created: true } : {}) });
           }
           if (name === "edit_file") {
             const filePath = String(args.path ?? "");
@@ -11574,6 +11599,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
                 });
               },
               prompt,
+              ...(note ? { deviceCreateOnly: true as const } : {}),
               // Keep an explicit executor override, but let the runtime select
               // cache-aware context for connections declaring a cache window.
               contextStrategy: deps.contextStrategy,

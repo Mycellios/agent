@@ -65,6 +65,18 @@ describe("native host computer transport", () => {
     },
   );
 
+  it("creates a note only once even when two clients race", async () => {
+    const file = "notas/plan.md";
+    const create = (text: string) => client.createFile(computer, { path: file, content: Buffer.from(text) }, context);
+    const outcomes = await Promise.all([create("uno"), create("dos")]);
+    expect([...outcomes].sort()).toEqual(["created", "exists"]);
+    expect(await create("tres")).toBe("exists");
+    expect(Buffer.from(await client.readFile(computer, file, context)).toString())
+      .toBe(outcomes[0] === "created" ? "uno" : "dos");
+    await expect(client.createFile(computer, { path: "../escape.md", content: Buffer.from("x") }, context))
+      .rejects.toThrow();
+  });
+
   it("flushes headers and keeps quiet native commands active on the HTTP stream", async () => {
     vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
     let reader: ReadableStreamDefaultReader<Uint8Array> | undefined;

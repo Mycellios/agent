@@ -1637,6 +1637,12 @@
   and separately report empty, unavailable and partial listings. Keep names
   out of the model's answer pass. Verify magnitude-directory and the real
   Desktop listing checks in verify-local-model-turn.ts.
+  A direct owner request such as `Crea notas/plan.md con el texto "Reunión"`
+  binds write_file to that exact relative .md/.txt path and single line in a
+  private chat. Preserve normal approvals. Require the Desktop createFile RPC
+  and an exclusive open in the Mico workspace. Never fall back to writeFile.
+  Verify magnitude-note, executor-readonly-approval, host-computer and real
+  create/retry turns with both sizes and Auto.
   Verify local-models, magnitude-service, magnitude-selection, device-model-runtime,
   local-models-panel, chat-header-model and preload tests. Run
   `apps/desktop/scripts/verify-local-models.ts` and `verify-local-model-turn.ts` on

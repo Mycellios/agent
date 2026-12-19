@@ -395,6 +395,19 @@ export class HostComputerSandbox implements SandboxProvider {
     );
     return new Uint8Array(Buffer.from(content, "base64"));
   }
+  async createFile(computer: ComputerRef, file: PortableFile, context: AdapterContext): Promise<"created" | "exists"> {
+    const result = await this.one<unknown>(
+      {
+        method: "createFile",
+        botId: computer.botId,
+        file: { path: file.path, content: Buffer.from(file.content).toString("base64") },
+      },
+      context,
+    );
+    if (result !== "created" && result !== "exists") throw new Error("Missing exclusive creation receipt");
+    return result;
+  }
+
   async writeFile(computer: ComputerRef, file: PortableFile, context: AdapterContext) {
     await this.one(
       {
