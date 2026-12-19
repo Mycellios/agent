@@ -1632,6 +1632,11 @@
   prose or report a summary without a successful read. The real turn check uses
   a temporary file with a random year and requires one matching read, the year
   in the reply and no tool use on the separate definition question.
+  Direct Magnitude directory listings use only the admitted list_files tool
+  for the requested relative folder. Render its immediate children directly
+  and separately report empty, unavailable and partial listings. Keep names
+  out of the model's answer pass. Verify magnitude-directory and the real
+  Desktop listing checks in verify-local-model-turn.ts.
   Verify local-models, magnitude-service, magnitude-selection, device-model-runtime,
   local-models-panel, chat-header-model and preload tests. Run
   `apps/desktop/scripts/verify-local-models.ts` and `verify-local-model-turn.ts` on

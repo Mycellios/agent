@@ -203,6 +203,79 @@ it("does not turn a promise into a read and keeps ordinary local models unchange
   expect(request.executeTool).not.toHaveBeenCalled();
 });
 
+const list = { ...read, name: "list_files", description: "List a folder" };
+
+function listingTurn(prompt: string, result: unknown): AgentRunRequest {
+  return { ...magnitudeTurn(prompt), tools: [read, list, search], executeTool: vi.fn(async () => result) };
+}
+
+it("requires the native list_files call once and displays the exact names without a second generation", async () => {
+  const bodies: Record<string, unknown>[] = [];
+  const light = new PiAgentRuntime({ light: true, modelFetch: async (_input, options) => {
+    bodies.push(JSON.parse(String(options?.body)));
+    const chunk = (delta: object, finish: string | null = null) =>
+      "data: " + JSON.stringify({ id: "c2", object: "chat.completion.chunk", created: 1,
+        model: "local:lfm2.5", choices: [{ index: 0, delta, finish_reason: finish }] }) + "\n\n";
+    const call = bodies.length === 1;
+    const delta = call ? { tool_calls: [{ index: 0, id: "list1", type: "function",
+      function: { name: "list_files", arguments: JSON.stringify({ path: "notas" }) } }] } : { content: "inventado" };
+    return new Response(chunk({ role: "assistant", ...delta }) + chunk({}, call ? "tool_calls" : "stop") + "data: [DONE]\n\n",
+      { headers: { "content-type": "text/event-stream" } });
+  } });
+  const request = listingTurn("¿Qué archivos hay en la carpeta notas?", { path: "notas", entries: [
+    { path: "notas/plan.md", kind: "file", size: 56 }, { path: "notas/viajes", kind: "dir", size: 0 },
+  ] });
+  request.onToolCompleted = vi.fn();
+  const events = await collect(new DeviceModelRuntime(light, light, resolveMagnitude).run(request, context));
+  expect(bodies).toHaveLength(1);
+  expect(bodies[0]).toMatchObject({ tool_choice: { type: "function", function: { name: "list_files" } },
+    tools: [{ function: { name: "list_files", parameters: { properties: { path: { enum: ["notas"] } } } } }] });
+  expect(request.executeTool).toHaveBeenCalledOnce();
+  expect(request.onToolCompleted).toHaveBeenCalledOnce();
+  expect(events.at(-1)).toEqual({ type: "done", text: "Contenido de `notas`\n\n- `plan.md`\n- `viajes/`" });
+});
+
+it.each([
+  [{ path: "Mis notas", entries: [] }, "The folder `Mis notas` is empty."],
+  [{ path: "Mis notas", entries: [], error: "missing", workspaceHas: ["private"] }, "I couldn't list the folder `Mis notas`."],
+  [{ path: "other", entries: [] }, "I couldn't list the folder `Mis notas`."],
+  [{ path: "Mis notas", entries: [{ kind: "file", path: "Mis notas/../private" }] }, "I couldn't list the folder `Mis notas`."],
+])("checks the listing receipt and keeps the original path for %j", async (result, expected) => {
+  const light = { describe, abort: vi.fn(), async *run(input: AgentRunRequest) {
+    expect(input.tools.map(t => t.name)).toEqual(["list_files"]);
+    yield { type: "text" as const, text: "invented file" };
+    await expect(input.executeTool!("read_file", { path: "Mis notas" }, "1")).rejects.toThrow();
+    await expect(input.executeTool!("list_files", { path: "other" }, "2")).rejects.toThrow();
+    await input.executeTool!("list_files", { path: "Mis notas" }, "3");
+    await expect(input.executeTool!("list_files", { path: "Mis notas" }, "4")).rejects.toThrow();
+    yield { type: "done" as const, text: "invented file" };
+  } };
+  const request = listingTurn('List files in "Mis notas"', result);
+  const events = await collect(new DeviceModelRuntime(light, light, resolveMagnitude).run(request, context));
+  expect(events).toEqual([{ type: "done", text: expected }]);
+  expect(request.executeTool).toHaveBeenCalledExactlyOnceWith("list_files", { path: "Mis notas" }, "3", undefined, undefined);
+});
+
+it("does not add a missing listing capability or specialize unrelated or resumed turns", async () => {
+  const light = { describe, abort: vi.fn(), run: vi.fn(async function* (_input: AgentRunRequest) {
+    yield { type: "done" as const, text: "invented" };
+  }) };
+  const runtime = new DeviceModelRuntime(light, light, resolveMagnitude);
+  const request = magnitudeTurn("Lista los archivos de docs");
+  expect(await collect(runtime.run(request, context))).toEqual([{ type: "done", text: "No he podido listar la carpeta `docs`." }]);
+  expect(light.run.mock.calls[0]![0].tools).toEqual([]);
+  for (const input of [
+    listingTurn("Lista los archivos de ../docs", null),
+    listingTurn("List files in /tmp", null),
+    listingTurn("Lista la carpeta docs y abre plan.md", null),
+    listingTurn("No muestres los archivos de notas", null),
+    { ...listingTurn("List files in docs", null), turnCheckpoint: "resume" },
+  ]) {
+    await collect(runtime.run(input, context));
+    expect(light.run.mock.calls.at(-1)![0].tools).toEqual(input.tools);
+  }
+});
+
 it("generates an isolated local draft on the original loopback model without tools", async () => {
   const ordinary = { describe, abort: vi.fn(), run: vi.fn() };
   const light = { describe, abort: vi.fn(), run: vi.fn(async function* (input: AgentRunRequest) {
