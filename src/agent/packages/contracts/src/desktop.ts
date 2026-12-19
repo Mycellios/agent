@@ -55,6 +55,8 @@ export interface LocalModelSpeed {
 }
 export interface LocalModelInfo {
   id: string;
+  /** Absent for the standard local catalog. */
+  engine?: "magnitude";
   name: string;
   publisher: string;
   license: string;
@@ -71,7 +73,7 @@ export interface LocalModelsStatus {
   /** False until the engine has read this PC's devices; the hardware below is then a guess. */
   inspected: boolean;
   hardware: {
-    gpu?: { name: string; memoryMiB: number; kind: "discrete" | "integrated" | "apple" };
+    gpu?: { name: string; memoryMiB: number; freeMiB?: number; kind: "discrete" | "integrated" | "apple" };
     memoryMiB: number;
     tier: "strong" | "integrated" | "weak";
   };
@@ -79,6 +81,9 @@ export interface LocalModelsStatus {
   recommended?: string;
   /** A larger model that still runs acceptably, offered as "Smarter, slower". */
   smarter?: string;
+  /** Desktop computes the concrete choice. Null means none fits now, absent means unsupported.
+   * An uninstalled choice is an offer only. Runtime resolution never starts a download. */
+  magnitudeAuto?: { modelId: string; downloadBytes: number } | null;
   models: LocalModelInfo[];
   job?: { modelId: string; phase: LocalModelJobPhase; downloaded: number; total: number; error?: string };
   /** The model currently loaded in memory. */

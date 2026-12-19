@@ -1606,17 +1606,64 @@
   with a capable Desktop) and never runs such a turn. DesktopAgentRuntime refuses every
   server route with DEVICE_MODEL_OFFLINE_ERROR, piFallback skips it, server Pi refuses it, and
   shared-member turns fail as unpayable. Desktop's DeviceModelRuntime maps the id to
-  LocalModels' loopback `llama-server` (pinned b12613 build and GGUF files, size and SHA-256
-  checked, per-start key file, random loopback port, idle unload) and runs Pi with a small
+  LocalModels' private loopback endpoint (pinned engines and GGUF files, size and SHA-256
+  checked, per-start key, random loopback port, idle unload) and runs Pi with a small
   eager tool budget, Pi `light` mode (short style, no turn-style reminder, no work-plan loop)
   and no fallbacks; the executor's `lightRun` drops the long instruction sections and uses
   formatCurrentTimeNote. After studio approval, the device model only drafts scenes in
   a tool-free, ephemeral pass. The executor validates them, renders and confirms delivery
-  only on the actual attachment receipt. Opening such a chat warms the model; loads restore the slot saved
+  only on the actual attachment receipt. Opening a chat warms the model. The standard
+  llama-server b12613 engine reads a key file and restores the slot saved
   on unload and after turns (slot files live in the profile, deleted with the model). The default model is the fastest that meets the speed
-  floor measured on that PC (after a warm-up request), never the largest that fits. Verify
-  local-models, device-model-runtime, local-models-panel and preload tests, plus
-  `apps/desktop/scripts/verify-local-models.ts` and `verify-local-model-turn.ts` on real hardware.
+  floor measured on that PC (after a warm-up request), never the largest that fits.
+  Magnitude 0.3.41 offers fixed LFM2.5 Q8_0 choices (350M and 1.2B Instruct) and
+  the opt-in `device` id `magnitude-auto`. Only Desktop resolves Auto at warm-up and
+  on each turn. Prefer a usable installation, then the larger model meeting the
+  20 tokens/s floor, or the faster alternative at 10 tokens/s or more. Check available
+  RAM, dedicated VRAM and staging space. The latest local measurement replaces the
+  estimate. Only a confirmed concrete download can install a model. Keep Auto out
+  of llama.cpp recommendations and never change an explicitly selected id.
+  Start only the pinned inference service with a private environment key and the selected
+  GGUF. Verify its startup identity and single local model. Keep its served id in Desktop,
+  outside saved choices, recommendations, llama.cpp slot operations and fallback routes.
+  For direct, single-file Magnitude reads, constrain the initial Pi tool choice
+  to the existing built-in read_file and the requested relative path. Keep host
+  authorization, pause and completion handling. Never execute a call parsed from
+  prose or report a summary without a successful read. The real turn check uses
+  a temporary file with a random year and requires one matching read, the year
+  in the reply and no tool use on the separate definition question.
+  Direct Magnitude directory listings use only the admitted list_files tool
+  for the requested relative folder. Render its immediate children directly
+  and separately report empty, unavailable and partial listings. Keep names
+  out of the model's answer pass. Verify magnitude-directory and the real
+  Desktop listing checks in verify-local-model-turn.ts.
+  A direct owner request such as `Crea notas/plan.md con el texto "Reunión"`
+  binds write_file to that exact relative .md/.txt path and single line in a
+  private chat. Preserve normal approvals. Require the Desktop createFile RPC
+  and an exclusive open in the Mico workspace. Never fall back to writeFile.
+  Verify magnitude-note, executor-readonly-approval, host-computer and real
+  create/retry turns with both sizes and Auto.
+  Direct edits such as `En notas/plan.md cambia "lunes" por "martes" y "10" por "12"`
+  use one approved edit_file effect for up to five literal replacements in one
+  note. Bind all pairs to the owner's message, match unique disjoint spans in
+  the same original, and keep file contents out of the model response. Require
+  Desktop replaceFile with the original SHA-256, serialized with other host
+  writes. Read back and compare all bytes before confirming. Verify magnitude-edit,
+  executor-readonly-approval, desktop-sandbox-write-containment, host-computer,
+  host-group-folders and the real edit/refusal turns.
+  Verify local-models, magnitude-service, magnitude-selection, device-model-runtime,
+  local-models-panel, chat-header-model and preload tests. Run
+  `apps/desktop/scripts/verify-local-models.ts` and `verify-local-model-turn.ts` on
+  real hardware with the same profile directory and `magnitude-auto`.
+  The separate self-hosted OpenAI-compatible `mycellios-magnitude-split-lfm2.5-1.2b`
+  trial needs operator-enabled private endpoints and the authenticated Engine
+  loopback server. A trusted second computer sees activations and token IDs.
+  Keep it outside the device catalog and automatic backups. Require an explicit
+  Mico override and review the second computer in ChatHeaderModel before saving.
+  Check chat-header-model including cancellation and a changed connection. Only direct private
+  owner Pi text turns are supported, without tools or paid fallback. Check
+  magnitude-split and run `node --import tsx scripts/verify-magnitude-split.ts`
+  against the private split trial described in Engine's development guide.
 - Private Micos (specs/private-mico/spec.md) keep every part of their content in Desktop's
   encrypted store (`apps/desktop/src/private-micos`): `node:sqlite` per account scope, rows
   sealed with AES-256-GCM under a `safeStorage`-wrapped key, deleted on sign-out or another

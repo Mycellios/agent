@@ -22,6 +22,8 @@ import { FakeWebProvider } from "./fake-web.js";
 import type * as FleetToolsModule from "./fleet-tools.js";
 import { catalogEntries, resolveCatalogCall } from "./lazy-tool-catalog.js";
 import { pendingReviewClaimState } from "./routine-watch.js";
+import { MAGNITUDE_SPLIT_ID } from "./magnitude-split.js";
+import { serializeModelSecret } from "./pi-oauth.js";
 
 vi.mock("./computer-lifecycle.js", async (importOriginal) => ({
   ...(await importOriginal<typeof ComputerLifecycleModule>()),
@@ -164,6 +166,7 @@ function fixture({
   agentEngine,
   runFields,
   botModelProvider,
+  botModelId = "local-model",
   notifications,
   personalMemory,
   taughtSkills = [],
@@ -180,6 +183,7 @@ function fixture({
   runFields?: Record<string, unknown>;
   /** The Mico's own model provider (e.g. a model that lives on its PC). */
   botModelProvider?: string;
+  botModelId?: string;
   /** Sets a read-only flag on the catalog's own execute tool (the resolved tool keeps `readOnly`). */
   catalogEntryReadOnly?: boolean;
   /** The routine this routine run belongs to (its provenance decides if the run is restricted). */
@@ -386,7 +390,7 @@ function fixture({
         disabledBuiltinTools,
         fleetManagement,
         ...(agentEngine ? { agentEngine } : {}),
-        ...(botModelProvider ? { modelProvider: botModelProvider, modelId: "local-model" } : {}),
+        ...(botModelProvider ? { modelProvider: botModelProvider, modelId: botModelId } : {}),
         ...(personalMemory || pcPasswords !== undefined || pcT3 !== undefined ? { userId: botOwner ?? run.userId } : {}),
         computerId: "computer-1",
         computer:
@@ -424,13 +428,14 @@ function fixture({
     },
     thread: {
       findFirst: vi.fn(async () => null),
-      findUniqueOrThrow: vi.fn(async () => ({ id: run.threadId, groupId: null })),
+      findUniqueOrThrow: vi.fn(async () => ({ id: run.threadId, groupId: null,
+        ...(botModelProvider ? { userId: run.userId, botId: run.botId } : {}) })),
       update: vi.fn(async () => ({ nextMessageSeq: 2, nextEventSeq: 2 })),
     },
     message: {
       findFirst: vi.fn(async () => null),
       findUnique: vi.fn(async () =>
-        sourceRole ? { role: sourceRole, blocks: [{ kind: "text", text: prompt }], ...(chromeTabs?.sessionKey ? { browserSessionKey: chromeTabs.sessionKey } : {}) } : null,
+        sourceRole ? { role: sourceRole, blocks: [{ kind: "text", text: prompt }], ...(botModelProvider ? { threadId: run.threadId } : {}), ...(chromeTabs?.sessionKey ? { browserSessionKey: chromeTabs.sessionKey } : {}) } : null,
       ),
       findMany: vi.fn(async () => []),
       create: vi.fn(async ({ data }: { data: Record<string, unknown> }) => ({
@@ -497,7 +502,7 @@ function fixture({
       })),
     },
     taughtSkill: { findMany: vi.fn(async () => taughtSkills.map((skill, index) => ({ id: `skill-${index}`, status: "saved", ...skill }))) },
-    chatGroup: { findMany: vi.fn(async () => []) },
+    chatGroup: { findMany: vi.fn(async () => []), findUnique: vi.fn(async () => null) },
     botSection: { findMany: vi.fn(async () => []) },
     agentSecret: { findMany: vi.fn(async () => []) },
     botSecret: { findMany: vi.fn(async () => []) },
@@ -581,6 +586,10 @@ function fixture({
     return fakeFetch(request, context);
   };
   let lastRequest: AgentRunRequest | undefined;
+  const createFile = vi.fn(async () => "created");
+  const writeFile = vi.fn();
+  const readFile = vi.fn(async () => Buffer.from("lunes a las 10"));
+  const replaceFile = vi.fn(async () => "replaced");
   const runtimeRun = vi.fn(async function* (request: AgentRunRequest) {
     lastRequest = request;
     offeredTools = request.tools.map((tool) => tool.name);
@@ -644,6 +653,10 @@ function fixture({
     },
     ...(chromeTabs ? { chromeTabs: chromeTabsClient } : {}),
     sandbox: {
+      createFile,
+      writeFile,
+      readFile,
+      replaceFile,
       describe: () => ({ capabilities: { graphical: false } }),
       ...(pcAppControl === undefined
         ? {}
@@ -685,7 +698,11 @@ function fixture({
     ...(notifications ? { notifications } : {}),
     secrets,
     autoReview: nativeReview ? undefined : autoReviewProvider,
-    secretStore: { load: async () => "fake-review-api-key" },
+    mcpAllowPrivateEndpoint: botModelId === MAGNITUDE_SPLIT_ID,
+    secretStore: { load: async () => botModelId === MAGNITUDE_SPLIT_ID ? serializeModelSecret({
+      kind: "openai_compatible", baseUrl: "http://127.0.0.1:31859/v1",
+      apiKey: "a".repeat(43), enabledModelIds: [MAGNITUDE_SPLIT_ID],
+    }) : "fake-review-api-key" },
     shutdownSignal,
     web,
   } as unknown as Parameters<typeof createRunExecutor>[0]);
@@ -702,6 +719,10 @@ function fixture({
       outsideSteering = value;
     },
     offeredTools: () => offeredTools,
+    createFile,
+    writeFile,
+    readFile,
+    replaceFile,
     lastRequest: () => lastRequest,
     runtimeRun,
     finalizeRun,
@@ -833,6 +854,164 @@ it("enqueues pending work when an approval pauses its current run", async () => 
   expect(f.enqueue).toHaveBeenCalledWith(
     expect.objectContaining({ payload: { runId: "pending-run" } }),
   );
+});
+
+describe("Magnitude distributed chat admission", () => {
+  function splitFixture() {
+    const f = fixture({
+      sourceRole: "user", prompt: "Hola", botModelProvider: "openai-compatible", botModelId: MAGNITUDE_SPLIT_ID,
+      agentEngine: "pi", pcPasswords: false, builtin: true, name: "read_file",
+    });
+    f.setCalls([]);
+    f.prisma.userModelCredential.findFirst.mockResolvedValue({
+      id: "split", userId: "user-1", provider: "openai-compatible", label: "Split",
+      secretId: "review-secret", createdAt: new Date(0), updatedAt: new Date(0),
+    });
+    f.prisma.message.findMany.mockResolvedValue([{
+      id: "source-1", seq: 1, role: "user", runId: "run-1", createdAt: new Date(),
+      blocks: [{ kind: "text", text: "Hola" }],
+    }] as never);
+    return f;
+  }
+
+  it("passes the owner's question without tools or automatic backups", async () => {
+    const f = splitFixture();
+    await f.run();
+    expect(f.lastRequest()).toMatchObject({
+      model: { id: MAGNITUDE_SPLIT_ID, allowPrivateEndpoint: true },
+      prompt: "Hola", tools: [], fallbackModels: [],
+    });
+  });
+
+  it("rejects a shared thread before invoking Pi", async () => {
+    const f = splitFixture();
+    f.prisma.thread.findUniqueOrThrow.mockResolvedValue({
+      id: "thread-1", botId: "bot-1", userId: "user-1", groupId: "group",
+    } as never);
+    await f.run(true, false);
+    expect(f.runtimeRun).not.toHaveBeenCalled();
+    expect(f.finalizeRun).toHaveBeenCalledWith(expect.objectContaining({
+      outcome: "failed", error: expect.stringContaining("private Pi text chat"),
+    }));
+  });
+});
+
+describe("Magnitude checked edits", () => {
+  const args = { path: "docs/nota.md", old_string: "lunes", new_string: "martes",
+    additional_edits: [{ old_string: "10", new_string: "12" }] };
+  function editFixture(effect: "always_allow" | "require_approval" = "always_allow") {
+    const f = fixture({
+      name: "edit_file", builtin: true, pcAppControl: false, pcPasswords: false,
+      sourceRole: "user", botModelProvider: "device", botModelId: "magnitude-auto",
+      prompt: 'En docs/nota.md cambia "lunes" por "martes" y "10" por "12"',
+      rules: [{ effect, matchKind: "tool", matchValue: "edit_file" }],
+    });
+    f.setCalls([{ args, executionId: "edit" }]);
+    return f;
+  }
+
+  it("checks the whole edit against the original then verifies the saved bytes", async () => {
+    const f = editFixture();
+    f.readFile.mockResolvedValueOnce(Buffer.from("lunes a las 10")).mockResolvedValueOnce(Buffer.from("martes a las 12"));
+    await f.run();
+    expect(f.offeredTools()).toEqual(["edit_file"]);
+    expect(f.lastRequest()?.deviceEditOnly).toBe(true);
+    expect(f.replaceFile).toHaveBeenCalledExactlyOnceWith(expect.anything(),
+      { path: args.path, content: Buffer.from("martes a las 12"), expectedSha256: expect.stringMatching(/^[a-f0-9]{64}$/) },
+      expect.anything());
+    expect(f.readFile).toHaveBeenCalledTimes(2);
+    expect(f.writeFile).not.toHaveBeenCalled();
+    expect(f.results[0]).toMatchObject({ ok: true, verified: true, replacements: 2 });
+  });
+
+  it("pauses for approval before touching the note", async () => {
+    const f = editFixture("require_approval");
+    await f.run();
+    expect(f.pauseRunForInput).toHaveBeenCalledOnce();
+    expect(f.readFile).not.toHaveBeenCalled();
+    expect(f.replaceFile).not.toHaveBeenCalled();
+  });
+
+  it("denies substitutions, omitted changes, replace_all and alternate tools", async () => {
+    const f = editFixture();
+    f.setCalls([
+      { args: { ...args, path: "other.md" }, executionId: "path" },
+      { args: { ...args, additional_edits: [] }, executionId: "partial" },
+      { args: { ...args, replace_all: true }, executionId: "all" },
+      { name: "write_file", args, executionId: "write" },
+    ]);
+    await f.run();
+    expect(f.results).toEqual(Array(4).fill({ error: expect.stringContaining("exact note edits") }));
+    expect(f.readFile).not.toHaveBeenCalled();
+    expect(f.writeFile).not.toHaveBeenCalled();
+    expect(f.replaceFile).not.toHaveBeenCalled();
+  });
+
+  it.each(["conflict", "unverified", "missing_text", "ambiguous"])("does not confirm or retry %s", async error => {
+    const f = editFixture();
+    if (error === "conflict") f.replaceFile.mockResolvedValue("conflict");
+    if (error === "missing_text") f.readFile.mockResolvedValue(Buffer.from("lunes"));
+    if (error === "ambiguous") f.readFile.mockResolvedValue(Buffer.from("lunes lunes 10"));
+    await f.run();
+    expect(f.results[0]).toEqual({ path: args.path, error });
+    expect(f.replaceFile).toHaveBeenCalledTimes(error === "conflict" || error === "unverified" ? 1 : 0);
+    expect(f.writeFile).not.toHaveBeenCalled();
+  });
+});
+
+describe("Magnitude literal notes", () => {
+  const args = { path: "docs/nota.md", content: "Reunión a las 10" };
+  function noteFixture(effect: "always_allow" | "require_approval" = "always_allow", botOwner = "user-1") {
+    const f = fixture({
+      name: "write_file", builtin: true, pcAppControl: false, pcPasswords: false, botOwner,
+      sourceRole: "user", botModelProvider: "device", botModelId: "magnitude-auto",
+      prompt: 'Crea docs/nota.md con el texto "Reunión a las 10"',
+      rules: [{ effect, matchKind: "tool", matchValue: "write_file" }],
+    });
+    f.setCalls([{ args, executionId: "note" }]);
+    return f;
+  }
+
+  it.each(["created", "exists"])("reports the exclusive result %s and never uses ordinary writes", async outcome => {
+    const f = noteFixture();
+    f.createFile.mockResolvedValue(outcome);
+    await f.run();
+    expect(f.offeredTools()).toEqual(["write_file"]);
+    expect(f.lastRequest()?.deviceCreateOnly).toBe(true);
+    expect(f.createFile).toHaveBeenCalledExactlyOnceWith(expect.anything(),
+      { path: args.path, content: new TextEncoder().encode(args.content) }, expect.anything());
+    expect(f.writeFile).not.toHaveBeenCalled();
+    expect(f.results[0]).toMatchObject({ path: args.path, [outcome]: true });
+  });
+
+  it("respects the owner's approval rule before creating anything", async () => {
+    const f = noteFixture("require_approval");
+    await f.run();
+    expect(f.pauseRunForInput).toHaveBeenCalledOnce();
+    expect(f.createFile).not.toHaveBeenCalled();
+    expect(f.writeFile).not.toHaveBeenCalled();
+  });
+
+  it("does not offer or execute a note for a different owner", async () => {
+    const f = noteFixture("always_allow", "other");
+    await f.run();
+    expect(f.offeredTools()).toEqual([]);
+    expect(f.createFile).not.toHaveBeenCalled();
+    expect(f.writeFile).not.toHaveBeenCalled();
+  });
+
+  it("rejects a different tool, path or body on the executor", async () => {
+    const f = noteFixture();
+    f.setCalls([
+      { name: "shell", args, executionId: "other" },
+      { args: { ...args, path: "otra.md" }, executionId: "wrong" },
+      { args: { ...args, content: "other" }, executionId: "changed" },
+    ]);
+    await f.run();
+    expect(f.results).toEqual(Array(3).fill({ error: expect.stringContaining("exact new note") }));
+    expect(f.createFile).not.toHaveBeenCalled();
+    expect(f.writeFile).not.toHaveBeenCalled();
+  });
 });
 
 describe("disabled builtins", () => {

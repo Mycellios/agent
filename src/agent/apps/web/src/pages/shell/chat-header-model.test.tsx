@@ -79,6 +79,35 @@ async function render(engine: Bot["agentEngine"] = "codex") {
   act(() => root.render(<ChatHeaderModel bot={{ id: "bot", agentEngine: engine, modelProvider: null, modelId: null, thinkingLevel: "medium" } as Bot} me={fixtures.me as Me} onSave={save} onConnections={() => {}} />));
   await act(async () => container.querySelector<HTMLButtonElement>("[data-open]")!.click());
 }
+it("reviews the distributed choice separately and checks the endpoint again before saving", async () => {
+  const modelId = "mycellios-magnitude-split-lfm2.5-1.2b";
+  const server = { id: "split", provider: "openai-compatible", label: "Engine",
+    baseUrl: "http://127.0.0.1:31859/v1", modelId, enabledModelIds: [modelId], hasKey: true } as ModelCredential;
+  fixtures.credentials.push(server);
+  await render("pi");
+  const choose = () => container.querySelector<HTMLButtonElement>(`[data-choice="openai-compatible::${modelId}"]`)!.click();
+  const click = (text: string) => Array.from(container.querySelectorAll("button")).find(b => b.textContent === text)!.click();
+  expect(container.textContent).toContain("Magnitude · Distributed");
+  act(choose);
+  expect(container.textContent).toContain("second trusted computer");
+  act(() => click("Cancel"));
+  expect(save).not.toHaveBeenCalled();
+  act(choose);
+  fixtures.credentials[1] = { ...server, baseUrl: "http://127.0.0.1:31860/v1" };
+  await act(async () => click("Use distributed chat"));
+  expect(save).not.toHaveBeenCalled();
+  fixtures.credentials[1] = server;
+  await act(async () => click("Use distributed chat"));
+  expect(save).toHaveBeenCalledExactlyOnceWith({ agentEngine: "pi", modelProvider: server.provider, modelId, thinkingLevel: null });
+});
+
+it("labels Magnitude automatic mode even before the PC catalog arrives", async () => {
+  await act(async () => root.render(<ChatHeaderModel bot={{ id: "bot", agentEngine: "pi", modelProvider: "device",
+    modelId: "magnitude-auto", thinkingLevel: null } as Bot} me={fixtures.me as Me} onSave={save} onConnections={() => {}} />));
+  expect(container.querySelector("[data-trigger]")?.textContent).toContain("Magnitude · Automatic");
+  expect(save).not.toHaveBeenCalled();
+});
+
 it("reuses recent account reads across Micos and refreshes older connections when the picker opens", async () => {
   queryCalls.length = 0; refetch.mockClear();
   act(() => root.render(<ChatHeaderModel bot={{ id: "bot", agentEngine: "pi", modelProvider: null, modelId: null, thinkingLevel: "medium" } as Bot} me={fixtures.me as Me} onSave={save} onConnections={() => {}} />));

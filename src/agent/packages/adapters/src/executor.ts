@@ -255,6 +255,10 @@ import {
 } from "./approval-ask.js";
 import { privateApprovalTarget, requiresPrivateApproval } from "./private-required-approval.js";
 import type { ApprovalPausedToolResult } from "./approval-effect.js";
+import { magnitudeNoteRequest } from "./magnitude-note.js";
+import { isMagnitudeSplit } from "./magnitude-split.js";
+import { executeMagnitudeEdit, magnitudeEditArgs, magnitudeEditRequest } from "./magnitude-edit.js";
+import { isDeepStrictEqual } from "node:util";
 import {
   approvalPausedToolResult,
   approvalReplayPathError,
@@ -5793,10 +5797,17 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
         const nativeNodeStdin = hostEnvironment?.platform === "win32" && isBashShell(hostEnvironment.shell);
         const disabledBuiltinTools = disabledBuiltinToolSet(bot.disabledBuiltinTools);
         const projectPatchAllowed = nativeNodeStdin && !disabledBuiltinTools.has("shell");
-        // Light mode (specs/local-models/spec.md): a model on the person's PC gets only the
-        // everyday tools, which also leaves out the instructions written for the others.
-        const lightRun = isDeviceModelProvider(runModelProvider);
-        if (lightRun) {
+        const splitChat = isMagnitudeSplit(runModelProvider, runModelId);
+        if (splitChat && (!isMagnitudeSplit(bot.modelProvider, bot.modelId) ||
+            !ownerPrivateChat || run.trigger !== "user" || agentEngine !== "pi" ||
+            !credential || turnModel?.failover || voiceCall || !turnBlocks?.length || turnBlocks.some(block => block.kind !== "text"))) {
+          await failRunBeforeModel("Distributed Magnitude requires an owner's private Pi text chat.");
+          return;
+        }
+        const lightRun = isDeviceModelProvider(runModelProvider) || splitChat;
+        if (splitChat) {
+          for (const name of BUILTIN_TOOL_NAMES) disabledBuiltinTools.add(name);
+        } else if (lightRun) {
           // Spend two of the twelve light-mode tool slots only on video turns.
           // Keep all paid generation tools off, including after a card answer.
           const video = computerKind === "desktop" && hostEnvironment?.animationVideo === 1 &&
@@ -5833,7 +5844,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
           computerKind === "desktop" && hostEnvironment?.t3Code === 1 && !restrictedRun &&
           run.trigger !== "messaging" && run.userId === bot.userId;
         if (!t3CodeAllowed) for (const name of T3_CODE_TOOL_NAMES) disabledBuiltinTools.add(name);
-        const privateStudio = Boolean(deps.artifacts && ownerStartedRun && run.userId === bot.userId &&
+        const privateStudio = !splitChat && Boolean(deps.artifacts && ownerStartedRun && run.userId === bot.userId &&
           !restrictedRun && !messagingChannelRun && !routineConversation && !isolatedProjectRun && !voiceCall &&
           !heldForTakeover && !context.projectSessionId && !thread.groupId && !thread.taskBotId && !hostEnvironment?.projectPath &&
           run.trigger !== "webhook" && !isBackgroundRunTrigger(run.trigger) &&
@@ -6270,10 +6281,24 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
           if ((await earlierAttemptPromise) || (await receivedOutsideMessage())) runTainted = true;
           return runTainted;
         };
+        const noteRequest = lightRun && runModelId.startsWith("magnitude-") && run.trigger === "user"
+          ? magnitudeNoteRequest(task.prompt) ?? magnitudeEditRequest(task.prompt) : undefined;
+        const noteBlocks = sourceMessage?.blocks as MessageBlock[] | undefined;
+        const admittedNote = (noteRequest?.kind === "note" || noteRequest?.kind === "edit") &&
+          ownerPrivateChat && run.userId === bot.userId &&
+          thread.botId === bot.id && sourceMessage?.role === "user" &&
+          sourceMessage?.threadId === thread.id && noteBlocks?.length === 1 && noteBlocks[0]?.kind === "text" &&
+          noteBlocks[0].text.trim() === task.prompt.trim() && !voiceCall && !thread.taskBotId &&
+          computerKind === "desktop" && !context.projectSessionId && !hostEnvironment?.projectPath &&
+          !isolatedProjectRun && !heldForTakeover && !workflowCorrection
+          ? noteRequest : undefined;
+        const note = admittedNote?.kind === "note" ? admittedNote : undefined;
+        const edit = admittedNote?.kind === "edit" ? admittedNote : undefined;
         // The creation intro only asks what the bot is for (see selectBuiltinToolsForRun),
         // so it gets no connector tools either.
         const tools =
-          workflowCorrection ? builtins.filter(tool => tool.name === workflowAnswerEffect)
+          noteRequest ? builtins.filter(tool => (note && tool.name === "write_file") || (edit && tool.name === "edit_file"))
+            : workflowCorrection ? builtins.filter(tool => tool.name === workflowAnswerEffect)
             : run.trigger === "created" ? builtins : [...builtins, ...exposedConnectorTools];
         const taskCatalogInstruction = tools.some((tool) => tool.name === "task_catalog")
           ? TASK_CATALOG_GUIDANCE
@@ -6714,6 +6739,12 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
           observer?: AgentToolExecutionObserver,
         ) => {
           context.signal.throwIfAborted();
+          if (edit) {
+            if (_route || name !== "edit_file" || !tools.length || !isDeepStrictEqual(args, magnitudeEditArgs(edit)))
+              return { error: "Only the exact note edits requested by the owner are allowed." };
+          } else if (noteRequest && (!note || _route || name !== "write_file" || !tools.length ||
+            args.path !== note.path || args.content !== note.content))
+            return { error: "Only the exact new note requested by the owner is allowed." };
           // An approved media model and Credit ceiling come only from the person's answer to the
           // price card (restored with the approved request below), never from the model.
           if (
@@ -8282,11 +8313,21 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
             const content = new TextEncoder().encode(textContentArg(args.content, ""));
             workspaceCheckpoint.markDirty();
             try {
-              await deps.sandbox.writeFile(
-                await getRunComputer("tool", name),
-                { path: resolveBotWorkspacePath(computerMode, bot.id, filePath), content },
-                context,
-              );
+              const computer = await getRunComputer("tool", name);
+              const file = { path: resolveBotWorkspacePath(computerMode, bot.id, filePath), content };
+              if (noteRequest) {
+                if (!note || filePath !== note.path || args.content !== note.content ||
+                    computer.kind !== "desktop" || !deps.sandbox.createFile)
+                  return finish({ error: "Exclusive creation unavailable" });
+                const outcome = await deps.sandbox.createFile(computer, file, context);
+                if (outcome !== "created") {
+                  const error = outcome === "exists" ? "File already exists" : "Creation unconfirmed";
+                  await recordComputerAction("write_file", filePath, { error });
+                  return finish({ error, exists: outcome === "exists", path: filePath });
+                }
+              } else {
+                await deps.sandbox.writeFile(computer, file, context);
+              }
             } catch (error) {
               await recordComputerAction("write_file", filePath, {
                 error: error instanceof Error ? error.message : "could not write file",
@@ -8294,7 +8335,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
               throw error;
             }
             await recordComputerAction("write_file", filePath, { bytes: content.byteLength });
-            return finish({ ok: true, path: filePath });
+            return finish({ ok: true, path: filePath, ...(note ? { created: true } : {}) });
           }
           if (name === "edit_file") {
             const filePath = String(args.path ?? "");
@@ -8308,6 +8349,19 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
             const newString = textContentArg(args.new_string, "");
             const storedPath = resolveBotWorkspacePath(computerMode, bot.id, filePath);
             const computer = await getRunComputer("tool", name);
+            if (noteRequest) {
+              if (!edit || !isDeepStrictEqual(args, magnitudeEditArgs(edit)))
+                return finish({ error: "The approved edit does not match the request." });
+              try {
+                const outcome = await executeMagnitudeEdit(edit, deps.sandbox, computer, storedPath, context,
+                  MAX_MODEL_FILE_BYTES, () => workspaceCheckpoint.markDirty());
+                await recordComputerAction("edit_file", filePath, outcome);
+                return finish(outcome);
+              } catch (error) {
+                await recordComputerAction("edit_file", filePath, { error: "Could not verify note edit" });
+                throw error;
+              }
+            }
             let bytes: Uint8Array;
             try {
               bytes = await deps.sandbox.readFile(computer, storedPath, context, {
@@ -11073,9 +11127,9 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
         let fallbackModels: ModelRoleChoice[] = [];
         let backupListKnown = false;
         // Backups may be the owner's own keys or sign-ins, which never serve a member's turn.
-        if (!scripted && !memberRun) {
+        if (!scripted && !memberRun && !splitChat) {
           try {
-            fallbackModels = await backupModelsPromise;
+            fallbackModels = (await backupModelsPromise).filter(choice => !isMagnitudeSplit(choice.provider, choice.modelId));
             backupListKnown = true;
           } catch (error) {
             getLogger().warn("Backup models could not be loaded", { runId, error });
@@ -11098,9 +11152,10 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
         // The running model is not its own backup, unless another account serves it.
         fallbackModels = fallbackModels.filter(
           (candidate) =>
-            candidate.provider !== runModelProvider ||
-            candidate.modelId !== runModelId ||
-            (candidate.credentialId !== undefined && candidate.credentialId !== credential?.id),
+            !isMagnitudeSplit(candidate.provider, candidate.modelId) && (
+              candidate.provider !== runModelProvider || candidate.modelId !== runModelId ||
+              (candidate.credentialId !== undefined && candidate.credentialId !== credential?.id)
+            ),
         );
         const fallbackKey = (provider: string, modelId: string, credentialId?: string | null) =>
           JSON.stringify([provider, modelId, credentialId ?? null]);
@@ -11113,6 +11168,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
          * skipped, and a route outside the person's own list is used only when it is already paid for.
          */
         const moveToBackup = async (input: { reason: "limit" | "unavailable"; failedFrom: string; skipHeld: boolean; mayAsk?: boolean; pendingCharge?: boolean }): Promise<boolean> => {
+          if (splitChat) return false;
           let askFirst: { candidate: ModelRoleChoice; servedBy: string | null; costClass: RouteCostClass } | undefined;
           const pendingCharge = input.pendingCharge || turnModel?.failover?.pendingCharge;
           const tried = new Set(turnModel?.failover?.tried ?? []);
@@ -11573,14 +11629,18 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
                   operationId: runId,
                 });
               },
-              prompt,
+              prompt: splitChat ? redactSecrets(task.prompt, runSecrets) : prompt,
+              ...(note ? { deviceCreateOnly: true as const } : {}),
+              ...(edit ? { deviceEditOnly: true as const } : {}),
               // Keep an explicit executor override, but let the runtime select
               // cache-aware context for connections declaring a cache window.
               contextStrategy: deps.contextStrategy,
-              instructions: runInstructions,
-              history: runtimeHistory,
+              instructions: splitChat
+                ? "You are Mico. Answer briefly in the user's language. You can only chat. You have no tools or file access."
+                : runInstructions,
+              history: splitChat ? history.filter(item => item.role !== "system") : runtimeHistory,
               currentTurnImages,
-              tools,
+              tools: splitChat ? [] : tools,
               eagerToolNames: [
                 ...(studioTurnHint(basePrompt, tools) ? [OFFER_APP_TOOL, RENDER_ANIMATION_TOOL] : []),
                 ...(privateWorkCoordination ? ["list_agents", "delegate_task", "work_status"] : []),

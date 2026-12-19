@@ -43,11 +43,11 @@ describe("local model hardware", () => {
       "Available devices:",
       "  Vulkan0: AMD Radeon(TM) 890M Graphics (16444 MiB, 15622 MiB free)",
       "  CUDA0: NVIDIA GeForce RTX 3060 (12288 MiB, 11000 MiB free)",
-      "  MTL0: Apple M2 (10922 MiB, 10922 MiB free)",
+      "  MTL0: Apple M2 (10922 MiB, 10000 MiB free)",
     ].join("\n"))).toEqual([
-      { name: "AMD Radeon(TM) 890M Graphics", memoryMiB: 16444, kind: "integrated" },
-      { name: "NVIDIA GeForce RTX 3060", memoryMiB: 12288, kind: "discrete" },
-      { name: "Apple M2", memoryMiB: 10922, kind: "apple" },
+      { name: "AMD Radeon(TM) 890M Graphics", memoryMiB: 16444, freeMiB: 15622, kind: "integrated" },
+      { name: "NVIDIA GeForce RTX 3060", memoryMiB: 12288, freeMiB: 11000, kind: "discrete" },
+      { name: "Apple M2", memoryMiB: 10922, freeMiB: 10000, kind: "apple" },
     ]);
   });
 

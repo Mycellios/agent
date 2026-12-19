@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import type * as NodeFs from "node:fs";
 import type * as NodeFsPromises from "node:fs/promises";
 import {
@@ -80,6 +81,31 @@ async function pathExists(target: string) {
 }
 
 describe("desktop sandbox write containment without O_NOFOLLOW", () => {
+  it("refuses linked notes and discards the staged edit on cancellation", async () => {
+    const { desktop, computer } = await fixture("edit-links");
+    const note = path.join(computer.providerRef, "one.md");
+    await writeFile(note, "original");
+    const file = { path: "one.md", content: Buffer.from("new"), expectedSha256: createHash("sha256").update("original").digest("hex") };
+    await symlink(note, path.join(computer.providerRef, "alias.md"));
+    await expect(desktop.replaceFile(computer, { ...file, path: "alias.md" }, ctx)).rejects.toThrow();
+    await expect(desktop.replaceFile(computer, file, { ...ctx, signal: AbortSignal.abort() })).rejects.toThrow();
+    await link(note, path.join(computer.providerRef, "hard.md"));
+    await expect(desktop.replaceFile(computer, file, ctx)).rejects.toThrow();
+    expect(await readFile(note, "utf8")).toBe("original");
+    expect((await desktop.listFiles(computer, "", ctx)).some(entry => entry.path.endsWith(".tmp"))).toBe(false);
+  });
+
+  it("never opens or replaces a link during exclusive creation", async () => {
+    const { root, desktop, computer } = await fixture("exclusive");
+    const outside = path.join(root, "outside.txt");
+    await writeFile(outside, "before");
+    for (const [name, makeLink] of [["link.txt", symlink], ["hard.txt", link]] as const) {
+      await makeLink(outside, path.join(computer.providerRef, name));
+      expect(await desktop.createFile(computer, { path: name, content: Buffer.from("after") })).toBe("exists");
+    }
+    expect(await readFile(outside, "utf8")).toBe("before");
+  });
+
   it("rejects an existing final symlink without changing its outside target", async () => {
     const { root, desktop, computer } = await fixture("static-link");
     const outside = path.join(root, "outside.txt");

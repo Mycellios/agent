@@ -1,5 +1,5 @@
 import { useLingui } from "@lingui/react/macro";
-import type { LocalModelInfo, LocalModelsStatus } from "@mycellios/contracts";
+import { MAGNITUDE_AUTO_MODEL_ID, type LocalModelInfo, type LocalModelsStatus } from "@mycellios/contracts";
 import { Button, Spinner } from "@mycellios/ui-web";
 import { Check } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
@@ -22,14 +22,15 @@ function InstallProgress({ status, onCancel }: { status: LocalModelsStatus; onCa
   const model = status.models.find((entry) => entry.id === job.modelId);
   const phase = job.phase === "engine" ? t`Preparing this PC…` : job.phase === "download" ? t`Downloading ${model?.name ?? ""}…`
     : job.phase === "verify" ? t`Checking the download…` : job.phase === "load" ? t`Loading the model…` : t`Measuring its speed on this PC…`;
-  const share = job.phase === "download" && job.total ? Math.min(1, job.downloaded / job.total) : job.phase === "engine" ? 0 : 1;
+  const downloading = job.phase === "download" || job.phase === "engine";
+  const share = downloading ? Math.min(1, job.downloaded / Math.max(job.total, 1)) : 1;
   return <div className="grid gap-2 px-1 py-1" role="status" aria-live="polite">
     <p className="text-sm">{phase}</p>
     <div className="h-1.5 overflow-hidden rounded-full bg-muted" aria-hidden>
       <div className="h-full rounded-full bg-primary transition-[width]" style={{ width: `${Math.round(share * 100)}%` }} />
     </div>
     <div className="flex items-center justify-between text-xs text-muted-foreground tabular-nums">
-      <span>{job.phase === "download" ? `${formatModelSize(job.downloaded)} / ${formatModelSize(job.total)}` : t`This only happens once.`}</span>
+      <span>{downloading ? `${job.downloaded ? formatModelSize(job.downloaded) : "0 MB"} / ${formatModelSize(job.total)}` : t`This only happens once.`}</span>
       <Button type="button" variant="ghost" size="sm" onClick={onCancel}>{t`Cancel`}</Button>
     </div>
   </div>;
@@ -46,16 +47,19 @@ export function LocalModelsPanel({ value, onUse, disabled = false }: {
   disabled?: boolean;
 }) {
   const { t } = useLingui();
-  const { status, error, busy, act } = useLocalModels();
+  const { status, error, busy, act, refresh } = useLocalModels();
   const [adding, setAdding] = useState(false);
+  const [autoFailed, setAutoFailed] = useState(false);
   const [showSmarter, setShowSmarter] = useState(false);
   const inspected = useRef(false);
   // The engine reads this PC's devices; until then the recommendation is only a guess.
   useEffect(() => {
     if (!status || status.inspected || !status.supported || inspected.current) return;
+    // Switching installed models must also work offline without fetching another engine.
+    if (!adding && status.models.some((model) => model.installed)) return;
     inspected.current = true;
     void act((bridge) => bridge.inspect()).catch(() => undefined);
-  }, [status, act]);
+  }, [status, act, adding]);
 
   if (!status) return error
     ? <p role="alert" className="px-1 py-2 text-xs text-destructive">{errorText(error)}</p>
@@ -64,16 +68,72 @@ export function LocalModelsPanel({ value, onUse, disabled = false }: {
 
   const installed = status.models.filter((model) => model.installed);
   const install = (modelId: string) => act(async (bridge) => {
+    setAutoFailed(false);
     await bridge.install(modelId);
     await onUse(modelId);
     setAdding(false); setShowSmarter(false);
   }).catch(() => undefined);
   if (status.job && !status.job.error) return <InstallProgress status={status} onCancel={() => void act((bridge) => bridge.cancel()).catch(() => undefined)} />;
 
+  const auto = status.magnitudeAuto;
+  const autoChoice = status.models.find((model) => model.id === auto?.modelId && model.engine === "magnitude");
+  const automatic = value === MAGNITUDE_AUTO_MODEL_ID;
+  const autoLabel = `Magnitude · ${t`Automatic`}`;
+  const useAutomatic = () => act(async (bridge) => {
+    if (!autoChoice || !auto) return;
+    setAutoFailed(false);
+    // Do not let a different or larger download replace the offer the user accepted.
+    const before = await bridge.status();
+    if (before.magnitudeAuto?.modelId !== autoChoice.id || before.magnitudeAuto.downloadBytes > auto.downloadBytes) {
+      setAutoFailed(true);
+      return;
+    }
+    if (before.magnitudeAuto.downloadBytes) {
+      await bridge.install(autoChoice.id);
+      const after = await bridge.status();
+      if (after.magnitudeAuto?.modelId !== autoChoice.id || after.magnitudeAuto.downloadBytes !== 0) {
+        setAutoFailed(true);
+        return;
+      }
+    }
+    await onUse(MAGNITUDE_AUTO_MODEL_ID);
+    setAdding(false); setShowSmarter(false);
+  }).catch(() => setAutoFailed(true));
+
+  const magnitude = status.models.filter((model) => model.engine === "magnitude" && !model.installed);
   const recommended = status.models.find((model) => model.id === status.recommended);
   const smarter = status.models.find((model) => model.id === status.smarter);
   const offer = !installed.length || adding;
   return <div className="grid gap-2">
+    {autoFailed && !status.job?.error ? <p className="text-xs text-destructive" role="alert">{t`Could not select this model. Try again.`}</p> : null}
+    {auto !== undefined && (offer || automatic || autoFailed || autoChoice?.installed) ? <section aria-label={autoLabel}
+      className="grid gap-2 rounded-lg border border-border p-3">
+      <div className="flex items-center justify-between gap-2">
+        <h3 className="text-sm font-medium">{autoLabel}</h3>
+        {autoChoice ? <FitPill model={autoChoice} /> : null}
+      </div>
+      {autoChoice && auto ? <>
+        <p className="text-sm">{autoChoice.name}</p>
+        <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
+          <a className="underline" href={autoChoice.source} target="_blank" rel="noreferrer">
+            {autoChoice.publisher} · {autoChoice.license}
+          </a>
+          {auto.downloadBytes > 0 ? <span className="tabular-nums">{t`Download`} · {formatModelSize(auto.downloadBytes)}</span> : null}
+        </div>
+        {autoChoice.speed.measured && autoChoice.installed ? <p className="text-xs text-muted-foreground">
+          {t`${formatModelSize(autoChoice.bytes)} · about ${wordsPerSecond(autoChoice)} words per second, measured on this PC`}
+        </p> : null}
+        <Button type="button" disabled={disabled || busy} aria-pressed={automatic}
+          aria-label={`${autoChoice.installed ? t`Use it` : t`Install and use`} · ${autoLabel} · ${autoChoice.name}`}
+          onClick={() => void useAutomatic()}>
+          {automatic ? <Check size={14} aria-hidden /> : null}
+          {autoChoice.installed ? t`Use it` : t`Install and use`}
+        </Button>
+      </> : <div className="flex items-center justify-between gap-2">
+        <span className="text-xs text-muted-foreground">{t`Unavailable`}</span>
+        <Button type="button" variant="ghost" size="sm" disabled={busy} onClick={() => { setAutoFailed(false); void refresh(); }}>{t`Check again`}</Button>
+      </div>}
+    </section> : null}
     {installed.length ? <ul className="grid gap-0.5" aria-label={t`Models on this PC`}>
       {installed.map((model) => <li key={model.id}>
         <button type="button" disabled={disabled || busy} aria-pressed={model.id === value}
@@ -112,6 +172,24 @@ export function LocalModelsPanel({ value, onUse, disabled = false }: {
           {smarter.installed ? t`Use it` : t`Install and use`}
         </Button>
       </div> : <Button type="button" variant="ghost" size="sm" className="justify-start" onClick={() => setShowSmarter(true)}>{t`Smarter, slower`}</Button> : null}
+      {magnitude.length ? <section aria-label="Magnitude" className="grid gap-2 border-t border-border pt-3">
+        {magnitude.map((model) => <div key={model.id} className="grid gap-1.5">
+          <div className="flex items-baseline justify-between gap-2">
+            <span className="min-w-0 text-sm">{model.name}</span>
+            <span className="shrink-0 text-xs text-muted-foreground tabular-nums">{formatModelSize(model.bytes)}</span>
+          </div>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <a className="text-xs text-muted-foreground underline" href={model.source} target="_blank" rel="noreferrer">
+              {model.publisher} · {model.license}
+            </a>
+            {model.fit === "too-large" ? <FitPill model={model} /> :
+              <Button type="button" variant="outline" size="sm" disabled={disabled || busy}
+                aria-label={`${t`Install and use`} ${model.name}`} onClick={() => void install(model.id)}>
+                {t`Install and use`}
+              </Button>}
+          </div>
+        </div>)}
+      </section> : null}
       {status.job?.error ? <p role="alert" className="text-xs text-destructive">{status.job.error === "Cancelled" ? t`Installation cancelled.` : t`The model could not be installed. Try again to resume the download.`}</p> : null}
       {error && !status.job?.error ? <p role="alert" className="text-xs text-destructive">{errorText(error)}</p> : null}
     </div> : <Button type="button" variant="ghost" size="sm" className="justify-start" onClick={() => setAdding(true)}>{t`Add another model`}</Button>}

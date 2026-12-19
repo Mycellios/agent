@@ -328,6 +328,18 @@ export class HostAwareSandbox implements SandboxProvider {
     return this.route(computer).readFile(computer, path, context, options);
   }
 
+  async createFile(computer: ComputerRef, file: PortableFile, context: AdapterContext) {
+    const sandbox = this.route(computer);
+    if (!sandbox.createFile) throw new Error("Exclusive creation is unavailable on this computer");
+    return sandbox.createFile(computer, file, context);
+  }
+
+  async replaceFile(computer: ComputerRef, file: PortableFile & { expectedSha256: string }, context: AdapterContext) {
+    const sandbox = this.route(computer);
+    if (!sandbox.replaceFile) throw new Error("Checked editing is unavailable on this computer");
+    return sandbox.replaceFile(computer, file, context);
+  }
+
   writeFile(computer: ComputerRef, file: PortableFile, context: AdapterContext) {
     return this.route(computer).writeFile(computer, file, context);
   }
