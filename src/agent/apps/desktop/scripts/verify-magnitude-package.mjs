@@ -1,5 +1,6 @@
 // Run from src/agent on the target OS against a verified Desktop executable.
 // This downloads the pinned engine and 350M model into a disposable profile.
+import { qualificationEnvironment } from "./qualify-windows-release.mjs";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { mkdtemp, rm } from "node:fs/promises";
@@ -17,10 +18,7 @@ const model = "magnitude-lfm2.5-350m";
 try {
   const app = await _electron.launch({
     executablePath, chromiumSandbox: true, timeout: 90_000,
-    env: {
-      ...process.env, RAKAZO_PERFORMANCE_USER_DATA: profile,
-      RAKAZO_WEB_URL: "https://www.mycellios.com/agent/", RAKAZO_DISABLE_AUTO_UPDATE: "1",
-    },
+    env: qualificationEnvironment(profile),
   });
   try {
     assert.equal(await app.evaluate(({ app }) => app.getVersion()), version);
