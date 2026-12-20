@@ -1779,6 +1779,9 @@ function runtimeToolsForInitialState(
           }),
         ),
       fits: (tools) => fits(bind(tools), getAgent()?.state.model ?? host.model),
+      // Shared Muse requests have no prompt cache. Avoid paying the full
+      // tool prefill on chat turns while keeping the authorized catalog.
+      compactFirstPage: host.activeModel.config.id === "mycellios/managed/vast/muse",
       eagerToolNames: host.request.eagerToolNames,
       accept: (tools) => {
         if (!fits(bind(tools), getAgent()?.state.model ?? host.model))

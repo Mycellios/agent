@@ -8,14 +8,28 @@ export const RUNTIME_TOOL_GUIDANCE =
   "All authorized tools remain available. If a tool is not currently listed, find it with __agent_search_tools, then activate it with __agent_load_tool before calling it. Loading a tool does not grant permission or execute it.";
 
 /** Everyday tools stay visible without a discovery round trip, like the reference app's core set. */
-const CORE_TOOL_NAMES = new Set([
+const CHAT_TOOL_NAMES = new Set([
   "acknowledge_request",
   "ask_user",
   QUICK_CHAT_REACTION_TOOL,
+  "remember",
+  "browser_navigate",
+  "browser_snapshot",
+  "browser_act",
+  // Offered only while the person's own Chrome shares its tabs with this turn.
+  "chrome_tabs",
+  "chrome_snapshot",
+  "chrome_screenshot",
+  "chrome_navigate",
+  "chrome_act",
+  "request_takeover",
+]);
+
+const CORE_TOOL_NAMES = new Set([
+  ...CHAT_TOOL_NAMES,
   "ask_location",
   "offer_app",
   "render_animation",
-  "remember",
   "list_fleet",
   "read_file",
   "write_file",
@@ -31,16 +45,6 @@ const CORE_TOOL_NAMES = new Set([
   "work_status",
   "computer_observe",
   "computer_act",
-  "browser_navigate",
-  "browser_snapshot",
-  "browser_act",
-  // Offered only while the person's own Chrome shares its tabs with this turn.
-  "chrome_tabs",
-  "chrome_snapshot",
-  "chrome_screenshot",
-  "chrome_navigate",
-  "chrome_act",
-  "request_takeover",
   "web_search",
   "web_fetch",
   "read_video",
@@ -61,6 +65,7 @@ export class RuntimeToolCatalog {
       pendingTools: () => Set<ConnectorTool>;
       fits?: (definitions: ConnectorTool[]) => boolean;
       accept: (definitions: ConnectorTool[]) => void;
+      compactFirstPage?: boolean;
       eagerToolNames?: readonly string[];
     },
   ) {
@@ -111,11 +116,16 @@ export class RuntimeToolCatalog {
 
   private page(required: ConnectorTool[]): ConnectorTool[] {
     const { fits } = this.options;
-    const full = this.withPending([...this.common, ...required]);
+    // Once the model loads a tool, offer the regular working set so related
+    // operations (e.g. reading and editing a file) need no further discovery.
+    const common = this.options.compactFirstPage && required.length === 0
+      ? this.common.filter(tool => CHAT_TOOL_NAMES.has(tool.name) || this.options.eagerToolNames?.includes(tool.name))
+      : this.common;
+    const full = this.withPending([...common, ...required]);
     if (!fits || fits([...full, ...this.controls])) return full;
 
     const selected = this.withPending(required);
-    for (const tool of this.common) {
+    for (const tool of common) {
       if (!selected.includes(tool) && fits([...selected, tool, ...this.controls])) selected.push(tool);
     }
     return this.withPending(selected);
