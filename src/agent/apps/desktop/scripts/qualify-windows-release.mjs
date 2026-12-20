@@ -5,6 +5,15 @@ import os from 'node:os';
 import {_electron} from '@playwright/test';
 import {assertReleaseIdentity,writeWindowsRelease,hashes} from './desktop-release.mjs';
 
+export function qualificationEnvironment(profile) {
+  return {...process.env,RAKAZO_PERFORMANCE_USER_DATA:profile,RAKAZO_WEB_URL:'https://www.mycellios.com/agent/',RAKAZO_DISABLE_AUTO_UPDATE:'1'};
+}
+
+if (process.argv[1] && path.resolve(process.argv[1]) === import.meta.filename) {
+  await qualifyWindowsRelease();
+}
+
+async function qualifyWindowsRelease() {
 const directory=path.resolve(process.argv[2]??'');
 if(process.platform!=='win32'||!process.argv[2])throw Error('Run on Windows: node scripts/qualify-windows-release.mjs <package-directory>');
 const identity=JSON.parse(await fs.readFile(path.join(directory,'desktop-build.json'),'utf8'));
@@ -22,7 +31,7 @@ const profile=await fs.mkdtemp(path.join(os.tmpdir(),'mycellios-release-qualific
 let app;
 try{
  app=await _electron.launch({executablePath:path.join(directory,'win-unpacked/Mycellios Desktop.exe'),args:['--background'],
-   env:{...process.env,RAKAZO_PERFORMANCE_USER_DATA:profile,RAKAZO_WEB_URL:'https://www.mycellios.com/agent/',RAKAZO_DISABLE_AUTO_UPDATE:'1'},timeout:120_000});
+   env:qualificationEnvironment(profile),timeout:120_000});
  assert.equal(await app.evaluate(({app})=>app.getVersion()),identity.version);
  await app.firstWindow({timeout:120_000});
  let page;
@@ -47,3 +56,4 @@ try{
  await writeWindowsRelease(directory,identity,smoke);
  console.log(JSON.stringify(smoke));
 }finally{await app?.close();}
+}
