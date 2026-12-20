@@ -50,6 +50,12 @@ const CORE_TOOL_NAMES = new Set([
   "read_video",
 ]);
 
+// The search/load controls cost two schemas themselves. Avoid adding them
+// to tiny catalogs or to chats where every available tool is already eager.
+export function benefitsFromPaging(tools: readonly ConnectorTool[], eager?: readonly string[]) {
+  return tools.filter(tool => !CHAT_TOOL_NAMES.has(tool.name) && !eager?.includes(tool.name)).length > 2;
+}
+
 /** Page schemas, never permissions. Actual calls retain their original executor. */
 export class RuntimeToolCatalog {
   private readonly entries;
@@ -65,7 +71,7 @@ export class RuntimeToolCatalog {
       pendingTools: () => Set<ConnectorTool>;
       fits?: (definitions: ConnectorTool[]) => boolean;
       accept: (definitions: ConnectorTool[]) => void;
-      compactFirstPage?: boolean;
+      onDemand?: boolean;
       eagerToolNames?: readonly string[];
     },
   ) {
@@ -97,8 +103,12 @@ export class RuntimeToolCatalog {
     );
   }
 
+  // On Muse retain a small working set, most recently loaded first. Only
+  // accepted pages advance it, so a rejected schema cannot poison the next call.
+  private recent: ConnectorTool[] = [];
+
   definitionsForModel(): ConnectorTool[] {
-    return [...(this.active ??= this.page([])), ...this.controls];
+    return [...(this.active ??= [...this.page([]), ...this.controls])];
   }
   search(args: Record<string, unknown>) {
     return searchCatalog(this.entries, args);
@@ -108,18 +118,25 @@ export class RuntimeToolCatalog {
     const entry = loadCatalogEntry(this.entries, args);
     const original = this.originals.get(entry.id);
     if (!original) throw new Error("Tool is not authorized for this agent.");
-    const next = this.page([original]);
-    this.options.accept([...next, ...this.controls]);
+    const page = [...this.page([original]), ...this.controls];
+    // Append new schemas after the reusable prefix, including the discovery
+    // controls. The current page is authoritative for evictions and permissions.
+    const retained = this.options.onDemand ? (this.active ?? []).filter(tool => page.includes(tool)) : [];
+    const next = [...retained, ...page.filter(tool => !retained.includes(tool))];
+    this.options.accept([...next]);
+    if (this.options.onDemand)
+      this.recent = [original, ...this.recent.filter(t => t !== original && next.includes(t))].slice(0, 4);
     this.active = next;
     return { name: entry.id, ready: true };
   }
 
   private page(required: ConnectorTool[]): ConnectorTool[] {
     const { fits } = this.options;
-    // Once the model loads a tool, offer the regular working set so related
-    // operations (e.g. reading and editing a file) need no further discovery.
-    const common = this.options.compactFirstPage && required.length === 0
-      ? this.common.filter(tool => CHAT_TOOL_NAMES.has(tool.name) || this.options.eagerToolNames?.includes(tool.name))
+    const common = this.options.onDemand
+      ? [
+          ...this.common.filter(tool => CHAT_TOOL_NAMES.has(tool.name) || this.options.eagerToolNames?.includes(tool.name)),
+          ...this.recent.filter(tool => !required.includes(tool)).slice(0, 3),
+        ]
       : this.common;
     const full = this.withPending([...common, ...required]);
     if (!fits || fits([...full, ...this.controls])) return full;

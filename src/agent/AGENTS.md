@@ -139,7 +139,11 @@
 - Proactive idle compaction (specs/capacity-and-idle-compaction/spec.md) stays off
   unless MYCELLIOS_PROACTIVE_COMPACTION is set. It reuses that manual path through
   its own `history.compact.idle:<thread>` key, replaced after every Pi turn, and
-  only above the token threshold. Run dispatch keeps memory admission and per-account
+  only above the token threshold. Set it to `muse` to schedule only managed
+  Muse threads and check the last completed turn again at execution. Muse uses
+  65% of the default idle threshold (15,600 estimated history tokens). An explicit
+  minimum still wins. The summary uses the existing metered resolver.
+  Run dispatch keeps memory admission and per-account
   fairness (MYCELLIOS_RUN_ADMISSION_MIN_FREE_MB, MYCELLIOS_ACCOUNT_RUN_SHARE) outside
   claimMicoRun; never change lanes for them. NativeProcessSlots keeps its order and
   holds a free slot only while memory is low and another turn runs. Verify
@@ -3426,9 +3430,13 @@
   transport sends, preserving current instructions and correlated results.
   Keep authorized memory, user-clarification and page-browser schemas in the
   initial catalog. Schema paging never admits a tool the run cannot use.
-  For managed Mycellios Muse, keep the first paged tool list compact. Preserve
-  pending calls and explicitly requested tools, then restore the usual core set
-  on schema load within budget. Only managed Muse receives a hash of the Pi
+  For managed Mycellios Muse, page optional schemas when they outnumber
+  the search/load controls. Keep pending calls and explicit tools plus up to
+  four recently loaded schemas within budget. Keep teammate names and IDs,
+  deferring descriptions only when list_agents is available. Rebuild authorized
+  context on every turn. WarmTurnContext keeps only section order digests for
+  prefix reuse, never old prompt text as a substitute for current data.
+  Only managed Muse receives a hash of the Pi
   conversation session for prefix reuse. Never include raw thread or bot IDs
   in the hint. Verify runtime-tool-catalog and mycellios-chat.
 - Micos created in Desktop default to This PC (`dedicated`), each in its own

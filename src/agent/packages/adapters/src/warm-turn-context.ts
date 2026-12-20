@@ -109,6 +109,11 @@ export class WarmTurnContext {
   private readonly notes = new Map<string, KeptNote>();
   private noteBytes = 0;
   /** Digests of each conversation's last built tool list and stable instructions. */
+  private readonly layouts = new Map<string, {
+    usedAt: number;
+    boundary: string;
+    sections: Partial<Record<"instructions" | "recall", string[]>>;
+  }>();
   private readonly shapes = new Map<string, TurnShape>();
   private readonly enabled: boolean;
   private readonly idleMs: number;
@@ -124,6 +129,38 @@ export class WarmTurnContext {
     this.now = options.now ?? Date.now;
   }
 
+  /**
+   * Muse reuses only a contiguous prefix. Keep unchanged independent blocks in
+   * their previous order and append the delta. Always send a self-contained
+   * snapshot: another worker, slot eviction or a cold GPU must lose no context.
+   * Never replay old text, even on a matching digest.
+   */
+  incrementalBlocks(
+    scope: { spaceId: string; userId: string; threadId: string; botId: string; start: number; generation: number },
+    section: "instructions" | "recall",
+    blocks: readonly (string | undefined)[],
+  ): string[] {
+    const current = [...new Set(blocks.filter((s): s is string => Boolean(s)))];
+    if (!this.enabled || this.maxThreads <= 0) return current;
+    const now = this.now();
+    const key = threadKey(scope);
+    const boundary = JSON.stringify([scope.botId, scope.start, scope.generation]);
+    const last = this.layouts.get(key);
+    const sections = last && last.boundary === boundary && now - last.usedAt < this.idleMs
+      ? last.sections : {};
+    const previous = sections[section] ?? [];
+    const ordered = current.map(text => {
+      const hash = digest(text);
+      const index = previous.indexOf(hash);
+      return { text, hash, order: index < 0 ? previous.length : index };
+    }).sort((a, b) => a.order - b.order);
+    sections[section] = ordered.map(block => block.hash);
+    this.layouts.delete(key);
+    this.layouts.set(key, { usedAt: now, boundary, sections });
+    if (this.layouts.size > this.maxThreads) this.layouts.delete(this.layouts.keys().next().value!);
+    return ordered.map(block => block.text);
+  }
+
   /** Conversations and rows kept now (tests and diagnostics). */
   size() {
     let rows = 0;
@@ -135,6 +172,7 @@ export class WarmTurnContext {
   forget(scope: { spaceId: string; userId: string; threadId: string }) {
     this.drop(threadKey(scope));
     this.shapes.delete(threadKey(scope));
+    this.layouts.delete(threadKey(scope));
   }
 
   /**

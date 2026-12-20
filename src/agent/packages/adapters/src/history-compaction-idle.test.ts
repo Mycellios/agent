@@ -21,7 +21,7 @@ describe("idleCompactionSettings", () => {
   });
 
   it("defaults inside the short prompt cache and keeps the delay within 4-50 minutes", () => {
-    expect(idleCompactionSettings(ON)).toEqual({ idleMs: 4 * 60_000, minTokens: IDLE_COMPACTION_DEFAULT_MIN_TOKENS });
+    expect(idleCompactionSettings(ON)).toEqual({ idleMs: 4 * 60_000, minTokens: IDLE_COMPACTION_DEFAULT_MIN_TOKENS, museMinTokens: 15_600 });
     const idle = (minutes: string) => idleCompactionSettings({ ...ON, MYCELLIOS_PROACTIVE_COMPACTION_IDLE_MINUTES: minutes })?.idleMs;
     expect(idle("50")).toBe(50 * 60_000);
     expect(idle("30")).toBe(30 * 60_000);
@@ -162,6 +162,35 @@ describe("compactIdleHistory", () => {
     expect(harness.thread.historyCompactedUpToSeq).toBeLessThanOrEqual(60 - 1 - 8);
     expect(harness.thread.historyCompactionSummary).toBe("Idle summary.");
     expect(harness.memoryProviders.resolve).not.toHaveBeenCalled();
+  });
+
+  it("checks Muse-only admission before scheduling and again before reading messages", async () => {
+    const config = idleCompactionSettings({ MYCELLIOS_PROACTIVE_COMPACTION: "muse" });
+    const harness = idleHarness({ text: "long ".repeat(500) });
+    const jobs = { enqueue: vi.fn() } as unknown as JobPublisher;
+    const prisma = { thread: { findUnique: vi.fn(async () => harness.thread) } } as unknown as PrismaClient;
+    expect(await scheduleIdleCompaction({ prisma, jobs, modelId: "other" }, "thread-1", config)).toBe(false);
+    expect(prisma.thread.findUnique).not.toHaveBeenCalled();
+    expect(await scheduleIdleCompaction({ prisma, jobs, modelId: "mycellios/managed/vast/muse" }, "thread-1", config)).toBe(true);
+    Object.assign(harness.thread, { runs: [{ modelId: "other", status: "completed" }] });
+    expect(await compactIdleHistory(harness.deps, "thread-1", snapshot, config)).toBe("stale");
+    expect(harness.prisma.message.findMany).not.toHaveBeenCalled();
+    expect(harness.runtime.run).not.toHaveBeenCalled();
+  });
+
+  it("prepares an idle Muse summary at 65% without lowering an explicit operator minimum", async () => {
+    for (const [modelId, status, minimum, expected] of [
+      ["mycellios/managed/vast/muse", "completed", "", "compacted"],
+      ["mycellios/managed/vast/muse", "failed", "", "small"],
+      ["mycellios/managed/vast/muse", "completed", "24000", "small"],
+      ["other", "completed", "", "small"],
+    ] as const) {
+      const harness = idleHarness({ text: " test".repeat(200) });
+      Object.assign(harness.thread, { runs: [{ modelId, status }] });
+      const config = idleCompactionSettings({ ...ON, MYCELLIOS_PROACTIVE_COMPACTION_MIN_TOKENS: minimum });
+      expect(await compactIdleHistory(harness.deps, "thread-1", snapshot, config)).toBe(expected);
+      expect(harness.runtime.run).toHaveBeenCalledTimes(expected === "compacted" ? 1 : 0);
+    }
   });
 
   it("spends no model call below the token threshold, on a stale snapshot or while off", async () => {

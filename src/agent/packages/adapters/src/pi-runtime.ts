@@ -127,6 +127,7 @@ import {
   RUNTIME_TOOL_LOAD,
   RUNTIME_TOOL_SEARCH,
   RuntimeToolCatalog,
+  benefitsFromPaging,
 } from "./runtime-tool-catalog.js";
 import { SCHEDULE_TOOL_NAMES } from "./schedule-tools.js";
 import type { FinishedShellCommand } from "./shell-command-stream.js";
@@ -1738,6 +1739,7 @@ function runtimeToolsForInitialState(
   // mandatory tools here and let that check reject them only if they still fail.
   const toolCount = definitions.filter(tool => tool.name !== WORK_PLAN_TOOL).length;
   if (toolCount <= 1) return allTools;
+  const compactMuse = host.activeModel.config.id === "mycellios/managed/vast/muse";
   const systemTokens = estimateContextTokens(systemPrompt);
   const inputHeadroom = Math.max(1024, promptTokens + 256);
   const fits = (tools: AgentTool[], currentModel = model) => {
@@ -1749,6 +1751,8 @@ function runtimeToolsForInitialState(
       <= currentModel.contextWindow - reserve;
   };
   if (
+    (!compactMuse || host.maxEagerToolSchemas === ALL_TOOL_SCHEMAS_EAGER ||
+      !benefitsFromPaging(definitions.filter(tool => tool.name !== WORK_PLAN_TOOL), host.request.eagerToolNames)) &&
     toolCount <= (host.maxEagerToolSchemas ?? maxEagerToolSchemas()) &&
     fits(allTools)
   )
@@ -1779,9 +1783,7 @@ function runtimeToolsForInitialState(
           }),
         ),
       fits: (tools) => fits(bind(tools), getAgent()?.state.model ?? host.model),
-      // Shared Muse requests have no prompt cache. Avoid paying the full
-      // tool prefill on chat turns while keeping the authorized catalog.
-      compactFirstPage: host.activeModel.config.id === "mycellios/managed/vast/muse",
+      onDemand: compactMuse,
       eagerToolNames: host.request.eagerToolNames,
       accept: (tools) => {
         if (!fits(bind(tools), getAgent()?.state.model ?? host.model))
