@@ -9,8 +9,8 @@ export function modelDisplayName(id: string, label?: string | null): string {
   const route = /^mycellios\/managed\/(vast|antseed)\/(.+)$/.exec(id);
   if (route) {
     const [, source, slug = ""] = route;
-    const host = source === "vast" ? "Vast.ai" : "AntSeed";
-    const name = label?.trim().replace(/\s*·\s*(Vast\.ai|AntSeed)$/i, "");
+    const host = source === "vast" ? "Mycellios" : "AntSeed";
+    const name = label?.trim().replace(/\s*·\s*(Vast\.ai|Mycellios|AntSeed)$/i, "");
     const title = name && name !== id && name !== slug && name !== source + "/" + slug
       ? name
       : managedNames.get(source + "/" + slug) ?? slug.replace(/[-_]+/g, " ").replace(/(^|\s)[a-z]/g, word => word.toUpperCase());

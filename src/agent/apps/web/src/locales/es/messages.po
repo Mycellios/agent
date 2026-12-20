@@ -21564,8 +21564,8 @@ msgid "Enabled. Choose a model in the chat header."
 msgstr "Activados. Elige el modelo en la cabecera del chat."
 
 #: src/pages/settings/VastModelSettings.tsx
-msgid "External processing on Vast.ai"
-msgstr "Procesamiento externo en Vast.ai"
+msgid "External processing in China"
+msgstr "Procesamiento externo en China"
 
 #: src/pages/settings/VastModelSettings.tsx
 msgid "Revoke access"

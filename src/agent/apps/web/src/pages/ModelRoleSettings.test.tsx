@@ -159,8 +159,8 @@ describe("shared role editor", () => {
     }] });
     await click(trigger("Change Main model"));
     const list = () => document.querySelector('[role="listbox"]')?.textContent;
-    await vi.waitFor(() => expect(list()).toContain("Muse Glimmer 1.5 30B · Vast.ai"));
-    expect(list()).toContain("Qwen4 35B A3B · Vast.ai");
+    await vi.waitFor(() => expect(list()).toContain("Muse Glimmer 1.5 30B · Mycellios"));
+    expect(list()).toContain("Qwen4 35B A3B · Mycellios");
     expect(list()).toContain("Muse Glimmer 1.5 · AntSeed");
     expect(list()).not.toContain("mycellios/managed/");
     const input = document.querySelector<HTMLInputElement>('input[aria-label="Search models"]')!;
@@ -169,12 +169,12 @@ describe("shared role editor", () => {
         Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, query);
         input.dispatchEvent(new Event("input", { bubbles: true }));
       });
-      expect(list()).toContain("Muse Glimmer 1.5 30B · Vast.ai");
+      expect(list()).toContain("Muse Glimmer 1.5 30B · Mycellios");
       expect(list()).not.toContain("Muse Glimmer 1.5 · AntSeed");
     }
-    await click([...document.querySelectorAll<HTMLElement>('[role="option"]')].find(entry => optionName(entry) === "Muse Glimmer 1.5 30B · Vast.ai"));
+    await click([...document.querySelectorAll<HTMLElement>('[role="option"]')].find(entry => optionName(entry) === "Muse Glimmer 1.5 30B · Mycellios"));
     expect(saved.primary).toEqual({ provider: "openai-compatible", modelId: muse, credentialId: "myc" });
-    expect(trigger("Change Main model")?.textContent).toContain("Muse Glimmer 1.5 30B · Vast.ai");
+    expect(trigger("Change Main model")?.textContent).toContain("Muse Glimmer 1.5 30B · Mycellios");
   });
   it("keeps Mycellios on its account-eligible catalog instead of discovering non-chat services", async () => {
     api.mycelliosModels.mockResolvedValue([{ provider: "openai-compatible", id: "new-network-model", label: "Network model", billing: "Uses your Mycellios credits" }]);

@@ -55,7 +55,7 @@ export function VastModelSettings({ accountId, onChanged }: { accountId: string;
       <SettingsGroup title={t`Models with Credits`}>
         <SettingsRow
           label={<strong className="font-medium">{t`Muse and Qwen`}</strong>}
-          description={state === "on" ? t`Enabled. Choose a model in the chat header.` : t`External processing on Vast.ai`}
+          description={state === "on" ? t`Enabled. Choose a model in the chat header.` : t`External processing in China`}
           control={state === "loading" ? <span role="status">{t`Loading…`}</span>
             : state === "error" ? <Button size="sm" variant="outline" onClick={() => setRetry(n => n + 1)}>{t`Retry`}</Button>
             : state === "on" ? <Button size="sm" disabled={busy} variant="outline" onClick={() => void save(false)}>{t`Revoke access`}</Button>
