@@ -288,6 +288,15 @@ describe("graphical computer spec", () => {
     expect(browser).toMatch(/\.browser-profiles\/chromium/);
     expect(browser).toMatch(/chromium-screen-\$DISPLAY_NUM/);
     expect(browser).toMatch(/USER_DATA_DIR_SET/);
+    expect(browser).toContain("/sys/fs/cgroup/memory.max");
+    const limits = browser.slice(browser.indexOf('case "$memory_limit"'), browser.lastIndexOf("esac") + 4);
+    for (const [limit, expected] of [["1073741824", " --renderer-process-limit=4"], ["2147483648", ""], ["max", ""], ["", ""]] as const) {
+      const result = spawnSync(process.platform === "win32" ? "C:/Program Files/Git/bin/bash.exe" : "sh",
+        ["-ec", 'memory_limit=$1; FLAGS=""; ' + limits + '\nprintf "%s" "$FLAGS"', "browser", limit],
+        { encoding: "utf8" });
+      expect(result.status).toBe(0);
+      expect(result.stdout).toBe(expected);
+    }
     expect(browser).toMatch(/RAKAZO_BROWSER_PROFILE/);
     expect(desktop).toMatch(/Exec=\/usr\/local\/bin\/rakazo-browser %U/);
     expect(dockerfile).toMatch(/rakazo-page-browser/);
