@@ -79,8 +79,10 @@ async function render(engine: Bot["agentEngine"] = "codex") {
   act(() => root.render(<ChatHeaderModel bot={{ id: "bot", agentEngine: engine, modelProvider: null, modelId: null, thinkingLevel: "medium" } as Bot} me={fixtures.me as Me} onSave={save} onConnections={() => {}} />));
   await act(async () => container.querySelector<HTMLButtonElement>("[data-open]")!.click());
 }
-it("reviews the distributed choice separately and checks the endpoint again before saving", async () => {
-  const modelId = "mycellios-magnitude-split-lfm2.5-1.2b";
+it.each([
+  ["mycellios-magnitude-split-lfm2.5-1.2b", "1.2B"],
+  ["mycellios-magnitude-split-lfm2-8b-a1b", "8B (experimental)"],
+])("reviews %s separately and checks the endpoint again before saving", async (modelId, size) => {
   const server = { id: "split", provider: "openai-compatible", label: "Engine",
     baseUrl: "http://127.0.0.1:31859/v1", modelId, enabledModelIds: [modelId], hasKey: true } as ModelCredential;
   fixtures.credentials.push(server);
@@ -89,6 +91,7 @@ it("reviews the distributed choice separately and checks the endpoint again befo
   const click = (text: string) => Array.from(container.querySelectorAll("button")).find(b => b.textContent === text)!.click();
   expect(container.textContent).toContain("Magnitude · Distributed");
   act(choose);
+  expect(container.textContent).toContain(size);
   expect(container.textContent).toContain("second trusted computer");
   act(() => click("Cancel"));
   expect(save).not.toHaveBeenCalled();

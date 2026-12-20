@@ -5798,7 +5798,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
         const disabledBuiltinTools = disabledBuiltinToolSet(bot.disabledBuiltinTools);
         const projectPatchAllowed = nativeNodeStdin && !disabledBuiltinTools.has("shell");
         const splitChat = isMagnitudeSplit(runModelProvider, runModelId);
-        if (splitChat && (!isMagnitudeSplit(bot.modelProvider, bot.modelId) ||
+        if (splitChat && (bot.modelId !== runModelId || !isMagnitudeSplit(bot.modelProvider, bot.modelId) ||
             !ownerPrivateChat || run.trigger !== "user" || agentEngine !== "pi" ||
             !credential || turnModel?.failover || voiceCall || !turnBlocks?.length || turnBlocks.some(block => block.kind !== "text"))) {
           await failRunBeforeModel("Distributed Magnitude requires an owner's private Pi text chat.");

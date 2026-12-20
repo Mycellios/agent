@@ -1,4 +1,5 @@
 import type { AgentRunRequest } from "@mycellios/adapter-kit";
+import { MAGNITUDE_MOE_ID } from "@mycellios/contracts";
 import { describe, expect, it, vi } from "vitest";
 import { isMagnitudeSplit, MAGNITUDE_SPLIT_ID, splitChatRequest } from "./magnitude-split.js";
 import { PiAgentRuntime } from "./pi-runtime.js";
@@ -34,11 +35,11 @@ describe("split Magnitude chat", () => {
     expect(limited.model).toMatchObject({ maxTokens: 24, contextWindow: 1024 });
   });
 
-  it("uses the authenticated Pi transport with text only and no alternate model", async () => {
+  it.each([MAGNITUDE_SPLIT_ID, MAGNITUDE_MOE_ID])("uses authenticated Pi for %s with text only and no alternate model", async (id) => {
     const resolveFallbackModel = vi.fn();
     const executeTool = vi.fn();
     const modelFetch = vi.fn<typeof fetch>(async () => {
-      const chunk = { id: "1", model: MAGNITUDE_SPLIT_ID, object: "chat.completion.chunk",
+      const chunk = { id: "1", model: id, object: "chat.completion.chunk",
         choices: [{ index: 0, delta: { role: "assistant", content: "Hola" }, finish_reason: "stop" }] };
       return new Response(`data: ${JSON.stringify(chunk)}\n\ndata: [DONE]\n\n`, {
         headers: { "content-type": "text/event-stream" },
@@ -46,7 +47,7 @@ describe("split Magnitude chat", () => {
     });
     const runtime = new PiAgentRuntime({ modelFetch });
     const input = {
-      ...request, model: { ...request.model, maxTokens: 4096, contextWindow: 32000 },
+      ...request, model: { ...request.model, id, maxTokens: 4096, contextWindow: 32000 },
       tools: [{ name: "read_file", description: "Read", inputSchema: { type: "object" } }],
       executeTool, resolveFallbackModel, fallbackModels: [{ provider: "other", id: "paid" }],
     };
@@ -63,6 +64,7 @@ describe("split Magnitude chat", () => {
     expect(String(url)).toBe(request.model.baseUrl + "/chat/completions");
     expect(new Headers(init?.headers).get("authorization")).toBe("Bearer " + request.model.apiKey);
     const body = JSON.parse(String(init?.body));
+    expect(body.model).toBe(id);
     expect(body.tools ?? []).toEqual([]);
     expect(body.max_tokens ?? body.max_completion_tokens).toBeLessThanOrEqual(256);
     expect(body.messages.map((message: {role: string}) => message.role)).toEqual(["system", "user"]);
