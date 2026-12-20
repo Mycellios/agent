@@ -24,7 +24,7 @@ msgstr ""
 
 #. placeholder {0}: pinned.length
 #: src/pages/model-settings/space-bots-model.tsx
-msgid "{0, plural, one {Switch # bot to the space default?} other {Switch # bots to the space default?}}"
+msgid "{0, plural, one {Switch # bot to the default model?} other {Switch # bots to the default model?}}"
 msgstr ""
 
 #. placeholder {0}: Math.ceil(oauth.expiresInSeconds / 60)
@@ -167,7 +167,7 @@ msgid "{minutes}m ago"
 msgstr "{minutes}분 전"
 
 #: src/pages/model-settings/space-bots-model.tsx
-msgid "{moved, plural, one {# bot now uses the space default.} other {# bots now use the space default.}}"
+msgid "{moved, plural, one {# bot now uses the default model.} other {# bots now use the default model.}}"
 msgstr ""
 
 #: src/lib/activity-list-filters.ts
@@ -2919,12 +2919,12 @@ msgid "Run now"
 msgstr "지금 실행"
 
 #: src/pages/shell/agent-import.tsx
-msgid "This file is not a space export with Micos."
-msgstr "이 파일은 Micos가 포함된 스페이스 내보내기가 아닙니다."
+msgid "This file is not a project export with Micos."
+msgstr "이 파일은 Micos가 포함된 프로젝트 내보내기가 아닙니다."
 
 #: src/pages/shell/agent-import.tsx
-msgid "Choose the Mico to bring from this space export."
-msgstr "이 스페이스 내보내기에서 가져올 Mico를 선택하세요."
+msgid "Choose the Mico to bring from this project export."
+msgstr "이 프로젝트 내보내기에서 가져올 Mico를 선택하세요."
 
 #: src/pages/shell/agent-import.tsx
 msgid "Some memory notes or skills did not fit in one import and were left out."

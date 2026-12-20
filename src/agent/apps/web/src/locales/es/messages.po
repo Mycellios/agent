@@ -72,8 +72,8 @@ msgstr "{0, plural, one {# Mico tiene su propio modelo:} other {# Micos tienen s
 
 #. placeholder {0}: pinned.length
 #: src/pages/model-settings/space-bots-model.tsx
-msgid "{0, plural, one {Switch # bot to the space default?} other {Switch # bots to the space default?}}"
-msgstr "{0, plural, one {¿Cambiar # Mico al modelo del espacio?} other {¿Cambiar # Micos al modelo del espacio?}}"
+msgid "{0, plural, one {Switch # bot to the default model?} other {Switch # bots to the default model?}}"
+msgstr "{0, plural, one {¿Cambiar # Mico al modelo predeterminado?} other {¿Cambiar # Micos al modelo predeterminado?}}"
 
 #. placeholder {0}: Math.ceil(oauth.expiresInSeconds / 60)
 #: src/pages/model-settings/connection-controls.tsx
@@ -211,8 +211,8 @@ msgid "{minutes}m ago"
 msgstr "hace {minutes} min"
 
 #: src/pages/model-settings/space-bots-model.tsx
-msgid "{moved, plural, one {# bot now uses the space default.} other {# bots now use the space default.}}"
-msgstr "{moved, plural, one {# Mico usa ahora el modelo del espacio.} other {# Micos usan ahora el modelo del espacio.}}"
+msgid "{moved, plural, one {# bot now uses the default model.} other {# bots now use the default model.}}"
+msgstr "{moved, plural, one {# Mico usa ahora el modelo predeterminado.} other {# Micos usan ahora el modelo predeterminado.}}"
 
 #: src/lib/activity-list-filters.ts
 msgid "{name} asked"
@@ -17687,14 +17687,6 @@ msgstr "La exportación se ha descargado."
 #: src/pages/SpaceExportSection.tsx
 msgid "The export is downloaded, but it hit a size or time limit, so some older messages or large files were left out. The file lists what is missing."
 msgstr "La exportación se ha descargado, pero alcanzó un límite de tamaño o de tiempo, así que se quedaron fuera algunos mensajes antiguos o archivos grandes. El archivo indica qué falta."
-
-#: src/pages/shell/agent-import.tsx
-msgid "This file is not a space export with Micos."
-msgstr "Este archivo no es una exportación de espacio con Micos."
-
-#: src/pages/shell/agent-import.tsx
-msgid "Choose the Mico to bring from this space export."
-msgstr "Elige el Mico que quieres traer de esta exportación de espacio."
 
 #: src/pages/shell/agent-import.tsx
 msgid "Some memory notes or skills did not fit in one import and were left out."
