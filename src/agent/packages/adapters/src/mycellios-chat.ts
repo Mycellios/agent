@@ -309,6 +309,13 @@ export function createMycelliosChatFetch(
       const headers = new Headers(init?.headers ?? (input instanceof Request ? input.headers : undefined));
       headers.delete("content-length"); headers.delete("transfer-encoding");
       headers.set("content-type", "application/json");
+      // Pi's session identifies the thread, Mico and optional subagent across turns.
+      // Only the managed Muse route consumes this hint. Never send the raw IDs.
+      headers.delete("x-mycellios-conversation");
+      if (body.model === "mycellios/managed/vast/muse" && options.requestNamespace?.trim()) {
+        headers.set("x-mycellios-conversation", createHash("sha256")
+          .update("muse-v1:" + options.requestNamespace).digest("hex"));
+      }
       if (!headers.has("idempotency-key")) headers.set("idempotency-key", "managed-" + createHash("sha256")
         .update(JSON.stringify([options.requestNamespace ?? "", managed])).digest("hex"));
       if (options.reservePendingBackup) {
