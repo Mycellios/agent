@@ -8,8 +8,8 @@ test("Account is named in the sidebar and chat creation requires approval", asyn
   await signup(page, `spaces-${stamp}@mycellios.test`, "password12", "Space Owner");
   await completeOnboarding(page);
 
-  const sidebar = page.locator("aside").first();
-  await expect(sidebar.getByText("Account", { exact: true })).toBeVisible();
+  const sidebar = page.locator("aside").filter({ has: page.getByRole("navigation", { name: "Account and projects" }) });
+  await expect(sidebar.getByRole("navigation", { name: "Account and projects" }).getByText("Account", { exact: true })).toBeVisible();
   await expect(sidebar.getByRole("button", { name: /^Mico(?!s)/ })).toHaveCount(1);
   await sidebar.getByRole("button", { name: "Settings for Account" }).click();
   const onlySpaceSettings = page.getByTestId("user-settings");
@@ -42,7 +42,7 @@ test("Account is named in the sidebar and chat creation requires approval", asyn
   await page.getByRole("button", { name: "Create project", exact: true }).click();
   await expect(page.getByText("Created", { exact: true })).toBeVisible();
 
-  await expect(sidebar.getByText("Account", { exact: true })).toBeVisible();
+  await expect(sidebar.getByRole("navigation", { name: "Account and projects" }).getByText("Account", { exact: true })).toBeVisible();
   await expect(sidebar.getByText("Customer support", { exact: true })).toBeVisible({
     timeout: 15_000,
   });
@@ -59,7 +59,7 @@ test("Account is named in the sidebar and chat creation requires approval", asyn
     .toBe(supportSpaceId);
   await completeOnboarding(page);
 
-  await expect(sidebar.getByText("Account", { exact: true })).toBeVisible();
+  await expect(sidebar.getByRole("navigation", { name: "Account and projects" }).getByText("Account", { exact: true })).toBeVisible();
   await expect(sidebar.getByText("Customer support", { exact: true })).toBeVisible();
   await expect(sidebar.getByRole("button", { name: /^Mico(?!s)/ })).toHaveCount(1);
   await captureScreenshot(page, testInfo, "spaces-sidebar");
@@ -81,7 +81,7 @@ test("a new space offers first Mico creation, is renamed in its settings, and is
   await signup(page, `spaces-delete-${stamp}@mycellios.test`, "password12", "Space Owner");
   await completeOnboarding(page);
 
-  const sidebar = page.locator("aside").first();
+  const sidebar = page.locator("aside").filter({ has: page.getByRole("navigation", { name: "Account and projects" }) });
   await openNewSpace(page);
   const dialog = page.getByRole("dialog", { name: "New project" });
   await dialog.getByLabel("Name").fill("Typo space");
@@ -107,17 +107,22 @@ test("a new space offers first Mico creation, is renamed in its settings, and is
   await expect(
     settings.getByTestId("space-settings").getByText("Temporary", { exact: true }),
   ).toBeVisible();
+  await settings.getByRole("button", { name: "Close user settings" }).click();
+  await expect(settings).toHaveCount(0);
   await expect(sidebar.getByText("Temporary", { exact: true })).toBeVisible();
   await expect(sidebar.getByText("Typo space", { exact: true })).toHaveCount(0);
 
-  // An occupied space is deleted with its bots after one confirmation naming them.
+  // Reopen from the renamed project to confirm the new title survives a settings switch.
+  await sidebar.getByRole("button", { name: "Settings for Temporary" }).click();
   await settings.getByRole("button", { name: "Delete project" }).click();
   const deleteSpaceDialog = page.getByRole("alertdialog", {
-    name: "Delete Temporary and its 1 bot?",
+    name: "Delete Temporary and its 1 Mico?",
   });
   await expect(deleteSpaceDialog).toBeVisible();
   await captureScreenshot(page, testInfo, "delete-space-dialog");
   await deleteSpaceDialog.getByRole("button", { name: "Delete", exact: true }).click();
+  await expect(settings).toHaveCount(0);
+  await expect(sidebar).toBeVisible();
   await expect(sidebar.getByText("Temporary", { exact: true })).toHaveCount(0);
   await expect(page).not.toHaveURL(/\/onboarding/);
   await expect(sidebar.getByRole("button", { name: /^Mico(?!s)/ })).toHaveCount(1);
@@ -141,7 +146,7 @@ test("deleting the last bot in a space stays in the app after first use", async 
   await page.reload();
   await expect(page).not.toHaveURL(/\/onboarding/);
 
-  const sidebar = page.locator("aside").first();
+  const sidebar = page.locator("aside").filter({ has: page.getByRole("navigation", { name: "Account and projects" }) });
   await openNewSpace(page);
   const dialog = page.getByRole("dialog", { name: "New project" });
   await dialog.getByLabel("Name").fill("Side");
@@ -185,7 +190,7 @@ test("a space's menu opens its settings in place, and settings can switch space"
   await signup(page, `spaces-settings-${stamp}@mycellios.test`, "password12", "Space Owner");
   await completeOnboarding(page);
 
-  const sidebar = page.locator("aside").first();
+  const sidebar = page.locator("aside").filter({ has: page.getByRole("navigation", { name: "Account and projects" }) });
   await openNewSpace(page);
   const dialog = page.getByRole("dialog", { name: "New project" });
   await dialog.getByLabel("Name").fill("Support");

@@ -38,7 +38,7 @@ export function AccountProjects({
           aria-current={active ? "page" : undefined} onClick={() => { if (!active) onOpen(item.id, path); }}>
           <Icon aria-hidden size={17} className="shrink-0" />
           <span className={`truncate ${active ? "font-semibold" : "font-normal"}`}>{label}</span>
-          <span className="ms-auto text-xs font-normal tabular-nums text-muted-foreground">{item.bots.length}<span className="sr-only"> {t`Micos`}</span></span>
+          <span className="ms-auto text-xs font-normal tabular-nums text-muted-foreground">{item.bots.length}<span className="sr-only"> {item.bots.length === 1 ? t`Mico` : t`Micos`}</span></span>
         </Button>
         <Button variant="ghost" size="icon-sm" className="shrink-0 text-muted-foreground max-md:size-11"
           data-testid={active ? "current-destination-settings" : undefined} aria-label={t`Settings for ${label}`} title={t`Settings for ${label}`} onClick={() => onSettings(item.id)}>
