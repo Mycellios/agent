@@ -43,7 +43,7 @@ try {
   await expect(page.getByRole("button", { name: "Your PC", exact: true })).toBeDisabled();
   assert.deepEqual(await page.evaluate(() => window.__isolatedFixture.calls), []);
   await page.getByRole("button", { name: "In the cloud, shared", exact: true }).click();
-  await expect(page.getByText("It works on a Mycellios server computer that it shares with your other Micos in this space. It cannot see your PC.", { exact: true })).toBeVisible();
+  await expect(page.getByText("It works on a Mycellios server computer that it shares with your other Micos here. It cannot see your PC.", { exact: true })).toBeVisible();
   await isolated.click();
   await page.screenshot({ path: path.join(output, "computer-isolation-desktop.png"), animations: "disabled" });
   await page.getByRole("button", { name: "Open synthetic screen", exact: true }).click();
