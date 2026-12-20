@@ -3428,7 +3428,9 @@
   initial catalog. Schema paging never admits a tool the run cannot use.
   For managed Mycellios Muse, keep the first paged tool list compact. Preserve
   pending calls and explicitly requested tools, then restore the usual core set
-  on schema load within budget. Verify runtime-tool-catalog and mycellios-chat.
+  on schema load within budget. Only managed Muse receives a hash of the Pi
+  conversation session for prefix reuse. Never include raw thread or bot IDs
+  in the hint. Verify runtime-tool-catalog and mycellios-chat.
 - Micos created in Desktop default to This PC (`dedicated`), each in its own
   native folder, as the reference app's agents work on the owner's computer (behavior
   reference only); local-access consent is still requested before binding.

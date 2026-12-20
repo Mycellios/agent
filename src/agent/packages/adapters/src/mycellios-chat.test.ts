@@ -40,9 +40,11 @@ afterEach(() => vi.restoreAllMocks());
 
 describe("Mycellios tool compatibility", () => {
   it("sends a smaller first tool page to managed Muse without dropping chat context", async () => {
-    const capture = async (id: string) => {
+    const hints: (string | null)[] = [];
+    const capture = async (id: string, threadId = "fixture-thread", botId = "fixture-bot") => {
       const requests: Array<{ tools: typeof request.tools; messages: unknown[] }> = [];
       const transport: typeof fetch = async (_, init) => {
+        hints.push(new Headers(init?.headers).get("x-mycellios-conversation"));
         requests.push(JSON.parse(String(init?.body)));
         const event = { id: "fixture", object: "chat.completion.chunk", created: 1, model: id,
           choices: [{ index: 0, delta: { role: "assistant", content: "Ready" }, finish_reason: "stop" }] };
@@ -51,7 +53,7 @@ describe("Mycellios tool compatibility", () => {
       };
       const runtime = new PiAgentRuntime({ modelFetch: transport });
       for await (const _event of runtime.run({
-        runId: "first-page", botId: "fixture-bot", threadId: "fixture-thread", prompt: "test",
+        runId: "first-page-" + hints.length, botId, threadId, prompt: "test",
         instructions: "Keep the project context.", history: [],
         model: { provider: "openai-compatible", id, baseUrl: "https://www.mycellios.com/v1",
           apiKey: "fixture-key", contextWindow: 524288, maxTokens: 256 },
@@ -62,6 +64,13 @@ describe("Mycellios tool compatibility", () => {
     };
     const normal = await capture("mycellios/managed/antseed/muse-glimmer-1.5");
     const muse = await capture("mycellios/managed/vast/muse");
+    await capture("mycellios/managed/vast/muse");
+    await capture("mycellios/managed/vast/muse", "different");
+    await capture("mycellios/managed/vast/muse", "fixture-thread", "different");
+    expect(hints[0]).toBeNull();
+    for (const hint of hints.slice(1)) expect(hint).toMatch(/^[0-9a-f]{64}$/);
+    expect(hints[2]).toBe(hints[1]);
+    expect(new Set(hints.slice(1)).size).toBe(3);
     const names = muse.tools.map(t => t.function.name);
     expect(muse.messages).toEqual(normal.messages);
     expect(names).toEqual(expect.arrayContaining(["ask_user", "remember", "browser_act",
