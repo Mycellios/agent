@@ -68,11 +68,11 @@ it("lists the Space's Micos with the last used one first and never sends", async
   expect(onCancel).toHaveBeenCalled();
 });
 
-it("explains when the Space has no Mico", async () => {
+it("explains when there are no Micos", async () => {
   await act(async () => root.render(
     <ShareToMicoDialog bots={[]} content={content} onCancel={() => undefined} onChoose={() => undefined} />,
   ));
-  expect(document.body.textContent).toContain("Create a Mico in this Space first");
+  expect(document.body.textContent).toContain("Create a Mico here first");
 });
 
 it("appends shared text after the typed draft and tells the open composer", () => {

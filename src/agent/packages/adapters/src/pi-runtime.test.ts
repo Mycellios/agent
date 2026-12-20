@@ -21,7 +21,7 @@ describe("describeToolActivity", () => {
       "Delegating to helper: scout",
     );
     expect(describeToolActivity("create_space", { name: "Customer support" })).toBe(
-      "Creating space: Customer support",
+      "Creating project: Customer support",
     );
     expect(describeToolActivity("web_search", { query: "rakazo agents" })).toBe(
       "Searching the web: rakazo agents",

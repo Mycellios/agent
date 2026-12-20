@@ -24,8 +24,8 @@ msgstr "{0, plural, one {#個のボットが独自のモデルを使用してい
 
 #. placeholder {0}: pinned.length
 #: src/pages/model-settings/space-bots-model.tsx
-msgid "{0, plural, one {Switch # bot to the space default?} other {Switch # bots to the space default?}}"
-msgstr "{0, plural, one {#個のボットをスペースのデフォルトに切り替えますか？} other {#個のボットをスペースのデフォルトに切り替えますか？}}"
+msgid "{0, plural, one {Switch # bot to the default model?} other {Switch # bots to the default model?}}"
+msgstr "{0, plural, one {#個のボットをデフォルトのモデルに切り替えますか？} other {#個のボットをデフォルトのモデルに切り替えますか？}}"
 
 #. placeholder {0}: Math.ceil(oauth.expiresInSeconds / 60)
 #: src/pages/model-settings/connection-controls.tsx
@@ -167,8 +167,8 @@ msgid "{minutes}m ago"
 msgstr "{minutes}分前"
 
 #: src/pages/model-settings/space-bots-model.tsx
-msgid "{moved, plural, one {# bot now uses the space default.} other {# bots now use the space default.}}"
-msgstr "{moved, plural, one {#個のボットがスペースのデフォルトを使用するようになりました。} other {#個のボットがスペースのデフォルトを使用するようになりました。}}"
+msgid "{moved, plural, one {# bot now uses the default model.} other {# bots now use the default model.}}"
+msgstr "{moved, plural, one {#個のボットがデフォルトのモデルを使用するようになりました。} other {#個のボットがデフォルトのモデルを使用するようになりました。}}"
 
 #: src/lib/activity-list-filters.ts
 msgid "{name} asked"
@@ -2919,12 +2919,12 @@ msgid "Run now"
 msgstr "今すぐ実行"
 
 #: src/pages/shell/agent-import.tsx
-msgid "This file is not a space export with Micos."
-msgstr "このファイルは Micos を含むスペースのエクスポートではありません。"
+msgid "This file is not a project export with Micos."
+msgstr "このファイルは Micos を含むプロジェクトのエクスポートではありません。"
 
 #: src/pages/shell/agent-import.tsx
-msgid "Choose the Mico to bring from this space export."
-msgstr "このスペースのエクスポートから取り込む Mico を選択してください。"
+msgid "Choose the Mico to bring from this project export."
+msgstr "このプロジェクトのエクスポートから取り込む Mico を選択してください。"
 
 #: src/pages/shell/agent-import.tsx
 msgid "Some memory notes or skills did not fit in one import and were left out."
