@@ -48,9 +48,9 @@ async function render() {
 
 async function confirmSwitch() {
   await act(async () => {
-    button("Use space default")!.click();
+    button("Use default settings")!.click();
   });
-  expect(document.body.textContent).toContain("Switch 2 bots to the space default?");
+  expect(document.body.textContent).toContain("Switch 2 bots to the default model?");
   expect(bots.update).not.toHaveBeenCalled();
   await act(async () => {
     button("Switch")!.click();
@@ -67,7 +67,7 @@ it("counts only bots that pick both a provider and a model", () => {
   ).toHaveLength(1);
 });
 
-it("moves every bot with its own model onto the space default after a confirm", async () => {
+it("moves every bot with its own model onto the default model after a confirm", async () => {
   bots.list
     .mockResolvedValueOnce(list)
     .mockResolvedValue(list.map((bot) => ({ ...bot, modelProvider: null, modelId: null })));
@@ -83,7 +83,7 @@ it("moves every bot with its own model onto the space default after a confirm", 
     thinkingLevel: null,
   });
   expect(bots.update).toHaveBeenCalledWith(expect.objectContaining({ botId: "b3" }));
-  expect(host.textContent).toContain("2 bots now use the space default.");
+  expect(host.textContent).toContain("2 bots now use the default model.");
   expect(host.querySelector("button")).toBeNull();
   unmount();
 });
@@ -100,7 +100,7 @@ it("names the bots that did not switch and keeps them listed", async () => {
   });
   const { host, unmount } = await render();
   await confirmSwitch();
-  expect(host.textContent).toContain("1 bot now uses the space default.");
+  expect(host.textContent).toContain("1 bot now uses the default model.");
   expect(host.querySelector('[role="alert"]')?.textContent).toBe(
     "Could not switch Inbox. Try again.",
   );
@@ -120,7 +120,7 @@ it("keeps the report on screen when the refresh after a switch fails", async () 
   unmount();
 });
 
-it("shows nothing when every bot already follows the space default", async () => {
+it("shows nothing when every bot already follows the default model", async () => {
   bots.list.mockResolvedValue([list[1]]);
   const { host, unmount } = await render();
   expect(host.textContent).toBe("");

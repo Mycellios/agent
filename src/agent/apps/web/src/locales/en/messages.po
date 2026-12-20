@@ -27,8 +27,8 @@ msgstr "{0, plural, one {# Mico has its own model:} other {# Micos have their ow
 
 #. placeholder {0}: pinned.length
 #: src/pages/model-settings/space-bots-model.tsx
-msgid "{0, plural, one {Switch # bot to the space default?} other {Switch # bots to the space default?}}"
-msgstr "{0, plural, one {Switch # Mico to the space default?} other {Switch # Micos to the space default?}}"
+msgid "{0, plural, one {Switch # bot to the default model?} other {Switch # bots to the default model?}}"
+msgstr "{0, plural, one {Switch # Mico to the default model?} other {Switch # Micos to the default model?}}"
 
 #. placeholder {0}: Math.ceil(oauth.expiresInSeconds / 60)
 #: src/pages/model-settings/connection-controls.tsx
@@ -166,8 +166,8 @@ msgid "{minutes}m ago"
 msgstr "{minutes}m ago"
 
 #: src/pages/model-settings/space-bots-model.tsx
-msgid "{moved, plural, one {# bot now uses the space default.} other {# bots now use the space default.}}"
-msgstr "{moved, plural, one {# Mico now uses the space default.} other {# Micos now use the space default.}}"
+msgid "{moved, plural, one {# bot now uses the default model.} other {# bots now use the default model.}}"
+msgstr "{moved, plural, one {# Mico now uses the default model.} other {# Micos now use the default model.}}"
 
 #: src/lib/activity-list-filters.ts
 msgid "{name} asked"
@@ -17290,14 +17290,6 @@ msgstr "The export is downloaded."
 #: src/pages/SpaceExportSection.tsx
 msgid "The export is downloaded, but it hit a size or time limit, so some older messages or large files were left out. The file lists what is missing."
 msgstr "The export is downloaded, but it hit a size or time limit, so some older messages or large files were left out. The file lists what is missing."
-
-#: src/pages/shell/agent-import.tsx
-msgid "This file is not a space export with Micos."
-msgstr "This file is not a space export with Micos."
-
-#: src/pages/shell/agent-import.tsx
-msgid "Choose the Mico to bring from this space export."
-msgstr "Choose the Mico to bring from this space export."
 
 #: src/pages/shell/agent-import.tsx
 msgid "Some memory notes or skills did not fit in one import and were left out."
