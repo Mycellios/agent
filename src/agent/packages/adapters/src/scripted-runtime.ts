@@ -470,15 +470,17 @@ code-b
     ];
   }
   if (
+    lower.includes("create a project named") ||
+    lower.includes("create a project called") ||
     lower.includes("create a space") ||
     lower.includes("create space") ||
     lower.includes("new space named") ||
     lower.includes("new private space")
   ) {
-    const name = namedSpace(prompt) ?? "New space";
+    const name = namedSpace(prompt) ?? "New project";
     return [
       {
-        assistant: "i can create that separate space after you confirm the boundary.",
+        assistant: "I can create that project once you confirm.",
         toolCalls: [{ name: "create_space", args: { name } }],
         complete: true,
       },
@@ -837,7 +839,7 @@ function namedBot(prompt: string) {
 }
 
 function namedSpace(prompt: string) {
-  return /space\s+(?:named|called)\s+["“]?([^"”\n]{1,60})/i
+  return /(?:space|project)\s+(?:named|called)\s+["“]?([^"”\n]{1,60})/i
     .exec(prompt)?.[1]
     ?.replace(/[.!?]+$/, "")
     .trim();

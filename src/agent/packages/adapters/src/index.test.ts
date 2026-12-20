@@ -77,8 +77,8 @@ describe("scripted runtime", () => {
     expect(script?.some((t) => t.toolCalls?.some((c) => c.args.name === "Scout"))).toBe(true);
   });
 
-  it("proposes a named space", () => {
-    const script = inferScript("create a space named Customer support");
+  it.each(["project", "space"])("proposes a named %s", (name) => {
+    const script = inferScript(`create a ${name} named Customer support`);
     expect(
       script?.some((turn) =>
         turn.toolCalls?.some(

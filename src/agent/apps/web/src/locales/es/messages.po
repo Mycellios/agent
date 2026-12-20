@@ -21143,6 +21143,422 @@ msgstr "Conecta primero el servidor privado de Magnitude."
 msgid "Use distributed chat"
 msgstr "Usar chat distribuido"
 
+#: src/pages/TailscaleConnections.tsx
+msgid "A project administrator must enable this company network. Each member signs in with their own Tailscale account."
+msgstr "Un administrador del proyecto debe activar esta red de empresa. Cada miembro inicia sesión con su propia cuenta de Tailscale."
+
+#: src/pages/shell/AccountProjects.tsx
+msgid "Account and projects"
+msgstr "Cuenta y proyectos"
+
+#: src/pages/McpServersOverlay.tsx
+msgid "Account connections"
+msgstr "Conexiones de la cuenta"
+
+#: src/pages/SettingsOverlay.tsx
+msgid "Account settings"
+msgstr "Ajustes de la cuenta"
+
+#: src/pages/usage/UsageWorkspace.tsx
+msgid "Across your account and projects. Trial rewards have no monetary value and are not on-chain."
+msgstr "Incluye tu cuenta y tus proyectos. Las recompensas de prueba no tienen valor monetario ni se registran en la cadena de bloques."
+
+#: src/pages/settings/ProfileOverview.tsx
+msgid "Activity here"
+msgstr "Actividad"
+
+#: src/pages/marketplace/SkillsMarketplace.tsx
+msgid "Add one below or create your own. Shared skills are available here."
+msgstr "Añade una de la lista o crea la tuya. Las habilidades compartidas están disponibles aquí."
+
+#: src/pages/settings/MicoBehaviorSettings.tsx
+msgid "After a minute of silence in a private main chat, Micos can review your messages and send one deadline alert per day in your time zone. Up to 12 reviews per day here share your automatic memory budget, even when nothing is found. Without a saved time zone, server time applies. Micos use a cheaper compatible model when available, or local rules for explicit plans."
+msgstr "Tras un minuto de silencio en un chat principal privado, los Micos pueden revisar tus mensajes y enviarte un aviso de plazos al día según tu zona horaria. Se permiten hasta 12 revisiones diarias con el presupuesto de memoria automática, aunque no se encuentre nada. Si no has elegido zona horaria, se usa la del servidor. Los Micos usan un modelo compatible más económico cuando está disponible o reglas locales para planes explícitos."
+
+#: src/pages/settings/TransferSettings.tsx
+msgid "All my Micos here"
+msgstr "Todos mis Micos de aquí"
+
+#: src/pages/shell/bot-panel.tsx
+msgid "Allow communication between projects"
+msgstr "Permitir la comunicación entre proyectos"
+
+#: src/pages/settings/MicoBehaviorSettings.tsx
+msgid "Allow programs your Micos launch on This PC to use their AI. This applies only where you manage billing."
+msgstr "Permite que los programas que tus Micos abren en este PC usen su IA. Solo se aplica donde gestionas la facturación."
+
+#: src/pages/McpServersOverlay.tsx
+msgid "Available to all your Micos here."
+msgstr "Disponible para todos tus Micos de aquí."
+
+#: src/pages/McpServersOverlay.tsx
+msgid "Available to your Micos in Account."
+msgstr "Disponible para los Micos de tu cuenta."
+
+#: src/components/SidebarProjects.tsx
+msgid "Chat folders"
+msgstr "Carpetas de chats"
+
+#: src/components/SidebarProjects.tsx
+msgid "Chat folders are unavailable. Try again."
+msgstr "Las carpetas de chats no están disponibles. Vuelve a intentarlo."
+
+#: src/pages/shell/agent-import.tsx
+msgid "Choose the Mico to bring from this project export."
+msgstr "Elige el Mico que quieres importar de este proyecto."
+
+#: src/pages/settings/GeneralPreferences.tsx
+msgid "Computer controls require Mycellios Desktop. Reopening a project also works on the web."
+msgstr "Para controlar el ordenador necesitas Mycellios Desktop. También puedes volver a abrir un proyecto en la web."
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Connection names and colors stay on this device. Shared project settings and permissions are managed separately."
+msgstr "Los nombres y colores de las conexiones se guardan en este dispositivo. Los ajustes y permisos de los proyectos compartidos se gestionan por separado."
+
+#: src/pages/shell/dialogs.tsx
+msgid "Could not create project"
+msgstr "No se pudo crear el proyecto"
+
+#: src/pages/shell/dialogs.tsx
+msgid "Could not delete project"
+msgstr "No se pudo eliminar el proyecto"
+
+#: src/components/SidebarProjectActions.tsx
+msgid "Could not delete the folder. Try again."
+msgstr "No se pudo eliminar la carpeta. Vuelve a intentarlo."
+
+#: src/pages/SpaceSettingsPanel.tsx
+msgid "Could not rename project"
+msgstr "No se pudo cambiar el nombre del proyecto"
+
+#: src/components/SidebarProjects.tsx
+msgid "Could not save the folder. Try again."
+msgstr "No se pudo guardar la carpeta. Vuelve a intentarlo."
+
+#: src/pages/shell/share-to-mico.tsx
+msgid "Create a Mico here first, then share again."
+msgstr "Primero crea un Mico aquí y vuelve a compartir."
+
+#: src/pages/shell/dialogs.tsx
+msgid "Create project"
+msgstr "Crear proyecto"
+
+#: src/pages/shell/AccountProjects.tsx
+msgid "Create your first project"
+msgstr "Crea tu primer proyecto"
+
+#: src/pages/SpaceSettingOverrides.tsx
+msgid "Customize changes this setting only for this project. Use defaults makes it follow your account settings again."
+msgstr "Personalizar cambia este ajuste solo en este proyecto. Usar valores predeterminados vuelve a aplicar los ajustes de tu cuenta."
+
+#: src/pages/settings/MicoBehaviorSettings.tsx
+msgid "Daily limit for this selection"
+msgstr "Límite diario de esta selección"
+
+#: src/components/SidebarProjectActions.tsx
+msgid "Delete chat folder"
+msgstr "Eliminar carpeta de chats"
+
+#: src/pages/TailscaleConnections.tsx
+msgid "Disabled for this project"
+msgstr "Desactivado para este proyecto"
+
+#: src/pages/SpaceExportSection.tsx
+msgid "Download this project's Micos, skills, routines, workflows, memory notes and conversations as a file. Keys, sign-ins and connections are never included. To copy the project to another server, import its Micos there from this file."
+msgstr "Descarga en un archivo los Micos, habilidades, rutinas, flujos de trabajo, notas de memoria y conversaciones de este proyecto. Se excluyen las claves, las sesiones y las conexiones. Para copiar el proyecto a otro servidor, importa allí los Micos desde este archivo."
+
+#: src/components/SidebarProjectActions.tsx
+msgid "Edit chat folder"
+msgstr "Editar carpeta de chats"
+
+#: src/pages/TailscaleConnections.tsx
+msgid "Enabled for this project"
+msgstr "Activado para este proyecto"
+
+#: src/pages/marketplace/HostedWebShareDialog.tsx
+msgid "Everyone in this project"
+msgstr "Todos los miembros del proyecto"
+
+#: src/pages/SpaceExportSection.tsx
+msgid "Export project"
+msgstr "Exportar proyecto"
+
+#: src/pages/SpaceMembersPanel.tsx
+msgid "Exported the project"
+msgstr "Proyecto exportado"
+
+#: src/components/SidebarProjects.tsx
+msgid "Folder name"
+msgstr "Nombre de la carpeta"
+
+#: src/pages/AgentUsageSettings.tsx
+msgid "Full history for this selection. Gas and external services are separate."
+msgstr "Historial completo de esta selección. El gas y los servicios externos se contabilizan aparte."
+
+#: src/pages/settings/TransferSettings.tsx
+msgid "Import here"
+msgstr "Importar aquí"
+
+#: src/pages/McpServersOverlay.tsx
+msgid "Include all my projects"
+msgstr "Incluir todos mis proyectos"
+
+#: src/pages/settings/DesktopCompanionsPanel.tsx
+msgid "Include future projects"
+msgstr "Incluir proyectos futuros"
+
+#: src/pages/MemorySettingsOverlay.tsx
+msgid "Isolated keeps each agent's memory separate. Shared lets Micos here use shared facts."
+msgstr "Con la memoria aislada, cada Mico mantiene sus propios recuerdos. La memoria compartida permite usar datos comunes."
+
+#: src/pages/shell/bot-panel.tsx
+msgid "It also reads the general notes shared here, which every Mico here can use."
+msgstr "También lee las notas generales que comparten todos los Micos de aquí."
+
+#: src/pages/shell/bot-panel.tsx
+msgid "It follows the current setting for general notes."
+msgstr "Usa la configuración actual de las notas generales."
+
+#: src/pages/shell/bot-panel.tsx
+msgid "It works on a Mycellios server computer that it shares with your other Micos here. It cannot see your PC."
+msgstr "Trabaja en un ordenador del servidor de Mycellios que comparte con tus otros Micos de aquí. No puede ver tu PC."
+
+#: src/pages/SpaceMembersPanel.tsx
+msgid "Joined the project"
+msgstr "Te has unido al proyecto"
+
+#: src/pages/shell/dialogs.tsx
+msgid "Keep related Micos, conversations, files and memory together."
+msgstr "Reúne los Micos, las conversaciones, los archivos y la memoria de un mismo proyecto."
+
+#: src/pages/SpaceMembersPanel.tsx
+msgid "Leave project"
+msgstr "Salir del proyecto"
+
+#: src/pages/SpaceMembersPanel.tsx
+msgid "Left the project"
+msgstr "Has salido del proyecto"
+
+#: src/pages/shell/bot-panel.tsx
+msgid "Like the cloud, but it shares one computer with your other Micos here."
+msgstr "Como en la nube, pero comparte un ordenador con tus otros Micos de aquí."
+
+#: src/pages/workflows/WorkflowOutputDestination.tsx
+msgid "Link a Telegram chat or approve a Slack or Telegram group here."
+msgstr "Vincula un chat de Telegram o aprueba un grupo de Slack o Telegram."
+
+#: src/pages/McpServersOverlay.tsx
+msgid "Manage in Account"
+msgstr "Gestionar en Cuenta"
+
+#: src/pages/McpServersOverlay.tsx
+msgid "My Micos in current and future projects can use these tools. A project connection with the same ID takes priority."
+msgstr "Los Micos de mis proyectos actuales y futuros podrán usar estas herramientas. Si el proyecto tiene una conexión con el mismo identificador, se usará la del proyecto."
+
+#: src/pages/settings/MicoBehaviorSettings.tsx
+msgid "New Micos and Micos using the default follow this value. Defaults apply to your account; Apply to all affects only the Micos shown here."
+msgstr "Los Micos nuevos y los que usan el valor predeterminado seguirán este ajuste. Los valores predeterminados se aplican a tu cuenta. Aplicar a todos solo afecta a los Micos que ves aquí."
+
+#: src/pages/settings/TransferSettings.tsx
+msgid "New Micos are created; nothing here is overwritten. Everything is encrypted with the key for this destination."
+msgstr "Se crearán nuevos Micos sin sobrescribir los que ya tienes. Todo se cifra con la clave de destino."
+
+#: src/pages/shell/sidebar-header.tsx
+msgid "New chat folder"
+msgstr "Nueva carpeta de chats"
+
+#: src/pages/settings/DesktopCompanionsPanel.tsx
+msgid "New projects follow this preference until you choose otherwise."
+msgstr "Los proyectos nuevos usarán esta preferencia hasta que la cambies."
+
+#: src/pages/settings/MicoBehaviorSettings.tsx
+msgid "No Micos here yet."
+msgstr "Aún no hay Micos aquí."
+
+#: src/pages/SpaceMembersPanel.tsx
+msgid "No project activity yet."
+msgstr "Aún no hay actividad en el proyecto."
+
+#: src/pages/marketplace/HostedWebShareDialog.tsx
+msgid "Nobody else is here yet."
+msgstr "Aún no hay nadie más aquí."
+
+#: src/pages/workflows/WorkflowWorkspace.tsx
+msgid "Open each unassigned step and choose a channel connected here."
+msgstr "Abre cada paso sin asignar y elige un canal conectado aquí."
+
+#: src/pages/model-settings/open-code-provider.tsx
+msgid "OpenCode is unavailable for this project."
+msgstr "OpenCode no está disponible para este proyecto."
+
+#: src/pages/shell/bot-panel.tsx
+msgid "Private and shared notes"
+msgstr "Notas privadas y compartidas"
+
+#: src/pages/Shell.tsx
+msgid "Project"
+msgstr "Proyecto"
+
+#: src/pages/Shell.tsx
+msgid "Project actions"
+msgstr "Acciones del proyecto"
+
+#: src/pages/SpaceMembersPanel.tsx
+msgid "Project activity"
+msgstr "Actividad del proyecto"
+
+#: src/pages/SettingsOverlay.tsx
+msgid "Project settings"
+msgstr "Ajustes del proyecto"
+
+#: src/pages/SpaceSettingsPanel.tsx
+msgid "Projects inherit your account settings. You can customize the model, voice and approvals for each project."
+msgstr "Los proyectos heredan los ajustes de tu cuenta. Puedes personalizar el modelo, la voz y las aprobaciones en cada proyecto."
+
+#: src/pages/settings/ProfileOverview.tsx
+msgid "Recorded activity here"
+msgstr "Actividad registrada aquí"
+
+#: src/components/SidebarProjectActions.tsx
+msgid "Removing this folder keeps its conversations and files."
+msgstr "Si eliminas esta carpeta, conservarás sus conversaciones y archivos."
+
+#: src/pages/SpaceSettingsPanel.tsx
+msgid "Rename project"
+msgstr "Cambiar nombre del proyecto"
+
+#: src/pages/settings/GeneralPreferences.tsx
+msgid "Reopen the last project on startup"
+msgstr "Volver a abrir el último proyecto al iniciar"
+
+#: src/pages/settings/GeneralPreferences.tsx
+msgid "Return to your last conversation in Account or a project."
+msgstr "Vuelve a tu última conversación en Cuenta o en un proyecto."
+
+#: src/pages/shell/AccountProjects.tsx
+msgid "Settings for {label}"
+msgstr "Ajustes de {label}"
+
+#: src/pages/McpServersOverlay.tsx
+msgid "Share a connection from Account to use it in all your projects."
+msgstr "Comparte una conexión desde Cuenta para usarla en todos tus proyectos."
+
+#: src/pages/McpServersOverlay.tsx
+msgid "Shared from Account"
+msgstr "Compartida desde Cuenta"
+
+#: src/pages/marketplace/SkillsMarketplace.tsx
+msgid "Skills are shared here. Version pins apply to the selected Mico."
+msgstr "Las habilidades se comparten aquí. La versión elegida solo se aplica al Mico seleccionado."
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "Task conversations from all your Micos in this view. They stay here until you archive them."
+msgstr "Conversaciones de tareas de todos los Micos de esta vista. Se mantienen aquí hasta que las archives."
+
+#: src/pages/marketplace/hosted-app-consent.tsx
+msgid "The app keeps large files, such as videos and images, for your account. It never sees your account, your projects or other apps."
+msgstr "La aplicación guarda archivos grandes, como vídeos e imágenes, para tu cuenta. No tiene acceso a tu cuenta, a tus proyectos ni a otras aplicaciones."
+
+#: src/pages/McpServersOverlay.tsx
+msgid "The project connection takes priority."
+msgstr "Se usa la conexión propia del proyecto."
+
+#: src/pages/settings/TransferSettings.tsx
+msgid "They are added here with their conversations, memory and skills. You can delete them afterwards like any other Mico."
+msgstr "Se añaden aquí con sus conversaciones, memoria y habilidades. Puedes eliminarlos después como a cualquier otro Mico."
+
+#: src/pages/marketplace/HostedAppRun.tsx
+msgid "This app is not published or you cannot open it from here."
+msgstr "Esta aplicación no está publicada o no puedes abrirla desde aquí."
+
+#: src/pages/shell/agent-import.tsx
+msgid "This file is not a project export with Micos."
+msgstr "Este archivo no contiene un proyecto exportado con Micos."
+
+#: src/pages/ModelSettingsOverlay.tsx
+msgid "This removes the connection from your account and all projects."
+msgstr "Se eliminará la conexión de tu cuenta y de todos tus proyectos."
+
+#: src/pages/shell/bot-panel.tsx
+msgid "Use default settings"
+msgstr "Usar ajustes predeterminados"
+
+#: src/pages/SpaceInvite.tsx
+msgid "You already belong to this project."
+msgstr "Ya formas parte de este proyecto."
+
+#: src/pages/KnowledgeSection.tsx
+msgid "Your Micos here can use these notes. Micos set to isolated memory do not read them."
+msgstr "Los Micos de aquí pueden usar estas notas. Los que tienen la memoria aislada no las leen."
+
+#: src/pages/settings/ProfileOverview.tsx
+msgid "Your account's recorded AI calls here, across devices. Tokens include cache usage."
+msgstr "Llamadas a la IA de tu cuenta registradas aquí desde todos tus dispositivos. Los tokens incluyen el uso de la caché."
+
+#: src/pages/settings/ComputerUseSettings.tsx
+msgid "Your own Micos on this PC can list and read your T3 Code threads, send them messages and start new ones. Only the account signed in now can use it; shared projects and messaging channels never can."
+msgstr "Tus Micos de este PC pueden listar y leer tus hilos de T3 Code, enviarles mensajes y crear otros nuevos. Solo puede hacerlo la cuenta con la sesión iniciada. Los proyectos compartidos y los canales de mensajería no tienen acceso."
+
+#: src/components/SidebarProjectActions.tsx
+msgid "Chat folder options"
+msgstr "Opciones de la carpeta de chats"
+
+#: src/pages/settings/DesktopCompanionsPanel.tsx
+msgid "Choose where the island appears. It only shows activity from the current selection."
+msgstr "Elige dónde aparece la isla. Solo muestra la actividad de la selección actual."
+
+#: src/pages/SpaceExportSection.tsx
+msgid "Could not export this project. Try again."
+msgstr "No se pudo exportar el proyecto. Vuelve a intentarlo."
+
+#: src/lib/user-error.ts
+msgid "This project is full."
+msgstr "Este proyecto está lleno."
+
+#: src/lib/user-error.ts
+msgid "Enter a project name between 1 and 60 characters."
+msgstr "Escribe un nombre de proyecto de entre 1 y 60 caracteres."
+
+#: src/lib/user-error.ts
+msgid "Only the project owner can delete it."
+msgstr "Solo el propietario del proyecto puede eliminarlo."
+
+#: src/lib/user-error.ts
+msgid "Only the project owner can rename it."
+msgstr "Solo el propietario del proyecto puede cambiarle el nombre."
+
+#: src/lib/user-error.ts
+msgid "Project not found."
+msgstr "No se ha encontrado el proyecto."
+
+#: src/lib/user-error.ts
+msgid "This project is already being deleted."
+msgstr "Ya se está eliminando este proyecto."
+
+#: src/lib/user-error.ts
+msgid "You cannot delete your account here."
+msgstr "Aquí no puedes eliminar tu cuenta."
+
+#: src/lib/user-error.ts
+msgid "You have reached the project limit."
+msgstr "Has alcanzado el límite de proyectos."
+
+#: src/pages/SpaceExportSection.tsx
+msgid "Download your account Micos with their conversations, memory, skills and routines. Projects, keys and connections are excluded."
+msgstr "Descarga los Micos de tu cuenta con sus conversaciones, memoria, habilidades y rutinas. Se excluyen los proyectos, las claves y las conexiones."
+
+#: src/pages/SpaceExportSection.tsx
+msgid "Export account Micos"
+msgstr "Exportar Micos de la cuenta"
+
+#: src/lib/user-error.ts
+msgid "Only the owner can export this data."
+msgstr "Solo el propietario puede exportar estos datos."
+
+#: src/lib/user-error.ts
+msgid "Only the owner gets a morning brief."
+msgstr "Solo el propietario recibe el resumen de la mañana."
+
 #: src/pages/settings/VastModelSettings.tsx
 msgid "Models with Credits"
 msgstr "Modelos con créditos"

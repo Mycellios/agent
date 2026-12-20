@@ -97,14 +97,14 @@ describe("buildApprovalAskBlock", () => {
 
     expect(block).toMatchObject({
       kind: "ask",
-      text: "Create space “Customer support”?",
+      text: "Create project “Customer support”?",
       actions: [
-        { id: "allow", label: "Create space", outcome: "created" },
+        { id: "allow", label: "Create project", outcome: "created" },
         { id: "deny", label: "Cancel", outcome: "cancelled" },
       ],
     });
     if (block.kind !== "ask") throw new Error("expected ask block");
-    expect(block.detail).toContain("stay separate from other spaces");
+    expect(block.detail).toContain("stay separate from other projects");
   });
 });
 

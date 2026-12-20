@@ -34,6 +34,7 @@ export function mcpServerDto(
     secretId: string | null;
     enabled: boolean;
     allMicos: boolean;
+    accountWide?: boolean;
     revision: number;
     healthStatus: string;
     healthMessage: string | null;
@@ -71,6 +72,7 @@ export function mcpServerDto(
     oauthClientId: oauth.clientId,
     enabled: row.enabled,
     allMicos: row.allMicos,
+    accountWide: row.accountWide ?? false,
     revision: row.revision,
     health: mcpServerHealthDto(row),
     createdAt: row.createdAt.toISOString(),

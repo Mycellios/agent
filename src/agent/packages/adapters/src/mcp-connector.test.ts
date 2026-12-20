@@ -1798,6 +1798,68 @@ describe("MCP connector shared with every Mico", () => {
   const connectorFor = (prisma: object) =>
     new McpConnector(prisma as never, {} as never, { network: TEST_NETWORK });
 
+  function accountFixture() {
+    const account = { spaceId: "account", organizationId: "org", space: { isDefault: true } };
+    const project = { spaceId: "w1", organizationId: "org", space: { isDefault: false } };
+    const memberships = vi.fn().mockResolvedValue([account, project]);
+    const bot = vi.fn().mockResolvedValue({ id: "bot-9" });
+    const inherited = { ...SHARED, userId: "u1", spaceId: "account", accountWide: true };
+    const state = { local: false, enabled: true };
+    const findMany = vi.fn(async ({ where, select }) => {
+      if (select?.slug) return state.local ? [{ slug: "demo" }] : [];
+      if (where.spaceId !== "account" || !state.enabled || where.slug.notIn.includes("demo")) return [];
+      return [inherited];
+    });
+    const connector = connectorFor({
+      spaceMember: { findMany: memberships }, bot: { findFirst: bot }, mcpServer: { findMany },
+      botMcpServer: { findMany: vi.fn().mockResolvedValue([]), findFirst: vi.fn().mockResolvedValue(null) },
+    });
+    return { account, project, memberships, bot, state, connector, findMany };
+  }
+
+  it("rechecks account consent and project overrides even with a warm session", async () => {
+    vi.stubGlobal("fetch", mcpFetch({ failNext: false, initializations: 0, tools }));
+    const { connector, memberships, bot, state, findMany } = accountFixture();
+    const [tool] = await connector.discoverTools(context);
+    expect(tool?.name).toBe("mcp__demo__read");
+    expect(memberships).toHaveBeenCalledWith(expect.objectContaining({
+      where: { userId: "u1", role: "owner", space: { deletingAt: null } },
+    }));
+    expect(bot).toHaveBeenCalledWith(expect.objectContaining({
+      where: { id: "bot-9", userId: "u1", spaceId: "w1", archivedAt: null },
+    }));
+    const invoke = async () => {
+      const events = [];
+      for await (const event of connector.execute(
+        { tool: tool!.name, args: {}, executionId: "e1", route: tool!.route }, context,
+      )) events.push(event);
+      return events;
+    };
+    expect(await invoke()).toMatchObject([{ type: "result" }]);
+    expect(findMany).toHaveBeenLastCalledWith(expect.objectContaining({
+      where: expect.objectContaining({
+        spaceId: "account", userId: "u1", id: SERVER.id, accountWide: true, enabled: true,
+        allMicos: true, memoryConnection: null, networkId: null, transport: { in: ["streamable_http", "sse"] },
+      }),
+    }));
+    state.local = true;
+    expect(await invoke()).toMatchObject([{ type: "error" }]);
+    state.local = false;
+    state.enabled = false;
+    expect(await invoke()).toMatchObject([{ type: "error" }]);
+    await connector.close();
+  });
+
+  it("never inherits for members, another organization or an unowned Mico", async () => {
+    const { connector, memberships, project, account, bot, findMany } = accountFixture();
+    memberships.mockResolvedValueOnce([account]).mockResolvedValueOnce([project, { ...account, organizationId: "other" }]);
+    bot.mockResolvedValue(null);
+    for (let i = 0; i < 3; i++) expect(await connector.discoverTools(context)).toEqual([]);
+    expect(bot).toHaveBeenCalledTimes(1);
+    expect(findMany).toHaveBeenCalledTimes(3);
+    await connector.close();
+  });
+
   it("offers every tool of a shared connector to a Mico that has no assignment", async () => {
     vi.stubGlobal("fetch", mcpFetch({ failNext: false, initializations: 0, tools }));
     const findMany = vi.fn().mockResolvedValue([SHARED]);

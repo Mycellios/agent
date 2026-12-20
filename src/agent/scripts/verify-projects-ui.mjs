@@ -26,13 +26,15 @@ try {
     await new Promise(resolve => { process.once("SIGINT", resolve); process.once("SIGTERM", resolve); });
     process.exitCode = 0;
   } else {
-  browser = await chromium.launch(existsSync(chromium.executablePath()) ? {} : { channel: "chrome" });
+  browser = await chromium.launch(process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE
+    ? { executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE }
+    : existsSync(chromium.executablePath()) ? {} : { channel: "chrome" });
   const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
   const errors = []; page.on("pageerror", error => errors.push(error.message));
   await page.goto(`http://127.0.0.1:${server.httpServer.address().port}/__projects_fixture`);
-  assert.equal(await page.getByRole("region", { name: "Projects" }).count(), 0);
-  await page.getByRole("button", { name: "New project", exact: true }).click();
-  await page.getByRole("textbox", { name: "Project name" }).fill("Example app");
+  assert.equal(await page.getByRole("region", { name: "Chat folders" }).count(), 0);
+  await page.getByRole("button", { name: "New chat folder", exact: true }).click();
+  await page.getByRole("textbox", { name: "Folder name" }).fill("Example app");
   await page.getByRole("button", { name: "Create", exact: true }).click();
   for (const title of ["Improve login", "Test payments"]) {
     await page.getByRole("button", { name: "New conversation in Example app" }).click();
@@ -48,7 +50,14 @@ try {
   for (const [name, width, height, theme] of [["desktop", 1280, 800, "light"], ["mobile", 390, 844, "light"], ["mobile-dark", 390, 844, "dark"]]) {
     await page.setViewportSize({ width, height });
     await page.evaluate(theme => document.documentElement.setAttribute("data-theme", theme), theme);
-    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
+    // The composer recalculates its controls on ResizeObserver after the viewport changes.
+    await page.waitForFunction(() => document.documentElement.scrollWidth <= innerWidth, undefined, { timeout: 3000 })
+      .catch(async error => {
+        console.error(await page.evaluate(() => Array.from(document.querySelectorAll("body *"))
+          .filter(node => node.getBoundingClientRect().right > innerWidth)
+          .slice(0, 8).map(node => [node.tagName, node.className, node.getBoundingClientRect().right])));
+        throw error;
+      });
     await page.screenshot({ path: path.join(output, `${name}.png`), animations: "disabled" });
     if (width < 600) {
       await page.getByRole("button", { name: "Open navigation" }).click();

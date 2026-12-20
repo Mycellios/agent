@@ -94,7 +94,7 @@ export function ComputerSettingsPanel({ sandboxProvider, onSandboxProviderChange
           control={<Switch aria-label={t`Block network for commands`} checked={sandboxState.network === "deny"} disabled={busy}
             onCheckedChange={deny => void commandSandbox.set({ enabled: true, network: deny ? "deny" : "allow" })} />} />}
       {t3Code.state?.available && <SettingsRow label={t`T3 Code on this PC`}
-        description={t`Your own Micos on this PC can list and read your T3 Code threads, send them messages and start new ones. Only the account signed in now can use it; shared Spaces and messaging channels never can.`}
+        description={t`Your own Micos on this PC can list and read your T3 Code threads, send them messages and start new ones. Only the account signed in now can use it; shared projects and messaging channels never can.`}
         control={<Switch aria-label={t`T3 Code on this PC`} checked={t3Code.state.enabled} disabled={busy}
           onCheckedChange={value => void t3Code.set(value)} />} />}
       {passwords.state?.available && <SettingsRow label={t`Passwords from your password manager`}

@@ -1905,7 +1905,10 @@ export const appContract = {
         )
         .output(McpServerSchema),
       /** Share the connector with every Mico, or only with those assigned. No restart: the revision stays. */
-      share: oc.input(z.object({ id: Id, allMicos: z.boolean() })).output(McpServerSchema),
+      share: oc.input(z.object({
+        id: Id, allMicos: z.boolean(), accountWide: z.boolean().optional(),
+        revision: z.number().int().positive().optional(),
+      }).refine(input => !input.accountWide || (input.allMicos && input.revision !== undefined))).output(McpServerSchema),
       remove: oc.input(z.object({ id: Id })).output(z.object({ ok: z.literal(true) })),
       /** Launch the server once (installing a stdio package if needed), list its tools, close it. */
       test: oc.input(z.object({ id: Id })).output(McpServerSchema),

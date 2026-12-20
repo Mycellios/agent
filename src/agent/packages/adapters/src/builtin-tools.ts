@@ -1755,7 +1755,7 @@ export const builtinAgentTools: ConnectorTool[] = [
   {
     name: "create_space",
     description:
-      "Propose a new space in the current organization when the user asks for a separate data boundary. A space can contain many bots and groups, but its chats, files, memory, tools, and integrations stay isolated from other spaces. This asks for confirmation before creation unless the owner has selected skip approvals. Creating the space is the whole action; do not create bots in it unless the user asks later.",
+      "Propose a Mycellios project with its own Micos, groups, chats, files and memory. Account connections can be shared with projects. This asks for confirmation before creation unless the owner has selected skip approvals. Only create the project. Add Micos if the user requests it later.",
     inputSchema: {
       type: "object",
       properties: {

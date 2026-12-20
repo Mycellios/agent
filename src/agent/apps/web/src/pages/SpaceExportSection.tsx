@@ -16,17 +16,18 @@ export function spaceArchiveFileName(spaceName: string, exportedAt: string): str
       .replace(/[^\p{L}\p{N}]+/gu, "-")
       .replace(/^-+|-+$/g, "")
       .toLowerCase()
-      .slice(0, 40) || "space";
-  return `mycellios-space-${name}-${exportedAt.slice(0, 10)}.json`;
+      .slice(0, 40) || "project";
+  return `mycellios-project-${name}-${exportedAt.slice(0, 10)}.json`;
 }
 
 /**
  * Owner-only export of the Space being edited (specs/agent-space-export). The server checks the
  * role again; this only downloads what it returns, and says when something was left out.
  */
-export function SpaceExportSection({ spaceId, spaceName }: { spaceId: string; spaceName: string }) {
+export function SpaceExportSection({ spaceId, spaceName, account }: { spaceId: string; spaceName: string; account?: boolean }) {
   const { t } = useLingui();
   const rpc = useSpaceRpc();
+  const exportLabel = account ? t`Export account Micos` : t`Export project`;
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<SpaceArchive | null>(null);
@@ -39,13 +40,13 @@ export function SpaceExportSection({ spaceId, spaceName }: { spaceId: string; sp
     try {
       const archive = await rpc.spaces.export({ spaceId });
       downloadArtifactBytes(
-        spaceArchiveFileName(spaceName, archive.exportedAt),
+        account ? `mycellios-account-${archive.exportedAt.slice(0, 10)}.json` : spaceArchiveFileName(spaceName, archive.exportedAt),
         "application/json",
         new TextEncoder().encode(JSON.stringify(archive)),
       );
       setResult(archive);
     } catch (err) {
-      setError(errorText(err, t`Could not export this space. Try again.`));
+      setError(errorText(err, t`Could not export this project. Try again.`));
     } finally {
       setPending(false);
     }
@@ -56,14 +57,14 @@ export function SpaceExportSection({ spaceId, spaceName }: { spaceId: string; sp
       <SettingsGroup>
         <div className="space-y-3 px-4 py-4">
           <p className="text-[13.5px] font-medium">
-            <Trans>Export space</Trans>
+            {exportLabel}
           </p>
           <p className="max-w-prose text-[12.5px] leading-relaxed text-muted-foreground">
-            <Trans>
-              Download this space's Micos, skills, routines, workflows, memory notes and
+            {account ? <Trans>Download your account Micos with their conversations, memory, skills and routines. Projects, keys and connections are excluded.</Trans> : <Trans>
+              Download this project's Micos, skills, routines, workflows, memory notes and
               conversations as a file. Keys, sign-ins and connections are never included. To copy
-              the space to another server, import its Micos there from this file.
-            </Trans>
+              the project to another server, import its Micos there from this file.
+            </Trans>}
           </p>
           <Button
             variant="outline"
@@ -71,7 +72,7 @@ export function SpaceExportSection({ spaceId, spaceName }: { spaceId: string; sp
             disabled={pending}
             onClick={() => void exportSpace()}
           >
-            {pending ? <Trans>Exporting…</Trans> : <Trans>Export space</Trans>}
+            {pending ? <Trans>Exporting…</Trans> : exportLabel}
           </Button>
           {error ? (
             <p role="alert" className="text-[12.5px] text-destructive">

@@ -42,7 +42,7 @@ export function SpaceSettingsPanel({
       setDraft(null);
     } catch (err) {
       setError(
-        err instanceof Error && err.message.trim() ? err.message : t`Could not rename space`,
+        err instanceof Error && err.message.trim() ? err.message : t`Could not rename project`,
       );
     } finally {
       setPending(false);
@@ -53,8 +53,7 @@ export function SpaceSettingsPanel({
     <div className="space-y-8" data-testid="space-settings">
       <p className="max-w-prose text-[13.5px] leading-relaxed text-muted-foreground">
         <Trans>
-          A space groups your agents and conversations. You can give it its own model, voice and
-          approval settings. Until you customize them, it uses your account settings.
+          Projects inherit your account settings. You can customize the model, voice and approvals for each project.
         </Trans>
       </p>
       <SettingsGroup>
@@ -110,14 +109,14 @@ export function SpaceSettingsPanel({
           </form>
         ) : (
           <SettingsRow
-            label={<p className="break-words">{spaceLabel(space.name)}</p>}
+            label={<p className="break-words">{space.isDefault ? t`Account` : spaceLabel(space.name)}</p>}
             control={
-              space.canRename ? (
+              space.canRename && !space.isDefault ? (
                 <Button
                   variant="ghost"
                   size="sm"
                   className="rounded-full"
-                  aria-label={t`Rename space`}
+                  aria-label={t`Rename project`}
                   onClick={() => {
                     setError(null);
                     setDraft(space.name);
@@ -131,14 +130,14 @@ export function SpaceSettingsPanel({
         )}
       </SettingsGroup>
       {/* canRename is the owner's flag (owner and not being deleted); the server checks again. */}
-      {space.canRename ? <SpaceExportSection spaceId={space.id} spaceName={space.name} /> : null}
+      {space.canRename ? <SpaceExportSection account={space.isDefault} spaceId={space.id} spaceName={space.name} /> : null}
       {space.canDelete ? (
         <Button
           variant="destructive"
           className="rounded-full"
           onClick={() => setConfirmingDelete(true)}
         >
-          <Trans>Delete space</Trans>
+          <Trans>Delete project</Trans>
         </Button>
       ) : null}
       {confirmingDelete ? (

@@ -1286,6 +1286,7 @@ export const McpServerSchema = z.object({
   enabled: z.boolean(),
   /** Every Mico may use it; otherwise only the Micos with an assignment. */
   allMicos: z.boolean(),
+  accountWide: z.boolean().optional(),
   revision: z.number().int().positive(),
   createdAt: z.string(),
   updatedAt: z.string(),

@@ -139,7 +139,7 @@ export function SpaceInvitePage({ signedIn }: { signedIn: boolean }) {
         <h1 className="text-xl font-medium break-words">{space}</h1>
         {preview.member ? (
           <>
-            <p className="text-sm text-muted-foreground">{t`You are already in this space.`}</p>
+            <p className="text-sm text-muted-foreground">{t`You already belong to this project.`}</p>
             <Button onClick={() => leave(joinedSpacePath(preview.spaceId))}>{t`Open`}</Button>
           </>
         ) : (

@@ -38,7 +38,13 @@ export async function completeOnboarding(page: Page, testInfo?: TestInfo) {
   const team = page.getByTestId("onboarding-team");
   const choice = page.getByTestId("first-run-choice");
   const companion = page.getByRole("combobox", { name: `Message ${productBrand.companionName}`, exact: true });
-  await integrations.or(firstMico).or(companion).or(team).or(choice).waitFor({ timeout: 20_000 });
+  const entry = integrations.or(firstMico).or(companion).or(team).or(choice);
+  const language = page.getByRole("heading", { name: "Choose your language", exact: true });
+  await entry.or(language).waitFor({ timeout: 20_000 });
+  if (await language.isVisible()) {
+    await page.getByRole("button", { name: "Continue", exact: true }).click();
+    await entry.waitFor({ timeout: 20_000 });
+  }
   if (await choice.isVisible().catch(() => false)) {
     if (testInfo) await captureScreenshot(page, testInfo, "02-first-run-choice");
     // E2E has no Mycellios account for free models; the team builder keeps the offline path.
@@ -218,8 +224,7 @@ export async function openUserSettings(
   // A reload keeps settings open because the URL holds them; closing clears the URL at once.
   if (!new URL(page.url()).searchParams.has("settings")) {
     if (scope === "space") {
-      await page.getByRole("button", { name: "Switch workspace" }).click();
-      await page.getByRole("button", { name: "Space settings", exact: true }).click();
+      await page.getByTestId("current-destination-settings").click();
     } else {
       await page.getByTestId("workspace-rail").getByRole("button", { name: "Settings", exact: true }).click();
     }

@@ -21,7 +21,7 @@ import {
 import type { CSSProperties } from "react";
 import { useEffect, useRef, useState } from "react";
 import { desktopDragClass } from "../../lib/desktop";
-import { selectedSpaceLabel, spaceLabel } from "../../lib/space-label";
+import { selectedSpaceLabel } from "../../lib/space-label";
 import { localTimezone } from "../../lib/local-timezone";
 import type { RpcClient } from "../../lib/rpc";
 import { errorText } from "../../lib/user-error";
@@ -238,7 +238,7 @@ export function UsageWorkspace({
         <DropdownMenu>
           <DropdownMenuTrigger
             className="app-no-drag rk-usage-space"
-            aria-label={t`Switch workspace`}
+            aria-label={t`Account and projects`}
           >
             <span>{selectedSpaceLabel(spaces, spaceId)}</span>
             <ChevronsUpDown size={11} />
@@ -254,7 +254,7 @@ export function UsageWorkspace({
                   )
                 }
               >
-                {spaceLabel(space.name)}
+                {selectedSpaceLabel(spaces, space.id)}
               </DropdownMenuItem>
             ))}
           </DropdownMenuContent>
@@ -372,7 +372,7 @@ export function UsageWorkspace({
                 <p className="tabular-nums">{t`${exact(rewards.data.progressTokens)} / ${exact(TOKENS_PER_TRIAL_SPORE)} tokens toward the next Spore`}</p>
               </> : null}
               <p>{t`Earn 1 Spore for every million tokens processed.`}</p>
-              <p>{t`Across all your spaces. Trial rewards have no monetary value and are not on-chain.`}</p>
+              <p>{t`Across your account and projects. Trial rewards have no monetary value and are not on-chain.`}</p>
             </div>
           </details>
         </section>

@@ -52,7 +52,10 @@
   Keep their model lists distinct, show the native host reported for the Mico,
   and put the explanation of the two routes behind the information button.
 
-- Project removal archives owner-and-Space-scoped metadata. Existing conversations
+- In Agent navigation the default Space is Account and other Spaces are Projects.
+  Verify navigation with `node scripts/verify-account-projects-ui.mjs`.
+  Keep Space IDs as storage and authorization boundaries. Development projects
+  appear as chat folders. Removing a chat folder archives its owner-scoped metadata. Existing conversations
   and their native workspaces remain addressable. Older APIs omit
   `ProjectSummary.canRemove` and do not offer the action.
 
@@ -968,7 +971,11 @@
   say so. A checker's ask, rules, mandatory approval and existing cards or
   approvals keep asking. Verify the executor-readonly-approval Auto Review tests.
 
-- MCP servers can be shared with one switch: `McpServer.allMicos` lets every
+- Account-wide MCP sharing requires explicit consent on the reviewed revision of
+  an owner’s remote Account connection. Recheck owner memberships, organization,
+  Mico and current grant for discovery and execution. A project-local slug wins
+  even when disabled. Keep secrets in the source tenant.
+  Within one Account or Project, `McpServer.allMicos` lets every
   Mico of the owner use the enabled server with all its tools, without a `BotMcpServer`
   row; an assignment of a Mico still wins and can limit its tools. New servers from the
   MCP form start shared, existing ones and marketplace apps start private. Never share a
@@ -991,7 +998,7 @@
   PostgreSQL and the actual Mico connector. Never run its fixtures on production.
   Headscale transport evidence does not certify Tailscale SaaS browser consent.
 
-- The workspace selector opens Space settings independently of personal Settings.
+- The Account and Projects sidebar opens scoped settings independently of the current chat.
   Bind each Space panel and its writes to the Space being edited, even when the
   open conversation belongs to another Space. Preserve account model credentials
   and per-Space inheritance for model, voice and approval preferences.

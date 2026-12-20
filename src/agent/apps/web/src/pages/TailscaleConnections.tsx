@@ -80,7 +80,7 @@ function ScopedTailscaleConnections({ onOpenMcp }: { onOpenMcp?: () => void }) {
         <Toggle pressed={kind === "company"} disabled={pending} onPressedChange={() => setKind("company")}><Trans>Company</Trans></Toggle>
       </div>
       {kind === "company" ? <div className="space-y-2">
-        <p className="text-sm text-muted-foreground"><Trans>A Space administrator must enable this company network. Each member signs in with their own Tailscale account.</Trans></p>
+        <p className="text-sm text-muted-foreground"><Trans>A project administrator must enable this company network. Each member signs in with their own Tailscale account.</Trans></p>
         {networks.data?.admin ? <Button type="button" variant="secondary" disabled={!suffix || pending}
           onClick={() => void perform(() => rpc.tailscale.company({ dnsSuffix: suffix, enabled: true }))}><Trans>Enable company network</Trans></Button> : null}
       </div> : null}
@@ -111,7 +111,7 @@ function ScopedTailscaleConnections({ onOpenMcp }: { onOpenMcp?: () => void }) {
       {onOpenMcp ? <Button variant="link" size="sm" onClick={onOpenMcp}><Trans>Manage MCP servers</Trans></Button> : null}
     </div>)}
     {networks.data?.admin ? networks.data.companyNetworks.map(policy => <div key={policy.id} className="flex flex-wrap items-center justify-between gap-2 text-sm">
-      <span className="break-all">{policy.dnsSuffix} · {policy.enabled ? t`Enabled for this Space` : t`Disabled for this Space`}</span>
+      <span className="break-all">{policy.dnsSuffix} · {policy.enabled ? t`Enabled for this project` : t`Disabled for this project`}</span>
       <Button variant="ghost" size="sm" disabled={pending} onClick={() => void perform(() => rpc.tailscale.company({ dnsSuffix: policy.dnsSuffix, enabled: !policy.enabled }))}>
         {policy.enabled ? t`Disable company access` : t`Enable company access`}</Button>
     </div>) : null}

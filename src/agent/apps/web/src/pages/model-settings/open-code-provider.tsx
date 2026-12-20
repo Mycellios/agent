@@ -22,7 +22,7 @@ export function OpenCodeProvider({
   const status = host.engines.isError ? t`Could not check the server’s agent engines.`
     : runtime?.available ? t`Available on this server`
       : host.engines.isPending ? t`Checking availability…`
-        : runtime ? t`Not installed` : t`OpenCode is unavailable for this space.`;
+        : runtime ? t`Not installed` : t`OpenCode is unavailable for this project.`;
   return (
     <ProviderDetail integration="opencode" name="OpenCode" description={t`Built-in agent engine`}
       status={runtime?.available ? t`Available on this server` : runtime?.canInstall ? t`Download available` : t`Not available`}
