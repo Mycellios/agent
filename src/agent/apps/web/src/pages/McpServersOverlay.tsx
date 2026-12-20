@@ -79,11 +79,17 @@ export function McpServersOverlay({
   onClose,
   editServerId,
   embedded = false,
+  account = false,
+  inherited = [],
+  onManageAccount,
 }: {
   onClose: () => void;
   /** Opens with this server's form, as an import's setup checklist does. */
   editServerId?: string;
   embedded?: boolean;
+  account?: boolean;
+  inherited?: readonly McpServer[];
+  onManageAccount?: () => void;
 }) {
   const { t } = useLingui();
   const rpc = useSpaceRpc();
@@ -135,6 +141,8 @@ export function McpServersOverlay({
   const assignmentsOptions = queries.mcp.assignments.all.queryOptions();
   const assignmentsQuery = useQuery(assignmentsOptions);
   const servers = serversQuery.data ?? [];
+  const shared = inherited.filter(server => server.enabled && server.accountWide && server.allMicos &&
+    !server.networkId && server.transport !== "stdio");
   const bots = useMemo(
     () => (botsQuery.data ?? []).filter((bot) => !bot.archivedAt),
     [botsQuery.data],
@@ -409,6 +417,20 @@ export function McpServersOverlay({
       if (failed.length > 0) setError(t`Could not update agent access`);
     } catch (err) {
       setError(errorText(err, t`Could not update agent access`));
+    } finally {
+      setSharingId(null);
+    }
+  }
+
+  async function shareWithProjects(server: McpServer, accountWide: boolean) {
+    if (!account || !server.allMicos || sharingId) return;
+    setSharingId(server.id);
+    setError(null);
+    try {
+      await rpc.mcp.servers.share({ id: server.id, allMicos: true, accountWide, revision: server.revision });
+      await refresh();
+    } catch (reason) {
+      setError(errorText(reason, t`Could not update agent access`));
     } finally {
       setSharingId(null);
     }
@@ -859,6 +881,24 @@ export function McpServersOverlay({
             </CardContent>
           </Card>
           <div>
+            {onManageAccount && (
+              <section className="mb-5 rounded-xl bg-muted/50 p-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h2 className="text-sm font-medium">{t`Account connections`}</h2>
+                  <Button variant="ghost" size="sm" onClick={onManageAccount}>{t`Manage in Account`}</Button>
+                </div>
+                {shared.length ? shared.map(server => (
+                  <div key={server.id} className="mt-2 flex flex-wrap items-baseline justify-between gap-1 text-sm">
+                    <span className="min-w-0 break-words font-medium">{server.name}</span>
+                    <span className="text-xs text-muted-foreground">
+                      {servers.some(local => local.slug === server.slug)
+                        ? t`The project connection takes priority.`
+                        : t`Shared from Account`}
+                    </span>
+                  </div>
+                )) : <p className="mt-1 text-xs text-muted-foreground">{t`Share a connection from Account to use it in all your projects.`}</p>}
+              </section>
+            )}
             <h2 className="text-[15px] font-medium text-foreground">
               <Trans>Configured servers</Trans>
             </h2>
@@ -900,7 +940,7 @@ export function McpServersOverlay({
                               <Trans>All Micos</Trans>
                               {server.allMicos ? (
                                 <span className="block text-xs text-muted-foreground">
-                                  <Trans>Every Mico can use it, all of its tools.</Trans>
+                                  {account ? t`Available to your Micos in Account.` : t`Available to all your Micos here.`}
                                 </span>
                               ) : null}
                             </span>
@@ -913,6 +953,18 @@ export function McpServersOverlay({
                             />
                           </label>
                           )}
+                          {account && server.allMicos && !server.networkId && server.transport !== "stdio" ? (
+                            <label className="flex min-h-11 items-center justify-between gap-3 rounded-lg bg-muted/50 p-3 text-sm">
+                              <span className="min-w-0">
+                                <span className="font-medium">{t`Include all my projects`}</span>
+                                <span className="mt-1 block text-xs leading-relaxed text-muted-foreground">
+                                  {t`My Micos in current and future projects can use these tools. A project connection with the same ID takes priority.`}
+                                </span>
+                              </span>
+                              <Switch size="sm" aria-label={t`Include all my projects`} checked={server.accountWide === true}
+                                disabled={sharingId !== null} onCheckedChange={checked => void shareWithProjects(server, checked)} />
+                            </label>
+                          ) : null}
                           {server.allMicos ? null : (
                             <div className="flex flex-wrap items-center gap-1.5">
                               <span className="text-[11px] text-muted-foreground">

@@ -124,7 +124,7 @@ function computerChoiceDescription(mode: ComputerMode): string {
   if (mode === "dedicated")
     return t`With your files and programs. It needs Mycellios Desktop open; while the PC is off, the cloud answers without your files.`;
   if (mode === "isolated") return t`Keeps working with your PC off. It has its own computer and cannot see your PC.`;
-  return t`Like the cloud, but it shares one computer with your other Micos in this space.`;
+  return t`Like the cloud, but it shares one computer with your other Micos here.`;
 }
 
 /**
@@ -172,7 +172,7 @@ export function ComputerModeNote({ mode, desktopAvailable }: { mode: ComputerMod
     );
   if (mode === "isolated")
     return <Trans>It works on its own computer on the Mycellios server, with its own browser and files. It cannot see your PC.</Trans>;
-  return <Trans>It works on a Mycellios server computer that it shares with your other Micos in this space. It cannot see your PC.</Trans>;
+  return <Trans>It works on a Mycellios server computer that it shares with your other Micos here. It cannot see your PC.</Trans>;
 }
 
 export function BotSettings({
@@ -932,18 +932,18 @@ export function BotSettings({
                   chooseMemoryScope((event.target.value || null) as "isolated" | "shared" | null)
                 }
               >
-                <NativeSelectOption value="">{t`As set for this space`}</NativeSelectOption>
+                <NativeSelectOption value="">{t`Use default settings`}</NativeSelectOption>
                 <NativeSelectOption value="isolated">{t`Only its own`}</NativeSelectOption>
-                <NativeSelectOption value="shared">{t`Its own and the space's`}</NativeSelectOption>
+                <NativeSelectOption value="shared">{t`Private and shared notes`}</NativeSelectOption>
               </NativeSelect>
             </label>
             <p className="text-xs leading-relaxed text-muted-foreground">
               {memoryScope === "isolated" ? (
                 <Trans>It reads only its own notes and the current task's.</Trans>
               ) : memoryScope === "shared" ? (
-                <Trans>It also reads the general notes of this space, which every Mico here can use.</Trans>
+                <Trans>It also reads the general notes shared here, which every Mico here can use.</Trans>
               ) : (
-                <Trans>It follows this space's setting for general notes.</Trans>
+                <Trans>It follows the current setting for general notes.</Trans>
               )}
             </p>
           </SettingsGroup>
@@ -953,7 +953,7 @@ export function BotSettings({
         <SettingsGroup label={t`Permissions`}>
           <div className="flex min-h-11 items-center justify-between gap-3 text-sm">
             <label htmlFor={`${ids}-cross-space`} className={rowLabelClass}>
-              <Trans>Allow cross-space bot communication</Trans>
+              <Trans>Allow communication between projects</Trans>
             </label>
             <Switch
               id={`${ids}-cross-space`}

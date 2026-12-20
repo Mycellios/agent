@@ -86,7 +86,7 @@ export function MicoBehaviorSettings({ bots, onBusyChange, onDirtyChange }: { bo
         description={backupSettings[view].description}
         control={<Switch aria-label={backupSettings[view].title} checked={state.defaults[view]} disabled={saving}
           onCheckedChange={enabled => void save({ kind: "defaults", patch: { [view]: enabled } })} />} /></SettingsGroup>
-      <p className="text-sm text-muted-foreground">{t`New Micos and Micos using the default follow this value. Defaults apply to your account; Apply to all affects only your Micos in this space.`}</p>
+      <p className="text-sm text-muted-foreground">{t`New Micos and Micos using the default follow this value. Defaults apply to your account; Apply to all affects only the Micos shown here.`}</p>
       <div className="flex flex-wrap items-center justify-between gap-3"><h3 className="text-sm font-medium">{t`Micos`}</h3>
         <OptionSelect aria-label={t`Apply to all`} value="" disabled={saving || !rows.length}
           options={[{ value: "", label: t`Apply to all` }, ...modes]} onValueChange={value => { if (value) void save({ kind: "all", key: view, value: value === "inherit" ? null : value === "on" }); }} /></div>
@@ -97,12 +97,12 @@ export function MicoBehaviorSettings({ bots, onBusyChange, onDirtyChange }: { bo
           control={<OptionSelect aria-label={`${backupSettings[view].title} · ${bot.name}`} value={override === undefined ? "inherit" : override ? "on" : "off"} disabled={saving}
             options={[{ value: "inherit", label: state.defaults[view] ? t`Default (Enabled)` : t`Default (Disabled)` }, ...modes.slice(1)]}
             onValueChange={value => void save({ kind: "bot", botId: bot.id, key: view, value: value === "inherit" ? null : value === "on" })} />} />;
-      })}{!rows.length && <p className="px-4 py-3 text-sm text-muted-foreground">{t`No Micos in this space.`}</p>}</SettingsGroup>
+      })}{!rows.length && <p className="px-4 py-3 text-sm text-muted-foreground">{t`No Micos here yet.`}</p>}</SettingsGroup>
     </> : chosen ? <>
       <Button variant="ghost" size="sm" disabled={saving} onClick={() => { setView(null); setSearch(""); }}>{t`Back to Micos`}</Button>
       <SettingsGroup title={t`Default`}><SettingsRow label={chosen.title} description={chosen.description}
         control={<Switch aria-label={chosen.title} checked={state.defaults[chosen.key]} disabled={saving} onCheckedChange={enabled => void save({ kind: "defaults", patch: { [chosen.key]: enabled } })} />} /></SettingsGroup>
-      <p className="text-sm text-muted-foreground">{t`New Micos and Micos using the default follow this value. Defaults apply to your account; Apply to all affects only your Micos in this space.`}</p>
+      <p className="text-sm text-muted-foreground">{t`New Micos and Micos using the default follow this value. Defaults apply to your account; Apply to all affects only the Micos shown here.`}</p>
       <div className="flex flex-wrap items-center justify-between gap-3"><h3 className="text-sm font-medium">{t`Micos`}</h3>
         <OptionSelect aria-label={t`Apply to all`} value="" disabled={saving || !rows.length}
           options={[{ value: "", label: t`Apply to all` }, ...modes]} onValueChange={value => { if (value) void save({ kind: "all", key: chosen.key, value: value === "inherit" ? null : value === "on" }); }} /></div>
@@ -114,7 +114,7 @@ export function MicoBehaviorSettings({ bots, onBusyChange, onDirtyChange }: { bo
           control={<OptionSelect aria-label={`${chosen.title} · ${bot.name}`} value={override === undefined ? "inherit" : override ? "on" : "off"} disabled={saving}
             options={[{ value: "inherit", label: state.defaults[chosen.key] ? t`Default (Enabled)` : t`Default (Disabled)` }, ...modes.slice(1)]}
             onValueChange={value => void save({ kind: "bot", botId: bot.id, key: chosen.key, value: value === "inherit" ? null : value === "on" })} />} />;
-      })}{!rows.length && <p className="px-4 py-3 text-sm text-muted-foreground">{t`No Micos in this space.`}</p>}</SettingsGroup>
+      })}{!rows.length && <p className="px-4 py-3 text-sm text-muted-foreground">{t`No Micos here yet.`}</p>}</SettingsGroup>
       {chosen.key === "localScripts" && <LocalScriptsSettings scope={client} onBusyChange={setHostBusy} />}
       {chosen.key === "showPlan" && <SettingsGroup><SettingsRow label={t`Start the plan by itself`}
         control={<OptionSelect aria-label={t`Start the plan by itself`} disabled={saving}
@@ -151,7 +151,7 @@ export function MicoBehaviorSettings({ bots, onBusyChange, onDirtyChange }: { bo
         }} />
       {desktopBridge() && <SettingsGroup title={t`Local programs`}>
         <SettingsRow label={t`AI Credits per Mico turn`}
-          description={t`Allow programs your Micos launch on This PC to use their AI. This applies only in spaces where you own billing.`}
+          description={t`Allow programs your Micos launch on This PC to use their AI. This applies only where you manage billing.`}
           control={<OptionSelect aria-label={t`AI Credits per Mico turn`}
             value={String(state.defaults.desktopToolCreditLimitMicros ?? 0)} disabled={saving}
             options={[{ value: "0", label: t`Off` }, ...[10000, 50000, 100000].map(limit => ({
@@ -169,8 +169,8 @@ export function MicoBehaviorSettings({ bots, onBusyChange, onDirtyChange }: { bo
         <SettingsRow label={t`Automatic memory review`} description={t`Learn from completed conversations in the background. Uses a model with a bounded Credit quote; otherwise waits.`}
           control={<Switch aria-label={t`Automatic memory review`} checked={(state.defaults.memoryReview??DEFAULT_MEMORY_REVIEW_POLICY).enabled} disabled={saving}
             onCheckedChange={enabled=>void save({kind:"defaults",patch:{memoryReview:{...(state.defaults.memoryReview??DEFAULT_MEMORY_REVIEW_POLICY),enabled}}})} />} />
-        <SettingsRow label={t`Daily limit per space`} description={t`Maximum reserved Credits each day. Pending reviews count toward the limit and are never sent again.`}
-          control={<OptionSelect aria-label={t`Daily limit per space`} value={String((state.defaults.memoryReview??DEFAULT_MEMORY_REVIEW_POLICY).dailyLimitMicrounits)} disabled={saving}
+        <SettingsRow label={t`Daily limit for this selection`} description={t`Maximum reserved Credits each day. Pending reviews count toward the limit and are never sent again.`}
+          control={<OptionSelect aria-label={t`Daily limit for this selection`} value={String((state.defaults.memoryReview??DEFAULT_MEMORY_REVIEW_POLICY).dailyLimitMicrounits)} disabled={saving}
             options={[{value:"0",label:t`No spending`},{value:"1000",label:"0.001 Credits"},{value:"10000",label:"0.01 Credits"},{value:"50000",label:"0.05 Credits"}]}
             onValueChange={value=>void save({kind:"defaults",patch:{memoryReview:{...(state.defaults.memoryReview??DEFAULT_MEMORY_REVIEW_POLICY),dailyLimitMicrounits:Number(value)}}})} />} />
         <SettingsRow label={t`Review frequency`} description={t`Also reviews after 15 minutes of inactivity when there are at least three new messages from you.`}
@@ -191,7 +191,7 @@ export function MicoBehaviorSettings({ bots, onBusyChange, onDirtyChange }: { bo
       <MorningBriefSettings bots={rows} />
       <SettingsGroup title={t`Conversation follow-ups`}>
         <SettingsRow label={t`Follow up across all Micos`}
-          description={t`After a minute of silence in a private main chat, Micos can review your messages and send one deadline alert per day in your time zone. Up to 12 reviews per space per day share your automatic memory budget, even when nothing is found. Without a saved time zone, server time applies. Micos use a cheaper compatible model when available, or local rules for explicit plans.`}
+          description={t`After a minute of silence in a private main chat, Micos can review your messages and send one deadline alert per day in your time zone. Up to 12 reviews per day here share your automatic memory budget, even when nothing is found. Without a saved time zone, server time applies. Micos use a cheaper compatible model when available, or local rules for explicit plans.`}
           control={<Switch aria-label={t`Follow up across all Micos`} checked={checks.enabled && canReview} disabled={saving || !canReview}
             onCheckedChange={enabled => saveChecks({ enabled })} />} />
         {!canReview && <p className="px-4 py-2 text-sm text-muted-foreground">{t`Paused by your automatic memory settings.`}</p>}

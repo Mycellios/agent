@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { captureScreenshot, completeOnboarding, openNewSpace, openUserSettings, rpc, signup } from "./helpers";
 
-test("the only space is named in the sidebar and chat creation requires approval", async ({
+test("Account is named in the sidebar and chat creation requires approval", async ({
   page,
 }, testInfo) => {
   const stamp = Date.now();
@@ -9,73 +9,64 @@ test("the only space is named in the sidebar and chat creation requires approval
   await completeOnboarding(page);
 
   const sidebar = page.locator("aside").first();
-  await expect(sidebar.getByText("Personal", { exact: true })).toBeVisible();
-  await expect(sidebar.getByRole("button", { name: /^Mico/ })).toHaveCount(1);
-  await sidebar.getByRole("button", { name: "Actions for Personal" }).click();
-  await expect(page.getByRole("menuitem", { name: "Delete space" })).toHaveCount(0);
-  await page.getByRole("menuitem", { name: "Settings" }).click();
+  await expect(sidebar.getByText("Account", { exact: true })).toBeVisible();
+  await expect(sidebar.getByRole("button", { name: /^Mico(?!s)/ })).toHaveCount(1);
+  await sidebar.getByRole("button", { name: "Settings for Account" }).click();
   const onlySpaceSettings = page.getByTestId("user-settings");
   await expect(onlySpaceSettings).toHaveAttribute("data-settings-section", "space");
-  await onlySpaceSettings.getByRole("button", { name: "Rename space" }).click();
-  await expect(onlySpaceSettings.getByLabel("Name")).toHaveValue("Personal");
+  await expect(onlySpaceSettings.getByRole("button", { name: "Rename project" })).toHaveCount(0);
   // The default space is never deletable, so the action is absent.
-  await expect(onlySpaceSettings.getByRole("button", { name: "Delete space" })).toHaveCount(0);
+  await expect(onlySpaceSettings.getByRole("button", { name: "Delete project" })).toHaveCount(0);
   await captureScreenshot(page, testInfo, "space-settings-only-space");
-  await onlySpaceSettings.getByRole("button", { name: "Cancel" }).click();
   await page.keyboard.press("Escape");
   await expect(onlySpaceSettings).toHaveCount(0);
   await captureScreenshot(page, testInfo, "single-space-sidebar");
 
   await openNewSpace(page);
-  const dialog = page.getByRole("dialog", { name: "New space" });
+  const dialog = page.getByRole("dialog", { name: "New project" });
   await expect(dialog.getByLabel("Name")).toBeVisible();
   await dialog.getByLabel("Name").fill("Customer support");
   await captureScreenshot(page, testInfo, "new-space-dialog");
   await dialog.getByRole("button", { name: "Cancel" }).click();
 
   const composer = page.getByRole("combobox", { name: "Message Mico" });
-  await composer.fill("Create a space named Customer support");
+  await composer.fill("Create a project named Customer support");
   await composer.press("Enter");
-  await expect(page.getByRole("button", { name: "Create space", exact: true })).toBeVisible({
+  await expect(page.getByRole("button", { name: "Create project", exact: true })).toBeVisible({
     timeout: 15_000,
   });
   await expect(page.getByRole("button", { name: "Cancel", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Always allow this tool" })).toHaveCount(0);
   await expect(sidebar.getByText("Customer support", { exact: true })).toHaveCount(0);
   await captureScreenshot(page, testInfo, "create-space-chat-approval");
-  await page.getByRole("button", { name: "Create space", exact: true }).click();
+  await page.getByRole("button", { name: "Create project", exact: true }).click();
   await expect(page.getByText("Created", { exact: true })).toBeVisible();
 
-  await expect(sidebar.getByText("Personal", { exact: true })).toBeVisible();
+  await expect(sidebar.getByText("Account", { exact: true })).toBeVisible();
   await expect(sidebar.getByText("Customer support", { exact: true })).toBeVisible({
     timeout: 15_000,
   });
 
-  const supportSpace = sidebar
-    .locator('[data-sidebar-group^="space:"]')
-    .filter({ hasText: "Customer support" });
-  const supportSpaceGroup = await supportSpace.getAttribute("data-sidebar-group");
-  const supportSpaceId = supportSpaceGroup?.split(":")[1];
+  const destination = (name: string) => sidebar.locator("[data-destination]").filter({
+    has: page.getByText(name, { exact: true }),
+  });
+  const supportSpaceId = await destination("Customer support").getAttribute("data-destination");
   expect(supportSpaceId).toBeTruthy();
-  await supportSpace.getByRole("button", { name: "Open Customer support" }).click();
+  await destination("Customer support").getByText("Customer support", { exact: true }).click();
   await page.waitForURL(/\/(onboarding|app)/);
   await expect
     .poll(() => page.evaluate(() => window.localStorage.getItem("mycellios:space-id")))
     .toBe(supportSpaceId);
   await completeOnboarding(page);
 
-  await expect(sidebar.getByText("Personal", { exact: true })).toBeVisible();
+  await expect(sidebar.getByText("Account", { exact: true })).toBeVisible();
   await expect(sidebar.getByText("Customer support", { exact: true })).toBeVisible();
-  await expect(sidebar.getByRole("button", { name: /^Mico/ })).toHaveCount(2);
+  await expect(sidebar.getByRole("button", { name: /^Mico(?!s)/ })).toHaveCount(1);
   await captureScreenshot(page, testInfo, "spaces-sidebar");
 
-  const personalSpace = sidebar
-    .locator('[data-sidebar-group^="space:"]')
-    .filter({ hasText: "Personal" });
-  const personalSpaceGroup = await personalSpace.getAttribute("data-sidebar-group");
-  const personalSpaceId = personalSpaceGroup?.split(":")[1];
+  const personalSpaceId = await destination("Account").getAttribute("data-destination");
   expect(personalSpaceId).toBeTruthy();
-  await personalSpace.getByRole("button", { name: /^Mico/ }).click();
+  await destination("Account").getByText("Account", { exact: true }).click();
   await page.waitForURL(/\/app\/[^/]+$/);
   await expect
     .poll(() => page.evaluate(() => window.localStorage.getItem("mycellios:space-id")))
@@ -92,28 +83,23 @@ test("a new space offers first Mico creation, is renamed in its settings, and is
 
   const sidebar = page.locator("aside").first();
   await openNewSpace(page);
-  const dialog = page.getByRole("dialog", { name: "New space" });
+  const dialog = page.getByRole("dialog", { name: "New project" });
   await dialog.getByLabel("Name").fill("Typo space");
-  await dialog.getByRole("button", { name: "Create space", exact: true }).click();
+  await dialog.getByRole("button", { name: "Create project", exact: true }).click();
 
   // Model is already connected; create the first Mico in the new space.
   await completeOnboarding(page);
   await expect(page).toHaveURL(/\/app\//);
   await expect(sidebar.getByText("Typo space", { exact: true })).toBeVisible();
-  const occupied = sidebar
-    .locator('[data-sidebar-group^="space:"]')
-    .filter({ hasText: "Typo space" });
-  await expect(occupied.getByRole("button", { name: /^Mico/ })).toBeVisible();
-  await expect(sidebar.getByRole("button", { name: /^Mico/ })).toHaveCount(2);
+  await expect(sidebar.locator("[data-destination]").filter({ hasText: "Typo space" })
+    .locator('[aria-current="page"]')).toBeVisible();
+  await expect(sidebar.getByRole("button", { name: /^Mico(?!s)/ })).toHaveCount(1);
   await captureScreenshot(page, testInfo, "new-space-after-onboarding");
 
-  // The space menu's Settings opens the Space section, where it is renamed in place.
-  await sidebar.getByRole("button", { name: "Actions for Typo space" }).click();
-  await expect(page.getByRole("menuitem", { name: "Rename space" })).toHaveCount(0);
-  await page.getByRole("menuitem", { name: "Settings" }).click();
+  await sidebar.getByRole("button", { name: "Settings for Typo space" }).click();
   const settings = page.getByTestId("user-settings");
   await expect(settings).toHaveAttribute("data-settings-section", "space");
-  await settings.getByRole("button", { name: "Rename space" }).click();
+  await settings.getByRole("button", { name: "Rename project" }).click();
   await expect(settings.getByLabel("Name")).toHaveValue("Typo space");
   await settings.getByLabel("Name").fill("Temporary");
   await captureScreenshot(page, testInfo, "space-settings-rename");
@@ -125,7 +111,7 @@ test("a new space offers first Mico creation, is renamed in its settings, and is
   await expect(sidebar.getByText("Typo space", { exact: true })).toHaveCount(0);
 
   // An occupied space is deleted with its bots after one confirmation naming them.
-  await settings.getByRole("button", { name: "Delete space" }).click();
+  await settings.getByRole("button", { name: "Delete project" }).click();
   const deleteSpaceDialog = page.getByRole("alertdialog", {
     name: "Delete Temporary and its 1 bot?",
   });
@@ -134,7 +120,7 @@ test("a new space offers first Mico creation, is renamed in its settings, and is
   await deleteSpaceDialog.getByRole("button", { name: "Delete", exact: true }).click();
   await expect(sidebar.getByText("Temporary", { exact: true })).toHaveCount(0);
   await expect(page).not.toHaveURL(/\/onboarding/);
-  await expect(sidebar.getByRole("button", { name: /^Mico/ })).toHaveCount(1);
+  await expect(sidebar.getByRole("button", { name: /^Mico(?!s)/ })).toHaveCount(1);
   await page.reload();
   await expect(sidebar.getByText("Temporary", { exact: true })).toHaveCount(0);
 
@@ -142,7 +128,7 @@ test("a new space offers first Mico creation, is renamed in its settings, and is
   await page.goto("/onboarding");
   await page.waitForURL(/\/app/);
   await expect(page).not.toHaveURL(/\/onboarding/);
-  await expect(sidebar.getByRole("button", { name: /^Mico/ })).toHaveCount(1);
+  await expect(sidebar.getByRole("button", { name: /^Mico(?!s)/ })).toHaveCount(1);
 });
 
 test("deleting the last bot in a space stays in the app after first use", async ({ page }) => {
@@ -157,19 +143,16 @@ test("deleting the last bot in a space stays in the app after first use", async 
 
   const sidebar = page.locator("aside").first();
   await openNewSpace(page);
-  const dialog = page.getByRole("dialog", { name: "New space" });
+  const dialog = page.getByRole("dialog", { name: "New project" });
   await dialog.getByLabel("Name").fill("Side");
-  await dialog.getByRole("button", { name: "Create space", exact: true }).click();
+  await dialog.getByRole("button", { name: "Create project", exact: true }).click();
   await page.waitForURL(/\/(onboarding|app)/);
   await completeOnboarding(page);
   await expect(sidebar.getByText("Side", { exact: true })).toBeVisible();
 
   // Delete the only bot in the new space: the app must stay put instead of
   // forcing onboarding again.
-  const sideBot = sidebar
-    .locator('[data-sidebar-group^="space:"]')
-    .filter({ hasText: "Side" })
-    .getByRole("button", { name: /^Mico/ });
+  const sideBot = sidebar.getByRole("button", { name: /^Mico(?!s)/ });
   await sideBot.click({ button: "right" });
   await page.getByRole("menuitem", { name: "Delete" }).click();
   const deleteDialog = page.getByRole("alertdialog", { name: /Delete Mico/ });
@@ -179,13 +162,13 @@ test("deleting the last bot in a space stays in the app after first use", async 
   await expect(page).not.toHaveURL(/\/onboarding/);
   await page.reload();
   await expect(page).not.toHaveURL(/\/onboarding/);
-  await expect(sidebar.getByRole("button", { name: "Open Side" })).toBeVisible();
+  await expect(sidebar.getByRole("button", { name: "Settings for Side" })).toBeVisible();
   await expect(
     page.getByTestId("first-mico-setup"),
   ).toBeVisible();
 
-  await sidebar.getByRole("button", { name: "Actions for Side" }).click();
-  await page.getByRole("menuitem", { name: "Delete space" }).click();
+  await sidebar.getByRole("button", { name: "Settings for Side" }).click();
+  await page.getByRole("button", { name: "Delete project" }).click();
   await page
     .getByRole("alertdialog", { name: "Delete Side?" })
     .getByRole("button", { name: "Delete", exact: true })
@@ -204,9 +187,9 @@ test("a space's menu opens its settings in place, and settings can switch space"
 
   const sidebar = page.locator("aside").first();
   await openNewSpace(page);
-  const dialog = page.getByRole("dialog", { name: "New space" });
+  const dialog = page.getByRole("dialog", { name: "New project" });
   await dialog.getByLabel("Name").fill("Support");
-  await dialog.getByRole("button", { name: "Create space", exact: true }).click();
+  await dialog.getByRole("button", { name: "Create project", exact: true }).click();
   await completeOnboarding(page);
   await expect(sidebar.getByText("Support", { exact: true })).toBeVisible();
   const chatPath = new URL(page.url()).pathname;
@@ -221,13 +204,12 @@ test("a space's menu opens its settings in place, and settings can switch space"
     document.documentElement.dataset.settingsTest = "same-document";
   });
 
-  // Support is selected; Personal's menu opens Personal's settings without leaving Support.
-  await sidebar.getByRole("button", { name: "Actions for Personal" }).click();
-  await page.getByRole("menuitem", { name: "Settings" }).click();
+  // Inspect Account without leaving the project chat.
+  await sidebar.getByRole("button", { name: "Settings for Account" }).click();
   const settings = page.getByTestId("user-settings");
   await expect(settings).toHaveAttribute("data-settings-section", "space");
   const picker = settings.getByTestId("settings-space");
-  await expect(picker).toHaveText("Personal");
+  await expect(picker).toHaveText("Account");
   onChat();
   expect(await page.evaluate(() => localStorage.getItem("mycellios:space-id"))).toBe(selected);
   await expect(page.locator("html")).toHaveAttribute("data-settings-test", "same-document");
@@ -275,8 +257,7 @@ test("a space's menu opens its settings in place, and settings can switch space"
   );
 
   await settings.getByRole("button", { name: "Close user settings" }).click();
-  await sidebar.getByRole("button", { name: "Switch workspace" }).click({ button: "right" });
-  await page.getByRole("button", { name: "Space settings", exact: true }).click();
+  await sidebar.getByRole("button", { name: "Settings for Support" }).click();
   await settings.getByTestId("settings-nav-space-approvals").click();
   await expect(picker).toHaveText("Support");
   await overrides.getByRole("button", { name: "Use defaults for Approvals" }).click();

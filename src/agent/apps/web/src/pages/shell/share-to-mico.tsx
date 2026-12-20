@@ -81,7 +81,7 @@ export function ShareToMicoDialog({
           </ul>
         ) : (
           <p className="text-[13.5px] text-muted-foreground">
-            <Trans>Create a Mico in this Space first, then share again.</Trans>
+            <Trans>Create a Mico here first, then share again.</Trans>
           </p>
         )}
         <DialogFooter>

@@ -174,7 +174,7 @@ function button(label: string) {
   return found;
 }
 
-it("loads the Space activity only when opened and requests earlier events by cursor", async () => {
+it("loads the Project activity only when opened and requests earlier events by cursor", async () => {
   members.list.mockResolvedValue(ownerView);
   const event = {
     type: "space.mico.shared", actorName: "Ana", targetName: null,
@@ -214,7 +214,7 @@ it("lets the owner invite by link, copy it, change a role, remove a member and r
   expect(container.textContent).toContain("Owner");
   expect(container.textContent).toContain("Expires 2026-11-27");
   expect(container.querySelectorAll("select")).toHaveLength(1);
-  expect(container.textContent).not.toContain("Leave space");
+  expect(container.textContent).not.toContain("Leave project");
 
   await click("Create link");
   expect(invites.create).toHaveBeenCalledWith({ kind: "link" });
@@ -291,7 +291,7 @@ it("shows a member the people without invite, role or remove controls, and lets 
   expect(() => button("Remove Ana")).toThrow();
   expect(container.textContent).toContain("Member");
 
-  await click("Leave space");
+  await click("Leave project");
   expect(container.querySelector('[role="alertdialog"]')?.textContent).toContain("Leave Launch?");
   await click("Leave");
   expect(members.leave).toHaveBeenCalledOnce();
@@ -303,5 +303,5 @@ it("shows why an invitation could not be created", async () => {
   invites.create.mockRejectedValue(new Error("This space is full."));
   await show();
   await click("Create link");
-  expect(container.querySelector('[role="alert"]')?.textContent).toBe("This space is full.");
+  expect(container.querySelector('[role="alert"]')?.textContent).toBe("This project is full.");
 });

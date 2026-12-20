@@ -34,7 +34,7 @@ import { useEffect, useRef, useState } from "react";
 import { desktopDragClass } from "../../lib/desktop";
 import { readFileAsBase64 } from "../../lib/pending-attachments";
 import type { RpcClient } from "../../lib/rpc";
-import { selectedSpaceLabel, spaceLabel } from "../../lib/space-label";
+import { selectedSpaceLabel } from "../../lib/space-label";
 import { errorText } from "../../lib/user-error";
 import { TaskAgentSelect, TaskComposer } from "./TaskComposer";
 import { TaskDetail } from "./TaskDetail";
@@ -204,7 +204,7 @@ export function TasksWorkspace({
       >
         <DropdownMenu>
           <DropdownMenuTrigger
-            aria-label={t`Switch workspace`}
+            aria-label={t`Account and projects`}
             className="app-no-drag rk-tasks-space"
           >
             <span>{selectedSpaceLabel(spaces, spaceId)}</span>
@@ -219,7 +219,7 @@ export function TasksWorkspace({
                   onSpace(space.id, first ? `/app/${first.id}?view=tasks` : "/onboarding");
                 }}
               >
-                {spaceLabel(space.name)}
+                {selectedSpaceLabel(spaces, space.id)}
               </DropdownMenuItem>
             ))}
           </DropdownMenuContent>
@@ -286,7 +286,7 @@ export function TasksWorkspace({
                   ) : null}
                 </div>
               ) : null}
-              {!empty ? <p className="rk-tasks-description">{t`Task conversations from all your Micos in this workspace. They stay here until you archive them.`}</p> : null}
+              {!empty ? <p className="rk-tasks-description">{t`Task conversations from all your Micos in this view. They stay here until you archive them.`}</p> : null}
               <div className="rk-task-compose-wrap">
                 <TaskComposer
                   value={state.draft}

@@ -155,7 +155,7 @@ export function SettingsOverlay({
   voiceTarget?: { id: string; name: string; providerReady?: boolean; transcribe?: boolean };
   /** The space the per-space sections act on; it need not be the selected space. */
   space?: SettingsSpace | null;
-  spaces?: { id: string; name: string }[];
+  spaces?: { id: string; name: string; isDefault?: boolean }[];
   /** The space the app is showing; its memory config comes from the shell. */
   currentSpaceId?: string | null;
   onSpaceChange?: (spaceId: string) => void;
@@ -281,6 +281,10 @@ export function SettingsOverlay({
   const otherSpace = Boolean(spaceId && currentSpaceId && spaceId !== currentSpaceId);
   // Cached per space, so a switch never shows the previous space's config.
   const queryClient = useQueryClient();
+  const accountId = spaces.find(item => item.isDefault)?.id ?? null;
+  const accountServers = useQuery(spaceQueries(userId, accountId).mcp.servers.list.queryOptions({
+    enabled: section === "space-mcp" && Boolean(accountId && spaceId && accountId !== spaceId && !sharedSpace),
+  }));
   const otherMemoryOptions = spaceQueries(userId, spaceId).memory.providerConfig.queryOptions({
     enabled: section === "memory" && otherSpace,
   });
@@ -343,7 +347,7 @@ export function SettingsOverlay({
     }
   }, [section, requestedSection, onUsageOpen]);
 
-  const settingsTitle = serverSettings ? t`Space settings` : t`Your settings`;
+  const settingsTitle = serverSettings && !space?.isDefault ? t`Project settings` : t`Account settings`;
   // macOS draws the window buttons over the top-left of this full-window panel.
   const macWindowButtons = desktopHidesTitleBar();
   const channelsNav: NavItem = { id: "space-channels", label: t`Channels`, icon: Hash };
@@ -354,7 +358,7 @@ export function SettingsOverlay({
     { id: "space", label: t`General`, icon: Settings },
     ...(membersAvailable ? [channelsNav, { id: "space-members" as const, label: t`Members`, icon: Users }] : []),
     { id: "memory", label: t`Memory`, icon: Brain },
-    { id: "space-mcp", label: "MCP", icon: Cpu },
+    { id: "space-mcp", label: t`Connections`, keywords: "MCP", icon: Cpu },
     { id: "space-providers", label: t`Providers`, icon: Cpu },
     { id: "space-voice", label: t`Voice`, icon: Volume2 },
     { id: "space-approvals", label: t`Approvals`, icon: ShieldCheck },
@@ -368,7 +372,7 @@ export function SettingsOverlay({
     { id: "notifications", label: t`Notifications`, icon: Bell },
     { id: "voice", label: t`Voice`, icon: Volume2 },
     { id: "confirmations", label: t`Approvals`, icon: ShieldCheck },
-    { id: "space-mcp" as const, label: "MCP", icon: Cpu },
+    { id: "space-mcp" as const, label: t`Connections`, keywords: "MCP", icon: Cpu },
     ...(developerMode ? [{ id: "logs" as const, label: t`Logs`, icon: ListChecks }] : []),
     { id: "profile", label: t`Profile`, icon: UserRound, group: "account" as const },
     { id: "billing" as const, label: t`Billing`, icon: CreditCard, group: "account" as const },
@@ -603,8 +607,8 @@ export function SettingsOverlay({
                     <OptionSelect
                       className="w-56 max-w-full"
                       data-testid="settings-space"
-                      aria-label={t`Space`}
-                      options={spaces.map((option) => ({ value: option.id, label: spaceLabel(option.name) }))}
+                      aria-label={t`Account and projects`}
+                      options={spaces.map((option) => ({ value: option.id, label: option.isDefault ? t`Account` : spaceLabel(option.name) }))}
                       value={space.id}
                       disabled={panelBusy}
                       onValueChange={(next) => {
@@ -616,7 +620,7 @@ export function SettingsOverlay({
                       data-testid="settings-space"
                       className="break-words text-[13px] text-muted-foreground md:text-sm"
                     >
-                      {spaceLabel(space.name)}
+                      {space.isDefault ? t`Account` : spaceLabel(space.name)}
                     </p>
                   ) : null}
                 </div>
@@ -723,7 +727,14 @@ export function SettingsOverlay({
                   />
                 ) : null}
                 {section === "space-mcp" && space ? (
-                  <McpServersOverlay embedded onClose={requestClose} />
+                  <McpServersOverlay
+                    embedded
+                    account={space.isDefault === true}
+                    inherited={accountId && space.id !== accountId ? accountServers.data : undefined}
+                    onManageAccount={accountId && space.id !== accountId && onSpaceChange
+                      ? () => leaveSettings(() => onSpaceChange(accountId)) : undefined}
+                    onClose={requestClose}
+                  />
                 ) : null}
                 {section === "confirmations" ? <ApprovalRulesSettings scope="account" /> : null}
                 {section === "profile" ? (

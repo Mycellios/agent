@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import type { Space } from "@mycellios/contracts";
-import type { ComponentProps, ReactNode } from "react";
+import type { ComponentProps } from "react";
 import { act } from "react";
 import type { Root } from "react-dom/client";
 import { createRoot } from "react-dom/client";
@@ -10,48 +10,14 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 vi.mock("@lingui/react/macro", () => ({
   useLingui: () => ({ t: (parts: TemplateStringsArray) => parts.join("") }),
 }));
-vi.mock("../../components/ServerConnections", () => ({ ServerConnections: () => null }));
-vi.mock("../../components/IconTooltip", () => ({
-  IconTooltip: ({ children }: { children: ReactNode }) => children,
+vi.mock("@lingui/core/macro", () => ({ t: (parts: TemplateStringsArray) => parts.join("") }));
+vi.mock("@mycellios/ui-web", () => ({
+  Button: ({ variant: _variant, size: _size, ...props }: ComponentProps<"button"> & {
+    variant?: string; size?: string;
+  }) => <button type="button" {...props} />,
 }));
-vi.mock("./bot-picker", () => ({ BotCreatePicker: () => null }));
-vi.mock("@mycellios/ui-web", async () => {
-  const { createContext: context, useContext: use } = await import("react");
-  const Opener = context<(open: boolean) => void>(() => undefined);
-  return {
-    Button: ({
-      variant: _variant,
-      size: _size,
-      ...props
-    }: ComponentProps<"button"> & {
-      variant?: string;
-      size?: string;
-    }) => <button type="button" {...props} />,
-    Popover: ({
-      children,
-      onOpenChange,
-    }: {
-      children?: ReactNode;
-      onOpenChange: (open: boolean) => void;
-    }) => <Opener.Provider value={onOpenChange}>{children}</Opener.Provider>,
-    PopoverTrigger: ({
-      children,
-      onContextMenu: _menu,
-      onKeyDown: _key,
-      ...props
-    }: ComponentProps<"button">) => {
-      const open = use(Opener);
-      return (
-        <button type="button" {...props} onClick={() => open(true)}>
-          {children}
-        </button>
-      );
-    },
-    PopoverContent: ({ children }: { children?: ReactNode }) => <div>{children}</div>,
-  };
-});
 
-import { SidebarHeader } from "./sidebar-header";
+import { AccountProjects } from "./AccountProjects";
 
 let container: HTMLDivElement;
 let root: Root;
@@ -80,54 +46,43 @@ const personal = {
   botSections: [],
 } as Space;
 
-async function show(props: Partial<ComponentProps<typeof SidebarHeader>>) {
+async function show(props: Partial<ComponentProps<typeof AccountProjects>> = {}) {
   const noop = () => undefined;
-  await act(async () =>
-    root.render(
-      <SidebarHeader
-        createMenuOpen={false}
-        setCreateMenuOpen={noop}
-        activityMode={false}
-        toggleActivityMode={noop}
-        setBotsSidebarCollapsedPref={noop}
-        bots={[]}
-        setMobileSidebarOpen={noop}
-        setPanel={noop}
-        navigate={noop}
-        setNewSpaceOpen={noop}
-        setCreateBotOpen={noop}
-        spaces={[personal]}
-        spaceId={personal.id}
-        onSpace={noop}
-        onSpaceSettings={noop}
-        history={{ canBack: false, canForward: false, back: noop, forward: noop }}
-        {...props}
-      />,
-    ),
-  );
-  await act(async () =>
-    container.querySelector<HTMLButtonElement>('[aria-label="Switch workspace"]')?.click(),
-  );
+  await act(async () => root.render(
+    <AccountProjects spaces={[personal]} currentId={personal.id} shared={[]} onOpen={noop}
+      onCreate={noop} onShared={noop} onSettings={noop} onFiles={noop} onMemory={noop} {...props} />,
+  ));
 }
 
-it("lists Spaces shared with the account by name and owner, opening their people", async () => {
-  const onSpace = vi.fn();
-  const onSharedSpace = vi.fn();
-  await show({
-    onSpace,
-    onSharedSpace,
-    sharedSpaces: [{ id: "space-launch", name: "Launch", role: "member", ownerName: "Ana" }],
-  });
+it("lists shared projects by name and owner without switching to their private chats", async () => {
+  const onOpen = vi.fn();
+  const onShared = vi.fn();
+  await show({ onOpen, onShared, shared: [{ id: "launch", name: "Launch", role: "member", ownerName: "Ana" }] });
   const shared = container.querySelector<HTMLButtonElement>('[data-testid="shared-space"]');
   expect(shared?.textContent).toBe("LaunchAna");
   await act(async () => shared!.click());
-  expect(onSharedSpace).toHaveBeenCalledWith("space-launch");
-  expect(onSpace).not.toHaveBeenCalled();
+  expect(onShared).toHaveBeenCalledWith("launch");
+  expect(onOpen).not.toHaveBeenCalled();
 });
 
-it("shows no shared Spaces while the deployment keeps Space members off", async () => {
-  await show({ onSharedSpace: vi.fn() });
+it("offers the first project without leaking the old default name or inactive shared rows", async () => {
+  const onCreate = vi.fn();
+  await show({ onCreate });
   expect(container.querySelector('[data-testid="shared-space"]')).toBeNull();
-  // A single Space needs no switcher on desktop.
-  expect(container.querySelector('[aria-label="Switch workspace"]')).toBeNull();
+  expect(container.querySelector('[aria-current="page"]')?.textContent).toContain("Account");
+  expect(container.textContent).not.toContain("Personal");
+  await act(async () => container.querySelector<HTMLButtonElement>('[aria-label="New project"]')!.click());
+  expect(onCreate).toHaveBeenCalledOnce();
+});
+
+it("keeps the active project visible when folded and navigates to the selected Mico", async () => {
+  const onOpen = vi.fn();
+  const project = { ...personal, name: "Finance", id: "p", isDefault: false, bots: [{ id: "mico" }] } as Space;
+  await show({ onOpen, spaces: [personal, project] });
+  const find = () => Array.from(container.querySelectorAll("button")).find(button => button.textContent?.includes("Finance"));
+  await act(async () => find()!.click());
+  expect(onOpen).toHaveBeenCalledWith("p", "/app/mico");
+  await show({ spaces: [personal, project], currentId: "p" });
+  await act(async () => container.querySelector<HTMLButtonElement>("[aria-expanded]")!.click());
+  expect(find()?.getAttribute("aria-current")).toBe("page");
 });

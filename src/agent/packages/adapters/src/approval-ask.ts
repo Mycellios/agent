@@ -156,7 +156,7 @@ export function buildApprovalAskBlock(
     actions:
       toolName === "create_space"
         ? [
-            { id: "allow", label: "Create space", outcome: "created" },
+            { id: "allow", label: "Create project", outcome: "created" },
             { id: "deny", label: "Cancel", outcome: "cancelled" },
           ]
         : (options?.requireOnce || toolRequiresExplicitApproval(toolName))
@@ -192,7 +192,7 @@ function describeApprovalAction(toolName: string, args: Record<string, unknown>)
   }
   if (toolName === "create_space") {
     const name = args.name ? String(args.name) : "Untitled";
-    return `Create space “${name}”`;
+    return `Create project “${name}”`;
   }
   const target = webFetchSite(toolName, args) ?? pickScopeLabel(args);
   return target ? `${toolName} → ${target}` : toolName;
@@ -209,7 +209,7 @@ function formatApprovalDetail(
   }
   if (toolName === "create_space") {
     lines.push(
-      "Bots, groups, chats, files, memory, and integrations in this space stay separate from other spaces.",
+      "Micos, groups, chats, files and memory stay separate from other projects. Connections shared from Account are available here.",
     );
   }
   // A fetch carries data in its path and query, so the card shows the whole URL.

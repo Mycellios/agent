@@ -72,7 +72,7 @@ export function ProfileOverview({ name, accountId, bots, timezone, onEdit, disab
     if (!stats || !visible || shareLock.current) return;
     const captured = live.current; shareLock.current = true; setSharing(true); setShareError("");
     try {
-      const svg = profileShareSvg({ name: displayName, title: t`My year with Mycellios`, subtitle: `${date(stats.days[0]!.date)} – ${date(visible.today)}`, metrics: tiles, days: stats.cells, partial: stats.partial ? t`Partial recorded usage` : t`Recorded activity in this space` });
+      const svg = profileShareSvg({ name: displayName, title: t`My year with Mycellios`, subtitle: `${date(stats.days[0]!.date)} – ${date(visible.today)}`, metrics: tiles, days: stats.cells, partial: stats.partial ? t`Partial recorded usage` : t`Recorded activity here` });
       const source = URL.createObjectURL(new Blob([svg], { type: "image/svg+xml" }));
       let blob: Blob;
       try {
@@ -94,8 +94,8 @@ export function ProfileOverview({ name, accountId, bots, timezone, onEdit, disab
     {failed && <div role="alert" className="flex flex-wrap items-center gap-3 text-sm"><p>{visible ? t`Could not refresh. Showing the last loaded report.` : t`Could not load your activity.`}</p><Button variant="outline" size="sm" onClick={() => setAttempt(n => n + 1)}>{t`Retry`}</Button></div>}
     {stats && report && <>
       <dl className="rk-profile-tiles">{tiles.map(tile => <div className="rk-profile-tile" key={tile.label}><dt>{tile.label}</dt><dd><strong>{tile.value}</strong><span>{tile.detail}</span></dd></div>)}</dl>
-      <section className="rk-profile-section"><h3>{t`Activity in this space`}</h3><p className="rk-profile-caption">{t`${activeDays} active days in the past year`} · {zone}</p>
-        <p className="rk-profile-caption">{t`Your account's recorded AI calls in this space, across devices. Tokens include cache usage.`}</p>
+      <section className="rk-profile-section"><h3>{t`Activity here`}</h3><p className="rk-profile-caption">{t`${activeDays} active days in the past year`} · {zone}</p>
+        <p className="rk-profile-caption">{t`Your account's recorded AI calls here, across devices. Tokens include cache usage.`}</p>
         {stats.partial && <p className="rk-profile-caption" role="status">{t`Some usage is missing. Token totals, rankings and costs show the recorded portion.`}</p>}
         <div className="rk-profile-calendar"><div ref={heatScroll} className="rk-profile-heat-scroll"><div className="rk-profile-months" aria-hidden="true" style={{ "--weeks": stats.cells.length / 7 } as CSSProperties}>{stats.cells.map((day, i) => day && (day.date.endsWith("-01") || i === stats.cells.findIndex(Boolean)) ? <span key={day.date} style={{ gridColumn: Math.floor(i / 7) + 1 }}>{new Intl.DateTimeFormat(i18n.locale, { month: "short", timeZone: "UTC" }).format(civilDate(day.date))}</span> : null)}</div>
           <div className="rk-profile-heat" role="group" aria-label={t`Activity calendar`} style={{ "--weeks": stats.cells.length / 7 } as CSSProperties}>{stats.cells.map((day, i) => {

@@ -118,7 +118,7 @@ export function HostedWebShareDialog({
                 <NativeSelectOption value="private">{t`Only you`}</NativeSelectOption>
                 {loaded.spaceShared ? (
                   <>
-                    <NativeSelectOption value="space">{t`Everyone in this Space`}</NativeSelectOption>
+                    <NativeSelectOption value="space">{t`Everyone in this project`}</NativeSelectOption>
                     <NativeSelectOption value="people">{t`Selected people`}</NativeSelectOption>
                   </>
                 ) : null}
@@ -132,7 +132,7 @@ export function HostedWebShareDialog({
             ) : null}
             {visibility === "space" ? (
               <label className="grid gap-1 text-sm">
-                {t`Everyone in this Space`}
+                {t`Everyone in this project`}
                 <NativeSelect
                   value={spaceRole}
                   onChange={(event) => setSpaceRole(event.target.value as HostedWebMemberRole)}
@@ -151,7 +151,7 @@ export function HostedWebShareDialog({
                   {visibility === "people" ? t`People` : t`People with their own role`}
                 </legend>
                 {people.length === 0 ? (
-                  <p className="text-sm">{t`Nobody else is in this Space yet.`}</p>
+                  <p className="text-sm">{t`Nobody else is here yet.`}</p>
                 ) : (
                   people.map((person) => {
                     const name = person.name || t`Member`;

@@ -185,14 +185,14 @@ export function AppBehaviorPanel({ onBusyChange }: { onBusyChange?: (busy: boole
     <SettingsRow label={<Label htmlFor={`${id}-${key}`}>{label}</Label>} description={description}
       control={<Switch id={`${id}-${key}`} disabled={busy || !native || disabled} checked={checked} onCheckedChange={onChange} />} />;
   return <div className="space-y-6">
-    {!bridge ? <p className="text-sm text-muted-foreground">{t`Computer controls require Mycellios Desktop. Workspace restoration also works on the web.`}</p> : null}
+    {!bridge ? <p className="text-sm text-muted-foreground">{t`Computer controls require Mycellios Desktop. Reopening a project also works on the web.`}</p> : null}
     {!bridge && desktopBridge() && <p className="text-sm text-muted-foreground">{t`Restart the updated desktop app to manage computer settings here.`}</p>}
     {bridge && !value && !error && <LoadingSkeleton layout="settings" rows={2} />}
     <SettingsGroup title={t`Startup and quit`}>
       {value && value.launchAtLogin !== null && switchRow("login", t`Open Mycellios at login`,
         t`Open the application when you sign in on this computer.`, value.launchAtLogin, launchAtLogin => void save({ launchAtLogin }))}
-      <SettingsRow label={<Label htmlFor={`${id}-restore`}>{t`Restore the last workspace on startup`}</Label>}
-        description={t`Open the space and conversation from the previous session.`}
+      <SettingsRow label={<Label htmlFor={`${id}-restore`}>{t`Reopen the last project on startup`}</Label>}
+        description={t`Return to your last conversation in Account or a project.`}
         control={<Switch id={`${id}-restore`} checked={general.restoreLastWorkspace} onCheckedChange={restoreLastWorkspace => {
           try { setGeneralPreferences({ restoreLastWorkspace }); setError(""); } catch { setError(t`Could not save this preference.`); }
         }} />} />

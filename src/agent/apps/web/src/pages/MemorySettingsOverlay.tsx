@@ -41,7 +41,7 @@ function ScopePicker({
     <Field aria-labelledby={labelId}>
       <SettingsLabel
         name={t`Default scope`}
-        help={t`Isolated keeps each agent's memory separate. Shared lets agents in this space use shared facts.`}
+        help={t`Isolated keeps each agent's memory separate. Shared lets Micos here use shared facts.`}
       >
         <FieldLabel id={labelId}>
           <Trans>Default scope</Trans>

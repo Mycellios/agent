@@ -68,7 +68,7 @@ export function SpaceMemorySection() {
         <Trans>General memory</Trans>
       </SettingsSectionHeading>
       <p className="mt-1 text-[13px] text-muted-foreground">
-        <Trans>Your Micos in this space can use these notes. Micos set to isolated memory do not read them.</Trans>
+        <Trans>Your Micos here can use these notes. Micos set to isolated memory do not read them.</Trans>
       </p>
       <div className="mt-3">
         <MemoryDocumentList input={{ scope: "user" }} testId="space-memory-list" />

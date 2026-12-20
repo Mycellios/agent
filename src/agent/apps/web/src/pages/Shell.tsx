@@ -172,6 +172,7 @@ import { connectThisComputer, defaultComputerMode, desktopBridge, desktopDragCla
 import { privateMicosBridge } from "../lib/private-micos";
 import { notificationTarget } from "../pwa/notification-target";
 import { ReviewWorkspacePanel } from "../components/ReviewWorkspacePanel";
+import { AccountProjects } from "./shell/AccountProjects";
 import { SidebarProjects } from "../components/SidebarProjects";
 import { PrivateMicosRoster } from "../components/PrivateMicosRoster";
 import { useProjects } from "../lib/use-projects";
@@ -510,7 +511,7 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
   }, [voiceConversation]);
   const [sideQuestionTargets, setSideQuestionTargets] = useState<Record<string, SideQuestionTarget>>({});
   useEffect(() => setSideQuestionTargets({}), [userId]);
-  const [creatingProject, setCreatingProject] = useState(false);
+  const [creatingFolder, setCreatingFolder] = useState(false);
   const [createMenuOpen, setCreateMenuOpen] = useCreateMenu();
   // A revisited space, or the shell reopened from another page, starts from what it showed
   // last time while its fresh bootstrap loads.
@@ -2295,14 +2296,16 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
   const sidebarSpaces = useMemo(
     () =>
       spaces.length > 0
-        ? spaces.map((space) =>
-            space.id === bootstrapMe?.spaceId ? { ...space, bots, groups, botSections } : space,
-          )
+        ? spaces.map((space) => ({
+            ...space,
+            name: space.isDefault ? t`Account` : space.name,
+            ...(space.id === bootstrapMe?.spaceId ? { bots, groups, botSections } : {}),
+          }))
         : bootstrapMe
           ? [
               {
                 id: bootstrapMe.spaceId,
-                name: "Personal",
+                name: t`Account`,
                 isDefault: true,
                 hasContent: true,
                 canRename: false,
@@ -2313,7 +2316,7 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
               },
             ]
           : [],
-    [bootstrapMe, botSections, bots, groups, spaces],
+    [bootstrapMe, botSections, bots, groups, spaces, t],
   );
   const warmConversation = useCallback(async (id: string, threadId?: string, pendingQuestion = false, spaceId = shellSpaceId) => {
     if (!userId || document.visibilityState !== "visible") return;
@@ -2358,12 +2361,14 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
   }, [waitingChats, warmConversation]);
   const sidebarGroups = useMemo(
     () =>
-      sidebarGroupsForSpaces(sidebarSpaces, miniSidebar ? "" : query, {
+      sidebarGroupsForSpaces(query.trim() || miniSidebar || !currentSpaceId
+        ? sidebarSpaces
+        : sidebarSpaces.filter(item => item.id === currentSpaceId), miniSidebar ? "" : query.trim(), {
         pinned: t`Pinned`,
         unassigned: t`Unassigned`,
-        space: t`Space`,
+        space: t`Project`,
       }),
-    [sidebarSpaces, query, miniSidebar, t],
+    [sidebarSpaces, query, miniSidebar, currentSpaceId, t],
   );
   const sidebarFolders = useMemo(() => sidebarSpaces.flatMap(space => sidebarFolderTree(space.botSections)
     .map(folder => ({ id: folder.id, path: sidebarSpaces.length > 1 ? `${space.name} · ${folder.path}` : folder.path }))), [sidebarSpaces]);
@@ -3918,7 +3923,8 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
   }
 
   function openSettings(section: SettingsSection = "general", spaceId: string | null = null) {
-    setOverlay({ kind: "settings", section, spaceId });
+    const account = spaces.find(item => item.isDefault);
+    setOverlay({ kind: "settings", section, spaceId: spaceId ?? (section === "space-mcp" ? account?.id ?? null : null) });
   }
 
   // Space-scoped sections bind their own rpc client to this space, so another
@@ -5276,13 +5282,6 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
         }
       >
         <SidebarHeader
-          spaces={spaces} spaceId={currentSpaceId} onSpace={openRosterChat}
-          sharedSpaces={bootstrapMe?.spaceMembersEnabled ? sharedSpaces : undefined}
-          onSharedSpace={(spaceId) => openSettings("space-channels", spaceId)}
-          onChannels={bootstrapMe?.spaceMembersEnabled && currentSpaceId &&
-            spaces.some((space) => space.id === currentSpaceId && !space.isDefault)
-            ? () => openSettings("space-channels", currentSpaceId) : undefined}
-          onSpaceSettings={() => currentSpaceId ? openSpaceSettings(currentSpaceId) : openSettings("general")}
           history={chatHistory} onRoutines={showRoutines} onWorkflows={showWorkflows}
           onTasks={showTasks} onSchedule={showSchedule} onUsage={showUsage}
           mini={miniSidebar}
@@ -5307,9 +5306,9 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
           setMobileSidebarOpen={setMobileSidebarOpen}
           setPanel={setPanel}
           navigate={navigate}
-          setNewSpaceOpen={setNewSpaceOpen}
+          onCreateChatFolder={() => { setBotsSidebarCollapsedPref(false); setQuery(""); if (activityMode) toggleActivityMode(); setCreatingFolder(true); }}
           setCreateBotOpen={setCreateBotOpen}
-          onCreateProject={() => { setBotsSidebarCollapsedPref(false); setQuery(""); if (activityMode) toggleActivityMode(); setCreatingProject(true); }}
+          onCreateProject={() => { setBotsSidebarCollapsedPref(false); setQuery(""); if (activityMode) toggleActivityMode(); setNewSpaceOpen(true); }}
         />
         <div className={`rk-scroll flex min-h-0 flex-1 flex-col overflow-y-auto ${isMobileSidebar ? "gap-1 px-3 pb-4" : "scroll-fade-y scroll-fade-12 gap-0.5 px-2.5 pb-2.5"}`}>
           {showSpaceSearch && !miniSidebar ? (
@@ -5337,6 +5336,19 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
                   }}
                 />
               ) : null}
+              {!miniSidebar && !activityMode && !showSpaceSearch && currentSpaceId ? (
+                <AccountProjects
+                  spaces={sidebarSpaces}
+                  currentId={currentSpaceId}
+                  shared={bootstrapMe?.spaceMembersEnabled ? sharedSpaces : []}
+                  onOpen={openRosterChat}
+                  onShared={id => openSettings("space-channels", id)}
+                  onSettings={openSpaceSettings}
+                  onCreate={() => setNewSpaceOpen(true)}
+                  onFiles={() => showLibrary()}
+                  onMemory={() => showMemory()}
+                />
+              ) : null}
               {!miniSidebar && !activityMode && !showSpaceSearch && currentSpaceId ? <NeedsYouOverview rpc={rpc} mobile={isMobileSidebar}
                 openChat={path => openSpaceChat(currentSpaceId, path)} /> : null}
               {!miniSidebar && !activityMode && !showSpaceSearch ? <NeedsYouGroup groups={sidebarGroups} mobile={isMobileSidebar} openSpaceChat={openSpaceChat}
@@ -5347,7 +5359,7 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
                 }} /> : null}
               {!miniSidebar && !activityMode ? <SidebarProjects key={JSON.stringify([userId, currentSpaceId])} projects={projectCollection.projects} rpc={rpc} bots={bots}
                 historyPreferenceKey={userId && currentSpaceId ? projectHistoryPreferenceKey(userId, currentSpaceId) : undefined}
-                activeThread={taskScope?.taskThreadId} creating={creatingProject} onCreating={setCreatingProject} onRefresh={projectCollection.refresh} failed={projectCollection.error}
+                activeThread={taskScope?.taskThreadId} creating={creatingFolder} onCreating={setCreatingFolder} onRefresh={projectCollection.refresh} failed={projectCollection.error}
                 onWarm={readingFirstHistory ? undefined : warmProjectConversation}
                 onSelect={(botId, threadId) => {
                   if (currentSpaceId) openSpaceChat(currentSpaceId, `/app/${encodeURIComponent(botId)}?task=${encodeURIComponent(threadId)}`);
@@ -6077,7 +6089,7 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
               }
             />
             <DropdownMenuContent
-              aria-label={t`Actions for space`}
+              aria-label={t`Project actions`}
               align="start"
               sideOffset={0}
               className="w-[220px]"
@@ -6102,7 +6114,7 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
                   }}
                 >
                   <Trash2 />
-                  {t`Delete space`}
+                  {t`Delete project`}
                 </DropdownMenuItem>
               ) : null}
             </DropdownMenuContent>
@@ -6307,7 +6319,7 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
           />
         ) : null}
         {overlay?.kind === "mcp" ? (
-          <McpServersOverlay editServerId={overlay.serverId} onClose={() => setOverlay(null)} />
+          <McpServersOverlay account={spaces.some(item => item.id === currentSpaceId && item.isDefault)} editServerId={overlay.serverId} onClose={() => setOverlay(null)} />
         ) : null}
         {overlay?.kind === "messaging" ? (
           <MessagingSettingsOverlay onClose={() => setOverlay(null)} />
@@ -6357,7 +6369,10 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
             usage={usage}
             onUsageOpen={refreshUsage}
             section={overlay.section}
-            onSectionChange={(section) => setOverlay({ ...overlay, section })}
+            onSectionChange={(section) => {
+              if (section === "space-mcp" && overlay.spaceId === null) openSettings(section);
+              else setOverlay({ ...overlay, section });
+            }}
             billingEnabled={bootstrapMe?.billingEnabled === true}
             sandboxProvider={bootstrapMe?.sandboxProvider}
             onSandboxProviderChange={(sandboxProvider) =>

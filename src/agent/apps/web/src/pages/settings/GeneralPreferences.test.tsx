@@ -41,7 +41,7 @@ it("shows native capabilities on web as unavailable while keeping session restor
   expect(toggle(div,"Quick server reconnection").disabled).toBe(true);
   expect(toggle(div,"Open Mycellios at login").disabled).toBe(true);
   expect(toggle(div,"Keep the computer awake").disabled).toBe(true);
-  const restore=toggle(div,"Restore the last workspace on startup");
+  const restore=toggle(div,"Reopen the last project on startup");
   expect(restore.disabled).toBe(false);await act(async()=>restore.click());
   expect(JSON.parse(localStorage.getItem("mycellios.general.v1")!).restoreLastWorkspace).toBe(false);
 });

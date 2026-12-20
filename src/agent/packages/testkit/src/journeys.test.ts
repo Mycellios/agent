@@ -3134,7 +3134,7 @@ describeJourneys("required product journeys", () => {
     await expect(prisma.run.count({ where: { routineId: routine.id } })).resolves.toBe(0);
   });
 
-  it("24: chat creates a space only after explicit approval", async () => {
+  it("24: chat creates a project only after explicit approval", async () => {
     const cookie = await signup(app, `space-chat-j-${stamp}@mycellios.test`, "Space Chat");
     const me = await rpc<Me>(app, cookie, "me");
     const bot = await rpc<Bot>(app, cookie, "bots/create", {
@@ -3147,7 +3147,7 @@ describeJourneys("required product journeys", () => {
     const membershipsBefore = await prisma.spaceMember.count({ where: { userId: me.userId } });
     const sent = await rpc<{ runId: string }>(app, cookie, "threads/send", {
       botId: bot.id,
-      text: "create a space named Customer support",
+      text: "create a project named Customer support",
     });
     const waiting = await waitFor(
       app,
@@ -3156,7 +3156,7 @@ describeJourneys("required product journeys", () => {
       (snap) => snap.run?.id === sent.runId && snap.run.status === "waiting_input",
     );
     const approval = JSON.stringify(waiting.messages);
-    expect(approval).toContain("Create space");
+    expect(approval).toContain("Create project");
     expect(approval).toContain("Customer support");
     expect(approval).toContain("Cancel");
     expect(approval).not.toContain("Always allow this tool");
