@@ -32,6 +32,7 @@ import {
   type PrismaClient,
   releaseBotMessageRequestInTransaction,
   settleRecipientInTransaction,
+  THREAD_WRITE_TRANSACTION_OPTIONS,
   withTransactionRetry,
 } from "@mycellios/db";
 import { getLogger } from "@mycellios/logging";
@@ -389,7 +390,7 @@ export async function messageBot(
         });
         notices.push({ threadId: run.threadId, seq: outboundEvent.seq });
         return { ok: true as const, runIds, notices, requestId, held: Boolean(answerRequest && holdsAnswer) };
-      }),
+      }, THREAD_WRITE_TRANSACTION_OPTIONS),
     );
   } catch (error) {
     // Two concurrent retries can both miss the in-transaction lookup; the
