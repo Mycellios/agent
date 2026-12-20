@@ -32,7 +32,7 @@ function Preview() {
   } } as unknown as RpcClient;
   return <main className="flex h-dvh min-w-0 bg-background text-foreground">
     <aside className={`rk-scroll w-64 min-w-0 shrink-0 overflow-y-auto border-e border-border bg-sidebar p-2 max-[600px]:absolute max-[600px]:inset-y-0 max-[600px]:start-0 max-[600px]:z-40 ${mobileOpen ? "" : "max-[600px]:hidden"}`}>
-      <header className="flex items-center justify-between p-2"><strong>Mycellios</strong><button aria-label="New project" onClick={() => setCreating(true)}>+</button></header>
+      <header className="flex items-center justify-between p-2"><strong>Mycellios</strong><button aria-label="New chat folder" onClick={() => setCreating(true)}>+</button></header>
       <SidebarProjects rpc={rpc} bots={[{ id: "developer", name: "Developer" }, { id: "reviewer", name: "Reviewer" }]} projects={projects} creating={creating} onCreating={setCreating} activeThread={chat}
         onRefresh={() => setProjects([...saved])} failed={false} onSelect={(_, id) => { select(id); setMobileOpen(false); }} />
       <div className="p-2 text-sm text-muted-foreground">Micos</div><button onClick={() => select("")} className="w-full rounded-lg p-2 text-start text-sm">Personal assistant</button>

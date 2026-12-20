@@ -467,10 +467,36 @@ it("shows a shared server as available to every Mico, without per-Mico choices",
   const root = createRoot(host);
   try {
     await act(async () => root.render(overlay()));
-    await vi.waitFor(() => expect(host.textContent).toContain("Every Mico can use it"));
+    await vi.waitFor(() => expect(host.textContent).toContain("Available to all your Micos here."));
     expect(host.textContent).not.toContain("Nereo");
     const toggle = [...host.querySelectorAll('[role="switch"]')].at(-1);
     expect(toggle?.getAttribute("aria-checked")).toBe("true");
+  } finally {
+    await act(async () => root.unmount());
+  }
+});
+
+it("shares only the reviewed account connection with projects and identifies local overrides", async () => {
+  const remote: McpServer = { ...sharedServer(true), slug: "posts", transport: "streamable_http", revision: 4 };
+  mocks.list.mockReset().mockResolvedValue([remote]);
+  mocks.share.mockResolvedValue({ ...remote, accountWide: true });
+  const host = document.createElement("div");
+  const root = createRoot(host);
+  const render = (account: boolean) => act(async () => root.render(
+    <QueryClientProvider client={client}>
+      <McpServersOverlay account={account} onClose={() => {}} onManageAccount={account ? undefined : vi.fn()}
+        inherited={account ? [] : [{ ...remote, id: "account-server", accountWide: true }]} />
+    </QueryClientProvider>,
+  ));
+  try {
+    await render(true);
+    const toggle = () => host.querySelector<HTMLButtonElement>('[aria-label="Include all my projects"]');
+    await vi.waitFor(() => expect(toggle()?.disabled).toBe(false));
+    await act(async () => toggle()!.click());
+    expect(mocks.share).toHaveBeenCalledWith({ id: remote.id, allMicos: true, accountWide: true, revision: 4 });
+    await render(false);
+    expect(toggle()).toBeNull();
+    expect(host.textContent).toContain("The project connection takes priority.");
   } finally {
     await act(async () => root.unmount());
   }

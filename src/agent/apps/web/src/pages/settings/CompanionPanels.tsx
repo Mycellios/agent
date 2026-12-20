@@ -100,7 +100,7 @@ export function MicosSettingsPanel({
             />
           ))
         ) : (
-          <p className="px-4 py-3 text-sm text-muted-foreground">{t`No Micos in this space.`}</p>
+          <p className="px-4 py-3 text-sm text-muted-foreground">{t`No Micos here yet.`}</p>
         )}
       </SettingsGroup>
       {bots.length > 0 && matchingBots.length === 0 && <p role="status" className="py-3 text-sm text-muted-foreground">{t`No Micos match your search.`}</p>}

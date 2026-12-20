@@ -126,7 +126,7 @@ describe("SpaceSettingsPanel", () => {
   it("renames the space in place", async () => {
     const onRename = vi.fn(async () => undefined);
     await render({ onRename });
-    await click("Rename space");
+    await click("Rename project");
     expect(container.querySelector("input")?.value).toBe("Support");
     await type("  Help desk  ");
     await submit();
@@ -140,10 +140,10 @@ describe("SpaceSettingsPanel", () => {
         throw new Error("   ");
       },
     });
-    await click("Rename space");
+    await click("Rename project");
     await type("Help desk");
     await submit();
-    expect(container.textContent).toContain("Could not rename space");
+    expect(container.textContent).toContain("Could not rename project");
   });
 
   it("shows neither rename nor delete to a space it cannot change", async () => {
@@ -151,9 +151,17 @@ describe("SpaceSettingsPanel", () => {
       space: { id: "space-a", name: "Personal", canRename: false, canDelete: false },
     });
     expect(container.textContent).toContain("Personal");
-    expect(button("Rename space")).toBeUndefined();
-    expect(button("Delete space")).toBeUndefined();
-    expect(button("Export space")).toBeUndefined();
+    expect(button("Rename project")).toBeUndefined();
+    expect(button("Delete project")).toBeUndefined();
+    expect(button("Export project")).toBeUndefined();
+  });
+
+  it("keeps account data export separate from project rename and deletion", async () => {
+    await render({ space: { id: "account", name: "Personal", isDefault: true, canRename: true, canDelete: false } });
+    expect(container.textContent).toContain("Account");
+    expect(button("Rename project")).toBeUndefined();
+    expect(button("Delete project")).toBeUndefined();
+    expect(button("Export account Micos")).toBeDefined();
   });
 
   it("lets the owner download the space export and says when it is incomplete", async () => {
@@ -167,7 +175,7 @@ describe("SpaceSettingsPanel", () => {
       .spyOn(HTMLAnchorElement.prototype, "click")
       .mockImplementation(() => undefined);
     await render({});
-    await click("Export space");
+    await click("Export project");
     expect(spaces.export).toHaveBeenCalledWith({ spaceId: "space-a" });
     expect(createObjectURL).toHaveBeenCalledTimes(1);
     expect(anchorClick).toHaveBeenCalledTimes(1);
@@ -178,18 +186,18 @@ describe("SpaceSettingsPanel", () => {
   it("shows the server's refusal instead of downloading", async () => {
     spaces.export.mockRejectedValueOnce(new Error("Only the Space's owner can export it."));
     await render({});
-    await click("Export space");
+    await click("Export project");
     expect(container.querySelector('[role="alert"]')?.textContent).toBe(
-      "Only the Space's owner can export it.",
+      "Only the owner can export this data.",
     );
   });
 
   it("names the file after the space and the day", () => {
     expect(spaceArchiveFileName("Équipe / Ventas 2026", "2026-11-28T10:00:00.000Z")).toBe(
-      "mycellios-space-equipe-ventas-2026-2026-11-28.json",
+      "mycellios-project-equipe-ventas-2026-2026-11-28.json",
     );
     expect(spaceArchiveFileName("???", "2026-11-28T10:00:00.000Z")).toBe(
-      "mycellios-space-space-2026-11-28.json",
+      "mycellios-project-project-2026-11-28.json",
     );
   });
 
@@ -205,7 +213,7 @@ describe("SpaceSettingsPanel", () => {
       },
       onDelete,
     });
-    await click("Delete space");
+    await click("Delete project");
     expect(container.querySelector("h2")?.textContent).toBe("Delete Support and its 2 bots?");
     await click("Delete");
     expect(onDelete).toHaveBeenCalledTimes(1);
@@ -213,7 +221,7 @@ describe("SpaceSettingsPanel", () => {
 
   it("asks plainly when the space has no bots", async () => {
     await render({});
-    await click("Delete space");
+    await click("Delete project");
     expect(container.querySelector("h2")?.textContent).toBe("Delete Support?");
   });
 });

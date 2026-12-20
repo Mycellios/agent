@@ -95,7 +95,7 @@ export function SpaceBotsModelNotice({ refreshKey }: { refreshKey?: unknown }) {
             disabled={pending}
             onClick={() => setConfirming(true)}
           >
-            {pending ? <Trans>Switching…</Trans> : <Trans>Use space default</Trans>}
+            {pending ? <Trans>Switching…</Trans> : <Trans>Use default settings</Trans>}
           </Button>
         </>
       ) : null}

@@ -114,12 +114,12 @@ export function SpaceMembersPanel({
   const activityLabels: Record<SpaceAuditEventType, string> = {
     "space.invitation.created": t`Created an invitation`,
     "space.invitation.revoked": t`Revoked an invitation`,
-    "space.member.joined": t`Joined the Space`,
-    "space.member.left": t`Left the Space`,
+    "space.member.joined": t`Joined the project`,
+    "space.member.left": t`Left the project`,
     "space.member.removed": t`Removed a member`,
     "space.member.role_changed": t`Changed a member's role`,
     "space.mico.shared": t`Changed Mico sharing`,
-    "space.exported": t`Exported the Space`,
+    "space.exported": t`Exported the project`,
   };
   const activityEntries = [...new Map(
     [...(activity.data ?? []), ...(earlierActivity?.entries ?? [])].map((entry) => [entry.id, entry]),
@@ -267,7 +267,7 @@ export function SpaceMembersPanel({
       ) : null}
 
       {manages ? <SettingsGroup>
-        <SettingsRow label={t`Space activity`} control={
+        <SettingsRow label={t`Project activity`} control={
           <Button size="sm" variant="outline" aria-expanded={showActivity}
             onClick={() => {
               setEarlierActivity(null);
@@ -279,7 +279,7 @@ export function SpaceMembersPanel({
         {showActivity ? <>
           {activity.isPending ? <LoadingSkeleton layout="settings" /> : null}
           {activity.error ? <p role="alert" className="p-3">{errorText(activity.error)}</p> : null}
-          {!activity.error && activity.data?.length === 0 ? <p className="p-3 text-sm">{t`No Space activity yet.`}</p> : null}
+          {!activity.error && activity.data?.length === 0 ? <p className="p-3 text-sm">{t`No project activity yet.`}</p> : null}
           {!activity.error && activityEntries.map((entry) => <SettingsRow key={entry.id}
             label={activityLabels[entry.type]}
             description={[entry.actorName, entry.targetName, entry.micoName,
@@ -314,7 +314,7 @@ export function SpaceMembersPanel({
           disabled={busy}
           onClick={() => setLeaving(true)}
         >
-          {t`Leave space`}
+          {t`Leave project`}
         </Button>
       ) : null}
       <AlertDialog open={leaving} onOpenChange={(open) => !open && setLeaving(false)}>

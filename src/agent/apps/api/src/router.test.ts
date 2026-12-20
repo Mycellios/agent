@@ -2165,11 +2165,29 @@ describe("MCP server health", () => {
       expect(row()).toMatchObject({ allMicos: true, revision: 1 });
     });
 
+    it("requires consent for the current remote configuration in the owned account", async () => {
+      const { client, updateMany } = harness({
+        row: baseRow({ allMicos: true, transport: "streamable_http", endpoint: "https://example.org/mcp" }),
+      });
+      const input = { id: "server-1", allMicos: true, accountWide: true };
+      await expect(client.mcp.servers.share(input)).rejects.toThrow();
+      expect(updateMany).not.toHaveBeenCalled();
+      expect(await client.mcp.servers.share({ ...input, revision: 1 })).toMatchObject({ accountWide: true });
+      expect(updateMany).toHaveBeenCalledWith({
+        where: {
+          id: input.id, userId: "owner-1", spaceId: "workspace-1", revision: 1, allMicos: true,
+          networkId: null, memoryConnection: null, transport: { in: ["streamable_http", "sse"] },
+          space: { isDefault: true, deletingAt: null, memberships: { some: { userId: "owner-1", role: "owner" } } },
+        },
+        data: { allMicos: true, accountWide: true },
+      });
+    });
+
     it("stops sharing it", async () => {
-      const { client } = harness({ row: baseRow({ allMicos: true }) });
+      const { client } = harness({ row: baseRow({ allMicos: true, accountWide: true }) });
 
       expect(await client.mcp.servers.share({ id: "server-1", allMicos: false })).toMatchObject({
-        allMicos: false,
+        allMicos: false, accountWide: false,
       });
     });
 

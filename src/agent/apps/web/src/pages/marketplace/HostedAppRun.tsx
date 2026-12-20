@@ -69,7 +69,7 @@ export function HostedAppRunPage() {
         <LoadingSkeleton label={t`Opening app…`} layout="detail" className="mx-auto w-full max-w-3xl p-6" />
       ) : state.kind === "missing" ? (
         <p role="alert">
-          <Trans>This app is not published or you cannot open it from this Space.</Trans>
+          <Trans>This app is not published or you cannot open it from here.</Trans>
         </p>
       ) : (
         <div role="alert">

@@ -47,8 +47,8 @@ export function SidebarProjectActions({ project, rpc, onRefresh }: {
       onRefresh();
     } catch {
       if (alive.current) setError(mode === "edit"
-        ? t`Could not save the project. Try again.`
-        : t`Could not delete the project. Try again.`);
+        ? t`Could not save the folder. Try again.`
+        : t`Could not delete the folder. Try again.`);
     } finally {
       saving.current = false;
       if (alive.current) setBusy(false);
@@ -58,21 +58,21 @@ export function SidebarProjectActions({ project, rpc, onRefresh }: {
   return <>
     <DropdownMenu>
       <DropdownMenuTrigger render={<Button variant="ghost" size="icon-sm" className="shrink-0"
-        aria-label={t`Project options`} title={t`Project options`} />}>
+        aria-label={t`Chat folder options`} title={t`Chat folder options`} />}>
         <Ellipsis size={14} />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
-        <DropdownMenuItem onClick={() => open("edit")}><Pencil /><Trans>Edit project</Trans></DropdownMenuItem>
+        <DropdownMenuItem onClick={() => open("edit")}><Pencil /><Trans>Edit chat folder</Trans></DropdownMenuItem>
         {project.canRemove ? <DropdownMenuItem variant="destructive" onClick={() => open("remove")}>
-          <Trash2 /><Trans>Delete project</Trans>
+          <Trash2 /><Trans>Delete chat folder</Trans>
         </DropdownMenuItem> : null}
       </DropdownMenuContent>
     </DropdownMenu>
     <Dialog open={mode === "edit"} onOpenChange={close}>
       <DialogContent>
         <form className="space-y-4" onSubmit={event => { event.preventDefault(); void save(); }}>
-          <DialogHeader><DialogTitle><Trans>Edit project</Trans></DialogTitle></DialogHeader>
-          <Input aria-label={t`Project name`} autoFocus value={name} maxLength={100} disabled={busy}
+          <DialogHeader><DialogTitle><Trans>Edit chat folder</Trans></DialogTitle></DialogHeader>
+          <Input aria-label={t`Folder name`} autoFocus value={name} maxLength={100} disabled={busy}
             onChange={event => setName(event.target.value)} />
           {error ? <p role="alert" className="text-sm text-destructive">{error}</p> : null}
           <DialogFooter>
@@ -85,17 +85,17 @@ export function SidebarProjectActions({ project, rpc, onRefresh }: {
     <AlertDialog open={mode === "remove"} onOpenChange={close}>
       <AlertDialogContent>
         <AlertDialogHeader>
-          <AlertDialogTitle><Trans>Delete project</Trans></AlertDialogTitle>
+          <AlertDialogTitle><Trans>Delete chat folder</Trans></AlertDialogTitle>
           <p className="break-words text-sm font-medium">{project.name}</p>
           <AlertDialogDescription>
-            <Trans>The project will disappear from Projects. Its conversations and files will be kept.</Trans>
+            <Trans>Removing this folder keeps its conversations and files.</Trans>
           </AlertDialogDescription>
         </AlertDialogHeader>
         {error ? <p role="alert" className="text-sm text-destructive">{error}</p> : null}
         <AlertDialogFooter>
           <AlertDialogCancel disabled={busy}><Trans>Cancel</Trans></AlertDialogCancel>
           <AlertDialogAction variant="destructive" disabled={busy} onClick={() => { void save(); }}>
-            <Trans>Delete project</Trans>
+            <Trans>Delete chat folder</Trans>
           </AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>

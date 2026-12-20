@@ -130,7 +130,7 @@ export function SpaceSettingOverrides({
                       ? t`Loading…`
                       : openCode?.canInstall
                         ? t`Download OpenCode to use it on this server.`
-                        : t`OpenCode is unavailable for this space.`}
+                        : t`OpenCode is unavailable for this project.`}
                 </p>
               </>
             }
@@ -153,7 +153,7 @@ export function SpaceSettingOverrides({
           return (
             <div key={id} data-testid={`space-setting-${id}`}>
               <SettingsRow
-                help={{ label, description: t`Customize changes this setting only for this space. Use defaults makes it follow your account settings again.` }}
+                help={{ label, description: t`Customize changes this setting only for this project. Use defaults makes it follow your account settings again.` }}
                 label={
                   <>
                     <p>{label}</p>

@@ -58,14 +58,14 @@ export function SidebarProjects({ projects, rpc, bots, activeThread, historyPref
     setIntendedProjectId(id => id === projectId ? undefined : id);
   }
   if (!projects.length && !creating) return null;
-  return <section aria-label={t`Projects`} className="min-w-0 py-2">
+  return <section aria-label={t`Chat folders`} className="min-w-0 py-2">
     <div className="flex items-center justify-between gap-1 ps-1 pe-2 text-xs font-medium text-muted-foreground">
       <button type="button" aria-expanded={!sectionCollapsed} data-testid="sidebar-projects-toggle" onClick={toggleSection}
         className="group/section flex min-h-7 min-w-0 items-center gap-1 rounded-md px-1.5 text-start outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring">
-        <span><Trans>Projects</Trans></span>
+        <span><Trans>Chat folders</Trans></span>
         <ChevronDown aria-hidden="true" size={13} className={`shrink-0 transition-transform motion-reduce:transition-none ${sectionCollapsed ? "-rotate-90" : "opacity-0 group-hover/section:opacity-100 group-focus-visible/section:opacity-100"}`} />
       </button>
-      <Button variant="ghost" size="icon-sm" aria-label={t`New project`} title={t`New project`} onClick={() => onCreating(true)}><Plus size={14} /></Button>
+      <Button variant="ghost" size="icon-sm" aria-label={t`New chat folder`} title={t`New chat folder`} onClick={() => onCreating(true)}><Plus size={14} /></Button>
     </div>
     {creating ? <form className="space-y-2 p-2" onSubmit={async event => {
       event.preventDefault(); if (saving.current || !name.trim()) return;
@@ -74,14 +74,14 @@ export function SidebarProjects({ projects, rpc, bots, activeThread, historyPref
         const project = await rpc.development.saveProject({ id: projectId.current, name: name.trim() });
         if (!alive.current) return;
         expand(ids => [...ids, project.id]); projectId.current = crypto.randomUUID(); setName(""); onCreating(false); onRefresh();
-      } catch { if (alive.current) setError(t`Could not save the project. Try again.`); }
+      } catch { if (alive.current) setError(t`Could not save the folder. Try again.`); }
       finally { saving.current = false; if (alive.current) setBusy(false); }
     }}>
-      <Input aria-label={t`Project name`} placeholder={t`Project name`} autoFocus maxLength={100} value={name} disabled={busy} onChange={e => setName(e.target.value)} />
+      <Input aria-label={t`Folder name`} placeholder={t`Folder name`} autoFocus maxLength={100} value={name} disabled={busy} onChange={e => setName(e.target.value)} />
       <div className="flex gap-1"><Button type="submit" size="sm" disabled={busy || !name.trim()}><Trans>Create</Trans></Button>
         <Button size="sm" variant="ghost" disabled={busy} onClick={() => onCreating(false)}><Trans>Cancel</Trans></Button></div>
       {error ? <p role="alert" className="text-xs text-destructive">{error}</p> : null}
-      {failed ? <p role="alert" className="text-xs text-destructive"><Trans>Projects are unavailable. Try again.</Trans></p> : null}
+      {failed ? <p role="alert" className="text-xs text-destructive"><Trans>Chat folders are unavailable. Try again.</Trans></p> : null}
     </form> : null}
     {sectionCollapsed ? null : projects.map(project => <div key={project.id} className="min-w-0">
       <div className="group/project flex min-w-0 items-center gap-1">

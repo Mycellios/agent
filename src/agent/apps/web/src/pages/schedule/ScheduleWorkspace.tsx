@@ -25,7 +25,7 @@ import { useEffect, useRef, useState } from "react";
 import { desktopDragClass } from "../../lib/desktop";
 import { localTimezone } from "../../lib/local-timezone";
 import type { RpcClient } from "../../lib/rpc";
-import { selectedSpaceLabel, spaceLabel } from "../../lib/space-label";
+import { selectedSpaceLabel } from "../../lib/space-label";
 import { errorText } from "../../lib/user-error";
 import { routineDiagramSummary } from "../routines/routine-summary";
 import {
@@ -291,7 +291,7 @@ export function ScheduleWorkspace({
         <DropdownMenu>
           <DropdownMenuTrigger
             className="app-no-drag rk-schedule-space"
-            aria-label={t`Switch workspace`}
+            aria-label={t`Account and projects`}
           >
             <span>{selectedSpaceLabel(spaces, spaceId)}</span>
             <ChevronsUpDown size={11} />
@@ -307,7 +307,7 @@ export function ScheduleWorkspace({
                   )
                 }
               >
-                {spaceLabel(space.name)}
+                {selectedSpaceLabel(spaces, space.id)}
               </DropdownMenuItem>
             ))}
           </DropdownMenuContent>

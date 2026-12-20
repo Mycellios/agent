@@ -37,7 +37,7 @@ it("saves dimensions on release and preserves the previous value after a disk fa
   expect(host.querySelector('[role="alert"]')?.textContent).toContain("Could not save");
 });
 it("keeps current spaces selected when changing the policy for future spaces", async () => {
-  native(); await render(); const label = [...host.querySelectorAll("label")].find(e => e.textContent === "Show spaces added later")!;
+  native(); await render(); const label = [...host.querySelectorAll("label")].find(e => e.textContent === "Include future projects")!;
   await act(async () => host.querySelector<HTMLButtonElement>(`[id="${label.htmlFor}"]`)!.click());
   expect(mock.save).toHaveBeenLastCalledWith(expect.objectContaining({ island: expect.objectContaining({ futureScopes: false, scopes: { '["owner","current"]': true } }) }));
 });

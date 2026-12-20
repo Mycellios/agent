@@ -131,9 +131,9 @@ test("preload recovery keeps Settings bound to another space", async ({ page }, 
   await completeOnboarding(page);
   const personalUrl = page.url();
   await openNewSpace(page);
-  const dialog = page.getByRole("dialog", { name: "New space" });
+  const dialog = page.getByRole("dialog", { name: "New project" });
   await dialog.getByLabel("Name").fill("Support");
-  await dialog.getByRole("button", { name: "Create space", exact: true }).click();
+  await dialog.getByRole("button", { name: "Create project", exact: true }).click();
   await completeOnboarding(page);
   await page.waitForURL((url) => url.pathname.startsWith("/app/") && url.href !== personalUrl);
   const originalUrl = page.url();
@@ -149,8 +149,7 @@ test("preload recovery keeps Settings bound to another space", async ({ page }, 
     { times: 1 },
   );
   const reloaded = page.waitForEvent("load");
-  await page.locator("aside").first().getByRole("button", { name: "Actions for Personal" }).click();
-  await page.getByRole("menuitem", { name: "Settings", exact: true }).click();
+  await page.getByRole("button", { name: "Settings for Account" }).click();
   await reloaded;
   const settings = page.getByTestId("user-settings");
   // A space's Settings opens its own Space section.

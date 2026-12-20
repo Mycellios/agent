@@ -71,7 +71,7 @@ export function WorkflowOutputDestination({
       ) : options === undefined ? (
         <p role="status" className="text-xs text-muted-foreground">{t`Loading messaging destinations…`}</p>
       ) : options.length === 0 ? (
-        <p className="text-xs text-muted-foreground">{t`Link a Telegram chat or approve a Slack or Telegram group in this Space.`}</p>
+        <p className="text-xs text-muted-foreground">{t`Link a Telegram chat or approve a Slack or Telegram group here.`}</p>
       ) : null}
       <p className="text-xs text-muted-foreground">{t`By default, Slack mentions get a reply in the same thread. Other triggers keep the result in the workflow.`}</p>
     </div>

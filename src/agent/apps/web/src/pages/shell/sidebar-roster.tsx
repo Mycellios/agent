@@ -183,11 +183,11 @@ export function SidebarRoster({
       {orderedGroups.map((group, groupIndex) => {
         // A filter shows its matches even inside closed folders.
         const collapsed = !filtering && Boolean(group.title) && collapsedSidebarSections.has(group.key);
-        const currentMobileSpace = mobile && group.spaceId === activeSpaceId;
-        const title = currentMobileSpace
+        const currentScope = !filtering && group.spaceId === activeSpaceId && !group.emptySpaceId;
+        const title = currentScope
           ? group.subtitle ?? (group.title === group.spaceName && !group.emptySpaceId ? t`Micos` : group.title)
           : group.title;
-        const subtitle = currentMobileSpace ? undefined : group.subtitle;
+        const subtitle = currentScope ? undefined : group.subtitle;
         const groupBotIds = group.bots.flatMap((item) =>
           item.kind === "bot" ? [item.chat.id] : [],
         );
@@ -258,7 +258,7 @@ export function SidebarRoster({
                       className={`flex min-w-0 items-center gap-2 rounded-lg px-2.5 ${mobile ? "min-h-10 justify-start text-[13px] font-semibold tracking-tight text-muted-foreground" : `justify-between py-1 text-xs ${section ? "font-medium text-foreground" : "font-normal text-muted-foreground"}`} ${hasSpaceActions ? "col-start-1 row-start-1 w-full" : "flex-1"}`}
                       onClick={() => {
                         if (group.emptySpaceId) {
-                          openSpaceChat(group.emptySpaceId, "/onboarding");
+                          openSpaceChat(group.emptySpaceId, "/app");
                         }
                       }}
                       onContextMenu={

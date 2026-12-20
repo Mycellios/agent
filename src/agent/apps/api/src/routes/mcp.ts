@@ -445,6 +445,9 @@ export function mcpRoutes(ctx: RouterContext) {
                         ? Object.fromEntries(Object.keys(config.headers).map((key) => [key, true]))
                         : {}) as Prisma.InputJsonValue,
                       enabled: config.enabled,
+                      // A changed destination needs fresh consent for account sharing.
+                      ...(networkId || nextEndpoint !== existing.endpoint || config.transport !== existing.transport ||
+                        config.slug !== existing.slug ? { accountWide: false } : {}),
                       revision: { increment: 1 },
                       // The old verdict is about the old config.
                       healthStatus: "unknown",
@@ -507,8 +510,21 @@ export function mcpRoutes(ctx: RouterContext) {
               userId: context.actor.userId,
               networkId: null,
               memoryConnection: null,
+              ...(input.accountWide ? {
+                revision: input.revision,
+                allMicos: true,
+                transport: { in: ["streamable_http", "sse"] },
+                space: {
+                  isDefault: true, deletingAt: null,
+                  memberships: { some: { userId: context.actor.userId, role: "owner" } },
+                },
+              } : {}),
             },
-            data: { allMicos: input.allMicos },
+            data: {
+              allMicos: input.allMicos,
+              ...(!input.allMicos ? { accountWide: false } :
+                input.accountWide === undefined ? {} : { accountWide: input.accountWide }),
+            },
           });
           if (updated.count !== 1) throw new IsolationError();
           const row = await deps.prisma.mcpServer.findFirst({
