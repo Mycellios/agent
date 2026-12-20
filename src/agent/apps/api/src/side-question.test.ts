@@ -3,7 +3,7 @@ import { RPCLink } from "@orpc/client/fetch";
 import type { ContractRouterClient } from "@orpc/contract";
 import { RPCHandler } from "@orpc/server/fetch";
 import type { AgentRunRequest, AgentRuntimeEvent } from "@mycellios/adapter-kit";
-import type { Actor, AppContract } from "@mycellios/contracts";
+import { MAGNITUDE_MOE_ID, MAGNITUDE_SPLIT_ID, OPENAI_COMPATIBLE_PROVIDER_ID, type Actor, type AppContract } from "@mycellios/contracts";
 import { expect, it, vi } from "vitest";
 import { createRouter } from "./router.js";
 import type { RouterDeps } from "./router.js";
@@ -135,6 +135,24 @@ it("predicts the next prompt once for a completed owned turn and meters it witho
   expect(request.prompt).not.toContain("do not send this tool output");
   expect(f.usage).toHaveBeenCalledOnce();
   expect(f.writes).not.toHaveBeenCalled();
+});
+
+it.each([MAGNITUDE_MOE_ID, MAGNITUDE_SPLIT_ID])("keeps %s available for the next user turn", async (id) => {
+  for (const recorded of [true, false]) {
+    const f = fixture();
+    f.tx.run.findFirst.mockResolvedValue({ id: "finished", status: "completed", trigger: "user" });
+    f.tx.message.findMany.mockResolvedValue([{
+      id: "reply", seq: 2, role: "bot", threadId: "thread", runId: "finished", clientNonce: null,
+      blocks: [{ kind: "text", text: "The reservation is confirmed." }], createdAt: new Date(),
+    }]);
+    const route = { provider: OPENAI_COMPATIBLE_PROVIDER_ID, id, apiKey: "fixture", maxTokens: 32 };
+    f.resolveCompletedPromptModel.mockResolvedValue(recorded ? route : null);
+    if (!recorded) f.resolveModel.mockResolvedValue(route);
+    await expect(f.client().threads.suggestNextPrompt({ botId: "bot", runId: "finished" })).resolves.toEqual({ text: null });
+    expect(f.resolveModel).toHaveBeenCalledTimes(recorded ? 0 : 1);
+    expect(f.run).not.toHaveBeenCalled();
+    expect(f.usage).not.toHaveBeenCalled();
+  }
 });
 
 it("falls back to the Mico's configured model when the reply route cannot be reused", async () => {
