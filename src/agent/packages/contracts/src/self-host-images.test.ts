@@ -25,6 +25,12 @@ describe("self-host image identity", () => {
     expect(UPSTREAM_IMAGE_OWNER.endsWith("/")).toBe(true);
   });
 
+  it("keeps idle summaries opt-in in the shared Agent image", () => {
+    const runtime = readFileSync(path.join(agent, "infra/compose/Dockerfile"), "utf8").split("FROM base AS runtime\n").at(-1)!;
+    expect(runtime).toContain("ARG MYCELLIOS_PROACTIVE_COMPACTION=off");
+    expect(runtime).toContain("ENV MYCELLIOS_PROACTIVE_COMPACTION=$MYCELLIOS_PROACTIVE_COMPACTION");
+  });
+
   it("runs a migration check that the app image actually contains", () => {
     // The API build bundles the CLI to dist/cli, and the image links /app to the Agent tree.
     const build = JSON.parse(readFileSync(path.join(agent, "apps/api/package.json"), "utf8"))
