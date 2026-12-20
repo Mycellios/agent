@@ -294,7 +294,15 @@ export class LocalModels {
       await this.download(model.url, this.modelPath(model), model, abort.signal);
       abort.signal.throwIfAborted();
       this.setPhase("load", model.bytes, model.bytes);
-      const endpoint = await this.endpoint(model.id, abort.signal);
+      // A cold Magnitude start can time out while preparing the device. The
+      // failed engine has already stopped. Retry only the install-time probe,
+      // rechecking the existing files and keeping cancellation effective.
+      const endpoint = await this.endpoint(model.id, abort.signal).catch((error: unknown) => {
+        if (model.engine !== "magnitude" || !(error instanceof Error) || error.name !== "TimeoutError") throw error;
+        abort.signal.throwIfAborted();
+        this.closing.signal.throwIfAborted();
+        return this.endpoint(model.id, abort.signal);
+      });
       abort.signal.throwIfAborted();
       this.setPhase("measure", model.bytes, model.bytes);
       await this.measure(endpoint, abort.signal);

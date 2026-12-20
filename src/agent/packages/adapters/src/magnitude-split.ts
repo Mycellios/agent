@@ -1,14 +1,14 @@
 import type { AgentRunRequest } from "@mycellios/adapter-kit";
-import { isMagnitudeLoopback, MAGNITUDE_SPLIT_ID, OPENAI_COMPATIBLE_PROVIDER_ID } from "@mycellios/contracts";
+import { isMagnitudeLoopback, isMagnitudeSplitId, MAGNITUDE_SPLIT_ID, OPENAI_COMPATIBLE_PROVIDER_ID } from "@mycellios/contracts";
 export { MAGNITUDE_SPLIT_ID };
 
 export function isMagnitudeSplit(provider?: string | null, id?: string | null) {
-  return provider === OPENAI_COMPATIBLE_PROVIDER_ID && id === MAGNITUDE_SPLIT_ID;
+  return provider === OPENAI_COMPATIBLE_PROVIDER_ID && isMagnitudeSplitId(id);
 }
 
 export function splitChatRequest(request: AgentRunRequest): AgentRunRequest {
   const { model } = request;
-  if (!model.allowPrivateEndpoint || !isMagnitudeLoopback(model.baseUrl) ||
+  if (!isMagnitudeSplit(model.provider, model.id) || !model.allowPrivateEndpoint || !isMagnitudeLoopback(model.baseUrl) ||
       !/^[a-zA-Z0-9_-]{32,128}$/.test(model.apiKey ?? "") || model.desktopTransport || model.oauth ||
       model.headers && Object.keys(model.headers).length) {
     throw new Error("Distributed Magnitude needs the authenticated Engine loopback connection on a private worker.");

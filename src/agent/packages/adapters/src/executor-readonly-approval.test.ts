@@ -23,6 +23,7 @@ import type * as FleetToolsModule from "./fleet-tools.js";
 import { catalogEntries, resolveCatalogCall } from "./lazy-tool-catalog.js";
 import { pendingReviewClaimState } from "./routine-watch.js";
 import { MAGNITUDE_SPLIT_ID } from "./magnitude-split.js";
+import { isMagnitudeSplitId, MAGNITUDE_MOE_ID } from "@mycellios/contracts";
 import { serializeModelSecret } from "./pi-oauth.js";
 
 vi.mock("./computer-lifecycle.js", async (importOriginal) => ({
@@ -698,10 +699,10 @@ function fixture({
     ...(notifications ? { notifications } : {}),
     secrets,
     autoReview: nativeReview ? undefined : autoReviewProvider,
-    mcpAllowPrivateEndpoint: botModelId === MAGNITUDE_SPLIT_ID,
-    secretStore: { load: async () => botModelId === MAGNITUDE_SPLIT_ID ? serializeModelSecret({
+    mcpAllowPrivateEndpoint: isMagnitudeSplitId(botModelId),
+    secretStore: { load: async () => isMagnitudeSplitId(botModelId) ? serializeModelSecret({
       kind: "openai_compatible", baseUrl: "http://127.0.0.1:31859/v1",
-      apiKey: "a".repeat(43), enabledModelIds: [MAGNITUDE_SPLIT_ID],
+      apiKey: "a".repeat(43), enabledModelIds: [botModelId],
     }) : "fake-review-api-key" },
     shutdownSignal,
     web,
@@ -857,9 +858,9 @@ it("enqueues pending work when an approval pauses its current run", async () => 
 });
 
 describe("Magnitude distributed chat admission", () => {
-  function splitFixture() {
+  function splitFixture(botModelId: string = MAGNITUDE_SPLIT_ID) {
     const f = fixture({
-      sourceRole: "user", prompt: "Hola", botModelProvider: "openai-compatible", botModelId: MAGNITUDE_SPLIT_ID,
+      sourceRole: "user", prompt: "Hola", botModelProvider: "openai-compatible", botModelId,
       agentEngine: "pi", pcPasswords: false, builtin: true, name: "read_file",
     });
     f.setCalls([]);
@@ -874,11 +875,11 @@ describe("Magnitude distributed chat admission", () => {
     return f;
   }
 
-  it("passes the owner's question without tools or automatic backups", async () => {
-    const f = splitFixture();
+  it.each([MAGNITUDE_SPLIT_ID, MAGNITUDE_MOE_ID])("passes the owner's question to %s without tools or automatic backups", async (id) => {
+    const f = splitFixture(id);
     await f.run();
     expect(f.lastRequest()).toMatchObject({
-      model: { id: MAGNITUDE_SPLIT_ID, allowPrivateEndpoint: true },
+      model: { id, allowPrivateEndpoint: true },
       prompt: "Hola", tools: [], fallbackModels: [],
     });
   });

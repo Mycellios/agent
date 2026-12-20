@@ -634,6 +634,10 @@ describe("hardening", () => {
     });
     expect(sent.ok).toBe(true);
     expect(harness.deps.prisma.$transaction).toHaveBeenCalledTimes(2);
+    expect(harness.deps.prisma.$transaction).toHaveBeenLastCalledWith(
+      expect.any(Function),
+      { maxWait: 5_000, timeout: 20_000 },
+    );
     expect(harness.enqueue).toHaveBeenCalledOnce();
   });
 });

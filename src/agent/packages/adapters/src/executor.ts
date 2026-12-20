@@ -225,6 +225,7 @@ import {
   saveRunTurnCheckpoint,
   settleReleasedTakeoverCards,
   validateInstructionProposal,
+  THREAD_WRITE_TRANSACTION_OPTIONS,
   withTransactionRetry,
   writeBotInstructions,
 } from "@mycellios/db";
@@ -5798,7 +5799,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
         const disabledBuiltinTools = disabledBuiltinToolSet(bot.disabledBuiltinTools);
         const projectPatchAllowed = nativeNodeStdin && !disabledBuiltinTools.has("shell");
         const splitChat = isMagnitudeSplit(runModelProvider, runModelId);
-        if (splitChat && (!isMagnitudeSplit(bot.modelProvider, bot.modelId) ||
+        if (splitChat && (bot.modelId !== runModelId || !isMagnitudeSplit(bot.modelProvider, bot.modelId) ||
             !ownerPrivateChat || run.trigger !== "user" || agentEngine !== "pi" ||
             !credential || turnModel?.failover || voiceCall || !turnBlocks?.length || turnBlocks.some(block => block.kind !== "text"))) {
           await failRunBeforeModel("Distributed Magnitude requires an owner's private Pi text chat.");
@@ -7719,6 +7720,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
                         const committed = await withTransactionRetry(() =>
                           deps.prisma.$transaction((tx) =>
                             persistMessageInTransaction(tx, run, "bot", [block]),
+                            THREAD_WRITE_TRANSACTION_OPTIONS,
                           ),
                         );
                         await deps.events
@@ -15171,7 +15173,7 @@ async function publishMessage(
         clientNonce,
         Boolean(stoppedHelper),
       );
-    }),
+    }, THREAD_WRITE_TRANSACTION_OPTIONS),
   );
   await deps.events
     .notify(run.threadId, committed.eventSeq, committed.firstResponseRunId)

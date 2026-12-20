@@ -1,5 +1,5 @@
 import { useLingui } from "@lingui/react/macro";
-import { isMagnitudeLoopback, MAGNITUDE_SPLIT_ID } from "@mycellios/contracts";
+import { isMagnitudeLoopback, isMagnitudeSplitId, MAGNITUDE_MOE_ID } from "@mycellios/contracts";
 import type { AcpAgentEngine, Bot, Me, ModelCatalogEntry, ModelCredential, NativeAccountEngine, ThinkingLevel } from "@mycellios/contracts";
 import { compatibleConnectionName, isAcpAgentEngine, ThinkingLevelSchema, isMycelliosBaseUrl, MAGNITUDE_AUTO_MODEL_ID, OPENAI_COMPATIBLE_PROVIDER_ID, parsePairedAntseedModelId } from "@mycellios/contracts";
 import { chatModelChoices, connectedModelChoices, credentialForModel, modelOptionKey, parseModelOptionKey, resolveSelectableModelId } from "@mycellios/core";
@@ -81,8 +81,9 @@ export function ChatHeaderModel({ bot, me: initialMe, onSave, onConnections, rec
   const [lastProvider, setLastProvider] = useState<string | null>(null);
   const [pickerRevision, setPickerRevision] = useState(0);
   const [exploring, setExploring] = useState<string | null>(null);
-  const [split, setSplit] = useState<{ connection: ModelCredential; botId: string; spaceId: string } | null>(null);
-  const splitName = t`Magnitude · Distributed · 1.2B`;
+  const [split, setSplit] = useState<{ modelId: string; connection: ModelCredential; botId: string; spaceId: string } | null>(null);
+  const splitName = (id: string) => id === MAGNITUDE_MOE_ID
+    ? t`Magnitude · Distributed · 8B (experimental)` : t`Magnitude · Distributed · 1.2B`;
   const [saving, setSaving] = useState(false);
   const busy = useRef(false);
   const [error, setError] = useState<string | null>(null);
@@ -221,8 +222,9 @@ export function ChatHeaderModel({ bot, me: initialMe, onSave, onConnections, rec
     const label = mycelliosCatalog.data?.some(entry => entry.provider === choice.provider && entry.id === choice.modelId)
       ? "Mycellios" : connection?.label ?? choice.providerLabel ?? choice.provider;
     if (!sources.has(label)) sources.set(label, { provider: choice.provider });
-    if (choice.provider === OPENAI_COMPATIBLE_PROVIDER_ID && choice.modelId === MAGNITUDE_SPLIT_ID) {
-      return { ...choice, providerLabel: label, label: splitName, title: splitName, contextWindow: 2048 };
+    if (choice.provider === OPENAI_COMPATIBLE_PROVIDER_ID && isMagnitudeSplitId(choice.modelId)) {
+      const title = splitName(choice.modelId);
+      return { ...choice, providerLabel: label, label: title, title, contextWindow: 2048 };
     }
     const name = choice.modelLabel && choice.modelLabel !== choice.modelId ? choice.modelLabel
       : choice.modelId.startsWith("mycellios/") ? choice.modelId.split("/").at(-1)! : choice.modelId;
@@ -310,19 +312,19 @@ export function ChatHeaderModel({ bot, me: initialMe, onSave, onConnections, rec
     finally { busy.current = false; setSaving(false); }
   }
 
-  function reviewSplit(connection?: ModelCredential | null) {
+  function reviewSplit(modelId: string, connection?: ModelCredential | null) {
     if (!me || !connection || !isMagnitudeLoopback(connection.baseUrl) || !connection.hasKey) {
       setError(t`Connect the private Magnitude server first.`);
       return;
     }
     setError(null);
-    setSplit({ connection, botId: bot.id, spaceId: me.spaceId });
+    setSplit({ modelId, connection, botId: bot.id, spaceId: me.spaceId });
   }
 
   function pickCatalog(modelId: string, use: boolean) {
     if (!explorer || !me || !explorer.connection) return;
-    if (use && modelId === MAGNITUDE_SPLIT_ID && explorer.provider === OPENAI_COMPATIBLE_PROVIDER_ID) {
-      reviewSplit(explorer.connection);
+    if (use && isMagnitudeSplitId(modelId) && explorer.provider === OPENAI_COMPATIBLE_PROVIDER_ID) {
+      reviewSplit(modelId, explorer.connection);
       return;
     }
     saveConnectionModel(explorer.connection, modelId, use);
@@ -335,7 +337,7 @@ export function ChatHeaderModel({ bot, me: initialMe, onSave, onConnections, rec
       const latest = await rpc.models.credentials(undefined, { context });
       const connection = latest.find(entry => entry.id === original.id);
       if (!connection || connection.provider !== original.provider || connection.baseUrl !== original.baseUrl ||
-          (modelId === MAGNITUDE_SPLIT_ID && !connection.hasKey) || isMycelliosBaseUrl(connection.baseUrl))
+          (isMagnitudeSplitId(modelId) && !connection.hasKey) || isMycelliosBaseUrl(connection.baseUrl))
         throw new Error(t`This connection has changed. Open the catalog again.`);
       if (use && latest.some(entry => entry.id !== connection.id && entry.provider === connection.provider && savedModelIds(entry).includes(modelId)))
         throw new Error(t`This model is already enabled on another connection. Use it from that connection.`);
@@ -348,15 +350,15 @@ export function ChatHeaderModel({ bot, me: initialMe, onSave, onConnections, rec
 
   function choose(key: string) {
     if (choices.some(choice => choice.key === key && "unavailable" in choice && choice.unavailable)) return;
-    if (key === modelOptionKey(OPENAI_COMPATIBLE_PROVIDER_ID, MAGNITUDE_SPLIT_ID)) {
-      reviewSplit(credentials.find(c => c.provider === OPENAI_COMPATIBLE_PROVIDER_ID && savedModelIds(c).includes(MAGNITUDE_SPLIT_ID)));
+    const selected = key ? parseModelOptionKey(key) : null;
+    if (selected?.provider === OPENAI_COMPATIBLE_PROVIDER_ID && isMagnitudeSplitId(selected.modelId)) {
+      reviewSplit(selected.modelId, credentials.find(c => c.provider === OPENAI_COMPATIBLE_PROVIDER_ID && savedModelIds(c).includes(selected.modelId)));
       return;
     }
     if (!value && key === defaultKey) {
       setOpen(false);
       return;
     }
-    const selected = key ? parseModelOptionKey(key) : null;
     const engine = selected ? selectedNativeProvider(selected.provider) : undefined;
     void save(async () => {
       if (selected && mycelliosConnection && selected.provider === mycelliosConnection.provider &&
@@ -409,11 +411,11 @@ export function ChatHeaderModel({ bot, me: initialMe, onSave, onConnections, rec
           {recovery ? <p className="text-xs text-muted-foreground">{t`This changes the model for this Mico. Your message stays in the chat.`}</p> : null}
           {split && split.botId === bot.id && split.spaceId === me?.spaceId ? (
             <div className="grid gap-3 p-4 text-sm">
-              <strong>{splitName}</strong>
+              <strong>{splitName(split.modelId)}</strong>
               <p className="text-muted-foreground">{t`A second trusted computer processes model data from this conversation. Private text only, without tools or automatic backup.`}</p>
               <div className="flex flex-wrap justify-end gap-2">
                 <Button size="sm" variant="ghost" disabled={saving} onClick={() => { setSplit(null); setError(null); }}>{t`Cancel`}</Button>
-                <Button size="sm" disabled={saving} onClick={() => saveConnectionModel(split.connection, MAGNITUDE_SPLIT_ID, true)}>{t`Use distributed chat`}</Button>
+                <Button size="sm" disabled={saving} onClick={() => saveConnectionModel(split.connection, split.modelId, true)}>{t`Use distributed chat`}</Button>
               </div>
             </div>
           ) : credentialsQuery.isPending || catalogQuery.isPending ? (

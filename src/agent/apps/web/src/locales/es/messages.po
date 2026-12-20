@@ -21128,6 +21128,10 @@ msgid "Magnitude · Distributed · 1.2B"
 msgstr "Magnitude · Distribuido · 1.2B"
 
 #: src/pages/shell/chat-header-model.tsx
+msgid "Magnitude · Distributed · 8B (experimental)"
+msgstr "Magnitude · Distribuido · 8B (experimental)"
+
+#: src/pages/shell/chat-header-model.tsx
 msgid "A second trusted computer processes model data from this conversation. Private text only, without tools or automatic backup."
 msgstr "Un segundo equipo de confianza procesa datos del modelo de esta conversación. Solo admite texto en privado, sin herramientas ni modelo de respaldo automático."
 

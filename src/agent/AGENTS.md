@@ -1662,15 +1662,21 @@
   local-models-panel, chat-header-model and preload tests. Run
   `apps/desktop/scripts/verify-local-models.ts` and `verify-local-model-turn.ts` on
   real hardware with the same profile directory and `magnitude-auto`.
-  The separate self-hosted OpenAI-compatible `mycellios-magnitude-split-lfm2.5-1.2b`
-  trial needs operator-enabled private endpoints and the authenticated Engine
-  loopback server. A trusted second computer sees activations and token IDs.
+  From `src/agent`, run `node apps/desktop/scripts/verify-magnitude-package.mjs
+  <absolute-executable> <version>` on each target OS. It downloads the engine
+  and 350M model in a disposable Desktop profile, checks automatic reload
+  and runs Pi on those same files. Qualify signed-in chat separately.
+  The self-hosted OpenAI-compatible trials `mycellios-magnitude-split-lfm2.5-1.2b`
+  and `mycellios-magnitude-split-lfm2-8b-a1b` need operator-enabled private
+  endpoints and the authenticated Engine loopback server. A trusted second
+  computer sees activations and either token IDs (1.2B) or expert IDs (8B).
   Keep it outside the device catalog and automatic backups. Require an explicit
   Mico override and review the second computer in ChatHeaderModel before saving.
   Check chat-header-model including cancellation and a changed connection. Only direct private
   owner Pi text turns are supported, without tools or paid fallback. Check
   magnitude-split and run `node --import tsx scripts/verify-magnitude-split.ts`
   against the private split trial described in Engine's development guide.
+  Use `--moe` for the 8B trial and `--extended` for six turns on either model.
 - Private Micos (specs/private-mico/spec.md) keep every part of their content in Desktop's
   encrypted store (`apps/desktop/src/private-micos`): `node:sqlite` per account scope, rows
   sealed with AES-256-GCM under a `safeStorage`-wrapped key, deleted on sign-out or another
