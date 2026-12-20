@@ -65,6 +65,30 @@ it("rejects a corrupt cached executable and a cancelled repair without selecting
   await local.shutdown();
 });
 
+it.each(["recover", "timeout", "cancel", "invalid"])("bounds the install-only cold start retry (%s)", async scenario => {
+  if (!magnitudeTarget()) return;
+  const folder = await mkdtemp(join(tmpdir(), "magnitude-"));
+  folders.push(folder);
+  const local = new LocalModels(folder);
+  const download = vi.fn(async () => {});
+  const measure = vi.fn(async () => {});
+  Object.assign(local, { installEngine: async () => {}, download, measure });
+  const timeout = new DOMException("cold start", "TimeoutError");
+  const start = vi.spyOn(local, "endpoint").mockImplementationOnce(async () => {
+    if (scenario === "cancel") void local.cancel();
+    if (scenario === "invalid") throw Error("failed verification");
+    throw timeout;
+  });
+  if (scenario === "timeout") start.mockRejectedValue(timeout);
+  else start.mockResolvedValue({ ...endpoint, modelId: id, contextWindow: 16384 });
+  if (scenario === "recover") await local.install(id);
+  else await expect(local.install(id)).rejects.toThrow();
+  expect(start).toHaveBeenCalledTimes(scenario === "cancel" || scenario === "invalid" ? 1 : 2);
+  expect(download).toHaveBeenCalledTimes(1);
+  expect(measure).toHaveBeenCalledTimes(scenario === "recover" ? 1 : 0);
+  await local.shutdown();
+});
+
 it("binds only to loopback, keeps the key off the command line and scans just the selected file", async () => {
   const folder = await mkdtemp(join(tmpdir(), "magnitude-"));
   folders.push(folder);

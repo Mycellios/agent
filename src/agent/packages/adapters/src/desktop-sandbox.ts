@@ -561,6 +561,9 @@ export class DesktopSandboxProvider implements SandboxProvider {
           await assertContainedFileHandle(source, home, directory, root, name);
           const bytes = await source.readFile();
           if (createHash("sha256").update(bytes).digest("hex") !== file.expectedSha256) return "conflict";
+          // Windows can refuse replacement while the destination is open.
+          // Release it before rechecking both names and the held parent.
+          if (process.platform === "win32") await source.close();
           if (await assertContainedDirectoryHandle(directory, parent, home) !== root) return "conflict";
           const ready = await lstat(stage, { bigint: true });
           const latest = await lstat(original, { bigint: true });
@@ -573,7 +576,7 @@ export class DesktopSandboxProvider implements SandboxProvider {
           installed = true;
           return "replaced";
         } finally {
-          await source.close();
+          if (source.fd !== -1) await source.close();
         }
       } finally {
         if (!installed) {

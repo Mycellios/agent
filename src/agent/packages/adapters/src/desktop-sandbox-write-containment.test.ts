@@ -81,6 +81,18 @@ async function pathExists(target: string) {
 }
 
 describe("desktop sandbox write containment without O_NOFOLLOW", () => {
+  it("replaces a verified note once and refuses a stale follow-up", async () => {
+    const { desktop, computer } = await fixture("note-replace");
+    const note = path.join(computer.providerRef, "plan.md");
+    await writeFile(note, "Reunión");
+    const file = { path: "plan.md", content: Buffer.from("Taller"),
+      expectedSha256: createHash("sha256").update("Reunión").digest("hex") };
+    expect(await desktop.replaceFile(computer, file, ctx)).toBe("replaced");
+    expect(await desktop.replaceFile(computer, { ...file, content: Buffer.from("stale") }, ctx)).toBe("conflict");
+    expect(await readFile(note, "utf8")).toBe("Taller");
+    expect((await desktop.listFiles(computer, "", ctx)).some(entry => entry.path.endsWith(".tmp"))).toBe(false);
+  });
+
   it("refuses linked notes and discards the staged edit on cancellation", async () => {
     const { desktop, computer } = await fixture("edit-links");
     const note = path.join(computer.providerRef, "one.md");
