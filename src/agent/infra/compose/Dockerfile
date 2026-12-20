@@ -72,10 +72,12 @@ RUN node infra/compose/check-runtime-externals.mjs apps/api/dist apps/worker/dis
 ARG GIT_SHA
 ARG MYCELLIOS_RELEASE_VERSION
 ARG MYCELLIOS_HOSTED_API_OTLP_ENDPOINT
+ARG MYCELLIOS_PROACTIVE_COMPACTION=off
 ENV NODE_ENV=production
 ENV GIT_SHA=$GIT_SHA
 ENV MYCELLIOS_RELEASE_VERSION=$MYCELLIOS_RELEASE_VERSION
 ENV MYCELLIOS_HOSTED_API_OTLP_ENDPOINT=$MYCELLIOS_HOSTED_API_OTLP_ENDPOINT
+ENV MYCELLIOS_PROACTIVE_COMPACTION=$MYCELLIOS_PROACTIVE_COMPACTION
 RUN node -e 'const version = process.env.MYCELLIOS_RELEASE_VERSION; if (version && version !== require("./apps/desktop/package.json").version) throw Error("Product release version differs from source")'
 EXPOSE 3100 5173 7091
 USER node

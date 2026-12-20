@@ -137,7 +137,9 @@
   model call. Do not export manual summaries to semantic memory. Verify
   history-compaction, NewChatControl and the mobile conversation browser fixture.
 - Proactive idle compaction (specs/capacity-and-idle-compaction/spec.md) stays off
-  unless MYCELLIOS_PROACTIVE_COMPACTION is set. It reuses that manual path through
+  unless MYCELLIOS_PROACTIVE_COMPACTION is set. The runtime image accepts this
+  build argument with default `off`; worker environment overrides take precedence.
+  It reuses that manual path through
   its own `history.compact.idle:<thread>` key, replaced after every Pi turn, and
   only above the token threshold. Set it to `muse` to schedule only managed
   Muse threads and check the last completed turn again at execution. Muse uses
