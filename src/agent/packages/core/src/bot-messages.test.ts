@@ -200,6 +200,11 @@ describe("directory", () => {
     expect(descriptionChars).toBe(BOT_DIRECTORY_DESCRIPTIONS_MAX_LENGTH);
     expect(directory).toContain("Bot0 (id: b_0)");
     expect(directory).toContain("Bot39 (id: b_39)");
+    const compact = renderBotDirectory(many, { deferDescriptions: true })!;
+    expect(compact).toContain("Bot39 (id: b_39)");
+    expect(compact).toContain("list_agents");
+    expect(compact).not.toContain("x".repeat(20));
+    expect(compact.length).toBeLessThan(directory.length);
   });
 
   it("charges the aggregate budget against escaped description size", () => {

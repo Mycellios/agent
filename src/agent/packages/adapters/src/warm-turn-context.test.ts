@@ -421,3 +421,36 @@ describe("turn shape", () => {
       .toEqual({ tools: "off", instructions: "off" });
   });
 });
+
+describe("incremental Muse context", () => {
+  const scope = { spaceId: "a", userId: "b", threadId: "c", botId: "d", start: 0, generation: 0 };
+
+  it("keeps an unchanged prefix, appends edits once and never resurrects removed blocks", () => {
+    const warm = new WarmTurnContext();
+    const render = (...blocks: string[]) => warm.incrementalBlocks(scope, "recall", blocks);
+    expect(render("old", "keep", "gone")).toEqual(["old", "keep", "gone"]);
+    expect(render("new", "keep", "new")).toEqual(["keep", "new"]);
+    expect(render("new", "keep")).toEqual(["keep", "new"]);
+    expect(render()).toEqual([]);
+    expect(render("new", "keep")).toEqual(["new", "keep"]);
+    warm.forget(scope);
+    expect(render("keep", "new")).toEqual(["keep", "new"]);
+  });
+
+  it("starts fresh on scope, section, boundary, expiry and eviction changes", () => {
+    for (const change of [{ spaceId: "x" }, { userId: "x" }, { threadId: "x" }, { botId: "x" },
+      { start: 1 }, { generation: 1 }]) {
+      const warm = new WarmTurnContext();
+      warm.incrementalBlocks(scope, "instructions", ["a", "b"]);
+      expect(warm.incrementalBlocks(scope, "recall", ["b", "a"])).toEqual(["b", "a"]);
+      expect(warm.incrementalBlocks({ ...scope, ...change }, "instructions", ["b", "a"])).toEqual(["b", "a"]);
+    }
+    let now = 0;
+    const warm = new WarmTurnContext({ now: () => now, idleMs: 100, maxThreads: 1 });
+    warm.incrementalBlocks(scope, "recall", ["a", "b"]);
+    now = 100;
+    expect(warm.incrementalBlocks(scope, "recall", ["b", "a"])).toEqual(["b", "a"]);
+    warm.incrementalBlocks({ ...scope, threadId: "x" }, "recall", ["b", "a"]);
+    expect(warm.incrementalBlocks(scope, "recall", ["a", "b"])).toEqual(["a", "b"]);
+  });
+});

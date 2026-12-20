@@ -569,7 +569,7 @@ export async function compactHistory(deps: CompactHistoryDeps, threadId: string,
 
 /**
  * Proactive compaction of large idle threads (specs/capacity-and-idle-compaction/spec.md).
- * Off unless MYCELLIOS_PROACTIVE_COMPACTION is "1" or "true" on the worker. The idle delay
+ * Off unless MYCELLIOS_PROACTIVE_COMPACTION is "1", "true" or "muse" on the worker. The idle delay
  * follows the provider prompt cache: the default 4 minutes sits inside the short (5 minute)
  * cache; set up to 50 minutes for one-hour cache retention.
  */
@@ -582,13 +582,15 @@ export const IDLE_COMPACTION_TOKEN_FLOOR = 4_000;
 export interface IdleCompactionSettings {
   idleMs: number;
   minTokens: number;
+  museMinTokens?: number;
+  museOnly?: boolean;
 }
 
 export function idleCompactionSettings(
   env: Record<string, string | undefined> = process.env,
 ): IdleCompactionSettings | null {
   const flag = env.MYCELLIOS_PROACTIVE_COMPACTION?.trim().toLowerCase();
-  if (flag !== "1" && flag !== "true") return null;
+  if (flag !== "1" && flag !== "true" && flag !== "muse") return null;
   const minutes = Number(env.MYCELLIOS_PROACTIVE_COMPACTION_IDLE_MINUTES?.trim() || Number.NaN);
   const idleMs = Number.isFinite(minutes)
     ? Math.min(IDLE_COMPACTION_MAX_IDLE_MS, Math.max(IDLE_COMPACTION_MIN_IDLE_MS, Math.round(minutes * 60_000)))
@@ -597,7 +599,12 @@ export function idleCompactionSettings(
   const minTokens = Number.isFinite(tokens)
     ? Math.max(IDLE_COMPACTION_TOKEN_FLOOR, Math.round(tokens))
     : IDLE_COMPACTION_DEFAULT_MIN_TOKENS;
-  return { idleMs, minTokens };
+  // An explicit operator minimum always wins, including for Muse.
+  return {
+    idleMs, minTokens,
+    ...(flag === "muse" ? { museOnly: true } : {}),
+    ...(Number.isFinite(tokens) ? {} : { museMinTokens: Math.ceil(minTokens * 0.65) }),
+  };
 }
 
 /**
@@ -606,12 +613,12 @@ export function idleCompactionSettings(
  * Cheap: one thread read and, only for threads longer than the kept suffix, one job write.
  */
 export async function scheduleIdleCompaction(
-  deps: { prisma: PrismaClient; jobs: JobPublisher },
+  deps: { prisma: PrismaClient; jobs: JobPublisher; modelId?: string },
   threadId: string,
   settings: IdleCompactionSettings | null = idleCompactionSettings(),
   now = Date.now(),
 ): Promise<boolean> {
-  if (!settings) return false;
+  if (!settings || (settings.museOnly && deps.modelId !== "mycellios/managed/vast/muse")) return false;
   const thread = await deps.prisma.thread.findUnique({
     where: { id: threadId },
     select: {
@@ -664,6 +671,9 @@ export async function compactIdleHistory(
       ...idleCompactionThread(),
     },
     select: {
+      ...(settings.museMinTokens === undefined && !settings.museOnly ? {} : {
+        runs: { orderBy: { createdAt: "desc" as const }, take: 1, select: { modelId: true, status: true } },
+      }),
       contextStartSeq: true,
       nextMessageSeq: true,
       historyCompactedUpToSeq: true,
@@ -671,6 +681,10 @@ export async function compactIdleHistory(
     },
   });
   if (!thread) return "stale";
+  const latest = thread.runs?.[0];
+  const muse = latest?.status === "completed" && latest.modelId === "mycellios/managed/vast/muse";
+  if (settings.museOnly && !muse) return "stale";
+  const threshold = muse ? settings.museMinTokens ?? settings.minTokens : settings.minTokens;
   // What the next turn would send: the local summary and the messages after it, or without a
   // summary the legacy window.
   const messages = await deps.prisma.message.findMany({
@@ -688,11 +702,11 @@ export async function compactIdleHistory(
       ),
     ].join("\n\n"),
   );
-  if (tokens < settings.minTokens) return "small";
+  if (tokens < threshold) return "small";
   getLogger().info("history.compact.idle", {
     "thread.id": threadId,
     "history.compact.idle_tokens": tokens,
-    "history.compact.idle_min_tokens": settings.minTokens,
+    "history.compact.idle_min_tokens": threshold,
     "history.compact.idle_ms": settings.idleMs,
   });
   await compactHistory(deps, threadId, snapshot);

@@ -4,6 +4,7 @@ import {
   RUNTIME_TOOL_LOAD,
   RUNTIME_TOOL_SEARCH,
   RuntimeToolCatalog,
+  benefitsFromPaging,
 } from "./runtime-tool-catalog.js";
 
 const definition = (name: string): ConnectorTool => ({
@@ -13,22 +14,47 @@ const definition = (name: string): ConnectorTool => ({
 });
 
 describe("runtime schema catalog", () => {
-  it("keeps pending and eager calls on the compact page and restores core tools on load", () => {
+  it("keeps pending and eager calls on the compact page and adds only requested schemas on load", () => {
     const tools = ["shell", "write_file", "computer_act", "read_file", "browser_act"].map(definition);
     const catalog = new RuntimeToolCatalog(tools, {
       wireName: tool => tool.name,
       pendingTools: () => new Set([tools[0]!]),
       eagerToolNames: ["write_file"],
-      compactFirstPage: true,
+      onDemand: true,
       accept: () => undefined,
     });
     expect(catalog.definitionsForModel().map(t => t.name)).toEqual([
       "shell", "write_file", "browser_act", RUNTIME_TOOL_SEARCH, RUNTIME_TOOL_LOAD,
     ]);
     expect(catalog.search({ query: "computer_act" })).toMatchObject({ tools: [{ id: "computer_act" }] });
+    const prefix = catalog.definitionsForModel();
     catalog.load({ id: "computer_act" });
-    expect(catalog.definitionsForModel()).toEqual([...tools, ...catalog.controls]);
+    expect(catalog.definitionsForModel().map(t => t.name)).not.toContain("read_file");
+    catalog.load({ id: "read_file" });
+    expect(catalog.definitionsForModel()).toEqual([...prefix, tools[2], tools[3]]);
     expect(() => catalog.load({ id: "unauthorized" })).toThrow();
+  });
+
+  it("only pages when the deferred schemas outnumber the two controls", () => {
+    const tools = ["ask_user", "remember", "browser_act", "shell", "write_file", "read_file"].map(definition);
+    expect(benefitsFromPaging(tools)).toBe(true);
+    expect(benefitsFromPaging(tools, ["write_file"])).toBe(false);
+  });
+
+  it("retains the last four loaded tools without dropping pending calls or accepting rejected loads", () => {
+    const tools = ["pending", "one", "two", "three", "four", "five", "too_big"].map(definition);
+    const catalog = new RuntimeToolCatalog(tools, {
+      wireName: tool => tool.name,
+      pendingTools: () => new Set([tools[0]!]),
+      onDemand: true,
+      accept: page => { if (page.includes(tools[6]!)) throw Error("over budget"); },
+    });
+    const prefix = catalog.definitionsForModel();
+    for (const tool of tools.slice(1, 6)) catalog.load({ id: tool.name });
+    expect(() => catalog.load({ id: "too_big" })).toThrow("over budget");
+    expect(catalog.definitionsForModel()).toEqual([...prefix, ...tools.slice(2, 6)]);
+    catalog.load({ id: "one" });
+    expect(catalog.definitionsForModel()).toEqual([...prefix, ...tools.slice(3, 6), tools[1]]);
   });
 
   it("keeps authorized work coordination tools available across pages", () => {
