@@ -1,3 +1,4 @@
+import { modelDisplayName } from "./model-display-name";
 import { Trans, useLingui } from "@lingui/react/macro";
 import type { ThinkingLevel } from "@mycellios/contracts";
 import { ANTSEED_PROVIDER_ID, isOllamaCloudBaseUrl } from "@mycellios/contracts";
@@ -144,9 +145,12 @@ export function CompatibleModelFields({
   }, [provider, effectiveBaseUrl]);
   const terms = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
   const visibleModels = compatibleRows.filter(
-    (id) =>
-      terms.every((term) => id.toLowerCase().includes(term)) &&
-      (!enabledOnly || id === modelId || enabledModelIds.includes(id)),
+    (id) => {
+      if (enabledOnly && id !== modelId && !enabledModelIds.includes(id)) return false;
+      if (!terms.length) return true;
+      const search = (id + " " + modelDisplayName(id)).toLowerCase();
+      return terms.every(term => search.includes(term));
+    },
   );
   const enabledCount = new Set([modelId, ...enabledModelIds].filter(Boolean)).size;
   const catalogTooLarge = preflightTarget === "compatible" &&
@@ -387,7 +391,7 @@ export function CompatibleModelFields({
                     setNotice(null);
                   }}
                 />
-                <span className="min-w-0 break-all">{id}</span>
+                <span className="min-w-0 wrap-anywhere">{modelDisplayName(id)}</span>
               </Label>
             ))}
           </div>

@@ -4412,3 +4412,5 @@
 - Account Settings → Models owns the shared Muse and Qwen opt-in. Keep the
   versioned Vast notice, owner/session checks and catalog refresh on changes.
   Opening the deep link must never grant permission or switch the default model.
+- Use the shared model display name for managed Vast.ai and AntSeed routes in
+  web settings and chat. Keep the original ID searchable and use it for saves.

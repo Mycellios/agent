@@ -45,6 +45,7 @@ import { spaceQueries } from "../lib/query";
 import { errorText } from "../lib/user-error";
 import { useSpaceRpc } from "../lib/space-rpc";
 import type { ConnectableProvider, RoleModelOption } from "./model-settings/role-model-picker";
+import { modelDisplayName } from "./model-settings/model-display-name";
 import { RoleModelPicker } from "./model-settings/role-model-picker";
 import { useCompatibleRoleCatalog } from "./model-settings/use-compatible-role-catalog";
 import { enableCompatibleModel } from "./model-settings/enable-compatible-model";
@@ -256,16 +257,15 @@ export function ModelRoleSettings({
       : [];
   // Grouped by the connection that runs them.
   const options: RoleModelOption[] = connectedBackupOptions(state.catalog, discovered.credentials).map(
-    (choice) => ({
-      ...(entryFor(choice) ?? {
-        provider: choice.provider,
-        id: choice.modelId,
-        label: choice.label,
-        billing: "",
-      }),
-      providerName: choice.credentialId ? choice.connectionName : providerLabel(choice.provider),
-      ...(choice.credentialId ? { credentialId: choice.credentialId } : {}),
-    }),
+    (choice) => {
+      const entry = entryFor(choice);
+      return {
+        ...(entry ?? { provider: choice.provider, id: choice.modelId, billing: "" }),
+        label: modelDisplayName(choice.modelId, entry?.label ?? choice.label),
+        providerName: choice.credentialId ? choice.connectionName : providerLabel(choice.provider),
+        ...(choice.credentialId ? { credentialId: choice.credentialId } : {}),
+      };
+    },
   );
   // A pinned row runs on its connection; others on the provider's newest.
   const connectionFor = (choice: ModelRoleChoice) =>
@@ -293,7 +293,7 @@ export function ModelRoleSettings({
   // What runs when the member chose no first model; named in the empty row and offered to
   // return to from the picker.
   const deployment = advancedApproval ? null : settings?.deploymentPrimary ?? null;
-  const modelLabel = (choice: ModelBackupChoice) => entryFor(choice)?.label ?? choice.modelId;
+  const modelLabel = (choice: ModelBackupChoice) => modelDisplayName(choice.modelId, entryFor(choice)?.label);
   const busy = state.busy || state.stale || !settings;
   // Picks build their change from the settings loaded when they save, so a reload in flight
   // does not lock them; moves and removals use the rows on screen and wait for it.

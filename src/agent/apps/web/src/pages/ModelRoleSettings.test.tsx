@@ -149,6 +149,33 @@ afterEach(async () => {
   vi.unstubAllGlobals();
 });
 describe("shared role editor", () => {
+  it("distinguishes managed models by host and saves the original route", async () => {
+    const muse = "mycellios/managed/vast/muse";
+    const models = [muse, "mycellios/managed/vast/qwen4-35b-a3b", "mycellios/managed/antseed/muse-glimmer-1.5"];
+    api.mycelliosModels.mockResolvedValue(models.map(id => ({ provider: "openai-compatible", id, label: id, billing: "" })));
+    await render({ compactPrimary: true, credentials: [{
+      id: "myc", provider: "openai-compatible", label: "Mycellios", hasKey: true, isDefault: false,
+      baseUrl: "https://www.mycellios.com/v1", modelId: muse,
+    }] });
+    await click(trigger("Change Main model"));
+    const list = () => document.querySelector('[role="listbox"]')?.textContent;
+    await vi.waitFor(() => expect(list()).toContain("Muse Glimmer 1.5 30B · Vast.ai"));
+    expect(list()).toContain("Qwen4 35B A3B · Vast.ai");
+    expect(list()).toContain("Muse Glimmer 1.5 · AntSeed");
+    expect(list()).not.toContain("mycellios/managed/");
+    const input = document.querySelector<HTMLInputElement>('input[aria-label="Search models"]')!;
+    for (const query of ["Glimmer 1.5 30B", muse]) {
+      await act(async () => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, query);
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+      expect(list()).toContain("Muse Glimmer 1.5 30B · Vast.ai");
+      expect(list()).not.toContain("Muse Glimmer 1.5 · AntSeed");
+    }
+    await click([...document.querySelectorAll<HTMLElement>('[role="option"]')].find(entry => optionName(entry) === "Muse Glimmer 1.5 30B · Vast.ai"));
+    expect(saved.primary).toEqual({ provider: "openai-compatible", modelId: muse, credentialId: "myc" });
+    expect(trigger("Change Main model")?.textContent).toContain("Muse Glimmer 1.5 30B · Vast.ai");
+  });
   it("keeps Mycellios on its account-eligible catalog instead of discovering non-chat services", async () => {
     api.mycelliosModels.mockResolvedValue([{ provider: "openai-compatible", id: "new-network-model", label: "Network model", billing: "Uses your Mycellios credits" }]);
     await render({ credentials: [{

@@ -22,7 +22,7 @@ function optionValue(option: ModelCatalogEntry) {
 }
 
 export function ModelPicker({
-  options,
+  options: catalog,
   value,
   onChange,
   provider,
@@ -45,6 +45,9 @@ export function ModelPicker({
   const { t } = useLingui();
   const searchRef = useRef<HTMLInputElement>(null);
   const imagesHintId = useId();
+  const options = useMemo(() => catalog.map(option => ({
+    ...option, label: modelDisplayName(option.id, option.label),
+  })), [catalog]);
   const selectedIndex = Math.max(
     placeholder || allowCustom ? -1 : 0,
     options.findIndex(
@@ -109,7 +112,7 @@ export function ModelPicker({
             }
           }}
         >
-          <span className="min-w-0 truncate">{selected ? modelDisplayName(selected.id, selected.label) : allowCustom && value ? value : loading ? t`Loading models…` : placeholder}</span>
+          <span className="min-w-0 truncate">{selected ? selected.label : allowCustom && value ? value : loading ? t`Loading models…` : placeholder}</span>
           <span className="ml-3 flex shrink-0 items-center gap-2 text-muted-foreground">
             {loading ? <LoaderCircle size={16} aria-hidden="true" className="animate-spin motion-reduce:animate-none" /> : null}
             {selected?.images === false ? <TextOnlyMark /> : null}
@@ -170,7 +173,7 @@ export function ModelPicker({
                         setOpen(false);
                       }}
                     >
-                      <span className="min-w-0 truncate">{modelDisplayName(option.id, option.label)}</span>
+                      <span className="min-w-0 truncate">{option.label}</span>
                       <span className="ml-auto flex shrink-0 items-center gap-2 text-[13px] leading-[1.5] text-muted-foreground">
                         {option.images === false ? <TextOnlyMark /> : null}
                         {option.billing.toLowerCase().includes("free") ? t`Free` : null}

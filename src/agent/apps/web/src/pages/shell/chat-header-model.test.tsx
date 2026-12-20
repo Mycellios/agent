@@ -254,12 +254,12 @@ it.each([false, true])("keeps a readable Mycellios header before and after disco
   try {
     act(() => root.render(<ChatHeaderModel bot={{ agentEngine: "pi", modelProvider: override ? "openai-compatible" : null, modelId: override ? modelId : null } as Bot} me={fixtures.me as Me} onSave={save} onConnections={() => {}} />));
     const header = () => container.querySelector<HTMLButtonElement>("[data-trigger]")!;
-    expect(header().textContent).toBe("deepseek-v4-flash");
+    expect(header().textContent).toBe("DeepSeek V4 Flash · AntSeed");
     const icon = header().querySelector("img")?.getAttribute("src");
     expect(icon).toContain("/mycellios/app-icon-v2-192.png");
     fixtures.mycelliosCatalog = [{ provider: "openai-compatible", providerName: "Mycellios", id: modelId, label: "deepseek-v4-flash", billing: "Uses your Mycellios credits" }];
     await act(async () => container.querySelector<HTMLButtonElement>("[data-open]")!.click());
-    expect(header().textContent).toBe("deepseek-v4-flash");
+    expect(header().textContent).toBe("DeepSeek V4 Flash · AntSeed");
     expect(header().querySelector("img")?.getAttribute("src")).toBe(icon);
     expect(save).not.toHaveBeenCalled();
   } finally { Object.assign(fixtures.me, previous); }
