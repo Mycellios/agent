@@ -7,6 +7,7 @@ import { Button, OptionSelect, Popover, PopoverContent, PopoverTrigger, Spinner,
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronDown, Cpu } from "lucide-react";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { modelDisplayName } from "../model-settings/model-display-name";
 import { generalChatModel, selectableCatalogEntry, thinkingLevelLabel } from "../../lib/model-catalog";
 import { useSpaceQueries, writeSaved } from "../../lib/query";
 import { useSpaceRpc } from "../../lib/space-rpc";
@@ -44,6 +45,12 @@ function isCatalogEngine(engine: Bot["agentEngine"]): engine is "codex" | "claud
 
 function selectedNativeProvider(provider: string): NativeProvider | undefined {
   return (Object.keys(NATIVE_PROVIDERS) as NativeProvider[]).find(engine => provider === `native-${engine}`);
+}
+
+function chatModelName(id: string, label?: string | null) {
+  if (id.startsWith("mycellios/managed/")) return modelDisplayName(id, label);
+  if (label && label !== id) return label;
+  return id.startsWith("mycellios/") ? id.split("/").at(-1)! : id;
 }
 
 function connectionName(connection: ModelCredential, providerName?: string) {
@@ -226,8 +233,7 @@ export function ChatHeaderModel({ bot, me: initialMe, onSave, onConnections, rec
       const title = splitName(choice.modelId);
       return { ...choice, providerLabel: label, label: title, title, contextWindow: 2048 };
     }
-    const name = choice.modelLabel && choice.modelLabel !== choice.modelId ? choice.modelLabel
-      : choice.modelId.startsWith("mycellios/") ? choice.modelId.split("/").at(-1)! : choice.modelId;
+    const name = chatModelName(choice.modelId, choice.modelLabel);
     return { ...choice, providerLabel: label, label: `${name} (${label})`, title: name };
   });
   const defaultKey = general ? modelOptionKey(general.provider, resolveSelectableModelId(catalog, general.provider, general.modelId)) : "";
@@ -287,15 +293,17 @@ export function ChatHeaderModel({ bot, me: initialMe, onSave, onConnections, rec
     const unavailable = Boolean(mycelliosConnection && choice.provider === mycelliosConnection.provider &&
       (choice.modelId?.startsWith("mycellios/") || savedModelIds(mycelliosConnection).includes(choice.modelId ?? "")) &&
       !connected.some(entry => entry.key === choice.key));
-    if (unavailable) return { ...choice, title: choice.modelId?.startsWith("mycellios/") ? choice.modelId.split("/").at(-1) : choice.modelId,
-      providerLabel: "Mycellios", unavailable: true };
+    if (unavailable) {
+      const title = chatModelName(choice.modelId ?? choice.label);
+      return { ...choice, title, label: title, providerLabel: "Mycellios", unavailable: true };
+    }
     if (!choice.providerLabel && choice.provider) {
       return { ...choice, providerLabel: namedCredentials.find(connection => connection.provider === choice.provider)?.label
         ?? catalog.find(item => item.provider === choice.provider)?.providerName ?? choice.provider };
     }
     return choice;
   }), ...nativeChoices];
-  const label = recovery ? t`Change model` : deviceSelected && !nativeEngine ? deviceName(bot.modelId!) : (catalogEngine ? nativeModel?.label ?? bot.nativeConfig?.modelId ?? nativeName : nativeName) ?? connected.find(choice => choice.key === (value || defaultKey))?.title ?? entry?.label ?? (model?.startsWith("mycellios/") ? model.split("/").at(-1) : model) ?? (me?.needsModel ? t`Choose a model` : t`Model`);
+  const label = recovery ? t`Change model` : deviceSelected && !nativeEngine ? deviceName(bot.modelId!) : (catalogEngine ? nativeModel?.label ?? bot.nativeConfig?.modelId ?? nativeName : nativeName) ?? connected.find(choice => choice.key === (value || defaultKey))?.title ?? (model ? chatModelName(model, entry?.label) : entry?.label) ?? (me?.needsModel ? t`Choose a model` : t`Model`);
   const headerEffort = ThinkingLevelSchema.safeParse(catalogEngine ? bot.nativeConfig?.thinkingLevel ?? nativeModel?.defaultThinkingLevel : nativeEngine ? undefined : bot.thinkingLevel);
   const effortLabel = headerEffort.success && headerEffort.data !== "off" ? thinkingLevelLabel(headerEffort.data) : null;
   const queryError = credentialsQuery.error ?? catalogQuery.error;

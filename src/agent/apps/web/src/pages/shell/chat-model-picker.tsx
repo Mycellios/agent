@@ -137,7 +137,7 @@ export function ChatModelPicker({
       { key: "mycellios-network", heading: t`Mycellios network`, data: section.data.filter(choice => modelOrigins[choice.key] === "network") },
       { key: "mycellios-antseed-free", heading: t`Free`, data: external.filter(choice => freeModels?.has(choice.key))
         .sort((a, b) => Number(Boolean(recommendedModels?.has(b.key))) - Number(Boolean(recommendedModels?.has(a.key)))) },
-      { key: "mycellios-vast", heading: "Vast.ai", data: section.data.filter(choice => modelOrigins[choice.key] === "vast") },
+      { key: "mycellios-vast", heading: "Mycellios", data: section.data.filter(choice => modelOrigins[choice.key] === "vast") },
       { key: "mycellios-antseed", heading: "AntSeed", data: external.filter(choice => !freeModels?.has(choice.key)) },
       { ...section, data: section.data.filter(choice => !modelOrigins[choice.key]) },
     ].filter(group => group.data.length || keepNetworkSection && group.key === "mycellios-network");

@@ -246,20 +246,25 @@ it("hands each catalog model's reported context window to the picker without inv
     expect(save).not.toHaveBeenCalled();
   } finally { delete personal.contextWindow; }
 });
-it.each([false, true])("keeps a readable Mycellios header before and after discovery (Mico override: %s)", async (override) => {
-  const modelId = "mycellios/managed/antseed/deepseek-v4-flash";
+it.each([
+  [false, "antseed/deepseek-v4-flash", "deepseek-v4-flash", "DeepSeek V4 Flash · AntSeed"],
+  [true, "antseed/deepseek-v4-flash", "deepseek-v4-flash", "DeepSeek V4 Flash · AntSeed"],
+  [true, "vast/muse", "Muse Glimmer 1.5 30B · Vast.ai", "Muse Glimmer 1.5 30B · Mycellios"],
+  [false, "vast/qwen4-35b-a3b", "Qwen4 35B A3B · Mycellios", "Qwen4 35B A3B · Mycellios"],
+] as const)("keeps a readable Mycellios header before and after discovery (override: %s, route: %s)", async (override, route, label, expected) => {
+  const modelId = "mycellios/managed/" + route;
   const previous = { ...fixtures.me };
   Object.assign(fixtures.me, { defaultProvider: "openai-compatible", defaultModel: modelId });
   fixtures.credentials.push({ id: "myc", provider: "openai-compatible", label: "Mycellios", baseUrl: "https://www.mycellios.com/v1", modelId, hasKey: true } as ModelCredential);
   try {
     act(() => root.render(<ChatHeaderModel bot={{ agentEngine: "pi", modelProvider: override ? "openai-compatible" : null, modelId: override ? modelId : null } as Bot} me={fixtures.me as Me} onSave={save} onConnections={() => {}} />));
     const header = () => container.querySelector<HTMLButtonElement>("[data-trigger]")!;
-    expect(header().textContent).toBe("deepseek-v4-flash");
+    expect(header().textContent).toBe(expected);
     const icon = header().querySelector("img")?.getAttribute("src");
     expect(icon).toContain("/mycellios/app-icon-v2-192.png");
-    fixtures.mycelliosCatalog = [{ provider: "openai-compatible", providerName: "Mycellios", id: modelId, label: "deepseek-v4-flash", billing: "Uses your Mycellios credits" }];
+    fixtures.mycelliosCatalog = [{ provider: "openai-compatible", providerName: "Mycellios", id: modelId, label, billing: "Uses your Mycellios credits" }];
     await act(async () => container.querySelector<HTMLButtonElement>("[data-open]")!.click());
-    expect(header().textContent).toBe("deepseek-v4-flash");
+    expect(header().textContent).toBe(expected);
     expect(header().querySelector("img")?.getAttribute("src")).toBe(icon);
     expect(save).not.toHaveBeenCalled();
   } finally { Object.assign(fixtures.me, previous); }
