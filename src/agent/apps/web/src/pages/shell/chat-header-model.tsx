@@ -459,7 +459,7 @@ export function ChatHeaderModel({ bot, me: initialMe, onSave, onConnections, rec
                   await Promise.all([credentialsQuery.refetch(), catalogQuery.refetch(), queryClient.invalidateQueries({queryKey:queries.me.queryKey()})]);
                 }} /></ul> : null}
                 mycelliosCatalogReady={mycelliosCatalog.isSuccess}
-                modelOrigins={Object.fromEntries((mycelliosCatalog.data ?? []).map(entry => [modelOptionKey(entry.provider, entry.id), entry.mycelliosProcessing === "external" ? "antseed" : "network"]))}
+                modelOrigins={Object.fromEntries((mycelliosCatalog.data ?? []).map(entry => [modelOptionKey(entry.provider, entry.id), entry.id.startsWith("mycellios/managed/vast/") ? "vast" : entry.mycelliosProcessing === "external" ? "antseed" : "network"]))}
                 freeModels={new Set((mycelliosCatalog.data ?? []).filter(entry => entry.mycelliosProcessing === "external" && entry.mycelliosPricing
                   && [entry.mycelliosPricing.input, entry.mycelliosPricing.output, entry.mycelliosPricing.request ?? "0"].every(price => Number(price) === 0))
                   .map(entry => modelOptionKey(entry.provider, entry.id)))}

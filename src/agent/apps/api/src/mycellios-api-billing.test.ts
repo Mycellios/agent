@@ -148,3 +148,24 @@ describe("Stripe destinations", () => {
     expect(isStripeRedirect("not a url", "portal")).toBe(false);
   });
 });
+
+it("binds Vast consent to the current account and exact notice, with no client credentials forwarded", async () => {
+  const { client, transport, token } = fixture();
+  const input = { expectedUserId: "owner", notice: "vast-cn-text-v1-50-200", accepted: true } as const;
+  const routes = client.mycelliosApiBilling;
+  await expect(routes.setVastConsent({ ...input, expectedUserId: "someone-else" })).rejects.toMatchObject({ code: "FORBIDDEN" });
+  await expect(routes.setVastConsent({ ...input, notice: "obsolete" } as never)).rejects.toThrow();
+  expect(token).not.toHaveBeenCalled();
+  transport.mockResolvedValueOnce(Response.json({ notice: input.notice, accepted: false }));
+  expect((await routes.vastConsent({ expectedUserId: "owner" })).accepted).toBe(false);
+  for (const accepted of [true, false]) {
+    const body = { notice: input.notice, accepted };
+    transport.mockResolvedValueOnce(Response.json(body));
+    expect(await routes.setVastConsent({ ...input, accepted })).toEqual(body);
+    expect(transport).toHaveBeenLastCalledWith(API + "/managed/vast-consent", expect.objectContaining({
+      method: "POST", body: JSON.stringify(body), headers: expect.objectContaining({ authorization: "Bearer " + SESSION }),
+    }));
+  }
+  transport.mockResolvedValueOnce(Response.json({ notice: input.notice, accepted: false }));
+  await expect(routes.setVastConsent(input)).rejects.toMatchObject({ code: "SERVICE_UNAVAILABLE" });
+});

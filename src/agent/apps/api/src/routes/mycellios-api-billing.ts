@@ -1,5 +1,5 @@
 import { ORPCError } from "@orpc/server";
-import { isStripeRedirect, MYCELLIOS_API_USAGE_LIMIT, type MycelliosApiPlan } from "@mycellios/contracts";
+import { VastConsentSchema, isStripeRedirect, MYCELLIOS_API_USAGE_LIMIT, type MycelliosApiPlan } from "@mycellios/contracts";
 import * as z from "zod";
 import type { RouterContext } from "./context.js";
 import { mycelliosSessionUpstream } from "./mycellios-session-upstream.js";
@@ -88,6 +88,19 @@ export function mycelliosApiBillingRoutes({ authed, deps }: RouterContext) {
 
   return {
     mycelliosApiBilling: {
+      vastConsent: authed.mycelliosApiBilling.vastConsent.handler(async ({ context, input }) => {
+        ownedBy(input.expectedUserId, context.actor.userId);
+        const token = await sessionToken(context.requestHeaders, context.actor.userId);
+        return json(token, "/managed/vast-consent", { method: "GET" }, VastConsentSchema, 1024, context.signal);
+      }),
+      setVastConsent: authed.mycelliosApiBilling.setVastConsent.handler(async ({ context, input }) => {
+        ownedBy(input.expectedUserId, context.actor.userId);
+        const token = await sessionToken(context.requestHeaders, context.actor.userId);
+        const body = JSON.stringify({ notice: input.notice, accepted: input.accepted });
+        const saved = await json(token, "/managed/vast-consent", { method: "POST", body }, VastConsentSchema, 1024, context.signal);
+        if (saved.accepted !== input.accepted) throw new ORPCError("SERVICE_UNAVAILABLE");
+        return saved;
+      }),
       plan: authed.mycelliosApiBilling.plan.handler(async ({ context, input }): Promise<MycelliosApiPlan> => {
         ownedBy(input.expectedUserId, context.actor.userId);
         const token = await sessionToken(context.requestHeaders, context.actor.userId);

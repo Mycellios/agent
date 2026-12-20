@@ -4406,3 +4406,7 @@
 
 - Windows Desktop coding uses the native shell cwd checks for Git Bash aliases and bounded patch input.
   Preserve shell approval rules when exposing apply_project_patch and keep the original exit status.
+
+- Account Settings → Models owns the shared Muse and Qwen opt-in. Keep the
+  versioned Vast notice, owner/session checks and catalog refresh on changes.
+  Opening the deep link must never grant permission or switch the default model.

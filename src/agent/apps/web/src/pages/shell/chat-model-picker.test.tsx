@@ -138,16 +138,17 @@ describe("ChatModelPicker", () => {
     expect(onChange).not.toHaveBeenCalled();
   });
 
-  it("groups distributed capacity before AntSeed without changing the selected model", async () => {
+  it("separates Vast.ai from distributed capacity and AntSeed without changing the selected model", async () => {
     const list = [
       { key: "openai-compatible::external", label: "External (Mycellios)", title: "External", provider: "openai-compatible", providerLabel: "Mycellios", modelId: "external" },
       { key: "openai-compatible::network", label: "Network (Mycellios)", title: "Network", provider: "openai-compatible", providerLabel: "Mycellios", modelId: "network" },
+      { key: "openai-compatible::muse", label: "Muse (Mycellios)", title: "Muse", provider: "openai-compatible", providerLabel: "Mycellios", modelId: "mycellios/managed/vast/muse" },
     ];
     act(() => root.render(<ChatModelPicker id="model" inline choices={list} value={list[0]!.key} onChange={onChange}
-      modelOrigins={{ [list[0]!.key]: "antseed", [list[1]!.key]: "network" }} />));
-    expect([...container.querySelectorAll("[cmdk-group-heading]")].map(node => node.textContent)).toEqual(["Mycellios network", "AntSeed"]);
-    expect(options().map(node => node.getAttribute("aria-label"))).toEqual(["Network (Mycellios)", "External (Mycellios)"]);
-    expect(options()[1]?.getAttribute("data-checked")).toBe("true");
+      modelOrigins={{ [list[0]!.key]: "antseed", [list[1]!.key]: "network", [list[2]!.key]: "vast" }} />));
+    expect([...container.querySelectorAll("[cmdk-group-heading]")].map(node => node.textContent)).toEqual(["Mycellios network", "Vast.ai", "AntSeed"]);
+    expect(options().map(node => node.getAttribute("aria-label"))).toEqual(["Network (Mycellios)", "Muse (Mycellios)", "External (Mycellios)"]);
+    expect(options()[2]?.getAttribute("data-checked")).toBe("true");
     expect(onChange).not.toHaveBeenCalled();
     search("Network");
     expect(options()).toHaveLength(1);

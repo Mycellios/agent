@@ -285,6 +285,8 @@ import {
   MycelliosApiPlanSchema,
   MycelliosApiPortalInput,
   MycelliosApiReadInput,
+  SetVastConsentInput,
+  VastConsentSchema,
   MycelliosApiRedirectSchema,
   MycelliosApiUsageSchema,
 } from "./mycellios-api-billing.js";
@@ -459,6 +461,8 @@ export const appContract = {
     revoke: oc.input(MycelliosApiKeyRevokeInput).output(z.object({ revoked: z.literal(true) })),
   },
   mycelliosApiBilling: {
+    vastConsent: oc.input(MycelliosApiReadInput).output(VastConsentSchema),
+    setVastConsent: oc.input(SetVastConsentInput).output(VastConsentSchema),
     plan: oc.input(MycelliosApiReadInput).output(MycelliosApiPlanSchema),
     usage: oc.input(MycelliosApiReadInput).output(MycelliosApiUsageSchema),
     checkout: oc.input(MycelliosApiCheckoutInput).output(MycelliosApiRedirectSchema),
