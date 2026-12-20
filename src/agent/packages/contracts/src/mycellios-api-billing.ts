@@ -58,6 +58,11 @@ export type MycelliosApiUsage = z.infer<typeof MycelliosApiUsageSchema>;
 
 export const MYCELLIOS_API_USAGE_LIMIT = 50;
 
+// An older client must not accept a revised processing notice silently.
+export const VAST_NOTICE = "vast-cn-text-v1-50-200";
+export const VastConsentSchema = z.object({ notice: z.literal(VAST_NOTICE), accepted: z.boolean() }).strict();
+export const SetVastConsentInput = VastConsentSchema.extend({ expectedUserId: ExpectedUserId });
+
 export const MycelliosApiReadInput = z.object({ expectedUserId: ExpectedUserId }).strict();
 
 /**

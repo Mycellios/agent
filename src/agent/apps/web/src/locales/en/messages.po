@@ -20804,3 +20804,51 @@ msgstr "Connect the private Magnitude server first."
 #: src/pages/shell/chat-header-model.tsx
 msgid "Use distributed chat"
 msgstr "Use distributed chat"
+
+#: src/pages/settings/VastModelSettings.tsx
+msgid "Models with Credits"
+msgstr "Models with Credits"
+
+#: src/pages/settings/VastModelSettings.tsx
+msgid "Muse and Qwen"
+msgstr "Muse and Qwen"
+
+#: src/pages/settings/VastModelSettings.tsx
+msgid "Enabled. Choose a model in the chat header."
+msgstr "Enabled. Choose a model in the chat header."
+
+#: src/pages/settings/VastModelSettings.tsx
+msgid "External processing on Vast.ai"
+msgstr "External processing on Vast.ai"
+
+#: src/pages/settings/VastModelSettings.tsx
+msgid "Revoke access"
+msgstr "Revoke access"
+
+#: src/pages/settings/VastModelSettings.tsx
+msgid "Review and enable"
+msgstr "Review and enable"
+
+#: src/pages/settings/VastModelSettings.tsx
+msgid "Could not verify your permission. Check again before using these models."
+msgstr "Could not verify your permission. Check again before using these models."
+
+#: src/pages/settings/VastModelSettings.tsx
+msgid "When you use either model, the operator of a rented server in China can read your messages, context and tool results. Avoid sensitive data."
+msgstr "When you use either model, the operator of a rented server in China can read your messages, context and tool results. Avoid sensitive data."
+
+#: src/pages/settings/VastModelSettings.tsx
+msgid "Per million tokens · 0.05 Credits in · 0.20 out"
+msgstr "Per million tokens · 0.05 Credits in · 0.20 out"
+
+#: src/pages/settings/VastModelSettings.tsx
+msgid "Fees included. Each request rounds up to the next microcredit."
+msgstr "Fees included. Each request rounds up to the next microcredit."
+
+#: src/pages/settings/VastModelSettings.tsx
+msgid "This applies to your account. Your default model stays the same."
+msgstr "This applies to your account. Your default model stays the same."
+
+#: src/pages/settings/VastModelSettings.tsx
+msgid "Accept and enable both"
+msgstr "Accept and enable both"

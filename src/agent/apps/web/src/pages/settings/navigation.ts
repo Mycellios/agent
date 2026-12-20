@@ -25,7 +25,7 @@ export const settingsKeywords: Record<string, string> = {
     "chat apps messaging whatsapp telegram slack discord imessage sms connect number phone mensajeria mensajes conectar numero telefono aplicaciones chat",
   agents: "agents micos skills marketplace bots models connections queue steer instructions modelos conexiones mensajes tarea cola instrucciones habilidades scripts automation automatizacion plan nuevos chats commits coauthor language idioma preferences preferencias",
   models:
-    "models providers accounts api key oauth defaults backup reasoning tokens modelos proveedores cuentas claves predeterminado respaldo razonamiento límites",
+    "models muse qwen vast.ai credits créditos providers accounts api key oauth defaults backup reasoning tokens modelos proveedores cuentas claves predeterminado respaldo razonamiento límites",
   voice: "voice speech audio microphone transcription voz habla audio micrófono transcripción",
   confirmations:
     "approvals permissions rules tools safety aprobaciones confirmaciones permisos reglas herramientas",

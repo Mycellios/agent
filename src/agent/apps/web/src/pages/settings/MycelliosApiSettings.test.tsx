@@ -3,7 +3,7 @@ import { act, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
-const rpc = vi.hoisted(() => ({ plan: vi.fn(), usage: vi.fn(), checkout: vi.fn(), portal: vi.fn() }));
+const rpc = vi.hoisted(() => ({ vastConsent: vi.fn(), setVastConsent: vi.fn(), plan: vi.fn(), usage: vi.fn(), checkout: vi.fn(), portal: vi.fn() }));
 // The real hook returns a stable client for the current scope.
 const client = vi.hoisted(() => ({ mycelliosApiBilling: rpc }));
 vi.mock("../../lib/space-rpc", () => ({ useSpaceRpc: () => client }));
@@ -16,6 +16,8 @@ vi.mock("@mycellios/ui-web", () => ({
   Button: ({ variant, size, ...props }: any) => <button {...props} />,
   Badge: ({ variant, ...props }: any) => <span {...props} />,
 }));
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { VastModelSettings } from "./VastModelSettings";
 import { ApiPlanSettingsPanel, ApiUsageSettingsPanel } from "./MycelliosApiSettings";
 
 const activePlan = { currency: "EUR", amountMicros: 10_000_000, includedTokens: 5_000_000, status: "active" as const };
@@ -126,4 +128,42 @@ it("explains a signed-out account without calling the API", async () => {
   expect(usage.querySelector('[role="alert"]')?.textContent).toContain("sign in with your Mycellios account");
   expect(rpc.plan).not.toHaveBeenCalled();
   expect(rpc.usage).not.toHaveBeenCalled();
+});
+
+it("requires a separate confirmation with the host and prices before granting, then allows revocation", async () => {
+  const notice = "vast-cn-text-v1-50-200";
+  rpc.vastConsent.mockResolvedValue({ notice, accepted: false });
+  rpc.setVastConsent.mockImplementation(async ({ accepted }) => ({ notice, accepted }));
+  const changed = vi.fn();
+  const div = await render(<QueryClientProvider client={new QueryClient()}>
+    <VastModelSettings accountId="owner" onChanged={changed} />
+  </QueryClientProvider>);
+  const click = async (name: string) => act(async () => { button(div, name)!.click(); });
+  await click("Review and enable");
+  expect(div.textContent).toContain("China");
+  expect(div.textContent).toContain("0.05 Credits in");
+  await click("Cancel");
+  expect(rpc.setVastConsent).not.toHaveBeenCalled();
+  await click("Review and enable");
+  await click("Accept and enable both");
+  expect(rpc.setVastConsent).toHaveBeenCalledWith({ expectedUserId: "owner", notice, accepted: true });
+  await click("Revoke access");
+  expect(rpc.setVastConsent).toHaveBeenLastCalledWith({ expectedUserId: "owner", notice, accepted: false });
+  expect(changed).toHaveBeenCalledTimes(2);
+});
+
+it("rechecks the server after an uncertain write without repeating the grant", async () => {
+  const notice = "vast-cn-text-v1-50-200";
+  rpc.vastConsent.mockResolvedValueOnce({ notice, accepted: false }).mockResolvedValueOnce({ notice, accepted: true });
+  rpc.setVastConsent.mockRejectedValueOnce(new Error("disconnected"));
+  const div = await render(<QueryClientProvider client={new QueryClient()}>
+    <VastModelSettings accountId="owner" onChanged={vi.fn()} />
+  </QueryClientProvider>);
+  await act(async () => button(div, "Review and enable")!.click());
+  await act(async () => button(div, "Accept and enable both")!.click());
+  expect(div.querySelector('[role="alert"]')).toBeTruthy();
+  expect(button(div, "Accept and enable both")).toBeUndefined();
+  await act(async () => button(div, "Retry")!.click());
+  expect(button(div, "Revoke access")).toBeTruthy();
+  expect(rpc.setVastConsent).toHaveBeenCalledTimes(1);
 });

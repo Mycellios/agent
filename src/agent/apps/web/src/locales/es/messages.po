@@ -21142,3 +21142,51 @@ msgstr "Conecta primero el servidor privado de Magnitude."
 #: src/pages/shell/chat-header-model.tsx
 msgid "Use distributed chat"
 msgstr "Usar chat distribuido"
+
+#: src/pages/settings/VastModelSettings.tsx
+msgid "Models with Credits"
+msgstr "Modelos con créditos"
+
+#: src/pages/settings/VastModelSettings.tsx
+msgid "Muse and Qwen"
+msgstr "Muse y Qwen"
+
+#: src/pages/settings/VastModelSettings.tsx
+msgid "Enabled. Choose a model in the chat header."
+msgstr "Activados. Elige el modelo en la cabecera del chat."
+
+#: src/pages/settings/VastModelSettings.tsx
+msgid "External processing on Vast.ai"
+msgstr "Procesamiento externo en Vast.ai"
+
+#: src/pages/settings/VastModelSettings.tsx
+msgid "Revoke access"
+msgstr "Retirar permiso"
+
+#: src/pages/settings/VastModelSettings.tsx
+msgid "Review and enable"
+msgstr "Revisar y activar"
+
+#: src/pages/settings/VastModelSettings.tsx
+msgid "Could not verify your permission. Check again before using these models."
+msgstr "No se pudo comprobar el permiso. Vuelve a consultarlo antes de usar estos modelos."
+
+#: src/pages/settings/VastModelSettings.tsx
+msgid "When you use either model, the operator of a rented server in China can read your messages, context and tool results. Avoid sensitive data."
+msgstr "Al usar estos modelos, el anfitrión del servidor alquilado en China puede leer tus mensajes, el contexto y los resultados de las herramientas. Evita enviar datos sensibles."
+
+#: src/pages/settings/VastModelSettings.tsx
+msgid "Per million tokens · 0.05 Credits in · 0.20 out"
+msgstr "Por millón de tokens · 0,05 créditos de entrada · 0,20 de salida"
+
+#: src/pages/settings/VastModelSettings.tsx
+msgid "Fees included. Each request rounds up to the next microcredit."
+msgstr "Comisión incluida. Cada solicitud se redondea al microcrédito superior."
+
+#: src/pages/settings/VastModelSettings.tsx
+msgid "This applies to your account. Your default model stays the same."
+msgstr "El permiso se aplica a tu cuenta. Se mantiene tu modelo predeterminado."
+
+#: src/pages/settings/VastModelSettings.tsx
+msgid "Accept and enable both"
+msgstr "Aceptar y activar ambos"

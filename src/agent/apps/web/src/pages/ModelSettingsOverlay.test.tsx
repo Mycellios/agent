@@ -38,6 +38,7 @@ const engines = vi.hoisted(() => ({ list: vi.fn(async () => [{ id: "pi", name: "
 
 vi.mock("../lib/rpc", () => {
   const rpc = {
+    mycelliosApiBilling: { vastConsent: vi.fn(async () => ({ notice: "vast-cn-text-v1-50-200", accepted: false })) },
     models,
     preferences,
     engines,
@@ -602,6 +603,8 @@ it("connects a provider from the empty main slot without choosing its model", as
 it("shows a compact account default above the providers without changing it on load", async () => {
   const view = await renderSettings(true, testQueryClient(), "account", true);
   try {
+    expect(view.container.textContent).toContain("Muse and Qwen");
+    expect(view.container.textContent).toContain("Review and enable");
     expect(view.container.querySelector('[data-testid="model-providers"]')).not.toBeNull();
     expect(view.container.querySelector('[data-testid="default-provider"]')).not.toBeNull();
     expect(view.container.querySelector('[data-testid="model-role-main"]')).toBeNull();
@@ -707,6 +710,7 @@ it("keeps a Space role unchanged when connecting a provider", async () => {
       expect.objectContaining({ role: "approval" }),
       expect.anything(),
     );
+    expect(view.container.textContent).not.toContain("Muse and Qwen");
     // Connections are the account's, so a Space does not list or add them.
     expect(view.container.querySelector('[data-testid="model-providers"]')).toBeNull();
     expect(models.role).toHaveBeenCalledWith(
