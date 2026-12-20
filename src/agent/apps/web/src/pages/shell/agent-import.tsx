@@ -346,7 +346,7 @@ export function AgentImportForm({
     }
     const read = readSpaceArchive(await file.text());
     if (read.kind !== "archive" || !read.archive.micos.length) {
-      setError(t`This file is not a space export with Micos.`);
+      setError(t`This file is not a project export with Micos.`);
       return;
     }
     const micos = spaceArchiveMicos(read.archive);
@@ -1077,7 +1077,7 @@ export function AgentImportForm({
             {spaceArchive ? (
               <div className="mt-3 space-y-2" data-testid="space-archive-micos">
                 <p className="text-[12.5px] text-muted-foreground">
-                  <Trans>Choose the Mico to bring from this space export.</Trans>
+                  <Trans>Choose the Mico to bring from this project export.</Trans>
                 </p>
                 <div className="flex flex-wrap gap-2">
                   {spaceArchiveMicos(spaceArchive).map((mico) => (

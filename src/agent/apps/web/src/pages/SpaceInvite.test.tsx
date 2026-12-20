@@ -141,7 +141,7 @@ it("opens a Space the account already belongs to without joining again", async (
     member: true,
   });
   await show(true);
-  expect(container.textContent).toContain("You are already in this space.");
+  expect(container.textContent).toContain("You already belong to this project.");
   expect(container.textContent).not.toContain("can read your conversations");
   await act(async () => button("Open").click());
   expect(invites.accept).not.toHaveBeenCalled();

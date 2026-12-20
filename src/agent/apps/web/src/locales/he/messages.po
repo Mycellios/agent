@@ -24,7 +24,7 @@ msgstr ""
 
 #. placeholder {0}: pinned.length
 #: src/pages/model-settings/space-bots-model.tsx
-msgid "{0, plural, one {Switch # bot to the space default?} other {Switch # bots to the space default?}}"
+msgid "{0, plural, one {Switch # bot to the default model?} other {Switch # bots to the default model?}}"
 msgstr ""
 
 #. placeholder {0}: Math.ceil(oauth.expiresInSeconds / 60)
@@ -167,7 +167,7 @@ msgid "{minutes}m ago"
 msgstr "לפני {minutes} דק׳"
 
 #: src/pages/model-settings/space-bots-model.tsx
-msgid "{moved, plural, one {# bot now uses the space default.} other {# bots now use the space default.}}"
+msgid "{moved, plural, one {# bot now uses the default model.} other {# bots now use the default model.}}"
 msgstr ""
 
 #: src/lib/activity-list-filters.ts
@@ -2918,12 +2918,12 @@ msgid "Run now"
 msgstr "הרצה עכשיו"
 
 #: src/pages/shell/agent-import.tsx
-msgid "This file is not a space export with Micos."
-msgstr "הקובץ הזה אינו ייצוא מרחב עם Micos."
+msgid "This file is not a project export with Micos."
+msgstr "הקובץ הזה אינו ייצוא פרויקט עם Micos."
 
 #: src/pages/shell/agent-import.tsx
-msgid "Choose the Mico to bring from this space export."
-msgstr "בחרו את ה-Mico להבאה מהייצוא הזה של המרחב."
+msgid "Choose the Mico to bring from this project export."
+msgstr "בחרו את ה-Mico להבאה מהייצוא הזה של הפרויקט."
 
 #: src/pages/shell/agent-import.tsx
 msgid "Some memory notes or skills did not fit in one import and were left out."

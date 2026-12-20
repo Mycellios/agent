@@ -14561,7 +14561,7 @@ export function userTurnInstructions(parts: {
     offeredBuiltinClause(
       parts.disabledBuiltinTools,
       "create_space",
-      "create_space proposes a new privacy boundary inside the current organization. Use it when the user asks to create a space or separate data between teams or projects. It asks for confirmation unless the owner has selected skip approvals. Never claim the space exists before the tool succeeds.",
+      "create_space creates a Mycellios project with separate Micos, chats, files and memory. Call it for a new Mycellios project, not a code repository or chat folder. Call the default area Account and the others projects. Connections explicitly shared from Account are available in projects. Ask for confirmation unless the owner has selected skip approvals. Never claim the project exists before the tool succeeds.",
     ),
     spawnBotClause(parts.disabledBuiltinTools),
     offeredBuiltinClause(

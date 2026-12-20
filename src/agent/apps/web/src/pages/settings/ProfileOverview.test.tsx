@@ -15,7 +15,7 @@ async function render(onEdit = vi.fn()) { await act(async () => root.render(<Pro
 it("renders real aggregates, an accessible year and working edit action", async () => {
   const dashboard = vi.fn(async () => profileReport()); state.client = { usage: { dashboard } } as unknown as RpcClient;
   const edit = vi.fn(); await render(edit);
-  expect(el.textContent).toContain("Messages"); expect(el.textContent).toContain("14"); expect(el.textContent).toContain("Model"); expect(el.textContent).toContain("Activity in this space");
+  expect(el.textContent).toContain("Messages"); expect(el.textContent).toContain("14"); expect(el.textContent).toContain("Model"); expect(el.textContent).toContain("Activity here");
   expect(el.querySelectorAll(".rk-profile-heat button")).toHaveLength(365);
   expect(el.querySelectorAll('.rk-profile-heat button[tabindex="0"]')).toHaveLength(1);
   await act(async () => [...el.querySelectorAll("button")].find(b => b.textContent?.includes("Edit profile"))!.click()); expect(edit).toHaveBeenCalledOnce();

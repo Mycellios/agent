@@ -186,7 +186,7 @@ it("imports only after review and an explicit confirmation of the reviewed file"
   });
   expect(div.textContent).toContain("cite → cite-2");
   expect(client.transfer.import).not.toHaveBeenCalled();
-  await act(async () => button(div, "Import into this Space").click());
+  await act(async () => button(div, "Import here").click());
   expect(client.transfer.import).not.toHaveBeenCalled();
   await act(async () => div.querySelector<HTMLButtonElement>("[data-confirm]")!.click());
   expect(client.transfer.import).toHaveBeenCalledExactlyOnceWith({

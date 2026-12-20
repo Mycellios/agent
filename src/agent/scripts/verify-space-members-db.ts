@@ -290,6 +290,46 @@ try {
       thread: { create: { ...anaScope } },
     },
   });
+  // A synthetic account connector is discovered through the restricted runtime role.
+  // Exercise the real RPC grant and tenant boundaries without an external MCP request.
+  const source = await system.mcpServer.create({
+    data: { spaceId: anaPersonal, userId: "ana", name: "Notes", slug: "notes",
+      transport: "streamable_http", endpoint: "https://notes.example.invalid/mcp", allMicos: true },
+  });
+  const accountRpc = await rpcAs("ana", anaPersonal);
+  const projectRpc = await rpcAs("ana", team);
+  const grant = { id: source.id, revision: source.revision, allMicos: true, accountWide: true };
+  const connector = new adapters.McpConnector(prisma, {} as never, { network: {
+    resolveHostname: async () => [{ address: "203.0.113.10", family: 4 }],
+    fetch: async (input, init) => {
+      const req = input instanceof Request ? input : new Request(input, init);
+      if (req.method !== "POST") return new Response(null, { status: 405 });
+      const { method, id } = await req.json() as { method: string; id?: number };
+      if (id === undefined) return new Response(null, { status: 202 });
+      const result = method === "initialize"
+        ? { protocolVersion: "2025-11-25", capabilities: { tools: {} }, serverInfo: { name: "notes", version: "1" } }
+        : { tools: [{ name: "read", inputSchema: { type: "object" } }] };
+      return Response.json({ jsonrpc: "2.0", id, result });
+    },
+  } });
+  const discover = () => db.runAsTenant(anaScope, () => connector.discoverTools({
+    ...anaScope, botId: "ana-planner", operationId: "test", traceId: "test", signal: new AbortController().signal,
+  }));
+  try {
+    assert.equal(source.accountWide, false);
+    assert.deepEqual(await discover(), []);
+    await assert.rejects(projectRpc.mcp.servers.share(grant));
+    await assert.rejects(accountRpc.mcp.servers.share({ ...grant, revision: source.revision + 1 }));
+    assert.equal((await accountRpc.mcp.servers.share(grant)).accountWide, true);
+    assert.deepEqual((await discover()).map(tool => tool.name), ["mcp__notes__read"]);
+    assert.equal(await db.runAsTenant(anaScope, () => prisma.mcpServer.count({ where: { id: source.id } })), 0);
+    await accountRpc.mcp.servers.share({ ...grant, accountWide: false });
+    assert.deepEqual(await discover(), []);
+    checks.push("account MCP tools require explicit owner consent on the current revision and disappear after revocation");
+  } finally {
+    await connector.close();
+    await system.mcpServer.delete({ where: { id: source.id } });
+  }
   await system.memoryDocument.create({
     data: {
       ...anaScope,

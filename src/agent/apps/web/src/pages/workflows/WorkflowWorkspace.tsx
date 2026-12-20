@@ -35,7 +35,7 @@ import { useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { desktopDragClass } from "../../lib/desktop";
 import type { RpcClient } from "../../lib/rpc";
-import { selectedSpaceLabel, spaceLabel } from "../../lib/space-label";
+import { selectedSpaceLabel } from "../../lib/space-label";
 import { useWorkflows } from "./use-workflows";
 import { WorkflowCanvas } from "./WorkflowCanvas";
 import { WorkflowVersionHistory } from "./WorkflowVersionHistory";
@@ -208,7 +208,7 @@ export function WorkflowWorkspace({
           <DropdownMenu>
             <DropdownMenuTrigger
               className="flex max-w-full items-center gap-2 rounded px-2 py-1.5 text-sm font-medium hover:bg-accent"
-              aria-label={t`Switch workspace`}
+              aria-label={t`Account and projects`}
             >
               <span className="truncate">{selectedSpaceLabel(spaces, spaceId)}</span>
               <ChevronDown size={13} className="shrink-0" />
@@ -230,7 +230,7 @@ export function WorkflowWorkspace({
                     );
                   }}
                 >
-                  {spaceLabel(space.name)}
+                  {selectedSpaceLabel(spaces, space.id)}
                 </DropdownMenuItem>
               ))}
             </DropdownMenuContent>
@@ -402,7 +402,7 @@ export function WorkflowWorkspace({
         <p role="status" className="border-b border-border px-4 py-2 text-xs text-muted-foreground">
           {bindings.micos.length ? t`Choose a Mico for each unassigned step.` : ""}
           {bindings.micos.length && bindings.channels.length ? " " : ""}
-          {bindings.channels.length ? t`Open each unassigned step and choose a channel connected to this Space.` : ""}
+          {bindings.channels.length ? t`Open each unassigned step and choose a channel connected here.` : ""}
         </p>
       ) : null}
       {state.error || state.historyError ? (

@@ -105,7 +105,7 @@ test("create opens dialog, then empty chat; picker lists bots; sidebar collapses
   await spaceInfo.hover();
   const spaceTooltip = page
     .locator('[data-slot="tooltip-content"]')
-    .filter({ hasText: "Private workspace with its own bots and groups." });
+    .filter({ hasText: "Keep related Micos, conversations, files and memory together." });
   await expect(spaceTooltip).toBeVisible();
   await captureScreenshot(page, testInfo, "picker-space-info-tooltip");
   await page.mouse.move(0, 0);

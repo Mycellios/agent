@@ -294,7 +294,7 @@ export function SkillsMarketplace({ bots }: { bots: Bot[] }) {
               <Trans>No skills match this view yet.</Trans>
               <p>
                 <Trans>
-                  Add one below or create your own. Shared skills are available in this Space.
+                  Add one below or create your own. Shared skills are available here.
                 </Trans>
               </p>
             </div>
@@ -368,7 +368,7 @@ export function SkillsMarketplace({ bots }: { bots: Bot[] }) {
             <DialogTitle>{editor?.skill?.name ?? t`Create skill`}</DialogTitle>
           </DialogHeader>
           <p className="text-sm text-muted-foreground">
-            <Trans>Skills are shared in this Space. Version pins apply to the selected Mico.</Trans>
+            <Trans>Skills are shared here. Version pins apply to the selected Mico.</Trans>
           </p>
           <Textarea
             aria-label="SKILL.md"

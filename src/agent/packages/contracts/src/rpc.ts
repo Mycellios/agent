@@ -285,6 +285,8 @@ import {
   MycelliosApiPlanSchema,
   MycelliosApiPortalInput,
   MycelliosApiReadInput,
+  SetVastConsentInput,
+  VastConsentSchema,
   MycelliosApiRedirectSchema,
   MycelliosApiUsageSchema,
 } from "./mycellios-api-billing.js";
@@ -459,6 +461,8 @@ export const appContract = {
     revoke: oc.input(MycelliosApiKeyRevokeInput).output(z.object({ revoked: z.literal(true) })),
   },
   mycelliosApiBilling: {
+    vastConsent: oc.input(MycelliosApiReadInput).output(VastConsentSchema),
+    setVastConsent: oc.input(SetVastConsentInput).output(VastConsentSchema),
     plan: oc.input(MycelliosApiReadInput).output(MycelliosApiPlanSchema),
     usage: oc.input(MycelliosApiReadInput).output(MycelliosApiUsageSchema),
     checkout: oc.input(MycelliosApiCheckoutInput).output(MycelliosApiRedirectSchema),
@@ -1901,7 +1905,10 @@ export const appContract = {
         )
         .output(McpServerSchema),
       /** Share the connector with every Mico, or only with those assigned. No restart: the revision stays. */
-      share: oc.input(z.object({ id: Id, allMicos: z.boolean() })).output(McpServerSchema),
+      share: oc.input(z.object({
+        id: Id, allMicos: z.boolean(), accountWide: z.boolean().optional(),
+        revision: z.number().int().positive().optional(),
+      }).refine(input => !input.accountWide || (input.allMicos && input.revision !== undefined))).output(McpServerSchema),
       remove: oc.input(z.object({ id: Id })).output(z.object({ ok: z.literal(true) })),
       /** Launch the server once (installing a stdio package if needed), list its tools, close it. */
       test: oc.input(z.object({ id: Id })).output(McpServerSchema),

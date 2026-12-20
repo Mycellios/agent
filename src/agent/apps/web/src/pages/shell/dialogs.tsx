@@ -22,7 +22,7 @@ import {
   RadioGroup,
   RadioGroupItem,
 } from "@mycellios/ui-web";
-import { Lock } from "lucide-react";
+import { FolderPlus } from "lucide-react";
 import { useId, useState } from "react";
 import { spaceLabel } from "../../lib/space-label";
 import { errorText } from "../../lib/user-error";
@@ -55,7 +55,7 @@ export function NewSpaceDialog({
     setSaving(true);
     setError(null);
     void onConfirm(trimmed).catch((reason: unknown) => {
-      setError(errorText(reason, t`Could not create space`));
+      setError(errorText(reason, t`Could not create project`));
       setSaving(false);
     });
   };
@@ -65,14 +65,17 @@ export function NewSpaceDialog({
       <DialogContent showCloseButton={false}>
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2.5">
-            <Lock
+            <FolderPlus
               size={17}
               strokeWidth={1.8}
               className="text-muted-foreground"
               aria-hidden="true"
             />
-            <Trans>New space</Trans>
+            <Trans>New project</Trans>
           </DialogTitle>
+          <DialogDescription>
+            <Trans>Keep related Micos, conversations, files and memory together.</Trans>
+          </DialogDescription>
         </DialogHeader>
         <label htmlFor={nameId} className="block text-[13.5px] text-foreground/75">
           <Trans>Name</Trans>
@@ -94,7 +97,7 @@ export function NewSpaceDialog({
             <Trans>Cancel</Trans>
           </Button>
           <Button disabled={saving || !name.trim()} onClick={create}>
-            {saving ? <Trans>Creating…</Trans> : <Trans>Create space</Trans>}
+            {saving ? <Trans>Creating…</Trans> : <Trans>Create project</Trans>}
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -479,7 +482,7 @@ export function DeleteItemDialog({
                     noun === "group"
                       ? t`Could not delete group`
                       : noun === "space"
-                        ? t`Could not delete space`
+                        ? t`Could not delete project`
                         : noun === "section" || noun === "folder"
                           ? t`Could not delete folder`
                           : t`Could not delete routine`,

@@ -112,11 +112,13 @@ const spaceBots = vi.hoisted(() => vi.fn(async (_spaceId: string): Promise<unkno
 vi.mock("../lib/rpc", () => ({
   rpc: { updater: { status: updaterStatus } },
   createSpaceRpc: () => ({
+    mcp: { servers: { list: async () => [] } },
     memory: { providerConfig: () => providerConfig("") },
     bots: { list: () => spaceBots("") },
   }),
   selectedSpaceId: () => null,
   rpcForSpace: (spaceId: string) => ({
+    mcp: { servers: { list: async () => [] } },
     memory: { providerConfig: () => providerConfig(spaceId) },
     bots: { list: () => spaceBots(spaceId) },
   }),
@@ -606,7 +608,7 @@ it("loads the edited Space's Micos rather than showing an empty current-Space ro
   try {
     await vi.waitFor(() => expect(view.container.textContent).toContain("Other Space Mico"));
     expect(spaceBots).toHaveBeenCalledWith("space-b");
-    expect(view.container.textContent).not.toContain("No Micos in this space.");
+    expect(view.container.textContent).not.toContain("No Micos here yet.");
   } finally {
     await view.cleanup();
   }
@@ -622,7 +624,7 @@ it("does not report an empty roster when another Space's Mico read fails, and re
   const view = await render({ space: spaces[1], currentSpaceId: "space-a", section: "agents" });
   try {
     await vi.waitFor(() => expect(view.container.querySelector('[role="alert"]')).not.toBeNull());
-    expect(view.container.textContent).not.toContain("No Micos in this space.");
+    expect(view.container.textContent).not.toContain("No Micos here yet.");
     const retry = [...view.container.querySelectorAll("button")].find(
       (button) => button.textContent === "Retry",
     );

@@ -121,7 +121,7 @@ function ManageMicoShare({ share, people, onSaved }: {
         {t`Who can chat with this Mico`}
         <NativeSelect value={audience} onChange={(event) => setAudience(event.target.value as MicoShareAudience)}>
           <NativeSelectOption value="none">{t`Nobody`}</NativeSelectOption>
-          <NativeSelectOption value="everyone">{t`Everyone in this Space`}</NativeSelectOption>
+          <NativeSelectOption value="everyone">{t`Everyone in this project`}</NativeSelectOption>
           <NativeSelectOption value="people">{t`Selected people`}</NativeSelectOption>
         </NativeSelect>
       </label>

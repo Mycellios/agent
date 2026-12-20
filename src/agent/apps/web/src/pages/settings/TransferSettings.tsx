@@ -233,7 +233,7 @@ export function TransferSettingsPanel() {
                 onChange={(event) => setScope(event.target.value as "space" | "mico")}
                 aria-label={t`What to export`}
               >
-                <NativeSelectOption value="space">{t`All my Micos in this Space`}</NativeSelectOption>
+                <NativeSelectOption value="space">{t`All my Micos here`}</NativeSelectOption>
                 <NativeSelectOption value="mico">{t`One Mico`}</NativeSelectOption>
               </NativeSelect>
             }
@@ -399,7 +399,7 @@ export function TransferSettingsPanel() {
             {preview.modelsToChoose.length ? (
               <p>{t`${preview.modelsToChoose.length} Micos use a model this server cannot use; they start on the default model.`}</p>
             ) : null}
-            <p className="text-muted-foreground">{t`New Micos are created; nothing here is overwritten. Everything is encrypted with this Space's key.`}</p>
+            <p className="text-muted-foreground">{t`New Micos are created; nothing here is overwritten. Everything is encrypted with the key for this destination.`}</p>
             <Button
               type="button"
               size="sm"
@@ -407,7 +407,7 @@ export function TransferSettingsPanel() {
               disabled={importState.busy !== null}
             >
               <Upload aria-hidden size={14} />
-              {t`Import into this Space`}
+              {t`Import here`}
             </Button>
           </section>
         ) : null}
@@ -432,7 +432,7 @@ export function TransferSettingsPanel() {
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>{t`Import ${preview?.summary.micos.length ?? 0} Micos?`}</AlertDialogTitle>
-            <AlertDialogDescription>{t`They are added to this Space with their conversations, memory and skills. You can delete them afterwards like any other Mico.`}</AlertDialogDescription>
+            <AlertDialogDescription>{t`They are added here with their conversations, memory and skills. You can delete them afterwards like any other Mico.`}</AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel

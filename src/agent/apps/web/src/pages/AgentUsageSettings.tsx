@@ -56,7 +56,7 @@ export function AgentUsageSettings({ panelRef }: { panelRef?: RefObject<HTMLDivE
      : <>
        <section className="rounded-xl border border-border p-4" data-testid="usage-total"><h3 className="mb-4 text-sm font-medium"><SettingsLabel name={t`Tokens`} help={t`Tokens are small pieces of text processed by a model. Input is what it reads; output is what it writes.`}><Trans>Total usage</Trans></SettingsLabel></h3><UsageMetrics value={report.total}/></section>
        <section className="min-w-0 space-y-3"><h3 className="text-sm font-medium"><Trans>Usage by agent</Trans></h3>
-         <p className="text-xs text-muted-foreground"><Trans>Full history in the current space. Gas and external services are separate.</Trans></p>
+         <p className="text-xs text-muted-foreground"><Trans>Full history for this selection. Gas and external services are separate.</Trans></p>
          {report.agents.length === 0 ? <p className="text-sm text-muted-foreground"><Trans>No agent usage yet</Trans></p> : report.agents.map(row=><section key={row.botId ?? "unassigned"} data-testid="agent-usage-row" className="min-w-0 rounded-xl border border-border p-4">
            <div className="mb-4 flex min-w-0 flex-wrap items-center gap-2"><h4 className="min-w-0 break-words text-sm font-medium">{row.name ?? t`Unassigned usage`}</h4>{row.archived ? <span className="text-xs text-muted-foreground"><Trans>Archived</Trans></span> : null}</div>
            <UsageMetrics value={row}/>

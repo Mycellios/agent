@@ -14,7 +14,7 @@ import {
 import { useCallback, useEffect, useState } from "react";
 import { useSpaceRpc } from "../../lib/space-rpc";
 
-/** Bots that pick their own model ignore the space default and its changes. */
+/** Bots that pick their own model ignore the default model and its changes. */
 export function botsWithOwnModel<T extends Pick<Bot, "modelProvider" | "modelId">>(
   bots: readonly T[],
 ): T[] {
@@ -22,7 +22,7 @@ export function botsWithOwnModel<T extends Pick<Bot, "modelProvider" | "modelId"
 }
 
 /**
- * Lists the bots that ignore the space default and, after a confirm, moves them all onto
+ * Lists the bots that ignore the default model and, after a confirm, moves them all onto
  * it, so a space-wide switch (say, after a subscription runs out) is one step.
  */
 export function SpaceBotsModelNotice({ refreshKey }: { refreshKey?: unknown }) {
@@ -95,7 +95,7 @@ export function SpaceBotsModelNotice({ refreshKey }: { refreshKey?: unknown }) {
             disabled={pending}
             onClick={() => setConfirming(true)}
           >
-            {pending ? <Trans>Switching…</Trans> : <Trans>Use space default</Trans>}
+            {pending ? <Trans>Switching…</Trans> : <Trans>Use default settings</Trans>}
           </Button>
         </>
       ) : null}
@@ -103,8 +103,8 @@ export function SpaceBotsModelNotice({ refreshKey }: { refreshKey?: unknown }) {
         <p className="mt-2 text-[13px] leading-[1.5] text-success" role="status">
           <Plural
             value={moved}
-            one="# bot now uses the space default."
-            other="# bots now use the space default."
+            one="# bot now uses the default model."
+            other="# bots now use the default model."
           />
         </p>
       ) : null}
@@ -119,8 +119,8 @@ export function SpaceBotsModelNotice({ refreshKey }: { refreshKey?: unknown }) {
             <AlertDialogTitle>
               <Plural
                 value={pinned.length}
-                one="Switch # bot to the space default?"
-                other="Switch # bots to the space default?"
+                one="Switch # bot to the default model?"
+                other="Switch # bots to the default model?"
               />
             </AlertDialogTitle>
             <AlertDialogDescription>

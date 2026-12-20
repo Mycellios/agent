@@ -1,3 +1,4 @@
+import { VastModelSettings } from "./settings/VastModelSettings";
 import { LoadingSkeleton } from "../components/LoadingSkeleton";
 import { ExpandedSettings } from "@mycellios/ui-web/components/ui/disclosure";
 import { Trans, useLingui } from "@lingui/react/macro";
@@ -458,6 +459,9 @@ export function ModelSettingsOverlay({
             onChanged={() => void refresh()}
             onBackupSettings={onBackupSettings}
           />
+          {providersOnly && scope === "account" && integration === null ? (
+            <VastModelSettings key={me.userId} accountId={me.userId} onChanged={() => void refresh()} />
+          ) : null}
           {providersOnly || me.needsModel ? null : (
             <SpaceBotsModelNotice
               refreshKey={`${me.spaceId}:${me.defaultProvider ?? ""}:${me.defaultModel ?? ""}`}
@@ -532,7 +536,7 @@ export function ModelSettingsOverlay({
               <Trans>Disconnect {disconnectName}?</Trans>
             </AlertDialogTitle>
             <AlertDialogDescription>
-              <Trans>This removes the connection from every space.</Trans>
+              <Trans>This removes the connection from your account and all projects.</Trans>
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

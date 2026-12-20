@@ -164,7 +164,7 @@ export function useHostedAppConsent(
             ) : current?.name === "files" ? (
               <Trans>
                 The app keeps large files, such as videos and images, for your account. It never
-                sees your account, your Space or other apps.
+                sees your account, your projects or other apps.
               </Trans>
             ) : (
               <Trans>

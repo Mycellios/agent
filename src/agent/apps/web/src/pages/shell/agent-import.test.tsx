@@ -215,7 +215,7 @@ describe("choosing another agent while the first is still being read", () => {
   });
 });
 
-describe("a space export", () => {
+describe("a project export", () => {
   const mico = (id: string, name: string) => ({
     id,
     name,
@@ -308,7 +308,7 @@ describe("a space export", () => {
     expect(sent.files[0]!.content).not.toContain("You are Ada.");
   });
 
-  it("explains a JSON file that is not a space export", async () => {
+  it("explains a JSON file that is not a project export", async () => {
     container = document.createElement("div");
     document.body.append(container);
     root = createRoot(container);
@@ -331,7 +331,7 @@ describe("a space export", () => {
       await new Promise((resolve) => setTimeout(resolve, 0));
     });
     expect(container.querySelector('[data-testid="agent-import-error"]')?.textContent).toBe(
-      "This file is not a space export with Micos.",
+      "This file is not a project export with Micos.",
     );
   });
 });

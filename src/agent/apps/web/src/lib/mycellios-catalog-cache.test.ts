@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { beforeEach, expect, it } from "vitest";
-import { readCachedMycelliosCatalog, writeCachedMycelliosCatalog } from "./mycellios-catalog-cache";
+import { clearMycelliosCatalog, readCachedMycelliosCatalog, writeCachedMycelliosCatalog } from "./mycellios-catalog-cache";
 
 const entry = { provider: "openai-compatible", id: "mycellios/managed/antseed/x", label: "X", billing: "credits" };
 const scope = ["user", "space", "connection"] as const;
@@ -21,4 +21,13 @@ it("drops stale, empty or malformed copies", () => {
   expect(readCachedMycelliosCatalog(scope, 1)).toBeUndefined();
   localStorage.setItem("mycellios.model-catalog.v1:user:space:connection", JSON.stringify({ at: 1, data: [{ id: 3 }] }));
   expect(readCachedMycelliosCatalog(scope, 2)).toBeUndefined();
+});
+
+it("clears only the changed account across spaces", () => {
+  const other = ["user2", "space", "connection"];
+  for (const key of [scope, ["user","second","key"], other]) writeCachedMycelliosCatalog(key, [entry]);
+  clearMycelliosCatalog("user");
+  expect(readCachedMycelliosCatalog(scope)).toBeUndefined();
+  expect(readCachedMycelliosCatalog(["user","second","key"])).toBeUndefined();
+  expect(readCachedMycelliosCatalog(other)).toEqual([entry]);
 });
