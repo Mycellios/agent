@@ -6,6 +6,7 @@ import {
   parseMycelliosToolCalls,
   prepareMycelliosChat,
 } from "./mycellios-chat.js";
+import { builtinAgentTools } from "./builtin-tools.js";
 import { PiAgentRuntime } from "./pi-runtime.js";
 
 const endpoint = "https://www.mycellios.com/v1/chat/completions";
@@ -38,6 +39,38 @@ const envelope = (args = { path: "notes.txt" }) =>
 afterEach(() => vi.restoreAllMocks());
 
 describe("Mycellios tool compatibility", () => {
+  it("sends a smaller first tool page to managed Muse without dropping chat context", async () => {
+    const capture = async (id: string) => {
+      const requests: Array<{ tools: typeof request.tools; messages: unknown[] }> = [];
+      const transport: typeof fetch = async (_, init) => {
+        requests.push(JSON.parse(String(init?.body)));
+        const event = { id: "fixture", object: "chat.completion.chunk", created: 1, model: id,
+          choices: [{ index: 0, delta: { role: "assistant", content: "Ready" }, finish_reason: "stop" }] };
+        return new Response(`data: ${JSON.stringify(event)}\n\ndata: [DONE]\n\n`,
+          { headers: { "content-type": "text/event-stream" } });
+      };
+      const runtime = new PiAgentRuntime({ modelFetch: transport });
+      for await (const _event of runtime.run({
+        runId: "first-page", botId: "fixture-bot", threadId: "fixture-thread", prompt: "test",
+        instructions: "Keep the project context.", history: [],
+        model: { provider: "openai-compatible", id, baseUrl: "https://www.mycellios.com/v1",
+          apiKey: "fixture-key", contextWindow: 524288, maxTokens: 256 },
+        tools: builtinAgentTools, eagerToolNames: ["write_file"],
+      })) { /* consume the complete turn */ }
+      expect(requests).toHaveLength(1);
+      return requests[0]!;
+    };
+    const normal = await capture("mycellios/managed/antseed/muse-glimmer-1.5");
+    const muse = await capture("mycellios/managed/vast/muse");
+    const names = muse.tools.map(t => t.function.name);
+    expect(muse.messages).toEqual(normal.messages);
+    expect(names).toEqual(expect.arrayContaining(["ask_user", "remember", "browser_act",
+      "write_file", "__agent_search_tools", "__agent_load_tool"]));
+    expect(normal.tools.some(t => t.function.name === "read_file")).toBe(true);
+    expect(names).not.toContain("read_file");
+    expect(JSON.stringify(muse.tools).length).toBeLessThan(JSON.stringify(normal.tools).length);
+  });
+
   it.each([false, true])("runs a managed Pi tool batch one call at a time (capped: %s)", async capped => {
     const reserve = vi.fn(async () => true);
     const received: Array<Record<string, unknown>> = [];

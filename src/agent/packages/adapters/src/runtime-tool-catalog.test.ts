@@ -13,6 +13,24 @@ const definition = (name: string): ConnectorTool => ({
 });
 
 describe("runtime schema catalog", () => {
+  it("keeps pending and eager calls on the compact page and restores core tools on load", () => {
+    const tools = ["shell", "write_file", "computer_act", "read_file", "browser_act"].map(definition);
+    const catalog = new RuntimeToolCatalog(tools, {
+      wireName: tool => tool.name,
+      pendingTools: () => new Set([tools[0]!]),
+      eagerToolNames: ["write_file"],
+      compactFirstPage: true,
+      accept: () => undefined,
+    });
+    expect(catalog.definitionsForModel().map(t => t.name)).toEqual([
+      "shell", "write_file", "browser_act", RUNTIME_TOOL_SEARCH, RUNTIME_TOOL_LOAD,
+    ]);
+    expect(catalog.search({ query: "computer_act" })).toMatchObject({ tools: [{ id: "computer_act" }] });
+    catalog.load({ id: "computer_act" });
+    expect(catalog.definitionsForModel()).toEqual([...tools, ...catalog.controls]);
+    expect(() => catalog.load({ id: "unauthorized" })).toThrow();
+  });
+
   it("keeps authorized work coordination tools available across pages", () => {
     const delegate = definition("delegate_task");
     const status = definition("work_status");
