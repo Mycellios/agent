@@ -4223,8 +4223,10 @@
   in the protected completion payload or the detached `run.next_prompt` event,
   outside chat history; a server-side sample is detached so the turn closes
   first, while a Desktop sample stays inline because its relay closes with the
-  run. Every other engine or provider, and any native sample that returns
-  nothing, uses the metered, tool-free fallback with bounded current-generation
+  run. Skip automatic follow-ups for distributed Magnitude on both the recorded
+  and configured routes. Keep its single request slot free for user messages
+  and never substitute a paid model. Other providers and native samples that return
+  nothing use the metered, tool-free fallback with bounded current-generation
   text; revalidate the latest completed user turn and prefer its recorded route,
   otherwise the Mico's own configured server model and payer. A miss is not
   cached, so a later visit may retry inside the freshness window (a long-idle

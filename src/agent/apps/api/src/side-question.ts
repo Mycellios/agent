@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { ORPCError } from "@orpc/server";
 import type { AgentRunModel } from "@mycellios/adapter-kit";
-import { isDeviceModelProvider, type Actor, type ThreadMessage } from "@mycellios/contracts";
+import { isDeviceModelProvider, isMagnitudeSplitId, OPENAI_COMPATIBLE_PROVIDER_ID, type Actor, type ThreadMessage } from "@mycellios/contracts";
 import { recordUsage } from "@mycellios/db";
 import type { RouterDeps } from "./router.js";
 import type { ThreadTarget } from "./thread-target.js";
@@ -166,8 +166,13 @@ async function runAuxiliary(
     }
     const model = exactModel ?? await deps.sideQuestions.resolveModel(scope);
     signal.throwIfAborted();
-    if (!model || (purpose === "next-prompt" &&
-      (model.provider === "scripted" || isDeviceModelProvider(model.provider)))) return "";
+    if (!model) return "";
+    if (purpose === "next-prompt") {
+      // A distributed Magnitude server accepts one turn at a time. A speculative
+      // request can outlive cancellation and block the user's next message.
+      if (model.provider === OPENAI_COMPATIBLE_PROVIDER_ID && isMagnitudeSplitId(model.id)) return "";
+      if (model.provider === "scripted" || isDeviceModelProvider(model.provider)) return "";
+    }
     const account = async (event: Parameters<typeof recordUsage>[1]) => {
       await recordUsage(deps.prisma, event, {
         spaceId: actor.spaceId,
