@@ -225,6 +225,7 @@ import {
   saveRunTurnCheckpoint,
   settleReleasedTakeoverCards,
   validateInstructionProposal,
+  THREAD_WRITE_TRANSACTION_OPTIONS,
   withTransactionRetry,
   writeBotInstructions,
 } from "@mycellios/db";
@@ -7719,6 +7720,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
                         const committed = await withTransactionRetry(() =>
                           deps.prisma.$transaction((tx) =>
                             persistMessageInTransaction(tx, run, "bot", [block]),
+                            THREAD_WRITE_TRANSACTION_OPTIONS,
                           ),
                         );
                         await deps.events
@@ -15171,7 +15173,7 @@ async function publishMessage(
         clientNonce,
         Boolean(stoppedHelper),
       );
-    }),
+    }, THREAD_WRITE_TRANSACTION_OPTIONS),
   );
   await deps.events
     .notify(run.threadId, committed.eventSeq, committed.firstResponseRunId)
