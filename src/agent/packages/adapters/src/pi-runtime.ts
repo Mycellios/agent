@@ -3901,6 +3901,7 @@ function fallbackAwareModelStream(
   const run = async () => {
     let buffered: AssistantMessageEvent[] = [];
     let retries = 0;
+    let authFailure: Extract<AssistantMessageEvent, { type: "error" }> | undefined;
     let recoveredIdle = false;
     let sizingFailure: Extract<AssistantMessageEvent, { type: "error" }> | undefined;
     // Bound same-model retries. Explicit backups retain their per-model header
@@ -3917,8 +3918,8 @@ function fallbackAwareModelStream(
     state.continuingCutReply = false;
     while (!signalAborted()) {
       const remainingMs = timeoutMs - (Date.now() - startedAt);
-      const failure = firstRetryableError ?? sizingFailure;
-      if ((retries > 0 || sizingFailure) && remainingMs <= 0 && failure) {
+      const failure = firstRetryableError ?? sizingFailure ?? authFailure;
+      if ((retries > 0 || sizingFailure || authFailure) && remainingMs <= 0 && failure) {
         output.push(failure);
         output.end(failure.error);
         return;
@@ -3928,7 +3929,7 @@ function fallbackAwareModelStream(
       const outputCap = state.outputCaps?.get(targetKey);
       const attemptOptions = {
         ...options,
-        ...(retries > 0 || sizingFailure ? { timeoutMs: remainingMs } : {}),
+        ...(retries > 0 || sizingFailure || authFailure ? { timeoutMs: remainingMs } : {}),
         ...(outputCap !== undefined
           ? { maxTokens: Math.min(outputCap, options?.maxTokens ?? outputCap) }
           : {}),
@@ -3937,6 +3938,8 @@ function fallbackAwareModelStream(
       let sawVisibleOutput = false;
       let restart = false;
       let stream: AssistantMessageEventStream;
+      // Another call can renew the shared credential while this one is in flight.
+      const sentAccess = target.credentials?.accessToken;
       const thinkingLevel =
         thinkingOverride ??
         (target.model.reasoning
@@ -3959,7 +3962,7 @@ function fallbackAwareModelStream(
         sentTarget.model.contextWindow,
       );
       try {
-        const apiKey = target.credentials?.accessToken ?? target.apiKey;
+        const apiKey = sentAccess ?? target.apiKey;
         const reasoning = thinkingLevel === "off" ? undefined : thinkingLevel;
         stream = state.stream(
           sentTarget,
@@ -3990,6 +3993,34 @@ function fallbackAwareModelStream(
               !sizingFailure &&
               state.isProviderFailure(event.error)
             ) {
+              const renew = target.config.oauth?.renew;
+              if (
+                !authFailure && renew && target.credentials && sentAccess && isCodexModel(target.model) &&
+                /\bauthentication token has expired\b/i.test(event.error.errorMessage ?? "") &&
+                Date.now() - startedAt < timeoutMs
+              ) {
+                const refreshSignal = AbortSignal.any([signal, AbortSignal.timeout(Math.min(30_000, remainingMs))]);
+                let renewed = false;
+                try {
+                  renewed = await target.credentials.renewExpired(sentAccess, renew, refreshSignal);
+                } catch {
+                  if (failIfAborted(target)) return;
+                  // Keep the provider's own rejection as the failure: the server offers a backup
+                  // from it. The renewal error can quote credentials, so its text is never logged.
+                  getLogger().warn("model.credential.renewal_failed", {
+                    runId: state.request.runId,
+                    provider: target.config.provider,
+                    model: target.config.id,
+                  });
+                }
+                if (failIfAborted(target)) return;
+                if (renewed) {
+                  authFailure = event;
+                  buffered = [];
+                  restart = true;
+                  break;
+                }
+              }
               const contextWindow = groqRequestContextWindow(
                 target.config.provider,
                 event.error.errorMessage,
@@ -4080,6 +4111,11 @@ function fallbackAwareModelStream(
                 // A raised budget or lower thinking level fitted the failed model, not this one.
                 outputBudget = undefined;
                 thinkingOverride = undefined;
+                if (authFailure) {
+                  // The renewed session's retry spent its own window, not the backup's.
+                  authFailure = undefined;
+                  startedAt = Date.now();
+                }
                 buffered = [];
                 restart = true;
                 break;

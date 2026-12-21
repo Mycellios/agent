@@ -159,6 +159,98 @@ describe("OAuth credential retirement on terminal refresh rejection", () => {
     vi.unstubAllGlobals();
   });
 
+  it("shares one persisted Codex renewal between concurrent rejected calls", async () => {
+    const { prisma } = oauthPrisma();
+    let stored = rotatedOAuthPlaintext();
+    const put = vi.fn(async (next: string) => {
+      stored = next;
+      return { ciphertext: "rotated" };
+    });
+    const executor = createRunExecutor({
+      billingEnabled: false,
+      prisma,
+      secretStore: { load: async () => stored, put },
+    } as unknown as Parameters<typeof createRunExecutor>[0]);
+    const claims = { "https://api.openai.com/auth": { chatgpt_account_id: "acct-test" } };
+    const access = `test.${Buffer.from(JSON.stringify(claims)).toString("base64url")}.test`;
+    const fetchMock = vi.fn(async () => Response.json({
+      access_token: access, refresh_token: "next-refresh", expires_in: 3600,
+    }));
+    vi.stubGlobal("fetch", fetchMock);
+    const model = await executor.resolveConnectedModel(SCOPE, PROVIDER, MODEL_ID);
+    const renew = model!.oauth!.renew!;
+    const signal = new AbortController().signal;
+    const results = await Promise.all([renew("rotated-access", signal), renew("rotated-access", signal)]);
+    expect(results.map((result) => result?.access)).toEqual([access, access]);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(put).toHaveBeenCalledTimes(1);
+    expect(prisma.secret.update).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps the rotated Codex credential when the run stops during its renewal", async () => {
+    const { prisma, state } = oauthPrisma();
+    let stored = rotatedOAuthPlaintext();
+    const executor = createRunExecutor({
+      billingEnabled: false,
+      prisma,
+      secretStore: {
+        load: async () => stored,
+        put: async (next: string) => {
+          stored = next;
+          return { ciphertext: "rotated" };
+        },
+      },
+    } as unknown as Parameters<typeof createRunExecutor>[0]);
+    const claims = { "https://api.openai.com/auth": { chatgpt_account_id: "acct-test" } };
+    const access = `test.${Buffer.from(JSON.stringify(claims)).toString("base64url")}.test`;
+    // The provider spends the refresh token on receipt, whether or not the client waits.
+    let respond!: () => void;
+    let refreshSignal: AbortSignal | null | undefined;
+    const fetchMock = vi.fn(
+      (_url: string, init: RequestInit) =>
+        new Promise<Response>((resolve, reject) => {
+          refreshSignal = init.signal;
+          init.signal?.addEventListener("abort", () => reject(new Error("aborted")));
+          respond = () =>
+            resolve(
+              Response.json({ access_token: access, refresh_token: "next-refresh", expires_in: 3600 }),
+            );
+        }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    const timeout = vi.spyOn(AbortSignal, "timeout");
+    const model = await executor.resolveConnectedModel(SCOPE, PROVIDER, MODEL_ID);
+    const renew = model!.oauth!.renew!;
+    const stop = new AbortController();
+
+    const renewal = renew("rotated-access", stop.signal);
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledOnce());
+    stop.abort();
+    expect(refreshSignal?.aborted).toBe(false);
+    // The refresh keeps a bound of its own.
+    expect(timeout.mock.results.map((result) => result.value)).toContain(refreshSignal);
+    respond();
+
+    expect((await renewal)?.access).toBe(access);
+    expect(stored).toContain("next-refresh");
+    // The next run starts from the renewed session instead of the spent refresh token.
+    const next = await renew("rotated-access", new AbortController().signal);
+    expect(next?.access).toBe(access);
+    expect(fetchMock).toHaveBeenCalledOnce();
+    expect(state.credentials).toHaveLength(1);
+    timeout.mockRestore();
+  });
+
+  it("does not start a Codex renewal for a run that already stopped", async () => {
+    const { prisma } = oauthPrisma();
+    const executor = oauthExecutor(prisma, () => rotatedOAuthPlaintext());
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    const model = await executor.resolveConnectedModel(SCOPE, PROVIDER, MODEL_ID);
+    await expect(model!.oauth!.renew!("rotated-access", AbortSignal.abort())).rejects.toThrow();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
   it("deletes the credential and leaves the provider disconnected after invalid_grant", async () => {
     // The real pi codex refresh posts to the token endpoint; a 400 body with a
     // terminal marker surfaces in the thrown error's message.

@@ -602,6 +602,8 @@ export interface AgentRunModel {
   /** In-process OAuth credential from the encrypted store for this run. */
   oauth?: {
     credential: AgentModelOAuthCredential;
+    /** Re-read under the connection lock and persist before retrying an expired session. */
+    renew?: (rejectedAccess: string, signal: AbortSignal) => Promise<AgentModelOAuthCredential | undefined>;
     persist?: (credential: AgentModelOAuthCredential) => Promise<void>;
     /** Drop the stored credential after a terminal provider rejection. */
     retire?: (

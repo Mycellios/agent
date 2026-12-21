@@ -12,6 +12,7 @@ import { AssistantMessageEventStream } from "@earendil-works/pi-ai/utils/event-s
 import type { AgentRunRequest, AgentRuntimeEvent, ModelCallObserver } from "@mycellios/adapter-kit";
 import type * as Core from "@mycellios/core";
 import { normalizeRunError } from "@mycellios/core";
+import { getLogger } from "@mycellios/logging";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const providerState = vi.hoisted(() => ({
@@ -64,6 +65,7 @@ import { IMAGE_RETURNING_COMPUTER_TOOLS } from "./model-vision.js";
 import { MODEL_STREAM_IDLE_TIMEOUT_MESSAGE, PiAgentRuntime } from "./pi-runtime.js";
 import { MODEL_STREAM_IDLE_TIMEOUT_MS, MODEL_STREAM_TIMEOUT_MS } from "./pi-runtime-limits.js";
 import { PiJsonlSessionRecorder } from "./pi-session.js";
+import { serverFailoverCause } from "./server-failover.js";
 
 const primary = model("provider-a", "primary", 32_768);
 const backupA = model("provider-b", "backup-a", 8_192);
@@ -2898,4 +2900,146 @@ describe("Pi runtime fallback error classes and mid-run switches", () => {
       backupA.provider,
     ]);
   });
+});
+
+it("renews an expired Codex session before asking for a backup", async () => {
+  const codex = { ...primary, provider: "openai-codex", api: "openai-codex-responses" as const };
+  providerState.models.set(`${codex.provider}/${codex.id}`, codex);
+  const input = request([{ provider: backupA.provider, id: backupA.id, apiKey: "backup" }]);
+  const credential = { type: "oauth" as const, access: "old", refresh: "refresh", expires: Date.now() + 3600000 };
+  const renew = vi.fn(async () => ({ ...credential, access: "new" }));
+  input.model = { provider: codex.provider, id: codex.id, oauth: { credential, renew } };
+  providerState.stream.mockImplementation((target, _ctx, options) =>
+    options.apiKey === "old"
+      ? stream(target, message(target, [], "error", "Your authentication token has expired. Please try refreshing it."))
+      : stream(target, message(target, [{ type: "text", text: "Recovered." }], "stop")),
+  );
+  const events = await run(input);
+  expect(renew).toHaveBeenCalledTimes(1);
+  expect(providerState.stream.mock.calls.map(([m,,o]) => [m.provider, o.apiKey]))
+    .toEqual([[codex.provider, "old"], [codex.provider, "new"]]);
+  expect(events.at(-1)).toEqual({ type: "done", text: "Recovered." });
+});
+
+it("does not loop if Codex rejects the renewed session too", async () => {
+  const codex = { ...primary, provider: "openai-codex", api: "openai-codex-responses" as const };
+  providerState.models.set(`${codex.provider}/${codex.id}`, codex);
+  const input = request([]);
+  const credential = { type: "oauth" as const, access: "old", refresh: "refresh", expires: Date.now() + 3600000 };
+  const renew = vi.fn(async () => ({ ...credential, access: "new" }));
+  input.model = { provider: codex.provider, id: codex.id, oauth: { credential, renew } };
+  providerState.stream.mockImplementation((target) =>
+    stream(target, message(target, [], "error", "Your authentication token has expired. Please try refreshing it.")),
+  );
+  await expect(run(input)).rejects.toThrow(/authentication token has expired/);
+  expect(renew).toHaveBeenCalledTimes(1);
+  expect(providerState.stream).toHaveBeenCalledTimes(2);
+});
+
+describe("Codex session renewal failures", () => {
+  const EXPIRED = "Your authentication token has expired. Please try refreshing it.";
+  const credential = { type: "oauth" as const, access: "old", refresh: "refresh", expires: Date.now() + 3600000 };
+  const backup = { provider: backupA.provider, id: backupA.id, apiKey: "backup" };
+  type Renew = NonNullable<NonNullable<AgentRunRequest["model"]["oauth"]>["renew"]>;
+  function codexRequest(fallbackModels: AgentRunRequest["model"][], renew: Renew) {
+    const codex = { ...primary, provider: "openai-codex", api: "openai-codex-responses" as const };
+    providerState.models.set(`${codex.provider}/${codex.id}`, codex);
+    const input = request(fallbackModels);
+    input.model = { provider: codex.provider, id: codex.id, oauth: { credential, renew } };
+    return input;
+  }
+  const calls = () => providerState.stream.mock.calls.map(([target, , options]) => [target.provider, options.apiKey]);
+
+  describe.each([
+    ["the network", "OpenAI Codex token refresh error: fetch failed"],
+    ["the provider", 'OpenAI Codex token refresh failed (401): {"error":{"code":"refresh_token_reused"}}'],
+    ["the database", "write failed on secret row"],
+  ])("when %s fails the renewal", (_name, failure) => {
+    const renew = async () => { throw new Error(failure); };
+
+    it.each([["with", [backup]], ["without", []]])(
+      "reports the original rejection %s a backup",
+      async (_backups, fallbackModels) => {
+        const warn = vi.spyOn(getLogger(), "warn");
+        providerState.stream.mockImplementation((target) =>
+          stream(target, message(target, [], "error", EXPIRED)),
+        );
+        const events: AgentRuntimeEvent[] = [];
+        const error = await run(codexRequest(fallbackModels, renew), events).catch((thrown: unknown) => thrown);
+        expect((error as Error).message).toMatch(/authentication token has expired/);
+        // The server moves a rejected session to a backup from this message.
+        expect(serverFailoverCause((error as Error).message)).toMatchObject({ cause: "auth" });
+        expect(calls().map(([provider]) => provider)).toEqual(["openai-codex"]);
+        expect(warn).toHaveBeenCalledWith("model.credential.renewal_failed", expect.anything());
+        expect(JSON.stringify([events, warn.mock.calls])).not.toContain(failure);
+      },
+    );
+  });
+
+  it("does not ask any model again when the run stops during the renewal", async () => {
+    const runtime = new PiAgentRuntime();
+    const input = codexRequest([backup], async () => {
+      // Stop waits for the turn to end, so the turn cannot wait for Stop.
+      void runtime.abort("run");
+      return { ...credential, access: "new" };
+    });
+    providerState.stream.mockImplementation((target) =>
+      stream(target, message(target, [], "error", EXPIRED)),
+    );
+    await run(input, [], runtime).catch(() => undefined);
+    expect(calls()).toEqual([["openai-codex", "old"]]);
+  });
+
+  it("gives the backup its own time after the renewed session times out", async () => {
+    vi.useFakeTimers();
+    let rejected = false;
+    providerState.stream.mockImplementation((target) => {
+      if (target.provider !== "openai-codex")
+        return stream(target, message(target, [{ type: "text", text: "Backup." }], "stop"));
+      if (!rejected) {
+        rejected = true;
+        return stream(target, message(target, [], "error", EXPIRED));
+      }
+      vi.setSystemTime(Date.now() + MODEL_STREAM_TIMEOUT_MS);
+      return stream(target, message(target, [], "error", "Request timed out"));
+    });
+    const events = await run(codexRequest([backup], async () => ({ ...credential, access: "new" })));
+    expect(calls()).toEqual([
+      ["openai-codex", "old"],
+      ["openai-codex", "new"],
+      [backupA.provider, "backup"],
+    ]);
+    expect(providerState.stream.mock.calls[2]?.[2].timeoutMs).toBe(MODEL_STREAM_TIMEOUT_MS);
+    expect(events.at(-1)).toMatchObject({ type: "done", text: "Backup." });
+  });
+
+  it.each([["with", [backup]], ["without", []]])(
+    "retries with a newer session another call already renewed, %s backups",
+    async (_name, fallbackModels) => {
+      const renew = vi.fn(async () => ({ ...credential, access: "newest" }));
+      const used: unknown[] = [];
+      const store = () => providerState.credentialStores[0] as CredentialStore;
+      providerState.stream.mockImplementation((target) => {
+        const result = new AssistantMessageEventStream();
+        void (async () => {
+          const current = await store().read("openai-codex");
+          const access = current?.type === "oauth" ? current.access : undefined;
+          used.push(access);
+          if (access === "old") {
+            // A sibling call renews the shared session while this one is in flight.
+            await store().modify("openai-codex", async () => ({ ...credential, access: "newer" }));
+            for await (const event of stream(target, message(target, [], "error", EXPIRED))) result.push(event);
+          } else {
+            for await (const event of stream(target, message(target, [{ type: "text", text: "Recovered." }], "stop")))
+              result.push(event);
+          }
+        })();
+        return result;
+      });
+      const events = await run(codexRequest(fallbackModels, renew));
+      expect(used).toEqual(["old", "newer"]);
+      expect(renew).not.toHaveBeenCalled();
+      expect(events.at(-1)).toEqual({ type: "done", text: "Recovered." });
+    },
+  );
 });

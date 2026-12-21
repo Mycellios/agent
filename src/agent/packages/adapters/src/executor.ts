@@ -510,6 +510,8 @@ import { toOAuthCredential } from "./pi-credentials.js";
 import { LOCAL_PROVIDER_ID } from "./pi-local-provider.js";
 import type { StoredModelSecret } from "./pi-oauth.js";
 import {
+  CHATGPT_OAUTH_PROVIDER,
+  DETACHED_REFRESH_TIMEOUT_MS,
   isRetiredModelCredentialError,
   kickModelCredentialRefresh,
   matchesFailedOAuthSecret,
@@ -3545,6 +3547,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
       oauth: resolved.oauth
         ? {
             credential: resolved.oauth,
+            renew: resolved.renewOAuth,
             persist: resolved.persistOAuth,
             retire: resolved.retireOAuth,
           }
@@ -3667,6 +3670,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
         oauth: resolved.oauth
           ? {
               credential: resolved.oauth,
+              renew: resolved.renewOAuth,
               persist: resolved.persistOAuth,
               retire: resolved.retireOAuth,
             }
@@ -7480,6 +7484,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
                         oauth: judgeKey.oauth
                           ? {
                               credential: judgeKey.oauth,
+                              renew: judgeKey.renewOAuth,
                               persist: judgeKey.persistOAuth,
                               retire: judgeKey.retireOAuth,
                             }
@@ -11685,6 +11690,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
                 oauth: resolved.oauth
                   ? {
                       credential: resolved.oauth,
+                      renew: resolved.renewOAuth,
                       persist: resolved.persistOAuth,
                       retire: resolved.retireOAuth,
                     }
@@ -15648,6 +15654,7 @@ async function resolveModelKeyMaterial(
   acceptsImages?: boolean;
   maxImagesPerPrompt?: number;
   oauth?: AgentModelOAuthCredential;
+  renewOAuth?: NonNullable<AgentRunRequest["model"]["oauth"]>["renew"];
   persistOAuth?: (credential: AgentModelOAuthCredential) => Promise<void>;
   retireOAuth?: (
     reason: ModelCredentialRetireReason,
@@ -15776,6 +15783,25 @@ async function resolveModelKeyMaterial(
             ? resolved.secret.maxImagesPerPrompt
             : undefined,
         oauth,
+        renewOAuth: oauth && credential.provider === CHATGPT_OAUTH_PROVIDER
+          ? (rejectedAccess, signal) => withModelCredentialLock(credential.secretId, async () => {
+              signal.throwIfAborted();
+              const current = await deps.prisma.secret.findFirst({
+                where: { id: credential.secretId, userId, spaceId: null },
+              });
+              if (!current) return;
+              const stored = await uncachedSecretStore(deps.secretStore).load(current.ciphertext, current.id);
+              signal.throwIfAborted();
+              // The provider spends the refresh token on receipt. Once asked, a Stop must not
+              // drop the answer: that would leave a dead token stored for the next run.
+              const next = await resolveModelAuth(stored, credential.provider, {
+                rejectedAccess, signal: AbortSignal.timeout(DETACHED_REFRESH_TIMEOUT_MS), persist, retire,
+              });
+              if (next.secret.kind !== "oauth") return;
+              registerSecrets?.(secretValuesToRedact(next.secret));
+              return next.secret.credential;
+            })
+          : undefined,
         persistOAuth: oauth
           ? async (next) => {
               await withModelCredentialLock(credential.secretId, async () => {
