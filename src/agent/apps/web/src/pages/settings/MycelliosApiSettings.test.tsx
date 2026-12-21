@@ -145,7 +145,7 @@ it("requires a separate confirmation with the host and prices before granting, t
   await click("Cancel");
   expect(rpc.setVastConsent).not.toHaveBeenCalled();
   await click("Review and enable");
-  await click("Accept and enable both");
+  await click("Accept and enable Muse");
   expect(rpc.setVastConsent).toHaveBeenCalledWith({ expectedUserId: "owner", notice, accepted: true });
   await click("Revoke access");
   expect(rpc.setVastConsent).toHaveBeenLastCalledWith({ expectedUserId: "owner", notice, accepted: false });
@@ -160,9 +160,9 @@ it("rechecks the server after an uncertain write without repeating the grant", a
     <VastModelSettings accountId="owner" onChanged={vi.fn()} />
   </QueryClientProvider>);
   await act(async () => button(div, "Review and enable")!.click());
-  await act(async () => button(div, "Accept and enable both")!.click());
+  await act(async () => button(div, "Accept and enable Muse")!.click());
   expect(div.querySelector('[role="alert"]')).toBeTruthy();
-  expect(button(div, "Accept and enable both")).toBeUndefined();
+  expect(button(div, "Accept and enable Muse")).toBeUndefined();
   await act(async () => button(div, "Retry")!.click());
   expect(button(div, "Revoke access")).toBeTruthy();
   expect(rpc.setVastConsent).toHaveBeenCalledTimes(1);
