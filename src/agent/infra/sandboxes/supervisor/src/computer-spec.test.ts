@@ -290,7 +290,16 @@ describe("graphical computer spec", () => {
     expect(browser).toMatch(/USER_DATA_DIR_SET/);
     expect(browser).toContain("/sys/fs/cgroup/memory.max");
     const limits = browser.slice(browser.indexOf('case "$memory_limit"'), browser.lastIndexOf("esac") + 4);
-    for (const [limit, expected] of [["1073741824", " --renderer-process-limit=4"], ["2147483648", ""], ["max", ""], ["", ""]] as const) {
+    const smallComputerFlags = " --renderer-process-limit=4 --disable-features=BackForwardCache";
+    for (const [limit, expected] of [
+      ["536870912", smallComputerFlags],
+      ["1073741824", smallComputerFlags],
+      ["1073741825", ""],
+      ["2147483648", ""],
+      ["0", ""],
+      ["max", ""],
+      ["", ""],
+    ] as const) {
       const result = spawnSync(process.platform === "win32" ? "C:/Program Files/Git/bin/bash.exe" : "sh",
         ["-ec", 'memory_limit=$1; FLAGS=""; ' + limits + '\nprintf "%s" "$FLAGS"', "browser", limit],
         { encoding: "utf8" });
