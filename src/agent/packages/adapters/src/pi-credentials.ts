@@ -55,16 +55,22 @@ export class PiRuntimeCredentialStore implements CredentialStore {
     return this.credential?.type === "oauth" ? this.credential.access : undefined;
   }
 
-  /** The executor has already persisted this rotation under the shared credential lock. */
+  /**
+   * Replace the token a request was rejected with. Calls share this store, so a
+   * newer token another call already obtained is used instead of rotating again.
+   * The executor has already persisted this rotation under the shared credential lock.
+   */
   async renewExpired(
+    rejectedAccess: string,
     renew: (access: string, signal: AbortSignal) => Promise<AgentModelOAuthCredential | undefined>,
     signal: AbortSignal,
   ): Promise<boolean> {
     const operation = this.chain.then(async () => {
       const current = this.credential;
       if (current?.type !== "oauth" || signal.aborted) return false;
-      const next = await renew(current.access, signal);
-      if (!next || next.access === current.access) return false;
+      if (current.access !== rejectedAccess) return true;
+      const next = await renew(rejectedAccess, signal);
+      if (!next || next.access === rejectedAccess) return false;
       this.credential = toOAuthCredential(next);
       return true;
     });

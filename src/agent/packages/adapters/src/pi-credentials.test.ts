@@ -70,6 +70,32 @@ describe("PiRuntimeCredentialStore", () => {
     expect(await store.list()).toEqual([{ providerId: "openai-codex", type: "oauth" }]);
   });
 
+  it("renews once when concurrent calls were rejected with the same token", async () => {
+    const seeded = credential({ access: "T1", refresh: "R1" });
+    let stored = seeded;
+    let rotations = 0;
+    const renew = vi.fn(async (rejected: string) => {
+      if (rejected === stored.access) {
+        rotations += 1;
+        stored = credential({ access: `T${rotations + 1}`, refresh: `R${rotations + 1}` });
+      }
+      return stored;
+    });
+    const store = new PiRuntimeCredentialStore("openai-codex", seeded);
+    const signal = new AbortController().signal;
+
+    expect(
+      await Promise.all([
+        store.renewExpired("T1", renew, signal),
+        store.renewExpired("T1", renew, signal),
+      ]),
+    ).toEqual([true, true]);
+
+    expect(rotations).toBe(1);
+    expect(renew.mock.calls.map(([rejected]) => rejected)).toEqual(["T1"]);
+    expect(store.accessToken).toBe("T2");
+  });
+
   it("retires once when a mid-run refresh is terminally rejected", async () => {
     const retire = vi.fn(async () => undefined);
     const store = new PiRuntimeCredentialStore("openai-codex", credential(), undefined, retire);

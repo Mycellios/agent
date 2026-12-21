@@ -133,6 +133,7 @@ function fixture({
   approvalRole,
   nativeReview = false,
   checkerConnected = true,
+  reviewSecret = "fake-review-api-key",
   skipApprovals = false,
   trigger = "user",
   secrets = [] as string[],
@@ -230,6 +231,8 @@ function fixture({
   approvalRole?: ModelRoleSettings;
   nativeReview?: boolean;
   checkerConnected?: boolean;
+  /** Decrypted secret of the checker's connection. */
+  reviewSecret?: string;
   skipApprovals?: boolean;
   trigger?: string;
   secrets?: string[];
@@ -703,7 +706,7 @@ function fixture({
     secretStore: { load: async () => isMagnitudeSplitId(botModelId) ? serializeModelSecret({
       kind: "openai_compatible", baseUrl: "http://127.0.0.1:31859/v1",
       apiKey: "a".repeat(43), enabledModelIds: [botModelId],
-    }) : "fake-review-api-key" },
+    }) : reviewSecret },
     shutdownSignal,
     web,
   } as unknown as Parameters<typeof createRunExecutor>[0]);
@@ -2758,6 +2761,33 @@ describe("selected approval decision model execution", () => {
       }
     },
   );
+});
+
+it("lets a Codex approval checker renew its expired session", async () => {
+  const f = fixture({
+    name: "demo_send_message",
+    readOnly: false,
+    autoReview: true,
+    nativeReview: true,
+    approvalRole: { primary: { provider: "openai-codex", modelId: "gpt-6-luna" }, backups: [] },
+    reviewSecret: serializeModelSecret({
+      kind: "oauth",
+      credential: { type: "oauth", access: "access", refresh: "refresh", expires: Date.now() + 3_600_000 },
+    }),
+  });
+  const connection = await f.prisma.userModelCredential.findFirst();
+  f.prisma.userModelCredential.findFirst.mockResolvedValue({ ...connection!, provider: "openai-codex" });
+  const runTurn = f.runtimeRun.getMockImplementation()!;
+  let checkerModel: AgentRunRequest["model"] | undefined;
+  f.runtimeRun.mockImplementation(async function* (request: AgentRunRequest) {
+    if (!request.runId.endsWith(":auto-review")) return yield* runTurn(request);
+    checkerModel = request.model;
+    yield { type: "done" as const, text: '{"decision":"pass","reason":"Fixture"}' };
+  });
+  await f.run();
+  expect(checkerModel).toMatchObject({ provider: "openai-codex", id: "gpt-6-luna" });
+  expect(checkerModel?.oauth?.renew).toBeTypeOf("function");
+  expect(f.execute).toHaveBeenCalledOnce();
 });
 
 it("tries a connected approval backup when the deployment checker is unavailable", async () => {

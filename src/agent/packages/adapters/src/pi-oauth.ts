@@ -77,8 +77,8 @@ const MIN_OAUTH_VALIDITY_MS = 5 * 60 * 1000;
 const SIGN_IN_START_WAIT_MS = 30_000;
 /** How long a sign-in that hands back a code stays open, on any API process. */
 const PASTED_CODE_TTL_SECONDS = 15 * 60;
-/** Bound on a detached credential refresh so it cannot pin the shared lock. */
-const REFRESH_KICK_TIMEOUT_MS = 30_000;
+/** Bound on a credential refresh that outlives its caller so it cannot pin the shared lock. */
+export const DETACHED_REFRESH_TIMEOUT_MS = 30_000;
 const CORRUPT_MODEL_SECRET_MESSAGE =
   "Stored model credential is corrupt. Connect the provider again.";
 
@@ -882,7 +882,7 @@ export function kickModelCredentialRefresh(
 ): void {
   if (credentialRefreshKicks.has(secretId)) return;
   const kick = refreshExpiredModelCredential(prisma, secretStore, scope, secretId, provider, {
-    signal: opts?.signal ?? AbortSignal.timeout(REFRESH_KICK_TIMEOUT_MS),
+    signal: opts?.signal ?? AbortSignal.timeout(DETACHED_REFRESH_TIMEOUT_MS),
     ...(opts?.oauth ? { oauth: opts.oauth } : {}),
     ...(opts?.now !== undefined ? { now: opts.now } : {}),
   })

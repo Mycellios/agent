@@ -511,6 +511,7 @@ import { LOCAL_PROVIDER_ID } from "./pi-local-provider.js";
 import type { StoredModelSecret } from "./pi-oauth.js";
 import {
   CHATGPT_OAUTH_PROVIDER,
+  DETACHED_REFRESH_TIMEOUT_MS,
   isRetiredModelCredentialError,
   kickModelCredentialRefresh,
   matchesFailedOAuthSecret,
@@ -7483,6 +7484,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
                         oauth: judgeKey.oauth
                           ? {
                               credential: judgeKey.oauth,
+                              renew: judgeKey.renewOAuth,
                               persist: judgeKey.persistOAuth,
                               retire: judgeKey.retireOAuth,
                             }
@@ -15789,8 +15791,11 @@ async function resolveModelKeyMaterial(
               });
               if (!current) return;
               const stored = await uncachedSecretStore(deps.secretStore).load(current.ciphertext, current.id);
+              signal.throwIfAborted();
+              // The provider spends the refresh token on receipt. Once asked, a Stop must not
+              // drop the answer: that would leave a dead token stored for the next run.
               const next = await resolveModelAuth(stored, credential.provider, {
-                rejectedAccess, signal, persist, retire,
+                rejectedAccess, signal: AbortSignal.timeout(DETACHED_REFRESH_TIMEOUT_MS), persist, retire,
               });
               if (next.secret.kind !== "oauth") return;
               registerSecrets?.(secretValuesToRedact(next.secret));
