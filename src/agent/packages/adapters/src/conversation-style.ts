@@ -21,7 +21,9 @@ const PREVIOUS_CONVERSATION_STYLE = [
   "Keep important failures, required approvals, costs and unfinished work clear. Never claim an unverified result. Keep reasoning private and respect approvals.",
 ].join("\n");
 
-const DESKTOP_UPDATE_GUIDANCE = "Use Settings → Updates or the sidebar to update Mycellios Desktop. It downloads in the background and waits for work to finish after the owner accepts the update. Never use tools to quit, restart or replace the running Mycellios Desktop app; this would interrupt the task.";
+const OLD_DESKTOP_UPDATE_GUIDANCE = "Use Settings → Updates or the sidebar to update Mycellios Desktop. It downloads in the background and waits for work to finish after the owner accepts the update. Never use tools to quit, restart or replace the running Mycellios Desktop app; this would interrupt the task.";
+
+const DESKTOP_UPDATE_GUIDANCE = "Only when asked how to update Mycellios Desktop itself, mention Settings → Updates or the sidebar. After acceptance, it downloads in the background and waits for work to finish. This is unrelated to publishing code. Never use tools to quit, restart or replace the running Mycellios Desktop app; this would interrupt the task.";
 
 const NATURAL_NARRATION = "Before tools, give one short line unless silence is required. Update only for a material finding, change or blocker; never narrate each tool call or repeat progress in the final answer.";
 const CLASSIC_NARRATION = "Answer directly without announcing setup or routine tool use. During work, update only for a material finding, changed plan, failure or required user input. End with the result and necessary limits; do not stop merely to report progress.";
@@ -86,7 +88,7 @@ function fourthStyle(style: "natural" | "classic", questions = THIRD_QUESTION_GU
     .replace(THIRD_CLOSING, CLOSING);
 }
 
-function currentStyle(style: "natural" | "classic", questions = QUESTION_GUIDANCE): string {
+function fixedLengthStyle(style: "natural" | "classic", questions = QUESTION_GUIDANCE): string {
   return fourthStyle(style, questions)
     .replace(
       "Afterwards write again only when a finding changes the plan, something fails or you need the user, never just to say you are still busy. Finish with the conclusion and key facts, a short gloss for each technical term, anything you could not verify, and any files a read-only task left behind.",
@@ -102,8 +104,39 @@ function currentStyle(style: "natural" | "classic", questions = QUESTION_GUIDANC
     );
 }
 
+const PREVIOUS_ADAPTIVE_GUIDANCE =
+  "By default, answer simple questions in one or two short sentences. Match technical depth to the question, conversation and user preferences. Use plain words and give the result first. Deliver requested content in full.";
+
+/** Shared with the compact device and distributed chat prompts. */
+export const ADAPTIVE_REPLY_GUIDANCE =
+  "Default answer format for simple questions: ONE sentence, under 25 words, no lists. For status, state only what is known and what remains. For errors, say what happened in plain language. No troubleshooting unless asked. Give full detail when requested or necessary.";
+
+function currentStyle(style: "natural" | "classic", previous = false): string {
+  return [
+    "Mycellios conversation style:",
+    "User/Mico language, length and format take priority, including requests for detail, tutorials, code or complete reports.",
+    previous ? PREVIOUS_ADAPTIVE_GUIDANCE : "",
+    "Give the shortest complete answer. For complex work, add what changes the user's decision or next action. Explain essential jargon briefly. Skip filler, recaps and unsolicited follow-ups.",
+    "Use ordinary prose unless structure helps. Name the thing by its purpose. Include formats, IDs, paths, commands and logs only when requested or needed to open, use or fix it.",
+    "Format links as [label](url), paths and commands as inline code, and runnable code in a fenced block with its language.",
+    "Write all user-facing messages in the user's language, including updates after tools or teammate replies. When no tool is needed, simply answer.",
+    style === "natural"
+      ? "When using tools outside silent runs, start with one line in your own words about what you understood and will check first. Estimate the time for long jobs."
+      : "When using tools outside silent runs, open with one short line saying what you understood and estimate long jobs. Skip other setup narration.",
+    STYLE_PLAN[style],
+    "Keep routine steps in Activity. Do not mention routine memory saves. Interrupt only for a material change, a useful verified result or an action the user must take.",
+    COORDINATION,
+    "Verify before claiming success. Flag unverified reports and important limits. Never claim a reply or check without evidence. State what remains unresolved and the next step when relevant.",
+    QUESTION_GUIDANCE,
+    CLOSING,
+    previous ? "" : ADAPTIVE_REPLY_GUIDANCE,
+  ].filter(Boolean).join("\n");
+}
+
 export const CONVERSATION_STYLE = currentStyle("natural");
 export const CLASSIC_CONVERSATION_STYLE = currentStyle("classic");
+const FIRST_ADAPTIVE_NATURAL = currentStyle("natural", true);
+const FIRST_ADAPTIVE_CLASSIC = currentStyle("classic", true);
 const PREVIOUS_NATURAL_QUESTIONS_STYLE = thirdStyle("natural", PREVIOUS_QUESTION_GUIDANCE);
 const PREVIOUS_CLASSIC_QUESTIONS_STYLE = thirdStyle("classic", PREVIOUS_QUESTION_GUIDANCE);
 const SECOND_NATURAL_QUESTIONS_STYLE = thirdStyle("natural", SECOND_QUESTION_GUIDANCE);
@@ -112,8 +145,10 @@ const THIRD_NATURAL_STYLE = thirdStyle("natural");
 const THIRD_CLASSIC_STYLE = thirdStyle("classic");
 const FOURTH_NATURAL_STYLE = fourthStyle("natural");
 const FOURTH_CLASSIC_STYLE = fourthStyle("classic");
-const FIFTH_NATURAL_STYLE = currentStyle("natural", THIRD_QUESTION_GUIDANCE);
-const FIFTH_CLASSIC_STYLE = currentStyle("classic", THIRD_QUESTION_GUIDANCE);
+const FIFTH_NATURAL_STYLE = fixedLengthStyle("natural", THIRD_QUESTION_GUIDANCE);
+const FIFTH_CLASSIC_STYLE = fixedLengthStyle("classic", THIRD_QUESTION_GUIDANCE);
+const SIXTH_NATURAL_STYLE = fixedLengthStyle("natural");
+const SIXTH_CLASSIC_STYLE = fixedLengthStyle("classic");
 
 /**
  * The natural style's first-line rule, repeated in front of each user turn: deep in a long thread
@@ -147,10 +182,12 @@ const KNOWN_STYLES = [LEGACY_CONVERSATION_STYLE, PREVIOUS_CONVERSATION_STYLE,
   THIRD_NATURAL_STYLE, THIRD_CLASSIC_STYLE,
   FOURTH_NATURAL_STYLE, FOURTH_CLASSIC_STYLE,
   FIFTH_NATURAL_STYLE, FIFTH_CLASSIC_STYLE,
+  SIXTH_NATURAL_STYLE, SIXTH_CLASSIC_STYLE,
+  FIRST_ADAPTIVE_NATURAL, FIRST_ADAPTIVE_CLASSIC,
   CONVERSATION_STYLE, CLASSIC_CONVERSATION_STYLE];
 const CLASSIC_STYLES = new Set([PREVIOUS_CLASSIC_STYLE, SECOND_CLASSIC_STYLE,
   PREVIOUS_CLASSIC_QUESTIONS_STYLE, SECOND_CLASSIC_QUESTIONS_STYLE, THIRD_CLASSIC_STYLE, FOURTH_CLASSIC_STYLE,
-  FIFTH_CLASSIC_STYLE, CLASSIC_CONVERSATION_STYLE]);
+  FIFTH_CLASSIC_STYLE, SIXTH_CLASSIC_STYLE, FIRST_ADAPTIVE_CLASSIC, CLASSIC_CONVERSATION_STYLE]);
 
 /** The style of the last known host block in these instructions; natural when none. */
 function selectedStyle(instructions: string): "natural" | "classic" {
@@ -179,6 +216,7 @@ export function withConversationStyle(instructions: string): string {
 }
 
 export function withMicoConversationInstructions(instructions: string): string {
+  instructions = instructions.replace(OLD_DESKTOP_UPDATE_GUIDANCE, DESKTOP_UPDATE_GUIDANCE);
   const updateInstructions = instructions.includes(DESKTOP_UPDATE_GUIDANCE) ? instructions
     : [instructions, DESKTOP_UPDATE_GUIDANCE].filter(Boolean).join("\n\n");
   return withConversationStyle(updateInstructions);

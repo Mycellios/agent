@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { afterEach, expect, it, vi } from "vitest";
 import type { AdapterContext, AgentRunRequest, AgentRuntime, AgentRuntimeEvent } from "@mycellios/adapter-kit";
 import { DEVICE_MODEL_OFFLINE_ERROR, OPENAI_COMPATIBLE_PROVIDER_ID } from "@mycellios/contracts";
+import { CONVERSATION_STYLE } from "./conversation-style.js";
 import { DesktopAgentRuntime } from "./desktop-agent-runtime.js";
 import { DeviceModelRuntime } from "./device-model-runtime.js";
 import { startHostComputerServer } from "./host-computer-server.js";
@@ -356,7 +357,15 @@ it("answers a real Pi turn from an OpenAI-compatible server on loopback, keyed p
   // Light mode: a short style, no "say what you will do first" reminder, no work-plan tool.
   const sent = JSON.stringify(bodies[0]!.body);
   expect(sent).toContain("Answer the question itself");
+  expect(sent).toContain("ONE sentence, under 25 words");
+  expect(sent).toContain("Give full detail when requested or necessary");
   expect(sent).not.toContain("Mycellios conversation style");
   expect(sent).not.toContain("mycellios_turn_style");
   expect(sent).not.toContain("update_work_plan");
+
+  const instructions = `Owner prefers detailed explanations.\n\n${CONVERSATION_STYLE}`;
+  await collect(runtime.run({ ...deviceRequest(), instructions }, context));
+  const withDefaults = JSON.stringify(bodies[1]!.body);
+  expect(withDefaults).toContain("Owner prefers detailed explanations.");
+  expect(withDefaults.match(/ONE sentence, under 25 words/g)).toHaveLength(1);
 });
