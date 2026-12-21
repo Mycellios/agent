@@ -2,7 +2,7 @@ import { isPausingAskTool, pausingQuestionnaire, studioTurnHint } from "./ask-us
 import { magnitudeToolOptions } from "./magnitude-turn.js";
 import { isMagnitudeSplit, splitChatRequest } from "./magnitude-split.js";
 import { createHash, randomUUID } from "node:crypto";
-import { turnStyleReminder, withMicoConversationInstructions } from "./conversation-style.js";
+import { ADAPTIVE_REPLY_GUIDANCE, turnStyleReminder, withMicoConversationInstructions } from "./conversation-style.js";
 import { QUICK_CHAT_REACTION_TOOL } from "./quick-chat-reaction.js";
 import { finishCheckGap, finishCheckInput, requestsTimedFollowup } from "./finish-check.js";
 import { WORK_PLAN_TOOL, WorkContinuation, withWorkContinuation, workContinuationEnabled } from "./work-continuation.js";
@@ -523,8 +523,9 @@ export class PiAgentRuntime implements AgentRuntime {
               ? fallbackPrompt : withLiveTurnNarration(fallbackPrompt));
         // Internal summaries already have explicit instructions and a tightly
         // measured input budget. User-facing style must not consume that reserve.
-        const withTone = split || request.usageOperationKind === "compaction"
-          ? baseSystemPrompt : this.light ? `${baseSystemPrompt}\n\n${LIGHT_STYLE}` : withMicoConversationInstructions(baseSystemPrompt);
+        const withTone = request.usageOperationKind === "compaction"
+          ? baseSystemPrompt
+          : light ? withLightStyle(baseSystemPrompt, split) : withMicoConversationInstructions(baseSystemPrompt);
         const systemPrompt =
           toolDefs.some((tool) => tool.name === "edit_file") && !withTone.includes("File changes:")
             ? `${withTone}\n\n${FILE_EDIT_GUIDANCE}`
@@ -1861,9 +1862,12 @@ export function normalizeAgentToolName(name: string): string {
 const ACTIVITY_DETAIL_LIMIT = 90;
 const THINKING_ACTIVITY_LIMIT = 160;
 
-/** The whole conversation style for a small local model: short, and about the answer itself. */
-const LIGHT_STYLE =
-  "Reply in the user's language. Answer the question itself, directly and briefly; do not announce what you are going to do. Use a tool only when the request needs files, commands or the web.";
+/** Desktop can receive the shared style from the executor. Split chat has no tools. */
+function withLightStyle(prompt: string, split: boolean): string {
+  const style = "Reply in the user's language. Answer the question itself without announcing your plans. Use a tool only when the request needs files, commands or the web.";
+  const instructions = split || prompt.includes(style) ? prompt : `${prompt}\n\n${style}`;
+  return instructions.includes(ADAPTIVE_REPLY_GUIDANCE) ? instructions : `${instructions}\n\n${ADAPTIVE_REPLY_GUIDANCE}`;
+}
 
 const LIVE_TURN_NARRATION =
   "Before the first tool call, write one short sentence in the user's language saying what you understood and what you will do first; for a long job, add roughly how long it will take. Write another sentence only when the plan changes, something fails, or you need the user. Do not narrate every tool call, and do not send a sentence only to say you are still working.";

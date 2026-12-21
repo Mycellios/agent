@@ -65,6 +65,8 @@ describe("split Magnitude chat", () => {
     expect(new Headers(init?.headers).get("authorization")).toBe("Bearer " + request.model.apiKey);
     const body = JSON.parse(String(init?.body));
     expect(body.model).toBe(id);
+    expect(body.messages[0].content).toContain("ONE sentence, under 25 words");
+    expect(body.messages[0].content).not.toContain("Use a tool");
     expect(body.tools ?? []).toEqual([]);
     expect(body.max_tokens ?? body.max_completion_tokens).toBeLessThanOrEqual(256);
     expect(body.messages.map((message: {role: string}) => message.role)).toEqual(["system", "user"]);

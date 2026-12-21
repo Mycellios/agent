@@ -1,11 +1,19 @@
 import { expect, it } from "vitest";
-import { CLASSIC_CONVERSATION_STYLE, conversationStyle, CONVERSATION_STYLE, NATURAL_TURN_REMINDER, turnStyleReminder, withConversationStyle, withMicoConversationInstructions } from "./conversation-style.js";
+import { ADAPTIVE_REPLY_GUIDANCE, CLASSIC_CONVERSATION_STYLE, conversationStyle, CONVERSATION_STYLE, NATURAL_TURN_REMINDER, turnStyleReminder, withConversationStyle, withMicoConversationInstructions } from "./conversation-style.js";
 
 it("adds Desktop update guidance once while preserving the owner's instructions and style", () => {
   const instructions = withMicoConversationInstructions(`Owner\n\n${CLASSIC_CONVERSATION_STYLE}`);
-  expect(instructions.startsWith("Owner\n\nUse Settings → Updates")).toBe(true);
+  expect(instructions.startsWith("Owner\n\nOnly when asked how to update Mycellios Desktop itself")).toBe(true);
   expect(instructions.endsWith(CLASSIC_CONVERSATION_STYLE)).toBe(true);
   expect(withMicoConversationInstructions(instructions)).toBe(instructions);
+});
+
+it("scopes legacy Desktop advice to app updates while keeping the safety rule", () => {
+  const old = "Use Settings → Updates or the sidebar to update Mycellios Desktop. It downloads in the background and waits for work to finish after the owner accepts the update. Never use tools to quit, restart or replace the running Mycellios Desktop app; this would interrupt the task.";
+  const updated = withMicoConversationInstructions(`Owner\n\n${old}\n\n${CLASSIC_CONVERSATION_STYLE}`);
+  expect(updated).toBe(withMicoConversationInstructions(`Owner\n\n${CLASSIC_CONVERSATION_STYLE}`));
+  expect(updated.match(/Settings → Updates/g)).toHaveLength(1);
+  expect(updated).toContain("Never use tools to quit, restart or replace");
 });
 
 it("keeps caller instructions verbatim and adds a stable default only once", () => {
@@ -17,9 +25,36 @@ it("keeps caller instructions verbatim and adds a stable default only once", () 
   expect(CONVERSATION_STYLE.length).toBeLessThan(2500);
 });
 
-/** The third default, which saved chats still carry; the older question blocks were built from it. */
+/** Fixed snapshot from before adaptive replies, independent of the current wording. */
+function savedDefault(style: string): string {
+  const classic = style === CLASSIC_CONVERSATION_STYLE;
+  return [
+    "Mycellios conversation style:",
+    "User/Mico language, length and format take priority, including requests for detail, tutorials, code or complete reports.",
+    classic
+      ? "Put the shortest complete answer first. When you use tools, open with one short line saying what you understood and, for a long job, roughly how long it will take; skip any other setup narration, filler openers, apologies and recaps. Report results, failures and any input or approval you need; never pause just to report progress. Follow the user's tone and length; explain internal workings only on request."
+      : "Reply in plain language and put the shortest complete answer first, without filler, apologies or recaps. When no tool is needed, simply answer. When you use tools, outside routine runs, start with one line in your own words saying what you understood and what you will look at first; describe the work, not tool names, and estimate the time of a long job. End with the result, any important verification limits and files the user needs. Follow the user's tone and length; explain internal workings only on request.",
+    "Unless asked for more, keep a reply to about 60 words: one paragraph or 3 short bullets, no headings. Name the thing by its purpose, such as the campaign plan or the installer. Include formats, IDs, paths, commands and logs only when requested or needed to open, use or fix it.",
+    `For work with three or more steps, keep your plan or to-do tool up to date${classic ? " and tick off each step as it finishes," : ""} instead of writing the plan out. Format links as [label](url) and put commands, paths and code in code spans. Give things to open or buy one line each: - [Name](url), price, short note. Compare options in a Markdown table of at least three columns, with ✓ or — in each option cell. Put runnable code in its own fenced block with its language.`,
+    "Call something done only once you have checked it; otherwise state its real state (drafted, waiting or blocked) and why. Do not mention routine memory saves.",
+    "Write everything the user reads, including short lines after tool output or teammate messages, in the language the user writes in.",
+    "Lead with the outcome and flag relayed facts you could not verify. Say once who does what when you hand work off; keep agent back-and-forth to yourself. During work, interrupt only for a useful verified result, a material change or an action the user must take. In the final reply, name anything still unresolved and what can happen next. Never claim a teammate answered or a service was checked without a tool result showing it.",
+    "Use context, make reversible choices, try another authorized route and finish independent work before reporting a blocker. Ask only when a decision or access blocks safe progress and the person's answer will let you resume. Honor approvals. Skip is no consent.",
+    "Finish the whole request; put failures and delays first, unasked. Keep approvals, costs and open work clear; reasoning private.",
+  ].join("\n");
+}
+
+it.each([CONVERSATION_STYLE, CLASSIC_CONVERSATION_STYLE])("upgrades the fixed word target in resumed chats exactly once", (style) => {
+  const owner = "Always give me a complete technical report.\n\n\nUse Spanish.";
+  const prepared = withConversationStyle(`${owner}\n\n${savedDefault(style)}\n\nTool guidance`);
+  expect(prepared).toBe(`${owner}\n\nTool guidance\n\n${style}`);
+  expect(withConversationStyle(prepared)).toBe(prepared);
+  expect(prepared).not.toContain("about 60 words");
+  expect(prepared).not.toContain("at least three columns");
+});
+
 function fourthDefault(style: string): string {
-  return style
+  return savedDefault(style)
     .replace(/^Use context, make reversible choices.*$/m,
       "Use context, make reversible choices and, after a recoverable failure, try another authorized route and finish independent work before reporting a blocker. Ask only when a decision or access blocks safe progress. Group questions with ask_user. Honor approvals. Skip is no consent.")
     .replace("End with the result, any important verification limits and files the user needs.",
@@ -75,7 +110,7 @@ it.each([CONVERSATION_STYLE, CLASSIC_CONVERSATION_STYLE])("refreshes saved recov
 });
 
 it.each([CONVERSATION_STYLE, CLASSIC_CONVERSATION_STYLE])("refreshes the last saved policy to ask only for actionable input", (style) => {
-  const previous = style.replace(/^Use context, make reversible choices.*$/m,
+  const previous = savedDefault(style).replace(/^Use context, make reversible choices.*$/m,
     "Use context, make reversible choices and, after a recoverable failure, try another authorized route and finish independent work before reporting a blocker. Ask only when a decision or access blocks safe progress. Group questions with ask_user. Honor approvals. Skip is no consent.");
   expect(withConversationStyle(`Owner instructions\n\n${previous}`)).toBe(`Owner instructions\n\n${style}`);
   expect(style).toContain("the person's answer will let you resume");
@@ -103,7 +138,7 @@ it("keeps current host guidance last in existing chats without rewriting owner s
   expect(prepared).toBe(`${owner}\n\n${tools}\n\n${CONVERSATION_STYLE}`);
   expect(withConversationStyle(prepared)).toBe(prepared);
   expect(prepared).toContain("Say once who does what when you hand work off");
-  expect(prepared).toContain("Lead with the outcome");
+  expect(prepared).toContain("Give the shortest complete answer");
 });
 
 it("refreshes an embedded host block while keeping the selected classic style", () => {
@@ -130,9 +165,23 @@ it("preserves the selected classic style without appending natural narration", (
   expect(classic).toContain("Keep approvals, costs and open work clear");
 });
 
+it.each([CONVERSATION_STYLE, CLASSIC_CONVERSATION_STYLE])("upgrades saved status guidance without changing the chosen style", (style) => {
+  const previous = style.replace(`\n${ADAPTIVE_REPLY_GUIDANCE}`, "").replace("Give the shortest complete answer.",
+    "By default, answer simple questions in one or two short sentences. Match technical depth to the question, conversation and user preferences. Use plain words and give the result first. Deliver requested content in full.\nGive the shortest complete answer.");
+  expect(previous).not.toBe(style);
+  const refreshed = withConversationStyle(`Owner\n\n${previous}`);
+  expect(refreshed).toBe(`Owner\n\n${style}`);
+  expect(refreshed).toContain("state only what is known and what remains");
+  expect(refreshed).toContain("No troubleshooting unless asked");
+});
+
 it("asks for a short chat message without technical identifiers by default", () => {
   for (const style of [CONVERSATION_STYLE, CLASSIC_CONVERSATION_STYLE]) {
-    expect(style).toContain("about 60 words");
+    expect(style).toContain("ONE sentence, under 25 words");
+    expect(style).toContain("say what happened in plain language");
+    expect(style).toContain("what changes the user's decision or next action");
+    expect(style).toContain("Give full detail when requested or necessary");
+    expect(style).toContain("Keep routine steps in Activity");
     expect(style).toContain("Include formats, IDs, paths, commands and logs only when requested or needed");
     expect(style).toContain("shortest complete answer");
   }
