@@ -357,8 +357,8 @@ it("answers a real Pi turn from an OpenAI-compatible server on loopback, keyed p
   // Light mode: a short style, no "say what you will do first" reminder, no work-plan tool.
   const sent = JSON.stringify(bodies[0]!.body);
   expect(sent).toContain("Answer the question itself");
-  expect(sent).toContain("one or two short sentences");
-  expect(sent).toContain("Deliver requested content in full");
+  expect(sent).toContain("ONE sentence, under 25 words");
+  expect(sent).toContain("Give full detail when requested or necessary");
   expect(sent).not.toContain("Mycellios conversation style");
   expect(sent).not.toContain("mycellios_turn_style");
   expect(sent).not.toContain("update_work_plan");
@@ -367,5 +367,5 @@ it("answers a real Pi turn from an OpenAI-compatible server on loopback, keyed p
   await collect(runtime.run({ ...deviceRequest(), instructions }, context));
   const withDefaults = JSON.stringify(bodies[1]!.body);
   expect(withDefaults).toContain("Owner prefers detailed explanations.");
-  expect(withDefaults.match(/one or two short sentences/g)).toHaveLength(1);
+  expect(withDefaults.match(/ONE sentence, under 25 words/g)).toHaveLength(1);
 });

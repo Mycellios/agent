@@ -736,7 +736,7 @@
   `packages/adapters/src/conversation-style.ts`. Deliver it with each run through
   `mico-behavior.ts` and refresh its known legacy paragraph on runtime resume,
   preserving user instructions and tool guidance. Both styles and the small local
-  prompt share ADAPTIVE_REPLY_GUIDANCE. Default to one or two short sentences
+  prompt share ADAPTIVE_REPLY_GUIDANCE. Default to one short sentence under 25 words
   for simple questions. For status, give known facts and pending work, skipping
   unrequested procedures unless essential. Explicit requests for detailed
   work override the default. Keep approvals, costs, failures and unfinished work

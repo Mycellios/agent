@@ -3,9 +3,17 @@ import { ADAPTIVE_REPLY_GUIDANCE, CLASSIC_CONVERSATION_STYLE, conversationStyle,
 
 it("adds Desktop update guidance once while preserving the owner's instructions and style", () => {
   const instructions = withMicoConversationInstructions(`Owner\n\n${CLASSIC_CONVERSATION_STYLE}`);
-  expect(instructions.startsWith("Owner\n\nUse Settings → Updates")).toBe(true);
+  expect(instructions.startsWith("Owner\n\nOnly when asked how to update Mycellios Desktop itself")).toBe(true);
   expect(instructions.endsWith(CLASSIC_CONVERSATION_STYLE)).toBe(true);
   expect(withMicoConversationInstructions(instructions)).toBe(instructions);
+});
+
+it("scopes legacy Desktop advice to app updates while keeping the safety rule", () => {
+  const old = "Use Settings → Updates or the sidebar to update Mycellios Desktop. It downloads in the background and waits for work to finish after the owner accepts the update. Never use tools to quit, restart or replace the running Mycellios Desktop app; this would interrupt the task.";
+  const updated = withMicoConversationInstructions(`Owner\n\n${old}\n\n${CLASSIC_CONVERSATION_STYLE}`);
+  expect(updated).toBe(withMicoConversationInstructions(`Owner\n\n${CLASSIC_CONVERSATION_STYLE}`));
+  expect(updated.match(/Settings → Updates/g)).toHaveLength(1);
+  expect(updated).toContain("Never use tools to quit, restart or replace");
 });
 
 it("keeps caller instructions verbatim and adds a stable default only once", () => {
@@ -130,7 +138,7 @@ it("keeps current host guidance last in existing chats without rewriting owner s
   expect(prepared).toBe(`${owner}\n\n${tools}\n\n${CONVERSATION_STYLE}`);
   expect(withConversationStyle(prepared)).toBe(prepared);
   expect(prepared).toContain("Say once who does what when you hand work off");
-  expect(prepared).toContain("give the result first");
+  expect(prepared).toContain("Give the shortest complete answer");
 });
 
 it("refreshes an embedded host block while keeping the selected classic style", () => {
@@ -158,21 +166,21 @@ it("preserves the selected classic style without appending natural narration", (
 });
 
 it.each([CONVERSATION_STYLE, CLASSIC_CONVERSATION_STYLE])("upgrades saved status guidance without changing the chosen style", (style) => {
-  const previous = style.replace(ADAPTIVE_REPLY_GUIDANCE,
-    "By default, answer simple questions in one or two short sentences. Match technical depth to the question, conversation and user preferences. Use plain words and give the result first. Deliver requested content in full.");
+  const previous = style.replace(`\n${ADAPTIVE_REPLY_GUIDANCE}`, "").replace("Give the shortest complete answer.",
+    "By default, answer simple questions in one or two short sentences. Match technical depth to the question, conversation and user preferences. Use plain words and give the result first. Deliver requested content in full.\nGive the shortest complete answer.");
   expect(previous).not.toBe(style);
   const refreshed = withConversationStyle(`Owner\n\n${previous}`);
   expect(refreshed).toBe(`Owner\n\n${style}`);
   expect(refreshed).toContain("state only what is known and what remains");
-  expect(refreshed).toContain("Skip jargon and instructions unless asked or essential");
+  expect(refreshed).toContain("No troubleshooting unless asked");
 });
 
 it("asks for a short chat message without technical identifiers by default", () => {
   for (const style of [CONVERSATION_STYLE, CLASSIC_CONVERSATION_STYLE]) {
-    expect(style).toContain("one or two short sentences");
-    expect(style).toContain("Match technical depth to the question");
+    expect(style).toContain("ONE sentence, under 25 words");
+    expect(style).toContain("say what happened in plain language");
     expect(style).toContain("what changes the user's decision or next action");
-    expect(style).toContain("Deliver requested content in full");
+    expect(style).toContain("Give full detail when requested or necessary");
     expect(style).toContain("Keep routine steps in Activity");
     expect(style).toContain("Include formats, IDs, paths, commands and logs only when requested or needed");
     expect(style).toContain("shortest complete answer");
