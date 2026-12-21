@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { CLASSIC_CONVERSATION_STYLE, conversationStyle, CONVERSATION_STYLE, NATURAL_TURN_REMINDER, turnStyleReminder, withConversationStyle, withMicoConversationInstructions } from "./conversation-style.js";
+import { ADAPTIVE_REPLY_GUIDANCE, CLASSIC_CONVERSATION_STYLE, conversationStyle, CONVERSATION_STYLE, NATURAL_TURN_REMINDER, turnStyleReminder, withConversationStyle, withMicoConversationInstructions } from "./conversation-style.js";
 
 it("adds Desktop update guidance once while preserving the owner's instructions and style", () => {
   const instructions = withMicoConversationInstructions(`Owner\n\n${CLASSIC_CONVERSATION_STYLE}`);
@@ -155,6 +155,16 @@ it("preserves the selected classic style without appending natural narration", (
   expect(classic).not.toContain("start with one line in your own words");
   expect(withConversationStyle(classic)).toBe(classic);
   expect(classic).toContain("Keep approvals, costs and open work clear");
+});
+
+it.each([CONVERSATION_STYLE, CLASSIC_CONVERSATION_STYLE])("upgrades saved status guidance without changing the chosen style", (style) => {
+  const previous = style.replace(ADAPTIVE_REPLY_GUIDANCE,
+    "By default, answer simple questions in one or two short sentences. Match technical depth to the question, conversation and user preferences. Use plain words and give the result first. Deliver requested content in full.");
+  expect(previous).not.toBe(style);
+  const refreshed = withConversationStyle(`Owner\n\n${previous}`);
+  expect(refreshed).toBe(`Owner\n\n${style}`);
+  expect(refreshed).toContain("state only what is known and what remains");
+  expect(refreshed).toContain("Skip jargon and instructions unless asked or essential");
 });
 
 it("asks for a short chat message without technical identifiers by default", () => {

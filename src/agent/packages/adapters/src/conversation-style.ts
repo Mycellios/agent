@@ -102,15 +102,18 @@ function fixedLengthStyle(style: "natural" | "classic", questions = QUESTION_GUI
     );
 }
 
-/** Shared with the compact device and distributed chat prompts. */
-export const ADAPTIVE_REPLY_GUIDANCE =
+const PREVIOUS_ADAPTIVE_GUIDANCE =
   "By default, answer simple questions in one or two short sentences. Match technical depth to the question, conversation and user preferences. Use plain words and give the result first. Deliver requested content in full.";
 
-function currentStyle(style: "natural" | "classic"): string {
+/** Shared with the compact device and distributed chat prompts. */
+export const ADAPTIVE_REPLY_GUIDANCE =
+  "For simple questions, give the result first in one or two short sentences. For status, state only what is known and what remains. Example: «No, the draft is ready but has not been sent.» Stop there. Skip jargon and instructions unless asked or essential. Match technical depth to the question and user preferences. Deliver requested content in full.";
+
+function currentStyle(style: "natural" | "classic", guidance = ADAPTIVE_REPLY_GUIDANCE): string {
   return [
     "Mycellios conversation style:",
     "User/Mico language, length and format take priority, including requests for detail, tutorials, code or complete reports.",
-    ADAPTIVE_REPLY_GUIDANCE,
+    guidance,
     "Give the shortest complete answer. For complex work, add what changes the user's decision or next action. Explain essential jargon briefly. Skip filler, recaps and unsolicited follow-ups.",
     "Use ordinary prose unless structure helps. Name the thing by its purpose. Include formats, IDs, paths, commands and logs only when requested or needed to open, use or fix it.",
     "Format links as [label](url), paths and commands as inline code, and runnable code in a fenced block with its language.",
@@ -129,6 +132,8 @@ function currentStyle(style: "natural" | "classic"): string {
 
 export const CONVERSATION_STYLE = currentStyle("natural");
 export const CLASSIC_CONVERSATION_STYLE = currentStyle("classic");
+const FIRST_ADAPTIVE_NATURAL = currentStyle("natural", PREVIOUS_ADAPTIVE_GUIDANCE);
+const FIRST_ADAPTIVE_CLASSIC = currentStyle("classic", PREVIOUS_ADAPTIVE_GUIDANCE);
 const PREVIOUS_NATURAL_QUESTIONS_STYLE = thirdStyle("natural", PREVIOUS_QUESTION_GUIDANCE);
 const PREVIOUS_CLASSIC_QUESTIONS_STYLE = thirdStyle("classic", PREVIOUS_QUESTION_GUIDANCE);
 const SECOND_NATURAL_QUESTIONS_STYLE = thirdStyle("natural", SECOND_QUESTION_GUIDANCE);
@@ -175,10 +180,11 @@ const KNOWN_STYLES = [LEGACY_CONVERSATION_STYLE, PREVIOUS_CONVERSATION_STYLE,
   FOURTH_NATURAL_STYLE, FOURTH_CLASSIC_STYLE,
   FIFTH_NATURAL_STYLE, FIFTH_CLASSIC_STYLE,
   SIXTH_NATURAL_STYLE, SIXTH_CLASSIC_STYLE,
+  FIRST_ADAPTIVE_NATURAL, FIRST_ADAPTIVE_CLASSIC,
   CONVERSATION_STYLE, CLASSIC_CONVERSATION_STYLE];
 const CLASSIC_STYLES = new Set([PREVIOUS_CLASSIC_STYLE, SECOND_CLASSIC_STYLE,
   PREVIOUS_CLASSIC_QUESTIONS_STYLE, SECOND_CLASSIC_QUESTIONS_STYLE, THIRD_CLASSIC_STYLE, FOURTH_CLASSIC_STYLE,
-  FIFTH_CLASSIC_STYLE, SIXTH_CLASSIC_STYLE, CLASSIC_CONVERSATION_STYLE]);
+  FIFTH_CLASSIC_STYLE, SIXTH_CLASSIC_STYLE, FIRST_ADAPTIVE_CLASSIC, CLASSIC_CONVERSATION_STYLE]);
 
 /** The style of the last known host block in these instructions; natural when none. */
 function selectedStyle(instructions: string): "natural" | "classic" {
