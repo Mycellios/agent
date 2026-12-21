@@ -54,20 +54,20 @@ export function VastModelSettings({ accountId, onChanged }: { accountId: string;
     <div className="my-5">
       <SettingsGroup title={t`Models with Credits`}>
         <SettingsRow
-          label={<strong className="font-medium">{t`Muse and Qwen`}</strong>}
-          description={state === "on" ? t`Enabled. Choose a model in the chat header.` : t`External processing in China`}
+          label={<strong className="font-medium">{t`Muse Glimmer 1.5 30B · Mycellios`}</strong>}
+          description={state === "on" ? t`Enabled. Choose Muse in the chat header.` : t`External processing in China`}
           control={state === "loading" ? <span role="status">{t`Loading…`}</span>
             : state === "error" ? <Button size="sm" variant="outline" onClick={() => setRetry(n => n + 1)}>{t`Retry`}</Button>
             : state === "on" ? <Button size="sm" disabled={busy} variant="outline" onClick={() => void save(false)}>{t`Revoke access`}</Button>
             : state === "off" ? <Button size="sm" variant="outline" onClick={() => setState("review")}>{t`Review and enable`}</Button>
             : null}
         >
-          {state === "error" ? <p role="alert" className="mt-2 text-sm text-destructive">{t`Could not verify your permission. Check again before using these models.`}</p> : null}
+          {state === "error" ? <p role="alert" className="mt-2 text-sm text-destructive">{t`Could not verify your permission. Check again before using Muse.`}</p> : null}
           {state === "review" || state === "on" ? (
             <div className="mt-3 space-y-3 text-[13px] leading-5">
               <div className="flex gap-2 rounded-lg bg-muted p-3">
                 <ShieldAlert aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
-                <p>{t`When you use either model, the operator of a rented server in China can read your messages, context and tool results. Avoid sensitive data.`}</p>
+                <p>{t`When you use Muse, the operator of a rented server in China can read your messages, context and tool results. Avoid sensitive data.`}</p>
               </div>
               <div>
                 <p className="font-medium">{t`Per million tokens · 0.05 Credits in · 0.20 out`}</p>
@@ -77,7 +77,7 @@ export function VastModelSettings({ accountId, onChanged }: { accountId: string;
                 <p>{t`This applies to your account. Your default model stays the same.`}</p>
                 <div className="flex flex-wrap justify-end gap-2">
                   <Button size="sm" variant="ghost" disabled={busy} onClick={() => setState("off")}>{t`Cancel`}</Button>
-                  <Button size="sm" disabled={busy} onClick={() => void save(true)}>{t`Accept and enable both`}</Button>
+                  <Button size="sm" disabled={busy} onClick={() => void save(true)}>{t`Accept and enable Muse`}</Button>
                 </div>
               </> : null}
             </div>

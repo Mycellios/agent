@@ -21218,12 +21218,12 @@ msgid "Models with Credits"
 msgstr "Models with Credits"
 
 #: src/pages/settings/VastModelSettings.tsx
-msgid "Muse and Qwen"
-msgstr "Muse and Qwen"
+msgid "Muse Glimmer 1.5 30B · Mycellios"
+msgstr "Muse Glimmer 1.5 30B · Mycellios"
 
 #: src/pages/settings/VastModelSettings.tsx
-msgid "Enabled. Choose a model in the chat header."
-msgstr "Enabled. Choose a model in the chat header."
+msgid "Enabled. Choose Muse in the chat header."
+msgstr "Enabled. Choose Muse in the chat header."
 
 #: src/pages/settings/VastModelSettings.tsx
 msgid "External processing in China"
@@ -21238,12 +21238,12 @@ msgid "Review and enable"
 msgstr "Review and enable"
 
 #: src/pages/settings/VastModelSettings.tsx
-msgid "Could not verify your permission. Check again before using these models."
-msgstr "Could not verify your permission. Check again before using these models."
+msgid "Could not verify your permission. Check again before using Muse."
+msgstr "Could not verify your permission. Check again before using Muse."
 
 #: src/pages/settings/VastModelSettings.tsx
-msgid "When you use either model, the operator of a rented server in China can read your messages, context and tool results. Avoid sensitive data."
-msgstr "When you use either model, the operator of a rented server in China can read your messages, context and tool results. Avoid sensitive data."
+msgid "When you use Muse, the operator of a rented server in China can read your messages, context and tool results. Avoid sensitive data."
+msgstr "When you use Muse, the operator of a rented server in China can read your messages, context and tool results. Avoid sensitive data."
 
 #: src/pages/settings/VastModelSettings.tsx
 msgid "Per million tokens · 0.05 Credits in · 0.20 out"
@@ -21258,5 +21258,5 @@ msgid "This applies to your account. Your default model stays the same."
 msgstr "This applies to your account. Your default model stays the same."
 
 #: src/pages/settings/VastModelSettings.tsx
-msgid "Accept and enable both"
-msgstr "Accept and enable both"
+msgid "Accept and enable Muse"
+msgstr "Accept and enable Muse"
