@@ -649,6 +649,7 @@ function providerCatalog() {
 }
 
 type ResolveModelOpts = {
+  rejectedAccess?: string;
   persist?: (next: string) => Promise<void>;
   retire?: (
     reason: ModelCredentialRetireReason,
@@ -677,7 +678,15 @@ export async function resolveModelAuth(
   const now = opts?.now ?? Date.now();
   let credential = parsed.credential;
   const maxTokens = parsed.maxTokens;
-  if (credential.expires - now < MIN_OAUTH_VALIDITY_MS) {
+  // A Codex session may end before the lifetime advertised at sign-in. The
+  // token claim may shorten that lifetime, never extend it or authorize a call.
+  const codex = provider === CHATGPT_OAUTH_PROVIDER;
+  const exp = codex ? decodeJwtPayload(credential.access)?.exp : undefined;
+  const expires = typeof exp === "number" && Number.isFinite(exp)
+    ? Math.min(credential.expires, exp * 1000)
+    : credential.expires;
+  const rejected = codex && opts?.rejectedAccess === credential.access;
+  if (rejected || expires - now < MIN_OAUTH_VALIDITY_MS) {
     try {
       credential = await oauth.refresh(credential, opts?.signal ?? new AbortController().signal);
     } catch (error) {

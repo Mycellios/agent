@@ -159,6 +159,34 @@ describe("OAuth credential retirement on terminal refresh rejection", () => {
     vi.unstubAllGlobals();
   });
 
+  it("shares one persisted Codex renewal between concurrent rejected calls", async () => {
+    const { prisma } = oauthPrisma();
+    let stored = rotatedOAuthPlaintext();
+    const put = vi.fn(async (next: string) => {
+      stored = next;
+      return { ciphertext: "rotated" };
+    });
+    const executor = createRunExecutor({
+      billingEnabled: false,
+      prisma,
+      secretStore: { load: async () => stored, put },
+    } as unknown as Parameters<typeof createRunExecutor>[0]);
+    const claims = { "https://api.openai.com/auth": { chatgpt_account_id: "acct-test" } };
+    const access = `test.${Buffer.from(JSON.stringify(claims)).toString("base64url")}.test`;
+    const fetchMock = vi.fn(async () => Response.json({
+      access_token: access, refresh_token: "next-refresh", expires_in: 3600,
+    }));
+    vi.stubGlobal("fetch", fetchMock);
+    const model = await executor.resolveConnectedModel(SCOPE, PROVIDER, MODEL_ID);
+    const renew = model!.oauth!.renew!;
+    const signal = new AbortController().signal;
+    const results = await Promise.all([renew("rotated-access", signal), renew("rotated-access", signal)]);
+    expect(results.map((result) => result?.access)).toEqual([access, access]);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(put).toHaveBeenCalledTimes(1);
+    expect(prisma.secret.update).toHaveBeenCalledTimes(1);
+  });
+
   it("deletes the credential and leaves the provider disconnected after invalid_grant", async () => {
     // The real pi codex refresh posts to the token endpoint; a 400 body with a
     // terminal marker surfaces in the thrown error's message.

@@ -3901,6 +3901,7 @@ function fallbackAwareModelStream(
   const run = async () => {
     let buffered: AssistantMessageEvent[] = [];
     let retries = 0;
+    let authFailure: Extract<AssistantMessageEvent, { type: "error" }> | undefined;
     let recoveredIdle = false;
     let sizingFailure: Extract<AssistantMessageEvent, { type: "error" }> | undefined;
     // Bound same-model retries. Explicit backups retain their per-model header
@@ -3917,8 +3918,8 @@ function fallbackAwareModelStream(
     state.continuingCutReply = false;
     while (!signalAborted()) {
       const remainingMs = timeoutMs - (Date.now() - startedAt);
-      const failure = firstRetryableError ?? sizingFailure;
-      if ((retries > 0 || sizingFailure) && remainingMs <= 0 && failure) {
+      const failure = firstRetryableError ?? sizingFailure ?? authFailure;
+      if ((retries > 0 || sizingFailure || authFailure) && remainingMs <= 0 && failure) {
         output.push(failure);
         output.end(failure.error);
         return;
@@ -3928,7 +3929,7 @@ function fallbackAwareModelStream(
       const outputCap = state.outputCaps?.get(targetKey);
       const attemptOptions = {
         ...options,
-        ...(retries > 0 || sizingFailure ? { timeoutMs: remainingMs } : {}),
+        ...(retries > 0 || sizingFailure || authFailure ? { timeoutMs: remainingMs } : {}),
         ...(outputCap !== undefined
           ? { maxTokens: Math.min(outputCap, options?.maxTokens ?? outputCap) }
           : {}),
@@ -3990,6 +3991,20 @@ function fallbackAwareModelStream(
               !sizingFailure &&
               state.isProviderFailure(event.error)
             ) {
+              const renew = target.config.oauth?.renew;
+              if (
+                !authFailure && renew && target.credentials && isCodexModel(target.model) &&
+                /\bauthentication token has expired\b/i.test(event.error.errorMessage ?? "") &&
+                Date.now() - startedAt < timeoutMs
+              ) {
+                const refreshSignal = AbortSignal.any([signal, AbortSignal.timeout(Math.min(30_000, remainingMs))]);
+                if (await target.credentials.renewExpired(renew, refreshSignal)) {
+                  authFailure = event;
+                  buffered = [];
+                  restart = true;
+                  break;
+                }
+              }
               const contextWindow = groqRequestContextWindow(
                 target.config.provider,
                 event.error.errorMessage,

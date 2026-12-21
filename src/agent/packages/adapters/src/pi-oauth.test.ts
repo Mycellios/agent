@@ -2324,3 +2324,28 @@ describe("PiOAuthLogins hand-off between API processes", () => {
     logins.abortAll();
   });
 });
+
+it.each(["old", "rotated"])("refreshes only the rejected Codex credential (stored %s)", async (access) => {
+  const refresh = vi.fn(async () => oauthCred({ access: "new" }));
+  const persist = vi.fn();
+  const result = await resolveModelAuth(
+    JSON.stringify(oauthCred({ access, expires: Date.now() + 3_600_000 })),
+    CHATGPT_OAUTH_PROVIDER,
+    { rejectedAccess: "old", persist, oauth: { refresh, toAuth: async (c) => ({ apiKey: c.access }) } },
+  );
+  expect(result.apiKey).toBe(access === "old" ? "new" : "rotated");
+  expect(refresh).toHaveBeenCalledTimes(access === "old" ? 1 : 0);
+  expect(persist).toHaveBeenCalledTimes(access === "old" ? 1 : 0);
+});
+
+it("uses the earlier Codex access expiry even when the saved lifetime is longer", async () => {
+  const stored = oauthCred({ access: fakeJwt({ exp: 10 }), expires: 3_600_000 });
+  const result = await resolveModelAuth(JSON.stringify(stored), CHATGPT_OAUTH_PROVIDER, {
+    now: 11_000,
+    oauth: {
+      refresh: async () => oauthCred({ access: "renewed" }),
+      toAuth: async (c) => ({ apiKey: c.access }),
+    },
+  });
+  expect(result.apiKey).toBe("renewed");
+});

@@ -2899,3 +2899,37 @@ describe("Pi runtime fallback error classes and mid-run switches", () => {
     ]);
   });
 });
+
+it("renews an expired Codex session before asking for a backup", async () => {
+  const codex = { ...primary, provider: "openai-codex", api: "openai-codex-responses" as const };
+  providerState.models.set(`${codex.provider}/${codex.id}`, codex);
+  const input = request([{ provider: backupA.provider, id: backupA.id, apiKey: "backup" }]);
+  const credential = { type: "oauth" as const, access: "old", refresh: "refresh", expires: Date.now() + 3600000 };
+  const renew = vi.fn(async () => ({ ...credential, access: "new" }));
+  input.model = { provider: codex.provider, id: codex.id, oauth: { credential, renew } };
+  providerState.stream.mockImplementation((target, _ctx, options) =>
+    options.apiKey === "old"
+      ? stream(target, message(target, [], "error", "Your authentication token has expired. Please try refreshing it."))
+      : stream(target, message(target, [{ type: "text", text: "Recovered." }], "stop")),
+  );
+  const events = await run(input);
+  expect(renew).toHaveBeenCalledTimes(1);
+  expect(providerState.stream.mock.calls.map(([m,,o]) => [m.provider, o.apiKey]))
+    .toEqual([[codex.provider, "old"], [codex.provider, "new"]]);
+  expect(events.at(-1)).toEqual({ type: "done", text: "Recovered." });
+});
+
+it("does not loop if Codex rejects the renewed session too", async () => {
+  const codex = { ...primary, provider: "openai-codex", api: "openai-codex-responses" as const };
+  providerState.models.set(`${codex.provider}/${codex.id}`, codex);
+  const input = request([]);
+  const credential = { type: "oauth" as const, access: "old", refresh: "refresh", expires: Date.now() + 3600000 };
+  const renew = vi.fn(async () => ({ ...credential, access: "new" }));
+  input.model = { provider: codex.provider, id: codex.id, oauth: { credential, renew } };
+  providerState.stream.mockImplementation((target) =>
+    stream(target, message(target, [], "error", "Your authentication token has expired. Please try refreshing it.")),
+  );
+  await expect(run(input)).rejects.toThrow(/authentication token has expired/);
+  expect(renew).toHaveBeenCalledTimes(1);
+  expect(providerState.stream).toHaveBeenCalledTimes(2);
+});

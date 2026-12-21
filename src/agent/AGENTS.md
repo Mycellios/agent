@@ -1,3 +1,7 @@
+- Codex OAuth uses the earlier of the saved and access-token expiry. On an explicit
+  expiry before output, renew under the connection lock and retry the same call
+  once, respecting private turns. Check pi-oauth and pi-runtime-fallback tests.
+
 - Release QA sign-in (`packages/auth/src/qa-sign-in.ts`) admits exactly one dedicated
   account: `MYCELLIOS_QA_ACCOUNT_EMAIL` with a password checked against the scrypt
   `MYCELLIOS_QA_ACCOUNT_PASSWORD_HASH` (never the password). Missing or malformed values keep
