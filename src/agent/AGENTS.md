@@ -735,7 +735,9 @@
 - Everyday Mico replies use the shared compact policy in
   `packages/adapters/src/conversation-style.ts`. Deliver it with each run through
   `mico-behavior.ts` and refresh its known legacy paragraph on runtime resume,
-  preserving user instructions and tool guidance. Explicit requests for detailed
+  preserving user instructions and tool guidance. Both styles and the small local
+  prompt share ADAPTIVE_REPLY_GUIDANCE. Default to one or two short sentences
+  for simple questions and adapt technical depth to context. Explicit requests for detailed
   work override the default. Keep approvals, costs, failures and unfinished work
   visible; never enforce brevity by truncating replies or lowering output limits.
   Check the focused conversation-style/Mico behavior tests and provider delivery

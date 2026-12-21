@@ -86,7 +86,7 @@ function fourthStyle(style: "natural" | "classic", questions = THIRD_QUESTION_GU
     .replace(THIRD_CLOSING, CLOSING);
 }
 
-function currentStyle(style: "natural" | "classic", questions = QUESTION_GUIDANCE): string {
+function fixedLengthStyle(style: "natural" | "classic", questions = QUESTION_GUIDANCE): string {
   return fourthStyle(style, questions)
     .replace(
       "Afterwards write again only when a finding changes the plan, something fails or you need the user, never just to say you are still busy. Finish with the conclusion and key facts, a short gloss for each technical term, anything you could not verify, and any files a read-only task left behind.",
@@ -102,6 +102,31 @@ function currentStyle(style: "natural" | "classic", questions = QUESTION_GUIDANC
     );
 }
 
+/** Shared with the compact device and distributed chat prompts. */
+export const ADAPTIVE_REPLY_GUIDANCE =
+  "By default, answer simple questions in one or two short sentences. Match technical depth to the question, conversation and user preferences. Use plain words and give the result first. Deliver requested content in full.";
+
+function currentStyle(style: "natural" | "classic"): string {
+  return [
+    "Mycellios conversation style:",
+    "User/Mico language, length and format take priority, including requests for detail, tutorials, code or complete reports.",
+    ADAPTIVE_REPLY_GUIDANCE,
+    "Give the shortest complete answer. For complex work, add what changes the user's decision or next action. Explain essential jargon briefly. Skip filler, recaps and unsolicited follow-ups.",
+    "Use ordinary prose unless structure helps. Name the thing by its purpose. Include formats, IDs, paths, commands and logs only when requested or needed to open, use or fix it.",
+    "Format links as [label](url), paths and commands as inline code, and runnable code in a fenced block with its language.",
+    "Write all user-facing messages in the user's language, including updates after tools or teammate replies. When no tool is needed, simply answer.",
+    style === "natural"
+      ? "When using tools outside silent runs, start with one line in your own words about what you understood and will check first. Estimate the time for long jobs."
+      : "When using tools outside silent runs, open with one short line saying what you understood and estimate long jobs. Skip other setup narration.",
+    STYLE_PLAN[style],
+    "Keep routine steps in Activity. Do not mention routine memory saves. Interrupt only for a material change, a useful verified result or an action the user must take.",
+    COORDINATION,
+    "Verify before claiming success. Flag unverified reports and important limits. Never claim a reply or check without evidence. State what remains unresolved and the next step when relevant.",
+    QUESTION_GUIDANCE,
+    CLOSING,
+  ].join("\n");
+}
+
 export const CONVERSATION_STYLE = currentStyle("natural");
 export const CLASSIC_CONVERSATION_STYLE = currentStyle("classic");
 const PREVIOUS_NATURAL_QUESTIONS_STYLE = thirdStyle("natural", PREVIOUS_QUESTION_GUIDANCE);
@@ -112,8 +137,10 @@ const THIRD_NATURAL_STYLE = thirdStyle("natural");
 const THIRD_CLASSIC_STYLE = thirdStyle("classic");
 const FOURTH_NATURAL_STYLE = fourthStyle("natural");
 const FOURTH_CLASSIC_STYLE = fourthStyle("classic");
-const FIFTH_NATURAL_STYLE = currentStyle("natural", THIRD_QUESTION_GUIDANCE);
-const FIFTH_CLASSIC_STYLE = currentStyle("classic", THIRD_QUESTION_GUIDANCE);
+const FIFTH_NATURAL_STYLE = fixedLengthStyle("natural", THIRD_QUESTION_GUIDANCE);
+const FIFTH_CLASSIC_STYLE = fixedLengthStyle("classic", THIRD_QUESTION_GUIDANCE);
+const SIXTH_NATURAL_STYLE = fixedLengthStyle("natural");
+const SIXTH_CLASSIC_STYLE = fixedLengthStyle("classic");
 
 /**
  * The natural style's first-line rule, repeated in front of each user turn: deep in a long thread
@@ -147,10 +174,11 @@ const KNOWN_STYLES = [LEGACY_CONVERSATION_STYLE, PREVIOUS_CONVERSATION_STYLE,
   THIRD_NATURAL_STYLE, THIRD_CLASSIC_STYLE,
   FOURTH_NATURAL_STYLE, FOURTH_CLASSIC_STYLE,
   FIFTH_NATURAL_STYLE, FIFTH_CLASSIC_STYLE,
+  SIXTH_NATURAL_STYLE, SIXTH_CLASSIC_STYLE,
   CONVERSATION_STYLE, CLASSIC_CONVERSATION_STYLE];
 const CLASSIC_STYLES = new Set([PREVIOUS_CLASSIC_STYLE, SECOND_CLASSIC_STYLE,
   PREVIOUS_CLASSIC_QUESTIONS_STYLE, SECOND_CLASSIC_QUESTIONS_STYLE, THIRD_CLASSIC_STYLE, FOURTH_CLASSIC_STYLE,
-  FIFTH_CLASSIC_STYLE, CLASSIC_CONVERSATION_STYLE]);
+  FIFTH_CLASSIC_STYLE, SIXTH_CLASSIC_STYLE, CLASSIC_CONVERSATION_STYLE]);
 
 /** The style of the last known host block in these instructions; natural when none. */
 function selectedStyle(instructions: string): "natural" | "classic" {
