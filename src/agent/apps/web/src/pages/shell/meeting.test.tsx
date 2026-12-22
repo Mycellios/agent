@@ -17,7 +17,8 @@ it("matches complete wake names, ignoring accents and punctuation", () => {
   expect(addressed("dinámico", "mico")).toBe(false);
   expect(addressed("hola", " ")).toBe(false);
 });
-it("requires consent, cancels delayed speech and starts only a reviewed task", async () => {
+it.each(["finish", "invalid session", "invalid finish", "skipped segment"])("handles poll retries and %s", async (scenario) => {
+  vi.clearAllMocks();
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   vi.useFakeTimers();
   Element.prototype.scrollIntoView ??= () => {};
@@ -41,7 +42,9 @@ it("requires consent, cancels delayed speech and starts only a reviewed task", a
   );
   try {
     await act(async () =>
-      root.render(<Meeting userId="owner" spaceId="space" botId="bot" name="Mico" es={false} close={() => {}} />),
+      root.render(
+        <Meeting userId="owner" spaceId="space" botId="bot" name="Mico" es={false} close={() => {}} />,
+      ),
     );
     const input = document.querySelector("input[type=url]")!;
     await act(async () => {
@@ -55,10 +58,31 @@ it("requires consent, cancels delayed speech and starts only a reviewed task", a
     await click(document.querySelector('[role="switch"]'));
     await click(button("Open Meet"));
     expect(meeting).toHaveBeenCalledWith(expect.objectContaining({ command: "open", consent: true }));
+    meeting.mockRejectedValueOnce(new Error("Enable microphone after admission"));
     await click(button("Admitted"));
+    expect(document.querySelector('[role="alert"]')?.textContent).toMatch(/unmute/);
+    await click(button("Admitted"));
+    meeting.mockRejectedValueOnce(new Error("Meeting transcription retry"));
     await act(async () => {
       await vi.advanceTimersByTimeAsync(750);
     });
+    expect(document.querySelector('[role="alert"]')?.textContent).toMatch(/retry/i);
+    expect(button("Pause")).toBeDefined();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(750);
+    });
+    expect(document.querySelector('[role="alert"]')).toBeNull();
+    if (scenario === "invalid session") {
+      meeting.mockRejectedValueOnce(new Error("Invalid session"));
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(750);
+      });
+      expect(button("Pause")).toBeUndefined();
+      expect(meeting.mock.calls.at(-1)?.[0].command).toBe("leave");
+      await act(async () => resolve({ answer: "stale" }));
+      expect(meeting.mock.calls.some(([r]) => r.command === "speak")).toBe(false);
+      return;
+    }
     expect(model.mock.calls.at(-1)?.[0].mode).toBe("reply");
     await click(button("Pause"));
     await act(async () => resolve({ answer: "stale" }));
@@ -69,7 +93,35 @@ it("requires consent, cancels delayed speech and starts only a reviewed task", a
     expect(task).toHaveBeenCalledExactlyOnceWith(
       expect.objectContaining({ botId: "bot", text: "Mico, review plan" }),
     );
+    await click(button("Resume"));
+    let complete!: (text: string) => void;
+    let skip!: (error: Error) => void;
+    meeting.mockImplementationOnce(
+      () =>
+        new Promise((r, reject) => {
+          skip = reject;
+          complete = r;
+        }),
+    );
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(750);
+    });
+    if (scenario === "invalid finish") meeting.mockRejectedValueOnce(new Error("Invalid session"));
+    else meeting.mockResolvedValueOnce("last phrase");
     await click(button("Leave and summarize"));
+    if (scenario === "skipped segment") {
+      await act(async () => skip(new Error("Meeting transcription skipped")));
+      expect(document.body.textContent).toContain("last phrase");
+      expect(document.querySelector('[role="alert"]')).not.toBeNull();
+      return;
+    }
+    await act(async () => complete("in flight"));
+    if (scenario === "invalid finish") {
+      expect(model.mock.calls.some(([r]) => r.mode === "summary")).toBe(false);
+      expect(meeting.mock.calls.at(-1)?.[0].command).toBe("leave");
+      return;
+    }
+    expect(model.mock.calls.at(-1)?.[0].transcript).toContain("Meet · in flight\nMeet · last phrase");
     expect(document.body.textContent).toContain("Summary");
   } finally {
     await act(async () => root.unmount());

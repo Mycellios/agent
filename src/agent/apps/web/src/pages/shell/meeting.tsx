@@ -47,8 +47,13 @@ export function Meeting({ userId, spaceId, botId, name, es, close }: Props) {
     silent = useRef(false),
     mounted = useRef(true),
     generation = useRef(0);
+  const inFlight = useRef<Promise<string> | null>(null);
   const pending = useRef<AbortController | null>(null);
   const end = useRef<HTMLDivElement>(null);
+  const retrying = tr(
+    "Falló la transcripción local. Se reintentará.",
+    "Local transcription failed. Retrying.",
+  );
   const issue = tr(
     "No se pudo completar la operación. Comprueba Meet, la sesión y los modelos.",
     "Could not complete the operation. Check Meet, your session and models.",
@@ -79,8 +84,15 @@ export function Meeting({ userId, spaceId, botId, name, es, close }: Props) {
     setError("");
     try {
       await work();
-    } catch {
-      setError(issue);
+    } catch (error) {
+      setError(
+        error instanceof Error && error.message.endsWith("Enable microphone after admission")
+          ? tr(
+              "Espera a que te admitan y activa el micrófono virtual en Meet antes de iniciar.",
+              "Wait for admission and unmute the virtual microphone in Meet before starting.",
+            )
+          : issue,
+      );
     } finally {
       setBusy(false);
     }
@@ -114,17 +126,33 @@ export function Meeting({ userId, spaceId, botId, name, es, close }: Props) {
       timer: number;
     async function poll() {
       try {
-        const text = await request("poll");
+        const current = request("poll");
+        inFlight.current = current;
+        const text = await current.finally(() => {
+          if (inFlight.current === current) inFlight.current = null;
+        });
+        if (!stopped) setError((previous) => (previous === retrying ? "" : previous));
         if (!stopped && live.current && text) {
           append("Meet · " + text);
           if (!silent.current && addressed(text, wake)) {
             cancel();
+            const turn = generation.current;
             await request("hush");
-            if (!stopped && live.current && !silent.current) void reply(generation.current);
+            if (!stopped && live.current && !silent.current && turn === generation.current) void reply(turn);
           }
         }
-      } catch {
+      } catch (error) {
         if (stopped) return;
+        if (error instanceof Error && error.message.endsWith("Meeting transcription retry")) {
+          setError(retrying);
+          timer = window.setTimeout(poll, 700);
+          return;
+        }
+        if (error instanceof Error && error.message.endsWith("Meeting transcription skipped")) {
+          setError(tr("No se pudo transcribir un fragmento.", "One segment could not be transcribed."));
+          timer = window.setTimeout(poll, 700);
+          return;
+        }
         cancel();
         live.current = false;
         void request("leave").catch(() => {});
@@ -158,7 +186,30 @@ export function Meeting({ userId, spaceId, botId, name, es, close }: Props) {
     live.current = false;
     cancel();
     setPhase("notes");
-    await request("leave");
+    const current = inFlight.current;
+    try {
+      const [last, tail] = await Promise.allSettled([current, request("finish")]);
+      if (last.status === "fulfilled" && last.value) append("Meet · " + last.value);
+      if (tail.status === "rejected") throw tail.reason;
+      if (last.status === "rejected" && last.reason instanceof Error && last.reason.message.endsWith("Meeting transcription skipped")) {
+        if (tail.value) append("Meet · " + tail.value);
+        setError(tr("No se pudo transcribir un fragmento.", "One segment could not be transcribed."));
+        return;
+      }
+      if (
+        last.status === "rejected" &&
+        !(last.reason instanceof Error && last.reason.message.endsWith("Meeting transcription retry"))
+      )
+        throw last.reason;
+      if (tail.value) append("Meet · " + tail.value);
+    } catch {
+      setError(
+        tr("No se pudo recuperar el final de la reunión.", "Could not recover the end of the meeting."),
+      );
+      return;
+    } finally {
+      await request("leave");
+    }
     await summarize();
   }
   function save() {
@@ -348,7 +399,9 @@ export function Meeting({ userId, spaceId, botId, name, es, close }: Props) {
               </div>
             )}
             {done && !busy && !summary && lines.length > 0 && (
-              <Button onClick={() => void action(summarize)}>{tr("Generar resumen", "Generate summary")}</Button>
+              <Button onClick={() => void action(summarize)}>
+                {tr("Generar resumen", "Generate summary")}
+              </Button>
             )}
             {done && log.current.join("\n").length > 40000 && (
               <p>
@@ -392,7 +445,10 @@ export function Meeting({ userId, spaceId, botId, name, es, close }: Props) {
               <p key={i}>✓ {text}</p>
             ))}
             <label>
-              {tr("Revisa la tarea antes de enviarla al Mico", "Review the task before sending it to the Mico")}
+              {tr(
+                "Revisa la tarea antes de enviarla al Mico",
+                "Review the task before sending it to the Mico",
+              )}
               <Textarea
                 maxLength={16000}
                 disabled={sending}

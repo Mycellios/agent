@@ -317,7 +317,7 @@ export interface MycelliosDesktop {
     logo?: (png: string | null) => Promise<void>;
   };
   meeting?: (input: DesktopConversationScope & {
-    command: "open" | "start" | "pause" | "resume" | "poll" | "speak" | "hush" | "leave";
+    command: "open" | "start" | "pause" | "resume" | "poll" | "speak" | "hush" | "finish" | "leave";
     url?: string; guest?: string; consent?: boolean; language?: "es" | "en"; text?: string;
   }) => Promise<string>;
   localVoice?: {

@@ -43,9 +43,17 @@ export function registerMeeting(voice: LocalVoice, bind: Bind) {
     const owner = event.sender,
       wc = win.webContents,
       voiceId = win.id;
+    wc.setAudioMuted(true);
+    const sameRoom = (next: string) => {
+      const room = URL.parse(next);
+      return room && room.origin + room.pathname === url;
+    };
     const cookies = owner.session.cookies;
     const state = { binding, owner, close, command };
-    let epoch = 0,
+    let retry: { pcm: Float32Array; attempts: number } | undefined;
+    let polling: Promise<string> | undefined;
+    let capture = 0,
+      epoch = 0,
       started = false,
       listening = false,
       closed = false,
@@ -53,6 +61,7 @@ export function registerMeeting(voice: LocalVoice, bind: Bind) {
     function close() {
       if (closed) return;
       closed = true;
+      retry = undefined;
       epoch++;
       if (active === state) active = undefined;
       clearInterval(timer);
@@ -64,7 +73,11 @@ export function registerMeeting(voice: LocalVoice, bind: Bind) {
       void partition.clearStorageData().catch(() => {});
     }
     function cookieChanged(_e: Electron.Event, cookie: Electron.Cookie) {
-      if (/^(?:__Secure-)?better-auth\.session_token$/.test(cookie.name)) close();
+      if (!/^(?:__Secure-)?better-auth\.session_token$/.test(cookie.name)) return;
+      // An overwrite emits removal and insertion. Check the effective binding.
+      void bind(event, input).then((current) => {
+        if (current?.session !== binding.session) close();
+      }, close);
     }
     function onNavigate(details: Electron.Event<Electron.WebContentsDidStartNavigationEventParams>) {
       if (details.isMainFrame && !details.isSameDocument) close();
@@ -83,20 +96,21 @@ export function registerMeeting(voice: LocalVoice, bind: Bind) {
       close();
     });
     wc.on("will-redirect", (e) => {
+      if (!e.isMainFrame) return;
       e.preventDefault();
       close();
     });
     wc.on("did-navigate-in-page", (_e, next, main) => {
-      if (main && next !== url) close();
+      if (main && !sameRoom(next)) close();
     });
     function audio(method: string) {
-      if (closed || wc.getURL() !== url) throw new Error("Meeting closed");
+      if (closed || !sameRoom(wc.getURL())) throw new Error("Meeting closed");
       return wc.executeJavaScript("window.__micoAudio." + method);
     }
     const ready = win
       .loadURL(url)
       .then(async () => {
-        if (closed || wc.getURL() !== url || !(await wc.executeJavaScript("Boolean(window.__micoAudio)")))
+        if (closed || !sameRoom(wc.getURL()) || !(await wc.executeJavaScript("Boolean(window.__micoAudio)")))
           throw new Error("Unexpected meeting");
         // Suggest the display name only. Admission always requires the owner's click.
         await wc.executeJavaScript(`(() => {
@@ -120,6 +134,23 @@ export function registerMeeting(voice: LocalVoice, bind: Bind) {
         return false;
       });
 
+    async function poll(turn: number): Promise<string> {
+      const segment = retry ?? { pcm: await audio("take()"), attempts: 0 };
+      if (!segment.pcm || closed || capture !== turn) return "";
+      retry = undefined;
+      try {
+        const result = await voice.transcribe(voiceId, segment.pcm);
+        return closed || capture !== turn ? "" : (result.text?.trim().slice(0, 2000) ?? "");
+      } catch {
+        if (closed || capture !== turn) return "";
+        if (++segment.attempts < 3) {
+          retry = segment;
+          throw new Error("Meeting transcription retry");
+        }
+        throw new Error("Meeting transcription skipped");
+      }
+    }
+
     async function command(request: Request): Promise<string> {
       last = Date.now();
       if (request.command === "leave") {
@@ -134,7 +165,11 @@ export function registerMeeting(voice: LocalVoice, bind: Bind) {
         case "pause":
         case "hush":
           epoch++;
-          if (request.command === "pause") listening = false;
+          if (request.command === "pause") {
+            capture++;
+            retry = undefined;
+            listening = false;
+          }
           await Promise.all([
             audio(listening ? "hush()" : "listen(false)"),
             voice.stop(voiceId, listening ? ["tts"] : undefined),
@@ -146,14 +181,33 @@ export function registerMeeting(voice: LocalVoice, bind: Bind) {
           listening = true;
           return "";
         case "poll": {
-          if (!listening) return "";
-          const pcm = await audio("take()");
-          if (!pcm || closed || turn !== epoch) return "";
-          const result = await voice.transcribe(voiceId, pcm).catch((error) => {
-            if (turn !== epoch || closed) return { text: "" };
-            throw error;
+          if (!listening || polling) return "";
+          polling = poll(capture).finally(() => {
+            polling = undefined;
           });
-          return closed || turn !== epoch ? "" : (result.text?.trim().slice(0, 2000) ?? "");
+          return polling;
+        }
+        case "finish": {
+          if (!started || win.isDestroyed()) throw new Error("Invalid phase");
+          listening = false;
+          epoch++;
+          const tail: Float32Array[] = await audio("finish()");
+          // Leave the room before waiting for local recognition.
+          win.off("closed", close);
+          win.destroy();
+          void voice.stop(voiceId, ["tts"]);
+          await polling?.catch(() => {});
+          if (retry) tail.unshift(retry.pcm);
+          retry = undefined;
+          const lines: string[] = [];
+          // At most four queued segments, a partial utterance and one retry.
+          for (const pcm of tail.slice(0, 6)) {
+            if (closed) throw new Error("Meeting closed");
+            const result = await voice.transcribe(voiceId, pcm);
+            if (result.text?.trim()) lines.push(result.text.trim().slice(0, 2000));
+          }
+          if (closed) throw new Error("Meeting closed");
+          return lines.join("\n");
         }
         case "start":
         case "speak": {
@@ -200,6 +254,10 @@ export function registerMeeting(voice: LocalVoice, bind: Bind) {
     const bound = await bind(event, input);
     if (!bound) {
       if (active?.owner === event.sender && active.binding.scope.threadId === input.threadId) active.close();
+      throw new Error("Invalid session");
+    }
+    if (active?.owner === event.sender && active.binding.session !== bound.session) {
+      active.close();
       throw new Error("Invalid session");
     }
     if (input.command === "open" && !active) active = open(event, input, bound);

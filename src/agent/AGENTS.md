@@ -4449,7 +4449,10 @@
 - Google Meet is a Desktop preview enabled with MYCELLIOS_MEET=1. Keep the
   ephemeral guest window separate from the app session, with a synthetic
   microphone only. Require participant consent, manual admission and spoken
-  disclosure before transcription. Meeting replies and minutes use the
+  disclosure before transcription. Mute guest playback locally and keep remote
+  tracks separate from the synthetic microphone. Hush cancels speech only.
+  Retry local transcription at most twice per segment while polling. On finish,
+  disconnect before processing the remaining buffered audio. Meeting replies and minutes use the
   tool-free auxiliary model without private chat history. Only the owner can
   submit reviewed task text. Notes remain in memory until downloaded or closed.
   Check meeting.test.tsx, side-question.test.ts, node scripts/verify-meeting-audio.mjs

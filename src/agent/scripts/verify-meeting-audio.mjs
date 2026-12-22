@@ -56,11 +56,13 @@ try {
     const played = await sent;
     await wait(700);
     const echo = !!api.take();
+    const simultaneous = play();
     tone.start();
     await wait(800);
     tone.stop();
     await wait(1200);
     const received = api.take();
+    if (!(await simultaneous)) throw new Error("Speech interrupted by incoming audio");
     const interrupted = play();
     api.hush();
     return {

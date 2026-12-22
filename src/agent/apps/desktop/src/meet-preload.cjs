@@ -33,42 +33,43 @@ function installMeetingAudio() {
       });
     }
   };
-  // Keep the incoming mix separate from the outgoing destination. Bound the
-  // queue and discard the speaker tail to avoid transcribing our own replies.
-  const processor = audio.createScriptProcessor(2048, 1, 1);
+  // Only remote tracks feed the mixer. Synthetic speech goes exclusively to mic.
+  const blockSize = 2048;
+  const processor = audio.createScriptProcessor(blockSize, 1, 1);
   mixer.connect(processor);
   processor.connect(audio.destination);
   let chunks = [],
     queue = [],
     quiet = 0,
     speaking,
-    listen = false,
-    after = 0;
+    listen = false;
   function reset() {
     chunks = [];
     quiet = 0;
   }
   processor.onaudioprocess = (event) => {
-    if (!listen || speaking || audio.currentTime < after) return;
+    if (!listen) return;
     const samples = event.inputBuffer.getChannelData(0);
     const loud = samples.reduce((sum, x) => sum + x * x, 0) > samples.length * 0.000025;
     if (!loud && !chunks.length) return;
     chunks.push(samples.slice());
     quiet = loud ? 0 : quiet + 1;
     if (quiet < 5 && chunks.length < 94) return;
+    flush();
+    if (queue.length > 4) queue.shift();
+  };
+  function flush() {
     if (chunks.length - quiet >= 2) {
-      const pcm = new Float32Array(chunks.length * samples.length);
-      chunks.forEach((part, i) => pcm.set(part, i * samples.length));
+      const pcm = new Float32Array(chunks.length * blockSize);
+      chunks.forEach((part, i) => pcm.set(part, i * blockSize));
       queue.push(pcm);
-      if (queue.length > 4) queue.shift();
     }
     reset();
-  };
+  }
   function hush() {
     if (speaking) {
       speaking.stop();
       speaking = null;
-      after = audio.currentTime + 0.45;
     }
   }
   function connected() {
@@ -90,13 +91,18 @@ function installMeetingAudio() {
         hush();
       },
       hush,
+      finish() {
+        listen = false;
+        hush();
+        flush();
+        return queue.splice(0);
+      },
       take() {
         return queue.shift();
       },
       async play(base64, rate) {
         if (!connected()) throw new Error("Enable microphone after admission");
         hush();
-        reset();
         const pcm = new Float32Array(Uint8Array.from(atob(base64), (c) => c.charCodeAt(0)).buffer);
         const buffer = audio.createBuffer(1, pcm.length, rate);
         buffer.copyToChannel(pcm, 0);
@@ -106,10 +112,7 @@ function installMeetingAudio() {
         return new Promise((resolve) => {
           source.onended = () => {
             const done = speaking === source;
-            if (done) {
-              speaking = null;
-              after = audio.currentTime + 0.45;
-            }
+            if (done) speaking = null;
             source.disconnect();
             resolve(done && connected());
           };
