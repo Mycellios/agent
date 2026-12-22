@@ -16,6 +16,7 @@ import { FloatingChatButton } from "../components/FloatingChatButton";
 import { Dive } from "../components/Dive";
 import { MicoEdgeDock } from "../components/MicoEdgeDock";
 import { getGeneralPreferences } from "../lib/general-preferences";
+import { Meeting } from "./shell/meeting";
 import { SideQuestion, type SideQuestionTarget } from "./shell/side-question";
 import { isInstalledWebApp, pushSupported, useWebPushPresence, usesServerPush } from "../lib/web-push";
 import { PcAwayNotice } from "../components/PcAwayNotice";
@@ -509,6 +510,7 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
     if (voiceClosingRef.current) setVoiceEpoch(epoch => epoch + 1);
     setVoiceClosing(false);
   }, [voiceConversation]);
+  const [meetingKey, setMeetingKey] = useState<string | null>(null);
   const [sideQuestionTargets, setSideQuestionTargets] = useState<Record<string, SideQuestionTarget>>({});
   useEffect(() => setSideQuestionTargets({}), [userId]);
   const [creatingFolder, setCreatingFolder] = useState(false);
@@ -4674,7 +4676,10 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
       rpc: current[asideKey]?.rpc ?? rpc, taskThreadId: taskScope?.taskThreadId, visible: true, append,
     } }));
   }
+  const canMeet = Boolean(active && !inGroup && !guestMode && userId && currentSpaceId &&
+    !sharedSpaces.some(space=>space.id===currentSpaceId) && desktopBridge()?.meeting && desktopBridge()?.localVoice);
   const chatTools = {
+    onMeeting: canMeet ? () => { hideAside(); setPanel(null); setMeetingKey(asideKey); } : undefined,
     onBrowser: () => { hideAside(); setPanel(null); reviewWorkspace?.show(); },
     onFiles: () => showLibrary(),
     onSettings: () => { hideAside(); reviewWorkspace?.hide(); setPanel(inGroup ? "group-settings" : "settings"); },
@@ -5787,6 +5792,9 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
       </main>
       </FrozenWhileCovered>
 
+      {canMeet && meetingKey === asideKey && active && userId && currentSpaceId &&
+        <Meeting key={asideKey} userId={userId} spaceId={currentSpaceId} botId={active.id} name={active.name}
+          es={i18n.locale.startsWith("es")} close={()=>setMeetingKey(null)}/>}
       {Object.entries(sideQuestionTargets).map(([key, target]) => <SideQuestion key={key} {...target} enterToSend={enterToSend}
         active={key === asideKey && target.visible && !networkView && !libraryView && !memoryView && !marketplaceView && !usageView && !scheduleView && !taskView && !workflowView && !routineView && !panel && !reviewWorkspace?.open}
         onClose={() => closeAside(key)} onBrowser={chatTools.onBrowser} onFiles={chatTools.onFiles} onSettings={chatTools.onSettings} onVoice={chatTools.onVoice}/>) }

@@ -1,6 +1,6 @@
 import { useLingui } from "@lingui/react/macro";
 import { Button, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, Popover, PopoverContent, PopoverTrigger } from "@mycellios/ui-web";
-import { AudioLines, Ellipsis, FolderOpen, MessageSquareText, Monitor, PanelRightOpen, Settings, X } from "lucide-react";
+import { AudioLines, Video, Ellipsis, FolderOpen, MessageSquareText, Monitor, PanelRightOpen, Settings, X } from "lucide-react";
 import { WaitingForYouBadge } from "../../components/ConversationsPane";
 
 import type { ReactNode, Ref } from "react";
@@ -11,6 +11,7 @@ export type ChatToolsActions = {
   onBrowser: () => void;
   onFiles: () => void;
   onSettings: () => void;
+  onMeeting?: () => void;
   onVoice?: () => void;
 };
 
@@ -90,15 +91,16 @@ export function MobileChatToolLinks({ onFiles, onSettings, onVoice, close }: Omi
   );
 }
 
-export function ChatToolsPanel({ onBrowser, onFiles, onSettings, onVoice, onClose, children, onConversations, conversationsWaiting = 0 }: ChatToolsActions & {
+export function ChatToolsPanel({ onBrowser, onFiles, onSettings, onVoice, onMeeting, onClose, children, onConversations, conversationsWaiting = 0 }: ChatToolsActions & {
   onClose: () => void;
   children?: (close: () => void) => ReactNode;
   /** Opens the Mico's Conversations pane; groups have none. */
   onConversations?: () => void;
   conversationsWaiting?: number;
 }) {
-  const { t } = useLingui();
+  const { t, i18n } = useLingui();
   const actions = [
+    ...(onMeeting ? [{ label: i18n.locale.startsWith("es") ? "Unirse a una reunión" : "Join a meeting", icon:Video, onClick:onMeeting }] : []),
     { label: t`Open browser`, icon: Monitor, onClick: onBrowser },
     { label: t`Open library`, icon: FolderOpen, onClick: onFiles },
     { label: t`Agent settings`, icon: Settings, onClick: onSettings },

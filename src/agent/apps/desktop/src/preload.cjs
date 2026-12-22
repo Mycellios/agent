@@ -55,6 +55,9 @@ const desktopBridge = {
       return () => ipcRenderer.off("desktop.voiceOverlay.action", handler);
     },
   },
+  ...(process.argv.includes("--mycellios-meet") ? {
+    meeting: input => ipcRenderer.invoke("desktop.meeting", input),
+  } : {}),
   localVoice: {
     status: () => ipcRenderer.invoke("desktop.localVoice.status"),
     prepare: () => ipcRenderer.invoke("desktop.localVoice.prepare"),

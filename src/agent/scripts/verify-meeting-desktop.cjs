@@ -1,0 +1,122 @@
+// Run with Electron. All guest HTTPS requests are served by the local fixture.
+const { app, BrowserWindow, session, ipcMain } = require("electron");
+const { readFileSync } = require("node:fs");
+const { join } = require("node:path");
+const assert = require("node:assert/strict");
+const { setTimeout: wait } = require("node:timers/promises");
+app.commandLine.appendSwitch("disable-background-networking");
+app
+  .whenReady()
+  .then(async () => {
+    const src = join(__dirname, "../apps/desktop/src");
+    const { code } = require("esbuild").transformSync(readFileSync(join(src, "meeting.ts"), "utf8"), {
+      loader: "ts",
+      format: "cjs",
+      define: { "import.meta.dirname": JSON.stringify(src) },
+    });
+    const mod = { exports: {} };
+    new Function("module", "require", code)(mod, require);
+    const owner = new BrowserWindow({ show: false });
+    const sender = owner.webContents;
+    await owner.loadURL("data:text/html,owner");
+    const event = { sender, senderFrame: sender.mainFrame };
+    let handler, guest;
+    const handle = ipcMain.handle;
+    ipcMain.handle = (key, fn) => {
+      assert.equal(key, "desktop.meeting");
+      handler = fn;
+    };
+    const scope = { userId: "owner", spaceId: "space", botId: "bot", threadId: "meeting" };
+    const url = "https://meet.google.com/abc-defg-hij";
+    const request = (command, extra = {}) => handler(event, { ...scope, command, ...extra });
+    app.on("session-created", (partition) => {
+      partition.protocol.handle(
+        "https",
+        () => new Response('<input placeholder="Your name">', { headers: { "Content-Type": "text/html" } }),
+      );
+      partition.webRequest.onBeforeRequest((details, cb) => cb({ cancel: details.url !== url }));
+    });
+    app.on("browser-window-created", (_, win) => {
+      guest = win;
+    });
+    let transcribed = false;
+    mod.exports.registerMeeting(
+      {
+        stop: async () => {},
+        run: async () => ({
+          samples: Float32Array.from({ length: 8000 }, (_, i) => 0.4 * Math.sin(i * 0.2)),
+          sampleRate: 16000,
+        }),
+        transcribe: async (_, pcm) => {
+          assert(pcm instanceof Float32Array && pcm.some((x) => x > 0.01));
+          transcribed = true;
+          return { text: "Mico" };
+        },
+      },
+      async (_, input) => ({ session: "fixture", scope: { ...scope, userId: input.userId } }),
+    );
+    ipcMain.handle = handle;
+    const options = { url, guest: "Mico", language: "es", consent: true };
+    await assert.rejects(request("open", { ...options, url: url + "?next=other" }));
+    await assert.rejects(request("open", { ...options, consent: false }));
+    await request("open", options);
+    assert(!guest.webContents.session.isPersistent());
+    assert.notEqual(guest.webContents.session, session.defaultSession);
+    await assert.rejects(request("start", { userId: "other" }));
+    await assert.rejects(request("start"));
+    const evaluate = (fn) => guest.webContents.executeJavaScript("(" + fn.toString() + ")()");
+    assert(
+      await evaluate(
+        () =>
+          !!window.__micoAudio &&
+          !window.mycelliosDesktop &&
+          !window.rakazoDesktop &&
+          typeof require === "undefined",
+      ),
+    );
+    await evaluate(async () => {
+      const local = new RTCPeerConnection(),
+        peer = new RTCPeerConnection();
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      local.addTrack(stream.getAudioTracks()[0], stream);
+      const ctx = new AudioContext(),
+        remote = ctx.createMediaStreamDestination();
+      window.tone = ctx.createOscillator();
+      tone.connect(remote);
+      peer.addTrack(remote.stream.getAudioTracks()[0], remote.stream);
+      for (const pc of [local, peer])
+        pc.ontrack = (e) => {
+          const a = document.createElement("audio");
+          a.srcObject = new MediaStream([e.track]);
+          a.autoplay = true;
+          document.body.append(a);
+        };
+      local.onicecandidate = (e) => e.candidate && peer.addIceCandidate(e.candidate);
+      peer.onicecandidate = (e) => e.candidate && local.addIceCandidate(e.candidate);
+      await local.setLocalDescription(await local.createOffer());
+      await peer.setRemoteDescription(local.localDescription);
+      await peer.setLocalDescription(await peer.createAnswer());
+      await local.setRemoteDescription(peer.localDescription);
+    });
+    await wait(1000);
+    assert.match(await request("start"), /inteligencia artificial/);
+    await wait(600);
+    await evaluate(() => {
+      tone.start();
+      tone.stop(tone.context.currentTime + 0.8);
+    });
+    await wait(2200);
+    assert.equal(await request("poll"), "Mico");
+    assert(transcribed);
+    await request("pause");
+    await assert.rejects(request("speak", { text: "paused" }));
+    await request("resume");
+    await request("leave");
+    assert(guest.isDestroyed());
+    console.log("Electron guest isolation, admission, disclosure, PCM, pause and cleanup OK");
+    app.exit(0);
+  })
+  .catch((error) => {
+    console.error(error);
+    app.exit(1);
+  });

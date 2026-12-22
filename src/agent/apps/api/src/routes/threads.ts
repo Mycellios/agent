@@ -1,5 +1,5 @@
 import { resetThreadContext, ThreadContextBusyError } from "@mycellios/db";
-import { answerSideQuestion, predictNextPrompt } from "../side-question.js";
+import { answerMeeting, answerSideQuestion, predictNextPrompt } from "../side-question.js";
 import { deleteOwnMessage } from "../delete-own-message.js";
 import { messagePinRoutes, micoPinRoutes } from "./message-pins.js";
 import { ORPCError } from "@orpc/server";
@@ -126,6 +126,16 @@ export function threadsRoutes(ctx: RouterContext) {
   return {
     threads: {
       ...messagePinRoutes(ctx),
+      meeting: authed.threads.meeting.handler(async ({ context, input }) => {
+        const { actor, signal } = context;
+        if (input.userId !== actor.userId || input.spaceId !== actor.spaceId ||
+          !await deps.prisma.bot.findFirst({ where: { id: input.botId, spaceId: actor.spaceId, userId: actor.userId }, select: { id: true } }))
+          throw new ORPCError("FORBIDDEN");
+        if (!deps.sideQuestions) throw new ORPCError("SERVICE_UNAVAILABLE");
+        if (input.mode === "check") return { answer: "" };
+        if (!input.transcript.trim()) throw new ORPCError("BAD_REQUEST");
+        return answerMeeting(deps, actor, input, signal);
+      }),
       sideQuestionAvailable: authed.threads.sideQuestionAvailable.handler(async ({ context, input }) => {
         await resolveThreadTarget(deps.prisma, context.actor, input);
         return deps.sideQuestions

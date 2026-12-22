@@ -4445,3 +4445,13 @@
 - For public X links, expand x-content only for the owner's current text and
   steering messages with web access. Preserve tool restrictions and the
   extension-only X replies template. Keep the expansion out of saved history.
+
+- Google Meet is a Desktop preview enabled with MYCELLIOS_MEET=1. Keep the
+  ephemeral guest window separate from the app session, with a synthetic
+  microphone only. Require participant consent, manual admission and spoken
+  disclosure before transcription. Meeting replies and minutes use the
+  tool-free auxiliary model without private chat history. Only the owner can
+  submit reviewed task text. Notes remain in memory until downloaded or closed.
+  Check meeting.test.tsx, side-question.test.ts, node scripts/verify-meeting-audio.mjs
+  and Electron scripts/verify-meeting-desktop.cjs. Local fixtures do not qualify
+  live Meet admission, speech recognition or audibility to a remote participant.
