@@ -1,10 +1,12 @@
 import type { AgentRunModel, AgentRunRequest, AgentRuntimeEvent } from "@mycellios/adapter-kit";
-import type { Context, ModelsSimpleStreamOptions } from "@earendil-works/pi-ai";
-import { reliableModelStream, resolveRuntimeModel } from "./pi-runtime.js";
+import type { AssistantMessage, AssistantMessageEvent, Context, ModelsSimpleStreamOptions } from "@earendil-works/pi-ai";
+import { isCodexModel, reliableModelStream, renewExpiredCodexSession, resolveRuntimeModel } from "./pi-runtime.js";
+import { MODEL_STREAM_TIMEOUT_MS } from "./pi-runtime-limits.js";
 import { withCloudflareAuth } from "./cloudflare-ai-gateway.js";
 import { maximumModelCallCost, observedPiStream } from "./pi-usage.js";
 import { readModelBatch } from "./desktop-model-batch.js";
 import type { ModelBatchState } from "./desktop-model-batch.js";
+import { withAbort } from "./web-ssrf.js";
 
 type PushedBatch = Awaited<ReturnType<typeof readModelBatch>> | { failed: true };
 
@@ -32,6 +34,8 @@ export async function pushModelBatches(read: () => Promise<Awaited<ReturnType<ty
 export function desktopModelAccess(config: AgentRunModel, signal: AbortSignal, cleanup: Set<() => void>, accounting: {
   runId: string; userId: string; operationKind: AgentRunRequest["usageOperationKind"];
   onUsage: AgentRunRequest["onUsage"]; push(event: AgentRuntimeEvent): void;
+  /** A private turn makes one request per call, as in the server's own loop. */
+  privateContent?: boolean;
   /**
    * "local-tool" (a Desktop tool) and "private" (a Private Mico's Credit call) hold for the full
    * context window and never retry: each one is a single paid request.
@@ -39,6 +43,7 @@ export function desktopModelAccess(config: AgentRunModel, signal: AbortSignal, c
 }, mode?: "local-tool" | "private"): AgentRunModel {
   const target = resolveRuntimeModel(config);
   const model = target.model;
+  const { credentials } = target;
   if (!model) throw Error("The selected account model is unavailable");
   const metadata: AgentRunModel = { provider:config.provider,id:config.id,connectionId:config.connectionId,cacheCapabilities:config.cacheCapabilities,reasoning:config.reasoning,acceptsImages:config.acceptsImages,maxImagesPerPrompt:config.maxImagesPerPrompt,maxTokens:config.maxTokens,contextWindow:config.contextWindow,thinkingLevel:config.thinkingLevel };
   const publicKeys = ["id","name","api","provider","reasoning","input","cost","contextWindow","maxTokens","compat"];
@@ -66,11 +71,48 @@ export function desktopModelAccess(config: AgentRunModel, signal: AbortSignal, c
       safe.maxRetries = 0;
       delete safe.cacheRetention;
     }
-    const stream = reliableModelStream(target.models, model, context as Context, withCloudflareAuth(config, { ...safe, signal: ownedSignal, apiKey: target.credentials?.accessToken ?? target.apiKey } as ModelsSimpleStreamOptions), config.maxTokens, () => target.credentials?.accessToken ?? target.apiKey,
+    // Only the PC runs this turn's loop, and it never holds the credential: a session the provider
+    // rejects as expired before any output is renewed here and that one request repeated once.
+    // Tool and private calls make a single request.
+    const renewable = !mode && !accounting.privateContent && Boolean(config.oauth?.renew) && isCodexModel(model);
+    const startedAt = Date.now();
+    const timeoutMs = typeof safe.timeoutMs === "number" ? safe.timeoutMs : MODEL_STREAM_TIMEOUT_MS;
+    let providerRejection: AssistantMessage | undefined;
+    const request = (access: string | undefined, limits?: { timeoutMs: number }) => reliableModelStream(target.models, model, context as Context, withCloudflareAuth(config, { ...safe, ...limits, signal: ownedSignal, apiKey: access ?? target.apiKey } as ModelsSimpleStreamOptions), config.maxTokens, () => credentials?.accessToken ?? target.apiKey,
       options => observedPiStream(target.models, model, context as Context, options, accounting.push, observer,
         { operationKind: accounting.operationKind ?? "answer", userId: accounting.userId, runId: accounting.runId, allowPrivateEndpoint: config.allowPrivateEndpoint },
-        { recordUsage: accounting.onUsage }));
-    const iterator = stream[Symbol.asyncIterator]();
+        { recordUsage: accounting.onUsage, ...(renewable ? { onProviderError: (message: AssistantMessage) => { providerRejection = message; } } : {}) }));
+    // Another call can renew the shared credential while this one is in flight.
+    const sentAccess = credentials?.accessToken;
+    let stream = request(sentAccess);
+    const renewed = async (rejection: AssistantMessage) => {
+      const remainingMs = timeoutMs - (Date.now() - startedAt);
+      if (rejection !== providerRejection || rejection.content.length || remainingMs <= 0) return false;
+      // Stop does not wait for a renewal: once asked, it finishes and stores its answer by itself.
+      const done = await withAbort(renewExpiredCodexSession({ config, model, credentials }, sentAccess, rejection, ownedSignal, remainingMs, accounting.runId), ownedSignal);
+      ownedSignal.throwIfAborted();
+      return done && Date.now() - startedAt < timeoutMs;
+    };
+    const events = async function* (): AsyncGenerator<AssistantMessageEvent> {
+      let retryable = renewable, started = false;
+      for (;;) {
+        let repeat = false;
+        for await (const event of stream) {
+          if (retryable && event.type === "error" && event.reason === "error" && await renewed(event.error)) {
+            repeat = true;
+            break;
+          }
+          if (event.type !== "start") retryable = false;
+          else if (started) continue;
+          else started = true;
+          yield event;
+        }
+        if (!repeat) return;
+        retryable = false;
+        stream = request(credentials?.accessToken, { timeoutMs: Math.max(1, timeoutMs - (Date.now() - startedAt)) });
+      }
+    };
+    const iterator: AsyncIterator<AssistantMessageEvent> = events();
     let reading = false;
     const state: ModelBatchState = {};
     const stop = async () => { cancel(); cleanup.delete(cancel); await iterator.return?.(); };
@@ -85,8 +127,11 @@ export function desktopModelAccess(config: AgentRunModel, signal: AbortSignal, c
       } finally { reading = false; }
     };
     // A Desktop that asks for it gets the first events with the stream, one round trip sooner.
+    // A call that may be renewed answers at once instead: the PC can only cancel a stream it
+    // already holds, and a stopped call must not be repeated once its renewal ends. Its first
+    // events are pushed, or read by a PC without a push sink.
     let first: Awaited<ReturnType<typeof read>> | undefined;
-    if (accept?.firstBatch === true) {
+    if (accept?.firstBatch === true && !renewable) {
       try {
         first = await read();
       } catch (error) {

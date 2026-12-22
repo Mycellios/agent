@@ -1,6 +1,8 @@
 - Codex OAuth uses the earlier of the saved and access-token expiry. On an explicit
   expiry before output, renew under the connection lock and retry the same call
-  once, respecting private turns. Check pi-oauth and pi-runtime-fallback tests.
+  once, respecting private turns. Keep Desktop renewal on the cloud side of
+  desktopModelAccess and never retry private or local-tool calls. Check pi-oauth,
+  pi-runtime-fallback, desktop-model-access and desktop-agent-runtime tests.
 
 - Release QA sign-in (`packages/auth/src/qa-sign-in.ts`) admits exactly one dedicated
   account: `MYCELLIOS_QA_ACCOUNT_EMAIL` with a password checked against the scrypt
