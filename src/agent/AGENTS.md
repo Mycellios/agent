@@ -3450,6 +3450,9 @@
   Only managed Muse receives a hash of the Pi
   conversation session for prefix reuse. Never include raw thread or bot IDs
   in the hint. Verify runtime-tool-catalog and mycellios-chat.
+  A managed Vast chat may retry a confirmed HTTP 400
+  managed_vast_catalog_unavailable refusal with the original request key
+  and budget. Keep generic model errors and uncertain payments out of this path.
 - Micos created in Desktop default to This PC (`dedicated`), each in its own
   native folder, as the reference app's agents work on the owner's computer (behavior
   reference only); local-access consent is still requested before binding.

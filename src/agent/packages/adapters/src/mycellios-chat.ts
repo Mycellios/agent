@@ -7,6 +7,23 @@ import { MODEL_STREAM_IDLE_TIMEOUT_MS, MODEL_STREAM_TIMEOUT_MS } from "./pi-runt
 import { mycelliosStreamResponse } from "./mycellios-stream.js";
 import { withAbort } from "./web-ssrf.js";
 
+const VAST_CATALOG_DELAYS_MS = [5_000, 15_000, 30_000];
+
+function waitForCatalog(ms: number, signal?: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    signal?.throwIfAborted();
+    const timer = setTimeout(() => {
+      signal?.removeEventListener("abort", cancel);
+      resolve();
+    }, ms);
+    function cancel() {
+      clearTimeout(timer);
+      reject(signal?.reason);
+    }
+    signal?.addEventListener("abort", cancel, { once: true });
+  });
+}
+
 const MAX_RESPONSE_BYTES = 1_048_576;
 const MAX_REQUEST_BYTES = 4_194_304;
 const toolSchema = z.object({
@@ -335,20 +352,34 @@ export function createMycelliosChatFetch(
           throw new Error("Daily backup Credit limit reached.");
         headers.set("x-mycellios-max-credit-microunits", String(maximumMicrounits));
       }
-      const response = await transport(input, { ...init, headers, body: payload });
-      if (response.status === 202) {
-        await response.body?.cancel();
-        throw new Error("Mycellios is checking the previous paid request. Do not start another paid request.");
-      }
-      if (!response.ok) {
-        // An expected refusal answers in our own words instead of a raw HTTP body.
-        const refusal = managedRefusalText(await managedResponseRefusalCode(response));
-        if (refusal) {
-          await response.body?.cancel().catch(() => undefined);
-          throw new Error(refusal);
+      const vast = body.model === "mycellios/managed/vast/muse" ||
+        body.model === "mycellios/managed/vast/qwen4-35b-a3b";
+      const signal = init?.signal ?? (input instanceof Request ? input.signal : undefined);
+      for (let attempt = 0; ; attempt++) {
+        signal?.throwIfAborted();
+        const response = await transport(input, { ...init, headers, body: payload });
+        if (response.status === 202) {
+          await response.body?.cancel();
+          throw new Error("Mycellios is checking the previous paid request. Do not start another paid request.");
         }
+        if (response.ok) return response;
+        const mime = response.headers.get("content-type")?.split(";")[0]?.trim().toLowerCase();
+        if (mime === "text/event-stream") return response;
+        const code = await managedResponseRefusalCode(response);
+        // Engine guarantees this catalog failure precedes any purchase reservation.
+        const delay = VAST_CATALOG_DELAYS_MS[attempt];
+        if (vast && delay !== undefined && response.status === 400 && !response.redirected &&
+            mime === "application/json" &&
+            code === "managed_vast_catalog_unavailable") {
+          await response.body?.cancel();
+          await waitForCatalog(delay, signal);
+          continue;
+        }
+        const refusal = managedRefusalText(code);
+        if (!refusal) return response;
+        await response.body?.cancel().catch(() => undefined);
+        throw new Error(refusal);
       }
-      return response;
     }
     const prepared = prepareMycelliosChat(body);
     const nativeRequest = budgetMycelliosChat(prepared.request, options.contextWindow);

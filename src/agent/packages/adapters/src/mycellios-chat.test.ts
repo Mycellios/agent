@@ -38,6 +38,95 @@ const envelope = (args = { path: "notes.txt" }) =>
 
 afterEach(() => vi.restoreAllMocks());
 
+describe("managed Vast catalog recovery", () => {
+  const muse = "mycellios/managed/vast/muse";
+  const body = JSON.stringify({ ...request, model: muse });
+  const error = { code: "managed_vast_catalog_unavailable", message: "Catalog offline" };
+  const unavailable = () => Response.json({ error }, { status: 400 });
+  afterEach(() => { vi.useRealTimers(); });
+
+  it("reuses the quoted purchase and conversation through bounded delays, then returns SSE untouched", async () => {
+    vi.useFakeTimers();
+    const reservePendingBackup = vi.fn(async () => true);
+    const stream = new Response("data: [DONE]\n\n", { headers: { "content-type": "text/event-stream" } });
+    const failures = [unavailable(), unavailable(), unavailable()];
+    const transport = vi.fn<typeof fetch>().mockResolvedValueOnce(Response.json({ maximumMicrounits: 123 }));
+    for (const failure of failures) transport.mockResolvedValueOnce(failure);
+    transport.mockResolvedValueOnce(stream);
+    const result = createMycelliosChatFetch(transport, { requestNamespace: "thread", reservePendingBackup })
+      (endpoint, { method: "POST", body });
+    for (const [index, delay] of [5000, 15000, 30000].entries()) {
+      await vi.advanceTimersByTimeAsync(delay - 1);
+      expect(transport).toHaveBeenCalledTimes(index + 2);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(transport).toHaveBeenCalledTimes(index + 3);
+    }
+    expect(await result).toBe(stream);
+    expect(stream.bodyUsed).toBe(false);
+    expect(failures.every(response => response.bodyUsed)).toBe(true);
+    expect(reservePendingBackup).toHaveBeenCalledExactlyOnceWith(123);
+    const calls = transport.mock.calls.slice(1);
+    const headers = new Headers(calls[0]![1]?.headers);
+    expect(headers.get("idempotency-key")).toMatch(/^managed-[a-f0-9]{64}$/);
+    expect(headers.get("x-mycellios-conversation")).toMatch(/^[a-f0-9]{64}$/);
+    expect(headers.get("x-mycellios-max-credit-microunits")).toBe("123");
+    for (const [url, init] of calls) {
+      expect(url).toBe(endpoint);
+      expect(init?.body).toBe(body);
+      expect([...new Headers(init?.headers)]).toEqual([...headers]);
+    }
+  });
+
+  it("returns the last readable Qwen failure after three retries", async () => {
+    vi.useFakeTimers();
+    const transport = vi.fn(async () => unavailable());
+    const result = createMycelliosChatFetch(transport)(endpoint, {
+      method: "POST", body: JSON.stringify({ ...request, model: "mycellios/managed/vast/qwen4-35b-a3b" }),
+    });
+    await vi.advanceTimersByTimeAsync(50_000);
+    expect(transport).toHaveBeenCalledTimes(4);
+    expect(await (await result).json()).toEqual({ error });
+  });
+
+  it("cancels the wait from the input Request without sending again", async () => {
+    vi.useFakeTimers();
+    const controller = new AbortController();
+    const transport = vi.fn(async () => unavailable());
+    const result = createMycelliosChatFetch(transport)(new Request(endpoint, {
+      method: "POST", body, signal: controller.signal,
+    }));
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(vi.getTimerCount()).toBe(1);
+    controller.abort();
+    await expect(result).rejects.toMatchObject({ name: "AbortError" });
+    expect(vi.getTimerCount()).toBe(0);
+    expect(transport).toHaveBeenCalledTimes(1);
+  });
+
+  it("never replays uncertain failures, streams, other models or pending purchases", async () => {
+    for (const [model, response] of [
+      [muse, Response.json({ error: { code: "managed_model_unavailable" } }, { status: 400 })],
+      [muse, Response.json({ error }, { status: 503 })],
+      [muse, new Response(JSON.stringify({ error }), { status: 400, headers: { "content-type": "text/event-stream" } })],
+      [muse, new Response("{", { status: 400, headers: { "content-type": "application/json" } })],
+      [muse + "-other", unavailable()],
+      ["mycellios/managed/antseed/muse", unavailable()],
+    ] as const) {
+      const transport = vi.fn(async () => response);
+      expect(await createMycelliosChatFetch(transport)(endpoint, {
+        method: "POST", body: JSON.stringify({ ...request, model }),
+      })).toBe(response);
+      expect(transport).toHaveBeenCalledTimes(1);
+    }
+    const pending = vi.fn(async () => Response.json({ error }, { status: 202 }));
+    await expect(createMycelliosChatFetch(pending)(endpoint, { method: "POST", body })).rejects.toThrow("previous paid request");
+    expect(pending).toHaveBeenCalledTimes(1);
+    const timeout = vi.fn(async () => { throw new Error("timeout"); });
+    await expect(createMycelliosChatFetch(timeout)(endpoint, { method: "POST", body })).rejects.toThrow("timeout");
+    expect(timeout).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe("Mycellios tool compatibility", () => {
   it("sends a smaller first tool page to managed Muse without dropping chat context", async () => {
     const hints: (string | null)[] = [];
