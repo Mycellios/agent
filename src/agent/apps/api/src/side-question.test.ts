@@ -394,3 +394,18 @@ it("reads only the current chat generation after New chat", async () => {
  expect(f.messages).toHaveBeenCalledWith(expect.objectContaining({where:expect.objectContaining({threadId:"thread",seq:{gte:42}})}));
  expect(f.writes).not.toHaveBeenCalled();
 });
+
+it("isolates meeting speech from private messages, permissions and other owners", async () => {
+  const f = fixture();
+  const input = { botId: "bot", userId: "owner", spaceId: "space", language: "es" as const,
+    mode: "reply" as const, transcript: "Mico, ¿qué acordamos?", context: "Public agenda" };
+  await expect(f.client(null).threads.meeting(input)).rejects.toThrow();
+  await expect(f.client({...actor,userId:"other"}).threads.meeting(input)).rejects.toThrow();
+  await expect(f.client().threads.meeting({...input,botId:"other"})).rejects.toThrow();
+  expect(f.run).not.toHaveBeenCalled();
+  expect((await f.client().threads.meeting(input)).answer).toBe("The login page.");
+  expect(f.messages).not.toHaveBeenCalled();
+  expect(f.run.mock.calls[0][0]).toMatchObject({tools:[],history:[],ephemeral:true,prompt:expect.stringContaining("Public agenda")});
+  expect(f.usage).toHaveBeenCalledOnce();
+  expect(f.writes).not.toHaveBeenCalled();
+});

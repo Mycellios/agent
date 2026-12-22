@@ -1225,6 +1225,11 @@ export const appContract = {
       .output(z.object({approvalMode: ApprovalModeSchema.nullable()})),
     /** Messages in this conversation that match, newest first, for in-chat search. */
     searchMessages: oc.input(threadTarget.safeExtend({q:z.string().trim().min(1).max(200)})).output(ThreadSearchOutputSchema),
+    meeting: oc.input(z.object({
+      botId: z.string().min(1).max(160), userId: z.string().min(1).max(160), spaceId: z.string().min(1).max(160),
+      mode: z.enum(["check", "reply", "summary"]), language: z.enum(["es", "en"]),
+      context: z.string().max(2000), transcript: z.string().max(40000),
+    }).strict()).output(z.object({answer: z.string()})),
     sideQuestionAvailable: oc.input(threadTarget).output(z.object({
       available: z.boolean(),
       extendedHistory: z.literal(true).optional(),

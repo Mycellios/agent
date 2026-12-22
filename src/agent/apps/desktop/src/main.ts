@@ -1,3 +1,4 @@
+import {registerMeeting} from "./meeting.js";
 import { ServerDirectory } from "./server-directory.js";
 import { registerServerDirectoryIpc } from "./server-directory-ipc.js";
 import { desktopAnimationRenderer } from "./animation-renderer.js";
@@ -762,7 +763,7 @@ function createWindow(url: string, partition: string | null, restoreCloudRendere
       contextIsolation: true,
       sandbox: true,
       ...(partition === null ? {} : { partition }),
-      ...(ISOLATED_DEV ? {additionalArguments:[`--mycellios-development=${encodeURIComponent(JSON.stringify({branch:(process.env.MYCELLIOS_DEV_BRANCH??"local").slice(0,100),hue:Number(process.env.MYCELLIOS_DEV_HUE) || 0}))}`]} : {}),
+      additionalArguments:[...(process.env.MYCELLIOS_MEET === "1" ? ["--mycellios-meet"] : []), ...(ISOLATED_DEV ? [`--mycellios-development=${encodeURIComponent(JSON.stringify({branch:(process.env.MYCELLIOS_DEV_BRANCH??"local").slice(0,100),hue:Number(process.env.MYCELLIOS_DEV_HUE) || 0}))}`] : [])],
     },
   });
   win.on("unresponsive", () =>
@@ -2350,6 +2351,7 @@ app.whenReady().then(async () => {
   ipcMain.handle("desktop.conversationHistory.clear", async (event) => {
     if (isCloudComputerRequest(event)) await conversationHistory.clear();
   });
+  if (process.env.MYCELLIOS_MEET === "1") registerMeeting(localVoice, conversationHistoryScope);
   const voiceWindows = new Set<number>();
   const voiceOwner = (event: Electron.IpcMainInvokeEvent) => {
     if (!isCloudComputerRequest(event) && !isManagedComputerRequest(event)) throw new Error("Untrusted voice caller");
