@@ -4436,3 +4436,7 @@
   Opening the deep link must never grant permission or switch the default model.
 - Show managed Vast routes as Mycellios and AntSeed routes as AntSeed in
   web settings and chat. Keep the original ID searchable and use it for saves.
+
+- For public X links, expand x-content only for the owner's current text and
+  steering messages with web access. Preserve tool restrictions and the
+  extension-only X replies template. Keep the expansion out of saved history.
