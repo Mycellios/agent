@@ -96,7 +96,7 @@ app
         () =>
           !!window.__micoAudio &&
           !window.mycelliosDesktop &&
-          !window.rakazoDesktop &&
+          !Object.getOwnPropertyNames(window).some((key) => key.endsWith("Desktop")) &&
           typeof require === "undefined",
       ),
     );
