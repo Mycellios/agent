@@ -3993,26 +3993,10 @@ function fallbackAwareModelStream(
               !sizingFailure &&
               state.isProviderFailure(event.error)
             ) {
-              const renew = target.config.oauth?.renew;
-              if (
-                !authFailure && renew && target.credentials && sentAccess && isCodexModel(target.model) &&
-                /\bauthentication token has expired\b/i.test(event.error.errorMessage ?? "") &&
-                Date.now() - startedAt < timeoutMs
-              ) {
-                const refreshSignal = AbortSignal.any([signal, AbortSignal.timeout(Math.min(30_000, remainingMs))]);
-                let renewed = false;
-                try {
-                  renewed = await target.credentials.renewExpired(sentAccess, renew, refreshSignal);
-                } catch {
-                  if (failIfAborted(target)) return;
-                  // Keep the provider's own rejection as the failure: the server offers a backup
-                  // from it. The renewal error can quote credentials, so its text is never logged.
-                  getLogger().warn("model.credential.renewal_failed", {
-                    runId: state.request.runId,
-                    provider: target.config.provider,
-                    model: target.config.id,
-                  });
-                }
+              if (!authFailure && Date.now() - startedAt < timeoutMs) {
+                const renewed = await renewExpiredCodexSession(
+                  target, sentAccess, event.error, signal, remainingMs, state.request.runId,
+                );
                 if (failIfAborted(target)) return;
                 if (renewed) {
                   authFailure = event;
@@ -4391,6 +4375,45 @@ function createQueue(): EventQueue {
 
 export function isCodexModel(model: Pick<Model<Api>, "api" | "provider">): boolean {
   return model.provider === "openai-codex" || model.api === "openai-codex-responses";
+}
+
+/**
+ * Renews the Codex session a request was rejected with, so the caller can repeat that request
+ * once. False when the rejection is not an expiry or no newer session was obtained. The caller
+ * confirms that the provider sent the rejection and that nothing was output before it.
+ */
+export async function renewExpiredCodexSession(
+  target: {
+    config: AgentRunRequest["model"];
+    model: Model<Api>;
+    credentials?: PiRuntimeCredentialStore;
+  },
+  sentAccess: string | undefined,
+  rejection: AssistantMessage,
+  signal: AbortSignal,
+  remainingMs: number,
+  runId: string,
+): Promise<boolean> {
+  const renew = target.config.oauth?.renew;
+  if (
+    !renew || !target.credentials || !sentAccess || signal.aborted || !isCodexModel(target.model) ||
+    !/\bauthentication token has expired\b/i.test(rejection.errorMessage ?? "")
+  )
+    return false;
+  const refreshSignal = AbortSignal.any([signal, AbortSignal.timeout(Math.min(30_000, remainingMs))]);
+  try {
+    return await target.credentials.renewExpired(sentAccess, renew, refreshSignal);
+  } catch {
+    // Keep the provider's own rejection as the failure: the server offers a backup from it.
+    // The renewal error can quote credentials, so its text is never logged.
+    if (!signal.aborted)
+      getLogger().warn("model.credential.renewal_failed", {
+        runId,
+        provider: target.config.provider,
+        model: target.config.id,
+      });
+    return false;
+  }
 }
 
 /** Abort reason recorded when a model stream goes silent past the idle bound. */

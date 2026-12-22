@@ -245,7 +245,7 @@ export class DesktopAgentRuntime implements AgentRuntime {
     const cleanup = new Set<() => void>();
     const nativeEngine = Boolean(request.agentEngine && request.agentEngine !== "pi");
     const trustedUsage: AgentRuntimeEvent[] = [];
-    const accounting = { runId: request.runId, userId: context.userId, operationKind: request.usageOperationKind, onUsage: request.onUsage, push: (event: AgentRuntimeEvent) => trustedUsage.push(event) };
+    const accounting = { runId: request.runId, userId: context.userId, operationKind: request.usageOperationKind, onUsage: request.onUsage, push: (event: AgentRuntimeEvent) => trustedUsage.push(event), privateContent: request.privateContent };
     let toolModel: AgentRunRequest["desktopToolModel"];
     if (request.desktopToolGrant) {
       try {
