@@ -1,6 +1,6 @@
 import type { AgentRunModel, AgentRunRequest, AgentRuntimeEvent } from "@mycellios/adapter-kit";
 import type { AssistantMessage, AssistantMessageEvent, Context, ModelsSimpleStreamOptions } from "@earendil-works/pi-ai";
-import { reliableModelStream, renewExpiredCodexSession, resolveRuntimeModel } from "./pi-runtime.js";
+import { isCodexModel, reliableModelStream, renewExpiredCodexSession, resolveRuntimeModel } from "./pi-runtime.js";
 import { MODEL_STREAM_TIMEOUT_MS } from "./pi-runtime-limits.js";
 import { withCloudflareAuth } from "./cloudflare-ai-gateway.js";
 import { maximumModelCallCost, observedPiStream } from "./pi-usage.js";
@@ -74,7 +74,7 @@ export function desktopModelAccess(config: AgentRunModel, signal: AbortSignal, c
     // Only the PC runs this turn's loop, and it never holds the credential: a session the provider
     // rejects as expired before any output is renewed here and that one request repeated once.
     // Tool and private calls make a single request.
-    const renewable = !mode && !accounting.privateContent && Boolean(config.oauth?.renew);
+    const renewable = !mode && !accounting.privateContent && Boolean(config.oauth?.renew) && isCodexModel(model);
     const startedAt = Date.now();
     const timeoutMs = typeof safe.timeoutMs === "number" ? safe.timeoutMs : MODEL_STREAM_TIMEOUT_MS;
     let providerRejection: AssistantMessage | undefined;
@@ -127,8 +127,11 @@ export function desktopModelAccess(config: AgentRunModel, signal: AbortSignal, c
       } finally { reading = false; }
     };
     // A Desktop that asks for it gets the first events with the stream, one round trip sooner.
+    // A call that may be renewed answers at once instead: the PC can only cancel a stream it
+    // already holds, and a stopped call must not be repeated once its renewal ends. Its first
+    // events are pushed, or read by a PC without a push sink.
     let first: Awaited<ReturnType<typeof read>> | undefined;
-    if (accept?.firstBatch === true) {
+    if (accept?.firstBatch === true && !renewable) {
       try {
         first = await read();
       } catch (error) {

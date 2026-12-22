@@ -6,6 +6,7 @@ import { DesktopAgentRpc } from "./desktop-agent-rpc.js";
 import type { AgentRpcMessage } from "./desktop-agent-rpc.js";
 import { DesktopAgentRuntime } from "./desktop-agent-runtime.js";
 import { desktopModelAccess } from "./desktop-model-access.js";
+import { desktopModelCatalog } from "./desktop-model-stream.js";
 import { startHostComputerServer } from "./host-computer-server.js";
 import { PiAgentRuntime } from "./pi-runtime.js";
 
@@ -70,10 +71,12 @@ function desktop(renew: Renew | undefined, extra: {
   const pc: DesktopAgentRpc = new DesktopAgentRpc((message) => { wire.push(message); void cloud.accept(message); });
   const cloud: DesktopAgentRpc = new DesktopAgentRpc((message) => { wire.push(message); void pc.accept(message); });
   const encoded = cloud.encode(access);
-  const remote = (pc.decode(encoded) as typeof access).desktopTransport!;
-  const open = (options: Record<string, unknown> = {}) => remote.open(context, { maxRetries: 0, ...options });
-  const call = async (options?: Record<string, unknown>) => {
-    const stream = await open(options);
+  const received = pc.decode(encoded) as typeof access;
+  const remote = received.desktopTransport!;
+  type Accept = Parameters<typeof remote.open>[2];
+  const open = (options: Record<string, unknown> = {}, accept?: Accept) => remote.open(context, { maxRetries: 0, ...options }, accept);
+  const call = async (options?: Record<string, unknown>, accept?: Accept) => {
+    const stream = await open(options, accept);
     const events: { type: string; delta?: string }[] = [];
     for (;;) {
       const batch = await stream.read();
@@ -81,8 +84,15 @@ function desktop(renew: Renew | undefined, extra: {
       if (batch.done) return { events, result: batch.result as { stopReason: string; errorMessage?: string; content: { text?: string }[] } };
     }
   };
+  /** The PC's own model client: it asks for the first batch and offers a push sink. */
+  const turn = async (signal?: AbortSignal) => {
+    const stream = desktopModelCatalog({} as never, received).streamSimple({} as never, context as never, { maxRetries: 0, signal });
+    const events: { type: string; delta?: string }[] = [];
+    for await (const event of stream) events.push(event as typeof events[number]);
+    return { events, result: await stream.result() };
+  };
   const seen = () => JSON.stringify([encoded, wire]);
-  return { open, call, seen, accounted, pushed, cleanup };
+  return { open, call, turn, seen, accounted, pushed, cleanup };
 }
 const expectNoSecrets = (text: string) => {
   for (const secret of [OLD, NEW, REFRESH, "signature-"]) expect(text).not.toContain(secret);
@@ -213,6 +223,101 @@ describe("a Codex session that expires during a Desktop turn", () => {
     finish();
     await new Promise((resolve) => setTimeout(resolve, 10));
     expect(sent()).toEqual(["old"]);
+  });
+
+  /** A renewal that waits for `finish`; `asked` resolves once it started. */
+  const heldRenewal = () => {
+    let finish!: () => void, begin!: () => void;
+    const asked = new Promise<void>((resolve) => { begin = resolve; });
+    const held = new Promise<void>((resolve) => { finish = resolve; });
+    const renew = vi.fn<Renew>(async () => { begin(); await held; return { ...credential, access: NEW }; });
+    return { renew, asked, finish };
+  };
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 25));
+
+  it("sends nothing more when the PC's own client stops during the renewal", async () => {
+    provider.mockImplementation((access) => access === OLD ? rejection() : answer());
+    const { renew, asked, finish } = heldRenewal();
+    const stop = new AbortController(), pc = desktop(renew);
+    const turn = pc.turn(stop.signal);
+    await asked;
+    stop.abort();
+    await settle();
+    finish();
+    const { result } = await turn;
+    await settle();
+    expect(sent()).toEqual(["old"]);
+    expect(result.stopReason).toBe("aborted");
+    expect(renew).toHaveBeenCalledOnce();
+    expect(pc.accounted).toHaveLength(1);
+    expect(pc.cleanup.size).toBe(0);
+    expectNoSecrets(pc.seen());
+  });
+
+  it("neither renews nor repeats when the PC's own client stops before the rejection", async () => {
+    let reject!: () => void, begin!: () => void;
+    const asked = new Promise<void>((resolve) => { begin = resolve; });
+    provider.mockImplementation(async () => {
+      begin();
+      await new Promise<void>((resolve) => { reject = resolve; });
+      return rejection();
+    });
+    const renew = renewed(), stop = new AbortController(), pc = desktop(renew);
+    const turn = pc.turn(stop.signal);
+    await asked;
+    stop.abort();
+    await settle();
+    reject();
+    expect((await turn).result.stopReason).toBe("aborted");
+    await settle();
+    expect(sent()).toEqual(["old"]);
+    expect(renew).not.toHaveBeenCalled();
+    expect(pc.cleanup.size).toBe(0);
+  });
+
+  it("pushes the renewed answer to the PC's own client in order and releases the call", async () => {
+    provider.mockImplementation((access) => access === OLD ? rejection() : answer());
+    const pc = desktop(renewed());
+    const { events, result } = await pc.turn();
+    expect(sent()).toEqual(["old", "new"]);
+    expect(events.map((event) => event.type)).toEqual(["start", "text_start", "text_delta", "text_end", "done"]);
+    expect(result).toMatchObject({ stopReason: "stop", content: [{ text: "Recovered." }] });
+    expect(pc.accounted).toHaveLength(2);
+    expect(pc.cleanup.size).toBe(0);
+    expectNoSecrets(pc.seen());
+  });
+
+  it("numbers every batch from 1 for a PC with a push sink", async () => {
+    provider.mockImplementation((access) => access === OLD ? rejection() : answer());
+    const batches: [number, { done?: boolean }][] = [];
+    const stream = await desktop(renewed()).open({}, { firstBatch: true, push: (seq, batch) => { batches.push([seq, batch as { done?: boolean }]); } });
+    expect(stream).toMatchObject({ pushed: true });
+    expect(stream.first).toBeUndefined();
+    await vi.waitFor(() => expect(batches.at(-1)?.[1].done).toBe(true));
+    expect(batches.map(([seq]) => seq)).toEqual(batches.map((_batch, index) => index + 1));
+    await settle();
+    expect(batches.filter(([, batch]) => batch.done)).toHaveLength(1);
+  });
+
+  it("lets a PC without a push sink cancel during the renewal, and read the answer otherwise", async () => {
+    provider.mockImplementation((access) => access === OLD ? rejection() : answer());
+    const { renew, asked, finish } = heldRenewal();
+    const stream = await desktop(renew).open({}, { firstBatch: true });
+    expect(stream.first).toBeUndefined();
+    const read = expect(stream.read()).rejects.toThrow();
+    await asked;
+    await stream.cancel();
+    await read;
+    finish();
+    await settle();
+    expect(sent()).toEqual(["old"]);
+    expect((await desktop(renewed()).call({}, { firstBatch: true })).result.stopReason).toBe("stop");
+  });
+
+  it("still sends the first batch with the stream when the call cannot be renewed", async () => {
+    provider.mockImplementation(() => answer());
+    const stream = await desktop(undefined).open({}, { firstBatch: true });
+    expect(stream.first?.events.length).toBeGreaterThan(0);
   });
 
   it("renews once for two calls rejected together", async () => {
