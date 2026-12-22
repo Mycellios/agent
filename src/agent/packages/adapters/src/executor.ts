@@ -136,8 +136,10 @@ import {
   humanizeToolName,
   inboundRoutinePrompts,
   inferAttachmentMimeType,
+  findSkillByName,
   isBackgroundRunTrigger,
   isCallClientNonce,
+  isConversationalRun,
   isMessagingChannelRun,
   isOneShotRoutineCrons,
   isOwnerStartedRun,
@@ -159,6 +161,7 @@ import {
   renderBotDirectory,
   resolveActionApprovalForTools,
   siteAlwaysAllowed,
+  STEERING_CONTINUATION_PROMPT,
   TAKEOVER_COMPUTER_PENDING_STATE,
   isMediaJobPoll,
   toolRequiresApproval,
@@ -663,6 +666,9 @@ import {
 import { advanceToolCallLoopGuard, loopGuardStopText } from "./tool-loop.js";
 import { compactDelegatedClosingReply, delegatedWorkFallbackReport, delegationAcknowledgement, localizeSpanishReportLabels, peerReplyRequestText, personMessageText, requestReadsSpanish } from "./delegation-report.js";
 import { hostStopNote } from "./host-stop-note.js";
+import { isXAgentSpawnKey } from "../../../../contracts/browser-x.js";
+import { BUILTIN_AGENT_SKILLS, X_CONTENT_SKILL_NAME } from "./builtin-skills.js";
+import { xContentProcedure } from "./x-content.js";
 import { textContentArg } from "./tool-text.js";
 import { argumentGiven, parseUpdateBotPatch } from "./update-bot-patch.js";
 import {
@@ -10871,7 +10877,11 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
                   "\n",
                 )}\nWhen the user asks to run a taught skill by name, follow that skill's playbook exactly. The full playbook is included in the user task when they invoke it.`
             : undefined;
-        const agentSkillsLine = formatSkillsCatalogInstruction(agentSkills);
+        // The X Mico answers posts its extension sends and never reads X itself.
+        const xReplyMico = isXAgentSpawnKey(bot.spawnKey);
+        const agentSkillsLine = formatSkillsCatalogInstruction(
+          xReplyMico ? agentSkills.filter((skill) => skill.name !== X_CONTENT_SKILL_NAME) : agentSkills,
+        );
         const missingImagesInstruction = missingTurnImagesInstruction(
           turnBlocks,
           currentTurnImages,
@@ -10894,6 +10904,25 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
               parsePlaybook(invokedSkill.playbook),
             )}\n\n${taskPrompt}`
           : taskPrompt;
+        // Public X links in the owner's own words always bring the x-content steps, in this turn's
+        // prompt and in messages that join it. Never for members, outside chats, automatic work or a
+        // turn without web_fetch, whose site approval still decides every read.
+        const xContentAllowed =
+          !xReplyMico && !restrictedRun && isConversationalRun(run.trigger) && run.trigger !== "messaging" &&
+          !thread.externalConversationId && !thread.memberUserId && !isSharedChannelThread(thread) &&
+          managedRoutineRun === null && run.userId === bot.userId && tools.some((tool) => tool.name === "web_fetch");
+        const xContentFor = (role: string, blocks: MessageBlock[]): string | undefined => {
+          if (!xContentAllowed || blocks.some((block) => block.kind === "channel_message")) return undefined;
+          const text = personMessageText({ id: "", role, blocks });
+          // Always the built-in steps: a personal skill of the same name runs only when it is invoked.
+          return xContentProcedure(text, findSkillByName(BUILTIN_AGENT_SKILLS, X_CONTENT_SKILL_NAME)?.content);
+        };
+        // Kept apart from basePrompt: saved skills and other request checks read only the person's
+        // words. A continuation receives its messages, links included, through claimSteering.
+        const xContentSource = sourceMessage ?? currentTurnMessage;
+        const xContentPrompt = ownerStartedRun && xContentSource && task.prompt !== STEERING_CONTINUATION_PROMPT
+          ? xContentFor(xContentSource.role, (xContentSource.blocks ?? []) as MessageBlock[])
+          : undefined;
         if (turnCheckpoint) {
           try {
             const saved = restoreTurnCheckpoint(turnCheckpoint, {
@@ -11039,6 +11068,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
           lateRecallNote,
           replyContext,
           run.trigger === "reaction" && replyContext ? undefined : basePrompt,
+          xContentPrompt,
           takeoverResume?.promptNote,
           approvalContinuation,
           // A hang-up turn is read, not heard: no spoken-reply constraint.
@@ -11913,6 +11943,12 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
                       );
                     if (files.length) pendingTurnFiles.push(item.blocks);
                     const filesInstruction = currentTurnFilesInstruction(files);
+                    const xContent = xContentFor("user", item.blocks);
+                    // A direct-line message can join the owner's turn; only rows from the app count.
+                    const fromApp = xContent && await deps.prisma.steeringMessage.findFirst({
+                      where: { id: item.id, userId: run.userId, OR: [{ originTrigger: null }, { originTrigger: "queued_user" }] },
+                      select: { id: true },
+                    });
                     return {
                       id: item.id,
                       messageId: item.messageId,
@@ -11922,6 +11958,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
                         item.text,
                         filesInstruction,
                         unavailableInstruction,
+                        fromApp ? xContent : undefined,
                       ]
                         .filter(Boolean)
                         .join("\n\n"),
