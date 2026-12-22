@@ -35,6 +35,8 @@ export function Meeting({ userId, spaceId, botId, name, es, close }: Props) {
   const [error, setError] = useState(""),
     [busy, setBusy] = useState(false),
     [muted, setMuted] = useState(false);
+  const [gaps, setGaps] = useState(false);
+  const gapWarning = tr("No se pudieron transcribir algunos fragmentos.", "Some segments could not be transcribed.");
   const [summary, setSummary] = useState(""),
     [notes, setNotes] = useState("");
   const [lines, setLines] = useState<string[]>([]),
@@ -58,8 +60,11 @@ export function Meeting({ userId, spaceId, botId, name, es, close }: Props) {
     "No se pudo completar la operación. Comprueba Meet, la sesión y los modelos.",
     "Could not complete the operation. Check Meet, your session and models.",
   );
-  const request = (command: Parameters<typeof call>[0]["command"], text?: string) =>
-    call({ ...scope, command, text });
+  const request = async (command: Exclude<Parameters<typeof call>[0]["command"], "finish">, text?: string) => {
+    const result = await call({ ...scope, command, text });
+    if (typeof result !== "string") throw new Error("Unexpected meeting response");
+    return result;
+  };
   function cancel() {
     generation.current++;
     pending.current?.abort();
@@ -149,7 +154,8 @@ export function Meeting({ userId, spaceId, botId, name, es, close }: Props) {
           return;
         }
         if (error instanceof Error && error.message.endsWith("Meeting transcription skipped")) {
-          setError(tr("No se pudo transcribir un fragmento.", "One segment could not be transcribed."));
+          setError("");
+          setGaps(true);
           timer = window.setTimeout(poll, 700);
           return;
         }
@@ -188,20 +194,17 @@ export function Meeting({ userId, spaceId, botId, name, es, close }: Props) {
     setPhase("notes");
     const current = inFlight.current;
     try {
-      const [last, tail] = await Promise.allSettled([current, request("finish")]);
+      const [last, tail] = await Promise.allSettled([current, call({ ...scope, command: "finish" })]);
       if (last.status === "fulfilled" && last.value) append("Meet · " + last.value);
       if (tail.status === "rejected") throw tail.reason;
-      if (last.status === "rejected" && last.reason instanceof Error && last.reason.message.endsWith("Meeting transcription skipped")) {
-        if (tail.value) append("Meet · " + tail.value);
-        setError(tr("No se pudo transcribir un fragmento.", "One segment could not be transcribed."));
-        return;
+      const text = typeof tail.value === "string" ? tail.value : tail.value.text;
+      if (text) append("Meet · " + text);
+      if (typeof tail.value !== "string") setGaps(true);
+      if (last.status === "rejected") {
+        const message = last.reason instanceof Error ? last.reason.message : "";
+        if (message.endsWith("Meeting transcription skipped")) setGaps(true);
+        else if (!message.endsWith("Meeting transcription retry")) throw last.reason;
       }
-      if (
-        last.status === "rejected" &&
-        !(last.reason instanceof Error && last.reason.message.endsWith("Meeting transcription retry"))
-      )
-        throw last.reason;
-      if (tail.value) append("Meet · " + tail.value);
     } catch {
       setError(
         tr("No se pudo recuperar el final de la reunión.", "Could not recover the end of the meeting."),
@@ -219,6 +222,7 @@ export function Meeting({ userId, spaceId, botId, name, es, close }: Props) {
       tr("Tareas iniciadas", "Started tasks"),
       ...tasks,
       tr("Transcripción", "Transcript"),
+      ...(gaps ? [gapWarning] : []),
       ...lines,
     ].join("\n\n");
     const a = document.createElement("a");
@@ -412,6 +416,7 @@ export function Meeting({ userId, spaceId, botId, name, es, close }: Props) {
               </p>
             )}
             <h3>{tr("Transcripción", "Transcript")}</h3>
+            {gaps && <p role="alert">{gapWarning}</p>}
             {!done && (
               <p role="status">
                 {paused

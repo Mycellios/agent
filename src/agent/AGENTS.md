@@ -4451,8 +4451,9 @@
   microphone only. Require participant consent, manual admission and spoken
   disclosure before transcription. Mute guest playback locally and keep remote
   tracks separate from the synthetic microphone. Hush cancels speech only.
-  Retry local transcription at most twice per segment while polling. On finish,
-  disconnect before processing the remaining buffered audio. Meeting replies and minutes use the
+  Retry local transcription at most twice per segment across polling and finish.
+  Disconnect before draining buffered audio outside the live polling deadline.
+  Keep successful text in order and flag gaps in notes and exports. Meeting replies and minutes use the
   tool-free auxiliary model without private chat history. Only the owner can
   submit reviewed task text. Notes remain in memory until downloaded or closed.
   Check meeting.test.tsx, side-question.test.ts, node scripts/verify-meeting-audio.mjs

@@ -319,7 +319,7 @@ export interface MycelliosDesktop {
   meeting?: (input: DesktopConversationScope & {
     command: "open" | "start" | "pause" | "resume" | "poll" | "speak" | "hush" | "finish" | "leave";
     url?: string; guest?: string; consent?: boolean; language?: "es" | "en"; text?: string;
-  }) => Promise<string>;
+  }) => Promise<string | { text: string; skipped: true }>;
   localVoice?: {
     status: () => Promise<LocalVoiceStatus>;
     prepare: () => Promise<void>;

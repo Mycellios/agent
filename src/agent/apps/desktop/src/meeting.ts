@@ -5,6 +5,7 @@ import type { DesktopConversationScope, MycelliosDesktop } from "@mycellios/cont
 import type { LocalVoice } from "./local-voice.js";
 
 type Request = Parameters<NonNullable<MycelliosDesktop["meeting"]>>[0];
+type MeetingResult = ReturnType<NonNullable<MycelliosDesktop["meeting"]>>;
 type Binding = { scope: DesktopConversationScope; session: string };
 type Bind = (event: Electron.IpcMainInvokeEvent, input: unknown) => Promise<Binding | null>;
 
@@ -56,6 +57,7 @@ export function registerMeeting(voice: LocalVoice, bind: Bind) {
       epoch = 0,
       started = false,
       listening = false,
+      draining = false,
       closed = false,
       last = Date.now();
     function close() {
@@ -83,7 +85,7 @@ export function registerMeeting(voice: LocalVoice, bind: Bind) {
       if (details.isMainFrame && !details.isSameDocument) close();
     }
     const timer = setInterval(() => {
-      if (Date.now() - last > 45000) close();
+      if (!draining && Date.now() - last > 45000) close();
     }, 5000);
     cookies.on("changed", cookieChanged);
     owner.once("destroyed", close);
@@ -151,7 +153,7 @@ export function registerMeeting(voice: LocalVoice, bind: Bind) {
       }
     }
 
-    async function command(request: Request): Promise<string> {
+    async function command(request: Request): MeetingResult {
       last = Date.now();
       if (request.command === "leave") {
         close();
@@ -192,22 +194,41 @@ export function registerMeeting(voice: LocalVoice, bind: Bind) {
           listening = false;
           epoch++;
           const tail: Float32Array[] = await audio("finish()");
+          if (closed) throw new Error("Meeting closed");
           // Leave the room before waiting for local recognition.
           win.off("closed", close);
           win.destroy();
           void voice.stop(voiceId, ["tts"]);
-          await polling?.catch(() => {});
-          if (retry) tail.unshift(retry.pcm);
-          retry = undefined;
-          const lines: string[] = [];
-          // At most four queued segments, a partial utterance and one retry.
-          for (const pcm of tail.slice(0, 6)) {
+          // The renderer stops polling in notes. Native recognition still has its own timeout.
+          draining = true;
+          try {
+            await polling?.catch(() => {});
+            const segments = tail.slice(0, 5).map((pcm) => ({ pcm, attempts: 0 }));
+            if (retry) segments.unshift(retry);
+            retry = undefined;
+            const lines: string[] = [];
+            let skipped = false;
+            for (const segment of segments) {
+              while (segment.attempts < 3) {
+                if (segment.attempts) await new Promise((resolve) => setTimeout(resolve, 250));
+                if (closed) throw new Error("Meeting closed");
+                try {
+                  const result = await voice.transcribe(voiceId, segment.pcm);
+                  if (result.text?.trim()) lines.push(result.text.trim().slice(0, 2000));
+                  break;
+                } catch {
+                  if (closed) throw new Error("Meeting closed");
+                  if (++segment.attempts === 3) skipped = true;
+                }
+              }
+            }
             if (closed) throw new Error("Meeting closed");
-            const result = await voice.transcribe(voiceId, pcm);
-            if (result.text?.trim()) lines.push(result.text.trim().slice(0, 2000));
+            const text = lines.join("\n");
+            return skipped ? { text, skipped: true } : text;
+          } finally {
+            last = Date.now();
+            draining = false;
           }
-          if (closed) throw new Error("Meeting closed");
-          return lines.join("\n");
         }
         case "start":
         case "speak": {

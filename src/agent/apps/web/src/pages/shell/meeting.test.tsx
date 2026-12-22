@@ -17,7 +17,7 @@ it("matches complete wake names, ignoring accents and punctuation", () => {
   expect(addressed("dinámico", "mico")).toBe(false);
   expect(addressed("hola", " ")).toBe(false);
 });
-it.each(["finish", "invalid session", "invalid finish", "skipped segment"])("handles poll retries and %s", async (scenario) => {
+it.each(["finish", "invalid session", "invalid finish", "skipped segment", "partial tail"])("handles poll retries and %s", async (scenario) => {
   vi.clearAllMocks();
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   vi.useFakeTimers();
@@ -106,25 +106,60 @@ it.each(["finish", "invalid session", "invalid finish", "skipped segment"])("han
     await act(async () => {
       await vi.advanceTimersByTimeAsync(750);
     });
-    if (scenario === "invalid finish") meeting.mockRejectedValueOnce(new Error("Invalid session"));
+    if (scenario === "invalid finish")
+      meeting.mockRejectedValueOnce(new Error("Invalid session"));
+    else if (scenario === "partial tail")
+      meeting.mockResolvedValueOnce({
+        text: "first\nlast phrase",
+        skipped: true,
+      });
     else meeting.mockResolvedValueOnce("last phrase");
     await click(button("Leave and summarize"));
     if (scenario === "skipped segment") {
       await act(async () => skip(new Error("Meeting transcription skipped")));
-      expect(document.body.textContent).toContain("last phrase");
-      expect(document.querySelector('[role="alert"]')).not.toBeNull();
+    } else await act(async () => complete("in flight"));
+    if (scenario === "partial tail" || scenario === "skipped segment") {
+      const transcript = model.mock.calls.at(-1)?.[0].transcript;
+      expect(transcript).toContain(
+        scenario === "partial tail"
+          ? "Meet · in flight\nMeet · first\nlast phrase"
+          : "Meet · last phrase",
+      );
+      expect(document.body.textContent).toContain("Summary");
+      const warning = document.querySelector('[role="alert"]')?.textContent;
+      expect(warning).toMatch(/could not be transcribed/);
+      const download = vi.fn((_file: Blob) => "blob:notes");
+      vi.stubGlobal("URL", class extends URL {
+        static override createObjectURL = download;
+      });
+      const clickLink = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+      await click(button("Save notes"));
+      expect(clickLink).toHaveBeenCalledOnce();
+      const file = download.mock.calls[0]![0];
+      vi.useRealTimers();
+      const reader = new FileReader();
+      const saved = new Promise<string>((resolve, reject) => {
+        reader.onload = () => resolve(String(reader.result));
+        reader.onerror = reject;
+        reader.readAsText(file);
+      });
+      expect(await saved).toContain(warning);
+      expect(await saved).toContain("last phrase");
+      expect(await saved).toContain("Summary");
       return;
     }
-    await act(async () => complete("in flight"));
     if (scenario === "invalid finish") {
       expect(model.mock.calls.some(([r]) => r.mode === "summary")).toBe(false);
       expect(meeting.mock.calls.at(-1)?.[0].command).toBe("leave");
       return;
     }
-    expect(model.mock.calls.at(-1)?.[0].transcript).toContain("Meet · in flight\nMeet · last phrase");
+    expect(model.mock.calls.at(-1)?.[0].transcript).toContain(
+      "Meet · in flight\nMeet · last phrase",
+    );
     expect(document.body.textContent).toContain("Summary");
   } finally {
     await act(async () => root.unmount());
+    vi.restoreAllMocks();
     vi.useRealTimers();
     vi.unstubAllGlobals();
   }
