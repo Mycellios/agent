@@ -79,6 +79,15 @@ async function render(engine: Bot["agentEngine"] = "codex") {
   act(() => root.render(<ChatHeaderModel bot={{ id: "bot", agentEngine: engine, modelProvider: null, modelId: null, thinkingLevel: "medium" } as Bot} me={fixtures.me as Me} onSave={save} onConnections={() => {}} />));
   await act(async () => container.querySelector<HTMLButtonElement>("[data-open]")!.click());
 }
+it("labels an inherited task-dependent model as Automatic", async () => {
+  Object.assign(fixtures.me, { automaticModel: true });
+  try {
+    await render("pi");
+    expect(container.querySelector("[data-trigger]")?.textContent).toContain("Automatic");
+  } finally {
+    Reflect.deleteProperty(fixtures.me, "automaticModel");
+  }
+});
 it("opens AI models without overriding the active chat model", async () => {
   const onConnections = vi.fn();
   act(() => root.render(<ChatHeaderModel bot={{ id: "bot", agentEngine: "pi", modelProvider: null, modelId: null } as Bot}

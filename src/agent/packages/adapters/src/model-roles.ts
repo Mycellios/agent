@@ -1,4 +1,4 @@
-import { isDeviceModelProvider, ThinkingLevelSchema, routeCostClass } from "@mycellios/contracts";
+import { canonicalPiProviderId, isDeviceModelProvider, ThinkingLevelSchema, routeCostClass } from "@mycellios/contracts";
 import type { AgentRunRequest, SecretStore } from "@mycellios/adapter-kit";
 import type {
   ModelRole,
@@ -8,11 +8,15 @@ import type {
 } from "@mycellios/contracts";
 import { backupChoiceKey, usableModelId } from "@mycellios/contracts";
 import type { PrismaClient } from "@mycellios/db";
-import { appliedModelRole, getModelRole, modelRoleTarget } from "@mycellios/db";
+import { listRouteHolds, appliedModelRole, getModelRole, modelRoleTarget } from "@mycellios/db";
 import { resolveAutoReviewChecker } from "./auto-review.js";
 import type { ModelChoice, ModelCredential } from "./model-selection.js";
-import { defaultCatalogModelId, findConnectedModelCredential, loadStoredModelSecret } from "./model-selection.js";
-import { modelCredentialAuthKindFromPlaintext } from "./pi-catalog-availability.js";
+import { findConnectedModelCredential, loadStoredModelSecret, UnavailableModelForAuthError } from "./model-selection.js";
+import { orderSubscriptions, readRankings, type Candidate, type Specialty } from "./automatic-ranking.js";
+import { codexAccountHandle, type CodexLiveCatalog } from "./pi-codex-catalog.js";
+import { parseModelSecret } from "./pi-oauth.js";
+import { offeredCatalog } from "./pi-models.js";
+import { listAvailablePiCatalog, modelCredentialAuthKindFromPlaintext } from "./pi-catalog-availability.js";
 
 /** The deployment's configuration that stands in for a member who chose nothing. */
 export type DeploymentModelDefaults = {
@@ -88,15 +92,21 @@ export type MemberMainModel = ModelRoleChoice & {
   credential: ModelCredential;
   /** A suspended custom list must not supply backups on this turn. */
   automatic?: boolean;
+  /** Ordered suggestions only. The executor still enforces backup permissions. */
+  rankedConnections?: ModelRoleChoice[];
 };
 
-/** Use the catalog recommendation on the most recently updated included connection.
+/** Rank only eligible subscription models. Without evidence keep the catalog recommendation.
  * Never promote an API key or a Credit-funded connection to primary automatically.
  */
 async function automaticSubscription(
-  deps: { prisma: PrismaClient; secretStore: Pick<SecretStore, "load"> },
+  deps: { prisma: PrismaClient; secretStore: Pick<SecretStore, "load">; codexCatalog?: CodexLiveCatalog },
   userId: string,
+  request: { specialty?: Specialty; images?: boolean },
 ): Promise<MemberMainModel | null> {
+  const ranking = request.specialty ? (await readRankings())?.[request.specialty] ?? [] : [];
+  let unavailableSubscription = false;
+  const candidates: (Candidate & { choice: MemberMainModel })[] = [];
   const connections = await deps.prisma.userModelCredential.findMany({
     where: { userId },
     orderBy: [{ updatedAt: "desc" }, { createdAt: "desc" }, { id: "desc" }],
@@ -114,24 +124,59 @@ async function automaticSubscription(
       continue;
     }
     if (routeCostClass({ provider, authKind }) !== "included") continue;
-    const modelId = defaultCatalogModelId(provider, secret.plaintext);
-    if (!modelId) continue;
     const preference = userPreferences[0];
-    const effort = ThinkingLevelSchema.safeParse(preference?.modelId === modelId ? preference.thinkingLevel : null);
-    return {
-      provider, modelId, credentialId: id, automatic: true,
-      ...(effort.success ? { thinkingLevel: effort.data } : {}),
-      credential: { ...row, defaultModel: preference?.modelId ?? null, thinkingLevel: preference?.thinkingLevel ?? null },
-    };
+    const credential = { ...row, defaultModel: preference?.modelId ?? null, thinkingLevel: preference?.thinkingLevel ?? null };
+    const canonical = canonicalPiProviderId(provider);
+    let entries = offeredCatalog(listAvailablePiCatalog({ [canonical]: authKind })
+      .filter(entry => entry.provider === canonical && !entry.placeholder && usableModelId(entry.id)));
+    if (ranking.length && canonical === "openai-codex" && deps.codexCatalog) {
+      const parsed = parseModelSecret(secret.plaintext);
+      const account = parsed.kind === "oauth" && codexAccountHandle(parsed.credential);
+      const live = account ? await deps.codexCatalog.read(userId, account, { waitMs: 250 }).catch(() => undefined) : undefined;
+      const listed = entries.filter(entry => live?.some(m => m.slug === entry.id));
+      // On a cold or unavailable catalog retain the existing default, never guess an upgrade.
+      if (live !== undefined) {
+        if (!listed.length) unavailableSubscription = true;
+        entries = listed;
+      } else {
+        const fallback = entries.find(entry => entry.recommended) ?? entries[0];
+        entries = fallback ? [fallback] : [];
+      }
+    }
+    const recommended = (entries.find(entry => entry.recommended) ?? entries[0])?.id;
+    if (!recommended) continue;
+    for (const entry of entries) {
+      const modelId = entry.id;
+      if (modelId !== recommended && !ranking.length) continue;
+      const effort = ThinkingLevelSchema.safeParse(preference?.modelId === modelId ? preference.thinkingLevel : null);
+      const choice = { provider, modelId, credentialId: id, automatic: true, credential,
+        ...(effort.success ? { thinkingLevel: effort.data } : {}) };
+      candidates.push({ provider, modelId, credentialId: id, credentialUpdatedAt: row.updatedAt,
+        recommended: modelId === recommended, images: entry.images, choice });
+    }
   }
-  return null;
+  const holds = candidates.length > 1 ? await listRouteHolds(deps.prisma, userId) : [];
+  const ranked = orderSubscriptions(candidates, ranking, holds, Date.now(), request.images);
+  const first = ranked[0];
+  // A transient catalog mismatch must never reactivate a suspended pay-per-use primary.
+  if (!first && unavailableSubscription) throw new UnavailableModelForAuthError();
+  if (!first) return null;
+  const seen = new Set([first.credentialId]);
+  const rankedConnections: ModelRoleChoice[] = [];
+  for (const { choice, credentialId } of ranked) {
+    if (seen.has(credentialId)) continue;
+    seen.add(credentialId);
+    rankedConnections.push({ provider: choice.provider, modelId: choice.modelId, credentialId, thinkingLevel: choice.thinkingLevel });
+  }
+  return { ...first.choice, rankedConnections };
 }
 
 /** The member's main model and the connection that serves it, resolved as validation does. */
 export async function resolveMemberMainModel(
-  deps: { prisma: PrismaClient; secretStore: Pick<SecretStore, "load"> },
+  deps: { prisma: PrismaClient; secretStore: Pick<SecretStore, "load">; codexCatalog?: CodexLiveCatalog },
   scope: { userId: string; spaceId: string },
   requested?: SettingsScope,
+  request: { specialty?: Specialty; images?: boolean } = {},
 ): Promise<MemberMainModel | null> {
   const target = await modelRoleTarget(deps.prisma, scope, requested);
   const { primary, backups } = await getModelRole(deps.prisma, target, "main");
@@ -142,7 +187,7 @@ export async function resolveMemberMainModel(
     });
     automatic = owner?.automaticModel ?? (!primary && !backups.length);
     if (owner && automatic) {
-      const included = await automaticSubscription(deps, scope.userId);
+      const included = await automaticSubscription(deps, scope.userId, request);
       if (included) {
         // Effort belongs to a model. Never carry it to a different automatic pick.
         if (primary?.thinkingLevel && backupChoiceKey(primary) === backupChoiceKey(included)) {

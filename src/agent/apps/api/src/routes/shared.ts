@@ -167,6 +167,7 @@ export async function meDto(deps: RouterDeps, actor: Actor): Promise<Me> {
     spaceId: actor.spaceId,
     isDeploymentOwner: false,
     needsModel: setup.needsModel,
+    ...(setup.main?.automatic ? { automaticModel: true } : {}),
     defaultProvider: setup.model ? canonicalPiProviderId(setup.model.provider) : null,
     defaultModel: setup.model?.modelId ?? null,
     // Set only while the active default is the deployment's own, running on host credentials.

@@ -21724,8 +21724,8 @@ msgstr "Para todos tus Micos"
 msgid "Custom"
 msgstr "Personalizado"
 
-msgid "Mycellios prefers an included subscription. Otherwise it keeps your default model. Your custom list stays saved."
-msgstr "Mycellios da prioridad a tus suscripciones. Si no hay ninguna disponible, mantiene tu modelo predeterminado. Tu lista personalizada se conserva."
+msgid "Mycellios chooses a model from your subscriptions based on the task and availability. Without a subscription, it keeps your default model. Your custom list stays saved."
+msgstr "Mycellios elige un modelo de tus suscripciones según la tarea y la disponibilidad. Si no tienes suscripciones, mantiene tu modelo predeterminado. Tu lista personalizada se conserva."
 
 msgid "Add model"
 msgstr "Añadir modelo"

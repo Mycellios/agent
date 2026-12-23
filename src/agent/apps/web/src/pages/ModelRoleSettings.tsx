@@ -435,7 +435,7 @@ export function ModelRoleSettings({
         </div>
         {settings && read.data && automatic ? (
           <p className="rounded-xl bg-muted/50 px-4 py-3 text-sm text-muted-foreground">
-            {t`Mycellios prefers an included subscription. Otherwise it keeps your default model. Your custom list stays saved.`}
+            {t`Mycellios chooses a model from your subscriptions based on the task and availability. Without a subscription, it keeps your default model. Your custom list stays saved.`}
           </p>
         ) : null}
         {read.isError ? <div role="alert" className="w-full text-sm text-destructive">
