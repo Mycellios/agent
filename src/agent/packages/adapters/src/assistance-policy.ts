@@ -44,7 +44,7 @@ function clock(text: string) {
   );
 }
 function location(text: string) {
-  const words = text.match(/\b(?:in|at|en|a)\s+(?:the |la |el )?([\p{L}-]+(?: +[\p{L}-]+){0,5})/iu)?.[1];
+  const words = text.match(/\b(?:in|at|en|a(?!\s+(?:las?|meeting)\b))\s+(?:the |la |el )?([\p{L}-]+(?: +[\p{L}-]+){0,5})/iu)?.[1];
   if (!words) return "";
   return words
     .toLowerCase()
@@ -172,6 +172,7 @@ export function detectPlans(messages: Source[], zone: string, now: number) {
   }
   return {
     conflicts,
+    events,
     waits: waits.filter((w) => !cancelled.has(w.reference)),
     cancelled,
   };

@@ -66,13 +66,25 @@ const privateTasks = (scope: Owner & { botId: string }) => ({
 });
 async function evidence(db: Db, session: Session, now: Date) {
   const { scope, zone, settings } = session;
+  const retained = session.selected?.data.deadlines.filter((d) => d.until > now.getTime()) ?? [];
   const tasks = await db.thread.findMany({
     where: privateTasks(scope),
     orderBy: { createdAt: "desc" },
     take: 20,
     select: { id: true, contextStartSeq: true, nextMessageSeq: true },
   });
+  const missing = retained
+    .map((d) => d.threadId)
+    .filter((id) => id !== scope.threadId && !tasks.some((t) => t.id === id));
+  if (missing.length)
+    tasks.push(
+      ...(await db.thread.findMany({
+        where: { ...privateTasks(scope), id: { in: missing } },
+        select: { id: true, contextStartSeq: true, nextMessageSeq: true },
+      })),
+    );
   const messages: Source[] = [];
+  const threads = new Map<string, string>();
   const items: Awaited<ReturnType<typeof latest>>["state"]["items"] = [];
   const { state, row } = await latest(db, session, now);
   let main: Source[] = [];
@@ -90,22 +102,35 @@ async function evidence(db: Db, session: Session, now: Date) {
       start: chat.contextStartSeq,
       next: chat.nextMessageSeq,
     };
-    const sources = (await inputs(db, local, -1, now, "", true)).messages.reverse();
+    const primary = chat.id === scope.threadId;
+    const recent = await inputs(db, local, -1, now, "", true);
+    const pins = retained.filter((d) => d.threadId === chat.id);
+    // The paid review cursor owns reviewed main-chat items. Only replay
+    // unreviewed plans, and re-fetch evidence for both through the same ACL.
+    const ids = new Set(pins.map((d) => d.id));
+    if (primary) for (const item of state.items) if (item.due) ids.add(item.source);
+    for (const id of recent.sequences.keys()) ids.delete(id);
+    if (ids.size) {
+      const older = await inputs(db, local, -1, now, "", true, [...ids]);
+      for (const m of older.messages) {
+        const pin = pins.find((d) => d.id === m.id);
+        if (pin && pin.hash !== fingerprint(m)) continue;
+        recent.messages.push(m);
+        recent.sequences.set(m.id, older.sequences.get(m.id)!);
+      }
+    }
+    const seq = (m: Source) => recent.sequences.get(m.id)!;
+    const sources = recent.messages.sort((a, b) => seq(a) - seq(b));
+    for (const m of sources) threads.set(m.id, chat.id);
     messages.push(...sources);
-    const empty = { items: [], contextStart: local.start, lastAlert: null };
-    if (chat.id === scope.threadId) {
-      main = sources;
-      const reviewed = row?.lastSeq;
-      const unread =
-        reviewed === undefined
-          ? sources
-          : (await inputs(db, session, reviewed, now, "", true)).messages.reverse();
-      const pending = mergeFollowUps(state, unread, explicitPlans(unread, state, zone), settings, zone, "");
-      items.push(...pending.items);
-    } else
-      items.push(
-        ...mergeFollowUps(empty, sources, explicitPlans(sources, empty, zone), settings, zone, "").items,
-      );
+    if (primary) main = sources;
+    let pending = primary ? state : { items: [], contextStart: local.start, lastAlert: null };
+    const quotes = new Map(sources.map((m) => [m.id, m.text]));
+    for (const m of sources) {
+      if (primary && row && seq(m) <= row.lastSeq) continue;
+      pending = mergeFollowUps(pending, [m], explicitPlans([m], pending, zone, quotes), settings, zone, "");
+    }
+    items.push(...pending.items);
   }
   messages.sort((a, b) => a.at.localeCompare(b.at));
   const plans = detectPlans(messages, zone, now.getTime());
@@ -196,7 +221,27 @@ async function evidence(db: Db, session: Session, now: Date) {
           : (spanish ? "Próximo paso: " : "Next step: ") + task;
     add(base, item.topic, item.title, draft, item.due, [item.source]);
   }
-  return { waits, base, add, messages, main };
+  // Keep only references to open evidence. Never reuse an old quotation.
+  const deadlines = new Map<string, Journal["deadlines"][number]>();
+  const retain = (id: string, until: number) => {
+    const m = messages.find((m) => m.id === id);
+    if (!m || !(until > now.getTime()) || (deadlines.get(id)?.until ?? 0) >= until) return;
+    deadlines.set(id, { threadId: threads.get(id)!, id, hash: fingerprint(m), until });
+  };
+  for (const offer of base)
+    if (offer.due) for (const source of offer.sources) retain(source.id, Date.parse(offer.due));
+  for (const w of waits) if (w.due) retain(w.source, Date.parse(w.due) + DAY);
+  if (settings.commitment)
+    for (const event of plans.events)
+      retain(event.source, zonedDateTime(event.day + "T" + event.time, zone)?.getTime() ?? 0);
+  return {
+    waits,
+    base,
+    add,
+    messages,
+    main,
+    deadlines: [...deadlines.values()].sort((a, b) => a.until - b.until).slice(0, 24),
+  };
 }
 function presentation(e: Awaited<ReturnType<typeof evidence>>, data: Journal, now: number, mail: boolean) {
   const all = [...e.base];
@@ -434,6 +479,7 @@ export async function updateAssistance(
             controls: initial,
             mailboxVersion: null,
             history: [],
+            deadlines: [],
             proofs: [],
             checkedAt: null,
             mailError: false,
@@ -454,6 +500,13 @@ export async function updateAssistance(
               result,
             },
           });
+          // The initial view can surface deadlines before the first worker runs.
+          const now = new Date();
+          const selected = await access(tx, bot.thread.id, now);
+          if (selected) {
+            result.deadlines = (await evidence(tx, selected, now)).deadlines;
+            if (result.deadlines.length) await persist(tx, owner, result);
+          }
           return bot.thread.id;
         } else {
           requireCurrent(saved && !view.confirm);
@@ -609,6 +662,7 @@ export async function dispatchAssistance(deps: Dispatch, trigger: string) {
           return;
         const data = saved.data;
         data.history = view.history;
+        data.deadlines = e.deadlines;
         const unanswered = data.history.filter(
           (r) =>
             r.action === "sent" &&

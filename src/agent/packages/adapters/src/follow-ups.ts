@@ -212,9 +212,11 @@ export async function inputs(
   now: Date,
   secret: string,
   recentLinks = false,
+  retained?: string[],
 ) {
   const { userId, threadId } = session.scope;
   const messages: Source[] = [];
+  const sequences = new Map<string, number>();
   let last: number | undefined;
   // Read past acknowledgements so twelve short replies cannot block a later deadline.
   for (;;) {
@@ -225,7 +227,9 @@ export async function inputs(
         role: "user",
         botId: null,
         authorUserId: null,
-        createdAt: { gte: new Date(now.getTime() - 7 * DAY) },
+        ...(retained
+          ? { id: { in: retained } }
+          : { createdAt: { gte: new Date(now.getTime() - 7 * DAY) } }),
         sourceRuns: {
           none: {
             OR: [
@@ -241,6 +245,7 @@ export async function inputs(
     });
     for (const row of rows) {
       last = row.seq;
+      if (recentLinks) sequences.set(row.id, row.seq);
       const text = z.array(z.object({ kind: z.string(), text: z.string().optional() })).safeParse(row.blocks);
       if (!text.success) continue;
       const value = sanitizeReviewText(
@@ -258,7 +263,7 @@ export async function inputs(
         messages.push({ id: row.id, at: row.createdAt.toISOString(), text: value });
     }
     if (recentLinks || messages.length || rows.length < BATCH)
-      return { messages, last, more: rows.length === BATCH };
+      return { messages, sequences, last, more: rows.length === BATCH };
   }
 }
 

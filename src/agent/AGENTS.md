@@ -674,6 +674,9 @@
   unique reference, Sent and latest thread before suggesting a next step.
   Never send a draft or close a chat plan from email. Keep assistance state in
   the encrypted review journal, isolated from review cursors and shared spending.
+  Keep up to 24 references to the nearest open deadlines in the encrypted
+  journal. Recheck the original message, its hash and current permissions even
+  when it falls outside the recent-message window. Never restore deleted text.
   Test assistance policy, owner isolation and Proactivity settings alongside
   the existing private follow-ups checks.
 - Private follow-ups use separate memory.review jobs after one idle minute

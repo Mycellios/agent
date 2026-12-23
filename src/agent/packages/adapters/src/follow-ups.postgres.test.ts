@@ -22,14 +22,14 @@ const url = process.env.TEST_DATABASE_URL;
   const now = new Date("2026-12-18T12:00:00Z");
   const run = (deps: ReturnType<typeof fixture>, kind: "review" | "alert" = "review") =>
     runAsTenant(scope, () => handleFollowUp(deps, threadId, kind));
-  async function send(value: string, at: Date) {
+  async function send(value: string, at: Date, chat = threadId) {
     const row = await system.thread.update({
-      where: { id: threadId },
+      where: { id: chat },
       data: { nextMessageSeq: { increment: 1 } },
     });
     return system.message.create({
       data: {
-        threadId,
+        threadId: chat,
         role: "user",
         seq: row.nextMessageSeq - 1,
         blocks: [{ kind: "text", text: value }],
@@ -489,6 +489,71 @@ const url = process.env.TEST_DATABASE_URL;
     });
     return thread.id;
   }
+  it.each([
+    ["I need to reserve a hotel", "Done, I already reserved the hotel"],
+    ["I need to reserve a hotel", "I cancelled the hotel"],
+    ["Necesito reservar un hotel", "Listo, ya reservé el hotel"],
+    ["Necesito reservar un hotel", "He cancelado el hotel"],
+  ])("closes only the matching task for %s / %s", async (plan, completion) => {
+    const chat = await task(plan);
+    await send("I need to reserve a car", past, chat);
+    expect((await selectPrimary()).offers).toHaveLength(2);
+    await send(completion, now, chat);
+    expect((await read()).offers.map((o) => o.title)).toEqual(["I need to reserve a car"]);
+  });
+  it("rechecks open deadlines outside both recent windows in main and private task chats", async () => {
+    const deps = fixture();
+    const main = await send("I need to send the proposal on 2026-12-31 at 15:00", past);
+    const chat = await task("Necesito reservar el hotel el 2026-12-31 a las 16:00");
+    expect((await selectPrimary()).offers).toHaveLength(2);
+    const dispatch = () => runAsTenant(scope, () => dispatchAssistance(deps, chat));
+    await dispatch();
+    for (const id of [threadId, chat]) {
+      for (let i = 0; i < 61; i++) await send("thanks", now, id);
+    }
+    expect((await read()).offers).toHaveLength(2);
+    vi.setSystemTime(new Date("2026-12-27T10:00:00Z"));
+    expect((await read()).offers).toHaveLength(2);
+    await system.message.update({
+      where: { id: main.id },
+      data: { blocks: [{ kind: "text", text: "edited" }] },
+    });
+    expect((await read()).offers.map((o) => o.sources[0]?.quote)).toEqual([
+      "Necesito reservar el hotel el 2026-12-31 a las 16:00",
+    ]);
+    await send("Ya reservé el hotel", new Date(), chat);
+    await dispatch();
+    expect((await read()).offers).toEqual([]);
+    expect(deps.notifications.send).not.toHaveBeenCalled();
+  });
+  it("drops retained evidence on deletion, reset, loss of private scope and expiry", async () => {
+    const deleted = await task("I need to send the contract on 2026-12-31 at 15:00");
+    const reset = await task("I need to send the proposal on 2026-12-31 at 15:00");
+    const shared = await task("I need to send the drawing on 2026-12-31 at 15:00");
+    const active = "I need to send the invoice on 2026-12-31 at 15:00";
+    await send(active, past);
+    expect((await selectPrimary()).offers).toHaveLength(4);
+    vi.setSystemTime(new Date("2026-12-27T10:00:00Z"));
+    expect((await read()).offers).toHaveLength(4);
+    await system.message.deleteMany({ where: { threadId: deleted } });
+    await system.thread.update({ where: { id: reset }, data: { contextStartSeq: 1 } });
+    await system.thread.update({ where: { id: shared }, data: { memberUserId: "other-member" } });
+    expect((await read()).offers.map((o) => o.title)).toEqual([active]);
+    vi.setSystemTime(new Date("2026-12-31T15:00:00Z"));
+    expect((await read()).offers).toEqual([]);
+  });
+  it("rechecks a previously reviewed main deadline even without a recent assistance dispatch", async () => {
+    const deps = fixture();
+    const source = await send("Tengo que enviar la propuesta el 2026-12-31 a las 15:00", past);
+    deps.transport.mockImplementation(async () =>
+      Response.json({ token: "expensive", maximumMicrounits: 3000 }),
+    );
+    await run(deps);
+    vi.setSystemTime(new Date("2026-12-27T10:00:00Z"));
+    expect((await selectPrimary()).offers[0]?.sources[0]?.id).toBe(source.id);
+    await system.message.delete({ where: { id: source.id } });
+    expect((await read()).offers).toEqual([]);
+  });
   it("isolates private evidence, invalidates stale writes and suppresses delivery after a correction", async () => {
     const deps = fixture();
     const { userId, spaceId } = scope;

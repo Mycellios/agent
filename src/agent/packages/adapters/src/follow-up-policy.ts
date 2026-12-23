@@ -223,39 +223,80 @@ export function alertTime(
   return target.getTime() < end ? target : null;
 }
 
+// Require the complete object, not just a shared noun or verb.
+function taskKey(text: string) {
+  return text.toLowerCase()
+    .replace(/^(?:tengo que|debo|necesito|me toca|voy a|i (?:must|need to|have to|will))\s+/, "")
+    .replace(/\s+(?:(?:el|on|by)\s+)?(?:\d{4}-\d\d-\d\d|hoy|mañana|today|tomorrow|(?:a las?|at)(?=\s+\d))\b.*$/u, "")
+    .replace(/\b(?:a|an|the|un|una|el|la|los|las)\s+/g, "")
+    .replace(/[.! ]+$/, "");
+}
+function closedTask(text: string) {
+  const match = text.toLowerCase().match(
+    /^(?:(?:done|finished|completed|hecho|listo|terminado)[,.!]?\s+)?(?:(?:i(?:'ve| have)?|ya he|ya|he)\s+)?(?:already\s+)?(reserved|booked|reservé|reservado|sent|envié|enviado|submitted|entregué|entregado|cancelled|canceled|cancelé|cancelado|cancelada|anulé|anulado|anulada|cancelo|cancelar|cancel|finished|completed|terminé|terminado)\s+(.+)$/u,
+  );
+  if (!match) return;
+  const verbs: Record<string, string> = {
+    reserved: "reserve", booked: "book", reservé: "reservar", reservado: "reservar",
+    sent: "send", envié: "enviar", enviado: "enviar", submitted: "submit",
+    entregué: "entregar", entregado: "entregar",
+  };
+  const verb = verbs[match[1]!];
+  const object = taskKey(match[2]!);
+  if (!object) return;
+  return (title: string) => {
+    const key = taskKey(title);
+    return verb ? key === verb + " " + object : key === object || key.replace(/^\S+\s+/, "") === object;
+  };
+}
+
 /** Deterministic support for a Mico whose selected connection cannot run a managed
  * review. No inference, tool, cloud fallback or credential is needed for this path.
  * Only explicit first-person statements qualify. An alert also needs a verified time. */
-export function explicitPlans(messages: Source[], before: State, zone: string) {
-  const items = [];
-  const resolved = [];
+export function explicitPlans(
+  messages: Source[],
+  before: State,
+  zone: string,
+  quotes?: ReadonlyMap<string, string>,
+) {
+  const items: z.infer<typeof Proposal>[] = [];
+  const resolved: (z.infer<typeof Evidence> & { id: string })[] = [];
   for (const message of messages) {
     const text = message.text.trim();
-    if (
-      /^(?:cancelado|terminado|ya (?:lo|la) (?:hice|envié|entregué|terminé)|cancelled|canceled|done|finished|cancelar|déjalo|listo)[.! ]*$/iu.test(
-        text,
-      )
-    ) {
-      if (items.length + before.items.length === 1) {
-        if (items.length) items.length = 0;
-        else resolved.push({ id: before.items[0]!.id, source: message.id, quote: text.slice(0, 140) });
-      }
-      continue;
-    }
     if (
       text.length > 240 ||
       /[?¿\n]|\[secret|\b(no|not|maybe|if|si|quizás|quizá|remind|recuérdame|avísame)\b/iu.test(text)
     )
       continue;
+    const bare =
+      /^(?:cancelado|terminado|ya (?:lo|la) (?:hice|envié|entregué|terminé)|cancelled|canceled|done|finished|cancelar|déjalo|listo|hecho)[.! ]*$/iu.test(
+        text,
+      );
+    const matches = bare ? () => true : closedTask(text);
+    if (matches) {
+      const old = before.items.filter(
+        (item) => !resolved.some((r) => r.id === item.id) && matches(quotes?.get(item.source) ?? item.title),
+      );
+      const fresh = items.filter((item) => matches(item.title));
+      if (old.length + fresh.length === 1) {
+        if (fresh.length) items.splice(items.indexOf(fresh[0]!), 1);
+        else resolved.push({ id: old[0]!.id, source: message.id, quote: text.slice(0, 140) });
+      }
+      continue;
+    }
     const idea = /^(?:una idea|se me ocurre|mi idea|my idea|an idea|uma ideia)[: ,]/i.test(text);
     const plan =
-      /^(?:tengo que|debo|necesito|me toca|voy a|i (?:must|need to|have to|will)|preciso|tenho que)\s/i.test(text);
+      /^(?:tengo que|debo|necesito|me toca|voy a|i (?:must|need to|have to|will)|preciso|tenho que)\s/i.test(
+        text,
+      );
     if (!idea && !plan) continue;
     const waiting = plan && /\b(?:contestar|responder|reply|answer|respond)\b/iu.test(text);
     const proposal = { source: message.id, title: text.slice(0, 140), quote: text };
     const topic = idea ? "idea" : waiting ? "waiting" : "goal";
     const date = wallClock(new Date(message.at), zone).slice(0, 10);
-    const times = [...text.toLowerCase().matchAll(/\b(?:a las?|at|às|as)\s+(\d{1,2})(?::(\d\d))?\s*([ap]m)?\b/g)];
+    const times = [
+      ...text.toLowerCase().matchAll(/\b(?:a las?|at|às|as)\s+(\d{1,2})(?::(\d\d))?\s*([ap]m)?\b/g),
+    ];
     if (times.length !== 1 || idea) {
       items.push({ ...proposal, topic, due: null });
       continue;

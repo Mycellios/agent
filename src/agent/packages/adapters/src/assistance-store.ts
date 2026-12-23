@@ -20,6 +20,17 @@ export const Journal = z.object({
   controls: AssistanceControls,
   mailboxVersion: z.string().nullable(),
   history: z.array(AssistanceEvent),
+  deadlines: z
+    .array(
+      z.object({
+        threadId: z.string(),
+        id: z.string(),
+        hash: z.string(),
+        until: z.number(),
+      }),
+    )
+    .max(24)
+    .default([]),
   checkedAt: z.number().nullable(),
   mailError: z.boolean(),
   proofs: z.array(

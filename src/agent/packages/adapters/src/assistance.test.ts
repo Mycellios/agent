@@ -46,6 +46,13 @@ it("understands Spanish and retains the earliest meeting", () => {
   expect(result.conflicts).toHaveLength(1);
   expect(result.conflicts[0]?.draft).toContain("Luis");
 });
+it.each([
+  ["Mi tren llega a las 12:30 a Sevilla mañana", "He quedado con Ana a las 12:00 en Madrid mañana", 0],
+  ["Mi tren llega a Madrid mañana a las 12:30", "He quedado con Ana mañana a las 12:00 en Madrid", 1],
+  ["My flight lands in Berlin tomorrow at 10:30", "I have a meeting with Kai in Berlin tomorrow at 10:00", 1],
+] as const)("extracts locations independently of word order: %s", (arrival, appointment, count) => {
+  expect(plans(arrival, appointment).conflicts).toHaveLength(count);
+});
 it("uses adaptive spacing with four-hour decay", () => {
   expect(delayMinutes("quiet", "goal", [], now)).toBe(60);
   expect(delayMinutes("active", "conflict", [], now)).toBe(7.5);
