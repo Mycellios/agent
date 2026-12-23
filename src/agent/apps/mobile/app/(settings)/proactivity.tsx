@@ -227,6 +227,7 @@ export default function Proactivity() {
       <ActivityIndicator />
     );
   const { controls, settings, primaryId, mailboxes, bots } = view;
+  const activeWatches = view.watches?.filter((w) => !w.stopped && !w.closed && w.until > Date.now()).length ?? 0;
   const primary = bots.find((b) => b.id === primaryId);
   const save: Save = (change) => void load({ revision: view.revision, change });
   const topics = (patch: Partial<FollowUpSettings>) =>
@@ -376,12 +377,7 @@ export default function Proactivity() {
               <SettingsGroup>
                 <SettingsRow
                   title={t("Watched pull requests")}
-                  value={
-                    String(
-                      view.watches?.filter((w) => !w.stopped && !w.closed && w.until > Date.now()).length ??
-                        0,
-                    ) + "/5"
-                  }
+                  value={String(activeWatches) + "/5"}
                   onPress={() => setExpanded(!expanded)}
                 />
                 {expanded && !view.watches?.length && (
@@ -411,7 +407,7 @@ export default function Proactivity() {
                         {!w.closed && (
                           <SettingsRow
                             title={active ? t("Stop watching") : t("Watch again for seven days")}
-                            disabled={busy}
+                            disabled={busy || (!active && activeWatches >= 5)}
                             onPress={() => save({ kind: "watch", id: w.id, enabled: !active })}
                           />
                         )}

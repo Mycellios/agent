@@ -50,7 +50,11 @@ export const Journal = z.object({
         error: z.boolean().optional(),
       }),
     )
-    .max(5)
+    .max(15)
+    .refine(
+      (rows) =>
+        rows.filter((w) => !w.stopped && !w.closed).length <= 5 && rows.filter((w) => w.stopped).length <= 5,
+    )
     .optional(),
   inbox: z.boolean().optional(),
   owed: z
@@ -58,7 +62,14 @@ export const Journal = z.object({
     .max(3)
     .optional(),
   personalMail: z.string().optional(),
-  signal: z.object({ digest: z.string(), events: z.array(z.string()).max(32), last: z.number() }).optional(),
+  signal: z
+    .object({
+      digest: z.string(),
+      events: z.array(z.string()).max(32),
+      last: z.number(),
+      pending: z.number().optional(),
+    })
+    .optional(),
   errors: z.number().optional(),
   drafts: z.string().optional(),
   lastManualCheck: z.number().optional(),
@@ -66,6 +77,8 @@ export const Journal = z.object({
   verification: z.string().optional(),
   checkedAt: z.number().nullable(),
   mailError: z.boolean(),
+  failedWaits: z.array(z.string()).max(3).optional(),
+  inboxError: z.boolean().optional(),
   proofs: z.array(
     z.object({
       source: z.string(),

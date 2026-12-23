@@ -366,7 +366,7 @@ function presentation(e: Awaited<ReturnType<typeof evidence>>, data: Journal, no
     e.add(
       all,
       "waiting",
-      w.due && Date.parse(w.due) <= now && mail
+      w.due && Date.parse(w.due) <= now && mail && !data.failedWaits?.includes(w.source)
         ? w.spanish
           ? `Sin confirmación de ${w.person} para ${w.reference} antes del plazo.`
           : `No confirmation from ${w.person} about ${w.reference} by the deadline.`
@@ -596,7 +596,7 @@ async function snapshot(db: Db, { userId, spaceId }: Owner, now: Date) {
     !!verification &&
     verification === data?.verification &&
     !!checkedAt &&
-    !data?.mailError &&
+    (!data?.mailError || !!data.failedWaits) &&
     now.getTime() - checkedAt < 60 * IDLE;
   const view: AssistanceView = {
     ...(session && data?.notice ? { noticeId: data.notice.id } : {}),
@@ -750,16 +750,18 @@ export async function updateAssistance(
           } else if (change.kind === "watch") {
             requireCurrent(github && e);
             const w = e.watches.find((w) => w.id === change.id);
-            requireCurrent(w);
+            requireCurrent(w && !w.closed && w.until > Date.now() && w.stopped === change.enabled);
+            if (change.enabled) requireCurrent(e.watches.filter((x) => !x.closed && !x.stopped).length < 5);
             w.stopped = !change.enabled;
             delete w.failure;
             delete w.error;
-            delete w.closed;
-            if (change.enabled) {
-              w.until = Date.now() + 7 * DAY;
-              w.next = 0;
-            }
-            data.watches = e.watches;
+            w.until = Date.now() + 7 * DAY;
+            w.next = 0;
+            data.watches = [
+              w,
+              ...e.watches.filter((x) => x !== w && !x.stopped),
+              ...e.watches.filter((x) => x !== w && x.stopped).slice(0, change.enabled ? 5 : 4),
+            ];
           } else if (change.kind === "signal") {
             if (change.enabled) {
               requireCurrent(mail);
@@ -950,7 +952,9 @@ export async function dispatchAssistance(deps: Dispatch, trigger: string) {
   // the exact mailbox, plan and owner revision checked again under the lock.
   const waits = before.e?.waits ?? [];
   let proofs: Journal["proofs"] = [];
-  let error = false;
+  const deadline = Date.now() + 90_000;
+  const failedWaits: string[] = [];
+  let inboxError = false;
   let owed: Journal["owed"] = [];
   const prior = before.saved.data;
   const binding = (v: typeof before) =>
@@ -963,27 +967,38 @@ export async function dispatchAssistance(deps: Dispatch, trigger: string) {
       v.github && versionOf(v.github),
       v.e?.watches,
       v.saved?.data.checkRequestedAt,
-      v.saved?.data.signal?.last,
+      v.saved?.data.signal?.events.at(-1),
     ]);
   const guard = async () => {
     const state = await snapshot(db, owner, new Date());
     requireCurrent(state.session && binding(state) === binding(before));
   };
   if (before.mail && (waits.length || prior.inbox)) {
-    try {
-      const read = reader(deps, before.mail, { ...owner, botId }, guard);
-      proofs = await checkWaits(read, waits, Date.now(), before.view.controls.contact && before.view.notify);
-      if (prior.inbox) owed = await owedReplies(read, Date.now());
-    } catch {
-      error = true;
+    const read = reader(deps, before.mail, { ...owner, botId }, guard, deadline);
+    proofs = await checkWaits(
+      read,
+      waits,
+      Date.now(),
+      before.view.controls.contact && before.view.notify,
+      (source) => failedWaits.push(source),
+    );
+    if (prior.inbox) {
+      try {
+        owed = await owedReplies(read, Date.now(), () => {
+          inboxError = true;
+        });
+      } catch {
+        inboxError = true;
+      }
     }
   }
+  const error = inboxError || failedWaits.length > 0;
   const pulls = before.github ? (before.e?.watches ?? []) : [];
   const checked: NonNullable<Journal["watches"]> = [];
   if (before.github) {
     const due =
       before.view.controls.contact && before.view.notify ? schedule(before.view, new Date(), waits) : null;
-    const read = reader(deps, before.github, { ...owner, botId }, guard);
+    const read = reader(deps, before.github, { ...owner, botId }, guard, deadline);
     for (const w of pulls) {
       const pending =
         w.failure &&
@@ -1009,6 +1024,14 @@ export async function dispatchAssistance(deps: Dispatch, trigger: string) {
           ms = now.getTime();
         const current = await snapshot(tx, owner, now);
         const { view, session, saved, mail, verification, e } = current;
+        // A newer signal already owns its wake. Discard the stale read without
+        // replacing a previously scheduled poll or racing the trailing pass.
+        if (
+          saved?.data.signal &&
+          saved.data.signal.events.at(-1) !== prior.signal?.events.at(-1) &&
+          !saved.data.signal.pending
+        )
+          return;
         if (session && binding(current) !== binding(before)) return { next: ms + 1000, sent: null };
         if (!session || !saved || !e || saved.threadId !== threadId || view.revision !== before.view.revision)
           return;
@@ -1045,8 +1068,10 @@ export async function dispatchAssistance(deps: Dispatch, trigger: string) {
         ) {
           if (mail.connectorId === "composio") data.mailboxVersion = versionOf(mail);
           data.verification = verification;
-          data.proofs = error ? [] : proofs;
-          data.owed = error ? [] : owed;
+          data.proofs = proofs;
+          data.owed = owed;
+          data.failedWaits = failedWaits;
+          data.inboxError = inboxError;
           data.errors = error ? Math.min(5, (data.errors ?? 0) + 1) : 0;
           data.mailError = error;
           data.checkedAt = ms;
@@ -1059,7 +1084,7 @@ export async function dispatchAssistance(deps: Dispatch, trigger: string) {
         if (current.github) data.watches = checked;
         if (prior.checkRequestedAt) data.lastManualCheck = prior.checkRequestedAt;
         delete data.checkRequestedAt;
-        view.offers = presentation(e, { ...data, watches: checked }, ms, !!mail && !error);
+        view.offers = presentation(e, { ...data, watches: checked }, ms, !!mail);
         const active = e.waits.some((w) => !w.due || Date.parse(w.due) > ms);
         const interval = error ? Math.min(60, 2 ** (data.errors ?? 1)) : active ? 2 : 60;
         const poll = Math.min(
@@ -1224,16 +1249,43 @@ export async function inboxSignal(
           if (!mail || saved?.threadId !== threadId || !valid(saved.data)) return null;
           const signal = saved.data.signal!;
           const key = fingerprint(event);
-          if (signal.events.includes(key) || Date.now() - signal.last < 15000) return false;
-          signal.events = [...signal.events.slice(-31), key];
-          signal.last = Date.now();
-          await persist(tx, owner, saved.data);
-          return true;
+          if (!signal.events.includes(key)) {
+            const now = Date.now();
+            signal.events = [...signal.events.slice(-31), key];
+            // A future check covers every arrival before it starts. Once due,
+            // the worker may already be reading, so reserve a trailing pass.
+            if (signal.last <= now) {
+              signal.last = Math.max(now, signal.last + 15_000);
+              signal.pending = signal.last;
+            }
+            await persist(tx, owner, saved.data);
+          }
+          return signal.pending;
         },
         { isolationLevel: Prisma.TransactionIsolationLevel.Serializable, timeout: 15000 },
       ),
     );
-    if (wake) await jobs.enqueue(followUpJob(threadId, "assist", new Date()));
+    if (wake != null) {
+      // A poll or a running dispatch must never replace this wake. Keep the
+      // reservation retryable until the publisher confirms the durable job.
+      await jobs.enqueue({
+        ...followUpJob(threadId, "assist", new Date(wake)),
+        replaceKey: "inbox:" + threadId + ":" + wake,
+      });
+      await withTransactionRetry(() =>
+        db.$transaction(
+          async (tx) => {
+            await tx.$queryRaw`SELECT id FROM "user" WHERE id = ${owner.userId} FOR UPDATE`;
+            const saved = await journal(tx, owner);
+            if (saved?.threadId !== threadId || !valid(saved.data) || saved.data.signal?.pending !== wake)
+              return;
+            delete saved.data.signal.pending;
+            await persist(tx, owner, saved.data);
+          },
+          { isolationLevel: Prisma.TransactionIsolationLevel.Serializable, timeout: 15000 },
+        ),
+      );
+    }
     return wake !== null;
   });
 }

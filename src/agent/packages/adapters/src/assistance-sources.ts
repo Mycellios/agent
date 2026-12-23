@@ -106,9 +106,12 @@ export function reader(
   box: Account,
   owner: Owner & { botId: string },
   guard?: () => Promise<void>,
+  deadline = Date.now() + 90_000,
 ): Read {
-  const signal = AbortSignal.timeout(30000);
   return async (tool, args) => {
+    const remaining = deadline - Date.now();
+    if (remaining <= 0) throw Error("Source deadline reached");
+    const signal = AbortSignal.timeout(Math.min(30_000, remaining));
     await guard?.();
     signal.throwIfAborted();
     const operationId = randomUUID(),
@@ -151,6 +154,7 @@ export function reader(
       )
         throw Error("Account changed");
       await guard?.();
+      signal.throwIfAborted();
       const data = payload(
         await deps.mcp.callServerTool(box.server, context, execute, {
           session_id: session.id,

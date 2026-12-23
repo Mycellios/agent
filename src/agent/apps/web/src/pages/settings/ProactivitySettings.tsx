@@ -225,6 +225,7 @@ export function ProactivitySettings({
     );
   if (!view) return <LoadingSkeleton layout="settings" />;
   const { settings, controls, primaryId, mailboxes, bots } = view;
+  const activeWatches = view.watches?.filter((w) => !w.stopped && !w.closed && w.until > Date.now()).length ?? 0;
   const primary = bots.find((b) => b.id === primaryId);
   const save: Save = (change) => void refresh(change);
   function topics(patch: Partial<FollowUpSettings>) {
@@ -403,7 +404,7 @@ export function ProactivitySettings({
             <details>
               <summary>
                 {t`Watched pull requests`} ·{" "}
-                {view.watches?.filter((w) => !w.stopped && !w.closed && w.until > Date.now()).length ?? 0}/5
+                {activeWatches}/5
               </summary>
               {!view.watches?.length && (
                 <p>{t`Share a GitHub pull request link in your private chat to start watching.`}</p>
@@ -429,7 +430,7 @@ export function ProactivitySettings({
                       !w.closed && (
                         <Button
                           size="sm"
-                          disabled={busy}
+                          disabled={busy || (!active && activeWatches >= 5)}
                           onClick={() => save({ kind: "watch", id: w.id, enabled: !active })}
                         >
                           {active ? t`Stop watching` : t`Watch again for seven days`}

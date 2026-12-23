@@ -217,6 +217,7 @@ it("defaults to three follow-up topics and saves a global pause with the current
 });
 it("keeps edits in the open form and only sends the offer ID for a snooze",async()=>{
  const state={revision:4,noticeId:"n1",githubId:"git",watches:[{id:"org/repo#7",next:0,until:Date.now()+86400000,stopped:false}],canCheck:true,settings:DEFAULT_FOLLOW_UP_SETTINGS,zone:"UTC",available:true,primaryId:"one",bots:[{id:"one",name:"Mico",model:"Model"}],mailboxes:[],controls:{contact:false,limit:null,reserve:0},offers:[{id:"offer",draft:"Hello",title:"Meeting",sources:[{id:"m",quote:"Private quote",at:"2026-12-23T08:00Z"}]}],history:[]};
+ state.watches.push(...[1,2,3,4,5].map(n=>({id:"org/repo#"+n,next:0,until:Date.now()+86400000,stopped:n===5})));
  const followUpNotice=vi.fn(async()=>null);
  const updateAssistance=vi.fn(async()=>state);
  mocked.client={preferences:{assistance:async()=>state,updateAssistance,followUpNotice}} as unknown as RpcClient;
@@ -236,6 +237,8 @@ it("keeps edits in the open form and only sends the offer ID for a snooze",async
  try{await click("Copy draft");expect(writeText).toHaveBeenCalledWith("Local edit")}finally{Reflect.deleteProperty(navigator,"clipboard")}
  await click("Later · 2 hours");
  expect(updateAssistance).toHaveBeenCalledWith({revision:4,change:{kind:"rate",action:"later",id:"offer"}});
+ expect(el.textContent).toContain("5/5");
+ expect([...el.querySelectorAll("button")].find(b=>b.textContent==="Watch again for seven days")?.disabled).toBe(true);
  await click("Stop watching");
  expect(updateAssistance).toHaveBeenLastCalledWith({revision:4,change:{kind:"watch",id:"org/repo#7",enabled:false}});
  await click("Check now");

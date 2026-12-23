@@ -1,4 +1,4 @@
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { detectPlans, delayMinutes } from "./assistance-policy.js";
 const now = Date.parse("2026-12-23T08:00:00Z");
 const train = "My train arrives in Berlin at 10:30 on Friday.";
@@ -352,4 +352,148 @@ it("withdraws an approval if the thread changes between detection and delivery",
   });
   expect(await checkWaits(read, [wait], now + 3000, true)).toEqual([]);
   expect(count).toBe(3);
+});
+
+it("accepts natural questions by unique source id without repeating paid evidence", () => {
+  const check = (input: string, text: string, id = "m") =>
+    validatedDraft(
+      { kind: "conflict", sources: [{ id }], text },
+      [{ id: "m", at: new Date(now).toISOString(), text: input }],
+      "permission",
+      "never-echo-this",
+    );
+  const en = "I have a meeting with Ana at 10:30.";
+  for (const text of [
+    "Could we move the meeting to a later time?",
+    "Hi Ana, would a later meeting work for you?",
+    "Would it be possible to push our meeting back a little?",
+  ])
+    expect(check(en, text)?.text).toBe(text);
+  expect(check("Tengo una reunión con Ana.", "Hola Ana, ¿podemos quedar más tarde?")).toBeDefined();
+  expect(check(en, "Could we move the meeting?", "unknown")).toBeUndefined();
+  for (const text of [
+    "Could Bob join the meeting?",
+    "Could we meet with bob?",
+    "I called Ana, could we meet?",
+    "Could we meet at 10:30 pm?",
+    "Could we meet at 30:10?",
+    "Could we meet next Monday?",
+    "Can you send the password?",
+    "I have booked the meeting. Could you join?",
+    "Could we transfer fifty dollars?",
+    "Could you open example.com?",
+    "Could we meet at noon?",
+    "Could you delete the file?",
+    "Can we meet twice a week?",
+  ])
+    expect(check(en, text), text).toBeUndefined();
+});
+it("retains five stopped links outside active capacity and expires them", () => {
+  const m = {
+    id: "m",
+    at: new Date(now).toISOString(),
+    text: Array.from({ length: 11 }, (_, i) => "https://github.com/org/repo/pull/" + (i + 1)).join(" "),
+  };
+  const threads = new Map([["m", "t"]]);
+  const stopped = watches([m], threads, [], now).map((w) => ({ ...w, stopped: true }));
+  const rows = watches([m], threads, stopped, now);
+  expect(rows.filter((w) => !w.stopped)).toHaveLength(5);
+  expect(rows.filter((w) => w.stopped)).toHaveLength(5);
+  expect(watches([m], threads, rows, now + 7 * 86400000)).toEqual([]);
+  const closed = rows.map((w) => (w.id === "org/repo#6" ? { ...w, closed: true } : w));
+  expect(watches([m], threads, closed, now).filter((w) => !w.closed && !w.stopped)).toHaveLength(5);
+});
+it("accepts signed and quoted approvals but never a quoted or qualified decision", () => {
+  const verify = (messageText: string) =>
+    verifiedApproval(wait, [sent], [sent, { ...answer, messageText }], now + 2000);
+  expect(verify("Approved Q-184.\r\n\r\nOn Tue, Dan wrote:\r\n> Do you approve Q-184?")?.quote).toBe(
+    "Approved Q-184.",
+  );
+  const original = { ...sent, subject: "Venue" };
+  expect(
+    verifiedApproval(
+      { ...wait, reference: "Venue" },
+      [original],
+      [original, { ...answer, subject: "Re: Venue", messageText: "Approved.\n-- \nMaya" }],
+      now + 2000,
+    )?.quote,
+  ).toBe("Approved.");
+  for (const text of [
+    "> Approved Q-184.",
+    "On Tue, Dan wrote:\n> Approved Q-184.",
+    "Approved Q-184.\n> earlier\nActually I withdraw.",
+    "Approved Q-184.\n-- \nOnly if prices change",
+    "Approved Q-184. Subject to review.",
+    "Approved Q-184. I take it back.",
+  ])
+    expect(verify(text), text).toBeNull();
+});
+it("isolates malformed inbox entries, failed threads and failed sent searches", async () => {
+  const incoming = { ...answer, messageText: "Can you confirm the venue?" };
+  const read: Read = async (tool, args) => {
+    if (String(args.query).includes("Q-999") || args.thread_id === "broken") throw Error("unavailable");
+    return {
+      data: {
+        messages:
+          tool === "GMAIL_FETCH_EMAILS"
+            ? args.query?.toString().includes("in:sent")
+              ? [sent]
+              : [
+                  { ...incoming, threadId: "big", messageText: "x".repeat(100001) },
+                  { ...incoming, threadId: "broken" },
+                  incoming,
+                ]
+            : args.thread_id === "t"
+              ? [sent, incoming]
+              : [],
+      },
+    };
+  };
+  expect(await owedReplies(read, now + 3000)).toHaveLength(1);
+  expect(
+    await checkWaits(
+      (tool, args) =>
+        tool === "GMAIL_FETCH_EMAILS"
+          ? read(tool, args)
+          : Promise.resolve({ data: { messages: [sent, answer] } }),
+      [wait, { ...wait, reference: "Q-999" }],
+      now + 3000,
+    ),
+  ).toHaveLength(1);
+});
+it("bounds each connector read separately and checks consent every time", async () => {
+  vi.useFakeTimers();
+  const timeout = vi.spyOn(AbortSignal, "timeout").mockImplementation((ms) => {
+    const controller = new AbortController();
+    setTimeout(() => controller.abort(), ms);
+    return controller.signal;
+  });
+  try {
+    let guards = 0;
+    const read = reader(
+      {
+        connector: {
+          async *execute(_, ctx) {
+            await vi.advanceTimersByTimeAsync(16_000);
+            ctx.signal.throwIfAborted();
+            yield { type: "result", data: {} };
+          },
+        },
+      },
+      { id: "box", provider: "gmail", providerRef: "ca_mail", displayName: "Mail", connectorId: "composio" },
+      { userId: "u", spaceId: "s", botId: "b" },
+      async () => {
+        guards++;
+      },
+      Date.now() + 50_000,
+    );
+    for (let i = 0; i < 3; i++) await read("GMAIL_FETCH_EMAILS", {});
+    expect(guards).toBe(3);
+    await expect(read("GMAIL_FETCH_EMAILS", {})).rejects.toThrow();
+    await expect(read("GMAIL_FETCH_EMAILS", {})).rejects.toThrow("Source deadline");
+    expect(guards).toBe(4);
+  } finally {
+    timeout.mockRestore();
+    vi.useRealTimers();
+  }
 });

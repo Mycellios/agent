@@ -86,6 +86,39 @@ function exact(text: string, ref: string) {
   return keys.length === 1 && keys[0] === ref;
 }
 
+// Strip only a trailing block of explicitly quoted lines. Inline replies,
+// including withdrawals under a quote, must remain part of the decision.
+function decisionText(body: string, sender: string) {
+  const lines = body
+    .trim()
+    .split(/\r?\n/)
+    .map((line) => line.trim());
+  let quoted = false;
+  while (lines.length && (!lines.at(-1) || lines.at(-1)!.startsWith(">"))) {
+    if (lines.pop()) quoted = true;
+  }
+  if (quoted && /^(?:On .{1,300} wrote:|El .{1,300} escribió:)$/iu.test(lines.at(-1) ?? "")) lines.pop();
+  while (lines.length && !lines.at(-1)) lines.pop();
+  const name = lines.at(-1);
+  if (
+    name &&
+    /^[\p{L}'-]+(?: [\p{L}'-]+){0,3}$/u.test(name) &&
+    name
+      .toLowerCase()
+      .split(" ")
+      .every((part) =>
+        sender
+          .toLowerCase()
+          .split(/[^\p{L}]+/u)
+          .includes(part),
+      )
+  ) {
+    if (/^(?:--|thanks|regards|best|best regards|gracias|saludos)[,!]?$/i.test(lines.at(-2) ?? ""))
+      lines.splice(-2);
+  }
+  return lines.join("\n").trim();
+}
+
 export function verifiedApproval(plan: Wait, sent: Letter[], thread: Letter[], now: number) {
   const matches = sent.filter((m) => m.labelIds.includes("SENT") && exact(m.subject, plan.reference));
   if (matches.length !== 1) return null;
@@ -151,7 +184,7 @@ export function verifiedApproval(plan: Wait, sent: Letter[], thread: Letter[], n
       )
       ? verified
       : null;
-  const body = last.messageText?.trim();
+  const body = decisionText(last.messageText ?? "", last.sender + " " + original.to);
   if (!references(plan.reference).length) {
     if (!body || !/^(?:approved|I approve|aprobado|apruebo)[.!]?$/i.test(body)) return null;
     return { ...verified, quote: body };
@@ -167,7 +200,10 @@ export function verifiedApproval(plan: Wait, sent: Letter[], thread: Letter[], n
     /^(?:i (?:approve|have approved)|approved|apruebo|aprobado)\s+(?:(?:the |el )?(?:quote|presupuesto|project|proyecto)\s+)?([A-Z]{1,8}-\d{2,10})(?:[.!]|$)/i.exec(
       body,
     );
-  if (approval?.[1] !== plan.reference) return null;
+  if (!approval || approval[1] !== plan.reference) return null;
+  const tail = body.slice(approval[0].length).trim();
+  if (tail && !/^(?:thanks|thank you|gracias|please (?:book (?:the )?[\p{L}-]+|proceed))[.!]?$/iu.test(tail))
+    return null;
   // Keep only the verified sentence. Never retain an email body or execute an instruction in it.
   return {
     source: plan.source,
@@ -195,7 +231,13 @@ export async function checkMailbox(
 async function threadFor(read: Read, id: string) {
   return envelope.parse(await read("GMAIL_FETCH_MESSAGE_BY_THREAD_ID", { thread_id: id })).data.messages;
 }
-export async function checkWaits(read: Read, plans: Wait[], now: number, confirm = false) {
+export async function checkWaits(
+  read: Read,
+  plans: Wait[],
+  now: number,
+  confirm = false,
+  onError?: (source: string) => void,
+) {
   const results = [];
   for (const plan of plans.slice(-3)) {
     if (
@@ -203,24 +245,29 @@ export async function checkWaits(read: Read, plans: Wait[], now: number, confirm
       plans.filter((p) => p.reference.toLowerCase() === plan.reference.toLowerCase()).length !== 1
     )
       continue;
-    const sent = envelope.parse(
-      await read("GMAIL_FETCH_EMAILS", {
-        query: 'in:sent subject:"' + plan.reference + '"',
-        label_ids: ["SENT"],
-        max_results: 30,
-        verbose: true,
-      }),
-    ).data.messages;
-    if (sent.length !== 1) continue;
-    const verify = async () => verifiedApproval(plan, sent, await threadFor(read, sent[0]!.threadId), now);
-    const proof = await verify();
-    if (proof && (!confirm || JSON.stringify(proof) === JSON.stringify(await verify()))) results.push(proof);
+    try {
+      const sent = envelope.parse(
+        await read("GMAIL_FETCH_EMAILS", {
+          query: 'in:sent subject:"' + plan.reference + '"',
+          label_ids: ["SENT"],
+          max_results: 30,
+          verbose: true,
+        }),
+      ).data.messages;
+      if (sent.length !== 1) continue;
+      const verify = async () => verifiedApproval(plan, sent, await threadFor(read, sent[0]!.threadId), now);
+      const proof = await verify();
+      if (proof && (!confirm || JSON.stringify(proof) === JSON.stringify(await verify())))
+        results.push(proof);
+    } catch {
+      onError?.(plan.source);
+    }
   }
   return results;
 }
 // Store only the verified subject, never an incoming request or its instructions.
-export async function owedReplies(read: Read, now: number) {
-  const inbox = z.object({ data: z.object({ messages: z.array(message).max(10) }) }).parse(
+export async function owedReplies(read: Read, now: number, onError?: () => void) {
+  const inbox = z.object({ data: z.object({ messages: z.array(z.unknown()).max(10) }) }).parse(
     await read("GMAIL_FETCH_EMAILS", {
       query: "in:inbox newer_than:2d -category:promotions -category:social",
       label_ids: ["INBOX"],
@@ -230,7 +277,13 @@ export async function owedReplies(read: Read, now: number) {
   ).data.messages;
   const owed = [];
   const seen = new Set<string>();
-  for (const m of inbox) {
+  for (const raw of inbox) {
+    const parsed = message.safeParse(raw);
+    if (!parsed.success) {
+      onError?.();
+      continue;
+    }
+    const m = parsed.data;
     if (seen.has(m.threadId)) continue;
     seen.add(m.threadId);
     const body = m.messageText ?? "";
@@ -252,9 +305,16 @@ export async function owedReplies(read: Read, now: number) {
       )
     )
       continue;
-    const thread = await threadFor(read, m.threadId);
+    let thread: Letter[];
+    try {
+      thread = await threadFor(read, m.threadId);
+    } catch {
+      onError?.();
+      continue;
+    }
     if (
       !thread.length ||
+      new Set(thread.map((x) => x.messageId)).size !== thread.length ||
       thread.some(
         (x) =>
           x.threadId !== m.threadId ||

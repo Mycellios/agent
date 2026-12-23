@@ -27,7 +27,7 @@ export function watches(messages: Source[], threads: Map<string, string>, prior:
       if (found.has(id)) continue;
       const old = prior.find((w) => w.id === id);
       if (old && messages.some((m) => m.id === old.source && fingerprint(m) === old.hash)) {
-        found.set(id, old);
+        if (old.until > now) found.set(id, old);
         continue;
       }
       if (Date.parse(message.at) + week <= now) continue;
@@ -42,9 +42,16 @@ export function watches(messages: Source[], threads: Map<string, string>, prior:
       });
     }
   }
-  // Keep stopped rows visible and restorable even when more links arrive.
-  const rank = (w: Watch) => (w.stopped ? 0 : w.closed || w.until <= now ? 2 : 1);
-  return [...found.values()].sort((a, b) => rank(a) - rank(b)).slice(0, 5);
+  const rows = [...found.values()];
+  // Keep closed ids until expiry so a refresh cannot rediscover the same link.
+  return [
+    ...rows.filter((w) => !w.closed && !w.stopped).slice(0, 5),
+    ...rows
+      .filter((w) => !w.closed && w.stopped)
+      .sort((a, b) => b.until - a.until)
+      .slice(0, 5),
+    ...rows.filter((w) => w.closed).slice(0, 5),
+  ];
 }
 const pull = z.object({
   number: z.number(),

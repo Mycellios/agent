@@ -36,8 +36,8 @@ vi.mock("@expo/ui/community/menu", () => ({
 vi.mock("../components/settings-group", () => ({
   SettingsGroup: ({ children }: { children: ReactNode }) => <section>{children}</section>,
   SettingsFooter: "p",
-  SettingsRow: ({ title, onPress }: { title: string; onPress: () => void }) => (
-    <button onClick={onPress}>{title}</button>
+  SettingsRow: ({ title, onPress, disabled, value }: { title: string; onPress: () => void; disabled?:boolean; value?:string }) => (
+    <button disabled={disabled} data-value={value} onClick={onPress}>{title}</button>
   ),
   SettingsSwitch: ({
     label,
@@ -106,6 +106,10 @@ it("shows private drafts on mobile and enables contact only through an explicit 
     await click("Watched pull requests");
     await click("Watch again for seven days");
     expect(rpc).toHaveBeenLastCalledWith("preferences/updateAssistance",{revision:2,change:{kind:"watch",id:"org/repo#7",enabled:true}});
+    state.watches.push(...[1,2,3,4,5].map(n=>({id:"org/repo#"+n,next:0,until:Date.now()+86400000,stopped:false})));
+    await click("Refresh");
+    expect(el.querySelector('[data-value="5/5"]')).toBeTruthy();
+    expect([...el.querySelectorAll("button")].find(b=>b.textContent==="Watch again for seven days")?.disabled).toBe(true);
     await click("Sources");
     await click("Private AI drafts");
     expect(rpc).toHaveBeenLastCalledWith("preferences/updateAssistance",{revision:2,change:{kind:"drafts",enabled:true}});

@@ -79,7 +79,7 @@ const url = process.env.TEST_DATABASE_URL;
     }
   });
   function fixture() {
-    const jobs = { enqueue: vi.fn(async () => {}), cancel: vi.fn(async () => {}), close: vi.fn(async () => {}) };
+    const jobs = { enqueue: vi.fn(async (_job: ReturnType<typeof followUpJob>) => {}), cancel: vi.fn(async () => {}), close: vi.fn(async () => {}) };
     const resolveModel = vi.fn(async () => ({
       provider: "openai-compatible",
       id: "mycellios/managed/test",
@@ -899,7 +899,7 @@ const url = process.env.TEST_DATABASE_URL;
       const result=await response.json();
       const choice=result.response.choices[0];
       choice.message.content=JSON.stringify({...JSON.parse(choice.message.content),drafts:[{
-        kind:"commitment",sources:[{id:message.id,quote:text}],text:"¿Podemos revisar la propuesta?"
+        kind:"commitment",sources:[{id:message.id}],text:"¿Podemos revisar la propuesta?"
       }]});
       return Response.json(result);
     });
@@ -968,6 +968,13 @@ const url = process.env.TEST_DATABASE_URL;
     await dispatch();
     expect(calls).toBe(8);
     expect(deps.notifications.send).toHaveBeenCalledOnce();
+    const paused=await change((await read()).revision,{kind:"watch",id:"org/repo#7",enabled:false});
+    await send([1,2,3,4,5].map(n=>"https://github.com/org/repo/pull/"+n).join(" "),now);
+    expect((await read()).watches).toHaveLength(6);
+    await expect(change(paused.revision,{kind:"watch",id:"org/repo#7",enabled:true})).rejects.toBeInstanceOf(AssistanceConflict);
+    const room=await change(paused.revision,{kind:"watch",id:"org/repo#1",enabled:false});
+    const restored=await change(room.revision,{kind:"watch",id:"org/repo#7",enabled:true});
+    expect(restored.watches?.find(w=>w.id==="org/repo#7")?.stopped).toBe(false);
     await system.connection.update({where:{id:box.id},data:{providerRef:"ca_replaced"}});
     await dispatch();
     expect(calls).toBe(8);
@@ -1063,8 +1070,23 @@ const url = process.env.TEST_DATABASE_URL;
     expect(await ping(signal.signalKey!,"evt")).toBe(true);
     expect(await ping(signal.signalKey!,"evt")).toBe(true);
     expect(deps.jobs.enqueue).toHaveBeenCalledTimes(1);
+    const start=Date.now();
+    expect(await ping(signal.signalKey!,"evt2")).toBe(true);
+    expect(await ping(signal.signalKey!,"evt3")).toBe(true);
+    expect(deps.jobs.enqueue).toHaveBeenCalledTimes(2);
+    expect(deps.jobs.enqueue).toHaveBeenLastCalledWith(expect.objectContaining({
+      availableAt:expect.any(Date),replaceKey:expect.not.stringMatching(/^follow-up:assist:/)
+    }));
+    const trailing=deps.jobs.enqueue.mock.calls[1]![0];
+    expect(trailing.availableAt!.getTime()).toBeGreaterThan(start+10000);
     const rotated=await change(signal.revision,{kind:"signal",enabled:true});
     expect(await ping(signal.signalKey!,"other")).toBe(false);
+    deps.jobs.enqueue.mockClear();
+    deps.jobs.enqueue.mockRejectedValueOnce(Error("queue down"));
+    await expect(ping(rotated.signalKey!,"retry")).rejects.toThrow("queue down");
+    expect(await ping(rotated.signalKey!,"retry")).toBe(true);
+    expect(deps.jobs.enqueue).toHaveBeenCalledTimes(2);
+    expect(deps.jobs.enqueue.mock.calls[0]).toEqual(deps.jobs.enqueue.mock.calls[1]);
     const disabled=await change(rotated.revision,{kind:"signal",enabled:false});
     expect(await ping(rotated.signalKey!,"other")).toBe(false);
     const queued = await change(disabled.revision, { kind: "check" });
@@ -1085,13 +1107,36 @@ const url = process.env.TEST_DATABASE_URL;
       "GMAIL_FETCH_EMAILS",
       "GMAIL_FETCH_MESSAGE_BY_THREAD_ID",
     ]);
+    reply.messageText="Approved Q-184.\n-- \nMaya";
+    const scan=await change((await read()).revision,{kind:"inbox",enabled:true});
+    const partial={async *execute(call,context){
+      if(call.tool==="GMAIL_FETCH_EMAILS" && String(call.args.query).includes("in:inbox")) {
+        yield {type:"result",data:{data:{messages:[{...reply,messageText:"x".repeat(100001)}]}}};
+      } else yield* connector.execute(call,context);
+    }} satisfies Pick<ConnectorProvider,"execute">;
+    await runAsTenant(scope,()=>dispatchAssistance({...deps,connector:partial},threadId));
+    expect(scan.inbox).toBe(true);
+    expect((await read()).offers.some(o=>o.kind==="unblocked")).toBe(true);
+    const live=await change(scan.revision,{kind:"signal",enabled:true});
+    await ping(live.signalKey!,"first");
+    deps.jobs.enqueue.mockClear();
+    const racing={async *execute(){
+      await ping(live.signalKey!,"during-read");
+      yield {type:"result",data:{data:{messages:[sent]}}};
+    }} satisfies Pick<ConnectorProvider,"execute">;
+    await runAsTenant(scope,()=>dispatchAssistance({...deps,connector:racing},threadId));
+    expect(deps.jobs.enqueue).toHaveBeenCalledWith(expect.objectContaining({
+      availableAt:new Date(Date.now()+15_000),replaceKey:expect.stringMatching(/^inbox:/)
+    }));
+    expect(deps.jobs.enqueue).toHaveBeenCalledTimes(1);
+    const beforeRevoke=calls.length;
     await system.connection.update({
       where: { id: box.id },
       data: { status: "revoked" },
     });
     await dispatch();
     expect((await read()).mailStatus).toBe("unavailable");
-    expect(calls).toHaveLength(4);
+    expect(calls).toHaveLength(beforeRevoke);
     expect(deps.transport).not.toHaveBeenCalled();
   });
 });
