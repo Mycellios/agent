@@ -17,6 +17,8 @@ vi.mock("@mycellios/ui-web", () => ({
   OptionSelect: ({ options, value, onValueChange, ...props }: Record<string, unknown> & { options: { value: string; label: string }[]; value: string; onValueChange: (value: string) => void }) => <select {...props} value={value} onChange={event => onValueChange(event.target.value)}>{options.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}</select>,
 }));
 vi.mock("../../components/SettingsRows", () => ({ SettingsGroup: ({ title, children }: { title?: ReactNode; children: ReactNode }) => <section>{title}{children}</section>, SettingsRow: ({ label, description, control }: { label: ReactNode; description: ReactNode; control: ReactNode }) => <div>{label}{description}{control}</div> }));
+import { ProactivitySettings } from "./ProactivitySettings";
+import {DEFAULT_FOLLOW_UP_SETTINGS,type AssistanceUpdate} from "@mycellios/contracts";
 import { MicoBehaviorSettings } from "./MicoBehaviorSettings";
 let root: Root, el: HTMLDivElement;
 const bots = [{ id: "one", name: "Mico One", color: "green" }, { id: "two", name: "Mico Two", color: "purple" }] as Bot[];
@@ -193,17 +195,59 @@ it("starts a plan right away unless the owner picks a wait, and can go back to r
   expect(wait().value).toBe("0");
 });
 
-it("defaults to three follow-up topics and saves a global pause with the current revision", async () => {
-  const state = initial();
-  const updateMicos = vi.fn(async input => ({ ...state, defaults: { ...state.defaults, ...input.patch } }));
-  mocked.client = { preferences: { micos: vi.fn(async () => state), updateMicos } } as unknown as RpcClient;
-  await render();
-  const toggle = (name: string) => el.querySelector<HTMLButtonElement>(`[aria-label="${name}"]`)!;
-  expect(toggle("Ideas to revisit").getAttribute("aria-checked")).toBe("false");
-  expect(toggle("Deadlines").getAttribute("aria-checked")).toBe("true");
-  await act(async () => toggle("Follow up across all Micos").click());
-  expect(updateMicos).toHaveBeenCalledWith({ kind: "defaults", revision: 1, patch: { followUps: {
-    enabled: false, commitment: true, waiting: true, goal: true, idea: false, startHour: 9, endHour: 19,
-  } } });
-  expect(toggle("Deadlines")).toBeNull();
+it("links Mico behavior to the dedicated proactivity section",async()=>{
+ const onProactivity=vi.fn();
+ mocked.client={preferences:{micos:async()=>initial()}} as unknown as RpcClient;
+ await act(async()=>root.render(<MicoBehaviorSettings bots={bots} onBusyChange={busy} onProactivity={onProactivity}/>));
+ await act(async()=>[...el.querySelectorAll("button")].find(b=>b.textContent?.includes("Proactivity"))!.click());
+ expect(onProactivity).toHaveBeenCalledOnce();
+ expect(el.querySelector('[aria-label="Deadlines"]')).toBeNull();
+});
+it("defaults to three follow-up topics and saves a global pause with the current revision",async()=>{
+ const state={revision:1,settings:DEFAULT_FOLLOW_UP_SETTINGS,zone:"UTC",available:true,bots:[],mailboxes:[],controls:{contact:false},offers:[],history:[]};
+ const updateAssistance=vi.fn(async({change}:AssistanceUpdate)=>({...state,revision:2,settings:change.kind==="topics"?change.settings:state.settings}));
+ mocked.client={preferences:{assistance:async()=>state,updateAssistance}} as unknown as RpcClient;
+ await act(async()=>root.render(<ProactivitySettings/>));
+ const toggle=(name:string)=>el.querySelector<HTMLButtonElement>(`[aria-label="${name}"]`)!;
+ expect(toggle("Ideas to revisit").getAttribute("aria-checked")).toBe("false");
+ expect(toggle("Deadlines").getAttribute("aria-checked")).toBe("true");
+ await act(async()=>toggle("Follow up across all Micos").click());
+ expect(updateAssistance).toHaveBeenCalledWith({revision:1,change:{kind:"topics",settings:{...DEFAULT_FOLLOW_UP_SETTINGS,enabled:false}}});
+ expect(el.textContent).toContain("Proactivity is paused");
+ await act(async()=>[...el.querySelectorAll("button")].find(b=>b.textContent==="Alerts")!.click());
+ expect(el.querySelector<HTMLSelectElement>('[aria-label="Time zone"]')!.disabled).toBe(true);
+});
+it("keeps edits in the open form and only sends the offer ID for a snooze",async()=>{
+ const state={revision:4,noticeId:"n1",githubId:"git",watches:[{id:"org/repo#7",next:0,until:Date.now()+86400000,stopped:false}],canCheck:true,settings:DEFAULT_FOLLOW_UP_SETTINGS,zone:"UTC",available:true,primaryId:"one",bots:[{id:"one",name:"Mico",model:"Model"}],mailboxes:[],controls:{contact:false,limit:null,reserve:0},offers:[{id:"offer",draft:"Hello",title:"Meeting",sources:[{id:"m",quote:"Private quote",at:"2026-12-23T08:00Z"}]}],history:[]};
+ state.watches.push(...[1,2,3,4,5].map(n=>({id:"org/repo#"+n,next:0,until:Date.now()+86400000,stopped:n===5})));
+ const followUpNotice=vi.fn(async()=>null);
+ const updateAssistance=vi.fn(async()=>state);
+ mocked.client={preferences:{assistance:async()=>state,updateAssistance,followUpNotice}} as unknown as RpcClient;
+ await act(async()=>root.render(<ProactivitySettings/>));
+ const click=async(text:string)=>act(async()=>[...el.querySelectorAll("button")].find(b=>b.textContent===text)!.click());
+ await click("Alerts");
+ const zone = el.querySelector<HTMLSelectElement>('[aria-label="Time zone"]')!;
+ expect(zone.disabled).toBe(false);
+ await act(async()=>{zone.value="Asia/Tokyo";zone.dispatchEvent(new Event("change",{bubbles:true}))});
+ expect(updateAssistance).toHaveBeenCalledWith({revision:4,change:{kind:"topics",settings:DEFAULT_FOLLOW_UP_SETTINGS,zone:"Asia/Tokyo"}});
+ updateAssistance.mockClear();
+ await click("Sources");
+ expect(el.textContent).toContain("Private AI drafts");
+ expect(followUpNotice).not.toHaveBeenCalled();
+ await click("Follow-ups");
+ expect(followUpNotice).toHaveBeenCalledWith({action:"read",id:"n1"});
+ const field=el.querySelector("textarea")!;
+ await act(async()=>{Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,"value")!.set!.call(field,"Local edit");field.dispatchEvent(new Event("input",{bubbles:true}))});
+ expect(updateAssistance).not.toHaveBeenCalled();
+ const writeText=vi.fn(async()=>{});
+ Object.defineProperty(navigator,"clipboard",{configurable:true,value:{writeText}});
+ try{await click("Copy draft");expect(writeText).toHaveBeenCalledWith("Local edit")}finally{Reflect.deleteProperty(navigator,"clipboard")}
+ await click("Later · 2 hours");
+ expect(updateAssistance).toHaveBeenCalledWith({revision:4,change:{kind:"rate",action:"later",id:"offer"}});
+ expect(el.textContent).toContain("5/5");
+ expect([...el.querySelectorAll("button")].find(b=>b.textContent==="Watch again for seven days")?.disabled).toBe(true);
+ await click("Stop watching");
+ expect(updateAssistance).toHaveBeenLastCalledWith({revision:4,change:{kind:"watch",id:"org/repo#7",enabled:false}});
+ await click("Check now");
+ expect(updateAssistance).toHaveBeenLastCalledWith({ revision:4, change:{kind:"check"} });
 });

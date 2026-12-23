@@ -36,6 +36,11 @@ describe("expo push tickets", () => {
     expect(expoPushData(message, "s", "delivery")).toMatchObject({ taskThreadId: "t", spaceId: "s", botId: "b" });
     expect(expoPushData({ ...message, groupId: "g" }, "s", "delivery")).not.toHaveProperty("taskThreadId");
   });
+  it("marks only suggestions, with no evidence in tap data", () => {
+    const message = { kind: "completion" as const, title: "Private", body: "Private", botId: "b", threadId: "t", followUpMessageId: "msg" };
+    expect(expoPushData(message, "s", "d")).not.toHaveProperty("suggestionId");
+    expect(expoPushData({ ...message, suggestion: true }, "s", "d")).toEqual({ kind:"completion", botId:"b", threadId:"t", spaceId:"s", deliveryId:"d", suggestionId:"msg" });
+  });
   it("reads a single Expo ticket and a ticket array", () => {
     expect(expoPushErrorMessage({ data: { status: "ok", id: "1" } }, 200)).toBeUndefined();
     expect(expoPushErrorMessage({ data: { status: "error", message: "bad token" } }, 200)).toBe(

@@ -9028,3 +9028,12 @@ msgstr "Hata veren Micos sayısı: {0}"
 #: src/pages/shell/needs-you-group.tsx
 msgid "Hide these alerts"
 msgstr "Bu uyarıları gizle"
+
+msgid "Check now"
+msgstr "Şimdi kontrol et"
+
+msgid "Mailbox check queued. Refresh to see the result."
+msgstr "Posta kutusu kontrolü sıraya alındı. Sonucu görmek için yenileyin."
+
+msgid "You have a private suggestion."
+msgstr "Size özel bir öneri var."

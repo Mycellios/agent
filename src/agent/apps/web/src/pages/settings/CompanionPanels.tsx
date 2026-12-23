@@ -14,6 +14,7 @@ export function MicosSettingsPanel({
   bots = [],
   onOpen,
   onModels,
+  onProactivity,
   onBusyMessageModeChange,
   onBusyChange,
   onDirtyChange,
@@ -22,6 +23,7 @@ export function MicosSettingsPanel({
   onDirtyChange?: (dirty: boolean) => void;
   onOpen?: (id: string) => void;
   onSkills?: () => void;
+  onProactivity?: () => void;
   onModels?: () => void;
   onBusyMessageModeChange?: (id: string, value: BusyMessageMode | null) => Promise<void>;
   onBusyChange?: (busy: boolean) => void;
@@ -64,7 +66,7 @@ export function MicosSettingsPanel({
   }
   return (
     <div className="rk-settings-panel space-y-6">
-      <MicoBehaviorSettings bots={bots} onBusyChange={setPolicySaving} onDirtyChange={onDirtyChange} />
+      <MicoBehaviorSettings onProactivity={onProactivity} bots={bots} onBusyChange={setPolicySaving} onDirtyChange={onDirtyChange} />
       <SettingsGroup title={t`Preferences`}>
         <SettingsRow label={t`Models and connections`} description={t`Choose a provider once. Your Micos use it automatically.`}
           control={<Button variant="outline" size="sm" disabled={!onModels || saving} onClick={onModels}>{t`Manage`}</Button>} />

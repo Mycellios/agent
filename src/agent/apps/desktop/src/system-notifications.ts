@@ -26,6 +26,13 @@ export function notificationDestination(value: unknown, appUrl: string): string 
     if (url.origin !== app.origin || url.username || url.password || url.hash ||
       !/^\/app(?:\/(?:g\/)?[a-zA-Z0-9_-]{1,160})?$/.test(url.pathname.slice(base.length)) ||
       !url.pathname.startsWith(`${base}/app`)) return null;
+    if (url.searchParams.has("followUps")) {
+      const space = url.searchParams.get("noticeSpace");
+      return url.pathname === base + "/app" && space && /^[a-zA-Z0-9_-]{1,160}$/.test(space) &&
+        url.searchParams.size === 4 && url.searchParams.get("space") === space &&
+        url.searchParams.get("settings") === "proactivity" && url.searchParams.get("followUps") === "list"
+        ? url.href : null;
+    }
     for (const [key, id] of url.searchParams) {
       if (!["task", "noticeSpace", "m"].includes(key) || !/^[a-zA-Z0-9_-]{1,160}$/.test(id) || url.searchParams.getAll(key).length !== 1) return null;
     }

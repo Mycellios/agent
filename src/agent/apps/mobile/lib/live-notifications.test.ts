@@ -1,3 +1,4 @@
+import { onSuggestion } from "./suggestion-notice";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("expo-modules-core", () => ({ requireNativeModule: vi.fn() }));
@@ -83,6 +84,18 @@ describe("notification thread targeting", () => {
     ).resolves.toMatchObject({ shouldShowBanner: true, shouldShowList: true });
   });
 
+  it("routes only private suggestions to the foreground without showing a second banner", async () => {
+    const received = vi.fn();
+    const remove = onSuggestion(received);
+    try {
+      await setOpenNotificationThread({ botId: "open" });
+      for (const botId of ["other","open"]) {
+        const data = { kind: "completion", botId, spaceId: "space", suggestionId: "msg", body: "sensitive" };
+        expect(await foregroundHandler()?.handleNotification({ request: { content: { data } } } as never)).toMatchObject({shouldShowBanner:false,shouldShowList:false});
+      }
+      expect(received.mock.calls).toEqual([[{id:"msg",spaceId:"space"}]]);
+    } finally { remove(); }
+  });
   it.each(["help", "takeover", "failure"])("still presents %s from another chat", async (kind) => {
     await setOpenNotificationThread({ botId: "bot-1" });
     await expect(

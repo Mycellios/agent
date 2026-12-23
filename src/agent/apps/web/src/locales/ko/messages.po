@@ -9028,3 +9028,12 @@ msgstr "오류가 발생한 Micos {0}개"
 #: src/pages/shell/needs-you-group.tsx
 msgid "Hide these alerts"
 msgstr "이 알림 숨기기"
+
+msgid "Check now"
+msgstr "지금 확인"
+
+msgid "Mailbox check queued. Refresh to see the result."
+msgstr "메일함 확인이 대기열에 추가되었습니다. 새로고침하여 결과를 확인하세요."
+
+msgid "You have a private suggestion."
+msgstr "비공개 제안이 있습니다."

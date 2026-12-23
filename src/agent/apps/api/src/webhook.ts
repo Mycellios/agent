@@ -1,3 +1,4 @@
+import {inboxSignal} from "@mycellios/adapters";
 import { SecretStoreUnavailableError } from "@mycellios/adapter-kit";
 import { hasValidBearerToken } from "@mycellios/core";
 import type { Hono } from "hono";
@@ -35,6 +36,12 @@ export function webhookPath(botId: string): string {
 }
 
 export function mountWebhookHttpRoutes(app: Hono, deps: WebhookDeps) {
+  app.post("/api/v1/bots/inbox-signal",async c=>{
+    const body=await readBoundedBody(c.req.raw,1024);
+    if(body===null)return c.body(null,413);
+    const ok=await inboxSignal(deps.prisma,deps.jobs,c.req.header("authorization"),c.req.header("idempotency-key"));
+    return c.body(null,ok?202:401);
+  });
   const secretCache: WebhookSecretCache = new Map();
 
   app.post("/api/v1/bots/:botId/webhook", async (c) => {

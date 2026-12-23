@@ -37,7 +37,7 @@ const payloadSchemas = {
     }).optional(),
     idle: z.boolean().optional(),
   }),
-  "memory.review": z.object({ threadId: z.string().min(1), followUp: z.enum(["review", "alert"]).optional() }),
+  "memory.review": z.object({ threadId: z.string().min(1), followUp: z.enum(["review", "alert", "assist"]).optional() }),
   "thread.delete": z.object({ threadId: z.string().min(1) }),
   "messaging.deliver": z.object({ runId: z.string().min(1).optional() }),
   "messaging.credential-cleanup": z.object({
@@ -300,7 +300,7 @@ export function threadDeleteJob(threadId: string, availableAt: Date): Background
   };
 }
 
-export function followUpJob(threadId: string, followUp: "review" | "alert", availableAt: Date): BackgroundJob {
+export function followUpJob(threadId: string, followUp: "review" | "alert" | "assist", availableAt: Date): BackgroundJob {
   return { name: "memory.review", payload: { threadId, followUp }, availableAt,
     replaceKey: `follow-up:${followUp}:${threadId}`, maxAttempts: 3 };
 }

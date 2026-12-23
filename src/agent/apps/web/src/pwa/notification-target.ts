@@ -8,6 +8,13 @@ export function notificationTarget(value: unknown, origin: string, base: string)
     const url = new URL(value, origin);
     if (url.origin !== origin || url.username || url.password || url.hash ||
       !url.pathname.startsWith(`${base}/app`) || !CHAT_PATH.test(url.pathname.slice(base.length))) return null;
+    if (url.searchParams.has("followUps")) {
+      const space = url.searchParams.get("noticeSpace");
+      return url.pathname === base + "/app" && space && ID.test(space) &&
+        url.searchParams.size === 4 && url.searchParams.get("space") === space &&
+        url.searchParams.get("settings") === "proactivity" && url.searchParams.get("followUps") === "list"
+        ? url.href : null;
+    }
     for (const [key, id] of url.searchParams) {
       if (!["task", "noticeSpace", "m"].includes(key) || !ID.test(id) ||
         url.searchParams.getAll(key).length !== 1) return null;

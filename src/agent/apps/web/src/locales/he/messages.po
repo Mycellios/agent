@@ -9027,3 +9027,12 @@ msgstr "{0} Micos עם שגיאות"
 #: src/pages/shell/needs-you-group.tsx
 msgid "Hide these alerts"
 msgstr "הסתרת ההתראות האלה"
+
+msgid "Check now"
+msgstr "בדיקה עכשיו"
+
+msgid "Mailbox check queued. Refresh to see the result."
+msgstr "בדיקת תיבת הדואר בתור. יש לרענן כדי לראות את התוצאה."
+
+msgid "You have a private suggestion."
+msgstr "יש לך הצעה פרטית."
