@@ -118,7 +118,7 @@ test('OTP verifies a pasted code once and preserves the consent callback and sta
  const {submit,requests,responses,logs,id,endpoint}=await loginFixture(t);
  const {html}=await submit();
  assert.ok(html.includes('href="'+site+'/oauth/consent" target="_blank" rel="noopener noreferrer"'));
- assert.match(html,/Pide el código en Mycellios y escríbelo aquí/);
+ assert.match(html,/Escribe el código aquí/);
  assert.match(html,/>Código</);
  assert.match(html,/autocomplete="one-time-code"/);
  assert.doesNotMatch(html,/name="password"/);
@@ -229,6 +229,10 @@ test('fallback permits manual entry with no challenge or automatic send',async t
  const fallback=await submit(undefined,'es','&fallback=1');
  assert.match(fallback.html,/Pedir código en Mycellios/);
  assert.match(fallback.html,/one-time-code/);
+ assert.match(fallback.html,/ventana privada/);
+ const preserved=await submit({action:'fallback',email},'es');
+ assert.match(preserved.html,/Pedir código en Mycellios/);
+ assert.ok(preserved.html.includes('value="'+email+'"'));
  assert.doesNotMatch(fallback.html,/<script|cloudflare/);
  for(const value of ['', 'short', 'x'.repeat(2049), 'x'.repeat(30)+'!']){
   assert.match((await submit({...send,challenge:value})).html,/Pedir código en Mycellios/);
@@ -252,7 +256,10 @@ test('widget enables only manual submission and falls back on errors or timeout'
  const {html}=await submit();
  const source=html.match(/<script nonce="[^"]+">([\s\S]*?)<\/script>/)[1];
  for(const failure of ['error-callback','expired-callback','unsupported-callback','timeout-callback','load','timer']){
-  const send={disabled:true},challenge={},script={},locations=[];
+  const interactive=failure==='timeout-callback';
+  const form={elements:{email:{value:interactive?email:''}},addEventListener(){},
+   append(input){this.action=input.value;},submit(){this.submitted=true;}};
+  const send={disabled:true,form},challenge={},script={},locations=[];
   let widget,timeout;
   runInNewContext(source,{
    document:{
@@ -271,6 +278,11 @@ test('widget enables only manual submission and falls back on errors or timeout'
    script.onload();
    assert.equal(widget.sitekey,config.turnstileSiteKey);
    assert.equal(widget['response-field'],false);
+   if(interactive){
+    widget['before-interactive-callback']();
+    assert.equal(timeout,null);
+    assert.equal(form.submitted,undefined);
+   }
    if(failure==='expired-callback'){
     widget.callback('fixture-response');
     assert.equal(timeout,null);
@@ -281,7 +293,11 @@ test('widget enables only manual submission and falls back on errors or timeout'
   }
   assert.equal(send.disabled,true);
   assert.equal(challenge.value,'');
-  assert.deepEqual(locations,['?authorization_id='+id+'&fallback=1']);
+  if(interactive){
+   assert.equal(form.action,'fallback');
+   assert.equal(form.submitted,true);
+   assert.deepEqual(locations,[]);
+  }else assert.deepEqual(locations,['?authorization_id='+id+'&fallback=1']);
  }
  assert.equal(requests.length,0);
 });

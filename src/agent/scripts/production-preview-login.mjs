@@ -69,7 +69,7 @@ const TEXT={
     lang:'en',title:'Sign in',email:'Your email address',password:'Password',retry:'Try again',back:'Back',
     note:'Local preview: this is your real account. Changes affect your real data.',
     request:'Request a code on Mycellios',code:'Code',send:'Send code',enter:'Sign in',existing:'I already have a code',
-    help:'Request a code on Mycellios and enter it here.',
+    help:'Enter the code here. If already signed in to Mycellios, open the link in a private window.',
     invalid:'Check your email address and code. If the code has expired, request another one.',
     credentials:'Check your email address and password.',limited:'Too many attempts. Try again in a minute.',
     retryConnection:'Your identity was verified. Retry the connection below.',
@@ -80,7 +80,7 @@ const TEXT={
     lang:'es',title:'Iniciar sesión',email:'Tu dirección de correo',password:'Contraseña',retry:'Reintentar',back:'Volver',
     note:'Vista previa local: esta es tu cuenta real. Los cambios afectan a tus datos reales.',
     request:'Pedir código en Mycellios',code:'Código',send:'Enviar código',enter:'Entrar',existing:'Ya tengo un código',
-    help:'Pide el código en Mycellios y escríbelo aquí.',
+    help:'Escribe el código aquí. Si ya tienes sesión en Mycellios, abre el enlace en una ventana privada.',
     invalid:'Revisa el correo y el código. Si el código ha caducado, pide otro.',
     credentials:'Revisa el correo y la contraseña.',limited:'Demasiados intentos. Inténtalo en un minuto.',
     retryConnection:'Tu identidad se ha verificado. Reintenta la conexión aquí.',
@@ -103,10 +103,22 @@ function requestForm(t,key,nonce,id) {
       const element=document.getElementById('challenge');
       const send=document.querySelector('button[value="send"]');
       const challenge=document.querySelector('input[name="challenge"]');
+      let leaving=false;
+      send.form.addEventListener('submit',()=>{leaving=true;clearTimeout(timer);});
       function fallback(){
+        if(leaving)return true;
+        leaving=true;
+        clearTimeout(timer);
         send.disabled=true;
         challenge.value='';
-        location.replace('?authorization_id=${id}&fallback=1');
+        if(send.form.elements.email.value){
+          const action=document.createElement('input');
+          action.type='hidden';
+          action.name='action';
+          action.value='fallback';
+          send.form.append(action);
+          send.form.submit();
+        }else location.replace('?authorization_id=${id}&fallback=1');
         return true;
       }
       const timer=setTimeout(fallback,20000);
@@ -118,7 +130,7 @@ function requestForm(t,key,nonce,id) {
         try {
           window.turnstile.render(element,{
             sitekey:element.dataset.key,appearance:'interaction-only','response-field':false,
-            "before-interactive-callback":()=>{element.dataset.visible="true";},
+            "before-interactive-callback":()=>{clearTimeout(timer);element.dataset.visible="true";},
             "after-interactive-callback":()=>{element.dataset.visible="false";},
             callback(token){
               clearTimeout(timer);
@@ -192,7 +204,7 @@ export async function localSignIn(req,res,origin) {
         let token=pending.get(id)?.token;
         if(!token){
           email=form.get('email')?.trim()||'';
-          if(emailCode&&['existing','send'].includes(form.get('action'))){
+          if(emailCode&&['existing','send','fallback'].includes(form.get('action'))){
             if(form.get('action')==='send'){
               stage='send';
               const challenge=form.get('challenge');
@@ -203,7 +215,7 @@ export async function localSignIn(req,res,origin) {
                 body:JSON.stringify({email,create_user:false,gotrue_meta_security:{captcha_token:challenge}}),
               });
             }
-            step='code';
+            step=form.get('action')==='fallback'?'fallback':'code';
             settle(null);inflight.delete(id);
             return render();
           }
