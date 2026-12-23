@@ -14,14 +14,15 @@ describe("what the principal Mico proposes", () => {
     expect(failureProposal("Something nobody has seen before")).toMatch(/Open its chat/);
   });
 
-  it("reports exhausted backups without exposing diagnostics or suggesting a missing list", () => {
-    const failure = modelFallbackFailure("429 quota exhausted", [
+  it.each(["429 quota exhausted", "401 Invalid API key", "The model hit its output limit before writing a response."])("reports exhausted backups after %s without exposing diagnostics", primary => {
+    const failure = modelFallbackFailure(primary, [
       { provider: "a", modelId: "one", status: "failed", reason: "402 private diagnostic" },
       { provider: "b", modelId: "two", status: "skipped", reason: "private diagnostic" },
     ]);
     const notice = principalFailureNotice("Ivan", failure);
     expect(notice).toContain("1 failed, 1 skipped");
     expect(notice).not.toMatch(/private diagnostic|Add backup models/);
+    if (primary.startsWith("401")) expect(notice).toContain("Sign in again");
   });
 
   it("names the Mico, says what happened and stays short", () => {
