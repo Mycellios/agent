@@ -50,11 +50,9 @@ export const Journal = z.object({
         error: z.boolean().optional(),
       }),
     )
-    .max(15)
-    .refine(
-      (rows) =>
-        rows.filter((w) => !w.stopped && !w.closed).length <= 5 && rows.filter((w) => w.stopped).length <= 5,
-    )
+    // Inactive decisions expire with their source. Eviction by count would
+    // turn stopped or closed links back into active watches on the next scan.
+    .refine((rows) => rows.filter((w) => !w.stopped && !w.closed).length <= 5)
     .optional(),
   inbox: z.boolean().optional(),
   owed: z

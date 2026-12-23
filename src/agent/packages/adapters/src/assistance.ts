@@ -130,8 +130,11 @@ async function evidence(db: Db, session: Session, now: Date) {
     for (const w of previous) if (w.threadId === chat.id) ids.add(w.source);
     if (primary) for (const item of state.items) if (item.due) ids.add(item.source);
     for (const id of recent.sequences.keys()) ids.delete(id);
-    if (ids.size) {
-      const older = await inputs(db, local, -1, now, "", true, [...ids]);
+    // inputs returns at most 60 rows. A long list of inactive watches must
+    // not displace other pinned decisions or deadline evidence.
+    const missing = [...ids];
+    for (let offset = 0; offset < missing.length; offset += 60) {
+      const older = await inputs(db, local, -1, now, "", true, missing.slice(offset, offset + 60));
       for (const m of older.messages) {
         recent.messages.push(m);
         recent.sequences.set(m.id, older.sequences.get(m.id)!);
@@ -757,11 +760,7 @@ export async function updateAssistance(
             delete w.error;
             w.until = Date.now() + 7 * DAY;
             w.next = 0;
-            data.watches = [
-              w,
-              ...e.watches.filter((x) => x !== w && !x.stopped),
-              ...e.watches.filter((x) => x !== w && x.stopped).slice(0, change.enabled ? 5 : 4),
-            ];
+            data.watches = e.watches;
           } else if (change.kind === "signal") {
             if (change.enabled) {
               requireCurrent(mail);
@@ -952,7 +951,6 @@ export async function dispatchAssistance(deps: Dispatch, trigger: string) {
   // the exact mailbox, plan and owner revision checked again under the lock.
   const waits = before.e?.waits ?? [];
   let proofs: Journal["proofs"] = [];
-  const deadline = Date.now() + 90_000;
   const failedWaits: string[] = [];
   let inboxError = false;
   let owed: Journal["owed"] = [];
@@ -973,48 +971,55 @@ export async function dispatchAssistance(deps: Dispatch, trigger: string) {
     const state = await snapshot(db, owner, new Date());
     requireCurrent(state.session && binding(state) === binding(before));
   };
-  if (before.mail && (waits.length || prior.inbox)) {
-    const read = reader(deps, before.mail, { ...owner, botId }, guard, deadline);
-    proofs = await checkWaits(
-      read,
-      waits,
-      Date.now(),
-      before.view.controls.contact && before.view.notify,
-      (source) => failedWaits.push(source),
-    );
-    if (prior.inbox) {
-      try {
-        owed = await owedReplies(read, Date.now(), () => {
-          inboxError = true;
-        });
-      } catch {
-        inboxError = true;
-      }
-    }
-  }
-  const error = inboxError || failedWaits.length > 0;
   const pulls = before.github ? (before.e?.watches ?? []) : [];
   const checked: NonNullable<Journal["watches"]> = [];
-  if (before.github) {
-    const due =
-      before.view.controls.contact && before.view.notify ? schedule(before.view, new Date(), waits) : null;
-    const read = reader(deps, before.github, { ...owner, botId }, guard, deadline);
-    for (const w of pulls) {
-      const pending =
-        w.failure &&
-        due &&
-        due.next <= Date.now() &&
-        due.offer.id === fingerprint(["checks", w.id, w.failure]);
-      checked.push(
-        !w.stopped &&
-          !w.closed &&
-          w.until > Date.now() &&
-          (pending || w.next <= Date.now() || prior.checkRequestedAt)
-          ? await checkPull(read, w, Date.now())
-          : w,
+  // Start both readers together. Each has its own 90 s deadline, so slow
+  // Gmail calls cannot consume GitHub's time or double the job duration.
+  const checkMail = async () => {
+    if (before.mail && (waits.length || prior.inbox)) {
+      const read = reader(deps, before.mail, { ...owner, botId }, guard);
+      proofs = await checkWaits(
+        read,
+        waits,
+        Date.now(),
+        before.view.controls.contact && before.view.notify,
+        (source) => failedWaits.push(source),
       );
+      if (prior.inbox) {
+        try {
+          owed = await owedReplies(read, Date.now(), () => {
+            inboxError = true;
+          });
+        } catch {
+          inboxError = true;
+        }
+      }
     }
-  }
+  };
+  const checkGithub = async () => {
+    if (before.github) {
+      const due =
+        before.view.controls.contact && before.view.notify ? schedule(before.view, new Date(), waits) : null;
+      const read = reader(deps, before.github, { ...owner, botId }, guard);
+      for (const w of pulls) {
+        const pending =
+          w.failure &&
+          due &&
+          due.next <= Date.now() &&
+          due.offer.id === fingerprint(["checks", w.id, w.failure]);
+        checked.push(
+          !w.stopped &&
+            !w.closed &&
+            w.until > Date.now() &&
+            (pending || w.next <= Date.now() || prior.checkRequestedAt)
+            ? await checkPull(read, w, Date.now())
+            : w,
+        );
+      }
+    }
+  };
+  await Promise.all([checkMail(), checkGithub()]);
+  const error = inboxError || failedWaits.length > 0;
   const result = await withTransactionRetry(() =>
     db.$transaction(
       async (tx) => {

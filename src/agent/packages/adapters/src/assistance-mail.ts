@@ -86,35 +86,113 @@ function exact(text: string, ref: string) {
   return keys.length === 1 && keys[0] === ref;
 }
 
-// Strip only a trailing block of explicitly quoted lines. Inline replies,
-// including withdrawals under a quote, must remain part of the decision.
-function decisionText(body: string, sender: string) {
+// Outlook often leaves history unmarked. Only remove that body when it
+// matches the actual Sent message, so an inline withdrawal cannot disappear.
+function stripOutlook(lines: string[], original: Letter) {
+  const from = lines.findIndex((line) => /^(?:From|De): /i.test(line));
+  if (from < 1) return;
+  const [sender, date, to, subject] = lines.slice(from, from + 4);
+  if (
+    address(sender!.replace(/^[^:]+:\s*/, "")) !== address(original.sender) ||
+    !/^(?:Sent|Enviado|Enviado el): .{1,120}$/iu.test(date ?? "") ||
+    !/^(?:To|Para): /i.test(to ?? "") ||
+    address(to!.replace(/^[^:]+:\s*/, "")) !== address(original.to) ||
+    !/^(?:Subject|Asunto): /i.test(subject ?? "") ||
+    subject!.replace(/^[^:]+:\s*/, "") !== original.subject
+  )
+    return;
+  const history = lines
+    .slice(from + 4)
+    .join("\n")
+    .trim();
+  const sent = original.messageText
+    ?.split(/\r?\n/)
+    .map((line) => line.trim())
+    .join("\n")
+    .trim();
+  if (!history || (history !== sent && !history.split("\n").every((line) => !line || line.startsWith(">"))))
+    return;
+  const divider = /^(?:_{5,}|-{2,}\s*(?:Original Message|Mensaje original)\s*-{2,})$/i;
+  lines.splice(divider.test(lines[from - 1]!) ? from - 1 : from);
+}
+
+function decisionText(body: string, original: Letter) {
   const lines = body
     .trim()
     .split(/\r?\n/)
     .map((line) => line.trim());
+  stripOutlook(lines, original);
   let quoted = false;
   while (lines.length && (!lines.at(-1) || lines.at(-1)!.startsWith(">"))) {
     if (lines.pop()) quoted = true;
   }
-  if (quoted && /^(?:On .{1,300} wrote:|El .{1,300} escribió:)$/iu.test(lines.at(-1) ?? "")) lines.pop();
+  if (quoted) {
+    // Gmail wraps the date and author across lines. Avoid spanning a blank
+    // line, another quote or a new decision in the reply.
+    for (let count = 1; count <= Math.min(4, lines.length - 1); count++) {
+      const parts = lines.slice(-count);
+      if (parts.some((line) => !line || line.startsWith(">"))) break;
+      const header = parts.join(" ");
+      if (header.length > 320) break;
+      // A wrapped continuation must look like a date, a name or an address.
+      // Never consume arbitrary prose between the date and the attribution.
+      const continuation = parts
+        .slice(1)
+        .join(" ")
+        .replace(/(?:wrote|escribió):$/iu, "")
+        .replace(/<?[^\s<>@]+@[^\s<>@]+>?/gu, "");
+      if (
+        continuation
+          .split(/[\s,.:()]+/u)
+          .some(
+            (word) =>
+              word &&
+              !/^(?:\p{Lu}[\p{L}'-]*|\d+|de|a|las|at|am|pm|el|del|la|los|lunes|martes|miércoles|jueves|viernes|sábado|domingo|enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|octubre|noviembre|diciembre)$/u.test(
+                word,
+              ),
+          )
+      )
+        continue;
+      if (
+        /^(?:On .{1,300} wrote:|El .{1,300} escribió:)$/iu.test(header) &&
+        !/\b(?:not|no|withdraw|revoke|cancel|unless|if|pending|retiro|revoco|salvo|si|pero|but|approval|approved|aprobado)\b|[?¿!]/iu.test(
+          header,
+        )
+      ) {
+        lines.splice(-count);
+        break;
+      }
+    }
+  }
   while (lines.length && !lines.at(-1)) lines.pop();
-  const name = lines.at(-1);
+  if (/^(?:Sent from my iPhone|Enviado desde mi iPhone)[.]?$/i.test(lines.at(-1) ?? "")) lines.pop();
+  while (lines.length && !lines.at(-1)) lines.pop();
+  const signoff = /^(?:thanks|regards|best|best regards|gracias|saludos|un saludo)[,!]?$/i;
+  const company = /^(?:[\p{Lu}][\p{L}'-]* ){1,4}(?:Inc\.?|LLC|Ltd\.?|Corp\.?|S\.?L\.?|S\.?A\.?)$/u;
+  const markedCompany =
+    lines.at(-3) === "--" &&
+    /^\p{Lu}[\p{L}'-]{1,49}$/u.test(lines.at(-1) ?? "") &&
+    !/^(?:no|cancel(?:led|ed)?|revoked?|withdrawn?|stop|retiro|anulado|revoco|cancelado|pendiente|pending|unless|denied|rejected|declined|conditional|rechazado|denegado)$/iu.test(
+      lines.at(-1) ?? "",
+    );
+  const index = lines.length - (markedCompany || company.test(lines.at(-1) ?? "") ? 2 : 1);
+  const name = lines[index]?.replace(/^(?:un saludo|saludos|gracias|regards|thanks),\s+/i, "");
+  const names = original.to
+    .split("@")[0]!
+    .toLowerCase()
+    .split(/[^\p{L}]+/u);
   if (
+    index > 0 &&
     name &&
     /^[\p{L}'-]+(?: [\p{L}'-]+){0,3}$/u.test(name) &&
     name
       .toLowerCase()
       .split(" ")
-      .every((part) =>
-        sender
-          .toLowerCase()
-          .split(/[^\p{L}]+/u)
-          .includes(part),
-      )
+      .every((part) => names.includes(part))
   ) {
-    if (/^(?:--|thanks|regards|best|best regards|gracias|saludos)[,!]?$/i.test(lines.at(-2) ?? ""))
-      lines.splice(-2);
+    lines.splice(index);
+    if (signoff.test(lines.at(-1) ?? "")) lines.pop();
+    if (lines.at(-1) === "--") lines.pop();
   }
   return lines.join("\n").trim();
 }
@@ -184,7 +262,7 @@ export function verifiedApproval(plan: Wait, sent: Letter[], thread: Letter[], n
       )
       ? verified
       : null;
-  const body = decisionText(last.messageText ?? "", last.sender + " " + original.to);
+  const body = decisionText(last.messageText ?? "", first);
   if (!references(plan.reference).length) {
     if (!body || !/^(?:approved|I approve|aprobado|apruebo)[.!]?$/i.test(body)) return null;
     return { ...verified, quote: body };

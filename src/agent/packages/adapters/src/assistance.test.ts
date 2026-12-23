@@ -497,3 +497,112 @@ it("bounds each connector read separately and checks consent every time", async 
     vi.useRealTimers();
   }
 });
+
+it.each(["stopped", "closed"] as const)("keeps every %s decision until link expiry", (state) => {
+  const m = {
+    id: "m",
+    at: new Date(now).toISOString(),
+    text: Array.from({ length: 22 }, (_, i) => "https://github.com/org/repo/pull/" + (i + 1)).join(" "),
+  };
+  const refresh = (prior: ReturnType<typeof watches>) => watches([m], new Map([["m", "t"]]), prior, now);
+  let rows = refresh([]);
+  for (let i = 0; i < 22; i++) {
+    const active = rows.filter((w) => !w.closed && !w.stopped);
+    expect(active.length).toBeLessThanOrEqual(5);
+    expect(active[0]?.id).toBe("org/repo#" + (i + 1));
+    rows = refresh(rows.map((w) => (w === active[0] ? { ...w, [state]: true } : w)));
+    expect(rows.filter((w) => w[state])).toHaveLength(i + 1);
+  }
+  expect(rows.every((w) => w[state])).toBe(true);
+});
+
+it("retains a failure only for an early retry after an unavailable recheck", async () => {
+  const w = {
+    id: "org/repo#1",
+    source: "m",
+    threadId: "t",
+    hash: "hash",
+    until: now + 86400000,
+    stopped: false,
+    next: now,
+    failure: "a".repeat(40),
+  };
+  const retry = await checkPull(
+    async () => {
+      throw Error("timeout");
+    },
+    w,
+    now,
+  );
+  expect(retry).toMatchObject({ error: true, failure: w.failure });
+  expect(retry.next).toBeGreaterThan(now);
+  expect(retry.next).toBeLessThanOrEqual(now + 5 * 60000);
+});
+
+it("grounds natural review questions and rejects unrelated clauses", () => {
+  const en = "I need to review the proposal for Ana on Friday.";
+  const es = "Necesito revisar la propuesta para Ana el viernes.";
+  const check = (input: string, text: string) =>
+    validatedDraft(
+      { kind: "goal", sources: [{ id: "m" }], text },
+      [{ id: "m", at: new Date(now).toISOString(), text: input }],
+      "permission",
+      "never-echo-this",
+    );
+  for (const text of [
+    "Will Friday work to review the proposal?",
+    "Hi Ana, did you get a chance to review the proposal?",
+  ])
+    expect.soft(check(en, text)?.text).toBe(text);
+  expect.soft(check(es, "¿Ya podemos revisar la propuesta?")).toBeDefined();
+  for (const text of [
+    "I suggest we fire the contractor and sue the landlord.",
+    "Could we review the contract?",
+    "I suggest we dismiss the team.",
+    "I will review the proposal.",
+    "I review the proposal, can we review it?",
+    "I did review the proposal, can we review it?",
+  ])
+    expect.soft(check(en, text), text).toBeUndefined();
+  for (const text of [
+    "¿Podríamos revisar la propuesta antes de despedir al equipo?",
+    "¿Ya revisé la propuesta?",
+  ])
+    expect.soft(check(es, text), text).toBeUndefined();
+});
+
+it("accepts only identifiable signatures and trailing mail history", () => {
+  const original = { ...sent, messageText: "Can you approve Q-184?" };
+  const verify = (tail: string) =>
+    verifiedApproval(
+      wait,
+      [original],
+      [original, { ...answer, messageText: "Approved Q-184.\n" + tail }],
+      now + 2000,
+    );
+  const outlook =
+    "________________________________\nFrom: Dan <me@example.test>\nSent: Tuesday, May 12\nTo: Maya <maya@example.test>\nSubject: Quote Q-184\n\nCan you approve Q-184?";
+  for (const tail of [
+    "On Tue, May 12, Dan\n<me@example.test> wrote:\n> Can you approve Q-184?",
+    "El martes, 12 de mayo, Dan\n<me@example.test> escribió:\n> ¿Apruebas Q-184?",
+    "Maya",
+    "--\nMaya\nAcme Inc.",
+    "-- \nMaya\nAcme",
+    "Sent from my iPhone",
+    "Un saludo, Maya",
+    outlook,
+  ])
+    expect.soft(verify(tail)?.quote, tail).toBe("Approved Q-184.");
+  for (const tail of [
+    outlook + "\nI revoke approval",
+    "Maya\nOnly if approved",
+    "Un saludo, Bob",
+    "On Tuesday,\nI revoke approval\nDan wrote:\n> earlier",
+    "Maya\nAcme Inc.\nNo",
+    "On Tuesday,\nI take it back\nDan wrote:\n> earlier",
+    "On Tuesday,\nI changed my mind\nDan wrote:\n> earlier",
+    "Un saludo, Example",
+    "Sent from my iPhone\nActually no",
+  ])
+    expect.soft(verify(tail), tail).toBeNull();
+});

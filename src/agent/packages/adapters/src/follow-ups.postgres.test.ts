@@ -935,6 +935,64 @@ const url = process.env.TEST_DATABASE_URL;
     expect(deps.jobs.enqueue).toHaveBeenCalledWith(followUpJob(threadId,"assist",new Date(now.getTime()+1000)));
     expect(deps.transport).not.toHaveBeenCalled();
   });
+  it("checks GitHub during three slow Gmail searches through the assistance worker", async () => {
+    vi.stubEnv("MYCELLIOS_SHARED_COMPOSIO_ENABLED","true");
+    const deps = fixture(), {userId,spaceId,botId} = scope;
+    for (const provider of ["gmail","github"])
+      await system.connection.create({data:{userId,spaceId,provider,connectorId:"composio",displayName:provider,status:"connected",providerRef:"ca_"+provider}});
+    for(const n of [181,182,183]) await send("I can book the venue once Maya approves quote Q-"+n+".",past);
+    await send("Review https://github.com/org/repo/pull/7",past);
+    await selectPrimary();
+    await system.bot.update({where:{id:botId},data:{micoPreferences:{proactive:{enabled:true,every:"hourly"}}}});
+    await system.routine.create({data:{...scope,threadId,name:"Look",prompt:"",active:true,crons:["0 * * * *"],createdByTokenName:PROACTIVE_LOOK_SOURCE}});
+    const view=await read(), account=view.githubAccounts![0]!, mail=view.mailboxes[0]!;
+    const linked=await change(view.revision,{kind:"github",id:account.id,version:account.version});
+    await change(linked.revision,{kind:"controls",controls:{...linked.controls,mailboxId:mail.id},mailboxVersion:mail.version});
+    let gmail=0, github=0;
+    let finish!: () => void;
+    const checked = new Promise<void>(resolve => { finish = resolve; });
+    let offline = false;
+    const sha="a".repeat(40);
+    const connector={async *execute(call){
+      if(call.tool.startsWith("GMAIL")){
+        gmail++;
+        // The synthetic clock must not jump past the entire deadline while
+        // the four fast GitHub calls are still in their database guards.
+        if (gmail === 3) await Promise.race([checked, new Promise(resolve => setTimeout(resolve, 3000))]);
+        vi.setSystemTime(Date.now()+30000);
+        throw Error("timeout");
+      }
+      github++;
+      if (offline) throw Error("unavailable");
+      if (github === 4) finish();
+      yield {type:"result",data:{data:call.tool==="GITHUB_GET_A_PULL_REQUEST"?
+        {state:"open",merged:false,number:7,base:{repo:{full_name:"org/repo"}},head:{sha}}:
+        {total_count:1,check_suites:[{head_sha:sha,status:"completed",conclusion:"failure"}]}}};
+    }} satisfies Pick<ConnectorProvider,"execute">;
+    const handlers=createBackgroundJobHandlers({...deps, executor:{connector},followUpNotifications:deps.notifications} as never);
+    const job=followUpJob(threadId,"assist",now);
+    await dispatchBackgroundJob(handlers,job.name,job.payload);
+    expect(gmail).toBe(3);
+    expect(github).toBe(4);
+    expect((await read()).offers.some(o=>o.title.includes("Checks failed"))).toBe(true);
+    expect(deps.notifications.send).not.toHaveBeenCalled();
+    const state = await read();
+    await change(state.revision,{kind:"controls",controls:{...state.controls,mailboxId:null,contact:true},mailboxVersion:null});
+    offline=true;
+    deps.jobs.enqueue.mockClear();
+    await dispatchBackgroundJob(handlers,job.name,job.payload);
+    const unavailable = await read();
+    expect(unavailable.watches?.[0]?.error).toBe(true);
+    expect(unavailable.offers.some(o=>o.title.includes("Checks failed"))).toBe(false);
+    expect(deps.notifications.send).not.toHaveBeenCalled();
+    const retry=deps.jobs.enqueue.mock.calls.at(-1)![0];
+    expect(retry.availableAt!.getTime()).toBe(Date.now()+300000);
+    vi.setSystemTime(retry.availableAt!);
+    offline=false;
+    await dispatchBackgroundJob(handlers,retry.name,retry.payload);
+    expect(github).toBe(9);
+    expect(deps.notifications.send).toHaveBeenCalledOnce();
+  });
   it("pins GitHub to the owner, stops and restores checks, and drops a replaced source",async()=>{
     vi.stubEnv("MYCELLIOS_SHARED_COMPOSIO_ENABLED","true");
     const deps=fixture(),{botId,userId,spaceId}=scope;
@@ -975,6 +1033,12 @@ const url = process.env.TEST_DATABASE_URL;
     const room=await change(paused.revision,{kind:"watch",id:"org/repo#1",enabled:false});
     const restored=await change(room.revision,{kind:"watch",id:"org/repo#7",enabled:true});
     expect(restored.watches?.find(w=>w.id==="org/repo#7")?.stopped).toBe(false);
+    let current = restored;
+    for (const n of [2,3,4,5,7])
+      current = await change(current.revision,{kind:"watch",id:"org/repo#"+n,enabled:false});
+    expect((await read()).watches?.filter(w=>w.stopped)).toHaveLength(6);
+    await dispatch();
+    expect(calls).toBe(8);
     await system.connection.update({where:{id:box.id},data:{providerRef:"ca_replaced"}});
     await dispatch();
     expect(calls).toBe(8);

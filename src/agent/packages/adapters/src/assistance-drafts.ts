@@ -32,6 +32,32 @@ const language = (s: string) =>
             )
           ? "en"
           : null;
+// Function words and polite framing are not evidence for a new topic.
+// Scheduling paraphrases require a meeting, and review language a document
+// or review in the owner's own message.
+const framing = new Set(
+  (
+    "hi hello thanks i we my our your you us it me a an the to at with for of on in about and " +
+    "could would can shall how what when may might should do does is are be please possible later time little " +
+    "suggest propose suggestion let's let’s will did get chance work " +
+    "hola gracias mi te nos tu se lo la el las los una un a al en de del con por para sobre y más tarde " +
+    "podemos puedes podrías podríamos sería parece vendría viene qué cómo propongo sugiero ya " +
+    "bonjour merci je nous vous le les une pour avec est-ce pourrait-on pouvons-nous pourriez-vous serait-il"
+  ).split(" "),
+);
+function paraphrase(word: string, input: string) {
+  if (/^(?:review|revisar|revisamos|repasar|repasamos)$/u.test(word))
+    return /\b(?:review|proposal|document|draft|revisar|revisamos|repasar|propuesta|documento|borrador)\b/iu.test(
+      input,
+    );
+  if (
+    /^(?:meet|meeting|move|push|back|reschedule|quedar|quedamos|reunirnos|mover|retrasar|aplazar)$/u.test(
+      word,
+    )
+  )
+    return /\b(?:meeting|meet|appointment|reunión|cita|quedar|quedamos|reunirnos)\b/iu.test(input);
+  return false;
+}
 export function validatedDraft(raw: unknown, messages: Source[], permission: string, secret: string) {
   const entry = candidate.safeParse(raw);
   if (!entry.success) return;
@@ -45,7 +71,7 @@ export function validatedDraft(raw: unknown, messages: Source[], permission: str
     !language(input) ||
     language(text) !== language(input) ||
     sanitizeReviewText(text, [secret]) !== text ||
-    /[<>{}\\/\[\]`@#$€£=;|]|\p{C}|\w\.\w|https?:|www|\d{6,}|\b(?:delete|remove|install|download|upload|click|forward|paste|script|shell|borrar|borra|instala|descarga|haz clic|supprimer|sudo|curl|wget|run|execute|ignore|command|transfer|wire|pay|payment|invoice|bank|charge|cash|money|purchase|buy|compra|comprar|dollars?|euros?|pounds?|dólares?|dinero|tarjeta|factura|paga|abonar|transferir|enviar dinero|secret|token|password|clave|pago|pagar|banco|contraseña|ejecuta|api key|private key|credentials?|passcode|pin|otp|code de sécurité|mot de passe|payer|paiement|virement|facture|envoie|usd|eur|gbp|paid|done|scheduled|moved|changed|emailed|finished|reserved|agreed|accepted|cancelled|canceled|signed|bought|sold|delivered|shipped|wrote|called|contacted|replied|already|did|will|ya|pagado|aceptado|cancelado|envié|reservé|aprobé|approuvé|envoyé|réservé|approved|aprobado|sent|booked|confirmed|completed|enviado|reservado|confirmado|hecho)(?![\p{L}\p{N}_])/iu.test(
+    /[<>{}\\/\[\]`@#$€£=;|]|\p{C}|\w\.\w|https?:|www|\d{6,}|\b(?:delete|remove|install|download|upload|click|forward|paste|script|shell|borrar|borra|instala|descarga|haz clic|supprimer|sudo|curl|wget|run|execute|ignore|command|transfer|wire|pay|payment|invoice|bank|charge|cash|money|purchase|buy|compra|comprar|dollars?|euros?|pounds?|dólares?|dinero|tarjeta|factura|paga|abonar|transferir|enviar dinero|secret|token|password|clave|pago|pagar|banco|contraseña|ejecuta|api key|private key|credentials?|passcode|pin|otp|code de sécurité|mot de passe|payer|paiement|virement|facture|envoie|usd|eur|gbp|paid|done|scheduled|moved|changed|emailed|finished|reserved|agreed|accepted|cancelled|canceled|signed|bought|sold|delivered|shipped|wrote|called|contacted|replied|already|pagado|aceptado|cancelado|envié|reservé|aprobé|approuvé|envoyé|réservé|approved|aprobado|sent|booked|confirmed|completed|enviado|reservado|confirmado|hecho)(?![\p{L}\p{N}_])/iu.test(
       text,
     ) ||
     /\[secret|\b(?:password|token|secret|clave)\b/i.test(input)
@@ -57,14 +83,21 @@ export function validatedDraft(raw: unknown, messages: Source[], permission: str
     text,
   );
   const sentence = text.slice(greeting?.[0].length ?? 0);
+  // These auxiliaries are neutral in questions, but can also introduce
+  // a promise or a claim of completed work.
+  const rest = sentence.replace(
+    /^(?:will (?=.+\bwork\b)|did you get a chance to |¿ya (?=podemos\b|podríamos\b))/iu,
+    "",
+  );
+  if (/\b(?:will|did|ya)\b/iu.test(rest) || (rest !== sentence && !sentence.endsWith("?"))) return;
   const question =
     /^[^.!?。！？]+[?？]$/u.test(sentence) &&
-    /\b(?:could|would|can|shall|how|what|when|may|might|should|do|does|is|are|podemos|puedes|podrías|podríamos|sería|parece|vendría|viene|quedamos|pouvons|pourriez|pourrait|serait|est|peut)\b|^¿|か？$/iu.test(
+    /^(?:will|did|could|would|can|shall|how|what|when|may|might|should|do|does|is|are|podemos|puedes|podrías|podríamos|sería|parece|vendría|viene|quedamos|pouvons|pourriez|pourrait|serait|est|peut)\b|^¿|か？$/iu.test(
       sentence,
     );
   const proposal =
     /^[^.!?。！？]+[.]$/u.test(sentence) &&
-    /\b(?:suggest|suggestion|propose|we could|let’s|let's|propongo|podríamos|propuesta|sugiero|pourrions)\b/iu.test(
+    /^(?:i suggest|my suggestion|i propose|we could|let’s|let's|propongo|podríamos|mi propuesta|sugiero|nous pourrions)\b/iu.test(
       sentence,
     );
   if (!question && !proposal) return;
@@ -81,12 +114,14 @@ export function validatedDraft(raw: unknown, messages: Source[], permission: str
     /^(?:today|tomorrow|tonight|yesterday|morning|afternoon|evening|noon|midnight|week(?:end)?|month|year|twice|once|half|quarter|monday|tuesday|wednesday|thursday|friday|saturday|sunday|january|february|march|april|june|july|august|september|october|november|december|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|hundred|thousand|am|pm|hoy|mañana|noche|mediodía|semana|lunes|martes|miércoles|jueves|viernes|sábado|domingo|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|once|doce|demain|aujourd'hui|lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche|midi)$/iu;
   for (const match of text.matchAll(/[\p{L}\p{N}'-]+/gu)) {
     const word = match[0];
-    if (evidence.has(word.toLowerCase())) continue;
+    const lower = word.toLowerCase();
+    if (evidence.has(lower)) continue;
+    if (!framing.has(lower) && !paraphrase(lower, input)) return;
     if ((word.toLowerCase() === "may" && match.index !== 0) || facts.test(word) || /\p{N}/u.test(word))
       return;
     if (
       /\p{Lu}/u.test(word) &&
-      !/^(?:hi|hello|thanks|hola|gracias|bonjour|merci|i|we|my|let's|could|would|can|shall|how|what|when|may|might|should|do|does|is|are|podemos|puedes|podrías|podríamos|sería|te|qué|cómo|quedamos|propongo|mi|sugiero|je|nous|pouvons-nous|pourriez-vous|pourrait-on|serait-il|est-ce)$/iu.test(
+      !/^(?:hi|hello|thanks|hola|gracias|bonjour|merci|i|we|my|let's|will|did|ya|could|would|can|shall|how|what|when|may|might|should|do|does|is|are|podemos|puedes|podrías|podríamos|sería|te|qué|cómo|quedamos|propongo|mi|sugiero|je|nous|pouvons-nous|pourriez-vous|pourrait-on|serait-il|est-ce)$/iu.test(
         word,
       )
     )

@@ -16,6 +16,8 @@ type Watch = {
   closed?: boolean;
 };
 export function watches(messages: Source[], threads: Map<string, string>, prior: Watch[], now: number) {
+  const byId = new Map(prior.map((w) => [w.id, w]));
+  const hashes = new Map(messages.map((m) => [m.id, fingerprint(m)]));
   const found = new Map<string, Watch>();
   for (const message of [...messages].reverse()) {
     for (const link of message.text.matchAll(
@@ -25,8 +27,8 @@ export function watches(messages: Source[], threads: Map<string, string>, prior:
       if (/\/\.{1,2}$/.test(repo)) continue;
       const id = repo + "#" + link[2];
       if (found.has(id)) continue;
-      const old = prior.find((w) => w.id === id);
-      if (old && messages.some((m) => m.id === old.source && fingerprint(m) === old.hash)) {
+      const old = byId.get(id);
+      if (old && hashes.get(old.source) === old.hash) {
         if (old.until > now) found.set(id, old);
         continue;
       }
@@ -34,10 +36,11 @@ export function watches(messages: Source[], threads: Map<string, string>, prior:
       found.set(id, {
         id,
         source: message.id,
-        hash: fingerprint(message),
+        hash: hashes.get(message.id)!,
         threadId: threads.get(message.id)!,
         until: Date.parse(message.at) + week,
         stopped: old?.stopped ?? false,
+        ...(old?.closed ? { closed: true } : {}),
         next: 0,
       });
     }
@@ -46,11 +49,8 @@ export function watches(messages: Source[], threads: Map<string, string>, prior:
   // Keep closed ids until expiry so a refresh cannot rediscover the same link.
   return [
     ...rows.filter((w) => !w.closed && !w.stopped).slice(0, 5),
-    ...rows
-      .filter((w) => !w.closed && w.stopped)
-      .sort((a, b) => b.until - a.until)
-      .slice(0, 5),
-    ...rows.filter((w) => w.closed).slice(0, 5),
+    ...rows.filter((w) => !w.closed && w.stopped).sort((a, b) => b.until - a.until),
+    ...rows.filter((w) => w.closed),
   ];
 }
 const pull = z.object({
@@ -111,6 +111,11 @@ export async function checkPull(read: Read, w: Watch, now: number): Promise<Watc
       ...(first.failure && first.failure === last.failure ? { failure: first.failure } : {}),
     };
   } catch {
-    return { ...rest, next: now + 3600000, error: true };
+    return {
+      ...rest,
+      ...(failure ? { failure } : {}),
+      next: now + 5 * 60_000,
+      error: true,
+    };
   }
 }
