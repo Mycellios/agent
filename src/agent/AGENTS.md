@@ -3223,7 +3223,8 @@
   `npm run export:brand --workspace @mycellios/ui-tokens`. Keep separate opaque maskable/iOS
   and transparent adaptive/notification outputs; Windows ICO includes small native frames.
 - Preserve the separate contribution and paid-model ledgers; product naming does not merge or revalue them. Paid top-ups use the shared integer conversion in `credit-units.ts` (10 USD = 10 Credits). Mico/Micos names the user agents; Spore is the official token name, with existing launch gates unchanged.
-  Trial Spore in Usage is off-chain and has no monetary value. Derive it from the
+  The Usage screen does not request or display trial Spore. The off-chain reward
+  has no monetary value. Derive it from the
   account's canonical processed usage across Spaces, using the same token buckets
   as the usage report. Keep it separate from Credits, paid usage and blockchain
   balances. Verify reward thresholds, isolation and duplicate calls with the

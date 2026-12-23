@@ -7,7 +7,7 @@ import { createRoot } from "react-dom/client";
 import { MemoryRouter } from "react-router-dom";
 import { beforeEach, expect, it, vi } from "vitest";
 
-const api = vi.hoisted(() => ({ listSpace: vi.fn() }));
+const api = vi.hoisted(() => ({ listSpace: vi.fn(), getById: vi.fn(), listVersions: vi.fn() }));
 const rpcClient = vi.hoisted(() => ({ artifacts: api, bootstrap: vi.fn() }));
 vi.mock("../lib/rpc", () => ({
   rpc: rpcClient,
@@ -126,6 +126,35 @@ it("opens the legacy route as the Library and lists existing files", async () =>
     expect(page.container.querySelector("a[href='/app']")?.textContent).toContain("Micos");
     expect(page.container.querySelector("a[href='/app/artifacts/artifact-1']")).not.toBeNull();
     expect(page.container.querySelector("[data-testid='app-rail']")).toBeNull();
+  } finally {
+    await page.cleanup();
+    vi.unstubAllGlobals();
+  }
+});
+
+it("keeps image and document previews uniform with a separate delete button per card", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  api.listSpace.mockResolvedValue({
+    items: [
+      { ...artifact("Report", "doc"), description: "Longer description", versionCount: 2, version: 2 },
+      { ...artifact("Photo", "photo"), mimeType: "image/png" },
+    ],
+    nextCursor: null,
+  });
+  const page = await renderArtifacts();
+  try {
+    for (const id of ["doc", "photo"]) {
+      const link = page.container.querySelector(`a[href='/app/artifacts/${id}']`);
+      const preview = link?.querySelector(".aspect-video");
+      expect(preview?.querySelector("svg")).toBeTruthy();
+      expect(preview?.textContent).toBe(id === "doc" ? "v2MD" : "PNG");
+      expect(link?.querySelectorAll("svg")).toHaveLength(1);
+      expect(link?.classList.contains("h-full")).toBe(true);
+      expect(link?.querySelector("button")).toBeNull();
+      expect(link?.parentElement?.querySelector("button[aria-label^='Delete']")).toBeTruthy();
+    }
+    expect(api.getById).not.toHaveBeenCalled();
+    expect(api.listVersions).not.toHaveBeenCalled();
   } finally {
     await page.cleanup();
     vi.unstubAllGlobals();

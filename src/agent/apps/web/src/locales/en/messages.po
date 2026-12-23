@@ -7767,10 +7767,6 @@ msgstr "About these figures"
 msgid "ACP Registry"
 msgstr "ACP Registry"
 
-#: pages/usage/UsageWorkspace.tsx
-msgid "Across all your spaces. Trial rewards have no monetary value and are not on-chain."
-msgstr "Across all your spaces. Trial rewards have no monetary value and are not on-chain."
-
 #: pages/workflows/WorkflowWorkspace.tsx
 msgid "Activate schedule"
 msgstr "Activate schedule"
@@ -8251,10 +8247,6 @@ msgstr "Could not load executions"
 msgid "Could not load Micos."
 msgstr "Could not load Micos."
 
-#: pages/usage/UsageWorkspace.tsx
-msgid "Could not load Spore rewards."
-msgstr "Could not load Spore rewards."
-
 #: pages/tasks/TasksWorkspace.tsx
 msgid "Could not load tasks"
 msgstr "Could not load tasks"
@@ -8499,10 +8491,6 @@ msgstr "Dreamy"
 msgid "Each model call is counted once. Recorded charges and API estimates are separate from your credit balance and subscriptions. Unknown prices and incomplete token counts stay unavailable; shares use known amounts only. Gas, tools and other external services are excluded."
 msgstr "Each model call is counted once. Recorded charges and API estimates are separate from your credit balance and subscriptions. Unknown prices and incomplete token counts stay unavailable; shares use known amounts only. Gas, tools and other external services are excluded."
 
-#: pages/usage/UsageWorkspace.tsx
-msgid "Earn 1 Spore for every million tokens processed."
-msgstr "Earn 1 Spore for every million tokens processed."
-
 #: components/SidebarContribution.tsx
 msgid "Earn credits with your computer"
 msgstr "Earn credits with your computer"
@@ -8730,10 +8718,6 @@ msgstr "Load older messages"
 #: pages/schedule/ScheduleWorkspace.tsx
 msgid "Loading schedule…"
 msgstr "Loading schedule…"
-
-#: pages/usage/UsageWorkspace.tsx
-msgid "Loading Spore rewards…"
-msgstr "Loading Spore rewards…"
 
 #: pages/tasks/TasksWorkspace.tsx
 msgid "Loading tasks…"
@@ -9676,10 +9660,6 @@ msgstr "Tokens processed including cache reads"
 msgid "Totals"
 msgstr "Totals"
 
-#: pages/usage/UsageWorkspace.tsx
-msgid "Trial Spore"
-msgstr "Trial Spore"
-
 #: pages/WorkflowWorkspace.tsx
 msgid "Trigger"
 msgstr "Trigger"
@@ -10520,12 +10500,6 @@ msgid "Create your account and get {SPORE_WELCOME_REWARD} trial Spore with no "
 "monetary value."
 msgstr "Create your account and get {SPORE_WELCOME_REWARD} trial Spore with no "
 "monetary value."
-
-msgid "{0} welcome Spore · {1} earned from usage"
-msgstr "{0} welcome Spore · {1} earned from usage"
-
-msgid "{0} / {1} tokens toward the next Spore"
-msgstr "{0} / {1} tokens toward the next Spore"
 
 msgid "{modelCount} models enabled"
 msgstr "{modelCount} models enabled"
@@ -12392,9 +12366,6 @@ msgstr "This development build updates from the project. Installed apps use publ
 
 msgid "Tints your message bubbles on this device."
 msgstr "Tints your message bubbles on this device."
-
-msgid "Trial balance. No monetary value."
-msgstr "Trial balance. No monetary value."
 
 msgid "Update current task"
 msgstr "Update current task"
@@ -20813,10 +20784,6 @@ msgstr "Account connections"
 msgid "Account settings"
 msgstr "Account settings"
 
-#: src/pages/usage/UsageWorkspace.tsx
-msgid "Across your account and projects. Trial rewards have no monetary value and are not on-chain."
-msgstr "Across your account and projects. Trial rewards have no monetary value and are not on-chain."
-
 #: src/pages/settings/ProfileOverview.tsx
 msgid "Activity here"
 msgstr "Activity here"
@@ -21404,3 +21371,54 @@ msgstr "{count} conversations wait for you"
 #: src/components/NeedsYouOverview.tsx
 msgid "{count} pending decisions"
 msgstr "{count} pending decisions"
+
+msgid "Previous"
+msgstr "Previous"
+
+msgid "Page"
+msgstr "Page"
+
+msgid "Map"
+msgstr "Map"
+
+msgid "List"
+msgstr "List"
+
+msgid "Visible groups"
+msgstr "Visible groups"
+
+msgid "See all results"
+msgstr "See all results"
+
+msgid "Search all notes"
+msgstr "Search all notes"
+
+msgid "More actions"
+msgstr "More actions"
+
+msgid "{name}’s memory"
+msgstr "{name}’s memory"
+
+msgid "{0} notes · {links} connections"
+msgstr "{0} notes · {links} connections"
+
+msgid "Show a group to explore its notes."
+msgstr "Show a group to explore its notes."
+
+msgid "Add preferences or context here."
+msgstr "Add preferences or context here."
+
+msgid "Showing a selection · See all notes"
+msgstr "Showing a selection · See all notes"
+
+msgid "Choose a Mico to read its memory or create a note to start a branch."
+msgstr "Choose a Mico to read its memory or create a note to start a branch."
+
+msgid "Dashed lines show [[links]] between notes."
+msgstr "Dashed lines show [[links]] between notes."
+
+msgid "Notes you and your Micos save will appear here."
+msgstr "Notes you and your Micos save will appear here."
+
+msgid "Add preferences or context here. Type [[ to connect this memory to another note."
+msgstr "Add preferences or context here. Type [[ to connect this memory to another note."

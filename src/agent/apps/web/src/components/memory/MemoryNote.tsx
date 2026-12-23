@@ -1,8 +1,9 @@
 import { Trans, useLingui } from "@lingui/react/macro";
+import { starterMemory } from "../../lib/memory-map";
 import { ChatMarkdown } from "@mycellios/chat-ui/web";
 import { isDeletableMemoryDocument } from "@mycellios/contracts";
 import { Badge, Button, Textarea } from "@mycellios/ui-web";
-import { ArrowLeft, Download, FilePlus2, MessagesSquare, Pencil, Pin, Trash2 } from "lucide-react";
+import { X, Download, FilePlus2, MessagesSquare, Pencil, Pin, Trash2 } from "lucide-react";
 import { type KeyboardEvent, type ReactNode, useMemo, useRef, useState } from "react";
 import {
   type LinkResolver,
@@ -34,6 +35,9 @@ export type MemoryNoteSource = {
 export type MemoryNoteProps = {
   note: VaultNote;
   locationLabel: string;
+  avatar?: ReactNode;
+  connections?: ReactNode;
+  titleFor?: (note: VaultNote) => string;
   /** The folder to show, when the stored one means nothing to a person (task notes). */
   displayFolder?: string;
   /** Where the note was learned; undefined while loading or when unavailable. */
@@ -64,6 +68,7 @@ export type MemoryNoteProps = {
 export function MemoryNote(props: MemoryNoteProps) {
   const { t, i18n } = useLingui();
   const { note, notes, resolve } = props;
+  const title = props.titleFor?.(note) ?? noteTitle(note.path);
   const rendered = useMemo(() => wikiLinksAsMentions(note, resolve), [note, resolve]);
   const folder = props.displayFolder ?? noteFolder(note.path);
   const renderMention = (id: string, name: string): ReactNode => {
@@ -95,43 +100,26 @@ export function MemoryNote(props: MemoryNoteProps) {
     <article
       className="flex min-h-0 min-w-0 flex-1 flex-col"
       data-testid="memory-note"
-      aria-label={noteTitle(note.path)}
+      aria-label={title}
     >
-      <header className="flex flex-wrap items-start gap-x-3 gap-y-2 border-b border-border px-4 py-3 md:px-6">
+      <header className="flex flex-wrap items-center gap-x-2 gap-y-2 border-b border-border px-4 py-3 md:px-6">
         {props.onBack ? (
           <Button
             variant="ghost"
             size="icon-sm"
             aria-label={t`Back to notes`}
             onClick={props.onBack}
-            className="md:hidden"
+            disabled={props.busy}
           >
-            <ArrowLeft aria-hidden />
+            <X aria-hidden />
           </Button>
         ) : null}
+        {props.avatar}
         <div className="min-w-0 flex-1">
           <p className="truncate text-xs text-muted-foreground" dir="auto">
             {props.locationLabel}
             {folder ? ` / ${folder.split("/").join(" / ")}` : ""}
           </p>
-          <h2 className="truncate text-lg font-semibold" dir="auto">
-            {noteTitle(note.path)}
-          </h2>
-          <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
-            {note.inclusion === "essential" ? (
-              <Badge variant="secondary">
-                <Trans>Always included</Trans>
-              </Badge>
-            ) : null}
-            {note.userControlled ? (
-              <Badge variant="outline">
-                <Trans>Edited by you</Trans>
-              </Badge>
-            ) : null}
-            <span>
-              {t`Updated ${new Date(note.updatedAt).toLocaleDateString(i18n.locale || "en", { day: "numeric", month: "short", year: "numeric" })}`}
-            </span>
-          </div>
         </div>
         {!props.editing ? (
           <div className="flex items-center gap-0.5">
@@ -164,6 +152,24 @@ export function MemoryNote(props: MemoryNoteProps) {
         ) : null}
       </header>
       <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4 md:px-6">
+        <h2 className="break-words text-2xl font-semibold tracking-tight" dir="auto">
+          {title}
+        </h2>
+        <div className="mt-3 mb-6 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
+          {note.inclusion === "essential" ? (
+            <Badge variant="secondary">
+              <Trans>Always included</Trans>
+            </Badge>
+          ) : null}
+          {note.userControlled ? (
+            <Badge variant="outline">
+              <Trans>Edited by you</Trans>
+            </Badge>
+          ) : null}
+          <span>
+            {t`Updated ${new Date(note.updatedAt).toLocaleDateString(i18n.locale || "en", { day: "numeric", month: "short", year: "numeric" })}`}
+          </span>
+        </div>
         {props.error ? (
           <p className="pb-2 text-[13px] text-destructive" role="alert">
             {props.error}
@@ -179,6 +185,7 @@ export function MemoryNote(props: MemoryNoteProps) {
         ) : null}
         {props.editing ? (
           <NoteEditor
+            title={title}
             note={note}
             notes={notes}
             draft={props.draft}
@@ -190,6 +197,12 @@ export function MemoryNote(props: MemoryNoteProps) {
             onSave={props.onSave}
             onDelete={props.onDelete}
           />
+        ) : starterMemory(note) ? (
+          <p className="leading-relaxed text-muted-foreground">
+            <Trans>
+              Add preferences or context here. Type [[ to connect this memory to another note.
+            </Trans>
+          </p>
         ) : note.content.trim() ? (
           <div className="rk-memory-note-body" dir="auto">
             <ChatMarkdown renderMention={renderMention}>{rendered}</ChatMarkdown>
@@ -201,6 +214,7 @@ export function MemoryNote(props: MemoryNoteProps) {
         )}
         {!props.editing ? (
           <NoteLinks
+            titleFor={props.titleFor}
             title={t`Linked from`}
             empty={t`No notes link here yet.`}
             notes={props.backlinks}
@@ -208,8 +222,14 @@ export function MemoryNote(props: MemoryNoteProps) {
           />
         ) : null}
         {!props.editing && props.outgoing.length ? (
-          <NoteLinks title={t`Links to`} notes={props.outgoing} onOpen={props.onOpenNote} />
+          <NoteLinks
+            titleFor={props.titleFor}
+            title={t`Links to`}
+            notes={props.outgoing}
+            onOpen={props.onOpenNote}
+          />
         ) : null}
+        {!props.editing && props.connections}
         {!props.editing && props.sources?.length ? <NoteSources sources={props.sources} /> : null}
       </div>
     </article>
@@ -252,12 +272,14 @@ function NoteSources({ sources }: { sources: readonly MemoryNoteSource[] }) {
 }
 
 function NoteLinks({
+  titleFor,
   title,
   empty,
   notes,
   onOpen,
 }: {
   title: string;
+  titleFor?: (note: VaultNote) => string;
   empty?: string;
   notes: readonly VaultNote[];
   onOpen: (id: string) => void;
@@ -276,7 +298,7 @@ function NoteLinks({
                 onClick={() => onOpen(note.id)}
               >
                 <span className="truncate" dir="auto">
-                  {noteTitle(note.path)}
+                  {titleFor?.(note) ?? noteTitle(note.path)}
                 </span>
               </Button>
             </li>
@@ -290,6 +312,7 @@ function NoteLinks({
 }
 
 function NoteEditor({
+  title,
   note,
   notes,
   draft,
@@ -301,6 +324,7 @@ function NoteEditor({
   onSave,
   onDelete,
 }: {
+  title: string;
   note: VaultNote;
   notes: readonly VaultNote[];
   draft: string;
@@ -385,7 +409,7 @@ function NoteEditor({
       <div className="relative">
         <Textarea
           ref={field}
-          aria-label={noteTitle(note.path)}
+          aria-label={title}
           aria-autocomplete="list"
           aria-expanded={suggestions.length > 0}
           disabled={busy}
@@ -401,7 +425,7 @@ function NoteEditor({
           onKeyDown={onKeyDown}
           onBlur={() => setCaret(null)}
           rows={Math.min(28, Math.max(8, draft.split("\n").length + 2))}
-          className="w-full font-mono text-[13px] leading-relaxed"
+          className="min-h-[42dvh] w-full font-mono text-[13px] leading-relaxed"
           dir="auto"
         />
         {suggestions.length ? (

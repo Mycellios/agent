@@ -1,0 +1,333 @@
+.mem-body,
+.mem-stage,
+.mem-reader {
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  position: relative;
+}
+.mem-body {
+  flex: 1;
+  container-type: inline-size;
+  overflow: hidden;
+}
+.mem-stage {
+  flex: 1;
+  container: stage / inline-size;
+  isolation: isolate;
+  overflow: hidden;
+}
+.mem-reader {
+  width: min(46%, 520px);
+  background: var(--card);
+  border-inline-start: 1px solid var(--border);
+}
+.mem-reader[data-editing="true"] {
+  width: min(72%, 850px);
+}
+.mem-reader article > header {
+  background: var(--card);
+}
+.mem-list {
+  width: 100%;
+  padding: 16px 4% 110px;
+  overflow: auto;
+}
+.mem-list section {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 150px;
+}
+.mem-map {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+.mem-viewport {
+  position: absolute;
+  inset: 0 0 133px;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+.mem-viewport:active {
+  cursor: grabbing;
+}
+.mem-plane {
+  position: absolute;
+  top: 0;
+  left: 0;
+  transform-origin: 0 0;
+}
+.mem-strands {
+  position: absolute;
+  inset: 0;
+  overflow: visible;
+  pointer-events: none;
+}
+.mem-plane .mem-hub,
+.mem-plane .mem-spore {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  padding: 0;
+  overflow: visible;
+  background: transparent;
+  cursor: pointer;
+  min-width: 0;
+}
+.mem-plane .mem-hub {
+  z-index: 2;
+}
+.mem-hub > * {
+  pointer-events: none;
+}
+.mem-hub:hover,
+.mem-hub:focus-visible,
+.mem-hub[aria-pressed="true"] {
+  background: color-mix(in srgb, var(--branch) 16%, var(--background));
+}
+.mem-owner,
+.mem-label {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  font-weight: 550;
+  line-height: 20px;
+  color: var(--foreground);
+  background: var(--background);
+  border-radius: 14px;
+}
+.mem-owner {
+  top: calc(100% + 8px);
+  padding: 3px 9px;
+  font-size: 15px;
+  white-space: nowrap;
+}
+.mem-owner small {
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted-foreground);
+}
+.mem-plane .mem-spore {
+  width: 28px;
+  height: 28px;
+}
+.mem-spore > span {
+  background: var(--branch);
+  border-radius: 50%;
+  border: 1.5px solid var(--branch);
+}
+.mem-spore > span[data-ghost="true"] {
+  background: var(--background);
+  border-style: dashed;
+}
+.mem-spore > span[data-ring="true"] {
+  outline: 1px solid var(--branch);
+  outline-offset: 3px;
+}
+.mem-label {
+  display: block;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 12px;
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+.mem-zoom,
+.mem-dock,
+.mem-results {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 32px;
+  position: absolute;
+  box-shadow: 0 4px 22px color-mix(in srgb, var(--foreground) 6%, transparent);
+}
+.mem-zoom {
+  flex-direction: column;
+  inset-inline-end: 20px;
+  bottom: 24px;
+  gap: 0;
+}
+.mem-hint {
+  position: absolute;
+  bottom: 87px;
+  width: 100%;
+  padding-inline: 65px;
+  text-align: center;
+  color: var(--muted-foreground);
+  font-size: 13px;
+  pointer-events: none;
+}
+.mem-hint button {
+  pointer-events: auto;
+}
+.mem-dock {
+  bottom: 22px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(530px, calc(100% - 140px));
+  padding-inline-start: 18px;
+  z-index: 3;
+}
+.mem-dock input[type="search"] {
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+}
+.mem-results {
+  bottom: calc(100% + 8px);
+  width: 100%;
+  left: 0;
+  max-height: 40dvh;
+  overflow: auto;
+  flex-direction: column;
+  border-radius: 16px;
+}
+.mem-results > * {
+  flex-shrink: 0;
+}
+@container (max-width: 760px) {
+  .mem-reader,
+  .mem-reader[data-editing="true"] {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    z-index: 4;
+  }
+  .mem-stage:has(+ .mem-reader) {
+    visibility: hidden;
+  }
+}
+@container stage (max-width: 640px) {
+  .mem-dock {
+    width: calc(100% - 24px);
+    bottom: 14px;
+  }
+  .mem-zoom {
+    bottom: 80px;
+    inset-inline-end: 8px;
+    flex-direction: row;
+    padding: 2px;
+  }
+  .mem-hint {
+    padding-inline: 16px 118px;
+    bottom: 80px;
+    text-align: start;
+    font-size: 12px;
+  }
+  .mem-viewport {
+    bottom: 140px;
+  }
+  .mem-owner {
+    font-size: 12px;
+    gap: 4px;
+    padding: 2px 5px;
+    top: calc(100% + 4px);
+  }
+  .mem-create {
+    display: none;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .mem-plane {
+    transition: transform 0.48s cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+  .mem-hub {
+    animation: mem-bloom 0.5s both;
+  }
+  .mem-strands {
+    animation: mem-bloom 0.75s both;
+  }
+  .mem-reader {
+    animation: mem-read 0.29s both;
+  }
+}
+@keyframes mem-bloom {
+  from {
+    opacity: 0;
+    scale: 0.85;
+  }
+  to {
+    opacity: 1;
+    scale: 1;
+  }
+}
+@keyframes mem-read {
+  from {
+    opacity: 0;
+    translate: 26px 0;
+  }
+  to {
+    opacity: 1;
+    translate: 0 0;
+  }
+}
+.mem-pages {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  pointer-events: auto;
+  background: var(--background);
+  border-radius: 22px;
+  padding: 3px;
+}
+.mem-pages select {
+  font-variant-numeric: tabular-nums;
+}
+.mem-hub[data-match="true"] .mem-owner,
+.mem-hub[aria-pressed="true"] .mem-owner {
+  background: var(--primary);
+  color: var(--primary-foreground);
+}
+.mem-hub:is([data-match="true"], [aria-pressed="true"]) small {
+  color: inherit;
+}
+.mem-plane .mem-spore {
+  transition: opacity 0.15s;
+}
+.mem-plane .mem-hub {
+  transition: background-color 0.15s;
+}
+.mem-viewport {
+  overflow: hidden;
+}
+.mem-tip {
+  pointer-events: none;
+  position: absolute;
+  top: 5px;
+  inset-inline-start: 12px;
+  max-width: min(80%, 350px);
+  padding: 5px 12px;
+  border-radius: 14px;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+  color: var(--foreground);
+  background: var(--muted);
+}
+.mem-map .mem-zoom button,
+.mem-map .mem-pages button {
+  border-radius: 50%;
+}
+.mem-stage .mem-dock {
+  padding-block: 8px;
+}
+.mem-stage .mem-dock > button {
+  min-height: 36px;
+}
+.mem-list li {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 66px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .mem-plane .mem-spore,
+  .mem-plane .mem-hub {
+    transition: none;
+  }
+}
