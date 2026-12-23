@@ -34,6 +34,7 @@ async function turn(thread: ThreadShape, engine: string, options: {
   windowsPatch?: boolean;
   nextTool?: "message_bot" | "generate_image";
   busyAfterRelease?: boolean;
+  takeover?: "tool" | "event";
   animationCard?: "approved" | "stale";
   taskReturn?: boolean;
   projectPath?: string;
@@ -102,6 +103,15 @@ async function turn(thread: ThreadShape, engine: string, options: {
       }, "call-1").catch((error: unknown) => ({ thrown: String(error) }));
     if (options.nextCommand)
       nextResult = await request.executeTool!("shell", { command: options.nextCommand }, "call-1");
+    if (options.takeover) {
+      const reason = "Sign in on the screen.";
+      if (options.takeover === "tool")
+        nextResult = await request.executeTool!("request_takeover", { reason }, "takeover");
+      if (options.takeover === "event" || (nextResult as { ok?: boolean })?.ok) {
+        yield { type: "takeover" as const, reason, executionId: "takeover" };
+        return;
+      }
+    }
     yield { type: "text" as const, text: "Done." };
     yield { type: "done" as const, text: "Done." };
   });
@@ -170,6 +180,8 @@ async function turn(thread: ThreadShape, engine: string, options: {
   });
   const readFile = vi.fn(async () => ({ content: Buffer.from("fixture notes") }));
   const renderAnimation = vi.fn();
+  const finalizeRun = vi.fn(async () => ({ continuationRunId: null }));
+  const pauseRunForTakeover = vi.fn(async () => ({ continuationRunId: null }));
   const executor = createRunExecutor({
     artifacts: options.nextTool || options.animationCard ? {} : undefined,
     deploymentModelKey: "fixture-model-key",
@@ -197,7 +209,8 @@ async function turn(thread: ThreadShape, engine: string, options: {
     memoryProviders: { resolve: async () => null },
     events: {
       append: vi.fn(async (event: AppendEventInput) => appendEventInTransaction(prisma as unknown as Prisma.TransactionClient, event)),
-      finalizeRun: vi.fn(async () => ({ continuationRunId: null })),
+      finalizeRun,
+      pauseRunForTakeover,
       pauseRunForInput: vi.fn(async () => ({ continuationRunId: null })),
       notify: vi.fn(async () => undefined),
     },
@@ -205,11 +218,50 @@ async function turn(thread: ThreadShape, engine: string, options: {
     secrets: [],
   } as unknown as Parameters<typeof createRunExecutor>[0]);
   await executor.continueRun(run.id, "worker-1");
-  return { savedEvents, createEffect, readFile, findArtifact, renderAnimation, runtimeRun, leasedBeforeTurn, leaseTaken, toolResult, offered, releasedDuringTurn, release, executions, nextResult, sideResult };
+  return { savedEvents, finalizeRun, pauseRunForTakeover, createEffect, readFile, findArtifact, renderAnimation, runtimeRun, leasedBeforeTurn, leaseTaken, toolResult, offered, releasedDuringTurn, release, executions, nextResult, sideResult };
 }
 
 describe("computer lease of native turns", () => {
   const inspection = "ls -d . *[Aa]pp* ~/one/docs ~/two/docs; grep -i 'A\\|B' notes.txt | tail -20 |cut -c1-100; test ! -f ~/one/notes || grep -i '^word .*end' ~/one/notes";
+
+  it.each(["tool", "event"] as const)("keeps the Pi main turn alive when takeover via %s finds the desktop busy after pwd", async takeover => {
+    const result = await turn(MAIN, "pi", { tool: "shell", command: "pwd", takeover, busyAfterRelease: true });
+    expect(result.releasedDuringTurn).toBe(1);
+    expect(result.executions).toHaveLength(1);
+    if (takeover === "tool") expect(result.nextResult).toMatchObject({ code: "COMPUTER_BUSY" });
+    expect(result.finalizeRun).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+      outcome: "completed",
+      ...(takeover === "event" ? { blocks: expect.arrayContaining([
+        expect.objectContaining({ kind: "text", text: expect.stringContaining("retry after that task releases it") }),
+      ]) } : {}),
+    }));
+    expect(result.pauseRunForTakeover).not.toHaveBeenCalled();
+    expect(result.savedEvents).not.toContainEqual(expect.objectContaining({
+      type: "thread.message.created",
+      payload: expect.objectContaining({ blocks: expect.arrayContaining([expect.objectContaining({ kind: "computer" })]) }),
+    }));
+  });
+
+  it.each(["tool", "event"] as const)("reacquires the desktop for takeover via %s after pwd", async takeover => {
+    const result = await turn(MAIN, "pi", { tool: "shell", command: "pwd", takeover });
+    expect(result.releasedDuringTurn).toBe(1);
+    expect(result.executions).toHaveLength(1);
+    expect(result.leaseTaken).toHaveBeenCalledTimes(2);
+    if (takeover === "tool") expect(result.nextResult).toMatchObject({ ok: true });
+    expect(result.release).toHaveBeenLastCalledWith(expect.objectContaining({
+      where: expect.objectContaining({ fence: 2 }),
+    }));
+    expect(result.pauseRunForTakeover).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+      reason: "Sign in on the screen.",
+    }));
+    expect(result.savedEvents).toContainEqual(expect.objectContaining({
+      type: "thread.message.created",
+      payload: expect.objectContaining({ blocks: expect.arrayContaining([
+        expect.objectContaining({ kind: "computer", text: "Sign in on the screen." }),
+      ]) }),
+    }));
+    expect(result.finalizeRun).not.toHaveBeenCalled();
+  });
 
   it.each(["message_bot", "generate_image"] as const)("reports contention before %s uses the released desktop", async (nextTool) => {
     const send = vi.spyOn(botMessages, "messageBot");

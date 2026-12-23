@@ -2449,7 +2449,9 @@
   tools stay serialized. On dedicated desktops a confirmed foreground inspection
   can release its lease before the turn ends. Reacquire a fresh fence before
   further computer use. Keep overlapping writes, background commands, projects
-  and screen control exclusive. File sharing, native image generation and local
+  and screen control exclusive. Acquire the desktop before publishing a takeover
+  card or pausing for screen access. Contention must not replay previous commands
+  or fail the turn. File sharing, native image generation and local
   animation report COMPUTER_BUSY on contention before reading, reserving a
   generation or rendering. Validate the animation card and check for an existing
   receipt before requesting the desktop. Verify executor-native-concurrency and

@@ -2285,19 +2285,6 @@ function toAgentTool(tool: ConnectorTool, host: ToolHost, exposedName: string): 
                     : host.toolCatalog.load(args);
                 return { content: [{ type: "text", text: JSON.stringify(value) }], details: value };
               }
-              if (tool.name === "request_takeover") {
-                host.pausePending = true;
-                host.queue.push({
-                  type: "takeover",
-                  ...(host.request.onCheckpoint ? { executionId } : {}),
-                  reason: String(args.reason ?? "I need you on the screen."),
-                });
-                return {
-                  content: [{ type: "text", text: "Takeover requested." }],
-                  details: args,
-                  terminate: true,
-                };
-              }
               if (isPausingAskTool(tool.name)) {
                 const questionnaire = pausingQuestionnaire(tool.name, args, host.request.tools.some((item) => item.name === "render_animation"));
                 host.pausePending = true;
@@ -2366,6 +2353,22 @@ function toAgentTool(tool: ConnectorTool, host: ToolHost, exposedName: string): 
                     ...(watch.signal ? { yieldSignal: watch.signal } : {}),
                   },
                 ).finally(watch.stop);
+                if (tool.name === "request_takeover" && (result as { ok?: boolean } | undefined)?.ok === true) {
+                  if (host.pausePending)
+                    return { content: [], details: { skipped: true }, terminate: true };
+                  host.signal.throwIfAborted();
+                  host.pausePending = true;
+                  host.queue.push({
+                    type: "takeover",
+                    ...(host.request.onCheckpoint ? { executionId } : {}),
+                    reason: String(args.reason ?? "I need you on the screen."),
+                  });
+                  return {
+                    content: [{ type: "text", text: "Takeover requested." }],
+                    details: args,
+                    terminate: true,
+                  };
+                }
                 if (isAgentToolExecutionResult(result)) {
                   if (isToolPauseResult(result)) host.pausePending = true;
                   return boundAgentToolResult(result);

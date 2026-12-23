@@ -15,7 +15,7 @@ const toolArguments = process.argv.includes("--fixture-questionnaire") ? {
     { question: "Where?", options: [{ label: "Paris", description: "Museums" }, "London"], multiSelect: true },
     { question: "When?" },
   ],
-} : { path: "notes.txt" };
+} : process.argv.includes("--fixture-takeover") ? { reason: "Sign in on the screen." } : { path: "notes.txt" };
 // Records each started process, so tests can tell which runs shared a CLI process.
 const pidLog = process.argv.indexOf("--fixture-pid-log");
 if (pidLog >= 0) appendFileSync(process.argv[pidLog + 1], `${process.pid}\n`);

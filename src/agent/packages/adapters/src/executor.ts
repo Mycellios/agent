@@ -12213,6 +12213,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
               return RUN_STALL_MS;
             },
           };
+          let takeoverBlocked = false;
           for await (const event of withRuntimeCleanup(runtimeEvents, runAbortController, stallWatch)) {
             turnStarted = true;
             if (desktopUpdateRequested) { await pauseForRestart(); return; }
@@ -12422,8 +12423,17 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
               return;
             } else if (event.type === "takeover") {
               if (!(await renewRunLease(deps, runId, workerId, fence, loopsTurn))) return;
-              // The user takes over the computer's screen, so it must be up before the run waits.
-              await getRunComputer("takeover");
+              // Older runtimes and scripts can emit a takeover without calling the tool first.
+              if (!awayPc && await tryEnterComputer()) {
+                takeoverBlocked = true;
+                const note = "This Mico's computer is in use by another task. You can retry after that task releases it.";
+                const status = `${assistantTurnSeparator(assembled, note)}${note}`;
+                assembled += status;
+                currentTextSegment += status;
+                continue;
+              }
+              // The screen must be up and held before the user sees the takeover card.
+              await getRunComputer("takeover", "request_takeover", true);
               const safeReason = redactSecrets(event.reason, runSecrets);
               // Publish pending narration as tagged mid-turn progress so reconciliation
               // does not treat pre-takeover text as the delegated final result.
@@ -12451,6 +12461,10 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
                 hasStreamedText = false;
                 pendingProgress = "";
               }
+              await workspaceCheckpoint.flush();
+              if (!(await holdComputerExecutionLeaseForTakeover(deps.prisma, computerLease))) {
+                throw new Error("Computer lease expired before takeover");
+              }
               // Give the user a full idle period to answer before the computer may suspend.
               scheduleComputerSleep(deps.jobs, storedComputer.id);
               await publishMessage(
@@ -12460,10 +12474,6 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
                 [{ kind: "computer", state: TAKEOVER_COMPUTER_PENDING_STATE, text: safeReason }],
                 true,
               );
-              await workspaceCheckpoint.flush();
-              if (!(await holdComputerExecutionLeaseForTakeover(deps.prisma, computerLease))) {
-                throw new Error("Computer lease expired before takeover");
-              }
               await persistTurnCheckpoint(event.executionId);
               await settleRunningHelpers();
               const paused = await deps.events.pauseRunForTakeover({
@@ -12681,7 +12691,8 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
           pendingProgress += progressRedactor.finish();
           await flushProgress();
 
-          for (const turn of script ?? []) {
+          // A scripted takeover normally parks before these deferred writes.
+          for (const turn of takeoverBlocked ? [] : script ?? []) {
             for (const file of turn.files ?? []) {
               workspaceCheckpoint.markDirty();
               await deps.sandbox.writeFile(
