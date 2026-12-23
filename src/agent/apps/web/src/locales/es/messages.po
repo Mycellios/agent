@@ -21714,3 +21714,198 @@ msgstr "Desktop reutiliza PyTorch con CUDA si es compatible. Si hace falta, desc
 #: src/components/TurboGpuControl.tsx
 msgid "Could not prepare PyTorch with CUDA. Check your connection and make sure you have 15 GB free, then try again. Boot settings are unchanged."
 msgstr "No se pudo preparar PyTorch con CUDA. Comprueba tu conexión y asegúrate de tener 15 GB libres antes de reintentar. El arranque sigue sin cambios."
+
+msgid "Daily spending"
+msgstr "Gasto diario"
+
+msgid "Follow-up limit in Credits"
+msgstr "Límite de seguimiento en Créditos"
+
+msgid "Leave blank to use the shared automatic memory budget. Zero allows local rules only."
+msgstr "Déjalo en blanco para compartir el presupuesto de memoria automática. Con cero solo se aplican reglas locales."
+
+msgid "Keep for memory reviews"
+msgstr "Reserva para revisiones de memoria"
+
+msgid "Credits to leave untouched in the shared budget."
+msgstr "Créditos del presupuesto compartido que se reservan para la memoria."
+
+msgid "Follow-ups today: {0} Credits spent, {1} reserved."
+msgstr "Seguimientos de hoy: {0} Créditos gastados y {1} reservados."
+
+msgid "Shared daily budget: {0} of {1} Credits reserved. Resets at 00:00 UTC."
+msgstr "Presupuesto diario compartido: {0} de {1} Créditos reservados. Se reinicia a las 00:00 UTC."
+
+msgid "Enter 0 to 0.1 Credits with up to six decimal places."
+msgstr "Introduce entre 0 y 0,1 Créditos con un máximo de seis decimales."
+
+msgid "Only local rules can run with this budget."
+msgstr "Con este presupuesto solo se aplican reglas locales."
+
+msgid "Save budget"
+msgstr "Guardar presupuesto"
+
+msgid "Select the draft and copy it manually."
+msgstr "Selecciona el borrador y cópialo manualmente."
+
+msgid "Snoozed until {0}"
+msgstr "Pospuesto hasta {0}"
+
+msgid "Sources"
+msgstr "Fuentes"
+
+msgid "Mail"
+msgstr "Correo"
+
+msgid "Private chat"
+msgstr "Chat privado"
+
+msgid "Private draft"
+msgstr "Borrador privado"
+
+msgid "Edits stay here until you leave. Nothing is sent."
+msgstr "Los cambios se conservan hasta que salgas. No se envía nada."
+
+msgid "Copy draft"
+msgstr "Copiar borrador"
+
+msgid "Later · 2 hours"
+msgstr "Posponer 2 horas"
+
+msgid "Marked useful"
+msgstr "Marcado como útil"
+
+msgid "Stop this type"
+msgstr "Dejar de sugerir este tipo"
+
+msgid "Could not refresh proactivity. Reload to see the latest settings."
+msgstr "No se pudo actualizar la proactividad. Recarga para ver los últimos ajustes."
+
+msgid "Replies"
+msgstr "Respuestas"
+
+msgid "Schedule conflicts"
+msgstr "Conflictos de horario"
+
+msgid "Alert sent"
+msgstr "Aviso enviado"
+
+msgid "Snoozed"
+msgstr "Pospuesto"
+
+msgid "Pause reviews and alerts across your account. A primary Mico limits this Space to its own private chats."
+msgstr "Pausa las revisiones y los avisos en toda tu cuenta. Si eliges un Mico principal, en este Espacio solo se revisarán tus chats privados con él."
+
+msgid "Proactivity is paused."
+msgstr "La proactividad está en pausa."
+
+msgid "Checks are paused. Review automatic memory, Mico permissions and server availability."
+msgstr "Las revisiones están en pausa. Comprueba la memoria automática, los permisos del Mico y la disponibilidad del servidor."
+
+msgid "Topics"
+msgstr "Temas"
+
+msgid "Follow-ups"
+msgstr "Seguimientos"
+
+msgid "Alerts"
+msgstr "Avisos"
+
+msgid "Primary Mico"
+msgstr "Mico principal"
+
+msgid "Mico for this Space"
+msgstr "Mico de este Espacio"
+
+msgid "Switching clears feedback and mailbox access. Suggestions start in Follow-ups only. Without a primary Mico, regular deadline reminders continue."
+msgstr "Al cambiar de Mico se borran tus valoraciones y se quita el acceso al buzón. Al principio, las sugerencias solo aparecen en Seguimientos. Sin Mico principal se mantienen los recordatorios de fechas límite."
+
+msgid "Your Mico or model changed. Confirm your selection to resume."
+msgstr "Tu Mico o su modelo han cambiado. Confirma tu selección para reanudar las revisiones."
+
+msgid "Confirm Mico"
+msgstr "Confirmar Mico"
+
+msgid "After a minute of inactivity, up to 12 main chat reviews per day share the automatic memory budget. Local checks compare recent private plans without additional model calls."
+msgstr "Tras un minuto de inactividad se revisa el chat principal hasta 12 veces al día con el presupuesto de memoria automática. Las reglas locales comparan planes privados recientes sin volver a consultar al modelo."
+
+msgid "Private follow-ups"
+msgstr "Seguimientos privados"
+
+msgid "No follow-ups right now."
+msgstr "No hay seguimientos por ahora."
+
+msgid "Choose a primary Mico in Topics to see private suggestions."
+msgstr "Elige un Mico principal en Temas para ver sugerencias privadas."
+
+msgid "History · 14 days"
+msgstr "Historial de 14 días"
+
+msgid "Reset feedback and stopped types"
+msgstr "Restablecer valoraciones y tipos desactivados"
+
+msgid "One private alert per day in this Space"
+msgstr "Un aviso privado al día en este Espacio"
+
+msgid "Send me suggestions"
+msgstr "Enviarme sugerencias"
+
+msgid "Notifications are paused for this Mico."
+msgstr "Las notificaciones de este Mico están en pausa."
+
+msgid "Messages go to your private main chat."
+msgstr "Los mensajes llegarán a tu chat privado principal."
+
+msgid "Follow-ups only"
+msgstr "Solo en Seguimientos"
+
+msgid "Timing"
+msgstr "Frecuencia"
+
+msgid "Urgent conflicts can arrive sooner. Feedback and unanswered suggestions adjust the wait."
+msgstr "Los conflictos urgentes pueden avisarse antes. El tiempo de espera se ajusta según tus valoraciones y las sugerencias sin respuesta."
+
+msgid "Quiet · 60 min"
+msgstr "Tranquila · 60 min"
+
+msgid "Normal · 30 min"
+msgstr "Normal · 30 min"
+
+msgid "Active · 15 min"
+msgstr "Activa · 15 min"
+
+msgid "Private chats"
+msgstr "Chats privados"
+
+msgid "Only your own messages with the primary Mico. Shared and external chats are excluded."
+msgstr "Solo tus mensajes con el Mico principal. Se excluyen los chats compartidos y externos."
+
+msgid "No primary Mico"
+msgstr "Sin Mico principal"
+
+msgid "Read approvals in Gmail"
+msgstr "Leer aprobaciones en Gmail"
+
+msgid "Enable a proactive look for this Mico and connect Gmail first. Selecting a mailbox allows read-only checks of matching threads and Sent. Nothing is sent."
+msgstr "Activa la revisión proactiva de este Mico y conecta Gmail. Al elegir un buzón permites consultar los hilos relacionados y la carpeta Enviados en modo de solo lectura. No se envía nada."
+
+msgid "Mailbox status"
+msgstr "Estado del buzón"
+
+msgid "Waiting for a matching plan"
+msgstr "En espera de un plan que coincida"
+
+msgid "Checked"
+msgstr "Revisado"
+
+msgid "Paused or unavailable"
+msgstr "En pausa o no disponible"
+
+msgid "Remove mailbox"
+msgstr "Quitar buzón"
+
+msgid "Proactivity"
+msgstr "Proactividad"
+
+msgid "Choose your primary Mico, topics and alert hours."
+msgstr "Elige tu Mico principal, los temas y el horario de avisos."

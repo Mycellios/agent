@@ -666,6 +666,16 @@
   Unscoped `discord:` threads and plain addresses stay with the deployment bot; never
   connect its token as an owner's bot. Verify discord-messaging and discord/ tests
   (discord-phase2) against DiscordEmulator; never call Discord.
+- Settings → Proactivity selects one primary Mico per owner and Space. Keep
+  suggestions private until contact is enabled. Only match the owner's own
+  private plans with that Mico, recheck current sources before delivery and
+  keep drafts editable locally. A mailbox needs separate consent, an authorized
+  proactive look and the selected Gmail connection. Check the original recipient,
+  unique reference, Sent and latest thread before suggesting a next step.
+  Never send a draft or close a chat plan from email. Keep assistance state in
+  the encrypted review journal, isolated from review cursors and shared spending.
+  Test assistance policy, owner isolation and Proactivity settings alongside
+  the existing private follow-ups checks.
 - Private follow-ups use separate memory.review jobs after one idle minute
   in the owner's main chat. Keep negative review generations separate from
   memory and skill cursors. Share the automatic memory budget and encrypted
