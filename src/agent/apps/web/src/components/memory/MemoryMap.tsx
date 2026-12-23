@@ -153,6 +153,7 @@ export function MemoryMap({
     return e.source === focus || e.target === focus;
   });
   const drawn = scene.links.length > 900 ? links : scene.links;
+  const showSelection = scene.limited || scene.links.length > 900;
   const nameWidth = scene.nameWidth;
   const boxes = [...scene.occupied];
   const labels = new Map<string, Point>();
@@ -416,39 +417,46 @@ export function MemoryMap({
       </div>
       <div className="mem-hint">
         {pages > 1 ? (
-          <div className="mem-pages">
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              aria-label={t`Previous`}
-              disabled={!page}
-              onClick={() => changePage(page - 1)}
-            >
-              <ChevronLeft />
-            </Button>
-            <NativeSelect
-              size="sm"
-              aria-label={t`Page`}
-              value={page}
-              onChange={(e) => changePage(Number(e.target.value))}
-            >
-              {Array.from({ length: pages }, (_, i) => (
-                <NativeSelectOption key={i} value={i}>
-                  {i + 1} / {pages}
-                </NativeSelectOption>
-              ))}
-            </NativeSelect>
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              aria-label={t`Next`}
-              disabled={page === pages - 1}
-              onClick={() => changePage(page + 1)}
-            >
-              <ChevronRight />
-            </Button>
+          <div className="mem-hint-actions">
+            <div className="mem-pages">
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                aria-label={t`Previous`}
+                disabled={!page}
+                onClick={() => changePage(page - 1)}
+              >
+                <ChevronLeft />
+              </Button>
+              <NativeSelect
+                size="sm"
+                aria-label={t`Page`}
+                value={page}
+                onChange={(e) => changePage(Number(e.target.value))}
+              >
+                {Array.from({ length: pages }, (_, i) => (
+                  <NativeSelectOption key={i} value={i}>
+                    {i + 1} / {pages}
+                  </NativeSelectOption>
+                ))}
+              </NativeSelect>
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                aria-label={t`Next`}
+                disabled={page === pages - 1}
+                onClick={() => changePage(page + 1)}
+              >
+                <ChevronRight />
+              </Button>
+            </div>
+            {showSelection && (
+              <Button size="sm" variant="secondary" onClick={onList}>
+                <Trans>Showing a selection · See all notes</Trans>
+              </Button>
+            )}
           </div>
-        ) : scene.limited || scene.links.length > 900 ? (
+        ) : showSelection ? (
           <Button size="sm" variant="secondary" onClick={onList}>
             <Trans>Showing a selection · See all notes</Trans>
           </Button>

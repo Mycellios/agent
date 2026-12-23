@@ -222,6 +222,21 @@
     text-align: start;
     font-size: 12px;
   }
+  .mem-hint:has(.mem-hint-actions) {
+    padding-inline-end: 16px;
+  }
+  .mem-hint .mem-hint-actions {
+    flex-direction: column-reverse;
+    align-items: flex-start;
+  }
+  .mem-hint-actions > button {
+    max-width: 100%;
+    white-space: normal;
+    height: auto;
+  }
+  .mem-map:has(.mem-hint-actions) .mem-viewport {
+    bottom: 178px;
+  }
   .mem-viewport {
     bottom: 140px;
   }
@@ -268,6 +283,13 @@
     opacity: 1;
     translate: 0 0;
   }
+}
+.mem-hint-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
 }
 .mem-pages {
   display: inline-flex;
