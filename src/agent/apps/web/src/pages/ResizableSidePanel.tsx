@@ -31,13 +31,15 @@ export function ResizableSidePanel({
   panel,
   children,
   expanded = false,
+  reservedExtra = 0,
 }: {
   open: boolean;
   panel: string;
   children: ReactNode;
   expanded?: boolean;
+  reservedExtra?: number;
 }) {
-  const reservedLeadingPx = useBotsSidebarWidth();
+  const reservedLeadingPx = useBotsSidebarWidth() + reservedExtra;
   const storageKey = panel === "review" ? `${STORAGE_KEY}:browser` : STORAGE_KEY;
   const [preferredWidth, setPreferredWidth] = useState(() =>
     readPreferredWidth(storageKey, panel === "review" ? 640 : DEFAULT_WIDTH),

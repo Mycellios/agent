@@ -22075,9 +22075,6 @@ msgstr "Al elegir una carpeta, asignas este Mico a este equipo. El nuevo directo
 msgid "Choose a Git repository with at least one commit."
 msgstr "Elige un repositorio Git con al menos un commit."
 
-msgid "Select computer and repository"
-msgstr "Seleccionar equipo y repositorio"
-
 msgid "Change"
 msgstr "Cambiar"
 
@@ -22131,3 +22128,24 @@ msgstr "Abre primero el directorio de trabajo."
 
 msgid "Start terminal"
 msgstr "Iniciar terminal"
+
+msgid "ADE tools"
+msgstr "Herramientas ADE"
+
+msgid "To use another computer, open Desktop there. Repository access is local."
+msgstr "Para usar otro equipo, abre Desktop allí. El acceso al repositorio es local."
+
+msgid "Choose repository"
+msgstr "Elegir repositorio"
+
+msgid "Change repository"
+msgstr "Cambiar repositorio"
+
+msgid "The last known origin branch matches this commit. GitHub may have changed."
+msgstr "La copia local de la rama de origin coincide con este commit. GitHub puede haber cambiado."
+
+msgid "The last known origin branch is missing or differs. Fetch origin in your repository and refresh. If needed, publish this branch from that repository."
+msgstr "Falta la copia local de la rama de origin o no coincide. Ejecuta git fetch origin en el repositorio y actualiza los cambios. Si hace falta, publica la rama desde ese repositorio."
+
+msgid "Linux only. Ctrl+C interrupts a command. The session closes after 15 minutes without input."
+msgstr "Solo Linux. Ctrl+C interrumpe el comando. La sesión se cierra tras 15 minutos sin escribir."

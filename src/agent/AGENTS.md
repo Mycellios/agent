@@ -1482,7 +1482,13 @@
   skip pending deletions. Verify ade-sidebar.test.tsx and ade-sidebar.spec.ts.
   ADE tools use the native project conversation grant and owner revalidation for
   each IPC request. Keep file paths worktree-relative, commits review-bound and
-  the line terminal inside Linux bubblewrap without network or host home access.
+  the interactive shell inside Linux bubblewrap with util-linux script, without
+  network or host home access. Reattach only through the validated native task.
+  Stop on host disable, failed ownership checks or 15 minutes without input.
+  Repository selection and worktree admission use local Desktop IPC only.
+  GitHub comparisons require the cached origin ref to match HEAD. Never push
+  automatically. Reserve 320px each for chat, tools and browser or switch tabs.
+  Set MYCELLIOS_TEST_ADE_BWRAP=1 for the isolated ade-terminal tests on Linux.
   Check ade-tools, ade-worktree, project-conversations-ipc and project-workspaces.
 - Side conversations stay visible from the main chat and the sidebar
   (specs/conversation-surfaces/spec.md; the reference product is a behavior reference only).

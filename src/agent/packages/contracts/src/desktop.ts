@@ -9,14 +9,15 @@ export type AdeAction =
   | { kind: "list"; path: string }
   | { kind: "read"; path: string }
   | { kind: "save"; path: string; version: string; text: string }
-  | { kind: "git" } | { kind: "pr" } | { kind: "terminal" }
+  | { kind: "git" } | { kind: "pr" } | { kind: "terminal" | "resume" }
   | { kind: "commit"; message: string; version: string }
   | { kind: "input"; line: string; session: string }
-  | { kind: "poll" | "stop"; session: string };
+  | { kind: "interrupt" | "stop"; session: string }
+  | { kind: "poll"; revision?: number; session: string };
 export type AdeResult = {
   entries?: { name: string; directory: boolean }[];
   text?: string; version?: string; branch?: string; changes?: string; log?: string;
-  session?: string; ended?: boolean;
+  session?: string; ended?: boolean; revision?: number; published?: boolean; publishCommand?: string;
 };
 export type DesktopMicoFolder = { branches?: string[]; name: string; path: string; repositoryId?: string };
 /** A group folder granted on this PC: its opaque id, display name and native path. */

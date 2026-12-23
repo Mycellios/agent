@@ -2,7 +2,7 @@
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { expect, it, vi } from "vitest";
-import { AdeTools } from "./ade-tools";
+import { AdeTools, adeWidths } from "./ade-tools";
 vi.mock("@lingui/react/macro", () => ({
   useLingui: () => ({ t: (parts: TemplateStringsArray) => parts.join("") }),
 }));
@@ -14,13 +14,20 @@ it("keeps tools accessible without a project and scopes the layout to the conver
   const render = (scope: string) =>
     act(async () =>
       root.render(
-        <AdeTools key={scope} scope={scope} rpc={{} as never} botId="mico" browser={browser} created={vi.fn()} />,
+        <AdeTools
+          key={scope}
+          scope={scope}
+          rpc={{} as never}
+          botId="mico"
+          browser={browser}
+          created={vi.fn()}
+        />,
       ),
     );
   try {
     await render("owner/thread");
     expect(host.textContent).toContain("Mycellios Desktop");
-    expect(host.querySelector("select")?.disabled).toBe(true);
+    expect(host.querySelector("select")).toBeNull();
     const click = (name: string) =>
       act(async () => host.querySelector<HTMLButtonElement>('[aria-label="' + name + '"]')!.click());
     await click("Changes");
@@ -33,6 +40,73 @@ it("keeps tools accessible without a project and scopes the layout to the conver
     expect(host.textContent).toContain("Project files");
     await render("owner/thread");
     expect(host.textContent).toContain("Branch, changes and commits");
+  } finally {
+    await act(async () => root.unmount());
+    localStorage.clear();
+    vi.unstubAllGlobals();
+  }
+});
+
+it("reserves 320px each for chat and browser before resizing tools", () => {
+  expect(adeWidths(959, 410, false, true).tabs).toBe(true);
+  expect(adeWidths(960, 410, false, true)).toMatchObject({
+    tabs: false,
+    width: 320,
+  });
+  expect(adeWidths(1200, 800, false, true).width).toBe(560);
+  expect(adeWidths(800, 700, false, false).width).toBe(480);
+  expect(adeWidths(630, 410, false, false).overlay).toBe(true);
+});
+
+it("reattaches the native terminal only in its own conversation and stops explicitly", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const ade = vi.fn(async ({ taskThreadId, action }) => {
+    if (action.kind === "resume" && taskThreadId === "one") return { session: "first" };
+    if (action.kind === "poll") return { text: "private output", revision: 1 };
+    return {};
+  });
+  vi.stubGlobal("mycelliosDesktop", {
+    computer: { ade, chooseProject: vi.fn() },
+  });
+  const host = document.createElement("div"),
+    root = createRoot(host);
+  const render = (id: string) =>
+    act(async () =>
+      root.render(
+        <AdeTools
+          key={id}
+          scope={id}
+          botId="mico"
+          project="repo"
+          thread={id}
+          rpc={{} as never}
+          browser={vi.fn()}
+          created={vi.fn()}
+        />,
+      ),
+    );
+  const click = (name: string) =>
+    act(async () =>
+      Array.from(host.querySelectorAll("button"))
+        .find((b) => b.textContent?.trim() === name)!
+        .click(),
+    );
+  try {
+    await render("one");
+    await click("Terminal");
+    expect(host.textContent).toContain("private output");
+    await render("two");
+    await click("Terminal");
+    expect(host.textContent).not.toContain("private output");
+    expect(ade.mock.calls.some(([r]) => r.action.kind === "stop")).toBe(false);
+    await render("one");
+    expect(host.textContent).toContain("private output");
+    await click("Stop");
+    expect(ade).toHaveBeenCalledWith({
+      botId: "mico",
+      taskThreadId: "one",
+      action: { kind: "stop", session: "first" },
+    });
   } finally {
     await act(async () => root.unmount());
     localStorage.clear();

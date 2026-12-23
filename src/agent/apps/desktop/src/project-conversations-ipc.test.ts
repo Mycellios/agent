@@ -10,7 +10,7 @@ function fixture(attachedRepository?: (scope: string, botId: string, projectId: 
   const validate = vi.fn(async () => {}), bindTaskProject = vi.fn(async () => () => {});
   const window = { webContents: { session: { fetch } } };
   const context = vi.fn(async () => ({ window, base: "https://example.invalid/agent", spaceId: "space", validate }));
-  installProjectConversations({ storage: "/fixture", host: { isEnabled: () => true, bindTaskProject }, context, attachedRepository } as never);
+  installProjectConversations({ storage: "/fixture", host: { onDisabled: vi.fn(), isEnabled: () => true, bindTaskProject }, context, attachedRepository } as never);
   return { fetch, validate, context, bindTaskProject };
 }
 it("binds only the API-confirmed project and never accepts renderer-supplied paths", async () => {

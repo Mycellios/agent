@@ -9,7 +9,9 @@ const hash = (value: string | Buffer) => createHash("sha256").update(value).dige
 const limit = 512 * 1024;
 function safe(part: string) {
   return (
-    !!part && !/[\\/:\x00-\x1f]|[. ]$/.test(part) && !/^(\.git|git~\d+|con|prn|aux|nul|com\d|lpt\d)$/i.test(part)
+    !!part &&
+    !/[\\/:\x00-\x1f]|[. ]$/.test(part) &&
+    !/^(\.git|git~\d+|con|prn|aux|nul|com\d|lpt\d)$/i.test(part)
   );
 }
 async function resolve(root: string, relative: string) {
@@ -43,7 +45,10 @@ async function read(target: string) {
     }
     const data = bytes.subarray(0, size);
     if (size > limit || data.includes(0)) throw Error("Choose a small text file.");
-    return { text: new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(data), version: hash(data) };
+    return {
+      text: new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(data),
+      version: hash(data),
+    };
   } finally {
     await handle.close();
   }
@@ -63,7 +68,9 @@ export async function files(
       if (entries.length > 3000) throw Error("Directory exceeds 3000 entries.");
     }
     return {
-      entries: entries.sort((a, b) => Number(b.directory) - Number(a.directory) || a.name.localeCompare(b.name)),
+      entries: entries.sort(
+        (a, b) => Number(b.directory) - Number(a.directory) || a.name.localeCompare(b.name),
+      ),
     };
   }
   if (a.kind === "read") return read(target);
@@ -106,13 +113,32 @@ export async function snapshot(root: string) {
     git(root, "log", "-12", "--format=%h %s"),
     git(root, "rev-parse", "HEAD"),
   ]);
-  return { branch, changes, text, log, version: hash(JSON.stringify([branch, head, changes, text])) };
+  const remote =
+    branch &&
+    (await git(root, "show-ref", "--verify", "--hash", "refs/remotes/origin/" + branch).catch(() => ""));
+  const published = remote === head;
+  // Only interpolate generated branch names. This runs from the original repository too.
+  const publishCommand =
+    !published && /^mycellios\/task-[a-f0-9]{32}$/.test(branch)
+      ? "git push -u origin refs/heads/" + branch
+      : undefined;
+  return {
+    branch,
+    changes,
+    text,
+    log,
+    published,
+    publishCommand,
+    version: hash(JSON.stringify([branch, head, changes, text])),
+  };
 }
 export function compareUrl(remote: string, branch: string) {
   const repo = /^(?:https:\/\/github\.com\/|git@github\.com:)([\w.-]+)\/([\w.-]+?)(?:\.git)?$/.exec(remote);
   if (!repo || !branch || repo.slice(1).some((s) => /^\.+$/.test(s)))
     throw Error("A GitHub origin and a published branch are required.");
-  return "https://github.com/" + repo[1] + "/" + repo[2] + "/compare/" + encodeURIComponent(branch) + "?expand=1";
+  return (
+    "https://github.com/" + repo[1] + "/" + repo[2] + "/compare/" + encodeURIComponent(branch) + "?expand=1"
+  );
 }
 
 export async function commitTracked(
@@ -132,7 +158,12 @@ export async function commitTracked(
   )
     throw Error("Refresh changes on the task branch first.");
   await confirm(
-    "Commit all tracked changes on " + state.branch + "?\n" + action.message + "\n" + state.changes.slice(0, 1500),
+    "Commit all tracked changes on " +
+      state.branch +
+      "?\n" +
+      action.message +
+      "\n" +
+      state.changes.slice(0, 1500),
   );
   if ((await snapshot(root)).version !== action.version) throw Error("Changes have moved. Refresh first.");
   await git(root, "commit", "-am", action.message);

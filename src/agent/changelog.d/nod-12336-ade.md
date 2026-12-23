@@ -5,4 +5,7 @@
 - Resize ADE tools per conversation. In Desktop, choose a local Git repository
   and base branch, edit text files with conflict checks, inspect diffs and history,
   commit tracked changes and open GitHub comparison for a published branch.
-  The isolated line terminal requires Linux with working bubblewrap.
+  Show the browser alongside the editor and terminal when space allows. The
+  isolated terminal keeps each conversation's session for 15 minutes without
+  input and requires Linux with bubblewrap and util-linux script. GitHub review
+  checks the last known origin branch and leaves publication to you.

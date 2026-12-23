@@ -65,6 +65,10 @@ it("starts from the chosen local branch, inspects real Git changes and rejects s
   const manager = new ProjectWorkspaces(path.join(root, ".native"));
   const work = await manager.prepare("owner", "project", "thread", async () => root, validate, "base-choice");
   const before = await snapshot(work!);
+  expect(before.published).toBe(false);
+  expect(before.publishCommand).toBe("git push -u origin refs/heads/" + before.branch);
+  await run("update-ref", "refs/remotes/origin/" + before.branch, "base-choice");
+  expect((await snapshot(work!)).published).toBe(true);
   expect(before.log).toContain("base");
   expect(before.log).not.toContain("second");
   await writeFile(path.join(work!, "file"), "owner edit");
@@ -80,6 +84,7 @@ it("starts from the chosen local branch, inspects real Git changes and rejects s
   ).rejects.toThrow("moved");
   const reviewed = await snapshot(work!);
   await commitTracked(work!, reviewed.branch, { ...action, version: reviewed.version }, reviewed, validate);
+  expect((await snapshot(work!)).published).toBe(false);
   expect((await snapshot(work!)).log).toContain("reviewed changes");
   expect(await run("log", "-1", "--format=%s")).toBe("second");
   await expect(

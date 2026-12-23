@@ -3,7 +3,8 @@ import { Button, Input } from "@mycellios/ui-web";
 import type { AdeAction, AdeResult, DesktopMicoFolder } from "@mycellios/contracts";
 import { Code2, Folder, GitBranch, Globe, Monitor, Terminal, ChevronUp, ChevronDown } from "lucide-react";
 import { AdeDrafts } from "./ade-sidebar";
-import { useContext, useEffect, useRef, useState } from "react";
+import { useBotsSidebarWidth } from "./sidebar-layout";
+import { useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { desktopBridge } from "../../lib/desktop";
 import type { RpcClient } from "../../lib/rpc";
 
@@ -14,11 +15,26 @@ type Props = {
   project?: string;
   rpc: RpcClient;
   browser(): void;
+  reviewing?: boolean;
+  rail?: number;
+  reserve?(width: number | null): void;
   created(id: string): void;
 };
-type Layout = { width: number; height: number; terminal: boolean; tab: "code" | "git" | "pc"; collapsed: boolean };
+type Layout = {
+  width: number;
+  height: number;
+  terminal: boolean;
+  tab: "code" | "git" | "pc";
+  collapsed: boolean;
+};
 function layout(key: string): Layout {
-  const defaults: Layout = { width: 410, height: 220, terminal: false, tab: "code", collapsed: false };
+  const defaults: Layout = {
+    width: 410,
+    height: 220,
+    terminal: false,
+    tab: "code",
+    collapsed: false,
+  };
   try {
     const saved = JSON.parse(localStorage.getItem(key) ?? "null");
     if (
@@ -55,7 +71,8 @@ function Split({
       }
       onPointerDown={(e) => e.currentTarget.setPointerCapture(e.pointerId)}
       onPointerMove={(e) => {
-        if (e.currentTarget.hasPointerCapture(e.pointerId)) change(value - (vertical ? e.movementX : e.movementY));
+        if (e.currentTarget.hasPointerCapture(e.pointerId))
+          change(value - (vertical ? e.movementX : e.movementY));
       }}
       onKeyDown={(e) => {
         if (["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(e.key)) {
@@ -66,10 +83,46 @@ function Split({
     />
   );
 }
-export function AdeTools({ scope, botId, thread, project, rpc, browser, created }: Props) {
+export function adeWidths(available: number, preferred: number, collapsed: boolean, reviewing: boolean) {
+  const max = available - 320 - (reviewing ? 320 : 0);
+  const tabs = reviewing && max < 320;
+  const overlay = !reviewing && max < (collapsed ? 44 : 320);
+  const limit = overlay ? Math.max(320, available) : Math.max(320, max);
+  const width = collapsed ? 44 : Math.min(limit, Math.max(320, preferred));
+  return { width, limit, tabs, overlay };
+}
+export function AdeTools({
+  scope,
+  botId,
+  thread,
+  project,
+  rpc,
+  browser,
+  created,
+  rail = 52,
+  reviewing = false,
+  reserve,
+}: Props) {
   const { t } = useLingui();
   const key = "ade.layout." + scope;
   const [view, set] = useState(() => layout(key));
+  const sidebar = useBotsSidebarWidth();
+  const [viewport, updateViewport] = useState(window.innerWidth);
+  useLayoutEffect(() => {
+    const update = () => updateViewport(window.innerWidth);
+    window.addEventListener("resize", update);
+    return () => window.removeEventListener("resize", update);
+  }, []);
+  const {
+    width,
+    limit,
+    tabs: browserOnly,
+    overlay,
+  } = adeWidths(viewport - sidebar - rail, view.width, view.collapsed, reviewing);
+  useLayoutEffect(() => {
+    reserve?.(browserOnly ? 0 : width);
+    return () => reserve?.(null);
+  }, [width, browserOnly, reserve]);
   const patch = (next: Partial<Layout>) => set((prev) => ({ ...prev, ...next }));
   useEffect(() => {
     try {
@@ -153,44 +206,35 @@ export function AdeTools({ scope, botId, thread, project, rpc, browser, created 
     window.addEventListener("beforeunload", warn);
     return () => window.removeEventListener("beforeunload", warn);
   }, [dirty]);
-  const setup = (
+  const setup = pc?.ade && (
     <div className="space-y-3">
       <h3 className="font-medium">{t`New project conversation`}</h3>
       <p className="text-xs text-muted-foreground">{t`Choosing a folder assigns this Mico to this computer. New worktrees start from committed files only.`}</p>
-      <label className="block">
-        {t`Computer`}
-        <select
-          className="mt-1 block w-full rounded-md border bg-background p-2"
-          disabled={!pc?.ade || busy || !!folder}
-          value={folder ? "here" : ""}
-          onChange={() =>
-            void run(async () => {
-              if (!botId || !pc?.chooseProject || !(await pc.requestAccess())) return;
-              const chosen = await pc.chooseProject(botId);
-              if (chosen) {
-                pick(chosen);
-                base("");
-                if (!chosen.repositoryId) throw Error(t`Choose a Git repository with at least one commit.`);
-              }
-            })
-          }
-        >
-          <option value="">{t`Select computer and repository`}</option>
-          <option value="here">{t`This computer`}</option>
-        </select>
-      </label>
+
+      <p className="font-medium">
+        {t`Computer`} · {t`This computer`}
+      </p>
+      <p className="text-xs text-muted-foreground">{t`To use another computer, open Desktop there. Repository access is local.`}</p>
+      <Button
+        variant="outline"
+        disabled={!pc.chooseProject || busy}
+        onClick={() =>
+          void run(async () => {
+            if (!botId || !pc.chooseProject || !(await pc.requestAccess()) || !alive.current) return;
+            const chosen = await pc.chooseProject(botId);
+            if (chosen) {
+              pick(chosen);
+              base("");
+              if (!chosen.repositoryId) throw Error(t`Choose a Git repository with at least one commit.`);
+            }
+          })
+        }
+      >
+        {folder ? t`Change repository` : t`Choose repository`}
+      </Button>
       {folder && (
         <>
-          <Button
-            variant="outline"
-            disabled={busy}
-            onClick={() => {
-              pick(null);
-              base("");
-            }}
-          >
-            {folder.name} · {t`Change`}
-          </Button>
+          <p className="truncate">{folder.name}</p>
           {folder.repositoryId && (
             <>
               <label className="block">
@@ -220,11 +264,17 @@ export function AdeTools({ scope, botId, thread, project, rpc, browser, created 
                   void run(async () => {
                     if (!botId || !folder.repositoryId || !pc?.prepareTask || !discard()) return;
                     const id = folder.repositoryId;
-                    await rpc.development.saveProject({ id, name: folder.name.slice(0, 100) });
+                    await rpc.development.saveProject({
+                      id,
+                      name: folder.name.slice(0, 100),
+                    });
                     if (!alive.current) return;
                     const identity = JSON.stringify([id, branch, title.trim()]);
                     if (pending.current?.identity !== identity)
-                      pending.current = { identity, key: "project-task:" + crypto.randomUUID() };
+                      pending.current = {
+                        identity,
+                        key: "project-task:" + crypto.randomUUID(),
+                      };
                     const task = await rpc.development.open({
                       botId,
                       title: title.trim(),
@@ -251,15 +301,15 @@ export function AdeTools({ scope, botId, thread, project, rpc, browser, created 
   return (
     <aside
       aria-label="ADE"
-      className="flex min-h-0 shrink-0 border-s bg-background text-sm max-[1050px]:absolute max-[1050px]:end-0 max-[1050px]:inset-y-0 max-[1050px]:z-20"
-      style={{ width: view.collapsed ? 44 : `min(${view.width}px, 46vw)` }}
+      className={`min-h-0 shrink-0 border-s bg-background text-sm ${browserOnly ? "hidden" : "flex"} ${overlay ? "absolute end-0 inset-y-0 z-20" : ""}`}
+      style={{ width }}
     >
       {!view.collapsed && (
         <Split
           vertical
           label={t`Tools width`}
-          value={view.width}
-          change={(width) => patch({ width: Math.max(320, Math.min(innerWidth * 0.46, width)) })}
+          value={width}
+          change={(width) => patch({ width: Math.max(320, Math.min(limit, width)) })}
         />
       )}
       <div className="flex min-w-0 flex-1 flex-col">
@@ -351,7 +401,10 @@ export function AdeTools({ scope, botId, thread, project, rpc, browser, created 
                           const next = path ? path + "/" + item.name : item.name;
                           if (item.directory) return browse(next);
                           if (!discard()) return;
-                          const result = await call({ kind: "read", path: next });
+                          const result = await call({
+                            kind: "read",
+                            path: next,
+                          });
                           open(next);
                           setOriginal(result);
                           edit(result.text ?? "");
@@ -376,7 +429,12 @@ export function AdeTools({ scope, botId, thread, project, rpc, browser, created 
                         onClick={() =>
                           void run(async () =>
                             setOriginal(
-                              await call({ kind: "save", path: file, text, version: original.version! }),
+                              await call({
+                                kind: "save",
+                                path: file,
+                                text,
+                                version: original.version!,
+                              }),
                             ),
                           )
                         }
@@ -389,7 +447,9 @@ export function AdeTools({ scope, botId, thread, project, rpc, browser, created 
                       value={text}
                       onChange={(e) =>
                         edit(
-                          original.text?.includes("\r\n") ? e.target.value.replace(/\n/g, "\r\n") : e.target.value,
+                          original.text?.includes("\r\n")
+                            ? e.target.value.replace(/\n/g, "\r\n")
+                            : e.target.value,
                         )
                       }
                     />
@@ -419,15 +479,27 @@ export function AdeTools({ scope, botId, thread, project, rpc, browser, created 
                       disabled={busy || !message.trim()}
                       onClick={() =>
                         void run(async () => {
-                          await call({ kind: "commit", version: git.version!, message });
+                          await call({
+                            kind: "commit",
+                            version: git.version!,
+                            message,
+                          });
                           describe("");
                           status(await call({ kind: "git" }));
                         })
                       }
                     >{t`Commit tracked changes`}</Button>
+                    <p className="text-xs text-muted-foreground">
+                      {git.published
+                        ? t`The last known origin branch matches this commit. GitHub may have changed.`
+                        : t`The last known origin branch is missing or differs. Fetch origin in your repository and refresh. If needed, publish this branch from that repository.`}
+                    </p>
+                    {git.publishCommand && (
+                      <pre className="select-all overflow-auto text-xs">{git.publishCommand}</pre>
+                    )}
                     <Button
                       variant="outline"
-                      disabled={busy}
+                      disabled={busy || !git.published}
                       onClick={() =>
                         void run(async () => {
                           await call({ kind: "pr" });
@@ -443,10 +515,20 @@ export function AdeTools({ scope, botId, thread, project, rpc, browser, created 
         </div>
         <ConsolePanel
           visible={view.terminal && !view.collapsed}
-          height={view.height}
-          resize={(height) => patch({ height: Math.max(140, Math.min(innerHeight * 0.65, height)) })}
-          toggle={() => patch({ terminal: !view.terminal || view.collapsed, collapsed: false })}
+          height={Math.min(view.height, innerHeight * 0.65)}
+          resize={(height) =>
+            patch({
+              height: Math.max(140, Math.min(innerHeight * 0.65, height)),
+            })
+          }
+          toggle={() =>
+            patch({
+              terminal: !view.terminal || view.collapsed,
+              collapsed: false,
+            })
+          }
           ready={!!entries}
+          canResume={!guide}
           call={call}
           guide={guide}
         />
@@ -460,6 +542,7 @@ function ConsolePanel({
   resize,
   toggle,
   ready,
+  canResume,
   call,
   guide,
 }: {
@@ -468,6 +551,7 @@ function ConsolePanel({
   resize(n: number): void;
   toggle(): void;
   ready: boolean;
+  canResume: boolean;
   call(a: AdeAction): Promise<AdeResult>;
   guide: string | null;
 }) {
@@ -480,14 +564,29 @@ function ConsolePanel({
   const invoke = useRef(call);
   invoke.current = call;
   useEffect(() => {
-    if (!session) return;
+    if (!canResume || !visible) return;
+    let cancelled = false;
+    void invoke
+      .current({ kind: "resume" })
+      .then((data) => {
+        if (!cancelled && data.session) start(data.session);
+      })
+      .catch(() => {}); // A new thread may have no native grant yet.
+    return () => {
+      cancelled = true;
+    };
+  }, [canResume, visible]);
+  useEffect(() => {
+    if (!session || !visible) return;
+    let revision: number | undefined;
     let done = false,
       timer: number;
     async function poll() {
       try {
-        const data = await invoke.current({ kind: "poll", session });
+        const data = await invoke.current({ kind: "poll", session, revision });
         if (done) return;
-        if (data.text) print((prev) => (prev + data.text).slice(-65536));
+        revision = data.revision;
+        if (data.text !== undefined) print(data.text.replace(/\r\n/g, "\n"));
         if (data.ended) start("");
         else timer = window.setTimeout(poll, 850);
       } catch (e) {
@@ -501,9 +600,8 @@ function ConsolePanel({
     return () => {
       done = true;
       clearTimeout(timer);
-      void invoke.current({ kind: "stop", session }).catch(() => {});
     };
-  }, [session]);
+  }, [session, visible]);
   useEffect(() => {
     if (screen.current) screen.current.scrollTop = screen.current.scrollHeight;
   }, [output, visible]);
@@ -523,14 +621,15 @@ function ConsolePanel({
         {visible ? <ChevronDown /> : <ChevronUp />}
       </Button>
       {visible && (
-        <div className="flex flex-col gap-2 p-2" style={{ height }}>
-          {!ready ? (
-            <p>{guide ?? t`Open the worktree first.`}</p>
+        <div className="flex flex-col gap-2 p-2" style={{ height: height }}>
+          {!ready && !session ? (
+            <p>{guide ?? (output || t`Open the worktree first.`)}</p>
           ) : (
             <>
               <pre ref={screen} className="flex-1 overflow-auto whitespace-pre-wrap bg-muted p-2 text-xs">
                 {output}
               </pre>
+              <p className="text-xs text-muted-foreground">{t`Linux only. Ctrl+C interrupts a command. The session closes after 15 minutes without input.`}</p>
               <form
                 className="flex gap-1"
                 onSubmit={async (e) => {
@@ -540,7 +639,6 @@ function ConsolePanel({
                   try {
                     if (session) {
                       await call({ kind: "input", line, session });
-                      print((prev) => prev + "\n$ " + line + "\n");
                       input("");
                     } else {
                       const data = await call({ kind: "terminal" });
@@ -560,13 +658,38 @@ function ConsolePanel({
                     aria-label={t`Command`}
                     value={line}
                     onChange={(e) => input(e.target.value)}
-                    disabled={busy}
+                    readOnly={busy}
+                    maxLength={4096}
+                    onKeyDown={(event) => {
+                      if (
+                        event.ctrlKey &&
+                        event.key === "c" &&
+                        event.currentTarget.selectionStart === event.currentTarget.selectionEnd
+                      ) {
+                        event.preventDefault();
+                        void call({ kind: "interrupt", session }).catch((err) => print(String(err)));
+                      }
+                    }}
                   />
                 )}
                 <Button size="sm" disabled={busy} type="submit">
                   {session ? t`Send` : t`Start terminal`}
                 </Button>
-                {session && <Button variant="ghost" type="button" onClick={() => start("")}>{t`Stop`}</Button>}
+                {session && (
+                  <Button
+                    variant="ghost"
+                    type="button"
+                    disabled={busy}
+                    onClick={async () => {
+                      try {
+                        await call({ kind: "stop", session });
+                        start("");
+                      } catch (err) {
+                        print(String(err));
+                      }
+                    }}
+                  >{t`Stop`}</Button>
+                )}
               </form>
             </>
           )}

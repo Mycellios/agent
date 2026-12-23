@@ -886,6 +886,8 @@ function SpaceShell({ ade, onAdeChange, taskScope, newConversation = false, spac
   const [activityMode, setActivityMode] = useState(readActivityMode);
   const showMode = !guestMode && !miniSidebar && !isMobileSidebar && !activityMode && !!userId;
   const showAde = showMode && ade;
+  const [adeWidth, reserveAde] = useState<number | null>(null);
+  const adeRail = desktopHidesTitleBar() ? 72 : 52;
   const [activityFilters, setActivityFilters] = useState<ActivityListFilters>(emptyActivityFilters);
   const [activityFiltersExpanded, setActivityFiltersExpanded] = useState(false);
   const activityFiltersId = useId();
@@ -5809,8 +5811,8 @@ function SpaceShell({ ade, onAdeChange, taskScope, newConversation = false, spac
         </>}
       </main>
       {showAde && !floatingChat && !inGroup && !networkView && !libraryView && !memoryView && !marketplaceView && !workflowView && !scheduleView && !usageView && !taskView && !routineView &&
-        <div className={reviewWorkspace?.open ? "hidden" : "contents"}>
-          <AdeTools key={JSON.stringify([userId,currentSpaceId,active?.id,taskScope?.taskThreadId,activeProject?.id])}
+        <div className={panel && !reviewWorkspace?.open ? "hidden" : "contents"}>
+          <AdeTools reviewing={reviewWorkspace?.open} rail={adeRail} reserve={reserveAde} key={JSON.stringify([userId,currentSpaceId,active?.id,taskScope?.taskThreadId,activeProject?.id])}
             scope={JSON.stringify([userId,currentSpaceId,active?.id,taskScope?.taskThreadId])}
             botId={active?.id} thread={taskScope?.taskThreadId} project={activeProject?.name} rpc={rpc}
             browser={chatTools.onBrowser} created={threadId=>{hideAside(); setPanel(null); projectCollection.refresh(); navigate({pathname: `/app/${encodeURIComponent(active!.id)}`,search:`task=${encodeURIComponent(threadId)}`});}}/>
@@ -5832,7 +5834,14 @@ function SpaceShell({ ade, onAdeChange, taskScope, newConversation = false, spac
         onAnswered={(botId) => navigate(`/app/${botId}`)}
       />
 
-      <ReviewWorkspacePanel workspaceNavigation={!isMobileSidebar ? workAreaHeader("browser") : undefined} agentName={inGroup ? activeGroup?.name : active?.name}
+      <ReviewWorkspacePanel reservedExtra={adeWidth === null ? 0 : adeWidth + adeRail}
+        workspaceNavigation={!isMobileSidebar ? <>
+          {workAreaHeader("browser")}
+          {adeWidth === 0 && <div className="flex gap-1 border-b p-1">
+            <Button variant="ghost" size="sm" onClick={() => reviewWorkspace?.hide()}>{t`ADE tools`}</Button>
+            <Button variant="ghost" size="sm" aria-pressed className="bg-muted" onClick={chatTools.onBrowser}>{t`Browser`}</Button>
+          </div>}
+        </> : undefined} agentName={inGroup ? activeGroup?.name : active?.name}
         agentAvatar={isMobileSidebar && (inGroup
           ? <GroupAvatar members={activeSnapshot?.members ?? activeGroup?.members ?? []} size={24} />
           : active && <BotAvatar color={active.color} identity={active.id} size={24} status={active.status} />)}
