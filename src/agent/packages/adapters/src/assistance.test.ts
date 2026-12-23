@@ -670,11 +670,11 @@ it("matches a full signature to the verified reply sender and retains withdrawal
       now + 2000,
     );
   for (const header of [
-    "El mar, 22 dic 2026 a las 10:15, Daniel (<me@x.com>) escribió:",
-    "El martes, 22 dic 2026 a las 10:15, Daniel <me@x.com> escribió:",
-    "El 22 de diciembre de 2026 a las 10:15 a. m., Daniel <me@x.com> escribió:",
-    "On Tue, Dec 22, 2026 at 10:15 AM GMT+1 Daniel <me@x.com> wrote:",
-    "On Tue, Dec 22, 2026 at 10:15 AM daniel paton <me@x.com> wrote:",
+    "El mar, 22 dic 2026 a las 10:15, Marcos (<me@x.com>) escribió:",
+    "El martes, 22 dic 2026 a las 10:15, Marcos <me@x.com> escribió:",
+    "El 22 de diciembre de 2026 a las 10:15 a. m., Marcos <me@x.com> escribió:",
+    "On Tue, Dec 22, 2026 at 10:15 AM GMT+1 Marcos <me@x.com> wrote:",
+    "On Tue, Dec 22, 2026 at 10:15 AM marcos soto <me@x.com> wrote:",
     "El mié., 9 sept. 2026 a las\n18:05, María José\n<me@x.com> escribió:",
     "On 9 September 2026 at 6:05 PM UTC+02:00,\nAlex O'Neil <me@x.com> wrote:",
     "On 2026-09-09, 18:05 +0200\n<me@x.com> wrote:",
@@ -696,22 +696,22 @@ it("matches a full signature to the verified reply sender and retains withdrawal
     "Thanks,\nAna López",
     "Thanks,\n\nAna López",
     "Thanks,\nActually wait\n\nAna García",
-    "\nOn Tuesday, Scrap That\nDaniel wrote:\n> original",
-    "\nOn Tuesday, Reconsider\nDaniel <me@x.com> wrote:\n> original",
+    "\nOn Tuesday, Scrap That\nMarcos wrote:\n> original",
+    "\nOn Tuesday, Reconsider\nMarcos <me@x.com> wrote:\n> original",
     "\nOn Tuesday, Disregard This <me@x.com> wrote:\n> original",
-    "\nOn Tuesday, Scrap That Daniel <me@x.com> wrote:\n> original",
-    "\nOn Tue, Dec 22, 2026 at 10:15 AM\nChanged My Mind\nDaniel <me@x.com> wrote:\n> original",
-    "\nEl mar, 22 dic 2026 a las 10:15, Mejor No\nDaniel <me@x.com> escribió:\n> original",
-    "\nOn Tuesday, Daniel <other@x.com> wrote:\n> original",
-    "\nOn Tuesday, Daniel <me@x.com> escribió:\n> original",
-    "\nOn Tuesday, 25:61 Daniel <me@x.com> wrote:\n> original",
+    "\nOn Tuesday, Scrap That Marcos <me@x.com> wrote:\n> original",
+    "\nOn Tue, Dec 22, 2026 at 10:15 AM\nChanged My Mind\nMarcos <me@x.com> wrote:\n> original",
+    "\nEl mar, 22 dic 2026 a las 10:15, Mejor No\nMarcos <me@x.com> escribió:\n> original",
+    "\nOn Tuesday, Marcos <other@x.com> wrote:\n> original",
+    "\nOn Tuesday, Marcos <me@x.com> escribió:\n> original",
+    "\nOn Tuesday, 25:61 Marcos <me@x.com> wrote:\n> original",
     "--\nGarcía Ana",
-    "\nOn reflection, hold this\nDaniel <me@x.com> wrote:\n> earlier",
-    "\nOn Tuesday, Hold This\nDaniel <me@x.com> wrote:\n> earlier",
-    "\nOn Tuesday, hold this\nDaniel <me@x.com> wrote:\n> earlier",
-    "\nEl asunto queda en pausa\nDaniel <me@x.com> escribió:\n> anterior",
-    "\nEl martes, espera un momento\nDaniel <me@x.com> escribió:\n> anterior",
-    "\nOn reflection, hold this Daniel <me@x.com> wrote:\n> earlier",
+    "\nOn reflection, hold this\nMarcos <me@x.com> wrote:\n> earlier",
+    "\nOn Tuesday, Hold This\nMarcos <me@x.com> wrote:\n> earlier",
+    "\nOn Tuesday, hold this\nMarcos <me@x.com> wrote:\n> earlier",
+    "\nEl asunto queda en pausa\nMarcos <me@x.com> escribió:\n> anterior",
+    "\nEl martes, espera un momento\nMarcos <me@x.com> escribió:\n> anterior",
+    "\nOn reflection, hold this Marcos <me@x.com> wrote:\n> earlier",
   ])
     expect.soft(verify(tail), tail).toBeNull();
 });
@@ -723,14 +723,14 @@ it("checks Gmail attribution before removing history from a short decision", () 
     return verifiedApproval(wait, [original], [original, { ...answer, to: "me@x.com", messageText }], now + 2000);
   };
   for (const header of [
-    "El mar, 22 dic 2026 a la(s) 10:15, Daniel (<me@x.com>) escribió:",
-    "El mar, 22 dic 2026 a la(s) 10:15 a.m., Daniel (<me@x.com>) escribió:",
-    "El mar, dic 22, 2026 a las 10:15, Daniel (<me@x.com>) escribió:",
+    "El mar, 22 dic 2026 a la(s) 10:15, Marcos (<me@x.com>) escribió:",
+    "El mar, 22 dic 2026 a la(s) 10:15 a.m., Marcos (<me@x.com>) escribió:",
+    "El mar, dic 22, 2026 a las 10:15, Marcos (<me@x.com>) escribió:",
     "On Tue, Dec 22, 2026, <me@x.com> wrote:",
   ])
     expect.soft(verify(header)?.quote, header).toBe("Approved.");
-  const named = '"Daniel Ruiz" <me@x.com>';
-  expect.soft(verify("On Tuesday, Daniel Ruiz wrote:", named)?.quote).toBe("Approved.");
+  const named = '"Marcos Ruiz" <me@x.com>';
+  expect.soft(verify("On Tuesday, Marcos Ruiz wrote:", named)?.quote).toBe("Approved.");
   expect.soft(verify("On Tuesday, Dec 22, <me@x.com> wrote:", named)?.quote).toBe("Approved.");
   expect.soft(verify("On Tuesday, Dec 22, Other Person <me@x.com> wrote:", named)).toBeNull();
   for (const header of [

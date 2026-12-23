@@ -29,6 +29,8 @@ export class EventDemoAgent {
     const token = createHmac("sha256", this.key).update("session:" + ticket.accountId).digest("base64url");
     return runAsSystem("operator-authorized temporary event Agent admission", async () => {
       await this.prisma.user.upsert({ where: { id: userId }, update: {}, create: {
+        // The event grants one fixed model. Keep later guest choices intact on re-entry.
+        automaticModel: false,
         id: userId, name: ticket.name, email: identity + "@event.mycellios.invalid", emailVerified: false,
       } });
       const { spaceId } = await bootstrapUserSpace(this.prisma, { id: userId }, { signupsEnabled: "false", signupAllowlist: undefined });
