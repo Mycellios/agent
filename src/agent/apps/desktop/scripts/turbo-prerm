@@ -1,0 +1,8 @@
+#!/bin/sh
+set -eu
+if [ "$1" = remove ] && [ -f /etc/default/grub.d/99-mycellios-turbo.cfg ]; then
+  if ! /usr/lib/mycellios/turbo disable; then
+    echo 'Removal stopped. Inspect /etc/default/grub.d/99-mycellios-turbo.cfg, remove only the Mycellios GPU target and regenerate GRUB with update-grub before retrying removal. Do not reboot until GRUB updates successfully.' >&2
+    exit 1
+  fi
+fi

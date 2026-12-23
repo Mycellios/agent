@@ -14,6 +14,7 @@ import { rpc } from "../lib/rpc";
 import { BrowserContributionControl } from "./BrowserContributionControl";
 import { ContributionPowerPicker } from "./ContributionPower";
 import { ContributionDevice } from "./ContributionDevice";
+import { TurboGpuControl } from "./TurboGpuControl";
 import type { ContributionPower, DesktopRuntimeSetupProgress, DesktopRuntimeSetupStage } from "@mycellios/contracts";
 import { productBrand } from "@mycellios/contracts";
 import { setContributionActivity } from "../lib/contribution-activity";
@@ -257,6 +258,7 @@ export function SidebarContribution({ mini = false, activationLabel, expanded = 
     </Button>
     </div>
     {!mini && !unavailable && !expanded && active && node?.device && <ContributionDevice kind={node.device.kind} name={node.device.name} />}
+    {!mini && !unavailable && !expanded && desktop?.turboGpu && <TurboGpuControl bridge={desktop.turboGpu} />}
     {/* Only a server that reports the node's power level can change it; an older one omits it. */}
     {!mini && !unavailable && !expanded && node?.nodeId && node.power !== undefined && (
       // While a change is on its way the bar shows the level asked for; the node's own

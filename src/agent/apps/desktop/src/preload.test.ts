@@ -172,6 +172,7 @@ describe("desktop preload bridge", () => {
       "runtime",
       "servers",
       "settings",
+      "turboGpu",
       "update",
       "videoEdit",
       "voiceOverlay",
@@ -353,4 +354,14 @@ describe("setup preload bridge", () => {
     handler({}, { phase: "pulling" });
     expect(listener).toHaveBeenCalledWith({ phase: "pulling" });
   });
+});
+
+it("limits Turbo GPU to fixed operations on the main bridge", async () => {
+  const main = runPreload("preload.cjs");
+  const bridge = main.exposeInMainWorld.mock.calls[0]![1] as MycelliosDesktop;
+  for (const action of ["status", "enable", "measure", "disable"] as const) {
+    await bridge.turboGpu![action]();
+    expect(main.invoke).toHaveBeenLastCalledWith("desktop.turboGpu", action);
+  }
+  expect(runPreload("floating-chat-preload.cjs").exposeInMainWorld.mock.calls[0]![1].turboGpu).toBeUndefined();
 });

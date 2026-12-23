@@ -21260,3 +21260,87 @@ msgstr "This applies to your account. Your default model stays the same."
 #: src/pages/settings/VastModelSettings.tsx
 msgid "Accept and enable Muse"
 msgstr "Accept and enable Muse"
+
+#: src/components/TurboGpuControl.tsx
+msgid "View requirements"
+msgstr "View requirements"
+
+#: src/components/TurboGpuControl.tsx
+msgid "Restart pending"
+msgstr "Restart pending"
+
+#: src/components/TurboGpuControl.tsx
+msgid "Module verified"
+msgstr "Module verified"
+
+#: src/components/TurboGpuControl.tsx
+msgid "Verification failed"
+msgstr "Verification failed"
+
+#: src/components/TurboGpuControl.tsx
+msgid "Restart to disable"
+msgstr "Restart to disable"
+
+#: src/components/TurboGpuControl.tsx
+msgid "Requires Debian or Ubuntu, one RTX 3090, GRUB, Secure Boot off, GPU Unlock 2.0.0 and CUDA-enabled PyTorch in system Python. Pause GPU work before testing."
+msgstr "Requires Debian or Ubuntu, one RTX 3090, GRUB, Secure Boot off, GPU Unlock 2.0.0 and CUDA-enabled PyTorch in system Python. Pause GPU work before testing."
+
+#: src/components/TurboGpuControl.tsx
+msgid "Desktop tests the GPU locally with PyTorch, then asks for administrator access to change Linux boot settings. You could lose video output or need system recovery. Performance may not improve."
+msgstr "Desktop tests the GPU locally with PyTorch, then asks for administrator access to change Linux boot settings. You could lose video output or need system recovery. Performance may not improve."
+
+#: src/components/TurboGpuControl.tsx
+msgid "Restart your computer when ready, then reopen Desktop to check the result."
+msgstr "Restart your computer when ready, then reopen Desktop to check the result."
+
+#: src/components/TurboGpuControl.tsx
+msgid "GPU Unlock could not be verified. You can undo the boot change."
+msgstr "GPU Unlock could not be verified. You can undo the boot change."
+
+#: src/components/TurboGpuControl.tsx
+msgid "The module is verified. Only a local test can compare performance."
+msgstr "The module is verified. Only a local test can compare performance."
+
+#: src/components/TurboGpuControl.tsx
+msgid "No baseline is available on this profile."
+msgstr "No baseline is available on this profile."
+
+#: src/components/TurboGpuControl.tsx
+msgid "BF16 matrix multiplication · lower is better"
+msgstr "BF16 matrix multiplication · lower is better"
+
+#: src/components/TurboGpuControl.tsx
+msgid "Before"
+msgstr "Before"
+
+#: src/components/TurboGpuControl.tsx
+msgid "After"
+msgstr "After"
+
+#: src/components/TurboGpuControl.tsx
+msgid "Checking GPU…"
+msgstr "Checking GPU…"
+
+#: src/components/TurboGpuControl.tsx
+msgid "Measurement failed. Pause GPU tasks and check system Python, PyTorch and CUDA. No boot change was requested."
+msgstr "Measurement failed. Pause GPU tasks and check system Python, PyTorch and CUDA. No boot change was requested."
+
+#: src/components/TurboGpuControl.tsx
+msgid "Could not confirm the change. Close and reopen to check the current state."
+msgstr "Could not confirm the change. Close and reopen to check the current state."
+
+#: src/components/TurboGpuControl.tsx
+msgid "Test and enable"
+msgstr "Test and enable"
+
+#: src/components/TurboGpuControl.tsx
+msgid "Cancel activation"
+msgstr "Cancel activation"
+
+#: src/components/TurboGpuControl.tsx
+msgid "Undo boot change"
+msgstr "Undo boot change"
+
+#: src/components/TurboGpuControl.tsx
+msgid "Measure GPU"
+msgstr "Measure GPU"

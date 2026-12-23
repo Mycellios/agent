@@ -72,6 +72,7 @@ import { createBitwardenUnlockPrompt } from "./password-unlock-window.js";
 import { ONEPASSWORD_APP_URL } from "@mycellios/adapters/password-manager-host";
 import { findT3Cli, localT3CliRunner, T3CodeService } from "@mycellios/adapters/t3-code";
 import { startDesktopExecutor } from "./executor-startup.js";
+import { TurboGpu } from "./turbo-gpu.js";
 import { ContributionRuntime, developmentContributionOrigin, developmentContributionResources, mayManageContribution } from "./contribution-runtime.js";
 import { DesktopRelayClient, desktopDeviceDescription } from "./desktop-relay.js";
 import { createPairedAntseedSecrets } from "./paired-antseed-secrets.js";
@@ -2194,6 +2195,33 @@ app.whenReady().then(async () => {
       ||event.senderFrame?.url!==window.webContents.getURL()||JSON.stringify(await nativePreviewContext(window))!==JSON.stringify(before))throw new Error("La sesión del editor ha cambiado.");
     if(!("json" in value))throw new Error("Respuesta del monedero no válida.");return value.json;
   } });
+  const turboGpu = new TurboGpu(path.join(app.getPath("userData"), "turbo-gpu-v1.json"));
+  const turboStartup = turboGpu.compareOnStartup().catch(() => undefined);
+  ipcMain.handle("desktop.turboGpu", async (event, action: unknown) => {
+    await turboStartup;
+    const win = mainWindow;
+    const frame = event.senderFrame;
+    const trusted = () => !!win && !win.isDestroyed() && mainWindow === win && !!frame &&
+      event.sender === win.webContents && frame === event.sender.mainFrame &&
+      mayManageContribution(frame.url, true);
+    return turboGpu.run(action, trusted, async operation => {
+      if (!win || !trusted()) return false;
+      const es = app.getLocale().startsWith("es");
+      const enable = operation === "enable";
+      const label = operation === "measure" ? (es ? "Medir GPU" : "Measure GPU")
+        : enable ? (es ? "Activar Turbo GPU" : "Enable Turbo GPU") : (es ? "Desactivar Turbo GPU" : "Disable Turbo GPU");
+      const result = await dialog.showMessageBox(win, {
+        type: enable ? "warning" : "question", message: label,
+        detail: operation === "measure" ? (es ? "Se ejecutará una prueba local de carga de la GPU." : "This runs a local GPU load test.")
+          : enable ? (es ? "Se medirá la GPU ahora y una vez al abrir Desktop tras reiniciar. Se solicitará permiso para cambiar el arranque de Linux (GRUB) para cargar GPU Unlock. Podrías perder la salida de vídeo. Tú decides cuándo reiniciar. Para recuperar el arranque, quita gpu_unlock.targets de la entrada de GRUB."
+            : "Desktop will test your GPU now and once on launch after reboot. It requests permission to change Linux boot settings (GRUB) for GPU Unlock. You may lose video output. You choose when to reboot. To recover, remove gpu_unlock.targets from the GRUB entry.")
+          : (es ? "Se solicitará permiso para retirar el cambio de arranque de GPU Unlock." : "This requests permission to undo the GPU Unlock boot change."),
+        ...(enable ? { checkboxLabel: es ? "Entiendo y acepto el riesgo" : "I understand and accept the risk", checkboxChecked: false } : {}),
+        buttons: [es ? "Cancelar" : "Cancel", label], defaultId: 0, cancelId: 0, noLink: true,
+      });
+      return result.response === 1 && (!enable || result.checkboxChecked);
+    });
+  });
   ipcMain.handle("desktop.runtime.status", (event) => {
     if (!contributionRequest(event)) throw new Error("Contribution requires the Mycellios application.");
     return contributionRuntime.status();

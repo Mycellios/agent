@@ -415,3 +415,27 @@ it("keeps the plain installing message for an older Desktop that reports no stag
     await act(async () => { finish({ supported: true, enrolled: true, installed: true, nodeId: "same-node" }); });
   });
 });
+
+it("shows Turbo GPU while paused only in the regular Desktop sidebar and waits for a click", async () => {
+  const turboGpu = { status: vi.fn(async () => ({ state: "available" })), enable: vi.fn(async () => ({ state: "pending", beforeMs: 2 })) };
+  f.bridge.mockReturnValue({ runtime: { status: f.native }, turboGpu });
+  await rendered(async host => {
+    const button = (label: string) => Array.from(host.querySelectorAll("button")).find(b => b.textContent?.includes(label))!;
+    expect(button("Turbo GPU · View requirements")).toBeTruthy();
+    expect(turboGpu.enable).not.toHaveBeenCalled();
+    const dialog = host.querySelector("dialog")!;
+    dialog.showModal = vi.fn();
+    await act(async () => button("Turbo GPU").click());
+    expect(dialog.showModal).toHaveBeenCalled();
+    expect(turboGpu.enable).not.toHaveBeenCalled();
+    await act(async () => button("Test and enable").click());
+    expect(button("Cancel activation")).toBeTruthy();
+    expect(host.textContent).toContain("Restart pending");
+    expect(f.control).not.toHaveBeenCalled();
+  });
+  for (const mini of [true, false]) await rendered(host => {
+    expect(host.textContent).not.toContain("Turbo GPU");
+  }, mini, !mini);
+  turboGpu.status.mockResolvedValue({ state: "unsupported" });
+  await rendered(host => { expect(host.textContent).not.toContain("Turbo GPU"); });
+});

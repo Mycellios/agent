@@ -1,0 +1,165 @@
+#!/usr/bin/python3 -I
+"""Fixed privileged operations for the optional Debian Desktop integration."""
+import fcntl
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+import sys
+import tempfile
+
+BOOT = Path('/proc/sys/kernel/random/boot_id')
+CMD = Path('/proc/cmdline')
+CONFIG = Path('/etc/default/grub.d/99-mycellios-turbo.cfg')
+REMOVED = Path('/run/mycellios-turbo-removed')
+RECEIPT = Path('/run/mycellios-turbo-verified')
+TARGET = 'gpu_unlock.targets='
+PCI = r'[0-9a-f]{4}:[0-9a-f]{2}:[0-9a-f]{2}\.0'
+ENV = {'PATH': '/usr/sbin:/usr/bin:/sbin:/bin', 'LC_ALL': 'C', 'HOME': '/root'}
+
+
+def run(*args):
+    return subprocess.check_output(args, env=ENV, cwd='/', timeout=300 if args[0] == '/usr/sbin/update-grub' else 30,
+                                   stdin=subprocess.DEVNULL, text=True).strip()
+
+
+def supported_card(root=Path('/')):
+    if not re.search(r'^ID="?(debian|ubuntu)"?$', (root / 'etc/os-release').read_text(), re.M):
+        return None
+    if not (CONFIG.parent.is_dir() and (root / 'boot/grub').is_dir()
+            and (root / 'usr/sbin/update-grub').is_file()):
+        return None
+    if (root / 'sys/firmware/efi').exists():
+        secure = root / 'sys/firmware/efi/efivars/SecureBoot-8be4df61-93ca-11d2-aa0d-00e098032b8c'
+        if secure.read_bytes()[4:] != b'\0':
+            return None
+    cards = [d for d in (root / 'sys/bus/pci/devices').iterdir()
+             if (d / 'vendor').read_text().strip() == '0x10de'
+             and (d / 'class').read_text().startswith('0x03')]
+    if len(cards) != 1:
+        return None
+    card = cards[0]
+    if (not re.fullmatch(PCI, card.name) or (card / 'device').read_text().strip() != '0x2204'
+            or (card / 'driver').resolve().name != 'nvidia'):
+        return None
+    # The operator supplies the reviewed DKMS package, firmware and early boot hook.
+    if run('/usr/sbin/modinfo', '-F', 'version', 'gpu_unlock') != '2.0.0':
+        return None
+    for package in ('gpu-unlock-dkms', 'gpu-unlock-firmware'):
+        if run('/usr/bin/dpkg-query', '-W', '-f=${Status}', package) != 'install ok installed':
+            return None
+    return card.name
+
+
+def config(boot, card):
+    return (f'# Mycellios Turbo {boot}\n'
+            f'GRUB_CMDLINE_LINUX_DEFAULT="$GRUB_CMDLINE_LINUX_DEFAULT {TARGET}{card}"\n')
+
+
+def owned():
+    if CONFIG.is_symlink():
+        raise ValueError('Unexpected configuration link')
+    if not CONFIG.exists():
+        return None
+    data = CONFIG.read_text()
+    match = re.fullmatch(r'# Mycellios Turbo ([a-f0-9-]{36})\n[^\n]*gpu_unlock\.targets=(' + PCI + r')"\n', data)
+    if not match or data != config(*match.groups()):
+        raise ValueError('Foreign configuration')
+    return match.groups()
+
+
+def write(path, value):
+    with tempfile.NamedTemporaryFile(dir=path.parent, delete=False, mode='w') as tmp:
+        tmp.write(value)
+        tmp.flush()
+        os.fsync(tmp.fileno())
+        os.fchmod(tmp.fileno(), 0o644)
+    os.replace(tmp.name, path)
+
+
+def state(boot):
+    setting = owned()
+    targets = [arg for arg in CMD.read_text().split() if arg.startswith(TARGET)]
+    if not setting:
+        if targets:
+            return 'disabling' if REMOVED.exists() and REMOVED.read_text() == boot else 'unsupported'
+        return 'available' if supported_card() else 'unsupported'
+    previous, card = setting
+    if previous == boot:
+        return 'pending'
+    if (targets == [TARGET + card] and RECEIPT.exists()
+            and RECEIPT.read_text() == boot + ' ' + card and supported_card() == card):
+        return 'active'
+    return 'failed'
+
+
+def change(enable, boot):
+    old = owned()
+    if enable:
+        # Do not supersede another administrator's staged target.
+        for path in [CONFIG.parent.parent / 'grub', *CONFIG.parent.glob('*.cfg')]:
+            if TARGET in path.read_text():
+                raise ValueError('Existing GPU Unlock setting')
+        if old or state(boot) != 'available':
+            raise ValueError('Not available')
+        card = supported_card()
+        if not card:
+            raise ValueError('Device changed')
+        write(CONFIG, config(boot, card))
+    elif old:
+        CONFIG.unlink()
+    else:
+        return
+    try:
+        run('/usr/sbin/update-grub')
+    except Exception:
+        if old:
+            write(CONFIG, config(*old))
+        else:
+            CONFIG.unlink()
+        run('/usr/sbin/update-grub')
+        raise
+    if not enable:
+        write(REMOVED, boot)
+
+
+def verify(boot):
+    setting = owned()
+    if not setting or setting[0] == boot:
+        return
+    card = setting[1]
+    # A loaded module also reports success when it skipped the GPU.
+    try:
+        log = run('/usr/bin/journalctl', '-k', '-b', '--no-pager', '-o', 'cat',
+                  '--grep', re.escape(card) + r': gpu_unlock: unlocked$')
+    except subprocess.CalledProcessError:
+        return  # No matching kernel entry. Status stays unverified.
+    if any(line.endswith(' ' + card + ': gpu_unlock: unlocked') for line in log.splitlines()):
+        write(RECEIPT, boot + ' ' + card)
+
+
+def main(args):
+    boot = BOOT.read_text().strip()
+    if args == ['status']:
+        try:
+            result = state(boot)
+        except (OSError, ValueError, subprocess.SubprocessError):
+            result = 'failed' if CONFIG.is_file() else 'unsupported'
+        status = {'state': result, 'bootId': boot}
+        if result in ('active', 'pending'):
+            status['activationBoot'] = owned()[0]
+        print(json.dumps(status))
+        return
+    if os.geteuid() != 0 or args not in (['enable'], ['disable'], ['verify']):
+        raise SystemExit(1)
+    with open('/run/mycellios-turbo.lock', 'a') as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        if args == ['verify']:
+            verify(boot)
+        else:
+            change(args == ['enable'], boot)
+
+
+if __name__ == '__main__':
+    main(sys.argv[1:])

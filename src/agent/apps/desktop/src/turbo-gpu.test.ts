@@ -1,0 +1,84 @@
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { afterEach, expect, it, vi } from "vitest";
+import { TurboGpu } from "./turbo-gpu.js";
+import type { TurboGpuStatus } from "@mycellios/contracts";
+
+const dirs: string[] = [];
+afterEach(async () => { for (const dir of dirs.splice(0)) await rm(dir, { recursive: true, force: true }); });
+
+async function fixture() {
+  const dir = await mkdtemp(path.join(tmpdir(), "turbo-"));
+  dirs.push(dir);
+  const file = path.join(dir, "record.json");
+  const current = { state: "available" as TurboGpuStatus["state"], bootId: "first", activationBoot: "first" };
+  const host = {
+    probe: async () => ({ ...current }),
+    change: vi.fn(async (action: string) => { current.state = action === "enable" ? "pending" : "available"; }),
+    measure: vi.fn(async () => ({ device: "card", ms: 2 })),
+  };
+  const confirm = vi.fn(async () => true);
+  const create = () => new TurboGpu(file, host);
+  const gpu = create();
+  return { current, host, create, confirm, run: (action: string, trusted = () => true) => gpu.run(action, trusted, confirm) };
+}
+
+it("never changes settings on read, untrusted requests, cancellation or navigation", async () => {
+  const { run, host, confirm } = await fixture();
+  await expect(run("status", () => false)).rejects.toThrow();
+  await expect(run("other")).rejects.toThrow();
+  expect(await run("status")).toEqual({ state: "available" });
+  expect(confirm).not.toHaveBeenCalled();
+  confirm.mockResolvedValueOnce(false);
+  await run("enable");
+  let trusted = true;
+  confirm.mockImplementationOnce(async () => { trusted = false; return true; });
+  await run("enable", () => trusted);
+  expect(host.measure).not.toHaveBeenCalled();
+  expect(host.change).not.toHaveBeenCalled();
+});
+
+it("requires a valid baseline and permits cancellation before reboot", async () => {
+  const { run, host } = await fixture();
+  host.measure.mockResolvedValueOnce({ device: "card", ms: NaN });
+  expect(await run("enable")).toMatchObject({ error: "measurement" });
+  expect(host.change).not.toHaveBeenCalled();
+  expect(await run("enable")).toEqual({ state: "pending", beforeMs: 2 });
+  expect(await run("disable")).toEqual({ state: "available" });
+  expect(host.change.mock.calls).toEqual([["enable"], ["disable"]]);
+});
+
+it("compares the same device only after another verified boot and persists even slower results", async () => {
+  const { run, host, current, create } = await fixture();
+  await run("enable");
+  current.state = "active";
+  expect(await run("status")).toMatchObject({ state: "pending" });
+  await run("measure");
+  expect(host.measure).toHaveBeenCalledTimes(1);
+  current.bootId = "second";
+  host.measure.mockResolvedValueOnce({ device: "other", ms: 1 });
+  expect(await run("measure")).toEqual({ state: "active", beforeMs: 2, error: "measurement" });
+  host.measure.mockResolvedValueOnce({ device: "card", ms: 3 });
+  await run("measure");
+  expect(await create().run("status", () => true, async () => false)).toEqual({ state: "active", beforeMs: 2, afterMs: 3 });
+  current.state = "failed";
+  expect(await run("status")).toEqual({ state: "failed" });
+  expect(await run("disable")).toEqual({ state: "available" });
+});
+
+it("runs the consented comparison only once after a matching verified reboot", async () => {
+  const { run, host, current, create } = await fixture();
+  await run("enable");
+  await create().compareOnStartup();
+  current.state = "active";
+  current.bootId = "second";
+  current.activationBoot = "unrelated";
+  await create().compareOnStartup();
+  expect(host.measure).toHaveBeenCalledTimes(1);
+  current.activationBoot = "first";
+  await create().compareOnStartup();
+  await create().compareOnStartup();
+  expect(host.measure).toHaveBeenCalledTimes(2);
+  expect(await run("status")).toEqual({ state: "active", beforeMs: 2, afterMs: 2 });
+});
