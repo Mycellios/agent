@@ -56,11 +56,14 @@ export async function effectiveModelRole(
   role: ModelRole,
   defaults: DeploymentModelDefaults,
   requested?: SettingsScope,
-  resolvedMain?: MemberMainModel | null,
+  resolvedMain?: MemberMainModel | null | (() => Promise<MemberMainModel | null>),
 ): Promise<EffectiveModelRole> {
-  if (role === "main" && resolvedMain?.automatic) {
-    const { provider, modelId, credentialId, thinkingLevel } = resolvedMain;
-    return { primary: { provider, modelId, credentialId, thinkingLevel }, backups: [], primarySource: "member" };
+  if (role === "main") {
+    const active = typeof resolvedMain === "function" ? await resolvedMain() : resolvedMain;
+    if (active?.automatic) {
+      const { provider, modelId, credentialId, thinkingLevel } = active;
+      return { primary: { provider, modelId, credentialId, thinkingLevel }, backups: [], primarySource: "member" };
+    }
   }
   const own = await appliedModelRole(prisma, scope, role, requested);
   if (own.primary) return { ...own, primarySource: "member" };
