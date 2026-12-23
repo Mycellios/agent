@@ -116,7 +116,12 @@ function stripOutlook(lines: string[], original: Letter) {
   lines.splice(divider.test(lines[from - 1]!) ? from - 1 : from);
 }
 
-function decisionText(body: string, original: Letter) {
+// Require the date at the start of the first line. Validate everything
+// after it too, including prose on the same line as a real weekday.
+const quoteDate =
+  /^(?:On (?:Mon(?:day)?|Tue(?:sday)?|Wed(?:nesday)?|Thu(?:rsday)?|Fri(?:day)?|Sat(?:urday)?|Sun(?:day)?|Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:tember)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)|El (?:lunes|martes|miércoles|jueves|viernes|sábado|domingo)|(?:On|El) \d{1,2}(?= (?:de )?\p{L})|(?:On|El) \d{1,4}[-/]\d{1,2}[-/]\d{1,4})(?=[ ,.]|$)/iu;
+
+function decisionText(body: string, original: Letter, sender: string) {
   const lines = body
     .trim()
     .split(/\r?\n/)
@@ -136,9 +141,10 @@ function decisionText(body: string, original: Letter) {
       if (header.length > 320) break;
       // A wrapped continuation must look like a date, a name or an address.
       // Never consume arbitrary prose between the date and the attribution.
-      const continuation = parts
-        .slice(1)
-        .join(" ")
+      const date = quoteDate.exec(parts[0]!);
+      if (!date) continue;
+      const continuation = header
+        .slice(date[0].length)
         .replace(/(?:wrote|escribió):$/iu, "")
         .replace(/<?[^\s<>@]+@[^\s<>@]+>?/gu, "");
       if (
@@ -155,7 +161,7 @@ function decisionText(body: string, original: Letter) {
         continue;
       if (
         /^(?:On .{1,300} wrote:|El .{1,300} escribió:)$/iu.test(header) &&
-        !/\b(?:not|no|withdraw|revoke|cancel|unless|if|pending|retiro|revoco|salvo|si|pero|but|approval|approved|aprobado)\b|[?¿!]/iu.test(
+        !/\b(?:not|no|withdraw|revoke|cancel|hold|pause|stop|wait|espera|pausa|detén|unless|if|pending|retiro|revoco|salvo|si|pero|but|approval|approved|aprobado)\b|[?¿!]/iu.test(
           header,
         )
       ) {
@@ -177,6 +183,13 @@ function decisionText(body: string, original: Letter) {
     );
   const index = lines.length - (markedCompany || company.test(lines.at(-1) ?? "") ? 2 : 1);
   const name = lines[index]?.replace(/^(?:un saludo|saludos|gracias|regards|thanks),\s+/i, "");
+  // verifiedApproval has already matched this From address to the sole
+  // recipient. A display name is evidence only as a complete signature.
+  const display = sender
+    .split("<", 1)[0]!
+    .trim()
+    .replace(/^"([^"]+)"$/, "$1")
+    .toLowerCase();
   const names = original.to
     .split("@")[0]!
     .toLowerCase()
@@ -185,10 +198,11 @@ function decisionText(body: string, original: Letter) {
     index > 0 &&
     name &&
     /^[\p{L}'-]+(?: [\p{L}'-]+){0,3}$/u.test(name) &&
-    name
-      .toLowerCase()
-      .split(" ")
-      .every((part) => names.includes(part))
+    (name.toLowerCase() === display ||
+      name
+        .toLowerCase()
+        .split(" ")
+        .every((part) => names.includes(part)))
   ) {
     lines.splice(index);
     if (signoff.test(lines.at(-1) ?? "")) lines.pop();
@@ -262,7 +276,7 @@ export function verifiedApproval(plan: Wait, sent: Letter[], thread: Letter[], n
       )
       ? verified
       : null;
-  const body = decisionText(last.messageText ?? "", first);
+  const body = decisionText(last.messageText ?? "", first, last.sender);
   if (!references(plan.reference).length) {
     if (!body || !/^(?:approved|I approve|aprobado|apruebo)[.!]?$/i.test(body)) return null;
     return { ...verified, quote: body };

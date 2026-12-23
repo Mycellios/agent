@@ -606,3 +606,82 @@ it("accepts only identifiable signatures and trailing mail history", () => {
   ])
     expect.soft(verify(tail), tail).toBeNull();
 });
+
+it("grounds polite requests as phrases without authorizing their individual verbs", () => {
+  const check = (input: string, text: string) =>
+    validatedDraft(
+      { kind: "waiting", sources: [{ id: "m" }], text },
+      [{ id: "m", at: new Date(now).toISOString(), text: input }],
+      "permission",
+      "never-echo-this",
+    );
+  const en = "I need Ana to review the proposal by Friday.";
+  const es = "Necesito que Ana revise la propuesta.";
+  for (const text of [
+    "Could you review this proposal by Friday?",
+    "Could you let me know about the proposal?",
+    "Hi Ana, could you take a look at the proposal?",
+    "Is there any update on the proposal?",
+  ])
+    expect.soft(check(en, text)?.text, text).toBe(text);
+  expect.soft(check(es, "¿Podrías revisar esta propuesta cuando puedas?")).toBeDefined();
+  expect.soft(check("Necesito que Ana revise el texto.", "¿Puedes revisar este texto?")).toBeDefined();
+  for (const text of [
+    "Could you take the proposal?",
+    "Could you update the proposal?",
+    "Could you let me know about the contract?",
+    "Is there any update on the proposal by Monday?",
+    "Is there any update on May?",
+    "Hi Ana, could you take a look at the proposal and publish it?",
+    "I know the proposal, could you review it?",
+  ])
+    expect.soft(check(en, text), text).toBeUndefined();
+  for (const text of [
+    "¿Podrías revisar esta factura cuando puedas?",
+    "¿Podrías revisar esta propuesta mañana?",
+    "¿Ya revisaste esta propuesta?",
+  ])
+    expect.soft(check(es, text), text).toBeUndefined();
+  expect(check("I need Ana on Friday.", "Could you take a look at Ana?")).toBeUndefined();
+});
+
+it("matches a full signature to the verified reply sender and retains withdrawals before quotes", () => {
+  const plan = { ...wait, person: "Ana", reference: "ABC-12" };
+  const original = {
+    ...sent,
+    subject: plan.reference,
+    to: "ana@acme.com",
+    sender: "me@x.com",
+  };
+  const verify = (tail: string, sender = "Ana García <ana@acme.com>") =>
+    verifiedApproval(
+      plan,
+      [original],
+      [
+        original,
+        {
+          ...answer,
+          sender,
+          to: original.sender,
+          subject: "Re: ABC-12",
+          messageText: "Approved ABC-12.\n" + tail,
+        },
+      ],
+      now + 2000,
+    );
+  for (const tail of ["Thanks,\nAna García", "--\nAna García"])
+    expect.soft(verify(tail)?.quote, tail).toBe("Approved ABC-12.");
+  expect.soft(verify("--\nAna García", "Ana García <ana@other.test>")).toBeNull();
+  expect.soft(verify("--\nAna García", "Ana López <ana@acme.com>")).toBeNull();
+  for (const tail of [
+    "Thanks,\nAna López",
+    "--\nGarcía Ana",
+    "\nOn reflection, hold this\nDaniel <me@x.com> wrote:\n> earlier",
+    "\nOn Tuesday, Hold This\nDaniel <me@x.com> wrote:\n> earlier",
+    "\nOn Tuesday, hold this\nDaniel <me@x.com> wrote:\n> earlier",
+    "\nEl asunto queda en pausa\nDaniel <me@x.com> escribió:\n> anterior",
+    "\nEl martes, espera un momento\nDaniel <me@x.com> escribió:\n> anterior",
+    "\nOn reflection, hold this Daniel <me@x.com> wrote:\n> earlier",
+  ])
+    expect.soft(verify(tail), tail).toBeNull();
+});

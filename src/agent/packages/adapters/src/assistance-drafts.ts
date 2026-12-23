@@ -37,17 +37,26 @@ const language = (s: string) =>
 // or review in the owner's own message.
 const framing = new Set(
   (
-    "hi hello thanks i we my our your you us it me a an the to at with for of on in about and " +
+    "hi hello thanks i we my our your you us it me a an the this to at with for of on in about and " +
     "could would can shall how what when may might should do does is are be please possible later time little " +
     "suggest propose suggestion let's let’s will did get chance work " +
-    "hola gracias mi te nos tu se lo la el las los una un a al en de del con por para sobre y más tarde " +
+    "hola gracias mi te nos tu se lo la el las los esta este una un a al en de del con por para sobre y más tarde " +
     "podemos puedes podrías podríamos sería parece vendría viene qué cómo propongo sugiero ya " +
     "bonjour merci je nous vous le les une pour avec est-ce pourrait-on pouvons-nous pourriez-vous serait-il"
   ).split(" "),
 );
+// Keep idioms together. "Update the proposal" is a different action from
+// asking for an update, and "take a look" still needs review evidence.
+function questionTerms(sentence: string) {
+  return sentence
+    .replace(/^(?:could|would|can) you (?:please )?let me know about (?=\p{L})/iu, "about ")
+    .replace(/^is there (?:any|an) update (?:on|about) (?=\p{L})/iu, "about ")
+    .replace(/\btake a look at (?=\p{L})/gu, "review ")
+    .replace(/,? cuando puedas(?=\?$)/u, "");
+}
 function paraphrase(word: string, input: string) {
   if (/^(?:review|revisar|revisamos|repasar|repasamos)$/u.test(word))
-    return /\b(?:review|proposal|document|draft|revisar|revisamos|repasar|propuesta|documento|borrador)\b/iu.test(
+    return /\b(?:review|proposal|document|draft|revis(?:ar|amos|e|es|en|as|a)|repasar|propuesta|documento|borrador)\b/iu.test(
       input,
     );
   if (
@@ -112,13 +121,13 @@ export function validatedDraft(raw: unknown, messages: Source[], permission: str
   if (/\ba la una\b/iu.test(text) && !/\ba la una\b/iu.test(input)) return;
   const facts =
     /^(?:today|tomorrow|tonight|yesterday|morning|afternoon|evening|noon|midnight|week(?:end)?|month|year|twice|once|half|quarter|monday|tuesday|wednesday|thursday|friday|saturday|sunday|january|february|march|april|june|july|august|september|october|november|december|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|hundred|thousand|am|pm|hoy|mañana|noche|mediodía|semana|lunes|martes|miércoles|jueves|viernes|sábado|domingo|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|once|doce|demain|aujourd'hui|lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche|midi)$/iu;
-  for (const match of text.matchAll(/[\p{L}\p{N}'-]+/gu)) {
+  const terms = question ? (greeting?.[0] ?? "") + questionTerms(sentence) : text;
+  for (const match of terms.matchAll(/[\p{L}\p{N}'-]+/gu)) {
     const word = match[0];
     const lower = word.toLowerCase();
     if (evidence.has(lower)) continue;
     if (!framing.has(lower) && !paraphrase(lower, input)) return;
-    if ((word.toLowerCase() === "may" && match.index !== 0) || facts.test(word) || /\p{N}/u.test(word))
-      return;
+    if ((lower === "may" && match.index !== 0) || facts.test(word) || /\p{N}/u.test(word)) return;
     if (
       /\p{Lu}/u.test(word) &&
       !/^(?:hi|hello|thanks|hola|gracias|bonjour|merci|i|we|my|let's|will|did|ya|could|would|can|shall|how|what|when|may|might|should|do|does|is|are|podemos|puedes|podrías|podríamos|sería|te|qué|cómo|quedamos|propongo|mi|sugiero|je|nous|pouvons-nous|pourriez-vous|pourrait-on|serait-il|est-ce)$/iu.test(
