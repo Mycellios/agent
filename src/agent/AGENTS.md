@@ -4461,8 +4461,10 @@
   live Meet admission, speech recognition or audibility to a remote participant.
 
 - Desktop GPU Turbo is opt-in and separate from contribution, wallet and model
-  placement. The Debian package supplies the root-owned helper and a boot
-  verification service. On Debian/Ubuntu with systemd, initramfs-tools,
+  placement. Only isolated Debian qualification builds using
+  prepareLinuxInstaller with turboPilot set to true include the privileged
+  helper and boot verification service. Keep public installers disabled
+  until the physical checks below pass. On Debian/Ubuntu with systemd, initramfs-tools,
   GRUB and a single NVIDIA RTX 3090, offer GPU Unlock installation only
   with explicit install-enable consent. After native activation consent,
   turbo-python probes system CUDA PyTorch or prepares a versioned per-user
