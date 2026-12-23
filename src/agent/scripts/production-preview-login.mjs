@@ -44,7 +44,6 @@ async function getJson(url,options={}) {
   const text=await response.text();
   if(!response.ok || text.length>256*1024){
     const error=new Error('Sign-in unavailable');error.status=response.status;
-    try{const body=JSON.parse(text);const code=body.error_code||body.code; if(typeof code==='string'&&/^[a-z0-9_]{1,64}$/i.test(code))error.code=code;if(typeof body.msg==='string')error.detail=body.msg.replace(/[^\w .,:'()-]/g,'').slice(0,160);}catch{}
     throw error;
   }
   return JSON.parse(text);
@@ -65,19 +64,49 @@ async function publicSettings() {
 }
 const escape=value=>String(value).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const TEXT={
-  en:{lang:'en',title:'Sign in',email:'Your email address',password:'Password',retry:'Try again',back:'Back',note:'Local preview: this is your real account. Changes affect your real data.'},
-  es:{lang:'es',title:'Iniciar sesión',email:'Tu dirección de correo',password:'Contraseña',retry:'Reintentar',back:'Volver',note:'Vista previa local: esta es tu cuenta real. Los cambios afectan a tus datos reales.'},
+  en:{
+    lang:'en',title:'Sign in',email:'Your email address',password:'Password',retry:'Try again',back:'Back',
+    note:'Local preview: this is your real account. Changes affect your real data.',
+    request:'Request a code on Mycellios (new tab)',code:'Six-digit code',
+    help:'Enter your email and complete the security check in the new tab. If you’re already signed in, open the link in a private window. Come back and enter the code only here.',
+    invalid:'Check your email address and code. If the code has expired, request another one.',
+    credentials:'Check your email address and password.',limited:'Too many attempts. Try again in a minute.',
+    retryConnection:'Your identity was verified. Retry the connection below.',
+    restart:'Open local sign-in again.',unavailable:'Sign-in is temporarily unavailable. Try again later.',
+    mfa:'This account requires additional verification. Sign in on Mycellios instead.',
+  },
+  es:{
+    lang:'es',title:'Iniciar sesión',email:'Tu dirección de correo',password:'Contraseña',retry:'Reintentar',back:'Volver',
+    note:'Vista previa local: esta es tu cuenta real. Los cambios afectan a tus datos reales.',
+    request:'Pedir código en Mycellios (nueva pestaña)',code:'Código de seis dígitos',
+    help:'Escribe tu correo y completa la verificación de seguridad en la nueva pestaña. Si ya tienes la sesión iniciada, abre el enlace en una ventana privada. Vuelve e introduce el código solo aquí.',
+    invalid:'Revisa el correo y el código. Si el código ha caducado, pide otro.',
+    credentials:'Revisa el correo y la contraseña.',limited:'Demasiados intentos. Inténtalo en un minuto.',
+    retryConnection:'Tu identidad se ha verificado. Reintenta la conexión aquí.',
+    restart:'Vuelve a abrir el inicio de sesión local.',unavailable:'El inicio de sesión no está disponible temporalmente. Inténtalo más tarde.',
+    mfa:'Esta cuenta requiere una verificación adicional. Inicia sesión en Mycellios.',
+  },
 };
+function credentialsForm(t,emailCode) {
+  const email=`<label><span class="login-label">${t.email}</span><input name="email" type="email" autocomplete="username" placeholder="${t.email}" required></label>`;
+  if(!emailCode)return email+`<label><span class="login-label">${t.password}</span><input name="password" type="password" autocomplete="current-password" placeholder="${t.password}" required></label>`;
+  return `<a class="login-button login-secondary" href="${site}/oauth/consent" target="_blank" rel="noopener noreferrer">${t.request}</a>
+    <p class="login-description" id="instructions">${t.help}</p>
+    ${email}
+    <label class="login-code-field"><span>${t.code}</span>
+      <input class="login-otp" name="code" type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{3} ?[0-9]{3}" maxlength="7" placeholder="000000" aria-describedby="instructions" required>
+    </label>`;
+}
 export async function localSignIn(req,res,origin) {
   const parsed=new URL(req.url,origin);
   if(parsed.pathname!=='/oauth/consent')return false;
+  const t=(String(req.headers['accept-language']||'').toLowerCase().startsWith('es'))?TEXT.es:TEXT.en;
   const id=parsed.searchParams.get('authorization_id');
-  if(!id || !/^[a-z0-9_-]{16,256}$/i.test(id)){res.writeHead(400);res.end('Open local sign-in again.');return true;}
+  if(!id || !/^[a-z0-9_-]{16,256}$/i.test(id)){res.writeHead(400);res.end(t.restart);return true;}
   res.setHeader('cache-control','no-store');
   // A duplicate submission of the same form gets the first submission's result
   // instead of reaching the identity server again (approval is single-use).
   for(const [key,value]of finished)if(value.expires<Date.now())finished.delete(key);
-  if(req.method==='POST')console.warn('Preview sign-in post',JSON.stringify({at:new Date().toISOString(),authorization:id.slice(0,6),fresh:authorizationFresh(id),inflight:inflight.has(id),finished:finished.has(id)}));
   if(req.method==='POST'&&finished.has(id)){req.resume();console.warn('Preview sign-in duplicate',JSON.stringify({after:'finished'}));res.writeHead(303,{location:finished.get(id).location});res.end();return true;}
   // A bookmarked/back-navigation form must never replay a consumed OAuth request.
   if(!authorizationFresh(id)){console.warn('Preview sign-in stale',JSON.stringify({method:req.method}));req.resume();res.writeHead(303,{location:'/sign-in'});res.end();return true;}
@@ -87,6 +116,7 @@ export async function localSignIn(req,res,origin) {
   res.setHeader('content-security-policy',"default-src 'none'; style-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'");
   try {
     const {config,clients,stylesheet}=await publicSettings();
+    const emailCode=config.emailCodeEnabled===true;
     let error='';
     let stage='identity';
     for(const [key,value]of pending)if(value.expires<Date.now())pending.delete(key);
@@ -94,19 +124,32 @@ export async function localSignIn(req,res,origin) {
       const chunks=[];let size=0;
       for await(const chunk of req){size+=chunk.length;if(size>8192)throw new Error('Oversized sign-in');chunks.push(chunk);}
       const form=new URLSearchParams(Buffer.concat(chunks).toString());
+      // Settings and the request body can finish after another POST has succeeded.
+      const completed=finished.get(id);
+      if(completed?.expires>Date.now()){res.writeHead(303,{location:completed.location});res.end();return true;}
+      if(!authorizationFresh(id)){res.writeHead(303,{location:'/sign-in'});res.end();return true;}
       if(inflight.has(id)){
         console.warn('Preview sign-in duplicate',JSON.stringify({after:'inflight'}));
-        const location=await inflight.get(id).catch(()=>null);
-        if(location){res.writeHead(303,{location});res.end();return true;}
+        const location=await inflight.get(id);
+        res.writeHead(303,{location:location||parsed.pathname+'?authorization_id='+id});res.end();return true;
       }
       let settle;
       inflight.set(id,new Promise(resolve=>{settle=resolve;}));
       const succeed=location=>{finished.set(id,{location,expires:Date.now()+60000});settle(location);inflight.delete(id);console.warn('Preview sign-in completed',JSON.stringify({stage}));res.writeHead(303,{location});res.end();return true;};
       try {
+        if(pending.get(id)?.expires<=Date.now())pending.delete(id);
         let token=pending.get(id)?.token;
         if(!token){
-          const auth=await getJson(identity+'/auth/v1/token?grant_type=password',{method:'POST',headers:{apikey:config.anonKey,'content-type':'application/json'},body:JSON.stringify({email:form.get('email'),password:form.get('password')})});
-          if(typeof auth.access_token!=='string'||auth.user?.email?.toLowerCase()!==form.get('email')?.toLowerCase())throw new Error('Identity mismatch');
+          const email=form.get('email')?.trim();
+          const code=form.get('code')?.replace(/\s/g,'');
+          const password=form.get('password');
+          if(!email || (emailCode ? !/^\d{6}$/.test(code||'') : !password))throw new Error('Invalid input');
+          const path=emailCode?'/auth/v1/verify':'/auth/v1/token?grant_type=password';
+          const auth=await getJson(identity+path,{
+            method:'POST',headers:{apikey:config.anonKey,'content-type':'application/json'},
+            body:JSON.stringify(emailCode?{email,token:code,type:'email'}:{email,password}),
+          });
+          if(typeof auth.access_token!=='string'||!auth.access_token||auth.user?.email?.toLowerCase()!==email.toLowerCase())throw new Error('Identity mismatch');
           if(auth.user?.factors?.some(f=>f.status==='verified')){const e=new Error('MFA required');e.code='mfa_required';throw e;}
           token=auth.access_token;
           if(pending.size<8)pending.set(id,{token,expires:Date.now()+120000});
@@ -124,12 +167,23 @@ export async function localSignIn(req,res,origin) {
         pending.delete(id);
         freshAuthorizations.delete(id);
         return succeed(location);
-      }catch(e){settle(null);inflight.delete(id);console.warn('Preview sign-in failed',JSON.stringify({stage,status:e.status,code:e.code||'unexpected',detail:e.detail}));if(stage==='authorization'&&[400,404].includes(e.status)){pending.delete(id);freshAuthorizations.delete(id);res.writeHead(303,{location:'/sign-in'});res.end();return true;}error=stage==='identity'?'Mycellios could not authenticate this sign-in. Please use your normal account credentials.':'Your identity was verified, but the connection could not finish. Retry sign-in below.';}
+      }catch(e){
+        settle(null);inflight.delete(id);
+        console.warn('Preview sign-in failed',stage);
+        if(stage==='authorization'&&[400,404].includes(e.status)){
+          pending.delete(id);freshAuthorizations.delete(id);
+          res.writeHead(303,{location:'/sign-in'});res.end();return true;
+        }
+        if(e.code==='mfa_required')error=t.mfa;
+        else if(e.status===429)error=t.limited;
+        else if(pending.has(id))error=t.retryConnection;
+        else if(stage!=='identity'||e.status>=500||e.name==='TimeoutError'||e instanceof TypeError)error=t.unavailable;
+        else error=emailCode?t.invalid:t.credentials;
+      }
     } else if(req.method!=='GET'){res.writeHead(405);res.end();return true;}
     res.setHeader('content-type','text/html; charset=utf-8');
-    const t=(String(req.headers['accept-language']||'').toLowerCase().startsWith('es'))?TEXT.es:TEXT.en;
     const retry=pending.has(id);
-    res.end(`<!doctype html><html lang="${t.lang}" data-theme="light"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Mycellios</title>${stylesheet?`<link rel="stylesheet" href="${escape(stylesheet)}">`:''}</head><body><main class="oauth-consent" lang="${t.lang}"><section><header class="login-header"><a class="login-brand" href="/" aria-label="Mycellios"><span class="login-mark-tile" aria-hidden="true"><svg class="login-mark" width="44" height="44" viewBox="0 0 64 64" fill="none" focusable="false"><path fill="#3f9f78" d="M26 30h12l3 21c.5 3.5-2 6-5.5 6h-7c-3.5 0-6-2.5-5.5-6l3-21Z"/><path fill="#3f9f78" d="M6 28C7 16 18 7 32 7s25 9 26 21c.3 4-2.5 7-6.5 7h-39C8.5 35 5.7 32 6 28Z"/><g fill="#1d2b23"><rect x="26" y="40" width="3.5" height="8" rx="1.75"/><rect x="34.5" y="40" width="3.5" height="8" rx="1.75"/></g></svg></span><span>Mycellios</span></a><h1>${t.title}</h1></header>${error?`<p role="alert">${escape(error)}</p>`:''}<form method="post">${retry?'':`<label><span class="login-label">${t.email}</span><input name="email" type="email" autocomplete="username" placeholder="${t.email}" required></label><label><span class="login-label">${t.password}</span><input name="password" type="password" autocomplete="current-password" placeholder="${t.password}" required></label>`}<button type="submit">${retry?t.retry:t.title}</button></form><p class="login-switcher"><a class="login-switch" href="/">${t.back}</a></p><p class="login-description">${t.note}</p></section></main></body></html>`);
-  }catch {res.writeHead(502);res.end('Mycellios sign-in is temporarily unavailable. Open local sign-in again.');}
+    res.end(`<!doctype html><html lang="${t.lang}" data-theme="light"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Mycellios</title>${stylesheet?`<link rel="stylesheet" href="${escape(stylesheet)}">`:''}</head><body><main class="oauth-consent" lang="${t.lang}"><section><header class="login-header"><a class="login-brand" href="/" aria-label="Mycellios"><span class="login-mark-tile" aria-hidden="true"><svg class="login-mark" width="44" height="44" viewBox="0 0 64 64" fill="none" focusable="false"><path fill="#3f9f78" d="M26 30h12l3 21c.5 3.5-2 6-5.5 6h-7c-3.5 0-6-2.5-5.5-6l3-21Z"/><path fill="#3f9f78" d="M6 28C7 16 18 7 32 7s25 9 26 21c.3 4-2.5 7-6.5 7h-39C8.5 35 5.7 32 6 28Z"/><g fill="#1d2b23"><rect x="26" y="40" width="3.5" height="8" rx="1.75"/><rect x="34.5" y="40" width="3.5" height="8" rx="1.75"/></g></svg></span><span>Mycellios</span></a><h1>${t.title}</h1></header>${error?`<p role="alert">${escape(error)}</p>`:''}<form method="post">${retry?'':credentialsForm(t,emailCode)}<button type="submit">${retry?t.retry:t.title}</button></form><p class="login-switcher"><a class="login-switch" href="/">${t.back}</a></p><p class="login-description">${t.note}</p></section></main></body></html>`);
+  }catch {res.writeHead(502);res.end(t.unavailable);}
   return true;
 }

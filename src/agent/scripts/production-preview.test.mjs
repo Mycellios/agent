@@ -67,3 +67,118 @@ test('production identity and callback remain strictly pinned',()=>{
  assert.equal(callbackForPreview(callback+'?code=example&state=pinned','http://localhost:5191'),'http://localhost:5191/api/auth/callback/oidc?code=example&state=pinned');
  assert.throws(()=>callbackForPreview('https://evil.test/callback','http://localhost:5191'));
 });
+
+const site='https://www.mycellios.com';
+const identity='https://identity.example.test';
+const callback=site+'/agent/api/auth/callback/oidc';
+const origin='http://localhost:5191';
+const email='user@example.test';
+const otp={email,code:'012 345'};
+const session={access_token:'fixture-token',user:{email}};
+const query='?code=fixture-grant&state=opaque%2Bstate%3D';
+
+async function loginFixture(t,emailCodeEnabled=true) {
+ const previous=process.env.MYCELLIOS_PREVIEW_IDENTITY_URL;
+ let login;
+ try{
+  process.env.MYCELLIOS_PREVIEW_IDENTITY_URL=identity;
+  login=await import('./production-preview-login.mjs?fixture');
+ }finally{
+  if(previous===undefined)delete process.env.MYCELLIOS_PREVIEW_IDENTITY_URL;
+  else process.env.MYCELLIOS_PREVIEW_IDENTITY_URL=previous;
+ }
+ const id='fixture-authorization-'+t.name.split(' ')[0];
+ const url='/oauth/consent?authorization_id='+id;
+ assert.ok(login.registerAuthorization(site+url));
+ const endpoint=site+'/agent/auth/v1/oauth/authorizations/'+id;
+ const config={enabled:true,url:identity,anonKey:'fixture-key',emailCodeEnabled};
+ const assets=site+'/oauth/consent-assets/';
+ const requests=[],responses=[],logs=[];
+ t.mock.method(console,'warn',(...args)=>logs.push(args.join(' ')));
+ t.mock.method(globalThis,'fetch',async (target,options)=>{
+  if(target===site+'/public/v1/auth-config')return Response.json(config);
+  if(target===site+'/oauth/consent')return new Response('<script src="/oauth/consent-assets/login-test.js"></script>');
+  if(target===assets+'login-test.js')return new Response('/oauth/consent-assets/clients-0123456789abcdef.json');
+  if(target===assets+'clients-0123456789abcdef.json')return Response.json([{clientId:'agent',redirectUri:callback}]);
+  requests.push({target,options,body:options.body&&JSON.parse(options.body)});
+  return responses.shift()??Response.json({}, {status:500});
+ });
+ async function submit(fields,lang='es'){
+  const req={url,method:fields?'POST':'GET',headers:{'accept-language':lang},resume(){},
+   async *[Symbol.asyncIterator](){yield Buffer.from(new URLSearchParams(fields).toString());}};
+  const res={status:200,setHeader(){},writeHead(status,headers){this.status=status;this.location=headers?.location;},end(html){this.html=html;}};
+  assert.equal(await login.localSignIn(req,res,origin),true);
+  return res;
+ }
+ return {submit,requests,responses,logs,id,endpoint,config};
+}
+
+test('OTP verifies a pasted code once and preserves the consent callback and state',async t=>{
+ const {submit,requests,responses,logs,id,endpoint}=await loginFixture(t);
+ const {html}=await submit();
+ assert.ok(html.includes('href="'+site+'/oauth/consent" target="_blank" rel="noopener noreferrer"'));
+ assert.match(html,/ventana privada/);
+ assert.match(html,/Código de seis dígitos/);
+ assert.match(html,/autocomplete="one-time-code"/);
+ assert.doesNotMatch(html,/name="password"/);
+ assert.match((await submit(undefined,'en')).html,/Six-digit code/);
+ responses.push(Response.json(session),Response.json({authorization_id:id,client:{id:'agent'},scope:'openid email profile',redirect_uri:callback}),Response.json({redirect_url:callback+query}));
+ const results=await Promise.all([submit(otp),submit(otp)]);
+ results.push(await submit(otp));
+ for(const result of results){
+  assert.equal(result.status,303);
+  assert.equal(result.location,origin+'/api/auth/callback/oidc'+query);
+ }
+ assert.deepEqual(requests.map(r=>r.target),[identity+'/auth/v1/verify',endpoint,endpoint+'/consent']);
+ assert.equal(requests[0].options.method,'POST');
+ assert.equal(requests[0].options.headers.apikey,'fixture-key');
+ assert.equal(requests[0].options.redirect,'error');
+ assert.deepEqual(requests[0].body,{email,type:'email',token:'012345'});
+ assert.equal(requests[1].options.headers.authorization,'Bearer fixture-token');
+ assert.deepEqual(requests[2].body,{action:'approve'});
+ assert.equal((await submit()).location,'/sign-in');
+ assert.doesNotMatch(logs.join(' '),/012345|fixture-token|fixture-grant|opaque|user@/);
+});
+test('invalid codes, rate limits, identity mismatch and MFA cannot reach consent',async t=>{
+ const {submit,requests,responses,logs}=await loginFixture(t);
+ for(const code of ['','12345','1234567','123x56'])assert.match((await submit({email,code,password:'ignored'})).html,/Revisa el correo/);
+ assert.equal(requests.length,0);
+ for(const [status,expected] of [[403,/ha caducado/],[429,/Demasiados intentos/],[503,/temporalmente/]]){
+  responses.push(Response.json({msg:'private detail 012345',error_code:'private_error'},{status}));
+  const {html}=await submit(otp);
+  assert.match(html,expected);
+  assert.doesNotMatch(html,/private|012345|012 345/);
+ }
+ responses.push(Response.json({...session,user:{email:'other@example.test'}}),Response.json({...session,user:{email,factors:[{status:'verified'}]}}));
+ assert.match((await submit(otp,'en')).html,/Check your email/);
+ assert.match((await submit(otp)).html,/verificación adicional/);
+ assert.equal(requests.length,5);
+ assert.ok(requests.every(r=>r.target===identity+'/auth/v1/verify'));
+ assert.doesNotMatch(logs.join(' '),/private|012345|fixture-token/);
+});
+test('retry after transient OAuth failure reuses identity and handles direct approval',async t=>{
+ const {submit,requests,responses,endpoint}=await loginFixture(t);
+ responses.push(Response.json(session),Response.json({},{status:503}),Response.json({redirect_url:callback+query}));
+ const {html}=await submit(otp);
+ assert.match(html,/Reintentar/);
+ assert.doesNotMatch(html,/one-time-code|fixture-token/);
+ assert.equal((await submit({})).location,origin+'/api/auth/callback/oidc'+query);
+ assert.deepEqual(requests.map(r=>r.target),[identity+'/auth/v1/verify',endpoint,endpoint]);
+});
+test('password mode stays separate and expired authorization restarts login',async t=>{
+ const {submit,requests,responses}=await loginFixture(t,false);
+ const {html}=await submit();
+ assert.match(html,/name="password"/);
+ assert.doesNotMatch(html,/one-time-code/);
+ responses.push(Response.json(session),Response.json({},{status:404}));
+ assert.equal((await submit({...otp,password:'fixture-password'})).location,'/sign-in');
+ assert.equal(requests[0].target,identity+'/auth/v1/token?grant_type=password');
+ assert.deepEqual(requests[0].body,{email,password:'fixture-password'});
+ assert.equal((await submit()).location,'/sign-in');
+});
+test('changed identity configuration blocks verification before sending credentials',async t=>{
+ const {submit,requests,config}=await loginFixture(t);
+ config.url='https://other.example.test';
+ assert.equal((await submit(otp)).status,502);
+ assert.equal(requests.length,0);
+});
