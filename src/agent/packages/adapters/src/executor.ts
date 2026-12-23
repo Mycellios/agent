@@ -451,7 +451,7 @@ import {
 } from "./mcp-server-tool.js";
 import { createMediaGenerationProvider } from "./media-generation-factory.js";
 import { generateMediaFromTool } from "./media-generation-tools.js";
-import { resolveRunMediaGeneration } from "./native-image-generation.js";
+import { NativeComputerImageProvider, resolveRunMediaGeneration } from "./native-image-generation.js";
 import { buildDemoVideoApprovalCard, buildMediaApprovalCard } from "./media-approval-card.js";
 import { demoVideoRequestFromInput, demoVideoToolInputSchema } from "./demo-video-tool.js";
 import {
@@ -5648,13 +5648,20 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
             context.screenLeaseId = screenLeaseIdForRun(computerLease, runId, fence);
           }
         };
+        const tryEnterComputer = async () => {
+          try { await enterComputer(); return undefined; }
+          catch (error) {
+            if (!(error instanceof ComputerBusyError)) throw error;
+            return { error: "This Mico's computer is in use by another task. No computer action was executed. Continue independent work or retry after that task releases it.", code: "COMPUTER_BUSY" };
+          }
+        };
         // Serialize copies before each tool, including attachments received while a boot is in flight.
-        const getRunComputer = async (reason: "tool" | "takeover" | "script", tool?: string) => {
+        const getRunComputer = async (reason: "tool" | "takeover" | "script", tool?: string, admitted = false) => {
           // Computer tools pause the turn before they get here (applyTool); a tool that only
           // sometimes needs the computer reports that the PC is away instead.
           if (awayPc) throw new Error(`${(await pcNamePromise) ?? "This Mico's PC"} is away, so this step cannot use it yet.`);
           // Some tools only need the computer conditionally (for example, sending a file).
-          if (!tool || !COMPUTER_REQUIRED_TOOL_NAMES.has(tool)) await enterComputer();
+          if (!admitted && (!tool || !COMPUTER_REQUIRED_TOOL_NAMES.has(tool))) await enterComputer();
           if (context.groupFolders && thread.groupId)
             await refreshGroupFolders(
               deps.prisma,
@@ -5889,7 +5896,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
             computerAvailable,
             computerKind,
             sandbox: deps.sandbox,
-            computer: () => getRunComputer("tool", "generate_image"),
+            computer: () => getRunComputer("tool", "generate_image", true),
           },
           async () => {
             if (lightRun || !mycelliosCreditMediaEnabled() || isBackgroundRunTrigger(run.trigger)) return undefined;
@@ -6847,11 +6854,8 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
             return { error: "This tool is disabled for this bot." };
           }
           if (COMPUTER_REQUIRED_TOOL_NAMES.has(name)) {
-            try { await enterComputer(); }
-            catch (error) {
-              if (!(error instanceof ComputerBusyError)) throw error;
-              return { error: "This Mico's computer is in use by another task. No computer action was executed. Continue independent work or retry after that task releases it.", code: "COMPUTER_BUSY" };
-            }
+            const busy = await tryEnterComputer();
+            if (busy) return busy;
           }
           if (PAGE_BROWSER_TOOL_NAMES.has(name) && !pageBrowserAllowed) {
             return { error: "Page browser is unavailable on this computer." };
@@ -7691,6 +7695,8 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
               executionId: applied?.effect.id ?? executionId,
               recoverOnly,
               firstFrame: mediaGeneration.pricing ? firstFrame : undefined,
+              beforeImageReservation: mediaGeneration instanceof NativeComputerImageProvider && !awayPc
+                ? tryEnterComputer : undefined,
               provider: mediaGeneration,
               prisma: deps.prisma,
               context,
@@ -10576,8 +10582,12 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
               for (const filePath of paths) {
                 let bytes: Uint8Array;
                 try {
+                  if (!awayPc) {
+                    const busy = await tryEnterComputer();
+                    if (busy) return finish(busy);
+                  }
                   bytes = await deps.sandbox.readFile(
-                    await getRunComputer("tool", name),
+                    await getRunComputer("tool", name, true),
                     resolveBotWorkspacePath(computerMode, bot.id, filePath),
                     context,
                     { maxBytes: deps.maxUploadSizeBytes ?? ATTACHMENT_MAX_BYTES },

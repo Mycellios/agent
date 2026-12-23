@@ -3,6 +3,7 @@ import type { AppendEventInput, Prisma } from "@mycellios/db";
 import { appendEventInTransaction } from "@mycellios/db";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type * as ComputerLifecycleModule from "./computer-lifecycle.js";
+import * as botMessages from "./bot-messages.js";
 import { createRunExecutor } from "./executor.js";
 
 // Lease rules of native turns (specs/native-engines/spec.md phase 4): with native concurrency
@@ -29,11 +30,13 @@ async function turn(thread: ThreadShape, engine: string, options: {
   tool?: string;
   command?: string;
   nextCommand?: string;
+  nextTool?: "message_bot" | "generate_image";
   busyAfterRelease?: boolean;
   taskReturn?: boolean;
   projectPath?: string;
 } = {}) {
   vi.stubEnv("MYCELLIOS_NATIVE_CONCURRENCY", options.flag ?? "");
+  if (options.nextTool) vi.stubEnv("MEDIA_GENERATION_PROVIDER", "native");
   const run = {
     id: "run-1", botId: "bot-1", threadId: thread.id, taskId: "task-1", spaceId: "space-1", userId: "user-1",
     status: "queued", trigger: options.taskReturn ? "task_return" : "user", sourceMessageId: "source-1", clientNonce: null, leaseFence: 0,
@@ -74,6 +77,10 @@ async function turn(thread: ThreadShape, engine: string, options: {
       return;
     }
     releasedDuringTurn = release.mock.calls.length;
+    if (options.nextTool)
+      nextResult = await request.executeTool!(options.nextTool, options.nextTool === "message_bot"
+        ? { bot_id: "bot-2", message: "Notes", paths: ["notes.txt"] }
+        : { prompt: "Draw a tree" }, "call-1");
     if (options.nextCommand)
       nextResult = await request.executeTool!("shell", { command: options.nextCommand }, "call-1");
     yield { type: "text" as const, text: "Done." };
@@ -91,6 +98,7 @@ async function turn(thread: ThreadShape, engine: string, options: {
     modelProvider: null, modelId: null, thinkingLevel: null, computerId: "computer-1", computerSwitching: false, memoryScope: null,
     computer: { id: "computer-1", kind: "desktop", scope: "dedicated", providerRef: "desktop-1", homeKey: "home-1" },
   };
+  const createEffect = vi.fn(async ({ data }: { data: object }) => ({ ...data, id: "effect-1" }));
   const prisma = withEmptyModels({
     user: { findUniqueOrThrow: async () => ({ micoDefaults: {} }), findUnique: vi.fn(async () => null) },
     run: {
@@ -103,7 +111,7 @@ async function turn(thread: ThreadShape, engine: string, options: {
     userActionAutoReviewPreference: { findUnique: async () => ({ enabled: false, skipApprovals: true }) },
     externalEffect: {
       ...empty,
-      create: async ({ data }: { data: object }) => ({ ...data, id: "effect-1" }),
+      create: createEffect,
       updateMany: async () => ({ count: 1 }),
       update: async () => ({}),
     },
@@ -136,7 +144,9 @@ async function turn(thread: ThreadShape, engine: string, options: {
       (options.busy || (options.busyAfterRelease && release.mock.calls.length)) && strings.join("?").includes("SKIP LOCKED") ? [] : [{ id: "row-1", scope: "dedicated" }]),
     $transaction: vi.fn(async (fn: (tx: unknown) => Promise<unknown>) => fn(prisma)),
   });
+  const readFile = vi.fn(async () => ({ content: Buffer.from("fixture notes") }));
   const executor = createRunExecutor({
+    artifacts: options.nextTool ? {} : undefined,
     deploymentModelKey: "fixture-model-key",
     contextStrategy: "retrieval",
     prisma,
@@ -152,7 +162,7 @@ async function turn(thread: ThreadShape, engine: string, options: {
         yield { type: "exit", code: 0 };
       },
       writeFile: vi.fn(async () => { writeStarted = true; if (options.overlapWrite) await writeGate; }),
-      readFile: vi.fn(async () => ({ content: Buffer.from("fixture notes") })),
+      readFile,
       async *exportWorkspace() { yield* []; },
     },
     home: { commit: vi.fn(async () => "fixture-revision") },
@@ -168,11 +178,28 @@ async function turn(thread: ThreadShape, engine: string, options: {
     secrets: [],
   } as unknown as Parameters<typeof createRunExecutor>[0]);
   await executor.continueRun(run.id, "worker-1");
-  return { runtimeRun, leasedBeforeTurn, leaseTaken, toolResult, offered, releasedDuringTurn, release, executions, nextResult, sideResult };
+  return { createEffect, readFile, runtimeRun, leasedBeforeTurn, leaseTaken, toolResult, offered, releasedDuringTurn, release, executions, nextResult, sideResult };
 }
 
 describe("computer lease of native turns", () => {
   const inspection = "ls -d . *[Aa]pp* ~/one/docs ~/two/docs; grep -i 'A\\|B' notes.txt | tail -20 |cut -c1-100; test ! -f ~/one/notes || grep -i '^word .*end' ~/one/notes";
+
+  it.each(["message_bot", "generate_image"] as const)("reports contention before %s uses the released desktop", async (nextTool) => {
+    const send = vi.spyOn(botMessages, "messageBot");
+    try {
+      const result = await turn(MAIN, "pi", { tool: "shell", command: "pwd", nextTool, busyAfterRelease: true });
+      expect(result.releasedDuringTurn).toBe(1);
+      expect(result.executions).toHaveLength(1);
+      expect(result.readFile).not.toHaveBeenCalled();
+      expect(send).not.toHaveBeenCalled();
+      expect(result.createEffect).not.toHaveBeenCalledWith(expect.objectContaining({
+        data: expect.objectContaining({ kind: "media_generation_job" }),
+      }));
+      expect(result.nextResult).toMatchObject({ code: "COMPUTER_BUSY" });
+    } finally {
+      send.mockRestore();
+    }
+  });
 
   it("admits a side shell during a main task return question before pause persistence", async () => {
     const result = await turn(MAIN, "pi", { taskReturn: true, tool: "shell", command: inspection, ask: true });
