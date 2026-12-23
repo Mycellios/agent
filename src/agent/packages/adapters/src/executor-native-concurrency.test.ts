@@ -31,6 +31,7 @@ async function turn(thread: ThreadShape, engine: string, options: {
   tool?: string;
   command?: string;
   nextCommand?: string;
+  windowsPatch?: boolean;
   nextTool?: "message_bot" | "generate_image";
   busyAfterRelease?: boolean;
   animationCard?: "approved" | "stale";
@@ -95,6 +96,10 @@ async function turn(thread: ThreadShape, engine: string, options: {
         : { prompt: "Draw a tree" }, "call-1");
     if (options.animationCard)
       nextResult = await request.executeTool!("render_animation", { scenes: [{ title: "A lighthouse", narration: "The light turns on." }] }, "call-1");
+    if (options.windowsPatch)
+      nextResult = await request.executeTool!("apply_project_patch", {
+        cwd: "C:/repo", patch: "--- a/x\n+++ b/x\n@@ -1 +1 @@\n-old\n+new\n",
+      }, "call-1").catch((error: unknown) => ({ thrown: String(error) }));
     if (options.nextCommand)
       nextResult = await request.executeTool!("shell", { command: options.nextCommand }, "call-1");
     yield { type: "text" as const, text: "Done." };
@@ -174,7 +179,7 @@ async function turn(thread: ThreadShape, engine: string, options: {
     sandbox: {
       describe: () => ({ capabilities: { graphical: false } }),
       environment: async () => ({
-        platform: "linux", shell: "/bin/bash", home: "/home/test", durableCommands: true,
+        platform: options.windowsPatch ? "win32" : "linux", shell: "/bin/bash", home: options.windowsPatch ? "C:/Users/test" : "/home/test", durableCommands: true,
         projectPath: options.projectPath,
         ...(options.animationCard ? { animationVideo: 1, animationHostId } : {}),
       }),
@@ -200,7 +205,7 @@ async function turn(thread: ThreadShape, engine: string, options: {
     secrets: [],
   } as unknown as Parameters<typeof createRunExecutor>[0]);
   await executor.continueRun(run.id, "worker-1");
-  return { createEffect, readFile, findArtifact, renderAnimation, runtimeRun, leasedBeforeTurn, leaseTaken, toolResult, offered, releasedDuringTurn, release, executions, nextResult, sideResult };
+  return { savedEvents, createEffect, readFile, findArtifact, renderAnimation, runtimeRun, leasedBeforeTurn, leaseTaken, toolResult, offered, releasedDuringTurn, release, executions, nextResult, sideResult };
 }
 
 describe("computer lease of native turns", () => {
@@ -221,6 +226,25 @@ describe("computer lease of native turns", () => {
     } finally {
       send.mockRestore();
     }
+  });
+
+  it("runs a Windows patch once with a fresh lease when the desktop is available", async () => {
+    const result = await turn(MAIN, "pi", { tool: "shell", command: "pwd", windowsPatch: true });
+    expect(result.releasedDuringTurn).toBe(1);
+    expect(result.nextResult).toMatchObject({ code: 0 });
+    expect(result.executions).toHaveLength(2);
+    expect(result.executions[1]).not.toBe(result.executions[0]);
+  });
+
+  it("rejects a Windows patch before publishing a command or recording an effect when busy", async () => {
+    const result = await turn(MAIN, "pi", { tool: "shell", command: "pwd", windowsPatch: true, busyAfterRelease: true });
+    expect(result.releasedDuringTurn).toBe(1);
+    expect(result.nextResult).toMatchObject({ code: "COMPUTER_BUSY" });
+    expect(result.executions).toHaveLength(1);
+    const commands = result.savedEvents.filter(event => event.type === "computer.command");
+    expect(commands.length).toBeGreaterThan(0);
+    for (const event of commands) expect(event.payload).toMatchObject({ executionId: "call-0" });
+    expect(result.createEffect).toHaveBeenCalledTimes(1);
   });
 
   it("reports contention before dispatching an approved animation", async () => {

@@ -4442,6 +4442,7 @@
 
 - Windows Desktop coding uses the native shell cwd checks for Git Bash aliases and bounded patch input.
   Preserve shell approval rules when exposing apply_project_patch and keep the original exit status.
+  Reserve the desktop like shell before recording patch effects or announcing a running command.
 
 - Account Settings → Models owns the Muse opt-in. Keep the
   versioned Vast notice, owner/session checks and catalog refresh on changes.

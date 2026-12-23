@@ -14336,6 +14336,7 @@ const COMPUTER_REQUIRED_TOOL_NAMES = new Set<string>([
   ...FILE_TOOL_NAMES,
   ...PAGE_BROWSER_TOOL_NAMES,
   "shell",
+  "apply_project_patch",
   "command_status",
   "open_path",
   "launch_app",
