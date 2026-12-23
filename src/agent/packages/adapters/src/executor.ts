@@ -5279,7 +5279,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
           !thread.groupId && !memberRun ? loadBotGroupDirectory(deps.prisma, run) : Promise.resolve(undefined));
         // Backups may be the owner's own keys or sign-ins, which never serve a member's turn.
         const backupModelsPromise = startedEarly(() =>
-          !deps.runtime.describe().capabilities.scripted && !memberRun
+          !deps.runtime.describe().capabilities.scripted && !memberRun && !main?.automatic
             ? effectiveModelRole(deps.prisma, run, "main", { settings, deployment: runDeployment }).then((role) => role.backups)
             : Promise.resolve([] as ModelRoleChoice[]));
         // The person's other connections, which automatic backups add after the saved list.
@@ -11476,6 +11476,8 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
             // Keep the defaults captured for this run when the client cannot re-read them.
           }
           if (effectiveMicoSettings(defaults, savedBot.micoPreferences).automaticBackup !== true) return false;
+          if (readMicoDefaults(defaults).automaticModel !== ownerDefaults.automaticModel) return false;
+          if (main?.automatic) return configuredBackups.length === 0;
           const role = await effectiveModelRole(deps.prisma, run, "main", { settings, deployment: runDeployment });
           return quotaBackupScope([], role.backups) === quotaBackupScope([], configuredBackups);
         };

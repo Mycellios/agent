@@ -1,4 +1,4 @@
-import { isDeviceModelProvider } from "@mycellios/contracts";
+import { isDeviceModelProvider, readMicoDefaults, routeCostClass } from "@mycellios/contracts";
 import type { AgentRunRequest, SecretStore } from "@mycellios/adapter-kit";
 import type {
   ModelRole,
@@ -8,10 +8,11 @@ import type {
 } from "@mycellios/contracts";
 import { backupChoiceKey, usableModelId } from "@mycellios/contracts";
 import type { PrismaClient } from "@mycellios/db";
-import { appliedModelRole } from "@mycellios/db";
+import { appliedModelRole, getModelRole, modelRoleTarget } from "@mycellios/db";
 import { resolveAutoReviewChecker } from "./auto-review.js";
 import type { ModelChoice, ModelCredential } from "./model-selection.js";
-import { findConnectedModelCredential } from "./model-selection.js";
+import { defaultCatalogModelId, findConnectedModelCredential, loadStoredModelSecret } from "./model-selection.js";
+import { modelCredentialAuthKindFromPlaintext } from "./pi-catalog-availability.js";
 
 /** The deployment's configuration that stands in for a member who chose nothing. */
 export type DeploymentModelDefaults = {
@@ -77,14 +78,64 @@ export async function effectiveModelRole(
 export type MemberMainModel = ModelRoleChoice & {
   /** The connection that serves it; null when only the deployment can. */
   credential: ModelCredential;
+  /** A suspended custom list must not supply backups on this turn. */
+  automatic?: boolean;
 };
+
+/** Use the catalog recommendation on the most recently updated included connection.
+ * Never promote an API key or a Credit-funded connection to primary automatically.
+ */
+async function automaticSubscription(
+  deps: { prisma: PrismaClient; secretStore: Pick<SecretStore, "load"> },
+  userId: string,
+): Promise<MemberMainModel | null> {
+  const connections = await deps.prisma.userModelCredential.findMany({
+    where: { userId },
+    orderBy: [{ updatedAt: "desc" }, { createdAt: "desc" }, { id: "desc" }],
+    include: { userPreferences: { where: { userId } } },
+  });
+  for (const { userPreferences, ...row } of connections) {
+    const { provider, id, secretId } = row;
+    if (isDeviceModelProvider(provider)) continue;
+    const secret = await loadStoredModelSecret(deps.prisma, deps.secretStore, userId, secretId);
+    if (secret.status !== "loaded") continue;
+    let authKind;
+    try {
+      authKind = modelCredentialAuthKindFromPlaintext(secret.plaintext);
+    } catch {
+      continue;
+    }
+    if (routeCostClass({ provider, authKind }) !== "included") continue;
+    const modelId = defaultCatalogModelId(provider, secret.plaintext);
+    if (!modelId) continue;
+    const preference = userPreferences[0];
+    return {
+      provider, modelId, credentialId: id, automatic: true,
+      credential: { ...row, defaultModel: preference?.modelId ?? null, thinkingLevel: preference?.thinkingLevel ?? null },
+    };
+  }
+  return null;
+}
 
 /** The member's main model and the connection that serves it, resolved as validation does. */
 export async function resolveMemberMainModel(
   deps: { prisma: PrismaClient; secretStore: Pick<SecretStore, "load"> },
   scope: { userId: string; spaceId: string },
 ): Promise<MemberMainModel | null> {
-  const { primary, backups } = await appliedModelRole(deps.prisma, scope, "main");
+  const target = await modelRoleTarget(deps.prisma, scope);
+  const { primary, backups } = await getModelRole(deps.prisma, target, "main");
+  let automatic = false;
+  if (target.scope === "account") {
+    const owner = await deps.prisma.user?.findUnique?.({
+      where: { id: scope.userId }, select: { micoDefaults: true },
+    });
+    automatic = readMicoDefaults(owner?.micoDefaults).automaticModel ?? (!primary && !backups.length);
+    if (owner && automatic) {
+      const included = await automaticSubscription(deps, scope.userId);
+      if (included) return included;
+    }
+  }
+  // Without a subscription retain the configured primary and its existing funding checks.
   for (const choice of primary ? [primary] : backups) {
     const credential = await findConnectedModelCredential(
       deps.prisma,
@@ -95,7 +146,7 @@ export async function resolveMemberMainModel(
       { credentialId: choice.credentialId },
     );
     // An explicitly saved primary may also be served by a funded deployment.
-    if (primary || credential) return { ...choice, credential };
+    if (primary || credential) return { ...choice, credential, ...(automatic ? { automatic: true } : {}) };
   }
   return null;
 }

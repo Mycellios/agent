@@ -79,6 +79,19 @@ async function render(engine: Bot["agentEngine"] = "codex") {
   act(() => root.render(<ChatHeaderModel bot={{ id: "bot", agentEngine: engine, modelProvider: null, modelId: null, thinkingLevel: "medium" } as Bot} me={fixtures.me as Me} onSave={save} onConnections={() => {}} />));
   await act(async () => container.querySelector<HTMLButtonElement>("[data-open]")!.click());
 }
+it("opens AI models without overriding the active chat model", async () => {
+  const onConnections = vi.fn();
+  act(() => root.render(<ChatHeaderModel bot={{ id: "bot", agentEngine: "pi", modelProvider: null, modelId: null } as Bot}
+    me={fixtures.me as Me} onSave={save} onConnections={onConnections} />));
+  expect(container.querySelector("[data-trigger]")?.textContent).toContain("GPT-6 Luna");
+  await act(async () => container.querySelector<HTMLButtonElement>("[data-open]")!.click());
+  const shortcut = [...container.querySelectorAll("button")].find(button => button.textContent === "AI models");
+  expect(shortcut).toBeTruthy();
+  act(() => shortcut!.click());
+  expect(onConnections).toHaveBeenCalledOnce();
+  expect(container.querySelector("[data-picker-provider]")).toBeNull();
+  expect(save).not.toHaveBeenCalled();
+});
 it.each([
   ["mycellios-magnitude-split-lfm2.5-1.2b", "1.2B"],
   ["mycellios-magnitude-split-lfm2-8b-a1b", "8B (experimental)"],

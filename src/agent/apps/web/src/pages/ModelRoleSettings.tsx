@@ -13,7 +13,6 @@ import {
   canonicalPiProviderId,
   connectedBackupOptions,
   isOpenAiCompatibleProvider,
-  isSmallMicoContext,
   MAX_MODEL_BACKUPS,
   modelRoleChoiceKey,
   routeCostClass,
@@ -35,7 +34,7 @@ import {
   DropdownMenuTrigger,
 } from "@mycellios/ui-web";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, ChevronDown, ChevronRight, ChevronsUpDown, Coins, GripVertical, MoreHorizontal, Plus, SlidersHorizontal } from "lucide-react";
+import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, Coins, LockKeyhole, Trash2, GripVertical, MoreHorizontal, Plus, SlidersHorizontal } from "lucide-react";
 import type { ReactNode } from "react";
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { ProviderLogo } from "../components/ProviderLogo";
@@ -96,42 +95,45 @@ const choiceOf = (option: RoleModelOption): ModelRoleChoice => ({
   ...(option.credentialId ? { credentialId: option.credentialId } : {}),
 });
 
-function AutomaticBackup({ userId, spaceId }: {
-  userId: string;
-  spaceId: string;
-}) {
-  const { t, i18n } = useLingui();
+function useModelPreferences(userId: string, spaceId: string, enabled: boolean, onChanged?: () => void) {
   const rpc = useSpaceRpc();
   const cache = useQueryClient();
-  const dailyLabel = (credits: number) => {
-    const amount = credits.toLocaleString(i18n.locale || "en", { maximumFractionDigits: 6 });
-    return credits === 1 ? t`1 Credit/day` : t`${amount} Credits/day`;
-  };
   const queryKey = ["automatic-backup", userId, spaceId] as const;
   const read = useQuery({
     queryKey,
+    enabled,
     queryFn: async () => {
       const { revision, defaults } = await rpc.preferences.micos();
-      return { revision, enabled: defaults.automaticBackup, limit: defaults.pendingBackupDailyMicros ?? 0 };
+      return { revision, automaticModel: defaults.automaticModel, enabled: defaults.automaticBackup, limit: defaults.pendingBackupDailyMicros ?? 0 };
     },
     retry: false,
     staleTime: 0,
     gcTime: 0,
   });
   const write = useMutation({
-    mutationFn: ({ revision, patch }: { revision: number; patch: { automaticBackup: boolean } | { pendingBackupDailyMicros: number } }) =>
+    mutationFn: ({ revision, patch }: { revision: number; patch: { automaticModel: boolean } | { automaticBackup: boolean } | { pendingBackupDailyMicros: number } }) =>
       rpc.preferences.updateMicos({ kind: "defaults", revision, patch }),
-    onSuccess: async ({ revision, defaults }) => {
+    onSuccess: async ({ revision, defaults }, { patch }) => {
       await cache.cancelQueries({ queryKey });
-      cache.setQueryData(queryKey, { revision, enabled: defaults.automaticBackup, limit: defaults.pendingBackupDailyMicros ?? 0 });
+      cache.setQueryData(queryKey, { revision, automaticModel: defaults.automaticModel, enabled: defaults.automaticBackup, limit: defaults.pendingBackupDailyMicros ?? 0 });
+      if ("automaticModel" in patch) onChanged?.();
     },
     onError: () => cache.invalidateQueries({ queryKey }),
   });
+  return { read, write };
+}
+
+function AutomaticBackup({ read, write }: ReturnType<typeof useModelPreferences>) {
+  const { t, i18n } = useLingui();
+  const dailyLabel = (credits: number) => {
+    const amount = credits.toLocaleString(i18n.locale || "en", { maximumFractionDigits: 6 });
+    return credits === 1 ? t`1 Credit/day` : t`${amount} Credits/day`;
+  };
   return (
-    <>
-      <div className="flex items-center gap-2">
-        <span className="text-xs text-muted-foreground">{t`Automatic`}</span>
-        {read.data ? <Switch aria-label={t`Switch models automatically`} checked={read.data.enabled}
+    <div className="mt-3 grid gap-2">
+      <div className="flex items-center justify-between gap-3 px-1">
+        <span className="text-sm">{t`Use Automatic if none are available`}</span>
+        {read.data ? <Switch aria-label={t`Use Automatic if none are available`} checked={read.data.enabled}
           disabled={read.isFetching || read.isError || write.isPending}
           onCheckedChange={enabled => write.mutate({ revision: read.data.revision, patch: { automaticBackup: enabled } })} /> : null}
       </div>
@@ -160,10 +162,7 @@ function AutomaticBackup({ userId, spaceId }: {
           </DropdownMenuContent>
         </DropdownMenu>
       </div>}
-      {read.isError ? <div role="alert" className="w-full text-sm text-destructive">
-        {t`Could not load Mico preferences.`} <Button size="sm" variant="ghost" onClick={() => void read.refetch()}>{t`Retry`}</Button>
-      </div> : write.isError ? <p role="alert" className="w-full text-sm text-destructive">{t`Could not save. Preferences may have changed elsewhere. Review them and try again.`}</p> : null}
-    </>
+    </div>
   );
 }
 
@@ -241,10 +240,14 @@ export function ModelRoleSettings({
     void controller.load();
   }, [controller, credentials, refreshToken]);
 
+  const preferences = useModelPreferences(userId, spaceId, compactPrimary, onChanged);
+  const { read, write } = preferences;
   const settings = state.settings;
   const primary = settings?.primary ?? null;
   const backups = settings?.backups ?? [];
   const rows = primary ? [primary, ...backups] : backups;
+  const automatic = read.data?.automaticModel ?? (rows.length === 0);
+  const showList = !compactPrimary || Boolean(settings && read.data && !automatic);
   const entryFor = (choice: ModelBackupChoice) =>
     state.catalog.find(
       (entry) =>
@@ -307,9 +310,11 @@ export function ModelRoleSettings({
   }
   // The first row is the primary; moving a fallback there promotes it. When the primary
   // goes, the next fallback takes over, or the deployment's default runs.
-  const commit = (next: ModelRoleChoice[]) => save((current) => listPatch(current, next));
+  const orderedPatch = (current: ModelRoleSettingsValue, next: ModelRoleChoice[]) =>
+    compactPrimary ? { primary: next[0] ?? null, backups: next.slice(1) } : listPatch(current, next);
+  const commit = (next: ModelRoleChoice[]) => save((current) => orderedPatch(current, next));
   const canMove = (index: number, target: number) =>
-    target >= (compactPrimary && primary ? 1 : 0) && target < rows.length && target !== index;
+    target >= 0 && target < rows.length && target !== index;
   // A replaced row is found by its model in the loaded list, since a reload may reorder it.
   async function prepareChoice(choice: ModelRoleChoice) {
     const connection = connectionFor(choice);
@@ -335,7 +340,7 @@ export function ModelRoleSettings({
       // list; it keeps its place rather than moving and displacing the main model.
       if (list.some((item) => sameChoice(item, choice))) return {};
       const at = slot === "add" ? -1 : list.findIndex((item) => sameChoice(item, slot));
-      return listPatch(
+      return orderedPatch(
         current,
         at < 0 ? [...list, choice] : list.map((item, index) => (index === at ? choice : item)),
       );
@@ -360,17 +365,6 @@ export function ModelRoleSettings({
     costOf,
   });
   const suggestionDiffers = role === "main" && rows.length > 0 && !sameOrder(suggested, rows);
-  const current = primary ?? deployment;
-  const currentConnection = current && connectionFor(current)?.id;
-  const includedBackups = compactPrimary && !backups.length && current ? options.map(choiceOf).filter(choice =>
-    (choice.credentialId && currentConnection
-      ? choice.credentialId !== currentConnection
-      : canonicalPiProviderId(choice.provider) !== canonicalPiProviderId(current.provider)) &&
-    costOf(choice) === "included" && !isSmallMicoContext(entryFor(choice)?.contextWindow),
-  ) : [];
-  const recommended = includedBackups.find(choice =>
-    choice.modelId === connectionFor(choice)?.modelId || entryFor(choice)?.recommended,
-  ) ?? includedBackups[0];
   const move = (index: number, target: number) => {
     if (!canMove(index, target)) return;
     const next = [...rows];
@@ -396,13 +390,13 @@ export function ModelRoleSettings({
     onOpenChange: setCatalogOpen,
   };
 
-  const addLabel = compactPrimary ? (recommended ? t`Choose another model` : t`Add backup`) : t`Add fallback`;
+  const addLabel = compactPrimary ? t`Add model` : t`Add fallback`;
   const canAdd = backups.length < MAX_MODEL_BACKUPS;
   // Order only means something once there is more than one row.
-  const ordered = compactPrimary ? backups.length > 1 : rows.length + (primary ? 0 : 1) > 1;
-  const rowClass = compactPrimary ? "@container group flex min-h-16 items-center gap-2 px-3 py-2 hover:bg-muted/50" : `flex min-h-[52px] items-center gap-2.5 py-2 pe-2 ${ordered ? "ps-2" : "ps-3"}`;
+  const ordered = compactPrimary ? rows.length > 1 : rows.length + (primary ? 0 : 1) > 1;
+  const rowClass = compactPrimary ? "flex min-h-16 items-center gap-1 px-1.5 py-2 hover:bg-muted/50 @sm:gap-2 @sm:px-3" : `flex min-h-[52px] items-center gap-2.5 py-2 pe-2 ${ordered ? "ps-2" : "ps-3"}`;
   const number = (index: number) => (
-    <span className={compactPrimary ? "grid size-4 shrink-0 place-items-center text-xs tabular-nums text-muted-foreground group-hover:hidden" : "grid size-5 shrink-0 place-items-center rounded-md bg-accent text-[12px] text-muted-foreground"}>
+    <span className="grid size-5 shrink-0 place-items-center rounded-md bg-accent text-[12px] text-muted-foreground">
       {index + 1}
     </span>
   );
@@ -419,40 +413,33 @@ export function ModelRoleSettings({
   return (
     <section className={advancedApproval ? "mb-0" : "mb-8"} data-testid={compactPrimary ? "default-provider" : `model-role-${role}`}>
       {compactPrimary ? <>
-        <div className="mb-2 flex items-center gap-1.5">
-          <h3 className="text-sm font-medium">{title}</h3>
-          <InfoTooltip label={title} icon="info">{t`Used by new Micos and Micos that follow the general model.`}</InfoTooltip>
-        </div>
-        <RoleModelPicker
-          {...catalogProps}
-          trigger={<Button variant="outline" className="h-auto w-full justify-start gap-3 rounded-xl px-4 py-3 text-start whitespace-normal">
-            {current ? <ProviderLogo name={providerName(current)} providerId={current.provider} /> : null}
-            <span className="min-w-0 flex-1 wrap-anywhere">
-              {current ? modelLabel(current) : defaultLabel}
-              {current ? <span className="block text-xs font-normal text-muted-foreground">{providerName(current)}</span> : null}
-            </span>
-            <ChevronsUpDown aria-hidden className="shrink-0 text-muted-foreground" />
-          </Button>}
-          label={t`Change ${title}`}
-          options={options}
-          providers={providers}
-          disabled={busy}
-          onPick={(option) => { if (option) void setPrimary(choiceOf(option)); }}
-          onConnect={connectFor("primary")}
-          reopen={reopenFor("primary")}
-          onReopened={() => setReopen(null)}
-        />
-        <div className="mt-6 mb-3 flex flex-wrap items-center justify-between gap-x-2 gap-y-3">
-          <div className="flex items-center gap-1.5">
-            <h3 className="text-sm font-medium">{t`Backup models`}</h3>
-            <InfoTooltip label={t`Backup models`} icon="info">
-              {t`When automatic switching is on, Micos try these models first, then your other connections.`}
-            </InfoTooltip>
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h3 className="text-base font-medium">{title}</h3>
+            <p className="text-sm text-muted-foreground">{t`For all your Micos`}</p>
           </div>
-          {scope === "account" && onBackupSettings ? (
-            <AutomaticBackup key={JSON.stringify([userId, spaceId])} userId={userId} spaceId={spaceId} />
-          ) : null}
+          <div role="group" aria-label={title} className="flex rounded-lg bg-muted p-1">
+            {[true, false].map(value => (
+              <Button key={String(value)} size="sm" variant="ghost"
+                className="flex-1 rounded-md px-3 text-muted-foreground aria-pressed:bg-background aria-pressed:text-foreground aria-pressed:shadow-sm"
+                aria-pressed={Boolean(settings && read.data && automatic === value)}
+                disabled={busy || !read.data || read.isFetching || read.isError || write.isPending}
+                onClick={() => {
+                  if (read.data && automatic !== value) write.mutate({ revision: read.data.revision, patch: { automaticModel: value } });
+                }}>
+                {value ? t`Automatic` : t`Custom`}
+              </Button>
+            ))}
+          </div>
         </div>
+        {settings && read.data && automatic ? (
+          <p className="rounded-xl bg-muted/50 px-4 py-3 text-sm text-muted-foreground">
+            {t`Mycellios prefers an included subscription. Otherwise it keeps your default model. Your custom list stays saved.`}
+          </p>
+        ) : null}
+        {read.isError ? <div role="alert" className="w-full text-sm text-destructive">
+          {t`Could not load Mico preferences.`} <Button size="sm" variant="ghost" onClick={() => void read.refetch()}>{t`Retry`}</Button>
+        </div> : write.isError ? <p role="alert" className="w-full text-sm text-destructive">{t`Could not save. Preferences may have changed elsewhere. Review them and try again.`}</p> : null}
       </> : <div className="mb-2.5 flex items-center gap-2">
         <h3 className="text-heading3 font-medium text-foreground">{title}</h3>
         {role === "main" && (
@@ -475,17 +462,10 @@ export function ModelRoleSettings({
           <Trans>Use main model</Trans>
         </Button>
       )}
-      <ol className={compactPrimary ? "divide-y divide-border/60 overflow-hidden rounded-xl border border-border" : "divide-y divide-border rounded-xl border border-border"}>
-        {recommended ? (
-          <li className="flex items-center gap-3 px-3 py-2.5">
-            <ProviderLogo name={providerName(recommended)} providerId={recommended.provider} />
-            <div className="min-w-0 flex-1 wrap-anywhere text-sm">
-              {modelLabel(recommended)}
-              <p className="text-xs text-muted-foreground">{providerName(recommended)} · {t`Included`}</p>
-            </div>
-            <Button variant="outline" size="sm" disabled={busy} onClick={() => void place("add", recommended)}>{t`Add backup`}</Button>
-          </li>
-        ) : null}
+      {compactPrimary && showList && <p className="mb-3 text-sm text-muted-foreground">
+        {t`Drag to reorder. If the first model fails, your Micos will try the next one.`}
+      </p>}
+      {showList && <ol className={compactPrimary ? "@container divide-y divide-border/60 overflow-hidden rounded-xl border border-border" : "divide-y divide-border rounded-xl border border-border"}>
         {primary || compactPrimary ? null : (
           <li className={`${rowClass} ${ordered ? "ps-8" : ""}`} data-testid="model-role-default">
             {ordered ? number(0) : null}
@@ -508,22 +488,16 @@ export function ModelRoleSettings({
         )}
         {rows.map((choice, index) => {
           const isPrimary = Boolean(primary) && index === 0;
-          if (compactPrimary && isPrimary) return null;
           const name = modelLabel(choice);
-          const offset = compactPrimary ? (primary ? -1 : 0) : (primary ? 0 : 1);
+          const offset = compactPrimary || primary ? 0 : 1;
           const connection = connectionFor(choice);
-          const costClass = routeCostClass({
-            provider: choice.provider,
-            modelId: choice.modelId,
-            authKind: connection?.authKind,
-            managed: !connection && entryFor(choice)?.managed === true,
-          });
+          const costClass = costOf(choice);
           return (
             <li
               key={modelRoleChoiceKey(choice)}
               className={`${rowClass} ${dragging === index ? "opacity-50" : ""}`}
               data-testid={`model-role-row-${index + offset + 1}`}
-              draggable={(compactPrimary ? backups.length : rows.length) > 1 && !busy}
+              draggable={rows.length > 1 && !busy}
               onDragStart={(event) => {
                 event.dataTransfer.effectAllowed = "move";
                 setDragging(index);
@@ -538,33 +512,26 @@ export function ModelRoleSettings({
                 setDragging(null);
               }}
             >
-              {ordered ? (
+              {compactPrimary || ordered ? (
                 <>
-                  <GripVertical
-                    aria-hidden
-                    className={`${compactPrimary ? "hidden group-hover:block group-hover:size-4" : ""} size-3.5 shrink-0 text-muted-foreground/60 ${rows.length > 1 ? "cursor-grab" : "invisible"}`}
-                  />
-                  {number(index + offset)}
+                  <GripVertical aria-hidden className={`size-4 shrink-0 text-muted-foreground/60 ${rows.length > 1 ? "cursor-grab" : "invisible"}`} />
+                  {!compactPrimary && number(index + offset)}
                 </>
               ) : null}
               <RoleModelPicker
                 {...catalogProps}
                 trigger={compactPrimary ? (
-                  <Button variant="ghost" className="h-auto min-w-0 flex-1 justify-start gap-3 px-1 py-1 text-start whitespace-normal hover:bg-transparent">
+                  <Button variant="ghost" className="h-auto min-w-0 flex-1 justify-start gap-2 px-0 py-1 text-start hover:bg-transparent" title={`${name} · ${providerName(choice)}`}>
                     <ProviderLogo name={providerName(choice)} providerId={choice.provider} />
-                    <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-1.5 text-xs font-normal text-muted-foreground @sm:grid @sm:grid-cols-[minmax(0,1fr)_auto]">
-                      <span className="w-full wrap-anywhere text-sm font-medium text-foreground">{name}</span>
-                      <span className="wrap-anywhere @sm:row-start-2">{providerName(choice)}</span>
-                      {role === "main" && <>
-                        <span aria-hidden className="@sm:hidden">·</span>
-                        <span
-                          className={`inline-flex items-center gap-1 @sm:col-start-2 @sm:row-span-2 @sm:row-start-1 ${costClass === "included" ? "text-success" : ""}`}
-                          data-testid={`model-role-cost-${costClass}`}
-                        >
-                          {costClass === "included" && <Check aria-hidden className="size-3.5" />}
-                          {costClassLabel(costClass)}
-                        </span>
-                      </>}
+                    <span className="min-w-0 flex-1">
+                      <span className="flex items-center gap-1.5 @max-sm:flex-wrap @max-sm:gap-y-0">
+                        <span className="truncate text-sm font-medium">{name}</span>
+                        {index === 0 && <span className="shrink-0 rounded-md bg-success/10 px-1.5 py-0.5 text-xs font-medium text-success @max-sm:py-0">{t`Default`}</span>}
+                      </span>
+                      <span className="block truncate text-xs font-normal text-muted-foreground @max-sm:whitespace-normal @max-sm:wrap-anywhere">
+                        {providerName(choice)} · <span data-testid={`model-role-cost-${costClass}`}>{costClassLabel(costClass)}</span>
+                        {isPrimary && thinkingLevels.length && choice.thinkingLevel ? ` · ${thinkingLevelLabel(choice.thinkingLevel)}` : null}
+                      </span>
                     </span>
                   </Button>
                 ) : pickerTrigger(name, providerName(choice))}
@@ -594,12 +561,17 @@ export function ModelRoleSettings({
                   {costClassLabel(costClass)}
                 </span>
               ) : null}
-              {isPrimary && thinkingLevels.length && choice.thinkingLevel ? (
+              {compactPrimary && <div className="flex shrink-0 items-center text-muted-foreground">
+                <Button size="icon-sm" variant="ghost" aria-label={t`Move ${name} up`} disabled={busy || !canMove(index, index - 1)} onClick={() => move(index, index - 1)}><ArrowUp aria-hidden /></Button>
+                <Button size="icon-sm" variant="ghost" aria-label={t`Move ${name} down`} disabled={busy || !canMove(index, index + 1)} onClick={() => move(index, index + 1)}><ArrowDown aria-hidden /></Button>
+                <Button size="icon-sm" variant="ghost" className="hover:text-destructive" aria-label={t`Remove ${name}`} disabled={busy} onClick={() => remove(index)}><Trash2 aria-hidden /></Button>
+              </div>}
+              {!compactPrimary && isPrimary && thinkingLevels.length && choice.thinkingLevel ? (
                 <span className="shrink-0 rounded-full bg-accent px-2 py-0.5 text-[12.5px] text-muted-foreground">
                   <Trans>Thinking: {thinkingLevelLabel(choice.thinkingLevel)}</Trans>
                 </span>
               ) : null}
-              <DropdownMenu>
+              {(!compactPrimary || connection || (isPrimary && thinkingLevels.length > 0)) && <DropdownMenu>
                 <DropdownMenuTrigger
                   render={
                     <Button
@@ -641,7 +613,7 @@ export function ModelRoleSettings({
                       <DropdownMenuSeparator />
                     </>
                   ) : null}
-                  {canMove(index, index - 1) || canMove(index, index + 1) ? (
+                  {!compactPrimary && (canMove(index, index - 1) || canMove(index, index + 1)) ? (
                     <>
                       <DropdownMenuItem
                         disabled={!canMove(index, index - 1)}
@@ -663,11 +635,11 @@ export function ModelRoleSettings({
                       <Trans>Manage {providerName(choice)}</Trans>
                     </DropdownMenuItem>
                   ) : null}
-                  <DropdownMenuItem variant="destructive" onClick={() => remove(index)}>
+                  {!compactPrimary && <DropdownMenuItem variant="destructive" onClick={() => remove(index)}>
                     <Trans>Remove</Trans>
-                  </DropdownMenuItem>
+                  </DropdownMenuItem>}
                 </DropdownMenuContent>
-              </DropdownMenu>
+              </DropdownMenu>}
             </li>
           );
         })}
@@ -697,7 +669,12 @@ export function ModelRoleSettings({
             />
           </li>
         ) : null}
-      </ol>
+      </ol>}
+      {compactPrimary && showList && <AutomaticBackup {...preferences} />}
+      {compactPrimary && <p className="mt-2 flex items-center gap-2 px-1 text-xs text-muted-foreground">
+        <LockKeyhole aria-hidden className="size-3.5 shrink-0" />
+        {t`Your Micos will only use Credits with your permission.`}
+      </p>}
       {compactPrimary && scope === "account" && onBackupSettings ? (
         <Button variant="ghost" size="sm" className="mt-2 w-full justify-start gap-2 px-2 text-[13px] font-normal text-muted-foreground" onClick={onBackupSettings}>
           <SlidersHorizontal aria-hidden className="size-3.5" /> {t`Customize by Mico`} <ChevronRight aria-hidden className="ms-auto size-3.5" />

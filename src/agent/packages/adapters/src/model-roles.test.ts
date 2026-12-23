@@ -388,3 +388,40 @@ describe("model roles", () => {
     expect(resolved?.credential?.id).toBe("b");
   });
 });
+
+describe("automatic account model", () => {
+  const stored = { role: "main", position: 0, provider: "manual", modelId: "chosen", thinkingLevel: null, credentialId: "manual" };
+  const oauth = JSON.stringify({ type: "oauth", access: "test", refresh: "test", expires: 9999999999999 });
+  function resolve(automaticModel?: boolean, rows = [stored], space = false, subscribed = true) {
+    const roles = roleClient(rows);
+    const connection = (provider: string) => ({ ...credential(provider, null), id: provider, userPreferences: [] });
+    const prisma = {
+      ...roles,
+      spaceModelRoleChoice: roles.userModelRoleChoice,
+      spaceSettingOverride: { findUnique: async () => space ? { setting: "models" } : null },
+      user: { findUnique: async () => ({ micoDefaults: automaticModel === undefined ? {} : { automaticModel } }) },
+      userModelCredential: {
+        findMany: async () => subscribed ? [connection("openrouter"), connection("openai-codex")] : [connection("openrouter")],
+        findFirst: async ({where}: {where:{id:string}}) => connection(where.id),
+      },
+      secret: { findFirst: async ({where}: {where:{id:string}}) =>
+        ({ id: where.id, ciphertext: where.id === "secret-openai-codex" ? oauth : "metered" }) },
+    } as unknown as PrismaClient;
+    return resolveMemberMainModel({ prisma, secretStore: { load: async (text: string) => text } }, scope);
+  }
+  it("prefers an included subscription on a new account and when explicitly enabled", async () => {
+    for (const result of [await resolve(undefined, []), await resolve(true)]) {
+      expect(result).toMatchObject({ provider: "openai-codex", credentialId: "openai-codex", automatic: true });
+      expect(result?.modelId).toBeTruthy();
+    }
+  });
+  it("keeps only an explicitly configured primary when no subscription is available", async () => {
+    expect(await resolve(true, [], false, false)).toBeNull();
+    expect(await resolve(true, [stored], false, false)).toMatchObject({ modelId: "chosen", automatic: true });
+  });
+  it("respects existing choices, custom mode and Space overrides", async () => {
+    for (const result of [await resolve(), await resolve(false), await resolve(true, [stored], true)]) {
+      expect(result?.modelId).toBe("chosen");
+    }
+  });
+});

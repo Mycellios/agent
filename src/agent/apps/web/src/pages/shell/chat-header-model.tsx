@@ -5,7 +5,7 @@ import { compatibleConnectionName, isAcpAgentEngine, ThinkingLevelSchema, isMyce
 import { chatModelChoices, connectedModelChoices, credentialForModel, modelOptionKey, parseModelOptionKey, resolveSelectableModelId } from "@mycellios/core";
 import { Button, OptionSelect, Popover, PopoverContent, PopoverTrigger, Spinner, Switch } from "@mycellios/ui-web";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ChevronDown, Cpu } from "lucide-react";
+import { ChevronDown, Cpu, SlidersHorizontal } from "lucide-react";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { modelDisplayName } from "../model-settings/model-display-name";
 import { generalChatModel, selectableCatalogEntry, thinkingLevelLabel } from "../../lib/model-catalog";
@@ -415,6 +415,12 @@ export function ChatHeaderModel({ bot, me: initialMe, onSave, onConnections, rec
         {open ? <PopoverContent align="end" className={recovery
           ? "app-no-drag w-80 max-w-[calc(100vw-24px)] gap-3 p-3"
           : "app-no-drag w-[440px] max-w-[calc(100vw-24px)] max-h-(--available-height) gap-0 overflow-y-auto p-0"}>
+          {!recovery && <div className="flex items-center justify-between gap-3 border-b border-border px-4 py-2">
+            <span className="min-w-0 truncate text-sm font-medium" title={label}>{label}</span>
+            <Button variant="ghost" size="sm" disabled={saving} onClick={() => { setOpen(false); onConnections(); }}>
+              <SlidersHorizontal aria-hidden />{t`AI models`}
+            </Button>
+          </div>}
           {recovery ? <label htmlFor={`${id}-model`} className="text-xs font-medium">{t`Model`}</label> : null}
           {recovery ? <p className="text-xs text-muted-foreground">{t`This changes the model for this Mico. Your message stays in the chat.`}</p> : null}
           {split && split.botId === bot.id && split.spaceId === me?.spaceId ? (
@@ -524,7 +530,7 @@ export function ChatHeaderModel({ bot, me: initialMe, onSave, onConnections, rec
           </div> : null}
           {saving ? <Spinner aria-label={t`Saving…`} className="mx-auto my-2 text-muted-foreground" /> : null}
           {error ? <p role="alert" className="p-2 text-xs text-destructive">{error}</p> : null}
-          {(recovery || queryError) ? <Button variant="ghost" size="sm" onClick={() => { setOpen(false); onConnections(); }}>{t`Manage models`}</Button> : null}
+          {recovery ? <Button variant="ghost" size="sm" onClick={() => { setOpen(false); onConnections(); }}>{t`Manage models`}</Button> : null}
         </PopoverContent> : null}
       </Popover>
     </div>
