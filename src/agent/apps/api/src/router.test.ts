@@ -5653,6 +5653,7 @@ describe("codex live catalog", () => {
     };
     const upsert = vi.fn(async () => ({ id: "pref-spark" }));
     const tx = {
+      user: { updateMany: vi.fn().mockResolvedValue({ count: 1 }) },
       userModelCredential: { findMany: vi.fn().mockResolvedValue([oauthCredential]) },
       userModelPreference: {
         findMany: vi.fn().mockResolvedValue([]),
@@ -5684,6 +5685,10 @@ describe("codex live catalog", () => {
 
     expect(response.status).toBe(200);
     await expect(response.json()).resolves.toEqual({ json: { ok: true } });
+    expect(tx.user.updateMany).toHaveBeenCalledWith({
+      where: { id: actor.userId, automaticModel: true },
+      data: { automaticModel: false, micoSettingsVersion: { increment: 1 } },
+    });
     expect(upsert).toHaveBeenCalledWith(
       expect.objectContaining({
         where: {

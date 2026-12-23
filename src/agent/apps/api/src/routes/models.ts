@@ -40,6 +40,7 @@ import {
 import { clampCatalogThinkingLevel } from "@mycellios/core";
 import { listRouteHolds, releaseRouteHolds, type PrismaClient } from "@mycellios/db";
 import {
+  activateCustomModels,
   appliedModelRole,
   comparePreferenceOrder,
   defaultModelCredentialCandidates,
@@ -392,7 +393,7 @@ export function modelsRoutes(ctx: RouterContext) {
           role,
           await updateModelRole(
             deps.prisma,
-            { userId: context.actor.userId, spaceId: context.actor.spaceId, scope },
+            { userId: context.actor.userId, spaceId: context.actor.spaceId, scope, preserveModelMode: input.preserveModelMode },
             role,
             { primary, backups },
           ),
@@ -772,7 +773,9 @@ export function modelsRoutes(ctx: RouterContext) {
                 }
                 thinkingLevel = clampCatalogThinkingLevel(thinkingLevel, thinking.allowed);
               }
-              await writeModelRole(tx, await modelRoleTarget(tx, context.actor), "main", {
+              const target = await modelRoleTarget(tx, context.actor);
+              await activateCustomModels(tx, target);
+              await writeModelRole(tx, target, "main", {
                 primary: {
                   provider: input.provider,
                   modelId,

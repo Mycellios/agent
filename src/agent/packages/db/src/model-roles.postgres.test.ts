@@ -83,6 +83,21 @@ describePostgres("model roles (PostgreSQL)", () => {
     await close();
   });
 
+  it("only switches mode on explicit account selection and invalidates stale preferences once", async () => {
+    const account = { userId, spaceId, scope: "account" as const };
+    const mode = () => prisma.user.findUniqueOrThrow({
+      where: { id: userId }, select: { automaticModel: true, micoSettingsVersion: true },
+    });
+    const primary = { provider: "azure", modelId: "gpt-5" };
+    await updateModelRole(prisma, { ...account, preserveModelMode: true }, "main", { primary });
+    await updateModelRole(prisma, scope, "main", { primary });
+    await updateModelRole(prisma, account, "approval", { primary });
+    expect(await mode()).toEqual({ automaticModel: true, micoSettingsVersion: 0 });
+    await updateModelRole(prisma, account, "main", { primary });
+    await updateModelRole(prisma, account, "main", { primary });
+    expect(await mode()).toEqual({ automaticModel: false, micoSettingsVersion: 1 });
+  });
+
   it("writes the main model to the role table", async () => {
     await updateModelRole(prisma, scope, "main", {
       primary: { provider: "openai-compatible", modelId: "llama", thinkingLevel: "low" },

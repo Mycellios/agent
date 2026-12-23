@@ -17,6 +17,7 @@ type Preference = {
   credential?: { provider: string };
 };
 type MockClient = {
+  user?: { updateMany?: unknown };
   userModelPreference?: {
     findFirst?: (args: unknown) => Promise<unknown>;
     findMany?: (args: unknown) => Promise<unknown>;
@@ -99,6 +100,8 @@ export function withModelRoles<T>(prisma: T, rows: RoleRow[] = []): T {
             ),
           }
         : (own ?? roleTable);
+    target.user ??= {};
+    target.user.updateMany ??= vi.fn(async () => ({ count: 0 }));
     target.spaceSettingOverride ??= {
       findUnique: vi.fn(async () => null),
       findMany: vi.fn(async () => []),

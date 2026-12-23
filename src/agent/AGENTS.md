@@ -3089,7 +3089,9 @@
   its models directly. Keep enabling a model separate from selecting it.
 - Account AI models stores the Automatic switch in User.automaticModel separately
   from the ordered main role. Preserve saved choices across mode changes and
-  keep Space and Mico overrides. Automatic prefers an included subscription
+  keep Space and Mico overrides. Explicit account picks activate Custom in the
+  same transaction. Connection setup and free onboarding preserve the mode.
+  Automatic prefers an included subscription
   without changing Credit permissions. Check model-roles, mico-settings,
   ModelRoleSettings, ModelSettingsOverlay and chat-header-model tests.
 - Provider forms manage connections and keys; model selection belongs to the role
