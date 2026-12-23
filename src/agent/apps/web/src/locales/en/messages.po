@@ -21703,3 +21703,12 @@ msgstr "Watch again for seven days"
 
 msgid "Watched pull requests"
 msgstr "Watched pull requests"
+
+msgid "Waiting for you"
+msgstr "Waiting for you"
+
+msgid "Archived conversations"
+msgstr "Archived conversations"
+
+msgid "Could not load all conversations."
+msgstr "Could not load all conversations."

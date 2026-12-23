@@ -1,0 +1,99 @@
+// @vitest-environment jsdom
+import type { Bot, SideThread } from "@mycellios/contracts";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { act } from "react";
+import { createRoot } from "react-dom/client";
+import { afterEach, expect, it, vi } from "vitest";
+import { adeRows, createAdeQueue } from "./ade-conversations";
+import { AdeSidebar, SidebarMode } from "./ade-sidebar";
+
+const list = vi.hoisted(() => vi.fn());
+vi.mock("../../lib/rpc", () => ({ rpcForSpace: () => ({ development: { list } }) }));
+vi.mock("../../lib/query", () => ({ queryClient: new QueryClient() }));
+vi.mock("@lingui/react/macro", () => ({ useLingui: () => ({ t: (parts: TemplateStringsArray) => parts.join("") }) }));
+vi.mock("@lingui/core/macro", () => ({ t: (parts: TemplateStringsArray) => parts.join("") }));
+
+const bot = (id: string, spaceId = "home") => ({
+  id, name: id, spaceId, threadId: "main-" + id, status: "idle", color: "blue",
+} as Bot);
+const thread = (threadId: string, state: SideThread["state"]): SideThread => ({
+  threadId, title: threadId, projectKey: "project:p", taskKey: threadId, state,
+});
+
+afterEach(() => { vi.unstubAllGlobals(); list.mockReset(); });
+
+it("keeps project threads once, ignores deletions and never duplicates a side request on the main chat", () => {
+  const a = { ...bot("a"), status: "waiting_input", waitingTaskThreadId: "ask" };
+  const b = { ...bot("b"), status: "waiting_takeover" };
+  const rows = adeRows([a, b], [[thread("ask", "waiting"), thread("ask", "waiting"),
+    thread("later", "queued"), { ...thread("deleted", "closed"), deleteAfter: "soon" }],
+    [thread("old", "closed"), thread("run", "running")]], [{ id: "p", name: "Studio", conversations: [] }], "Main", "New");
+  expect(rows.map(row => [row.threadId, row.section])).toEqual([
+    ["main-a", "recent"], ["ask", "waiting"], ["later", "working"],
+    ["main-b", "waiting"], ["old", "archived"], ["run", "working"],
+  ]);
+  expect(rows[1]?.project).toBe("Studio");
+});
+
+it("limits reads to two, skips cancelled work and recovers from a failed request", async () => {
+  const queue = createAdeQueue();
+  const live = new AbortController(), cancelled = new AbortController();
+  const starts: number[] = [];
+  let release!: () => void;
+  const hold = new Promise<void>(resolve => { release = resolve; });
+  const jobs = [0, 1, 2, 3, 4].map(id => queue(id === 2 ? cancelled.signal : live.signal, async () => {
+    starts.push(id);
+    await hold;
+    if (id === 0) throw Error("offline");
+  }));
+  await Promise.resolve();
+  expect(starts).toEqual([0, 1]);
+  cancelled.abort();
+  release();
+  const results = await Promise.allSettled(jobs);
+  expect(results.map(item => item.status)).toEqual(["rejected", "fulfilled", "rejected", "fulfilled", "fulfilled"]);
+  expect(starts.sort()).toEqual([0, 1, 3, 4]);
+});
+
+it("uses only current Space Micos, follows main and task routes and isolates account data", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const client = new QueryClient();
+  const host = document.createElement("div");
+  const root = createRoot(host);
+  const onOpen = vi.fn(), onChange = vi.fn();
+  list.mockResolvedValueOnce([thread("ask/1", "waiting"), thread("old", "closed")]).mockResolvedValue([]);
+  const render = (owner: string, activeThreadId?: string) => <QueryClientProvider client={client}>
+    <SidebarMode ade onChange={onChange} />
+    <AdeSidebar userId={owner} spaceId="home" bots={[bot("a"), bot("other", "away")]}
+      projects={[{ id: "p", name: "Studio", conversations: [] }]} activeBotId="a" activeThreadId={activeThreadId} onOpen={onOpen} />
+  </QueryClientProvider>;
+  try {
+    await act(async () => root.render(render("owner")));
+    await act(async () => { await vi.waitFor(() => expect(client.isFetching()).toBe(0)); });
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 10)); });
+    expect(list).toHaveBeenCalledTimes(1);
+    expect(list).toHaveBeenCalledWith({ botId: "a" }, expect.anything());
+    expect(host.querySelector("[aria-current]")?.getAttribute("data-ade-thread")).toBe("main-a");
+    expect(host.querySelector('[data-ade-thread="old"]')).toBeNull();
+    await act(() => host.querySelector<HTMLButtonElement>('[data-ade-thread="ask/1"]')!.click());
+    expect(onOpen).toHaveBeenCalledWith("home", "/app/a?task=ask%2F1");
+    await act(() => root.render(render("owner", "ask/1")));
+    await act(() => host.querySelector<HTMLButtonElement>('[data-ade-thread="main-a"]')!.click());
+    expect(onOpen).toHaveBeenLastCalledWith("home", "/app/a");
+    const input = host.querySelector("input")!;
+    await act(() => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, "studio");
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    expect(host.querySelector('[data-ade-thread="old"]')).toBeTruthy();
+    expect(host.querySelector('[data-ade-thread="main-a"]')).toBeNull();
+    await act(() => host.querySelector<HTMLButtonElement>('[aria-pressed="false"]')!.click());
+    expect(onChange).toHaveBeenCalledWith(false);
+    expect(onOpen).toHaveBeenCalledTimes(2);
+    await act(() => root.render(render("another")));
+    expect(host.textContent).not.toContain("ask/1");
+  } finally {
+    await act(() => root.unmount());
+    client.clear();
+  }
+});

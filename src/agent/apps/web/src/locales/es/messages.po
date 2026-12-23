@@ -22041,3 +22041,12 @@ msgstr "Volver a seguir durante siete días"
 
 msgid "Watched pull requests"
 msgstr "PR en seguimiento"
+
+msgid "Waiting for you"
+msgstr "Te esperan"
+
+msgid "Archived conversations"
+msgstr "Archivadas"
+
+msgid "Could not load all conversations."
+msgstr "No se pudieron cargar todas las conversaciones."

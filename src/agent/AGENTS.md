@@ -1476,6 +1476,10 @@
   expose that endpoint from an independent task or label it New conversation.
   Verify the task navigation and NewChatControl regression tests.
 
+- The expanded desktop sidebar can switch between Chat and ADE without navigating.
+  ADE reads development.list with two concurrent reads, scoped by account, Space,
+  Mico and roster revision. Keep project rows out of the regular tab cache and
+  skip pending deletions. Verify ade-sidebar.test.tsx and ade-sidebar.spec.ts.
 - Side conversations stay visible from the main chat and the sidebar
   (specs/conversation-surfaces/spec.md; the reference product is a behavior reference only).
   The side panel's Conversations pane (from Chat tools) lists the open conversations and the
