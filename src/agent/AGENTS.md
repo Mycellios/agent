@@ -2477,7 +2477,18 @@
   instance; further admitted turns wait unclaimed there, as Pi tasks do.
   Private Pi and native tasks reserve the existing computer lease
   before computer/file/command tools, never share it between runs, so screen and browser
-  tools stay serialized. Verify scripts/verify-native-concurrency-db.ts with both switch
+  tools stay serialized. On dedicated desktops a confirmed foreground inspection
+  can release its lease before the turn ends. Reacquire a fresh fence before
+  further computer use. Keep overlapping writes, background commands, projects
+  and screen control exclusive. Acquire the desktop before publishing a takeover
+  card or pausing for screen access. Pi batches containing request_takeover run
+  sequentially so later tools cannot start while screen access is being granted.
+  Keep unrelated batches parallel. Contention must not replay previous commands
+  or fail the turn. File sharing, native image generation and local
+  animation report COMPUTER_BUSY on contention before reading, reserving a
+  generation or rendering. Validate the animation card and check for an existing
+  receipt before requesting the desktop. Verify executor-native-concurrency and
+  scripts/verify-native-concurrency-db.ts with both switch
   states, native-process-slots and the native runtime/Desktop engine tests. Workflows reuse
   existing Micos, owner/Space RPCs and the existing reconciler, freeze graph versions
   and persist private step runs. Stop commits cancellation and process teardown
@@ -4466,6 +4477,7 @@
 
 - Windows Desktop coding uses the native shell cwd checks for Git Bash aliases and bounded patch input.
   Preserve shell approval rules when exposing apply_project_patch and keep the original exit status.
+  Reserve the desktop like shell before recording patch effects or announcing a running command.
 
 - Account Settings → Models owns the Muse opt-in. Keep the
   versioned Vast notice, owner/session checks and catalog refresh on changes.
