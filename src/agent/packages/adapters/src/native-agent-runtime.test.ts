@@ -352,6 +352,22 @@ describe("native agent protocol integration", () => {
     expect(events).toContainEqual({ type: "text", text: "Fixture complete" });
   });
 
+  it.each([true, false])("asks the executor before native Codex pauses for takeover (busy: %s)", async busy => {
+    const test = await setup("codex", ["--fixture-takeover", "--fixture-echo-tool-result"]);
+    test.request.tools = [builtinAgentTools.find(tool => tool.name === "request_takeover")!];
+    test.executeTool.mockResolvedValue(busy ? { code: "COMPUTER_BUSY", error: "Desktop busy" } : { ok: true });
+    const events: AgentRuntimeEvent[] = [];
+    for await (const event of test.runtime.run(test.request, test.context)) events.push(event);
+    expect(test.executeTool).toHaveBeenCalledTimes(1);
+    expect(events.filter(event => event.type === "takeover")).toEqual(busy ? [] : [
+      { type: "takeover", executionId: expect.any(String), reason: "Sign in on the screen." },
+    ]);
+    if (busy) {
+      expect(events).toContainEqual({ type: "text", text: expect.stringContaining("Desktop busy") });
+      expect(events.at(-1)?.type).toBe("done");
+    }
+  });
+
   it.each(["codex", "claude", "acp"] as const)("pauses %s with a complete grouped questionnaire", async engine => {
     const test = await setup(engine, ["--fixture-questionnaire"]);
     test.request.tools = [builtinAgentTools.find(tool => tool.name === "ask_user")!];

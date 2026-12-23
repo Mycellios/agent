@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const fakeAgentState = vi.hoisted(() => ({
   result: undefined as unknown,
   systemPrompt: "",
+  toolName: "computer_observe",
 }));
 
 vi.mock("@earendil-works/pi-agent-core", () => ({
@@ -24,16 +25,17 @@ vi.mock("@earendil-works/pi-agent-core", () => ({
     }) {
       fakeAgentState.systemPrompt = options.initialState.systemPrompt;
       const tool = options.initialState.tools.find(
-        (candidate) => candidate.name === "computer_observe",
+        (candidate) => candidate.name === fakeAgentState.toolName,
       );
-      if (!tool) throw new Error("computer_observe was not exposed");
+      if (!tool) throw new Error(`${fakeAgentState.toolName} was not exposed`);
       this.tool = tool;
     }
 
     subscribe(_listener: unknown) {}
 
     async prompt() {
-      fakeAgentState.result = await this.tool.execute("observe-1", {});
+      const args = fakeAgentState.toolName === "request_takeover" ? { reason: "Sign in on the screen." } : {};
+      fakeAgentState.result = await this.tool.execute("observe-1", args);
     }
 
     async waitForIdle() {}
@@ -77,6 +79,30 @@ describe("Pi computer tool dispatch", () => {
   beforeEach(() => {
     fakeAgentState.result = undefined;
     fakeAgentState.systemPrompt = "";
+    fakeAgentState.toolName = "computer_observe";
+  });
+
+  it.each([true, false])("asks the executor before Pi pauses for takeover (busy: %s)", async busy => {
+    fakeAgentState.toolName = "request_takeover";
+    const executeTool = vi.fn(async () => busy ? { code: "COMPUTER_BUSY", error: "Desktop busy" } : { ok: true });
+    const events = [];
+    for await (const event of new PiAgentRuntime().run({
+      botId: "bot", threadId: "thread", runId: "takeover", prompt: "Sign in",
+      instructions: "Use authorized tools.",
+      history: [], tools: [{ ...computerObserve, name: "request_takeover" }],
+      model: { provider: "test", id: "computer-test-model" }, executeTool,
+    }, {
+      spaceId: "workspace", userId: "user", signal: new AbortController().signal,
+    })) events.push(event);
+    expect(executeTool).toHaveBeenCalledTimes(1);
+    expect(events.filter(event => event.type === "takeover")).toEqual(busy ? [] : [
+      { type: "takeover", reason: "Sign in on the screen." },
+    ]);
+    if (busy) {
+      expect(fakeAgentState.result).toMatchObject({ details: { code: "COMPUTER_BUSY" } });
+      expect(fakeAgentState.result).not.toHaveProperty("terminate", true);
+      expect(events.at(-1)?.type).toBe("done");
+    }
   });
 
   it("forwards screenshots as image content for any Pi model provider", async () => {

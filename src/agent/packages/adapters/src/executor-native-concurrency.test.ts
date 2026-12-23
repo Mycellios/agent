@@ -3,6 +3,8 @@ import type { AppendEventInput, Prisma } from "@mycellios/db";
 import { appendEventInTransaction } from "@mycellios/db";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type * as ComputerLifecycleModule from "./computer-lifecycle.js";
+import { DEMO_VIDEO_APP_ID, resolveAppLaunchOffer } from "./app-launch-offers.js";
+import * as botMessages from "./bot-messages.js";
 import { createRunExecutor } from "./executor.js";
 
 // Lease rules of native turns (specs/native-engines/spec.md phase 4): with native concurrency
@@ -21,21 +23,95 @@ const MAIN: ThreadShape = { id: "main", botId: "bot-1", taskBotId: null, started
 const SIDE: ThreadShape = { id: "side", botId: null, taskBotId: "bot-1", startedBy: "user", projectKey: "mico:bot-1", taskKey: "mico-task:bot-1:side" };
 
 /** One native turn; returns whether the computer lease was taken before the engine started. */
-async function turn(thread: ThreadShape, engine: string, options: { flag?: string; busy?: boolean; tool?: string } = {}) {
+async function turn(thread: ThreadShape, engine: string, options: {
+  flag?: string;
+  busy?: boolean;
+  ask?: boolean;
+  overlapWrite?: boolean;
+  tool?: string;
+  command?: string;
+  nextCommand?: string;
+  windowsPatch?: boolean;
+  nextTool?: "message_bot" | "generate_image";
+  busyAfterRelease?: boolean;
+  takeover?: "tool" | "event";
+  animationCard?: "approved" | "stale";
+  taskReturn?: boolean;
+  projectPath?: string;
+} = {}) {
   vi.stubEnv("MYCELLIOS_NATIVE_CONCURRENCY", options.flag ?? "");
+  if (options.nextTool) vi.stubEnv("MEDIA_GENERATION_PROVIDER", "native");
+  const animationHostId = "a".repeat(64);
+  const appLaunch = options.animationCard && {
+    ...resolveAppLaunchOffer(DEMO_VIDEO_APP_ID, undefined, {}, {
+      id: options.animationCard === "approved" ? animationHostId : "b".repeat(64),
+    })!,
+    approved: {
+      maximumMicrounits: 0,
+      values: { topic: "A lighthouse", style: "Noir", seconds: 30, format: "9:16", voice: "Grave", music: false },
+    },
+  };
   const run = {
     id: "run-1", botId: "bot-1", threadId: thread.id, taskId: "task-1", spaceId: "space-1", userId: "user-1",
-    status: "queued", trigger: "user", sourceMessageId: "source-1", clientNonce: null, leaseFence: 0,
+    status: "queued", trigger: options.taskReturn ? "task_return" : "user", sourceMessageId: "source-1", clientNonce: null, leaseFence: 0,
   };
-  const leaseTaken = vi.fn(async () => [{ fence: 1 }]);
+  let fence = 0;
+  const leaseTaken = vi.fn(async () => [{ fence: ++fence }]);
+  const executions: string[] = [];
+  let nextResult: unknown;
+  let sideResult: unknown;
+  let writeStarted = false;
+  let unblockWrite!: () => void;
+  const writeGate = new Promise<void>(resolve => { unblockWrite = resolve; });
+  const release = vi.fn(async () => ({ count: 1 }));
+  let releasedDuringTurn = 0;
   let leasedBeforeTurn: number | undefined;
   let toolResult: unknown;
   let offered: AgentRunRequest | undefined;
   const runtimeRun = vi.fn(async function* (request: AgentRunRequest) {
     offered = request;
     leasedBeforeTurn = leaseTaken.mock.calls.length;
+    let writing;
+    if (options.overlapWrite) {
+      writing = request.executeTool!("write_file", { path: "notes.txt", content: "test" }, "write");
+      await vi.waitFor(() => expect(writeStarted).toBe(true));
+    }
     if (options.tool)
-      toolResult = await request.executeTool!(options.tool, { path: "notes.txt" }, "call-0").catch((error: unknown) => ({ thrown: String(error) }));
+      toolResult = await request.executeTool!(options.tool, options.command ? { command: options.command } : { path: "notes.txt" }, "call-0").catch((error: unknown) => ({ thrown: String(error) }));
+    if (options.ask) {
+      // Pi reports completion before yielding the ask event and persisting the pause.
+      await request.onToolCompleted?.({ name: "ask_user", executionId: "ask", durationMs: 1, paused: true });
+      sideResult = (await turn(SIDE, "pi", {
+        tool: "shell", command: "pwd", busy: release.mock.calls.length === 0,
+      })).toolResult;
+      releasedDuringTurn = release.mock.calls.length;
+      unblockWrite();
+      await writing;
+      yield { type: "ask" as const, text: "Which file?", executionId: "ask" };
+      return;
+    }
+    releasedDuringTurn = release.mock.calls.length;
+    if (options.nextTool)
+      nextResult = await request.executeTool!(options.nextTool, options.nextTool === "message_bot"
+        ? { bot_id: "bot-2", message: "Notes", paths: ["notes.txt"] }
+        : { prompt: "Draw a tree" }, "call-1");
+    if (options.animationCard)
+      nextResult = await request.executeTool!("render_animation", { scenes: [{ title: "A lighthouse", narration: "The light turns on." }] }, "call-1");
+    if (options.windowsPatch)
+      nextResult = await request.executeTool!("apply_project_patch", {
+        cwd: "C:/repo", patch: "--- a/x\n+++ b/x\n@@ -1 +1 @@\n-old\n+new\n",
+      }, "call-1").catch((error: unknown) => ({ thrown: String(error) }));
+    if (options.nextCommand)
+      nextResult = await request.executeTool!("shell", { command: options.nextCommand }, "call-1");
+    if (options.takeover) {
+      const reason = "Sign in on the screen.";
+      if (options.takeover === "tool")
+        nextResult = await request.executeTool!("request_takeover", { reason }, "takeover");
+      if (options.takeover === "event" || (nextResult as { ok?: boolean })?.ok) {
+        yield { type: "takeover" as const, reason, executionId: "takeover" };
+        return;
+      }
+    }
     yield { type: "text" as const, text: "Done." };
     yield { type: "done" as const, text: "Done." };
   });
@@ -49,9 +125,13 @@ async function turn(thread: ThreadShape, engine: string, options: { flag?: strin
   const bot = {
     id: run.botId, name: "Assistant", title: "Assistant", description: "Test assistant", agentEngine: engine, nativeConfig: null,
     modelProvider: null, modelId: null, thinkingLevel: null, computerId: "computer-1", computerSwitching: false, memoryScope: null,
+    userId: options.animationCard ? run.userId : undefined,
     computer: { id: "computer-1", kind: "desktop", scope: "dedicated", providerRef: "desktop-1", homeKey: "home-1" },
   };
+  const createEffect = vi.fn(async ({ data }: { data: object }) => ({ ...data, id: "effect-1" }));
+  const findArtifact = vi.fn(async () => null);
   const prisma = withEmptyModels({
+    artifact: { ...empty, findUnique: findArtifact },
     user: { findUniqueOrThrow: async () => ({ micoDefaults: {} }), findUnique: vi.fn(async () => null) },
     run: {
       findUnique: vi.fn(async () => run),
@@ -59,6 +139,13 @@ async function turn(thread: ThreadShape, engine: string, options: { flag?: strin
       findFirst: vi.fn(async () => null),
       count: vi.fn(async () => 0),
       updateMany: vi.fn(async ({ data }: { data: Record<string, unknown> }) => { Object.assign(run, data); return { count: 1 }; }),
+    },
+    userActionAutoReviewPreference: { findUnique: async () => ({ enabled: false, skipApprovals: true }) },
+    externalEffect: {
+      ...empty,
+      create: createEffect,
+      updateMany: async () => ({ count: 1 }),
+      update: async () => ({}),
     },
     chatGroup: { findMany: vi.fn(async () => []) },
     bot: {
@@ -78,26 +165,43 @@ async function turn(thread: ThreadShape, engine: string, options: { flag?: strin
     event: { create: vi.fn(async ({ data }: { data: AppendEventInput }) => { savedEvents.push(data); return { ...data, seq: savedEvents.length }; }) },
     message: {
       create: vi.fn(async ({ data }: { data: unknown }) => ({ ...(data as object), id: "message-1" })),
-      findMany: vi.fn(async () => []), findUnique: vi.fn(async () => null), findFirst: vi.fn(async () => null),
+      findMany: vi.fn(async ({ where } = {} as { where?: { blocks?: unknown } }) =>
+        appLaunch && where?.blocks ? [{ blocks: [{ kind: "ask", text: "Make a video?", status: "answered", appLaunch }] }] : []),
+      findUnique: vi.fn(async () => null), findFirst: vi.fn(async () => null),
     },
     task: { findUniqueOrThrow: vi.fn(async () => ({ id: run.taskId, prompt: "Do the work" })), findMany: vi.fn(async () => []) },
     computer: { updateMany: vi.fn(async () => ({ count: 1 })) },
     deploymentSettings: { findUnique: vi.fn(async () => ({ defaultModelProvider: "openrouter", defaultModelId: "fixture-model" })) },
-    computerExecutionLease: { updateManyAndReturn: leaseTaken, updateMany: vi.fn(async () => ({ count: 1 })) },
+    computerExecutionLease: { updateManyAndReturn: leaseTaken, updateMany: release },
     // Another run of this Mico holds the computer: its SKIP LOCKED lease reads return nothing.
     $queryRaw: vi.fn(async (strings: TemplateStringsArray) =>
-      options.busy && strings.join("?").includes("SKIP LOCKED") ? [] : [{ id: "row-1", scope: "dedicated" }]),
+      (options.busy || (options.busyAfterRelease && release.mock.calls.length)) && strings.join("?").includes("SKIP LOCKED") ? [] : [{ id: "row-1", scope: "dedicated" }]),
     $transaction: vi.fn(async (fn: (tx: unknown) => Promise<unknown>) => fn(prisma)),
   });
+  const readFile = vi.fn(async () => ({ content: Buffer.from("fixture notes") }));
+  const renderAnimation = vi.fn();
+  const finalizeRun = vi.fn(async () => ({ continuationRunId: null }));
+  const pauseRunForTakeover = vi.fn(async () => ({ continuationRunId: null }));
   const executor = createRunExecutor({
+    artifacts: options.nextTool || options.animationCard ? {} : undefined,
     deploymentModelKey: "fixture-model-key",
     contextStrategy: "retrieval",
     prisma,
     runtime: { describe: () => ({ capabilities: { scripted: false } }), run: runtimeRun },
     sandbox: {
       describe: () => ({ capabilities: { graphical: false } }),
-      writeFile: vi.fn(async () => undefined),
-      readFile: vi.fn(async () => ({ content: Buffer.from("fixture notes") })),
+      environment: async () => ({
+        platform: options.windowsPatch ? "win32" : "linux", shell: "/bin/bash", home: options.windowsPatch ? "C:/Users/test" : "/home/test", durableCommands: true,
+        projectPath: options.projectPath,
+        ...(options.animationCard ? { animationVideo: 1, animationHostId } : {}),
+      }),
+      async *execute(_computer: unknown, _input: unknown, context: { screenLeaseId: string }) {
+        executions.push(context.screenLeaseId);
+        yield { type: "exit", code: 0 };
+      },
+      writeFile: vi.fn(async () => { writeStarted = true; if (options.overlapWrite) await writeGate; }),
+      readFile,
+      renderAnimation,
       async *exportWorkspace() { yield* []; },
     },
     home: { commit: vi.fn(async () => "fixture-revision") },
@@ -105,7 +209,8 @@ async function turn(thread: ThreadShape, engine: string, options: { flag?: strin
     memoryProviders: { resolve: async () => null },
     events: {
       append: vi.fn(async (event: AppendEventInput) => appendEventInTransaction(prisma as unknown as Prisma.TransactionClient, event)),
-      finalizeRun: vi.fn(async () => ({ continuationRunId: null })),
+      finalizeRun,
+      pauseRunForTakeover,
       pauseRunForInput: vi.fn(async () => ({ continuationRunId: null })),
       notify: vi.fn(async () => undefined),
     },
@@ -113,10 +218,160 @@ async function turn(thread: ThreadShape, engine: string, options: { flag?: strin
     secrets: [],
   } as unknown as Parameters<typeof createRunExecutor>[0]);
   await executor.continueRun(run.id, "worker-1");
-  return { runtimeRun, leasedBeforeTurn, leaseTaken, toolResult, offered };
+  return { savedEvents, finalizeRun, pauseRunForTakeover, createEffect, readFile, findArtifact, renderAnimation, runtimeRun, leasedBeforeTurn, leaseTaken, toolResult, offered, releasedDuringTurn, release, executions, nextResult, sideResult };
 }
 
 describe("computer lease of native turns", () => {
+  const inspection = "ls -d . *[Aa]pp* ~/one/docs ~/two/docs; grep -i 'A\\|B' notes.txt | tail -20 |cut -c1-100; test ! -f ~/one/notes || grep -i '^word .*end' ~/one/notes";
+
+  it.each(["tool", "event"] as const)("keeps the Pi main turn alive when takeover via %s finds the desktop busy after pwd", async takeover => {
+    const result = await turn(MAIN, "pi", { tool: "shell", command: "pwd", takeover, busyAfterRelease: true });
+    expect(result.releasedDuringTurn).toBe(1);
+    expect(result.executions).toHaveLength(1);
+    if (takeover === "tool") expect(result.nextResult).toMatchObject({ code: "COMPUTER_BUSY" });
+    expect(result.finalizeRun).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+      outcome: "completed",
+      ...(takeover === "event" ? { blocks: expect.arrayContaining([
+        expect.objectContaining({ kind: "text", text: expect.stringContaining("retry after that task releases it") }),
+      ]) } : {}),
+    }));
+    expect(result.pauseRunForTakeover).not.toHaveBeenCalled();
+    expect(result.savedEvents).not.toContainEqual(expect.objectContaining({
+      type: "thread.message.created",
+      payload: expect.objectContaining({ blocks: expect.arrayContaining([expect.objectContaining({ kind: "computer" })]) }),
+    }));
+  });
+
+  it.each(["tool", "event"] as const)("reacquires the desktop for takeover via %s after pwd", async takeover => {
+    const result = await turn(MAIN, "pi", { tool: "shell", command: "pwd", takeover });
+    expect(result.releasedDuringTurn).toBe(1);
+    expect(result.executions).toHaveLength(1);
+    expect(result.leaseTaken).toHaveBeenCalledTimes(2);
+    if (takeover === "tool") expect(result.nextResult).toMatchObject({ ok: true });
+    expect(result.release).toHaveBeenLastCalledWith(expect.objectContaining({
+      where: expect.objectContaining({ fence: 2 }),
+    }));
+    expect(result.pauseRunForTakeover).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+      reason: "Sign in on the screen.",
+    }));
+    expect(result.savedEvents).toContainEqual(expect.objectContaining({
+      type: "thread.message.created",
+      payload: expect.objectContaining({ blocks: expect.arrayContaining([
+        expect.objectContaining({ kind: "computer", text: "Sign in on the screen." }),
+      ]) }),
+    }));
+    expect(result.finalizeRun).not.toHaveBeenCalled();
+  });
+
+  it.each(["message_bot", "generate_image"] as const)("reports contention before %s uses the released desktop", async (nextTool) => {
+    const send = vi.spyOn(botMessages, "messageBot");
+    try {
+      const result = await turn(MAIN, "pi", { tool: "shell", command: "pwd", nextTool, busyAfterRelease: true });
+      expect(result.releasedDuringTurn).toBe(1);
+      expect(result.executions).toHaveLength(1);
+      expect(result.readFile).not.toHaveBeenCalled();
+      expect(send).not.toHaveBeenCalled();
+      expect(result.createEffect).not.toHaveBeenCalledWith(expect.objectContaining({
+        data: expect.objectContaining({ kind: "media_generation_job" }),
+      }));
+      expect(result.nextResult).toMatchObject({ code: "COMPUTER_BUSY" });
+    } finally {
+      send.mockRestore();
+    }
+  });
+
+  it("runs a Windows patch once with a fresh lease when the desktop is available", async () => {
+    const result = await turn(MAIN, "pi", { tool: "shell", command: "pwd", windowsPatch: true });
+    expect(result.releasedDuringTurn).toBe(1);
+    expect(result.nextResult).toMatchObject({ code: 0 });
+    expect(result.executions).toHaveLength(2);
+    expect(result.executions[1]).not.toBe(result.executions[0]);
+  });
+
+  it("rejects a Windows patch before publishing a command or recording an effect when busy", async () => {
+    const result = await turn(MAIN, "pi", { tool: "shell", command: "pwd", windowsPatch: true, busyAfterRelease: true });
+    expect(result.releasedDuringTurn).toBe(1);
+    expect(result.nextResult).toMatchObject({ code: "COMPUTER_BUSY" });
+    expect(result.executions).toHaveLength(1);
+    const commands = result.savedEvents.filter(event => event.type === "computer.command");
+    expect(commands.length).toBeGreaterThan(0);
+    for (const event of commands) expect(event.payload).toMatchObject({ executionId: "call-0" });
+    expect(result.createEffect).toHaveBeenCalledTimes(1);
+  });
+
+  it("reports contention before dispatching an approved animation", async () => {
+    const result = await turn(MAIN, "pi", { tool: "shell", command: "pwd", animationCard: "approved", busyAfterRelease: true });
+    expect(result.releasedDuringTurn).toBe(1);
+    expect(result.findArtifact).toHaveBeenCalledTimes(1);
+    expect(result.renderAnimation).not.toHaveBeenCalled();
+    expect(result.nextResult).toMatchObject({ code: "COMPUTER_BUSY", error: expect.stringContaining("No computer action was executed") });
+  });
+
+  it("rejects a stale animation card without reacquiring the desktop", async () => {
+    const result = await turn(MAIN, "pi", { tool: "shell", command: "pwd", animationCard: "stale" });
+    expect(result.releasedDuringTurn).toBe(1);
+    expect(result.nextResult).toEqual({ error: "The approved card is out of date. Offer the app again." });
+    expect(result.leaseTaken).toHaveBeenCalledTimes(1);
+    expect(result.findArtifact).not.toHaveBeenCalled();
+    expect(result.renderAnimation).not.toHaveBeenCalled();
+  });
+
+  it("admits a side shell during a main task return question before pause persistence", async () => {
+    const result = await turn(MAIN, "pi", { taskReturn: true, tool: "shell", command: inspection, ask: true });
+    expect(result.toolResult).toMatchObject({ code: 0 });
+    expect(result.sideResult).toMatchObject({ code: 0 });
+    expect(result.release).toHaveBeenCalledTimes(1);
+  });
+
+  it("holds the computer through a question while a write overlaps the inspection", async () => {
+    const result = await turn(MAIN, "pi", { taskReturn: true, tool: "shell", command: inspection, ask: true, overlapWrite: true });
+    expect(result.toolResult).toMatchObject({ code: 0 });
+    expect(result.sideResult).toMatchObject({ code: "COMPUTER_BUSY" });
+    expect(result.releasedDuringTurn).toBe(0);
+  });
+
+  it("releases a completed desktop inspection before the Pi turn continues", async () => {
+    const result = await turn(SIDE, "pi", { tool: "shell", command: "pwd" });
+    expect(result.toolResult).toMatchObject({ code: 0 });
+    expect(result.releasedDuringTurn).toBe(1);
+    expect(result.release).toHaveBeenCalledTimes(1);
+  });
+
+  it("reacquires a newer fence after a main Pi task return inspects its desktop", async () => {
+    const result = await turn(MAIN, "pi", { taskReturn: true, tool: "shell", command: "pwd", nextCommand: "ls" });
+    expect(result.releasedDuringTurn).toBe(1);
+    expect(result.nextResult).toMatchObject({ code: 0 });
+    expect(result.leaseTaken).toHaveBeenCalledTimes(2);
+    expect(new Set(result.executions).size).toBe(2);
+    expect(result.release).toHaveBeenCalledTimes(2);
+  });
+
+  it("does not dispatch or replay when another turn takes the released lease", async () => {
+    const result = await turn(SIDE, "pi", { tool: "shell", command: "pwd", nextCommand: "ls", busyAfterRelease: true });
+    expect(result.nextResult).toMatchObject({ code: "COMPUTER_BUSY" });
+    expect(result.executions).toHaveLength(1);
+  });
+
+  it("retains the lease for a project or a previous file operation", async () => {
+    for (const options of [{ tool: "shell", command: "pwd", projectPath: "/home/test/project" }, { tool: "read_file" }]) {
+      const result = await turn(SIDE, "pi", { ...options, nextCommand: "ls" });
+      expect(result.nextResult).toMatchObject({ code: 0 });
+      expect(result.releasedDuringTurn).toBe(0);
+      expect(result.leaseTaken).toHaveBeenCalledTimes(1);
+      expect(result.release).toHaveBeenCalledTimes(1);
+    }
+  });
+
+  it.each(["sleep 10 &", "ls > output", "node worker.js", "pwd; touch file", "ls | node worker.js", "ls; sleep 1 &", 'grep "$(touch file)" notes', "ls || grep foo &", "ls >file | tail"])(
+    "keeps the fence after %s even when the parent shell exits", async (command) => {
+      const result = await turn(SIDE, "pi", { tool: "shell", command, nextCommand: "pwd" });
+      expect(result.toolResult).toMatchObject({ code: 0 });
+      expect(result.releasedDuringTurn).toBe(0);
+      expect(result.leaseTaken).toHaveBeenCalledTimes(1);
+      expect(result.release).toHaveBeenCalledTimes(1);
+    },
+  );
+
   it("keeps reserving the computer before every native turn while native concurrency is off", async () => {
     for (const thread of [MAIN, SIDE]) {
       const { runtimeRun, leasedBeforeTurn } = await turn(thread, "codex", { flag: "0" });

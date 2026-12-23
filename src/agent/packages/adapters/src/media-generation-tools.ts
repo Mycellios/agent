@@ -90,6 +90,7 @@ export async function generateMediaFromTool(options: {
   executionId: string;
   /** Recover only persisted state; never submit a new billed generation. */
   recoverOnly?: boolean;
+  beforeImageReservation?: () => Promise<{ error: string; code: string } | undefined>;
   firstFrame?: string;
   provider: MediaGenerationProvider;
   prisma: PrismaClient;
@@ -277,6 +278,10 @@ export async function generateMediaFromTool(options: {
           };
           if (!video)
             image = { prompt: input.data.prompt, aspectRatio: input.data.aspectRatio ?? "square" };
+        }
+        if (image && options.beforeImageReservation) {
+          const busy = await options.beforeImageReservation();
+          if (busy) return busy;
         }
         // A unique slot makes the per-run cap durable even across concurrent calls/restarts.
         for (let slot = 0; slot < 2; slot++) {

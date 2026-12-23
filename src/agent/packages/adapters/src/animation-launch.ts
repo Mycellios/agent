@@ -133,6 +133,7 @@ export function studioMediaRequest(
 }
 
 type RenderOnComputer = (request: { plan: Record<string, unknown>; maxBytes: number }) => Promise<unknown>;
+type ComputerRenderBlocked = { error: string; code: "COMPUTER_BUSY" };
 
 async function renderLocally(dir: string, plan: Record<string, unknown>, maxBytes: number, signal?: AbortSignal) {
   const engine = await loadAnimationEngine(dir);
@@ -175,10 +176,10 @@ export async function renderApprovedAnimation(input: {
   args: Record<string, unknown>;
   signal?: AbortSignal;
   currentOffer: AppLaunchAsk | null;
-  renderOnComputer?: RenderOnComputer;
-}): Promise<{ error: string } | { ok: true; artifactId: string; seconds: number; bytes: number; block: Extract<MessageBlock, { kind: "image" | "file" }> }> {
-  const dir = input.renderOnComputer ? null : animationEngineDir();
-  if ((!dir && !input.renderOnComputer) || input.groupId) return { error: "The local animation engine is not available on this computer." };
+  prepareComputerRender?: () => Promise<RenderOnComputer | ComputerRenderBlocked>;
+}): Promise<{ error: string; code?: "COMPUTER_BUSY" } | { ok: true; artifactId: string; seconds: number; bytes: number; block: Extract<MessageBlock, { kind: "image" | "file" }> }> {
+  const dir = input.prepareComputerRender ? null : animationEngineDir();
+  if ((!dir && !input.prepareComputerRender) || input.groupId) return { error: "The local animation engine is not available on this computer." };
   const approval = await approvedLaunchOfRun(input.prisma, input);
   if (!approval || approval.engine !== "local-animation" || approval.choice.requestVideoQuote || approval.choice.maximumMicrounits !== 0)
     return { error: "There is no approved animation card in this request. Offer the app first and wait for the approval." };
@@ -198,8 +199,11 @@ export async function renderApprovedAnimation(input: {
     const maxBytes = Math.min((input.maxUploadSizeBytes ?? ATTACHMENT_MAX_BYTES) - 64 * 1024, 8 * 1024 * 1024);
     if (maxBytes <= 0) return { error: "The video cannot fit the attachment limit." };
     input.signal?.throwIfAborted();
-    const output = input.renderOnComputer
-      ? await input.renderOnComputer({ plan: planned.plan, maxBytes })
+    const computerRender = await input.prepareComputerRender?.();
+    input.signal?.throwIfAborted();
+    if (computerRender && typeof computerRender !== "function") return computerRender;
+    const output = computerRender
+      ? await computerRender({ plan: planned.plan, maxBytes })
       : await renderLocally(dir!, planned.plan, maxBytes, input.signal);
     input.signal?.throwIfAborted();
     // Native errors can include paths and untrusted scene text. Only relay fixed
