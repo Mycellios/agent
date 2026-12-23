@@ -2449,7 +2449,10 @@
   tools stay serialized. On dedicated desktops a confirmed foreground inspection
   can release its lease before the turn ends. Reacquire a fresh fence before
   further computer use. Keep overlapping writes, background commands, projects
-  and screen control exclusive. Verify executor-native-concurrency and
+  and screen control exclusive. File sharing, native image generation and local
+  animation report COMPUTER_BUSY on contention before reading, reserving a
+  generation or rendering. Validate the animation card and check for an existing
+  receipt before requesting the desktop. Verify executor-native-concurrency and
   scripts/verify-native-concurrency-db.ts with both switch
   states, native-process-slots and the native runtime/Desktop engine tests. Workflows reuse
   existing Micos, owner/Space RPCs and the existing reconciler, freeze graph versions

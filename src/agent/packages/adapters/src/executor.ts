@@ -5652,7 +5652,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
           try { await enterComputer(); return undefined; }
           catch (error) {
             if (!(error instanceof ComputerBusyError)) throw error;
-            return { error: "This Mico's computer is in use by another task. No computer action was executed. Continue independent work or retry after that task releases it.", code: "COMPUTER_BUSY" };
+            return { error: "This Mico's computer is in use by another task. No computer action was executed. Continue independent work or retry after that task releases it.", code: "COMPUTER_BUSY" as const };
           }
         };
         // Serialize copies before each tool, including attachments received while a boot is in flight.
@@ -8677,10 +8677,16 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
               args,
               signal: context.signal,
               currentOffer: studioOffer(),
-              renderOnComputer: animationHostId ? async (request) =>
-                deps.sandbox.renderAnimation!(await getRunComputer("tool", name), { ...request, hostId: animationHostId }, context) : undefined,
+              prepareComputerRender: animationHostId ? async () => {
+                if (!awayPc) {
+                  const busy = await tryEnterComputer();
+                  if (busy) return busy;
+                }
+                const computer = await getRunComputer("tool", name, true);
+                return (request) => deps.sandbox.renderAnimation!(computer, { ...request, hostId: animationHostId }, context);
+              } : undefined,
             });
-            if ("error" in made) return finish({ error: made.error });
+            if ("error" in made) return finish(made);
             await publishMessage(deps, run, "bot", [made.block]);
             return finish({
               ok: true, attached: true, artifactId: made.artifactId, seconds: made.seconds, bytes: made.bytes,

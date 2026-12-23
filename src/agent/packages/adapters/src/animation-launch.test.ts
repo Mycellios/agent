@@ -139,7 +139,7 @@ describe("renderApprovedAnimation", () => {
   it("keeps private Desktop diagnostics out of chat and recommends a local correction", async () => {
     for (const [failure, advice] of [["invalid_plan", "SVG"], ["too_long", "Shorten"], ["too_large", "attachment"],
       ["busy", "in progress"], ["private native error", "Do not switch"]] as const) {
-      const result = await run({ renderOnComputer: async () => ({ failure, detail: "private native error" }) });
+      const result = await run({ prepareComputerRender: async () => async () => ({ failure, detail: "private native error" }) });
       expect(result).toMatchObject({ error: expect.stringContaining(advice) });
       expect(JSON.stringify(result)).not.toContain("private native error");
     }

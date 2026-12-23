@@ -3,6 +3,7 @@ import type { AppendEventInput, Prisma } from "@mycellios/db";
 import { appendEventInTransaction } from "@mycellios/db";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type * as ComputerLifecycleModule from "./computer-lifecycle.js";
+import { DEMO_VIDEO_APP_ID, resolveAppLaunchOffer } from "./app-launch-offers.js";
 import * as botMessages from "./bot-messages.js";
 import { createRunExecutor } from "./executor.js";
 
@@ -32,11 +33,22 @@ async function turn(thread: ThreadShape, engine: string, options: {
   nextCommand?: string;
   nextTool?: "message_bot" | "generate_image";
   busyAfterRelease?: boolean;
+  animationCard?: "approved" | "stale";
   taskReturn?: boolean;
   projectPath?: string;
 } = {}) {
   vi.stubEnv("MYCELLIOS_NATIVE_CONCURRENCY", options.flag ?? "");
   if (options.nextTool) vi.stubEnv("MEDIA_GENERATION_PROVIDER", "native");
+  const animationHostId = "a".repeat(64);
+  const appLaunch = options.animationCard && {
+    ...resolveAppLaunchOffer(DEMO_VIDEO_APP_ID, undefined, {}, {
+      id: options.animationCard === "approved" ? animationHostId : "b".repeat(64),
+    })!,
+    approved: {
+      maximumMicrounits: 0,
+      values: { topic: "A lighthouse", style: "Noir", seconds: 30, format: "9:16", voice: "Grave", music: false },
+    },
+  };
   const run = {
     id: "run-1", botId: "bot-1", threadId: thread.id, taskId: "task-1", spaceId: "space-1", userId: "user-1",
     status: "queued", trigger: options.taskReturn ? "task_return" : "user", sourceMessageId: "source-1", clientNonce: null, leaseFence: 0,
@@ -81,6 +93,8 @@ async function turn(thread: ThreadShape, engine: string, options: {
       nextResult = await request.executeTool!(options.nextTool, options.nextTool === "message_bot"
         ? { bot_id: "bot-2", message: "Notes", paths: ["notes.txt"] }
         : { prompt: "Draw a tree" }, "call-1");
+    if (options.animationCard)
+      nextResult = await request.executeTool!("render_animation", { scenes: [{ title: "A lighthouse", narration: "The light turns on." }] }, "call-1");
     if (options.nextCommand)
       nextResult = await request.executeTool!("shell", { command: options.nextCommand }, "call-1");
     yield { type: "text" as const, text: "Done." };
@@ -96,10 +110,13 @@ async function turn(thread: ThreadShape, engine: string, options: {
   const bot = {
     id: run.botId, name: "Assistant", title: "Assistant", description: "Test assistant", agentEngine: engine, nativeConfig: null,
     modelProvider: null, modelId: null, thinkingLevel: null, computerId: "computer-1", computerSwitching: false, memoryScope: null,
+    userId: options.animationCard ? run.userId : undefined,
     computer: { id: "computer-1", kind: "desktop", scope: "dedicated", providerRef: "desktop-1", homeKey: "home-1" },
   };
   const createEffect = vi.fn(async ({ data }: { data: object }) => ({ ...data, id: "effect-1" }));
+  const findArtifact = vi.fn(async () => null);
   const prisma = withEmptyModels({
+    artifact: { ...empty, findUnique: findArtifact },
     user: { findUniqueOrThrow: async () => ({ micoDefaults: {} }), findUnique: vi.fn(async () => null) },
     run: {
       findUnique: vi.fn(async () => run),
@@ -133,7 +150,9 @@ async function turn(thread: ThreadShape, engine: string, options: {
     event: { create: vi.fn(async ({ data }: { data: AppendEventInput }) => { savedEvents.push(data); return { ...data, seq: savedEvents.length }; }) },
     message: {
       create: vi.fn(async ({ data }: { data: unknown }) => ({ ...(data as object), id: "message-1" })),
-      findMany: vi.fn(async () => []), findUnique: vi.fn(async () => null), findFirst: vi.fn(async () => null),
+      findMany: vi.fn(async ({ where } = {} as { where?: { blocks?: unknown } }) =>
+        appLaunch && where?.blocks ? [{ blocks: [{ kind: "ask", text: "Make a video?", status: "answered", appLaunch }] }] : []),
+      findUnique: vi.fn(async () => null), findFirst: vi.fn(async () => null),
     },
     task: { findUniqueOrThrow: vi.fn(async () => ({ id: run.taskId, prompt: "Do the work" })), findMany: vi.fn(async () => []) },
     computer: { updateMany: vi.fn(async () => ({ count: 1 })) },
@@ -145,8 +164,9 @@ async function turn(thread: ThreadShape, engine: string, options: {
     $transaction: vi.fn(async (fn: (tx: unknown) => Promise<unknown>) => fn(prisma)),
   });
   const readFile = vi.fn(async () => ({ content: Buffer.from("fixture notes") }));
+  const renderAnimation = vi.fn();
   const executor = createRunExecutor({
-    artifacts: options.nextTool ? {} : undefined,
+    artifacts: options.nextTool || options.animationCard ? {} : undefined,
     deploymentModelKey: "fixture-model-key",
     contextStrategy: "retrieval",
     prisma,
@@ -156,6 +176,7 @@ async function turn(thread: ThreadShape, engine: string, options: {
       environment: async () => ({
         platform: "linux", shell: "/bin/bash", home: "/home/test", durableCommands: true,
         projectPath: options.projectPath,
+        ...(options.animationCard ? { animationVideo: 1, animationHostId } : {}),
       }),
       async *execute(_computer: unknown, _input: unknown, context: { screenLeaseId: string }) {
         executions.push(context.screenLeaseId);
@@ -163,6 +184,7 @@ async function turn(thread: ThreadShape, engine: string, options: {
       },
       writeFile: vi.fn(async () => { writeStarted = true; if (options.overlapWrite) await writeGate; }),
       readFile,
+      renderAnimation,
       async *exportWorkspace() { yield* []; },
     },
     home: { commit: vi.fn(async () => "fixture-revision") },
@@ -178,7 +200,7 @@ async function turn(thread: ThreadShape, engine: string, options: {
     secrets: [],
   } as unknown as Parameters<typeof createRunExecutor>[0]);
   await executor.continueRun(run.id, "worker-1");
-  return { createEffect, readFile, runtimeRun, leasedBeforeTurn, leaseTaken, toolResult, offered, releasedDuringTurn, release, executions, nextResult, sideResult };
+  return { createEffect, readFile, findArtifact, renderAnimation, runtimeRun, leasedBeforeTurn, leaseTaken, toolResult, offered, releasedDuringTurn, release, executions, nextResult, sideResult };
 }
 
 describe("computer lease of native turns", () => {
@@ -199,6 +221,23 @@ describe("computer lease of native turns", () => {
     } finally {
       send.mockRestore();
     }
+  });
+
+  it("reports contention before dispatching an approved animation", async () => {
+    const result = await turn(MAIN, "pi", { tool: "shell", command: "pwd", animationCard: "approved", busyAfterRelease: true });
+    expect(result.releasedDuringTurn).toBe(1);
+    expect(result.findArtifact).toHaveBeenCalledTimes(1);
+    expect(result.renderAnimation).not.toHaveBeenCalled();
+    expect(result.nextResult).toMatchObject({ code: "COMPUTER_BUSY", error: expect.stringContaining("No computer action was executed") });
+  });
+
+  it("rejects a stale animation card without reacquiring the desktop", async () => {
+    const result = await turn(MAIN, "pi", { tool: "shell", command: "pwd", animationCard: "stale" });
+    expect(result.releasedDuringTurn).toBe(1);
+    expect(result.nextResult).toEqual({ error: "The approved card is out of date. Offer the app again." });
+    expect(result.leaseTaken).toHaveBeenCalledTimes(1);
+    expect(result.findArtifact).not.toHaveBeenCalled();
+    expect(result.renderAnimation).not.toHaveBeenCalled();
   });
 
   it("admits a side shell during a main task return question before pause persistence", async () => {
