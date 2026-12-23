@@ -1,4 +1,4 @@
-import { buildFailureHelpWakePrompt, normalizeRunError, runErrorNotice } from "@mycellios/core";
+import { buildFailureHelpWakePrompt, normalizeRunError, parseModelFallbackFailure, runErrorNotice } from "@mycellios/core";
 import type { PrismaClient } from "@mycellios/db";
 import { appendEventInTransaction, createThreadMessageInTransaction, withTransactionRetry } from "@mycellios/db";
 import { getLogger } from "@mycellios/logging";
@@ -25,6 +25,11 @@ export function failureProposal(details: string): string {
   const failure = normalizeRunError(details);
   if (runErrorNotice(details) === "sign_in") {
     return "Sign in again to its account, in Settings or on the computer that runs it.";
+  }
+  const exhausted = parseModelFallbackFailure(details);
+  if (exhausted && (failure.providerFailure || failure.kind === "output")) {
+    const failed = exhausted.backups.filter(item => item.status === "failed").length;
+    return `Backups checked (${failed} failed, ${exhausted.backups.length - failed} skipped). Check availability in Settings → Models.`;
   }
   if (failure.providerFailure) {
     return failure.recovery === "connection"
