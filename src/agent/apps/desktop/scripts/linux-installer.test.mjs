@@ -28,6 +28,7 @@ test('Linux packages share the app identity and bundle only a verified runtime, 
     const system = config.deb.fpm[2].split('=')[0];
     assert.equal(config.deb.fpm[0], '--before-remove');
     assert.equal((await stat(path.join(system, 'usr/lib/mycellios/turbo'))).mode & 0o777, 0o755);
+    assert.equal((await stat(path.join(system, 'usr/lib/mycellios/turbo-build'))).mode & 0o777, 0o755);
     assert.equal(await readlink(path.join(system, 'usr/lib/systemd/system/multi-user.target.wants/mycellios-turbo.service')), '../mycellios-turbo.service');
     assert.equal(config.appId, 'com.mycellios.agent.desktop');
     assert.deepEqual(config.linux.target.map(t => t.target), ['AppImage', 'deb']);

@@ -5,6 +5,7 @@ import json
 import os
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -24,7 +25,7 @@ def run(*args):
                                    stdin=subprocess.DEVNULL, text=True).strip()
 
 
-def supported_card(root=Path('/')):
+def hardware(root=Path('/')):
     if not re.search(r'^ID="?(debian|ubuntu)"?$', (root / 'etc/os-release').read_text(), re.M):
         return None
     if not (CONFIG.parent.is_dir() and (root / 'boot/grub').is_dir()
@@ -43,13 +44,132 @@ def supported_card(root=Path('/')):
     if (not re.fullmatch(PCI, card.name) or (card / 'device').read_text().strip() != '0x2204'
             or (card / 'driver').resolve().name != 'nvidia'):
         return None
-    # The operator supplies the reviewed DKMS package, firmware and early boot hook.
-    if run('/usr/sbin/modinfo', '-F', 'version', 'gpu_unlock') != '2.0.0':
-        return None
-    for package in ('gpu-unlock-dkms', 'gpu-unlock-firmware'):
-        if run('/usr/bin/dpkg-query', '-W', '-f=${Status}', package) != 'install ok installed':
-            return None
     return card.name
+
+
+PACKAGES = ('gpu-unlock-firmware', 'gpu-unlock-dkms')
+BUILDER = '/usr/lib/mycellios/turbo-build'
+
+
+def supported_card():
+    card = hardware()
+    if not card:
+        return None
+    try:
+        for package in PACKAGES:
+            if run('/usr/bin/dpkg-query', '-W', '-f=${Status} ${Version}', package) != 'install ok installed 2.0.0':
+                return None
+        return card if run('/usr/sbin/modinfo', '-F', 'version', 'gpu_unlock') == '2.0.0' else None
+    except subprocess.CalledProcessError:
+        return None
+
+
+def installable():
+    card = hardware()
+    if not card or not Path('/run/systemd/system').is_dir() or not Path('/usr/bin/lsinitramfs').is_file():
+        return None
+    if not all(Path(p).is_file() for p in (BUILDER, '/usr/bin/systemd-run', '/usr/bin/apt-get')):
+        return None
+    # Refuse partial, manually installed or differently versioned packages.
+    if Path('/var/lib/dkms/gpu-unlock').exists():
+        return None
+    for command in [('/usr/bin/dpkg-query', '-W', package) for package in PACKAGES] + [
+            ('/usr/sbin/modinfo', 'gpu_unlock')]:
+        try:
+            run(*command)
+            return None
+        except subprocess.CalledProcessError as exc:
+            if exc.returncode != 1:
+                raise
+    if any(Path('/usr/src').glob('gpu-unlock-*')) or Path('/usr/lib/firmware/gpu-unlock').exists():
+        return None
+    return card
+
+
+def unpack_packages(stream, folder):
+    paths = []
+    for package in PACKAGES:
+        size = int.from_bytes(stream.read(8), 'big')
+        if not 0 < size <= 128 * 1024 * 1024:
+            raise ValueError('Invalid package size')
+        path = folder / (package + '.deb')
+        with path.open('xb') as output:
+            while size:
+                data = stream.read(min(size, 1024 * 1024))
+                if not data:
+                    raise ValueError('Truncated package')
+                output.write(data)
+                size -= len(data)
+        for field, expected in [('Package', package), ('Version', '2.0.0'), ('Architecture', 'all')]:
+            if run('/usr/bin/dpkg-deb', '-f', str(path), field) != expected:
+                raise ValueError('Incorrect package')
+        paths.append(str(path))
+    if stream.read(1):
+        raise ValueError('Extra package data')
+    return paths
+
+
+def apt_command(*args):
+    # No shell, interactive prompts, removals or unsigned-repository fallback.
+    subprocess.run(['/usr/bin/apt-get', '-y', '--no-remove', '--no-install-recommends',
+                    '-o', 'APT::Get::AllowUnauthenticated=false', *args],
+                   cwd='/', env={**ENV, 'DEBIAN_FRONTEND': 'noninteractive'},
+                   stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                   stderr=subprocess.DEVNULL, check=True)
+
+
+def install_packages(card, paths):
+    if installable() != card:
+        raise ValueError('Hardware or packages changed')
+    try:
+        apt_command('install', *paths)
+        if supported_card() != card:
+            raise ValueError('DKMS build not confirmed')
+        check_boot_image()
+    except Exception:
+        # Both names were absent immediately before apt. Never force removal,
+        # repair unrelated packages or undo distribution build dependencies.
+        for package in reversed(PACKAGES):
+            try:
+                version = run('/usr/bin/dpkg-query', '-W', '-f=${Version}', package)
+            except subprocess.CalledProcessError:
+                continue
+            if version == '2.0.0':
+                subprocess.run(['/usr/bin/dpkg', '--purge', package], check=True, cwd='/',
+                               env={**ENV, 'DEBIAN_FRONTEND': 'noninteractive'},
+                               stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL)
+        raise
+
+
+def install(card):
+    kernel = os.uname().release
+    if not re.fullmatch(r'[a-zA-Z0-9.+_-]+', kernel) or shutil.disk_usage('/var/tmp').free < 3 * 1024**3:
+        raise ValueError('Kernel or disk space unsupported')
+    apt_command('update')
+    apt_command('install', 'build-essential', 'debhelper', 'dh-dkms', 'dkms', 'dpkg-dev', 'ca-certificates',
+        'xz-utils', 'zstd', 'openssl', 'linux-headers-' + kernel)
+    # DynamicUser owns only its private build tree. No user-writable staging
+    # path or caller-supplied arguments cross the privilege boundary.
+    with tempfile.TemporaryDirectory(dir='/var/cache') as temp:
+        folder = Path(temp)
+        with tempfile.TemporaryFile(dir=temp) as stream:
+            subprocess.run(['/usr/bin/systemd-run', '--quiet', '--wait', '--pipe', '--collect',
+                            '-p', 'DynamicUser=yes', '-p', 'PrivateTmp=yes', '-p', 'ProtectHome=yes',
+                            '-p', 'NoNewPrivileges=yes', '-p', 'RuntimeMaxSec=1200',
+                            '-p', 'LimitFSIZE=1G', BUILDER], check=True, env=ENV, cwd='/',
+                           stdin=subprocess.DEVNULL, stdout=stream, stderr=subprocess.DEVNULL)
+            stream.seek(0)
+            paths = unpack_packages(stream, folder)
+        install_packages(card, paths)
+
+
+def check_boot_image():
+    kernel = os.uname().release
+    files = run('/usr/bin/lsinitramfs', '/boot/initrd.img-' + kernel).splitlines()
+    if not (any('/gpu_unlock.ko' in name for name in files)
+            and any(name.endswith('/gpu-unlock/610.43.03/gsp_ga10x.bin') for name in files)
+            and 'scripts/init-top/gpu-unlock' in files):
+        raise ValueError('GPU Unlock missing from boot image')
 
 
 def config(boot, card):
@@ -84,7 +204,7 @@ def state(boot):
     if not setting:
         if targets:
             return 'disabling' if REMOVED.exists() and REMOVED.read_text() == boot else 'unsupported'
-        return 'available' if supported_card() else 'unsupported'
+        return 'available' if supported_card() else ('installable' if installable() else 'unsupported')
     previous, card = setting
     if previous == boot:
         return 'pending'
@@ -94,18 +214,27 @@ def state(boot):
     return 'failed'
 
 
-def change(enable, boot):
+def change(enable, boot, allow_install=False):
     old = owned()
     if enable:
         # Do not supersede another administrator's staged target.
         for path in [CONFIG.parent.parent / 'grub', *CONFIG.parent.glob('*.cfg')]:
             if TARGET in path.read_text():
                 raise ValueError('Existing GPU Unlock setting')
+        if allow_install:
+            if old or state(boot) != 'installable':
+                raise ValueError('Not installable')
+            card = installable()
+            if not card:
+                raise ValueError('Hardware changed')
+            install(card)
         if old or state(boot) != 'available':
             raise ValueError('Not available')
         card = supported_card()
         if not card:
             raise ValueError('Device changed')
+        if not allow_install:
+            check_boot_image()
         write(CONFIG, config(boot, card))
     elif old:
         CONFIG.unlink()
@@ -151,14 +280,14 @@ def main(args):
             status['activationBoot'] = owned()[0]
         print(json.dumps(status))
         return
-    if os.geteuid() != 0 or args not in (['enable'], ['disable'], ['verify']):
+    if os.geteuid() != 0 or args not in (['enable'], ['install-enable'], ['disable'], ['verify']):
         raise SystemExit(1)
     with open('/run/mycellios-turbo.lock', 'a') as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         if args == ['verify']:
             verify(boot)
         else:
-            change(args == ['enable'], boot)
+            change(args != ['disable'], boot, args == ['install-enable'])
 
 
 if __name__ == '__main__':

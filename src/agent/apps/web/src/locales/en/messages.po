@@ -21344,3 +21344,27 @@ msgstr "Undo boot change"
 #: src/components/TurboGpuControl.tsx
 msgid "Measure GPU"
 msgstr "Measure GPU"
+
+#: src/components/TurboGpuControl.tsx
+msgid "Installation available"
+msgstr "Installation available"
+
+#: src/components/TurboGpuControl.tsx
+msgid "Requires Debian or Ubuntu, one RTX 3090, GRUB, Secure Boot off and CUDA-enabled PyTorch in system Python. Pause GPU work before testing."
+msgstr "Requires Debian or Ubuntu, one RTX 3090, GRUB, Secure Boot off and CUDA-enabled PyTorch in system Python. Pause GPU work before testing."
+
+#: src/components/TurboGpuControl.tsx
+msgid "With your permission, Desktop downloads about 370 MB from GitHub (Zagitta GPU Unlock 2.0.0) and NVIDIA, installs build dependencies from your distribution, builds the kernel module with DKMS and updates GRUB. You restart manually. Undoing the boot change leaves packages installed."
+msgstr "With your permission, Desktop downloads about 370 MB from GitHub (Zagitta GPU Unlock 2.0.0) and NVIDIA, installs build dependencies from your distribution, builds the kernel module with DKMS and updates GRUB. You restart manually. Undoing the boot change leaves packages installed."
+
+#: src/components/TurboGpuControl.tsx
+msgid "Testing the GPU and preparing installation… This may take several minutes. Keep Desktop open."
+msgstr "Testing the GPU and preparing installation… This may take several minutes. Keep Desktop open."
+
+#: src/components/TurboGpuControl.tsx
+msgid "Install and enable"
+msgstr "Install and enable"
+
+#: src/components/TurboGpuControl.tsx
+msgid "Installation did not finish. Check your connection and administrator permissions, then try again."
+msgstr "Installation did not finish. Check your connection and administrator permissions, then try again."

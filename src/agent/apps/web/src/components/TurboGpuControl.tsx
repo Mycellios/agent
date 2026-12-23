@@ -9,7 +9,9 @@ export function TurboGpuControl({ bridge }: { bridge: Bridge }) {
   const { t, i18n } = useLingui();
   const dialog = useRef<HTMLDialogElement>(null);
   const [status, setStatus] = useState<TurboGpuStatus>();
-  const [busy, setBusy] = useState(false);
+  const [needsRefresh, setNeedsRefresh] = useState(false);
+  const [operation, setOperation] = useState<keyof Bridge>();
+  const busy = operation !== undefined;
   useEffect(() => {
     let live = true;
     void bridge.status().then(value => { if (live) setStatus(value); }, () => {});
@@ -17,19 +19,24 @@ export function TurboGpuControl({ bridge }: { bridge: Bridge }) {
   }, [bridge]);
 
   async function run(action: keyof Bridge) {
-    setBusy(true);
+    setOperation(action);
     try {
       const next = await bridge[action]();
       if (next.error && next.state === "unsupported") throw new Error();
+      setNeedsRefresh(false);
       setStatus(next);
     } catch {
+      setNeedsRefresh(true);
       setStatus(previous => previous && { ...previous, error: "change" });
-    } finally { setBusy(false); }
+    } finally { setOperation(undefined); }
   }
 
   if (!status || status.state === "unsupported") return null;
   const { state, beforeMs, afterMs } = status;
+  const install = state === "installable";
+  const canEnable = install || state === "available";
   const labels = {
+    installable: t`Installation available`,
     available: t`View requirements`,
     pending: t`Restart pending`,
     active: t`Module verified`,
@@ -39,14 +46,16 @@ export function TurboGpuControl({ bridge }: { bridge: Bridge }) {
   const format = new Intl.NumberFormat(i18n.locale, { maximumSignificantDigits: 4 });
   return <>
     <Button variant="ghost" className="h-auto w-full justify-start px-2.5 py-1 text-xs"
-      onClick={() => { dialog.current?.showModal(); void run("status"); }}>
+      onClick={() => { dialog.current?.showModal(); if (!busy) void run("status"); }}>
       Turbo GPU · {labels[state]}
     </Button>
     <dialog ref={dialog} aria-label="Turbo GPU" className="m-auto w-[min(26rem,90vw)] rounded-xl bg-card p-5 text-start text-sm text-foreground shadow-lg backdrop:bg-black/40">
       <div className="grid gap-3">
         <h2 className="text-base font-semibold">Turbo GPU · {labels[state]}</h2>
-        {state === "available" && <>
-          <p>{t`Requires Debian or Ubuntu, one RTX 3090, GRUB, Secure Boot off, GPU Unlock 2.0.0 and CUDA-enabled PyTorch in system Python. Pause GPU work before testing.`}</p>
+        {canEnable && <>
+          <p>{install ? t`Requires Debian or Ubuntu, one RTX 3090, GRUB, Secure Boot off and CUDA-enabled PyTorch in system Python. Pause GPU work before testing.`
+            : t`Requires Debian or Ubuntu, one RTX 3090, GRUB, Secure Boot off, GPU Unlock 2.0.0 and CUDA-enabled PyTorch in system Python. Pause GPU work before testing.`}</p>
+          {install && <p>{t`With your permission, Desktop downloads about 370 MB from GitHub (Zagitta GPU Unlock 2.0.0) and NVIDIA, installs build dependencies from your distribution, builds the kernel module with DKMS and updates GRUB. You restart manually. Undoing the boot change leaves packages installed.`}</p>}
           <p>{t`Desktop tests the GPU locally with PyTorch, then asks for administrator access to change Linux boot settings. You could lose video output or need system recovery. Performance may not improve.`}</p>
         </>}
         {(state === "pending" || state === "disabling") && <p>{t`Restart your computer when ready, then reopen Desktop to check the result.`}</p>}
@@ -58,17 +67,18 @@ export function TurboGpuControl({ bridge }: { bridge: Bridge }) {
           <p>{t`Before`} · {format.format(beforeMs)} ms</p>
           {afterMs && <p>{t`After`} · {format.format(afterMs)} ms</p>}
         </div>}
-        {busy ? <p role="status">{t`Checking GPU…`}</p> : status.error && <p role="alert" className="text-destructive">
+        {busy ? <p role="status">{install && operation === "enable" ? t`Testing the GPU and preparing installation… This may take several minutes. Keep Desktop open.` : t`Checking GPU…`}</p> : status.error && <p role="alert" className="text-destructive">
           {status.error === "measurement" ? t`Measurement failed. Pause GPU tasks and check system Python, PyTorch and CUDA. No boot change was requested.`
+            : install && !needsRefresh ? t`Installation did not finish. Check your connection and administrator permissions, then try again.`
             : t`Could not confirm the change. Close and reopen to check the current state.`}
         </p>}
         <div className="flex flex-wrap justify-end gap-2">
           <Button variant="ghost" disabled={busy} onClick={() => dialog.current?.close()}>{t`Close`}</Button>
-          {state === "available" && <Button disabled={busy} onClick={() => void run("enable")}>{t`Test and enable`}</Button>}
-          {state !== "available" && state !== "disabling" && <Button variant="outline" disabled={busy} onClick={() => void run("disable")}>
+          {canEnable && <Button disabled={busy || needsRefresh} onClick={() => void run("enable")}>{install ? t`Install and enable` : t`Test and enable`}</Button>}
+          {!canEnable && state !== "disabling" && <Button variant="outline" disabled={busy || needsRefresh} onClick={() => void run("disable")}>
             {state === "pending" ? t`Cancel activation` : t`Undo boot change`}
           </Button>}
-          {state === "active" && beforeMs && <Button disabled={busy} onClick={() => void run("measure")}>{t`Measure GPU`}</Button>}
+          {state === "active" && beforeMs && <Button disabled={busy || needsRefresh} onClick={() => void run("measure")}>{t`Measure GPU`}</Button>}
         </div>
       </div>
     </dialog>

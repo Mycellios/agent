@@ -4462,10 +4462,15 @@
 
 - Desktop GPU Turbo is opt-in and separate from contribution, wallet and model
   placement. The Debian package supplies the root-owned helper and a boot
-  verification service. Require the operator-installed GPU Unlock 2.0.0 module
-  and firmware, GRUB, a single NVIDIA RTX 3090 and system Python with CUDA
-  PyTorch for measurement. Never install third-party kernel code from the
-  renderer or change Secure Boot. Keep the native consent and polkit prompts,
+  verification service. On Debian/Ubuntu with systemd, initramfs-tools,
+  GRUB, a single NVIDIA RTX 3090 and system Python with CUDA PyTorch, offer
+  installation only on an explicit install-enable consent. The packaged
+  turbo-build uses an unprivileged transient unit and pins upstream GPU
+  Unlock 2.0.0 and both NVIDIA downloads by SHA-256. Recheck the two DEBs,
+  DKMS module and boot image before adding a GRUB target. Do not take over
+  partial or foreign installs. Undo removes the target and leaves packages
+  installed. Never accept commands, downloads or paths from the renderer
+  or change Secure Boot. Keep the native consent and polkit prompts,
   PCI-specific target, independent boot receipt and user-controlled reboot.
   Recover by removing the Mycellios target from the GRUB entry for one boot
   and disabling Turbo. Test with python3 apps/desktop/scripts/turbo_test.py,

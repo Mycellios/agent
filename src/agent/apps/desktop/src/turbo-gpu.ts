@@ -1,4 +1,4 @@
-import { execFile } from "node:child_process";
+import { execFile, spawn } from "node:child_process";
 import { lstat, readFile, rename, writeFile } from "node:fs/promises";
 import { promisify } from "node:util";
 import type { TurboGpuStatus } from "@mycellios/contracts";
@@ -9,7 +9,7 @@ const unsupported: TurboGpuStatus = { state: "unsupported" };
 type Probe = { state: TurboGpuStatus["state"]; bootId: string; activationBoot?: string };
 type Sample = { ms: number; device: string };
 type RecordV1 = { bootId: string; before: Sample; autoCompare?: boolean; after?: Sample };
-type Action = "enable" | "disable" | "measure";
+type Action = "install-enable" | "enable" | "disable" | "measure";
 
 async function probe(): Promise<Probe> {
   if (process.platform !== "linux") throw new Error("Linux only");
@@ -20,7 +20,7 @@ async function probe(): Promise<Probe> {
   }
   const { stdout } = await execute(helper, ["status"], { timeout: 8000, maxBuffer: 4096 });
   const result = JSON.parse(stdout);
-  if (!["unsupported", "available", "pending", "active", "failed", "disabling"].includes(result.state)
+  if (!["unsupported", "installable", "available", "pending", "active", "failed", "disabling"].includes(result.state)
       || typeof result.bootId !== "string" || !result.bootId.trim()) throw new Error("Invalid Turbo status");
   return result;
 }
@@ -64,7 +64,16 @@ async function measure(): Promise<Sample> {
   return JSON.parse(stdout);
 }
 
-async function change(action: "enable" | "disable") {
+async function change(action: Exclude<Action, "measure">) {
+  if (action === "install-enable") {
+    // Neither a timeout nor a full output buffer should interrupt package management.
+    await new Promise<void>((resolve, reject) => {
+      const child = spawn("/usr/bin/pkexec", [helper, action], { stdio: "ignore" });
+      child.once("error", reject);
+      child.once("close", code => code === 0 ? resolve() : reject(new Error("Turbo installation failed")));
+    });
+    return;
+  }
   await execute("/usr/bin/pkexec", [helper, action], { timeout: 900000, maxBuffer: 16384 });
 }
 
@@ -118,11 +127,12 @@ export class TurboGpu {
     try {
       const initial = await this.host.probe();
       if (initial.state === "unsupported" || initial.state === "disabling" ||
-          (action === "enable") !== (initial.state === "available") ||
+          (action === "enable") !== (initial.state === "available" || initial.state === "installable") ||
           (action === "measure" && initial.state !== "active")) throw new Error("Invalid state");
-      if (!trusted() || !await confirm(action)) return await this.status();
+      const operation = initial.state === "installable" ? "install-enable" : action;
+      if (!trusted() || !await confirm(operation)) return await this.status();
       if (!trusted()) throw new Error("Navigation");
-      if (action !== "disable") {
+      if (operation !== "disable") {
         error = "measurement";
         const saved = action === "measure" ? await this.record() : undefined;
         if (action === "measure" && (!saved || saved.bootId !== initial.activationBoot || saved.bootId === initial.bootId)) throw new Error("Missing baseline");
@@ -131,11 +141,11 @@ export class TurboGpu {
         const current = await this.host.probe();
         if (!trusted() || current.state !== initial.state || current.bootId !== initial.bootId) throw new Error("State changed");
         await this.save(saved ? { ...saved, after: sample } : { bootId: initial.bootId, before: sample });
-        if (action === "measure") return await this.status();
+        if (operation === "measure") return await this.status();
       }
       error = "change";
       if (!trusted()) throw new Error("Navigation");
-      await this.host.change(action);
+      await this.host.change(operation);
       if (action === "enable") {
         const saved = await this.record();
         if (saved && saved.bootId === initial.bootId) await this.save({ ...saved, autoCompare: true });

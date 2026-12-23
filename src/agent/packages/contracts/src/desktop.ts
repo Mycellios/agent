@@ -242,7 +242,7 @@ export type DesktopVoiceOverlayState = {
 };
 
 export type TurboGpuStatus = {
-  state: "unsupported" | "available" | "pending" | "active" | "failed" | "disabling";
+  state: "unsupported" | "installable" | "available" | "pending" | "active" | "failed" | "disabling";
   beforeMs?: number;
   afterMs?: number;
   error?: "measurement" | "change";

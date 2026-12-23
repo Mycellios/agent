@@ -15,7 +15,7 @@ async function fixture() {
   const current = { state: "available" as TurboGpuStatus["state"], bootId: "first", activationBoot: "first" };
   const host = {
     probe: async () => ({ ...current }),
-    change: vi.fn(async (action: string) => { current.state = action === "enable" ? "pending" : "available"; }),
+    change: vi.fn(async (action: string) => { current.state = action === "disable" ? "available" : "pending"; }),
     measure: vi.fn(async () => ({ device: "card", ms: 2 })),
   };
   const confirm = vi.fn(async () => true);
@@ -81,4 +81,35 @@ it("runs the consented comparison only once after a matching verified reboot", a
   await create().compareOnStartup();
   expect(host.measure).toHaveBeenCalledTimes(2);
   expect(await run("status")).toEqual({ state: "active", beforeMs: 2, afterMs: 2 });
+});
+
+it("only installs after explicit installation consent and a valid baseline, and allows retry", async () => {
+  const { run, host, current, confirm } = await fixture();
+  current.state = "installable";
+  expect(await run("status")).toEqual({ state: "installable" });
+  await expect(run("install-enable")).rejects.toThrow();
+  await run("disable");
+  expect(confirm).not.toHaveBeenCalled();
+  confirm.mockResolvedValueOnce(false);
+  await run("enable");
+  expect(confirm).toHaveBeenCalledWith("install-enable");
+  expect(host.measure).not.toHaveBeenCalled();
+  host.measure.mockResolvedValueOnce({ device: "card", ms: 0 });
+  expect(await run("enable")).toMatchObject({ error: "measurement" });
+  expect(host.change).not.toHaveBeenCalled();
+  host.change.mockRejectedValueOnce(new Error("pkexec denied"));
+  expect(await run("enable")).toEqual({ state: "installable", error: "change" });
+  expect(await run("enable")).toEqual({ state: "pending", beforeMs: 2 });
+  expect(host.change.mock.calls).toEqual([["install-enable"], ["install-enable"]]);
+});
+
+it("never upgrades ordinary consent to installation when the state changes during measurement", async () => {
+  const { run, host, current, confirm } = await fixture();
+  host.measure.mockImplementationOnce(async () => {
+    current.state = "installable";
+    return { device: "card", ms: 2 };
+  });
+  await run("enable");
+  expect(confirm).toHaveBeenCalledWith("enable");
+  expect(host.change).not.toHaveBeenCalled();
 });

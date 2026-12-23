@@ -2207,13 +2207,18 @@ app.whenReady().then(async () => {
     return turboGpu.run(action, trusted, async operation => {
       if (!win || !trusted()) return false;
       const es = app.getLocale().startsWith("es");
-      const enable = operation === "enable";
+      const install = operation === "install-enable";
+      const enable = install || operation === "enable";
+      const installation = install ? (es
+        ? "Tras medir con PyTorch y CUDA del sistema, Desktop solicitará permiso de administrador para descargar unos 370 MB de GitHub (GPU Unlock 2.0.0 de Zagitta) y NVIDIA, instalar dependencias de compilación de tu distribución y compilar el módulo del kernel con DKMS. Revertir GRUB deja los paquetes instalados.\n\n"
+        : "After testing with system PyTorch and CUDA, Desktop will request administrator access to download about 370 MB from GitHub (Zagitta GPU Unlock 2.0.0) and NVIDIA, install build dependencies from your distribution and build the kernel module with DKMS. Undoing the GRUB change leaves packages installed.\n\n") : "";
       const label = operation === "measure" ? (es ? "Medir GPU" : "Measure GPU")
+        : install ? (es ? "Instalar y activar" : "Install and enable")
         : enable ? (es ? "Activar Turbo GPU" : "Enable Turbo GPU") : (es ? "Desactivar Turbo GPU" : "Disable Turbo GPU");
       const result = await dialog.showMessageBox(win, {
         type: enable ? "warning" : "question", message: label,
         detail: operation === "measure" ? (es ? "Se ejecutará una prueba local de carga de la GPU." : "This runs a local GPU load test.")
-          : enable ? (es ? "Se medirá la GPU ahora y una vez al abrir Desktop tras reiniciar. Se solicitará permiso para cambiar el arranque de Linux (GRUB) para cargar GPU Unlock. Podrías perder la salida de vídeo. Tú decides cuándo reiniciar. Para recuperar el arranque, quita gpu_unlock.targets de la entrada de GRUB."
+          : enable ? installation + (es ? "Se medirá la GPU ahora y una vez al abrir Desktop tras reiniciar. Se solicitará permiso para cambiar el arranque de Linux (GRUB) para cargar GPU Unlock. Podrías perder la salida de vídeo. Tú decides cuándo reiniciar. Para recuperar el arranque, quita gpu_unlock.targets de la entrada de GRUB."
             : "Desktop will test your GPU now and once on launch after reboot. It requests permission to change Linux boot settings (GRUB) for GPU Unlock. You may lose video output. You choose when to reboot. To recover, remove gpu_unlock.targets from the GRUB entry.")
           : (es ? "Se solicitará permiso para retirar el cambio de arranque de GPU Unlock." : "This requests permission to undo the GPU Unlock boot change."),
         ...(enable ? { checkboxLabel: es ? "Entiendo y acepto el riesgo" : "I understand and accept the risk", checkboxChecked: false } : {}),

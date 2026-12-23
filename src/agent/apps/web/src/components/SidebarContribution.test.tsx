@@ -439,3 +439,28 @@ it("shows Turbo GPU while paused only in the regular Desktop sidebar and waits f
   turboGpu.status.mockResolvedValue({ state: "unsupported" });
   await rendered(host => { expect(host.textContent).not.toContain("Turbo GPU"); });
 });
+
+it("explains Turbo installation and prevents a second click while waiting", async () => {
+  let finish!: () => void;
+  const turboGpu = {
+    status: vi.fn(async () => ({ state: "installable" })),
+    enable: vi.fn(() => new Promise(resolve => { finish = () => resolve({ state: "pending", beforeMs: 2 }); })),
+  };
+  f.bridge.mockReturnValue({ runtime: { status: f.native }, turboGpu });
+  await rendered(async host => {
+    const dialog = host.querySelector("dialog")!;
+    dialog.showModal = vi.fn();
+    await act(async () => (dialog.previousElementSibling as HTMLButtonElement).click());
+    expect(turboGpu.enable).not.toHaveBeenCalled();
+    for (const text of ["370 MB", "Zagitta", "NVIDIA", "DKMS", "GRUB", "PyTorch", "leaves packages installed"])
+      expect(dialog.textContent).toContain(text);
+    const button = Array.from(dialog.querySelectorAll("button")).find(b => b.textContent === "Install and enable")!;
+    await act(async () => button.click());
+    expect(button.disabled).toBe(true);
+    expect(dialog.textContent).toContain("Keep Desktop open");
+    button.click();
+    expect(turboGpu.enable).toHaveBeenCalledTimes(1);
+    await act(async () => finish());
+    expect(dialog.textContent).toContain("Restart pending");
+  });
+});
