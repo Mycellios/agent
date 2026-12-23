@@ -15,6 +15,8 @@ import { findConnectedModelCredential, loadStoredModelSecret, UnavailableModelFo
 import { orderSubscriptions, readRankings, type Candidate, type Specialty } from "./automatic-ranking.js";
 import { applyCodexLiveCatalog, codexAccountHandle, type CodexLiveCatalog } from "./pi-codex-catalog.js";
 import { parseModelSecret } from "./pi-oauth.js";
+import { modelsDevCatalog } from "./models-dev.js";
+import { applyModelsDevCatalog } from "./pi-live-catalog.js";
 import { offeredCatalog } from "./pi-models.js";
 import { catalogModelAvailableForAuth, listAvailablePiCatalog, modelCredentialAuthKindFromPlaintext } from "./pi-catalog-availability.js";
 
@@ -129,6 +131,13 @@ async function automaticSubscription(
     const canonical = canonicalPiProviderId(provider);
     let entries = offeredCatalog(listAvailablePiCatalog({ [canonical]: authKind })
       .filter(entry => entry.provider === canonical && !entry.placeholder && usableModelId(entry.id)));
+    if (ranking.length && canonical === "anthropic" && authKind === "oauth") {
+      // Use the worker’s warmed picker catalog without fetching during selection.
+      entries = offeredCatalog(applyModelsDevCatalog(entries, {
+        byProvider: { [canonical]: authKind }, byModel: {},
+      }, modelsDevCatalog.current()).filter(entry =>
+        !entry.placeholder && usableModelId(entry.id) && catalogModelAvailableForAuth(canonical, entry.id, authKind)));
+    }
     if (ranking.length && canonical === "openai-codex" && deps.codexCatalog) {
       const parsed = parseModelSecret(secret.plaintext);
       const account = parsed.kind === "oauth" && codexAccountHandle(parsed.credential);

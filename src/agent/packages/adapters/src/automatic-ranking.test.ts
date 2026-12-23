@@ -5,6 +5,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { PrismaClient, RouteHold } from "@mycellios/db";
 import { orderSubscriptions, readRankings, taskSpecialty } from "./automatic-ranking.js";
 import { resolveMemberMainModel } from "./model-roles.js";
+import { modelsDevCatalog, parseModelsDev } from "./models-dev.js";
 import { listAvailablePiCatalog } from "./pi-catalog-availability.js";
 import { offeredCatalog } from "./pi-models.js";
 import { automaticBackupChain } from "./automatic-backups.js";
@@ -122,4 +123,39 @@ it("routes real catalog subscriptions by task, excluding paid, unknown and unava
   }
   automatic = false;
   expect((await choose("debug this code"))?.modelId).toBe("manual");
+});
+
+it("compares cached Claude models only for included OAuth connections with comparative evidence", async () => {
+  const haiku = "claude-haiku-5-5";
+  const sonnet = "claude-sonnet-5-6";
+  publish({ ...rankings, coding: ["retired", sonnet, haiku], intelligence: [sonnet] });
+  const credentials = ["paid", "subscription"].map(id => ({
+    id, userId: "user", provider: "anthropic", secretId: id, updatedAt: new Date(0), userPreferences: [],
+  }));
+  const prisma = {
+    user: { findUnique: async () => ({ automaticModel: true }) },
+    userModelRoleChoice: { findMany: async () => [] },
+    userModelCredential: { findMany: async () => credentials },
+    secret: { findFirst: async ({ where }: { where: { id: string } }) => ({ id: where.id, ciphertext: where.id }) },
+    modelRouteHold: { findMany: async () => [] },
+  } as unknown as PrismaClient;
+  const secretStore = { load: async (id: string) => id === "paid" ? "metered" :
+    JSON.stringify({ type: "oauth", access: "test", refresh: "test", expires: 9999999999999 }) };
+  const choose = (specialty: "coding" | "intelligence") => resolveMemberMainModel(
+    { prisma, secretStore }, { userId: "user", spaceId: "space" }, "account", { specialty });
+  const previous = modelsDevCatalog.current();
+  try {
+    modelsDevCatalog.install(undefined);
+    expect((await choose("coding"))?.modelId).toBe(haiku);
+    modelsDevCatalog.install(parseModelsDev({ anthropic: { models: {
+      [sonnet]: { name: "Claude Sonnet 5.6", tool_call: true },
+      retired: { name: "Retired", status: "deprecated" },
+    } } }));
+    expect((await choose("intelligence"))?.modelId).toBe(haiku);
+    expect(await choose("coding")).toMatchObject({ modelId: sonnet, credentialId: "subscription", rankedConnections: [] });
+    credentials.pop();
+    expect(await choose("coding")).toBeNull();
+  } finally {
+    modelsDevCatalog.install(previous);
+  }
 });
