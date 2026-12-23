@@ -45,6 +45,8 @@ export const AssistanceView = z.object({
   notify: z.boolean(),
   bots: z.array(z.object({ id, name: z.string(), model: z.string(), version: id })),
   mailboxes: z.array(z.object({ id, name: z.string(), version: id })),
+  noticeId: id.optional(),
+  canCheck: z.boolean().optional(),
   mailStatus: z.enum(["off", "pending", "checked", "unavailable"]),
   checkedAt: z.number().nullable(),
   spent: z.number(),
@@ -94,6 +96,7 @@ export const AssistanceChange = z.discriminatedUnion("kind", [
       action: z.enum(["useful", "later", "dismiss", "stop"]),
     })
     .strict(),
+  z.object({ kind: z.literal("check") }).strict(),
   z.object({ kind: z.literal("reset") }).strict(),
 ]);
 export const AssistanceUpdate = z

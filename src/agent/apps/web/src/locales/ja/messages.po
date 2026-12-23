@@ -9130,3 +9130,12 @@ msgstr "確認済み"
 
 msgid "Proactivity"
 msgstr "自発的な提案"
+
+msgid "Check now"
+msgstr "今すぐ確認"
+
+msgid "Mailbox check queued. Refresh to see the result."
+msgstr "メールボックスの確認を予約しました。更新して結果を確認してください。"
+
+msgid "You have a private suggestion."
+msgstr "非公開の提案があります。"

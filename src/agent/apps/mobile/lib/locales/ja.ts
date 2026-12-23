@@ -1,4 +1,7 @@
 export const JA_MESSAGES: Record<string, string> = {
+  "Check now": "今すぐ確認",
+  "Mailbox check queued. Refresh to see the result.": "メールボックスの確認を予約しました。更新して結果を確認してください。",
+  "You have a private suggestion.": "非公開の提案があります。",
   "Active · 15 min": "積極的 · 15分",
   "Alert sent": "通知済み",
   "Alerts": "通知",

@@ -9130,3 +9130,12 @@ msgstr "Gecontroleerd"
 
 msgid "Proactivity"
 msgstr "Proactiviteit"
+
+msgid "Check now"
+msgstr "Nu controleren"
+
+msgid "Mailbox check queued. Refresh to see the result."
+msgstr "De mailboxcontrole staat in de wachtrij. Vernieuw om het resultaat te zien."
+
+msgid "You have a private suggestion."
+msgstr "Je hebt een privésuggestie."

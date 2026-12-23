@@ -9131,3 +9131,12 @@ msgstr "Проверено"
 
 msgid "Proactivity"
 msgstr "Проактивность"
+
+msgid "Check now"
+msgstr "Проверить сейчас"
+
+msgid "Mailbox check queued. Refresh to see the result."
+msgstr "Проверка почты в очереди. Обновите страницу, чтобы увидеть результат."
+
+msgid "You have a private suggestion."
+msgstr "У вас есть личное предложение."

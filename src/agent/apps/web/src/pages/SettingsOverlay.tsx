@@ -132,6 +132,7 @@ export function SettingsOverlay({
   name,
   usage,
   onUsageOpen,
+  followUps,
   section: initialSection,
   onSectionChange,
   onNameSaved,
@@ -147,6 +148,7 @@ export function SettingsOverlay({
   onMemoryConfigChange,
   onClose,
 }: {
+  followUps?: boolean;
   bots?: Bot[];
   onBotNotificationsChange?: (id: string, enabled: boolean) => Promise<void>;
   onBusyMessageModeChange?: (id: string, value: BusyMessageMode | null) => Promise<void>;
@@ -669,7 +671,7 @@ export function SettingsOverlay({
                 ) : null}
                 {section === "agent-dock" && botsBlocked ? botsReadState : (section === "dynamic-island" || section === "agent-dock") && <DesktopCompanionsPanel
                   key={section} kind={section === "agent-dock" ? "dock" : "island"} bots={shownBots} accountId={userId ?? undefined} spaces={spaces} currentSpaceId={currentSpaceId} onBusyChange={setCompanionBusy} />}
-                {section === "proactivity" && <ProactivitySettings key={currentSpaceId} />}
+                {section === "proactivity" && <ProactivitySettings key={spaceId} openList={followUps} onLeaveList={() => onSectionChange?.("proactivity")} />}
                 {section === "agents" && botsBlocked ? (
                   botsReadState
                 ) : section === "agents" ? (

@@ -14,6 +14,12 @@ describe("readShellOverlay", () => {
     expect(shellOverlaySearch(new URLSearchParams("?apps&m=message"))).toBe("?apps");
     expect(withShellOverlay(new URLSearchParams("?apps&m=message"), null).toString()).toBe("m=message");
   });
+  it("retains the follow-up tab only for Proactivity in the target Space", () => {
+    const params = new URLSearchParams("settings=proactivity&space=s&followUps=list");
+    expect(readShellOverlay(params)).toEqual({ kind:"settings", section:"proactivity", spaceId:"s", followUps:true });
+    expect(shellOverlaySearch(params)).toBe("?" + params);
+    expect(withShellOverlay(params, null).toString()).toBe("");
+  });
   it("opens nothing without overlay params", () => {
     expect(read("")).toBeNull();
     expect(read("?m=msg_1&routine=r_1")).toBeNull();

@@ -18,6 +18,7 @@ vi.mock("./native", () => ({
 vi.mock("./i18n", () => ({ useI18n: () => ({ t: (s: string) => s }) }));
 vi.mock("expo-clipboard", () => ({ setStringAsync: copy }));
 vi.mock("expo-router", () => ({
+  useLocalSearchParams: () => ({}),
   useFocusEffect: (f: () => () => void) => useEffect(f, [f]),
 }));
 vi.mock("react-native", () => ({
@@ -73,6 +74,7 @@ it("shows private drafts on mobile and enables contact only through an explicit 
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
   const state = {
     revision: 2,
+    canCheck: true,
     settings: DEFAULT_FOLLOW_UP_SETTINGS,
     zone: "UTC",
     available: true,
@@ -100,6 +102,8 @@ it("shows private drafts on mobile and enables contact only through an explicit 
     await click("Copy draft");
     expect(copy).toHaveBeenCalledWith("Private draft");
     expect(rpc).toHaveBeenCalledTimes(1);
+    await click("Check now");
+    expect(rpc).toHaveBeenLastCalledWith("preferences/updateAssistance", { revision: 2, change: {kind: "check"} });
     await click("Alerts");
     await click("Send me suggestions");
     expect(rpc).toHaveBeenLastCalledWith("preferences/updateAssistance", {

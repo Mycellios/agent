@@ -20,6 +20,11 @@ describe("notification tap routing", () => {
     expect(privateTaskWebUrl("https://example.test/agent", "b", "private", "s"))
       .toBe("https://example.test/agent/app/b?task=private&taskSpace=s");
   });
+  it("opens suggestions in Follow-ups with only their Space, leaving completions alone", () => {
+    const data = { kind: "completion", botId: "b", spaceId: "s", suggestionId: "msg" };
+    expect(notificationOpenTarget(data)).toEqual({ pathname: "/(settings)/proactivity", params: { spaceId: "s", followUps: "list" } });
+    expect(notificationOpenTarget({ ...data, kind: "help" })?.pathname).toBe("/thread");
+  });
   it("opens the bot thread from an Expo push payload", () => {
     expect(
       notificationOpenTarget({

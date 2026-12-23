@@ -21909,3 +21909,12 @@ msgstr "Proactividad"
 
 msgid "Choose your primary Mico, topics and alert hours."
 msgstr "Elige tu Mico principal, los temas y el horario de avisos."
+
+msgid "Check now"
+msgstr "Comprobar ahora"
+
+msgid "Mailbox check queued. Refresh to see the result."
+msgstr "La comprobación del buzón está en cola. Actualiza para ver el resultado."
+
+msgid "You have a private suggestion."
+msgstr "Tienes una sugerencia privada."

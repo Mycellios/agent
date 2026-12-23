@@ -45,7 +45,7 @@ export const spaceSettingsSections: ReadonlySet<SettingsSection> = new Set([
 
 /** The shell overlay a URL opens; the URL is its only source of truth so links and reloads keep it. */
 export type ShellOverlay =
-  | { kind: "settings"; section: SettingsSection; spaceId: string | null }
+  | { kind: "settings"; section: SettingsSection; spaceId: string | null; followUps?: true }
   | { kind: "integrations" }
   | { kind: "mcp"; serverId?: string }
   | { kind: "messaging" }
@@ -54,7 +54,7 @@ export type ShellOverlay =
   | { kind: "private" }
   | null;
 
-const OVERLAY_KEYS = ["settings", "space", "integrations", "mcp", "messaging", "apps", "private"] as const;
+const OVERLAY_KEYS = ["settings", "space", "followUps", "integrations", "mcp", "messaging", "apps", "private"] as const;
 
 function isSettingsSection(value: string): value is SettingsSection {
   return (SETTINGS_SECTIONS as readonly string[]).includes(value);
@@ -67,6 +67,7 @@ export function readShellOverlay(params: URLSearchParams): ShellOverlay {
       kind: "settings",
       section: isSettingsSection(section) ? section : "general",
       spaceId: params.get("space") || null,
+      ...(section === "proactivity" && params.get("followUps") === "list" ? { followUps: true as const } : {}),
     };
   }
   if (params.has("integrations")) return { kind: "integrations" };
@@ -87,6 +88,7 @@ export function withShellOverlay(params: URLSearchParams, overlay: ShellOverlay)
   if (overlay?.kind === "settings") {
     next.set("settings", overlay.section);
     if (overlay.spaceId) next.set("space", overlay.spaceId);
+    if (overlay.section === "proactivity" && overlay.followUps) next.set("followUps", "list");
   } else if (overlay?.kind === "mcp") {
     next.set("mcp", overlay.serverId ?? "");
   } else if (overlay) {

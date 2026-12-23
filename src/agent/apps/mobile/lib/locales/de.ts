@@ -1,4 +1,7 @@
 export const DE_MESSAGES: Record<string, string> = {
+  "Check now": "Jetzt prüfen",
+  "Mailbox check queued. Refresh to see the result.": "Die Postfachprüfung ist vorgemerkt. Aktualisiere die Ansicht, um das Ergebnis zu sehen.",
+  "You have a private suggestion.": "Du hast einen privaten Vorschlag.",
   "Active · 15 min": "Aktiv · 15 Min.",
   "Alert sent": "Hinweis gesendet",
   "Alerts": "Hinweise",

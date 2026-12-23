@@ -1,5 +1,6 @@
 import type { ConnectorProvider } from "@mycellios/adapter-kit";
 import { PROACTIVE_LOOK_SOURCE } from "@mycellios/core";
+import { followUpNotice } from "./assistance-notice.js";
 import { assistanceView, updateAssistance, dispatchAssistance, AssistanceConflict } from "./assistance.js";
 import type { AssistanceUpdate } from "@mycellios/contracts";
 import webpush from "web-push";
@@ -465,6 +466,38 @@ const url = process.env.TEST_DATABASE_URL;
       version: bot.version,
     });
   }
+  it.each([false, true])("checks both quotes in the same purchase and drops deleted evidence (separate turns %s)", async (separate) => {
+    const deps = fixture();
+    const arrival = "Mon train arrive demain à Paris à 18h30.";
+    const meeting = "Demain, j’ai rendez-vous avec Léa à Paris à 17h00.";
+    const first = await send(arrival, past);
+    await selectPrimary();
+    if (separate) {
+      await run(deps);
+      deps.transport.mockClear();
+    }
+    const second = await send(meeting, new Date(past.getTime() + 1000));
+    const original = deps.transport.getMockImplementation()!;
+    deps.transport.mockImplementation(async (url, init) => {
+      if (String(url).endsWith("/quote")) return original(url, init);
+      const { request } = JSON.parse(String(init?.body));
+      expect(request.max_tokens).toBe(850);
+      expect(request.tools).toBeUndefined();
+      expect(request.messages[0].content).toContain("arrivalTime");
+      const input = JSON.parse(request.messages[1].content);
+      expect([...(input.prior ?? []), ...input.messages].map(m => m.id)).toEqual([first.id, second.id]);
+      const conflict = { language:"fr", place:"Paris", person:"Léa", day:"2026-12-19",
+        arrivalTime:"18:30", meetingTime:"17:00", arrival:{source:first.id,quote:arrival},meeting:{source:second.id,quote:meeting} };
+      return Response.json({status:"completed", response:{choices:[{finish_reason:"stop",message:{content:JSON.stringify({items:[],resolved:[],conflict})}}],mycellios:{creditsMicrounits:200}}});
+    });
+    await run(deps);
+    expect(deps.transport).toHaveBeenCalledTimes(2);
+    expect((await read()).offers[0]).toMatchObject({ kind:"conflict", draft: expect.stringContaining("Bonjour Léa") });
+    await system.message.delete({where:{id:first.id}});
+    expect((await read()).offers).toEqual([]);
+    await runAsTenant(scope, () => dispatchAssistance(deps, threadId));
+    expect(deps.notifications.send).not.toHaveBeenCalled();
+  });
   async function task(value: string, botId = scope.botId, memberUserId: string | null = null) {
     const thread = await system.thread.create({
       data: {
@@ -768,6 +801,16 @@ const url = process.env.TEST_DATABASE_URL;
     await dispatch();
     expect(deps.notifications.send).toHaveBeenCalledOnce();
     expect(JSON.stringify(deps.notifications.send.mock.calls)).not.toContain("proposal");
+    const notice = (action: "show" | "read", id?: string) =>
+      runAsTenant(scope, () => followUpNotice(db.prisma, scope, { action, id }, { level: "all", bots: {}, previews: false, mutedUntil: null, taskReplies: true }));
+    const claims = await Promise.all([notice("show"),notice("show")]);
+    expect(claims.filter(Boolean)).toHaveLength(1);
+    const noticeId = (await read()).noticeId!;
+    expect(claims.find(Boolean)).toEqual({ id: noticeId });
+    expect(await notice("show")).toBeNull();
+    expect((await read()).noticeId).toBe(noticeId);
+    await notice("read", noticeId);
+    expect((await read()).noticeId).toBeUndefined();
     await system.bot.update({
       where: { id: scope.botId },
       data: { modelId: "changed" },
@@ -788,7 +831,7 @@ const url = process.env.TEST_DATABASE_URL;
         providerRef: "ca_test",
       },
     });
-    await send("I can book the venue once Maya approves quote Q-184.", past);
+    const plan = await send("I can book the venue once Maya approves quote Q-184.", past);
     expect((await selectPrimary()).mailboxes).toEqual([]);
     await system.bot.update({
       where: { id: botId },
@@ -846,6 +889,7 @@ const url = process.env.TEST_DATABASE_URL;
     const dispatch = () => runAsTenant(scope, () => dispatchAssistance({ ...deps, connector }, threadId));
     await dispatch();
     expect(calls).toEqual([]);
+    await expect(change(state.revision, { kind: "check" })).rejects.toBeInstanceOf(AssistanceConflict);
     const linked = await change(state.revision, {
       kind: "controls",
       controls: { ...state.controls, mailboxId: box.id },
@@ -854,7 +898,11 @@ const url = process.env.TEST_DATABASE_URL;
     await dispatch();
     expect((await read()).offers[0]?.kind).toBe("unblocked");
     expect(deps.notifications.send).not.toHaveBeenCalled();
-    await change(linked.revision, {
+    const queued = await change(linked.revision, { kind: "check" });
+    expect(queued.offers[0]?.kind).toBe("unblocked");
+    await system.message.update({ where: {id: plan.id}, data: { blocks: [{ kind:"text", text:"I can book a car once Maya approves quote Q-184." }] } });
+    expect((await read()).offers.some(o => o.kind === "unblocked")).toBe(false);
+    await change(queued.revision, {
       kind: "controls",
       controls: { ...linked.controls, contact: true },
       mailboxVersion: selected.version,

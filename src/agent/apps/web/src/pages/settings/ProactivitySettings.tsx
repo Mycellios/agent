@@ -156,14 +156,16 @@ function Offer({
     </article>
   );
 }
-export function ProactivitySettings() {
+export function ProactivitySettings({ openList = false, onLeaveList }: { openList?: boolean; onLeaveList?: () => void }) {
   const { t } = useLingui();
   const client = useSpaceRpc();
-  const [tab, setTab] = useState("topics");
+  const [tab, setTab] = useState(openList ? "list" : "topics");
+  useEffect(() => { if (openList) setTab("list"); }, [openList]);
   const [loaded, setLoaded] = useState<{
     client: typeof client;
     view: AssistanceView;
   } | null>(null);
+  const [queued, setQueued] = useState(false);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const request = useRef(0);
@@ -179,7 +181,7 @@ export function ProactivitySettings() {
               change,
             })
           : await client.preferences.assistance();
-      if (current === request.current) setLoaded({ client, view });
+      if (current === request.current) { setLoaded({ client, view }); setQueued(change?.kind === "check"); }
     } catch {
       if (current === request.current) {
         setError(t`Could not refresh proactivity. Reload to see the latest settings.`);
@@ -196,6 +198,12 @@ export function ProactivitySettings() {
     };
   }, [client]);
   const view = loaded?.client === client ? loaded.view : null;
+  const noticeId = view?.noticeId;
+  useEffect(() => {
+    if (tab !== "list" || !noticeId) return;
+    window.dispatchEvent(new CustomEvent("mycellios:follow-up-read", { detail: noticeId }));
+    void client.preferences.followUpNotice({ action: "read", id: noticeId }).catch(() => undefined);
+  }, [tab, noticeId, client]);
   if (error)
     return (
       <div role="alert">
@@ -276,7 +284,7 @@ export function ProactivitySettings() {
             size="sm"
             aria-pressed={key === tab}
             variant={key === tab ? "secondary" : "ghost"}
-            onClick={() => setTab(key)}
+            onClick={() => { setTab(key); if (openList && key !== "list") onLeaveList?.(); }}
           >
             {label}
           </Button>
@@ -360,6 +368,7 @@ export function ProactivitySettings() {
         <>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <p>{t`Private follow-ups`}</p>
+            {view.canCheck && <Button size="sm" disabled={busy} onClick={() => save({ kind: "check" })}>{t`Check now`}</Button>}
             <Button
               size="sm"
               variant="outline"
@@ -367,6 +376,7 @@ export function ProactivitySettings() {
               onClick={() => void refresh()}
             >{t`Refresh`}</Button>
           </div>
+          {queued && <p role="status">{t`Mailbox check queued. Refresh to see the result.`}</p>}
           {!view.offers.length && (
             <p className="text-sm text-muted-foreground">
               {primary

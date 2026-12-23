@@ -1,3 +1,4 @@
+import { itinerary } from "./assistance-conflict.js";
 import { allowance, journal, modelVersions, withinBudget } from "./assistance-store.js";
 import { followUpModel } from "./follow-up-model.js";
 import { randomUUID } from "node:crypto";
@@ -49,6 +50,8 @@ type Deps = Omit<LocalMemoryReviewDeps, "memory"> & { notifications?: Notificati
 type Db = Prisma.TransactionClient;
 type Scope = { threadId: string; spaceId: string; userId: string; botId: string; generation: number };
 const Snapshot = z.object({
+  primaryVersion: z.string().optional(),
+  prior: z.object({ id: z.string(), text: z.string().max(240), at: z.string() }).optional(),
   before: State,
   zone: z.string(),
   messages: z.array(z.object({ id: z.string(), text: z.string(), at: z.string() })),
@@ -476,6 +479,8 @@ export async function handleFollowUp(deps: Deps, threadId: string, kind: "review
             fresh.settings,
             fresh.zone,
             secret,
+            !!fresh.selected && fresh.selected.data.version === snapshot.data.primaryVersion,
+            snapshot.data.prior,
           );
         } catch {
           /* Never repeat a billed call for malformed output. */
@@ -621,7 +626,14 @@ export async function handleFollowUp(deps: Deps, threadId: string, kind: "review
   )
     return retry(5 * IDLE);
   const selected = await followUpModel(model, conn.base, deps.transport);
-  const request = followUpRequest(selected, batch.messages, state.items, settings, zone);
+  // One earlier itinerary can complete a pair across review boundaries. It
+  // never advances the cursor, resolves an item or displaces a new message.
+  let prior: Source | undefined;
+  if (session.selected && settings.commitment && cursor && batch.messages.length < BATCH && batch.messages.some(itinerary)) {
+    const recent = await inputs(db, session, -1, now, secret, true);
+    prior = recent.messages.find(m => recent.sequences.get(m.id)! <= cursor.lastSeq && itinerary(m));
+  }
+  const request = followUpRequest(selected, batch.messages, state.items, settings, zone, !!session.selected, prior);
   const quote = await reviewCall(deps, model, conn.base, "/managed/quote", request).catch(() => null);
   if (!quote?.body) return localReview();
   const maximum = quote.body.maximumMicrounits;
@@ -689,7 +701,7 @@ export async function handleFollowUp(deps: Deps, threadId: string, kind: "review
             maximumMicrounits: maximum,
             connectionDigest: conn.digest,
             idempotencyKey: "memory-review-" + randomUUID(),
-            result: { before: state, zone, messages: batch.messages },
+            result: { before: state, zone, messages: batch.messages, ...(prior ? { prior } : {}), ...(session.selected ? { primaryVersion: session.selected.data.version } : {}) },
           },
         });
       },
@@ -725,6 +737,7 @@ export async function handleFollowUp(deps: Deps, threadId: string, kind: "review
     new Date().toISOString().slice(0, 10) !== day.toISOString().slice(0, 10) ||
     (await busy(db, threadId, new Date())) ||
     reviewConnection(await deps.resolveModel(owner))?.digest !== conn.digest ||
+    (prior && (await inputs(db, current, -1, new Date(), secret, true, [prior.id])).messages[0]?.text !== prior.text) ||
     (await db.message.count({
       where: { threadId, role: "user", id: { in: batch.messages.map((m) => m.id) } },
     })) !== batch.messages.length

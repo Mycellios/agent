@@ -1,3 +1,4 @@
+import { suggestionNotice, suggestionTarget } from "./suggestion-notice";
 import { requireNativeModule } from "expo-modules-core";
 import * as Notifications from "expo-notifications";
 import { Platform } from "react-native";
@@ -73,6 +74,8 @@ export function configureForegroundNotifications(): void {
   foregroundHandlerConfigured = true;
   Notifications.setNotificationHandler({
     handleNotification: async ({ request }) => {
+      const target = suggestionTarget(request.content.data);
+      if (target && !notificationTargetsThread(request.content.data, openThread)) suggestionNotice(target);
       // Finished work is already on screen while the app is open; only questions and failures alert.
       const show =
         request.content.data?.kind !== "completion" &&

@@ -1,4 +1,7 @@
 export const NL_MESSAGES: Record<string, string> = {
+  "Check now": "Nu controleren",
+  "Mailbox check queued. Refresh to see the result.": "De mailboxcontrole staat in de wachtrij. Vernieuw om het resultaat te zien.",
+  "You have a private suggestion.": "Je hebt een privésuggestie.",
   "Active · 15 min": "Actief · 15 min",
   "Alert sent": "Melding verzonden",
   "Alerts": "Meldingen",

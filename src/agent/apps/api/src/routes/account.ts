@@ -1,6 +1,6 @@
 import { ORPCError } from "@orpc/server";
 import {
-  assistanceView, updateAssistance, AssistanceConflict,
+  followUpNotice, assistanceView, updateAssistance, AssistanceConflict,
   deploymentAutoReviewDefault,
   effectiveModelRole,
   hasHostedModelCredits,
@@ -121,6 +121,10 @@ export function accountRoutes(ctx: RouterContext) {
       ),
     },
     preferences: {
+      followUpNotice: authed.preferences.followUpNotice.handler(async ({ context, input }) => {
+        if (!context.sessionId || !deps.webPush) return null;
+        return followUpNotice(deps.prisma, context.actor, input, await deps.webPush.settings(context.actor.userId));
+      }),
       assistance: authed.preferences.assistance.handler(({ context }) =>
         assistanceView(deps.prisma, context.actor).catch(error => {
           if (error instanceof AssistanceConflict) throw new ORPCError("FORBIDDEN");

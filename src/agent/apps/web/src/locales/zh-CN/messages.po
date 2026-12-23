@@ -9130,3 +9130,12 @@ msgstr "已检查"
 
 msgid "Proactivity"
 msgstr "主动协助"
+
+msgid "Check now"
+msgstr "立即检查"
+
+msgid "Mailbox check queued. Refresh to see the result."
+msgstr "邮箱检查已加入队列。请刷新查看结果。"
+
+msgid "You have a private suggestion."
+msgstr "你有一条私密建议。"

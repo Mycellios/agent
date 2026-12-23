@@ -677,6 +677,10 @@
   Keep up to 24 references to the nearest open deadlines in the encrypted
   journal. Recheck the original message, its hash and current permissions even
   when it falls outside the recent-message window. Never restore deleted text.
+  Keep the private notice generic and bound to the current owner, Space and
+  unread message. Opening Follow-ups acknowledges only the displayed notice.
+  Manual Gmail checks reuse the same read-only job and consent checks. Verify
+  both quotes before accepting a model-assisted conflict in the existing review.
   Test assistance policy, owner isolation and Proactivity settings alongside
   the existing private follow-ups checks.
 - Private follow-ups use separate memory.review jobs after one idle minute

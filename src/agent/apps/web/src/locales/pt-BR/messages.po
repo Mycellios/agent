@@ -9028,3 +9028,12 @@ msgstr "{0} Micos com erros"
 #: src/pages/shell/needs-you-group.tsx
 msgid "Hide these alerts"
 msgstr "Ocultar estes alertas"
+
+msgid "Check now"
+msgstr "Verificar agora"
+
+msgid "Mailbox check queued. Refresh to see the result."
+msgstr "A verificação da caixa de entrada está na fila. Atualize para ver o resultado."
+
+msgid "You have a private suggestion."
+msgstr "Você tem uma sugestão privada."

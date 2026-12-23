@@ -1,3 +1,4 @@
+import { currentConflict } from "./assistance-conflict.js";
 import { createHash } from "node:crypto";
 import { z } from "zod";
 import {
@@ -236,6 +237,10 @@ async function evidence(db: Db, session: Session, now: Date) {
   };
   if (settings.commitment)
     for (const c of plans.conflicts) add(base, "conflict", c.title, c.draft, c.due, c.sources);
+  if (settings.commitment && state.conflict && currentConflict(state.conflict, main, zone)) {
+    const c = state.conflict;
+    add(base, "conflict", c.title, c.draft, c.due, c.sources.map(s => s.id));
+  }
   for (const item of items) {
     const source = byId.get(item.source);
     if (
@@ -415,7 +420,7 @@ async function snapshot(db: Db, { userId, spaceId }: Owner, now: Date) {
         createdByTokenId: null,
         active: true,
       },
-      select: { id: true },
+      select: { id: true, updatedAt: true },
     }));
   const boxes = look
     ? await db.connection.findMany({
@@ -430,6 +435,7 @@ async function snapshot(db: Db, { userId, spaceId }: Owner, now: Date) {
           id: true,
           displayName: true,
           provider: true,
+          updatedAt: true,
           providerRef: true,
           connectorId: true,
         },
@@ -442,8 +448,12 @@ async function snapshot(db: Db, { userId, spaceId }: Owner, now: Date) {
   const data = saved?.data;
   const e = session ? await evidence(db, session, now) : null;
   const checkedAt = data?.checkedAt ?? null;
-  const verified = !!mail && !!checkedAt && !data?.mailError && now.getTime() - checkedAt < 60 * IDLE;
+  const verification = mail && e ? fingerprint([mail.id, mail.updatedAt, look, e.waits.map(w => [w, e.messages.find(m => m.id === w.source)])]) : null;
+  const canCheck = !!mail && !!e?.waits.slice(-3).some(w =>
+    (!w.due || Date.parse(w.due) > now.getTime()) && e.waits.filter(other => other.reference === w.reference).length === 1);
+  const verified = !!verification && verification === data?.verification && !!checkedAt && !data?.mailError && now.getTime() - checkedAt < 60 * IDLE;
   const view: AssistanceView = {
+    ...(session && data?.notice ? { noticeId: data.notice.id } : {}),
     revision: user.micoSettingsVersion,
     primaryId: saved?.botId ?? null,
     controls,
@@ -458,6 +468,7 @@ async function snapshot(db: Db, { userId, spaceId }: Owner, now: Date) {
       name: b.displayName,
       version: versionOf(b),
     })),
+    canCheck,
     mailStatus: !controls.mailboxId
       ? "off"
       : !mail || data?.mailError
@@ -471,7 +482,7 @@ async function snapshot(db: Db, { userId, spaceId }: Owner, now: Date) {
     history: primary && !confirm && data ? data.history.filter((r) => r.at > now.getTime() - 14 * DAY) : [],
     offers: e && data ? presentation(e, data, now.getTime(), verified) : [],
   };
-  return { view, rows, saved, session, mail, e, raw: user.micoDefaults };
+  return { view, rows, saved, session, mail, verification, e, raw: user.micoDefaults };
 }
 export async function assistanceView(db: PrismaClient, owner: Owner) {
   return db.$transaction(async (tx) => (await snapshot(tx, owner, new Date())).view, {
@@ -566,7 +577,11 @@ export async function updateAssistance(
           requireCurrent(saved && !view.confirm);
           const data = saved.data;
           data.history = view.history;
-          if (change.kind === "controls") {
+          if (change.kind === "check") {
+            requireCurrent(view.canCheck);
+            if (data.checkRequestedAt && Date.now() - data.checkRequestedAt < IDLE) return null;
+            data.checkRequestedAt = Date.now();
+          } else if (change.kind === "controls") {
             const next = change.controls;
             let mailboxVersion = change.mailboxVersion;
             if (next.mailboxId && next.mailboxId === data.controls.mailboxId) {
@@ -711,7 +726,7 @@ export async function dispatchAssistance(deps: Dispatch, trigger: string) {
         await tx.$queryRaw`SELECT id FROM "user" WHERE id = ${userId} FOR UPDATE`;
         const now = new Date(),
           ms = now.getTime();
-        const { view, session, saved, mail, e } = await snapshot(tx, owner, now);
+        const { view, session, saved, mail, verification, e } = await snapshot(tx, owner, now);
         if (!session || !saved || !e || saved.threadId !== threadId || view.revision !== before.view.revision)
           return;
         const data = saved.data;
@@ -742,8 +757,9 @@ export async function dispatchAssistance(deps: Dispatch, trigger: string) {
           waits.length &&
           before.mail &&
           versionOf(mail) === versionOf(before.mail) &&
-          fingerprint(waits) === fingerprint(e.waits)
+          verification && verification === before.verification
         ) {
+          data.verification = verification;
           data.proofs = proofs;
           data.mailError = error;
           data.checkedAt = ms;
@@ -821,8 +837,9 @@ export async function dispatchAssistance(deps: Dispatch, trigger: string) {
           threadId,
           botId,
           type: "thread.message.created",
-          payload: { messageId: message.id, role: "bot", blocks },
+          payload: { messageId: message.id, role: "bot", blocks, suggestion: true },
         });
+        data.notice = { id: message.id, at: ms };
         data.history.push({
           action: "sent",
           kind: offer.kind,
@@ -853,6 +870,7 @@ export async function dispatchAssistance(deps: Dispatch, trigger: string) {
           botId,
           threadId,
           followUpMessageId: id,
+          suggestion: true,
           throughSeq: through,
         },
         {

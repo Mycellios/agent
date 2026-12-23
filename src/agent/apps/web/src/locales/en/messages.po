@@ -21571,3 +21571,12 @@ msgstr "Proactivity"
 
 msgid "Choose your primary Mico, topics and alert hours."
 msgstr "Choose your primary Mico, topics and alert hours."
+
+msgid "Check now"
+msgstr "Check now"
+
+msgid "Mailbox check queued. Refresh to see the result."
+msgstr "Mailbox check queued. Refresh to see the result."
+
+msgid "You have a private suggestion."
+msgstr "You have a private suggestion."

@@ -1001,6 +1001,7 @@ export interface ArtifactPut {
 export interface NotificationMessage {
   /** A committed private follow-up message, never a synthetic model run. */
   followUpMessageId?: string;
+  suggestion?: boolean;
   /** Explicit scheduled follow-up, independent of model execution. */
   taskReminder?: { id: string; at: string };
   /**

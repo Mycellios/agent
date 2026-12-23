@@ -1,4 +1,7 @@
 export const ZH_MESSAGES: Record<string, string> = {
+  "Check now": "立即检查",
+  "Mailbox check queued. Refresh to see the result.": "邮箱检查已加入队列。请刷新查看结果。",
+  "You have a private suggestion.": "你有一条私密建议。",
   "Active · 15 min": "积极 · 15 分钟",
   "Alert sent": "已发送提醒",
   "Alerts": "提醒",

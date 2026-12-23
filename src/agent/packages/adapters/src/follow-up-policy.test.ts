@@ -1,3 +1,4 @@
+import { currentConflict } from "./assistance-conflict.js";
 import { expect, it } from "vitest";
 import { DEFAULT_FOLLOW_UP_SETTINGS as settings, FollowUpSettings } from "@mycellios/contracts";
 import {
@@ -106,4 +107,23 @@ it.each([
   const plans = [text, text + " for Kai"].map((text, i) => ({ ...message, id: String(i), text }));
   const result = explicitPlans([...plans, { ...message, text: done }], empty, "UTC");
   expect(result.items.map((item) => item.source)).toEqual(["1"]);
+});
+
+it.each([
+  ["fr", "Mon train arrive demain à Paris à 18h30.", "Demain, j’ai rendez-vous avec Léa à Paris à 17h00.", "Paris", "Léa", "Bonjour"],
+  ["ja", "明日18時30分に東京に到着します。", "明日17時に東京で美咲と会います。", "東京", "美咲", "こんにちは"],
+])("grounds %s conflicts in both original messages, including on replay", (language, arrival, meeting, place, person, greeting) => {
+  const sources = [{ ...message, text: arrival }, { ...message, id: "m2", text: meeting }];
+  const conflict = { language, arrival: { source: "m1", quote: arrival }, meeting: { source: "m2", quote: meeting }, place, person, day: "2026-12-18", arrivalTime: "18:30", meetingTime: "17:00" };
+  const check = (patch = {}) => mergeFollowUps(empty, sources, { items: [], resolved: [], conflict: { ...conflict, ...patch } }, settings, "UTC", "", true);
+  expect(check().conflict?.draft).toContain(greeting);
+  const c = check().conflict!;
+  expect(currentConflict(c, sources, "UTC")).toBe(true);
+  expect(currentConflict(c, sources.slice(1), "UTC")).toBe(false);
+  expect(currentConflict(c, [{ ...sources[0]!, text: "edited" }, sources[1]!], "UTC")).toBe(false);
+  expect(currentConflict(c, [...sources, { ...message, id:"m3", text:language === "fr" ? "Le rendez-vous est annulé." : "予定を変更します。" }], "UTC")).toBe(false);
+  for (const patch of [{ person: "Invented" }, { place: "Madrid" }, { meetingTime: "14:00" }, { day: "2026-12-19" }, { arrival: { source: "m1", quote: "fake" } }, { draft: "https://bad.test" }])
+    expect(check(patch).conflict).toBeUndefined();
+  expect(mergeFollowUps(empty, sources, { items: [], resolved: [], conflict }, settings, "UTC", "").conflict).toBeUndefined();
+  expect(followUpRequest("model", sources, [], settings, "UTC", true)).toMatchObject({ max_tokens: 850 });
 });

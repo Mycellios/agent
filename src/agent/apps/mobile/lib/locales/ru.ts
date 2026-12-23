@@ -1,4 +1,7 @@
 export const RU_MESSAGES: Record<string, string> = {
+  "Check now": "Проверить сейчас",
+  "Mailbox check queued. Refresh to see the result.": "Проверка почты в очереди. Обновите страницу, чтобы увидеть результат.",
+  "You have a private suggestion.": "У вас есть личное предложение.",
   "Active · 15 min": "Активно · 15 мин",
   "Alert sent": "Уведомление отправлено",
   "Alerts": "Уведомления",

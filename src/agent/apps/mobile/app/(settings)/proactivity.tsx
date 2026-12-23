@@ -6,13 +6,14 @@ import type {
   FollowUpSettings,
 } from "@mycellios/contracts";
 import { setStringAsync } from "expo-clipboard";
-import { useFocusEffect } from "expo-router";
-import { useCallback, useRef, useState } from "react";
+import { useFocusEffect, useLocalSearchParams } from "expo-router";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { ActivityIndicator, ScrollView, TextInput, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { NativeSegmentedControl } from "../../components/native-segmented-control";
 import { SettingsFooter, SettingsGroup, SettingsRow, SettingsSwitch } from "../../components/settings-group";
-import { rpc } from "../../lib/api";
+import { suggestionRead } from "../../lib/suggestion-notice";
+import { captureApiRequestContext, rpc } from "../../lib/api";
 import { useI18n } from "../../lib/i18n";
 import { useMobileTokens, useResolvedAppearance } from "../../lib/native";
 import { useSideInsets } from "../../lib/side-insets";
@@ -151,7 +152,17 @@ export default function Proactivity() {
     scheme = useResolvedAppearance(),
     side = useSideInsets();
   const [view, setView] = useState<AssistanceView | null>(null);
-  const [tab, setTab] = useState("topics");
+  const [queued, setQueued] = useState(false);
+  const params = useLocalSearchParams();
+  const spaceId = typeof params.spaceId === "string" && /^[a-zA-Z0-9_-]{1,160}$/.test(params.spaceId) ? params.spaceId : undefined;
+  const [tab, setTab] = useState(params.followUps === "list" ? "list" : "topics");
+  const pin = useCallback(async () => spaceId ? { requestContext: await captureApiRequestContext(spaceId), skipSpaceAuthRecovery: true } : undefined, [spaceId]);
+  const noticeId = view?.noticeId;
+  useEffect(() => {
+    if (tab !== "list" || !noticeId) return;
+    suggestionRead(noticeId);
+    void pin().then(options => rpc("preferences/followUpNotice", { action: "read", id: noticeId }, options)).catch(() => undefined);
+  }, [tab, noticeId, pin]);
   const [busy, setBusy] = useState(false),
     [failed, setFailed] = useState(false);
   const request = useRef(0);
@@ -163,8 +174,9 @@ export default function Proactivity() {
       const next = await rpc<AssistanceView>(
         update ? "preferences/updateAssistance" : "preferences/assistance",
         update,
+        ...(spaceId ? [await pin()] as const : []),
       );
-      if (request.current === id) setView(next);
+      if (request.current === id) { setView(next); setQueued(update?.change.kind === "check"); }
     } catch {
       if (request.current === id) {
         setFailed(true);
@@ -173,7 +185,7 @@ export default function Proactivity() {
     } finally {
       if (request.current === id) setBusy(false);
     }
-  }, []);
+  }, [spaceId, pin]);
   useFocusEffect(
     useCallback(() => {
       setView(null);
@@ -331,6 +343,8 @@ export default function Proactivity() {
         {tab === "list" && (
           <>
             <SettingsGroup>
+              {view.canCheck && <SettingsRow title={t("Check now")} disabled={busy} onPress={() => save({ kind: "check" })} />}
+              {queued && <SettingsFooter>{t("Mailbox check queued. Refresh to see the result.")}</SettingsFooter>}
               <SettingsRow title={t("Refresh")} disabled={busy} onPress={() => void load()} />
             </SettingsGroup>
             {!view.offers.length && (

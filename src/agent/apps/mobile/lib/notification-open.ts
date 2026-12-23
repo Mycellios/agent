@@ -1,6 +1,8 @@
+import { suggestionTarget } from "./suggestion-notice";
 import { productAppUrl } from "@mycellios/contracts";
 
 export type NotificationRoute =
+  | { pathname: "/(settings)/proactivity"; params: { spaceId: string; followUps: "list" } }
   | {
       pathname: "/thread";
       params: { botId: string; threadId?: string; taskThreadId?: string; spaceId?: string; name?: string };
@@ -38,6 +40,8 @@ function notificationField(data: Record<string, unknown>, key: string): string |
 export function notificationOpenTarget(data: unknown): NotificationRoute | null {
   if (!data || typeof data !== "object" || Array.isArray(data)) return null;
   const record = data as Record<string, unknown>;
+  const suggestion = suggestionTarget(record);
+  if (suggestion) return { pathname: "/(settings)/proactivity", params: { spaceId: suggestion.spaceId, followUps: "list" } };
   const threadId = notificationField(record, "threadId");
   const spaceId = notificationField(record, "spaceId");
   const name = notificationField(record, "name");

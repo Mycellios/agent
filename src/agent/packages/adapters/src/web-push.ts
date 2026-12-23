@@ -1,3 +1,4 @@
+import { followUpNotice } from "./assistance-notice.js";
 import { createHash, randomUUID } from "node:crypto";
 import type {
   AdapterContext,
@@ -60,6 +61,7 @@ const HIDDEN_PREVIEW_BODY: Record<NotificationKind, string> = {
 };
 
 export function privateNotification(message: NotificationMessage, previews: boolean) {
+  if (message.suggestion === true && message.kind === "completion") return { title: "Mycellios", body: "You have a private suggestion." };
   // Even opt-in previews must not reveal common credentials or arbitrarily long content.
   const clean = (text: string, limit: number) =>
     text
@@ -330,6 +332,7 @@ export class WebPushService {
           accountId: context.userId,
           ...privateNotification({ ...message, title: name }, settings.previews),
           ...transportKind(message.kind),
+          ...(followUp && message.suggestion ? { suggestion: true } : {}),
           preview: settings.previews,
           avatar: legacyArt ? art.id : undefined,
           avatarArt: art && !legacyArt ? art.id : undefined,
@@ -599,6 +602,12 @@ export class WebPushService {
           payload = JSON.stringify(saved);
         } else {
           const currentSettings = await this.settings(device.userId);
+          if (saved.suggestion === true && !(await followUpNotice(this.db,
+            { userId: device.userId, spaceId: row.spaceId },
+            { action: "push", id: row.runId.slice(FOLLOW_UP_RUN.length) }, currentSettings))) {
+            await finish();
+            return;
+          }
           payload = JSON.stringify({
             ...saved,
             ...privateNotification({ ...saved, kind: row.kind }, currentSettings.previews),
