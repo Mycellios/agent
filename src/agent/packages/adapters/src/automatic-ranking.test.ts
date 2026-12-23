@@ -65,6 +65,16 @@ it("respects quota resets, failed routes and successful recovery", () => {
   expect(first([hold], now + 13 * hour)).toBe("a");
 });
 
+it("only maps exact Codex benchmark aliases and prioritizes configured overrides", () => {
+  const candidates = ["openai", "openai-codex"].flatMap(provider =>
+    ["gpt-6.3-astra", "gpt-6.2-sol", "gpt-6.1-terra", "gpt-6.3-astra-mini"].map(modelId =>
+      ({ provider, modelId, credentialId: "id", credentialUpdatedAt: new Date(0), recommended: false })));
+  const order = ["gpt-6-3-astra-mini", "gpt-6-3-astra", "gpt-6-2-sol", "gpt-6-1-terra"];
+  expect(orderSubscriptions(candidates, order, [])).toEqual(candidates.slice(4, 7));
+  vi.stubEnv("MYCELLIOS_MODEL_RANKING_ALIASES", JSON.stringify({ "openai-codex:gpt-6.3-astra": "custom" }));
+  expect(orderSubscriptions(candidates, [...order, "custom"], [])).toEqual([candidates[5], candidates[6], candidates[4]]);
+});
+
 it("routes real catalog subscriptions by task, excluding paid, unknown and unavailable models", async () => {
   const provider = "openai-codex";
   const models = offeredCatalog(listAvailablePiCatalog({ [provider]: "oauth" })).filter(m => m.provider === provider);
@@ -97,6 +107,19 @@ it("routes real catalog subscriptions by task, excluding paid, unknown and unava
   expect(restricted?.modelId).toBe(b!.id);
   await expect(resolveMemberMainModel({ prisma, secretStore, codexCatalog: { read: async () => [] } },
     { userId: "user", spaceId: "space" }, "account", { specialty: "coding" })).rejects.toThrow(/current sign-in/);
+  const chooseLive = (slugs: string[]) => resolveMemberMainModel({
+    prisma, secretStore, codexCatalog: { read: async () => slugs.map(slug =>
+      ({ slug, supportsFastTier: false, supportsImages: true, reasoningEfforts: [] })) },
+  }, { userId: "user", spaceId: "space" }, "account", { specialty: "coding" });
+  path = join(dir, "live.json");
+  vi.stubEnv("MYCELLIOS_MODEL_RANKINGS_PATH", path);
+  publish({ ...rankings, coding: ["gpt-5.3-codex-spark", "gpt-6-3-astra", "gpt-6-2-sol", "gpt-6-1-terra", "gpt-6-luna"] });
+  const newer = ["gpt-6.3-astra", "gpt-6.2-sol", "gpt-6.1-terra"];
+  await expect(chooseLive(newer)).rejects.toThrow(/current sign-in/);
+  for (const [index, expected] of newer.entries()) {
+    const selection = await chooseLive(["gpt-6-luna", "gpt-5.3-codex-spark", ...newer.slice(index)]);
+    expect(selection?.modelId).toBe(expected);
+  }
   automatic = false;
   expect((await choose("debug this code"))?.modelId).toBe("manual");
 });

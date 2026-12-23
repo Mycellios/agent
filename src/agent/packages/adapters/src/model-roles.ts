@@ -13,10 +13,10 @@ import { resolveAutoReviewChecker } from "./auto-review.js";
 import type { ModelChoice, ModelCredential } from "./model-selection.js";
 import { findConnectedModelCredential, loadStoredModelSecret, UnavailableModelForAuthError } from "./model-selection.js";
 import { orderSubscriptions, readRankings, type Candidate, type Specialty } from "./automatic-ranking.js";
-import { codexAccountHandle, type CodexLiveCatalog } from "./pi-codex-catalog.js";
+import { applyCodexLiveCatalog, codexAccountHandle, type CodexLiveCatalog } from "./pi-codex-catalog.js";
 import { parseModelSecret } from "./pi-oauth.js";
 import { offeredCatalog } from "./pi-models.js";
-import { listAvailablePiCatalog, modelCredentialAuthKindFromPlaintext } from "./pi-catalog-availability.js";
+import { catalogModelAvailableForAuth, listAvailablePiCatalog, modelCredentialAuthKindFromPlaintext } from "./pi-catalog-availability.js";
 
 /** The deployment's configuration that stands in for a member who chose nothing. */
 export type DeploymentModelDefaults = {
@@ -133,11 +133,16 @@ async function automaticSubscription(
       const parsed = parseModelSecret(secret.plaintext);
       const account = parsed.kind === "oauth" && codexAccountHandle(parsed.credential);
       const live = account ? await deps.codexCatalog.read(userId, account, { waitMs: 250 }).catch(() => undefined) : undefined;
-      const listed = entries.filter(entry => live?.some(m => m.slug === entry.id));
       // On a cold or unavailable catalog retain the existing default, never guess an upgrade.
       if (live !== undefined) {
-        if (!listed.length) unavailableSubscription = true;
-        entries = listed;
+        // An empty base keeps an unverified catalog from falling back to bundled models.
+        entries = offeredCatalog(applyCodexLiveCatalog([], {
+          byProvider: { [canonical]: authKind },
+          byModel: {},
+          secretIdByProvider: { [canonical]: secretId },
+        }, new Map([[secretId, live]])).filter(entry =>
+          !entry.placeholder && usableModelId(entry.id) && catalogModelAvailableForAuth(canonical, entry.id, authKind)));
+        if (!entries.length) unavailableSubscription = true;
       } else {
         const fallback = entries.find(entry => entry.recommended) ?? entries[0];
         entries = fallback ? [fallback] : [];

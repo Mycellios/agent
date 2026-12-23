@@ -67,7 +67,12 @@ export type Candidate = { provider: string; credentialId: string; modelId: strin
 export function orderSubscriptions<T extends Candidate>(
   candidates: T[], ranking: readonly string[], holds: readonly RouteHold[], now = Date.now(), images = false,
 ): T[] {
-  const ids: Record<string, string> = aliases();
+  const ids: Record<string, string> = {
+    "openai-codex:gpt-6.3-astra": "gpt-6-3-astra",
+    "openai-codex:gpt-6.2-sol": "gpt-6-2-sol",
+    "openai-codex:gpt-6.1-terra": "gpt-6-1-terra",
+    ...aliases(),
+  };
   const slugOf = (m: Candidate) => ids[m.provider + ":" + m.modelId] ?? m.modelId;
   const available = new Set(candidates.map(slugOf));
   const matches = ranking.filter(slug => available.has(slug));
