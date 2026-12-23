@@ -21,6 +21,7 @@ vi.mock("../lib/space-rpc", () => {
 });
 vi.mock("@lingui/react/macro", () => ({
   useLingui: () => ({
+    i18n,
     t: (parts: TemplateStringsArray, ...values: string[]) =>
       parts.reduce((text, part, i) => text + part + (values[i] ?? ""), ""),
   }),
@@ -154,6 +155,20 @@ afterEach(async () => {
   vi.unstubAllGlobals();
 });
 describe("shared role editor", () => {
+  it.each([
+    [true, "Try other connections if this model fails"],
+    [false, "Use Automatic if none are available"],
+  ] as const)("shows the enabled backup switch and daily budget with automaticModel=%s", async (automaticModel, label) => {
+    preferences.micos.mockResolvedValue({
+      revision: 4, defaults: { automaticModel, automaticBackup: true, pendingBackupDailyMicros: 500_000 },
+    });
+    await render({ compactPrimary: true });
+    const backup = () => container.querySelector(`[role="switch"][aria-label="${label}"]`);
+    await vi.waitFor(() => expect(backup()?.getAttribute("aria-checked")).toBe("true"));
+    expect(container.textContent).toContain(label);
+    expect([...container.querySelectorAll("button")].some(button => button.textContent === "0.5 Credits/day")).toBe(true);
+  });
+
   it("keeps the account order through automatic mode and promotes a model on the same account", async () => {
     saved = { primary: pin(chat), backups: [pin(mini)] };
     await render({ compactPrimary: true });

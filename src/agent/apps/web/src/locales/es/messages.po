@@ -21744,3 +21744,6 @@ msgstr "Arrastra para cambiar el orden. Si falla el primer modelo, tus Micos pro
 
 msgid "Your Micos will only use Credits with your permission."
 msgstr "Tus Micos solo usarán Créditos con tu permiso."
+
+msgid "Try other connections if this model fails"
+msgstr "Probar otras conexiones si falla este modelo"

@@ -21406,3 +21406,6 @@ msgstr "Drag to reorder. If the first model fails, your Micos will try the next 
 
 msgid "Your Micos will only use Credits with your permission."
 msgstr "Your Micos will only use Credits with your permission."
+
+msgid "Try other connections if this model fails"
+msgstr "Try other connections if this model fails"

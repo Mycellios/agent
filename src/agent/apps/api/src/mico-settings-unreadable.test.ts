@@ -53,3 +53,20 @@ describe("updateMicoSettings with preferences this server cannot read", () => {
     expect(update).toHaveBeenCalledTimes(3);
   });
 });
+
+it("keeps model mode outside the strict account preferences used by earlier versions", async () => {
+  const micoDefaults = { automaticBackup: false, accountInstructions: "Keep this" };
+  const update = vi.fn();
+  const tx = {
+    user: {
+      updateMany: async () => ({ count: 1 }),
+      findUniqueOrThrow: async () => ({ automaticModel: true, micoDefaults, micoSettingsVersion: 2 }),
+      update,
+    },
+    bot: { findMany: async () => [] },
+  };
+  const db = { $transaction: async (fn: (client: unknown) => Promise<unknown>) => fn(tx) } as never;
+  const state = await updateMicoSettings(db, actor, { revision: 1, kind: "defaults", patch: { automaticModel: true } });
+  expect(update).toHaveBeenCalledWith({ where: { id: "u1" }, data: { automaticModel: true } });
+  expect(state.defaults).toMatchObject({ ...micoDefaults, automaticModel: true });
+});

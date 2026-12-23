@@ -5071,7 +5071,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
           }),
         );
         const micoOwnerPromise = startedEarly(() =>
-          deps.prisma.user.findUniqueOrThrow({ where: { id: run.userId }, select: { micoDefaults: true } }),
+          deps.prisma.user.findUniqueOrThrow({ where: { id: run.userId }, select: { micoDefaults: true, automaticModel: true } }),
         );
         const answerFieldsPromise = startedEarly(() =>
           ownedWorkflow ? workflowAnswerFields(deps.prisma, run, thread) : Promise.resolve(undefined),
@@ -6173,6 +6173,8 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
             { userId: run.userId, spaceId: run.spaceId },
             "approval",
             {},
+            undefined,
+            main,
           ));
         // Approval changes made while a run is active apply to its next tool.
         const loadAutoReviewPreference = async () => {
@@ -11470,13 +11472,13 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
           // Re-read the account default too: it can be revoked without touching the bot row.
           let defaults: unknown = micoOwner.micoDefaults;
           try {
-            const savedOwner = await deps.prisma.user.findUnique({ where: { id: run.userId }, select: { micoDefaults: true } });
+            const savedOwner = await deps.prisma.user.findUnique({ where: { id: run.userId }, select: { micoDefaults: true, automaticModel: true } });
+            if (savedOwner?.automaticModel !== micoOwner.automaticModel) return false;
             if (savedOwner) defaults = savedOwner.micoDefaults;
           } catch {
             // Keep the defaults captured for this run when the client cannot re-read them.
           }
           if (effectiveMicoSettings(defaults, savedBot.micoPreferences).automaticBackup !== true) return false;
-          if (readMicoDefaults(defaults).automaticModel !== ownerDefaults.automaticModel) return false;
           if (main?.automatic) return configuredBackups.length === 0;
           const role = await effectiveModelRole(deps.prisma, run, "main", { settings, deployment: runDeployment });
           return quotaBackupScope([], role.backups) === quotaBackupScope([], configuredBackups);

@@ -3087,7 +3087,7 @@
   speech/transcription services and tool-less demos are not Mico chat capacity.
   A native provider whose connection already grants catalog access can select
   its models directly. Keep enabling a model separate from selecting it.
-- Account AI models stores the Automatic switch in Mico defaults separately
+- Account AI models stores the Automatic switch in User.automaticModel separately
   from the ordered main role. Preserve saved choices across mode changes and
   keep Space and Mico overrides. Automatic prefers an included subscription
   without changing Credit permissions. Check model-roles, mico-settings,

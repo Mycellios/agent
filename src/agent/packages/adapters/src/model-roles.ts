@@ -1,4 +1,4 @@
-import { isDeviceModelProvider, readMicoDefaults, routeCostClass } from "@mycellios/contracts";
+import { isDeviceModelProvider, ThinkingLevelSchema, routeCostClass } from "@mycellios/contracts";
 import type { AgentRunRequest, SecretStore } from "@mycellios/adapter-kit";
 import type {
   ModelRole,
@@ -56,13 +56,18 @@ export async function effectiveModelRole(
   role: ModelRole,
   defaults: DeploymentModelDefaults,
   requested?: SettingsScope,
+  resolvedMain?: MemberMainModel | null,
 ): Promise<EffectiveModelRole> {
+  if (role === "main" && resolvedMain?.automatic) {
+    const { provider, modelId, credentialId, thinkingLevel } = resolvedMain;
+    return { primary: { provider, modelId, credentialId, thinkingLevel }, backups: [], primarySource: "member" };
+  }
   const own = await appliedModelRole(prisma, scope, role, requested);
   if (own.primary) return { ...own, primarySource: "member" };
   // An unset approval choice follows the effective main model, including its
   // connection and scope. Resolve afresh rather than copying a model ID on save.
   if (role === "approval") {
-    const main = await effectiveModelRole(prisma, scope, "main", defaults, requested);
+    const main = await effectiveModelRole(prisma, scope, "main", defaults, requested, resolvedMain);
     if (main.primary) {
       return { ...main, primarySource: "main", backups: own.backups.length ? own.backups : main.backups };
     }
@@ -109,8 +114,10 @@ async function automaticSubscription(
     const modelId = defaultCatalogModelId(provider, secret.plaintext);
     if (!modelId) continue;
     const preference = userPreferences[0];
+    const effort = ThinkingLevelSchema.safeParse(preference?.modelId === modelId ? preference.thinkingLevel : null);
     return {
       provider, modelId, credentialId: id, automatic: true,
+      ...(effort.success ? { thinkingLevel: effort.data } : {}),
       credential: { ...row, defaultModel: preference?.modelId ?? null, thinkingLevel: preference?.thinkingLevel ?? null },
     };
   }
@@ -121,18 +128,25 @@ async function automaticSubscription(
 export async function resolveMemberMainModel(
   deps: { prisma: PrismaClient; secretStore: Pick<SecretStore, "load"> },
   scope: { userId: string; spaceId: string },
+  requested?: SettingsScope,
 ): Promise<MemberMainModel | null> {
-  const target = await modelRoleTarget(deps.prisma, scope);
+  const target = await modelRoleTarget(deps.prisma, scope, requested);
   const { primary, backups } = await getModelRole(deps.prisma, target, "main");
   let automatic = false;
   if (target.scope === "account") {
     const owner = await deps.prisma.user?.findUnique?.({
-      where: { id: scope.userId }, select: { micoDefaults: true },
+      where: { id: scope.userId }, select: { automaticModel: true },
     });
-    automatic = readMicoDefaults(owner?.micoDefaults).automaticModel ?? (!primary && !backups.length);
+    automatic = owner?.automaticModel ?? (!primary && !backups.length);
     if (owner && automatic) {
       const included = await automaticSubscription(deps, scope.userId);
-      if (included) return included;
+      if (included) {
+        // Effort belongs to a model. Never carry it to a different automatic pick.
+        if (primary?.thinkingLevel && backupChoiceKey(primary) === backupChoiceKey(included)) {
+          return { ...included, thinkingLevel: primary.thinkingLevel };
+        }
+        return included;
+      }
     }
   }
   // Without a subscription retain the configured primary and its existing funding checks.

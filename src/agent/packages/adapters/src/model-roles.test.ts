@@ -390,16 +390,16 @@ describe("model roles", () => {
 });
 
 describe("automatic account model", () => {
-  const stored = { role: "main", position: 0, provider: "manual", modelId: "chosen", thinkingLevel: null, credentialId: "manual" };
+  const stored: RoleRow & { credentialId: string } = { role: "main", position: 0, provider: "manual", modelId: "chosen", thinkingLevel: null, credentialId: "manual" };
   const oauth = JSON.stringify({ type: "oauth", access: "test", refresh: "test", expires: 9999999999999 });
-  function resolve(automaticModel?: boolean, rows = [stored], space = false, subscribed = true) {
+  function resolve(automaticModel?: boolean, rows = [stored], space = false, subscribed = true, effortModel?: string) {
     const roles = roleClient(rows);
-    const connection = (provider: string) => ({ ...credential(provider, null), id: provider, userPreferences: [] });
+    const connection = (provider: string) => ({ ...credential(provider, null), id: provider, userPreferences: effortModel ? [{ modelId: effortModel, thinkingLevel: "high" }] : [] });
     const prisma = {
       ...roles,
       spaceModelRoleChoice: roles.userModelRoleChoice,
       spaceSettingOverride: { findUnique: async () => space ? { setting: "models" } : null },
-      user: { findUnique: async () => ({ micoDefaults: automaticModel === undefined ? {} : { automaticModel } }) },
+      user: { findUnique: async () => ({ automaticModel }) },
       userModelCredential: {
         findMany: async () => subscribed ? [connection("openrouter"), connection("openai-codex")] : [connection("openrouter")],
         findFirst: async ({where}: {where:{id:string}}) => connection(where.id),
@@ -414,6 +414,25 @@ describe("automatic account model", () => {
       expect(result).toMatchObject({ provider: "openai-codex", credentialId: "openai-codex", automatic: true });
       expect(result?.modelId).toBeTruthy();
     }
+  });
+  it("preserves effort for the same automatic model only", async () => {
+    const automatic = await resolve(true);
+    const same = { ...stored, provider: automatic!.provider, modelId: automatic!.modelId, thinkingLevel: "low" };
+    expect((await resolve(true, [same]))?.thinkingLevel).toBe("low");
+    expect((await resolve(true, [stored], false, true, automatic?.modelId))?.thinkingLevel).toBe("high");
+    expect((await resolve(true, [stored], false, true, "different"))?.thinkingLevel).toBeUndefined();
+  });
+  it("uses the active subscription for inherited reviews without the custom backups", async () => {
+    const main = await resolve(true);
+    const roles = roleClient([stored, { ...stored, position: 1, modelId: "suspended" }]);
+    for (const role of ["main", "approval"] as const) {
+      const active = await effectiveModelRole(roles, scope, role, {}, undefined, main);
+      expect(active.primary).toMatchObject({ provider: "openai-codex", modelId: main?.modelId });
+      expect(active.primary).not.toHaveProperty("credential");
+      expect(active.backups).toEqual([]);
+    }
+    const explicit = roleClient([{ ...stored, role: "approval" }]);
+    expect((await effectiveModelRole(explicit, scope, "approval", {}, undefined, main)).primary?.modelId).toBe("chosen");
   });
   it("keeps only an explicitly configured primary when no subscription is available", async () => {
     expect(await resolve(true, [], false, false)).toBeNull();

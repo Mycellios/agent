@@ -123,8 +123,9 @@ function useModelPreferences(userId: string, spaceId: string, enabled: boolean, 
   return { read, write };
 }
 
-function AutomaticBackup({ read, write }: ReturnType<typeof useModelPreferences>) {
+function AutomaticBackup({ read, write, automatic }: ReturnType<typeof useModelPreferences> & { automatic: boolean }) {
   const { t, i18n } = useLingui();
+  const label = automatic ? t`Try other connections if this model fails` : t`Use Automatic if none are available`;
   const dailyLabel = (credits: number) => {
     const amount = credits.toLocaleString(i18n.locale || "en", { maximumFractionDigits: 6 });
     return credits === 1 ? t`1 Credit/day` : t`${amount} Credits/day`;
@@ -132,8 +133,8 @@ function AutomaticBackup({ read, write }: ReturnType<typeof useModelPreferences>
   return (
     <div className="mt-3 grid gap-2">
       <div className="flex items-center justify-between gap-3 px-1">
-        <span className="text-sm">{t`Use Automatic if none are available`}</span>
-        {read.data ? <Switch aria-label={t`Use Automatic if none are available`} checked={read.data.enabled}
+        <span className="text-sm">{label}</span>
+        {read.data ? <Switch aria-label={label} checked={read.data.enabled}
           disabled={read.isFetching || read.isError || write.isPending}
           onCheckedChange={enabled => write.mutate({ revision: read.data.revision, patch: { automaticBackup: enabled } })} /> : null}
       </div>
@@ -670,7 +671,7 @@ export function ModelRoleSettings({
           </li>
         ) : null}
       </ol>}
-      {compactPrimary && showList && <AutomaticBackup {...preferences} />}
+      {compactPrimary && settings && read.data && <AutomaticBackup {...preferences} automatic={automatic} />}
       {compactPrimary && <p className="mt-2 flex items-center gap-2 px-1 text-xs text-muted-foreground">
         <LockKeyhole aria-hidden className="size-3.5 shrink-0" />
         {t`Your Micos will only use Credits with your permission.`}
