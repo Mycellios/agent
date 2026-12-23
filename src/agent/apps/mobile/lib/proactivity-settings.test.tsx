@@ -31,7 +31,13 @@ vi.mock("react-native-safe-area-context", () => ({
   SafeAreaView: ({ children }: { children: ReactNode }) => <div>{children}</div>,
 }));
 vi.mock("@expo/ui/community/menu", () => ({
-  MenuView: ({ children }: { children: ReactNode }) => <div>{children}</div>,
+  MenuView: ({ children, title, onPressAction }: {
+    children: ReactNode;
+    title: string;
+    onPressAction: (event: { nativeEvent: { event: string } }) => void;
+  }) => <div>{children}{title === "Time zone" && (
+    <button onClick={() => onPressAction({ nativeEvent: { event: "Asia/Tokyo" } })}>Asia/Tokyo</button>
+  )}</div>,
 }));
 vi.mock("../components/settings-group", () => ({
   SettingsGroup: ({ children }: { children: ReactNode }) => <section>{children}</section>,
@@ -117,6 +123,11 @@ it("shows private drafts on mobile and enables contact only through an explicit 
     await click("Check now");
     expect(rpc).toHaveBeenLastCalledWith("preferences/updateAssistance", { revision: 2, change: {kind: "check"} });
     await click("Alerts");
+    await click("Asia/Tokyo");
+    expect(rpc).toHaveBeenLastCalledWith("preferences/updateAssistance", {
+      revision: 2,
+      change: { kind: "topics", settings: DEFAULT_FOLLOW_UP_SETTINGS, zone: "Asia/Tokyo" },
+    });
     await click("Send me suggestions");
     expect(rpc).toHaveBeenLastCalledWith("preferences/updateAssistance", {
       revision: 2,

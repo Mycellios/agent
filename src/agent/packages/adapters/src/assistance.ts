@@ -39,6 +39,7 @@ import {
   type Source,
 } from "./follow-up-policy.js";
 import {
+  assistanceZone,
   initial,
   fingerprint,
   journal,
@@ -61,8 +62,6 @@ function requireCurrent(value: unknown): asserts value {
   if (!value) throw new AssistanceConflict();
 }
 type Session = NonNullable<Awaited<ReturnType<typeof access>>>;
-const clockZone = (zone: string | null, now: Date) =>
-  zone && localClock(now, zone) ? zone : Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
 const privateTasks = (scope: Owner & { botId: string }) => ({
   ...privateMain,
   userId: scope.userId,
@@ -607,7 +606,7 @@ async function snapshot(db: Db, { userId, spaceId }: Owner, now: Date) {
     primaryId: saved?.botId ?? null,
     controls,
     settings,
-    zone: settings.zone ?? clockZone(user.timezone, now),
+    zone: assistanceZone(data, user.timezone, now),
     available: ready && (!saved || !!session || !settings.enabled),
     confirm,
     notify: !!session?.notify,
@@ -674,23 +673,29 @@ export async function updateAssistance(
         requireCurrent(locked.count === 1);
         const { view, rows, saved, raw, mail, e, github } = await snapshot(tx, owner, new Date());
         if (change.kind === "topics") {
+          if (change.zone !== undefined) {
+            requireCurrent(saved && !view.confirm);
+            saved.data.zone = change.zone;
+          }
           await tx.user.update({
             where: { id: userId },
             data: {
               micoDefaults: {
                 ...z.record(z.string(), z.unknown()).parse(raw ?? {}),
-                followUps: { ...change.settings, zone: change.zone },
+                followUps: change.settings,
               } as Prisma.InputJsonObject,
             },
           });
-          if (saved && (!change.settings.waiting || !change.settings.enabled))
-            await persist(tx, owner, {
-              ...saved.data,
-              watches: (saved.data.watches ?? []).map(({ failure, error, ...w }) => ({ ...w, next: 0 })),
-              owed: [],
-              proofs: [],
-              checkedAt: null,
-            });
+          const clearWaiting = !change.settings.waiting || !change.settings.enabled;
+          if (saved && clearWaiting) {
+            const data = saved.data;
+            data.watches = (data.watches ?? []).map(({ failure, error, ...w }) => ({ ...w, next: 0 }));
+            data.owed = [];
+            data.proofs = [];
+            data.checkedAt = null;
+          }
+          if (saved && (change.zone !== undefined || clearWaiting))
+            await persist(tx, owner, saved.data);
         } else if (change.kind === "select") {
           const bot = rows.find((b) => b.id === change.botId);
           if (change.botId !== null)
@@ -702,6 +707,7 @@ export async function updateAssistance(
           if (saved) await tx.localMemoryReview.delete({ where: { id } });
           if (!bot?.thread || !change.version) return null;
           const result: Journal = {
+            ...(saved?.data.zone ? { zone: saved.data.zone } : {}),
             version: change.version,
             controls: initial,
             mailboxVersion: null,

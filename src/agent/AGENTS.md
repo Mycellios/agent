@@ -683,6 +683,8 @@
   assistance and follow-ups.postgres tests after changing these paths.
   Never send a draft or close a chat plan from email. Keep assistance state in
   the encrypted review journal, isolated from review cursors and shared spending.
+  Store the optional alert timezone in that journal, never in the strict
+  account defaults. Preserve it on a primary switch and clear it on deselection.
   Keep up to 24 references to the nearest open deadlines in the encrypted
   journal. Recheck the original message, its hash and current permissions even
   when it falls outside the recent-message window. Never restore deleted text.

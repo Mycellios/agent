@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { z } from "zod";
-import { AssistanceControls, AssistanceEvent } from "@mycellios/contracts";
+import { localClock } from "@mycellios/core";
+import { AssistanceControls, AssistanceEvent, TimeZoneSchema } from "@mycellios/contracts";
 import { appliedModelRole, type Prisma } from "@mycellios/db";
 
 export type Db = Prisma.TransactionClient;
@@ -16,6 +17,7 @@ export const initial: AssistanceControls = {
   mailboxId: null,
 };
 export const Journal = z.object({
+  zone: TimeZoneSchema.optional(),
   version: z.string(),
   controls: AssistanceControls,
   mailboxVersion: z.string().nullable(),
@@ -87,6 +89,14 @@ export const Journal = z.object({
   ),
 });
 export type Journal = z.infer<typeof Journal>;
+
+// A topic edit must not turn the account or server fallback into a fixed preference.
+export function assistanceZone(data: Journal | undefined, timezone: string | null, now: Date) {
+  return data?.zone ?? (timezone && localClock(now, timezone)
+    ? timezone
+    : Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC");
+}
+
 // This encrypted, zero-cost row cannot advance either review cursor. It follows
 // the selected main thread's deletion and the same owner RLS as review results.
 export async function journal(db: Db, { userId, spaceId }: Owner) {

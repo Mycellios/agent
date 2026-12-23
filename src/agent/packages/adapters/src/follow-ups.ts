@@ -1,5 +1,5 @@
 import { itinerary } from "./assistance-conflict.js";
-import { allowance, journal, modelVersions, withinBudget } from "./assistance-store.js";
+import { allowance, assistanceZone, journal, modelVersions, withinBudget } from "./assistance-store.js";
 import { followUpModel } from "./follow-up-model.js";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
@@ -141,11 +141,7 @@ export async function access(db: Db, threadId: string, now: Date) {
       selected.data.version !== (await modelVersions(db, { userId, spaceId }))(thread.bot).version)
   )
     return null;
-  const zone =
-    settings.zone ??
-    (user.timezone && localClock(now, user.timezone)
-      ? user.timezone
-      : Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC");
+  const zone = assistanceZone(selected?.data, user.timezone, now);
   // The existing encrypted purchase journal is unique by thread, generation and sequence.
   // Non-negative generations belong to memory. The negative mirror is a separate cursor
   // for follow-ups, so a one-message check cannot consume memory or skill learning input.

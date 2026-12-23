@@ -234,7 +234,6 @@ export default function Proactivity() {
     save({
       kind: "topics",
       settings: { ...settings, ...patch },
-      zone: patch.zone ?? view.zone,
     });
   const control = (patch: Partial<typeof controls>) => {
     const next = { ...controls, ...patch };
@@ -481,7 +480,9 @@ export default function Proactivity() {
                 (v) => topics({ [k]: Number(v) }),
               ),
             )}
-            {menu(
+            {!primary || view.confirm ? (
+              <SettingsRow title={t("Time zone")} value={view.zone} disabled />
+            ) : menu(
               t("Time zone"),
               view.zone,
               Array.from(
@@ -492,7 +493,7 @@ export default function Proactivity() {
                   ...(Intl.supportedValuesOf?.("timeZone") ?? []),
                 ]),
               ).map((id) => ({ id, title: id })),
-              (zone) => topics({ zone }),
+              (zone) => save({ kind: "topics", settings, zone }),
             )}
           </SettingsGroup>
         )}

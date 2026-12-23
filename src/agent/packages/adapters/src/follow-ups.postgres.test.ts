@@ -10,8 +10,8 @@ import { dispatchBackgroundJob, followUpJob } from "@mycellios/adapter-kit";
 import { randomUUID } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { asSystem, createDb, runAsTenant, type PrismaClient } from "@mycellios/db";
-import { DEFAULT_FOLLOW_UP_SETTINGS } from "@mycellios/contracts";
-import { handleFollowUp, followUpContext } from "./follow-ups.js";
+import { MicoDefaults, DEFAULT_FOLLOW_UP_SETTINGS } from "@mycellios/contracts";
+import { access, handleFollowUp, followUpContext } from "./follow-ups.js";
 
 const url = process.env.TEST_DATABASE_URL;
 (url ? describe : describe.skip)("Private follow-ups on encrypted PostgreSQL", () => {
@@ -467,6 +467,41 @@ const url = process.env.TEST_DATABASE_URL;
       version: bot.version,
     });
   }
+  it("keeps the primary's zone out of strict legacy defaults across edits and primary switches", async () => {
+    const { userId, spaceId } = scope;
+    const defaults = { responseStyle: "classic", gitCoauthor: false };
+    await system.user.update({ where: { id: userId }, data: { micoDefaults: defaults } });
+    const other = await system.bot.create({ data: { userId, spaceId, name: "Other", color: "ink" } });
+    const thread = await system.thread.create({ data: { userId, spaceId, botId: other.id } });
+    const selected = await selectPrimary();
+    const active = await change(selected.revision, {
+      kind: "controls",
+      controls: { ...selected.controls, contact: true },
+      mailboxVersion: null,
+    });
+    const settings = { ...active.settings, idea: true, startHour: 8 };
+    const zone = "Asia/Tokyo";
+    const updated = await change(active.revision, { kind: "topics", settings, zone });
+    const user = await system.user.findUniqueOrThrow({ where: { id: userId } });
+    expect(user.timezone).toBe("UTC");
+    expect(user.micoDefaults).toEqual({ ...defaults, followUps: settings });
+    expect(MicoDefaults.safeParse(user.micoDefaults).success).toBe(true);
+    expect(await read()).toMatchObject({ zone, settings, controls: { contact: true } });
+    const edited = await change(updated.revision, { kind: "topics", settings: { ...settings, waiting: false } });
+    expect(edited.zone).toBe(zone);
+    const switched = await change(edited.revision, {
+      kind: "select",
+      botId: other.id,
+      version: edited.bots.find((b) => b.id === other.id)!.version,
+    });
+    expect(switched).toMatchObject({ zone, controls: { contact: false } });
+    const session = await runAsTenant(scope, () => access(db.prisma, thread.id, now));
+    expect(session?.zone).toBe(zone);
+    const cleared = await change(switched.revision, { kind: "select", botId: null, version: null });
+    expect(cleared.zone).toBe("UTC");
+    await expect(change(cleared.revision, { kind: "topics", settings, zone })).rejects.toBeInstanceOf(AssistanceConflict);
+    expect(await read()).toMatchObject({ revision: cleared.revision, zone: "UTC", settings: { waiting: false } });
+  });
   it.each([false, true])("checks both quotes in the same purchase and drops deleted evidence (separate turns %s)", async (separate) => {
     const deps = fixture();
     const arrival = "Mon train arrive demain à Paris à 18h30.";

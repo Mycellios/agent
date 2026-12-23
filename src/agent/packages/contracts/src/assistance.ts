@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { TimeZoneSchema } from "./domain.js";
 import { FollowUpSettings } from "./mico-settings.js";
 
 export const AssistanceKind = z.enum(["conflict", "unblocked", "commitment", "waiting", "goal", "idea"]);
@@ -84,17 +85,7 @@ export const AssistanceChange = z.discriminatedUnion("kind", [
     .object({
       kind: z.literal("topics"),
       settings: FollowUpSettings,
-      zone: z
-        .string()
-        .max(100)
-        .refine((zone) => {
-          try {
-            new Intl.DateTimeFormat("en", { timeZone: zone });
-            return true;
-          } catch {
-            return false;
-          }
-        }),
+      zone: TimeZoneSchema.optional(),
     })
     .strict(),
   z

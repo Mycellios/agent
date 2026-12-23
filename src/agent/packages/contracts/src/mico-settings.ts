@@ -104,7 +104,6 @@ export const MicoOverrides = z.object({
 export type MicoOverrides = z.infer<typeof MicoOverrides>;
 export const ResponseStyle = z.enum(["natural", "classic"]);
 export const FollowUpSettings = z.object({
-  zone: z.string().max(100).refine(zone => { try { new Intl.DateTimeFormat("en", { timeZone: zone }); return true; } catch { return false; } }).optional(),
   enabled: z.boolean(), commitment: z.boolean(), waiting: z.boolean(), goal: z.boolean(), idea: z.boolean(),
   startHour: z.number().int().min(0).max(23), endHour: z.number().int().min(1).max(24),
 }).strict().refine(value => value.startHour < value.endHour);

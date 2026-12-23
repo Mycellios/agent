@@ -212,8 +212,10 @@ it("defaults to three follow-up topics and saves a global pause with the current
  expect(toggle("Ideas to revisit").getAttribute("aria-checked")).toBe("false");
  expect(toggle("Deadlines").getAttribute("aria-checked")).toBe("true");
  await act(async()=>toggle("Follow up across all Micos").click());
- expect(updateAssistance).toHaveBeenCalledWith({revision:1,change:{kind:"topics",zone:"UTC",settings:{...DEFAULT_FOLLOW_UP_SETTINGS,enabled:false}}});
+ expect(updateAssistance).toHaveBeenCalledWith({revision:1,change:{kind:"topics",settings:{...DEFAULT_FOLLOW_UP_SETTINGS,enabled:false}}});
  expect(el.textContent).toContain("Proactivity is paused");
+ await act(async()=>[...el.querySelectorAll("button")].find(b=>b.textContent==="Alerts")!.click());
+ expect(el.querySelector<HTMLSelectElement>('[aria-label="Time zone"]')!.disabled).toBe(true);
 });
 it("keeps edits in the open form and only sends the offer ID for a snooze",async()=>{
  const state={revision:4,noticeId:"n1",githubId:"git",watches:[{id:"org/repo#7",next:0,until:Date.now()+86400000,stopped:false}],canCheck:true,settings:DEFAULT_FOLLOW_UP_SETTINGS,zone:"UTC",available:true,primaryId:"one",bots:[{id:"one",name:"Mico",model:"Model"}],mailboxes:[],controls:{contact:false,limit:null,reserve:0},offers:[{id:"offer",draft:"Hello",title:"Meeting",sources:[{id:"m",quote:"Private quote",at:"2026-12-23T08:00Z"}]}],history:[]};
@@ -224,6 +226,11 @@ it("keeps edits in the open form and only sends the offer ID for a snooze",async
  await act(async()=>root.render(<ProactivitySettings/>));
  const click=async(text:string)=>act(async()=>[...el.querySelectorAll("button")].find(b=>b.textContent===text)!.click());
  await click("Alerts");
+ const zone = el.querySelector<HTMLSelectElement>('[aria-label="Time zone"]')!;
+ expect(zone.disabled).toBe(false);
+ await act(async()=>{zone.value="Asia/Tokyo";zone.dispatchEvent(new Event("change",{bubbles:true}))});
+ expect(updateAssistance).toHaveBeenCalledWith({revision:4,change:{kind:"topics",settings:DEFAULT_FOLLOW_UP_SETTINGS,zone:"Asia/Tokyo"}});
+ updateAssistance.mockClear();
  await click("Sources");
  expect(el.textContent).toContain("Private AI drafts");
  expect(followUpNotice).not.toHaveBeenCalled();

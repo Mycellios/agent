@@ -232,7 +232,6 @@ export function ProactivitySettings({
     save({
       kind: "topics",
       settings: { ...settings, ...patch },
-      zone: patch.zone ?? view!.zone,
     });
   }
   function control(patch: Partial<AssistanceView["controls"]>) {
@@ -547,10 +546,10 @@ export function ProactivitySettings({
             control={
               <OptionSelect
                 aria-label={t`Time zone`}
-                disabled={busy}
+                disabled={busy || !primary || view.confirm}
                 value={view.zone}
                 options={zones.map((zone) => ({ value: zone, label: zone }))}
-                onValueChange={(zone) => topics({ zone })}
+                onValueChange={(zone) => save({ kind: "topics", settings, zone })}
               />
             }
           />
