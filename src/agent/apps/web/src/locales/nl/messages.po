@@ -9028,3 +9028,105 @@ msgstr "{0} Micos met fouten"
 #: src/pages/shell/needs-you-group.tsx
 msgid "Hide these alerts"
 msgstr "Deze meldingen verbergen"
+
+msgid "Keep for memory reviews"
+msgstr "Reserveren voor geheugencontroles"
+
+msgid "Enter 0 to 0.1 Credits with up to six decimal places."
+msgstr "Voer 0 tot 0,1 Credits in met maximaal zes decimalen."
+
+msgid "Save budget"
+msgstr "Budget opslaan"
+
+msgid "Sources"
+msgstr "Bronnen"
+
+msgid "Mail"
+msgstr "E-mail"
+
+msgid "Private chat"
+msgstr "Privéchat"
+
+msgid "Private draft"
+msgstr "Privéconcept"
+
+msgid "Copy draft"
+msgstr "Concept kopiëren"
+
+msgid "Later · 2 hours"
+msgstr "Later · 2 uur"
+
+msgid "Marked useful"
+msgstr "Gemarkeerd als nuttig"
+
+msgid "Stop this type"
+msgstr "Dit type uitschakelen"
+
+msgid "Replies"
+msgstr "Antwoorden"
+
+msgid "Schedule conflicts"
+msgstr "Agendaconflicten"
+
+msgid "Alert sent"
+msgstr "Melding verzonden"
+
+msgid "Snoozed"
+msgstr "Uitgesteld"
+
+msgid "Topics"
+msgstr "Onderwerpen"
+
+msgid "Follow-ups"
+msgstr "Opvolging"
+
+msgid "Alerts"
+msgstr "Meldingen"
+
+msgid "Primary Mico"
+msgstr "Primaire Mico"
+
+msgid "Confirm Mico"
+msgstr "Mico bevestigen"
+
+msgid "No follow-ups right now."
+msgstr "Momenteel niets op te volgen."
+
+msgid "History · 14 days"
+msgstr "Geschiedenis · 14 dagen"
+
+msgid "Reset feedback and stopped types"
+msgstr "Feedback en uitgeschakelde typen resetten"
+
+msgid "Private alerts"
+msgstr "Privémeldingen"
+
+msgid "Send me suggestions"
+msgstr "Stuur me suggesties"
+
+msgid "Timing"
+msgstr "Frequentie"
+
+msgid "Quiet · 60 min"
+msgstr "Rustig · 60 min"
+
+msgid "Normal · 30 min"
+msgstr "Normaal · 30 min"
+
+msgid "Active · 15 min"
+msgstr "Actief · 15 min"
+
+msgid "Private chats"
+msgstr "Privéchats"
+
+msgid "Read approvals in Gmail"
+msgstr "Goedkeuringen in Gmail lezen"
+
+msgid "Mailbox status"
+msgstr "Mailboxstatus"
+
+msgid "Checked"
+msgstr "Gecontroleerd"
+
+msgid "Proactivity"
+msgstr "Proactiviteit"

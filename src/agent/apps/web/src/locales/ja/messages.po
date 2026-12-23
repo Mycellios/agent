@@ -9028,3 +9028,105 @@ msgstr "エラーが発生した Micos：{0} 件"
 #: src/pages/shell/needs-you-group.tsx
 msgid "Hide these alerts"
 msgstr "これらの通知を非表示にする"
+
+msgid "Keep for memory reviews"
+msgstr "メモリ確認用に確保"
+
+msgid "Enter 0 to 0.1 Credits with up to six decimal places."
+msgstr "0～0.1 Creditsの範囲で小数点以下6桁まで入力してください。"
+
+msgid "Save budget"
+msgstr "予算を保存"
+
+msgid "Sources"
+msgstr "情報源"
+
+msgid "Mail"
+msgstr "メール"
+
+msgid "Private chat"
+msgstr "プライベートチャット"
+
+msgid "Private draft"
+msgstr "非公開の下書き"
+
+msgid "Copy draft"
+msgstr "下書きをコピー"
+
+msgid "Later · 2 hours"
+msgstr "後で · 2時間"
+
+msgid "Marked useful"
+msgstr "役に立ったと評価済み"
+
+msgid "Stop this type"
+msgstr "この種類を停止"
+
+msgid "Replies"
+msgstr "返信"
+
+msgid "Schedule conflicts"
+msgstr "予定の重複"
+
+msgid "Alert sent"
+msgstr "通知済み"
+
+msgid "Snoozed"
+msgstr "スヌーズ中"
+
+msgid "Topics"
+msgstr "トピック"
+
+msgid "Follow-ups"
+msgstr "フォローアップ"
+
+msgid "Alerts"
+msgstr "通知"
+
+msgid "Primary Mico"
+msgstr "メインのMico"
+
+msgid "Confirm Mico"
+msgstr "Micoを確定"
+
+msgid "No follow-ups right now."
+msgstr "現在フォローアップはありません。"
+
+msgid "History · 14 days"
+msgstr "履歴 · 14日間"
+
+msgid "Reset feedback and stopped types"
+msgstr "評価と停止した種類をリセット"
+
+msgid "Private alerts"
+msgstr "プライベート通知"
+
+msgid "Send me suggestions"
+msgstr "提案を受け取る"
+
+msgid "Timing"
+msgstr "頻度"
+
+msgid "Quiet · 60 min"
+msgstr "控えめ · 60分"
+
+msgid "Normal · 30 min"
+msgstr "標準 · 30分"
+
+msgid "Active · 15 min"
+msgstr "積極的 · 15分"
+
+msgid "Private chats"
+msgstr "プライベートチャット"
+
+msgid "Read approvals in Gmail"
+msgstr "Gmailの承認メールを読む"
+
+msgid "Mailbox status"
+msgstr "メールボックスの状態"
+
+msgid "Checked"
+msgstr "確認済み"
+
+msgid "Proactivity"
+msgstr "自発的な提案"

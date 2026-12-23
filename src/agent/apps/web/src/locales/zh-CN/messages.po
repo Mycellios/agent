@@ -9028,3 +9028,105 @@ msgstr "{0} 个 Micos 出错"
 #: src/pages/shell/needs-you-group.tsx
 msgid "Hide these alerts"
 msgstr "隐藏这些提醒"
+
+msgid "Keep for memory reviews"
+msgstr "为记忆检查预留"
+
+msgid "Enter 0 to 0.1 Credits with up to six decimal places."
+msgstr "请输入 0 至 0.1 Credits，最多保留六位小数。"
+
+msgid "Save budget"
+msgstr "保存预算"
+
+msgid "Sources"
+msgstr "来源"
+
+msgid "Mail"
+msgstr "邮件"
+
+msgid "Private chat"
+msgstr "私聊"
+
+msgid "Private draft"
+msgstr "私密草稿"
+
+msgid "Copy draft"
+msgstr "复制草稿"
+
+msgid "Later · 2 hours"
+msgstr "稍后 · 2 小时"
+
+msgid "Marked useful"
+msgstr "已标记为有用"
+
+msgid "Stop this type"
+msgstr "停用此类型"
+
+msgid "Replies"
+msgstr "回复"
+
+msgid "Schedule conflicts"
+msgstr "日程冲突"
+
+msgid "Alert sent"
+msgstr "已发送提醒"
+
+msgid "Snoozed"
+msgstr "已推迟"
+
+msgid "Topics"
+msgstr "主题"
+
+msgid "Follow-ups"
+msgstr "跟进"
+
+msgid "Alerts"
+msgstr "提醒"
+
+msgid "Primary Mico"
+msgstr "主 Mico"
+
+msgid "Confirm Mico"
+msgstr "确认 Mico"
+
+msgid "No follow-ups right now."
+msgstr "暂无跟进事项。"
+
+msgid "History · 14 days"
+msgstr "历史记录 · 14 天"
+
+msgid "Reset feedback and stopped types"
+msgstr "重置反馈和已停用的类型"
+
+msgid "Private alerts"
+msgstr "私密提醒"
+
+msgid "Send me suggestions"
+msgstr "向我发送建议"
+
+msgid "Timing"
+msgstr "频率"
+
+msgid "Quiet · 60 min"
+msgstr "安静 · 60 分钟"
+
+msgid "Normal · 30 min"
+msgstr "普通 · 30 分钟"
+
+msgid "Active · 15 min"
+msgstr "积极 · 15 分钟"
+
+msgid "Private chats"
+msgstr "私聊"
+
+msgid "Read approvals in Gmail"
+msgstr "读取 Gmail 中的批准邮件"
+
+msgid "Mailbox status"
+msgstr "邮箱状态"
+
+msgid "Checked"
+msgstr "已检查"
+
+msgid "Proactivity"
+msgstr "主动协助"

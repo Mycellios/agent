@@ -9029,3 +9029,105 @@ msgstr "Micos с ошибками: {0}"
 #: src/pages/shell/needs-you-group.tsx
 msgid "Hide these alerts"
 msgstr "Скрыть эти уведомления"
+
+msgid "Keep for memory reviews"
+msgstr "Оставить на проверки памяти"
+
+msgid "Enter 0 to 0.1 Credits with up to six decimal places."
+msgstr "Введите от 0 до 0,1 Credits, не более шести знаков после запятой."
+
+msgid "Save budget"
+msgstr "Сохранить бюджет"
+
+msgid "Sources"
+msgstr "Источники"
+
+msgid "Mail"
+msgstr "Почта"
+
+msgid "Private chat"
+msgstr "Личный чат"
+
+msgid "Private draft"
+msgstr "Личный черновик"
+
+msgid "Copy draft"
+msgstr "Копировать черновик"
+
+msgid "Later · 2 hours"
+msgstr "Позже · 2 часа"
+
+msgid "Marked useful"
+msgstr "Отмечено как полезное"
+
+msgid "Stop this type"
+msgstr "Отключить этот тип"
+
+msgid "Replies"
+msgstr "Ответы"
+
+msgid "Schedule conflicts"
+msgstr "Конфликты расписания"
+
+msgid "Alert sent"
+msgstr "Уведомление отправлено"
+
+msgid "Snoozed"
+msgstr "Отложено"
+
+msgid "Topics"
+msgstr "Темы"
+
+msgid "Follow-ups"
+msgstr "На контроле"
+
+msgid "Alerts"
+msgstr "Уведомления"
+
+msgid "Primary Mico"
+msgstr "Основной Mico"
+
+msgid "Confirm Mico"
+msgstr "Подтвердить Mico"
+
+msgid "No follow-ups right now."
+msgstr "Пока нет дел на контроле."
+
+msgid "History · 14 days"
+msgstr "История · 14 дней"
+
+msgid "Reset feedback and stopped types"
+msgstr "Сбросить отзывы и отключённые типы"
+
+msgid "Private alerts"
+msgstr "Личные уведомления"
+
+msgid "Send me suggestions"
+msgstr "Присылать мне предложения"
+
+msgid "Timing"
+msgstr "Частота"
+
+msgid "Quiet · 60 min"
+msgstr "Редко · 60 мин"
+
+msgid "Normal · 30 min"
+msgstr "Обычно · 30 мин"
+
+msgid "Active · 15 min"
+msgstr "Активно · 15 мин"
+
+msgid "Private chats"
+msgstr "Личные чаты"
+
+msgid "Read approvals in Gmail"
+msgstr "Читать подтверждения в Gmail"
+
+msgid "Mailbox status"
+msgstr "Состояние почты"
+
+msgid "Checked"
+msgstr "Проверено"
+
+msgid "Proactivity"
+msgstr "Проактивность"
