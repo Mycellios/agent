@@ -1003,6 +1003,8 @@ export const appContract = {
     setRole: oc
       .input(
         ModelRoleUpdateSchema.extend({
+          /** Setup may provision a free route without making a manual model choice. */
+          preserveModelMode: z.boolean().optional(),
           role: ModelRoleSchema,
           expectedUserId: Id.optional(),
           scope: SettingsScopeSchema.optional(),

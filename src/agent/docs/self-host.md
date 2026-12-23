@@ -583,6 +583,29 @@ explicitly retain classic billing mode so API upgrades do not change invoice/pro
 For local testing, forward Stripe test events to `/api/v1/billing/webhook`. Use the signing secret
 from `stripe listen` and test API credentials; keep them in an ignored environment file.
 
+### Automatic model selection
+
+The optional Artificial Analysis integration requires an Engine coordinator with private
+ranking publication enabled. Set `MYCELLIOS_MODEL_RANKINGS_PATH` on the coordinator,
+then mount **only the directory containing its published file** read-only in the API and
+worker. Use the same service UID because the file is private. Set the same variable on
+both readers to the absolute path inside their containers. Mounting a single file prevents
+the readers from seeing atomic replacements. Keep the API key and raw cache on Engine.
+
+Engine publishes ordered model slugs every 12 hours from its daily reference. Agent
+checks the file at most once a minute per process in normal operation. It matches exact
+catalog IDs. For a verified naming difference set `MYCELLIOS_MODEL_RANKING_ALIASES`
+on both readers to a JSON object mapping `provider:model-id` to the benchmark slug.
+Never map different model versions or guess an effort variant.
+
+Automatic uses local English and Spanish task cues to select the coding, agent workflow
+or general ranking. The account's connection failures and quota holds adjust the order.
+Only eligible subscription models compete. At least two distinct matching slugs are
+needed to compare models. Without comparable data Agent uses catalog
+recommendations. A failed file update keeps the previous snapshot for up to 24 hours
+from publication and 48 hours from source capture. Without an included subscription,
+the existing default and its payment checks still apply. Custom order is independent.
+
 ### Pi tracing
 
 Set `OTEL_EXPORTER_OTLP_ENDPOINT` on the worker to enable optional OpenTelemetry traces

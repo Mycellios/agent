@@ -12,6 +12,7 @@ import {
   decisionModelCatalog,
   deploymentModelRole,
   effectiveModelRole,
+  resolveMemberMainModel,
   findConnectedModelCredential,
   hiddenCatalogModel,
   kickModelCredentialRefresh,
@@ -302,7 +303,8 @@ export function createRouterContext(deps: RouterDeps) {
       env: process.env,
     };
     if (role === "approval") {
-      const main = await effectiveModelRole(deps.prisma, actor, "main", defaults, scope);
+      const resolved = await resolveMemberMainModel({ prisma: deps.prisma, secretStore: deps.secrets }, actor, scope);
+      const main = await effectiveModelRole(deps.prisma, actor, "main", defaults, scope, resolved);
       if (main.primary) return { ...settings, deploymentPrimary: main.primary };
     }
     return { ...settings, deploymentPrimary: deploymentModelRole(role, defaults).primary };

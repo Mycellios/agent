@@ -16,6 +16,7 @@ import { type HistoryAccess, runHistoryTool, runPinMessageTool } from "./history
 import { agentNewChatTool, requestAgentNewChat, finishAgentNewChat } from "./agent-new-chat.js";
 import { planCardTool } from "./plan-card.js";
 import { BUILTIN_TOOL_NAMES, DEVICE_MODEL_CONTEXT_WINDOW, DEVICE_MODEL_MAX_TOKENS, DEVICE_MODEL_TOOL_NAMES, isDeviceModelId, isDeviceModelProvider, parsePairedAntseedModelId, routeCostClass } from "@mycellios/contracts";
+import { taskSpecialty } from "./automatic-ranking.js";
 import { automaticBackupChain, loadBackupConnections } from "./automatic-backups.js";
 import { DEFAULT_PLAN_AUTO_START_SECONDS, effectiveMicoSettings, readMicoOverrides, isMycelliosBaseUrl, isTaskConversation, readMicoDefaults, SHARED_MICO_PAYER_ERROR } from "@mycellios/contracts";
 import { reservePendingBackup } from "@mycellios/db";
@@ -4783,7 +4784,6 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
           peerMessage,
           task,
           storedConnections,
-          main,
           settings,
           configuredMemory,
           savedSkills,
@@ -4831,7 +4831,6 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
                   status: true,
                 },
               }),
-          resolveMemberMainModel(deps, run),
           deps.prisma.deploymentSettings.findUnique({
             where: { id: "default" },
           }),
@@ -5072,7 +5071,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
           }),
         );
         const micoOwnerPromise = startedEarly(() =>
-          deps.prisma.user.findUniqueOrThrow({ where: { id: run.userId }, select: { micoDefaults: true } }),
+          deps.prisma.user.findUniqueOrThrow({ where: { id: run.userId }, select: { micoDefaults: true, automaticModel: true } }),
         );
         const answerFieldsPromise = startedEarly(() =>
           ownedWorkflow ? workflowAnswerFields(deps.prisma, run, thread) : Promise.resolve(undefined),
@@ -5157,6 +5156,12 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
           run.sourceMessageId,
         );
         const turnBlocks = currentTurnMessage?.blocks;
+        const main = await resolveMemberMainModel(deps, run, undefined, {
+          specialty: !turnModel && !run.modelPinned && !hasModelOverride && agentEngine === "pi" && !memberRun
+            ? taskSpecialty(personMessageText(currentTurnMessage) || task.prompt || "", run.trigger)
+            : undefined,
+          images: turnBlocks?.some(block => block.kind === "image"),
+        });
         const allowSilentPeerMessage = botMessageAllowsSilence(
           peerMessage?.intent,
           peerMessage?.repliesToRequest,
@@ -5280,7 +5285,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
           !thread.groupId && !memberRun ? loadBotGroupDirectory(deps.prisma, run) : Promise.resolve(undefined));
         // Backups may be the owner's own keys or sign-ins, which never serve a member's turn.
         const backupModelsPromise = startedEarly(() =>
-          !deps.runtime.describe().capabilities.scripted && !memberRun
+          !deps.runtime.describe().capabilities.scripted && !memberRun && !main?.automatic
             ? effectiveModelRole(deps.prisma, run, "main", { settings, deployment: runDeployment }).then((role) => role.backups)
             : Promise.resolve([] as ModelRoleChoice[]));
         // The person's other connections, which automatic backups add after the saved list.
@@ -6174,6 +6179,8 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
             { userId: run.userId, spaceId: run.spaceId },
             "approval",
             {},
+            undefined,
+            main,
           ));
         // Approval changes made while a run is active apply to its next tool.
         const loadAutoReviewPreference = async () => {
@@ -11246,6 +11253,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
           try {
             fallbackModels = automaticBackupChain({
               saved: configuredBackups,
+              ranked: main?.rankedConnections,
               primary: { provider: runModelProvider, modelId: runModelId, credentialId: credential?.id },
               ...(await backupConnectionsPromise),
             });
@@ -11471,12 +11479,14 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
           // Re-read the account default too: it can be revoked without touching the bot row.
           let defaults: unknown = micoOwner.micoDefaults;
           try {
-            const savedOwner = await deps.prisma.user.findUnique({ where: { id: run.userId }, select: { micoDefaults: true } });
+            const savedOwner = await deps.prisma.user.findUnique({ where: { id: run.userId }, select: { micoDefaults: true, automaticModel: true } });
+            if (savedOwner?.automaticModel !== micoOwner.automaticModel) return false;
             if (savedOwner) defaults = savedOwner.micoDefaults;
           } catch {
             // Keep the defaults captured for this run when the client cannot re-read them.
           }
           if (effectiveMicoSettings(defaults, savedBot.micoPreferences).automaticBackup !== true) return false;
+          if (main?.automatic) return configuredBackups.length === 0;
           const role = await effectiveModelRole(deps.prisma, run, "main", { settings, deployment: runDeployment });
           return quotaBackupScope([], role.backups) === quotaBackupScope([], configuredBackups);
         };
@@ -12888,7 +12898,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
           });
           if (!completed) return;
           // The route that answered is healthy again: forget its rest, probe or not.
-          if (routeHolds?.length && !memberRun) {
+          if ((routeHolds?.length || main?.automatic) && !memberRun) {
             await clearRouteHolds(deps.prisma, {
               userId: run.userId,
               provider: activeModel["model.provider"],

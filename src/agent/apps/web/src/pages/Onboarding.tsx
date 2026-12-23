@@ -358,6 +358,7 @@ export function OnboardingPage() {
       if (!free) return false;
       connection = await enableCompatibleModel(scoped, owner.spaceId, connection, free.id, t`This connection has reached its enabled model limit.`);
       await scoped.models.setRole({
+        preserveModelMode: true,
         role: "main",
         expectedUserId: owner.userId,
         primary: { provider: free.provider, modelId: free.id, credentialId: connection.id },

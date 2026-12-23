@@ -124,3 +124,14 @@ it("keeps the evening check of open loops strict, bounded to 16-21 and out of th
   expect(OpenLoopsUpdate.safeParse({ botId: "b", hour: 21 }).success).toBe(true);
   expect(OpenLoopsUpdate.safeParse({ botId: "b", hour: 21, lastAt: "x" }).success).toBe(false);
 });
+
+it("keeps automatic model selection account-only and distinct from failover", () => {
+  for (const automaticModel of [true, false]) {
+    const patch = { automaticModel };
+    const input = { kind: "defaults", revision: 4, patch };
+    expect(MicoSettingsUpdate.parse(input)).toEqual(input);
+    expect(readMicoDefaults({ ...patch, automaticBackup: false })).toMatchObject({ ...patch, automaticBackup: false });
+    expect(MicoOverrides.safeParse(patch).success).toBe(false);
+  }
+  expect(readMicoDefaults({}).automaticModel).toBeUndefined();
+});

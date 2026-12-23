@@ -13,6 +13,7 @@ import {
   PushSessionEndedError,
   realignMorningBriefTimezone,
   realignOpenLoopsTimezone,
+  resolveMemberMainModel,
 } from "@mycellios/adapters";
 import { getLogger } from "@mycellios/logging";
 import { normalizedWebPushEndpoint, type ActionApprovalRule, type Actor, type Me, type SettingsScope } from "@mycellios/contracts";
@@ -432,15 +433,16 @@ async function loadAutoReviewSettings(deps: RouterDeps, actor: Actor, scope?: Se
       ? { provider: deps.env.defaultProvider, model: deps.env.defaultModel }
       : null,
   };
+  // The account page judges the account's approval model; a Space, the one that applies there.
+  // Resolve the main only for inherited reviews. Explicit checkers need no other connection.
+  const requested = scope === "account" ? "account" : undefined;
+  const resolveMain = () => resolveMemberMainModel(
+    { prisma: deps.prisma, secretStore: deps.secrets },
+    actor,
+    requested,
+  );
   const [role, preference] = await Promise.all([
-    // The account page judges the account's approval model; a Space, the one that applies there.
-    effectiveModelRole(
-      deps.prisma,
-      actor,
-      "approval",
-      defaults,
-      scope === "account" ? "account" : undefined,
-    ),
+    effectiveModelRole(deps.prisma, actor, "approval", defaults, requested, resolveMain),
     findAutoReviewPreference(deps.prisma, actor, scope),
   ]);
   const stored = {

@@ -305,6 +305,7 @@ model User {
   pendingBackupDay            DateTime?                    @db.Date
   pendingBackupMicros         Int                          @default(0)
   micoDefaults                Json                         @default("{}")
+  automaticModel              Boolean                      @default(true)
   micoSettingsVersion         Int                          @default(0)
   /// IANA timezone such as "Pacific/Auckland". Null until set; bots then get UTC only.
   timezone                    String?

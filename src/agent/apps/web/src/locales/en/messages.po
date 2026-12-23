@@ -21377,6 +21377,39 @@ msgstr "Desktop reuses compatible PyTorch with CUDA. If needed, it automatically
 msgid "Could not prepare PyTorch with CUDA. Check your connection and make sure you have 15 GB free, then try again. Boot settings are unchanged."
 msgstr "Could not prepare PyTorch with CUDA. Check your connection and make sure you have 15 GB free, then try again. Boot settings are unchanged."
 
+msgid "AI models"
+msgstr "AI models"
+
+msgid "For all your Micos"
+msgstr "For all your Micos"
+
+msgid "Custom"
+msgstr "Custom"
+
+msgid "Mycellios chooses a model from your subscriptions based on the task and availability. Without a subscription, it keeps your default model. Your custom list stays saved."
+msgstr "Mycellios chooses a model from your subscriptions based on the task and availability. Without a subscription, it keeps your default model. Your custom list stays saved."
+
+msgid "Add model"
+msgstr "Add model"
+
+msgid "Move {name} up"
+msgstr "Move {name} up"
+
+msgid "Move {name} down"
+msgstr "Move {name} down"
+
+msgid "Use Automatic if none are available"
+msgstr "Use Automatic if none are available"
+
+msgid "Drag to reorder. If the first model fails, your Micos will try the next one."
+msgstr "Drag to reorder. If the first model fails, your Micos will try the next one."
+
+msgid "Your Micos will only use Credits with your permission."
+msgstr "Your Micos will only use Credits with your permission."
+
+msgid "Try other connections if this model fails"
+msgstr "Try other connections if this model fails"
+
 msgid "Daily spending"
 msgstr "Daily spending"
 

@@ -344,6 +344,7 @@ beforeEach(() => {
   Element.prototype.scrollIntoView = () => undefined;
   i18n.loadAndActivate({ locale: "en", messages: {} });
   vi.mocked(rpc.me).mockResolvedValue(account("deepseek", "deepseek-chat"));
+  preferences.micos.mockResolvedValue({ revision: 7, defaults: { automaticBackup: true } });
   models.list.mockResolvedValue([deepseekEntry]);
   models.probeOpenAiCompatible.mockReset().mockResolvedValue({ models: [] });
   models.credentials.mockResolvedValue([]);
@@ -640,11 +641,11 @@ it("keeps installed CLI selection out of the account API-provider settings", asy
 });
 
 it("switches only the account backup default, preserving paid and individual preferences", async () => {
-  preferences.micos.mockResolvedValue({ revision: 7, defaults: { automaticBackup: true, paidBackup: false } });
-  preferences.updateMicos.mockResolvedValue({ revision: 8, defaults: { automaticBackup: false, paidBackup: false } });
+  preferences.micos.mockResolvedValue({ revision: 7, defaults: { automaticModel: false, automaticBackup: true, paidBackup: false } });
+  preferences.updateMicos.mockResolvedValue({ revision: 8, defaults: { automaticModel: false, automaticBackup: false, paidBackup: false } });
   const view = await renderSettings(true, testQueryClient(), "account", true, vi.fn());
   try {
-    const toggle = () => view.container.querySelector('[aria-label="Switch models automatically"]');
+    const toggle = () => view.container.querySelector('[aria-label="Use Automatic if none are available"]');
     await vi.waitFor(() => expect(toggle()?.getAttribute("aria-checked")).toBe("true"));
     await click(toggle());
     expect(preferences.updateMicos).toHaveBeenCalledExactlyOnceWith({
@@ -656,8 +657,8 @@ it("switches only the account backup default, preserving paid and individual pre
 });
 
 it("sets one daily pending-charge budget without changing individual models", async () => {
-  preferences.micos.mockResolvedValue({ revision: 7, defaults: { automaticBackup: true } });
-  preferences.updateMicos.mockResolvedValue({ revision: 8, defaults: { automaticBackup: true, pendingBackupDailyMicros: 500000 } });
+  preferences.micos.mockResolvedValue({ revision: 7, defaults: { automaticModel: false, automaticBackup: true } });
+  preferences.updateMicos.mockResolvedValue({ revision: 8, defaults: { automaticModel: false, automaticBackup: true, pendingBackupDailyMicros: 500000 } });
   const view = await renderSettings(true, testQueryClient(), "account", true, vi.fn());
   try {
     await vi.waitFor(() => expect(buttons(view.container, "Do not use Credits")).toHaveLength(1));
@@ -674,7 +675,7 @@ it("sets one daily pending-charge budget without changing individual models", as
   } finally { await view.unmount(); }
 });
 
-it("recommends an included backup from another connection and saves it only on request", async () => {
+it("adds another connection only after an explicit model pick", async () => {
   const primary = { provider: "deepseek", modelId: "deepseek-chat" };
   models.list.mockResolvedValue([deepseekEntry, openrouterEntry, anthropicKeyEntry]);
   models.credentials.mockResolvedValue([
@@ -684,10 +685,11 @@ it("recommends an included backup from another connection and saves it only on r
   ]);
   const view = await renderSettings(true, testQueryClient(), "account", true);
   try {
-    expect(view.container.textContent).toContain("Claude fixture");
-    expect(view.container.textContent).toContain("Included");
+    await vi.waitFor(() => expect(buttons(view.container, "Add model")).toHaveLength(1));
+    expect(view.container.textContent).toContain("For all your Micos");
+    await click(buttons(view.container, "Add model")[0]);
     expect(models.setRole).not.toHaveBeenCalled();
-    await click(buttons(view.container, "Add backup")[0]);
+    await choose("Claude fixture");
     expect(models.setRole).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
       primary, scope: "account",
       backups: [{ provider: "anthropic", modelId: "claude-fixture", credentialId: "cred-anthropic" }],
