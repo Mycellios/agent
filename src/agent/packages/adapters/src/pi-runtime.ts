@@ -3244,6 +3244,7 @@ export function providerFailureText(message: unknown): string | undefined {
 
 function sanitizeSensitiveText(message: string) {
   return message
+    .replace(/(incorrect api key provided:\s*)(?:[^\s"',;.]|\.(?=[^\s"]))+/gi, "$1[redacted]")
     .replace(/sk-or-v1-[a-zA-Z0-9]+/g, "[redacted]")
     .replace(/sk-[a-zA-Z0-9-]+/g, "[redacted]")
     .replace(/Bearer\s+[^\s"',;&]+/gi, "Bearer [redacted]")
@@ -3764,6 +3765,57 @@ function definitiveBackupFailure(
     return "credential";
   }
   if (/^(?:(?:http )?404[: ]+)?model not found\.?$/i.test(text)) return "model-not-found";
+  return definitiveProviderRejection(errorMessage.trim());
+}
+
+const REJECTED_KEY_MESSAGE =
+  /^(?:invalid x-api-key|invalid api key|incorrect api key provided: [^\s"]+?\.?(?: you can find your api key at https:\/\/platform\.openai\.com\/account\/api-keys\.?)?)$/i;
+const MISSING_MODEL_MESSAGE =
+  /^(?:model not found|the model [`'"]?[\w./:-]+[`'"]? does not exist(?: or you do not have access to it)?)\.?$/i;
+
+/** The same two rejections in the exact shapes Anthropic and OpenAI-compatible providers send. */
+function definitiveProviderRejection(
+  errorMessage: string,
+): "credential" | "model-not-found" | undefined {
+  const [, status, detail] =
+    /^(?:[\w -]+ API error \()?(401|404)\)?:? +([\s\S]+)$/.exec(errorMessage) ?? [];
+  if (!status || !detail) return undefined;
+  if (!detail.startsWith("{")) {
+    if (status !== "401") return undefined;
+    return /^unauthorized\.?$/i.test(detail) || REJECTED_KEY_MESSAGE.test(detail)
+      ? "credential"
+      : undefined;
+  }
+  // Only the known fields: anything extra may report a charge or another failure.
+  const fields = (value: unknown, allowed: string[]) =>
+    value && typeof value === "object" && Object.keys(value).every((key) => allowed.includes(key))
+      ? (value as Record<string, unknown>)
+      : undefined;
+  let body: unknown;
+  try {
+    body = JSON.parse(detail);
+  } catch {
+    return undefined;
+  }
+  const wrapped = body && typeof body === "object" && "error" in body;
+  const failure = fields(
+    wrapped ? fields(body, ["type", "error", "request_id"])?.error : body,
+    ["type", "message", "code", "param"],
+  );
+  if (!failure || typeof failure.message !== "string") return undefined;
+  if (
+    status === "401" &&
+    (failure.code === "invalid_api_key" ||
+      (!failure.code && failure.type === "authentication_error")) &&
+    REJECTED_KEY_MESSAGE.test(failure.message)
+  )
+    return "credential";
+  if (
+    status === "404" &&
+    failure.code === "model_not_found" &&
+    MISSING_MODEL_MESSAGE.test(failure.message)
+  )
+    return "model-not-found";
   return undefined;
 }
 
@@ -3786,9 +3838,21 @@ function fallbackAwareModelStream(
     return messages === context.messages ? context : { ...context, messages };
   };
   const signalAborted = () => signal.aborted;
+  // A backup is recorded under its saved choice, which may not name the resolved connection.
+  const backupKey = ({ config }: RuntimeModelTarget) => {
+    const choices = state.request.fallbackModels ?? [];
+    return modelTargetKey(
+      choices.find((choice) => sameModelTarget(choice, config)) ??
+        choices.find(
+          (choice) =>
+            !choice.connectionId && choice.provider === config.provider && choice.id === config.id,
+        ) ??
+        config,
+    );
+  };
   const recordFailure = (target: RuntimeModelTarget, error: string) => {
     if (sameModelTarget(target.config, state.request.model)) return;
-    state.backupOutcomes.set(modelTargetKey(target.config), {
+    state.backupOutcomes.set(backupKey(target), {
       provider: target.config.provider,
       modelId: target.config.id,
       status: "failed",
@@ -3902,7 +3966,8 @@ function fallbackAwareModelStream(
           continue;
         }
         if (preferVision && !modelCanUseImages(candidate)) {
-          (state.deferredTextBackups ??= []).push(candidate);
+          state.deferredTextBackups ??= [];
+          state.deferredTextBackups.push(candidate);
           continue;
         }
         return candidate;
@@ -4244,9 +4309,17 @@ function fallbackAwareModelStream(
             return;
           }
           if (event.type === "done") {
-            // A recovered call must not replace a later failure with its old error.
-            state.primaryFailure = undefined;
-            state.backupOutcomes.delete(targetKey);
+            // A recovered call must not replace a later failure with its old error. A reply that
+            // only ran out of room recovered nothing, so what was already tried stays recorded.
+            if (
+              event.message.stopReason !== "length" ||
+              event.message.errorMessage ||
+              sawVisibleOutput ||
+              assistantHasVisibleOutput(event.message)
+            ) {
+              state.primaryFailure = undefined;
+              state.backupOutcomes.delete(backupKey(target));
+            }
             if (
               event.message.stopReason === "length" &&
               !event.message.errorMessage &&
@@ -4342,6 +4415,10 @@ function fallbackAwareModelStream(
               break;
             }
             if (emptyLimit && !continuingCutReply && state.request.usageOperationKind !== "compaction") {
+              recordFailure(target, MODEL_OUTPUT_LIMIT_ERROR);
+              if (sameModelTarget(target.config, state.request.model) && state.nextIndex === 0) {
+                state.primaryFailure ??= MODEL_OUTPUT_LIMIT_ERROR;
+              }
               if (await switchBackup(target)) {
                 restart = true;
                 break;
