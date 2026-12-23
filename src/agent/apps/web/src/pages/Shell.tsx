@@ -174,7 +174,7 @@ import { privateMicosBridge } from "../lib/private-micos";
 import { notificationTarget } from "../pwa/notification-target";
 import { ReviewWorkspacePanel } from "../components/ReviewWorkspacePanel";
 import { AccountProjects } from "./shell/AccountProjects";
-import { AdeSidebar, SidebarMode } from "./shell/ade-sidebar";
+import { AdeSidebar, AdeViewProvider, SidebarMode } from "./shell/ade-sidebar";
 import { SidebarProjects } from "../components/SidebarProjects";
 import { PrivateMicosRoster } from "../components/PrivateMicosRoster";
 import { useProjects } from "../lib/use-projects";
@@ -477,9 +477,11 @@ export function ShellPage() {
     return () => document.documentElement.removeAttribute("data-preview-owner");
   }, [owner]);
   return <SpaceRpcProvider spaceId={taskSpaceId} client={scopedRpc} taskScope={taskScope}>
-    <ReviewWorkspaceProvider key={JSON.stringify([owner, spaceEpoch, taskSpaceId, taskScope, ...(newConversation ? [NEW_CONVERSATION_TAB] : [])])} scope={JSON.stringify(taskThreadId ? [owner, taskSpaceId, reviewTarget.botId, taskThreadId] : [owner, reviewTarget.botId ?? reviewTarget.groupId])}>
-      <SpaceShell ade={!!owner && adeOwner === owner} onAdeChange={value => setAdeOwner(value ? owner : null)} taskScope={taskScope} newConversation={newConversation} spaceId={taskSpaceId} />
-    </ReviewWorkspaceProvider>
+    <AdeViewProvider key={JSON.stringify([owner, spaceEpoch])}>
+      <ReviewWorkspaceProvider key={JSON.stringify([owner, spaceEpoch, taskSpaceId, taskScope, ...(newConversation ? [NEW_CONVERSATION_TAB] : [])])} scope={JSON.stringify(taskThreadId ? [owner, taskSpaceId, reviewTarget.botId, taskThreadId] : [owner, reviewTarget.botId ?? reviewTarget.groupId])}>
+        <SpaceShell ade={!!owner && adeOwner === owner} onAdeChange={value => setAdeOwner(value ? owner : null)} taskScope={taskScope} newConversation={newConversation} spaceId={taskSpaceId} />
+      </ReviewWorkspaceProvider>
+    </AdeViewProvider>
   </SpaceRpcProvider>;
 }
 

@@ -1,9 +1,9 @@
 import { useLingui } from "@lingui/react/macro";
-import type { Bot, ProjectSummary } from "@mycellios/contracts";
+import type { Bot, ProjectSummary, SideThread } from "@mycellios/contracts";
 import { BotAvatar, Button, InputGroup, InputGroupAddon, InputGroupInput } from "@mycellios/ui-web";
-import { useQueries } from "@tanstack/react-query";
+import { useQueries, useQueryClient } from "@tanstack/react-query";
 import { ChevronDown, Search } from "lucide-react";
-import { useState } from "react";
+import { createContext, useContext, useState, type ReactNode } from "react";
 import { ThreadStatusMark } from "../../components/ThreadStatusMark";
 import { formatRelativeTime } from "../../lib/relative-time";
 import { rpcForSpace } from "../../lib/rpc";
@@ -21,12 +21,22 @@ export function SidebarMode({ ade, onChange }: { ade: boolean; onChange: (value:
 }
 
 const pageSize = 40;
-function AdeGroup({ title, rows, active, search, onSelect }: {
+type GroupView = { collapsed: boolean; limit: number };
+type AdeView = { scope: string; query: string; groups: Partial<Record<AdeSection, GroupView>> };
+const AdeViewContext = createContext<[AdeView | null, (view: AdeView) => void] | null>(null);
+
+// The review workspace remounts per thread. Keep only the current Space's controls in memory.
+export function AdeViewProvider({ children }: { children: ReactNode }) {
+  const state = useState<AdeView | null>(null);
+  return <AdeViewContext.Provider value={state}>{children}</AdeViewContext.Provider>;
+}
+
+function AdeGroup({ title, rows, active, search, onSelect, view, onChange }: {
   title: string; rows: AdeRow[]; active?: AdeRow; search: boolean; onSelect: (row: AdeRow) => void;
+  view?: GroupView; onChange: (view: GroupView) => void;
 }) {
   const { t } = useLingui();
-  const [collapsed, setCollapsed] = useState(rows[0]?.section === "archived" && !active);
-  const [limit, setLimit] = useState(pageSize);
+  const { collapsed, limit } = view ?? { collapsed: rows[0]?.section === "archived" && !active, limit: pageSize };
   const open = search || !collapsed;
   const visible = rows.slice(0, limit);
   if (active && rows.includes(active) && !visible.includes(active)) visible.push(active);
@@ -34,7 +44,7 @@ function AdeGroup({ title, rows, active, search, onSelect }: {
   return <section>
     <Button variant="ghost" size="sm" aria-expanded={open} disabled={search}
       className="w-full justify-start gap-1 px-2 text-xs text-muted-foreground disabled:opacity-100"
-      onClick={() => setCollapsed(!collapsed)}>
+      onClick={() => onChange({ collapsed: !collapsed, limit })}>
       <ChevronDown size={13} className={open ? "" : "-rotate-90"} />{title}
       <span className="ms-auto tabular-nums">{rows.length}</span>
     </Button>
@@ -57,7 +67,7 @@ function AdeGroup({ title, rows, active, search, onSelect }: {
         </span>
       </span>
     </Button>)}
-    {open && hidden > 0 && <Button size="xs" variant="ghost" onClick={() => setLimit(limit + pageSize)}>{t`Show ${hidden} more`}</Button>}
+    {open && hidden > 0 && <Button size="xs" variant="ghost" onClick={() => onChange({ collapsed, limit: limit + pageSize })}>{t`Show ${hidden} more`}</Button>}
   </section>;
 }
 
@@ -66,11 +76,22 @@ export function AdeSidebar({ userId, spaceId, spaceName, bots, projects, activeB
   activeBotId?: string; activeThreadId?: string; onOpen: (spaceId: string, path: string) => void;
 }) {
   const { t } = useLingui();
-  const [query, setQuery] = useState("");
+  const context = useContext(AdeViewContext);
+  if (!context) throw new Error("AdeSidebar requires AdeViewProvider");
+  const [saved, setView] = context;
+  const scope = JSON.stringify([userId, spaceId]);
+  const view: AdeView = saved?.scope === scope ? saved : { scope, query: "", groups: {} };
+  const { query } = view;
+  const setQuery = (query: string) => setView({ ...view, query });
+  const client = useQueryClient();
   const [queue] = useState(createAdeQueue);
   const scoped = bots.filter(bot => bot.spaceId === spaceId && !bot.archivedAt);
   const reads = useQueries({ queries: scoped.map(bot => ({
     queryKey: ["ade-conversations", userId, spaceId, bot.id, bot.conversations?.revision],
+    placeholderData: () => client.getQueryCache()
+      .findAll({ queryKey: ["ade-conversations", userId, spaceId, bot.id] })
+      .filter(entry => entry.state.data !== undefined)
+      .sort((a, b) => b.state.dataUpdatedAt - a.state.dataUpdatedAt)[0]?.state.data as SideThread[] | undefined,
     queryFn: ({ signal }: { signal: AbortSignal }) => queue(signal, () =>
       rpcForSpace(spaceId).development.list({ botId: bot.id }, { signal })),
     retry: false, refetchOnMount: true, refetchOnWindowFocus: true, staleTime: 15_000, gcTime: 60_000,
@@ -101,6 +122,7 @@ export function AdeSidebar({ userId, spaceId, spaceName, bots, projects, activeB
     {sections.map(section => {
       const group = filtered.filter(row => row.section === section);
       return group.length ? <AdeGroup key={section} title={labels[section]} rows={group} search={!!term}
+        view={view.groups[section]} onChange={groupView => setView({ ...view, groups: { ...view.groups, [section]: groupView } })}
         active={active?.section === section ? active : undefined} onSelect={select} /> : null;
     })}
     {reads.some(read => read.isPending) ? <p className="p-2 text-xs text-muted-foreground">{t`Loading…`}</p>
