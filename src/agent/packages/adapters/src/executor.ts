@@ -11253,6 +11253,12 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
           try {
             fallbackModels = automaticBackupChain({
               saved: configuredBackups,
+              main: main?.credential ? {
+                provider: main.provider,
+                modelId: main.modelId,
+                credentialId: main.credential.id,
+                thinkingLevel: main.thinkingLevel,
+              } : undefined,
               ranked: main?.rankedConnections,
               primary: { provider: runModelProvider, modelId: runModelId, credentialId: credential?.id },
               ...(await backupConnectionsPromise),
@@ -11811,22 +11817,16 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
               resolveFallbackModel: fallbackModelKeys.size
                 ? async (provider, modelId, connectionId) => {
                     const key = fallbackKey(provider, modelId, connectionId);
-                    if (!fallbackModelKeys.has(key))
-                      throw new Error("Backup model is not selected");
-                    return capBriefModel(await resolveConnectedModel(
+                    const choice = fallbackModels.find(candidate =>
+                      fallbackKey(candidate.provider, candidate.modelId, candidate.credentialId) === key);
+                    if (!choice) throw new Error("Backup model is not selected");
+                    const model = await resolveConnectedModel(
                       { userId: run.userId, spaceId: run.spaceId },
                       provider,
                       modelId,
                       (values) => runSecrets.push(...values),
                       true,
-                      fallbackModels.find(
-                        (candidate) =>
-                          fallbackKey(
-                            candidate.provider,
-                            candidate.modelId,
-                            candidate.credentialId,
-                          ) === key,
-                      )?.thinkingLevel ?? null,
+                      choice.thinkingLevel ?? null,
                       connectionId,
                       (id) => resolvedBackupCredentials.set(key, id),
                       undefined,
@@ -11836,7 +11836,15 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
                         authKind: route.oauth ? "oauth" : "api_key",
                         managed: !route.ownCredential,
                       })),
-                    ), briefRun || loopsRun);
+                    );
+                    // Check the actual payer before Pi can use the model. A rejected candidate
+                    // lets Pi try the next connection, just as server failover does.
+                    const approved = !backupApprovalUsed && (choice === approvedBackup || choice === approvedNativeBackup);
+                    const cost = resolvedBackupCosts.get(key) ?? routeCostClass({ provider, modelId });
+                    if (automaticBackup && !approved && !movesWithoutChoice(choice, configuredBackups, cost, allowPaidBackup)) {
+                      throw new ModelAccountError("This paid backup requires approval.");
+                    }
+                    return capBriefModel(model, briefRun || loopsRun);
                   }
                 : undefined,
               onModelChange: async (provider, modelId, connectionId, checkpoint, primaryQuotaResetAt) => {

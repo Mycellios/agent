@@ -3922,6 +3922,23 @@ function fallbackAwareModelStream(
     state.nextCallRecovery = undefined;
     const continuingCutReply = Boolean(state.continuingCutReply);
     state.continuingCutReply = false;
+    const switchBackup = async (target: RuntimeModelTarget, accountExhausted = false) => {
+      const next = await resolveNext(target, accountExhausted);
+      if (!next || signalAborted()) return false;
+      state.messagesBeforeSwitch = context.messages.length;
+      await state.onSwitch(next, state.primaryQuotaResetAt);
+      if (signalAborted()) return false;
+      // A raised budget or lower thinking level fitted the failed model, not this one.
+      outputBudget = undefined;
+      thinkingOverride = undefined;
+      if (authFailure) {
+        // The renewed session's retry spent its own window, not the backup's.
+        authFailure = undefined;
+        startedAt = Date.now();
+      }
+      buffered = [];
+      return true;
+    };
     while (!signalAborted()) {
       const remainingMs = timeoutMs - (Date.now() - startedAt);
       const failure = firstRetryableError ?? sizingFailure ?? authFailure;
@@ -4092,24 +4109,11 @@ function fallbackAwareModelStream(
               const targetQuotaReset = providerQuotaReset(target.config.provider, event.error.errorMessage ?? "", Date.now());
               const quotaReset = sameModelTarget(target.config, state.request.model) ? targetQuotaReset : undefined;
               state.primaryQuotaResetAt ??= quotaReset;
-              const next = await resolveNext(target, targetQuotaReset !== undefined);
-              if (failIfAborted(target)) return;
-              if (next) {
-                state.messagesBeforeSwitch = context.messages.length;
-                await state.onSwitch(next, state.primaryQuotaResetAt);
-                if (failIfAborted(target)) return;
-                // A raised budget or lower thinking level fitted the failed model, not this one.
-                outputBudget = undefined;
-                thinkingOverride = undefined;
-                if (authFailure) {
-                  // The renewed session's retry spent its own window, not the backup's.
-                  authFailure = undefined;
-                  startedAt = Date.now();
-                }
-                buffered = [];
+              if (await switchBackup(target, targetQuotaReset !== undefined)) {
                 restart = true;
                 break;
               }
+              if (failIfAborted(target)) return;
               if (quotaReset !== undefined) {
                 state.onQuotaRefusal?.(event.error, quotaReset);
               }
@@ -4268,13 +4272,14 @@ function fallbackAwareModelStream(
               output.end(message);
               return;
             }
-            const recovery =
-              !lengthRecovered &&
+            const emptyLimit =
               event.message.stopReason === "length" &&
               !event.message.errorMessage &&
+              !once && !sawVisibleOutput &&
               !assistantHasVisibleOutput(event.message) &&
-              state.selfRecoveries < MAX_SELF_RECOVERIES_PER_RUN &&
-              !signalAborted()
+              !signalAborted();
+            const recovery =
+              emptyLimit && !lengthRecovered && state.selfRecoveries < MAX_SELF_RECOVERIES_PER_RUN
                 ? lengthRecovery(target, sentMaxTokens, thinkingLevel, outputCap)
                 : undefined;
             if (recovery) {
@@ -4286,6 +4291,13 @@ function fallbackAwareModelStream(
               buffered = [];
               restart = true;
               break;
+            }
+            if (emptyLimit && !continuingCutReply && state.request.usageOperationKind !== "compaction") {
+              if (await switchBackup(target)) {
+                restart = true;
+                break;
+              }
+              if (failIfAborted(target)) return;
             }
             for (const pending of buffered) output.push(pending);
             buffered = [];

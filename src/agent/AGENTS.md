@@ -3089,7 +3089,12 @@
   retry-thread-run in API and web.
   Owned Micos inherit automatic switching from the account unless overridden.
   Try the ordered saved backups before other owned connections, and use the
-  separate paid-backup setting for charges on unsaved routes. Retain the
+  separate paid-backup setting for charges on unsaved routes. Pi and server failover
+  both check the resolved cost. For a Mico override prefer the effective main model
+  over a stale preference on its owned connection, without granting payment approval.
+  After empty output exhausts length recovery, Pi may switch within the same call,
+  preserving settled tool results. Check automatic-backups and pi-runtime-model-recovery.
+  Retain the
   selected route for a resumed turn. Classify native subscription billing
   refusals before passing them to server failover so the raw diagnostic stays
   private. A provider usage reset belongs to the usage hold, even when the
