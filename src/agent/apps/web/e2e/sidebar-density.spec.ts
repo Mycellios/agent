@@ -6,7 +6,10 @@ import {
   openUserSettings,
   rpc,
   signup,
+  useManualRoster,
 } from "./helpers";
+
+test.beforeEach(useManualRoster);
 
 const DENSITY_KEY = "mycellios.botsSidebarDensity";
 

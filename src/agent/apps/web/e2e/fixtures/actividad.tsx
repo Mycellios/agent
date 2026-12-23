@@ -72,6 +72,7 @@ window.fetch = async (resource, init) => {
     case "bootstrap": result={me:{...me,spaceId:bot.spaceId},...roster,...navigation,archivedBots:[],archivedGroups:[],thread,routines:[]};break;
     case "spaces/list": result=navigation;break;
     case "bots/list": result=roster.bots;break;
+    case "runs/list": result={runs:[]};break;
     case "threads/get": case "threads/head": result=thread;break;
     case "threads/markRead":
       if(topic){topic.unread=false;bots[1]!.conversations!.unread=0;}
@@ -87,6 +88,7 @@ window.fetch = async (resource, init) => {
   return Response.json({json:result});
 };
 localStorage.setItem("mycellios.chrome-extension-card.dismissed","true");
+localStorage.removeItem("mycellios.activity-mode");
 localStorage.setItem("mycellios:space-id",spaceId);
 applyResolvedAppearance("light");
 setQueryUser(userId);

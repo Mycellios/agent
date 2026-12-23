@@ -15,7 +15,7 @@ import { DesktopCompanions } from "../components/DesktopCompanions";
 import { FloatingChatButton } from "../components/FloatingChatButton";
 import { Dive } from "../components/Dive";
 import { MicoEdgeDock } from "../components/MicoEdgeDock";
-import { getGeneralPreferences } from "../lib/general-preferences";
+import { getGeneralPreferences, setGeneralPreferences } from "../lib/general-preferences";
 import { Meeting } from "./shell/meeting";
 import { SideQuestion, type SideQuestionTarget } from "./shell/side-question";
 import { isInstalledWebApp, pushSupported, useWebPushPresence, usesServerPush } from "../lib/web-push";
@@ -449,6 +449,12 @@ const MOBILE_SIDEBAR_SWIPE_EDGE_PX = 32;
 const MOBILE_SIDEBAR_SWIPE_DISTANCE_PX = 56;
 function threadSnapshotSignal(parent: AbortSignal, timeout = THREAD_SNAPSHOT_TIMEOUT_MS): AbortSignal {
   return anySignal([parent, AbortSignal.timeout(timeout)]);
+}
+
+// A successful folder edit should reveal its destination in the roster.
+function revealFolderOrder() {
+  if (getGeneralPreferences().sidebarChatOrder !== "inbox") return;
+  try { setGeneralPreferences({ sidebarChatOrder: "manual" }); } catch { /* Storage may be unavailable. */ }
 }
 
 export function ShellPage() {
@@ -4602,7 +4608,7 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
         const request = contextBot
           ? rpc.bots.update({ botId: contextBot.id, sectionId })
           : rpc.groups.update({ groupId: contextGroup!.id, sectionId });
-        void request.then(() => refreshBots());
+        void request.then(() => { revealFolderOrder(); return refreshBots(); });
       }}
       onCreateSection={() => {
         setNewSectionTarget(
@@ -6202,6 +6208,7 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
                   : newSectionTarget.kind === "group" ? { groupId: newSectionTarget.chat.id, name, parentId } : { name, parentId },
                 newSectionTarget.kind === "folder" ? { context: { spaceId: newSectionTarget.spaceId } } : undefined,
               );
+              revealFolderOrder();
               setNewSectionTarget(null);
               await refreshBots();
             }}
