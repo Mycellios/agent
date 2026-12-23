@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { accountRoutes } from "./routes/account.js";
 
 const actor = { userId: "user-1", spaceId: "space-1" };
@@ -24,10 +24,6 @@ const connection = (provider: string) => ({
 });
 
 const ENV_KEYS = [
-  "RAKAZO_AUTO_REVIEW",
-  "RAKAZO_AUTO_REVIEW_PROVIDER",
-  "RAKAZO_AUTO_REVIEW_MODEL",
-  "RAKAZO_LOCAL_MODELS",
   "TYPESAFE_API_KEY",
   "OPENROUTER_API_KEY",
   "ANTHROPIC_API_KEY",
@@ -36,19 +32,14 @@ const ENV_KEYS = [
   "PI_DEFAULT_CREDENTIALS",
   "AGENT_RUNTIME",
 ];
-let savedEnv: Record<string, string | undefined>;
 beforeEach(() => {
-  savedEnv = {};
-  for (const key of ENV_KEYS) {
-    savedEnv[key] = process.env[key];
-    delete process.env[key];
-  }
+  // Isolate review settings across deployment prefixes, including older installations.
+  const settings = Object.keys(process.env).filter(key =>
+    /(?:^|_)(?:AUTO_REVIEW(?:_PROVIDER|_MODEL)?|LOCAL_MODELS)$/.test(key));
+  for (const key of [...ENV_KEYS, ...settings]) vi.stubEnv(key, undefined);
 });
 afterEach(() => {
-  for (const key of ENV_KEYS) {
-    if (savedEnv[key] === undefined) delete process.env[key];
-    else process.env[key] = savedEnv[key];
-  }
+  vi.unstubAllEnvs();
 });
 
 function fixture(approvalRows: Array<Record<string, unknown>> = []) {
