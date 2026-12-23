@@ -21918,3 +21918,93 @@ msgstr "La comprobación del buzón está en cola. Actualiza para ver el resulta
 
 msgid "You have a private suggestion."
 msgstr "Tienes una sugerencia privada."
+
+msgid "AI draft · Private"
+msgstr "Borrador privado de IA"
+
+msgid "Check Replies, the proactive look and GitHub access."
+msgstr "Revisa Respuestas, la revisión proactiva y el acceso a GitHub."
+
+msgid "Check Replies, the proactive look and Gmail access."
+msgstr "Revisa Respuestas, la revisión proactiva y el acceso a Gmail."
+
+msgid "Check queued. Refresh to see the result."
+msgstr "Comprobación en cola. Actualiza para ver el resultado."
+
+msgid "Check recent inbox messages and Sent. Only the subject appears in your private suggestions."
+msgstr "Consulta los mensajes recientes de Recibidos y Enviados. En tus sugerencias privadas solo aparece el asunto."
+
+msgid "Check repository access and reconnect GitHub."
+msgstr "Comprueba el acceso al repositorio y vuelve a conectar GitHub."
+
+msgid "Configure your provider to POST an empty body to /api/v1/bots/inbox-signal with Authorization: Bearer <key> and a unique Idempotency-Key header. The key appears once. Active waits also check every two minutes."
+msgstr "Configura el proveedor para enviar un POST vacío a /api/v1/bots/inbox-signal con Authorization: Bearer <key> + un Idempotency-Key único. La clave se muestra una vez. Las esperas activas se comprueban también cada dos minutos."
+
+msgid "Connected account ID"
+msgstr "ID de cuenta conectada"
+
+msgid "Copy signal key"
+msgstr "Copiar clave de aviso"
+
+msgid "Disable instant signal"
+msgstr "Desactivar aviso inmediato"
+
+msgid "Disconnect GitHub checks"
+msgstr "Desconectar comprobaciones de GitHub"
+
+msgid "Enable Replies and a proactive look. Watch up to five private chat links hourly for seven days. Read only."
+msgstr "Activa Respuestas y la revisión proactiva. Se consultan hasta cinco enlaces de chats privados cada hora durante siete días. Solo lectura."
+
+msgid "Enter the connected account ID from Composio for the app you want to check. Only the assigned account is used."
+msgstr "Introduce el ID de la cuenta conectada en Composio para la aplicación que quieres consultar. Solo se usará esa cuenta."
+
+msgid "Find messages I owe a reply to"
+msgstr "Buscar mensajes que tengo pendientes de responder"
+
+msgid "GitHub checks"
+msgstr "Comprobaciones de GitHub"
+
+msgid "GitHub connected"
+msgstr "GitHub conectado"
+
+msgid "Instant mailbox signal"
+msgstr "Aviso inmediato de correo"
+
+msgid "Next check"
+msgstr "Próxima comprobación"
+
+msgid "Next check · {0}"
+msgstr "Próxima comprobación · {0}"
+
+msgid "Personal Composio"
+msgstr "Composio personal"
+
+msgid "Private AI drafts"
+msgstr "Borradores privados con IA"
+
+msgid "Read replies and approvals in Gmail"
+msgstr "Leer respuestas y aprobaciones en Gmail"
+
+msgid "Share a GitHub pull request link in your private chat to start watching."
+msgstr "Comparte el enlace de una PR de GitHub en tu chat privado para empezar a seguirla."
+
+msgid "Signal key"
+msgstr "Clave de aviso"
+
+msgid "Stop watching"
+msgstr "Dejar de seguir"
+
+msgid "Use GitHub"
+msgstr "Usar GitHub"
+
+msgid "Use Gmail"
+msgstr "Usar Gmail"
+
+msgid "Use your Mico’s model during budgeted reviews of new private chat messages. Mail stays out of the model. No extra requests."
+msgstr "Usa el modelo de tu Mico al revisar nuevos mensajes privados dentro del presupuesto. El correo queda fuera del modelo. Sin solicitudes adicionales."
+
+msgid "Watch again for seven days"
+msgstr "Volver a seguir durante siete días"
+
+msgid "Watched pull requests"
+msgstr "PR en seguimiento"

@@ -9140,3 +9140,99 @@ msgstr "Проверка почты в очереди. Обновите стра
 
 msgid "You have a private suggestion."
 msgstr "У вас есть личное предложение."
+
+msgid "AI draft · Private"
+msgstr "Личный черновик ИИ"
+
+msgid "Check Replies, the proactive look and GitHub access."
+msgstr "Проверьте ответы, проактивную проверку и доступ к GitHub."
+
+msgid "Check Replies, the proactive look and Gmail access."
+msgstr "Проверьте ответы, проактивную проверку и доступ к Gmail."
+
+msgid "Check queued. Refresh to see the result."
+msgstr "Проверка в очереди. Обновите для просмотра результата."
+
+msgid "Check recent inbox messages and Sent. Only the subject appears in your private suggestions."
+msgstr "Проверяются недавние входящие и отправленные письма. В личных предложениях видна только тема."
+
+msgid "Check repository access and reconnect GitHub."
+msgstr "Проверьте доступ к репозиторию и подключите GitHub заново."
+
+msgid "Closed"
+msgstr "Закрыто"
+
+msgid "Configure your provider to POST an empty body to /api/v1/bots/inbox-signal with Authorization: Bearer <key> and a unique Idempotency-Key header. The key appears once. Active waits also check every two minutes."
+msgstr "Настройте у провайдера пустой POST на /api/v1/bots/inbox-signal с Authorization: Bearer <key> + уникальным Idempotency-Key. Ключ показывается один раз. Активные ожидания также проверяются каждые две минуты."
+
+msgid "Connected account ID"
+msgstr "ID подключённого аккаунта"
+
+msgid "Copy signal key"
+msgstr "Копировать ключ сигнала"
+
+msgid "Create key"
+msgstr "Создать ключ"
+
+msgid "Disable instant signal"
+msgstr "Отключить мгновенный сигнал"
+
+msgid "Disconnect GitHub checks"
+msgstr "Отключить проверки GitHub"
+
+msgid "Enable Replies and a proactive look. Watch up to five private chat links hourly for seven days. Read only."
+msgstr "Включите ответы и проактивную проверку. До пяти ссылок из личных чатов проверяются каждый час семь дней. Только чтение."
+
+msgid "Enter the connected account ID from Composio for the app you want to check. Only the assigned account is used."
+msgstr "Введите ID аккаунта приложения из Composio. Будет использоваться только этот аккаунт."
+
+msgid "Find messages I owe a reply to"
+msgstr "Найти сообщения, на которые нужно ответить"
+
+msgid "GitHub checks"
+msgstr "Проверки GitHub"
+
+msgid "GitHub connected"
+msgstr "GitHub подключён"
+
+msgid "Instant mailbox signal"
+msgstr "Мгновенный сигнал почты"
+
+msgid "Next check"
+msgstr "Следующая проверка"
+
+msgid "Next check · {0}"
+msgstr "Следующая проверка · {0}"
+
+msgid "Personal Composio"
+msgstr "Личный Composio"
+
+msgid "Private AI drafts"
+msgstr "Личные черновики ИИ"
+
+msgid "Read replies and approvals in Gmail"
+msgstr "Читать ответы и подтверждения в Gmail"
+
+msgid "Share a GitHub pull request link in your private chat to start watching."
+msgstr "Отправьте ссылку на запрос на слияние GitHub в личный чат для отслеживания."
+
+msgid "Signal key"
+msgstr "Ключ сигнала"
+
+msgid "Stop watching"
+msgstr "Не отслеживать"
+
+msgid "Use GitHub"
+msgstr "Использовать GitHub"
+
+msgid "Use Gmail"
+msgstr "Использовать Gmail"
+
+msgid "Use your Mico’s model during budgeted reviews of new private chat messages. Mail stays out of the model. No extra requests."
+msgstr "Модель Mico проверяет новые личные сообщения в рамках бюджета. Почта не передаётся модели. Без дополнительных запросов."
+
+msgid "Watch again for seven days"
+msgstr "Снова следить семь дней"
+
+msgid "Watched pull requests"
+msgstr "Отслеживаемые запросы на слияние"

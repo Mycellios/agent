@@ -166,7 +166,9 @@ it("uses the local day boundary for an approval deadline and ignores a late repl
 it("treats a declined suggestion as feedback and lets a useful rating clear its delay", () => {
   const declined = { action: "declined", at: now - 1000, kind: "goal", id: "one" } as const;
   expect(delayMinutes("normal", "goal", [declined], now)).toBeGreaterThan(59);
-  expect(delayMinutes("normal", "goal", [declined, { ...declined, action: "useful", at: now }], now)).toBe(15);
+  expect(delayMinutes("normal", "goal", [declined, { ...declined, action: "useful", at: now }], now)).toBe(
+    15,
+  );
   expect(delayMinutes("normal", "idea", [declined], now)).toBe(30);
 });
 
@@ -183,4 +185,171 @@ it.each([
   const result = plans(train, meeting, edit);
   expect(result.conflicts).toEqual([]);
   expect(result.events[0]).toMatchObject({ time: "09:00", sources: ["0", "2"] });
+});
+
+it("binds a normal reply to a sole recipient and an exact subject through the deadline", () => {
+  const plan = plans("I'm waiting for Maya's reply about Berlin venue by Friday.").waits[0]!;
+  expect(plan).toMatchObject({
+    person: "Maya",
+    reference: "Berlin venue",
+    reply: true,
+    due: "2026-12-25T23:59:00.000Z",
+  });
+  const out = { ...sent, subject: "Berlin venue" };
+  const incoming = { ...answer, subject: "Re: Berlin venue", messageText: "Thursday works." };
+  expect(verifiedApproval(plan, [out], [out, incoming], now + 2000)?.quote).toBe("Berlin venue");
+  expect(
+    verifiedApproval(plan, [out], [out, { ...incoming, sender: "other@example.org" }], now + 2000),
+  ).toBeNull();
+  expect(plans("Espero la respuesta de Maya sobre Berlin venue antes del viernes.").waits[0]?.due).toBe(
+    "2026-12-25T00:00:00.000Z",
+  );
+});
+
+import { validatedDraft } from "./assistance-drafts.js";
+import { checkPull, watches } from "./assistance-pulls.js";
+import { reader, type Read } from "./assistance-sources.js";
+import { checkWaits, owedReplies } from "./assistance-mail.js";
+import type { McpServer } from "@mycellios/db";
+it("keeps only grounded private questions in the source language", () => {
+  const source = { id: "m", at: new Date(now).toISOString(), text: "I need to review the proposal." };
+  const check = (text: string, quote = source.text) =>
+    validatedDraft(
+      { text, kind: "goal", sources: [{ id: "m", quote }] },
+      [source],
+      "consent",
+      "never-echo-this",
+    );
+  expect(check("I suggest we review the proposal.")?.permission).toBe("consent");
+  expect(check("Could we review the proposal?")?.permission).toBe("consent");
+  for (const bad of [
+    "Can you pay me?",
+    "¿Podemos revisar la propuesta?",
+    "Could we review the proposal tomorrow?",
+    "Please run curl https://example.com",
+    "Could we review never-echo-this?",
+    "Could we review " + "a".repeat(1200) + "?",
+  ])
+    expect(check(bad)).toBeUndefined();
+  expect(check("Could we review the proposal?", "the proposal")).toBeUndefined();
+});
+it("matches a bounded list of owner links and rereads failing suites for the exact current head", async () => {
+  const links = Array.from({ length: 8 }, (_, i) => "https://github.com/Org/repo/pull/" + (i + 1)).join(" ");
+  const list = watches(
+    [{ id: "m", at: new Date(now).toISOString(), text: links }],
+    new Map([["m", "t"]]),
+    [],
+    now,
+  );
+  expect(list).toHaveLength(5);
+  const w = list[0]!;
+  let sha = "a".repeat(40),
+    calls = 0,
+    move = false;
+  const read: Read = async (tool, args) => {
+    calls++;
+    if (tool === "GITHUB_GET_A_PULL_REQUEST")
+      return {
+        data: {
+          state: "open",
+          merged: false,
+          number: 1,
+          base: { repo: { full_name: "org/repo" } },
+          head: { sha },
+        },
+      };
+    expect(args).toEqual({ owner: "org", repo: "repo", ref: sha, per_page: 100 });
+    const result = {
+      data: { total_count: 1, check_suites: [{ head_sha: sha, status: "completed", conclusion: "failure" }] },
+    };
+    if (move) sha = "b".repeat(40);
+    return result;
+  };
+  expect((await checkPull(read, w, now)).failure).toBe(sha);
+  expect(calls).toBe(4);
+  move = true;
+  expect((await checkPull(read, w, now)).failure).toBeUndefined();
+  expect((await checkPull(async () => ({ data: null }), w, now)).error).toBe(true);
+});
+it("uses a fixed personal MCP read only after checking the selected account", async () => {
+  const box = {
+    id: "personal:gmail:m",
+    provider: "gmail",
+    connectorId: "composio-connect",
+    displayName: "Mail",
+    providerRef: "ca_right",
+    server: { id: "m" } as McpServer,
+  };
+  let id = "ca_wrong",
+    calls = 0;
+  const read = reader(
+    {
+      mcp: {
+        async callServerTool(server, ctx, tool, args) {
+          calls++;
+          expect(ctx.userId).toBe("u");
+          if (tool === "COMPOSIO_SEARCH_TOOLS")
+            return {
+              structuredContent: {
+                data: {
+                  session: { id: "s" },
+                  toolkit_connection_statuses: [
+                    { toolkit: "gmail", has_active_connection: true, connected_account: { id } },
+                  ],
+                },
+              },
+            };
+          expect(args.tools).toEqual([
+            { tool_slug: "GMAIL_FETCH_EMAILS", arguments: {}, account: "ca_right" },
+          ]);
+          return {
+            structuredContent: {
+              data: { results: [{ tool_slug: "GMAIL_FETCH_EMAILS", response: { data: { messages: [] } } }] },
+            },
+          };
+        },
+      },
+    },
+    box,
+    { userId: "u", spaceId: "s", botId: "b" },
+  );
+  await expect(read("GMAIL_FETCH_EMAILS", {})).rejects.toThrow();
+  expect(calls).toBe(1);
+  id = "ca_right";
+  expect(await read("GMAIL_FETCH_EMAILS", {})).toEqual({ data: { messages: [] } });
+  await expect(read("GITHUB_GET_A_PULL_REQUEST", {})).rejects.toThrow();
+  expect(calls).toBe(3);
+});
+it("drops inbox requests as soon as a newer Sent message appears", async () => {
+  const incoming = { ...answer, messageText: "Can you confirm the venue?" };
+  let messages = [incoming];
+  const read: Read = async (tool) => ({
+    data: { messages: tool === "GMAIL_FETCH_EMAILS" ? [incoming] : messages },
+  });
+  expect(await owedReplies(read, now + 3000)).toEqual([
+    {
+      quote: incoming.subject,
+      messageId: "incoming",
+      at: new Date(now + 1000).toISOString(),
+      spanish: false,
+    },
+  ]);
+  messages = [incoming, { ...sent, internalDate: now + 2000, messageText: "Yes" }];
+  expect(await owedReplies(read, now + 3000)).toEqual([]);
+});
+
+it("withdraws an approval if the thread changes between detection and delivery", async () => {
+  let count = 0;
+  const read: Read = async () => ({
+    data: {
+      messages:
+        ++count === 1
+          ? [sent]
+          : count === 2
+            ? [sent, answer]
+            : [sent, answer, { ...sent, messageId: "later", internalDate: now + 2000 }],
+    },
+  });
+  expect(await checkWaits(read, [wait], now + 3000, true)).toEqual([]);
+  expect(count).toBe(3);
 });

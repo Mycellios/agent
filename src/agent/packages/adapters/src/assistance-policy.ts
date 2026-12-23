@@ -45,7 +45,9 @@ function clock(text: string) {
   );
 }
 function location(text: string) {
-  const words = text.match(/\b(?:in|at|en|a(?!\s+(?:las?|meeting)\b))\s+(?:the |la |el )?([\p{L}-]+(?: +[\p{L}-]+){0,5})/iu)?.[1];
+  const words = text.match(
+    /\b(?:in|at|en|a(?!\s+(?:las?|meeting)\b))\s+(?:the |la |el )?([\p{L}-]+(?: +[\p{L}-]+){0,5})/iu,
+  )?.[1];
   if (!words) return "";
   return words
     .toLowerCase()
@@ -68,7 +70,16 @@ export function detectPlans(messages: Source[], zone: string, now: number) {
       )
     )
       continue;
+    const ordinary = m.text.match(
+      /(?:waiting for|need) ([\p{L}-]+)(?:['’]s (?:reply|response|approval)| to (?:respond|reply|approve))|(?:reply|response|approval) from ([\p{L}-]+)|(?:respuesta|aprobación) de ([\p{L}-]+)|(?:cuando|hasta que|espero que|when|once) ([\p{L}-]+) (?:responds|replies|responda|conteste|apruebe|approves)/iu,
+    );
+    const subject = m.text
+      .match(
+        /(?:about|regarding|on|for|sobre|respecto a|de) ["“]?([\p{L}\p{N}][\p{L}\p{N} _#'-]{2,72}?)["”]? (?=by |before |para |antes del?)/iu,
+      )?.[1]
+      ?.replace(/^.* (?:about|regarding|on|for|sobre|respecto a|de) /i, "");
     const person =
+      ordinary?.slice(1).find(Boolean) ??
       m.text.match(
         /\b(?:once|after|when|until|cuando|hasta que)\s+([\p{L}-]+)\s+(?:approves|apruebe)\b/iu,
       )?.[1] ??
@@ -76,25 +87,43 @@ export function detectPlans(messages: Source[], zone: string, now: number) {
         /\b(?:waiting for|need|espero|necesito)\s+([\p{L}-]+)(?:['’]s approval| to approve)\b/iu,
       )?.[1] ??
       m.text.match(/\b(?:approval from|aprobación de)\s+([\p{L}-]+)/iu)?.[1];
-    if (person && refs.length === 1 && !cancellation.test(m.text) && !/\b(?:no|not|never)\b/i.test(m.text)) {
+    if (
+      person &&
+      (refs.length === 1 || (!refs.length && subject)) &&
+      !cancellation.test(m.text) &&
+      !/\b(?:no|not|never)\b/i.test(m.text)
+    ) {
       const day = planDay(m.text, m.at, zone);
-      const time = clock(m.text) ?? (/\b(?:before|antes de)\b/i.test(m.text) ? "00:00" : "23:59");
+      const time = clock(m.text) ?? (/\b(?:before|antes del?)\b/i.test(m.text) ? "00:00" : "23:59");
       const due = day ? (zonedDateTime(day + "T" + time, zone)?.toISOString() ?? null) : null;
+      if (
+        !refs.length &&
+        (!due ||
+          !subject ||
+          subject.toLowerCase() === person.toLowerCase() ||
+          /\b(?:or|and|y|o|from|with|con|today|tomorrow|mañana|hoy)\b/i.test(subject))
+      )
+        continue;
       waits.push({
+        ...(!/approv|apruebe|aprobación/i.test(m.text) ? { reply: true } : {}),
         person,
-        reference: refs[0]!,
+        reference: refs[0] ?? subject!,
         source: m.id,
         at: Date.parse(m.at),
         due,
-        spanish: /apruebe|aprobación/i.test(m.text),
+        spanish: /apruebe|aprobación|respuesta|responda|conteste/i.test(m.text),
       });
     }
     for (const part of m.text.split(/[.;!\n]|\s+(?:and|pero|but|y)\s+(?=I |my |he |tengo |mi )/i)) {
       const original = part.trim();
       const text = original.replace(/^(?:actually|mejor dicho|correction|corrección)[,:]?\s+/iu, "");
       const vehicle = text.match(/^(?:my|mi) (train|tren|flight|vuelo|bus|autobús)\b/iu)?.[1]?.toLowerCase();
-      const transport = vehicle?.replace("tren", "train").replace("vuelo", "flight").replace("autobús", "bus");
-      const delayed = transport && /\b(?:has been delayed to|is delayed to|se ha retrasado a las)\b/i.test(text);
+      const transport = vehicle
+        ?.replace("tren", "train")
+        .replace("vuelo", "flight")
+        .replace("autobús", "bus");
+      const delayed =
+        transport && /\b(?:has been delayed to|is delayed to|se ha retrasado a las)\b/i.test(text);
       const arrival =
         /^(?:my (?:train|flight|bus) (?:arrives|lands)|i (?:arrive|land)|it now arrives|mi (?:tren|vuelo|autobús) (?:llega|aterriza)|llego|aterrizo)\b/i.test(
           text,
@@ -131,7 +160,9 @@ export function detectPlans(messages: Source[], zone: string, now: number) {
       if (
         matches.length === 1 &&
         (/\b(moved|rescheduled|now|changed|ahora|cambiado|movido|correction)\b/i.test(text) ||
-          delayed || (original !== text && arrival) || (day && place && arrival))
+          delayed ||
+          (original !== text && arrival) ||
+          (day && place && arrival))
       ) {
         const old = matches[0]!;
         if (old.time !== time) {
@@ -200,7 +231,8 @@ export function delayMinutes(
   for (const e of recent) {
     if (e.action === "sent" && !recent.some((r) => r.id === e.id && r.at >= e.at && r.action !== "sent"))
       extra += 2 ** ((e.at - now) / (240 * IDLE));
-    if ((e.action === "dismiss" || e.action === "declined") && e.kind === kind && e.at > useful) extra += 2 ** ((e.at - now) / DAY);
+    if ((e.action === "dismiss" || e.action === "declined") && e.kind === kind && e.at > useful)
+      extra += 2 ** ((e.at - now) / DAY);
   }
   return base * ((useful ? 0.5 : 1) + extra);
 }

@@ -27,6 +27,7 @@ export const AssistanceOffer = z.object({
   kind: AssistanceKind,
   title: z.string(),
   draft: z.string(),
+  generated: z.boolean().optional(),
   due: z.string().nullable(),
   sources: z.array(z.object({ id, quote: z.string(), at: z.string() })),
   notBefore: z.string().nullable(),
@@ -44,7 +45,28 @@ export const AssistanceView = z.object({
   confirm: z.boolean(),
   notify: z.boolean(),
   bots: z.array(z.object({ id, name: z.string(), model: z.string(), version: id })),
-  mailboxes: z.array(z.object({ id, name: z.string(), version: id })),
+  mailboxes: z.array(z.object({ id, name: z.string(), version: id, personal: z.boolean().optional() })),
+  githubAccounts: z
+    .array(z.object({ id, name: z.string(), version: id, personal: z.boolean().optional() }))
+    .optional(),
+  githubId: id.nullable().optional(),
+  githubAvailable: z.boolean().optional(),
+  watches: z
+    .array(
+      z.object({
+        id,
+        next: z.number(),
+        until: z.number(),
+        stopped: z.boolean(),
+        error: z.boolean().optional(),
+        closed: z.boolean().optional(),
+      }),
+    )
+    .optional(),
+  inbox: z.boolean().optional(),
+  signalEnabled: z.boolean().optional(),
+  signalKey: z.string().optional(),
+  drafts: z.boolean().optional(),
   noticeId: id.optional(),
   canCheck: z.boolean().optional(),
   mailStatus: z.enum(["off", "pending", "checked", "unavailable"]),
@@ -96,6 +118,29 @@ export const AssistanceChange = z.discriminatedUnion("kind", [
       action: z.enum(["useful", "later", "dismiss", "stop"]),
     })
     .strict(),
+  z
+    .object({
+      kind: z.literal("github"),
+      id: id.nullable(),
+      version: id.nullable(),
+      account: z
+        .string()
+        .regex(/^ca_[\w-]{1,120}$/)
+        .optional(),
+    })
+    .strict(),
+  z
+    .object({
+      kind: z.literal("personalMail"),
+      id,
+      version: id,
+      account: z.string().regex(/^ca_[\w-]{1,120}$/),
+    })
+    .strict(),
+  z.object({ kind: z.literal("watch"), id, enabled: z.boolean() }).strict(),
+  z.object({ kind: z.literal("signal"), enabled: z.boolean() }).strict(),
+  z.object({ kind: z.literal("inbox"), enabled: z.boolean() }).strict(),
+  z.object({ kind: z.literal("drafts"), enabled: z.boolean() }).strict(),
   z.object({ kind: z.literal("check") }).strict(),
   z.object({ kind: z.literal("reset") }).strict(),
 ]);

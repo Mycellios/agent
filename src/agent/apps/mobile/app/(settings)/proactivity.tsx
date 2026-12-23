@@ -29,6 +29,7 @@ function Draft({ item, save, busy }: { item: AssistanceOffer; save: Save; busy: 
   return (
     <SettingsGroup label={item.title} footer={notice || t("Edits stay on this screen. Nothing is sent.")}>
       {item.due && <SettingsRow title={t("Deadline")} value={new Date(item.due).toLocaleString()} />}
+      {item.generated && <SettingsFooter>{t("AI draft · Private")}</SettingsFooter>}
       {item.sources.map((s) => (
         <SettingsRow
           key={s.id}
@@ -152,40 +153,62 @@ export default function Proactivity() {
     scheme = useResolvedAppearance(),
     side = useSideInsets();
   const [view, setView] = useState<AssistanceView | null>(null);
+  const [account, setAccount] = useState("");
+  const [keyNotice, setKeyNotice] = useState("");
+  const [expanded, setExpanded] = useState(false);
+  const colors = useMobileTokens();
   const [queued, setQueued] = useState(false);
   const params = useLocalSearchParams();
-  const spaceId = typeof params.spaceId === "string" && /^[a-zA-Z0-9_-]{1,160}$/.test(params.spaceId) ? params.spaceId : undefined;
+  const spaceId =
+    typeof params.spaceId === "string" && /^[a-zA-Z0-9_-]{1,160}$/.test(params.spaceId)
+      ? params.spaceId
+      : undefined;
   const [tab, setTab] = useState(params.followUps === "list" ? "list" : "topics");
-  const pin = useCallback(async () => spaceId ? { requestContext: await captureApiRequestContext(spaceId), skipSpaceAuthRecovery: true } : undefined, [spaceId]);
+  const pin = useCallback(
+    async () =>
+      spaceId
+        ? { requestContext: await captureApiRequestContext(spaceId), skipSpaceAuthRecovery: true }
+        : undefined,
+    [spaceId],
+  );
   const noticeId = view?.noticeId;
   useEffect(() => {
     if (tab !== "list" || !noticeId) return;
     suggestionRead(noticeId);
-    void pin().then(options => rpc("preferences/followUpNotice", { action: "read", id: noticeId }, options)).catch(() => undefined);
+    void pin()
+      .then((options) => rpc("preferences/followUpNotice", { action: "read", id: noticeId }, options))
+      .catch(() => undefined);
   }, [tab, noticeId, pin]);
   const [busy, setBusy] = useState(false),
     [failed, setFailed] = useState(false);
   const request = useRef(0);
-  const load = useCallback(async (update?: AssistanceUpdate) => {
-    const id = ++request.current;
-    setBusy(true);
-    setFailed(false);
-    try {
-      const next = await rpc<AssistanceView>(
-        update ? "preferences/updateAssistance" : "preferences/assistance",
-        update,
-        ...(spaceId ? [await pin()] as const : []),
-      );
-      if (request.current === id) { setView(next); setQueued(update?.change.kind === "check"); }
-    } catch {
-      if (request.current === id) {
-        setFailed(true);
-        setView(null);
+  const load = useCallback(
+    async (update?: AssistanceUpdate) => {
+      const id = ++request.current;
+      setKeyNotice("");
+      setBusy(true);
+      setFailed(false);
+      try {
+        const next = await rpc<AssistanceView>(
+          update ? "preferences/updateAssistance" : "preferences/assistance",
+          update,
+          ...(spaceId ? ([await pin()] as const) : []),
+        );
+        if (request.current === id) {
+          setView(next);
+          setQueued(update?.change.kind === "check");
+        }
+      } catch {
+        if (request.current === id) {
+          setFailed(true);
+          setView(null);
+        }
+      } finally {
+        if (request.current === id) setBusy(false);
       }
-    } finally {
-      if (request.current === id) setBusy(false);
-    }
-  }, [spaceId, pin]);
+    },
+    [spaceId, pin],
+  );
   useFocusEffect(
     useCallback(() => {
       setView(null);
@@ -343,17 +366,67 @@ export default function Proactivity() {
         {tab === "list" && (
           <>
             <SettingsGroup>
-              {view.canCheck && <SettingsRow title={t("Check now")} disabled={busy} onPress={() => save({ kind: "check" })} />}
-              {queued && <SettingsFooter>{t("Mailbox check queued. Refresh to see the result.")}</SettingsFooter>}
+              {view.canCheck && (
+                <SettingsRow title={t("Check now")} disabled={busy} onPress={() => save({ kind: "check" })} />
+              )}
+              {queued && <SettingsFooter>{t("Check queued. Refresh to see the result.")}</SettingsFooter>}
               <SettingsRow title={t("Refresh")} disabled={busy} onPress={() => void load()} />
             </SettingsGroup>
+            {view.githubId && (
+              <SettingsGroup>
+                <SettingsRow
+                  title={t("Watched pull requests")}
+                  value={
+                    String(
+                      view.watches?.filter((w) => !w.stopped && !w.closed && w.until > Date.now()).length ??
+                        0,
+                    ) + "/5"
+                  }
+                  onPress={() => setExpanded(!expanded)}
+                />
+                {expanded && !view.watches?.length && (
+                  <SettingsFooter>
+                    {t("Share a GitHub pull request link in your private chat to start watching.")}
+                  </SettingsFooter>
+                )}
+                {expanded &&
+                  view.watches?.map((w) => {
+                    const active = !w.stopped && w.until > Date.now();
+                    return (
+                      <View key={w.id}>
+                        <SettingsRow
+                          title={w.id}
+                          detail={
+                            w.closed
+                              ? t("Closed")
+                              : !active
+                                ? t("Stopped")
+                                : w.error
+                                  ? t("Check repository access and reconnect GitHub.")
+                                  : w.next
+                                    ? t("Next check") + " · " + new Date(w.next).toLocaleString()
+                                    : t("Pending")
+                          }
+                        />
+                        {!w.closed && (
+                          <SettingsRow
+                            title={active ? t("Stop watching") : t("Watch again for seven days")}
+                            disabled={busy}
+                            onPress={() => save({ kind: "watch", id: w.id, enabled: !active })}
+                          />
+                        )}
+                      </View>
+                    );
+                  })}
+              </SettingsGroup>
+            )}
             {!view.offers.length && (
               <SettingsFooter>
                 {primary ? t("No follow-ups right now.") : t("Choose a primary Mico in Topics.")}
               </SettingsFooter>
             )}
             {view.offers.map((item) => (
-              <Draft key={item.id} item={item} save={save} busy={busy} />
+              <Draft key={item.id + ":" + !!item.generated} item={item} save={save} busy={busy} />
             ))}
             {view.history.length > 0 && (
               <SettingsGroup label={t("History · 14 days")}>
@@ -437,18 +510,153 @@ export default function Proactivity() {
             {primary &&
               !view.confirm &&
               menu(
-                t("Read approvals in Gmail"),
+                t("Read replies and approvals in Gmail"),
                 controls.mailboxId ?? "off",
-                [{ id: "off", title: t("Off") }, ...mailboxes.map((b) => ({ id: b.id, title: b.name }))],
+                [
+                  { id: "off", title: t("Off") },
+                  ...mailboxes
+                    .filter((b) => !b.personal || b.id === controls.mailboxId)
+                    .map((b) => ({ id: b.id, title: b.name })),
+                ],
                 (id) => control({ mailboxId: id === "off" ? null : id }),
               )}
+            {primary && !view.confirm && (
+              <>
+                <SettingsSwitch
+                  label={t("Private AI drafts")}
+                  value={!!view.drafts}
+                  disabled={busy || (!view.drafts && controls.limit === 0)}
+                  onChange={(enabled) => save({ kind: "drafts", enabled })}
+                />
+                <SettingsFooter>
+                  {t(
+                    "Use your Mico’s model during budgeted reviews of new private chat messages. Mail stays out of the model. No extra requests.",
+                  )}
+                </SettingsFooter>
+                {(settings.waiting || view.githubId) &&
+                  menu(
+                    t("GitHub checks"),
+                    view.githubId ?? "off",
+                    [
+                      { id: "off", title: t("Off") },
+                      ...(view.githubAccounts ?? [])
+                        .filter((a) => !a.personal || a.id === view.githubId)
+                        .map((a) => ({ id: a.id, title: a.name })),
+                    ],
+                    (id) =>
+                      save({
+                        kind: "github",
+                        id: id === "off" ? null : id,
+                        version: view.githubAccounts?.find((a) => a.id === id)?.version ?? null,
+                      }),
+                  )}
+                <SettingsFooter>
+                  {t(
+                    "Enable Replies and a proactive look. Watch up to five private chat links hourly for seven days. Read only.",
+                  )}
+                </SettingsFooter>
+                {view.githubId && (
+                  <SettingsRow
+                    title={t("Disconnect GitHub checks")}
+                    detail={
+                      view.githubAvailable
+                        ? t("GitHub connected")
+                        : t("Check Replies, the proactive look and GitHub access.")
+                    }
+                    disabled={busy}
+                    onPress={() => save({ kind: "github", id: null, version: null })}
+                  />
+                )}
+                {[...mailboxes, ...(view.githubAccounts ?? [])].some((a) => a.personal) && (
+                  <>
+                    <SettingsFooter>
+                      {t(
+                        "Enter the connected account ID from Composio for the app you want to check. Only the assigned account is used.",
+                      )}
+                    </SettingsFooter>
+                    <TextInput
+                      style={{ padding: 16, color: colors.foreground }}
+                      autoCapitalize="none"
+                      autoCorrect={false}
+                      accessibilityLabel={t("Connected account ID")}
+                      placeholder="ca_…"
+                      value={account}
+                      onChangeText={(v) => setAccount(v.trim())}
+                    />
+                    {[...mailboxes, ...(view.githubAccounts ?? [])]
+                      .filter((a) => a.personal)
+                      .map((a) => (
+                        <SettingsRow
+                          key={a.id}
+                          title={mailboxes.includes(a) ? t("Use Gmail") : t("Use GitHub")}
+                          detail={a.name}
+                          disabled={busy || !settings.waiting || !/^ca_[\w-]{1,120}$/.test(account)}
+                          onPress={() => {
+                            save({
+                              kind: mailboxes.includes(a) ? "personalMail" : "github",
+                              account,
+                              id: a.id,
+                              version: a.version,
+                            });
+                            setAccount("");
+                          }}
+                        />
+                      ))}
+                  </>
+                )}
+                {controls.mailboxId && (
+                  <>
+                    <SettingsSwitch
+                      label={t("Find messages I owe a reply to")}
+                      value={!!view.inbox}
+                      disabled={busy || (!view.inbox && view.mailStatus === "unavailable")}
+                      onChange={(enabled) => save({ kind: "inbox", enabled })}
+                    />
+                    <SettingsFooter>
+                      {t(
+                        "Check recent inbox messages and Sent. Only the subject appears in your private suggestions.",
+                      )}
+                    </SettingsFooter>
+                    <SettingsRow
+                      title={view.signalEnabled ? t("Rotate key") : t("Create key")}
+                      disabled={busy || view.mailStatus === "unavailable"}
+                      onPress={() => save({ kind: "signal", enabled: true })}
+                    />
+                    <SettingsFooter>
+                      {t(
+                        "Configure your provider to POST an empty body to /api/v1/bots/inbox-signal with Authorization: Bearer <key> and a unique Idempotency-Key header. The key appears once. Active waits also check every two minutes.",
+                      )}
+                    </SettingsFooter>
+                    {view.signalKey && (
+                      <SettingsRow
+                        title={t("Copy signal key")}
+                        detail={keyNotice}
+                        onPress={() =>
+                          void setStringAsync(view.signalKey!).then(
+                            (copied) => setKeyNotice(copied ? t("Copied") : t("Could not copy")),
+                            () => setKeyNotice(t("Could not copy")),
+                          )
+                        }
+                      />
+                    )}
+                    {view.signalEnabled && (
+                      <SettingsRow
+                        title={t("Disable instant signal")}
+                        disabled={busy}
+                        onPress={() => save({ kind: "signal", enabled: false })}
+                      />
+                    )}
+                  </>
+                )}
+              </>
+            )}
             <SettingsRow
               title={t("Mailbox status")}
               value={
                 {
                   checked: t("Checked"),
                   off: t("Off"),
-                  unavailable: t("Unavailable"),
+                  unavailable: t("Check Replies, the proactive look and Gmail access."),
                   pending: t("Pending"),
                 }[view.mailStatus]
               }

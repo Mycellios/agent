@@ -19,7 +19,9 @@ export const Journal = z.object({
   version: z.string(),
   controls: AssistanceControls,
   mailboxVersion: z.string().nullable(),
-  notice: z.object({ id: z.string(), at: z.number(), channel: z.enum(["show", "push"]).optional() }).optional(),
+  notice: z
+    .object({ id: z.string(), at: z.number(), channel: z.enum(["show", "push"]).optional() })
+    .optional(),
   history: z.array(AssistanceEvent),
   deadlines: z
     .array(
@@ -32,6 +34,34 @@ export const Journal = z.object({
     )
     .max(24)
     .default([]),
+  github: z.object({ id: z.string(), version: z.string(), account: z.string().optional() }).optional(),
+  watches: z
+    .array(
+      z.object({
+        id: z.string(),
+        source: z.string(),
+        threadId: z.string(),
+        hash: z.string(),
+        until: z.number(),
+        next: z.number(),
+        stopped: z.boolean(),
+        failure: z.string().optional(),
+        closed: z.boolean().optional(),
+        error: z.boolean().optional(),
+      }),
+    )
+    .max(5)
+    .optional(),
+  inbox: z.boolean().optional(),
+  owed: z
+    .array(z.object({ quote: z.string(), at: z.string(), messageId: z.string(), spanish: z.boolean() }))
+    .max(3)
+    .optional(),
+  personalMail: z.string().optional(),
+  signal: z.object({ digest: z.string(), events: z.array(z.string()).max(32), last: z.number() }).optional(),
+  errors: z.number().optional(),
+  drafts: z.string().optional(),
+  lastManualCheck: z.number().optional(),
   checkRequestedAt: z.number().optional(),
   verification: z.string().optional(),
   checkedAt: z.number().nullable(),

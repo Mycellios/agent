@@ -63,6 +63,7 @@ function asOwner<Key, P extends Key>(
 const OWNER = { spaceId: true, userId: true } as const;
 
 export function createBackgroundJobHandlers(deps: {
+  mcp?: import("./assistance-sources.js").ReaderDeps["mcp"];
   executor: ReturnType<typeof createRunExecutor>;
   prisma: PrismaClient;
   sandbox: SandboxProvider;
@@ -240,7 +241,7 @@ export function createBackgroundJobHandlers(deps: {
           jobs: deps.jobs,
           events: deps.events,
           notifications: deps.followUpNotifications,
-          connector: deps.executor.connector,
+          connector: deps.executor.connector,mcp:deps.mcp,
         }, payload.threadId);
       }
       if (payload.followUp && deps.executor.resolveModel) {

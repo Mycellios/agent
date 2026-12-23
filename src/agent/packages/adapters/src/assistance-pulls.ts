@@ -1,0 +1,109 @@
+import { z } from "zod";
+import type { Read } from "./assistance-sources.js";
+import { fingerprint } from "./assistance-store.js";
+import type { Source } from "./follow-up-policy.js";
+const week = 7 * 86400000;
+type Watch = {
+  id: string;
+  source: string;
+  hash: string;
+  threadId: string;
+  until: number;
+  stopped: boolean;
+  next: number;
+  failure?: string;
+  error?: boolean;
+  closed?: boolean;
+};
+export function watches(messages: Source[], threads: Map<string, string>, prior: Watch[], now: number) {
+  const found = new Map<string, Watch>();
+  for (const message of [...messages].reverse()) {
+    for (const link of message.text.matchAll(
+      /(?:^|[\s(<])https:\/\/github\.com\/([a-z0-9][a-z0-9-]{0,38}\/[a-z0-9_.-]{1,100})\/pull\/([1-9]\d{0,8})(?=$|[\s)>?#,]|\.(?:\s|$))/gi,
+    )) {
+      const repo = link[1]!.toLowerCase();
+      if (/\/\.{1,2}$/.test(repo)) continue;
+      const id = repo + "#" + link[2];
+      if (found.has(id)) continue;
+      const old = prior.find((w) => w.id === id);
+      if (old && messages.some((m) => m.id === old.source && fingerprint(m) === old.hash)) {
+        found.set(id, old);
+        continue;
+      }
+      if (Date.parse(message.at) + week <= now) continue;
+      found.set(id, {
+        id,
+        source: message.id,
+        hash: fingerprint(message),
+        threadId: threads.get(message.id)!,
+        until: Date.parse(message.at) + week,
+        stopped: old?.stopped ?? false,
+        next: 0,
+      });
+    }
+  }
+  // Keep stopped rows visible and restorable even when more links arrive.
+  const rank = (w: Watch) => (w.stopped ? 0 : w.closed || w.until <= now ? 2 : 1);
+  return [...found.values()].sort((a, b) => rank(a) - rank(b)).slice(0, 5);
+}
+const pull = z.object({
+  number: z.number(),
+  state: z.enum(["open", "closed"]),
+  merged: z.boolean(),
+  base: z.object({ repo: z.object({ full_name: z.string() }) }),
+  head: z.object({ sha: z.string().regex(/^[0-9a-f]{40}$/) }),
+});
+const suites = z.object({
+  total_count: z.number().int().nonnegative(),
+  check_suites: z
+    .array(
+      z.object({
+        head_sha: z.string(),
+        status: z.string(),
+        conclusion: z.string().nullable(),
+      }),
+    )
+    .max(100),
+});
+async function status(read: Read, id: string) {
+  const [owner, repo, n] = id.split(/[/#]/);
+  const details = z
+    .object({ data: pull })
+    .parse(await read("GITHUB_GET_A_PULL_REQUEST", { owner, repo, pull_number: Number(n) })).data;
+  if (details.number !== Number(n) || details.base.repo.full_name.toLowerCase() !== owner + "/" + repo)
+    throw Error("Wrong pull");
+  if (details.state !== "open" || details.merged) return { closed: true };
+  const ref = details.head.sha;
+  const checks = z
+    .object({ data: suites })
+    .parse(
+      await read("GITHUB_LIST_CHECK_SUITES_FOR_A_GIT_REFERENCE", { owner, repo, ref, per_page: 100 }),
+    ).data;
+  if (checks.total_count !== checks.check_suites.length) throw Error("Incomplete checks");
+  return {
+    closed: false,
+    failure: checks.check_suites.some(
+      (c) =>
+        c.head_sha === ref &&
+        c.status === "completed" &&
+        ["failure", "timed_out", "action_required", "startup_failure"].includes(c.conclusion ?? ""),
+    )
+      ? ref
+      : undefined,
+  };
+}
+export async function checkPull(read: Read, w: Watch, now: number): Promise<Watch> {
+  const { failure, error, closed, ...rest } = w;
+  try {
+    const first = await status(read, w.id);
+    const last = first.failure ? await status(read, w.id) : first;
+    return {
+      ...rest,
+      next: now + 3600000,
+      closed: last.closed,
+      ...(first.failure && first.failure === last.failure ? { failure: first.failure } : {}),
+    };
+  } catch {
+    return { ...rest, next: now + 3600000, error: true };
+  }
+}

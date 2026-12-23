@@ -9139,3 +9139,99 @@ msgstr "メールボックスの確認を予約しました。更新して結果
 
 msgid "You have a private suggestion."
 msgstr "非公開の提案があります。"
+
+msgid "AI draft · Private"
+msgstr "AIの非公開下書き"
+
+msgid "Check Replies, the proactive look and GitHub access."
+msgstr "返信、自動チェック、GitHubへのアクセスを確認してください。"
+
+msgid "Check Replies, the proactive look and Gmail access."
+msgstr "返信、自動チェック、Gmailへのアクセスを確認してください。"
+
+msgid "Check queued. Refresh to see the result."
+msgstr "確認を予約しました。更新して結果を確認してください。"
+
+msgid "Check recent inbox messages and Sent. Only the subject appears in your private suggestions."
+msgstr "最近の受信メールと送信済みメールを確認します。非公開の提案には件名のみ表示されます。"
+
+msgid "Check repository access and reconnect GitHub."
+msgstr "リポジトリへのアクセスを確認し、GitHubに再接続してください。"
+
+msgid "Closed"
+msgstr "クローズ済み"
+
+msgid "Configure your provider to POST an empty body to /api/v1/bots/inbox-signal with Authorization: Bearer <key> and a unique Idempotency-Key header. The key appears once. Active waits also check every two minutes."
+msgstr "プロバイダーで /api/v1/bots/inbox-signal に Authorization: Bearer <key> + 一意のIdempotency-Key を付けて空のPOSTを送信するよう設定してください。キーは一度だけ表示されます。返信待ちの間は2分ごとにも確認します。"
+
+msgid "Connected account ID"
+msgstr "接続アカウントID"
+
+msgid "Copy signal key"
+msgstr "通知キーをコピー"
+
+msgid "Create key"
+msgstr "キーを作成"
+
+msgid "Disable instant signal"
+msgstr "即時通知を無効にする"
+
+msgid "Disconnect GitHub checks"
+msgstr "GitHubのチェックを解除"
+
+msgid "Enable Replies and a proactive look. Watch up to five private chat links hourly for seven days. Read only."
+msgstr "返信と自動チェックを有効にしてください。プライベートチャットのリンクを最大5件、7日間毎時確認します。読み取り専用です。"
+
+msgid "Enter the connected account ID from Composio for the app you want to check. Only the assigned account is used."
+msgstr "対象アプリの接続アカウントIDをComposioから入力してください。指定したアカウントのみ使用します。"
+
+msgid "Find messages I owe a reply to"
+msgstr "返信が必要なメールを探す"
+
+msgid "GitHub checks"
+msgstr "GitHubのチェック"
+
+msgid "GitHub connected"
+msgstr "GitHub接続済み"
+
+msgid "Instant mailbox signal"
+msgstr "メールの即時通知"
+
+msgid "Next check"
+msgstr "次の確認"
+
+msgid "Next check · {0}"
+msgstr "次の確認 · {0}"
+
+msgid "Personal Composio"
+msgstr "個人用Composio"
+
+msgid "Private AI drafts"
+msgstr "AIの非公開下書き"
+
+msgid "Read replies and approvals in Gmail"
+msgstr "Gmailの返信と承認を読む"
+
+msgid "Share a GitHub pull request link in your private chat to start watching."
+msgstr "プライベートチャットでGitHubのプルリクエストのリンクを共有すると追跡が始まります。"
+
+msgid "Signal key"
+msgstr "通知キー"
+
+msgid "Stop watching"
+msgstr "追跡を停止"
+
+msgid "Use GitHub"
+msgstr "GitHubを使用"
+
+msgid "Use Gmail"
+msgstr "Gmailを使用"
+
+msgid "Use your Mico’s model during budgeted reviews of new private chat messages. Mail stays out of the model. No extra requests."
+msgstr "予算内で新しいプライベートメッセージを確認する際にMicoのモデルを使います。メールの送信や追加リクエストはありません。"
+
+msgid "Watch again for seven days"
+msgstr "再び7日間追跡"
+
+msgid "Watched pull requests"
+msgstr "追跡中のプルリクエスト"

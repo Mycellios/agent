@@ -1,9 +1,9 @@
-import { randomUUID } from "node:crypto";
+import { reader, type Read } from "./assistance-sources.js";
 import { z } from "zod";
 import type { ConnectorProvider } from "@mycellios/adapter-kit";
-import { connectedContext } from "./connection-context.js";
 
 export type Wait = {
+  reply?: boolean;
   reference: string;
   person: string;
   source: string;
@@ -20,18 +20,57 @@ export type Mailbox = {
 };
 const address = (value: string) =>
   value.match(/^(?:[^,;<>]*<)?([^\s,;<>@]+@[^\s,;<>@]+)>?$/)?.[1]?.toLowerCase();
-const message = z.object({
-  messageId: z.string().min(1),
-  threadId: z.string().min(1),
-  subject: z.string(),
-  sender: z.string(),
-  to: z.string(),
-  internalDate: z.coerce.number().int().positive(),
-  labelIds: z.array(z.string()),
-  cc: z.string().optional(),
-  bcc: z.string().optional(),
-  messageText: z.string().optional(),
-});
+// Some Gmail detail responses use messageTimestamp or place recipients in
+// payload headers. Reject duplicate headers and conflicting recipients.
+const metadata = z
+  .object({
+    messageTimestamp: z.string().optional(),
+    payload: z
+      .object({
+        headers: z
+          .array(z.object({ name: z.string(), value: z.string() }))
+          .max(256)
+          .optional(),
+      })
+      .nullish(),
+  })
+  .passthrough();
+const message = z.preprocess(
+  (raw) => {
+    const parsed = metadata.safeParse(raw);
+    if (!parsed.success) return null;
+    const row: Record<string, unknown> = { ...parsed.data };
+    if (row.internalDate == null && parsed.data.messageTimestamp)
+      row.internalDate = Date.parse(parsed.data.messageTimestamp);
+    for (const [name, field] of Object.entries({
+      from: "sender",
+      to: "to",
+      cc: "cc",
+      bcc: "bcc",
+      subject: "subject",
+    })) {
+      const values = parsed.data.payload?.headers?.filter((h) => h.name.toLowerCase() === name) ?? [];
+      if (values.length > 1) return null;
+      if (values[0]) {
+        if (row[field] && row[field] !== values[0].value) return null;
+        row[field] = values[0].value;
+      }
+    }
+    return row;
+  },
+  z.object({
+    messageId: z.string().min(1).max(180),
+    threadId: z.string().regex(/^[a-zA-Z0-9_-]{1,180}$/),
+    subject: z.string(),
+    sender: z.string(),
+    to: z.string(),
+    internalDate: z.coerce.number().int().positive(),
+    labelIds: z.array(z.string()),
+    cc: z.string().optional(),
+    bcc: z.string().optional(),
+    messageText: z.string().max(100000).optional(),
+  }),
+);
 const envelope = z.object({
   data: z.object({
     messages: z.array(message).max(30),
@@ -42,6 +81,7 @@ const envelope = z.object({
 type Letter = z.infer<typeof message>;
 const references = (text: string) => [...new Set(text.match(/\b[A-Z]{1,8}-\d{2,10}\b/g) ?? [])];
 function exact(text: string, ref: string) {
+  if (!references(ref).length) return text.trim().toLowerCase() === ref.toLowerCase();
   const keys = references(text);
   return keys.length === 1 && keys[0] === ref;
 }
@@ -53,6 +93,7 @@ export function verifiedApproval(plan: Wait, sent: Letter[], thread: Letter[], n
   const recipient = address(original.to);
   if (
     !recipient ||
+    recipient === address(original.sender) ||
     original.cc ||
     original.bcc ||
     !original.to
@@ -63,6 +104,7 @@ export function verifiedApproval(plan: Wait, sent: Letter[], thread: Letter[], n
     return null;
   if (
     thread.length < 2 ||
+    new Set(thread.map((m) => m.messageId)).size !== thread.length ||
     thread.some(
       (m) =>
         m.threadId !== original.threadId || m.labelIds.some((x) => ["DRAFT", "SPAM", "TRASH"].includes(x)),
@@ -84,6 +126,8 @@ export function verifiedApproval(plan: Wait, sent: Letter[], thread: Letter[], n
   if (
     (plan.due && last.internalDate >= Date.parse(plan.due)) ||
     last.labelIds.includes("SENT") ||
+    last.cc ||
+    last.bcc ||
     address(last.sender) !== recipient ||
     !address(original.sender) ||
     address(last.to) !== address(original.sender) ||
@@ -94,7 +138,24 @@ export function verifiedApproval(plan: Wait, sent: Letter[], thread: Letter[], n
     thread.some((m) => m !== last && m.internalDate === last.internalDate)
   )
     return null;
+  const verified = {
+    source: plan.source,
+    quote: plan.reference,
+    at: new Date(last.internalDate).toISOString(),
+    messageId: last.messageId,
+  };
+  if (plan.reply)
+    return last.messageText?.trim() &&
+      !/^(?:fw|fwd):|auto.?reply|out of office|respuesta automática/iu.test(
+        last.subject + " " + last.messageText,
+      )
+      ? verified
+      : null;
   const body = last.messageText?.trim();
+  if (!references(plan.reference).length) {
+    if (!body || !/^(?:approved|I approve|aprobado|apruebo)[.!]?$/i.test(body)) return null;
+    return { ...verified, quote: body };
+  }
   if (
     !body ||
     body.length > 1500 ||
@@ -129,54 +190,100 @@ export async function checkMailbox(
     box.providerRef.toLowerCase() === "gmail"
   )
     throw Error("Unavailable mailbox");
-  const signal = AbortSignal.timeout(15000);
-  async function read(
-    tool: "GMAIL_FETCH_EMAILS" | "GMAIL_FETCH_MESSAGE_BY_THREAD_ID",
-    args: Record<string, unknown>,
-  ) {
-    const operationId = randomUUID();
-    for await (const event of connector.execute(
-      {
-        tool,
-        args,
-        executionId: operationId,
-        connectionId: box.id,
-        route: { connectorId: "composio", toolName: tool },
-      },
-      {
-        ...owner,
-        ...connectedContext([box]),
-        signal,
-        operationId,
-        traceId: operationId,
-      },
-    )) {
-      if (event.type === "error") break;
-      if (event.type === "result") {
-        const parsed = envelope.parse(event.data).data;
-        return parsed.messages;
-      }
-    }
-    throw Error("Unable to verify mailbox");
-  }
+  return checkWaits(reader({ connector }, box, owner), plans, now);
+}
+async function threadFor(read: Read, id: string) {
+  return envelope.parse(await read("GMAIL_FETCH_MESSAGE_BY_THREAD_ID", { thread_id: id })).data.messages;
+}
+export async function checkWaits(read: Read, plans: Wait[], now: number, confirm = false) {
   const results = [];
   for (const plan of plans.slice(-3)) {
     if (
-      (plan.due && Date.parse(plan.due) <= now) ||
-      plans.filter((p) => p.reference === plan.reference).length !== 1
+      (plan.due && Date.parse(plan.due) + 86400000 <= now) ||
+      plans.filter((p) => p.reference.toLowerCase() === plan.reference.toLowerCase()).length !== 1
     )
       continue;
-    const sent = await read("GMAIL_FETCH_EMAILS", {
-      query: 'in:sent subject:"' + plan.reference + '"',
-      label_ids: ["SENT"],
-      max_results: 30,
-    });
+    const sent = envelope.parse(
+      await read("GMAIL_FETCH_EMAILS", {
+        query: 'in:sent subject:"' + plan.reference + '"',
+        label_ids: ["SENT"],
+        max_results: 30,
+        verbose: true,
+      }),
+    ).data.messages;
     if (sent.length !== 1) continue;
-    const thread = await read("GMAIL_FETCH_MESSAGE_BY_THREAD_ID", {
-      thread_id: sent[0]!.threadId,
-    });
-    const proof = verifiedApproval(plan, sent, thread, now);
-    if (proof) results.push(proof);
+    const verify = async () => verifiedApproval(plan, sent, await threadFor(read, sent[0]!.threadId), now);
+    const proof = await verify();
+    if (proof && (!confirm || JSON.stringify(proof) === JSON.stringify(await verify()))) results.push(proof);
   }
   return results;
+}
+// Store only the verified subject, never an incoming request or its instructions.
+export async function owedReplies(read: Read, now: number) {
+  const inbox = z.object({ data: z.object({ messages: z.array(message).max(10) }) }).parse(
+    await read("GMAIL_FETCH_EMAILS", {
+      query: "in:inbox newer_than:2d -category:promotions -category:social",
+      label_ids: ["INBOX"],
+      max_results: 10,
+      verbose: true,
+    }),
+  ).data.messages;
+  const owed = [];
+  const seen = new Set<string>();
+  for (const m of inbox) {
+    if (seen.has(m.threadId)) continue;
+    seen.add(m.threadId);
+    const body = m.messageText ?? "";
+    if (
+      !m.labelIds.includes("INBOX") ||
+      !address(m.sender) ||
+      !address(m.to) ||
+      address(m.sender) === address(m.to) ||
+      m.cc ||
+      m.bcc ||
+      m.internalDate > now ||
+      m.internalDate < now - 172800000 ||
+      !/^[-\p{L}\p{N} _,:]{3,90}$/u.test(m.subject) ||
+      !/\b(can you|could you|would you|please (?:reply|confirm)|puedes|podrías|confirma|responde)\b/iu.test(
+        body,
+      ) ||
+      /no.?reply|unsubscribe|newsletter|password|secret|payment|invoice|transfer|bank|token|clave|pago|factura|contraseña|https?:|www\.|cancelar suscripción|\d{6}/iu.test(
+        [m.sender, m.subject, body].join(" "),
+      )
+    )
+      continue;
+    const thread = await threadFor(read, m.threadId);
+    if (
+      !thread.length ||
+      thread.some(
+        (x) =>
+          x.threadId !== m.threadId ||
+          x.labelIds.some((l) => ["DRAFT", "TRASH", "SPAM"].includes(l)) ||
+          (x.messageId !== m.messageId && x.internalDate >= m.internalDate),
+      )
+    )
+      continue;
+    const same = thread.find((x) => x.messageId === m.messageId);
+    if (
+      !same ||
+      same.to !== m.to ||
+      same.sender !== m.sender ||
+      same.internalDate !== m.internalDate ||
+      same.subject !== m.subject ||
+      same.messageText !== m.messageText ||
+      same.cc ||
+      same.bcc ||
+      !same.labelIds.includes("INBOX") ||
+      same.labelIds.includes("SENT")
+    )
+      continue;
+    owed.push({
+      quote: m.subject,
+      at: new Date(m.internalDate).toISOString(),
+      messageId: m.messageId,
+      spanish: /puedes|podrías|confirma|responde/i.test(body),
+    });
+    if (owed.length === 3) break;
+  }
+  return owed;
 }

@@ -671,7 +671,16 @@
   private plans with that Mico, recheck current sources before delivery and
   keep drafts editable locally. A mailbox needs separate consent, an authorized
   proactive look and the selected Gmail connection. Check the original recipient,
-  unique reference, Sent and latest thread before suggesting a next step.
+  unique reference or unambiguous subject, Sent and latest thread before
+  suggesting a next step. Inbox scanning and AI drafts require separate opt-ins.
+  Keep provider content out of model input. Drafts share the existing managed
+  review and its spending limits. Use a pinned personal Composio account or
+  an explicitly enabled shared connector for mailbox and GitHub reads.
+  POST /api/v1/bots/inbox-signal accepts a revocable bearer and Idempotency-Key
+  solely to wake a check. Never log credentials or trust the body as evidence.
+  Only watch private owner-linked PRs (five, seven days). Recheck the current
+  head and failing suites before notifying. Verify webhook, shared-composio,
+  assistance and follow-ups.postgres tests after changing these paths.
   Never send a draft or close a chat plan from email. Keep assistance state in
   the encrypted review journal, isolated from review cursors and shared spending.
   Keep up to 24 references to the nearest open deadlines in the encrypted

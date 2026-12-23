@@ -74,6 +74,7 @@ it("shows private drafts on mobile and enables contact only through an explicit 
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
   const state = {
     revision: 2,
+    githubId:"git",watches:[{id:"org/repo#7",stopped:true,until:0,next:0}],
     canCheck: true,
     settings: DEFAULT_FOLLOW_UP_SETTINGS,
     zone: "UTC",
@@ -102,6 +103,13 @@ it("shows private drafts on mobile and enables contact only through an explicit 
     await click("Copy draft");
     expect(copy).toHaveBeenCalledWith("Private draft");
     expect(rpc).toHaveBeenCalledTimes(1);
+    await click("Watched pull requests");
+    await click("Watch again for seven days");
+    expect(rpc).toHaveBeenLastCalledWith("preferences/updateAssistance",{revision:2,change:{kind:"watch",id:"org/repo#7",enabled:true}});
+    await click("Sources");
+    await click("Private AI drafts");
+    expect(rpc).toHaveBeenLastCalledWith("preferences/updateAssistance",{revision:2,change:{kind:"drafts",enabled:true}});
+    await click("Follow-ups");
     await click("Check now");
     expect(rpc).toHaveBeenLastCalledWith("preferences/updateAssistance", { revision: 2, change: {kind: "check"} });
     await click("Alerts");

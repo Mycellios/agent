@@ -1,7 +1,7 @@
 import type { ConnectorProvider } from "@mycellios/adapter-kit";
 import { PROACTIVE_LOOK_SOURCE } from "@mycellios/core";
 import { followUpNotice } from "./assistance-notice.js";
-import { assistanceView, updateAssistance, dispatchAssistance, AssistanceConflict } from "./assistance.js";
+import { inboxSignal, assistanceView, updateAssistance, dispatchAssistance, AssistanceConflict } from "./assistance.js";
 import type { AssistanceUpdate } from "@mycellios/contracts";
 import webpush from "web-push";
 import { WebPushService } from "./web-push.js";
@@ -68,6 +68,7 @@ const url = process.env.TEST_DATABASE_URL;
     await system.thread.create({ data: { id: threadId, ...scope } });
   });
   afterEach(async () => {
+    vi.unstubAllEnvs();
     vi.useRealTimers();
     try {
       await system.organization.deleteMany({ where: { id: scope.spaceId } });
@@ -886,9 +887,97 @@ const url = process.env.TEST_DATABASE_URL;
     });
     expect(await read()).toMatchObject({ confirm: true, offers: [] });
   });
+  it("uses the authorized review for private drafts and drops them when consent changes",async()=>{
+    const deps=fixture();
+    const message=await send(text,past);
+    const primary=await selectPrimary();
+    const enabled=await change(primary.revision,{kind:"drafts",enabled:true});
+    const original=deps.transport.getMockImplementation()!;
+    deps.transport.mockImplementation(async(url,init)=>{
+      const response=await original(url,init);
+      if(String(url).endsWith("/quote"))return response;
+      const result=await response.json();
+      const choice=result.response.choices[0];
+      choice.message.content=JSON.stringify({...JSON.parse(choice.message.content),drafts:[{
+        kind:"commitment",sources:[{id:message.id,quote:text}],text:"¿Podemos revisar la propuesta?"
+      }]});
+      return Response.json(result);
+    });
+    await run(deps);
+    expect((await read()).offers[0]).toMatchObject({generated:true,draft:"¿Podemos revisar la propuesta?"});
+    expect(deps.transport).toHaveBeenCalledTimes(2);
+    expect((await change(enabled.revision,{kind:"drafts",enabled:false})).offers[0]?.generated).toBeUndefined();
+  });
+  it("requires a live personal assignment for both MCP tools and discards a revoked read",async()=>{
+    const {userId,spaceId,botId}=scope;
+    const secret=await system.secret.create({data:{userId,spaceId,kind:"mcp",ciphertext:"fixture"}});
+    const server=await system.mcpServer.create({data:{userId,spaceId,name:"Personal",slug:"composio-connect",
+      endpoint:"https://connect.composio.dev/mcp",transport:"streamable_http",secretId:secret.id}});
+    await system.bot.update({where:{id:botId},data:{micoPreferences:{proactive:{enabled:true,every:"hourly"}}}});
+    await system.routine.create({data:{...scope,threadId,name:"Look",prompt:"",active:true,crons:["0 * * * *"],createdByTokenName:PROACTIVE_LOOK_SOURCE}});
+    await send("I need Maya's approval for Q-184 by Friday.",past);
+    expect((await selectPrimary()).mailboxes).toEqual([]);
+    const grant=await system.botMcpServer.create({data:{...scope,serverId:server.id,allowAllTools:false,allowedTools:["COMPOSIO_SEARCH_TOOLS"]}});
+    expect((await read()).mailboxes).toEqual([]);
+    await system.botMcpServer.update({where:{id:grant.id},data:{allowAllTools:true}});
+    const state=await read();
+    const box=state.mailboxes[0]!;
+    expect(box.personal).toBe(true);
+    await change(state.revision,{kind:"personalMail",id:box.id,version:box.version,account:"ca_own"});
+    const deps=fixture();
+    const callServerTool=vi.fn(async()=>{
+      await system.botMcpServer.delete({where:{id:grant.id}});
+      return {structuredContent:{data:{session:{id:"s"},toolkit_connection_statuses:[{toolkit:"gmail",has_active_connection:true,connected_account:{id:"ca_own"}}]}}};
+    });
+    await runAsTenant(scope,()=>dispatchAssistance({...deps,mcp:{callServerTool}},threadId));
+    expect(callServerTool).toHaveBeenCalledOnce();
+    expect((await read()).mailStatus).toBe("unavailable");
+    expect(deps.jobs.enqueue).toHaveBeenCalledWith(followUpJob(threadId,"assist",new Date(now.getTime()+1000)));
+    expect(deps.transport).not.toHaveBeenCalled();
+  });
+  it("pins GitHub to the owner, stops and restores checks, and drops a replaced source",async()=>{
+    vi.stubEnv("MYCELLIOS_SHARED_COMPOSIO_ENABLED","true");
+    const deps=fixture(),{botId,userId,spaceId}=scope;
+    const box=await system.connection.create({data:{userId,spaceId,provider:"github",connectorId:"composio",displayName:"Work",status:"connected",providerRef:"ca_work"}});
+    await send("Review https://github.com/org/repo/pull/7",past);
+    await selectPrimary();
+    await system.bot.update({where:{id:botId},data:{micoPreferences:{proactive:{enabled:true,every:"hourly"}}}});
+    await system.routine.create({data:{...scope,threadId,name:"Look",prompt:"",active:true,crons:["0 * * * *"],createdByTokenName:PROACTIVE_LOOK_SOURCE}});
+    const view=await read(),account=view.githubAccounts![0]!;
+    const configured=await change(view.revision,{kind:"github",id:box.id,version:account.version});
+    const linked=await change(configured.revision,{kind:"controls",controls:{...configured.controls,contact:true},mailboxVersion:null});
+    let calls=0;
+    const sha="a".repeat(40);
+    const connector={async *execute(call,context){
+      expect(context.connectedConnections?.[0]?.providerRef).toBe("ca_work");
+      calls++;
+      yield {type:"result",data:{data:call.tool==="GITHUB_GET_A_PULL_REQUEST"?
+        {state:"open",merged:false,number:7,base:{repo:{full_name:"org/repo"}},head:{sha}}:
+        {total_count:1,check_suites:[{head_sha:sha,status:"completed",conclusion:"failure"}]}}};
+    }} satisfies Pick<ConnectorProvider,"execute">;
+    const dispatch=()=>runAsTenant(scope,()=>dispatchAssistance({...deps,connector},threadId));
+    await dispatch();
+    expect((await read()).offers[0]?.title).toContain("Checks failed");
+    expect(calls).toBe(4);
+    expect(deps.notifications.send).toHaveBeenCalledOnce();
+    const stop=await change(linked.revision,{kind:"watch",id:"org/repo#7",enabled:false});
+    await dispatch();
+    expect((await read()).offers).toEqual([]);
+    expect(calls).toBe(4);
+    await change(stop.revision,{kind:"watch",id:"org/repo#7",enabled:true});
+    await dispatch();
+    expect(calls).toBe(8);
+    expect(deps.notifications.send).toHaveBeenCalledOnce();
+    await system.connection.update({where:{id:box.id},data:{providerRef:"ca_replaced"}});
+    await dispatch();
+    expect(calls).toBe(8);
+    expect((await read()).offers).toEqual([]);
+    expect(deps.transport).not.toHaveBeenCalled();
+  });
   it("rechecks Gmail against current Sent, ignores a withdrawal and stops immediately on revocation", async () => {
     const { userId, spaceId, botId } = scope;
     const deps = fixture();
+    vi.stubEnv("MYCELLIOS_SHARED_COMPOSIO_ENABLED","true");
     const box = await system.connection.create({
       data: {
         userId,
@@ -967,7 +1056,18 @@ const url = process.env.TEST_DATABASE_URL;
     await dispatch();
     expect((await read()).offers[0]?.kind).toBe("unblocked");
     expect(deps.notifications.send).not.toHaveBeenCalled();
-    const queued = await change(linked.revision, { kind: "check" });
+    const signal=await change(linked.revision,{kind:"signal",enabled:true});
+    const ping=(key:string,event:string)=>inboxSignal(system,deps.jobs,"Bearer "+key,event);
+    expect((await read()).signalKey).toBeUndefined();
+    deps.jobs.enqueue.mockClear();
+    expect(await ping(signal.signalKey!,"evt")).toBe(true);
+    expect(await ping(signal.signalKey!,"evt")).toBe(true);
+    expect(deps.jobs.enqueue).toHaveBeenCalledTimes(1);
+    const rotated=await change(signal.revision,{kind:"signal",enabled:true});
+    expect(await ping(signal.signalKey!,"other")).toBe(false);
+    const disabled=await change(rotated.revision,{kind:"signal",enabled:false});
+    expect(await ping(rotated.signalKey!,"other")).toBe(false);
+    const queued = await change(disabled.revision, { kind: "check" });
     expect(queued.offers[0]?.kind).toBe("unblocked");
     await system.message.update({ where: {id: plan.id}, data: { blocks: [{ kind:"text", text:"I can book a car once Maya approves quote Q-184." }] } });
     expect((await read()).offers.some(o => o.kind === "unblocked")).toBe(false);

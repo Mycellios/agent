@@ -21580,3 +21580,93 @@ msgstr "Mailbox check queued. Refresh to see the result."
 
 msgid "You have a private suggestion."
 msgstr "You have a private suggestion."
+
+msgid "AI draft · Private"
+msgstr "AI draft · Private"
+
+msgid "Check Replies, the proactive look and GitHub access."
+msgstr "Check Replies, the proactive look and GitHub access."
+
+msgid "Check Replies, the proactive look and Gmail access."
+msgstr "Check Replies, the proactive look and Gmail access."
+
+msgid "Check queued. Refresh to see the result."
+msgstr "Check queued. Refresh to see the result."
+
+msgid "Check recent inbox messages and Sent. Only the subject appears in your private suggestions."
+msgstr "Check recent inbox messages and Sent. Only the subject appears in your private suggestions."
+
+msgid "Check repository access and reconnect GitHub."
+msgstr "Check repository access and reconnect GitHub."
+
+msgid "Configure your provider to POST an empty body to /api/v1/bots/inbox-signal with Authorization: Bearer <key> and a unique Idempotency-Key header. The key appears once. Active waits also check every two minutes."
+msgstr "Configure your provider to POST an empty body to /api/v1/bots/inbox-signal with Authorization: Bearer <key> and a unique Idempotency-Key header. The key appears once. Active waits also check every two minutes."
+
+msgid "Connected account ID"
+msgstr "Connected account ID"
+
+msgid "Copy signal key"
+msgstr "Copy signal key"
+
+msgid "Disable instant signal"
+msgstr "Disable instant signal"
+
+msgid "Disconnect GitHub checks"
+msgstr "Disconnect GitHub checks"
+
+msgid "Enable Replies and a proactive look. Watch up to five private chat links hourly for seven days. Read only."
+msgstr "Enable Replies and a proactive look. Watch up to five private chat links hourly for seven days. Read only."
+
+msgid "Enter the connected account ID from Composio for the app you want to check. Only the assigned account is used."
+msgstr "Enter the connected account ID from Composio for the app you want to check. Only the assigned account is used."
+
+msgid "Find messages I owe a reply to"
+msgstr "Find messages I owe a reply to"
+
+msgid "GitHub checks"
+msgstr "GitHub checks"
+
+msgid "GitHub connected"
+msgstr "GitHub connected"
+
+msgid "Instant mailbox signal"
+msgstr "Instant mailbox signal"
+
+msgid "Next check"
+msgstr "Next check"
+
+msgid "Next check · {0}"
+msgstr "Next check · {0}"
+
+msgid "Personal Composio"
+msgstr "Personal Composio"
+
+msgid "Private AI drafts"
+msgstr "Private AI drafts"
+
+msgid "Read replies and approvals in Gmail"
+msgstr "Read replies and approvals in Gmail"
+
+msgid "Share a GitHub pull request link in your private chat to start watching."
+msgstr "Share a GitHub pull request link in your private chat to start watching."
+
+msgid "Signal key"
+msgstr "Signal key"
+
+msgid "Stop watching"
+msgstr "Stop watching"
+
+msgid "Use GitHub"
+msgstr "Use GitHub"
+
+msgid "Use Gmail"
+msgstr "Use Gmail"
+
+msgid "Use your Mico’s model during budgeted reviews of new private chat messages. Mail stays out of the model. No extra requests."
+msgstr "Use your Mico’s model during budgeted reviews of new private chat messages. Mail stays out of the model. No extra requests."
+
+msgid "Watch again for seven days"
+msgstr "Watch again for seven days"
+
+msgid "Watched pull requests"
+msgstr "Watched pull requests"

@@ -50,6 +50,7 @@ type Deps = Omit<LocalMemoryReviewDeps, "memory"> & { notifications?: Notificati
 type Db = Prisma.TransactionClient;
 type Scope = { threadId: string; spaceId: string; userId: string; botId: string; generation: number };
 const Snapshot = z.object({
+  draftPermission:z.string().optional(),
   primaryVersion: z.string().optional(),
   prior: z.object({ id: z.string(), text: z.string().max(240), at: z.string() }).optional(),
   before: State,
@@ -378,7 +379,7 @@ export async function followUpContext(db: Db, threadId: string, look: boolean) {
   const items = state.items.slice(-6).map(({ topic, title, due }) => ({ topic, title, due }));
   // Only explicit links from this owner, never model-supplied URLs or repository guesses.
   const pulls = new Set<string>();
-  if (look && session.settings.waiting) {
+  if (look && session.settings.waiting && !session.selected) {
     const recent = await inputs(db, session, -1, now, "", true);
     for (const message of recent.messages) {
       for (const match of message.text.matchAll(
@@ -481,6 +482,8 @@ export async function handleFollowUp(deps: Deps, threadId: string, kind: "review
             secret,
             !!fresh.selected && fresh.selected.data.version === snapshot.data.primaryVersion,
             snapshot.data.prior,
+            snapshot.data.draftPermission && fresh.selected?.data.drafts===snapshot.data.draftPermission && fresh.selected?.data.controls.limit!==0 &&
+            reviewConnection(await deps.resolveModel(owner))?.digest===conn?.digest ? snapshot.data.draftPermission:undefined,
           );
         } catch {
           /* Never repeat a billed call for malformed output. */
@@ -633,7 +636,7 @@ export async function handleFollowUp(deps: Deps, threadId: string, kind: "review
     const recent = await inputs(db, session, -1, now, secret, true);
     prior = recent.messages.find(m => recent.sequences.get(m.id)! <= cursor.lastSeq && itinerary(m));
   }
-  const request = followUpRequest(selected, batch.messages, state.items, settings, zone, !!session.selected, prior);
+  const request = followUpRequest(selected, batch.messages, state.items, settings, zone, !!session.selected, prior,session.selected?.data.drafts);
   const quote = await reviewCall(deps, model, conn.base, "/managed/quote", request).catch(() => null);
   if (!quote?.body) return localReview();
   const maximum = quote.body.maximumMicrounits;
@@ -657,6 +660,7 @@ export async function handleFollowUp(deps: Deps, threadId: string, kind: "review
           current.zone !== zone ||
           JSON.stringify(current.settings) !== JSON.stringify(settings) ||
           current.selected?.data.version !== session.selected?.data.version ||
+    current.selected?.data.drafts !== session.selected?.data.drafts ||
           localClock(new Date(), zone)?.date !== localClock(now, zone)?.date ||
           new Date().toISOString().slice(0, 10) !== day.toISOString().slice(0, 10) ||
           (await busy(tx, threadId, new Date()))
@@ -701,7 +705,7 @@ export async function handleFollowUp(deps: Deps, threadId: string, kind: "review
             maximumMicrounits: maximum,
             connectionDigest: conn.digest,
             idempotencyKey: "memory-review-" + randomUUID(),
-            result: { before: state, zone, messages: batch.messages, ...(prior ? { prior } : {}), ...(session.selected ? { primaryVersion: session.selected.data.version } : {}) },
+            result: { before: state, zone, messages: batch.messages, ...(prior ? { prior } : {}), ...(session.selected ? { primaryVersion: session.selected.data.version,...(session.selected.data.drafts?{draftPermission:session.selected.data.drafts}:{}) } : {}) },
           },
         });
       },
@@ -733,6 +737,7 @@ export async function handleFollowUp(deps: Deps, threadId: string, kind: "review
     current.zone !== zone ||
     JSON.stringify(current.settings) !== JSON.stringify(settings) ||
     current.selected?.data.version !== session.selected?.data.version ||
+    current.selected?.data.drafts !== session.selected?.data.drafts ||
     localClock(new Date(), zone)?.date !== localClock(now, zone)?.date ||
     new Date().toISOString().slice(0, 10) !== day.toISOString().slice(0, 10) ||
     (await busy(db, threadId, new Date())) ||

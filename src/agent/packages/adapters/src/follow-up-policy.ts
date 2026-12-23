@@ -1,3 +1,4 @@
+import {Draft,validatedDraft} from "./assistance-drafts.js";
 import { Conflict, groundedConflict, currentConflict } from "./assistance-conflict.js";
 import { createHash } from "node:crypto";
 import type { FollowUpSettings } from "@mycellios/contracts";
@@ -19,8 +20,9 @@ const Proposal = Evidence.extend({
   due: z.string().nullable(),
   replaces: z.string().nullable().optional(),
 });
-const Answer = z.object({ conflict: z.unknown().optional(), items: z.array(z.unknown()).max(6), resolved: z.array(z.unknown()).max(12) });
+const Answer = z.object({drafts:z.unknown().optional(), conflict: z.unknown().optional(), items: z.array(z.unknown()).max(6), resolved: z.array(z.unknown()).max(12) });
 export const State = z.object({
+  drafts:z.array(Draft).max(24).optional(),
   conflict: Conflict.optional(),
   items: z.array(
     z.object({
@@ -61,6 +63,7 @@ export function followUpRequest(
   zone: string,
   primary = false,
   prior?: Source,
+  permission?:string,
 ) {
   const topics = Topic.options.filter((key) => settings[key]);
   return {
@@ -75,6 +78,7 @@ export function followUpRequest(
           "Return JSON only: {items:[{topic,title,source,quote,due,replaces}],resolved:[{id,source,quote}]}. Max 6 new and 12 resolved. Empty arrays are valid.",
           primary && settings.commitment ?
             "Optional conflict for French or Japanese only: {language:'fr'|'ja',arrival:{source,quote},meeting:{source,quote},place,person,day,arrivalTime,meetingTime}. Two different full verbatim messages, same explicit place and day (YYYY-MM-DD), arrival later than appointment (HH:mm). A prior message is context only for this pair, never for items or resolved. No corrections, uncertain plans or extra fields." : "",
+          primary && permission ? 'Optional drafts:[{kind,text,sources:[{id,quote}]}]. At most three. Kind is an item topic, conflict or unblocked (a conditional next step for a future verified reply). Quote the complete original message for every source, both for a conflict. Write one short polite question or proposal in the owner language, e.g. "Could we move the meeting to a later time?" or "I suggest we review the proposal." Use only facts and words in those messages. No claims, commands, links, payments, secrets or promises.' : "",
           "Topics: commitment = explicit deadline, waiting = reply the owner owes, goal = concrete next step, idea = idea to revisit. Use only enabled topics.",
           "Title: a short useful question or suggested next step in the owner's language, plain text, no links, no secret, at most 140 characters.",
           "Source is a new message id and quote is verbatim evidence (4-240 characters). Only explicit plans, not hypotheticals, chat, cancelled work, offers or explicit reminder requests.",
@@ -149,6 +153,7 @@ export function mergeFollowUps(
   secret: string,
   primary = false,
   prior?: Source,
+  permission?:string,
 ): State {
   const answer = Answer.parse(raw);
   const items = new Map(before.items.map((item) => [item.id, item]));
@@ -197,6 +202,13 @@ export function mergeFollowUps(
   const conflict = primary && settings.commitment && groundedConflict(answer.conflict, pair, zone, secret);
   if (conflict && currentConflict(conflict, pair, zone)) result.conflict = conflict;
   else if (!settings.commitment || sources.length) delete result.conflict;
+  if(primary&&permission&&Array.isArray(answer.drafts)){
+    const valid=answer.drafts.slice(0,3).flatMap(raw=>{
+      const d=validatedDraft(raw,pair,permission,secret);
+      return d?[d]:[];
+    });
+    result.drafts=[...(result.drafts??[]).filter(d=>d.permission===permission),...valid].slice(-24);
+  }
   return result;
 }
 
