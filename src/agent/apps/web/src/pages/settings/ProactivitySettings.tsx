@@ -402,7 +402,7 @@ export function ProactivitySettings() {
         </>
       )}
       {tab === "alerts" && (
-        <SettingsGroup title={t`One private alert per day in this Space`}>
+        <SettingsGroup title={t`Private alerts`}>
           {primary && !view.confirm && (
             <>
               <SettingsRow

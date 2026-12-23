@@ -506,9 +506,9 @@ type Dispatch = Pick<LocalMemoryReviewDeps, "prisma" | "events" | "jobs"> & {
   connector?: Pick<ConnectorProvider, "execute">;
   notifications?: NotificationProvider;
 };
+const offerNonce = (id: string) => "follow-up:offer:" + id;
 function schedule(view: AssistanceView, now: Date, waits: Wait[]) {
   const { zone, settings, history, controls } = view;
-  const local = localClock(now, zone)!;
   const last = history.findLast((r) => r.action === "sent")?.at ?? 0;
   const candidates = view.offers
     .flatMap((o) => {
@@ -560,7 +560,7 @@ function schedule(view: AssistanceView, now: Date, waits: Wait[]) {
       zonedDateTime(date + "T" + String(settings.startHour).padStart(2, "0") + ":00", zone)?.getTime() ??
       now.getTime() + 60 * IDLE;
   }
-  return { ...first, day: local.date };
+  return first;
 }
 export async function dispatchAssistance(deps: Dispatch, trigger: string) {
   const db = deps.prisma;
@@ -648,13 +648,26 @@ export async function dispatchAssistance(deps: Dispatch, trigger: string) {
         view.offers = presentation(e, data, ms, !!mail && !error);
         const poll =
           mail && e.waits.some((w) => !w.due || Date.parse(w.due) > ms) ? ms + 60 * IDLE : Infinity;
-        const candidate = view.controls.contact && view.notify ? schedule(view, now, e.waits) : undefined;
         const save = async (next = Infinity) => {
           await persist(tx, owner, data);
           return { next: Math.min(next, poll), sent: null };
         };
+        if (!view.controls.contact || !view.notify || !view.offers.length) return save();
+        // Reselecting a primary clears its journal. Skip delivered offers before
+        // scheduling so an old suggestion cannot block a different one.
+        const delivered = await tx.message.findMany({
+          where: {
+            threadId,
+            role: "bot",
+            clientNonce: { in: view.offers.map((o) => offerNonce(o.id)) },
+          },
+          select: { clientNonce: true },
+        });
+        const sent = new Set(delivered.map((m) => m.clientNonce));
+        view.offers = view.offers.filter((o) => !sent.has(offerNonce(o.id)));
+        const candidate = schedule(view, now, e.waits);
         if (!candidate || candidate.next > ms) return save(candidate?.next);
-        const { offer, day } = candidate;
+        const { offer } = candidate;
         if (
           await tx.localMemoryReview.findFirst({
             where: {
@@ -685,21 +698,7 @@ export async function dispatchAssistance(deps: Dispatch, trigger: string) {
         )
           return save(ms + IDLE);
         await tx.$queryRaw`SELECT 1 FROM pg_advisory_xact_lock(hashtextextended(${userId + ":" + spaceId + ":follow-up"},0))`;
-        const clientNonce = "follow-up:" + day;
-        if (
-          await tx.message.findFirst({
-            where: { thread: owner, role: "bot", clientNonce },
-            select: { id: true },
-          })
-        ) {
-          const tomorrow = new Date(Date.parse(day) + DAY).toISOString().slice(0, 10);
-          return save(
-            zonedDateTime(
-              tomorrow + "T" + String(view.settings.startHour).padStart(2, "0") + ":00",
-              view.zone,
-            )?.getTime() ?? ms + DAY,
-          );
-        }
+        const clientNonce = offerNonce(offer.id);
         const blocks = [{ kind: "text" as const, text: offer.title }];
         const message = await createThreadMessageInTransaction(tx, {
           threadId,

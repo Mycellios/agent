@@ -21506,8 +21506,8 @@ msgstr "History · 14 days"
 msgid "Reset feedback and stopped types"
 msgstr "Reset feedback and stopped types"
 
-msgid "One private alert per day in this Space"
-msgstr "One private alert per day in this Space"
+msgid "Private alerts"
+msgstr "Private alerts"
 
 msgid "Send me suggestions"
 msgstr "Send me suggestions"

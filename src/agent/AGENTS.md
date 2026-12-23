@@ -679,8 +679,10 @@
 - Private follow-ups use separate memory.review jobs after one idle minute
   in the owner's main chat. Keep negative review generations separate from
   memory and skill cursors. Share the automatic memory budget and encrypted
-  journal. Limit each owner/Space to 12 batches of up to 12 messages and one
-  private alert per local day. Carry pending batches over to the next local
+  journal. Limit each owner/Space to 12 batches of up to 12 messages. Regular
+  reminders allow one private alert per local day. Opted-in primary suggestions
+  use adaptive timing within alert hours and deduplicate each offer across
+  retries. Carry pending batches over to the next local
   day for up to seven days. Use the server zone until the device supplies one.
   Respect pauses, notification preferences and MYCELLIOS_FOLLOW_UPS=false.
   Before quoting, a cheaper AntSeed text sibling may be selected within the same

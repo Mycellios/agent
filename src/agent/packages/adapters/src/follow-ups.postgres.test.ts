@@ -471,6 +471,8 @@ const url = process.env.TEST_DATABASE_URL;
         userId: scope.userId,
         spaceId: scope.spaceId,
         taskBotId: botId,
+        projectKey: `mico:${botId}`,
+        taskKey: `mico-task:${botId}:${randomUUID()}`,
         startedBy: "user",
         memberUserId,
         nextMessageSeq: 1,
@@ -528,6 +530,53 @@ const url = process.env.TEST_DATABASE_URL;
     expect(switched.controls.contact).toBe(false);
     expect(switched.offers).toEqual([]);
     expect(deps.transport).not.toHaveBeenCalled();
+  });
+  it.each([
+    ["quiet", 120],
+    ["normal", 60],
+    ["active", 30],
+  ] as const)("paces distinct %s offers within one day and never repeats a delivery", async (pace, minutes) => {
+    const deps = fixture();
+    const dispatch = () => runAsTenant(scope, () => dispatchAssistance(deps, threadId));
+    await send("I need to prepare the proposal.", past);
+    await send("I need to reserve a hotel.", new Date(past.getTime() + 1000));
+    const enable = async () => {
+      const list = await selectPrimary();
+      expect(list.offers).toHaveLength(2);
+      await change(list.revision, {
+        kind: "controls",
+        controls: { ...list.controls, contact: true, pace },
+        mailboxVersion: null,
+      });
+    };
+    vi.setSystemTime(new Date("2026-12-18T08:45:00Z"));
+    await enable();
+    await dispatch();
+    expect(deps.notifications.send).not.toHaveBeenCalled();
+    vi.setSystemTime(now);
+    await Promise.all([dispatch(), dispatch()]);
+    expect(deps.notifications.send).toHaveBeenCalledOnce();
+    // PostgreSQL defaults use the database clock, outside Vitest's fake Date.
+    const where = { threadId, role: "bot" as const };
+    await system.message.updateMany({ where, data: { createdAt: now } });
+    vi.setSystemTime(now.getTime() + (minutes / 2) * 60000);
+    await dispatch();
+    expect(deps.notifications.send).toHaveBeenCalledOnce();
+    vi.setSystemTime(now.getTime() + minutes * 60000);
+    await Promise.all([dispatch(), dispatch()]);
+    expect(deps.notifications.send).toHaveBeenCalledTimes(2);
+    await system.message.updateMany({ where, data: { createdAt: new Date() } });
+    const state = await read();
+    expect(state.history.filter((r) => r.action === "sent").map((r) => r.id).sort())
+      .toEqual(state.offers.map((o) => o.id).sort());
+    await change(state.revision, { kind: "reset" });
+    await enable();
+    vi.setSystemTime(new Date("2026-12-19T10:00:00Z"));
+    await dispatch();
+    expect(deps.notifications.send).toHaveBeenCalledTimes(2);
+    const messages = await system.message.findMany({ where });
+    expect(messages).toHaveLength(2);
+    expect(messages.every((m) => m.clientNonce?.startsWith("follow-up:"))).toBe(true);
   });
   it("snoozes, stops and resets suggestions, deduplicates dispatch and pauses on model changes", async () => {
     const deps = fixture();

@@ -364,7 +364,7 @@ export default function Proactivity() {
           </>
         )}
         {tab === "alerts" && (
-          <SettingsGroup footer={t("One private alert per day in this Space.")}>
+          <SettingsGroup footer={t("Private alerts")}>
             {primary && !view.confirm && (
               <SettingsSwitch
                 label={t("Send me suggestions")}

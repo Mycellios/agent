@@ -21844,8 +21844,8 @@ msgstr "Historial de 14 días"
 msgid "Reset feedback and stopped types"
 msgstr "Restablecer valoraciones y tipos desactivados"
 
-msgid "One private alert per day in this Space"
-msgstr "Un aviso privado al día en este Espacio"
+msgid "Private alerts"
+msgstr "Avisos privados"
 
 msgid "Send me suggestions"
 msgstr "Enviarme sugerencias"
