@@ -1,4 +1,5 @@
 import {test} from 'node:test';
+import {runInNewContext} from 'node:vm';
 import assert from 'node:assert/strict';
 import {createPreview,isPreviewUiPath,upstreamPath,localUrl,rewriteJson,cookieForLocal,translateResponse} from './production-preview.mjs';
 import {validateAuthorization,callbackForPreview,resolvedAuthorization,registerAuthorization,authorizationFresh} from './production-preview-login.mjs';
@@ -103,10 +104,10 @@ async function loginFixture(t,emailCodeEnabled=true) {
   requests.push({target,options,body:options.body&&JSON.parse(options.body)});
   return responses.shift()??Response.json({}, {status:500});
  });
- async function submit(fields,lang='es'){
-  const req={url,method:fields?'POST':'GET',headers:{'accept-language':lang},resume(){},
+ async function submit(fields,lang='es',suffix=''){
+  const req={url:url+suffix,method:fields?'POST':'GET',headers:{'accept-language':lang},resume(){},
    async *[Symbol.asyncIterator](){yield Buffer.from(new URLSearchParams(fields).toString());}};
-  const res={status:200,setHeader(){},writeHead(status,headers){this.status=status;this.location=headers?.location;},end(html){this.html=html;}};
+  const res={status:200,headers:{},setHeader(name,value){this.headers[name]=value;},writeHead(status,headers){this.status=status;this.location=headers?.location;},end(html){this.html=html;}};
   assert.equal(await login.localSignIn(req,res,origin),true);
   return res;
  }
@@ -117,11 +118,11 @@ test('OTP verifies a pasted code once and preserves the consent callback and sta
  const {submit,requests,responses,logs,id,endpoint}=await loginFixture(t);
  const {html}=await submit();
  assert.ok(html.includes('href="'+site+'/oauth/consent" target="_blank" rel="noopener noreferrer"'));
- assert.match(html,/ventana privada/);
- assert.match(html,/Código de seis dígitos/);
+ assert.match(html,/Pide el código en Mycellios y escríbelo aquí/);
+ assert.match(html,/>Código</);
  assert.match(html,/autocomplete="one-time-code"/);
  assert.doesNotMatch(html,/name="password"/);
- assert.match((await submit(undefined,'en')).html,/Six-digit code/);
+ assert.match((await submit(undefined,'en')).html,/>Code</);
  responses.push(Response.json(session),Response.json({authorization_id:id,client:{id:'agent'},scope:'openid email profile',redirect_uri:callback}),Response.json({redirect_url:callback+query}));
  const results=await Promise.all([submit(otp),submit(otp)]);
  results.push(await submit(otp));
@@ -180,5 +181,107 @@ test('changed identity configuration blocks verification before sending credenti
  const {submit,requests,config}=await loginFixture(t);
  config.url='https://other.example.test';
  assert.equal((await submit(otp)).status,502);
+ assert.equal(requests.length,0);
+});
+
+const challenge='fixture-turnstile.response_123456789';
+test('send requires explicit intent and a challenge, then shows code entry without scripts',async t=>{
+ const {config,submit,requests,responses,logs}=await loginFixture(t);
+ config.turnstileSiteKey='official-public-key';
+ const page=await submit();
+ const nonce=page.html.match(/<script nonce="([^"]+)"/)[1];
+ assert.ok(page.headers['content-security-policy'].includes("'nonce-"+nonce+"'"));
+ assert.ok(!(await submit()).html.includes(nonce));
+ assert.match(page.html,/data-key="official-public-key"/);
+ assert.match(page.html,/https:\/\/challenges.cloudflare.com\/turnstile\/v0\/api.js\?render=explicit/);
+ assert.match(page.html,/disabled>Enviar código/);
+ assert.match(page.html,/Ya tengo un código/);
+ assert.doesNotMatch(page.html,/one-time-code|fixture-key/);
+ const existing=await submit({action:'existing',email,challenge},'en');
+ assert.match(existing.html,/one-time-code/);
+ assert.doesNotMatch(existing.html,/turnstile|<script/);
+ assert.equal(requests.length,0);
+ responses.push(Response.json({}));
+ const sent=await submit({action:'send',email,challenge});
+ assert.match(sent.html,/value="user@example.test"/);
+ assert.match(sent.html,/one-time-code/);
+ assert.match(sent.html,/>Entrar</);
+ assert.doesNotMatch(sent.html,/turnstile|<script|Pedir código/);
+ assert.doesNotMatch(sent.headers['content-security-policy'],/cloudflare|nonce/);
+ assert.equal(requests.length,1);
+ const [request]=requests;
+ assert.equal(request.target,identity+'/auth/v1/otp');
+ assert.equal(request.options.method,'POST');
+ assert.equal(request.options.headers.apikey,'fixture-key');
+ assert.equal(request.options.redirect,'error');
+ assert.deepEqual(request.body,{email,create_user:false,gotrue_meta_security:{captcha_token:challenge}});
+ responses.push(Response.json({},{status:403}));
+ const invalid=await submit(otp);
+ assert.match(invalid.html,/value="user@example.test"/);
+ assert.doesNotMatch(invalid.html,/012345|012 345|<script/);
+ assert.doesNotMatch(logs.join(' '),/fixture-turnstile|user@|012345/);
+});
+test('fallback permits manual entry with no challenge or automatic send',async t=>{
+ const {config,submit,requests,responses}=await loginFixture(t);
+ const send={action:'send',email,challenge};
+ await submit(send);
+ config.turnstileSiteKey='official-public-key';
+ const fallback=await submit(undefined,'es','&fallback=1');
+ assert.match(fallback.html,/Pedir código en Mycellios/);
+ assert.match(fallback.html,/one-time-code/);
+ assert.doesNotMatch(fallback.html,/<script|cloudflare/);
+ for(const value of ['', 'short', 'x'.repeat(2049), 'x'.repeat(30)+'!']){
+  assert.match((await submit({...send,challenge:value})).html,/Pedir código en Mycellios/);
+ }
+ await submit({...send,email:'bad-address'});
+ await submit({email,challenge});
+ assert.equal(requests.length,0);
+ responses.push(Response.json({},{status:429}));
+ const failed=await submit(send);
+ assert.match(failed.html,/Demasiados intentos/);
+ assert.match(failed.html,/Pedir código en Mycellios/);
+ assert.doesNotMatch(failed.html,/fixture-turnstile|<script/);
+ const invalid=await submit({email:'"><script>alert(1)<\/script>',code:'bad'});
+ assert.match(invalid.html,/&quot;&gt;&lt;script&gt;/);
+ assert.doesNotMatch(invalid.html,/<script>/);
+ assert.equal(requests.length,1);
+});
+test('widget enables only manual submission and falls back on errors or timeout',async t=>{
+ const {config,submit,requests,id}=await loginFixture(t);
+ config.turnstileSiteKey='official-public-key';
+ const {html}=await submit();
+ const source=html.match(/<script nonce="[^"]+">([\s\S]*?)<\/script>/)[1];
+ for(const failure of ['error-callback','expired-callback','unsupported-callback','timeout-callback','load','timer']){
+  const send={disabled:true},challenge={},script={},locations=[];
+  let widget,timeout;
+  runInNewContext(source,{
+   document:{
+    getElementById:()=>({dataset:{key:config.turnstileSiteKey}}),
+    querySelector:selector=>selector.startsWith('button')?send:challenge,
+    createElement:()=>script,currentScript:{nonce:'test'},head:{append(){}},
+   },
+   location:{replace:url=>locations.push(url)},
+   window:{turnstile:{render:(_,options)=>{widget=options;}}},
+   setTimeout:fn=>{timeout=fn;},clearTimeout:()=>{timeout=null;},
+  });
+  assert.equal(send.disabled,true);
+  if(failure==='load')script.onerror();
+  else if(failure==='timer')timeout();
+  else {
+   script.onload();
+   assert.equal(widget.sitekey,config.turnstileSiteKey);
+   assert.equal(widget['response-field'],false);
+   if(failure==='expired-callback'){
+    widget.callback('fixture-response');
+    assert.equal(timeout,null);
+    assert.equal(send.disabled,false);
+    assert.equal(challenge.value,'fixture-response');
+   }
+   widget[failure]();
+  }
+  assert.equal(send.disabled,true);
+  assert.equal(challenge.value,'');
+  assert.deepEqual(locations,['?authorization_id='+id+'&fallback=1']);
+ }
  assert.equal(requests.length,0);
 });

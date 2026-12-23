@@ -1,3 +1,3 @@
 ### Fixed
 
-- Sign in to the local production preview with the six-digit email code when Mycellios uses email sign-in. Request the code on the official website and enter it in the local preview.
+- Request and enter a six-digit email code directly in the local production preview. If the browser cannot complete the security check, request the code on Mycellios and enter it in the preview.

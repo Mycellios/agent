@@ -3136,8 +3136,10 @@
   or expired consent URLs restart login; direct OAuth approval responses and empty
   redirects must preserve the callback and session cookies. Qualify with
   `node --test scripts/production-preview.test.mjs` and a real browser session.
-  When email codes are enabled, request the code on the official Mycellios site
-  with Turnstile and enter it only in the local preview. Never log codes or tokens.
+  For email sign-in, request a code for an existing account only after explicit
+  submission with the configured Turnstile challenge. If the challenge cannot
+  run locally, offer the official Mycellios site for issuance. Keep code entry
+  available independently of the challenge. Never log codes or tokens.
   Set MYCELLIOS_PREVIEW_LOGIN_LOCALE to es or en to override the embedded
   browser language on the local sign-in form.
   Development previews opt in to local Vite asset routing for hot reload; keep

@@ -1,4 +1,5 @@
 // Local transport adaptation only. Production still validates OAuth state/PKCE.
+import {randomBytes} from 'node:crypto';
 const site='https://www.mycellios.com';
 const callback=site+'/agent/api/auth/callback/oidc';
 // The operator pins the expected identity origin; it is not published here.
@@ -67,8 +68,8 @@ const TEXT={
   en:{
     lang:'en',title:'Sign in',email:'Your email address',password:'Password',retry:'Try again',back:'Back',
     note:'Local preview: this is your real account. Changes affect your real data.',
-    request:'Request a code on Mycellios (new tab)',code:'Six-digit code',
-    help:'Enter your email and complete the security check in the new tab. If you’re already signed in, open the link in a private window. Come back and enter the code only here.',
+    request:'Request a code on Mycellios',code:'Code',send:'Send code',enter:'Sign in',existing:'I already have a code',
+    help:'Request a code on Mycellios and enter it here.',
     invalid:'Check your email address and code. If the code has expired, request another one.',
     credentials:'Check your email address and password.',limited:'Too many attempts. Try again in a minute.',
     retryConnection:'Your identity was verified. Retry the connection below.',
@@ -78,8 +79,8 @@ const TEXT={
   es:{
     lang:'es',title:'Iniciar sesión',email:'Tu dirección de correo',password:'Contraseña',retry:'Reintentar',back:'Volver',
     note:'Vista previa local: esta es tu cuenta real. Los cambios afectan a tus datos reales.',
-    request:'Pedir código en Mycellios (nueva pestaña)',code:'Código de seis dígitos',
-    help:'Escribe tu correo y completa la verificación de seguridad en la nueva pestaña. Si ya tienes la sesión iniciada, abre el enlace en una ventana privada. Vuelve e introduce el código solo aquí.',
+    request:'Pedir código en Mycellios',code:'Código',send:'Enviar código',enter:'Entrar',existing:'Ya tengo un código',
+    help:'Pide el código en Mycellios y escríbelo aquí.',
     invalid:'Revisa el correo y el código. Si el código ha caducado, pide otro.',
     credentials:'Revisa el correo y la contraseña.',limited:'Demasiados intentos. Inténtalo en un minuto.',
     retryConnection:'Tu identidad se ha verificado. Reintenta la conexión aquí.',
@@ -87,15 +88,61 @@ const TEXT={
     mfa:'Esta cuenta requiere una verificación adicional. Inicia sesión en Mycellios.',
   },
 };
-function credentialsForm(t,emailCode) {
-  const email=`<label><span class="login-label">${t.email}</span><input name="email" type="email" autocomplete="username" placeholder="${t.email}" required></label>`;
-  if(!emailCode)return email+`<label><span class="login-label">${t.password}</span><input name="password" type="password" autocomplete="current-password" placeholder="${t.password}" required></label>`;
-  return `<a class="login-button login-secondary" href="${site}/oauth/consent" target="_blank" rel="noopener noreferrer">${t.request}</a>
-    <p class="login-description" id="instructions">${t.help}</p>
-    ${email}
+const policy="default-src 'none'; style-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'";
+function emailField(t,value='') {
+  return `<label><span class="login-label">${t.email}</span><input name="email" type="email" autocomplete="username" maxlength="254" value="${escape(value)}" placeholder="${t.email}" required></label>`;
+}
+function requestForm(t,key,nonce,id) {
+  return `${emailField(t)}
+    <div id="challenge" class="login-captcha" data-visible="false" data-key="${escape(key)}"></div>
+    <input type="hidden" name="challenge" autocomplete="off">
+    <button type="submit" name="action" value="send" disabled>${t.send}</button>
+    <button class="login-button login-secondary" type="submit" name="action" value="existing" formnovalidate>${t.existing}</button>
+    <noscript><a href="?authorization_id=${id}&amp;fallback=1">${t.request}</a></noscript>
+    <script nonce="${nonce}">
+      const element=document.getElementById('challenge');
+      const send=document.querySelector('button[value="send"]');
+      const challenge=document.querySelector('input[name="challenge"]');
+      function fallback(){
+        send.disabled=true;
+        challenge.value='';
+        location.replace('?authorization_id=${id}&fallback=1');
+        return true;
+      }
+      const timer=setTimeout(fallback,20000);
+      const script=document.createElement('script');
+      script.src='https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
+      script.nonce=document.currentScript.nonce;
+      script.onerror=fallback;
+      script.onload=()=>{
+        try {
+          window.turnstile.render(element,{
+            sitekey:element.dataset.key,appearance:'interaction-only','response-field':false,
+            "before-interactive-callback":()=>{element.dataset.visible="true";},
+            "after-interactive-callback":()=>{element.dataset.visible="false";},
+            callback(token){
+              clearTimeout(timer);
+              challenge.value=token;
+              send.disabled=!token;
+            },
+            'expired-callback':fallback,'timeout-callback':fallback,
+            'unsupported-callback':fallback,'error-callback':fallback
+          });
+        } catch { fallback(); }
+      };
+      document.head.append(script);
+    </script>`;
+}
+function credentialsForm(t,step,email) {
+  if(step==='retry')return `<button type="submit">${t.retry}</button>`;
+  if(step==='password')return emailField(t)+`<label><span class="login-label">${t.password}</span><input name="password" type="password" autocomplete="current-password" placeholder="${t.password}" required></label><button type="submit">${t.title}</button>`;
+  const fallback=step==='fallback';
+  return `${fallback?`<a class="login-button login-secondary" href="${site}/oauth/consent" target="_blank" rel="noopener noreferrer">${t.request}</a>
+    <p class="login-description" id="instructions">${t.help}</p>`:''}
+    ${emailField(t,email)}
     <label class="login-code-field"><span>${t.code}</span>
-      <input class="login-otp" name="code" type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{3} ?[0-9]{3}" maxlength="7" placeholder="000000" aria-describedby="instructions" required>
-    </label>`;
+      <input class="login-otp" name="code" type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{3} ?[0-9]{3}" maxlength="7" placeholder="000000" ${fallback?'aria-describedby="instructions"':''} required>
+    </label><button type="submit">${t.enter}</button>`;
 }
 export async function localSignIn(req,res,origin) {
   const parsed=new URL(req.url,origin);
@@ -113,10 +160,14 @@ export async function localSignIn(req,res,origin) {
   // no-referrer makes Chromium send Origin:null for HTML form POSTs.
   // Preserve the same-origin POST signal required by the loopback CSRF guard.
   res.setHeader('referrer-policy','same-origin');
-  res.setHeader('content-security-policy',"default-src 'none'; style-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'");
+  res.setHeader('content-security-policy',policy);
   try {
     const {config,clients,stylesheet}=await publicSettings();
     const emailCode=config.emailCodeEnabled===true;
+    const key=config.turnstileSiteKey;
+    const canSend=emailCode&&typeof key==='string'&&/^[a-zA-Z0-9_-]{1,256}$/.test(key);
+    let step=!emailCode?'password':!canSend||parsed.searchParams.has('fallback')?'fallback':req.method==='GET'?'request':'code';
+    let email='';
     let error='';
     let stage='identity';
     for(const [key,value]of pending)if(value.expires<Date.now())pending.delete(key);
@@ -140,7 +191,22 @@ export async function localSignIn(req,res,origin) {
         if(pending.get(id)?.expires<=Date.now())pending.delete(id);
         let token=pending.get(id)?.token;
         if(!token){
-          const email=form.get('email')?.trim();
+          email=form.get('email')?.trim()||'';
+          if(emailCode&&['existing','send'].includes(form.get('action'))){
+            if(form.get('action')==='send'){
+              stage='send';
+              const challenge=form.get('challenge');
+              if(!canSend||!challenge||!/^[a-zA-Z0-9._-]{20,2048}$/.test(challenge)||
+                email.length>254||!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email))throw new Error('Invalid request');
+              await getJson(identity+'/auth/v1/otp',{
+                method:'POST',headers:{apikey:config.anonKey,'content-type':'application/json'},
+                body:JSON.stringify({email,create_user:false,gotrue_meta_security:{captcha_token:challenge}}),
+              });
+            }
+            step='code';
+            settle(null);inflight.delete(id);
+            return render();
+          }
           const code=form.get('code')?.replace(/\s/g,'');
           const password=form.get('password');
           if(!email || (emailCode ? !/^\d{6}$/.test(code||'') : !password))throw new Error('Invalid input');
@@ -174,16 +240,27 @@ export async function localSignIn(req,res,origin) {
           pending.delete(id);freshAuthorizations.delete(id);
           res.writeHead(303,{location:'/sign-in'});res.end();return true;
         }
-        if(e.code==='mfa_required')error=t.mfa;
+        if(stage==='send'){step='fallback';if(e.status===429)error=t.limited;}
+        else if(e.code==='mfa_required')error=t.mfa;
         else if(e.status===429)error=t.limited;
         else if(pending.has(id))error=t.retryConnection;
         else if(stage!=='identity'||e.status>=500||e.name==='TimeoutError'||e instanceof TypeError)error=t.unavailable;
         else error=emailCode?t.invalid:t.credentials;
       }
     } else if(req.method!=='GET'){res.writeHead(405);res.end();return true;}
-    res.setHeader('content-type','text/html; charset=utf-8');
-    const retry=pending.has(id);
-    res.end(`<!doctype html><html lang="${t.lang}" data-theme="light"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Mycellios</title>${stylesheet?`<link rel="stylesheet" href="${escape(stylesheet)}">`:''}</head><body><main class="oauth-consent" lang="${t.lang}"><section><header class="login-header"><a class="login-brand" href="/" aria-label="Mycellios"><span class="login-mark-tile" aria-hidden="true"><svg class="login-mark" width="44" height="44" viewBox="0 0 64 64" fill="none" focusable="false"><path fill="#3f9f78" d="M26 30h12l3 21c.5 3.5-2 6-5.5 6h-7c-3.5 0-6-2.5-5.5-6l3-21Z"/><path fill="#3f9f78" d="M6 28C7 16 18 7 32 7s25 9 26 21c.3 4-2.5 7-6.5 7h-39C8.5 35 5.7 32 6 28Z"/><g fill="#1d2b23"><rect x="26" y="40" width="3.5" height="8" rx="1.75"/><rect x="34.5" y="40" width="3.5" height="8" rx="1.75"/></g></svg></span><span>Mycellios</span></a><h1>${t.title}</h1></header>${error?`<p role="alert">${escape(error)}</p>`:''}<form method="post">${retry?'':credentialsForm(t,emailCode)}<button type="submit">${retry?t.retry:t.title}</button></form><p class="login-switcher"><a class="login-switch" href="/">${t.back}</a></p><p class="login-description">${t.note}</p></section></main></body></html>`);
+    return render();
+    function render(){
+      res.setHeader('content-type','text/html; charset=utf-8');
+      if(pending.has(id))step='retry';
+      let fields;
+      if(step==='request'){
+        const nonce=randomBytes(18).toString('base64');
+        res.setHeader('content-security-policy',policy+`; script-src 'nonce-${nonce}' https://challenges.cloudflare.com; frame-src https://challenges.cloudflare.com`);
+        fields=requestForm(t,key,nonce,id);
+      }else fields=credentialsForm(t,step,email);
+      res.end(`<!doctype html><html lang="${t.lang}" data-theme="light"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Mycellios</title>${stylesheet?`<link rel="stylesheet" href="${escape(stylesheet)}">`:''}</head><body><main class="oauth-consent" lang="${t.lang}"><section><header class="login-header"><a class="login-brand" href="/" aria-label="Mycellios"><span class="login-mark-tile" aria-hidden="true"><svg class="login-mark" width="44" height="44" viewBox="0 0 64 64" fill="none" focusable="false"><path fill="#3f9f78" d="M26 30h12l3 21c.5 3.5-2 6-5.5 6h-7c-3.5 0-6-2.5-5.5-6l3-21Z"/><path fill="#3f9f78" d="M6 28C7 16 18 7 32 7s25 9 26 21c.3 4-2.5 7-6.5 7h-39C8.5 35 5.7 32 6 28Z"/><g fill="#1d2b23"><rect x="26" y="40" width="3.5" height="8" rx="1.75"/><rect x="34.5" y="40" width="3.5" height="8" rx="1.75"/></g></svg></span><span>Mycellios</span></a><h1>${t.title}</h1></header>${error?`<p role="alert">${escape(error)}</p>`:''}<form method="post">${fields}</form><p class="login-switcher"><a class="login-switch" href="/">${t.back}</a></p><p class="login-description">${t.note}</p></section></main></body></html>`);
+      return true;
+    }
   }catch {res.writeHead(502);res.end(t.unavailable);}
   return true;
 }
