@@ -928,7 +928,7 @@ export interface BackgroundJobPayloads {
      */
     idle?: boolean;
   };
-  "memory.review": { threadId: string; followUp?: "review" | "alert" };
+  "memory.review": { threadId: string; followUp?: "review" | "alert" | "assist" };
   /** Finish a conversation delete whose undo window has passed; a restored one is left alone. */
   "thread.delete": { threadId: string };
   "messaging.deliver": { runId?: string };

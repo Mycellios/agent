@@ -6,6 +6,7 @@ const SETTINGS_SECTIONS = [
   "dynamic-island",
   "agent-dock",
   "agents",
+  "proactivity",
   "mobile",
   "space",
   "space-providers",

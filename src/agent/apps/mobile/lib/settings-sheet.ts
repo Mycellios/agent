@@ -10,6 +10,7 @@ const settingsScreens = new Set([
   "account",
   "ai-data-sharing",
   "approvals",
+  "proactivity",
   "archived-bots",
   "change-password",
   "integration-setup",

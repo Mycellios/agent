@@ -26,6 +26,7 @@ export const State = z.object({
       topic: Topic,
       title: z.string(),
       source: z.string(),
+      evidenceHash: z.string().optional(),
       at: z.string(),
       due: z.string().nullable(),
       notified: z.boolean(),
@@ -88,6 +89,16 @@ export function followUpRequest(
   };
 }
 
+const weekdays = [
+  "domingo|sunday",
+  "lunes|monday|segunda",
+  "martes|tuesday|terça",
+  "miércoles|miercoles|wednesday|quarta",
+  "jueves|thursday|quinta",
+  "viernes|friday|sexta",
+  "sábado|sabado|saturday",
+];
+
 // Never trust a model-invented hour, calendar date or DST gap.
 function verifiedDue(due: string | null, source: Source, zone: string) {
   if (!due || !/^\d{4}-\d\d-\d\dT\d\d:\d\d$/.test(due)) return null;
@@ -113,15 +124,7 @@ function verifiedDue(due: string | null, source: Source, zone: string) {
   const explicit =
     text.includes(date) ||
     new RegExp(`\\b0?${Number(day)}[/.]0?${Number(month)}(?:[/.]${date.slice(0, 4)}|(?![/.]\\d))\\b`).test(text);
-  const weekday = [
-    "domingo|sunday",
-    "lunes|monday|segunda",
-    "martes|tuesday|terça",
-    "miércoles|miercoles|wednesday|quarta",
-    "jueves|thursday|quinta",
-    "viernes|friday|sexta",
-    "sábado|sabado|saturday",
-  ][new Date(date).getUTCDay()];
+  const weekday = weekdays[new Date(date).getUTCDay()];
   return explicit ||
     (diff === 0 && /\b(hoy|today|hoje)\b/.test(text)) ||
     (diff === 1 && /\b(mañana|tomorrow|amanhã)/u.test(text)) ||
@@ -168,7 +171,17 @@ export function mergeFollowUps(
         .slice(0, 20);
     const previous = items.get(id);
     if ((replaces && !previous) || previous?.due === deadline) continue;
-    items.set(id, { id, title, source: source.id, at: source.at, topic, due: deadline, notified: false });
+    const evidenceHash = createHash("sha256").update(source.text).digest("hex");
+    items.set(id, {
+      id,
+      title,
+      source: source.id,
+      evidenceHash,
+      at: source.at,
+      topic,
+      due: deadline,
+      notified: false,
+    });
   }
   return { ...before, items: [...items.values()].slice(-24) };
 }
@@ -249,11 +262,13 @@ export function explicitPlans(messages: Source[], before: State, zone: string) {
     }
     const [, h, m, am] = times[0]!;
     const hour = am ? (Number(h) % 12) + (am === "pm" ? 12 : 0) : Number(h);
+    const weekday = weekdays.findIndex((names) => new RegExp(`\\b(${names})\\b`, "iu").test(text));
+    const offset = weekday < 0 ? 0 : (weekday + 7 - new Date(date).getUTCDay()) % 7;
     const day =
       text.match(/\b\d{4}-\d{2}-\d{2}\b/)?.[0] ??
       (/\b(mañana|tomorrow|amanhã)/iu.test(text)
         ? new Date(Date.parse(date) + DAY).toISOString().slice(0, 10)
-        : date);
+        : new Date(Date.parse(date) + offset * DAY).toISOString().slice(0, 10));
     const due = day + "T" + String(hour).padStart(2, "0") + ":" + (m ?? "00");
     if (verifiedDue(due, message, zone))
       items.push({ ...proposal, topic: waiting ? "waiting" : "commitment", due });

@@ -1,3 +1,7 @@
+import type { ConnectorProvider } from "@mycellios/adapter-kit";
+import { PROACTIVE_LOOK_SOURCE } from "@mycellios/core";
+import { assistanceView, updateAssistance, dispatchAssistance, AssistanceConflict } from "./assistance.js";
+import type { AssistanceUpdate } from "@mycellios/contracts";
 import webpush from "web-push";
 import { WebPushService } from "./web-push.js";
 import { createBackgroundJobHandlers } from "./background-job-handlers.js";
@@ -443,5 +447,229 @@ const url = process.env.TEST_DATABASE_URL;
       "execute",
       "reconcile",
     ]);
+  });
+  const read = () => runAsTenant(scope, () => assistanceView(db.prisma, scope));
+  const change = (revision: number, change: AssistanceUpdate["change"]) =>
+    runAsTenant(scope, () =>
+      updateAssistance(db.prisma, fixture().jobs, scope, {
+        revision,
+        change,
+      }),
+    );
+  async function selectPrimary() {
+    const state = await read();
+    const bot = state.bots.find((b) => b.id === scope.botId)!;
+    return change(state.revision, {
+      kind: "select",
+      botId: bot.id,
+      version: bot.version,
+    });
+  }
+  async function task(value: string, botId = scope.botId, memberUserId: string | null = null) {
+    const thread = await system.thread.create({
+      data: {
+        userId: scope.userId,
+        spaceId: scope.spaceId,
+        taskBotId: botId,
+        startedBy: "user",
+        memberUserId,
+        nextMessageSeq: 1,
+      },
+    });
+    await system.message.create({
+      data: {
+        threadId: thread.id,
+        role: "user",
+        seq: 0,
+        createdAt: past,
+        blocks: [{ kind: "text", text: value }],
+      },
+    });
+    return thread.id;
+  }
+  it("isolates private evidence, invalidates stale writes and suppresses delivery after a correction", async () => {
+    const deps = fixture();
+    const { userId, spaceId } = scope;
+    const other = await system.bot.create({
+      data: { userId, spaceId, name: "Other", color: "ink" },
+    });
+    await system.thread.create({
+      data: { userId, spaceId, botId: other.id },
+    });
+    await send("My train arrives in Berlin at 16:30 today.", past);
+    const meeting = "I agreed to meet Kai at Berlin station at 16:00 today.";
+    await task(meeting, other.id);
+    await task(meeting, scope.botId, "other-member");
+    const selected = await selectPrimary();
+    expect(selected.controls.contact).toBe(false);
+    expect(selected.offers).toEqual([]);
+    const id = await task(meeting);
+    const list = await read();
+    expect(list.offers[0]?.kind).toBe("conflict");
+    expect(list.offers[0]?.sources).toHaveLength(2);
+    const dispatch = () => runAsTenant(scope, () => dispatchAssistance(deps, id));
+    await dispatch();
+    expect(deps.notifications.send).not.toHaveBeenCalled();
+    const config = await change(list.revision, {
+      kind: "controls",
+      controls: { ...list.controls, contact: true },
+      mailboxVersion: null,
+    });
+    await expect(change(list.revision, { kind: "reset" })).rejects.toBeInstanceOf(AssistanceConflict);
+    await send("Correction. My train arrives in Berlin at 15:30 today.", new Date(past.getTime() + 60000));
+    expect((await read()).offers).toEqual([]);
+    await dispatch();
+    expect(deps.notifications.send).not.toHaveBeenCalled();
+    const switched = await change(config.revision, {
+      kind: "select",
+      botId: other.id,
+      version: config.bots.find((b) => b.id === other.id)!.version,
+    });
+    expect(switched.controls.contact).toBe(false);
+    expect(switched.offers).toEqual([]);
+    expect(deps.transport).not.toHaveBeenCalled();
+  });
+  it("snoozes, stops and resets suggestions, deduplicates dispatch and pauses on model changes", async () => {
+    const deps = fixture();
+    await send("I need to prepare the proposal.", past);
+    const list = await selectPrimary();
+    const id = list.offers[0]!.id;
+    const later = await change(list.revision, {
+      kind: "rate",
+      id,
+      action: "later",
+    });
+    expect(later.offers[0]?.laterUntil).toBe(now.getTime() + 7200000);
+    const stopped = await change(later.revision, {
+      kind: "rate",
+      id,
+      action: "stop",
+    });
+    expect(stopped.offers).toEqual([]);
+    const reset = await change(stopped.revision, { kind: "reset" });
+    expect(reset.offers).toHaveLength(1);
+    await change(reset.revision, {
+      kind: "controls",
+      controls: { ...reset.controls, contact: true, limit: 0 },
+      mailboxVersion: null,
+    });
+    await run(deps);
+    expect(deps.transport).not.toHaveBeenCalled();
+    const dispatch = () => runAsTenant(scope, () => dispatchAssistance(deps, threadId));
+    await dispatch();
+    expect(deps.notifications.send).not.toHaveBeenCalled();
+    vi.setSystemTime(new Date(now.getTime() + 7200001));
+    await dispatch();
+    await dispatch();
+    expect(deps.notifications.send).toHaveBeenCalledOnce();
+    expect(JSON.stringify(deps.notifications.send.mock.calls)).not.toContain("proposal");
+    await system.bot.update({
+      where: { id: scope.botId },
+      data: { modelId: "changed" },
+    });
+    expect(await read()).toMatchObject({ confirm: true, offers: [] });
+  });
+  it("rechecks Gmail against current Sent, ignores a withdrawal and stops immediately on revocation", async () => {
+    const { userId, spaceId, botId } = scope;
+    const deps = fixture();
+    const box = await system.connection.create({
+      data: {
+        userId,
+        spaceId,
+        provider: "gmail",
+        connectorId: "composio",
+        displayName: "Mail",
+        status: "connected",
+        providerRef: "ca_test",
+      },
+    });
+    await send("I can book the venue once Maya approves quote Q-184.", past);
+    expect((await selectPrimary()).mailboxes).toEqual([]);
+    await system.bot.update({
+      where: { id: botId },
+      data: {
+        micoPreferences: { proactive: { enabled: true, every: "hourly" } },
+      },
+    });
+    await system.routine.create({
+      data: {
+        ...scope,
+        threadId,
+        name: "Proactive look",
+        prompt: "",
+        active: true,
+        crons: ["0 * * * *"],
+        createdByTokenName: PROACTIVE_LOOK_SOURCE,
+      },
+    });
+    const state = await read();
+    const selected = state.mailboxes.find((b) => b.id === box.id)!;
+    const sent = {
+      messageId: "out",
+      threadId: "reference",
+      sender: "me@example.test",
+      to: "Maya <maya@example.test>",
+      subject: "Quote Q-184",
+      labelIds: ["SENT"],
+      internalDate: past.getTime() - 1000,
+    };
+    const reply = {
+      messageId: "in",
+      threadId: "reference",
+      sender: "maya@example.test",
+      to: sent.sender,
+      subject: "Re: Quote Q-184",
+      labelIds: ["INBOX"],
+      internalDate: past.getTime() + 1000,
+      messageText: "I approve quote Q-184.",
+    };
+    const calls: string[] = [];
+    const connector = {
+      async *execute(call, context) {
+        calls.push(call.tool);
+        expect(context.connectedConnections?.map((c) => c.id)).toEqual([box.id]);
+        yield {
+          type: "result",
+          data: {
+            data: {
+              messages: call.tool === "GMAIL_FETCH_EMAILS" ? [sent] : [sent, reply],
+            },
+          },
+        };
+      },
+    } satisfies Pick<ConnectorProvider, "execute">;
+    const dispatch = () => runAsTenant(scope, () => dispatchAssistance({ ...deps, connector }, threadId));
+    await dispatch();
+    expect(calls).toEqual([]);
+    const linked = await change(state.revision, {
+      kind: "controls",
+      controls: { ...state.controls, mailboxId: box.id },
+      mailboxVersion: selected.version,
+    });
+    await dispatch();
+    expect((await read()).offers[0]?.kind).toBe("unblocked");
+    expect(deps.notifications.send).not.toHaveBeenCalled();
+    await change(linked.revision, {
+      kind: "controls",
+      controls: { ...linked.controls, contact: true },
+      mailboxVersion: selected.version,
+    });
+    reply.messageText = "I withdraw approval for Q-184.";
+    await dispatch();
+    expect((await read()).offers.some((o) => o.kind === "unblocked")).toBe(false);
+    expect(calls).toEqual([
+      "GMAIL_FETCH_EMAILS",
+      "GMAIL_FETCH_MESSAGE_BY_THREAD_ID",
+      "GMAIL_FETCH_EMAILS",
+      "GMAIL_FETCH_MESSAGE_BY_THREAD_ID",
+    ]);
+    await system.connection.update({
+      where: { id: box.id },
+      data: { status: "revoked" },
+    });
+    await dispatch();
+    expect((await read()).mailStatus).toBe("unavailable");
+    expect(calls).toHaveLength(4);
+    expect(deps.transport).not.toHaveBeenCalled();
   });
 });

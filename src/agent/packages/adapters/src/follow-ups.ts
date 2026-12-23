@@ -1,3 +1,4 @@
+import { allowance, journal, modelVersions, withinBudget } from "./assistance-store.js";
 import { followUpModel } from "./follow-up-model.js";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
@@ -52,7 +53,7 @@ const Snapshot = z.object({
   zone: z.string(),
   messages: z.array(z.object({ id: z.string(), text: z.string(), at: z.string() })),
 });
-const privateMain = {
+export const privateMain = {
   groupId: null,
   taskBotId: null,
   externalConversationId: null,
@@ -66,7 +67,7 @@ export function followUpsOn() {
   return openLoopsEnabled() && killSwitchOn(process.env.MYCELLIOS_FOLLOW_UPS);
 }
 
-async function access(db: Db, threadId: string, now: Date) {
+export async function access(db: Db, threadId: string, now: Date) {
   if (!followUpsOn()) return null;
   const thread = await db.thread.findFirst({
     where: { id: threadId, ...privateMain, botId: { not: null } },
@@ -83,6 +84,9 @@ async function access(db: Db, threadId: string, now: Date) {
           spaceId: true,
           archivedAt: true,
           micoPreferences: true,
+          id: true,
+          modelId: true,
+          notifyOnFinish: true,
           modelProvider: true,
           agentEngine: true,
         },
@@ -125,10 +129,19 @@ async function access(db: Db, threadId: string, now: Date) {
   if (routine ? !routine.active : overrides.data.openLoops) return null;
   // The web client adopts the device zone on first use. Headless owners may
   // have none, in which case use the server clock without modifying their profile.
+  const selected = await journal(db, { userId, spaceId });
+  if (
+    selected &&
+    (selected.botId !== botId ||
+      selected.threadId !== threadId ||
+      selected.data.version !== (await modelVersions(db, { userId, spaceId }))(thread.bot).version)
+  )
+    return null;
   const zone =
-    user.timezone && localClock(now, user.timezone)
+    settings.zone ??
+    (user.timezone && localClock(now, user.timezone)
       ? user.timezone
-      : Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
+      : Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC");
   // The existing encrypted purchase journal is unique by thread, generation and sequence.
   // Non-negative generations belong to memory. The negative mirror is a separate cursor
   // for follow-ups, so a one-message check cannot consume memory or skill learning input.
@@ -139,14 +152,15 @@ async function access(db: Db, threadId: string, now: Date) {
     settings,
     memory,
     hosted: openLoopsMicoAllowed(thread.bot),
-    notify: routine?.notify !== false,
+    selected,
+    notify: routine?.notify !== false && thread.bot.notifyOnFinish,
     start: thread.contextStartSeq,
     next: thread.nextMessageSeq,
   };
 }
 type Access = NonNullable<Awaited<ReturnType<typeof access>>>;
 
-async function latest(db: Db, session: Access, now: Date) {
+export async function latest(db: Db, session: Access, now: Date) {
   const row = await db.localMemoryReview.findFirst({
     where: { ...session.scope, status: "completed" },
     orderBy: { lastSeq: "desc" },
@@ -191,7 +205,14 @@ async function busy(db: Db, threadId: string, now: Date) {
   );
 }
 
-async function inputs(db: Db, session: Access, after: number, now: Date, secret: string, recentLinks = false) {
+export async function inputs(
+  db: Db,
+  session: Access,
+  after: number,
+  now: Date,
+  secret: string,
+  recentLinks = false,
+) {
   const { userId, threadId } = session.scope;
   const messages: Source[] = [];
   let last: number | undefined;
@@ -231,7 +252,10 @@ async function inputs(db: Db, session: Access, after: number, now: Date, secret:
       )
         .trim()
         .slice(0, 1500);
-      if (meaningful(value)) messages.push({ id: row.id, at: row.createdAt.toISOString(), text: value });
+      // A short response affects pacing locally and never buys another review.
+      const feedback = session.selected && /^(?:no,? )?(?:thanks|thank you|gracias)[.! ,]*$/i.test(value);
+      if (feedback ? recentLinks : meaningful(value))
+        messages.push({ id: row.id, at: row.createdAt.toISOString(), text: value });
     }
     if (recentLinks || messages.length || rows.length < BATCH)
       return { messages, last, more: rows.length === BATCH };
@@ -251,7 +275,7 @@ async function deliver(deps: Deps, threadId: string) {
       await tx.$queryRaw`SELECT id FROM threads WHERE id = ${threadId} FOR UPDATE`;
       const now = new Date();
       const session = await access(tx, threadId, now);
-      if (!session?.notify) return;
+      if (!session?.notify || session.selected) return;
       const { state, row } = await latest(tx, session, now);
       if (!row) return;
       const due = nextAlert(state, session, now);
@@ -357,7 +381,8 @@ export async function followUpContext(db: Db, threadId: string, look: boolean) {
       }
     }
   }
-  const checkMail = look && session.settings.waiting;
+  // For a primary Mico only the pinned, consented mailbox reader may check replies.
+  const checkMail = look && session.settings.waiting && !session.selected;
   if (!items.length && !pulls.size && !checkMail) return "";
   return (
     (look
@@ -390,6 +415,7 @@ export async function handleFollowUp(deps: Deps, threadId: string, kind: "review
   });
   const session = await access(db, threadId, now);
   if (!session && !pending) return;
+  if (session?.selected) await deps.jobs.enqueue(followUpJob(threadId, "assist", new Date(now.getTime() + IDLE)));
   // Let an in-flight request finish before asking the ledger for its outcome.
   if (pending?.status === "submitted" && now.getTime() - pending.updatedAt.getTime() < 90_000)
     return retry(90_000);
@@ -567,6 +593,16 @@ export async function handleFollowUp(deps: Deps, threadId: string, kind: "review
     return;
   };
   if (!model || !conn) return localReview();
+  if (
+    session.selected &&
+    !withinBudget(
+      session.selected.data.controls,
+      session.memory.dailyLimitMicrounits,
+      await allowance(db, scope, now),
+      1,
+    )
+  )
+    return localReview();
   const spending = await db.localMemoryReview.aggregate({
     where: { spaceId, userId, createdAt: { gte: day } },
     _sum: { maximumMicrounits: true },
@@ -603,6 +639,7 @@ export async function handleFollowUp(deps: Deps, threadId: string, kind: "review
           current.next !== session.next ||
           current.zone !== zone ||
           JSON.stringify(current.settings) !== JSON.stringify(settings) ||
+          current.selected?.data.version !== session.selected?.data.version ||
           localClock(new Date(), zone)?.date !== localClock(now, zone)?.date ||
           new Date().toISOString().slice(0, 10) !== day.toISOString().slice(0, 10) ||
           (await busy(tx, threadId, new Date()))
@@ -628,6 +665,16 @@ export async function handleFollowUp(deps: Deps, threadId: string, kind: "review
           _sum: { maximumMicrounits: true },
         });
         if ((total._sum.maximumMicrounits ?? 0) + maximum > current.memory.dailyLimitMicrounits) return "local";
+        if (
+          current.selected &&
+          !withinBudget(
+            current.selected.data.controls,
+            current.memory.dailyLimitMicrounits,
+            await allowance(tx, scope, now),
+            maximum,
+          )
+        )
+          return "local";
         return tx.localMemoryReview.create({
           data: {
             id: randomUUID(),
@@ -655,12 +702,20 @@ export async function handleFollowUp(deps: Deps, threadId: string, kind: "review
   });
   if (
     !current?.hosted ||
+    (current.selected &&
+      !withinBudget(
+        current.selected.data.controls,
+        current.memory.dailyLimitMicrounits,
+        await allowance(db, scope, now),
+        0,
+      )) ||
     (total._sum.maximumMicrounits ?? 0) > current.memory.dailyLimitMicrounits ||
     current.next !== session.next ||
     current.start !== session.start ||
     current.scope.generation !== scope.generation ||
     current.zone !== zone ||
     JSON.stringify(current.settings) !== JSON.stringify(settings) ||
+    current.selected?.data.version !== session.selected?.data.version ||
     localClock(new Date(), zone)?.date !== localClock(now, zone)?.date ||
     new Date().toISOString().slice(0, 10) !== day.toISOString().slice(0, 10) ||
     (await busy(db, threadId, new Date())) ||

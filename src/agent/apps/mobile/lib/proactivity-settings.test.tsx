@@ -1,0 +1,116 @@
+// @vitest-environment jsdom
+import { act, useEffect, type ReactNode } from "react";
+import { createRoot } from "react-dom/client";
+import { expect, it, vi } from "vitest";
+import { DEFAULT_FOLLOW_UP_SETTINGS } from "@mycellios/contracts";
+import Proactivity from "../app/(settings)/proactivity";
+
+const { rpc, copy } = vi.hoisted(() => ({
+  rpc: vi.fn(),
+  copy: vi.fn(async () => true),
+}));
+vi.mock("./api", () => ({ rpc }));
+vi.mock("./side-insets", () => ({ useSideInsets: () => ({}) }));
+vi.mock("./native", () => ({
+  useMobileTokens: () => ({}),
+  useResolvedAppearance: () => "light",
+}));
+vi.mock("./i18n", () => ({ useI18n: () => ({ t: (s: string) => s }) }));
+vi.mock("expo-clipboard", () => ({ setStringAsync: copy }));
+vi.mock("expo-router", () => ({
+  useFocusEffect: (f: () => () => void) => useEffect(f, [f]),
+}));
+vi.mock("react-native", () => ({
+  ActivityIndicator: () => null,
+  View: "div",
+  ScrollView: ({ children }: { children: ReactNode }) => <div>{children}</div>,
+  TextInput: ({ value }: { value: string }) => <textarea readOnly value={value} />,
+}));
+vi.mock("react-native-safe-area-context", () => ({
+  SafeAreaView: ({ children }: { children: ReactNode }) => <div>{children}</div>,
+}));
+vi.mock("@expo/ui/community/menu", () => ({
+  MenuView: ({ children }: { children: ReactNode }) => <div>{children}</div>,
+}));
+vi.mock("../components/settings-group", () => ({
+  SettingsGroup: ({ children }: { children: ReactNode }) => <section>{children}</section>,
+  SettingsFooter: "p",
+  SettingsRow: ({ title, onPress }: { title: string; onPress: () => void }) => (
+    <button onClick={onPress}>{title}</button>
+  ),
+  SettingsSwitch: ({
+    label,
+    value,
+    onChange,
+  }: {
+    label: string;
+    value: boolean;
+    onChange: (v: boolean) => void;
+  }) => (
+    <button aria-pressed={value} onClick={() => onChange(!value)}>
+      {label}
+    </button>
+  ),
+}));
+vi.mock("../components/native-segmented-control", () => ({
+  NativeSegmentedControl: ({
+    options,
+    onChange,
+  }: {
+    options: { label: string; value: string }[];
+    onChange: (v: string) => void;
+  }) => (
+    <nav>
+      {options.map((o) => (
+        <button key={o.value} onClick={() => onChange(o.value)}>
+          {o.label}
+        </button>
+      ))}
+    </nav>
+  ),
+}));
+it("shows private drafts on mobile and enables contact only through an explicit owner change", async () => {
+  Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+  const state = {
+    revision: 2,
+    settings: DEFAULT_FOLLOW_UP_SETTINGS,
+    zone: "UTC",
+    available: true,
+    primaryId: "one",
+    bots: [{ id: "one", name: "Mico", model: "Model" }],
+    mailboxes: [],
+    controls: {
+      contact: false,
+      limit: null,
+      reserve: 0,
+      pace: "normal",
+      mailboxId: null,
+    },
+    offers: [{ id: "offer", draft: "Private draft", title: "Schedule", sources: [] }],
+    history: [],
+  };
+  rpc.mockResolvedValue(state);
+  const el = document.createElement("div");
+  const root = createRoot(el);
+  const click = async (label: string) =>
+    act(async () => [...el.querySelectorAll("button")].find((b) => b.textContent === label)!.click());
+  try {
+    await act(async () => root.render(<Proactivity />));
+    await click("Follow-ups");
+    await click("Copy draft");
+    expect(copy).toHaveBeenCalledWith("Private draft");
+    expect(rpc).toHaveBeenCalledTimes(1);
+    await click("Alerts");
+    await click("Send me suggestions");
+    expect(rpc).toHaveBeenLastCalledWith("preferences/updateAssistance", {
+      revision: 2,
+      change: {
+        kind: "controls",
+        controls: { ...state.controls, contact: true },
+        mailboxVersion: null,
+      },
+    });
+  } finally {
+    await act(async () => root.unmount());
+  }
+});

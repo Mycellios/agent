@@ -1,0 +1,196 @@
+import type { AssistanceEvent, AssistanceControls, AssistanceOffer } from "@mycellios/contracts";
+import { wallClock, zonedDateTime } from "@mycellios/core";
+import type { Wait } from "./assistance-mail.js";
+import { DAY, IDLE, type Source } from "./follow-up-policy.js";
+
+type Event = {
+  source: string;
+  day: string;
+  time: string;
+  place: string;
+  person: string;
+  spanish: boolean;
+};
+const days = [
+  /\b(sunday|domingo)\b/i,
+  /\b(monday|lunes)\b/i,
+  /\b(tuesday|martes)\b/i,
+  /\b(wednesday|mi[eé]rcoles)\b/i,
+  /\b(thursday|jueves)\b/i,
+  /\b(friday|viernes)\b/i,
+  /\b(saturday|s[aá]bado)\b/i,
+];
+export function planDay(text: string, at: string, zone: string) {
+  const today = wallClock(new Date(at), zone).slice(0, 10);
+  const weekdays = days.flatMap((pattern, i) => (pattern.test(text) ? [i] : []));
+  const dates = text.match(/\b\d{4}-\d\d-\d\d\b/g) ?? [];
+  const tomorrow = /\b(tomorrow|mañana)\b/i.test(text),
+    same = /\b(today|hoy)\b/i.test(text);
+  if (weekdays.length + dates.length + Number(tomorrow) + Number(same) !== 1) return;
+  if (dates.length) return dates[0];
+  const diff = tomorrow ? 1 : same ? 0 : (weekdays[0]! + 7 - new Date(today).getUTCDay()) % 7;
+  return new Date(Date.parse(today) + DAY * diff).toISOString().slice(0, 10);
+}
+function clock(text: string) {
+  const times = [...text.matchAll(/\b(\d{1,2})(?::([0-5]\d)\s*([ap]m)?|\s*([ap]m))\b/gi)];
+  if (times.length !== 1) return;
+  const [, h, m, p, q] = times[0]!,
+    suffix = (p ?? q)?.toLowerCase();
+  if (Number(h) > 23 || (suffix && (!Number(h) || Number(h) > 12))) return;
+  return (
+    String(suffix ? (Number(h) % 12) + (suffix === "pm" ? 12 : 0) : Number(h)).padStart(2, "0") +
+    ":" +
+    (m ?? "00")
+  );
+}
+function location(text: string) {
+  const words = text.match(/\b(?:in|at|en|a)\s+(?:the |la |el )?([\p{L}-]+(?: +[\p{L}-]+){0,5})/iu)?.[1];
+  if (!words) return "";
+  return words
+    .toLowerCase()
+    .replace(/^(?:estación|aeropuerto) de /, "")
+    .split(/\s+(?:on|in|at|to|today|tomorrow|station|airport|bridge|el|a|hoy|mañana|este|para|en)\b/iu)[0]!
+    .trim();
+}
+const cancellation =
+  /\b(cancel(?:led|ed|ar|ado|ada|o|é)?|anulad[ao]|anulo|done|finished|completed|terminado|hecho)\b/iu;
+export function detectPlans(messages: Source[], zone: string, now: number) {
+  const events: Event[] = [];
+  const waits: Wait[] = [];
+  const cancelled = new Set<string>();
+  for (const m of messages) {
+    const refs = m.text.match(/\b[A-Z]{1,8}-\d{2,10}\b/g) ?? [];
+    if (cancellation.test(m.text)) for (const ref of refs) cancelled.add(ref);
+    if (
+      /[?¿]|\[secret|\b(?:example|maybe|might|would|if|perhaps|tentative|ejemplo|quiz[aá]s?|si|podría|EST|PST|UTC|GMT|CET)\b/iu.test(
+        m.text,
+      )
+    )
+      continue;
+    const person =
+      m.text.match(
+        /\b(?:once|after|when|until|cuando|hasta que)\s+([\p{L}-]+)\s+(?:approves|apruebe)\b/iu,
+      )?.[1] ??
+      m.text.match(
+        /\b(?:waiting for|need|espero|necesito)\s+([\p{L}-]+)(?:['’]s approval| to approve)\b/iu,
+      )?.[1] ??
+      m.text.match(/\b(?:approval from|aprobación de)\s+([\p{L}-]+)/iu)?.[1];
+    if (person && refs.length === 1 && !cancellation.test(m.text) && !/\b(?:no|not|never)\b/i.test(m.text)) {
+      const day = planDay(m.text, m.at, zone);
+      const time = clock(m.text) ?? (/\b(?:before|antes de)\b/i.test(m.text) ? "00:00" : "23:59");
+      const due = day ? (zonedDateTime(day + "T" + time, zone)?.toISOString() ?? null) : null;
+      waits.push({
+        person,
+        reference: refs[0]!,
+        source: m.id,
+        at: Date.parse(m.at),
+        due,
+        spanish: /apruebe|aprobación/i.test(m.text),
+      });
+    }
+    for (const part of m.text.split(/[.;!\n]|\s+(?:and|pero|but|y)\s+(?=I |my |he |tengo |mi )/i)) {
+      const text = part.trim();
+      const arrival =
+        /^(?:my (?:train|flight|bus) (?:arrives|lands)|i (?:arrive|land)|it now arrives|mi (?:tren|vuelo|autobús) (?:llega|aterriza)|llego|aterrizo)\b/i.test(
+          text,
+        );
+      const name =
+        text.match(
+          /\b(?:meet(?:ing)?(?: with)?|quedado con|reuni[oó]n con|quedo con|cita con)\s+([\p{L}-]+)/iu,
+        )?.[1] ??
+        text.match(/^([\p{L}-]+) (?:is now|moved to|ahora a las) /iu)?.[1] ??
+        "";
+      const meeting =
+        name &&
+        /^(?:i (?:agreed to meet|meet|have a meeting|am meeting|moved|rescheduled)|i['’]m meeting|my meeting|he quedado|tengo (?:una |la )?(?:reuni[oó]n|cita)|quedo|he movido)\b/i.test(
+          text,
+        );
+      const place = location(text),
+        day = planDay(text, m.at, zone),
+        time = clock(text);
+      const matches = events.filter(
+        (e) =>
+          (name
+            ? e.person.toLowerCase() === name.toLowerCase()
+            : arrival || /train|flight|tren|vuelo/i.test(text)
+              ? !e.person
+              : false) &&
+          (!day || day === e.day) &&
+          (!place || place === e.place),
+      );
+      if (cancellation.test(text)) {
+        if (matches.length === 1) events.splice(events.indexOf(matches[0]!), 1);
+        continue;
+      }
+      if (!time || /\b(no|not|never)\b/i.test(text)) continue;
+      if (
+        matches.length === 1 &&
+        (/\b(moved|rescheduled|now|changed|ahora|cambiado|movido|correction)\b/i.test(text) ||
+          (day && place && arrival))
+      ) {
+        const old = matches[0]!;
+        if (old.time !== time) Object.assign(old, { time, source: m.id });
+        continue;
+      }
+      if (!(arrival || meeting) || !place || !day || (!arrival && !name)) continue;
+      const event = {
+        day,
+        time,
+        place,
+        person: arrival ? "" : name,
+        source: m.id,
+        spanish: /\b(mi|llego|he|tengo|quedo|aterrizo)\b/i.test(text),
+      };
+      if (
+        !events.some(
+          (e) => e.place === place && e.day === day && e.person === event.person && e.time === time,
+        )
+      )
+        events.push(event);
+    }
+  }
+  const conflicts = [];
+  for (const arrival of events.filter((e) => !e.person)) {
+    const meeting = events
+      .filter((e) => e.person && e.day === arrival.day && e.place === arrival.place && e.time < arrival.time)
+      .sort((a, b) => a.time.localeCompare(b.time))[0];
+    if (!meeting) continue;
+    const at = zonedDateTime(meeting.day + "T" + meeting.time, zone);
+    if (!at || at.getTime() <= now || wallClock(at, zone).slice(0, 16) !== meeting.day + "T" + meeting.time)
+      continue;
+    const { person, time, spanish } = meeting;
+    conflicts.push({
+      sources: [...new Set([arrival.source, meeting.source])],
+      due: at.toISOString(),
+      title: spanish
+        ? `Llegas a las ${arrival.time}, después de tu cita con ${person} a las ${time}.`
+        : `You arrive at ${arrival.time}, after your meeting with ${person} at ${time}.`,
+      draft: spanish
+        ? `Hola, ${person}. Llego a las ${arrival.time}. ¿Podemos quedar más tarde?`
+        : `Hi ${person}, I arrive at ${arrival.time}. Could we meet later?`,
+    });
+  }
+  return {
+    conflicts,
+    waits: waits.filter((w) => !cancelled.has(w.reference)),
+    cancelled,
+  };
+}
+export function delayMinutes(
+  pace: AssistanceControls["pace"],
+  kind: AssistanceOffer["kind"],
+  history: AssistanceEvent[],
+  now: number,
+) {
+  const base =
+    { quiet: 60, normal: 30, active: 15 }[pace] * (kind === "conflict" || kind === "unblocked" ? 0.5 : 1);
+  const recent = history.filter((e) => now - e.at <= 14 * DAY);
+  const useful = recent.findLast((e) => e.kind === kind && e.action === "useful")?.at ?? 0;
+  let extra = 0;
+  for (const e of recent) {
+    if (e.action === "sent" && !recent.some((r) => r.id === e.id && r.at >= e.at && r.action !== "sent"))
+      extra += 2 ** ((e.at - now) / (240 * IDLE));
+    if ((e.action === "dismiss" || e.action === "declined") && e.kind === kind && e.at > useful) extra += 2 ** ((e.at - now) / DAY);
+  }
+  return base * ((useful ? 0.5 : 1) + extra);
+}

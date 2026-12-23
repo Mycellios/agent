@@ -1,3 +1,4 @@
+import { dispatchAssistance } from "./assistance.js";
 import { handleFollowUp } from "./follow-ups.js";
 import { reviewLocalMemory } from "./local-memory-review.js";
 import type { MemoryStore } from "@mycellios/adapter-kit";
@@ -233,6 +234,15 @@ export function createBackgroundJobHandlers(deps: {
       if (result === "busy") getLogger().warn("conversation delete waits for its last run", { threadId: payload.threadId });
     }),
     "memory.review": asOwner(thread, async (payload) => {
+      if (payload.followUp === "assist") {
+        return dispatchAssistance({
+          prisma: deps.prisma,
+          jobs: deps.jobs,
+          events: deps.events,
+          notifications: deps.followUpNotifications,
+          connector: deps.executor.connector,
+        }, payload.threadId);
+      }
       if (payload.followUp && deps.executor.resolveModel) {
         return handleFollowUp({ notifications: deps.followUpNotifications, prisma: deps.prisma, jobs: deps.jobs, events: deps.events, resolveModel: deps.executor.resolveModel }, payload.threadId, payload.followUp);
       }

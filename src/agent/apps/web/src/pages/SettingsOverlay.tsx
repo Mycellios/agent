@@ -1,6 +1,7 @@
 import "./settings/settings.css";
 import { ProfileOverview } from "./settings/ProfileOverview";
 import { Disclosure, ExpandedSettings } from "@mycellios/ui-web/components/ui/disclosure";
+import { ProactivitySettings } from "./settings/ProactivitySettings";
 import { DesktopCompanionsPanel } from "./settings/DesktopCompanionsPanel";
 import { AppBehaviorPanel } from "./settings/GeneralPreferences";
 import { desktopBridge, desktopHidesTitleBar } from "../lib/desktop";
@@ -97,7 +98,7 @@ const mobileListFirst: ReadonlySet<SettingsSection> = new Set(["general", "space
 
 /** Account settings that also display data from a selected space. */
 const accountSectionsWithSpaceData: ReadonlySet<SettingsSection> = new Set([
-  "logs", "agents", "notifications", "agent-dock",
+  "logs", "agents", "proactivity", "notifications", "agent-dock",
 ]);
 
 type NavItem = {
@@ -365,6 +366,7 @@ export function SettingsOverlay({
   ] : [
     { id: "general", label: t`General`, icon: Settings },
     { id: "agents", label: t`Micos`, icon: BotIcon },
+    { id: "proactivity", label: t`Proactivity`, icon: Bell },
     ...(messagingEnabled && onOpenMessaging
       ? [{ id: "chat-apps" as const, label: t`Chat apps`, icon: MessagesSquare, action: onOpenMessaging }]
       : []),
@@ -667,10 +669,12 @@ export function SettingsOverlay({
                 ) : null}
                 {section === "agent-dock" && botsBlocked ? botsReadState : (section === "dynamic-island" || section === "agent-dock") && <DesktopCompanionsPanel
                   key={section} kind={section === "agent-dock" ? "dock" : "island"} bots={shownBots} accountId={userId ?? undefined} spaces={spaces} currentSpaceId={currentSpaceId} onBusyChange={setCompanionBusy} />}
+                {section === "proactivity" && <ProactivitySettings key={currentSpaceId} />}
                 {section === "agents" && botsBlocked ? (
                   botsReadState
                 ) : section === "agents" ? (
                   <MicosSettingsPanel
+                    onProactivity={() => leaveSettings(() => changeSection("proactivity"))}
                     bots={shownBots}
                     onBusyChange={setCompanionBusy}
                     onDirtyChange={micosDirty}

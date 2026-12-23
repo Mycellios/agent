@@ -1,5 +1,6 @@
 import { ORPCError } from "@orpc/server";
 import {
+  assistanceView, updateAssistance, AssistanceConflict,
   deploymentAutoReviewDefault,
   effectiveModelRole,
   hasHostedModelCredits,
@@ -120,6 +121,18 @@ export function accountRoutes(ctx: RouterContext) {
       ),
     },
     preferences: {
+      assistance: authed.preferences.assistance.handler(({ context }) =>
+        assistanceView(deps.prisma, context.actor).catch(error => {
+          if (error instanceof AssistanceConflict) throw new ORPCError("FORBIDDEN");
+          throw error;
+        }),
+      ),
+      updateAssistance: authed.preferences.updateAssistance.handler(({ context, input }) =>
+        updateAssistance(deps.prisma, deps.jobs, context.actor, input).catch(error => {
+          if (error instanceof AssistanceConflict) throw new ORPCError("CONFLICT");
+          throw error;
+        }),
+      ),
       micos: authed.preferences.micos.handler(({ context }) => micoSettingsState(deps.prisma, context.actor)),
       updateMicos: authed.preferences.updateMicos.handler(({ context, input }) => updateMicoSettings(deps.prisma, context.actor, input)),
       applyBusyMode: authed.preferences.applyBusyMode.handler(({ context, input }) => applyMicoBusyMode(deps.prisma, context.actor, input.mode, (id, seq) => deps.events.notify(id, seq))),
