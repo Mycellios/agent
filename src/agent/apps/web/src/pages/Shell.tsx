@@ -174,6 +174,7 @@ import { privateMicosBridge } from "../lib/private-micos";
 import { notificationTarget } from "../pwa/notification-target";
 import { ReviewWorkspacePanel } from "../components/ReviewWorkspacePanel";
 import { AccountProjects } from "./shell/AccountProjects";
+import { AdeTools } from "./shell/ade-tools";
 import { AdeSidebar, AdeViewProvider, SidebarMode } from "./shell/ade-sidebar";
 import { SidebarProjects } from "../components/SidebarProjects";
 import { PrivateMicosRoster } from "../components/PrivateMicosRoster";
@@ -5807,6 +5808,13 @@ function SpaceShell({ ade, onAdeChange, taskScope, newConversation = false, spac
         ) : null}
         </>}
       </main>
+      {showAde && !floatingChat && !inGroup && !networkView && !libraryView && !memoryView && !marketplaceView && !workflowView && !scheduleView && !usageView && !taskView && !routineView &&
+        <div className={reviewWorkspace?.open ? "hidden" : "contents"}>
+          <AdeTools key={JSON.stringify([userId,currentSpaceId,active?.id,taskScope?.taskThreadId,activeProject?.id])}
+            scope={JSON.stringify([userId,currentSpaceId,active?.id,taskScope?.taskThreadId])}
+            botId={active?.id} thread={taskScope?.taskThreadId} project={activeProject?.name} rpc={rpc}
+            browser={chatTools.onBrowser} created={threadId=>{hideAside(); setPanel(null); projectCollection.refresh(); navigate({pathname: `/app/${encodeURIComponent(active!.id)}`,search:`task=${encodeURIComponent(threadId)}`});}}/>
+        </div>}
       </FrozenWhileCovered>
 
       {canMeet && meetingKey === asideKey && active && userId && currentSpaceId &&

@@ -1,5 +1,5 @@
 import { useLingui } from "@lingui/react/macro";
-import type { Bot, ProjectSummary, SideThread } from "@mycellios/contracts";
+import type { AdeResult, Bot, ProjectSummary, SideThread } from "@mycellios/contracts";
 import { BotAvatar, Button, InputGroup, InputGroupAddon, InputGroupInput } from "@mycellios/ui-web";
 import { useQueries, useQueryClient } from "@tanstack/react-query";
 import { ChevronDown, Search } from "lucide-react";
@@ -25,10 +25,16 @@ type GroupView = { collapsed: boolean; limit: number };
 type AdeView = { scope: string; query: string; groups: Partial<Record<AdeSection, GroupView>> };
 const AdeViewContext = createContext<[AdeView | null, (view: AdeView) => void] | null>(null);
 
+type FileDraft = { file: string; original: AdeResult; text: string };
+export const AdeDrafts = createContext<Map<string, FileDraft> | null>(null);
+
 // The review workspace remounts per thread. Keep only the current Space's controls in memory.
 export function AdeViewProvider({ children }: { children: ReactNode }) {
   const state = useState<AdeView | null>(null);
-  return <AdeViewContext.Provider value={state}>{children}</AdeViewContext.Provider>;
+  const [drafts] = useState(() => new Map<string, FileDraft>());
+  return <AdeDrafts.Provider value={drafts}>
+    <AdeViewContext.Provider value={state}>{children}</AdeViewContext.Provider>
+  </AdeDrafts.Provider>;
 }
 
 function AdeGroup({ title, rows, active, search, onSelect, view, onChange }: {

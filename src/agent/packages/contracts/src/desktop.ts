@@ -5,7 +5,20 @@ export * from "./desktop-companions.js";
 import type { ProjectRunnerBridge } from "../../../../contracts/project-runner.js";
 export type { ProjectRunState, ProjectRunConfig, ProjectRunnerBridge } from "../../../../contracts/project-runner.js";
 
-export type DesktopMicoFolder = { name: string; path: string; repositoryId?: string };
+export type AdeAction =
+  | { kind: "list"; path: string }
+  | { kind: "read"; path: string }
+  | { kind: "save"; path: string; version: string; text: string }
+  | { kind: "git" } | { kind: "pr" } | { kind: "terminal" }
+  | { kind: "commit"; message: string; version: string }
+  | { kind: "input"; line: string; session: string }
+  | { kind: "poll" | "stop"; session: string };
+export type AdeResult = {
+  entries?: { name: string; directory: boolean }[];
+  text?: string; version?: string; branch?: string; changes?: string; log?: string;
+  session?: string; ended?: boolean;
+};
+export type DesktopMicoFolder = { branches?: string[]; name: string; path: string; repositoryId?: string };
 /** A group folder granted on this PC: its opaque id, display name and native path. */
 export type DesktopGroupFolder = { folderId: string; name: string; path: string };
 export type DesktopCommandSandboxState = {
@@ -407,7 +420,8 @@ export interface MycelliosDesktop {
     connect?: (botId: string, options?: { move?: true }) => Promise<{ here: boolean } | void>;
     connected?: (botId: string) => Promise<boolean>;
     chooseProject?: (botId: string) => Promise<DesktopMicoFolder | null>;
-    prepareTask?: (request: { botId: string; taskThreadId: string }) => Promise<void>;
+    ade?: (request: { botId: string; taskThreadId: string; action: AdeAction }) => Promise<AdeResult>;
+    prepareTask?: (request: { botId: string; taskThreadId: string; baseBranch?: string; repositoryId?: string }) => Promise<void>;
     project?: (botId: string) => Promise<DesktopMicoFolder | null>;
     /** This PC folder of an owned Mico, once it exists; absent in older releases. */
     micoFolder?: (botId: string) => Promise<string | null>;

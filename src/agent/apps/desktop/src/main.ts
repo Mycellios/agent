@@ -140,7 +140,7 @@ import { nativePreviewContext, nativeProjectSpace } from "./project-session.js";
 import { createConversationHistoryStore, parseConversationScope } from "./conversation-history-store.js";
 import { installProjectConversations } from "./project-conversations-ipc.js";
 import { assertProjectGrant, attachedRepositoryId } from "./project-grant.js";
-import { isGitProjectRoot } from "./project-workspaces.js";
+import { isGitProjectRoot, projectBranches } from "./project-workspaces.js";
 import {DevelopmentLauncher, developmentChat} from "./development-launcher.js";
 import { developmentCheckout } from "./development-checkout.js";
 import {developmentSourceCandidates} from "./development-environment.js";
@@ -2965,7 +2965,7 @@ app.whenReady().then(async () => {
     if (event.senderFrame?.url !== url || await micoFolderScope(event, botId) !== scope)
       throw new Error("The folder account changed.");
     if (isCloudComputerRequest(event)) assertProjectGrant(hostComputer.project(botId), folder);
-    const project = { ...await hostComputer.selectProject(botId, folder), repositoryId };
+    const project = { ...await hostComputer.selectProject(botId, folder), repositoryId, branches: repositoryId ? await projectBranches(folder) : undefined };
     attachedFolders.set(botId, { scope, folder: project });
     return project;
   });

@@ -21712,3 +21712,84 @@ msgstr "Archived conversations"
 
 msgid "Could not load all conversations."
 msgstr "Could not load all conversations."
+
+msgid "Connect this project in Desktop first."
+msgstr "Connect this project in Desktop first."
+
+msgid "Changes"
+msgstr "Changes"
+
+msgid "Select a Mico to start."
+msgstr "Select a Mico to start."
+
+msgid "Open this conversation in Mycellios Desktop and allow access to this computer to work on local files."
+msgstr "Open this conversation in Mycellios Desktop and allow access to this computer to work on local files."
+
+msgid "Choose a repository and a base branch to start a project conversation."
+msgstr "Choose a repository and a base branch to start a project conversation."
+
+msgid "New project conversation"
+msgstr "New project conversation"
+
+msgid "Choosing a folder assigns this Mico to this computer. New worktrees start from committed files only."
+msgstr "Choosing a folder assigns this Mico to this computer. New worktrees start from committed files only."
+
+msgid "Choose a Git repository with at least one commit."
+msgstr "Choose a Git repository with at least one commit."
+
+msgid "Select computer and repository"
+msgstr "Select computer and repository"
+
+msgid "Change"
+msgstr "Change"
+
+msgid "Base branch"
+msgstr "Base branch"
+
+msgid "Choose branch"
+msgstr "Choose branch"
+
+msgid "Tools width"
+msgstr "Tools width"
+
+msgid "Project files"
+msgstr "Project files"
+
+msgid "Branch, changes and commits"
+msgstr "Branch, changes and commits"
+
+msgid "Open worktree"
+msgstr "Open worktree"
+
+msgid "Refresh files"
+msgstr "Refresh files"
+
+msgid "Refresh changes"
+msgstr "Refresh changes"
+
+msgid "Working tree clean"
+msgstr "Working tree clean"
+
+msgid "Commit message"
+msgstr "Commit message"
+
+msgid "Commit tracked changes"
+msgstr "Commit tracked changes"
+
+msgid "Open pull request on GitHub"
+msgstr "Open pull request on GitHub"
+
+msgid "Recent commits"
+msgstr "Recent commits"
+
+msgid "Terminal height"
+msgstr "Terminal height"
+
+msgid "Terminal"
+msgstr "Terminal"
+
+msgid "Open the worktree first."
+msgstr "Open the worktree first."
+
+msgid "Start terminal"
+msgstr "Start terminal"

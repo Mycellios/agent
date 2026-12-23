@@ -22050,3 +22050,84 @@ msgstr "Archivadas"
 
 msgid "Could not load all conversations."
 msgstr "No se pudieron cargar todas las conversaciones."
+
+msgid "Connect this project in Desktop first."
+msgstr "Conecta primero este proyecto en Desktop."
+
+msgid "Changes"
+msgstr "Cambios"
+
+msgid "Select a Mico to start."
+msgstr "Selecciona un Mico para empezar."
+
+msgid "Open this conversation in Mycellios Desktop and allow access to this computer to work on local files."
+msgstr "Abre esta conversación en Mycellios Desktop y permite el acceso a este equipo para trabajar con archivos locales."
+
+msgid "Choose a repository and a base branch to start a project conversation."
+msgstr "Elige un repositorio y una rama base para empezar una conversación de proyecto."
+
+msgid "New project conversation"
+msgstr "Nueva conversación de proyecto"
+
+msgid "Choosing a folder assigns this Mico to this computer. New worktrees start from committed files only."
+msgstr "Al elegir una carpeta, asignas este Mico a este equipo. El nuevo directorio de trabajo solo incluye archivos confirmados en Git."
+
+msgid "Choose a Git repository with at least one commit."
+msgstr "Elige un repositorio Git con al menos un commit."
+
+msgid "Select computer and repository"
+msgstr "Seleccionar equipo y repositorio"
+
+msgid "Change"
+msgstr "Cambiar"
+
+msgid "Base branch"
+msgstr "Rama base"
+
+msgid "Choose branch"
+msgstr "Elegir rama"
+
+msgid "Tools width"
+msgstr "Ancho de las herramientas"
+
+msgid "Project files"
+msgstr "Archivos del proyecto"
+
+msgid "Branch, changes and commits"
+msgstr "Rama, cambios y commits"
+
+msgid "Open worktree"
+msgstr "Abrir directorio de trabajo"
+
+msgid "Refresh files"
+msgstr "Actualizar archivos"
+
+msgid "Refresh changes"
+msgstr "Actualizar cambios"
+
+msgid "Working tree clean"
+msgstr "Sin cambios locales"
+
+msgid "Commit message"
+msgstr "Mensaje del commit"
+
+msgid "Commit tracked changes"
+msgstr "Confirmar cambios de archivos versionados"
+
+msgid "Open pull request on GitHub"
+msgstr "Abrir solicitud de cambios en GitHub"
+
+msgid "Recent commits"
+msgstr "Commits recientes"
+
+msgid "Terminal height"
+msgstr "Altura de la terminal"
+
+msgid "Terminal"
+msgstr "Terminal"
+
+msgid "Open the worktree first."
+msgstr "Abre primero el directorio de trabajo."
+
+msgid "Start terminal"
+msgstr "Iniciar terminal"

@@ -7,15 +7,23 @@ import { promisify } from "node:util";
 import { readPrivateFile, writePrivateFile } from "./setup-store.js";
 
 const exec = promisify(execFile);
-async function git(cwd: string, ...args: string[]) {
+export async function git(cwd: string, ...args: string[]) {
   // Worktree creation must not execute repository hooks, helpers or shell strings.
   const { stdout } = await exec("git", ["-c", `core.hooksPath=${process.execPath}`, "-c", "core.fsmonitor=false", ...(process.platform === "win32" ? ["-c", "core.longpaths=true"] : []), "-C", cwd, ...args], {
     windowsHide: true, timeout: 30000, maxBuffer: 1024 * 1024,
     env: Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith("GIT_"))),
   });
-  return stdout.trim();
+  return args[0] === "diff" || args[0] === "status" ? stdout.replace(/\n$/, "") : stdout.trim();
 }
 const digest = (value: unknown) => createHash("sha256").update(JSON.stringify(value)).digest("hex");
+
+export function taskBranch(scope: string, projectId: string, threadId: string) {
+  return "mycellios/task-" + digest([scope, projectId, threadId]).slice(0, 32);
+}
+
+export async function projectBranches(root: string) {
+  return (await git(root, "for-each-ref", "--format=%(refname:strip=2)", "refs/heads")).split("\n").filter(Boolean);
+}
 
 export async function isGitProjectRoot(directory: string) {
   try {
@@ -31,13 +39,13 @@ export class ProjectWorkspaces {
   private pending = new Map<string, Promise<string | null>>();
   private projects = new Map<string, Promise<unknown>>();
   constructor(private storage: string) {}
-  prepare(scope: string, projectId: string, threadId: string, choose: () => Promise<string | null>, validate: () => Promise<void>) {
+  prepare(scope: string, projectId: string, threadId: string, choose: () => Promise<string | null>, validate: () => Promise<void>, baseBranch?: string) {
     const key = digest([scope, projectId, threadId]);
     let pending = this.pending.get(key);
     if (!pending) {
       const project = digest([scope, projectId]);
       const prior = this.projects.get(project) ?? Promise.resolve();
-      pending = prior.catch(() => undefined).then(() => this.open(scope, projectId, threadId, choose, validate)).finally(() => {
+      pending = prior.catch(() => undefined).then(() => this.open(scope, projectId, threadId, choose, validate, baseBranch)).finally(() => {
         this.pending.delete(key);
         if (this.projects.get(project) === pending) this.projects.delete(project);
       });
@@ -46,7 +54,7 @@ export class ProjectWorkspaces {
     }
     return pending;
   }
-  private async open(scope: string, projectId: string, threadId: string, choose: () => Promise<string | null>, validate: () => Promise<void>) {
+  private async open(scope: string, projectId: string, threadId: string, choose: () => Promise<string | null>, validate: () => Promise<void>, baseBranch?: string) {
     await validate();
     const directory = path.join(this.storage, digest([scope, projectId]));
     await mkdir(directory, { recursive: true });
@@ -76,13 +84,17 @@ export class ProjectWorkspaces {
     const legacy = path.join(directory, digest(threadId));
     const home = await readPrivateFile(legacy + ".json", 16384) ? legacy : path.join(directory, digest(threadId).slice(0, 32));
     const receipt = home + ".json";
-    const branch = "mycellios/task-" + digest([scope, projectId, threadId]).slice(0, 32);
+    const branch = taskBranch(scope, projectId, threadId);
     const existing = await readPrivateFile(receipt, 16384);
     if (!existing) {
       if (await stat(home).then(() => true, e => { if (e.code === "ENOENT") return false; throw e; }))
         throw new Error("An unverified conversation folder already exists. Choose a new conversation.");
       await validate();
-      await git(source, "worktree", "add", "--no-track", "-b", branch, home, "HEAD");
+      if (baseBranch !== undefined && !(await projectBranches(source)).includes(baseBranch))
+        throw new Error("The selected branch is no longer available.");
+      const start = baseBranch ? await git(source, "rev-parse", "--verify", "refs/heads/" + baseBranch) : "HEAD";
+      await validate();
+      await git(source, "worktree", "add", "--no-track", "-b", branch, home, start);
       await writePrivateFile(receipt, JSON.stringify({ common, threadId, branch }));
     } else {
       const row = JSON.parse(existing) as { common: string; threadId: string; branch?: string };

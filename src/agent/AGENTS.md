@@ -1480,6 +1480,10 @@
   ADE reads development.list with two concurrent reads, scoped by account, Space,
   Mico and roster revision. Keep project rows out of the regular tab cache and
   skip pending deletions. Verify ade-sidebar.test.tsx and ade-sidebar.spec.ts.
+  ADE tools use the native project conversation grant and owner revalidation for
+  each IPC request. Keep file paths worktree-relative, commits review-bound and
+  the line terminal inside Linux bubblewrap without network or host home access.
+  Check ade-tools, ade-worktree, project-conversations-ipc and project-workspaces.
 - Side conversations stay visible from the main chat and the sidebar
   (specs/conversation-surfaces/spec.md; the reference product is a behavior reference only).
   The side panel's Conversations pane (from Chat tools) lists the open conversations and the
