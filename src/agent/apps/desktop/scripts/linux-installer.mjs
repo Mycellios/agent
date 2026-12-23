@@ -33,10 +33,10 @@ export async function prepareLinuxInstaller({ desktopRoot, runtimeDeb, runtimeSh
   await mkdir(wants, { recursive: true });
   for (const dir of [system, path.join(system, 'usr'), path.join(system, 'usr/lib'), lib,
     path.dirname(units), units, wants]) await chmod(dir, 0o755);
-  await copyFile(path.join(scripts, 'turbo'), path.join(lib, 'turbo'));
-  await chmod(path.join(lib, 'turbo'), 0o755);
-  await copyFile(path.join(scripts, 'turbo-build'), path.join(lib, 'turbo-build'));
-  await chmod(path.join(lib, 'turbo-build'), 0o755);
+  for (const name of ['turbo', 'turbo-build', 'turbo-python', 'turbo-requirements.txt']) {
+    await copyFile(path.join(scripts, name), path.join(lib, name));
+    await chmod(path.join(lib, name), name.endsWith('.txt') ? 0o644 : 0o755);
+  }
   await copyFile(path.join(scripts, 'mycellios-turbo.service'), path.join(units, 'mycellios-turbo.service'));
   await chmod(path.join(units, 'mycellios-turbo.service'), 0o644);
   await symlink('../mycellios-turbo.service', path.join(wants, 'mycellios-turbo.service'));

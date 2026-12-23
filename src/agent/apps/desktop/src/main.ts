@@ -2209,17 +2209,20 @@ app.whenReady().then(async () => {
       const es = app.getLocale().startsWith("es");
       const install = operation === "install-enable";
       const enable = install || operation === "enable";
+      const preparation = es
+        ? "Desktop reutilizará PyTorch con CUDA si es compatible. Si hace falta, lo descargará de PyPI (unos 4 GB, requiere 15 GB libres) y lo instalará automáticamente solo para tu usuario.\n\n"
+        : "Desktop will reuse compatible CUDA-enabled PyTorch. If needed, it will download it from PyPI (about 4 GB, requires 15 GB free) and install it automatically for your user account only.\n\n";
       const installation = install ? (es
-        ? "Tras medir con PyTorch y CUDA del sistema, Desktop solicitará permiso de administrador para descargar unos 370 MB de GitHub (GPU Unlock 2.0.0 de Zagitta) y NVIDIA, instalar dependencias de compilación de tu distribución y compilar el módulo del kernel con DKMS. Revertir GRUB deja los paquetes instalados.\n\n"
-        : "After testing with system PyTorch and CUDA, Desktop will request administrator access to download about 370 MB from GitHub (Zagitta GPU Unlock 2.0.0) and NVIDIA, install build dependencies from your distribution and build the kernel module with DKMS. Undoing the GRUB change leaves packages installed.\n\n") : "";
+        ? "Tras medir la GPU, Desktop solicitará permiso de administrador para descargar unos 370 MB de GitHub (GPU Unlock 2.0.0 de Zagitta) y NVIDIA, instalar dependencias de compilación de tu distribución y compilar el módulo del kernel con DKMS. Revertir GRUB deja los paquetes instalados.\n\n"
+        : "After testing the GPU, Desktop will request administrator access to download about 370 MB from GitHub (Zagitta GPU Unlock 2.0.0) and NVIDIA, install build dependencies from your distribution and build the kernel module with DKMS. Undoing the GRUB change leaves packages installed.\n\n") : "";
       const label = operation === "measure" ? (es ? "Medir GPU" : "Measure GPU")
         : install ? (es ? "Instalar y activar" : "Install and enable")
         : enable ? (es ? "Activar Turbo GPU" : "Enable Turbo GPU") : (es ? "Desactivar Turbo GPU" : "Disable Turbo GPU");
       const result = await dialog.showMessageBox(win, {
         type: enable ? "warning" : "question", message: label,
-        detail: operation === "measure" ? (es ? "Se ejecutará una prueba local de carga de la GPU." : "This runs a local GPU load test.")
-          : enable ? installation + (es ? "Se medirá la GPU ahora y una vez al abrir Desktop tras reiniciar. Se solicitará permiso para cambiar el arranque de Linux (GRUB) para cargar GPU Unlock. Podrías perder la salida de vídeo. Tú decides cuándo reiniciar. Para recuperar el arranque, quita gpu_unlock.targets de la entrada de GRUB."
-            : "Desktop will test your GPU now and once on launch after reboot. It requests permission to change Linux boot settings (GRUB) for GPU Unlock. You may lose video output. You choose when to reboot. To recover, remove gpu_unlock.targets from the GRUB entry.")
+        detail: operation === "measure" ? preparation + (es ? "Se ejecutará una prueba local de carga de la GPU." : "This runs a local GPU load test.")
+          : enable ? preparation + installation + (es ? "Se medirá la GPU ahora y una vez al abrir Desktop tras reiniciar. Se solicitará permiso de administrador para cambiar el arranque de Linux (GRUB) para cargar GPU Unlock. Podrías perder la salida de vídeo. Reinicia manualmente cuando quieras. Para recuperar el arranque, quita gpu_unlock.targets de la entrada de GRUB."
+            : "Desktop will test your GPU now and once on launch after reboot. It requests administrator permission to change Linux boot settings (GRUB) for GPU Unlock. You may lose video output. Reboot manually when ready. To recover, remove gpu_unlock.targets from the GRUB entry.")
           : (es ? "Se solicitará permiso para retirar el cambio de arranque de GPU Unlock." : "This requests permission to undo the GPU Unlock boot change."),
         ...(enable ? { checkboxLabel: es ? "Entiendo y acepto el riesgo" : "I understand and accept the risk", checkboxChecked: false } : {}),
         buttons: [es ? "Cancelar" : "Cancel", label], defaultId: 0, cancelId: 0, noLink: true,

@@ -245,7 +245,7 @@ export type TurboGpuStatus = {
   state: "unsupported" | "installable" | "available" | "pending" | "active" | "failed" | "disabling";
   beforeMs?: number;
   afterMs?: number;
-  error?: "measurement" | "change";
+  error?: "preparation" | "measurement" | "change";
 };
 
 export interface MycelliosDesktop {

@@ -417,7 +417,7 @@ it("keeps the plain installing message for an older Desktop that reports no stag
 });
 
 it("shows Turbo GPU while paused only in the regular Desktop sidebar and waits for a click", async () => {
-  const turboGpu = { status: vi.fn(async () => ({ state: "available" })), enable: vi.fn(async () => ({ state: "pending", beforeMs: 2 })) };
+  const turboGpu = { status: vi.fn(async () => ({ state: "available" })), enable: vi.fn(async (): Promise<unknown> => ({ state: "pending", beforeMs: 2 })) };
   f.bridge.mockReturnValue({ runtime: { status: f.native }, turboGpu });
   await rendered(async host => {
     const button = (label: string) => Array.from(host.querySelectorAll("button")).find(b => b.textContent?.includes(label))!;
@@ -428,6 +428,11 @@ it("shows Turbo GPU while paused only in the regular Desktop sidebar and waits f
     await act(async () => button("Turbo GPU").click());
     expect(dialog.showModal).toHaveBeenCalled();
     expect(turboGpu.enable).not.toHaveBeenCalled();
+    expect(dialog.textContent).toContain("15 GB");
+    turboGpu.enable.mockResolvedValueOnce({ state: "available", error: "preparation" });
+    await act(async () => button("Test and enable").click());
+    expect(dialog.querySelector('[role="alert"]')?.textContent).toContain("try again");
+    expect(button("Test and enable").disabled).toBe(false);
     await act(async () => button("Test and enable").click());
     expect(button("Cancel activation")).toBeTruthy();
     expect(host.textContent).toContain("Restart pending");
@@ -452,7 +457,7 @@ it("explains Turbo installation and prevents a second click while waiting", asyn
     dialog.showModal = vi.fn();
     await act(async () => (dialog.previousElementSibling as HTMLButtonElement).click());
     expect(turboGpu.enable).not.toHaveBeenCalled();
-    for (const text of ["370 MB", "Zagitta", "NVIDIA", "DKMS", "GRUB", "PyTorch", "leaves packages installed"])
+    for (const text of ["4 GB", "15 GB", "PyPI", "your user account only", "370 MB", "Zagitta", "NVIDIA", "DKMS", "GRUB", "PyTorch", "leaves packages installed"])
       expect(dialog.textContent).toContain(text);
     const button = Array.from(dialog.querySelectorAll("button")).find(b => b.textContent === "Install and enable")!;
     await act(async () => button.click());
