@@ -385,6 +385,7 @@ async function main() {
     );
 
   const jobHandlers = createBackgroundJobHandlers({
+    mcp,
     memory:localMemory,
     executor,
     prisma,

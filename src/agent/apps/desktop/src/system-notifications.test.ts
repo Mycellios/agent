@@ -56,3 +56,12 @@ it("only opens fixed operating system settings destinations", async () => {
   expect(notificationSettingsUrl("linux")).toBeNull();
   expect(notificationDestination("/agent/app/g/group?m=message", "https://example.test/agent/app/mico")).toBe("https://example.test/agent/app/g/group?m=message");
 });
+it("opens only the exact Space-bound Follow-ups destination", async () => {
+  const f = setup();
+  const url = "/agent/app?noticeSpace=s&settings=proactivity&space=s&followUps=list";
+  await f.api.show(f.event, { ...input, url });
+  f.notices[0]!.emit("click");
+  expect(f.contents.send).toHaveBeenCalledWith("desktop.notifications.open", "https://example.test" + url);
+  for (const bad of [url + "&task=x", url.replace("space=s", "space=x"), url.replace("app?", "app/m?"), url.replace("list", "x")])
+    expect(notificationDestination(bad, "https://example.test/agent")).toBeNull();
+});

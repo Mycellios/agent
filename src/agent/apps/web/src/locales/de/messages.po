@@ -9029,3 +9029,210 @@ msgstr "{0} Micos mit Fehlern"
 #: src/pages/shell/needs-you-group.tsx
 msgid "Hide these alerts"
 msgstr "Diese Hinweise ausblenden"
+
+msgid "Keep for memory reviews"
+msgstr "Für Gedächtnisprüfungen reservieren"
+
+msgid "Enter 0 to 0.1 Credits with up to six decimal places."
+msgstr "Gib 0 bis 0,1 Credits mit bis zu sechs Nachkommastellen ein."
+
+msgid "Save budget"
+msgstr "Budget speichern"
+
+msgid "Sources"
+msgstr "Quellen"
+
+msgid "Mail"
+msgstr "E-Mail"
+
+msgid "Private chat"
+msgstr "Privater Chat"
+
+msgid "Private draft"
+msgstr "Privater Entwurf"
+
+msgid "Copy draft"
+msgstr "Entwurf kopieren"
+
+msgid "Later · 2 hours"
+msgstr "Später · 2 Stunden"
+
+msgid "Marked useful"
+msgstr "Als hilfreich markiert"
+
+msgid "Stop this type"
+msgstr "Diese Art deaktivieren"
+
+msgid "Replies"
+msgstr "Antworten"
+
+msgid "Schedule conflicts"
+msgstr "Terminüberschneidungen"
+
+msgid "Alert sent"
+msgstr "Hinweis gesendet"
+
+msgid "Snoozed"
+msgstr "Verschoben"
+
+msgid "Topics"
+msgstr "Themen"
+
+msgid "Follow-ups"
+msgstr "Nachverfolgung"
+
+msgid "Alerts"
+msgstr "Hinweise"
+
+msgid "Primary Mico"
+msgstr "Haupt-Mico"
+
+msgid "Confirm Mico"
+msgstr "Mico bestätigen"
+
+msgid "No follow-ups right now."
+msgstr "Derzeit gibt es nichts nachzuverfolgen."
+
+msgid "History · 14 days"
+msgstr "Verlauf · 14 Tage"
+
+msgid "Reset feedback and stopped types"
+msgstr "Bewertungen und deaktivierte Arten zurücksetzen"
+
+msgid "Private alerts"
+msgstr "Private Hinweise"
+
+msgid "Send me suggestions"
+msgstr "Vorschläge senden"
+
+msgid "Timing"
+msgstr "Häufigkeit"
+
+msgid "Quiet · 60 min"
+msgstr "Zurückhaltend · 60 Min."
+
+msgid "Normal · 30 min"
+msgstr "Normal · 30 Min."
+
+msgid "Active · 15 min"
+msgstr "Aktiv · 15 Min."
+
+msgid "Private chats"
+msgstr "Private Chats"
+
+msgid "Read approvals in Gmail"
+msgstr "Freigaben in Gmail lesen"
+
+msgid "Mailbox status"
+msgstr "Postfachstatus"
+
+msgid "Checked"
+msgstr "Geprüft"
+
+msgid "Proactivity"
+msgstr "Proaktivität"
+
+msgid "Check now"
+msgstr "Jetzt prüfen"
+
+msgid "Mailbox check queued. Refresh to see the result."
+msgstr "Die Postfachprüfung ist vorgemerkt. Aktualisiere die Ansicht, um das Ergebnis zu sehen."
+
+msgid "You have a private suggestion."
+msgstr "Du hast einen privaten Vorschlag."
+
+msgid "AI draft · Private"
+msgstr "Privater KI-Entwurf"
+
+msgid "Check Replies, the proactive look and GitHub access."
+msgstr "Prüfe Antworten, proaktive Prüfung und GitHub-Zugriff."
+
+msgid "Check Replies, the proactive look and Gmail access."
+msgstr "Prüfe Antworten, proaktive Prüfung und Gmail-Zugriff."
+
+msgid "Check queued. Refresh to see the result."
+msgstr "Prüfung vorgemerkt. Aktualisiere die Ansicht für das Ergebnis."
+
+msgid "Check recent inbox messages and Sent. Only the subject appears in your private suggestions."
+msgstr "Prüft aktuelle empfangene und gesendete E-Mails. Private Vorschläge zeigen nur den Betreff."
+
+msgid "Check repository access and reconnect GitHub."
+msgstr "Prüfe den Repository-Zugriff und verbinde GitHub erneut."
+
+msgid "Closed"
+msgstr "Geschlossen"
+
+msgid "Configure your provider to POST an empty body to /api/v1/bots/inbox-signal with Authorization: Bearer <key> and a unique Idempotency-Key header. The key appears once. Active waits also check every two minutes."
+msgstr "Richte beim Anbieter einen leeren POST an /api/v1/bots/inbox-signal mit Authorization: Bearer <key> + einem eindeutigen Idempotency-Key ein. Der Schlüssel erscheint einmal. Aktive Vorgänge werden auch alle zwei Minuten geprüft."
+
+msgid "Connected account ID"
+msgstr "ID des verbundenen Kontos"
+
+msgid "Copy signal key"
+msgstr "Signalschlüssel kopieren"
+
+msgid "Create key"
+msgstr "Schlüssel erstellen"
+
+msgid "Disable instant signal"
+msgstr "Sofortsignal deaktivieren"
+
+msgid "Disconnect GitHub checks"
+msgstr "GitHub-Prüfungen trennen"
+
+msgid "Enable Replies and a proactive look. Watch up to five private chat links hourly for seven days. Read only."
+msgstr "Aktiviere Antworten und die proaktive Prüfung. Bis zu fünf Links aus privaten Chats werden sieben Tage lang stündlich geprüft. Nur Lesezugriff."
+
+msgid "Enter the connected account ID from Composio for the app you want to check. Only the assigned account is used."
+msgstr "Gib die ID des verbundenen Kontos für die App aus Composio ein. Nur dieses Konto wird verwendet."
+
+msgid "Find messages I owe a reply to"
+msgstr "Unbeantwortete Nachrichten finden"
+
+msgid "GitHub checks"
+msgstr "GitHub-Prüfungen"
+
+msgid "GitHub connected"
+msgstr "GitHub verbunden"
+
+msgid "Instant mailbox signal"
+msgstr "Sofortsignal für E-Mails"
+
+msgid "Next check"
+msgstr "Nächste Prüfung"
+
+msgid "Next check · {0}"
+msgstr "Nächste Prüfung · {0}"
+
+msgid "Personal Composio"
+msgstr "Persönliches Composio"
+
+msgid "Private AI drafts"
+msgstr "Private KI-Entwürfe"
+
+msgid "Read replies and approvals in Gmail"
+msgstr "Antworten und Freigaben in Gmail lesen"
+
+msgid "Share a GitHub pull request link in your private chat to start watching."
+msgstr "Teile den Link zu einem GitHub-Pull-Request im privaten Chat, um ihn zu verfolgen."
+
+msgid "Signal key"
+msgstr "Signalschlüssel"
+
+msgid "Stop watching"
+msgstr "Nicht mehr verfolgen"
+
+msgid "Use GitHub"
+msgstr "GitHub verwenden"
+
+msgid "Use Gmail"
+msgstr "Gmail verwenden"
+
+msgid "Use your Mico’s model during budgeted reviews of new private chat messages. Mail stays out of the model. No extra requests."
+msgstr "Verwendet das Mico-Modell bei budgetierten Prüfungen neuer privater Nachrichten. Keine E-Mails ans Modell, keine zusätzlichen Anfragen."
+
+msgid "Watch again for seven days"
+msgstr "Erneut sieben Tage verfolgen"
+
+msgid "Watched pull requests"
+msgstr "Verfolgte Pull-Requests"

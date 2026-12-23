@@ -51,6 +51,7 @@ type PushPayload = {
   kind?: keyof typeof NOTICE_COPY.en;
   /** A refined failure kind; an unknown one falls back to the kind's copy. */
   detail?: keyof typeof DETAIL_COPY.en;
+  suggestion?: boolean;
   preview?: boolean;
   avatar?: string;
   avatarArt?: string;
@@ -78,6 +79,7 @@ export function parsePushPayload(value: unknown, now = Date.now()): PushPayload 
   if (p.detail !== undefined && (typeof p.detail !== "string" || !Object.hasOwn(DETAIL_COPY.en, p.detail))) delete p.detail;
   if (
     p.version !== 1 ||
+    (p.suggestion !== undefined && (p.suggestion !== true || p.kind !== "completion" || p.groupId !== undefined || p.taskThreadId !== undefined)) ||
     ![p.accountId, p.botId, p.threadId, p.spaceId].every(
       (v) => typeof v === "string" && ID.test(v),
     ) ||
@@ -108,27 +110,32 @@ export function pushNotification(p: PushPayload, scopeUrl: string, language: str
   const art = p.avatarArt ?? p.avatar;
   const avatar = p.preview && art && NOTIFICATION_AVATARS.has(art) ? art : undefined;
   return {
-    title: copy && !p.preview ? copy[0] : p.title,
+    title: p.suggestion ? "Mycellios" : copy && !p.preview ? copy[0] : p.title,
     options: {
-      body: copy ? (p.preview && p.body.trim() ? p.body : copy[1]) : p.body,
+      body: p.suggestion ? (spanish ? "Tienes una sugerencia privada." : "You have a private suggestion.") : copy ? (p.preview && p.body.trim() ? p.body : copy[1]) : p.body,
       tag: p.tag,
       badge: new URL("mycellios/notification-badge.png", scopeUrl).href,
       icon: new URL(`mycellios/notification-micos/${avatar ?? "mushroom"}.png`, scopeUrl).href,
-      actions: [{ action: "open-chat", title: spanish ? "Abrir chat" : "Open chat" }],
+      actions: [{ action: "open-chat", title: p.suggestion ? (spanish ? "Abrir" : "Open") : spanish ? "Abrir chat" : "Open chat" }],
       // noticeId lets an answer on another device close exactly this notice.
       data: { url: pushChatUrl(p, scopeUrl), pushAccountId: p.accountId, botId: p.botId, noticeId: p.id },
     },
   };
 }
 export function pushChatUrl(
-  p: Pick<PushPayload, "botId" | "groupId" | "spaceId" | "taskThreadId">,
+  p: Pick<PushPayload, "botId" | "groupId" | "spaceId" | "taskThreadId" | "suggestion">,
   scopeUrl: string,
 ) {
   const url = new URL(
-    p.groupId ? `app/g/${encodeURIComponent(p.groupId)}` : `app/${encodeURIComponent(p.botId)}`,
+    p.suggestion ? "app" : p.groupId ? `app/g/${encodeURIComponent(p.groupId)}` : `app/${encodeURIComponent(p.botId)}`,
     scopeUrl,
   );
   url.searchParams.set("noticeSpace", p.spaceId);
+  if (p.suggestion) {
+    url.searchParams.set("settings", "proactivity");
+    url.searchParams.set("space", p.spaceId);
+    url.searchParams.set("followUps", "list");
+  }
   if (!p.groupId && p.taskThreadId) url.searchParams.set("task", p.taskThreadId);
   return url.href;
 }

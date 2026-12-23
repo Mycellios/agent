@@ -3597,6 +3597,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
     prewarmTurnContext(options: { minutes: number; maxThreads?: number; signal?: AbortSignal }) {
       return warmContext.prewarm(deps.prisma, options);
     },
+    connector: deps.connector,
     async resolveModel(scope: {
       userId: string;
       spaceId: string;
@@ -13025,6 +13026,10 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
             }
           } catch (error) {
             getLogger().error("history.compact enqueue failed", error);
+          }
+          if (ownerPrivateChat && thread.taskBotId === bot.id && followUpsOn()) {
+            await deps.jobs.enqueue(followUpJob(thread.id, "assist", new Date(Date.now() + FOLLOW_UP_IDLE)))
+              .catch(() => getLogger().warn("follow_up.enqueue_failed"));
           }
           if (ownerPrivateChat && thread.botId === bot.id && followUpsOn()) {
             await deps.jobs.enqueue(followUpJob(thread.id, "review", new Date(Date.now() + FOLLOW_UP_IDLE)))

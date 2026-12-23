@@ -1,3 +1,4 @@
+import { AssistanceView, AssistanceUpdate } from "./assistance.js";
 import {
   HostedWebAgent,
   HostedWebCard,
@@ -663,6 +664,11 @@ export const appContract = {
   },
   preferences: {
     micos: oc.output(MicoSettingsState),
+    followUpNotice: oc.input(z.object({
+      action: z.enum(["show", "read"]), id: z.string().min(1).max(200).optional(),
+    }).strict()).output(z.object({ id: z.string() }).nullable()),
+    assistance: oc.output(AssistanceView),
+    updateAssistance: oc.input(AssistanceUpdate).output(AssistanceView),
     updateMicos: oc.input(MicoSettingsUpdate).output(MicoSettingsState),
     applyBusyMode: oc.input(z.object({ mode: z.enum(["queue", "steer"]).nullable() })).output(z.object({ ok: z.literal(true) })),
     update: oc

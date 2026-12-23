@@ -666,11 +666,44 @@
   Unscoped `discord:` threads and plain addresses stay with the deployment bot; never
   connect its token as an owner's bot. Verify discord-messaging and discord/ tests
   (discord-phase2) against DiscordEmulator; never call Discord.
+- Settings → Proactivity selects one primary Mico per owner and Space. Keep
+  suggestions private until contact is enabled. Only match the owner's own
+  private plans with that Mico, recheck current sources before delivery and
+  keep drafts editable locally. A mailbox needs separate consent, an authorized
+  proactive look and the selected Gmail connection. Check the original recipient,
+  unique reference or unambiguous subject, Sent and latest thread before
+  suggesting a next step. Inbox scanning and AI drafts require separate opt-ins.
+  Keep provider content out of model input. Drafts share the existing managed
+  review and its spending limits. Use a pinned personal Composio account or
+  an explicitly enabled shared connector for mailbox and GitHub reads.
+  POST /api/v1/bots/inbox-signal accepts a revocable bearer and Idempotency-Key
+  solely to wake a check. Never log credentials or trust the body as evidence.
+  Only watch private owner-linked PRs (five, seven days). Recheck the current
+  head and failing suites before notifying. Verify webhook, shared-composio,
+  assistance and follow-ups.postgres tests after changing these paths.
+  Never send a draft or close a chat plan from email. Keep assistance state in
+  the encrypted review journal, isolated from review cursors and shared spending.
+  Store the optional alert timezone in that journal, never in the strict
+  account defaults. Preserve it on a primary switch and clear it on deselection.
+  Keep up to 24 references to the nearest open deadlines in the encrypted
+  journal. Recheck the original message, its hash and current permissions even
+  when it falls outside the recent-message window. Never restore deleted text.
+  Keep the private notice generic and bound to the current owner, Space and
+  unread message. Opening Follow-ups acknowledges only the displayed notice.
+  Background Desktop notifications use the same claim and open only the
+  validated Follow-ups destination in the matching Space. Keep stopped types
+  disabled until reset, independently of the 14-day feedback window.
+  Manual Gmail checks reuse the same read-only job and consent checks. Verify
+  both quotes before accepting a model-assisted conflict in the existing review.
+  Test assistance policy, owner isolation and Proactivity settings alongside
+  the existing private follow-ups checks.
 - Private follow-ups use separate memory.review jobs after one idle minute
   in the owner's main chat. Keep negative review generations separate from
   memory and skill cursors. Share the automatic memory budget and encrypted
-  journal. Limit each owner/Space to 12 batches of up to 12 messages and one
-  private alert per local day. Carry pending batches over to the next local
+  journal. Limit each owner/Space to 12 batches of up to 12 messages. Regular
+  reminders allow one private alert per local day. Opted-in primary suggestions
+  use adaptive timing within alert hours and deduplicate each offer across
+  retries. Carry pending batches over to the next local
   day for up to seven days. Use the server zone until the device supplies one.
   Respect pauses, notification preferences and MYCELLIOS_FOLLOW_UPS=false.
   Before quoting, a cheaper AntSeed text sibling may be selected within the same

@@ -53,6 +53,10 @@ function context(overrides: Partial<BrowserNotificationContext> = {}): BrowserNo
 }
 
 describe("browser notifications", () => {
+  it("leaves private suggestions to their own delivery without affecting normal replies", () => {
+    expect(shouldNotifyBrowser(event({payload:{role:"bot",suggestion:true}}), context())).toBe(false);
+    expect(shouldNotifyBrowser(event(), context())).toBe(true);
+  });
   it("uses native Desktop delivery without also posting a browser notification", async () => {
     const show = vi.fn(async () => undefined), browser = vi.fn();
     vi.stubGlobal("window", { mycelliosDesktop: { notifications: { show } } }); vi.stubGlobal("Notification", browser);

@@ -682,6 +682,7 @@ export default function Account() {
               { title: t("Models"), href: "/models" },
               { title: t("Skills"), href: "/skills" },
               { title: t("Voice"), href: "/voice" },
+              { title: t("Proactivity"), href: "/proactivity" },
               { title: t("Approvals"), href: "/approvals" },
               { title: t("Integrations"), href: "/integrations" },
               { title: t("Messaging"), href: "/messaging" },

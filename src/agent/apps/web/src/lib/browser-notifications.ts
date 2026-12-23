@@ -185,6 +185,7 @@ export function shouldNotifyBrowser(
   event: Pick<ProductEvent, "id" | "type" | "threadId" | "seq" | "payload">,
   context: BrowserNotificationContext,
 ): boolean {
+  if (event.type === "thread.message.created" && event.payload.suggestion === true) return false;
   const notifiable =
     (event.type === "thread.message.created" && event.payload.role === "bot") ||
     event.type === "run.failed" ||

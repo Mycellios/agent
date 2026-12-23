@@ -1,3 +1,5 @@
+import { itinerary } from "./assistance-conflict.js";
+import { allowance, assistanceZone, journal, modelVersions, withinBudget } from "./assistance-store.js";
 import { followUpModel } from "./follow-up-model.js";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
@@ -48,11 +50,14 @@ type Deps = Omit<LocalMemoryReviewDeps, "memory"> & { notifications?: Notificati
 type Db = Prisma.TransactionClient;
 type Scope = { threadId: string; spaceId: string; userId: string; botId: string; generation: number };
 const Snapshot = z.object({
+  draftPermission:z.string().optional(),
+  primaryVersion: z.string().optional(),
+  prior: z.object({ id: z.string(), text: z.string().max(240), at: z.string() }).optional(),
   before: State,
   zone: z.string(),
   messages: z.array(z.object({ id: z.string(), text: z.string(), at: z.string() })),
 });
-const privateMain = {
+export const privateMain = {
   groupId: null,
   taskBotId: null,
   externalConversationId: null,
@@ -66,7 +71,7 @@ export function followUpsOn() {
   return openLoopsEnabled() && killSwitchOn(process.env.MYCELLIOS_FOLLOW_UPS);
 }
 
-async function access(db: Db, threadId: string, now: Date) {
+export async function access(db: Db, threadId: string, now: Date) {
   if (!followUpsOn()) return null;
   const thread = await db.thread.findFirst({
     where: { id: threadId, ...privateMain, botId: { not: null } },
@@ -83,6 +88,9 @@ async function access(db: Db, threadId: string, now: Date) {
           spaceId: true,
           archivedAt: true,
           micoPreferences: true,
+          id: true,
+          modelId: true,
+          notifyOnFinish: true,
           modelProvider: true,
           agentEngine: true,
         },
@@ -125,10 +133,15 @@ async function access(db: Db, threadId: string, now: Date) {
   if (routine ? !routine.active : overrides.data.openLoops) return null;
   // The web client adopts the device zone on first use. Headless owners may
   // have none, in which case use the server clock without modifying their profile.
-  const zone =
-    user.timezone && localClock(now, user.timezone)
-      ? user.timezone
-      : Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
+  const selected = await journal(db, { userId, spaceId });
+  if (
+    selected &&
+    (selected.botId !== botId ||
+      selected.threadId !== threadId ||
+      selected.data.version !== (await modelVersions(db, { userId, spaceId }))(thread.bot).version)
+  )
+    return null;
+  const zone = assistanceZone(selected?.data, user.timezone, now);
   // The existing encrypted purchase journal is unique by thread, generation and sequence.
   // Non-negative generations belong to memory. The negative mirror is a separate cursor
   // for follow-ups, so a one-message check cannot consume memory or skill learning input.
@@ -139,14 +152,15 @@ async function access(db: Db, threadId: string, now: Date) {
     settings,
     memory,
     hosted: openLoopsMicoAllowed(thread.bot),
-    notify: routine?.notify !== false,
+    selected,
+    notify: routine?.notify !== false && thread.bot.notifyOnFinish,
     start: thread.contextStartSeq,
     next: thread.nextMessageSeq,
   };
 }
 type Access = NonNullable<Awaited<ReturnType<typeof access>>>;
 
-async function latest(db: Db, session: Access, now: Date) {
+export async function latest(db: Db, session: Access, now: Date) {
   const row = await db.localMemoryReview.findFirst({
     where: { ...session.scope, status: "completed" },
     orderBy: { lastSeq: "desc" },
@@ -191,9 +205,18 @@ async function busy(db: Db, threadId: string, now: Date) {
   );
 }
 
-async function inputs(db: Db, session: Access, after: number, now: Date, secret: string, recentLinks = false) {
+export async function inputs(
+  db: Db,
+  session: Access,
+  after: number,
+  now: Date,
+  secret: string,
+  recentLinks = false,
+  retained?: string[],
+) {
   const { userId, threadId } = session.scope;
   const messages: Source[] = [];
+  const sequences = new Map<string, number>();
   let last: number | undefined;
   // Read past acknowledgements so twelve short replies cannot block a later deadline.
   for (;;) {
@@ -204,7 +227,9 @@ async function inputs(db: Db, session: Access, after: number, now: Date, secret:
         role: "user",
         botId: null,
         authorUserId: null,
-        createdAt: { gte: new Date(now.getTime() - 7 * DAY) },
+        ...(retained
+          ? { id: { in: retained } }
+          : { createdAt: { gte: new Date(now.getTime() - 7 * DAY) } }),
         sourceRuns: {
           none: {
             OR: [
@@ -220,6 +245,7 @@ async function inputs(db: Db, session: Access, after: number, now: Date, secret:
     });
     for (const row of rows) {
       last = row.seq;
+      if (recentLinks) sequences.set(row.id, row.seq);
       const text = z.array(z.object({ kind: z.string(), text: z.string().optional() })).safeParse(row.blocks);
       if (!text.success) continue;
       const value = sanitizeReviewText(
@@ -231,10 +257,13 @@ async function inputs(db: Db, session: Access, after: number, now: Date, secret:
       )
         .trim()
         .slice(0, 1500);
-      if (meaningful(value)) messages.push({ id: row.id, at: row.createdAt.toISOString(), text: value });
+      // A short response affects pacing locally and never buys another review.
+      const feedback = session.selected && /^(?:no,? )?(?:thanks|thank you|gracias)[.! ,]*$/i.test(value);
+      if (feedback ? recentLinks : meaningful(value))
+        messages.push({ id: row.id, at: row.createdAt.toISOString(), text: value });
     }
     if (recentLinks || messages.length || rows.length < BATCH)
-      return { messages, last, more: rows.length === BATCH };
+      return { messages, sequences, last, more: rows.length === BATCH };
   }
 }
 
@@ -251,7 +280,7 @@ async function deliver(deps: Deps, threadId: string) {
       await tx.$queryRaw`SELECT id FROM threads WHERE id = ${threadId} FOR UPDATE`;
       const now = new Date();
       const session = await access(tx, threadId, now);
-      if (!session?.notify) return;
+      if (!session?.notify || session.selected) return;
       const { state, row } = await latest(tx, session, now);
       if (!row) return;
       const due = nextAlert(state, session, now);
@@ -346,7 +375,7 @@ export async function followUpContext(db: Db, threadId: string, look: boolean) {
   const items = state.items.slice(-6).map(({ topic, title, due }) => ({ topic, title, due }));
   // Only explicit links from this owner, never model-supplied URLs or repository guesses.
   const pulls = new Set<string>();
-  if (look && session.settings.waiting) {
+  if (look && session.settings.waiting && !session.selected) {
     const recent = await inputs(db, session, -1, now, "", true);
     for (const message of recent.messages) {
       for (const match of message.text.matchAll(
@@ -357,7 +386,8 @@ export async function followUpContext(db: Db, threadId: string, look: boolean) {
       }
     }
   }
-  const checkMail = look && session.settings.waiting;
+  // For a primary Mico only the pinned, consented mailbox reader may check replies.
+  const checkMail = look && session.settings.waiting && !session.selected;
   if (!items.length && !pulls.size && !checkMail) return "";
   return (
     (look
@@ -390,6 +420,7 @@ export async function handleFollowUp(deps: Deps, threadId: string, kind: "review
   });
   const session = await access(db, threadId, now);
   if (!session && !pending) return;
+  if (session?.selected) await deps.jobs.enqueue(followUpJob(threadId, "assist", new Date(now.getTime() + IDLE)));
   // Let an in-flight request finish before asking the ledger for its outcome.
   if (pending?.status === "submitted" && now.getTime() - pending.updatedAt.getTime() < 90_000)
     return retry(90_000);
@@ -445,6 +476,10 @@ export async function handleFollowUp(deps: Deps, threadId: string, kind: "review
             fresh.settings,
             fresh.zone,
             secret,
+            !!fresh.selected && fresh.selected.data.version === snapshot.data.primaryVersion,
+            snapshot.data.prior,
+            snapshot.data.draftPermission && fresh.selected?.data.drafts===snapshot.data.draftPermission && fresh.selected?.data.controls.limit!==0 &&
+            reviewConnection(await deps.resolveModel(owner))?.digest===conn?.digest ? snapshot.data.draftPermission:undefined,
           );
         } catch {
           /* Never repeat a billed call for malformed output. */
@@ -567,6 +602,16 @@ export async function handleFollowUp(deps: Deps, threadId: string, kind: "review
     return;
   };
   if (!model || !conn) return localReview();
+  if (
+    session.selected &&
+    !withinBudget(
+      session.selected.data.controls,
+      session.memory.dailyLimitMicrounits,
+      await allowance(db, scope, now),
+      1,
+    )
+  )
+    return localReview();
   const spending = await db.localMemoryReview.aggregate({
     where: { spaceId, userId, createdAt: { gte: day } },
     _sum: { maximumMicrounits: true },
@@ -580,7 +625,14 @@ export async function handleFollowUp(deps: Deps, threadId: string, kind: "review
   )
     return retry(5 * IDLE);
   const selected = await followUpModel(model, conn.base, deps.transport);
-  const request = followUpRequest(selected, batch.messages, state.items, settings, zone);
+  // One earlier itinerary can complete a pair across review boundaries. It
+  // never advances the cursor, resolves an item or displaces a new message.
+  let prior: Source | undefined;
+  if (session.selected && settings.commitment && cursor && batch.messages.length < BATCH && batch.messages.some(itinerary)) {
+    const recent = await inputs(db, session, -1, now, secret, true);
+    prior = recent.messages.find(m => recent.sequences.get(m.id)! <= cursor.lastSeq && itinerary(m));
+  }
+  const request = followUpRequest(selected, batch.messages, state.items, settings, zone, !!session.selected, prior,session.selected?.data.drafts);
   const quote = await reviewCall(deps, model, conn.base, "/managed/quote", request).catch(() => null);
   if (!quote?.body) return localReview();
   const maximum = quote.body.maximumMicrounits;
@@ -603,6 +655,8 @@ export async function handleFollowUp(deps: Deps, threadId: string, kind: "review
           current.next !== session.next ||
           current.zone !== zone ||
           JSON.stringify(current.settings) !== JSON.stringify(settings) ||
+          current.selected?.data.version !== session.selected?.data.version ||
+    current.selected?.data.drafts !== session.selected?.data.drafts ||
           localClock(new Date(), zone)?.date !== localClock(now, zone)?.date ||
           new Date().toISOString().slice(0, 10) !== day.toISOString().slice(0, 10) ||
           (await busy(tx, threadId, new Date()))
@@ -628,6 +682,16 @@ export async function handleFollowUp(deps: Deps, threadId: string, kind: "review
           _sum: { maximumMicrounits: true },
         });
         if ((total._sum.maximumMicrounits ?? 0) + maximum > current.memory.dailyLimitMicrounits) return "local";
+        if (
+          current.selected &&
+          !withinBudget(
+            current.selected.data.controls,
+            current.memory.dailyLimitMicrounits,
+            await allowance(tx, scope, now),
+            maximum,
+          )
+        )
+          return "local";
         return tx.localMemoryReview.create({
           data: {
             id: randomUUID(),
@@ -637,7 +701,7 @@ export async function handleFollowUp(deps: Deps, threadId: string, kind: "review
             maximumMicrounits: maximum,
             connectionDigest: conn.digest,
             idempotencyKey: "memory-review-" + randomUUID(),
-            result: { before: state, zone, messages: batch.messages },
+            result: { before: state, zone, messages: batch.messages, ...(prior ? { prior } : {}), ...(session.selected ? { primaryVersion: session.selected.data.version,...(session.selected.data.drafts?{draftPermission:session.selected.data.drafts}:{}) } : {}) },
           },
         });
       },
@@ -655,16 +719,26 @@ export async function handleFollowUp(deps: Deps, threadId: string, kind: "review
   });
   if (
     !current?.hosted ||
+    (current.selected &&
+      !withinBudget(
+        current.selected.data.controls,
+        current.memory.dailyLimitMicrounits,
+        await allowance(db, scope, now),
+        0,
+      )) ||
     (total._sum.maximumMicrounits ?? 0) > current.memory.dailyLimitMicrounits ||
     current.next !== session.next ||
     current.start !== session.start ||
     current.scope.generation !== scope.generation ||
     current.zone !== zone ||
     JSON.stringify(current.settings) !== JSON.stringify(settings) ||
+    current.selected?.data.version !== session.selected?.data.version ||
+    current.selected?.data.drafts !== session.selected?.data.drafts ||
     localClock(new Date(), zone)?.date !== localClock(now, zone)?.date ||
     new Date().toISOString().slice(0, 10) !== day.toISOString().slice(0, 10) ||
     (await busy(db, threadId, new Date())) ||
     reviewConnection(await deps.resolveModel(owner))?.digest !== conn.digest ||
+    (prior && (await inputs(db, current, -1, new Date(), secret, true, [prior.id])).messages[0]?.text !== prior.text) ||
     (await db.message.count({
       where: { threadId, role: "user", id: { in: batch.messages.map((m) => m.id) } },
     })) !== batch.messages.length
