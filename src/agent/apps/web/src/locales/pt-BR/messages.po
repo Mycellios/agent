@@ -1556,7 +1556,7 @@ msgstr ""
 
 #: src/pages/MessagingSettingsOverlay.tsx
 msgid "Conversations"
-msgstr ""
+msgstr "Conversas"
 
 #: src/components/ComputersUnavailableHint.tsx
 #: src/pages/model-settings/connection-controls.tsx
@@ -3609,7 +3609,7 @@ msgstr "Novo chat em grupo"
 
 #: src/pages/shell/chat-context.tsx
 msgid "New messages"
-msgstr ""
+msgstr "Novas mensagens"
 
 #: src/pages/ScratchpadSection.tsx
 msgid "New open-work item"
@@ -4553,7 +4553,7 @@ msgstr ""
 
 #: src/pages/RoutineRunHistory.tsx
 msgid "Run history"
-msgstr ""
+msgstr "Histórico de execuções"
 
 #: src/pages/shell/use-routine-editor.ts
 msgid "Run time must be in the future."
@@ -9028,3 +9028,39 @@ msgstr "{0} Micos com erros"
 #: src/pages/shell/needs-you-group.tsx
 msgid "Hide these alerts"
 msgstr "Ocultar estes alertas"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "1 pending decision"
+msgstr "1 decisão pendente"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "{count} pending decisions"
+msgstr "{count} decisões pendentes"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "1 unread chat"
+msgstr "1 conversa não lida"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "{chats} unread chats"
+msgstr "{chats} conversas não lidas"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Waiting for your reply"
+msgstr "Aguardando sua resposta"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Back to Micos"
+msgstr "Voltar aos Micos"
+
+#: src/pages/Shell.tsx
+msgid "Back to Activity"
+msgstr "Voltar à atividade"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "{count} conversations wait for you"
+msgstr "{count} conversas aguardam sua resposta"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "What's new"
+msgstr "Novidades"

@@ -1556,7 +1556,7 @@ msgstr ""
 
 #: src/pages/MessagingSettingsOverlay.tsx
 msgid "Conversations"
-msgstr ""
+msgstr "대화"
 
 #: src/components/ComputersUnavailableHint.tsx
 #: src/pages/model-settings/connection-controls.tsx
@@ -3609,7 +3609,7 @@ msgstr "새 그룹 채팅"
 
 #: src/pages/shell/chat-context.tsx
 msgid "New messages"
-msgstr ""
+msgstr "새 메시지"
 
 #: src/pages/ScratchpadSection.tsx
 msgid "New open-work item"
@@ -9028,3 +9028,39 @@ msgstr "오류가 발생한 Micos {0}개"
 #: src/pages/shell/needs-you-group.tsx
 msgid "Hide these alerts"
 msgstr "이 알림 숨기기"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "1 pending decision"
+msgstr "결정 대기 1건"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "{count} pending decisions"
+msgstr "결정 대기 {count}건"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "1 unread chat"
+msgstr "읽지 않은 채팅 1개"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "{chats} unread chats"
+msgstr "읽지 않은 채팅 {chats}개"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Waiting for your reply"
+msgstr "답변을 기다리는 항목"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Back to Micos"
+msgstr "Micos로 돌아가기"
+
+#: src/pages/Shell.tsx
+msgid "Back to Activity"
+msgstr "활동으로 돌아가기"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "{count} conversations wait for you"
+msgstr "대화 {count}개에서 답변을 기다리고 있습니다"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "What's new"
+msgstr "새 소식"

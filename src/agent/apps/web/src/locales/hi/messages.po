@@ -1557,7 +1557,7 @@ msgstr ""
 
 #: src/pages/MessagingSettingsOverlay.tsx
 msgid "Conversations"
-msgstr ""
+msgstr "बातचीत"
 
 #: src/components/ComputersUnavailableHint.tsx
 #: src/pages/model-settings/connection-controls.tsx
@@ -3610,7 +3610,7 @@ msgstr "नई ग्रुप चैट"
 
 #: src/pages/shell/chat-context.tsx
 msgid "New messages"
-msgstr ""
+msgstr "नए संदेश"
 
 #: src/pages/ScratchpadSection.tsx
 msgid "New open-work item"
@@ -4554,7 +4554,7 @@ msgstr ""
 
 #: src/pages/RoutineRunHistory.tsx
 msgid "Run history"
-msgstr ""
+msgstr "रन का इतिहास"
 
 #: src/pages/shell/use-routine-editor.ts
 msgid "Run time must be in the future."
@@ -9029,3 +9029,39 @@ msgstr "{0} Micos में त्रुटियाँ"
 #: src/pages/shell/needs-you-group.tsx
 msgid "Hide these alerts"
 msgstr "ये अलर्ट छिपाएँ"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "1 pending decision"
+msgstr "1 फ़ैसला बाकी है"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "{count} pending decisions"
+msgstr "{count} फ़ैसले बाकी हैं"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "1 unread chat"
+msgstr "1 अपठित चैट"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "{chats} unread chats"
+msgstr "{chats} अपठित चैट"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Waiting for your reply"
+msgstr "आपके जवाब का इंतज़ार है"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Back to Micos"
+msgstr "Micos पर वापस जाएँ"
+
+#: src/pages/Shell.tsx
+msgid "Back to Activity"
+msgstr "गतिविधि पर वापस जाएँ"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "{count} conversations wait for you"
+msgstr "{count} चैट में आपके जवाब का इंतज़ार है"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "What's new"
+msgstr "नया क्या है"

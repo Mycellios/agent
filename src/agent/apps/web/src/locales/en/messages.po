@@ -21376,3 +21376,31 @@ msgstr "Desktop reuses compatible PyTorch with CUDA. If needed, it automatically
 #: src/components/TurboGpuControl.tsx
 msgid "Could not prepare PyTorch with CUDA. Check your connection and make sure you have 15 GB free, then try again. Boot settings are unchanged."
 msgstr "Could not prepare PyTorch with CUDA. Check your connection and make sure you have 15 GB free, then try again. Boot settings are unchanged."
+
+#: src/components/NeedsYouOverview.tsx
+msgid "1 pending decision"
+msgstr "1 pending decision"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "1 unread chat"
+msgstr "1 unread chat"
+
+#: src/pages/Shell.tsx
+msgid "Back to Activity"
+msgstr "Back to Activity"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Waiting for your reply"
+msgstr "Waiting for your reply"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "{chats} unread chats"
+msgstr "{chats} unread chats"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "{count} conversations wait for you"
+msgstr "{count} conversations wait for you"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "{count} pending decisions"
+msgstr "{count} pending decisions"

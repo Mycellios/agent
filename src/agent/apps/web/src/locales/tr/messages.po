@@ -1556,7 +1556,7 @@ msgstr ""
 
 #: src/pages/MessagingSettingsOverlay.tsx
 msgid "Conversations"
-msgstr ""
+msgstr "Sohbetler"
 
 #: src/components/ComputersUnavailableHint.tsx
 #: src/pages/model-settings/connection-controls.tsx
@@ -3609,7 +3609,7 @@ msgstr "Yeni grup sohbeti"
 
 #: src/pages/shell/chat-context.tsx
 msgid "New messages"
-msgstr ""
+msgstr "Yeni mesajlar"
 
 #: src/pages/ScratchpadSection.tsx
 msgid "New open-work item"
@@ -4553,7 +4553,7 @@ msgstr ""
 
 #: src/pages/RoutineRunHistory.tsx
 msgid "Run history"
-msgstr ""
+msgstr "Çalıştırma geçmişi"
 
 #: src/pages/shell/use-routine-editor.ts
 msgid "Run time must be in the future."
@@ -9028,3 +9028,39 @@ msgstr "Hata veren Micos sayısı: {0}"
 #: src/pages/shell/needs-you-group.tsx
 msgid "Hide these alerts"
 msgstr "Bu uyarıları gizle"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "1 pending decision"
+msgstr "1 karar bekliyor"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "{count} pending decisions"
+msgstr "{count} karar bekliyor"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "1 unread chat"
+msgstr "1 okunmamış sohbet"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "{chats} unread chats"
+msgstr "{chats} okunmamış sohbet"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Waiting for your reply"
+msgstr "Yanıtınızı bekleyenler"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Back to Micos"
+msgstr "Micos’a dön"
+
+#: src/pages/Shell.tsx
+msgid "Back to Activity"
+msgstr "Etkinliğe dön"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "{count} conversations wait for you"
+msgstr "{count} sohbet yanıtınızı bekliyor"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "What's new"
+msgstr "Yenilikler"

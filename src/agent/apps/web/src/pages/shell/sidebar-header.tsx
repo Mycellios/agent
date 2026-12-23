@@ -153,11 +153,11 @@ export function SidebarHeader({
             </Button>
           </IconTooltip>
         ) : null}
-        {!mobile ? <IconTooltip label={t`Activity`}>
+        {!mobile ? <IconTooltip label={t`Run history`}>
           <Button
             variant="ghost"
             size="icon-sm"
-            aria-label={t`Activity`}
+            aria-label={t`Run history`}
             aria-pressed={activityMode}
             data-activity-mode={activityMode ? "on" : "off"}
             onClick={toggleActivityMode}

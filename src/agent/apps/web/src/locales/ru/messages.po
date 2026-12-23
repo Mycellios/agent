@@ -1557,7 +1557,7 @@ msgstr ""
 
 #: src/pages/MessagingSettingsOverlay.tsx
 msgid "Conversations"
-msgstr ""
+msgstr "Чаты"
 
 #: src/components/ComputersUnavailableHint.tsx
 #: src/pages/model-settings/connection-controls.tsx
@@ -9029,3 +9029,39 @@ msgstr "Micos с ошибками: {0}"
 #: src/pages/shell/needs-you-group.tsx
 msgid "Hide these alerts"
 msgstr "Скрыть эти уведомления"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "1 pending decision"
+msgstr "Нужно принять 1 решение"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "{count} pending decisions"
+msgstr "Ожидают решения: {count}"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "1 unread chat"
+msgstr "1 непрочитанный чат"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "{chats} unread chats"
+msgstr "Непрочитанные чаты: {chats}"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Waiting for your reply"
+msgstr "Ждут вашего ответа"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Back to Micos"
+msgstr "Назад к Micos"
+
+#: src/pages/Shell.tsx
+msgid "Back to Activity"
+msgstr "Назад к активности"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "{count} conversations wait for you"
+msgstr "Ждут ответа: {count}"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "What's new"
+msgstr "Что нового"

@@ -1,11 +1,12 @@
 import { useLingui } from "@lingui/react/macro";
 import {
-  NEEDS_YOU_PAGE_DEFAULT, NEEDS_YOU_PAGE_MAX, type NeedsYouAction, type NeedsYouItem, type NeedsYouList, type NeedsYouLevel,
+  NEEDS_YOU_PAGE_DEFAULT, NEEDS_YOU_PAGE_MAX, type NeedsYouAction, type NeedsYouItem, type NeedsYouList,
 } from "@mycellios/contracts";
 import { BotAvatar, Button, Disclosure } from "@mycellios/ui-web";
-import { Sheet, SheetClose, SheetContent, SheetDescription, SheetTitle } from "@mycellios/ui-web/components/ui/sheet";
-import { Check, ChevronRight, ListTodo, ThumbsDown, ThumbsUp, X } from "lucide-react";
-import { useEffect, useId, useRef, useState } from "react";
+import { activityFeed, type ActivityRoster } from "../lib/activity-feed";
+import { NeedsYouGroup } from "../pages/shell/needs-you-group";
+import { ArrowLeft, Bell, Check, ChevronRight, ThumbsDown, ThumbsUp, Users } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { formatRelativeTime } from "../lib/relative-time";
 import type { RpcClient } from "../lib/rpc";
 
@@ -41,7 +42,7 @@ function appendItems(current: readonly NeedsYouItem[], page: readonly NeedsYouIt
 }
 
 /** Where an item leads: the chat (or conversation) to act in; a question opens its answer box. */
-export function needsYouItemPath(item: Pick<NeedsYouItem, "botId" | "kind" | "threadId">): string {
+export function needsYouItemPath(item: Pick<NeedsYouItem, "botId" | "threadId"> & Partial<Pick<NeedsYouItem, "kind">>): string {
   const params = new URLSearchParams();
   if (item.kind === "question" || item.kind === "approval") params.set("respond", "1");
   if (item.threadId) params.set("task", item.threadId);
@@ -59,21 +60,9 @@ type View = {
   held: NeedsYouItem[];
 };
 
-/**
- * The merged "Needs you" list (specs/proactive-micos, phase 3): one place, grouped Now and Today,
- * that says what needs the person across their Micos and which Mico raised it. It is absent unless
- * the server offers it (MYCELLIOS_CHIEF_OF_STAFF, on unless turned off); the sidebar's own "Needs you" rows stay as they are.
- */
-export function NeedsYouOverview({ rpc, openChat, mobile = false }: {
-  rpc: NeedsYouClient;
-  /** Opens a chat path in the current Space. */
-  openChat: (path: string) => void;
-  mobile?: boolean;
-}) {
-  const { t } = useLingui();
-  const headingPrefix = useId();
+/** One read shared by the sidebar badge and the central view, scoped to the current Space. */
+export function useActivityFeed(rpc: NeedsYouClient, roster: ActivityRoster, open = false) {
   const [view, setView] = useState<View | null>(null);
-  const [open, setOpen] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState(false);
   /** The item being changed (one at a time) and the item whose last change failed. */
@@ -97,7 +86,7 @@ export function NeedsYouOverview({ rpc, openChat, mobile = false }: {
 
   useEffect(() => {
     let live = true;
-    let loaded = false;
+    if (!roster.spaceId) return;
     let failures = 0;
     let timer: number | undefined;
     extent.current = 0;
@@ -140,7 +129,6 @@ export function NeedsYouOverview({ rpc, openChat, mobile = false }: {
           ({ nextCursor, counts } = page);
           truncated ||= page.truncated === true;
         }
-        loaded = true;
         failures = 0;
         setView({ client: rpc, available: true, counts, items, nextCursor, truncated, actions, held });
         setError(false);
@@ -150,8 +138,7 @@ export function NeedsYouOverview({ rpc, openChat, mobile = false }: {
         if (!newest()) return false;
         if (needsYouUnavailable(cause)) return unavailable();
         failures += 1;
-        // Shown only once the list was there; before that it simply has not appeared yet.
-        if (loaded) setError(true);
+        setError(true);
         schedule(Math.min(NEEDS_YOU_POLL_MS, NEEDS_YOU_RETRY_MS * 2 ** (failures - 1)));
         return false;
       }
@@ -164,16 +151,20 @@ export function NeedsYouOverview({ rpc, openChat, mobile = false }: {
       reload.current = null;
       window.clearTimeout(timer);
     };
-  }, [rpc]);
+  }, [rpc, roster.spaceId]);
 
   const data = view?.client === rpc ? view : null;
-  if (!data?.available) return null;
-  const { items, nextCursor } = data;
-  const total = data.counts.now + data.counts.today;
+  const wasOpen = useRef(open);
+  useEffect(() => {
+    if (open && !wasOpen.current && data?.available) void reload.current?.();
+    wasOpen.current = open;
+  }, [open, data]);
+  const items = data?.items ?? [];
+  const nextCursor = data?.nextCursor;
   /** "Show more" stops at the most one read rebuilds; past it the list says it is incomplete. */
   const atExtentMax = items.length >= NEEDS_YOU_EXTENT_MAX;
   const cursor = atExtentMax ? null : nextCursor;
-  const incomplete = data.truncated || (atExtentMax && !!nextCursor);
+  const incomplete = data?.truncated || (atExtentMax && !!nextCursor);
 
   async function loadMore() {
     const read = reload.current;
@@ -215,6 +206,38 @@ export function NeedsYouOverview({ rpc, openChat, mobile = false }: {
     }
   }
 
+  const fallback = !data?.available || incomplete || !!nextCursor || error;
+  const { spaceId, bots, groups, tasks, homeAlerts, dismissedRunErrorIds } = roster;
+  const feed = useMemo(() => activityFeed({ spaceId, bots, groups, tasks, homeAlerts, dismissedRunErrorIds },
+    data?.items ?? [], fallback), [spaceId, bots, groups, tasks, homeAlerts, dismissedRunErrorIds, data, fallback]);
+  return { feed, data, error, changed, incomplete, cursor, loadingMore, loadMore, pending, actionError, act };
+}
+
+type ActivityState = ReturnType<typeof useActivityFeed>;
+
+export function ActivityButton({ state, mobile, open, onOpen }: {
+  state: ActivityState; mobile: boolean; open: boolean; onOpen: () => void;
+}) {
+  const { t } = useLingui();
+  const count = state.feed.count;
+  return <Button variant="ghost" data-testid="needs-you-overview-open" aria-current={open ? "page" : undefined}
+    className={`w-full justify-start gap-2 px-2 aria-[current=page]:bg-accent ${mobile ? "min-h-11 text-sm" : "min-h-9 text-[13px]"}`}
+    onClick={onOpen}>
+    <Bell aria-hidden size={16} />{t`Activity`}
+    {count > 0 ? <span data-testid="activity-decisions" className="ms-auto rounded-full bg-warning/15 px-2 text-xs font-medium tabular-nums text-warning">
+      {count}{state.incomplete || state.cursor ? "+" : ""}
+    </span> : null}
+  </Button>;
+}
+
+export function NeedsYouOverview({ state, mobile = false, openChat, onBack, openMicoPc, openModels, dismissRunErrors,
+  tasksLoading, tasksError }: {
+  state: ActivityState; mobile?: boolean; openChat: (path: string) => void; onBack: () => void;
+  openMicoPc?: (spaceId: string, botId: string) => void; openModels?: () => void;
+  dismissRunErrors?: (ids: readonly string[]) => void; tasksLoading?: boolean; tasksError?: boolean;
+}) {
+  const { t } = useLingui();
+  const { data, error, changed, incomplete, cursor, loadingMore, loadMore, pending, actionError, act, feed } = state;
   const describe = (item: NeedsYouItem) => {
     switch (item.kind) {
       case "approval":
@@ -237,30 +260,31 @@ export function NeedsYouOverview({ rpc, openChat, mobile = false }: {
       }
     }
   };
-  const renderItem = (item: NeedsYouItem, held: boolean) => {
+  const renderItem = (item: NeedsYouItem, held: boolean, fallback = false) => {
     const text = describe(item);
     const busy = pending?.key === item.key;
     const disabled = pending !== null;
     return <li key={item.key} className="flex flex-col">
-      <div className="flex items-start gap-1">
-        <button type="button" data-needs-you-item={item.kind}
+      <div className="flex items-center gap-1 max-sm:flex-wrap">
+        <button type="button" data-needs-you-item={item.kind} data-needs-you-bot={item.botId}
           aria-label={`${item.botName}: ${text}`}
-          className="flex min-h-11 min-w-0 flex-1 items-start gap-2 rounded-lg px-2 py-1.5 text-start outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring"
+          className="flex min-h-11 min-w-0 flex-1 items-center gap-3 rounded-lg px-2 py-3 text-start outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring"
           onClick={() => {
-            setOpen(false);
             openChat(needsYouItemPath(item));
           }}>
-          <BotAvatar color={item.botColor} identity={item.botId} size={28} />
+          <BotAvatar color={item.botColor} identity={item.botId} size={mobile ? 28 : 36} />
           <span className="grid min-w-0 flex-1">
             <span className="flex min-w-0 items-baseline gap-1.5">
               <span className="truncate text-body2 font-medium" dir="auto">{item.botName}</span>
-              <time dateTime={item.since} className="shrink-0 text-[10.5px] text-muted-foreground">{formatRelativeTime(item.since)}</time>
+              <time dateTime={item.since} className="ms-auto shrink-0 text-[10.5px] text-muted-foreground">{formatRelativeTime(item.since)}</time>
             </span>
-            <span className="line-clamp-2 break-words text-xs leading-4 text-muted-foreground" dir="auto">{text}</span>
+            <span className="my-0.5 line-clamp-2 break-words text-[13px] font-medium" dir="auto">{text}</span>
+            <span className="truncate text-xs text-muted-foreground" dir="auto">{item.threadId ? feed.titleFor(item) || t`Conversations` : t`Main chat`}</span>
           </span>
+          <ChevronRight aria-hidden size={16} className="shrink-0 text-muted-foreground" />
         </button>
-        {data.actions ? <fieldset aria-label={t`Actions for ${text}`} aria-busy={busy || undefined}
-          data-needs-you-actions={item.key} className="m-0 flex min-w-0 shrink-0 items-center border-0 p-0 pt-1">
+        {data?.actions && !fallback ? <fieldset aria-label={t`Actions for ${text}`} aria-busy={busy || undefined}
+          data-needs-you-actions={item.key} className="m-0 flex min-w-0 shrink-0 items-center max-sm:ms-auto max-sm:basis-full max-sm:justify-end border-0 p-0 pt-1">
           {held
             ? <Button variant="ghost" size="sm" className={mobile ? "min-h-11" : ""} disabled={disabled}
               onClick={() => void act(item, "raise_anyway")}>{t`Raise anyway`}</Button>
@@ -287,62 +311,92 @@ export function NeedsYouOverview({ rpc, openChat, mobile = false }: {
     </li>;
   };
 
-  const levels: { level: NeedsYouLevel; title: string; hint: string }[] = [
-    { level: "now", title: t`Now`, hint: t`Decisions and problems that cannot wait.` },
-    { level: "today", title: t`Today`, hint: t`Can wait until you next look at this list.` },
-  ];
+  const { count, decisions, extra, reviews, updates, news, alerts, missing } = feed;
+  const chats = news.length;
+  const partial = incomplete || !!cursor || feed.tasksMayBeTruncated || (!tasksLoading && missing.length > 0) || tasksError;
+  const loading = (!data && !error) || tasksLoading;
+  // Side conversations and groups expose a flag only. Never infer a message count from it.
+  const newMessageCount = news.every(row => row.count && row.count < 100)
+    ? news.reduce((sum, row) => sum + (row.count ?? 0), 0) : 0;
+  const summary = [
+    count ? (count === 1 ? t`1 pending decision` : t`${count} pending decisions`) : "",
+    newMessageCount ? (newMessageCount === 1 ? t`1 new message` : t`${newMessageCount} new messages`) : "",
+    chats ? (chats === 1 ? t`1 unread chat` : t`${chats} unread chats`) : "",
+  ].filter(Boolean).join(" · ");
+  const hasUpdates = news.length + updates.length + alerts.length + missing.length > 0;
 
-  return <section aria-label={t`What needs you`} className="px-1 pt-2">
-    <Button variant="ghost" data-testid="needs-you-overview-open" aria-haspopup="dialog" aria-expanded={open}
-      className={`w-full justify-start gap-2 px-1.5 ${mobile ? "min-h-11 text-[13px]" : "min-h-7 text-xs"}`}
-      onClick={() => setOpen(true)}>
-      <ListTodo aria-hidden="true" size={14} />
-      <span className="min-w-0 truncate">{t`View all pending items`}</span>
-      <ChevronRight aria-hidden className="ms-auto size-3.5 text-muted-foreground" />
-    </Button>
-    <Sheet open={open} onOpenChange={setOpen}>
-      <SheetContent side={mobile ? "bottom" : "right"} showCloseButton={false}
-        className={`gap-0 overflow-hidden motion-reduce:transition-none ${mobile ? "max-h-[85dvh] rounded-t-2xl" : ""}`}>
-        <div className="flex min-h-14 shrink-0 items-center justify-between gap-2 border-b border-border px-4">
-          <SheetTitle className="flex items-center gap-2">{t`Needs you`}
-            {total > 0 ? <span className="rounded-full bg-muted px-1.5 text-[10.5px] font-medium leading-4 tabular-nums" aria-label={t`${total} items`}>{total}</span> : null}
-          </SheetTitle>
-          <SheetClose render={<Button variant="ghost" size="icon" className="size-11" aria-label={t`Close`} />}>
-            <X aria-hidden="true" />
-          </SheetClose>
-        </div>
-        <div className="min-h-0 space-y-4 overflow-y-auto overscroll-contain p-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
-          <SheetDescription className="text-xs text-muted-foreground">
-            {t`What your Micos need from you, without opening each chat. Each item says which Mico raised it.`}
-          </SheetDescription>
-          {error ? <p role="alert" className="text-xs text-destructive">{t`Could not refresh this list.`}</p> : null}
+  return <section data-testid="activity-feed" aria-label={t`Activity`} className="flex min-h-0 flex-1 flex-col">
+    <header className="rk-window-buttons-clear shrink-0 border-b border-border px-4 py-3 md:px-6">
+      <div className="flex items-center gap-2">
+        <Button variant="ghost" size="icon-lg" className="app-no-drag -ms-2" aria-label={t`Back to Micos`} onClick={onBack}>
+          <ArrowLeft aria-hidden />
+        </Button>
+        <h1 className="text-2xl font-semibold tracking-tight">{t`Activity`}</h1>
+      </div>
+      {summary && <p className="mt-1 text-[13px] text-muted-foreground">{summary}</p>}
+    </header>
+    <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 pb-[max(1rem,env(safe-area-inset-bottom))] md:px-5">
+      <div className="mx-auto max-w-3xl space-y-4 pt-4">
+          {loading ? <p role="status" className="text-xs text-muted-foreground">{t`Loading…`}</p> : null}
+          {error || tasksError ? <p role="alert" className="text-xs text-destructive">{t`Could not refresh this list.`}</p> : null}
           {changed ? <p role="status" data-testid="needs-you-overview-changed" className="text-xs text-muted-foreground">
             {t`This item changed since you looked, so the list was updated. Check it and try again.`}
           </p> : null}
-          {incomplete ? <p data-testid="needs-you-overview-incomplete" className="text-xs text-muted-foreground">
+          {partial ? <p data-testid="needs-you-overview-incomplete" className="text-xs text-muted-foreground">
             {t`This list is incomplete: some items only appear in each Mico's chat.`}
           </p> : null}
-          {/* An incomplete list never says that nothing needs the person: the notice above stands instead. */}
-          {items.length === 0
-            ? incomplete ? null : <p data-testid="needs-you-overview-empty" className="py-6 text-center text-sm text-muted-foreground">{t`Nothing needs you right now.`}</p>
-            : levels.map(({ level, title, hint }) => {
-              const inLevel = items.filter((item) => item.level === level);
-              if (inLevel.length === 0) return null;
-              const count = data.counts[level];
-              const headingId = `${headingPrefix}-${level}`;
-              return <section key={level} aria-labelledby={headingId} data-needs-you-level={level}>
-                <h3 id={headingId} className="flex items-baseline gap-2 text-sm font-semibold">
-                  <span>{title}</span>
-                  <span className="text-xs font-normal text-muted-foreground tabular-nums">{count}</span>
-                </h3>
-                <p className="mb-1 text-xs text-muted-foreground">{hint}</p>
-                <ul className="flex flex-col gap-0.5">
-                  {inLevel.map((item) => renderItem(item, false))}
-                </ul>
-              </section>;
-            })}
+          {!count && !hasUpdates && !partial && !loading && !error ?
+            <p data-testid="needs-you-overview-empty" className="py-6 text-center text-sm text-muted-foreground">{t`Nothing needs you right now.`}</p> : null}
+          {count > 0 && <section data-needs-you-level="now" className="rounded-2xl border border-border bg-card px-2 pt-3">
+            <h2 className="flex items-center gap-2 px-2 text-[13px] font-semibold text-warning">
+              <span aria-hidden className="size-1.5 rounded-full bg-warning" />{t`Waiting for your reply`}
+            </h2>
+            <ul className="divide-y divide-border">
+              {decisions.map(item => renderItem(item, false))}
+              {extra.map(item => renderItem(item, false, true))}
+              {reviews.map(({ bot, count }) => <li key={bot.id}>
+                <Button variant="ghost" className="min-h-11 w-full justify-start" onClick={() => openChat(`/app/${encodeURIComponent(bot.id)}`)}>
+                  <span className="truncate">{bot.name}</span>{count > 1 ? t`${count} conversations wait for you` : t`A conversation waits for you`}
+                </Button>
+              </li>)}
+            </ul>
+          </section>}
+          {hasUpdates && <section data-needs-you-level="today">
+            <h2 className="px-2 text-[13px] font-semibold">{t`What's new`}</h2>
+            <ul className="divide-y divide-border">
+              {updates.map(item => renderItem(item, false))}
+              {news.map(row => {
+                const path = row.group ? `/app/g/${encodeURIComponent(row.botId)}`
+                  : needsYouItemPath(row);
+                const newMessageCount = row.count;
+                return <li key={path}><button type="button" data-activity-thread={path}
+                  className="flex w-full items-center gap-3 rounded-lg px-2 py-3 text-start hover:bg-accent"
+                  onClick={() => openChat(path)}>
+                  {row.group ? <Users aria-hidden size={28} /> : <BotAvatar color={row.color} identity={row.botId} size={mobile ? 28 : 36} />}
+                  <span className="grid min-w-0 flex-1">
+                    <span className="flex items-baseline gap-2"><b className="truncate text-xs" dir="auto">{row.name}</b>
+                      <time dateTime={row.since} className="ms-auto shrink-0 text-[11px] text-muted-foreground">{formatRelativeTime(row.since)}</time>
+                    </span>
+                    <span className="my-0.5 line-clamp-2 break-words text-[13px] font-medium" dir="auto">{row.title || t`New messages`}</span>
+                    <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                      <span aria-hidden className="size-1.5 rounded-full bg-unread" />
+                      {row.threadId ? t`Conversations` : row.group ? t`Group` : t`Main chat`}
+                      {newMessageCount ? <span>· {newMessageCount >= 100 ? "99+" : newMessageCount === 1 ? t`1 new message` : t`${newMessageCount} new messages`}</span> : null}
+                    </span>
+                  </span>
+                  <ChevronRight aria-hidden size={16} className="text-muted-foreground" />
+                </button></li>;
+              })}
+              {!tasksLoading && missing.map(bot => <li key={bot.id}><Button variant="ghost" className="min-h-11 w-full justify-start"
+                onClick={() => openChat(`/app/${encodeURIComponent(bot.id)}`)}>
+                <span className="truncate">{bot.name}</span>{t`Conversations, new replies`}
+              </Button></li>)}
+            </ul>
+            {alerts.length > 0 && <NeedsYouGroup groups={[]} activityEntries={alerts} mobile={mobile}
+              openSpaceChat={(_, path) => openChat(path)} openMicoPc={openMicoPc} openModels={openModels} dismissRunErrors={dismissRunErrors} />}
+          </section>}
           {cursor ? <Button variant="ghost" disabled={loadingMore} onClick={() => void loadMore()}>{t`Show more`}</Button> : null}
-          {data.actions && data.held.length > 0
+          {data?.actions && data.held.length > 0
             ? <Disclosure data-testid="needs-you-overview-held" className="border-t border-border pt-3"
               summary={<span className="text-sm font-semibold">{t`Held back`} <span className="text-xs font-normal text-muted-foreground tabular-nums">{data.held.length}</span></span>}>
               <p className="mb-1 mt-1 text-xs text-muted-foreground">
@@ -352,7 +406,6 @@ export function NeedsYouOverview({ rpc, openChat, mobile = false }: {
             </Disclosure>
             : null}
         </div>
-      </SheetContent>
-    </Sheet>
+    </div>
   </section>;
 }

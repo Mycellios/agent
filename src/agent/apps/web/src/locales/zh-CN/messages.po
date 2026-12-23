@@ -1556,7 +1556,7 @@ msgstr ""
 
 #: src/pages/MessagingSettingsOverlay.tsx
 msgid "Conversations"
-msgstr ""
+msgstr "对话"
 
 #: src/components/ComputersUnavailableHint.tsx
 #: src/pages/model-settings/connection-controls.tsx
@@ -9028,3 +9028,39 @@ msgstr "{0} 个 Micos 出错"
 #: src/pages/shell/needs-you-group.tsx
 msgid "Hide these alerts"
 msgstr "隐藏这些提醒"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "1 pending decision"
+msgstr "1 项待决定事项"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "{count} pending decisions"
+msgstr "{count} 项待决定事项"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "1 unread chat"
+msgstr "1 个未读聊天"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "{chats} unread chats"
+msgstr "{chats} 个未读聊天"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Waiting for your reply"
+msgstr "等待你回复"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Back to Micos"
+msgstr "返回 Micos"
+
+#: src/pages/Shell.tsx
+msgid "Back to Activity"
+msgstr "返回动态"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "{count} conversations wait for you"
+msgstr "{count} 个对话等待你回复"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "What's new"
+msgstr "最新动态"

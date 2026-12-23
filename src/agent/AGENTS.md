@@ -1013,6 +1013,14 @@
   PostgreSQL and the actual Mico connector. Never run its fixtures on production.
   Headscale transport evidence does not certify Tailscale SaaS browser consent.
 
+- Activity (`?view=activity`) combines pending decisions and unread conversations
+  for the selected Space. Only decisions count toward its badge. Opening the list
+  must not mark the underlying chat read. Mico rows open the main chat, while
+  Activity links target the exact thread. Conversations order keeps pins first
+  across folders within each Space. Manual order restores the folder tree.
+  Verify NeedsYouOverview, its catalog, sidebar-chat-order and sidebar-header-spaces
+  tests. The local web fixture at `/e2e/fixtures/actividad.html` uses sample data.
+
 - The Account and Projects sidebar opens scoped settings independently of the current chat.
   Bind each Space panel and its writes to the Space being edited, even when the
   open conversation belongs to another Space. Preserve account model credentials
