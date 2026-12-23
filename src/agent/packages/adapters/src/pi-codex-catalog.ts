@@ -428,7 +428,7 @@ export type CodexCatalogSpaceAuth = CatalogSpaceAuth;
  * given so the caller can kick a detached refresh through the runtime's locked
  * credential path; this read still gets no catalog.
  */
-function codexAccountHandle(
+export function codexAccountHandle(
   credential: OAuthCredential,
   onExpiredToken?: () => void,
 ): CodexCatalogAccount | null {

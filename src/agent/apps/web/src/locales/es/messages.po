@@ -21714,3 +21714,36 @@ msgstr "Desktop reutiliza PyTorch con CUDA si es compatible. Si hace falta, desc
 #: src/components/TurboGpuControl.tsx
 msgid "Could not prepare PyTorch with CUDA. Check your connection and make sure you have 15 GB free, then try again. Boot settings are unchanged."
 msgstr "No se pudo preparar PyTorch con CUDA. Comprueba tu conexión y asegúrate de tener 15 GB libres antes de reintentar. El arranque sigue sin cambios."
+
+msgid "AI models"
+msgstr "Modelos de IA"
+
+msgid "For all your Micos"
+msgstr "Para todos tus Micos"
+
+msgid "Custom"
+msgstr "Personalizado"
+
+msgid "Mycellios chooses a model from your subscriptions based on the task and availability. Without a subscription, it keeps your default model. Your custom list stays saved."
+msgstr "Mycellios elige un modelo de tus suscripciones según la tarea y la disponibilidad. Si no tienes suscripciones, mantiene tu modelo predeterminado. Tu lista personalizada se conserva."
+
+msgid "Add model"
+msgstr "Añadir modelo"
+
+msgid "Move {name} up"
+msgstr "Subir {name}"
+
+msgid "Move {name} down"
+msgstr "Bajar {name}"
+
+msgid "Use Automatic if none are available"
+msgstr "Si ninguno está disponible, usar Automático"
+
+msgid "Drag to reorder. If the first model fails, your Micos will try the next one."
+msgstr "Arrastra para cambiar el orden. Si falla el primer modelo, tus Micos probarán el siguiente."
+
+msgid "Your Micos will only use Credits with your permission."
+msgstr "Tus Micos solo usarán Créditos con tu permiso."
+
+msgid "Try other connections if this model fails"
+msgstr "Probar otras conexiones si falla este modelo"

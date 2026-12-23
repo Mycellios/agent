@@ -5,7 +5,7 @@ import { compatibleConnectionName, isAcpAgentEngine, ThinkingLevelSchema, isMyce
 import { chatModelChoices, connectedModelChoices, credentialForModel, modelOptionKey, parseModelOptionKey, resolveSelectableModelId } from "@mycellios/core";
 import { Button, OptionSelect, Popover, PopoverContent, PopoverTrigger, Spinner, Switch } from "@mycellios/ui-web";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ChevronDown, Cpu } from "lucide-react";
+import { ChevronDown, Cpu, SlidersHorizontal } from "lucide-react";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { modelDisplayName } from "../model-settings/model-display-name";
 import { generalChatModel, selectableCatalogEntry, thinkingLevelLabel } from "../../lib/model-catalog";
@@ -303,7 +303,8 @@ export function ChatHeaderModel({ bot, me: initialMe, onSave, onConnections, rec
     }
     return choice;
   }), ...nativeChoices];
-  const label = recovery ? t`Change model` : deviceSelected && !nativeEngine ? deviceName(bot.modelId!) : (catalogEngine ? nativeModel?.label ?? bot.nativeConfig?.modelId ?? nativeName : nativeName) ?? connected.find(choice => choice.key === (value || defaultKey))?.title ?? (model ? chatModelName(model, entry?.label) : entry?.label) ?? (me?.needsModel ? t`Choose a model` : t`Model`);
+  const automatic = me?.automaticModel && !value;
+  const label = recovery ? t`Change model` : automatic ? t`Automatic` : deviceSelected && !nativeEngine ? deviceName(bot.modelId!) : (catalogEngine ? nativeModel?.label ?? bot.nativeConfig?.modelId ?? nativeName : nativeName) ?? connected.find(choice => choice.key === (value || defaultKey))?.title ?? (model ? chatModelName(model, entry?.label) : entry?.label) ?? (me?.needsModel ? t`Choose a model` : t`Model`);
   const headerEffort = ThinkingLevelSchema.safeParse(catalogEngine ? bot.nativeConfig?.thinkingLevel ?? nativeModel?.defaultThinkingLevel : nativeEngine ? undefined : bot.thinkingLevel);
   const effortLabel = headerEffort.success && headerEffort.data !== "off" ? thinkingLevelLabel(headerEffort.data) : null;
   const queryError = credentialsQuery.error ?? catalogQuery.error;
@@ -363,7 +364,7 @@ export function ChatHeaderModel({ bot, me: initialMe, onSave, onConnections, rec
       reviewSplit(selected.modelId, credentials.find(c => c.provider === OPENAI_COMPATIBLE_PROVIDER_ID && savedModelIds(c).includes(selected.modelId)));
       return;
     }
-    if (!value && key === defaultKey) {
+    if (!me?.automaticModel && !value && key === defaultKey) {
       setOpen(false);
       return;
     }
@@ -404,8 +405,8 @@ export function ChatHeaderModel({ bot, me: initialMe, onSave, onConnections, rec
           : "app-no-drag flex h-8 min-w-0 max-w-64 items-center gap-1.5 rounded-md px-2 text-xs font-normal text-foreground outline-none hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring @max-[32rem]:size-8 @max-[32rem]:justify-center @max-[32rem]:gap-0 @max-[32rem]:px-0"}>
           {inMenu ? <><Cpu aria-hidden /><span>{t`Model`}</span><span className="ms-auto min-w-0 truncate text-xs text-muted-foreground">{label}</span></> : (
             <>
-              {!recovery && (nativeName || provider) ? <span aria-hidden className="flex size-3.5 shrink-0 items-center justify-center [&_*]:size-3.5"><ProviderLogo name={nativeName ?? currentProvider ?? provider ?? ""} providerId={nativeEngine ?? provider} /></span> : null}
-              {!recovery && !nativeName && !provider ? <Cpu size={14} aria-hidden className="hidden @max-[32rem]:block" /> : null}
+              {!recovery && !automatic && (nativeName || provider) ? <span aria-hidden className="flex size-3.5 shrink-0 items-center justify-center [&_*]:size-3.5"><ProviderLogo name={nativeName ?? currentProvider ?? provider ?? ""} providerId={nativeEngine ?? provider} /></span> : null}
+              {!recovery && (automatic || (!nativeName && !provider)) ? <Cpu size={14} aria-hidden className="hidden @max-[32rem]:block" /> : null}
               <span className={`min-w-0 truncate ${recovery ? "" : "@max-[32rem]:hidden"}`}>{label}</span>
               {!recovery && effortLabel ? <span className="shrink-0 text-muted-foreground @max-[32rem]:hidden">· {effortLabel}</span> : null}
               <ChevronDown size={12} className={`shrink-0 text-muted-foreground ${recovery ? "" : "@max-[32rem]:hidden"}`} />
@@ -415,6 +416,12 @@ export function ChatHeaderModel({ bot, me: initialMe, onSave, onConnections, rec
         {open ? <PopoverContent align="end" className={recovery
           ? "app-no-drag w-80 max-w-[calc(100vw-24px)] gap-3 p-3"
           : "app-no-drag w-[440px] max-w-[calc(100vw-24px)] max-h-(--available-height) gap-0 overflow-y-auto p-0"}>
+          {!recovery && <div className="flex items-center justify-between gap-3 border-b border-border px-4 py-2">
+            <span className="min-w-0 truncate text-sm font-medium" title={label}>{label}</span>
+            <Button variant="ghost" size="sm" disabled={saving} onClick={() => { setOpen(false); onConnections(); }}>
+              <SlidersHorizontal aria-hidden />{t`AI models`}
+            </Button>
+          </div>}
           {recovery ? <label htmlFor={`${id}-model`} className="text-xs font-medium">{t`Model`}</label> : null}
           {recovery ? <p className="text-xs text-muted-foreground">{t`This changes the model for this Mico. Your message stays in the chat.`}</p> : null}
           {split && split.botId === bot.id && split.spaceId === me?.spaceId ? (
@@ -439,7 +446,7 @@ export function ChatHeaderModel({ bot, me: initialMe, onSave, onConnections, rec
                     onClick={() => choose("")}>
                     <span>{t`Use general model`}</span>
                     <span className="min-w-0 wrap-anywhere text-xs text-muted-foreground" dir="auto">
-                      {connected.find(choice => choice.key === defaultKey)?.title ?? general.label}
+                      {me?.automaticModel ? t`Automatic` : connected.find(choice => choice.key === defaultKey)?.title ?? general.label}
                     </span>
                   </Button>
                 </div>
@@ -524,7 +531,7 @@ export function ChatHeaderModel({ bot, me: initialMe, onSave, onConnections, rec
           </div> : null}
           {saving ? <Spinner aria-label={t`Saving…`} className="mx-auto my-2 text-muted-foreground" /> : null}
           {error ? <p role="alert" className="p-2 text-xs text-destructive">{error}</p> : null}
-          {(recovery || queryError) ? <Button variant="ghost" size="sm" onClick={() => { setOpen(false); onConnections(); }}>{t`Manage models`}</Button> : null}
+          {recovery ? <Button variant="ghost" size="sm" onClick={() => { setOpen(false); onConnections(); }}>{t`Manage models`}</Button> : null}
         </PopoverContent> : null}
       </Popover>
     </div>

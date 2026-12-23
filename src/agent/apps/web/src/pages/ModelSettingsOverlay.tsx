@@ -443,10 +443,10 @@ export function ModelSettingsOverlay({
             spaceId={me.spaceId}
             scope={scope}
             credentials={credentials}
-            compactPrimary={providersOnly}
+            compactPrimary={providersOnly && scope === "account"}
             refreshToken={model.reloadToken}
             externalLoadError={Boolean(model.loadError) || model.reloading}
-            title={providersOnly ? t`Default model` : t`Main model`}
+            title={providersOnly && scope === "account" ? t`AI models` : t`Main model`}
             defaultLabel={t`Choose a model`}
             providers={providers}
             providerLabel={providerLabel}

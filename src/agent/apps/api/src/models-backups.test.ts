@@ -91,6 +91,7 @@ function setup(
     }),
   };
   const tx = {
+    user: { updateMany: vi.fn().mockResolvedValue({ count: 1 }) },
     userModelRoleChoice,
     spaceModelRoleChoice,
     spaceSettingOverride,
@@ -198,7 +199,7 @@ function setup(
         modelId,
         position: Number(position) - 1,
       }));
-  return { rows, roles, prisma, userModelRoleChoice, spaceModelRoleChoice, call };
+  return { rows, roles, prisma, changeMode: tx.user.updateMany, userModelRoleChoice, spaceModelRoleChoice, call };
 }
 
 const availableModel = listPiCatalog().find(
@@ -434,6 +435,25 @@ describe("model backup settings API", () => {
     expect(rows()).toEqual([kept]);
     expect(userModelRoleChoice.deleteMany).toHaveBeenCalledWith({
       where: { userId: actor.userId, role: "main" },
+    });
+  });
+});
+
+describe("explicit model selection", () => {
+  it("applies mobile account picks but leaves setup and Space choices in their own scope", async () => {
+    const { call, changeMode } = setup({ overrides: [{ userId: owner.userId, spaceId: owner.spaceId }] });
+    const primary = { provider: availableModel.provider, modelId: availableModel.id };
+    const save = async (patch: object) => {
+      const { response } = await call("models/setRole", { role: "main", primary, ...patch });
+      expect(response.status).toBe(200);
+    };
+    await save({ scope: "account", preserveModelMode: true });
+    await save({ scope: "space" });
+    expect(changeMode).not.toHaveBeenCalled();
+    await save({ scope: "account" });
+    expect(changeMode).toHaveBeenCalledExactlyOnceWith({
+      where: { id: owner.userId, automaticModel: true },
+      data: { automaticModel: false, micoSettingsVersion: { increment: 1 } },
     });
   });
 });

@@ -6,10 +6,10 @@ import { appendEventInTransaction, withTransactionRetry } from "@mycellios/db";
 type Store = Pick<Prisma.TransactionClient, "user" | "bot">;
 export async function micoSettingsState(db: Store, actor: Actor): Promise<MicoSettingsState> {
   const [user, bots] = await Promise.all([
-    db.user.findUniqueOrThrow({ where: { id: actor.userId }, select: { micoDefaults: true, micoSettingsVersion: true } }),
+    db.user.findUniqueOrThrow({ where: { id: actor.userId }, select: { micoDefaults: true, automaticModel: true, micoSettingsVersion: true } }),
     db.bot.findMany({ where: { userId: actor.userId, spaceId: actor.spaceId, archivedAt: null }, select: { id: true, micoPreferences: true } }),
   ]);
-  return { ownerId: actor.userId, spaceId: actor.spaceId, revision: user.micoSettingsVersion, defaults: readMicoDefaults(user.micoDefaults),
+  return { ownerId: actor.userId, spaceId: actor.spaceId, revision: user.micoSettingsVersion, defaults: { ...readMicoDefaults(user.micoDefaults), automaticModel: user.automaticModel },
     bots: bots.map(bot => ({ id: bot.id, preferences: readMicoOverrides(bot.micoPreferences) })) };
 }
 
@@ -20,13 +20,18 @@ export function updateMicoSettings(db: PrismaClient, actor: Actor, input: MicoSe
       data: { micoSettingsVersion: { increment: 1 } } });
     if (locked.count !== 1) throw new ORPCError("CONFLICT", { message: "Preferences changed elsewhere. Reload and try again." });
     if (input.kind === "defaults") {
+      if (input.patch.automaticModel !== undefined && Object.keys(input.patch).length === 1) {
+        // Switching modes never rewrites the strict JSON read by older servers.
+        await tx.user.update({ where: { id: actor.userId }, data: { automaticModel: input.patch.automaticModel } });
+        return micoSettingsState(tx, actor);
+      }
       const user = await tx.user.findUniqueOrThrow({ where: { id: actor.userId }, select: { micoDefaults: true } });
-      const { planAutoStartSeconds, ...patch } = input.patch;
+      const { planAutoStartSeconds, automaticModel, ...patch } = input.patch;
       const { planAutoStartSeconds: savedWait, paidBackup, ...defaults } = { ...readMicoDefaults(user.micoDefaults), ...patch };
       // 0 is "start at once", the unset default: never store it, so older servers can read the row.
       const wait = planAutoStartSeconds === undefined ? savedWait : planAutoStartSeconds === 0 ? undefined : planAutoStartSeconds;
       await tx.user.update({ where: { id: actor.userId },
-        data: { micoDefaults: { ...defaults, ...(wait !== undefined ? { planAutoStartSeconds: wait } : {}),
+        data: { ...(automaticModel === undefined ? {} : { automaticModel }), micoDefaults: { ...defaults, ...(wait !== undefined ? { planAutoStartSeconds: wait } : {}),
           // Only stored when on, so older servers (which reject unknown keys) keep reading the row.
           ...(paidBackup ? { paidBackup: true } : {}) } } });
     } else {

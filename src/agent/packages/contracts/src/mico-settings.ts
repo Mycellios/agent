@@ -130,6 +130,8 @@ export const MICO_ACCOUNT_INSTRUCTIONS_MAX_LENGTH = 4000;
 export const MicoAccountInstructions = z.string().max(MICO_ACCOUNT_INSTRUCTIONS_MAX_LENGTH);
 const PendingBackupLimit = z.number().int().min(0).max(100_000_000).optional();
 export const MicoDefaults = z.object({
+  /** Unset preserves pre-existing account choices and starts empty accounts in Automatic. */
+  automaticModel: z.boolean().optional(),
   desktopToolCreditLimitMicros: DesktopToolCreditLimit.optional(),
   localScripts: z.boolean().default(false),
   agentNewChat: z.boolean().default(false),
@@ -173,7 +175,7 @@ export const MicoSettingsState = z.object({
 });
 export type MicoSettingsState = z.infer<typeof MicoSettingsState>;
 export const MicoSettingsUpdate = z.object({ revision: z.number().int().nonnegative() }).and(z.discriminatedUnion("kind", [
-  z.object({ kind: z.literal("defaults"), patch: MicoOverrides.omit({ pendingReview: true, proactive: true, morningBrief: true, openLoops: true }).extend({ pendingBackupDailyMicros: PendingBackupLimit, desktopToolCreditLimitMicros: DesktopToolCreditLimit.optional(), gitCoauthor: z.boolean().optional(), responseStyle: ResponseStyle.optional(), followUps: FollowUpSettings.optional(), memoryReview: LocalMemoryReviewPolicy.optional(), skillLearning: SkillLearningMode.optional(), planAutoStartSeconds: PlanAutoStartChoice.optional(), accountInstructions: MicoAccountInstructions.optional() }) }),
+  z.object({ kind: z.literal("defaults"), patch: MicoOverrides.omit({ pendingReview: true, proactive: true, morningBrief: true, openLoops: true }).extend({ automaticModel: z.boolean().optional(), pendingBackupDailyMicros: PendingBackupLimit, desktopToolCreditLimitMicros: DesktopToolCreditLimit.optional(), gitCoauthor: z.boolean().optional(), responseStyle: ResponseStyle.optional(), followUps: FollowUpSettings.optional(), memoryReview: LocalMemoryReviewPolicy.optional(), skillLearning: SkillLearningMode.optional(), planAutoStartSeconds: PlanAutoStartChoice.optional(), accountInstructions: MicoAccountInstructions.optional() }) }),
   z.object({ kind: z.literal("bot"), botId: z.string().min(1), key: MicoBehaviorKey.or(MicoBackupKey), value: z.boolean().nullable() }),
   z.object({ kind: z.literal("all"), key: MicoBehaviorKey.or(MicoBackupKey), value: z.boolean().nullable() }),
 ]));
