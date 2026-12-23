@@ -82,7 +82,7 @@ type Letter = z.infer<typeof message>;
 const references = (text: string) => [...new Set(text.match(/\b[A-Z]{1,8}-\d{2,10}\b/g) ?? [])];
 function exact(text: string, ref: string) {
   if (!references(ref).length) return text.trim().toLowerCase() === ref.toLowerCase();
-  const keys = references(text);
+  const keys = references(text.toUpperCase());
   return keys.length === 1 && keys[0] === ref;
 }
 
@@ -116,10 +116,68 @@ function stripOutlook(lines: string[], original: Letter) {
   lines.splice(divider.test(lines[from - 1]!) ? from - 1 : from);
 }
 
-// Require the date at the start of the first line. Validate everything
-// after it too, including prose on the same line as a real weekday.
-const quoteDate =
-  /^(?:On (?:Mon(?:day)?|Tue(?:sday)?|Wed(?:nesday)?|Thu(?:rsday)?|Fri(?:day)?|Sat(?:urday)?|Sun(?:day)?|Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:tember)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)|El (?:lunes|martes|miércoles|jueves|viernes|sábado|domingo)|(?:On|El) \d{1,2}(?= (?:de )?\p{L})|(?:On|El) \d{1,4}[-/]\d{1,2}[-/]\d{1,4})(?=[ ,.]|$)/iu;
+// Consume fields in order. A weekday alone is a valid short date, but it
+// must never license arbitrary text before the quoted author.
+const englishWeekday =
+  /^(?:Mon(?:day)?|Tue(?:sday)?|Wed(?:nesday)?|Thu(?:rsday)?|Fri(?:day)?|Sat(?:urday)?|Sun(?:day)?)\.?,?\s+/iu;
+const spanishWeekday =
+  /^(?:lun(?:es)?|mar(?:tes)?|mi[eé](?:rcoles)?|jue(?:ves)?|vie(?:rnes)?|s[aá]b(?:ado)?|dom(?:ingo)?)\.?,?\s+/iu;
+const day = String.raw`(?:0?[1-9]|[12]\d|3[01])`;
+const englishMonth =
+  /(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:t|tember)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\.?/
+    .source;
+const spanishMonth =
+  /(?:ene(?:ro)?|feb(?:rero)?|mar(?:zo)?|abr(?:il)?|may(?:o)?|jun(?:io)?|jul(?:io)?|ago(?:sto)?|sep(?:t|tiembre)?|oct(?:ubre)?|nov(?:iembre)?|dic(?:iembre)?)\.?/
+    .source;
+const englishDate = new RegExp(
+  String.raw`^(?:${englishMonth}\s+${day}|${day}\s+${englishMonth})(?:,?\s+\d{4})?,?\s+`,
+  "iu",
+);
+const spanishDate = new RegExp(
+  String.raw`^${day}\s+(?:de\s+)?${spanishMonth}(?:\s+(?:de\s+)?\d{4})?,?\s+`,
+  "iu",
+);
+const numericDate =
+  /^(?:\d{4}[-/]\d{1,2}[-/]\d{1,2}|\d{1,2}[-/]\d{1,2}[-/]\d{2,4}),?\s+/u;
+const quoteTime =
+  /^(?:(?:at|a las?)\s+)?(?:[01]?\d|2[0-3]):[0-5]\d(?::[0-5]\d)?(?:\s*[ap]\.?\s*m\.?)?(?:\s+(?:(?:GMT|UTC)(?:[+-]\d{1,2}(?::?[0-5]\d)?)?|[+-]\d{2}:?[0-5]\d|[ECMP][DS]T|CEST|CET))?,?\s+/iu;
+
+function gmailHeader(header: string, original: Letter) {
+  const match = /^(?:On\s+(.+)\s+wrote:|El\s+(.+)\s+escribió:)$/isu.exec(
+    header,
+  );
+  if (!match) return false;
+  const english = !!match[1];
+  const fields = match[1] ?? match[2]!;
+  const weekday = (english ? englishWeekday : spanishWeekday).exec(fields);
+  const rest = fields.slice(weekday?.[0].length ?? 0);
+  const date =
+    (english ? englishDate : spanishDate).exec(rest) ?? numericDate.exec(rest);
+  if (!weekday && !date) return false;
+  const author = rest.slice(date?.[0].length ?? 0).replace(quoteTime, "");
+  // Allow wrapping before the address, never through a free-form name.
+  const mailbox =
+    /(?:^|\s+)(?:\(<([^<>\s]+)>\)|<([^<>\s]+)>|([^\s<>]+@[^\s<>]+))$/u.exec(
+      author,
+    );
+  const email = mailbox?.[1] ?? mailbox?.[2] ?? mailbox?.[3];
+  if (email && email.toLowerCase() !== address(original.sender)) return false;
+  const name = author.slice(0, mailbox?.index);
+  if (!name) return !!email;
+  if (
+    /\b(?:not|no|withdraw|revoke|rescind|scrap|disregard|reconsider|cancel|anulo|cancelo|olvídalo|hold|pause|stop|wait|espera|pausa|detén|unless|if|pending|retiro|revoco|salvo|si|pero|but|approval|approved|aprobado)\b/iu.test(
+      name,
+    )
+  )
+    return false;
+  if (name === original.sender.split("<", 1)[0]!.trim() && !name.includes("@"))
+    return true;
+  return email
+    ? /^\p{L}[\p{L}\p{M}'’-]*(?: (?:de |del |de la )?\p{L}[\p{L}\p{M}'’-]*)?$/u.test(
+        name,
+      )
+    : /^\p{Lu}[\p{L}\p{M}'’-]*$/u.test(name);
+}
 
 function decisionText(body: string, original: Letter, sender: string) {
   const lines = body
@@ -137,52 +195,38 @@ function decisionText(body: string, original: Letter, sender: string) {
     for (let count = 1; count <= Math.min(4, lines.length - 1); count++) {
       const parts = lines.slice(-count);
       if (parts.some((line) => !line || line.startsWith(">"))) break;
-      const header = parts.join(" ");
+      const header = parts.join("\n");
       if (header.length > 320) break;
-      // A wrapped continuation must look like a date, a name or an address.
-      // Never consume arbitrary prose between the date and the attribution.
-      const date = quoteDate.exec(parts[0]!);
-      if (!date) continue;
-      const continuation = header
-        .slice(date[0].length)
-        .replace(/(?:wrote|escribió):$/iu, "")
-        .replace(/<?[^\s<>@]+@[^\s<>@]+>?/gu, "");
-      if (
-        continuation
-          .split(/[\s,.:()]+/u)
-          .some(
-            (word) =>
-              word &&
-              !/^(?:\p{Lu}[\p{L}'-]*|\d+|de|a|las|at|am|pm|el|del|la|los|lunes|martes|miércoles|jueves|viernes|sábado|domingo|enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|octubre|noviembre|diciembre)$/u.test(
-                word,
-              ),
-          )
-      )
-        continue;
-      if (
-        /^(?:On .{1,300} wrote:|El .{1,300} escribió:)$/iu.test(header) &&
-        !/\b(?:not|no|withdraw|revoke|cancel|hold|pause|stop|wait|espera|pausa|detén|unless|if|pending|retiro|revoco|salvo|si|pero|but|approval|approved|aprobado)\b|[?¿!]/iu.test(
-          header,
-        )
-      ) {
+      if (gmailHeader(header, original)) {
         lines.splice(-count);
         break;
       }
     }
   }
   while (lines.length && !lines.at(-1)) lines.pop();
-  if (/^(?:Sent from my iPhone|Enviado desde mi iPhone)[.]?$/i.test(lines.at(-1) ?? "")) lines.pop();
+  if (
+    /^(?:Sent from my iPhone|Enviado desde mi iPhone)[.]?$/i.test(
+      lines.at(-1) ?? "",
+    )
+  )
+    lines.pop();
   while (lines.length && !lines.at(-1)) lines.pop();
-  const signoff = /^(?:thanks|regards|best|best regards|gracias|saludos|un saludo)[,!]?$/i;
-  const company = /^(?:[\p{Lu}][\p{L}'-]* ){1,4}(?:Inc\.?|LLC|Ltd\.?|Corp\.?|S\.?L\.?|S\.?A\.?)$/u;
+  const signoff =
+    /^(?:thanks|regards|best|best regards|gracias|saludos|un saludo)[,!]?$/i;
+  const company =
+    /^(?:[\p{Lu}][\p{L}'-]* ){1,4}(?:Inc\.?|LLC|Ltd\.?|Corp\.?|S\.?L\.?|S\.?A\.?)$/u;
   const markedCompany =
     lines.at(-3) === "--" &&
     /^\p{Lu}[\p{L}'-]{1,49}$/u.test(lines.at(-1) ?? "") &&
     !/^(?:no|cancel(?:led|ed)?|revoked?|withdrawn?|stop|retiro|anulado|revoco|cancelado|pendiente|pending|unless|denied|rejected|declined|conditional|rechazado|denegado)$/iu.test(
       lines.at(-1) ?? "",
     );
-  const index = lines.length - (markedCompany || company.test(lines.at(-1) ?? "") ? 2 : 1);
-  const name = lines[index]?.replace(/^(?:un saludo|saludos|gracias|regards|thanks),\s+/i, "");
+  const index =
+    lines.length - (markedCompany || company.test(lines.at(-1) ?? "") ? 2 : 1);
+  const name = lines[index]?.replace(
+    /^(?:un saludo|saludos|gracias|regards|thanks),\s+/i,
+    "",
+  );
   // verifiedApproval has already matched this From address to the sole
   // recipient. A display name is evidence only as a complete signature.
   const display = sender
@@ -205,16 +249,85 @@ function decisionText(body: string, original: Letter, sender: string) {
         .every((part) => names.includes(part)))
   ) {
     lines.splice(index);
+    while (lines.length && !lines.at(-1)) lines.pop();
     if (signoff.test(lines.at(-1) ?? "")) lines.pop();
     if (lines.at(-1) === "--") lines.pop();
   }
   return lines.join("\n").trim();
 }
 
-export function verifiedApproval(plan: Wait, sent: Letter[], thread: Letter[], now: number) {
-  const matches = sent.filter((m) => m.labelIds.includes("SENT") && exact(m.subject, plan.reference));
+// The original Sent message and the latest reply must already have the same
+// unique subject and counterpart. A short decision need not repeat that subject.
+const decisions = new Set([
+  "approval granted",
+  "aprobada",
+  "aprobado",
+  "apruebo",
+  "approuvé",
+  "approuvée",
+  "j'approuve",
+  "aprovado",
+  "aprovada",
+  "approvato",
+  "approvata",
+  "freigegeben",
+  "genehmigt",
+  "goedgekeurd",
+  "akceptuję",
+  "zatwierdzam",
+  "zatwierdzone",
+  "одобрено",
+  "согласовано",
+  "onaylandı",
+  "onaylıyorum",
+  "تمت الموافقة",
+  "מאושר",
+  "承認します",
+  "承認しました",
+  "承認済み",
+  "已批准",
+  "批准",
+  "同意",
+  "승인합니다",
+  "승인했습니다",
+  "อนุมัติแล้ว",
+  "อนุมัติ",
+]);
+function shortDecision(body: string, ref: string) {
+  if (!body || body.length > 1500) return false;
+  let text = body
+    .normalize("NFKC")
+    .replace(/[.!。]$/u, "")
+    .trim();
+  // Strip the exact subject at a boundary only. Other references, conditions,
+  // questions and additional sentences cannot match the complete decision.
+  const numbered = references(ref).length > 0;
+  if (numbered && (text.startsWith(ref + ":") || text.startsWith(ref + " ")))
+    text = text.slice(ref.length).replace(/^:?\s*/u, "");
+  else if (numbered && text.endsWith(" " + ref))
+    text = text.slice(0, -ref.length).trimEnd();
+  text = text.toLowerCase().replace(/’/gu, "'").replace(/\s+/gu, " ");
+  return (
+    decisions.has(text) ||
+    /^(?:(?:i|we) approved?(?: it)?|(?:yes,? )?approved(?:,? thanks)?)$/u.test(
+      text,
+    )
+  );
+}
+
+export function verifiedApproval(
+  plan: Wait,
+  sent: Letter[],
+  thread: Letter[],
+  now: number,
+) {
+  const matches = sent.filter(
+    (m) => m.labelIds.includes("SENT") && exact(m.subject, plan.reference),
+  );
   if (matches.length !== 1) return null;
   const original = matches[0]!;
+  if (/^(?:(?:re|rta):\s*)*(?:fw|fwd|rv):/iu.test(original.subject.trim()))
+    return null;
   const recipient = address(original.to);
   if (
     !recipient ||
@@ -232,7 +345,8 @@ export function verifiedApproval(plan: Wait, sent: Letter[], thread: Letter[], n
     new Set(thread.map((m) => m.messageId)).size !== thread.length ||
     thread.some(
       (m) =>
-        m.threadId !== original.threadId || m.labelIds.some((x) => ["DRAFT", "SPAM", "TRASH"].includes(x)),
+        m.threadId !== original.threadId ||
+        m.labelIds.some((x) => ["DRAFT", "SPAM", "TRASH"].includes(x)),
     )
   )
     return null;
@@ -277,15 +391,15 @@ export function verifiedApproval(plan: Wait, sent: Letter[], thread: Letter[], n
       ? verified
       : null;
   const body = decisionText(last.messageText ?? "", first, last.sender);
-  if (!references(plan.reference).length) {
-    if (!body || !/^(?:approved|I approve|aprobado|apruebo)[.!]?$/i.test(body)) return null;
-    return { ...verified, quote: body };
-  }
+  if (shortDecision(body, plan.reference)) return { ...verified, quote: body };
+  if (!references(plan.reference).length) return null;
   if (
     !body ||
     body.length > 1500 ||
     !exact(body, plan.reference) ||
-    /[?¿>]|\b(?:not|no|withdraw|revoke|cancel|unless|if|pending|retiro|salvo|si|pero|but)\b/i.test(body)
+    /[?¿>]|\b(?:not|no|withdraw|revoke|cancel|unless|if|pending|retiro|salvo|si|pero|but)\b/i.test(
+      body,
+    )
   )
     return null;
   const approval =

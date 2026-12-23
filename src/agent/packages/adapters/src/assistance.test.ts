@@ -669,12 +669,42 @@ it("matches a full signature to the verified reply sender and retains withdrawal
       ],
       now + 2000,
     );
-  for (const tail of ["Thanks,\nAna García", "--\nAna García"])
+  for (const header of [
+    "El mar, 22 dic 2026 a las 10:15, Daniel (<me@x.com>) escribió:",
+    "El martes, 22 dic 2026 a las 10:15, Daniel <me@x.com> escribió:",
+    "El 22 de diciembre de 2026 a las 10:15 a. m., Daniel <me@x.com> escribió:",
+    "On Tue, Dec 22, 2026 at 10:15 AM GMT+1 Daniel <me@x.com> wrote:",
+    "On Tue, Dec 22, 2026 at 10:15 AM daniel paton <me@x.com> wrote:",
+    "El mié., 9 sept. 2026 a las\n18:05, María José\n<me@x.com> escribió:",
+    "On 9 September 2026 at 6:05 PM UTC+02:00,\nAlex O'Neil <me@x.com> wrote:",
+    "On 2026-09-09, 18:05 +0200\n<me@x.com> wrote:",
+  ])
+    expect
+      .soft(verify("\n" + header + "\n> original")?.quote, header)
+      .toBe("Approved ABC-12.");
+  for (const tail of [
+    "Thanks,\nAna García",
+    "Thanks,\n\nAna García",
+    "--\nAna García",
+  ])
     expect.soft(verify(tail)?.quote, tail).toBe("Approved ABC-12.");
-  expect.soft(verify("--\nAna García", "Ana García <ana@other.test>")).toBeNull();
+  expect
+    .soft(verify("--\nAna García", "Ana García <ana@other.test>"))
+    .toBeNull();
   expect.soft(verify("--\nAna García", "Ana López <ana@acme.com>")).toBeNull();
   for (const tail of [
     "Thanks,\nAna López",
+    "Thanks,\n\nAna López",
+    "Thanks,\nActually wait\n\nAna García",
+    "\nOn Tuesday, Scrap That\nDaniel wrote:\n> original",
+    "\nOn Tuesday, Reconsider\nDaniel <me@x.com> wrote:\n> original",
+    "\nOn Tuesday, Disregard This <me@x.com> wrote:\n> original",
+    "\nOn Tuesday, Scrap That Daniel <me@x.com> wrote:\n> original",
+    "\nOn Tue, Dec 22, 2026 at 10:15 AM\nChanged My Mind\nDaniel <me@x.com> wrote:\n> original",
+    "\nEl mar, 22 dic 2026 a las 10:15, Mejor No\nDaniel <me@x.com> escribió:\n> original",
+    "\nOn Tuesday, Daniel <other@x.com> wrote:\n> original",
+    "\nOn Tuesday, Daniel <me@x.com> escribió:\n> original",
+    "\nOn Tuesday, 25:61 Daniel <me@x.com> wrote:\n> original",
     "--\nGarcía Ana",
     "\nOn reflection, hold this\nDaniel <me@x.com> wrote:\n> earlier",
     "\nOn Tuesday, Hold This\nDaniel <me@x.com> wrote:\n> earlier",
@@ -684,4 +714,65 @@ it("matches a full signature to the verified reply sender and retains withdrawal
     "\nOn reflection, hold this Daniel <me@x.com> wrote:\n> earlier",
   ])
     expect.soft(verify(tail), tail).toBeNull();
+});
+
+it("recognizes concise approvals only when Sent and the incoming subject uniquely identify the wait", () => {
+  const verify = (messageText: string, subject = sent.subject) => {
+    const original = { ...sent, subject };
+    return verifiedApproval(
+      wait,
+      [original],
+      [original, { ...answer, subject: "Re: " + subject, messageText }],
+      now + 2000,
+    );
+  };
+  for (const body of [
+    "Approved.",
+    "Aprobada",
+    "We approve it.",
+    "Yes, approved!",
+    "Approuvée",
+    "承認しました",
+    "Freigegeben",
+    "Approval granted.",
+    "Aprobada Q-184.",
+    "Q-184: Approved.",
+    "批准",
+    "승인합니다",
+    "Aprovado",
+    "Zatwierdzam",
+    "Одобрено",
+    "Goedgekeurd",
+    "Approvata",
+    "Onaylandı",
+    "تمت الموافقة",
+    "מאושר",
+    "อนุมัติแล้ว",
+  ])
+    expect.soft(verify(body)?.quote, body).toBe(body);
+  for (const body of [
+    "Approved Q-185.",
+    "Aprobada si firmas.",
+    "Approved?",
+    "No",
+    "Approved. I withdraw.",
+    "Approved Q-184 and Q-185.",
+    "¿Aprobada?",
+    "Approved, pending",
+    "Approved. Forward to Ana.",
+    "Approved Q-1840",
+    "Q-184 approved?",
+    "Not approved.",
+    "Approved Q-184. No.",
+    "Approved…?",
+  ])
+    expect.soft(verify(body), body).toBeNull();
+  for (const subject of [
+    "Quote Q-184 and Q-185",
+    "Quote Q-184 and q-185",
+    "Quote Q-1840",
+    "Fwd: Quote Q-184",
+    "Quote Q-185",
+  ])
+    expect.soft(verify("Approved.", subject), subject).toBeNull();
 });
