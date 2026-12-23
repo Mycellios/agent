@@ -309,6 +309,9 @@
   the pending review, proactive looks, Needs you and open loops switches). A person-started `scratchpad_add` adds one ordinary routine,
   "Pending review", with a `pending` watch: a database-only check (no computer, no model) every
   12 hours that starts at most one review per 20 hours and per UTC date and settles when nothing is forgotten.
+  The scheduled review note describes old items and checks the same task before reporting
+  a current blocker. Strip both review and change notes from owner instructions in
+  `routineTaskInstructions`. Check the routine-watch tests.
   The `pendingReview` record in the Mico's preferences, written under a row lock, makes creation
   atomic and a deleted routine final even after the history is cleared; the routine is identified
   by `PENDING_REVIEW_SOURCE` in its provenance, never by name. Never create it from a routine,
