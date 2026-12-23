@@ -193,6 +193,33 @@ New computers start in Railway's default region. Set `RAILWAY_SANDBOX_REGION` (f
 `asia-southeast1-eqsg3a`) to keep them near the API; a running computer moves on its next start.
 Workspace exports reject files above 64 MiB without truncating them. Set `RAILWAY_MAX_WORKSPACE_FILE_BYTES` to change this limit.
 
+## Private follow-ups
+
+In **Settings → Proactivity**, choose a primary Mico for your Space. Suggestions
+stay in **Follow-ups** until you enable **Send me suggestions**. You can copy
+and edit a draft there. Sending it is up to you.
+
+To use Gmail or GitHub, enable **Replies** and a proactive look for that Mico,
+then select the connected account under **Sources**. For personal Composio,
+use the app's connected account ID (beginning with `ca_`). Inbox scanning and
+AI drafts are separate choices. AI drafts use the existing budget for private
+chat reviews. The model receives neither the mailbox nor GitHub check results.
+
+### Notify Agent when mail arrives
+
+Selecting a mailbox enables periodic checks. For faster checks, create a signal
+key in **Sources**. Store the one-time value in the secret store of a trusted
+relay that receives new-mail events. Configure the relay to send an empty HTTPS
+POST to `/api/v1/bots/inbox-signal` under the deployed Agent API base path.
+Set `Authorization` to `Bearer <signal-key>` and `Idempotency-Key` to a unique
+event ID (1–128 ASCII letters, digits, dots, dashes, underscores or colons).
+Reuse the ID for retries. Keep the key out of URLs and logs.
+
+A 202 response acknowledges a signal. The worker checks the selected mailbox
+before showing a suggestion. The signal itself cannot confirm an approval.
+Rotate or disable the key in **Sources** to revoke it. Creating a key does
+not register an external subscription.
+
 ## Desktop and mobile
 
 The Electron and Expo apps are clients of the same Mycellios API used by the web app.
