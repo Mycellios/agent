@@ -134,15 +134,21 @@ const englishDate = new RegExp(
   "iu",
 );
 const spanishDate = new RegExp(
-  String.raw`^${day}\s+(?:de\s+)?${spanishMonth}(?:\s+(?:de\s+)?\d{4})?,?\s+`,
+  String.raw`^(?:${day}\s+(?:de\s+)?${spanishMonth}|${spanishMonth}\s+${day})(?:,?\s+(?:de\s+)?\d{4})?,?\s+`,
   "iu",
 );
 const numericDate =
   /^(?:\d{4}[-/]\d{1,2}[-/]\d{1,2}|\d{1,2}[-/]\d{1,2}[-/]\d{2,4}),?\s+/u;
 const quoteTime =
-  /^(?:(?:at|a las?)\s+)?(?:[01]?\d|2[0-3]):[0-5]\d(?::[0-5]\d)?(?:\s*[ap]\.?\s*m\.?)?(?:\s+(?:(?:GMT|UTC)(?:[+-]\d{1,2}(?::?[0-5]\d)?)?|[+-]\d{2}:?[0-5]\d|[ECMP][DS]T|CEST|CET))?,?\s+/iu;
+  /^(?:(?:at|a la(?:s|\(s\))?)\s+)?(?:[01]?\d|2[0-3]):[0-5]\d(?::[0-5]\d)?(?:\s*[ap]\.?\s*m\.?)?(?:\s+(?:(?:GMT|UTC)(?:[+-]\d{1,2}(?::?[0-5]\d)?)?|[+-]\d{2}:?[0-5]\d|[ECMP][DS]T|CEST|CET))?,?\s+/iu;
 
-function gmailHeader(header: string, original: Letter) {
+function displayName(sender: string) {
+  return sender.includes("<")
+    ? sender.split("<", 1)[0]!.trim().replace(/^"([^"]+)"$/, "$1").toLowerCase()
+    : "";
+}
+
+function gmailHeader(header: string, original: Letter, referenced: boolean) {
   const match = /^(?:On\s+(.+)\s+wrote:|El\s+(.+)\s+escribió:)$/isu.exec(
     header,
   );
@@ -165,21 +171,22 @@ function gmailHeader(header: string, original: Letter) {
   const name = author.slice(0, mailbox?.index);
   if (!name) return !!email;
   if (
-    /\b(?:not|no|withdraw|revoke|rescind|scrap|disregard|reconsider|cancel|anulo|cancelo|olvídalo|hold|pause|stop|wait|espera|pausa|detén|unless|if|pending|retiro|revoco|salvo|si|pero|but|approval|approved|aprobado)\b/iu.test(
+    /\b(?:not|no|never(?:mind)?|forget|ignore|nunca|olvida|ignora|withdraw|revoke|rescind|scrap|disregard|reconsider|cancel|anulo|cancelo|olvídalo|hold|pause|stop|wait|espera|pausa|detén|unless|if|pending|retiro|revoco|salvo|si|pero|but|approval|approved|aprobado)\b/iu.test(
       name,
     )
   )
     return false;
-  if (name === original.sender.split("<", 1)[0]!.trim() && !name.includes("@"))
-    return true;
-  return email
-    ? /^\p{L}[\p{L}\p{M}'’-]*(?: (?:de |del |de la )?\p{L}[\p{L}\p{M}'’-]*)?$/u.test(
-        name,
-      )
-    : /^\p{Lu}[\p{L}\p{M}'’-]*$/u.test(name);
+  const display = displayName(original.sender);
+  if (display) return name.toLowerCase() === display;
+  // Without both a date and a matched mailbox, allow a lone given name
+  // only when the decision itself identifies the numbered request.
+  if (!date || !email) return referenced && /^\p{Lu}[\p{L}\p{M}'’-]*$/u.test(name);
+  return /^\p{L}[\p{L}\p{M}'’-]*(?: (?:de |del |de la )?\p{L}[\p{L}\p{M}'’-]*)?$/u.test(
+    name,
+  );
 }
 
-function decisionText(body: string, original: Letter, sender: string) {
+function decisionText(body: string, original: Letter, sender: string, ref: string) {
   const lines = body
     .trim()
     .split(/\r?\n/)
@@ -190,6 +197,7 @@ function decisionText(body: string, original: Letter, sender: string) {
     if (lines.pop()) quoted = true;
   }
   if (quoted) {
+    const referenced = references(ref).length > 0 && exact(lines[0] ?? "", ref);
     // Gmail wraps the date and author across lines. Avoid spanning a blank
     // line, another quote or a new decision in the reply.
     for (let count = 1; count <= Math.min(4, lines.length - 1); count++) {
@@ -197,7 +205,7 @@ function decisionText(body: string, original: Letter, sender: string) {
       if (parts.some((line) => !line || line.startsWith(">"))) break;
       const header = parts.join("\n");
       if (header.length > 320) break;
-      if (gmailHeader(header, original)) {
+      if (gmailHeader(header, original, referenced)) {
         lines.splice(-count);
         break;
       }
@@ -229,11 +237,7 @@ function decisionText(body: string, original: Letter, sender: string) {
   );
   // verifiedApproval has already matched this From address to the sole
   // recipient. A display name is evidence only as a complete signature.
-  const display = sender
-    .split("<", 1)[0]!
-    .trim()
-    .replace(/^"([^"]+)"$/, "$1")
-    .toLowerCase();
+  const display = displayName(sender);
   const names = original.to
     .split("@")[0]!
     .toLowerCase()
@@ -260,8 +264,6 @@ function decisionText(body: string, original: Letter, sender: string) {
 // unique subject and counterpart. A short decision need not repeat that subject.
 const decisions = new Set([
   "approval granted",
-  "aprobada",
-  "aprobado",
   "apruebo",
   "approuvé",
   "approuvée",
@@ -309,7 +311,7 @@ function shortDecision(body: string, ref: string) {
   text = text.toLowerCase().replace(/’/gu, "'").replace(/\s+/gu, " ");
   return (
     decisions.has(text) ||
-    /^(?:(?:i|we) approved?(?: it)?|(?:yes,? )?approved(?:,? thanks)?)$/u.test(
+    /^(?:(?:i|we) approved?(?: it)?|(?:yes,? )?approved(?:[,.]? thanks)?|(?:sí,? )?aprobad[oa](?:[,.]? gracias)?)$/u.test(
       text,
     )
   );
@@ -390,7 +392,7 @@ export function verifiedApproval(
       )
       ? verified
       : null;
-  const body = decisionText(last.messageText ?? "", first, last.sender);
+  const body = decisionText(last.messageText ?? "", first, last.sender, plan.reference);
   if (shortDecision(body, plan.reference)) return { ...verified, quote: body };
   if (!references(plan.reference).length) return null;
   if (

@@ -716,6 +716,41 @@ it("matches a full signature to the verified reply sender and retains withdrawal
     expect.soft(verify(tail), tail).toBeNull();
 });
 
+it("checks Gmail attribution before removing history from a short decision", () => {
+  const verify = (header: string, sender = "me@x.com", decision = "Approved.") => {
+    const original = { ...sent, sender };
+    const messageText = decision + "\n\n" + header + "\n> original";
+    return verifiedApproval(wait, [original], [original, { ...answer, to: "me@x.com", messageText }], now + 2000);
+  };
+  for (const header of [
+    "El mar, 22 dic 2026 a la(s) 10:15, Daniel (<me@x.com>) escribió:",
+    "El mar, 22 dic 2026 a la(s) 10:15 a.m., Daniel (<me@x.com>) escribió:",
+    "El mar, dic 22, 2026 a las 10:15, Daniel (<me@x.com>) escribió:",
+    "On Tue, Dec 22, 2026, <me@x.com> wrote:",
+  ])
+    expect.soft(verify(header)?.quote, header).toBe("Approved.");
+  const named = '"Daniel Ruiz" <me@x.com>';
+  expect.soft(verify("On Tuesday, Daniel Ruiz wrote:", named)?.quote).toBe("Approved.");
+  expect.soft(verify("On Tuesday, Dec 22, <me@x.com> wrote:", named)?.quote).toBe("Approved.");
+  expect.soft(verify("On Tuesday, Dec 22, Other Person <me@x.com> wrote:", named)).toBeNull();
+  for (const header of [
+    "On Tuesday, Never Mind <me@x.com> wrote:",
+    "On Tuesday, Forget It <me@x.com> wrote:",
+    "On Tuesday, Nevermind wrote:",
+    "El martes, Mejor Nunca <me@x.com> escribió:",
+    "On Tuesday, Unknown Author <me@x.com> wrote:",
+    "On Tuesday, Dan wrote:",
+    "On Tuesday, Dec 22, Never Mind <me@x.com> wrote:",
+    "On Tuesday, Dec 22, Forget It <me@x.com> wrote:",
+    "On Tuesday, Dec 22, Ignore That <me@x.com> wrote:",
+    "El martes, 22 dic 2026, Olvida Eso <me@x.com> escribió:",
+    "On Tuesday, Dec 22, Nevermind <me@x.com> wrote:",
+    "El martes, 22 dic 2026, Mejor Nunca <me@x.com> escribió:",
+  ])
+    expect.soft(verify(header), header).toBeNull();
+  expect.soft(verify("On Tuesday, Nevermind wrote:", "me@x.com", "Approved Q-184.")).toBeNull();
+});
+
 it("recognizes concise approvals only when Sent and the incoming subject uniquely identify the wait", () => {
   const verify = (messageText: string, subject = sent.subject) => {
     const original = { ...sent, subject };
@@ -731,6 +766,9 @@ it("recognizes concise approvals only when Sent and the incoming subject uniquel
     "Aprobada",
     "We approve it.",
     "Yes, approved!",
+    "Aprobado, gracias.",
+    "Sí, aprobado.",
+    "Approved. Thanks.",
     "Approuvée",
     "承認しました",
     "Freigegeben",
@@ -765,6 +803,9 @@ it("recognizes concise approvals only when Sent and the incoming subject uniquel
     "Not approved.",
     "Approved Q-184. No.",
     "Approved…?",
+    "Approved. Thanks. Forget it.",
+    "Sí, aprobado si firmas.",
+    "Aprobado, gracias. Mejor nunca.",
   ])
     expect.soft(verify(body), body).toBeNull();
   for (const subject of [
