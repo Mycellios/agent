@@ -1,0 +1,12 @@
+[Unit]
+Description=Verify Mycellios Turbo GPU result for this boot
+ConditionPathExists=/etc/default/grub.d/99-mycellios-turbo.cfg
+After=systemd-journald.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/lib/mycellios/turbo verify
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/run
+PrivateTmp=yes

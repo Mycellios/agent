@@ -1,11 +1,12 @@
 import {stageContributionComponent} from './contribution-component.mjs';
 import { createHash } from 'node:crypto';
 import { createReadStream } from 'node:fs';
-import { chmod, copyFile, lstat, mkdir, mkdtemp, writeFile } from 'node:fs/promises';
+import { chmod, copyFile, lstat, mkdir, mkdtemp, symlink, writeFile } from 'node:fs/promises';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 /** Linux x64 pilot; the same hosted frontend and existing headless service, no second engine. */
-export async function prepareLinuxInstaller({ desktopRoot, runtimeDeb, runtimeSha256, output, version, development, separateRuntime=false }) {
+export async function prepareLinuxInstaller({ desktopRoot, runtimeDeb, runtimeSha256, output, version, development, separateRuntime=false, turboPilot = false }) {
   if (!/^\d+\.\d+\.\d+$/.test(version)) throw new Error('Invalid Desktop version');
   if (!/^[a-f0-9]{64}$/.test(runtimeSha256)) throw new Error('A pinned runtime hash is required');
   const info = await lstat(runtimeDeb);
@@ -22,6 +23,8 @@ export async function prepareLinuxInstaller({ desktopRoot, runtimeDeb, runtimeSh
     await copyFile(path.join(desktopRoot, 'scripts', name), target);
     if (process.platform === 'linux') await chmod(target, 0o755);
   }
+  // Keep privileged files out of public builds until physical qualification.
+  const fpm = turboPilot === true ? await stageTurboPilot(stagedScripts) : undefined;
   await writeFile(manifest, JSON.stringify({ schema: 'mycellios-desktop-runtime/1', file: 'mycellios-runtime.deb', sha256: runtimeSha256 }, null, 2));
   if(separateRuntime)manifest=await stageContributionComponent({file:runtimeDeb,sha256:runtimeSha256,output,extension:'deb'});
   const agentRoot = path.resolve(desktopRoot, '../..');
@@ -51,9 +54,29 @@ export async function prepareLinuxInstaller({ desktopRoot, runtimeDeb, runtimeSh
       { from: path.join(repository, 'THIRD_PARTY.md'), to: 'licenses/THIRD_PARTY.md' },
     ],
     linux: { target: [{ target: 'AppImage', arch: ['x64'] }, { target: 'deb', arch: ['x64'] }], executableName: 'mycellios-desktop', syncDesktopName: true, icon: path.join(desktopRoot, 'assets/icon.png'), category: 'Utility', maintainer: 'Mycellios <support@mycellios.com>' },
-    deb: { compression: 'gz', depends: ['libgtk-3-0 | libgtk-3-0t64', 'libnotify4', 'libnss3', 'libxss1', 'libxtst6', 'xdg-utils', 'libatspi2.0-0', 'libuuid1', 'libasound2 | libasound2t64', 'libgbm1', 'libsecret-1-0', 'systemd', 'policykit-1', 'shared-mime-info'] },
+    deb: { compression: 'gz', ...(fpm ? { fpm } : {}), depends: [...(fpm ? ['python3'] : []), 'libgtk-3-0 | libgtk-3-0t64', 'libnotify4', 'libnss3', 'libxss1', 'libxtst6', 'xdg-utils', 'libatspi2.0-0', 'libuuid1', 'libasound2 | libasound2t64', 'libgbm1', 'libsecret-1-0', 'systemd', 'policykit-1', 'shared-mime-info'] },
     appImage: { compression: 'gzip' },
     publish: [],
   };
 }
 
+async function stageTurboPilot(stagedScripts) {
+  // Only the system DEB may supply the privileged helper, never the AppImage.
+  const scripts = path.dirname(fileURLToPath(import.meta.url));
+  const system = path.join(stagedScripts, 'system');
+  const lib = path.join(system, 'usr/lib/mycellios');
+  const units = path.join(system, 'usr/lib/systemd/system');
+  const wants = path.join(units, 'multi-user.target.wants');
+  await mkdir(lib, { recursive: true });
+  await mkdir(wants, { recursive: true });
+  for (const dir of [system, path.join(system, 'usr'), path.join(system, 'usr/lib'), lib,
+    path.dirname(units), units, wants]) await chmod(dir, 0o755);
+  for (const name of ['turbo', 'turbo-build', 'turbo-python', 'turbo-requirements.txt']) {
+    await copyFile(path.join(scripts, name), path.join(lib, name));
+    await chmod(path.join(lib, name), name.endsWith('.txt') ? 0o644 : 0o755);
+  }
+  await copyFile(path.join(scripts, 'mycellios-turbo.service'), path.join(units, 'mycellios-turbo.service'));
+  await chmod(path.join(units, 'mycellios-turbo.service'), 0o644);
+  await symlink('../mycellios-turbo.service', path.join(wants, 'mycellios-turbo.service'));
+  return ['--before-remove', path.join(scripts, 'turbo-prerm'), system + '/=/'];
+}

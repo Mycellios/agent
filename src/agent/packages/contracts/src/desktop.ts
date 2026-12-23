@@ -241,7 +241,20 @@ export type DesktopVoiceOverlayState = {
   labels: { mute: string; unmute: string; end: string; open: string };
 };
 
+export type TurboGpuStatus = {
+  state: "unsupported" | "installable" | "available" | "pending" | "active" | "failed" | "disabling";
+  beforeMs?: number;
+  afterMs?: number;
+  error?: "preparation" | "measurement" | "change";
+};
+
 export interface MycelliosDesktop {
+  turboGpu?: {
+    status(): Promise<TurboGpuStatus>;
+    enable(): Promise<TurboGpuStatus>;
+    disable(): Promise<TurboGpuStatus>;
+    measure(): Promise<TurboGpuStatus>;
+  };
   /** Recent text of opened conversations, sealed at rest on this PC; the server snapshot replaces it. */
   conversationHistory?: {
     read(scope: DesktopConversationScope): Promise<DesktopConversationText[]>;

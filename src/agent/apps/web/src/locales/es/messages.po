@@ -21598,3 +21598,119 @@ msgstr "El permiso se aplica a tu cuenta. Se mantiene tu modelo predeterminado."
 #: src/pages/settings/VastModelSettings.tsx
 msgid "Accept and enable Muse"
 msgstr "Aceptar y activar Muse"
+
+#: src/components/TurboGpuControl.tsx
+msgid "View requirements"
+msgstr "Ver requisitos"
+
+#: src/components/TurboGpuControl.tsx
+msgid "Restart pending"
+msgstr "Reinicio pendiente"
+
+#: src/components/TurboGpuControl.tsx
+msgid "Module verified"
+msgstr "Módulo verificado"
+
+#: src/components/TurboGpuControl.tsx
+msgid "Verification failed"
+msgstr "Verificación fallida"
+
+#: src/components/TurboGpuControl.tsx
+msgid "Restart to disable"
+msgstr "Reinicia para desactivar"
+
+#: src/components/TurboGpuControl.tsx
+msgid "Requires Debian or Ubuntu, one RTX 3090, GRUB, Secure Boot off and GPU Unlock 2.0.0. Pause GPU work before testing."
+msgstr "Requiere Debian o Ubuntu, una sola RTX 3090, GRUB, Secure Boot desactivado y GPU Unlock 2.0.0. Pausa las tareas de la GPU antes de la prueba."
+
+#: src/components/TurboGpuControl.tsx
+msgid "Desktop tests the GPU locally with PyTorch, then asks for administrator access to change Linux boot settings. You could lose video output or need system recovery. Performance may not improve."
+msgstr "Desktop prueba la GPU localmente con PyTorch y después solicita permiso de administrador para cambiar el arranque de Linux. Podrías perder la salida de vídeo o tener que recuperar el sistema. El rendimiento podría no mejorar."
+
+#: src/components/TurboGpuControl.tsx
+msgid "Restart your computer when ready, then reopen Desktop to check the result."
+msgstr "Reinicia el equipo cuando quieras y vuelve a abrir Desktop para comprobar el resultado."
+
+#: src/components/TurboGpuControl.tsx
+msgid "GPU Unlock could not be verified. You can undo the boot change."
+msgstr "No se ha podido verificar GPU Unlock. Puedes revertir el cambio de arranque."
+
+#: src/components/TurboGpuControl.tsx
+msgid "The module is verified. Only a local test can compare performance."
+msgstr "El módulo está verificado. Para comparar el rendimiento hace falta una prueba local."
+
+#: src/components/TurboGpuControl.tsx
+msgid "No baseline is available on this profile."
+msgstr "Este perfil no tiene una medición inicial."
+
+#: src/components/TurboGpuControl.tsx
+msgid "BF16 matrix multiplication · lower is better"
+msgstr "Multiplicación de matrices BF16 · menos tiempo es mejor"
+
+#: src/components/TurboGpuControl.tsx
+msgid "Before"
+msgstr "Antes"
+
+#: src/components/TurboGpuControl.tsx
+msgid "After"
+msgstr "Después"
+
+#: src/components/TurboGpuControl.tsx
+msgid "Checking GPU…"
+msgstr "Comprobando la GPU…"
+
+#: src/components/TurboGpuControl.tsx
+msgid "Measurement failed. Pause GPU tasks and check the NVIDIA driver before retrying. No boot change was requested."
+msgstr "Falló la medición. Pausa las tareas de la GPU y comprueba el controlador de NVIDIA antes de reintentar. No se solicitó ningún cambio de arranque."
+
+#: src/components/TurboGpuControl.tsx
+msgid "Could not confirm the change. Close and reopen to check the current state."
+msgstr "No se pudo confirmar el cambio. Cierra y vuelve a abrir este panel para comprobar el estado."
+
+#: src/components/TurboGpuControl.tsx
+msgid "Test and enable"
+msgstr "Probar y activar"
+
+#: src/components/TurboGpuControl.tsx
+msgid "Cancel activation"
+msgstr "Cancelar activación"
+
+#: src/components/TurboGpuControl.tsx
+msgid "Undo boot change"
+msgstr "Revertir cambio de arranque"
+
+#: src/components/TurboGpuControl.tsx
+msgid "Measure GPU"
+msgstr "Medir GPU"
+
+#: src/components/TurboGpuControl.tsx
+msgid "Installation available"
+msgstr "Instalación disponible"
+
+#: src/components/TurboGpuControl.tsx
+msgid "Requires Debian or Ubuntu, one RTX 3090, GRUB and Secure Boot off. Pause GPU work before testing."
+msgstr "Requiere Debian o Ubuntu, una sola RTX 3090, GRUB y Secure Boot desactivado. Pausa las tareas de la GPU antes de la prueba."
+
+#: src/components/TurboGpuControl.tsx
+msgid "With your permission, Desktop downloads about 370 MB from GitHub (Zagitta GPU Unlock 2.0.0) and NVIDIA, installs build dependencies from your distribution, builds the kernel module with DKMS and updates GRUB. You restart manually. Undoing the boot change leaves packages installed."
+msgstr "Con tu permiso, Desktop descargará unos 370 MB de GitHub (GPU Unlock 2.0.0 de Zagitta) y NVIDIA, instalará dependencias de compilación de tu distribución, compilará el módulo del kernel con DKMS y actualizará GRUB. Tendrás que reiniciar manualmente. Al revertir el cambio de arranque, los paquetes seguirán instalados."
+
+#: src/components/TurboGpuControl.tsx
+msgid "Preparing PyTorch with CUDA and testing the GPU… Downloads and installation may take a while. Keep Desktop open."
+msgstr "Preparando PyTorch con CUDA y probando la GPU… La descarga y la instalación pueden tardar. Mantén Desktop abierto."
+
+#: src/components/TurboGpuControl.tsx
+msgid "Install and enable"
+msgstr "Instalar y activar"
+
+#: src/components/TurboGpuControl.tsx
+msgid "Installation did not finish. Check your connection and administrator permissions, then try again."
+msgstr "La instalación no terminó. Comprueba la conexión y los permisos de administrador y vuelve a intentarlo."
+
+#: src/components/TurboGpuControl.tsx
+msgid "Desktop reuses compatible PyTorch with CUDA. If needed, it automatically downloads about 4 GB from PyPI and installs it for your user account only. This requires 15 GB of free space."
+msgstr "Desktop reutiliza PyTorch con CUDA si es compatible. Si hace falta, descarga automáticamente unos 4 GB de PyPI y lo instala solo para tu usuario. Necesita 15 GB de espacio libre."
+
+#: src/components/TurboGpuControl.tsx
+msgid "Could not prepare PyTorch with CUDA. Check your connection and make sure you have 15 GB free, then try again. Boot settings are unchanged."
+msgstr "No se pudo preparar PyTorch con CUDA. Comprueba tu conexión y asegúrate de tener 15 GB libres antes de reintentar. El arranque sigue sin cambios."

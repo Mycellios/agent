@@ -4459,3 +4459,29 @@
   Check meeting.test.tsx, side-question.test.ts, node scripts/verify-meeting-audio.mjs
   and Electron scripts/verify-meeting-desktop.cjs. Local fixtures do not qualify
   live Meet admission, speech recognition or audibility to a remote participant.
+
+- Desktop GPU Turbo is opt-in and separate from contribution, wallet and model
+  placement. Only isolated Debian qualification builds using
+  prepareLinuxInstaller with turboPilot set to true include the privileged
+  helper and boot verification service. Keep public installers disabled
+  until the physical checks below pass. On Debian/Ubuntu with systemd, initramfs-tools,
+  GRUB and a single NVIDIA RTX 3090, offer GPU Unlock installation only
+  with explicit install-enable consent. After native activation consent,
+  turbo-python probes system CUDA PyTorch or prepares a versioned per-user
+  benchmark directory on CPython 3.10–3.14. Refresh turbo-requirements.txt
+  with turbo-lock.py and review wheel hashes before shipping. Use only
+  verified binary wheels, never global pip, and download only on consented activation or manual measurement, never on
+  status or startup. Keep this private benchmark separate from the Engine
+  accelerator rollout. Check python3 apps/desktop/scripts/turbo_python_test.py. The packaged
+  turbo-build uses an unprivileged transient unit and pins upstream GPU
+  Unlock 2.0.0 and both NVIDIA downloads by SHA-256. Recheck the two DEBs,
+  DKMS module and boot image before adding a GRUB target. Do not take over
+  partial or foreign installs. Undo removes the target and leaves packages
+  installed. Never accept commands, downloads or paths from the renderer
+  or change Secure Boot. Keep the native consent and polkit prompts,
+  PCI-specific target, independent boot receipt and user-controlled reboot.
+  Recover by removing the Mycellios target from the GRUB entry for one boot
+  and disabling Turbo. Test with python3 apps/desktop/scripts/turbo_test.py,
+  node --test apps/desktop/scripts/linux-installer.test.mjs and focused
+  Turbo GPU tests. Qualify activation, restart, recovery and removal on
+  physical hardware before enabling distribution.

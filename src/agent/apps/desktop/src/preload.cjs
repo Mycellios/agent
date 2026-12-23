@@ -132,6 +132,12 @@ const desktopBridge = {
       return () => ipcRenderer.off("desktop.preview.changed", handler);
     },
   },
+  ...(process.platform === "linux" ? { turboGpu: {
+    status: () => ipcRenderer.invoke("desktop.turboGpu", "status"),
+    enable: () => ipcRenderer.invoke("desktop.turboGpu", "enable"),
+    disable: () => ipcRenderer.invoke("desktop.turboGpu", "disable"),
+    measure: () => ipcRenderer.invoke("desktop.turboGpu", "measure"),
+  } } : {}),
   runtime: {
     status: () => ipcRenderer.invoke("desktop.runtime.status"),
     identify: () => ipcRenderer.invoke("desktop.runtime.identify"),

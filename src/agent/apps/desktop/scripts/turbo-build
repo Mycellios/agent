@@ -1,0 +1,61 @@
+#!/usr/bin/python3 -I
+"""Unprivileged GPU Unlock builder. Only binary Debian packages go to stdout."""
+import hashlib
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+import urllib.request
+
+REV = '7eb51bccae0a0b7e599e084d971170e9a1e82d0c'
+NVIDIA = 'https://download.nvidia.com/XFree86/'
+INPUTS = (
+    ('source.tar.gz', 'https://codeload.github.com/Zagitta/gpu-unlock/tar.gz/' + REV,
+     '48b08c2f487095939540d95c688087c644f77945c13d05dc7e7ea88bf8a90871', 16 << 20),
+    ('NVIDIA-kernel-module-source-610.43.03.tar.xz', NVIDIA + 'NVIDIA-kernel-module-source/',
+     '7e118923c7a23edc36114d63273a46e3e04e9af98695a42203e7ac2dfe9fc1dc', 32 << 20),
+    ('NVIDIA-Linux-x86_64-610.43.03-no-compat32.run', NVIDIA + 'Linux-x86_64/610.43.03/',
+     'e084451db730a6df29d3d74f655749c4d236e3c945f7d94b5205e84318fe2f90', 350 << 20),
+)
+
+
+def download(folder, name, url, expected, limit):
+    digest = hashlib.sha256()
+    if url.endswith('/'):
+        url += name
+    with urllib.request.urlopen(url, timeout=90) as response, (folder / name).open('xb') as out:
+        if response.url != url:
+            raise ValueError('Unexpected redirect')
+        while block := response.read(1024 * 1024):
+            limit -= len(block)
+            if limit < 0:
+                raise ValueError('Oversized GPU input')
+            digest.update(block)
+            out.write(block)
+    if digest.hexdigest() != expected:
+        raise ValueError('Unexpected GPU input digest')
+
+
+def build(folder):
+    for entry in INPUTS:
+        download(folder, *entry)
+    source = folder / ('gpu-unlock-' + REV)
+    env = dict(PATH='/usr/sbin:/usr/bin:/sbin:/bin', HOME=str(folder), LC_ALL='C.UTF-8',
+               GPU_UNLOCK_INPUTS=str(folder), DEB_BUILD_OPTIONS='parallel=2')
+    subprocess.run(['/usr/bin/tar', '-xzf', 'source.tar.gz'], cwd=folder, check=True,
+                   env=env, stdout=sys.stderr)
+    subprocess.run(['/usr/bin/dpkg-buildpackage', '-b', '-us', '-uc'], cwd=source,
+                   env=env, check=True, stdout=sys.stderr)
+    for package in ('firmware', 'dkms'):
+        with (folder / f'gpu-unlock-{package}_2.0.0_all.deb').open('rb') as stream:
+            sys.stdout.buffer.write(os.fstat(stream.fileno()).st_size.to_bytes(8, 'big'))
+            shutil.copyfileobj(stream, sys.stdout.buffer)
+
+
+if __name__ == '__main__':
+    if os.geteuid() == 0:
+        raise SystemExit('GPU builds must be unprivileged')
+    with tempfile.TemporaryDirectory(dir='/var/tmp') as work:
+        build(Path(work))
