@@ -174,3 +174,13 @@ it("cites the dated plan and every intervening time correction", () => {
   const result = plans(train, meeting, "It now arrives at 09:00", "It now arrives at 11:30");
   expect(result.conflicts[0]?.sources.sort()).toEqual(["0", "1", "2", "3"]);
 });
+
+it.each([
+  "Actually, my train arrives at 9:00 am",
+  "My train has been delayed to 09:00",
+  "Mejor dicho, mi tren llega a las 9:00",
+])("uses an unambiguous arrival correction without repeating the place or day: %s", (edit) => {
+  const result = plans(train, meeting, edit);
+  expect(result.conflicts).toEqual([]);
+  expect(result.events[0]).toMatchObject({ time: "09:00", sources: ["0", "2"] });
+});

@@ -65,3 +65,45 @@ it("only claims in a focused, unmuted tab and opens the unread Space without con
     localStorage.removeItem("mycellios:notifications:v1:user");
   }
 });
+
+it.each(["visible", "hidden"] as const)("claims once for an unfocused %s Desktop, even with a stale hidden roster", async (visibility) => {
+  Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+  vi.clearAllMocks();
+  const focused = vi.spyOn(document, "hasFocus").mockReturnValue(false);
+  const visible = vi.spyOn(document, "visibilityState", "get").mockReturnValue(visibility);
+  const show = vi.fn(async () => {});
+  vi.stubGlobal("mycelliosDesktop", { notifications: { show, status: async () => ({ supported: true }) } });
+  vi.stubGlobal("Notification", { permission: "denied" });
+  const root = createRoot(document.createElement("div"));
+  const key = "mycellios:notifications:v1:user";
+  const check = () => act(async () => { window.dispatchEvent(new Event("focus")); });
+  try {
+    await act(async () => root.render(<SuggestionToasts userId="user" open={vi.fn()}
+      bots={[{ spaceId: "s", unread: visibility === "visible" }, { spaceId: "s", unread: false }]} />));
+    expect(claim).not.toHaveBeenCalled();
+    vi.stubGlobal("Notification", { permission: "granted" });
+    for (const prefs of [{ attentionOnly: true }, { mutedUntil: Date.now() + 60000 }, { enabled: false }]) {
+      localStorage.setItem(key, JSON.stringify(prefs));
+      await check();
+      expect(claim).not.toHaveBeenCalled();
+    }
+    localStorage.setItem(key, JSON.stringify({ sound: false }));
+    await check();
+    expect(show).toHaveBeenCalledWith({
+      title: "Mycellios", body: "You have a private suggestion.", silent: true,
+      tag: "mycellios:user:suggestion:notice",
+      url: expect.stringMatching(/\/app\?noticeSpace=s&settings=proactivity&space=s&followUps=list$/),
+    });
+    visible.mockReturnValue("visible");
+    focused.mockReturnValue(true);
+    await check();
+    expect(show).toHaveBeenCalledOnce();
+    expect(info).not.toHaveBeenCalled();
+  } finally {
+    await act(async () => root.unmount());
+    focused.mockRestore();
+    visible.mockRestore();
+    vi.unstubAllGlobals();
+    localStorage.removeItem(key);
+  }
+});

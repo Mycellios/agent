@@ -187,8 +187,8 @@ async function evidence(db: Db, session: Session, now: Date) {
         ]);
         return !session.selected?.data.history.some(
           (r) =>
-            r.at > now.getTime() - 14 * DAY &&
-            ((r.id === id && r.action === "dismiss") || (r.kind === "waiting" && r.action === "stop")),
+            (r.kind === "waiting" && r.action === "stop") ||
+            (r.id === id && r.action === "dismiss" && r.at > now.getTime() - 14 * DAY),
         );
       })
     : [];
@@ -302,6 +302,17 @@ async function evidence(db: Db, session: Session, now: Date) {
     deadlines,
   };
 }
+// Stop is an active preference until reset. Keep just one per kind so
+// compaction of the two-week feedback window cannot undo it.
+function activeHistory(data: Journal, now: number) {
+  const stopped = new Set<AssistanceOffer["kind"]>();
+  return data.history.filter((r) => {
+    if (r.action !== "stop") return r.at > now - 14 * DAY;
+    if (stopped.has(r.kind)) return false;
+    stopped.add(r.kind);
+    return true;
+  });
+}
 function presentation(e: Awaited<ReturnType<typeof evidence>>, data: Journal, now: number, mail: boolean) {
   const all = [...e.base];
   for (const w of e.waits) {
@@ -339,7 +350,7 @@ function presentation(e: Awaited<ReturnType<typeof evidence>>, data: Journal, no
       );
     }
   }
-  const history = data.history.filter((r) => r.at > now - 14 * DAY);
+  const history = activeHistory(data, now);
   const offers = all.filter((o) => {
     const own = history.filter((r) => r.id === o.id);
     o.useful = own.some((r) => r.action === "useful");
@@ -479,7 +490,7 @@ async function snapshot(db: Db, { userId, spaceId }: Owner, now: Date) {
     checkedAt,
     ...(await allowance(db, owner, now)),
     budget: memory.dailyLimitMicrounits,
-    history: primary && !confirm && data ? data.history.filter((r) => r.at > now.getTime() - 14 * DAY) : [],
+    history: primary && !confirm && data ? activeHistory(data, now.getTime()) : [],
     offers: e && data ? presentation(e, data, now.getTime(), verified) : [],
   };
   return { view, rows, saved, session, mail, verification, e, raw: user.micoDefaults };
@@ -665,24 +676,35 @@ function schedule(view: AssistanceView, now: Date, waits: Wait[]) {
       if (timed && !when) return [];
       const delay = delayMinutes(controls.pace, o.kind, history, now.getTime()) * IDLE;
       let next = when?.getTime() ?? last + delay;
-      if (o.kind === "conflict" && o.due) next = Math.min(next, Date.parse(o.due) - 30 * IDLE);
-      next = Math.max(next, o.laterUntil ?? 0, o.notBefore ? Date.parse(o.notBefore) : 0, now.getTime());
-      if (o.due && next >= Date.parse(o.due)) return [];
+      const floor = Math.max(o.laterUntil ?? 0, o.notBefore ? Date.parse(o.notBefore) : 0, now.getTime());
+      const due = o.due ? Date.parse(o.due) : Infinity;
+      if (o.kind === "conflict" && o.due) {
+        next = Math.min(next, due - 30 * IDLE);
+        // If the deadline precedes the next opening, the previous local
+        // evening is the last opportunity. Pace may yield, snooze never does.
+        const deadline = localClock(new Date(due), zone)!;
+        if (deadline.minutes <= settings.startHour * 60 || deadline.minutes >= settings.endHour * 60) {
+          const day = new Date(Date.parse(deadline.date) - (deadline.minutes <= settings.startHour * 60 ? DAY : 0))
+            .toISOString().slice(0, 10);
+          const close = zonedDateTime(day + "T" + String(settings.endHour - 1).padStart(2, "0") + ":59", zone);
+          if (close) next = Math.min(next, close.getTime());
+        }
+      }
+      next = Math.max(next, floor);
+      const target = localClock(new Date(next), zone)!;
+      if (target.minutes < settings.startHour * 60 || target.minutes >= settings.endHour * 60) {
+        const date = new Date(Date.parse(target.date) + (target.minutes >= settings.endHour * 60 ? DAY : 0))
+          .toISOString().slice(0, 10);
+        const opening = zonedDateTime(date + "T" + String(settings.startHour).padStart(2, "0") + ":00", zone);
+        if (!opening || opening.getTime() < next) return [];
+        next = opening.getTime();
+      }
+      if (next >= due) return [];
       return [{ offer: o, next, timed }];
     })
-    .sort((a, b) => a.next - b.next || Number(!!b.timed) - Number(!!a.timed));
-  const first = candidates[0];
-  if (!first) return;
-  const target = localClock(new Date(first.next), zone)!;
-  if (target.minutes < settings.startHour * 60 || target.minutes >= settings.endHour * 60) {
-    const date = new Date(Date.parse(target.date) + (target.minutes >= settings.endHour * 60 ? DAY : 0))
-      .toISOString()
-      .slice(0, 10);
-    first.next =
-      zonedDateTime(date + "T" + String(settings.startHour).padStart(2, "0") + ":00", zone)?.getTime() ??
-      now.getTime() + 60 * IDLE;
-  }
-  return first;
+    .sort((a, b) => a.next - b.next || Number(b.offer.kind === "conflict") - Number(a.offer.kind === "conflict") ||
+      Number(b.timed) - Number(a.timed));
+  return candidates[0];
 }
 export async function dispatchAssistance(deps: Dispatch, trigger: string) {
   const db = deps.prisma;

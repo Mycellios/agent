@@ -258,10 +258,12 @@ function safePlanText(text: string) {
 export function closedTask(text: string) {
   if (!safePlanText(text)) return;
   const match = text.toLowerCase().match(
-    /^(?:(?:done|finished|completed|hecho|listo|terminado)[,.!]?\s+)?(?:(?:i(?:'ve| have)?|ya he|ya|he)\s+)?(?:already\s+)?(reserved|booked|reservé|reservado|sent|envié|enviado|submitted|entregué|entregado|cancelled|canceled|cancelé|cancelado|cancelada|anulé|anulado|anulada|cancelo|cancelar|cancel|finished|completed|terminé|terminado)\s+(.+)$/u,
+    /^(?:(?:done|finished|completed|hecho|listo|terminado)[,.!]?\s+)?(?:(?:i(?:'ve| have)?|ya he|ya|he)\s+)?(?:already\s+)?(paid|pagué|pagado|reserved|booked|reservé|reservado|sent|envié|enviado|submitted|entregué|entregado|cancelled|canceled|cancelé|cancelado|cancelada|anulé|anulado|anulada|cancelo|cancelar|cancel|finished|completed|terminé|terminado)\s+(.+)$/u,
   );
   if (!match) return;
   const verbs: Record<string, string> = {
+    paid: "pay", pagué: "pagar", pagado: "pagar",
+    finished: "finish", completed: "complete", terminé: "terminar", terminado: "terminar",
     reserved: "reserve", booked: "book", reservé: "reservar", reservado: "reservar",
     sent: "send", envié: "enviar", enviado: "enviar", submitted: "submit",
     entregué: "entregar", entregado: "entregar",

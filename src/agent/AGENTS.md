@@ -679,6 +679,9 @@
   when it falls outside the recent-message window. Never restore deleted text.
   Keep the private notice generic and bound to the current owner, Space and
   unread message. Opening Follow-ups acknowledges only the displayed notice.
+  Background Desktop notifications use the same claim and open only the
+  validated Follow-ups destination in the matching Space. Keep stopped types
+  disabled until reset, independently of the 14-day feedback window.
   Manual Gmail checks reuse the same read-only job and consent checks. Verify
   both quotes before accepting a model-assisted conflict in the existing review.
   Test assistance policy, owner isolation and Proactivity settings alongside

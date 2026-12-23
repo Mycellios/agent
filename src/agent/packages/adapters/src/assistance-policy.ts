@@ -9,6 +9,7 @@ type Event = {
   time: string;
   place: string;
   person: string;
+  transport?: string;
   spanish: boolean;
 };
 const days = [
@@ -89,7 +90,11 @@ export function detectPlans(messages: Source[], zone: string, now: number) {
       });
     }
     for (const part of m.text.split(/[.;!\n]|\s+(?:and|pero|but|y)\s+(?=I |my |he |tengo |mi )/i)) {
-      const text = part.trim();
+      const original = part.trim();
+      const text = original.replace(/^(?:actually|mejor dicho|correction|corrección)[,:]?\s+/iu, "");
+      const vehicle = text.match(/^(?:my|mi) (train|tren|flight|vuelo|bus|autobús)\b/iu)?.[1]?.toLowerCase();
+      const transport = vehicle?.replace("tren", "train").replace("vuelo", "flight").replace("autobús", "bus");
+      const delayed = transport && /\b(?:has been delayed to|is delayed to|se ha retrasado a las)\b/i.test(text);
       const arrival =
         /^(?:my (?:train|flight|bus) (?:arrives|lands)|i (?:arrive|land)|it now arrives|mi (?:tren|vuelo|autobús) (?:llega|aterriza)|llego|aterrizo)\b/i.test(
           text,
@@ -112,8 +117,8 @@ export function detectPlans(messages: Source[], zone: string, now: number) {
         (e) =>
           (name
             ? e.person.toLowerCase() === name.toLowerCase()
-            : arrival || /train|flight|tren|vuelo/i.test(text)
-              ? !e.person
+            : arrival || delayed || /train|flight|tren|vuelo/i.test(text)
+              ? !e.person && (!transport || !e.transport || transport === e.transport)
               : false) &&
           (!day || day === e.day) &&
           (!place || place === e.place),
@@ -126,7 +131,7 @@ export function detectPlans(messages: Source[], zone: string, now: number) {
       if (
         matches.length === 1 &&
         (/\b(moved|rescheduled|now|changed|ahora|cambiado|movido|correction)\b/i.test(text) ||
-          (day && place && arrival))
+          delayed || (original !== text && arrival) || (day && place && arrival))
       ) {
         const old = matches[0]!;
         if (old.time !== time) {
@@ -141,6 +146,7 @@ export function detectPlans(messages: Source[], zone: string, now: number) {
         time,
         place,
         person: arrival ? "" : name,
+        transport,
         sources: [m.id],
         spanish: /\b(mi|llego|he|tengo|quedo|aterrizo)\b/i.test(text),
       };

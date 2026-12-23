@@ -767,6 +767,74 @@ const url = process.env.TEST_DATABASE_URL;
     expect(messages).toHaveLength(2);
     expect(messages.every((m) => m.clientNonce?.startsWith("follow-up:"))).toBe(true);
   });
+  it.each([
+    ["I need to send the report", "I finished the report", "I sent the report"],
+    ["I need to pay the taxes", "I completed the taxes", "I paid the taxes"],
+    ["Tengo que enviar el informe", "Terminé el informe", "He enviado el informe"],
+    ["Necesito pagar los impuestos", "He terminado los impuestos", "Ya pagué los impuestos"],
+  ])("requires the same action across private chats: %s", async (plan, unrelated, done) => {
+    await task(plan);
+    expect((await selectPrimary()).offers).toHaveLength(1);
+    await send(unrelated, now);
+    expect((await read()).offers).toHaveLength(1);
+    await send(done, new Date(now.getTime() + 1000));
+    expect((await read()).offers).toEqual([]);
+  });
+  it("keeps stopped types across history expiry and settings saves until reset", async () => {
+    await send("I need to prepare the proposal", past);
+    const list = await selectPrimary();
+    const stopped = await change(list.revision, { kind: "rate", id: list.offers[0]!.id, action: "stop" });
+    vi.setSystemTime(new Date("2027-01-03T12:00:00Z"));
+    await send("I need to prepare the budget", new Date());
+    const saved = await change(stopped.revision, {
+      kind: "controls", controls: { ...stopped.controls, pace: "active" }, mailboxVersion: null,
+    });
+    expect(saved.offers).toEqual([]);
+    expect((await change(saved.revision, { kind: "reset" })).offers.length).toBeGreaterThan(0);
+  });
+  it.each([
+    ["UTC", "2026-12-18T18:50:00Z"],
+    ["Europe/Madrid", "2027-03-27T17:50:00Z"],
+    ["Europe/Madrid", "2027-10-30T16:50:00Z"],
+  ])("sends an early morning conflict before quiet hours in %s on %s", async (timezone, instant) => {
+    const evening = Date.parse(instant);
+    vi.setSystemTime(evening);
+    await system.user.update({ where: { id: scope.userId }, data: { timezone } });
+    const deps = fixture();
+    const dispatch = () => runAsTenant(scope, () => dispatchAssistance(deps, threadId));
+    await send("I need to prepare the proposal", new Date(evening - 120000));
+    const list = await selectPrimary();
+    await change(list.revision, {
+      kind: "controls", controls: { ...list.controls, contact: true }, mailboxVersion: null,
+    });
+    await dispatch();
+    expect(deps.notifications.send).toHaveBeenCalledOnce();
+    await send("My train arrives in Berlin tomorrow at 08:30.", new Date());
+    await send("I agreed to meet Kai at Berlin station tomorrow at 08:00.", new Date());
+    vi.setSystemTime(new Date(evening + 60000));
+    await dispatch();
+    expect(deps.jobs.enqueue).toHaveBeenLastCalledWith(followUpJob(threadId, "assist", new Date(evening + 9 * 60000)));
+    vi.setSystemTime(new Date(evening + 9 * 60000));
+    await dispatch();
+    expect(deps.notifications.send).toHaveBeenCalledTimes(2);
+  });
+  it("never wakes a snoozed conflict during quiet hours or after the meeting", async () => {
+    const deps = fixture();
+    await send("My train arrives in Berlin tomorrow at 08:30.", past);
+    await send("I agreed to meet Kai at Berlin station tomorrow at 08:00.", past);
+    const list = await selectPrimary();
+    vi.setSystemTime(new Date("2026-12-18T18:50:00Z"));
+    const later = await change(list.revision, { kind: "rate", id: list.offers[0]!.id, action: "later" });
+    await change(later.revision, {
+      kind: "controls", controls: { ...later.controls, contact: true }, mailboxVersion: null,
+    });
+    for (const time of ["2026-12-18T18:59Z", "2026-12-18T21:00Z", "2026-12-19T09:00Z"]) {
+      vi.setSystemTime(new Date(time));
+      await runAsTenant(scope, () => dispatchAssistance(deps, threadId));
+    }
+    expect(deps.jobs.enqueue).not.toHaveBeenCalled();
+    expect(deps.notifications.send).not.toHaveBeenCalled();
+  });
   it("snoozes, stops and resets suggestions, deduplicates dispatch and pauses on model changes", async () => {
     const deps = fixture();
     await send("I need to prepare the proposal.", past);
@@ -801,13 +869,14 @@ const url = process.env.TEST_DATABASE_URL;
     await dispatch();
     expect(deps.notifications.send).toHaveBeenCalledOnce();
     expect(JSON.stringify(deps.notifications.send.mock.calls)).not.toContain("proposal");
-    const notice = (action: "show" | "read", id?: string) =>
+    const notice = (action: "show" | "read" | "push", id?: string) =>
       runAsTenant(scope, () => followUpNotice(db.prisma, scope, { action, id }, { level: "all", bots: {}, previews: false, mutedUntil: null, taskReplies: true }));
     const claims = await Promise.all([notice("show"),notice("show")]);
     expect(claims.filter(Boolean)).toHaveLength(1);
     const noticeId = (await read()).noticeId!;
     expect(claims.find(Boolean)).toEqual({ id: noticeId });
     expect(await notice("show")).toBeNull();
+    expect(await notice("push", noticeId)).toBeNull();
     expect((await read()).noticeId).toBe(noticeId);
     await notice("read", noticeId);
     expect((await read()).noticeId).toBeUndefined();
