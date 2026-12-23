@@ -223,15 +223,26 @@ export function alertTime(
   return target.getTime() < end ? target : null;
 }
 
+const taskDay = String.raw`(?:(?:el|on|by|para(?: el)?)\s+)?(?:\d{4}-\d\d-\d\d|hoy|mañana|today|tomorrow|${weekdays.join("|")})`;
+const taskTime = String.raw`(?:a las?|at)\s+\d{1,2}(?::\d\d)?(?:\s*[ap]m)?`;
+const taskDeadline = new RegExp(String.raw`\s+(?:${taskDay}(?:\s+${taskTime})?|${taskTime})[.! ]*$`, "u");
+
 // Require the complete object, not just a shared noun or verb.
 function taskKey(text: string) {
   return text.toLowerCase()
     .replace(/^(?:tengo que|debo|necesito|me toca|voy a|i (?:must|need to|have to|will))\s+/, "")
-    .replace(/\s+(?:(?:el|on|by)\s+)?(?:\d{4}-\d\d-\d\d|hoy|mañana|today|tomorrow|(?:a las?|at)(?=\s+\d))\b.*$/u, "")
+    .replace(taskDeadline, "")
     .replace(/\b(?:a|an|the|un|una|el|la|los|las)\s+/g, "")
     .replace(/[.! ]+$/, "");
 }
-function closedTask(text: string) {
+function safePlanText(text: string) {
+  return !(
+    text.length > 240 ||
+    /[?¿\n]|\[secret|\b(no|not|maybe|if|si|quizás|quizá|remind|recuérdame|avísame)\b/iu.test(text)
+  );
+}
+export function closedTask(text: string) {
+  if (!safePlanText(text)) return;
   const match = text.toLowerCase().match(
     /^(?:(?:done|finished|completed|hecho|listo|terminado)[,.!]?\s+)?(?:(?:i(?:'ve| have)?|ya he|ya|he)\s+)?(?:already\s+)?(reserved|booked|reservé|reservado|sent|envié|enviado|submitted|entregué|entregado|cancelled|canceled|cancelé|cancelado|cancelada|anulé|anulado|anulada|cancelo|cancelar|cancel|finished|completed|terminé|terminado)\s+(.+)$/u,
   );
@@ -263,11 +274,7 @@ export function explicitPlans(
   const resolved: (z.infer<typeof Evidence> & { id: string })[] = [];
   for (const message of messages) {
     const text = message.text.trim();
-    if (
-      text.length > 240 ||
-      /[?¿\n]|\[secret|\b(no|not|maybe|if|si|quizás|quizá|remind|recuérdame|avísame)\b/iu.test(text)
-    )
-      continue;
+    if (!safePlanText(text)) continue;
     const bare =
       /^(?:cancelado|terminado|ya (?:lo|la) (?:hice|envié|entregué|terminé)|cancelled|canceled|done|finished|cancelar|déjalo|listo|hecho)[.! ]*$/iu.test(
         text,

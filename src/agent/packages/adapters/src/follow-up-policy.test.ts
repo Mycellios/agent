@@ -97,3 +97,13 @@ it("recognizes a completed plan without treating an unrelated cancellation as ev
     expect(explicitPlans([{ ...message, text }], state, "UTC").resolved).toEqual([]);
   expect(explicitPlans([{ ...message, text: "Ya la envié." }], state, "UTC").resolved).toHaveLength(1);
 });
+
+it.each([
+  ["I need to send the proposal on Friday at 15:00", "I sent the proposal"],
+  ["Tengo que enviar la propuesta el viernes a las 15:00", "Ya envié la propuesta"],
+  ["I need to reserve a hotel by Friday", "Done, I already reserved the hotel"],
+])("matches a weekday deadline by its complete object: %s", (text, done) => {
+  const plans = [text, text + " for Kai"].map((text, i) => ({ ...message, id: String(i), text }));
+  const result = explicitPlans([...plans, { ...message, text: done }], empty, "UTC");
+  expect(result.items.map((item) => item.source)).toEqual(["1"]);
+});

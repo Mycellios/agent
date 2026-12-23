@@ -169,3 +169,8 @@ it("treats a declined suggestion as feedback and lets a useful rating clear its 
   expect(delayMinutes("normal", "goal", [declined, { ...declined, action: "useful", at: now }], now)).toBe(15);
   expect(delayMinutes("normal", "idea", [declined], now)).toBe(30);
 });
+
+it("cites the dated plan and every intervening time correction", () => {
+  const result = plans(train, meeting, "It now arrives at 09:00", "It now arrives at 11:30");
+  expect(result.conflicts[0]?.sources.sort()).toEqual(["0", "1", "2", "3"]);
+});

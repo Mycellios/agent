@@ -31,7 +31,7 @@ import {
   type PrismaClient,
 } from "@mycellios/db";
 import { access, inputs, latest, privateMain, followUpsOn } from "./follow-ups.js";
-import { DAY, IDLE, explicitPlans, mergeFollowUps, alertTime, type Source } from "./follow-up-policy.js";
+import { DAY, IDLE, closedTask, explicitPlans, mergeFollowUps, alertTime, type State, type Source } from "./follow-up-policy.js";
 import {
   initial,
   fingerprint,
@@ -67,27 +67,31 @@ const privateTasks = (scope: Owner & { botId: string }) => ({
 async function evidence(db: Db, session: Session, now: Date) {
   const { scope, zone, settings } = session;
   const retained = session.selected?.data.deadlines.filter((d) => d.until > now.getTime()) ?? [];
-  const tasks = await db.thread.findMany({
-    where: privateTasks(scope),
-    orderBy: { createdAt: "desc" },
+  const active = await db.message.groupBy({
+    by: ["threadId"],
+    where: {
+      thread: privateTasks(scope),
+      role: "user",
+      authorUserId: null,
+      botId: null,
+      createdAt: { gte: new Date(now.getTime() - 7 * DAY) },
+    },
+    orderBy: [{ _max: { createdAt: "desc" } }, { threadId: "asc" }],
     take: 20,
+  });
+  const tasks = await db.thread.findMany({
+    where: {
+      ...privateTasks(scope),
+      id: { in: [...active.map((a) => a.threadId), ...retained.map((d) => d.threadId)] },
+    },
     select: { id: true, contextStartSeq: true, nextMessageSeq: true },
   });
-  const missing = retained
-    .map((d) => d.threadId)
-    .filter((id) => id !== scope.threadId && !tasks.some((t) => t.id === id));
-  if (missing.length)
-    tasks.push(
-      ...(await db.thread.findMany({
-        where: { ...privateTasks(scope), id: { in: missing } },
-        select: { id: true, contextStartSeq: true, nextMessageSeq: true },
-      })),
-    );
-  const messages: Source[] = [];
+  const collected: Source[] = [];
   const threads = new Map<string, string>();
-  const items: Awaited<ReturnType<typeof latest>>["state"]["items"] = [];
+  const pending = new Map<string, State>();
+  const reviewed = new Set<string>();
   const { state, row } = await latest(db, session, now);
-  let main: Source[] = [];
+
   for (const chat of [
     {
       id: scope.threadId,
@@ -113,8 +117,6 @@ async function evidence(db: Db, session: Session, now: Date) {
     if (ids.size) {
       const older = await inputs(db, local, -1, now, "", true, [...ids]);
       for (const m of older.messages) {
-        const pin = pins.find((d) => d.id === m.id);
-        if (pin && pin.hash !== fingerprint(m)) continue;
         recent.messages.push(m);
         recent.sequences.set(m.id, older.sequences.get(m.id)!);
       }
@@ -122,17 +124,55 @@ async function evidence(db: Db, session: Session, now: Date) {
     const seq = (m: Source) => recent.sequences.get(m.id)!;
     const sources = recent.messages.sort((a, b) => seq(a) - seq(b));
     for (const m of sources) threads.set(m.id, chat.id);
-    messages.push(...sources);
-    if (primary) main = sources;
-    let pending = primary ? state : { items: [], contextStart: local.start, lastAlert: null };
-    const quotes = new Map(sources.map((m) => [m.id, m.text]));
-    for (const m of sources) {
-      if (primary && row && seq(m) <= row.lastSeq) continue;
-      pending = mergeFollowUps(pending, [m], explicitPlans([m], pending, zone, quotes), settings, zone, "");
-    }
-    items.push(...pending.items);
+    collected.push(...sources);
+    pending.set(chat.id, primary ? state : { items: [], contextStart: local.start, lastAlert: null });
+    if (primary && row) for (const m of sources) if (seq(m) <= row.lastSeq) reviewed.add(m.id);
   }
-  messages.sort((a, b) => a.at.localeCompare(b.at));
+
+  // A shared digest binds a corrected event to its whole chain. A missing,
+  // edited or inaccessible member must never resurrect the original time.
+  const byId = new Map(collected.map((m) => [m.id, m]));
+  const digest = (ids: string[]) =>
+    ids.length === 1
+      ? fingerprint(byId.get(ids[0]!))
+      : fingerprint(ids.slice().sort().map((id) => byId.get(id)));
+  const invalid: Journal["deadlines"] = [];
+  for (const hash of new Set(retained.map((d) => d.hash))) {
+    const group = retained.filter((d) => d.hash === hash);
+    if (group.every((d) => threads.get(d.id) === d.threadId) && digest(group.map((d) => d.id)) === hash)
+      continue;
+    // Keep the failed chain bound while a surviving fragment could be replayed.
+    if (group.length > 1 && group.some((d) => byId.has(d.id))) invalid.push(...group);
+    for (const d of group) byId.delete(d.id);
+  }
+  const messages = [...byId.values()].sort((a, b) => a.at.localeCompare(b.at));
+  const main = messages.filter((m) => threads.get(m.id) === scope.threadId);
+  const quotes = new Map(messages.map((m) => [m.id, m.text]));
+  const closures: { ids: string[]; until: number }[] = [];
+  for (const m of messages) {
+    const chat = threads.get(m.id)!;
+    const matches = closedTask(m.text);
+    if (matches) {
+      // Only explicit, unique completions can cross a conversation boundary.
+      const candidates = [...pending.values()].flatMap((p) =>
+        p.items.filter((item) => {
+          const quote = quotes.get(item.source);
+          return quote && (item.at < m.at || (item.at === m.at && threads.get(item.source) === chat)) &&
+            matches(quote);
+        }).map((item) => ({ p, item })),
+      );
+      if (candidates.length === 1) {
+        const { p, item } = candidates[0]!;
+        p.items.splice(p.items.indexOf(item), 1);
+        if (item.due) closures.push({ ids: [item.source, m.id], until: Date.parse(item.due) });
+      }
+      continue;
+    }
+    if (reviewed.has(m.id)) continue;
+    const local = pending.get(chat)!;
+    pending.set(chat, mergeFollowUps(local, [m], explicitPlans([m], local, zone, quotes), settings, zone, ""));
+  }
+  const items = [...pending.values()].flatMap((p) => p.items);
   const plans = detectPlans(messages, zone, now.getTime());
   const waits = settings.waiting
     ? plans.waits.filter((w) => {
@@ -197,7 +237,7 @@ async function evidence(db: Db, session: Session, now: Date) {
   if (settings.commitment)
     for (const c of plans.conflicts) add(base, "conflict", c.title, c.draft, c.due, c.sources);
   for (const item of items) {
-    const source = messages.find((m) => m.id === item.source);
+    const source = byId.get(item.source);
     if (
       !source ||
       !item.evidenceHash ||
@@ -221,26 +261,40 @@ async function evidence(db: Db, session: Session, now: Date) {
           : (spanish ? "Próximo paso: " : "Next step: ") + task;
     add(base, item.topic, item.title, draft, item.due, [item.source]);
   }
-  // Keep only references to open evidence. Never reuse an old quotation.
-  const deadlines = new Map<string, Journal["deadlines"][number]>();
-  const retain = (id: string, until: number) => {
-    const m = messages.find((m) => m.id === id);
-    if (!m || !(until > now.getTime()) || (deadlines.get(id)?.until ?? 0) >= until) return;
-    deadlines.set(id, { threadId: threads.get(id)!, id, hash: fingerprint(m), until });
+  // Keep overlapping chains together, including when the 24-reference cap
+  // cuts through a deadline. Store only identifiers and hashes, never quotes.
+  const groups: { ids: string[]; until: number }[] = [];
+  const retain = (ids: string[], until: number) => {
+    if (!(until > now.getTime())) return;
+    const merged = new Set(ids);
+    for (const group of [...groups]) {
+      if (!group.ids.some((id) => merged.has(id))) continue;
+      for (const id of group.ids) merged.add(id);
+      until = Math.max(until, group.until);
+      groups.splice(groups.indexOf(group), 1);
+    }
+    groups.push({ ids: [...merged], until });
   };
   for (const offer of base)
-    if (offer.due) for (const source of offer.sources) retain(source.id, Date.parse(offer.due));
-  for (const w of waits) if (w.due) retain(w.source, Date.parse(w.due) + DAY);
+    if (offer.due && offer.kind !== "conflict") retain([offer.sources[0]!.id], Date.parse(offer.due));
+  for (const w of waits) if (w.due) retain([w.source], Date.parse(w.due) + DAY);
+  for (const c of closures) retain(c.ids, c.until);
   if (settings.commitment)
     for (const event of plans.events)
-      retain(event.source, zonedDateTime(event.day + "T" + event.time, zone)?.getTime() ?? 0);
+      retain(event.sources, zonedDateTime(event.day + "T" + event.time, zone)?.getTime() ?? 0);
+  const deadlines: Journal["deadlines"] = [...invalid];
+  for (const { ids, until } of groups.sort((a, b) => a.until - b.until)) {
+    if (deadlines.length + ids.length > 24) continue;
+    const hash = digest(ids);
+    for (const id of ids) deadlines.push({ threadId: threads.get(id)!, id, hash, until });
+  }
   return {
     waits,
     base,
     add,
     messages,
     main,
-    deadlines: [...deadlines.values()].sort((a, b) => a.until - b.until).slice(0, 24),
+    deadlines,
   };
 }
 function presentation(e: Awaited<ReturnType<typeof evidence>>, data: Journal, now: number, mail: boolean) {

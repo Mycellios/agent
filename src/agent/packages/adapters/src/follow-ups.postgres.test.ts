@@ -501,6 +501,97 @@ const url = process.env.TEST_DATABASE_URL;
     await send(completion, now, chat);
     expect((await read()).offers.map((o) => o.title)).toEqual(["I need to reserve a car"]);
   });
+  it.each(["It now arrives at 11:30", "I moved my meeting with Kai to 08:00"])(
+    "replays the full corrected event beyond both windows: %s",
+    async (correction) => {
+      await send("My flight arrives in Berlin on 2026-12-31 at 09:00", past);
+      const chat = await task("I agreed to meet Kai at Berlin station on 2026-12-31 at 10:00");
+      const edit = await send(correction, now, chat);
+      const conflict = (await selectPrimary()).offers[0]!;
+      expect(conflict.kind).toBe("conflict");
+      for (const id of [threadId, chat])
+        for (let i = 0; i < 61; i++) await send("thanks", now, id);
+      expect((await read()).offers).toEqual([conflict]);
+      vi.setSystemTime(new Date("2026-12-27T10:00:00Z"));
+      expect((await read()).offers).toEqual([conflict]);
+      await system.message.delete({ where: { id: edit.id } });
+      expect((await read()).offers).toEqual([]);
+    },
+  );
+  it("never restores an obsolete conflict after losing a correction", async () => {
+    await send("My flight arrives in Berlin on 2026-12-31 at 11:00", past);
+    await task("I agreed to meet Kai at Berlin station on 2026-12-31 at 10:00");
+    const edit = await send("It now arrives at 09:00", now);
+    expect((await selectPrimary()).offers).toEqual([]);
+    await system.message.delete({ where: { id: edit.id } });
+    expect((await read()).offers).toEqual([]);
+  });
+  it("invalidates the entire chain on an edited intermediate correction or a private scope change", async () => {
+    await send("My flight arrives in Berlin on 2026-12-31 at 11:00", past);
+    await task("I agreed to meet Kai at Berlin station on 2026-12-31 at 10:00");
+    const chat = await task("hello");
+    const edit = await send("It now arrives at 09:00", new Date(now.getTime() - 1000), chat);
+    await send("It now arrives at 11:30", now);
+    expect((await selectPrimary()).offers[0]?.sources).toHaveLength(4);
+    vi.setSystemTime(new Date("2026-12-27T10:00:00Z"));
+    expect((await read()).offers[0]?.title).toContain("11:30");
+    await system.message.update({
+      where: { id: edit.id },
+      data: { blocks: [{ kind: "text", text: "It now arrives at 09:05" }] },
+    });
+    expect((await read()).offers).toEqual([]);
+    await system.message.update({
+      where: { id: edit.id },
+      data: { blocks: [{ kind: "text", text: "It now arrives at 09:00" }] },
+    });
+    await system.thread.update({ where: { id: chat }, data: { memberUserId: "member" } });
+    expect((await read()).offers).toEqual([]);
+  });
+  it("keeps a reviewed main deadline closed after a private task completion ages out", async () => {
+    const deps = fixture();
+    await send("Tengo que enviar la propuesta el 2026-12-31 a las 15:00", past);
+    deps.transport.mockImplementation(async () =>
+      Response.json({ token: "expensive", maximumMicrounits: 3000 }),
+    );
+    await run(deps);
+    expect((await selectPrimary()).offers).toHaveLength(1);
+    const other = await system.bot.create({
+      data: { userId: scope.userId, spaceId: scope.spaceId, name: "Other", color: "ink" },
+    });
+    await send("Ya envié la propuesta", now, await task("hello", other.id));
+    expect((await read()).offers).toHaveLength(1);
+    const chat = await task("hello");
+    await send("Ya envié la propuesta", now, chat);
+    await runAsTenant(scope, () => dispatchAssistance(deps, chat));
+    expect((await read()).offers).toEqual([]);
+    vi.setSystemTime(new Date("2026-12-27T10:00:00Z"));
+    expect((await read()).offers).toEqual([]);
+  });
+  it("closes only explicit unique tasks across primary private chats", async () => {
+    await task("I need to reserve a hotel by Friday");
+    await task("I need to reserve a car");
+    await send("Done", now);
+    expect((await selectPrimary()).offers).toHaveLength(2);
+    await send("Done, I already reserved the hotel", now);
+    expect((await read()).offers.map((o) => o.title)).toEqual(["I need to reserve a car"]);
+    await send("I reserved the car", now, await task("hello"));
+    expect((await read()).offers).toEqual([]);
+  });
+  it("preserves ambiguous tasks across chats and ignores a shared chat", async () => {
+    const chat = await task("I need to reserve a hotel");
+    await task("I need to reserve a hotel tomorrow");
+    await send("I reserved the hotel", now, chat);
+    expect((await selectPrimary()).offers).toHaveLength(2);
+    await send("I need to reserve a car", past);
+    await send("I reserved the car", now, await task("hello", scope.botId, "member"));
+    expect((await read()).offers).toHaveLength(3);
+  });
+  it("includes recently active older tasks ahead of idle newer ones", async () => {
+    const chat = await task("hello");
+    for (let i = 0; i < 21; i++) await task("hello");
+    await send("I need to reserve a car", now, chat);
+    expect((await selectPrimary()).offers[0]?.title).toBe("I need to reserve a car");
+  });
   it("rechecks open deadlines outside both recent windows in main and private task chats", async () => {
     const deps = fixture();
     const main = await send("I need to send the proposal on 2026-12-31 at 15:00", past);

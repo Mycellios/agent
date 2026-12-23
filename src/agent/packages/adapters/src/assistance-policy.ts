@@ -4,7 +4,7 @@ import type { Wait } from "./assistance-mail.js";
 import { DAY, IDLE, type Source } from "./follow-up-policy.js";
 
 type Event = {
-  source: string;
+  sources: string[];
   day: string;
   time: string;
   place: string;
@@ -129,7 +129,10 @@ export function detectPlans(messages: Source[], zone: string, now: number) {
           (day && place && arrival))
       ) {
         const old = matches[0]!;
-        if (old.time !== time) Object.assign(old, { time, source: m.id });
+        if (old.time !== time) {
+          old.time = time;
+          if (!old.sources.includes(m.id)) old.sources.push(m.id);
+        }
         continue;
       }
       if (!(arrival || meeting) || !place || !day || (!arrival && !name)) continue;
@@ -138,7 +141,7 @@ export function detectPlans(messages: Source[], zone: string, now: number) {
         time,
         place,
         person: arrival ? "" : name,
-        source: m.id,
+        sources: [m.id],
         spanish: /\b(mi|llego|he|tengo|quedo|aterrizo)\b/i.test(text),
       };
       if (
@@ -160,7 +163,7 @@ export function detectPlans(messages: Source[], zone: string, now: number) {
       continue;
     const { person, time, spanish } = meeting;
     conflicts.push({
-      sources: [...new Set([arrival.source, meeting.source])],
+      sources: [...new Set([...arrival.sources, ...meeting.sources])],
       due: at.toISOString(),
       title: spanish
         ? `Llegas a las ${arrival.time}, después de tu cita con ${person} a las ${time}.`
