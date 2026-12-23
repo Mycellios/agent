@@ -21,21 +21,61 @@ const MAIN: ThreadShape = { id: "main", botId: "bot-1", taskBotId: null, started
 const SIDE: ThreadShape = { id: "side", botId: null, taskBotId: "bot-1", startedBy: "user", projectKey: "mico:bot-1", taskKey: "mico-task:bot-1:side" };
 
 /** One native turn; returns whether the computer lease was taken before the engine started. */
-async function turn(thread: ThreadShape, engine: string, options: { flag?: string; busy?: boolean; tool?: string } = {}) {
+async function turn(thread: ThreadShape, engine: string, options: {
+  flag?: string;
+  busy?: boolean;
+  ask?: boolean;
+  overlapWrite?: boolean;
+  tool?: string;
+  command?: string;
+  nextCommand?: string;
+  busyAfterRelease?: boolean;
+  taskReturn?: boolean;
+  projectPath?: string;
+} = {}) {
   vi.stubEnv("MYCELLIOS_NATIVE_CONCURRENCY", options.flag ?? "");
   const run = {
     id: "run-1", botId: "bot-1", threadId: thread.id, taskId: "task-1", spaceId: "space-1", userId: "user-1",
-    status: "queued", trigger: "user", sourceMessageId: "source-1", clientNonce: null, leaseFence: 0,
+    status: "queued", trigger: options.taskReturn ? "task_return" : "user", sourceMessageId: "source-1", clientNonce: null, leaseFence: 0,
   };
-  const leaseTaken = vi.fn(async () => [{ fence: 1 }]);
+  let fence = 0;
+  const leaseTaken = vi.fn(async () => [{ fence: ++fence }]);
+  const executions: string[] = [];
+  let nextResult: unknown;
+  let sideResult: unknown;
+  let writeStarted = false;
+  let unblockWrite!: () => void;
+  const writeGate = new Promise<void>(resolve => { unblockWrite = resolve; });
+  const release = vi.fn(async () => ({ count: 1 }));
+  let releasedDuringTurn = 0;
   let leasedBeforeTurn: number | undefined;
   let toolResult: unknown;
   let offered: AgentRunRequest | undefined;
   const runtimeRun = vi.fn(async function* (request: AgentRunRequest) {
     offered = request;
     leasedBeforeTurn = leaseTaken.mock.calls.length;
+    let writing;
+    if (options.overlapWrite) {
+      writing = request.executeTool!("write_file", { path: "notes.txt", content: "test" }, "write");
+      await vi.waitFor(() => expect(writeStarted).toBe(true));
+    }
     if (options.tool)
-      toolResult = await request.executeTool!(options.tool, { path: "notes.txt" }, "call-0").catch((error: unknown) => ({ thrown: String(error) }));
+      toolResult = await request.executeTool!(options.tool, options.command ? { command: options.command } : { path: "notes.txt" }, "call-0").catch((error: unknown) => ({ thrown: String(error) }));
+    if (options.ask) {
+      // Pi reports completion before yielding the ask event and persisting the pause.
+      await request.onToolCompleted?.({ name: "ask_user", executionId: "ask", durationMs: 1, paused: true });
+      sideResult = (await turn(SIDE, "pi", {
+        tool: "shell", command: "pwd", busy: release.mock.calls.length === 0,
+      })).toolResult;
+      releasedDuringTurn = release.mock.calls.length;
+      unblockWrite();
+      await writing;
+      yield { type: "ask" as const, text: "Which file?", executionId: "ask" };
+      return;
+    }
+    releasedDuringTurn = release.mock.calls.length;
+    if (options.nextCommand)
+      nextResult = await request.executeTool!("shell", { command: options.nextCommand }, "call-1");
     yield { type: "text" as const, text: "Done." };
     yield { type: "done" as const, text: "Done." };
   });
@@ -60,6 +100,13 @@ async function turn(thread: ThreadShape, engine: string, options: { flag?: strin
       count: vi.fn(async () => 0),
       updateMany: vi.fn(async ({ data }: { data: Record<string, unknown> }) => { Object.assign(run, data); return { count: 1 }; }),
     },
+    userActionAutoReviewPreference: { findUnique: async () => ({ enabled: false, skipApprovals: true }) },
+    externalEffect: {
+      ...empty,
+      create: async ({ data }: { data: object }) => ({ ...data, id: "effect-1" }),
+      updateMany: async () => ({ count: 1 }),
+      update: async () => ({}),
+    },
     chatGroup: { findMany: vi.fn(async () => []) },
     bot: {
       findUniqueOrThrow: vi.fn(async () => bot),
@@ -83,10 +130,10 @@ async function turn(thread: ThreadShape, engine: string, options: { flag?: strin
     task: { findUniqueOrThrow: vi.fn(async () => ({ id: run.taskId, prompt: "Do the work" })), findMany: vi.fn(async () => []) },
     computer: { updateMany: vi.fn(async () => ({ count: 1 })) },
     deploymentSettings: { findUnique: vi.fn(async () => ({ defaultModelProvider: "openrouter", defaultModelId: "fixture-model" })) },
-    computerExecutionLease: { updateManyAndReturn: leaseTaken, updateMany: vi.fn(async () => ({ count: 1 })) },
+    computerExecutionLease: { updateManyAndReturn: leaseTaken, updateMany: release },
     // Another run of this Mico holds the computer: its SKIP LOCKED lease reads return nothing.
     $queryRaw: vi.fn(async (strings: TemplateStringsArray) =>
-      options.busy && strings.join("?").includes("SKIP LOCKED") ? [] : [{ id: "row-1", scope: "dedicated" }]),
+      (options.busy || (options.busyAfterRelease && release.mock.calls.length)) && strings.join("?").includes("SKIP LOCKED") ? [] : [{ id: "row-1", scope: "dedicated" }]),
     $transaction: vi.fn(async (fn: (tx: unknown) => Promise<unknown>) => fn(prisma)),
   });
   const executor = createRunExecutor({
@@ -96,7 +143,15 @@ async function turn(thread: ThreadShape, engine: string, options: { flag?: strin
     runtime: { describe: () => ({ capabilities: { scripted: false } }), run: runtimeRun },
     sandbox: {
       describe: () => ({ capabilities: { graphical: false } }),
-      writeFile: vi.fn(async () => undefined),
+      environment: async () => ({
+        platform: "linux", shell: "/bin/bash", home: "/home/test", durableCommands: true,
+        projectPath: options.projectPath,
+      }),
+      async *execute(_computer: unknown, _input: unknown, context: { screenLeaseId: string }) {
+        executions.push(context.screenLeaseId);
+        yield { type: "exit", code: 0 };
+      },
+      writeFile: vi.fn(async () => { writeStarted = true; if (options.overlapWrite) await writeGate; }),
       readFile: vi.fn(async () => ({ content: Buffer.from("fixture notes") })),
       async *exportWorkspace() { yield* []; },
     },
@@ -113,10 +168,68 @@ async function turn(thread: ThreadShape, engine: string, options: { flag?: strin
     secrets: [],
   } as unknown as Parameters<typeof createRunExecutor>[0]);
   await executor.continueRun(run.id, "worker-1");
-  return { runtimeRun, leasedBeforeTurn, leaseTaken, toolResult, offered };
+  return { runtimeRun, leasedBeforeTurn, leaseTaken, toolResult, offered, releasedDuringTurn, release, executions, nextResult, sideResult };
 }
 
 describe("computer lease of native turns", () => {
+  const inspection = "ls -d . *[Aa]pp* ~/one/docs ~/two/docs; grep -i 'A\\|B' notes.txt | tail -20 |cut -c1-100; test ! -f ~/one/notes || grep -i '^word .*end' ~/one/notes";
+
+  it("admits a side shell during a main task return question before pause persistence", async () => {
+    const result = await turn(MAIN, "pi", { taskReturn: true, tool: "shell", command: inspection, ask: true });
+    expect(result.toolResult).toMatchObject({ code: 0 });
+    expect(result.sideResult).toMatchObject({ code: 0 });
+    expect(result.release).toHaveBeenCalledTimes(1);
+  });
+
+  it("holds the computer through a question while a write overlaps the inspection", async () => {
+    const result = await turn(MAIN, "pi", { taskReturn: true, tool: "shell", command: inspection, ask: true, overlapWrite: true });
+    expect(result.toolResult).toMatchObject({ code: 0 });
+    expect(result.sideResult).toMatchObject({ code: "COMPUTER_BUSY" });
+    expect(result.releasedDuringTurn).toBe(0);
+  });
+
+  it("releases a completed desktop inspection before the Pi turn continues", async () => {
+    const result = await turn(SIDE, "pi", { tool: "shell", command: "pwd" });
+    expect(result.toolResult).toMatchObject({ code: 0 });
+    expect(result.releasedDuringTurn).toBe(1);
+    expect(result.release).toHaveBeenCalledTimes(1);
+  });
+
+  it("reacquires a newer fence after a main Pi task return inspects its desktop", async () => {
+    const result = await turn(MAIN, "pi", { taskReturn: true, tool: "shell", command: "pwd", nextCommand: "ls" });
+    expect(result.releasedDuringTurn).toBe(1);
+    expect(result.nextResult).toMatchObject({ code: 0 });
+    expect(result.leaseTaken).toHaveBeenCalledTimes(2);
+    expect(new Set(result.executions).size).toBe(2);
+    expect(result.release).toHaveBeenCalledTimes(2);
+  });
+
+  it("does not dispatch or replay when another turn takes the released lease", async () => {
+    const result = await turn(SIDE, "pi", { tool: "shell", command: "pwd", nextCommand: "ls", busyAfterRelease: true });
+    expect(result.nextResult).toMatchObject({ code: "COMPUTER_BUSY" });
+    expect(result.executions).toHaveLength(1);
+  });
+
+  it("retains the lease for a project or a previous file operation", async () => {
+    for (const options of [{ tool: "shell", command: "pwd", projectPath: "/home/test/project" }, { tool: "read_file" }]) {
+      const result = await turn(SIDE, "pi", { ...options, nextCommand: "ls" });
+      expect(result.nextResult).toMatchObject({ code: 0 });
+      expect(result.releasedDuringTurn).toBe(0);
+      expect(result.leaseTaken).toHaveBeenCalledTimes(1);
+      expect(result.release).toHaveBeenCalledTimes(1);
+    }
+  });
+
+  it.each(["sleep 10 &", "ls > output", "node worker.js", "pwd; touch file", "ls | node worker.js", "ls; sleep 1 &", 'grep "$(touch file)" notes', "ls || grep foo &", "ls >file | tail"])(
+    "keeps the fence after %s even when the parent shell exits", async (command) => {
+      const result = await turn(SIDE, "pi", { tool: "shell", command, nextCommand: "pwd" });
+      expect(result.toolResult).toMatchObject({ code: 0 });
+      expect(result.releasedDuringTurn).toBe(0);
+      expect(result.leaseTaken).toHaveBeenCalledTimes(1);
+      expect(result.release).toHaveBeenCalledTimes(1);
+    },
+  );
+
   it("keeps reserving the computer before every native turn while native concurrency is off", async () => {
     for (const thread of [MAIN, SIDE]) {
       const { runtimeRun, leasedBeforeTurn } = await turn(thread, "codex", { flag: "0" });

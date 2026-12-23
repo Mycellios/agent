@@ -502,7 +502,7 @@ import {
   modelIdSupportsImages,
 } from "./model-vision.js";
 import {
-  isBashShell, nativeShellStdinCommand, nativeShellCommandArgv,
+  hostShellFamily, isBashShell, nativeShellStdinCommand, nativeShellCommandArgv,
   NATIVE_GIT_PATCH_COMMAND, NATIVE_NODE_STDIN_COMMAND, NATIVE_NODE_STDIN_MAX_BYTES,
 } from "./native-shell.js";
 import { hostComputerInstruction } from "./host-computer-instruction.js";
@@ -4701,13 +4701,14 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
       let detachShutdown: (() => void) | undefined;
       const heartbeat = setInterval(() => {
         if (runCompleted) return;
+        const renewing = computerLease;
         void Promise.all([
           renewRunLease(deps, runId, workerId, fence, loopsTurn),
-          renewComputerExecutionLease(deps.prisma, computerLease),
+          renewComputerExecutionLease(deps.prisma, renewing),
         ])
           .then(([runRenewed, computerRenewed]) => {
             if (runCompleted) return;
-            if (!runRenewed || !computerRenewed) {
+            if (!runRenewed || (!computerRenewed && renewing === computerLease)) {
               leaseValid = false;
               runAbortController?.abort();
             }
@@ -5633,11 +5634,27 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
         }, context.signal);
         const pendingTurnFiles: MessageBlock[][] = [turnBlocks ?? []];
         let copyingTurnFiles = Promise.resolve();
+        // A dedicated desktop may give up its fence after one confirmed inspection.
+        // Any other use (including overlapping calls) pins it for the rest of the turn.
+        let computerUses = 0;
+        let yieldingComputer: Promise<void> | undefined;
+        let yieldedComputer = false;
+        const enterComputer = async () => {
+          if (yieldingComputer) await yieldingComputer;
+          computerUses++;
+          if (privateLane || yieldedComputer) {
+            try { await reserveComputer(); }
+            catch (error) { computerUses--; throw error; }
+            context.screenLeaseId = screenLeaseIdForRun(computerLease, runId, fence);
+          }
+        };
         // Serialize copies before each tool, including attachments received while a boot is in flight.
         const getRunComputer = async (reason: "tool" | "takeover" | "script", tool?: string) => {
           // Computer tools pause the turn before they get here (applyTool); a tool that only
           // sometimes needs the computer reports that the PC is away instead.
           if (awayPc) throw new Error(`${(await pcNamePromise) ?? "This Mico's PC"} is away, so this step cannot use it yet.`);
+          // Some tools only need the computer conditionally (for example, sending a file).
+          if (!tool || !COMPUTER_REQUIRED_TOOL_NAMES.has(tool)) await enterComputer();
           if (context.groupFolders && thread.groupId)
             await refreshGroupFolders(
               deps.prisma,
@@ -6742,6 +6759,24 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
             return { error: "The scratchpad could not be read or changed just now." };
           }
         };
+        const canYieldDesktop = computerKind === "desktop" && storedComputer.scope === "dedicated" &&
+          !scripted && !isolatedProjectRun && !context.projectSessionId && !context.cloudWorkspace &&
+          !thread.groupId && !context.groupFolders && !hostEnvironment?.projectPath && !hostEnvironment?.projectRoot &&
+          !heldForTakeover && !takeoverResume && !resumeHeldLease && !restartingTurn &&
+          (privateLane || (turnModel?.agentEngine ?? leaseTarget.agentEngine) === "pi");
+        const yieldInspectionLease = async () => {
+          if (computerUses !== 1 || pendingCommands.size || !computerLease || context.signal.aborted) return;
+          const lease = computerLease;
+          computerLease = null;
+          yieldedComputer = true;
+          computerUses = 0;
+          // A lost release acknowledgement must never replay the completed command.
+          // The next use must obtain a fresh fence even if this write failed.
+          yieldingComputer = releaseComputerExecutionLease(deps.prisma, lease).catch(() => {
+            getLogger().warn("computer.lease_release_unconfirmed", { "run.id": runId });
+          });
+          try { await yieldingComputer; } finally { yieldingComputer = undefined; }
+        };
         const dispatchTool = async (
           name: string,
           args: Record<string, unknown>,
@@ -6811,8 +6846,8 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
               return { error: ROUTINE_FAILURE_SURFACE_ERROR };
             return { error: "This tool is disabled for this bot." };
           }
-          if (privateLane && COMPUTER_REQUIRED_TOOL_NAMES.has(name)) {
-            try { await reserveComputer(); context.screenLeaseId = screenLeaseIdForRun(computerLease, runId, fence); }
+          if (COMPUTER_REQUIRED_TOOL_NAMES.has(name)) {
+            try { await enterComputer(); }
             catch (error) {
               if (!(error instanceof ComputerBusyError)) throw error;
               return { error: "This Mico's computer is in use by another task. No computer action was executed. Continue independent work or retry after that task releases it.", code: "COMPUTER_BUSY" };
@@ -8818,6 +8853,13 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
                   ...(observer?.yieldSignal ? { yieldSignal: observer.yieldSignal } : {}),
                 },
               );
+              const finishInspection = async (result: unknown) => {
+                const saved = await finish(result);
+                if (saved === result && canYieldDesktop && !projectPatch && !useLocalModel && stdin === undefined &&
+                    computer.kind === "desktop" && !shellEnvironment?.projectPath && !shellEnvironment?.projectRoot &&
+                    isDesktopInspection(command, shellEnvironment)) await yieldInspectionLease();
+                return saved;
+              };
               if (desktopCommand && observed.completion) {
                 const final = await observed.completion;
                 clearPublishTimer();
@@ -8835,7 +8877,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
                   "desktop.elapsed_ms": Date.now() - commandStartedAt,
                   "desktop.exit_code": final.code,
                 });
-                return finish({ ...final, commandId, durable: true });
+                return finishInspection({ ...final, commandId, durable: true });
               }
               if (observed.completion) {
                 let releaseStored!:()=>void;
@@ -8877,7 +8919,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
                 exitCode: redacted.code,
                 output: commandOutput(redacted, false).slice(-COMPUTER_COMMAND_OUTPUT_MAX_CHARS),
               });
-              return finish(finishedShellToolResult({ ...redacted, commandId }));
+              return finishInspection(finishedShellToolResult({ ...redacted, commandId }));
             } catch (error) {
               clearPublishTimer();
               if (desktopCommand && !context.signal.aborted && isUnconfirmedCommandDelivery(error) && deps.sandbox.commandStatus) {
@@ -14249,6 +14291,31 @@ const MAC_WEB_WORK_INSTRUCTION =
   "When asked to build a website on this Mac, keep it in the selected project or in a named folder in the Mico workspace. If the user asks for an export on the Desktop, put a copy in a new named folder there. Provide the actual path. To show a local preview the user requested, verify its loopback URL responds, then use macOS open with the quoted URL to launch the default browser. Report a successful open command as a handoff to macOS.";
 
 const FILE_TOOL_NAMES = ["list_files", "read_file", "write_file", "edit_file", "attach_file"] as const;
+// A shell exit alone cannot rule out detached descendants. Recognize only
+// foreground inspections, including literal grep patterns containing pipes.
+function isDesktopInspection(command: string, environment?: { platform: string; shell: string }): boolean {
+  if (!environment || hostShellFamily(environment.platform, environment.shell) === "powershell") {
+    return /^(?:pwd|whoami|uname|ls|dir|cat|head|tail|wc|grep|Get-Location|Get-ChildItem|Get-Content)(?:[ \t]+[a-zA-Z0-9_./:\\*-]+)*$/.test(command.trim());
+  }
+  // Consume every character. Never skip unknown shell syntax, including single
+  // &, substitutions, escapes, comments and redirects to arbitrary files.
+  const token = /[ \t]+|\|\|?|;|\[[a-zA-Z0-9]+\]|!(?=[ \t])|2>\/dev\/null(?=[ \t;|]|$)|'[^'\r\n]*'|"[^"$\x60\\\r\n]*"|[a-zA-Z0-9_./:*~=-]+/y;
+  let needsCommand = true;
+  while (token.lastIndex < command.length) {
+    const word = token.exec(command)?.[0];
+    if (!word) return false;
+    if (/^[ \t]/.test(word)) continue;
+    if (needsCommand) {
+      if (token.lastIndex < command.length && !/[ \t;|]/.test(command.charAt(token.lastIndex))) return false;
+      if (!/^(?:pwd|whoami|uname|ls|dir|cat|head|tail|wc|grep|cut|test)$/.test(word)) return false;
+      needsCommand = false;
+    } else if (word === ";" || word === "|" || word === "||") {
+      needsCommand = true;
+    }
+  }
+  return !needsCommand;
+}
+
 const COMPUTER_REQUIRED_TOOL_NAMES = new Set<string>([
   ...FILE_TOOL_NAMES,
   ...PAGE_BROWSER_TOOL_NAMES,

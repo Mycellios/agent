@@ -2446,7 +2446,11 @@
   instance; further admitted turns wait unclaimed there, as Pi tasks do.
   Private Pi and native tasks reserve the existing computer lease
   before computer/file/command tools, never share it between runs, so screen and browser
-  tools stay serialized. Verify scripts/verify-native-concurrency-db.ts with both switch
+  tools stay serialized. On dedicated desktops a confirmed foreground inspection
+  can release its lease before the turn ends. Reacquire a fresh fence before
+  further computer use. Keep overlapping writes, background commands, projects
+  and screen control exclusive. Verify executor-native-concurrency and
+  scripts/verify-native-concurrency-db.ts with both switch
   states, native-process-slots and the native runtime/Desktop engine tests. Workflows reuse
   existing Micos, owner/Space RPCs and the existing reconciler, freeze graph versions
   and persist private step runs. Stop commits cancellation and process teardown
