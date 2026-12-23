@@ -29,15 +29,45 @@ export function git(cwd: string, ...args: string[]) {
   return runGit(cwd, args);
 }
 
+// Use Git's attribute resolution (including nested files and global rules).
+// NUL-delimited stdin keeps unusual names literal and avoids command-line limits.
+async function checkFilters(root: string, names: string[], options: string[], index?: string) {
+  if (!names.length) return;
+  const call = gitInvocation(root, ["check-attr", ...options, "--stdin", "-z", "filter"], index);
+  const result = exec("git", call.args, { ...call.options, maxBuffer: 32 * 1024 * 1024 });
+  const input = result.child.stdin!;
+  const written = new Promise<void>((resolve, reject) => {
+    input.once("error", reject);
+    input.end(names.join("\0") + "\0", resolve);
+  });
+  const [{ stdout }] = await Promise.all([result, written]);
+  const fields = stdout.split("\0");
+  if (fields.length !== names.length * 3 + 1) throw Error("Incomplete Git attribute check.");
+  for (let i = 0; i < names.length; i++) {
+    const value = fields[i * 3 + 2];
+    if (fields[i * 3] !== names[i] || fields[i * 3 + 1] !== "filter" ||
+        (value !== "unspecified" && value !== "unset"))
+      throw Error("ADE does not support external Git filters.");
+  }
+}
+
 // Inspect metadata only, before checkout or reading worktree contents.
 export async function checkProjectTree(root: string, revision: string, index?: string) {
-  const keys = await git(root, "config", "--name-only", "--list", "-z");
-  if (keys.split("\0").some(key => /^filter\..+\.(clean|smudge|process)$/i.test(key)))
-    throw Error("ADE does not support external Git filters.");
   const tree = await git(root, "ls-tree", "-rz", revision);
   const staged = index ? await runGit(root, ["ls-files", "--stage", "-z"], index) : "";
-  if ([tree, staged].some(list => list.split("\0").some(row => row.startsWith("160000 "))))
-    throw Error("ADE does not support submodules.");
+  const paths = (list: string) => list.split("\0").filter(Boolean).map(row => {
+    if (row.startsWith("160000 ")) throw Error("ADE does not support submodules.");
+    return row.slice(row.indexOf("\t") + 1);
+  });
+  const base = paths(tree);
+  const tracked = paths(staged);
+  await checkFilters(root, base, ["--source=" + revision]);
+  if (index) {
+    const others = await runGit(root, ["ls-files", "--others", "--exclude-standard", "-z"], index);
+    const names = [...new Set([...base, ...tracked, ...others.split("\0").filter(Boolean)])];
+    await checkFilters(root, names, ["--cached"], index);
+    await checkFilters(root, names, [], index);
+  }
 }
 const digest = (value: unknown) => createHash("sha256").update(JSON.stringify(value)).digest("hex");
 

@@ -1,5 +1,5 @@
-import { it, expect, beforeEach, afterEach } from "vitest";
-import { mkdtemp, writeFile, symlink, readFile, rm, mkdir, realpath, link } from "node:fs/promises";
+import { vi, it, expect, beforeEach, afterEach } from "vitest";
+import { chmod, mkdtemp, writeFile, symlink, readFile, rm, mkdir, realpath, link } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { commitTracked, compareUrl, files, snapshot } from "./ade-worktree.js";
@@ -178,7 +178,7 @@ it("commits only explicitly reviewed additions and retains the index on revocati
   expect(await run("show", ":file")).toBe("staged");
 });
 
-it("declines nested repositories, gitlinks and configured external filters", async () => {
+it("declines nested repositories and gitlinks", async () => {
   const run = await repository();
   const nested = path.join(root, "nested");
   await run("init", nested);
@@ -188,8 +188,58 @@ it("declines nested repositories, gitlinks and configured external filters", asy
   await expect(snapshot(root)).rejects.toThrow("submodules");
   await run("commit", "-m", "fixture module");
   await expect(snapshot(root)).rejects.toThrow("submodules");
-  await run("config", "filter.fixture.clean", "");
-  await expect(snapshot(root)).rejects.toThrow("filters");
+});
+
+it("admits unused global LFS but checks the selected base, index and working files separately", async () => {
+  const run = await repository();
+  const attributes = path.join(root, ".gitattributes");
+  await writeFile(attributes, "file filter=fixture\n");
+  await run("add", ".gitattributes");
+  await run("commit", "-m", "attributes");
+  await run("branch", "filtered");
+  await writeFile(attributes, "*.unused filter=lfs\n");
+  await run("commit", "-am", "unused");
+  const home = await mkdtemp(path.join(tmpdir(), "ade-home-"));
+  try {
+    await writeFile(path.join(home, ".gitconfig"), '[filter "lfs"]\n  process = git-lfs filter-process\n');
+    vi.stubEnv("HOME", home);
+    expect(await run("config", "--global", "--get", "filter.lfs.process")).toBe("git-lfs filter-process");
+    const manager = new ProjectWorkspaces(path.join(home, "tasks"));
+    const prepare = (id: string, base?: string) =>
+      manager.prepare("owner", "project", id, async () => root, validate, base);
+    expect((await snapshot((await prepare("normal"))!)).changes).toBe("");
+    await expect(prepare("other", "filtered")).rejects.toThrow("filters");
+    await writeFile(path.join(root, "asset.unused"), "local asset");
+    await expect(snapshot(root)).rejects.toThrow("filters");
+    await rm(path.join(root, "asset.unused"));
+    await run("restore", "--source=filtered", "--staged", ".gitattributes");
+    await expect(snapshot(root)).rejects.toThrow("filters");
+    await run("restore", "--staged", ".gitattributes");
+    await writeFile(attributes, "file filter=fixture\n");
+    await expect(snapshot(root)).rejects.toThrow("filters");
+    await writeFile(attributes, "*.txt filter=fixture\n");
+    await writeFile(path.join(root, "new file.txt"), "text");
+    await expect(snapshot(root)).rejects.toThrow("filters");
+  } finally {
+    vi.unstubAllEnvs();
+    await rm(home, { recursive: true, force: true });
+  }
+});
+
+it.skipIf(process.platform === "win32")("lists untracked links separately and commits regular files with their mode", async () => {
+  const run = await repository();
+  await symlink("missing", path.join(root, "shortcut"));
+  await writeFile(path.join(root, "script"), "echo hello");
+  await chmod(path.join(root, "script"), 0o755);
+  const review = await snapshot(root);
+  expect(review.unavailableFiles).toEqual(["shortcut"]);
+  expect(review.newFiles).toEqual(["script"]);
+  const action = { kind: "commit" as const, message: "script", version: review.version };
+  await expect(commitTracked(root, review.branch, { ...action, newFiles: ["shortcut"] }, review, validate))
+    .rejects.toThrow("Choose");
+  await commitTracked(root, review.branch, { ...action, newFiles: ["script"] }, review, validate);
+  expect(await run("ls-tree", "HEAD", "script")).toMatch(/^100755 /);
+  expect(await run("ls-tree", "HEAD", "shortcut")).toBe("");
 });
 
 it("shows every selected name or refuses an oversized confirmation", async () => {

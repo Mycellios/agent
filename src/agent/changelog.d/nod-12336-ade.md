@@ -4,7 +4,8 @@
   the current Space's Micos and projects by status without leaving your draft.
 - Resize ADE tools per conversation. In Desktop, choose a local Git repository
   and base branch, edit text files with conflict checks, inspect diffs and history,
-  select new files alongside tracked changes and open GitHub comparison for a published branch.
+  preview selected new text files alongside tracked changes and open GitHub comparison for a published branch.
+  Untracked symbolic links are listed separately. Projects can open with Git LFS installed when no files use it.
   Show the browser alongside the editor and terminal when space allows. The
   isolated terminal keeps each conversation's session for 15 minutes without
   input and requires Linux with bubblewrap and util-linux script and prlimit. GitHub review

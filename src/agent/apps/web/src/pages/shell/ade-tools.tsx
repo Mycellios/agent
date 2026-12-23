@@ -145,7 +145,9 @@ export function AdeTools({
   const [git, setGit] = useState<AdeResult>(),
     [selected, select] = useState<string[]>([]),
     [message, describe] = useState("");
+  const [previews, setPreviews] = useState(new Map<string, string>());
   const status = (review: AdeResult) => {
+    setPreviews(new Map());
     setGit(review);
     select([]);
   };
@@ -179,6 +181,20 @@ export function AdeTools({
     if (!pc?.ade || !botId || !thread || !project) throw Error(t`Connect this project in Desktop first.`);
     return pc.ade({ botId, taskThreadId: thread, action });
   };
+  async function toggleAddition(name: string, checked: boolean) {
+    const next = new Map(previews);
+    if (checked) {
+      // Read only explicitly selected files through the existing bounded text reader.
+      const used = [...next.values()].reduce((sum, text) => sum + text.length, 0);
+      if (used < 1024 * 1024) {
+        const result = await call({ kind: "read", path: name }).catch(() => undefined);
+        if (result?.text !== undefined && used + result.text.length <= 1024 * 1024)
+          next.set(name, result.text);
+      }
+    } else next.delete(name);
+    setPreviews(next);
+    select((prev) => checked ? [...prev, name] : prev.filter((item) => item !== name));
+  }
   async function browse(next: string) {
     const result = await call({ kind: "list", path: next });
     dir(next);
@@ -473,8 +489,14 @@ export function AdeTools({
                       <GitBranch className="inline" size={14} /> {git.branch}
                     </p>
                     <pre className="overflow-auto text-xs">
-                      {git.changes || (!git.newFiles?.length && t`Working tree clean`)}
+                      {git.changes || (!git.newFiles?.length && !git.unavailableFiles?.length && t`Working tree clean`)}
                     </pre>
+                    {!!git.unavailableFiles?.length && (
+                      <div className="text-xs">
+                        <p>{t`Symbolic links cannot be included`}</p>
+                        {git.unavailableFiles.map((name) => <pre key={name}>{name}</pre>)}
+                      </div>
+                    )}
                     {!!git.newFiles?.length && (
                       <>
                         <p>{t`Include new files`}</p>
@@ -484,17 +506,21 @@ export function AdeTools({
                               aria-label={name}
                               disabled={busy || git.staged}
                               checked={selected.includes(name)}
-                              onCheckedChange={(checked) =>
-                                select((prev) =>
-                                  checked ? [...prev, name] : prev.filter((item) => item !== name),
-                                )
-                              }
+                              onCheckedChange={(checked) => void run(() => toggleAddition(name, !!checked))}
                             />
                             <span className="break-all whitespace-pre-wrap">{name}</span>
                           </label>
                         ))}
                       </>
                     )}
+                    {selected.map((name) => (
+                      <div key={name} className="text-xs">
+                        <p className="break-all whitespace-pre-wrap">{name}</p>
+                        <pre className="max-h-72 overflow-auto bg-muted p-2">
+                          {previews.get(name) ?? t`Preview unavailable`}
+                        </pre>
+                      </div>
+                    ))}
                     {git.staged && (
                       <p>{t`Review staged changes in your repository before committing here.`}</p>
                     )}

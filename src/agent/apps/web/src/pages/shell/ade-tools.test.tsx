@@ -117,7 +117,8 @@ it("reattaches the native terminal only in its own conversation and stops explic
 it("shows a bounded preview and clears explicit additions on refresh", async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   const ade = vi.fn(async ({ action }) =>
-    action.kind === "list" ? { entries: [] } : { newFiles: ["new file"], truncated: true, version: "v1" },
+    action.kind === "list" ? { entries: [] } : action.kind === "read" ? { text: "selected text" } :
+      { newFiles: ["new file"], unavailableFiles: ["shortcut"], truncated: true, version: "v1" },
   );
   vi.stubGlobal("mycelliosDesktop", {
     computer: { ade, requestAccess: async () => true, prepareTask: vi.fn() },
@@ -147,11 +148,16 @@ it("shows a bounded preview and clears explicit additions on refresh", async () 
     await click("Changes");
     await click("Open worktree");
     expect(host.textContent).toContain("Only the first 1 MiB");
+    expect(host.textContent).toContain("shortcut");
+    expect(host.querySelector('[aria-label="shortcut"]')).toBeNull();
+    expect(host.textContent).not.toContain("selected text");
     const box = () => host.querySelector<HTMLButtonElement>('[aria-label="new file"]')!;
     expect(box().getAttribute("aria-checked")).toBe("false");
     await act(async () => box().click());
+    expect(host.textContent).toContain("selected text");
     expect(host.textContent).toContain("Commit tracked changes and selected files");
     await click("Refresh changes");
+    expect(host.textContent).not.toContain("selected text");
     expect(box().getAttribute("aria-checked")).toBe("false");
   } finally {
     await act(async () => root.unmount());

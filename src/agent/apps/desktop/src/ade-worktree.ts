@@ -16,13 +16,14 @@ function safe(part: string) {
     !/^(\.git|git~\d+|con|prn|aux|nul|com\d|lpt\d)$/i.test(part)
   );
 }
+class LinkedPath extends Error {}
 async function resolve(root: string, relative: string) {
   if (typeof relative !== "string" || relative.length > 4096) throw Error("Invalid file");
   let target = root;
   for (const part of relative ? relative.split("/") : []) {
     if (!safe(part)) throw Error("Invalid file");
     target = path.join(target, part);
-    if ((await lstat(target)).isSymbolicLink()) throw Error("Linked paths are unavailable");
+    if ((await lstat(target)).isSymbolicLink()) throw new LinkedPath("Linked paths are unavailable");
   }
   if ((await realpath(target)) !== target) throw Error("Invalid workspace path");
   return target;
@@ -192,10 +193,19 @@ export async function snapshot(root: string) {
   const tracked = rows.filter((row) => !row.startsWith("?? "));
   const staged = tracked.some((row) => row[0] !== " ");
   const changes = tracked.map((row) => row.slice(0, 3) + JSON.stringify(row.slice(3))).join("\n");
-  const newFiles = rows.filter((row) => row.startsWith("?? ")).map((row) => row.slice(3));
-  if (newFiles.length > 1000) throw Error("Too many new files to review in ADE.");
+  const untracked = rows.filter((row) => row.startsWith("?? ")).map((row) => row.slice(3));
+  if (untracked.length > 1000) throw Error("Too many new files to review in ADE.");
   const content = [];
-  for (const name of newFiles) content.push(await newFile(root, name));
+  const unavailableFiles: string[] = [];
+  for (const name of untracked) {
+    try {
+      content.push(await newFile(root, name));
+    } catch (error) {
+      if (!(error instanceof LinkedPath)) throw error;
+      unavailableFiles.push(name);
+    }
+  }
+  const newFiles = content.map(({ name }) => name);
   const remote =
     branch &&
     (await git(root, "show-ref", "--verify", "--hash", "refs/remotes/origin/" + branch).catch(() => ""));
@@ -213,12 +223,13 @@ export async function snapshot(root: string) {
     truncated: diff.truncated,
     diffDigest: diff.digest,
     newFiles,
+    unavailableFiles,
     content,
     staged,
     log,
     published,
     publishCommand,
-    version: hash(JSON.stringify([branch, head, changes, diff.digest, content])),
+    version: hash(JSON.stringify([branch, head, changes, diff.digest, content, unavailableFiles])),
   };
 }
 export function compareUrl(remote: string, branch: string) {

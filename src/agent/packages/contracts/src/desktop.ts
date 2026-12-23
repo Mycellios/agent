@@ -15,7 +15,7 @@ export type AdeAction =
   | { kind: "interrupt" | "stop"; session: string }
   | { kind: "poll"; revision?: number; session: string };
 export type AdeResult = {
-  truncated?: boolean; newFiles?: string[]; staged?: boolean;
+  truncated?: boolean; newFiles?: string[]; unavailableFiles?: string[]; staged?: boolean;
   entries?: { name: string; directory: boolean }[];
   text?: string; version?: string; branch?: string; changes?: string; log?: string;
   session?: string; ended?: boolean; revision?: number; published?: boolean; publishCommand?: string;
