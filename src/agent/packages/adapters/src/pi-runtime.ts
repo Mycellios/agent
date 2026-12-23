@@ -3747,6 +3747,26 @@ function fallbackIncompatibility(
     : undefined;
 }
 
+/**
+ * A rejection that no retry on this model or account can clear: a 401 naming a
+ * rejected credential, or a model the provider does not serve. Anything else —
+ * a 403, a refusal, a malformed request, a transient or unconfirmed-charge
+ * marker, or a status mixed with another — is ambiguous and stays terminal.
+ */
+function definitiveBackupFailure(
+  errorMessage: string | undefined,
+): "credential" | "model-not-found" | undefined {
+  if (!errorMessage) return undefined;
+  // Match the whole diagnostic. Mixed errors may include cancellation, a
+  // refusal or a pending charge even when the first line looks definitive.
+  const text = errorMessage.trim().replace(/[_ -]+/g, " ");
+  if (/^(?:http )?401[: ]+(?:unauthorized[: ]+)?(?:invalid|expired|revoked|rejected|missing) (?:api key|credential|token)\.?$/i.test(text)) {
+    return "credential";
+  }
+  if (/^(?:(?:http )?404[: ]+)?model not found\.?$/i.test(text)) return "model-not-found";
+  return undefined;
+}
+
 function fallbackAwareModelStream(
   state: FallbackStreamState,
   context: TranscriptContext,
@@ -4151,6 +4171,35 @@ function fallbackAwareModelStream(
                 }
                 terminalEvent = firstRetryableError;
               }
+            }
+            // A definitive credential or model rejection (after the OAuth renewal
+            // above) cannot clear on this account, so move to the next backup
+            // instead of terminating; never retry the rejected model itself.
+            const definitive = definitiveBackupFailure(event.error.errorMessage);
+            if (
+              !once &&
+              !sawVisibleOutput &&
+              !hasTerminalVisibleOutput &&
+              event.reason === "error" &&
+              !signalAborted() &&
+              state.isProviderFailure(event.error) &&
+              definitive &&
+              !isRetryableProviderUnavailable(event.error)
+            ) {
+              // Only a first failure, before any backup was considered, seeds the
+              // exhaustion diagnostic; a later failure after a recovery must not
+              // revive an error a successful call already cleared.
+              if (sameModelTarget(target.config, state.request.model) && state.nextIndex === 0) {
+                state.primaryFailure ??= sanitizeProviderError(
+                  target.config.provider,
+                  event.error.errorMessage ?? "Model request failed.",
+                );
+              }
+              if (await switchBackup(target, definitive === "credential")) {
+                restart = true;
+                break;
+              }
+              if (failIfAborted(target)) return;
             }
             const cutText = lastPartial ? assistantText(lastPartial) : "";
             if (

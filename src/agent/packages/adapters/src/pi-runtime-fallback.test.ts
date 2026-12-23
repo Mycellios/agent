@@ -405,6 +405,9 @@ describe("Pi runtime transient model retries", () => {
 
   it.each([
     "HTTP 503 unavailable: managed_pending_reconciliation",
+    "401 Invalid API key: managed_pending_reconciliation",
+    "404 model_not_found: Do not submit a new paid request.",
+    "401 Invalid API key: request cancelled",
     "HTTP 401; servers are overloaded",
     "invalid api key; terminated",
     "context_length_exceeded; 503 overloaded",
@@ -1942,7 +1945,7 @@ describe("Pi runtime ordered model fallback", () => {
     });
   });
 
-  it("does not claim exhaustion when an error leaves an untried backup", async () => {
+  it("tries every backup after a definitive key rejection before claiming exhaustion", async () => {
     providerState.stream.mockImplementation((target: Model<"openai-completions">) =>
       stream(
         target,
@@ -1960,8 +1963,50 @@ describe("Pi runtime ordered model fallback", () => {
         { provider: backupB.provider, id: backupB.id, apiKey: "fake-backup-b" },
       ]),
     ).catch((error: Error) => error);
-    expect((error as Error).message).toBe("401 Invalid API key");
-    expect(providerState.stream).toHaveBeenCalledTimes(2);
+    expect(providerState.stream.mock.calls.map(([target]) => target.provider)).toEqual([
+      primary.provider,
+      backupA.provider,
+      backupB.provider,
+    ]);
+    const diagnostic = JSON.parse((error as Error).message);
+    expect(diagnostic.primaryError).toBe("429 quota exhausted");
+    expect(diagnostic.backups).toEqual([
+      { provider: backupA.provider, modelId: backupA.id, status: "failed", reason: "401 Invalid API key" },
+      { provider: backupB.provider, modelId: backupB.id, status: "failed", reason: "401 Invalid API key" },
+    ]);
+  });
+
+  it("continues an ordered chain past a rejected key and a skipped backup to a healthy model", async () => {
+    const backupC = model("provider-d", "backup-c", 16_384);
+    providerState.models.set(
+      `${backupC.provider}/${backupC.id}`,
+      backupC as unknown as Record<string, unknown>,
+    );
+    const input = request([
+      { provider: backupA.provider, id: backupA.id, apiKey: "fake-backup-a" },
+      { provider: backupB.provider, id: backupB.id, apiKey: "fake-backup-b" },
+      { provider: backupC.provider, id: backupC.id, apiKey: "fake-backup-c" },
+    ]);
+    input.resolveFallbackModel = async (provider, id) => {
+      if (provider === backupB.provider) throw new Error("fake-private-credential-diagnostic");
+      return { provider, id, apiKey: "fake-backup-key" };
+    };
+    providerState.stream.mockImplementation((target: Model<"openai-completions">) =>
+      target.provider === primary.provider
+        ? stream(target, message(target, [], "error", "429 quota exhausted"))
+        : target.provider === backupA.provider
+          ? stream(target, message(target, [], "error", "401 Invalid API key"))
+          : stream(target, message(target, [{ type: "text", text: "recovered" }], "stop")),
+    );
+
+    const events = await run(input);
+
+    expect(providerState.stream.mock.calls.map(([target]) => target.provider)).toEqual([
+      primary.provider,
+      backupA.provider,
+      backupC.provider,
+    ]);
+    expect(events.at(-1)).toEqual({ type: "done", text: "recovered" });
   });
 
   it("tries each backup once in order, then retries the last before surfacing exhaustion", async () => {
@@ -2818,6 +2863,7 @@ describe("Pi runtime fallback error classes and mid-run switches", () => {
     ["503 unavailable", "503 service unavailable"],
     ["529 overloaded", "529 overloaded_error: Overloaded"],
     ["timeout", "Request timed out."],
+    ["unavailable model", "404 model_not_found"],
   ])("switches to the backup on %s", async (_name, error) => {
     providerState.stream.mockImplementation((target: Model<"openai-completions">) =>
       target.provider === primary.provider
