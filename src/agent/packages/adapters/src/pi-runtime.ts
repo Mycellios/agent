@@ -2128,7 +2128,10 @@ function toAgentTool(tool: ConnectorTool, host: ToolHost, exposedName: string): 
     // creates a routine and lists routines can read the list before the row
     // exists. Pi runs the whole batch in order when any call in it is
     // sequential. Remember also needs this to avoid competing revision writes.
+    // A granted takeover pauses the turn, so later calls must not start
+    // while screen access is being granted.
     ...(SCHEDULE_TOOL_NAMES.has(tool.name) || tool.name === "remember" ||
+        tool.name === "request_takeover" ||
         SEQUENTIAL_TOOL_REQUEST.test(host.request.prompt)
       ? { executionMode: "sequential" as const }
       : {}),
