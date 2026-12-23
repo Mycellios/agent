@@ -232,6 +232,7 @@ test('fallback permits manual entry with no challenge or automatic send',async t
  assert.match(fallback.html,/ventana privada/);
  const preserved=await submit({action:'fallback',email},'es');
  assert.match(preserved.html,/Pedir código en Mycellios/);
+ assert.match(preserved.html,/name="fallback" value="1"/);
  assert.ok(preserved.html.includes('value="'+email+'"'));
  assert.doesNotMatch(fallback.html,/<script|cloudflare/);
  for(const value of ['', 'short', 'x'.repeat(2049), 'x'.repeat(30)+'!']){
@@ -248,7 +249,13 @@ test('fallback permits manual entry with no challenge or automatic send',async t
  const invalid=await submit({email:'"><script>alert(1)<\/script>',code:'bad'});
  assert.match(invalid.html,/&quot;&gt;&lt;script&gt;/);
  assert.doesNotMatch(invalid.html,/<script>/);
- assert.equal(requests.length,1);
+ responses.push(Response.json({error_code:'otp_expired'},{status:403}));
+ const expired=await submit({...otp,fallback:'1'},'es');
+ assert.match(expired.html,/Pedir código en Mycellios/);
+ assert.match(expired.html,/ventana privada/);
+ assert.match(expired.html,/name="fallback" value="1"/);
+ assert.ok(expired.html.includes('value="'+email+'"'));
+ assert.equal(requests.length,2);
 });
 test('widget enables only manual submission and falls back on errors or timeout',async t=>{
  const {config,submit,requests,id}=await loginFixture(t);

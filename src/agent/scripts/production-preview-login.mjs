@@ -150,7 +150,7 @@ function credentialsForm(t,step,email) {
   if(step==='password')return emailField(t)+`<label><span class="login-label">${t.password}</span><input name="password" type="password" autocomplete="current-password" placeholder="${t.password}" required></label><button type="submit">${t.title}</button>`;
   const fallback=step==='fallback';
   return `${fallback?`<a class="login-button login-secondary" href="${site}/oauth/consent" target="_blank" rel="noopener noreferrer">${t.request}</a>
-    <p class="login-description" id="instructions">${t.help}</p>`:''}
+    <p class="login-description" id="instructions">${t.help}</p><input type="hidden" name="fallback" value="1">`:''}
     ${emailField(t,email)}
     <label class="login-code-field"><span>${t.code}</span>
       <input class="login-otp" name="code" type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{3} ?[0-9]{3}" maxlength="7" placeholder="000000" ${fallback?'aria-describedby="instructions"':''} required>
@@ -187,6 +187,7 @@ export async function localSignIn(req,res,origin) {
       const chunks=[];let size=0;
       for await(const chunk of req){size+=chunk.length;if(size>8192)throw new Error('Oversized sign-in');chunks.push(chunk);}
       const form=new URLSearchParams(Buffer.concat(chunks).toString());
+      if(emailCode&&form.get('fallback')==='1')step='fallback';
       // Settings and the request body can finish after another POST has succeeded.
       const completed=finished.get(id);
       if(completed?.expires>Date.now()){res.writeHead(303,{location:completed.location});res.end();return true;}
