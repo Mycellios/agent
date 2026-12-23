@@ -5,7 +5,7 @@ import { captureScreenshot, completeOnboarding, signup } from "./helpers";
 test("desktop ADE preserves the active chat and unsent text", async ({ page }, testInfo) => {
   await signup(page, `ade-${Date.now()}@mycellios.test`, "password12", "ADE Sample");
   await completeOnboarding(page);
-  const sidebar = page.locator("aside").first();
+  const sidebar = page.locator("aside").filter({ has: page.getByRole("button", { name: "ADE", exact: true }) });
   const composer = page.getByRole("combobox", { name: `Message ${productBrand.companionName}` });
   await composer.fill("An unsent note");
   const route = page.url();
