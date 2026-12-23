@@ -5071,8 +5071,9 @@ describe("bot intro run", () => {
       prisma: {
         $transaction: vi.fn(async (fn: (client: typeof tx) => unknown) => fn(tx)),
         userModelPreference,
+        userModelCredential: { findMany: vi.fn().mockResolvedValue([]) },
         deploymentSettings: { findUnique: vi.fn().mockResolvedValue(null) },
-        user: { findUnique: vi.fn().mockResolvedValue({ name: "Ada Lovelace" }) },
+        user: { findUnique: vi.fn().mockResolvedValue({ name: "Ada Lovelace", automaticModel: !hasCredential }) },
         space: {
           findUnique: vi.fn().mockResolvedValue({ name: "Personal", isDefault: true }),
         },
