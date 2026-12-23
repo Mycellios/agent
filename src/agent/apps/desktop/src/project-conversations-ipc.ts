@@ -79,7 +79,10 @@ export function installProjectConversations(options: {
     if (a.kind === "git" || a.kind === "pr" || a.kind === "commit") {
       const state = await snapshot(root);
       await validate();
-      if (a.kind === "git") return state;
+      if (a.kind === "git") {
+        const { content, diffDigest, head, ...review } = state;
+        return review;
+      }
       if (a.kind === "pr") {
         if (!state.published) throw Error("Refresh origin and publish the current commit first.");
         const url = compareUrl(await git(root, "remote", "get-url", "origin"), state.branch);
@@ -95,7 +98,7 @@ export function installProjectConversations(options: {
         await shell.openExternal(url);
         return {};
       }
-      await commitTracked(root, task.branch, a, state, confirm);
+      await commitTracked(root, task.branch, a, state, confirm, validate);
       return {};
     }
     return terminals.handle(key, root, a, confirm, async () => {

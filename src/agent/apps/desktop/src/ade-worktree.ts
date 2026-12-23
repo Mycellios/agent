@@ -1,9 +1,11 @@
+import { spawn } from "node:child_process";
+import { once } from "node:events";
 import { createHash, randomUUID } from "node:crypto";
 import { constants } from "node:fs";
-import { lstat, open, opendir, realpath, rename, unlink } from "node:fs/promises";
+import { copyFile, lstat, open, opendir, realpath, rename, unlink } from "node:fs/promises";
 import path from "node:path";
 import type { AdeAction, AdeResult } from "@mycellios/contracts";
-import { git } from "./project-workspaces.js";
+import { git, runGit, gitInvocation, checkProjectTree } from "./project-workspaces.js";
 
 const hash = (value: string | Buffer) => createHash("sha256").update(value).digest("hex");
 const limit = 512 * 1024;
@@ -105,14 +107,95 @@ export async function files(
   }
 }
 
+async function checkDirectories(root: string) {
+  const pending = [root];
+  let visited = 0;
+  while (pending.length) {
+    const dir = pending.pop()!;
+    if ((await realpath(dir)) !== dir) throw Error("Workspace changed.");
+    for await (const entry of await opendir(dir)) {
+      if (++visited > 200000) throw Error("Workspace too large for ADE Git.");
+      if (entry.name.toLowerCase() === ".git") {
+        if (dir !== root) throw Error("ADE does not support nested repositories.");
+      } else if (entry.isDirectory()) pending.push(path.join(dir, entry.name));
+    }
+  }
+}
+
+async function preview(root: string, index?: string) {
+  const call = gitInvocation(
+    root,
+    [
+      "diff",
+      "--no-ext-diff",
+      "--no-textconv",
+      "--no-renames",
+      "--ignore-submodules=all",
+      "--binary",
+      ...(index ? ["--cached"] : []),
+      "HEAD",
+      "--",
+    ],
+    index,
+  );
+  const child = spawn("git", call.args, {
+    ...call.options,
+    stdio: ["ignore", "pipe", "ignore"],
+  });
+  const digest = createHash("sha256");
+  const bytes = Buffer.alloc(1024 * 1024);
+  let size = 0;
+  child.stdout.on("data", (chunk: Buffer) => {
+    digest.update(chunk);
+    if (size < bytes.length) chunk.copy(bytes, size);
+    size += chunk.length;
+  });
+  const [code] = await once(child, "close");
+  if (code !== 0) throw Error("Could not read the Git diff.");
+  return {
+    text: bytes.subarray(0, size).toString(),
+    truncated: size > bytes.length,
+    digest: digest.digest("hex"),
+  };
+}
+async function newFile(root: string, name: string) {
+  const target = await resolve(root, name);
+  const meta = await lstat(target);
+  if (!meta.isFile() || meta.nlink !== 1) throw Error("Choose regular new files only.");
+  return {
+    name,
+    mode: meta.mode,
+    oid: await git(root, "hash-object", "--", name),
+  };
+}
+
 export async function snapshot(root: string) {
-  const [branch, changes, text, log, head] = await Promise.all([
+  const index = await git(root, "rev-parse", "--path-format=absolute", "--git-path", "index");
+  await checkProjectTree(root, "HEAD", index);
+  await checkDirectories(root);
+  const [branch, raw, diff, log, head] = await Promise.all([
     git(root, "branch", "--show-current"),
-    git(root, "status", "--short"),
-    git(root, "diff", "--no-ext-diff", "--no-textconv", "--binary", "HEAD", "--"),
+    git(
+      root,
+      "status",
+      "--porcelain=v1",
+      "--no-renames",
+      "--ignore-submodules=all",
+      "--untracked-files=all",
+      "-z",
+    ),
+    preview(root),
     git(root, "log", "-12", "--format=%h %s"),
     git(root, "rev-parse", "HEAD"),
   ]);
+  const rows = raw.split("\0").filter(Boolean);
+  const tracked = rows.filter((row) => !row.startsWith("?? "));
+  const staged = tracked.some((row) => row[0] !== " ");
+  const changes = tracked.map((row) => row.slice(0, 3) + JSON.stringify(row.slice(3))).join("\n");
+  const newFiles = rows.filter((row) => row.startsWith("?? ")).map((row) => row.slice(3));
+  if (newFiles.length > 1000) throw Error("Too many new files to review in ADE.");
+  const content = [];
+  for (const name of newFiles) content.push(await newFile(root, name));
   const remote =
     branch &&
     (await git(root, "show-ref", "--verify", "--hash", "refs/remotes/origin/" + branch).catch(() => ""));
@@ -124,12 +207,18 @@ export async function snapshot(root: string) {
       : undefined;
   return {
     branch,
+    head,
     changes,
-    text,
+    text: diff.text,
+    truncated: diff.truncated,
+    diffDigest: diff.digest,
+    newFiles,
+    content,
+    staged,
     log,
     published,
     publishCommand,
-    version: hash(JSON.stringify([branch, head, changes, text])),
+    version: hash(JSON.stringify([branch, head, changes, diff.digest, content])),
   };
 }
 export function compareUrl(remote: string, branch: string) {
@@ -147,6 +236,7 @@ export async function commitTracked(
   action: Extract<AdeAction, { kind: "commit" }>,
   state: Awaited<ReturnType<typeof snapshot>>,
   confirm: (detail: string) => Promise<void>,
+  validate: () => Promise<void> = async () => {},
 ) {
   if (
     typeof action.message !== "string" ||
@@ -157,14 +247,66 @@ export async function commitTracked(
     branch !== state.branch
   )
     throw Error("Refresh changes on the task branch first.");
-  await confirm(
-    "Commit all tracked changes on " +
-      state.branch +
-      "?\n" +
-      action.message +
-      "\n" +
-      state.changes.slice(0, 1500),
-  );
-  if ((await snapshot(root)).version !== action.version) throw Error("Changes have moved. Refresh first.");
-  await git(root, "commit", "-am", action.message);
+  if (state.staged) throw Error("Review staged changes in your repository first.");
+  const selected = action.newFiles === undefined ? [] : action.newFiles;
+  if (
+    !Array.isArray(selected) ||
+    selected.length > state.newFiles.length ||
+    new Set(selected).size !== selected.length ||
+    selected.some((name) => !state.newFiles.includes(name)) ||
+    (!state.changes && !selected.length)
+  )
+    throw Error("Choose new files from the current review.");
+  const detail = [
+    "Commit to " + state.branch + "?",
+    JSON.stringify(action.message),
+    state.changes,
+    ...selected.map((name) => "A  " + JSON.stringify(name)),
+  ]
+    .filter(Boolean)
+    .join("\n");
+  if (detail.length > 3000 || detail.split("\n").length > 40)
+    throw Error("Too many changes for a complete confirmation. Commit in your repository.");
+  await confirm(detail);
+  const index = await git(root, "rev-parse", "--path-format=absolute", "--git-path", "index");
+  const lock = index + ".lock";
+  // Hold the real index lock and prepare a private copy. Cancellation and
+  // failed commits must leave the user's staged files untouched.
+  await copyFile(index, lock, constants.COPYFILE_EXCL);
+  try {
+    const latest = await snapshot(root);
+    if (latest.version !== state.version || latest.staged)
+      throw Error("Changes have moved. Refresh first.");
+    await runGit(root, ["add", "-u", "--"], lock);
+    if ((await preview(root, lock)).digest !== state.diffDigest)
+      throw Error("Changes have moved. Refresh first.");
+    for (const name of selected) {
+      const { mode, oid } = state.content[state.newFiles.indexOf(name)]!;
+      const target = await resolve(root, name);
+      const meta = await lstat(target);
+      if (
+        !meta.isFile() ||
+        meta.nlink !== 1 ||
+        meta.mode !== mode ||
+        (await git(root, "hash-object", "-w", "--", name)) !== oid
+      )
+        throw Error("Changes have moved. Refresh first.");
+      // Stage one reviewed blob, never expand a directory or a path pattern.
+      await runGit(
+        root,
+        ["update-index", "--add", "--cacheinfo", mode & 0o100 ? "100755" : "100644", oid, name],
+        lock,
+      );
+    }
+    if (
+      (await git(root, "branch", "--show-current")) !== branch ||
+      (await git(root, "rev-parse", "HEAD")) !== state.head
+    )
+      throw Error("Changes have moved. Refresh first.");
+    await validate();
+    await runGit(root, ["commit", "--no-status", "-m", action.message], lock);
+    await rename(lock, index);
+  } finally {
+    await unlink(lock).catch(() => {});
+  }
 }

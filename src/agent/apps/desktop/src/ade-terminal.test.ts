@@ -24,7 +24,7 @@ it.runIf(process.env.MYCELLIOS_TEST_ADE_BWRAP === "1")(
       const input = {
         kind: "input",
         session,
-        line: "test -t 0 && test -t 1 && value=hello",
+        line: 'test -t 0 && test -t 1 && test "$(ulimit -n)" = 512 && value=hello',
       } as const;
       await expect(terminals.handle("two", root, input, confirm)).rejects.toThrow("expired");
       await terminals.handle("one", root, input, confirm);

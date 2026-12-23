@@ -22149,3 +22149,15 @@ msgstr "Falta la copia local de la rama de origin o no coincide. Ejecuta git fet
 
 msgid "Linux only. Ctrl+C interrupts a command. The session closes after 15 minutes without input."
 msgstr "Solo Linux. Ctrl+C interrumpe el comando. La sesión se cierra tras 15 minutos sin escribir."
+
+msgid "Include new files"
+msgstr "Incluir archivos nuevos"
+
+msgid "Review staged changes in your repository before committing here."
+msgstr "Revisa los cambios preparados en tu repositorio antes de hacer un commit aquí."
+
+msgid "Only the first 1 MiB is shown. The commit includes the full changes."
+msgstr "Solo se muestra el primer MiB. El commit incluye los cambios completos."
+
+msgid "Commit tracked changes and selected files"
+msgstr "Confirmar cambios versionados y archivos seleccionados"

@@ -113,3 +113,49 @@ it("reattaches the native terminal only in its own conversation and stops explic
     vi.unstubAllGlobals();
   }
 });
+
+it("shows a bounded preview and clears explicit additions on refresh", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const ade = vi.fn(async ({ action }) =>
+    action.kind === "list" ? { entries: [] } : { newFiles: ["new file"], truncated: true, version: "v1" },
+  );
+  vi.stubGlobal("mycelliosDesktop", {
+    computer: { ade, requestAccess: async () => true, prepareTask: vi.fn() },
+  });
+  const host = document.createElement("div"),
+    root = createRoot(host);
+  const click = (name: string) =>
+    act(async () =>
+      Array.from(host.querySelectorAll("button"))
+        .find((b) => b.textContent?.trim() === name)!
+        .click(),
+    );
+  try {
+    await act(async () =>
+      root.render(
+        <AdeTools
+          scope="fixture"
+          botId="mico"
+          project="repo"
+          thread="thread"
+          rpc={{} as never}
+          browser={vi.fn()}
+          created={vi.fn()}
+        />,
+      ),
+    );
+    await click("Changes");
+    await click("Open worktree");
+    expect(host.textContent).toContain("Only the first 1 MiB");
+    const box = () => host.querySelector<HTMLButtonElement>('[aria-label="new file"]')!;
+    expect(box().getAttribute("aria-checked")).toBe("false");
+    await act(async () => box().click());
+    expect(host.textContent).toContain("Commit tracked changes and selected files");
+    await click("Refresh changes");
+    expect(box().getAttribute("aria-checked")).toBe("false");
+  } finally {
+    await act(async () => root.unmount());
+    localStorage.clear();
+    vi.unstubAllGlobals();
+  }
+});

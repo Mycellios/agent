@@ -5,7 +5,8 @@ import type { AdeAction, AdeResult } from "@mycellios/contracts";
 // Only mount the admitted worktree and system binaries. No host home, credentials,
 // network, desktop sockets, other conversations or inherited application environment.
 export function launchTerminal(root: string) {
-  if (process.platform !== "linux") throw Error("The isolated ADE terminal requires Linux with bubblewrap.");
+  if (process.platform !== "linux")
+    throw Error("The isolated ADE terminal requires Linux with bubblewrap.");
   const child = spawn(
     "/usr/bin/bwrap",
     [
@@ -20,6 +21,8 @@ export function launchTerminal(root: string) {
       "/proc",
       "--dev",
       "/dev",
+      "--size",
+      "134217728",
       "--tmpfs",
       "/tmp",
       "--bind",
@@ -30,6 +33,13 @@ export function launchTerminal(root: string) {
       "/work/.git",
       "--chdir",
       "/work",
+      "--",
+      "/usr/bin/prlimit",
+      "--core=0",
+      "--nofile=512",
+      "--fsize=268435456",
+      "--as=4294967296",
+      "--cpu=600",
       "--",
       "/usr/bin/script",
       "-qefc",

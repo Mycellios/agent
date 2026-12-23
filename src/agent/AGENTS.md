@@ -1488,6 +1488,9 @@
   Repository selection and worktree admission use local Desktop IPC only.
   GitHub comparisons require the cached origin ref to match HEAD. Never push
   automatically. Reserve 320px each for chat, tools and browser or switch tabs.
+  Reject Git links, nested repositories and external filters. Bind the 1 MiB
+  preview to the full diff, require explicit additions and a clean index, and
+  recheck access before committing. Linux shells also require util-linux prlimit.
   Set MYCELLIOS_TEST_ADE_BWRAP=1 for the isolated ade-terminal tests on Linux.
   Check ade-tools, ade-worktree, project-conversations-ipc and project-workspaces.
 - Side conversations stay visible from the main chat and the sidebar

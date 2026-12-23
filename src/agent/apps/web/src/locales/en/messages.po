@@ -21811,3 +21811,15 @@ msgstr "The last known origin branch is missing or differs. Fetch origin in your
 
 msgid "Linux only. Ctrl+C interrupts a command. The session closes after 15 minutes without input."
 msgstr "Linux only. Ctrl+C interrupts a command. The session closes after 15 minutes without input."
+
+msgid "Include new files"
+msgstr "Include new files"
+
+msgid "Review staged changes in your repository before committing here."
+msgstr "Review staged changes in your repository before committing here."
+
+msgid "Only the first 1 MiB is shown. The commit includes the full changes."
+msgstr "Only the first 1 MiB is shown. The commit includes the full changes."
+
+msgid "Commit tracked changes and selected files"
+msgstr "Commit tracked changes and selected files"

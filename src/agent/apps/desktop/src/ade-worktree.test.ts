@@ -16,7 +16,12 @@ afterEach(async () => {
 });
 it("preserves concurrent edits and does not write after revoked access", async () => {
   const { version } = await files(root, { kind: "read", path: "file" }, validate);
-  const save = { kind: "save", path: "file", version: version!, text: "new" } as const;
+  const save = {
+    kind: "save",
+    path: "file",
+    version: version!,
+    text: "new",
+  } as const;
   await expect(
     files(root, save, async () => {
       throw Error("revoked");
@@ -63,7 +68,14 @@ it("starts from the chosen local branch, inspects real Git changes and rejects s
   await run("commit", "-am", "second");
   expect(await projectBranches(root)).toContain("base-choice");
   const manager = new ProjectWorkspaces(path.join(root, ".native"));
-  const work = await manager.prepare("owner", "project", "thread", async () => root, validate, "base-choice");
+  const work = await manager.prepare(
+    "owner",
+    "project",
+    "thread",
+    async () => root,
+    validate,
+    "base-choice",
+  );
   const before = await snapshot(work!);
   expect(before.published).toBe(false);
   expect(before.publishCommand).toBe("git push -u origin refs/heads/" + before.branch);
@@ -75,7 +87,11 @@ it("starts from the chosen local branch, inspects real Git changes and rejects s
   const after = await snapshot(work!);
   expect(after.version).not.toBe(before.version);
   expect(after.text).toContain("+owner edit");
-  const action = { kind: "commit", message: "reviewed changes", version: after.version } as const;
+  const action = {
+    kind: "commit",
+    message: "reviewed changes",
+    version: after.version,
+  } as const;
   await expect(commitTracked(work!, "another", action, after, validate)).rejects.toThrow("Refresh");
   await expect(
     commitTracked(work!, after.branch, action, after, async () => {
@@ -96,4 +112,110 @@ it("opens only a GitHub compare page", () => {
     "https://github.com/owner/product/compare/task%2Fa?expand=1",
   );
   expect(() => compareUrl("https://github.com.example.invalid/owner/repo", "test")).toThrow();
+});
+
+async function repository() {
+  const run = (...args: string[]) => git(root, ...args);
+  await run("init");
+  await run("config", "user.name", "Fixture");
+  await run("config", "user.email", "fixture@example.invalid");
+  await run("add", "file");
+  await run("commit", "-m", "base");
+  return run;
+}
+
+it("limits the preview but versions edits beyond its end", async () => {
+  await repository();
+  const prefix = "fixture line\n".repeat(90000);
+  await writeFile(path.join(root, "file"), prefix + "first");
+  const before = await snapshot(root);
+  expect(before.truncated).toBe(true);
+  expect(before.text.length).toBeLessThanOrEqual(1024 * 1024);
+  await writeFile(path.join(root, "file"), prefix + "second");
+  expect((await snapshot(root)).version).not.toEqual(before.version);
+});
+
+it("commits only explicitly reviewed additions and retains the index on revocation", async () => {
+  const run = await repository();
+  await writeFile(path.join(root, "chosen file"), "first");
+  await writeFile(path.join(root, "other"), "other");
+  const review = await snapshot(root);
+  expect(review.newFiles).toEqual(["chosen file", "other"]);
+  const action = {
+    kind: "commit" as const,
+    version: review.version,
+    message: "add",
+    newFiles: ["chosen file"],
+  };
+  await expect(
+    commitTracked(root, review.branch, { ...action, newFiles: ["missing"] }, review, validate),
+  ).rejects.toThrow("Choose");
+  await expect(
+    commitTracked(root, review.branch, action, review, validate, async () => {
+      throw Error("revoked");
+    }),
+  ).rejects.toThrow("revoked");
+  expect(await run("diff", "--cached", "--name-only")).toBe("");
+  await expect(
+    commitTracked(root, review.branch, action, review, async () => {
+      await writeFile(path.join(root, "chosen file"), "updated");
+    }),
+  ).rejects.toThrow("moved");
+  const next = await snapshot(root);
+  await commitTracked(root, next.branch, { ...action, version: next.version }, next, async (detail) => {
+    expect(detail).toContain("chosen file");
+    expect(detail).not.toContain("other");
+  });
+  expect(await run("show", "HEAD:chosen file")).toBe("updated");
+  expect((await snapshot(root)).newFiles).toEqual(["other"]);
+  await writeFile(path.join(root, "file"), "staged");
+  await run("add", "file");
+  await writeFile(path.join(root, "file"), "later");
+  const partial = await snapshot(root);
+  await expect(
+    commitTracked(root, partial.branch, { ...action, version: partial.version }, partial, validate),
+  ).rejects.toThrow("staged");
+  expect(await run("show", ":file")).toBe("staged");
+});
+
+it("declines nested repositories, gitlinks and configured external filters", async () => {
+  const run = await repository();
+  const nested = path.join(root, "nested");
+  await run("init", nested);
+  await expect(snapshot(root)).rejects.toThrow("nested");
+  await rm(nested, { recursive: true });
+  await run("update-index", "--add", "--cacheinfo", "160000", await run("rev-parse", "HEAD"), "module");
+  await expect(snapshot(root)).rejects.toThrow("submodules");
+  await run("commit", "-m", "fixture module");
+  await expect(snapshot(root)).rejects.toThrow("submodules");
+  await run("config", "filter.fixture.clean", "");
+  await expect(snapshot(root)).rejects.toThrow("filters");
+});
+
+it("shows every selected name or refuses an oversized confirmation", async () => {
+  await repository();
+  const names = Array.from({ length: 39 }, (_, i) => "file-" + i + "-" + "a".repeat(47));
+  await Promise.all(names.map((name) => writeFile(path.join(root, name), "text")));
+  const state = await snapshot(root);
+  const action = {
+    kind: "commit" as const,
+    version: state.version,
+    message: "review",
+    newFiles: names,
+  };
+  await expect(commitTracked(root, state.branch, action, state, validate)).rejects.toThrow(
+    "complete confirmation",
+  );
+  await expect(
+    commitTracked(
+      root,
+      state.branch,
+      { ...action, newFiles: names.slice(0, 32) },
+      state,
+      async (detail) => {
+        expect(detail).toContain(names[31]);
+        throw Error("cancelled");
+      },
+    ),
+  ).rejects.toThrow("cancelled");
 });

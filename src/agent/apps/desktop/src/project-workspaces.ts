@@ -7,13 +7,37 @@ import { promisify } from "node:util";
 import { readPrivateFile, writePrivateFile } from "./setup-store.js";
 
 const exec = promisify(execFile);
-export async function git(cwd: string, ...args: string[]) {
-  // Worktree creation must not execute repository hooks, helpers or shell strings.
-  const { stdout } = await exec("git", ["-c", `core.hooksPath=${process.execPath}`, "-c", "core.fsmonitor=false", ...(process.platform === "win32" ? ["-c", "core.longpaths=true"] : []), "-C", cwd, ...args], {
-    windowsHide: true, timeout: 30000, maxBuffer: 1024 * 1024,
-    env: Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith("GIT_"))),
-  });
-  return args[0] === "diff" || args[0] === "status" ? stdout.replace(/\n$/, "") : stdout.trim();
+export function gitInvocation(cwd: string, args: string[], index?: string) {
+  const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^GIT_/i.test(key)));
+  return {
+    args: ["--no-pager", "--literal-pathspecs", "-c", `core.hooksPath=${process.execPath}`,
+      "-c", "core.fsmonitor=false", "-c", "submodule.recurse=false", "-c", "status.submoduleSummary=false",
+      "-c", "log.showSignature=false", "-c", "commit.gpgSign=false", "-c", "gc.auto=0",
+      "-c", "maintenance.auto=false", "-c", "credential.helper=",
+      ...(process.platform === "win32" ? ["-c", "core.longpaths=true"] : []), "-C", cwd, ...args],
+    options: { windowsHide: true, timeout: 30000, env: { ...env, GIT_OPTIONAL_LOCKS: "0",
+      GIT_ALLOW_PROTOCOL: "", GIT_NO_LAZY_FETCH: "1", GIT_TERMINAL_PROMPT: "0",
+      ...(index ? { GIT_INDEX_FILE: index } : {}) } },
+  };
+}
+export async function runGit(cwd: string, args: string[], index?: string) {
+  const call = gitInvocation(cwd, args, index);
+  const { stdout } = await exec("git", call.args, { ...call.options, maxBuffer: 16 * 1024 * 1024 });
+  return args.includes("-z") ? stdout : stdout.trim();
+}
+export function git(cwd: string, ...args: string[]) {
+  return runGit(cwd, args);
+}
+
+// Inspect metadata only, before checkout or reading worktree contents.
+export async function checkProjectTree(root: string, revision: string, index?: string) {
+  const keys = await git(root, "config", "--name-only", "--list", "-z");
+  if (keys.split("\0").some(key => /^filter\..+\.(clean|smudge|process)$/i.test(key)))
+    throw Error("ADE does not support external Git filters.");
+  const tree = await git(root, "ls-tree", "-rz", revision);
+  const staged = index ? await runGit(root, ["ls-files", "--stage", "-z"], index) : "";
+  if ([tree, staged].some(list => list.split("\0").some(row => row.startsWith("160000 "))))
+    throw Error("ADE does not support submodules.");
 }
 const digest = (value: unknown) => createHash("sha256").update(JSON.stringify(value)).digest("hex");
 
@@ -92,7 +116,8 @@ export class ProjectWorkspaces {
       await validate();
       if (baseBranch !== undefined && !(await projectBranches(source)).includes(baseBranch))
         throw new Error("The selected branch is no longer available.");
-      const start = baseBranch ? await git(source, "rev-parse", "--verify", "refs/heads/" + baseBranch) : "HEAD";
+      const start = baseBranch ? await git(source, "rev-parse", "--verify", "refs/heads/" + baseBranch) : await git(source, "rev-parse", "--verify", "HEAD");
+      await checkProjectTree(source, start);
       await validate();
       await git(source, "worktree", "add", "--no-track", "-b", branch, home, start);
       await writePrivateFile(receipt, JSON.stringify({ common, threadId, branch }));
@@ -106,7 +131,10 @@ export class ProjectWorkspaces {
       if (row.branch === undefined) {
         await validate();
         const current = await git(home, "branch", "--show-current");
-        if (!current) await git(home, "switch", "--no-track", "-c", branch);
+        if (!current) {
+          await checkProjectTree(home, "HEAD", await git(home, "rev-parse", "--path-format=absolute", "--git-path", "index"));
+          await git(home, "switch", "--no-track", "-c", branch);
+        }
         await writePrivateFile(receipt, JSON.stringify({ ...row, branch: current || branch }));
       }
     }

@@ -1,5 +1,5 @@
 import { useLingui } from "@lingui/react/macro";
-import { Button, Input } from "@mycellios/ui-web";
+import { Button, Checkbox, Input } from "@mycellios/ui-web";
 import type { AdeAction, AdeResult, DesktopMicoFolder } from "@mycellios/contracts";
 import { Code2, Folder, GitBranch, Globe, Monitor, Terminal, ChevronUp, ChevronDown } from "lucide-react";
 import { AdeDrafts } from "./ade-sidebar";
@@ -142,8 +142,13 @@ export function AdeTools({
   const [file, open] = useState(draft?.file ?? ""),
     [original, setOriginal] = useState<AdeResult>(draft?.original ?? {}),
     [text, edit] = useState(draft?.text ?? "");
-  const [git, status] = useState<AdeResult>(),
+  const [git, setGit] = useState<AdeResult>(),
+    [selected, select] = useState<string[]>([]),
     [message, describe] = useState("");
+  const status = (review: AdeResult) => {
+    setGit(review);
+    select([]);
+  };
   const alive = useRef(true);
   const pending = useRef<{ identity: string; key: string } | null>(null);
   useEffect(() => {
@@ -467,7 +472,35 @@ export function AdeTools({
                     <p>
                       <GitBranch className="inline" size={14} /> {git.branch}
                     </p>
-                    <pre className="overflow-auto text-xs">{git.changes || t`Working tree clean`}</pre>
+                    <pre className="overflow-auto text-xs">
+                      {git.changes || (!git.newFiles?.length && t`Working tree clean`)}
+                    </pre>
+                    {!!git.newFiles?.length && (
+                      <>
+                        <p>{t`Include new files`}</p>
+                        {git.newFiles.map((name) => (
+                          <label key={name} className="flex items-center gap-2 text-xs">
+                            <Checkbox
+                              aria-label={name}
+                              disabled={busy || git.staged}
+                              checked={selected.includes(name)}
+                              onCheckedChange={(checked) =>
+                                select((prev) =>
+                                  checked ? [...prev, name] : prev.filter((item) => item !== name),
+                                )
+                              }
+                            />
+                            <span className="break-all whitespace-pre-wrap">{name}</span>
+                          </label>
+                        ))}
+                      </>
+                    )}
+                    {git.staged && (
+                      <p>{t`Review staged changes in your repository before committing here.`}</p>
+                    )}
+                    {git.truncated && (
+                      <p>{t`Only the first 1 MiB is shown. The commit includes the full changes.`}</p>
+                    )}
                     <pre className="max-h-72 overflow-auto bg-muted p-2 text-xs">{git.text}</pre>
                     <Input
                       value={message}
@@ -476,19 +509,24 @@ export function AdeTools({
                       onChange={(e) => describe(e.target.value)}
                     />
                     <Button
-                      disabled={busy || !message.trim()}
+                      disabled={busy || git.staged || !message.trim() || (!git.changes && !selected.length)}
                       onClick={() =>
                         void run(async () => {
                           await call({
                             kind: "commit",
                             version: git.version!,
                             message,
+                            newFiles: selected,
                           });
                           describe("");
                           status(await call({ kind: "git" }));
                         })
                       }
-                    >{t`Commit tracked changes`}</Button>
+                    >
+                      {selected.length
+                        ? t`Commit tracked changes and selected files`
+                        : t`Commit tracked changes`}
+                    </Button>
                     <p className="text-xs text-muted-foreground">
                       {git.published
                         ? t`The last known origin branch matches this commit. GitHub may have changed.`

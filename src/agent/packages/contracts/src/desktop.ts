@@ -10,11 +10,12 @@ export type AdeAction =
   | { kind: "read"; path: string }
   | { kind: "save"; path: string; version: string; text: string }
   | { kind: "git" } | { kind: "pr" } | { kind: "terminal" | "resume" }
-  | { kind: "commit"; message: string; version: string }
+  | { kind: "commit"; message: string; version: string; newFiles?: string[] }
   | { kind: "input"; line: string; session: string }
   | { kind: "interrupt" | "stop"; session: string }
   | { kind: "poll"; revision?: number; session: string };
 export type AdeResult = {
+  truncated?: boolean; newFiles?: string[]; staged?: boolean;
   entries?: { name: string; directory: boolean }[];
   text?: string; version?: string; branch?: string; changes?: string; log?: string;
   session?: string; ended?: boolean; revision?: number; published?: boolean; publishCommand?: string;
