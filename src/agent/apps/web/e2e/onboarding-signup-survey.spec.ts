@@ -1,5 +1,7 @@
 import { expect, test } from "@playwright/test";
-import { captureScreenshot, chooseOption, signup } from "./helpers";
+import { captureScreenshot, chooseOption, signup, useEnglishLocale } from "./helpers";
+
+test.beforeEach(async ({ page }) => { await useEnglishLocale(page); });
 
 test("new users answer the signup survey before their first chat", async ({ page }, testInfo) => {
   // Local and CI servers do not bill, so stand in for a billing deployment's flag.

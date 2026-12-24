@@ -1,5 +1,7 @@
 import { expect, test } from "@playwright/test";
-import { captureScreenshot, rpc, signup } from "./helpers";
+import { captureScreenshot, rpc, signup, useEnglishLocale } from "./helpers";
+
+test.beforeEach(async ({ page }) => { await useEnglishLocale(page); });
 
 test("onboarding skips model connect when a default model is already available", async ({
   page,
@@ -45,4 +47,39 @@ test("onboarding skips model connect when a default model is already available",
   const restored = await rpc<Array<{ id: string }>>(page, "bots/list", {});
   expect(restored.map(bot => bot.id).sort()).toEqual(profiles.map(bot => bot.id).sort());
   await captureScreenshot(page, testInfo, "onboarding-model-auto-skip");
+});
+
+test("all providers down still opens the chat, then welcomes once without sending the draft", async ({ page }) => {
+  let online = false;
+  let welcomes = 0;
+  const setup = () => ({ needsModel: !online, defaultModel: online ? "mycellios/managed/free" : null });
+  for (const routeName of ["me", "bootstrap"]) {
+    await page.route("**/rpc/" + routeName, async route => {
+      const response = await route.fetch();
+      const data = await response.json();
+      Object.assign(routeName === "me" ? data.json : data.json.me, setup());
+      await route.fulfill({ response, json: data });
+    });
+  }
+  await page.route("**/rpc/models/connectFreeMycellios", route => route.fulfill({
+    status: 503, json: { json: { defined: false, code: "SERVICE_UNAVAILABLE", status: 503, message: "Offline" } },
+  }));
+  await page.route("**/rpc/bots/welcome", async route => {
+    welcomes++;
+    await route.fulfill({ json: { json: { queued: true } } });
+  });
+  await signup(page, `offline-${Date.now()}@mycellios.test`, "password12", "Offline");
+  const composer = page.getByRole("combobox", { name: "Message Coordinator" });
+  await expect(composer).toBeVisible();
+  const retry = page.getByRole("button", { name: "Retry", exact: true });
+  await expect(retry).toBeVisible();
+  await composer.fill("Keep my draft");
+  await composer.press("Enter");
+  await expect(composer).toHaveValue("Keep my draft");
+  expect(welcomes).toBe(0);
+  online = true;
+  await retry.click();
+  await expect.poll(() => welcomes).toBe(1);
+  await expect(composer).toHaveValue("Keep my draft");
+  await expect(retry).toBeHidden();
 });

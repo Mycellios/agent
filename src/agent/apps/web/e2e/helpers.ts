@@ -3,11 +3,15 @@ import { expect, test } from "@playwright/test";
 import { productBrand } from "@mycellios/contracts";
 import { signupRequiresEmailVerification } from "@mycellios/core";
 
-export async function prepareSignedOutEntry(page: Page) {
+export async function useEnglishLocale(page: Page) {
   await page.addInitScript(() => {
     localStorage.setItem("mycellios.uiLocale", "en");
     localStorage.setItem("mycellios.uiLocaleConfirmed", "en");
   });
+}
+
+export async function prepareSignedOutEntry(page: Page) {
+  await useEnglishLocale(page);
   await page.route("**/mobile/v1/guest/config", route => route.fulfill({ json: { enabled: false } }));
   await page.route("**/api/auth/get-session**", route => route.fulfill({ contentType: "application/json", body: "null" }));
   await page.route("**/api/auth/capabilities", route =>
@@ -31,7 +35,7 @@ export function activeBotId(page: Page) {
 }
 
 export async function rpc<T>(page: Page, procedure: string, body: unknown): Promise<T> {
-  const response = await page.request.post(`/rpc/${procedure}`, { data: { json: body } });
+  const response = await page.request.post(`/rpc/${procedure}`, { data: { json: body }, headers: { origin: new URL(test.info().project.use.baseURL!).origin } });
   const parsed = (await response.json()) as { json?: T; error?: { message?: string } };
   if (!response.ok() || parsed.error) {
     throw new Error(`${procedure} ${response.status()}: ${parsed.error?.message ?? "failed"}`);
