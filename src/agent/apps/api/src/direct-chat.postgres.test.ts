@@ -44,7 +44,6 @@ describe.skipIf(!process.env.VERIFY_DATABASE || !process.env.DATABASE_URL)("dire
 
   afterAll(async () => {
     vi.unstubAllGlobals();
-    vi.unstubAllEnvs();
     const system = asSystem(db.prisma);
     await system.organization.deleteMany({ where: { id: spaceId } });
     await system.user.deleteMany({ where: { id: { in: [userId, peerId] } } });
@@ -53,7 +52,6 @@ describe.skipIf(!process.env.VERIFY_DATABASE || !process.env.DATABASE_URL)("dire
   });
 
   it("continues a private project conversation with a personal connection and no Mico", async () => {
-    vi.stubEnv("RAKAZO_LIVE_MODEL_CATALOG", "off");
     const requests: { input: unknown; tools?: unknown[]; model: string; authorized: boolean }[] = [];
     const claims = { "https://api.openai.com/auth": { chatgpt_account_id: "fixture" } };
     const access = `header.${Buffer.from(JSON.stringify(claims)).toString("base64")}.fixture`;
