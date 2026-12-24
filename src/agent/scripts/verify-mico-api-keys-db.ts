@@ -20,9 +20,10 @@ const {
   asSystem,
   createDb,
   createThreadEvents,
-  accountMicoKeyIds,
+  accountMicoGrants,
+  runAsTenant,
   issueAccountMicoGrants,
-  revokeAccountMicoGrants,
+  stopAccountMicoGrants,
   issueMicoApiKey,
   issueMicoRoutineToken,
   issueMicoScriptToken,
@@ -335,8 +336,8 @@ try {
     assert.equal((await message(accountKey.secret)).status, 404);
     assert.equal(probes, 0);
     assert.equal(await issueAccountMicoGrants(prisma, owner, accountKey), "issued");
-    assert.deepEqual(await accountMicoKeyIds(prisma, owner, ["other", accountKey.id]), new Set([accountKey.id]));
-    assert.deepEqual(await accountMicoKeyIds(prisma, { ...owner, userId: "other" }, [accountKey.id]), new Set());
+    assert.deepEqual([...(await accountMicoGrants(prisma, owner.userId, ["other", accountKey.id])).keys()], [accountKey.id]);
+    assert.equal((await accountMicoGrants(prisma, "other", [accountKey.id])).size, 0);
     assert.equal((await listMicoApiKeys(prisma, owner)).some((key) => key.hint === prefix), false);
     assert.equal((await readMicoScriptsSettings(prisma, scope))?.requestsPerHour, 120);
     const late = await prisma.bot.create({ data: { ...owner, name: "Later", color: "#3B82F6" } });
@@ -353,9 +354,19 @@ try {
     assert.equal((await message(accountKey.secret)).status, 404);
     assert.equal((await put(accountKey.secret, "account-review")).status, 404);
     active = true;
-    assert.deepEqual(await revokeAccountMicoGrants(prisma, { ...owner, spaceId: "other" }, accountKey.id), []);
-    assert.deepEqual(await revokeAccountMicoGrants(prisma, owner, "other"), []);
-    assert.equal((await revokeAccountMicoGrants(prisma, owner, accountKey.id)).length, 2);
+    const sibling = await prisma.space.create({ data: { id: "keys-sibling-space", name: "Other", organizationId: org.id } });
+    const client = db.prisma;
+    await runAsTenant({ userId: owner.userId, spaceId: sibling.id }, async () => {
+      const found = await accountMicoGrants(client, owner.userId, [accountKey.id], true);
+      assert.equal(found.get(accountKey.id)?.routines, 2);
+      assert.deepEqual(found.get(accountKey.id)?.spaces, new Set([owner.spaceId]));
+      assert.equal(await stopAccountMicoGrants(client, "other", accountKey.id, "revoke"), null);
+      assert.equal(await stopAccountMicoGrants(client, owner.userId, "other", "revoke"), null);
+      assert.equal((await stopAccountMicoGrants(client, owner.userId, accountKey.id, "pause"))?.length, 2);
+      assert.equal((await accountMicoGrants(client, owner.userId, [accountKey.id])).get(accountKey.id)?.active, true);
+      await prisma.routine.updateMany({ where: { id: { in: managed.map((row) => row.id) } }, data: { active: true } });
+      assert.equal((await stopAccountMicoGrants(client, owner.userId, accountKey.id, "revoke"))?.length, 2);
+    });
     assert.equal(await prisma.routine.count({ where: { ...owner, name: "account-review", active: true } }), 0);
     assert.equal((await message(accountKey.secret, second.id)).status, 404);
     assert.equal((await put(accountKey.secret, "account-review")).status, 404);
@@ -364,6 +375,12 @@ try {
     globalThis.fetch = realFetch;
   }
 
+  // Expired network grants must remain revocable without consuming live slots.
+  assert.equal(await issueAccountMicoGrants(prisma, owner, accountKey), "issued");
+  await prisma.micoApiKey.updateMany({
+    where: { ...owner, hint: prefix }, data: { expiresAt: new Date(Date.now() - 1000) },
+  });
+  assert.equal((await accountMicoGrants(prisma, owner.userId, [accountKey.id])).get(accountKey.id)?.active, false);
   // At most ten keys per Mico.
   const results = [];
   for (let index = 0; index < 9; index++)

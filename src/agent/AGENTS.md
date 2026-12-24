@@ -2727,7 +2727,10 @@
   active Micos owned by that user in that Space. Keep existing keys unchanged. Match each local
   digest before checking the account service, preserve messaging pauses and separate receipts
   and routine ownership per Mico. Never store a raw account key in Agent grants. Revoke the
-  group and pause its routines together. The CLI accepts this key in MYCELLIOS_TOKEN or
+  group and pause its routines together from any Space of the same authenticated account.
+  Match the original Space, owner and upstream key ID before touching any grants. Reconcile
+  external revocations on account key refresh. Expired account grants do not count toward
+  the per-Mico cap. The CLI accepts this key in MYCELLIOS_TOKEN or
   MYCELLIOS_TOKEN_FILE only for the official Agent URL. Legacy `mycs_`/`mycr_` tokens keep working in their own tables and can be listed and revoked
   from the same list. One `micoApiKeys` RPC group serves the list; both HTTP routes accept `myck_`
   next to the legacy prefixes. Verify with `npx tsx scripts/verify-mico-api-keys-db.ts`.

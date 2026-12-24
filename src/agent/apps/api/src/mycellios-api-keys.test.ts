@@ -9,17 +9,17 @@ const keyRow = (id: string, prefix: string, name: string) => ({
   id, name, prefix, created_at: "2026-11-01T10:00:00.000Z", last_used_at: null, revoked_at: null as string | null,
 });
 
-function fixture({ sso = true, agentKey = true, enabled = true } = {}) {
+function fixture({ sso = true, agentKey = true, enabled = true, spaceId = "space" } = {}) {
   const grants = {
     $queryRaw: vi.fn(async (sql: TemplateStringsArray): Promise<{ id: string; botId?: string }[]> =>
       sql.join("").includes("FROM mico_api_keys") ? [] : [{ id: "bot-a" }, { id: "bot-b" }]),
-    routine: { updateManyAndReturn: vi.fn(async () => [{ id: "routine-1", createdByTokenId: "grant" }]) },
+    routine: { groupBy: vi.fn(async (): Promise<unknown[]> => []), updateManyAndReturn: vi.fn(async () => [{ id: "routine-1", createdByTokenId: "grant" }]) },
     micoRoutineAudit: { createMany: vi.fn(async () => ({ count: 1 })) },
     micoApiKey: {
       deleteMany: vi.fn(async () => ({ count: 1 })),
       groupBy: vi.fn(async (): Promise<unknown[]> => []),
-      createMany: vi.fn(async (_input: { data: { id: string; digest: string }[] }) => ({ count: 2 })),
-      findMany: vi.fn(async (): Promise<{ id: string }[]> => []),
+      createMany: vi.fn(async (_input: { data: { id: string; digest: string; spaceId: string; expiresAt: Date }[] }) => ({ count: 2 })),
+      findMany: vi.fn(async (): Promise<{ id: string; spaceId: string; expiresAt: Date }[]> => []),
     },
     micoScriptSettings: { createMany: vi.fn(async () => ({ count: 2 })) },
   };
@@ -46,6 +46,7 @@ function fixture({ sso = true, agentKey = true, enabled = true } = {}) {
     prisma: {
       $transaction: (task: (tx: typeof grants) => Promise<unknown>) => task(grants),
       micoApiKey: grants.micoApiKey,
+      routine: grants.routine,
       userModelCredential: { findMany: vi.fn(async () => (agentKey ? [credential] : [])) },
       secret: { findFirst: vi.fn(async () => ({ ciphertext: "encrypted" })) },
     },
@@ -56,7 +57,7 @@ function fixture({ sso = true, agentKey = true, enabled = true } = {}) {
     },
   } as unknown as RouterDeps;
   const client = createRouterClient(createRouter(deps), { context: {
-    actor: { userId: "owner", spaceId: "space", email: "owner@example.test" },
+    actor: { userId: "owner", spaceId, email: "owner@example.test" },
     requestHeaders: new Headers(),
   } as never });
   return { client, transport, token, grants, rows, cancel };
@@ -108,7 +109,7 @@ describe("Mycellios API keys in the Agent account", () => {
     const rows = f.grants.micoApiKey.createMany.mock.calls[0]![0].data;
     const revoked = { ...keyRow(result.key.id, result.key.prefix, "CLI"), revoked_at: "2026-12-24T09:00:00Z" };
     f.rows.push(revoked);
-    f.grants.micoApiKey.findMany.mockResolvedValueOnce(rows);
+    f.grants.micoApiKey.findMany.mockResolvedValue(rows);
     f.grants.$queryRaw.mockResolvedValueOnce(rows);
     const list = await f.client.mycelliosApiKeys.list({ expectedUserId: "owner" });
     expect(list.keys.some((key) => key.allMicos)).toBe(false);
@@ -118,6 +119,30 @@ describe("Mycellios API keys in the Agent account", () => {
     expect(f.grants.routine.updateManyAndReturn).toHaveBeenCalledTimes(1);
     expect(f.cancel).toHaveBeenCalledTimes(1);
     expect(f.transport.mock.calls.some(([, init]) => init?.method === "DELETE")).toBe(false);
+  });
+
+  it("counts, pauses and revokes only the original grants when the owner changes Spaces", async () => {
+    const f = fixture();
+    const created = await f.client.mycelliosApiKeys.create({ expectedUserId: "owner", name: "CLI", allMicos: true });
+    const grants = f.grants.micoApiKey.createMany.mock.calls[0]![0].data;
+    const other = fixture({ spaceId: "other" });
+    other.rows.push(keyRow(created.key.id, created.key.prefix, "CLI"));
+    other.grants.micoApiKey.findMany.mockResolvedValue(grants);
+    other.grants.routine.groupBy.mockResolvedValue([{ createdByTokenId: grants[0]!.id, _count: { _all: 3 } }]);
+    const key = { expectedUserId: "owner", keyId: created.key.id };
+    const list = await other.client.mycelliosApiKeys.list({ expectedUserId: "owner" });
+    expect(list.keys.at(-1)).toMatchObject({ allMicos: true, routines: 3 });
+    other.grants.$queryRaw.mockResolvedValue(grants);
+    expect(await other.client.mycelliosApiKeys.pauseRoutines(key)).toEqual({ paused: 1 });
+    expect(other.grants.micoApiKey.deleteMany).not.toHaveBeenCalled();
+    expect(other.transport.mock.calls.some(([, init]) => init?.method === "DELETE")).toBe(false);
+    await other.client.mycelliosApiKeys.revoke(key);
+    expect(other.grants.micoApiKey.deleteMany).toHaveBeenCalledWith({
+      where: { spaceId: "space", userId: "owner", id: { in: grants.map((row) => row.id) } },
+    });
+    expect(other.cancel).toHaveBeenCalledTimes(2);
+    await expect(other.client.mycelliosApiKeys.pauseRoutines({ ...key, keyId: "unknown" }))
+      .rejects.toMatchObject({ code: "NOT_FOUND" });
   });
 
   it("keeps ordinary keys unchanged and checks the feature switches before issuance", async () => {

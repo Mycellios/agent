@@ -3,7 +3,7 @@ import { act, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
-const rpc = vi.hoisted(() => ({ list: vi.fn(), create: vi.fn(), revoke: vi.fn() }));
+const rpc = vi.hoisted(() => ({ list: vi.fn(), create: vi.fn(), revoke: vi.fn(), pauseRoutines: vi.fn() }));
 const mico = vi.hoisted(() => ({ list: vi.fn(), create: vi.fn(), revoke: vi.fn(), pauseRoutines: vi.fn() }));
 // The real hook returns a stable client for the current scope.
 const client = vi.hoisted(() => ({ mycelliosApiKeys: rpc, micoApiKeys: mico }));
@@ -195,4 +195,27 @@ it("revokes an older routine token through the same list and pauses a key's rout
   await act(async () => div.querySelector<HTMLButtonElement>("[data-confirm]")!.click());
   expect(mico.revoke).toHaveBeenCalledExactlyOnceWith({ kind: "legacy-routine", botId: "bot1", keyId: "old" });
   expect(div.textContent).not.toContain("legacy");
+});
+
+it("pauses a shared key's routines without revoking the key", async () => {
+  rpc.list.mockResolvedValue({ keys: [{ ...key("shared", "Shared"), allMicos: true, routines: 2 }] });
+  rpc.pauseRoutines.mockResolvedValue({ paused: 2 });
+  const div = await render(<ApiKeysSettingsPanel accountId="owner" />);
+  expect(div.textContent).toContain("Routines created: 2");
+  await act(async () => buttons(div, "Pause routines")[0]!.click());
+  expect(rpc.pauseRoutines).toHaveBeenCalledExactlyOnceWith({ expectedUserId: "owner", keyId: "shared" });
+  expect(rpc.revoke).not.toHaveBeenCalled();
+  expect(mico.pauseRoutines).not.toHaveBeenCalled();
+  expect(div.textContent).toContain("Paused 2 routines created by Shared");
+});
+
+it("explains missing prerequisites when combined access is unavailable", async () => {
+  rpc.list.mockResolvedValue({ keys: [] });
+  rpc.create.mockRejectedValueOnce({ code: "PRECONDITION_FAILED" });
+  mico.list.mockResolvedValue({ available: ["micos.message", "micos.routines"], keys: [] });
+  const div = await render(<ApiKeysSettingsPanel accountId="owner" bots={[{ id: "a", name: "A" }]} />);
+  await tick(div.querySelector<HTMLInputElement>('input[id$="-allMicos"]')!);
+  await type(div.querySelector<HTMLInputElement>('input[aria-label="Key name"]')!, "Combined");
+  await act(async () => div.querySelector("form")!.requestSubmit());
+  expect(div.textContent).toContain("needs an active Mico");
 });

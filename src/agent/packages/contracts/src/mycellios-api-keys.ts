@@ -19,6 +19,7 @@ export const MycelliosApiKeySchema = z.object({
   usedByAgent: z.boolean(),
   /** The owner included the active Micos in this Space at issuance. */
   allMicos: z.boolean().optional(),
+  routines: z.number().int().nonnegative().optional(),
 });
 export type MycelliosApiKey = z.infer<typeof MycelliosApiKeySchema>;
 

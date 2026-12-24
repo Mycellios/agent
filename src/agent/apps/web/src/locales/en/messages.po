@@ -21711,3 +21711,11 @@ msgstr "Models and all my Micos"
 #: src/pages/settings/ApiKeyCreateForm.tsx
 msgid "Use account Credits for models. For 90 days, send messages and manage routines created by this key for your current Micos in this Space. Disabled messaging stays off."
 msgstr "Use account Credits for models. For 90 days, send messages and manage routines created by this key for your current Micos in this Space. Disabled messaging stays off."
+
+#: src/pages/settings/ApiKeysSettings.tsx
+msgid "This key needs an active Mico in this Space and both messaging and routine APIs enabled."
+msgstr "This key needs an active Mico in this Space and both messaging and routine APIs enabled."
+
+#: src/pages/settings/ApiKeysSettings.tsx
+msgid "This key uses one of the ten key slots per Mico during its 90 days of Mico access."
+msgstr "This key uses one of the ten key slots per Mico during its 90 days of Mico access."

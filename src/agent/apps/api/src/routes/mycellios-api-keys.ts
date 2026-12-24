@@ -1,5 +1,5 @@
 import { routineJobKey } from "@mycellios/adapter-kit";
-import { accountMicoKeyIds, issueAccountMicoGrants, revokeAccountMicoGrants } from "@mycellios/db";
+import { accountMicoGrants, issueAccountMicoGrants, stopAccountMicoGrants } from "@mycellios/db";
 import { ORPCError } from "@orpc/server";
 import type { MycelliosApiKey } from "@mycellios/contracts";
 import { productBrand } from "@mycellios/contracts";
@@ -60,9 +60,11 @@ export function mycelliosApiKeyRoutes({ authed, deps }: RouterContext) {
     await response.body?.cancel().catch(() => undefined);
   }
 
-  async function removeGrants(owner: { userId: string; spaceId: string }, id: string) {
-    const routineIds = await revokeAccountMicoGrants(deps.prisma, owner, id);
+  async function stopGrants(userId: string, id: string, action: "revoke" | "pause") {
+    const routineIds = await stopAccountMicoGrants(deps.prisma, userId, id, action);
+    if (!routineIds) return null;
     await Promise.all(routineIds.map((routineId) => deps.jobs.cancel(routineJobKey(routineId)).catch(() => undefined)));
+    return routineIds.length;
   }
 
   async function readKeys(token: string, signal?: AbortSignal) {
@@ -78,19 +80,26 @@ export function mycelliosApiKeyRoutes({ authed, deps }: RouterContext) {
           readKeys(token, context.signal),
           agentSecret(context.actor.userId),
         ]);
-        const owner = { userId: context.actor.userId, spaceId: context.actor.spaceId };
-        // Other clients can revoke network keys. Only a positive revocation
-        // receipt from the signed-in account authorizes pausing local routines.
-        const revoked = keys.filter((key) => key.revoked_at).map((key) => key.id);
-        if (revoked.length) {
-          const cleanup = await accountMicoKeyIds(deps.prisma, owner, revoked, true);
-          for (const id of cleanup) await removeGrants(owner, id);
+        const grants = await accountMicoGrants(deps.prisma, context.actor.userId, keys.map((key) => key.id), true);
+        for (const key of keys) {
+          if (key.revoked_at && grants.has(key.id)) await stopGrants(context.actor.userId, key.id, "revoke");
         }
-        const grants = await accountMicoKeyIds(deps.prisma, owner, keys.map((key) => key.id));
         return {
           apiBaseUrl: productBrand.apiBaseUrl,
-          keys: keys.map((key) => ({ ...toKey(key, secret), allMicos: !key.revoked_at && grants.has(key.id) })),
+          keys: keys.map((key) => {
+            const grant = !key.revoked_at && grants.get(key.id);
+            return { ...toKey(key, secret), allMicos: Boolean(grant && grant.active), ...(grant ? { routines: grant.routines } : {}) };
+          }),
         };
+      }),
+      pauseRoutines: authed.mycelliosApiKeys.pauseRoutines.handler(async ({ context, input }) => {
+        ownedBy(input.expectedUserId, context.actor.userId);
+        const token = await sessionToken(context.requestHeaders, context.actor.userId);
+        const target = (await readKeys(token, context.signal)).find((key) => key.id === input.keyId);
+        if (!target || target.revoked_at) throw new ORPCError("NOT_FOUND");
+        const paused = await stopGrants(context.actor.userId, target.id, "pause");
+        if (paused === null) throw new ORPCError("NOT_FOUND");
+        return { paused };
       }),
       create: authed.mycelliosApiKeys.create.handler(async ({ context, input }) => {
         ownedBy(input.expectedUserId, context.actor.userId);
@@ -137,9 +146,7 @@ export function mycelliosApiKeyRoutes({ authed, deps }: RouterContext) {
         if (isAgentKey(target.prefix, secret)) throw new ORPCError("FORBIDDEN");
         // Remove the local grants first. A failed network revoke can then be
         // retried without leaving active schedules or replaying a sent request.
-        await removeGrants({
-          userId: context.actor.userId, spaceId: context.actor.spaceId,
-        }, target.id);
+        await stopGrants(context.actor.userId, target.id, "revoke");
         if (!target.revoked_at) await removeKey(token, target.id, context.signal);
         return { revoked: true as const };
       }),
