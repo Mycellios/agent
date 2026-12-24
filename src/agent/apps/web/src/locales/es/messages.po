@@ -22083,3 +22083,6 @@ msgstr "La IA gratuita no está disponible. Puedes seguir escribiendo."
 
 msgid "Connecting free AI. You can start writing."
 msgstr "Conectando con la IA gratuita. Ya puedes escribir."
+
+msgid "Connect free AI"
+msgstr "Conectar IA gratuita"

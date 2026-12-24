@@ -1,5 +1,5 @@
 import { Trans } from "@lingui/react/macro";
-import { Checkbox } from "@mycellios/ui-web";
+import { Button, Checkbox } from "@mycellios/ui-web";
 import { useId, useState } from "react";
 import { ProviderLogo } from "../../components/ProviderLogo";
 import { PRIVACY_URL, TERMS_URL } from "../../lib/legal-links";
@@ -63,5 +63,16 @@ export function PlanLogos() {
         </span>
       ))}
     </span>
+  );
+}
+
+
+export function ChatPreferences({ onImport }: { onImport: () => void }) {
+  return (
+    <details className="pointer-events-auto mx-auto w-full max-w-3xl bg-background px-4 py-1 text-sm">
+      <summary className="cursor-pointer text-muted-foreground"><Trans>Preferences</Trans></summary>
+      <FirstRunPreferences />
+      <Button variant="link" size="sm" onClick={onImport}><Trans>Import an agent</Trans></Button>
+    </details>
   );
 }

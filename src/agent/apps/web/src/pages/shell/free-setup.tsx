@@ -1,25 +1,48 @@
 import { Trans } from "@lingui/react/macro";
-import type { Me } from "@mycellios/contracts";
+import { FIRST_MICO_SPAWN_KEY, type Bot, type Me } from "@mycellios/contracts";
 import { Button } from "@mycellios/ui-web";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { memberSpawnKey, proposeTeam } from "../onboarding/team-catalog";
 import type { RpcClient } from "../../lib/rpc";
 
 type Team = Pick<Me, "userId" | "spaceId"> & { leadId: string };
-const setupKey = (team: Team) => JSON.stringify(["first-team", team.userId, team.spaceId, team.leadId]);
+type Profile = Pick<Bot, "id" | "spawnKey" | "agentEngine" | "modelProvider" | "modelId">;
 
-// A reload during an outage should resume setup, without opting existing teams in.
-export function markFreeSetup(team: Team) {
-  try { localStorage.setItem(setupKey(team), "pending"); } catch { /* Router state still works. */ }
+export function usesMainModel(bot: Profile) {
+  return !(bot.modelProvider && bot.modelId) && (!bot.agentEngine || bot.agentEngine === "pi");
 }
 
-export function hasFreeSetup(team: Team, navigation?: Team) {
-  if (navigation?.leadId === team.leadId && navigation.spaceId === team.spaceId && navigation.userId === team.userId) return true;
-  try { return localStorage.getItem(setupKey(team)) === "pending"; } catch { return false; }
+// Imports and manually created Micos can share the lead key. Only a default
+// roster identifies automatic setup across browsers without a local marker.
+const memberKeys = proposeTeam().members.slice(1).map(id => memberSpawnKey(id, false));
+export function defaultTeamLead(bots: readonly Profile[]) {
+  const lead = bots.find(bot => bot.spawnKey === FIRST_MICO_SPAWN_KEY);
+  return lead && usesMainModel(lead) && bots.some(bot => bot.spawnKey && memberKeys.includes(bot.spawnKey))
+    ? lead : undefined;
+}
+
+export function useChatWelcome(rpc: RpcClient, me: Me | null | undefined, bot: Profile | null | undefined,
+  untouched: boolean, refreshBots: () => Promise<unknown>) {
+  const attempts = useRef(new Set<string>());
+  const key = untouched && bot && me && !(me.needsModel && usesMainModel(bot))
+    ? [bot.id, bot.modelProvider, bot.modelId, bot.agentEngine, me.defaultModel].join("|") : null;
+  const botId = bot?.id;
+  useEffect(() => {
+    if (!key || !botId || attempts.current.has(key)) return;
+    attempts.current.add(key);
+    void Promise.resolve()
+      .then(() => rpc.bots.welcome({ botId }))
+      .then(({ queued }) => (queued ? refreshBots() : undefined))
+      .catch(() => undefined);
+  }, [key, botId, rpc, refreshBots]);
 }
 
 const delays = [3_000, 10_000, 30_000];
 
-export function useFreeSetup(rpc: RpcClient, team: Team | null, paused: boolean, ready: (me: Me) => void) {
+export function useFreeSetup(rpc: RpcClient, team: Team | null, paused: boolean, ready: (me: Me) => void, automatic = true) {
+  const [requested, setRequested] = useState<Team | null>(null);
+  const enabled = automatic || Boolean(team && requested?.userId === team.userId &&
+    requested.spaceId === team.spaceId && requested.leadId === team.leadId);
   const [retry, setRetry] = useState(0);
   const [waiting, setWaiting] = useState(false);
   const userId = team?.userId, spaceId = team?.spaceId, leadId = team?.leadId;
@@ -38,18 +61,17 @@ export function useFreeSetup(rpc: RpcClient, team: Team | null, paused: boolean,
         // Recheck the effective model after Settings, another tab, or a lost response.
         let me = await rpc.me(undefined, options);
         if (signal.aborted || me.userId !== expectedUserId || me.spaceId !== expectedSpaceId) return;
-        if (me.needsModel) {
+        if (me.needsModel && enabled) {
           await rpc.models.connectFreeMycellios({ expectedUserId, expectedSpaceId }, options);
           me = await rpc.me(undefined, options);
         }
         if (signal.aborted || me.userId !== expectedUserId || me.spaceId !== expectedSpaceId) return;
         if (!me.needsModel) {
-          try { localStorage.removeItem(setupKey({ ...me, leadId })); } catch { /* Storage disabled. */ }
           ready(me);
           return;
         }
       } catch { /* No fallback. The person can still edit their draft. */ }
-      if (signal.aborted) return;
+      if (signal.aborted || !enabled) return;
       setWaiting(true);
       const delay = delays[attempt++];
       if (delay !== undefined) timer = setTimeout(() => void connect(expectedUserId, expectedSpaceId, leadId), delay);
@@ -67,17 +89,18 @@ export function useFreeSetup(rpc: RpcClient, team: Team | null, paused: boolean,
       window.removeEventListener("focus", resume);
       window.removeEventListener("online", resume);
     };
-  }, [rpc, userId, spaceId, leadId, ready, paused, retry]);
-  return { waiting, retry: () => setRetry(value => value + 1) };
+  }, [rpc, userId, spaceId, leadId, ready, paused, retry, enabled]);
+  return { enabled, waiting, retry: () => { setRequested(team); setRetry(value => value + 1); } };
 }
 
-export function FreeSetupNotice({ waiting, retry, settings }: ReturnType<typeof useFreeSetup> & { settings: () => void }) {
+export function FreeSetupNotice({ enabled, waiting, retry, settings }: ReturnType<typeof useFreeSetup> & { settings: () => void }) {
   return (
     <div className="pointer-events-auto mx-auto flex max-w-3xl flex-wrap items-center justify-center gap-x-3 bg-background px-4 py-2 text-sm">
+      {!enabled ? <Button variant="link" size="sm" onClick={retry}><Trans>Connect free AI</Trans></Button> :
       <span role="status" className="text-muted-foreground">
         {waiting ? <Trans>Free AI is unavailable. You can keep writing.</Trans> : <Trans>Connecting free AI. You can start writing.</Trans>}
-      </span>
-      {waiting && <Button variant="link" size="sm" onClick={retry}><Trans>Retry</Trans></Button>}
+      </span>}
+      {enabled && waiting && <Button variant="link" size="sm" onClick={retry}><Trans>Retry</Trans></Button>}
       <Button variant="link" size="sm" onClick={settings}><Trans>Use my AI subscription</Trans></Button>
     </div>
   );

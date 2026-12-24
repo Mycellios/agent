@@ -1,34 +1,49 @@
 import { i18n } from "@lingui/core";
 import { I18nProvider } from "@lingui/react";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Composer } from "../../src/pages/shell/composer";
-import type { Me } from "@mycellios/contracts";
+import type { Bot, Me } from "@mycellios/contracts";
 import { rpcForSpace } from "../../src/lib/rpc";
-import { FreeSetupNotice, useFreeSetup } from "../../src/pages/shell/free-setup";
+import { ChatPreferences } from "../../src/pages/onboarding/FirstRunPreferences";
+import { defaultTeamLead, FreeSetupNotice, useFreeSetup, useChatWelcome, usesMainModel } from "../../src/pages/shell/free-setup";
 import { createRoot } from "react-dom/client";
-import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
+import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { messages as spanish } from "../../src/locales/es/messages.po";
 import { OnboardingPage } from "../../src/pages/Onboarding";
 import "../../src/styles.css";
 
 function CreatedTeam() {
-  const team = useLocation().state?.firstTeam;
   const [me, setMe] = useState<Me>();
+  const [bots, setBots] = useState<Bot[]>([]);
   const [rpc] = useState(() => rpcForSpace("fixture-space"));
-  const setup = useFreeSetup(rpc, me ? null : team, false, setMe);
+  useEffect(() => {
+    void Promise.all([rpc.me(), rpc.bots.list()]).then(([account, profiles]) => {
+      setBots(profiles);
+      setMe(account);
+    });
+  }, [rpc]);
+  const lead = defaultTeamLead(bots);
+  const active = lead ?? bots[0];
+  const blocked = Boolean(active && me?.needsModel && usesMainModel(active));
+  const team = blocked && active && me ? { ...me, leadId: active.id } : null;
+  const setup = useFreeSetup(rpc, team, false, setMe, Boolean(lead));
+  useChatWelcome(rpc, me, active, Boolean(lead), async () => undefined);
   const input = useRef<HTMLInputElement>(null);
   const [sent, setSent] = useState(false);
   const noop = () => undefined;
-  if (!team) return <div data-testid="team-created">Profiles ready</div>;
+  if (!me) return null;
+  if (!active) return <div data-testid="team-created">Single Mico setup</div>;
+  if (!usesMainModel(active)) return <div data-testid="team-created">Profiles ready</div>;
   return (
     <div className="flex min-h-screen flex-col justify-end" data-testid="team-created" data-sent={sent}>
-      {!me && <FreeSetupNotice {...setup} settings={noop} />}
+      {!me.billingEnabled && <ChatPreferences onImport={noop} />}
+      {blocked && <FreeSetupNotice {...setup} settings={noop} />}
       <Composer
-        artifactTarget={{ botId: team.leadId }}
+        artifactTarget={{ botId: active.id }}
         activeName="Coordinator"
-        draftKey={`bot:${team.leadId}`}
+        draftKey={`bot:${active.id}`}
         enterToSend
-        sendBlocked={!me}
+        sendBlocked={blocked}
         running={false}
         pendingAttachments={[]}
         attachmentNotice={null}

@@ -3657,8 +3657,12 @@
   New accounts enter their default team's chat after any required signup survey,
   without waiting for model discovery. Keep terms, voluntary analytics and import
   available. Reads of me, bootstrap and credentials must not provision connections.
-  Shell retries models.connectFreeMycellios only for the pending account, Space and
-  lead. Check exact-zero external mycellios/managed/free on the server before key
+  Shell recognizes the automatic team from the first Mico and a default roster
+  member in the account Space, independently of browser storage. A lone first
+  Mico may be an import. Offer manual setup in chat and never gate re-entry
+  on a model. Without a signup survey, keep preferences and import in chat.
+  Scope models.connectFreeMycellios retries to the account, Space and lead.
+  Check exact-zero external mycellios/managed/free on the server before key
   creation and with the owned key. Never substitute a paid route or another provider.
   Keep drafts editable without automatic sends. Resume bots.welcome after effective
   model setup and keep subscriptions in Settings. The team builder remains at /onboarding/team?builder=1.

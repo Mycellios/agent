@@ -16,7 +16,7 @@ import { FloatingChatButton } from "../components/FloatingChatButton";
 import { Dive } from "../components/Dive";
 import { MicoEdgeDock } from "../components/MicoEdgeDock";
 import { getGeneralPreferences } from "../lib/general-preferences";
-import { FreeSetupNotice, hasFreeSetup, useFreeSetup } from "./shell/free-setup";
+import { FreeSetupNotice, defaultTeamLead, usesMainModel, useChatWelcome, useFreeSetup } from "./shell/free-setup";
 import { Meeting } from "./shell/meeting";
 import { SideQuestion, type SideQuestionTarget } from "./shell/side-question";
 import { isInstalledWebApp, pushSupported, useWebPushPresence, usesServerPush } from "../lib/web-push";
@@ -358,6 +358,7 @@ import { ResizableSidePanel } from "./ResizableSidePanel";
 import { RoutineEditor } from "./RoutineEditor";
 import { SpaceSearchResults } from "./SpaceSearch";
 import { settingsKeywords } from "./settings/navigation";
+import { ChatPreferences } from "./onboarding/FirstRunPreferences";
 import { AgentImportForm } from "./shell/agent-import";
 import { ArchivedChats } from "./shell/archived-chats";
 import { BotSettings } from "./shell/bot-panel";
@@ -2816,12 +2817,12 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
   // Desktop keeps the recent text of side conversations opened in the account's default Space
   // (never a shared Space, where membership can end) to paint them while their history loads.
   const desktopHistorySaved = useRef<string | undefined>(undefined);
-  const defaultDesktopHistorySpace = currentSpaceId && spaces.some(space => space.id === currentSpaceId && space.isDefault)
+  const currentAccountSpaceId = currentSpaceId && spaces.some(space => space.id === currentSpaceId && space.isDefault)
     ? currentSpaceId : null;
-  const desktopHistoryScope = useMemo(() => userId && bootstrapMe?.userId === userId && defaultDesktopHistorySpace &&
+  const desktopHistoryScope = useMemo(() => userId && bootstrapMe?.userId === userId && currentAccountSpaceId &&
     taskScope && !guestMode && desktopBridge()?.conversationHistory
-    ? { userId, spaceId: defaultDesktopHistorySpace, botId: taskScope.botId, threadId: taskScope.taskThreadId } : null,
-  [bootstrapMe?.userId, defaultDesktopHistorySpace, guestMode, taskScope, userId]);
+    ? { userId, spaceId: currentAccountSpaceId, botId: taskScope.botId, threadId: taskScope.taskThreadId } : null,
+  [bootstrapMe?.userId, currentAccountSpaceId, guestMode, taskScope, userId]);
   const desktopHistoryRunActive = Boolean(activeSnapshot?.run &&
     !["completed", "failed", "cancelled"].includes(activeSnapshot.run.status));
   useEffect(() => {
@@ -3015,38 +3016,22 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
   useLayoutEffect(() => {
     transcriptRef.current = transcript;
   }, [transcript]);
-  const lead = bootstrapMe?.needsModel && !guestMode && !taskScope && userId === bootstrapMe.userId
-    ? bots.find(bot => bot.spawnKey === FIRST_MICO_SPAWN_KEY)
-    : undefined;
-  const team = lead && bootstrapMe ? { userId: bootstrapMe.userId, spaceId: bootstrapMe.spaceId, leadId: lead.id } : null;
-  const pendingTeam = team && hasFreeSetup(team, locationState?.firstTeam) ? team : null;
-  const needsMainModel = active && !(active.modelProvider && active.modelId) && (!active.agentEngine || active.agentEngine === "pi");
-  const waitingForModel = Boolean(pendingTeam && needsMainModel);
+  const lead = currentAccountSpaceId ? defaultTeamLead(bots) : undefined;
+  const waitingForModel = Boolean(bootstrapMe?.needsModel && !guestMode && !inGroup && active && usesMainModel(active));
+  const pendingTeam = waitingForModel && bootstrapMe && active && userId === bootstrapMe.userId &&
+    currentSpaceId === bootstrapMe.spaceId && active.spaceId === currentSpaceId
+    ? { userId, spaceId: bootstrapMe.spaceId, leadId: lead?.id ?? active.id } : null;
   const onFreeSetupReady = useCallback((me: Me) => {
     setBootstrapMe(current => current?.userId === me.userId && current.spaceId === me.spaceId ? me : current);
     queryClient.setQueryData(queries.me.queryKey(), me);
     void queryClient.invalidateQueries({ queryKey: queries.models.credentials.queryKey() });
   }, [queries]);
-  const freeSetup = useFreeSetup(rpc, pendingTeam, overlay?.kind === "settings", onFreeSetupReady);
-  // An untouched Mico chat asks for its welcome once per model setup; the server queues at most
-  // one, and none after any run or message, so repeats and races are harmless.
-  const welcomeAttempts = useRef(new Set<string>());
-  const welcomeKey =
-    bootstrapMe && !(bootstrapMe.needsModel && needsMainModel) &&
+  const freeSetup = useFreeSetup(rpc, pendingTeam, overlay?.kind === "settings", onFreeSetupReady, Boolean(lead && !taskScope));
+  useChatWelcome(rpc, bootstrapMe, active, Boolean(
     !inGroup && !taskScope && active && !active.archivedAt && activeSnapshot && !activeSnapshot.run &&
     activeSnapshot.olderCursor == null && pendingMessages.length === 0 &&
     !activeSnapshot.messages.some((message) => message.role === "user" || message.role === "bot")
-      ? [active.id, active.modelProvider, active.modelId, active.agentEngine, bootstrapMe?.defaultModel].join("|")
-      : null;
-  useEffect(() => {
-    if (!welcomeKey || welcomeAttempts.current.has(welcomeKey)) return;
-    welcomeAttempts.current.add(welcomeKey);
-    const botId = welcomeKey.split("|")[0]!;
-    void Promise.resolve()
-      .then(() => rpc.bots.welcome({ botId }))
-      .then(({ queued }) => (queued ? refreshBots() : undefined))
-      .catch(() => undefined);
-  }, [welcomeKey, rpc, refreshBots]);
+  ), refreshBots);
   const transcriptArtifactTarget = useMemo<ArtifactTarget>(
     () => (inGroup ? { groupId: groupId ?? "" } : { botId: active?.id ?? "" }),
     [active?.id, groupId, inGroup],
@@ -3520,7 +3505,7 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
     async (text: string, mentions: ComposerMention[], clientNonce: string, delivery?: "queue" | "steer", origin?: SendOrigin) => {
       const initialBotTarget = activeBotId.current;
       const initialGroupTarget = activeGroupId.current;
-      if ((!initialBotTarget && !initialGroupTarget) || sendingRef.current ||
+      if (waitingForModel || (!initialBotTarget && !initialGroupTarget) || sendingRef.current ||
         (taskScope && activeSnapshot?.threadId !== taskScope.taskThreadId)) return false;
       const originThreadKey = initialGroupTarget ?? initialBotTarget;
       const attachments = attachmentsForThread(pendingAttachments, originThreadKey);
@@ -3707,6 +3692,7 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
       pushPublicKey,
       navigate,
       pendingAttachments,
+      waitingForModel,
       sending,
       suggestNext,
       isMobileSidebar,
@@ -3723,7 +3709,7 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
   const sendNewConversation = useCallback(
     async (text: string, mentions: ComposerMention[], clientNonce: string, _delivery?: "queue" | "steer", origin?: SendOrigin) => {
       const botTarget = activeBotId.current;
-      if (!newConversation || !botTarget || activeGroupId.current || sendingRef.current || !conversationScope) return false;
+      if (waitingForModel || !newConversation || !botTarget || activeGroupId.current || sendingRef.current || !conversationScope) return false;
       const attachments = attachmentsForThread(pendingAttachments, botTarget);
       const plan = resolveComposerSendPlan({ text, mentions, hasAttachments: attachments.length > 0 });
       if (!plan.shouldSend) return false;
@@ -3788,7 +3774,7 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
         setSending(false);
       }
     },
-    [newConversation, conversationScope, pendingAttachments, rpc, shellSpaceId, floatingChat, t, pendingSendScope, beginPendingSend, suggestNext, isMobileSidebar, setPcAwayBackupBotId],
+    [waitingForModel, newConversation, conversationScope, pendingAttachments, rpc, shellSpaceId, floatingChat, t, pendingSendScope, beginPendingSend, suggestNext, isMobileSidebar, setPcAwayBackupBotId],
   );
   const stopRun = useCallback(async () => {
     if (sending) return;
@@ -4860,9 +4846,9 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
     const history = desktopBridge()?.conversationHistory;
     const destinationKey = destinationTask &&
       spaceQueries(userId ?? null, shellSpaceId, destinationTask).threads.get.queryKey({ input: { botId: active.id } });
-    if (threadId && destinationKey && userId && state?.me?.userId === userId && defaultDesktopHistorySpace && history &&
+    if (threadId && destinationKey && userId && state?.me?.userId === userId && currentAccountSpaceId && history &&
       !guestMode && !queryClient.getQueryData(destinationKey)) {
-      const scope = { userId, spaceId: defaultDesktopHistorySpace, botId: active.id, threadId };
+      const scope = { userId, spaceId: currentAccountSpaceId, botId: active.id, threadId };
       void history.read(scope).then(recent => {
         if (selection === conversationSelection.current && !queryClient.getQueryData(destinationKey)) {
           showLocalConversationText(scope, recent);
@@ -5701,7 +5687,9 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
                 onBackupChange={backup => setPcAwayBackupBotId(backup ? active.id : null)}
               />
             ) : null}
-            {waitingForModel && <FreeSetupNotice {...freeSetup} settings={() => openSettings("models")} />}
+            {bootstrapMe?.billingEnabled === false && !guestMode && !inGroup && !taskScope &&
+              active?.spawnKey === FIRST_MICO_SPAWN_KEY && <ChatPreferences onImport={() => showBotImport(false)} />}
+            {pendingTeam && <FreeSetupNotice {...freeSetup} settings={() => openSettings("models")} />}
             <Composer
               sendBlocked={waitingForModel}
               renderAwaitingReplies={awaitingReplies}

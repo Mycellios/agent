@@ -76,7 +76,6 @@ import { OnboardingImport } from "./onboarding-import";
 import { createOnboardingTeam, draftOnboardingTeam, type OnboardingTeamMember } from "./onboarding/create-onboarding-team";
 import { useTeamCopy } from "./onboarding/team-copy";
 import { TeamBuilder } from "./onboarding/TeamBuilder";
-import { markFreeSetup } from "./shell/free-setup";
 import { FirstRunPreferences, PlanLogos } from "./onboarding/FirstRunPreferences";
 import { BackLink, ChoiceList, ChoiceRow, OnboardingHeading } from "./onboarding/onboarding-ui";
 import { TeamCreditsError } from "./onboarding/team-catalog";
@@ -137,10 +136,9 @@ export function OnboardingPage() {
   const step = surveyDone ? "loading" : (linkedStep ?? "loading");
   const [billingEnabled, setBillingEnabled] = useState(false);
   // The step after the survey; null until me loads.
-  const [afterSurvey, setAfterSurvey] = useState<"model" | "start" | "bot" | null>(null);
+  const [afterSurvey, setAfterSurvey] = useState<"start" | "bot" | null>(null);
   const [teamError, setTeamError] = useState(false);
   const startingTeam = useRef(false);
-  const needsFreeSetup = useRef(false);
   const teamCopy = useTeamCopy();
   const [mycelliosSignIn, setMycelliosSignIn] = useState<boolean | null>(null);
   const [connectingMycellios, setConnectingMycellios] = useState(false);
@@ -226,8 +224,7 @@ export function OnboardingPage() {
         if (!active) return;
         setupOwnerRef.current = { userId: me.userId, spaceId: me.spaceId };
         setBillingEnabled(me.billingEnabled);
-        needsFreeSetup.current = me.needsModel && bots.length === 0;
-        const next = bots.length === 0 ? "start" : me.needsModel ? "model" : "bot";
+        const next = bots.length === 0 ? "start" : "bot";
         setAfterSurvey(next);
         if (!linkedStep) goTo(me.needsSignupSurvey ? "survey" : next);
       })
@@ -254,7 +251,7 @@ export function OnboardingPage() {
       if (startingTeam.current) return;
       startingTeam.current = true;
       setTeamError(false);
-      void finishTeam(defaultTeam(), undefined, needsFreeSetup.current).catch(() => {
+      void finishTeam(defaultTeam()).catch(() => {
         startingTeam.current = false;
         if (!setupAbortRef.current.signal.aborted) setTeamError(true);
       });
@@ -267,7 +264,7 @@ export function OnboardingPage() {
     });
   }
 
-  async function finishTeam(members: OnboardingTeamMember[], agentEngine?: CreateBotInput["agentEngine"], setupFree = false) {
+  async function finishTeam(members: OnboardingTeamMember[], agentEngine?: CreateBotInput["agentEngine"]) {
     const owner = setupOwnerRef.current;
     if (!owner) throw new Error("Reload setup before creating profiles");
     const scoped = rpcForSpace(owner.spaceId);
@@ -281,11 +278,7 @@ export function OnboardingPage() {
     });
     if (signal.aborted) return;
     pendingTeamRef.current = null;
-    if (setupFree) markFreeSetup({ ...owner, leadId: first.id });
-    navigate(`/app/${first.id}`, {
-      replace: true,
-      state: setupFree ? { firstTeam: { ...owner, leadId: first.id } } : undefined,
-    });
+    navigate(`/app/${first.id}`, { replace: true });
   }
 
   async function createTeam(members: OnboardingTeamMember[]) {
@@ -743,16 +736,9 @@ export function OnboardingPage() {
                 return;
               }
               importedBotRef.current = bot;
-              // The survey's own Continue then opens the imported bot, skipping the model
-              // step when the import brought a usable connection.
-              void rpc
-                .me()
-                .then((me) => setAfterSurvey(me.needsModel ? "model" : "bot"))
-                .catch(() => undefined)
-                .finally(() => {
-                  setImportedBotId(bot.id);
-                  setImporting(false);
-                });
+              setAfterSurvey("bot");
+              setImportedBotId(bot.id);
+              setImporting(false);
             }}
           />
         ) : null}

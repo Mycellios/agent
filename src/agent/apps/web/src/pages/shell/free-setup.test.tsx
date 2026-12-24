@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
-import { act } from "react";
+import { act, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, expect, it, vi } from "vitest";
+import { FIRST_MICO_SPAWN_KEY, type Me } from "@mycellios/contracts";
 import type { RpcClient } from "../../lib/rpc";
-import { hasFreeSetup, markFreeSetup, useFreeSetup } from "./free-setup";
+import { defaultTeamLead, useChatWelcome, usesMainModel, useFreeSetup } from "./free-setup";
 
 vi.mock("@lingui/react/macro", () => ({ Trans: () => null }));
 vi.mock("@mycellios/ui-web", () => ({ Button: () => null }));
@@ -14,10 +15,46 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-it("resumes only the new team after a reload", () => {
-  markFreeSetup(team);
-  expect(hasFreeSetup(team)).toBe(true);
-  for (const key of Object.keys(team)) expect(hasFreeSetup({ ...team, [key]: "other" })).toBe(false);
+const lead = { id: "lead", spawnKey: FIRST_MICO_SPAWN_KEY, modelProvider: null, modelId: null, agentEngine: "pi" as const };
+const member = { ...lead, id: "member", spawnKey: "onboarding:team:operations-process" };
+
+it("recognizes a default team without browser state, but never infers one from a lone import", () => {
+  expect(defaultTeamLead([member, lead])).toBe(lead);
+  expect(defaultTeamLead([lead])).toBeUndefined();
+  expect(defaultTeamLead([member])).toBeUndefined();
+  expect(defaultTeamLead([lead, { ...member, spawnKey: "onboarding:team:seo-editor" }])).toBeUndefined();
+  for (const custom of [{ ...lead, agentEngine: "codex" as const }, { ...lead, modelProvider: "own", modelId: "model" }]) {
+    expect(usesMainModel(custom)).toBe(false);
+    expect(defaultTeamLead([custom, member])).toBeUndefined();
+  }
+});
+
+it("keeps manual profiles unprovisioned and requests one real welcome after Settings recovers", async () => {
+  (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+  const root = createRoot(document.createElement("div"));
+  const connect = vi.fn();
+  const welcome = vi.fn().mockResolvedValue({ queued: true });
+  const refresh = vi.fn();
+  const missing = { ...team, needsModel: true } as unknown as Me;
+  const me = vi.fn().mockResolvedValue(missing);
+  const rpc = { me, models: { connectFreeMycellios: connect }, bots: { welcome } } as unknown as RpcClient;
+  function Chat({ paused }: { paused: boolean }) {
+    const [current, ready] = useState(missing);
+    useFreeSetup(rpc, current.needsModel ? team : null, paused, ready, false);
+    useChatWelcome(rpc, current, lead, true, refresh);
+    return null;
+  }
+  try {
+    await act(async () => root.render(<Chat paused={false} />));
+    expect(welcome).not.toHaveBeenCalled();
+    await act(async () => root.render(<Chat paused />));
+    me.mockResolvedValue({ ...missing, needsModel: false, defaultModel: "own" });
+    await act(async () => root.render(<Chat paused={false} />));
+    await act(async () => root.render(<Chat paused={false} />));
+    expect(connect).not.toHaveBeenCalled();
+    expect(welcome).toHaveBeenCalledExactlyOnceWith({ botId: lead.id });
+    expect(refresh).toHaveBeenCalledOnce();
+  } finally { act(() => root.unmount()); }
 });
 
 it("bounds retries, cools down on focus and online, and cleans up after recovery", async () => {

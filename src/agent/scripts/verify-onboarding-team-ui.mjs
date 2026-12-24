@@ -29,6 +29,7 @@ try {
   const page = await browser.newPage({ viewport: { width: 1100, height: 840 } });
   page.on("pageerror", error => errors.push(error.message));
   let freeAttempts = 0;
+  const welcomes = [];
   let needsModel = false, unavailable = false, oldServer = false, interrupted = false;
   const codexOnly = [{ id: "codex", name: "Codex", available: true }];
   let engineList = codexOnly, installs = 0;
@@ -53,6 +54,10 @@ try {
       case "models/mycelliosModels": return result(mycelliosModels);
       case "models/connect": { const input = request.postDataJSON().json; enables.push(input); return result({ ...mycelliosConnection, enabledModelIds: input.enabledModelIds }); }
       case "models/setRole": { const input = request.postDataJSON().json; roles.push(input); return result({ primary: input.primary, backups: [] }); }
+      case "bots/welcome":
+        assert.equal(needsModel, false);
+        welcomes.push(request.postDataJSON().json.botId);
+        return result({ queued: true });
       case "bots/list": return result(bots);
       case "threads/queueState": return result({ messages: [] });
       case "engines/list": return result(engineList);
@@ -92,12 +97,22 @@ try {
   await page.goto(origin + "/__onboarding_team?lang=es");
   await expect(page.getByTestId("team-created")).toBeVisible();
   await expect(page.getByRole("status").first()).toContainText("La IA gratuita no está disponible");
+  assert.deepEqual(welcomes, []);
+  await page.evaluate(() => localStorage.clear());
+  await page.reload();
+  await expect(page.getByRole("status").first()).toContainText("La IA gratuita no está disponible");
+  assert.equal(creates.length, 3);
+  await page.locator("summary").first().click();
+  await expect(page.getByRole("checkbox").first()).toBeVisible();
+  await expect(page.locator('a[href="https://www.mycellios.com/terms"]')).toBeVisible();
+  await expect(page.locator("details button").last()).toBeVisible();
+  await page.locator("summary").first().click();
   const draft = page.locator("textarea").first();
   await draft.fill("Organiza mi semana");
   await draft.press("Enter");
   await expect(draft).toHaveValue("Organiza mi semana");
   await page.screenshot({ path: path.join(output, "free-unavailable-es.png") });
-  assert.equal(freeAttempts, 1);
+  assert.equal(freeAttempts, 2);
   assert.equal(connects, 0);
   assert.equal(installs, 0);
   assert.equal(roles.length, 0);
@@ -109,10 +124,25 @@ try {
   await expect(page.getByRole("button", { name: "Usar mi suscripción de IA" })).toBeHidden();
   await expect(draft).toHaveValue("Organiza mi semana");
   await expect(page.getByTestId("team-created")).toHaveAttribute("data-sent", "false");
-  assert.equal(freeAttempts, 2);
+  assert.equal(freeAttempts, 3);
+  await expect.poll(() => welcomes).toEqual([bots[0].id]);
   assert.equal(creates.length, 3);
   proof.directEntryDuringOutage = true;
   proof.manualFreeRecovery = true;
+  proof.welcomeAfterRecovery = true;
+  bots = []; creates = []; needsModel = true; interrupted = true;
+  await page.goto(origin + "/__onboarding_team");
+  await expect(page.getByRole("alert")).toContainText("Could not create your team");
+  assert.equal(bots.length, 1);
+  await page.reload();
+  await expect(page.getByRole("button", { name: "Connect free AI" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Use my AI subscription" })).toBeVisible();
+  await draft.fill("Keep this draft");
+  await draft.press("Enter");
+  await expect(draft).toHaveValue("Keep this draft");
+  assert.equal(bots.length, 1);
+  assert.equal(freeAttempts, 3);
+  proof.interruptedEntry = true;
   bots = []; creates = []; needsModel = false;
   // A configured personal model still reaches the team builder and is never replaced.
   await open();
