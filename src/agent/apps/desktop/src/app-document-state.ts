@@ -19,7 +19,7 @@ export const APP_DOCUMENT_STATE_SCRIPT = `(() => {
       performance.getEntriesByName("rk:renderer:shell-ready").length > 0,
   );
   const authOrWelcomeSurface = Boolean(
-    document.querySelector('[data-rakazo-surface="welcome"], [data-rakazo-surface="auth"]') ||
+    document.querySelector('[data-mycellios-surface="auth"], [data-rakazo-surface="welcome"]') ||
       document.querySelector(
         'form input[type="email"], form input[name="email"], form input#email',
       ) ||
