@@ -1,5 +1,7 @@
 import { pendingManagedCharge } from "@mycellios/contracts";
-import { TransientModelError } from "@mycellios/adapter-kit";
+import { isInterruptedRunError, MODEL_OUTPUT_LIMIT_ERROR, normalizeRunError, parseModelFallbackFailure } from "@mycellios/core";
+import { managedRefusalText } from "./managed-refusal.js";
+import { isTransientModelError, TransientModelError } from "@mycellios/adapter-kit";
 
 /**
  * A turn that failed before doing anything, for a reason that clears by itself, goes back to the
@@ -14,6 +16,26 @@ export const AUTO_RECOVERY_DELAYS_MS = [2 * 60_000, 10 * 60_000, 30 * 60_000, 2 
  * and a channel message is answered through the channel's own delivery.
  */
 const EXCLUDED_TRIGGERS: ReadonlySet<string> = new Set(["routine", "messaging"]);
+
+/** Only for a fresh, owned Pi webhook. Every attempted route must have a known safe failure.
+ * A refused balance can recover through another route, never by retrying a lone empty wallet. */
+export function recoverableWebhookFailure(message: string, hasBackup: boolean): boolean {
+  if (pendingManagedCharge(message) || isInterruptedRunError(message)) return false;
+  const chain = parseModelFallbackFailure(message);
+  const failures = chain
+    ? [chain.primaryError, ...chain.backups.filter(item => item.status === "failed").map(item => item.reason)]
+    : [message];
+  return failures.every(reason => {
+    if (pendingManagedCharge(reason)) return false;
+    if (reason === MODEL_OUTPUT_LIMIT_ERROR || reason === managedRefusalText("managed_free_tier_exhausted")) return true;
+    if (reason === managedRefusalText("insufficient_contribution_credits") ||
+        reason === "Not enough model credits. Add credits in Billing or connect your own API key." ||
+        normalizeRunError(reason).kind === "quota" ||
+        /(?:OpenCode Go |monthly )(?:monthly )?(?:usage )?limit is used up/i.test(reason))
+      return hasBackup || Boolean(chain);
+    return isTransientModelError(reason);
+  });
+}
 
 /** Cheap checks first, so the caller counts the tries only for a run that could recover. */
 export function mayAutoRecover(trigger: string, error: unknown, message: string): boolean {
@@ -45,6 +67,10 @@ export function autoRecoveryDelayMs(input: {
   attempts: number;
 }): number | undefined {
   if (!mayAutoRecover(input.trigger, input.error, input.message)) return undefined;
-  if (!Number.isInteger(input.attempts) || input.attempts < 1) return undefined;
-  return AUTO_RECOVERY_DELAYS_MS[input.attempts - 1];
+  return delayForAttempt(input.attempts);
+}
+
+export function delayForAttempt(attempts: number): number | undefined {
+  if (!Number.isInteger(attempts) || attempts < 1) return undefined;
+  return AUTO_RECOVERY_DELAYS_MS[attempts - 1];
 }

@@ -146,6 +146,7 @@ import {
 } from "./turn-checkpoint.js";
 import { providerQuotaReset } from "./provider-quota-wake.js";
 import { fetchPairedWithDispatcher } from "./undici-fetch.js";
+import { managedRefusalText } from "./managed-refusal.js";
 import { desktopModelCatalog } from "./desktop-model-stream.js";
 import { argumentGiven } from "./update-bot-patch.js";
 import { restartsReply } from "./text-prefix.js";
@@ -3750,14 +3751,15 @@ function fallbackIncompatibility(
 
 /**
  * A rejection that no retry on this model or account can clear: a 401 naming a
- * rejected credential, or a model the provider does not serve. Anything else —
+ * rejected credential, managed balance refusal or missing model. Anything else —
  * a 403, a refusal, a malformed request, a transient or unconfirmed-charge
  * marker, or a status mixed with another — is ambiguous and stays terminal.
  */
 function definitiveBackupFailure(
   errorMessage: string | undefined,
-): "credential" | "model-not-found" | undefined {
+): "credential" | "model-not-found" | "balance" | undefined {
   if (!errorMessage) return undefined;
+  if (errorMessage.trim() === managedRefusalText("insufficient_contribution_credits")) return "balance";
   // Match the whole diagnostic. Mixed errors may include cancellation, a
   // refusal or a pending charge even when the first line looks definitive.
   const text = errorMessage.trim().replace(/[_ -]+/g, " ");
@@ -3939,7 +3941,7 @@ function fallbackAwareModelStream(
         }
         // Never borrow the primary or process-wide key for a backup. Production resolves
         // each candidate lazily from the authenticated user's Space-scoped credential store.
-        if (!config.apiKey && !config.oauth && !isOpenAiCompatibleProvider(config.provider)) {
+        if (!config.apiKey && !config.oauth && !config.desktopTransport && !isOpenAiCompatibleProvider(config.provider)) {
           skip(choice, "No credential is available for the backup model.");
           continue;
         }
@@ -4237,7 +4239,7 @@ function fallbackAwareModelStream(
                 terminalEvent = firstRetryableError;
               }
             }
-            // A definitive credential or model rejection (after the OAuth renewal
+            // A definitive credential, balance or model rejection (after the OAuth renewal
             // above) cannot clear on this account, so move to the next backup
             // instead of terminating; never retry the rejected model itself.
             const definitive = definitiveBackupFailure(event.error.errorMessage);
@@ -4260,7 +4262,7 @@ function fallbackAwareModelStream(
                   event.error.errorMessage ?? "Model request failed.",
                 );
               }
-              if (await switchBackup(target, definitive === "credential")) {
+              if (await switchBackup(target, definitive === "credential" || definitive === "balance")) {
                 restart = true;
                 break;
               }

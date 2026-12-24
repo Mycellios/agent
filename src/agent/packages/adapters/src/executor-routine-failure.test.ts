@@ -1,9 +1,9 @@
 import type { PrismaClient as AdmissionPrismaClient } from "@mycellios/db";
 import type { NotificationMessage } from "@mycellios/adapter-kit";
-import { ModelAccountError, SandboxRateLimitError, TransientModelError } from "@mycellios/adapter-kit";
+import { ModelAccountError, ModelOutputError, SandboxRateLimitError, TransientModelError } from "@mycellios/adapter-kit";
 import type * as DbModule from "@mycellios/db";
 import { countUnreadInboxChats } from "@mycellios/db";
-import { PENDING_REVIEW_SOURCE, PROACTIVE_LOOK_SOURCE } from "@mycellios/core";
+import { MODEL_OUTPUT_LIMIT_ERROR, modelFallbackFailure, PENDING_REVIEW_SOURCE, PROACTIVE_LOOK_SOURCE } from "@mycellios/core";
 import { createLogger, createTestSink, installLogger } from "@mycellios/logging";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type * as ComputerLifecycleModule from "./computer-lifecycle.js";
@@ -35,6 +35,10 @@ interface Scenario {
   notifyOnFinish?: boolean;
   nextRunAt?: Date | null;
   toolCalls?: number;
+  progress?: boolean;
+  streamed?: boolean;
+  switchSnapshot?: boolean;
+  otherOwner?: boolean;
   botMessages?: number;
   retryEnqueueFails?: boolean;
   unreadChats?: number;
@@ -77,11 +81,13 @@ async function failRun(scenario: Scenario) {
       : {}),
   };
   const runtimeRun = vi.fn(async function* (request: {
-    onModelChange?: (provider: string, modelId: string) => Promise<void>;
+    onModelChange?: (provider: string, modelId: string, connectionId?: string, checkpoint?: string) => Promise<void>;
   }) {
-    yield* [];
+    if (scenario.progress) yield { type: "progress", activity: true, text: "Trying a backup" };
+    if (scenario.streamed) yield { type: "text", text: "Partial answer" };
     const backup = scenario.switchToBackup;
-    if (backup) await request.onModelChange?.(backup.provider, backup.modelId);
+    if (backup) await request.onModelChange?.(backup.provider, backup.modelId, undefined,
+      scenario.switchSnapshot ? JSON.stringify({ messages: [], restartInterrupted: true }) : undefined);
     throw scenario.error;
   });
   const prisma = {
@@ -119,6 +125,8 @@ async function failRun(scenario: Scenario) {
     bot: {
       findUniqueOrThrow: vi.fn(async () => ({
         id: run.botId,
+        userId: scenario.otherOwner ? "other" : run.userId,
+        spaceId: run.spaceId,
         name: "Assistant",
         title: "Assistant",
         description: "Test assistant",
@@ -143,6 +151,8 @@ async function failRun(scenario: Scenario) {
     thread: {
       findUniqueOrThrow: vi.fn(async () => ({
         id: run.threadId,
+        userId: run.userId,
+        spaceId: run.spaceId,
         groupId: null,
         historyCompactionSummary: null,
         historyCompactedUpToSeq: null,
@@ -210,7 +220,7 @@ async function failRun(scenario: Scenario) {
     scratchpadItem: { findMany: vi.fn(async () => scenario.routineSource === PENDING_REVIEW_SOURCE
       ? [{ id: "item-1", botId: "bot-1", title: "Send the invoice", status: "open", notes: "", createdAt: new Date(NOW.getTime() - 2 * 24 * 60 * MINUTE), updatedAt: new Date(NOW.getTime() - 2 * 24 * 60 * MINUTE) }]
       : []) },
-    externalEffect: { findMany: vi.fn(async () => []) },
+    externalEffect: { findMany: vi.fn(async () => []), upsert: vi.fn(), deleteMany: vi.fn() },
     artifact: { findMany: vi.fn(async () => []) },
     $transaction: vi.fn(async (work?: (tx: unknown) => unknown) => (scenario.recovers && work ? work(prisma) : null)),
   };
@@ -405,6 +415,59 @@ describe("recovering a chat turn that failed for a reason that clears by itself"
       data: expect.objectContaining({ status: "queued", wakeAt, leaseOwner: null }),
     }));
     expect(enqueue).toHaveBeenCalledWith(expect.objectContaining({ name: "run.continue", availableAt: wakeAt }));
+  });
+
+  const exhausted = (primary: string, reason: string) => new ModelAccountError(modelFallbackFailure(primary, [
+    { provider: "mycellios", modelId: "backup", status: "failed", reason },
+    { provider: "openai-codex", modelId: "other", status: "skipped", reason: "No credential" },
+  ]));
+  const quota = exhausted("429 Monthly quota exceeded", "503 AntSeed seller cooldown");
+  it.each([
+    quota,
+    new ModelOutputError(MODEL_OUTPUT_LIMIT_ERROR),
+    exhausted("You do not have enough Credits for this request. Add Credits or choose the free model.", "503 service unavailable"),
+    exhausted(MODEL_OUTPUT_LIMIT_ERROR, "429 rate limit exceeded"),
+    exhausted("Not enough model credits. Add credits in Billing or connect your own API key.", "429 rate limit exceeded"),
+  ])("requeues an untouched Pi webhook after backup progress for %s", async (error) => {
+    const { finalizeRun, enqueue, send, prisma } = await failRun({
+      trigger: "webhook", error, progress: true, attempts: 1, recovers: true,
+    });
+    expect(finalizeRun).not.toHaveBeenCalled();
+    expect(send).not.toHaveBeenCalled();
+    expect(prisma.run.updateMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: expect.objectContaining({ firstResponseAt: null, effects: { none: {} } }),
+      data: expect.objectContaining({ status: "queued", leaseOwner: null }),
+    }));
+    expect(enqueue).toHaveBeenCalledWith(expect.objectContaining({
+      name: "run.continue", availableAt: new Date(NOW.getTime() + 2 * MINUTE),
+    }));
+  });
+
+  it("discards only a progress-only Pi switch snapshot in the fenced requeue", async () => {
+    const { finalizeRun, enqueue, prisma } = await failRun({
+      trigger: "webhook", error: quota, progress: true, attempts: 1, recovers: true,
+      switchToBackup: { provider: "openai-compatible", modelId: "local-model" }, switchSnapshot: true,
+    });
+    expect(prisma.externalEffect.upsert).toHaveBeenCalledOnce();
+    expect(finalizeRun).not.toHaveBeenCalled();
+    expect(prisma.run.updateMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: expect.objectContaining({ effects: { none: { NOT: { kind: "runtime_checkpoint", status: "runtime_checkpoint" } } } }),
+      data: expect.objectContaining({ status: "queued" }),
+    }));
+    expect(prisma.externalEffect.deleteMany).toHaveBeenCalledOnce();
+    expect(enqueue).toHaveBeenCalledWith(expect.objectContaining({ name: "run.continue" }));
+  });
+
+  it.each([
+    { streamed: true }, { toolCalls: 1 }, { botMessages: 1 }, { otherOwner: true }, { attempts: 5 }, { trigger: "user" },
+    { error: exhausted("429 Monthly quota exceeded", "managed_pending_reconciliation") },
+    { error: exhausted("429 Monthly quota exceeded", "Unknown tool outcome") },
+    { error: new ModelAccountError("You do not have enough Credits for this request. Add Credits or choose the free model.") },
+  ])("ends a webhook without replay when recovery is unsafe or exhausted %j", async (scenario) => {
+    const { finalizeRun } = await failRun({
+      trigger: "webhook", error: quota, progress: true, attempts: 1, recovers: true, ...scenario,
+    });
+    expect(finalizeRun).toHaveBeenCalledWith(expect.objectContaining({ outcome: "failed" }));
   });
 
   it("waits longer after each failed try", async () => {

@@ -3,6 +3,11 @@ import { nativeAgentProtocolError, withNativeQuotaReset } from "./native-agent-e
 import { failoverCandidates, failoverRouteKey, isBackupApprovalMessage, movesWithoutChoice, permitsPendingChargeBackup, serverFailoverCause, serverFailoverReason } from "./server-failover.js";
 
 describe("serverFailoverReason", () => {
+  it("recognizes a managed Credits refusal even when the gateway stripped the HTTP status", () => {
+    expect(serverFailoverCause("You do not have enough Credits for this request. Add Credits or choose the free model."))
+      .toEqual({ cause: "billing", reason: "limit" });
+  });
+
   it("fails over on provider limits, balance, outages and rejected keys", () => {
     expect(serverFailoverReason('402: {"type":"invalid_request_error","message":"Your OpenCode Go limit is used up. Use balance is on, but the workspace balance is empty."}')).toBe("limit");
     expect(serverFailoverReason("429: rate limit exceeded")).toBe("limit");
