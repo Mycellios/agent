@@ -19,4 +19,6 @@
 
 ### Changed
 
+- Dev with a linked Mycellios identity now opens the same sign-in flow as the hosted app.
+
 - Removed seasonal snow and frost from the message composer.

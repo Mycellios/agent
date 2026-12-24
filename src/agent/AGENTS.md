@@ -4279,7 +4279,9 @@
   Dev OAuth client from Windows DPAPI, never inherited production credentials.
   Its registered loopback callback on 5188 forwards only the exact OAuth GET to
   local auth; preserve issuer, nonce, PKCE and explicit account-link checks.
-  Keep project-preview data and password sessions during this opt-in upgrade.
+  With the dedicated Dev client enabled, new sign-ins use the shared Mycellios
+  account flow exclusively. Keep project-preview data and existing sessions.
+  Never expose a password form as a fallback on an identity service outage.
   Verify `node --test scripts/project-local-env.test.mjs scripts/project-local-sso.test.mjs`.
   Browser earnings bind the live worker proof through the linked SSO session and
   canonical coordinator; never forward an OAuth token to browser compute or accept

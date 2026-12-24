@@ -251,6 +251,9 @@ export async function startDesktopLocalServer(config: DesktopLocalConfig, dataKe
         config.light && !config.light.mcpAllowPrivateEndpoint ? "false" : "true",
       // The light profile has no Desktop host features and admits only its bootstrapped owner.
       ...(config.light ? { SIGNUPS_ENABLED: "false" } : { RAKAZO_DESKTOP_STACK_TOKEN: config.token }),
+      // The dedicated loopback auth origin is only the Mycellios SSO profile: no
+      // local password or sign-up fallback, matching SSO-only production.
+      ...(config.projectPreview?.authOrigin ? { AUTH_PASSWORD_ENABLED: "false" } : {}),
       RAKAZO_IMAGE_TAG: config.build,
       ...(config.hostComputer
         ? {
