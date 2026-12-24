@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { mkdtemp, readFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -23,6 +23,8 @@ const {
   accountMicoGrants,
   runAsTenant,
   issueAccountMicoGrants,
+  issueGlobalMicoGrant,
+  findMicoApiKeyScriptCredential,
   stopAccountMicoGrants,
   issueMicoApiKey,
   issueMicoRoutineToken,
@@ -78,6 +80,10 @@ try {
         "utf8",
       ),
     );
+    await sql.query('DROP TABLE "account_mico_grants"');
+    await sql.query(await readFile(
+      "packages/db/prisma/migrations/20261224100000_account_mico_grants/migration.sql", "utf8",
+    ));
     const policies = await sql.query(
       "SELECT count(*)::int AS n FROM pg_policies WHERE tablename = 'mico_api_keys'",
     );
@@ -392,9 +398,84 @@ try {
   assert.deepEqual(await issueAccountMicoGrants(prisma, owner, accountKey), {
     status: "limit", mico: { id: bot.id, name: bot.name },
   });
+  // Global consent can precede the first accessible Mico. A full Mico must
+  // never prevent a different Mico from using its own available slots.
+  const wide = { ...accountKey, id: "global", secret: prefix + "_" + "w".repeat(43) };
+  const globalOwner = owner.userId;
+  assert.deepEqual(await issueGlobalMicoGrant(prisma, globalOwner, "remote", wide), []);
+  const root = await prisma.accountMicoGrant.findFirstOrThrow();
+  assert.ok(!JSON.stringify(root).includes(wide.secret));
+  const member = { organizationId: org.id, userId: globalOwner, createdAt: new Date() };
+  await prisma.member.create({ data: { ...member, role: "owner", id: "member" } });
+  const otherSpace = "keys-sibling-space";
+  await prisma.spaceMember.createMany({
+    data: [space.id, otherSpace].map((spaceId) => ({ ...member, role: "owner", spaceId, id: "member-" + spaceId })),
+  });
+  const future = await prisma.bot.create({
+    data: { ...owner, spaceId: otherSpace, name: "Future", color: "#3B82F6" },
+  });
+  const foreign = await prisma.bot.create({
+    data: { ...owner, userId: "someone-else", name: "Foreign", color: "#3B82F6" },
+  });
+  const futureScope = { userId: globalOwner, spaceId: otherSpace, botId: future.id };
+  await prisma.thread.create({ data: futureScope });
+  await setMicoScriptsEnabled(prisma, futureScope, false, 120);
+  let remote = "wrong";
+  let checks = 0;
+  globalThis.fetch = async (_url, init) => {
+    checks++;
+    assert.equal(new Headers(init?.headers).get("authorization"), "Bearer " + wide.secret);
+    return Response.json({ object: "account", user_id: remote });
+  };
+  try {
+    assert.equal((await message(wide.secret, foreign.id)).status, 404);
+    assert.equal(checks, 0);
+    assert.equal((await message(wide.secret, second.id)).status, 404);
+    assert.equal(checks, 1);
+    remote = "remote";
+    assert.equal((await message(wide.secret, bot.id)).status, 404);
+    const simultaneous = await Promise.all([1, 2].map(() =>
+      findMicoApiKeyScriptCredential(prisma, second.id, wide.secret, async () => true),
+    ));
+    assert.ok(simultaneous[0] && simultaneous[0].id === simultaneous[1]?.id);
+    assert.equal((await message(wide.secret, future.id)).status, 404);
+    assert.equal((await readMicoScriptsSettings(prisma, futureScope))?.requestsPerHour, 120);
+    await setMicoScriptsEnabled(prisma, futureScope, true, 120);
+    for (const id of [second.id, future.id]) {
+      assert.equal((await message(wide.secret, id)).status, 202);
+      assert.equal((await put(wide.secret, "global-review", id)).status, 201);
+    }
+    const grants = await accountMicoGrants(prisma, globalOwner, [wide.id], true);
+    assert.deepEqual(grants.get(wide.id)?.spaces, new Set([space.id, otherSpace]));
+    assert.equal(grants.get(wide.id)?.routines, 2);
+    const children = await prisma.micoApiKey.findMany({ where: { hint: prefix, expiresAt: root.expiresAt } });
+    assert.equal(children.length, 2);
+    await prisma.spaceMember.delete({ where: { id: "member-" + otherSpace } });
+    assert.equal((await message(wide.secret, future.id)).status, 404);
+    assert.equal((await stopAccountMicoGrants(prisma, globalOwner, wide.id, "pause"))?.length, 2);
+    await prisma.routine.updateMany({ where: { name: "global-review" }, data: { active: true } });
+    await prisma.accountMicoGrant.updateMany({ data: { expiresAt: new Date(0) } });
+    assert.equal((await message(wide.secret, second.id)).status, 404);
+    assert.equal((await stopAccountMicoGrants(prisma, globalOwner, wide.id, "revoke"))?.length, 2);
+    assert.equal(await prisma.accountMicoGrant.count(), 0);
+    const racing = { ...wide, id: "race", secret: prefix + "_" + "r".repeat(43) };
+    await issueGlobalMicoGrant(prisma, globalOwner, "remote", racing);
+    let revokedDuringCheck = false;
+    assert.equal(await findMicoApiKeyScriptCredential(prisma, second.id, racing.secret, async () => {
+      await stopAccountMicoGrants(prisma, globalOwner, racing.id, "revoke");
+      revokedDuringCheck = true;
+      return true;
+    }), null);
+    assert.ok(revokedDuringCheck);
+    assert.equal((await message(wide.secret, second.id)).status, 404);
+    assert.equal(await prisma.routine.count({ where: { name: "global-review", active: true } }), 0);
+  } finally {
+    globalThis.fetch = realFetch;
+  }
   assert.ok(wakeups >= 1);
   console.log("Mico API keys verified");
 } finally {
   await db?.prisma.$disconnect().catch(() => undefined);
-  await postgres.stop().catch(() => undefined);
+  await postgres.stop();
+  await rm(directory, { recursive: true, force: true });
 }

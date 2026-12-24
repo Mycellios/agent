@@ -25,6 +25,7 @@ import { CopyButton } from "../../components/CopyButton";
 import { LoadingSkeleton } from "../../components/LoadingSkeleton";
 import { SettingsGroup, SettingsRow } from "../../components/SettingsRows";
 import { downloadArtifactBytes } from "../../lib/artifact-open";
+import { createSpaceRpc } from "../../lib/rpc";
 import { useSpaceRpc } from "../../lib/space-rpc";
 import { errorText } from "../../lib/user-error";
 import { ApiKeyCreateForm } from "./ApiKeyCreateForm";
@@ -57,6 +58,8 @@ export function ApiKeysSettingsPanel({
 }: { accountId?: string; bots?: ReadonlyArray<{ id: string; name: string }> }) {
   const { t, i18n } = useLingui();
   const rpc = useSpaceRpc();
+  const [accountRpc] = useState(() => createSpaceRpc(null));
+  const [accountWideAvailable, setAccountWideAvailable] = useState(false);
   const [keys, setKeys] = useState<MycelliosApiKey[] | null>(null);
   const [micoKeys, setMicoKeys] = useState<MicoApiKeyList | null>(null);
   const [apiBaseUrl, setApiBaseUrl] = useState<string | null>(null);
@@ -95,8 +98,8 @@ export function ApiKeysSettingsPanel({
       setLoadError(t`API keys are available when you sign in with your Mycellios account.`);
       setKeys([]);
     } else {
-      void rpc.mycelliosApiKeys.list({ expectedUserId: accountId }, { signal: abort.signal })
-        .then((result) => { if (abort.signal.aborted) return; setKeys(result.keys); setApiBaseUrl(result.apiBaseUrl); })
+      void accountRpc.mycelliosApiKeys.list({ expectedUserId: accountId }, { signal: abort.signal })
+        .then((result) => { if (abort.signal.aborted) return; setAccountWideAvailable(result.accountWideAvailable === true); setKeys(result.keys); setApiBaseUrl(result.apiBaseUrl); })
         .catch((error: unknown) => {
           if (abort.signal.aborted) return;
           setLoadError(describe(error, "load"));
@@ -106,13 +109,13 @@ export function ApiKeysSettingsPanel({
     return () => abort.abort();
     // `describe` reads only translated copy; the lists follow account and retries.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [accountId, rpc, attempt]);
+  }, [accountId, accountRpc, rpc, attempt]);
 
   async function createAccountKey(name: string, allMicos: boolean): Promise<boolean> {
     if (!accountId || busy) return false;
     setBusy("create"); setActionError(null); setCreated(null); setNotice(null);
     try {
-      const result = await rpc.mycelliosApiKeys.create({ expectedUserId: accountId, name, ...(allMicos ? { allMicos: true } : {}) });
+      const result = await accountRpc.mycelliosApiKeys.create({ expectedUserId: accountId, name, ...(allMicos ? { accountWide: true } : {}) });
       if (!live.current) return false;
       setCreated({ id: result.key.id, name: result.key.name, secret: result.secret, micos: result.micos });
       setKeys((current) => [result.key, ...(current ?? []).filter((key) => key.id !== result.key.id)]);
@@ -121,7 +124,7 @@ export function ApiKeysSettingsPanel({
       const mico = allMicos && fullMico(error);
       if (live.current && mico) setActionError(t`${mico} already has 10 keys. Revoke one of its keys and try again.`);
       else if (live.current) setActionError(allMicos && errorCode(error) === "PRECONDITION_FAILED"
-        ? t`This key needs an active Mico in this Space and both messaging and routine APIs enabled.`
+        ? t`This key requires both the messaging and routine APIs to be enabled.`
         : describe(error, "create"));
       return false;
     } finally {
@@ -155,7 +158,7 @@ export function ApiKeysSettingsPanel({
     try {
       if (row.origin === "account") {
         if (!accountId) return;
-        await rpc.mycelliosApiKeys.revoke({ expectedUserId: accountId, keyId: row.id });
+        await accountRpc.mycelliosApiKeys.revoke({ expectedUserId: accountId, keyId: row.id });
         if (!live.current) return;
         setKeys((current) => (current ?? []).filter((entry) => entry.id !== row.id));
       } else {
@@ -178,7 +181,7 @@ export function ApiKeysSettingsPanel({
     setBusy("pause"); setActionError(null); setNotice(null);
     try {
       const result = row.origin === "account"
-        ? await rpc.mycelliosApiKeys.pauseRoutines({ expectedUserId: accountId!, keyId: row.id })
+        ? await accountRpc.mycelliosApiKeys.pauseRoutines({ expectedUserId: accountId!, keyId: row.id })
         : await rpc.micoApiKeys.pauseRoutines({ kind: row.key.kind, botId: row.key.botId, keyId: row.id });
       if (live.current) setNotice(t`Paused ${result.paused} routines created by ${key.name}.`);
     } catch (error) {
@@ -207,7 +210,7 @@ export function ApiKeysSettingsPanel({
       .map((key): Row => ({ origin: "account", id: key.id, createdAt: key.createdAt, key })),
     ...(micoKeys?.keys ?? []).map((key): Row => ({ origin: "mico", id: key.id, createdAt: key.createdAt, key })),
   ].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
-  const ready = keys !== null && micoKeys !== null;
+  const ready = keys !== null && (Boolean(accountId && !loadError) || micoKeys !== null);
 
   return (
     <div className="rk-general-settings space-y-6" data-testid="api-keys-settings">
@@ -263,7 +266,8 @@ export function ApiKeysSettingsPanel({
           ) : null}
           <ApiKeyCreateForm
             accountId={accountId && !loadError ? accountId : undefined}
-            available={micoKeys.available}
+            accountWideAvailable={accountWideAvailable}
+            available={micoKeys?.available ?? NO_MICO_KEYS.available}
             bots={bots}
             busy={busy !== null}
             onCreateAccountKey={createAccountKey}
@@ -283,12 +287,12 @@ export function ApiKeysSettingsPanel({
                   return (
                     <SettingsRow
                       key={`account-${row.id}`}
-                      label={<span className="inline-flex min-w-0 flex-wrap items-center gap-2"><KeyRound aria-hidden size={14} className="shrink-0 text-muted-foreground" /><span className="break-words">{key.name}</span><Badge variant="secondary">{key.allMicos ? t`Models and all my Micos` : t`Use models`}</Badge>{key.usedByAgent ? <Badge variant="secondary">{t`Used by Mycellios Agent`}</Badge> : null}</span>}
+                      label={<span className="inline-flex min-w-0 flex-wrap items-center gap-2"><KeyRound aria-hidden size={14} className="shrink-0 text-muted-foreground" /><span className="break-words">{key.name}</span><Badge variant="secondary">{key.accountWide ? t`Models and all my Micos` : key.allMicos ? t`Models and selected Micos` : t`Use models`}</Badge>{key.usedByAgent ? <Badge variant="secondary">{t`Used by Mycellios Agent`}</Badge> : null}</span>}
                       description={<>
                         <code className="text-[12px]">{key.prefix}…</code>
                         {" · "}{createdOn ? t`Created ${createdOn}` : t`Creation date unavailable`}
                         {" · "}{usedOn ? t`Last used ${usedOn}` : t`Never used`}
-                        {key.allMicos ? <span className="block">{t`This key uses one of the ten key slots per Mico during its 90 days of Mico access.`}</span> : null}
+                        {key.allMicos || key.accountWide ? <span className="block">{t`Each Mico can have up to ten keys. Mico access expires 90 days after creation.`}</span> : null}
                         {key.routines !== undefined ? <span className="block">{t`Routines created: ${key.routines}. Revoking this key pauses them.`}</span> : null}
                         {key.usedByAgent ? <span className="block">{t`Mycellios Agent uses this key to pay for your Micos with Credits. It cannot be revoked here.`}</span> : null}
                       </>}
@@ -328,7 +332,7 @@ export function ApiKeysSettingsPanel({
               })}
             </SettingsGroup>
           )}
-          {micoKeys.keys.length > 0 || micoKeys.available.includes("micos.message") ? (
+          {micoKeys && (micoKeys.keys.length > 0 || micoKeys.available.includes("micos.message")) ? (
             <SettingsGroup title={t`Command-line tool`}>
               <SettingsRow
                 label={t`Mycellios CLI`}

@@ -21709,16 +21709,16 @@ msgid "Models and all my Micos"
 msgstr "Models and all my Micos"
 
 #: src/pages/settings/ApiKeyCreateForm.tsx
-msgid "Use account Credits for models. For 90 days, send messages and manage routines created by this key for your current Micos in this Space. Disabled messaging stays off."
-msgstr "Use account Credits for models. For 90 days, send messages and manage routines created by this key for your current Micos in this Space. Disabled messaging stays off."
+msgid "Use account Credits for models. For 90 days, send messages to your current and future Micos across all your Spaces and manage routines created by this key. Disabled messaging stays off."
+msgstr "Use account Credits for models. For 90 days, send messages to your current and future Micos across all your Spaces and manage routines created by this key. Disabled messaging stays off."
 
 #: src/pages/settings/ApiKeysSettings.tsx
-msgid "This key needs an active Mico in this Space and both messaging and routine APIs enabled."
-msgstr "This key needs an active Mico in this Space and both messaging and routine APIs enabled."
+msgid "This key requires both the messaging and routine APIs to be enabled."
+msgstr "This key requires both the messaging and routine APIs to be enabled."
 
 #: src/pages/settings/ApiKeysSettings.tsx
-msgid "This key uses one of the ten key slots per Mico during its 90 days of Mico access."
-msgstr "This key uses one of the ten key slots per Mico during its 90 days of Mico access."
+msgid "Each Mico can have up to ten keys. Mico access expires 90 days after creation."
+msgstr "Each Mico can have up to ten keys. Mico access expires 90 days after creation."
 
 #: src/pages/settings/ApiKeysSettings.tsx
 msgid "{mico} already has 10 keys. Revoke one of its keys and try again."
@@ -21735,3 +21735,7 @@ msgstr "Append /messages to send a message or /routines to list routines. Use th
 #: src/pages/settings/ApiKeysSettings.tsx
 msgid "Copy ID"
 msgstr "Copy ID"
+
+#: src/pages/settings/ApiKeysSettings.tsx
+msgid "Models and selected Micos"
+msgstr "Models and selected Micos"

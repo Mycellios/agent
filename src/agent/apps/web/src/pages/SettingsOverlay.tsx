@@ -648,6 +648,13 @@ export function SettingsOverlay({
                     : "rk-scroll overflow-y-auto overscroll-contain px-4 pb-8 pt-5 md:px-8 md:pb-8 md:pt-6"
                 }`}
               >
+                {section === "general" ? (
+                  <div className="rk-settings-shortcuts mb-4">
+                    <Button variant="outline" size="sm" onClick={() => leaveSettings(() => changeSection("api-keys"))}>
+                      <KeyRound aria-hidden size={14} />{t`API keys`}
+                    </Button>
+                  </div>
+                ) : null}
                 {section === "general" || section === "profile" ? (
                   <GeneralSettingsPanels
                     key={section}

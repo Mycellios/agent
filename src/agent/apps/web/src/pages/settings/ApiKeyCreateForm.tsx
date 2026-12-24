@@ -25,6 +25,7 @@ type Choice = "allMicos" | typeof ACCOUNT_KEY | MicoApiKeyPermission;
 type Props = {
   /** The signed-in Mycellios account, when keys for models can be created. */
   accountId: string | undefined;
+  accountWideAvailable: boolean;
   /** Permissions for Micos this server can issue. */
   available: ReadonlyArray<MicoApiKeyPermission>;
   bots: ReadonlyArray<{ id: string; name: string }>;
@@ -36,6 +37,7 @@ type Props = {
 /** One create flow: the owner names the key and ticks what it may do (specs/scoped-api-keys). */
 export function ApiKeyCreateForm({
   accountId,
+  accountWideAvailable,
   available,
   bots,
   busy,
@@ -60,7 +62,7 @@ export function ApiKeyCreateForm({
   const [allowWatch, setAllowWatch] = useState(false);
 
   const botId = bots.find((bot) => bot.id === chosenBot)?.id ?? bots[0]?.id;
-  const canUnify = accountId !== undefined && canMico && available.includes("micos.message") && available.includes("micos.routines");
+  const canUnify = accountId !== undefined && accountWideAvailable === true;
   const allMicos = choices.includes("allMicos");
   const forModels = allMicos || choices.includes(ACCOUNT_KEY);
   const message = choices.includes("micos.message");
@@ -161,7 +163,7 @@ export function ApiKeyCreateForm({
           {option(
             "allMicos",
             t`Models and all my Micos`,
-            t`Use account Credits for models. For 90 days, send messages and manage routines created by this key for your current Micos in this Space. Disabled messaging stays off.`,
+            t`Use account Credits for models. For 90 days, send messages to your current and future Micos across all your Spaces and manage routines created by this key. Disabled messaging stays off.`,
             canUnify,
           )}
         </fieldset>

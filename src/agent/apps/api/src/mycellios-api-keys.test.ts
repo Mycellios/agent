@@ -11,6 +11,12 @@ const keyRow = (id: string, prefix: string, name: string) => ({
 
 function fixture({ sso = true, agentKey = true, enabled = true, spaceId = "space" } = {}) {
   const grants = {
+    bot: { findMany: vi.fn(async () => []) },
+    accountMicoGrant: {
+      create: vi.fn(async (_args: { data: { keyId: string; expiresAt: Date } }) => ({})),
+      findMany: vi.fn(async (): Promise<{ keyId: string; expiresAt: Date }[]> => []),
+      deleteMany: vi.fn(async () => ({ count: 0 })),
+    },
     $queryRaw: vi.fn(async (sql: TemplateStringsArray): Promise<{ id: string; botId?: string; name?: string }[]> =>
       sql.join("").includes("FROM mico_api_keys") ? [] : [{ id: "bot-a", name: "First" }, { id: "bot-b", name: "Second" }]),
     routine: { groupBy: vi.fn(async (): Promise<unknown[]> => []), updateManyAndReturn: vi.fn(async () => [{ id: "routine-1", createdByTokenId: "grant" }]) },
@@ -30,6 +36,8 @@ function fixture({ sso = true, agentKey = true, enabled = true, spaceId = "space
   ];
   const transport = vi.fn<typeof fetch>(async (url, init) => {
     const method = init?.method ?? "GET";
+    if (String(url) === "https://www.mycellios.com/v1/account" && method === "GET")
+      return Response.json({ object: "account", user_id: "remote-owner" });
     if (String(url) === "https://www.mycellios.com/v1/api-keys" && method === "GET") return Response.json({ data: rows });
     if (String(url) === "https://www.mycellios.com/v1/api-keys" && method === "POST")
       return Response.json({ ...keyRow("key_new", "myc_live_newkey0001", "CLI"), secret: `myc_live_newkey0001_${"n".repeat(43)}` }, { status: 201 });
@@ -45,6 +53,7 @@ function fixture({ sso = true, agentKey = true, enabled = true, spaceId = "space
     env: { mycelliosSso: sso, sandboxProvider: "fake", micoScriptsEnabled: enabled, micoRoutineApiEnabled: enabled },
     prisma: {
       $transaction: (task: (tx: typeof grants) => Promise<unknown>) => task(grants),
+      accountMicoGrant: grants.accountMicoGrant,
       micoApiKey: grants.micoApiKey,
       routine: grants.routine,
       userModelCredential: { findMany: vi.fn(async () => (agentKey ? [credential] : [])) },
@@ -92,6 +101,7 @@ describe("Mycellios API keys in the Agent account", () => {
     const f = fixture();
     const result = await f.client.mycelliosApiKeys.create({ expectedUserId: "owner", name: "CLI", allMicos: true });
     expect(result.key.allMicos).toBe(true);
+    expect(f.grants.accountMicoGrant.create).not.toHaveBeenCalled();
     expect(result.micos).toEqual([{ id: "bot-a", name: "First" }, { id: "bot-b", name: "Second" }]);
     expect(f.transport).toHaveBeenCalledTimes(1);
     expect(JSON.parse(String(f.transport.mock.calls[0]![1]?.body))).toEqual({ name: "CLI" });
@@ -196,4 +206,25 @@ describe("Mycellios API keys in the Agent account", () => {
     expect(isAgentKey("myc_live_agentkey0", AGENT_SECRET)).toBe(false);
     expect(isAgentKey("myc_live_agentkey01", undefined)).toBe(false);
   });
+});
+
+it("binds a global grant to the verified remote owner before any Micos exist", async () => {
+  const f = fixture();
+  const input = { expectedUserId: "owner", name: "CLI", accountWide: true as const };
+  await expect(f.client.mycelliosApiKeys.create({ ...input, allMicos: true })).rejects.toMatchObject({ code: "BAD_REQUEST" });
+  expect(f.transport).not.toHaveBeenCalled();
+  const result = await f.client.mycelliosApiKeys.create(input);
+  expect(result.micos).toEqual([]);
+  expect(result.key.accountWide).toBe(true);
+  expect(f.grants.micoApiKey.createMany).not.toHaveBeenCalled();
+  const { data } = f.grants.accountMicoGrant.create.mock.calls[0]![0];
+  expect(data).toMatchObject({ userId: "owner", remoteUserId: "remote-owner", keyId: result.key.id });
+  expect(JSON.stringify(data)).not.toContain(result.secret);
+  f.grants.accountMicoGrant.findMany.mockResolvedValue([data]);
+  f.rows.push(keyRow(result.key.id, result.key.prefix, "CLI"));
+  const list = await f.client.mycelliosApiKeys.list({ expectedUserId: "owner" });
+  expect(list.keys.at(-1)).toMatchObject({ accountWide: true, allMicos: false, routines: 0 });
+  f.rows.at(-1)!.revoked_at = "2026-12-24T10:00:00Z";
+  await f.client.mycelliosApiKeys.list({ expectedUserId: "owner" });
+  expect(f.grants.accountMicoGrant.deleteMany).toHaveBeenCalledWith({ where: { userId: "owner", keyId: result.key.id } });
 });
