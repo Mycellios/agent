@@ -1,3 +1,4 @@
+import { verifyAccountMicoKey } from "./account-mico-key.js";
 import { createHash } from "node:crypto";
 import { runContinueJob, type ArtifactStore, type NotificationProvider, type JobPublisher } from "@mycellios/adapter-kit";
 import {
@@ -32,13 +33,13 @@ import { formatUntrustedDeliveryPayload } from "./webhook-inbound.js";
 export async function authenticateMicoScript(
   prisma: PrismaClient, botId: string, authorization: string | undefined,
 ) {
-  if (!authorization || authorization.length > 64 || botId.length > 128) return null;
-  const bearer = /^Bearer (myc[sk]_[A-Za-z0-9_-]{43})$/i.exec(authorization);
+  if (!authorization || authorization.length > 70 || botId.length > 128) return null;
+  const bearer = /^Bearer ((?:myc[sk]_|myc_live_[A-Za-z0-9_-]{10}_)[A-Za-z0-9_-]{43})$/i.exec(authorization);
   if (!bearer) return null;
   const token = bearer[1]!;
   return runAsSystem("resolve bearer credential for a Mico Script", () =>
-    token.startsWith(MICO_API_KEY_PREFIX)
-      ? findMicoApiKeyScriptCredential(prisma, botId, token)
+    token.startsWith(MICO_API_KEY_PREFIX) || token.startsWith("myc_live_")
+      ? findMicoApiKeyScriptCredential(prisma, botId, token, verifyAccountMicoKey)
       : findMicoScriptCredential(prisma, botId, token),
   );
 }

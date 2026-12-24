@@ -1,3 +1,5 @@
+import { routineJobKey } from "@mycellios/adapter-kit";
+import { accountMicoKeyIds, issueAccountMicoGrants, revokeAccountMicoGrants } from "@mycellios/db";
 import { ORPCError } from "@orpc/server";
 import type { MycelliosApiKey } from "@mycellios/contracts";
 import { productBrand } from "@mycellios/contracts";
@@ -53,6 +55,16 @@ export function mycelliosApiKeyRoutes({ authed, deps }: RouterContext) {
     }
   }
 
+  async function removeKey(token: string, id: string, signal?: AbortSignal) {
+    const { response } = await call(token, `/api-keys/${encodeURIComponent(id)}`, { method: "DELETE" }, signal);
+    await response.body?.cancel().catch(() => undefined);
+  }
+
+  async function removeGrants(owner: { userId: string; spaceId: string }, id: string) {
+    const routineIds = await revokeAccountMicoGrants(deps.prisma, owner, id);
+    await Promise.all(routineIds.map((routineId) => deps.jobs.cancel(routineJobKey(routineId)).catch(() => undefined)));
+  }
+
   async function readKeys(token: string, signal?: AbortSignal) {
     return (await json(token, "/api-keys", { method: "GET" }, UpstreamKeyList, LIST_RESPONSE_BYTES, signal)).data;
   }
@@ -66,14 +78,26 @@ export function mycelliosApiKeyRoutes({ authed, deps }: RouterContext) {
           readKeys(token, context.signal),
           agentSecret(context.actor.userId),
         ]);
+        const owner = { userId: context.actor.userId, spaceId: context.actor.spaceId };
+        // Other clients can revoke network keys. Only a positive revocation
+        // receipt from the signed-in account authorizes pausing local routines.
+        const revoked = keys.filter((key) => key.revoked_at).map((key) => key.id);
+        if (revoked.length) {
+          const cleanup = await accountMicoKeyIds(deps.prisma, owner, revoked, true);
+          for (const id of cleanup) await removeGrants(owner, id);
+        }
+        const grants = await accountMicoKeyIds(deps.prisma, owner, keys.map((key) => key.id));
         return {
           apiBaseUrl: productBrand.apiBaseUrl,
-          keys: keys.map((key) => toKey(key, secret)),
+          keys: keys.map((key) => ({ ...toKey(key, secret), allMicos: !key.revoked_at && grants.has(key.id) })),
         };
       }),
       create: authed.mycelliosApiKeys.create.handler(async ({ context, input }) => {
         ownedBy(input.expectedUserId, context.actor.userId);
         const token = await sessionToken(context.requestHeaders, context.actor.userId);
+        if (input.allMicos && (!deps.env.micoScriptsEnabled || !deps.env.micoRoutineApiEnabled)) {
+          throw new ORPCError("PRECONDITION_FAILED");
+        }
         const created = await json(
           token,
           "/api-keys",
@@ -83,7 +107,21 @@ export function mycelliosApiKeyRoutes({ authed, deps }: RouterContext) {
           context.signal,
         );
         const { secret, ...key } = created;
-        return { key: toKey(key, undefined), secret };
+        if (input.allMicos) {
+          try {
+            const status = await issueAccountMicoGrants(deps.prisma, {
+              userId: context.actor.userId, spaceId: context.actor.spaceId,
+            }, created);
+            if (status === "limit") throw new ORPCError("CONFLICT");
+            if (status === "unavailable") throw new ORPCError("PRECONDITION_FAILED");
+          } catch (error) {
+            // The caller has never seen this secret. Compensate even on disconnect.
+            await removeKey(token, created.id);
+            if (error instanceof ORPCError) throw error;
+            throw new ORPCError("SERVICE_UNAVAILABLE");
+          }
+        }
+        return { key: { ...toKey(key, undefined), allMicos: Boolean(input.allMicos) }, secret };
       }),
       revoke: authed.mycelliosApiKeys.revoke.handler(async ({ context, input }) => {
         ownedBy(input.expectedUserId, context.actor.userId);
@@ -97,14 +135,12 @@ export function mycelliosApiKeyRoutes({ authed, deps }: RouterContext) {
         const target = keys.find((key) => key.id === input.keyId);
         if (!target) throw new ORPCError("NOT_FOUND");
         if (isAgentKey(target.prefix, secret)) throw new ORPCError("FORBIDDEN");
-        if (target.revoked_at) return { revoked: true as const };
-        const { response } = await call(
-          token,
-          `/api-keys/${encodeURIComponent(input.keyId)}`,
-          { method: "DELETE" },
-          context.signal,
-        );
-        await response.body?.cancel().catch(() => undefined);
+        // Remove the local grants first. A failed network revoke can then be
+        // retried without leaving active schedules or replaying a sent request.
+        await removeGrants({
+          userId: context.actor.userId, spaceId: context.actor.spaceId,
+        }, target.id);
+        if (!target.revoked_at) await removeKey(token, target.id, context.signal);
         return { revoked: true as const };
       }),
     },

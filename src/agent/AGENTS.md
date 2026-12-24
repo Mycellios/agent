@@ -2712,7 +2712,7 @@
   and `node --import tsx scripts/verify-routine-events-db.ts` (fresh loopback cluster).
 
 - The Mico routine API (specs/mico-routine-api) requires `MYCELLIOS_MICO_ROUTINE_API_ENABLED=true`
-  plus a scoped key (specs/scoped-api-keys) the owner issues in Settings → API keys, with the `micos.routines` permission for one chosen Mico (`mycr_` tokens issued before it keep working but are no longer issued). A Mico, a routine
+  plus a key the owner issues in Settings → API keys with a `micos.routines` grant for that Mico (`mycr_` tokens issued before it keep working but are no longer issued). A Mico, a routine
   run or a script never mints, reads or widens it. The token reaches only routines it created (others
   answer 404), is capped by the owner's limits, expires, and revoking it or the kill switch pauses them.
   Every write attempt is audited and counts toward 60 an hour; an owner edit sets `ownerEditedAt`
@@ -2722,8 +2722,13 @@
 
 - Scoped keys (specs/scoped-api-keys): the Agent owns `myck_` keys (table `mico_api_keys`) with fixed
   permissions `micos.message` and `micos.routines` for one Mico, max 10 per Mico; permissions cannot
-  be widened after creation. `models.use` stays the network `myc_live_` key and appears in the same
-  list. Legacy `mycs_`/`mycr_` tokens keep working in their own tables and can be listed and revoked
+  be widened after creation. The optional “Models and all my Micos” choice creates one new
+  network `myc_live_` key via the signed-in owner's session with 90-day grants for the current
+  active Micos owned by that user in that Space. Keep existing keys unchanged. Match each local
+  digest before checking the account service, preserve messaging pauses and separate receipts
+  and routine ownership per Mico. Never store a raw account key in Agent grants. Revoke the
+  group and pause its routines together. The CLI accepts this key in MYCELLIOS_TOKEN or
+  MYCELLIOS_TOKEN_FILE only for the official Agent URL. Legacy `mycs_`/`mycr_` tokens keep working in their own tables and can be listed and revoked
   from the same list. One `micoApiKeys` RPC group serves the list; both HTTP routes accept `myck_`
   next to the legacy prefixes. Verify with `npx tsx scripts/verify-mico-api-keys-db.ts`.
 

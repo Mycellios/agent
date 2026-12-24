@@ -144,7 +144,7 @@ it("creates a routines key for one Mico with the chosen limits and shows its sec
   const div = await render(<ApiKeysSettingsPanel accountId="owner" bots={[{ id: "bot1", name: "Ops Mico" }]} />);
   await type(div.querySelector<HTMLInputElement>('input[aria-label="Key name"]')!, "ops");
   const boxes = [...div.querySelectorAll<HTMLInputElement>('input[type="checkbox"]:not([role="switch"])')];
-  expect(boxes).toHaveLength(3);
+  expect(boxes).toHaveLength(4);
   await tick(boxes[2]!); // Manage routines: replaces the models choice
   expect(boxes[0]!.checked).toBe(false);
   expect(boxes[2]!.checked).toBe(true);
@@ -158,16 +158,25 @@ it("creates a routines key for one Mico with the chosen limits and shows its sec
   expect(div.querySelector<HTMLInputElement>("input[readonly]")!.value).toBe("myck_secret-value-for-test-0123456789");
 });
 
-it("a models key cannot be combined with Mico permissions", async () => {
+it("requires explicit opt-in for one account key covering all current Micos", async () => {
   rpc.list.mockResolvedValue({ apiBaseUrl: "https://www.mycellios.com/v1", keys: [] });
   mico.list.mockResolvedValue({ available: ["micos.message", "micos.routines"], keys: [] });
   const div = await render(<ApiKeysSettingsPanel accountId="owner" bots={[{ id: "bot1", name: "Ops Mico" }]} />);
   const boxes = () => [...div.querySelectorAll<HTMLInputElement>('input[type="checkbox"]:not([role="switch"])')];
   await tick(boxes()[1]!);
   await tick(boxes()[2]!);
-  expect(boxes().map((box) => box.checked)).toEqual([false, true, true]);
+  expect(boxes().map((box) => box.checked)).toEqual([false, true, true, false]);
   await tick(boxes()[0]!);
-  expect(boxes().map((box) => box.checked)).toEqual([true, false, false]);
+  expect(boxes().map((box) => box.checked)).toEqual([true, false, false, false]);
+  rpc.create.mockResolvedValue({ key: { ...key("all", "Unified"), allMicos: true }, secret: "one-secret" });
+  await tick(boxes()[3]!);
+  expect(boxes().map((box) => box.checked)).toEqual([false, false, false, true]);
+  expect(div.querySelector('select[aria-label="Mico"]')).toBeNull();
+  await type(div.querySelector<HTMLInputElement>('input[aria-label="Key name"]')!, "Unified");
+  await act(async () => div.querySelector("form")!.requestSubmit());
+  expect(rpc.create).toHaveBeenCalledExactlyOnceWith({ expectedUserId: "owner", name: "Unified", allMicos: true });
+  expect(mico.create).not.toHaveBeenCalled();
+  expect(div.querySelector<HTMLInputElement>('input[readonly]')!.value).toBe("one-secret");
 });
 
 it("revokes an older routine token through the same list and pauses a key's routines", async () => {

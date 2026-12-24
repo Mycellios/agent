@@ -100,11 +100,11 @@ export function ApiKeysSettingsPanel({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [accountId, rpc, attempt]);
 
-  async function createAccountKey(name: string): Promise<boolean> {
+  async function createAccountKey(name: string, allMicos: boolean): Promise<boolean> {
     if (!accountId || busy) return false;
     setBusy("create"); setActionError(null); setCreated(null); setNotice(null);
     try {
-      const result = await rpc.mycelliosApiKeys.create({ expectedUserId: accountId, name });
+      const result = await rpc.mycelliosApiKeys.create({ expectedUserId: accountId, name, ...(allMicos ? { allMicos: true } : {}) });
       if (!live.current) return false;
       setCreated({ id: result.key.id, name: result.key.name, secret: result.secret });
       setKeys((current) => [result.key, ...(current ?? []).filter((key) => key.id !== result.key.id)]);
@@ -244,7 +244,7 @@ export function ApiKeysSettingsPanel({
                   return (
                     <SettingsRow
                       key={`account-${row.id}`}
-                      label={<span className="inline-flex min-w-0 flex-wrap items-center gap-2"><KeyRound aria-hidden size={14} className="shrink-0 text-muted-foreground" /><span className="break-words">{key.name}</span><Badge variant="secondary">{t`Use models`}</Badge>{key.usedByAgent ? <Badge variant="secondary">{t`Used by Mycellios Agent`}</Badge> : null}</span>}
+                      label={<span className="inline-flex min-w-0 flex-wrap items-center gap-2"><KeyRound aria-hidden size={14} className="shrink-0 text-muted-foreground" /><span className="break-words">{key.name}</span><Badge variant="secondary">{key.allMicos ? t`Models and all my Micos` : t`Use models`}</Badge>{key.usedByAgent ? <Badge variant="secondary">{t`Used by Mycellios Agent`}</Badge> : null}</span>}
                       description={<>
                         <code className="text-[12px]">{key.prefix}…</code>
                         {" · "}{createdOn ? t`Created ${createdOn}` : t`Creation date unavailable`}

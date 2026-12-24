@@ -21703,3 +21703,11 @@ msgstr "Watch again for seven days"
 
 msgid "Watched pull requests"
 msgstr "Watched pull requests"
+
+#: src/pages/settings/ApiKeyCreateForm.tsx
+msgid "Models and all my Micos"
+msgstr "Models and all my Micos"
+
+#: src/pages/settings/ApiKeyCreateForm.tsx
+msgid "Use account Credits for models. For 90 days, send messages and manage routines created by this key for your current Micos in this Space. Disabled messaging stays off."
+msgstr "Use account Credits for models. For 90 days, send messages and manage routines created by this key for your current Micos in this Space. Disabled messaging stays off."

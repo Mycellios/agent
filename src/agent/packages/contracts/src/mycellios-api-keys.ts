@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { MicoCredentialNameSchema } from "./mico-routine-api.js";
 
 /**
  * Mycellios API keys of the signed-in account. The Agent server reads them with the
@@ -16,6 +17,8 @@ export const MycelliosApiKeySchema = z.object({
   revokedAt: z.string().nullable(),
   /** This key is Mycellios Agent's own connection to the account's Credits. */
   usedByAgent: z.boolean(),
+  /** The owner included the active Micos in this Space at issuance. */
+  allMicos: z.boolean().optional(),
 });
 export type MycelliosApiKey = z.infer<typeof MycelliosApiKeySchema>;
 
@@ -27,8 +30,9 @@ export type MycelliosApiKeyList = z.infer<typeof MycelliosApiKeyListSchema>;
 
 export const MycelliosApiKeyListInput = z.object({ expectedUserId: ExpectedUserId }).strict();
 export const MycelliosApiKeyCreateInput = z
-  .object({ expectedUserId: ExpectedUserId, name: z.string().trim().min(1).max(80) })
-  .strict();
+  .object({ expectedUserId: ExpectedUserId, name: z.string().trim().min(1).max(80), allMicos: z.boolean().optional() })
+  .strict()
+  .refine((input) => !input.allMicos || MicoCredentialNameSchema.safeParse(input.name).success, { path: ["name"], message: "Invalid Mico credential name" });
 export const MycelliosApiKeyRevokeInput = z
   .object({ expectedUserId: ExpectedUserId, keyId: z.string().min(1).max(100) })
   .strict();

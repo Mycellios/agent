@@ -22041,3 +22041,11 @@ msgstr "Volver a seguir durante siete días"
 
 msgid "Watched pull requests"
 msgstr "PR en seguimiento"
+
+#: src/pages/settings/ApiKeyCreateForm.tsx
+msgid "Models and all my Micos"
+msgstr "Modelos y todos mis Micos"
+
+#: src/pages/settings/ApiKeyCreateForm.tsx
+msgid "Use account Credits for models. For 90 days, send messages and manage routines created by this key for your current Micos in this Space. Disabled messaging stays off."
+msgstr "Usa créditos de la cuenta para modelos. Durante 90 días podrás enviar mensajes y gestionar las rutinas creadas con esta clave para tus Micos actuales de este espacio. Los mensajes desactivados seguirán desactivados."
