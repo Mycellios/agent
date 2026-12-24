@@ -51,7 +51,7 @@ import { type sidebarGroupsForSpaces, splitRosterChats } from "./space-sidebar";
 export function SidebarRoster({
   sidebarGroups,
   revealProjects,
-  projects,
+  projects, directChats,
   accountSpace,
   onTogglePin,
   collapsedSidebarSections,
@@ -95,6 +95,7 @@ export function SidebarRoster({
 }: {
   revealProjects: boolean;
   projects: ReactNode;
+  directChats?: ReactNode;
   accountSpace: boolean;
   onTogglePin: (botId: string, pinned: boolean) => void;
   sidebarGroups: ReturnType<
@@ -816,8 +817,12 @@ export function SidebarRoster({
           {projects}
         </details>
       )}
-      {chats.length > 0 && <div className="rk-scroll max-h-40 shrink-0 overflow-y-auto border-t border-sidebar-border">
+      {(chats.length > 0 || (!mini && !filtering && directChats)) && <div className="rk-scroll max-h-40 shrink-0 overflow-y-auto border-t border-sidebar-border">
         {chats.map(renderGroup)}
+        {!mini && !filtering && directChats && <>
+          {!chats.length && <h3 className="px-2.5 py-2 text-xs font-medium text-muted-foreground">{t`Chats`}</h3>}
+          {directChats}
+        </>}
       </div>}
     </>
   );

@@ -1,5 +1,5 @@
 import { Trans, useLingui } from "@lingui/react/macro";
-import type { ProjectSummary } from "@mycellios/contracts";
+import type { DirectChatRow, ProjectSummary } from "@mycellios/contracts";
 import { Button, Input, OptionSelect, Popover, PopoverContent, PopoverTrigger } from "@mycellios/ui-web";
 import { ChevronDown, Folder, MessageSquare, Plus, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
@@ -10,7 +10,9 @@ import type { RpcClient } from "../lib/rpc";
 import { useSidebarSectionCollapsed } from "../lib/sidebar-sections";
 import { SidebarProjectActions } from "./SidebarProjectActions";
 
-export function SidebarProjects({ projects, rpc, bots, activeThread, historyPreferenceKey, creating, onCreating, onRefresh, onSelect, onWarm, failed }: {
+export function SidebarProjects({ projects, rpc, bots, activeThread, historyPreferenceKey, creating, onCreating, onRefresh, onSelect, onWarm, failed, directRows = [], directId, directProject, onDirect }: {
+  directRows?: DirectChatRow[]; directId?: string | null; directProject?: string | null;
+  onDirect?(id?: string, projectId?: string): void;
   projects: ProjectSummary[]; rpc: RpcClient; bots: { id: string; name: string }[];
   historyPreferenceKey?: string;
   activeThread?: string; creating: boolean; onCreating(value: boolean): void; onRefresh(): void;
@@ -19,7 +21,7 @@ export function SidebarProjects({ projects, rpc, bots, activeThread, historyPref
   failed: boolean;
 }) {
   const { t } = useLingui();
-  const activeProjectId = projects.find(p => p.conversations.some(c => c.threadId === activeThread))?.id;
+  const activeProjectId = directProject ?? projects.find(p => p.conversations.some(c => c.threadId === activeThread))?.id;
   const [sectionCollapsed, toggleSection] = useSidebarSectionCollapsed("projects");
   const [expanded, expand] = useState<string[]>(() => activeProjectId ? [activeProjectId] : []);
   const [intendedProjectId, setIntendedProjectId] = useState<string>();
@@ -91,7 +93,7 @@ export function SidebarProjects({ projects, rpc, bots, activeThread, historyPref
           onClick={() => expand(ids => ids.includes(project.id) ? ids.filter(id => id !== project.id) : [...ids, project.id])}>
           <ChevronDown size={13} className={expanded.includes(project.id) ? "shrink-0" : "shrink-0 -rotate-90"} /><Folder size={15} className="shrink-0" /><span className="truncate">{project.name}</span>
         </Button>
-        <NewProjectConversation project={project} bots={bots} rpc={rpc} onCreated={(botId, threadId) => { onRefresh(); onSelect(botId, threadId); }} />
+        <NewProjectConversation onDirect={onDirect} project={project} bots={bots} rpc={rpc} onCreated={(botId, threadId) => { onRefresh(); onSelect(botId, threadId); }} />
         <SidebarProjectActions project={project} rpc={rpc} onRefresh={onRefresh} />
       </div>
       {expanded.includes(project.id) ? <div className="ms-4 space-y-0.5 border-s border-border ps-1">
@@ -100,13 +102,18 @@ export function SidebarProjects({ projects, rpc, bots, activeThread, historyPref
           aria-current={chat.threadId === activeThread ? "page" : undefined} onClick={() => onSelect(chat.botId, chat.threadId)} title={chat.title}>
           <MessageSquare size={14} className="shrink-0" /><span className="truncate">{chat.title}</span>{chat.unread ? <span aria-label={t`Unread`} className="size-1.5 shrink-0 rounded-full bg-primary" /> : null}
         </Button>)}
-        {!project.conversations.length ? <p className="px-2 py-1 text-xs text-muted-foreground"><Trans>Add a conversation to begin.</Trans></p> : null}
+        {directRows.filter(row => row.projectId === project.id).map(row =>
+          <Button key={row.id} variant={directId === row.id ? "secondary" : "ghost"} size="sm"
+            className="w-full justify-start gap-2" aria-current={directId === row.id ? "page" : undefined}
+            onClick={() => onDirect?.(row.id)}><MessageSquare size={14} /><span className="truncate">{row.title}</span></Button>)}
+        {!project.conversations.length && !directRows.some(row => row.projectId === project.id) ? <p className="px-2 py-1 text-xs text-muted-foreground"><Trans>Add a conversation to begin.</Trans></p> : null}
       </div> : null}
     </div>)}
   </section>;
 }
 
-function NewProjectConversation({ project, bots, rpc, onCreated }: {
+function NewProjectConversation({ project, bots, rpc, onCreated, onDirect }: {
+  onDirect?(id?: string, projectId?: string): void;
   project: ProjectSummary; bots: { id: string; name: string }[]; rpc: RpcClient; onCreated(botId: string, threadId: string): void;
 }) {
   const { t } = useLingui();
@@ -121,6 +128,8 @@ function NewProjectConversation({ project, bots, rpc, onCreated }: {
       className="shrink-0 [@media(hover:hover)_and_(pointer:fine)]:opacity-0 group-hover/project:opacity-100! group-focus-within/project:opacity-100! data-[popup-open]:opacity-100!" />}
     ><Plus size={14} /></PopoverTrigger>
     <PopoverContent align="start" className="w-72 max-w-[calc(100vw-2rem)]">
+      {onDirect && <Button variant="secondary" className="mb-3 w-full" disabled={busy}
+        onClick={() => { setOpen(false); onDirect(undefined, project.id); }}>{t`New chat without a Mico`}</Button>}
       <form className="space-y-3" onSubmit={async event => {
         event.preventDefault(); if (pending.current || !title.trim() || !bot) return;
         pending.current = true; setBusy(true); setError("");

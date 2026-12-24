@@ -21835,3 +21835,18 @@ msgstr "New topic"
 
 msgid "Chats without a project"
 msgstr "Chats without a project"
+
+msgid "Write to start"
+msgstr "Write to start"
+
+msgid "Connect provider"
+msgstr "Connect provider"
+
+msgid "New chat without a Mico"
+msgstr "New chat without a Mico"
+
+msgid "Conversation limit reached. Start a new chat."
+msgstr "Conversation limit reached. Start a new chat."
+
+msgid "Could not send the message. Check your connection and try again."
+msgstr "Could not send the message. Check your connection and try again."

@@ -86,6 +86,19 @@ describePostgres("content encryption (PostgreSQL)", () => {
     }
   });
 
+  it("seals direct chat titles and history without a Mico", () =>
+    runAsSystem("test fixture", async () => {
+      const id = `direct-${suffix}`;
+      await prisma.directChat.create({ data: { id, userId, spaceId, title: "FREESIA", history: { messages: [] } } });
+      const history = { messages: [{ role: "user", text: "NARCISSUS" }] };
+      await prisma.directChat.update({ where: { id, spaceId, userId }, data: { history } });
+      const stored = await raw.query('SELECT title, history::text FROM direct_chats WHERE id = $1', [id]);
+      expect(stored.rows[0].title).toMatch(/^rkz1:/);
+      expect(stored.rows[0].history).not.toContain("NARCISSUS");
+      expect(await prisma.directChat.findUnique({ where: { id } })).toMatchObject({ title: "FREESIA", history });
+    }),
+  );
+
   it("round-trips message blocks and keeps structural filters working", () =>
     runAsSystem("test fixture", async () => {
       const blocks: MessageBlock[] = [

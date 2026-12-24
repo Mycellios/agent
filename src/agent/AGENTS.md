@@ -1339,7 +1339,11 @@
   untrusted. Sidebar search also returns side-conversation messages (opening ?task=)
   with kind filters, and each chat has an in-chat search (threads.searchMessages); both
   keep blind-index token matching for encrypted messages.
-  The + (also Ctrl/Cmd+Shift+O, the picker and the Mico's sidebar menu) opens a draft
+  The sidebar's New chat opens a direct model conversation. Store its title and history
+  as encrypted DirectChat content scoped to the owner and Space. A project groups the
+  conversation. Only send the selected conversation's messages via a personal model
+  connection. Never attach a Mico, its memory, tools or an implicit paid fallback.
+  Starting a topic from a Mico's menu opens a draft
   tab (`?draft=1`, no thread): its composer keeps unsent text per Mico under
   `bot:<id>:new-conversation`, and its first message creates the conversation with the
   draft's stored request key (a retry reuses it) and sends through a new immutable

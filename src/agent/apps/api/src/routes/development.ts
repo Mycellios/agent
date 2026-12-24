@@ -5,6 +5,7 @@ import { branchConversation, branchErrorToRpc } from "../conversation-branch.js"
 import { archiveSideThread, deleteSideThread, restoreSideThread, sideThreadRow } from "../side-threads.js";
 import { resolveThreadTarget } from "../thread-target.js";
 import type { RouterContext } from "./context.js";
+import { directChatRoutes } from "./direct-chat.js";
 import { projectRoutes } from "./projects.js";
 /** Task conversations reuse the real Mico; primary chat, models and secrets stay untouched. */
 export function developmentRoutes(ctx: RouterContext) {
@@ -12,6 +13,7 @@ export function developmentRoutes(ctx: RouterContext) {
   return {
     development: {
       ...projectRoutes(ctx),
+      ...directChatRoutes(ctx),
       status: authed.development.status.handler(async ({ context, input }) => {
         const target = await resolveThreadTarget(deps.prisma, context.actor, input);
         const run = await deps.prisma.run.findFirst({

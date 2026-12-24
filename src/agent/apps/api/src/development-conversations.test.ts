@@ -40,7 +40,7 @@ it("keeps ordinary Mico chat targets unchanged", async () => {
   const target = await resolveThreadTarget({} as never, actor, { botId: "mico" });
   expect(target.threadId).toBe("primary");
 });
-const ROUTES = ["open", "rename", "list", "requests", "status", "projects", "saveProject", "removeProject", "projectTask", "primaryRun", "archive", "restore", "remove", "branch"];
+const ROUTES = ["directList", "directRead", "directModels", "directSend", "open", "rename", "list", "requests", "status", "projects", "saveProject", "removeProject", "projectTask", "primaryRun", "archive", "restore", "remove", "branch"];
 function routesFor(prisma: object) {
   const handler = { handler: (fn: unknown) => fn };
   const routes = developmentRoutes({

@@ -1,5 +1,8 @@
 ### Added
 
+- Start a direct text chat with a connected model from New chat or inside a
+  project. Each conversation has its own history, separate from Mico topics,
+  memory and tools.
 - Search conversations by status from the desktop sidebar and open development
   tools beside the current chat without switching modes.
 - Resize development tools per conversation. In Desktop, choose a local Git repository

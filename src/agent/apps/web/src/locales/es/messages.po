@@ -22173,3 +22173,18 @@ msgstr "Nuevo tema"
 
 msgid "Chats without a project"
 msgstr "Chats sin proyecto"
+
+msgid "Write to start"
+msgstr "Escribe para empezar"
+
+msgid "Connect provider"
+msgstr "Conectar proveedor"
+
+msgid "New chat without a Mico"
+msgstr "Nuevo chat sin Mico"
+
+msgid "Conversation limit reached. Start a new chat."
+msgstr "Has alcanzado el límite de la conversación. Abre un chat nuevo."
+
+msgid "Could not send the message. Check your connection and try again."
+msgstr "No se pudo enviar el mensaje. Revisa la conexión e inténtalo de nuevo."

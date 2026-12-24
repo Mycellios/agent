@@ -13,7 +13,7 @@ export type ContentMigrationMode = "encrypt" | "reencrypt" | "decrypt";
 
 interface TableSpec {
   model: keyof typeof ENCRYPTED_MODELS;
-  delegate: "message" | "event" | "memoryDocument" | "memoryRevision" | "thread";
+  delegate: "directChat" | "message" | "event" | "memoryDocument" | "memoryRevision" | "thread";
   column: string;
   json: boolean;
   /** Preserve @updatedAt so a migration does not reorder recently edited documents. */
@@ -31,6 +31,20 @@ interface ScannedRow {
 }
 
 const TABLES: TableSpec[] = [
+  {
+    model: "DirectChat", delegate: "directChat", column: "title", json: false, updatedAt: true,
+    scan: (cursor, limit) => Prisma.sql`
+      SELECT id, title AS value, "spaceId", "userId" AS owner FROM direct_chats
+      WHERE id > ${cursor} ORDER BY id LIMIT ${limit}`,
+    writePlaintext: (id, value) => Prisma.sql`UPDATE direct_chats SET title = ${value as string} WHERE id = ${id}`,
+  },
+  {
+    model: "DirectChat", delegate: "directChat", column: "history", json: true, updatedAt: true,
+    scan: (cursor, limit) => Prisma.sql`
+      SELECT id, history AS value, "spaceId", "userId" AS owner FROM direct_chats
+      WHERE id > ${cursor} ORDER BY id LIMIT ${limit}`,
+    writePlaintext: (id, value) => Prisma.sql`UPDATE direct_chats SET history = ${JSON.stringify(value)}::jsonb WHERE id = ${id}`,
+  },
   {
     model: "Message",
     delegate: "message",
@@ -294,6 +308,9 @@ export async function contentEncryptionStatus(
   prisma: PrismaClient,
 ): Promise<{ tables: ContentEncryptionStatus[]; masterKeys: Record<string, number> }> {
   const tables = await prisma.$queryRaw<Array<{ table: string; rows: bigint; plaintext: bigint }>>`
+    SELECT 'direct_chats' AS table, count(*) AS rows,
+      count(*) FILTER (WHERE title NOT LIKE 'rkz1:%' OR NOT jsonb_exists(history, '$sealed')) AS plaintext FROM direct_chats
+    UNION ALL
     SELECT 'messages' AS table, count(*) AS rows, count(*) FILTER (WHERE "searchTokens" IS NULL
       OR (cardinality("searchTokens") = 0 AND blocks <> '[]'::jsonb)) AS plaintext FROM messages
     UNION ALL

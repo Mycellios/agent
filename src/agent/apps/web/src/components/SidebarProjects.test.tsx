@@ -127,3 +127,25 @@ it("starts with the last opened project chat only in its own account and Space",
     vi.unstubAllGlobals();
   }
 });
+
+it("opens a direct project chat once without selecting or preloading a Mico", async () => {
+  const host = document.createElement("div");
+  const root = createRoot(host);
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const select = vi.fn(), direct = vi.fn();
+  try {
+    await act(() => root.render(<SidebarProjects projects={[project("Studio", 0)]}
+      rpc={{} as RpcClient} bots={[]} creating={false} onCreating={() => undefined} onRefresh={() => undefined}
+      onSelect={select} failed={false} directId="direct" directProject="Studio" onDirect={direct}
+      directRows={[{ id: "direct", projectId: "Studio", title: "Question" }, { id: "loose", title: "Other", projectId: null }]} />));
+    expect(host.textContent).not.toContain("Other");
+    const rows = host.querySelectorAll<HTMLButtonElement>('button[aria-current="page"]');
+    expect(rows).toHaveLength(1);
+    await act(() => rows[0]!.click());
+    expect(direct).toHaveBeenCalledWith("direct");
+    expect(select).not.toHaveBeenCalled();
+  } finally {
+    await act(() => root.unmount());
+    vi.unstubAllGlobals();
+  }
+});

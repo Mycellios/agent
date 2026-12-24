@@ -3448,24 +3448,11 @@ export function isTerminalModelSetupError(error: unknown): boolean {
   );
 }
 
-export function createRunExecutor(executorDeps: ExecutorDeps) {
-  // Warm turn context (specs/warm-turn-context): history rows, opened secrets and the
-  // deployment billing flag stay warm between turns; each is revalidated on every turn.
-  const warmOptions = warmTurnContextOptionsFromEnv();
-  const warmContext = executorDeps.warmTurnContext ?? new WarmTurnContext(warmOptions);
-  const recallDeadlineMs = "recallDeadlineMs" in executorDeps ? executorDeps.recallDeadlineMs : recallDeadlineMsFromEnv();
-  const deps: ExecutorDeps = {
-    ...executorDeps,
-    ...(warmOptions.enabled !== false && executorDeps.secretStore
-      ? { secretStore: withSecretLoadCache(executorDeps.secretStore) }
-      : {}),
-  };
-  const contextStrategy = deps.contextStrategy ?? DEFAULT_CONTEXT_STRATEGY;
-  const web = deps.web ?? createWebProvider();
-  const videoReader = deps.videoReader ?? sharedVideoReader();
-  const configuredMediaGeneration = deps.mediaGeneration ?? createMediaGenerationProvider();
-  const browser = deps.browser ?? createBrowserProvider(undefined, { sandbox: deps.sandbox });
-  const cloudAgent = deps.cloudAgent;
+type ModelResolutionDeps = Pick<ExecutorDeps, "prisma" | "secretStore" | "billingEnabled" |
+  "codexCatalog" | "mcpAllowPrivateEndpoint" | "deploymentModelKey" | "mycelliosModelLimits"> &
+  Partial<Pick<ExecutorDeps, "runtime">>;
+
+export function connectedModelResolver(deps: ModelResolutionDeps) {
   const resolveConnectedModel = async (
     scope: { userId: string; spaceId: string },
     provider: string,
@@ -3561,6 +3548,28 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
         : undefined,
     };
   };
+  return resolveConnectedModel;
+}
+
+export function createRunExecutor(executorDeps: ExecutorDeps) {
+  // Warm turn context (specs/warm-turn-context): history rows, opened secrets and the
+  // deployment billing flag stay warm between turns; each is revalidated on every turn.
+  const warmOptions = warmTurnContextOptionsFromEnv();
+  const warmContext = executorDeps.warmTurnContext ?? new WarmTurnContext(warmOptions);
+  const recallDeadlineMs = "recallDeadlineMs" in executorDeps ? executorDeps.recallDeadlineMs : recallDeadlineMsFromEnv();
+  const deps: ExecutorDeps = {
+    ...executorDeps,
+    ...(warmOptions.enabled !== false && executorDeps.secretStore
+      ? { secretStore: withSecretLoadCache(executorDeps.secretStore) }
+      : {}),
+  };
+  const contextStrategy = deps.contextStrategy ?? DEFAULT_CONTEXT_STRATEGY;
+  const web = deps.web ?? createWebProvider();
+  const videoReader = deps.videoReader ?? sharedVideoReader();
+  const configuredMediaGeneration = deps.mediaGeneration ?? createMediaGenerationProvider();
+  const browser = deps.browser ?? createBrowserProvider(undefined, { sandbox: deps.sandbox });
+  const cloudAgent = deps.cloudAgent;
+  const resolveConnectedModel = connectedModelResolver(deps);
   return {
     resolveConnectedModel,
     async resolveCompletedPromptModel(scope: {
@@ -15607,7 +15616,7 @@ function uncertainEffectError(toolName: string): Error {
  * only when the provider that won the resolution above is that vendor. A provider named
  * by deployment settings or a bot override gets no key rather than another vendor's.
  */
-function deploymentKeyFor(deps: ExecutorDeps, provider: string): string | undefined {
+function deploymentKeyFor(deps: ModelResolutionDeps, provider: string): string | undefined {
   if (!deps.deploymentModelKey) return undefined;
   return provider === resolveDeploymentModel().provider ? deps.deploymentModelKey : undefined;
 }
@@ -15641,7 +15650,7 @@ function assertCompatibleModelEnabled(
  */
 const BILLING_FLAG_TTL_MS = 5_000;
 const billingFlagReads = new WeakMap<object, () => Promise<boolean>>();
-async function modelCreditBillingEnabled(deps: ExecutorDeps): Promise<boolean> {
+async function modelCreditBillingEnabled(deps: ModelResolutionDeps): Promise<boolean> {
   if (deps.billingEnabled !== undefined) return deps.billingEnabled;
   const prisma = deps.prisma;
   let read = billingFlagReads.get(prisma);
@@ -15736,7 +15745,7 @@ async function resolveModelKey(...args: Parameters<typeof resolveModelKeyMateria
  * them instead of the connection-wide default; saved output limits stay ceilings.
  */
 async function withMycelliosModelLimits<T extends { apiKey?: string; baseUrl?: string; contextWindow?: number; maxTokens?: number }>(
-  deps: ExecutorDeps,
+  deps: ModelResolutionDeps,
   modelId: string,
   material: T,
 ): Promise<T> {
@@ -15760,7 +15769,7 @@ async function withMycelliosModelLimits<T extends { apiKey?: string; baseUrl?: s
 }
 
 async function resolveModelKeyMaterial(
-  deps: ExecutorDeps,
+  deps: ModelResolutionDeps,
   userId: string,
   spaceId: string,
   credential: {
