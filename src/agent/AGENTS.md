@@ -3654,14 +3654,16 @@
   First-party onboarding starts with the signed-in Mycellios account and owned
   contribution credits; AntSeed remains an explicit alternative requiring the user's
   own key. Never fall back to another payer or provider when native credit access fails.
-  Empty accounts see one reference-style first-run choice (FirstRunChoice): free
-  models (recommended) connect Mycellios and make a zero-priced managed AntSeed
-  route (`mycellios/managed/*`, external processing; see lib/free-models.ts) the
-  main role when one exists. Free models come only through AntSeed: never offer a
-  zero-priced network model or fall back to OpenCode's anonymous free models;
-  without the AntSeed route, say none is available. A subscription goes to ChatGPT/Claude sign-in or an
-  installed Codex/Claude Code/OpenCode. Both create the default team without model
-  calls; analytics stays opt-in. The team builder remains at /onboarding/team.
+  New accounts enter their default team's chat after any required signup survey,
+  without waiting for model discovery. Keep terms, voluntary analytics and import
+  available. Reads of me, bootstrap and credentials must not provision connections.
+  Shell retries models.connectFreeMycellios only for the pending account, Space and
+  lead. Check exact-zero external mycellios/managed/free on the server before key
+  creation and with the owned key. Never substitute a paid route or another provider.
+  Keep drafts editable without automatic sends. Resume bots.welcome after effective
+  model setup and keep subscriptions in Settings. The team builder remains at /onboarding/team?builder=1.
+  Check free-setup, composer, mycellios-account-router, mycellios-sso-connection,
+  model setup gate and bot intro run tests.
   Explicit role/audience/start choices create bounded templates without model calls.
   Verify with scripts/verify-onboarding-team-ui.mjs.
   Preserve configured providers and Space-scoped spawn keys on retries; setup

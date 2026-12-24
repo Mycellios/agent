@@ -28,6 +28,7 @@ try {
   const errors = [], unexpected = [];
   const page = await browser.newPage({ viewport: { width: 1100, height: 840 } });
   page.on("pageerror", error => errors.push(error.message));
+  let freeAttempts = 0;
   let needsModel = false, unavailable = false, oldServer = false, interrupted = false;
   const codexOnly = [{ id: "codex", name: "Codex", available: true }];
   let engineList = codexOnly, installs = 0;
@@ -53,8 +54,15 @@ try {
       case "models/connect": { const input = request.postDataJSON().json; enables.push(input); return result({ ...mycelliosConnection, enabledModelIds: input.enabledModelIds }); }
       case "models/setRole": { const input = request.postDataJSON().json; roles.push(input); return result({ primary: input.primary, backups: [] }); }
       case "bots/list": return result(bots);
+      case "threads/queueState": return result({ messages: [] });
       case "engines/list": return result(engineList);
       case "engines/installOpenCode": installs++; engineList = engineList.map(engine => engine.id === "opencode" ? { ...engine, available: true, canInstall: false } : engine); return result({ installed: true });
+      case "models/connectFreeMycellios":
+        assert.equal(bots.length, 3);
+        assert.deepEqual(request.postDataJSON().json, { expectedUserId: "fixture-owner", expectedSpaceId: "fixture-space" });
+        freeAttempts++;
+        if (!unavailable) { needsModel = false; return result({ ...mycelliosConnection, modelId: "mycellios/managed/free" }); }
+        return route.fulfill({ status: 503, json: { json: { defined: false, code: "SERVICE_UNAVAILABLE", status: 503, message: "Synthetic unavailable account" } } });
       case "models/connectMycellios":
         connects++;
         if (!unavailable) { needsModel = false; return result(mycelliosConnection); }
@@ -79,57 +87,32 @@ try {
   }
   async function gallery() { await page.getByRole("button", { name: "Or start from a role", exact: true }).click(); }
   async function createSEO() { await gallery(); await page.getByRole("button", { name: "Create and open this team: SEO", exact: true }).click(); }
-  // First run asks one question. Free models connect Mycellios, select the managed AntSeed free route
-  // it recommends (never a recommended paid one, nor a zero-priced network model) and open the team.
-  needsModel = true;
-  const zeroPrice = { currency: "credits", unit: "token", serviceFeeBasisPoints: 400, input: "0", output: "0" };
-  mycelliosModels = [
-    { provider: "openai-compatible", id: "mycellios/managed/fixture-paid", label: "Paid", billing: "Credits", recommended: true, mycelliosProcessing: "external", mycelliosPricing: { ...zeroPrice, input: "1", output: "2" } },
-    { provider: "openai-compatible", id: "fixture-network", label: "Network", billing: "0 Credits", recommended: true, mycelliosProcessing: "network", mycelliosPricing: { ...zeroPrice, serviceFeeBasisPoints: 0 } },
-    { provider: "openai-compatible", id: "mycellios/managed/fixture-free-other", label: "Other free", billing: "0 Credits", mycelliosProcessing: "external", mycelliosPricing: zeroPrice },
-    { provider: "openai-compatible", id: "mycellios/managed/free", label: "Free", billing: "0 Credits", recommended: true, mycelliosProcessing: "external", mycelliosPricing: zeroPrice },
-  ];
-  for (const lang of ["es", "en"]) {
-    await page.goto(origin + "/__onboarding_team" + (lang === "es" ? "?lang=es" : ""));
-    await expect(page.getByTestId("first-run-choice")).toBeVisible();
-    await page.screenshot({ path: path.join(output, `first-run-choice${lang === "es" ? "-es" : ""}.png`) });
-  }
-  // A saved team-builder address from an older first run still lands on the single choice.
-  await page.goto(origin + "/__onboarding_team?start=/onboarding/team");
-  await expect(page.getByTestId("first-run-choice")).toBeVisible();
-  await expect(page.getByTestId("onboarding-team")).toHaveCount(0);
-  await page.getByRole("button", { name: "Use free models", exact: true }).click();
+  // Direct entry creates the entire team before trying the free-only connection.
+  needsModel = true; unavailable = true;
+  await page.goto(origin + "/__onboarding_team?lang=es");
   await expect(page.getByTestId("team-created")).toBeVisible();
-  assert.equal(connects, 1);
-  assert.deepEqual(enables.map(input => input.enabledModelIds), [["fixture-paid", "mycellios/managed/free"]]);
-  assert.equal(roles.length, 1);
-  assert.deepEqual(roles[0].primary, { provider: "openai-compatible", modelId: "mycellios/managed/free", credentialId: "fixture-mycellios" });
-  assert(bots.length >= 2 && creates.every(input => !input.agentEngine && input.expectedUserId === "fixture-owner"));
-  proof.freeModelsStart = true;
-  // Free models only come through AntSeed: without the managed free route the start says so instead
-  // of opening the team on a paid model, a zero-priced network model or OpenCode's anonymous models,
-  // whether or not OpenCode is installed or downloadable.
-  const withOpenCode = [...codexOnly, { id: "opencode", name: "OpenCode", available: false, canInstall: true }];
-  for (const [accountUnavailable, models] of [[true, []], [false, mycelliosModels.slice(0, 2)]]) {
-    bots = []; creates = []; roles = []; installs = 0; unavailable = accountUnavailable; needsModel = true; engineList = withOpenCode; mycelliosModels = models;
-    await page.goto(origin + "/__onboarding_team");
-    await page.getByRole("button", { name: "Use free models", exact: true }).click();
-    await expect(page.getByRole("alert")).toHaveText("No free models are available right now. Try again in a few minutes or use your AI subscription.");
-    await expect(page.getByTestId("team-created")).toHaveCount(0);
-    assert.equal(bots.length, 0); assert.equal(roles.length, 0); assert.equal(installs, 0);
-  }
-  unavailable = false; engineList = codexOnly; needsModel = true;
-  proof.freeStartNeverPaid = true;
-  bots = []; creates = []; connects = 0; enables = []; roles = []; mycelliosModels = [];
-  // A subscription goes straight to its connection, then opens the same team on it.
-  await page.goto(origin + "/__onboarding_team");
-  await page.getByRole("button", { name: "Use my AI subscription", exact: true }).click();
-  await page.screenshot({ path: path.join(output, "subscription-step.png") });
-  await page.getByRole("button", { name: "Codex", exact: true }).click();
-  await expect(page.getByTestId("team-created")).toBeVisible();
-  assert.equal(connects, 0); assert.equal(roles.length, 0);
-  assert(bots.length >= 2 && creates.every(input => input.agentEngine === "codex"));
-  proof.subscriptionStart = true;
+  await expect(page.getByRole("status").first()).toContainText("La IA gratuita no está disponible");
+  const draft = page.locator("textarea").first();
+  await draft.fill("Organiza mi semana");
+  await draft.press("Enter");
+  await expect(draft).toHaveValue("Organiza mi semana");
+  await page.screenshot({ path: path.join(output, "free-unavailable-es.png") });
+  assert.equal(freeAttempts, 1);
+  assert.equal(connects, 0);
+  assert.equal(installs, 0);
+  assert.equal(roles.length, 0);
+  assert.equal(enables.length, 0);
+  assert.equal(creates.length, 3);
+  assert(creates.every(input => !input.agentEngine && !input.model && input.expectedUserId === "fixture-owner"));
+  unavailable = false;
+  await page.getByRole("button", { name: "Reintentar", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Usar mi suscripción de IA" })).toBeHidden();
+  await expect(draft).toHaveValue("Organiza mi semana");
+  await expect(page.getByTestId("team-created")).toHaveAttribute("data-sent", "false");
+  assert.equal(freeAttempts, 2);
+  assert.equal(creates.length, 3);
+  proof.directEntryDuringOutage = true;
+  proof.manualFreeRecovery = true;
   bots = []; creates = []; needsModel = false;
   // A configured personal model still reaches the team builder and is never replaced.
   await open();

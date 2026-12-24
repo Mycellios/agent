@@ -1,8 +1,15 @@
 import { readMycelliosAccount } from "@mycellios/adapters";
 import type { StoredModelSecret } from "@mycellios/adapters";
-import { productBrand } from "@mycellios/contracts";
+import { MANAGED_FREE_MODEL_ID, productBrand } from "@mycellios/contracts";
 import { readBoundedJsonResponse } from "@mycellios/core";
 import { readMycelliosChatModels } from "./mycellios-model-catalog.js";
+
+const zero = (value: string) => /^0(?:\.0+)?$/.test(value);
+function freeRoute(models: Awaited<ReturnType<typeof readMycelliosChatModels>>) {
+  return models.find(({ id, mycelliosProcessing, mycelliosPricing: price }) =>
+    id === MANAGED_FREE_MODEL_ID && mycelliosProcessing === "external" && price &&
+    zero(price.input) && zero(price.output) && (price.request === undefined || zero(price.request)));
+}
 
 export class MycelliosConnectionUnavailable extends Error {
   constructor() {
@@ -18,6 +25,7 @@ export async function provisionMycelliosConnection(
     fetch?: typeof fetch;
     signal?: AbortSignal;
     modelId?: string;
+    freeOnly?: boolean;
     existing?: Extract<StoredModelSecret, { kind: "openai_compatible" }>;
   } = {},
 ) {
@@ -41,6 +49,10 @@ export async function provisionMycelliosConnection(
   try {
     let saved = options.existing;
     if (!saved?.apiKey?.trim()) {
+      // Discover with the session first. During an outage retries must not mint keys.
+      // The final selection below still checks the actual new key's catalog.
+      if (options.freeOnly && !freeRoute(await readMycelliosChatModels(accessToken, { fetch: transport, signal })))
+        throw new Error();
       const response = await transport(`${baseUrl}/api-keys`, {
         method: "POST",
         redirect: "error",
@@ -73,8 +85,9 @@ export async function provisionMycelliosConnection(
       headers: { ...saved.headers, "x-mycellios-funding": "contribution-credits" },
     };
     const models = await readMycelliosChatModels(connection.apiKey!, { fetch: transport, signal });
-    const selected =
-      models.find((model) => model.id === options.modelId) ??
+    const selected = options.freeOnly
+      ? freeRoute(models)
+      : models.find((model) => model.id === options.modelId) ??
       models.find((model) => model.recommended) ??
       models[0];
     if (!selected) throw new Error();

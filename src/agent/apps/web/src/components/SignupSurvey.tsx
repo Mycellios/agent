@@ -13,7 +13,7 @@ import {
   ToggleGroup,
   ToggleGroupItem,
 } from "@mycellios/ui-web";
-import { useId, useState } from "react";
+import { type ReactNode, useId, useState } from "react";
 import { rpc } from "../lib/rpc";
 
 type Use = NonNullable<SignupSurveyAnswers["use"]>;
@@ -24,7 +24,7 @@ const TEAM_SIZE_OPTIONS = SIGNUP_SURVEY_TEAM_SIZES.map((value) => ({
   label: signupSurveyTeamSizeLabel(value),
 }));
 
-export function SignupSurvey({ onDone }: { onDone: () => void }) {
+export function SignupSurvey({ onDone, children }: { onDone: () => void; children?: ReactNode }) {
   const { t } = useLingui();
   const fieldId = useId();
   const [reason, setReason] = useState("");
@@ -123,6 +123,7 @@ export function SignupSurvey({ onDone }: { onDone: () => void }) {
         placeholder={t`Optional`}
         className="mt-2"
       />
+      {children}
       <Button type="submit" className="mt-8">
         <Trans>Continue</Trans>
       </Button>

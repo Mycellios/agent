@@ -16,6 +16,7 @@ import { FloatingChatButton } from "../components/FloatingChatButton";
 import { Dive } from "../components/Dive";
 import { MicoEdgeDock } from "../components/MicoEdgeDock";
 import { getGeneralPreferences } from "../lib/general-preferences";
+import { FreeSetupNotice, hasFreeSetup, useFreeSetup } from "./shell/free-setup";
 import { Meeting } from "./shell/meeting";
 import { SideQuestion, type SideQuestionTarget } from "./shell/side-question";
 import { isInstalledWebApp, pushSupported, useWebPushPresence, usesServerPush } from "../lib/web-push";
@@ -3014,10 +3015,24 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
   useLayoutEffect(() => {
     transcriptRef.current = transcript;
   }, [transcript]);
+  const lead = bootstrapMe?.needsModel && !guestMode && !taskScope && userId === bootstrapMe.userId
+    ? bots.find(bot => bot.spawnKey === FIRST_MICO_SPAWN_KEY)
+    : undefined;
+  const team = lead && bootstrapMe ? { userId: bootstrapMe.userId, spaceId: bootstrapMe.spaceId, leadId: lead.id } : null;
+  const pendingTeam = team && hasFreeSetup(team, locationState?.firstTeam) ? team : null;
+  const needsMainModel = active && !(active.modelProvider && active.modelId) && (!active.agentEngine || active.agentEngine === "pi");
+  const waitingForModel = Boolean(pendingTeam && needsMainModel);
+  const onFreeSetupReady = useCallback((me: Me) => {
+    setBootstrapMe(current => current?.userId === me.userId && current.spaceId === me.spaceId ? me : current);
+    queryClient.setQueryData(queries.me.queryKey(), me);
+    void queryClient.invalidateQueries({ queryKey: queries.models.credentials.queryKey() });
+  }, [queries]);
+  const freeSetup = useFreeSetup(rpc, pendingTeam, overlay?.kind === "settings", onFreeSetupReady);
   // An untouched Mico chat asks for its welcome once per model setup; the server queues at most
   // one, and none after any run or message, so repeats and races are harmless.
   const welcomeAttempts = useRef(new Set<string>());
   const welcomeKey =
+    bootstrapMe && !(bootstrapMe.needsModel && needsMainModel) &&
     !inGroup && !taskScope && active && !active.archivedAt && activeSnapshot && !activeSnapshot.run &&
     activeSnapshot.olderCursor == null && pendingMessages.length === 0 &&
     !activeSnapshot.messages.some((message) => message.role === "user" || message.role === "bot")
@@ -5686,7 +5701,9 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
                 onBackupChange={backup => setPcAwayBackupBotId(backup ? active.id : null)}
               />
             ) : null}
+            {waitingForModel && <FreeSetupNotice {...freeSetup} settings={() => openSettings("models")} />}
             <Composer
+              sendBlocked={waitingForModel}
               renderAwaitingReplies={awaitingReplies}
               key={inGroup ? `group:${groupId}` : `bot:${active?.id}`}
               draftKey={(floatingChat ? "floating:" : "") + (inGroup ? `group:${groupId}` : taskScope ? `bot:${active?.id}:task:${taskScope.taskThreadId}` : newConversation ? `bot:${active?.id}:new-conversation` : `bot:${active?.id}`)}

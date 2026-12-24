@@ -10,10 +10,14 @@ import type { RouterDeps } from "./router.js";
 
 /** Account setup creates no inference, reservation or credit award. */
 export function createMycelliosProvider(deps: RouterDeps, codexCatalog: CodexLiveCatalog) {
-  const pending = new Map<string, ReturnType<typeof persistModelCredential>>();
-  async function connect(actor: Actor, headers?: Headers, signal?: AbortSignal) {
+  const pending = new Map<string, { freeOnly: boolean; setup: ReturnType<typeof persistModelCredential> }>();
+  async function connect(actor: Actor, headers?: Headers, signal?: AbortSignal, freeOnly = false) {
     const active = pending.get(actor.userId);
-    if (active) return active;
+    // Never let an explicit Credits connection satisfy a concurrent free-only request.
+    if (active) {
+      if (active.freeOnly !== freeOnly) throw new ORPCError("CONFLICT");
+      return active.setup;
+    }
     const setup = (async () => {
       const existing = await ownedMycelliosConnection(deps, actor.userId);
       let token = existing?.saved.apiKey;
@@ -24,6 +28,7 @@ export function createMycelliosProvider(deps: RouterDeps, codexCatalog: CodexLiv
         if (!token) throw new ORPCError("UNAUTHORIZED");
       }
       const provisioned = await provisionMycelliosConnection(token, {
+        freeOnly,
         modelId: existing?.credential.userPreferences?.[0]?.modelId ?? deps.env.defaultModel,
         existing: existing?.saved, fetch: deps.modelConnectionFetch, signal,
       }).catch((error: unknown) => {
@@ -49,23 +54,9 @@ export function createMycelliosProvider(deps: RouterDeps, codexCatalog: CodexLiv
         throw error;
       }
     })();
-    pending.set(actor.userId, setup);
+    pending.set(actor.userId, { freeOnly, setup });
     try { return await setup; }
-    finally { if (pending.get(actor.userId) === setup) pending.delete(actor.userId); }
+    finally { if (pending.get(actor.userId)?.setup === setup) pending.delete(actor.userId); }
   }
-  return {
-    connect,
-    async ensure(actor: Actor, headers?: Headers, signal?: AbortSignal) {
-      if (!deps.env.mycelliosSso || !headers) return;
-      const existing = await ownedMycelliosConnection(deps, actor.userId);
-      if (existing?.saved.apiKey && existing.saved.headers?.["x-mycellios-funding"] === "contribution-credits") return;
-      // An unavailable account service must not prevent access to the user's
-      // other providers. The permanent provider entry offers an explicit retry.
-      const setupSignal = AbortSignal.any([AbortSignal.timeout(8_000), ...(signal ? [signal] : [])]);
-      try { await connect(actor, headers, setupSignal); }
-      catch (error) {
-        if (!(error instanceof ORPCError)) throw error;
-      }
-    },
-  };
+  return { connect };
 }

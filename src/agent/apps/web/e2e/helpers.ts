@@ -48,19 +48,13 @@ export async function completeOnboarding(page: Page, testInfo?: TestInfo) {
   const integrations = page.getByRole("heading", { name: "Server integrations", exact: true });
   const firstMico = page.getByTestId("first-mico-setup");
   const team = page.getByTestId("onboarding-team");
-  const choice = page.getByTestId("first-run-choice");
-  const companion = page.getByRole("combobox", { name: `Message ${productBrand.companionName}`, exact: true });
-  const entry = integrations.or(firstMico).or(companion).or(team).or(choice);
+  const companion = page.getByRole("combobox", { name: new RegExp(`^Message (Coordinator|${productBrand.companionName})$`) });
+  const entry = integrations.or(firstMico).or(companion).or(team);
   const language = page.getByRole("heading", { name: "Choose your language", exact: true });
   await entry.or(language).waitFor({ timeout: 20_000 });
   if (await language.isVisible()) {
     await page.getByRole("button", { name: "Continue", exact: true }).click();
     await entry.waitFor({ timeout: 20_000 });
-  }
-  if (await choice.isVisible().catch(() => false)) {
-    if (testInfo) await captureScreenshot(page, testInfo, "02-first-run-choice");
-    // E2E has no Mycellios account for free models; the team builder keeps the offline path.
-    await page.goto(page.url().replace(/\/onboarding\/choice.*$/, "/onboarding/team?builder=1"));
   }
   if (await integrations.isVisible().catch(() => false)) {
     if (testInfo) await captureScreenshot(page, testInfo, "02-connect-apps");

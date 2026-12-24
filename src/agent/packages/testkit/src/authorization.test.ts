@@ -89,6 +89,7 @@ describeWithDatabase("API authorization and resource isolation", () => {
       ["models/list"],
       ["models/credentials"],
       ["models/connectMycellios"],
+      ["models/connectFreeMycellios", { expectedUserId: "user", expectedSpaceId: "space" }],
       ["models/mycelliosAccount"],
       ["models/connect", { provider: "test", apiKey: "not-a-real-key" }],
       ["models/beginOAuth", { provider: "openai-codex" }],

@@ -22077,3 +22077,9 @@ msgstr "Copiar ID"
 #: src/pages/settings/ApiKeysSettings.tsx
 msgid "Models and selected Micos"
 msgstr "Modelos y Micos seleccionados"
+
+msgid "Free AI is unavailable. You can keep writing."
+msgstr "La IA gratuita no está disponible. Puedes seguir escribiendo."
+
+msgid "Connecting free AI. You can start writing."
+msgstr "Conectando con la IA gratuita. Ya puedes escribir."

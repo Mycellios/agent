@@ -1,5 +1,4 @@
 import { expect, test } from "@playwright/test";
-import { MICO_PRIMARY_AVATAR, productBrand } from "@mycellios/contracts";
 import { captureScreenshot, rpc, signup } from "./helpers";
 
 test("onboarding skips model connect when a default model is already available", async ({
@@ -37,36 +36,13 @@ test("onboarding skips model connect when a default model is already available",
 
   await expect(page.getByRole("heading", { name: "Connect a model" })).toBeHidden();
   await expect(page.getByRole("heading", { name: "Server integrations" })).toBeHidden();
-  const setup = page.getByTestId("first-mico-setup");
-  await expect(setup.getByRole("heading", { name: "Create your first Mico" })).toBeVisible();
-  expect(await rpc(page, "bots/list", {})).toEqual([]);
-  await expect(page.getByRole("button", { name: "Skip for now" })).toBeHidden();
-  await expect(setup.getByRole("textbox", { name: "Name" })).toHaveValue(productBrand.companionName);
-  await expect(setup.locator('[data-mascot="mushroom"]')).toBeVisible();
-  await expect(page.getByRole("textbox", { name: "Title" })).toHaveCount(0);
-  await setup.getByRole("textbox", { name: "Name" }).fill("Scout");
-  await setup.getByRole("textbox", { name: "What should this Mico help with?" }).fill("Plan trips.");
-  for (const name of ["Composio", "Pipedream", "Executor"]) {
-    await expect(page.getByRole("button", { name, exact: true })).toBeHidden();
-  }
-
-  const createRequest = page.waitForRequest("**/rpc/bots/create");
-  await setup.getByRole("button", { name: "Create Mico", exact: true }).click();
-  expect((await createRequest).postDataJSON()).toMatchObject({
-    json: {
-      name: "Scout",
-      description: "Plan trips.",
-      instructions: "Plan trips.",
-      color: MICO_PRIMARY_AVATAR,
-      spawnKey: "onboarding:first",
-    },
-  });
-  await expect(page.getByRole("combobox", { name: "Message Scout" })).toBeVisible({
-    timeout: 20_000,
-  });
-  await expect(page.getByText("What do you want me on first?", { exact: true })).toHaveCount(0);
+  const composer = page.getByRole("combobox", { name: "Message Coordinator" });
+  await expect(composer).toBeVisible({ timeout: 20_000 });
+  const profiles = await rpc<Array<{ id: string }>>(page, "bots/list", {});
+  expect(profiles).toHaveLength(3);
   await page.reload();
-  await expect(page.getByRole("combobox", { name: "Message Scout" })).toBeVisible();
-  expect(await rpc(page, "bots/list", {})).toHaveLength(1);
+  await expect(composer).toBeVisible();
+  const restored = await rpc<Array<{ id: string }>>(page, "bots/list", {});
+  expect(restored.map(bot => bot.id).sort()).toEqual(profiles.map(bot => bot.id).sort());
   await captureScreenshot(page, testInfo, "onboarding-model-auto-skip");
 });
