@@ -6,6 +6,21 @@ const defaults: Record<string, string> = { anthropic: "claude-default", openrout
 const defaultModel = (provider: string) => defaults[provider] ?? null;
 
 describe("automatic backup chain", () => {
+  it("prefers the resolved main on its owned connection after saved backups", () => {
+    const saved = { provider: "anthropic", modelId: "saved", credentialId: "a" };
+    const main = { provider: "openai-compatible", modelId: "Muse", credentialId: "b", thinkingLevel: "low" as const };
+    const input = {
+      saved: [saved],
+      primary: { provider: "opencode-go", modelId: "override", credentialId: "c" },
+      credentials: [{ id: "b", provider: main.provider }],
+      preferences: [{ credentialId: "b", modelId: "Qwen", thinkingLevel: "high" }],
+      main,
+    };
+    expect(automaticBackupChain(input)).toEqual([saved, main]);
+    expect(automaticBackupChain({ ...input, credentials: [] })).toEqual([saved]);
+    expect(automaticBackupChain({ ...input, primary: main })).toEqual([saved]);
+  });
+
   it("keeps the saved backups first, then one model of every other connection", () => {
     const chain = automaticBackupChain({
       saved: [{ provider: "openai-compatible", modelId: "antseed/deepseek", credentialId: "mycellios" }],

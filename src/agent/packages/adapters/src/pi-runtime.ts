@@ -3244,6 +3244,7 @@ export function providerFailureText(message: unknown): string | undefined {
 
 function sanitizeSensitiveText(message: string) {
   return message
+    .replace(/(incorrect api key provided:\s*)(?:[^\s"',;.]|\.(?=[^\s"]))+/gi, "$1[redacted]")
     .replace(/sk-or-v1-[a-zA-Z0-9]+/g, "[redacted]")
     .replace(/sk-[a-zA-Z0-9-]+/g, "[redacted]")
     .replace(/Bearer\s+[^\s"',;&]+/gi, "Bearer [redacted]")
@@ -3747,6 +3748,77 @@ function fallbackIncompatibility(
     : undefined;
 }
 
+/**
+ * A rejection that no retry on this model or account can clear: a 401 naming a
+ * rejected credential, or a model the provider does not serve. Anything else —
+ * a 403, a refusal, a malformed request, a transient or unconfirmed-charge
+ * marker, or a status mixed with another — is ambiguous and stays terminal.
+ */
+function definitiveBackupFailure(
+  errorMessage: string | undefined,
+): "credential" | "model-not-found" | undefined {
+  if (!errorMessage) return undefined;
+  // Match the whole diagnostic. Mixed errors may include cancellation, a
+  // refusal or a pending charge even when the first line looks definitive.
+  const text = errorMessage.trim().replace(/[_ -]+/g, " ");
+  if (/^(?:http )?401[: ]+(?:unauthorized[: ]+)?(?:invalid|expired|revoked|rejected|missing) (?:api key|credential|token)\.?$/i.test(text)) {
+    return "credential";
+  }
+  if (/^(?:(?:http )?404[: ]+)?model not found\.?$/i.test(text)) return "model-not-found";
+  return definitiveProviderRejection(errorMessage.trim());
+}
+
+const REJECTED_KEY_MESSAGE =
+  /^(?:invalid x-api-key|invalid api key|incorrect api key provided: [^\s"]+?\.?(?: you can find your api key at https:\/\/platform\.openai\.com\/account\/api-keys\.?)?)$/i;
+const MISSING_MODEL_MESSAGE =
+  /^(?:model not found|the model [`'"]?[\w./:-]+[`'"]? does not exist(?: or you do not have access to it)?)\.?$/i;
+
+/** The same two rejections in the exact shapes Anthropic and OpenAI-compatible providers send. */
+function definitiveProviderRejection(
+  errorMessage: string,
+): "credential" | "model-not-found" | undefined {
+  const [, status, detail] =
+    /^(?:[\w -]+ API error \()?(401|404)\)?:? +([\s\S]+)$/.exec(errorMessage) ?? [];
+  if (!status || !detail) return undefined;
+  if (!detail.startsWith("{")) {
+    if (status !== "401") return undefined;
+    return /^unauthorized\.?$/i.test(detail) || REJECTED_KEY_MESSAGE.test(detail)
+      ? "credential"
+      : undefined;
+  }
+  // Only the known fields: anything extra may report a charge or another failure.
+  const fields = (value: unknown, allowed: string[]) =>
+    value && typeof value === "object" && Object.keys(value).every((key) => allowed.includes(key))
+      ? (value as Record<string, unknown>)
+      : undefined;
+  let body: unknown;
+  try {
+    body = JSON.parse(detail);
+  } catch {
+    return undefined;
+  }
+  const wrapped = body && typeof body === "object" && "error" in body;
+  const failure = fields(
+    wrapped ? fields(body, ["type", "error", "request_id"])?.error : body,
+    ["type", "message", "code", "param"],
+  );
+  if (!failure || typeof failure.message !== "string") return undefined;
+  if (
+    status === "401" &&
+    (failure.code === "invalid_api_key" ||
+      (!failure.code && failure.type === "authentication_error")) &&
+    REJECTED_KEY_MESSAGE.test(failure.message)
+  )
+    return "credential";
+  if (
+    status === "404" &&
+    failure.code === "model_not_found" &&
+    MISSING_MODEL_MESSAGE.test(failure.message)
+  )
+    return "model-not-found";
+  return undefined;
+}
+
 function fallbackAwareModelStream(
   state: FallbackStreamState,
   context: TranscriptContext,
@@ -3766,9 +3838,21 @@ function fallbackAwareModelStream(
     return messages === context.messages ? context : { ...context, messages };
   };
   const signalAborted = () => signal.aborted;
+  // A backup is recorded under its saved choice, which may not name the resolved connection.
+  const backupKey = ({ config }: RuntimeModelTarget) => {
+    const choices = state.request.fallbackModels ?? [];
+    return modelTargetKey(
+      choices.find((choice) => sameModelTarget(choice, config)) ??
+        choices.find(
+          (choice) =>
+            !choice.connectionId && choice.provider === config.provider && choice.id === config.id,
+        ) ??
+        config,
+    );
+  };
   const recordFailure = (target: RuntimeModelTarget, error: string) => {
     if (sameModelTarget(target.config, state.request.model)) return;
-    state.backupOutcomes.set(modelTargetKey(target.config), {
+    state.backupOutcomes.set(backupKey(target), {
       provider: target.config.provider,
       modelId: target.config.id,
       status: "failed",
@@ -3882,7 +3966,8 @@ function fallbackAwareModelStream(
           continue;
         }
         if (preferVision && !modelCanUseImages(candidate)) {
-          (state.deferredTextBackups ??= []).push(candidate);
+          state.deferredTextBackups ??= [];
+          state.deferredTextBackups.push(candidate);
           continue;
         }
         return candidate;
@@ -3922,6 +4007,23 @@ function fallbackAwareModelStream(
     state.nextCallRecovery = undefined;
     const continuingCutReply = Boolean(state.continuingCutReply);
     state.continuingCutReply = false;
+    const switchBackup = async (target: RuntimeModelTarget, accountExhausted = false) => {
+      const next = await resolveNext(target, accountExhausted);
+      if (!next || signalAborted()) return false;
+      state.messagesBeforeSwitch = context.messages.length;
+      await state.onSwitch(next, state.primaryQuotaResetAt);
+      if (signalAborted()) return false;
+      // A raised budget or lower thinking level fitted the failed model, not this one.
+      outputBudget = undefined;
+      thinkingOverride = undefined;
+      if (authFailure) {
+        // The renewed session's retry spent its own window, not the backup's.
+        authFailure = undefined;
+        startedAt = Date.now();
+      }
+      buffered = [];
+      return true;
+    };
     while (!signalAborted()) {
       const remainingMs = timeoutMs - (Date.now() - startedAt);
       const failure = firstRetryableError ?? sizingFailure ?? authFailure;
@@ -4092,24 +4194,11 @@ function fallbackAwareModelStream(
               const targetQuotaReset = providerQuotaReset(target.config.provider, event.error.errorMessage ?? "", Date.now());
               const quotaReset = sameModelTarget(target.config, state.request.model) ? targetQuotaReset : undefined;
               state.primaryQuotaResetAt ??= quotaReset;
-              const next = await resolveNext(target, targetQuotaReset !== undefined);
-              if (failIfAborted(target)) return;
-              if (next) {
-                state.messagesBeforeSwitch = context.messages.length;
-                await state.onSwitch(next, state.primaryQuotaResetAt);
-                if (failIfAborted(target)) return;
-                // A raised budget or lower thinking level fitted the failed model, not this one.
-                outputBudget = undefined;
-                thinkingOverride = undefined;
-                if (authFailure) {
-                  // The renewed session's retry spent its own window, not the backup's.
-                  authFailure = undefined;
-                  startedAt = Date.now();
-                }
-                buffered = [];
+              if (await switchBackup(target, targetQuotaReset !== undefined)) {
                 restart = true;
                 break;
               }
+              if (failIfAborted(target)) return;
               if (quotaReset !== undefined) {
                 state.onQuotaRefusal?.(event.error, quotaReset);
               }
@@ -4147,6 +4236,35 @@ function fallbackAwareModelStream(
                 }
                 terminalEvent = firstRetryableError;
               }
+            }
+            // A definitive credential or model rejection (after the OAuth renewal
+            // above) cannot clear on this account, so move to the next backup
+            // instead of terminating; never retry the rejected model itself.
+            const definitive = definitiveBackupFailure(event.error.errorMessage);
+            if (
+              !once &&
+              !sawVisibleOutput &&
+              !hasTerminalVisibleOutput &&
+              event.reason === "error" &&
+              !signalAborted() &&
+              state.isProviderFailure(event.error) &&
+              definitive &&
+              !isRetryableProviderUnavailable(event.error)
+            ) {
+              // Only a first failure, before any backup was considered, seeds the
+              // exhaustion diagnostic; a later failure after a recovery must not
+              // revive an error a successful call already cleared.
+              if (sameModelTarget(target.config, state.request.model) && state.nextIndex === 0) {
+                state.primaryFailure ??= sanitizeProviderError(
+                  target.config.provider,
+                  event.error.errorMessage ?? "Model request failed.",
+                );
+              }
+              if (await switchBackup(target, definitive === "credential")) {
+                restart = true;
+                break;
+              }
+              if (failIfAborted(target)) return;
             }
             const cutText = lastPartial ? assistantText(lastPartial) : "";
             if (
@@ -4191,9 +4309,17 @@ function fallbackAwareModelStream(
             return;
           }
           if (event.type === "done") {
-            // A recovered call must not replace a later failure with its old error.
-            state.primaryFailure = undefined;
-            state.backupOutcomes.delete(targetKey);
+            // A recovered call must not replace a later failure with its old error. A reply that
+            // only ran out of room recovered nothing, so what was already tried stays recorded.
+            if (
+              event.message.stopReason !== "length" ||
+              event.message.errorMessage ||
+              sawVisibleOutput ||
+              assistantHasVisibleOutput(event.message)
+            ) {
+              state.primaryFailure = undefined;
+              state.backupOutcomes.delete(backupKey(target));
+            }
             if (
               event.message.stopReason === "length" &&
               !event.message.errorMessage &&
@@ -4268,13 +4394,14 @@ function fallbackAwareModelStream(
               output.end(message);
               return;
             }
-            const recovery =
-              !lengthRecovered &&
+            const emptyLimit =
               event.message.stopReason === "length" &&
               !event.message.errorMessage &&
+              !once && !sawVisibleOutput &&
               !assistantHasVisibleOutput(event.message) &&
-              state.selfRecoveries < MAX_SELF_RECOVERIES_PER_RUN &&
-              !signalAborted()
+              !signalAborted();
+            const recovery =
+              emptyLimit && !lengthRecovered && state.selfRecoveries < MAX_SELF_RECOVERIES_PER_RUN
                 ? lengthRecovery(target, sentMaxTokens, thinkingLevel, outputCap)
                 : undefined;
             if (recovery) {
@@ -4286,6 +4413,17 @@ function fallbackAwareModelStream(
               buffered = [];
               restart = true;
               break;
+            }
+            if (emptyLimit && !continuingCutReply && state.request.usageOperationKind !== "compaction") {
+              recordFailure(target, MODEL_OUTPUT_LIMIT_ERROR);
+              if (sameModelTarget(target.config, state.request.model) && state.nextIndex === 0) {
+                state.primaryFailure ??= MODEL_OUTPUT_LIMIT_ERROR;
+              }
+              if (await switchBackup(target)) {
+                restart = true;
+                break;
+              }
+              if (failIfAborted(target)) return;
             }
             for (const pending of buffered) output.push(pending);
             buffered = [];

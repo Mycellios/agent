@@ -309,6 +309,9 @@
   the pending review, proactive looks, Needs you and open loops switches). A person-started `scratchpad_add` adds one ordinary routine,
   "Pending review", with a `pending` watch: a database-only check (no computer, no model) every
   12 hours that starts at most one review per 20 hours and per UTC date and settles when nothing is forgotten.
+  The scheduled review note describes old items and checks the same task before reporting
+  a current blocker. Strip both review and change notes from owner instructions in
+  `routineTaskInstructions`. Check the routine-watch tests.
   The `pendingReview` record in the Mico's preferences, written under a row lock, makes creation
   atomic and a deleted routine final even after the history is cleared; the routine is identified
   by `PENDING_REVIEW_SOURCE` in its provenance, never by name. Never create it from a routine,
@@ -3086,7 +3089,12 @@
   retry-thread-run in API and web.
   Owned Micos inherit automatic switching from the account unless overridden.
   Try the ordered saved backups before other owned connections, and use the
-  separate paid-backup setting for charges on unsaved routes. Retain the
+  separate paid-backup setting for charges on unsaved routes. Pi and server failover
+  both check the resolved cost. For a Mico override prefer the effective main model
+  over a stale preference on its owned connection, without granting payment approval.
+  After empty output exhausts length recovery, Pi may switch within the same call,
+  preserving settled tool results. Check automatic-backups and pi-runtime-model-recovery.
+  Retain the
   selected route for a resumed turn. Classify native subscription billing
   refusals before passing them to server failover so the raw diagnostic stays
   private. A provider usage reset belongs to the usage hold, even when the

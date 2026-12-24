@@ -18,6 +18,8 @@ type PreferenceRow = { credentialId: string; modelId: string | null; thinkingLev
  */
 export function automaticBackupChain(input: {
   saved: readonly ModelRoleChoice[];
+  /** The effective main when the Mico runs on an override. */
+  main?: ModelRoleChoice;
   ranked?: readonly ModelRoleChoice[];
   primary: { provider: string; modelId: string; credentialId?: string | null };
   credentials: readonly CredentialRow[];
@@ -36,7 +38,8 @@ export function automaticBackupChain(input: {
     choice.credentialId === credential.id ||
     (!choice.credentialId && canonicalPiProviderId(choice.provider) === canonicalPiProviderId(credential.provider)));
   // A suggestion cannot introduce a connection or count as an explicitly saved backup.
-  for (const choice of input.ranked ?? []) {
+  const ranked = input.ranked ?? [];
+  for (const choice of input.main ? [input.main, ...ranked] : ranked) {
     if (chain.length >= MAX_MODEL_BACKUPS) break;
     const connection = input.credentials.find(c => c.id === choice.credentialId && c.provider === choice.provider);
     if (!connection || NOT_A_BACKUP_PROVIDER.has(connection.provider) || isPrimaryAccount(connection) || covered(connection)) continue;
