@@ -71,6 +71,7 @@ export const Composer = memo(function Composer({
   busyMessages = running,
   busyMessageMode,
   disabled,
+  sendBlocked,
   pendingAttachments,
   attachmentNotice,
   sendError,
@@ -127,6 +128,7 @@ export const Composer = memo(function Composer({
   busyMessages?: boolean;
   busyMessageMode?: "queue" | "steer";
   disabled?: boolean;
+  sendBlocked?: boolean;
   pendingAttachments: PendingAttachment[];
   attachmentNotice: string | null;
   sendError: string | null;
@@ -238,13 +240,13 @@ export const Composer = memo(function Composer({
   const voiceDraft = appendSpeech(draft, voice.preview);
   const reviewedVoice = useReviewedVoice({
     scope: draftKey, botId: "botId" in artifactTarget ? artifactTarget.botId : undefined, transcribe: dictationTranscribe,
-    blocked: Boolean(disabled || running || sending || onCall || draft || pendingAttachments.length || voice.state),
+    blocked: Boolean(disabled || sendBlocked || running || sending || onCall || draft || pendingAttachments.length || voice.state),
     onSend: (text, nonce) => onSend(text, [], nonce),
   });
   useVoiceShortcut({
     requested: voiceShortcutRequested,
     ready: isAndroidHost() || dictationTranscribe !== undefined,
-    blocked: Boolean(disabled || running || sending || onCall || draft || pendingAttachments.length || voice.state),
+    blocked: Boolean(disabled || sendBlocked || running || sending || onCall || draft || pendingAttachments.length || voice.state),
     scope: draftKey,
     consume: onVoiceShortcutConsumed,
     start: reviewedVoice.start,
@@ -477,7 +479,7 @@ export const Composer = memo(function Composer({
     (skillPickerOnly || slashSkillOptions.length > 0 || slashActionOptions.length > 0);
 
   async function send() {
-    if (!canSend || submitting.current || sending || disabled || voice.state || reviewedVoice.stage !== "closed") return;
+    if (sendBlocked || !canSend || submitting.current || sending || disabled || voice.state || reviewedVoice.stage !== "closed") return;
     submitting.current = true;
     const revision = editRevision.current;
     const clientNonce = retryNonce.current ?? newClientId();
@@ -1131,7 +1133,7 @@ export const Composer = memo(function Composer({
             <Button type="button" size="icon" data-guest-allowed
               aria-label={busyMessages ? delivery === "queue" ? t`Add to queue` : t`Update current task` : t`Send`}
               title={busyMessages ? delivery === "queue" ? t`Send when this task finishes` : t`Update current task` : t`Send`}
-              disabled={sending || !canSend || disabled || reviewedVoice.stage !== "closed"}
+              disabled={sending || sendBlocked || !canSend || disabled || reviewedVoice.stage !== "closed"}
               onClick={send}
               className="rk-chat-control size-10 shrink-0 rounded-full disabled:bg-primary-disabled disabled:text-foreground/30 disabled:opacity-100 md:size-7">
               <ArrowUp size={16} strokeWidth={2.2} className="max-md:size-5" aria-hidden />

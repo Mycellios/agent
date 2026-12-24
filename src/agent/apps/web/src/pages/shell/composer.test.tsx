@@ -530,6 +530,17 @@ function pressEnter(textarea: HTMLTextAreaElement) {
 }
 
 describe("Composer", () => {
+  it("keeps drafts editable during free setup and never auto-sends on recovery", () => {
+    const send = vi.fn().mockResolvedValue(true);
+    const field = renderComposer(send, { sendBlocked: true });
+    expect(field.disabled).toBe(false);
+    type(field, "My first draft");
+    pressEnter(field);
+    rerenderComposer({ sendBlocked: false });
+    expect(field.value).toBe("My first draft");
+    expect(send).not.toHaveBeenCalled();
+  });
+
   const promptRequest = { id: "run-1", runId: "run-1", botId: "bot-1" };
 
   async function waitForSuggestion(field: HTMLTextAreaElement, text: string) {

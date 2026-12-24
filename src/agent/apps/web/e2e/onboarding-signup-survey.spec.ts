@@ -1,5 +1,7 @@
 import { expect, test } from "@playwright/test";
-import { captureScreenshot, chooseOption, signup } from "./helpers";
+import { captureScreenshot, chooseOption, signup, useEnglishLocale } from "./helpers";
+
+test.beforeEach(async ({ page }) => { await useEnglishLocale(page); });
 
 test("new users answer the signup survey before their first chat", async ({ page }, testInfo) => {
   // Local and CI servers do not bill, so stand in for a billing deployment's flag.
@@ -19,13 +21,16 @@ test("new users answer the signup survey before their first chat", async ({ page
   await expect(page.getByRole("heading", { name: "Welcome to Mycellios" })).toBeVisible();
   await expect(page).toHaveURL(/\/onboarding\/survey$/);
   await expect(page.getByRole("combobox", { name: "How big is your team?" })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Terms of Service" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Privacy Policy" })).toBeVisible();
+  await expect(page.getByRole("checkbox", { name: /Help improve Mycellios/ })).not.toBeChecked();
   await captureScreenshot(page, testInfo, "01-signup-survey");
 
   await page.getByRole("button", { name: "Both", exact: true }).click();
   await chooseOption(page.getByRole("combobox", { name: "How big is your team?" }), "11–50");
   await page.getByLabel("How did you hear about us?").fill("A friend");
   await page
-    .getByLabel("What do you most want Mycellios to help with?")
+    .getByLabel("What would you like help with?")
     .fill("  Keep my inbox at zero ");
   await captureScreenshot(page, testInfo, "02-signup-survey-filled");
 
@@ -45,6 +50,6 @@ test("each onboarding step opens directly from its URL", async ({ page }) => {
   await expect(page.getByRole("heading", { name: "Welcome to Mycellios" })).toBeVisible();
 
   await page.goto("/onboarding/model");
-  await expect(page.getByRole("heading", { name: "Connect a model" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Set up your assistant" })).toBeVisible();
   await expect(page).toHaveURL(/\/onboarding\/model$/);
 });

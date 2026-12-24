@@ -767,6 +767,17 @@ describe("model setup gate", () => {
     });
   });
 
+  it("reads the signed-in first-run account without provisioning or requesting a provider token", async () => {
+    const { actor, deps } = modelGateDeps({ agentRuntime: "pi", mycelliosSso: true });
+    const oidcAccessToken = vi.fn().mockResolvedValue("fixture-session");
+    const transport = vi.fn().mockRejectedValue(new Error("offline"));
+    Object.assign(deps, { auth: { oidcAccessToken }, modelConnectionFetch: transport });
+    const client = createRouterClient(createRouter(deps), { context: { actor, requestHeaders: new Headers() } as never });
+    await expect(client.me()).resolves.toMatchObject({ needsModel: true, defaultModel: null });
+    expect(oidcAccessToken).not.toHaveBeenCalled();
+    expect(transport).not.toHaveBeenCalled();
+  });
+
   it("requires personal Mycellios Credit setup instead of an operator-funded deployment default", async () => {
     const { actor, handler } = modelGateDeps({
       agentRuntime: "pi", deploymentModelConfigured: true, mycelliosSso: true,
@@ -5095,6 +5106,14 @@ describe("bot intro run", () => {
     );
     return { create, enqueue, deps, userModelCredentialFindMany };
   }
+
+  it("queues a welcome on this PC without an account model or connection", async () => {
+    const { enqueue, deps } = introDeps({ hasCredential: false });
+    await expect(enqueueBotIntroRun(deps, actor, {
+      ...bot, modelProvider: "device", modelId: "qwen3.5-2b", agentEngine: "pi",
+    })).resolves.toBe(true);
+    expect(enqueue).toHaveBeenCalledOnce();
+  });
 
   it("queues an invisible-prompt run so the bot asks what it is for", async () => {
     const { create, enqueue, deps } = introDeps();

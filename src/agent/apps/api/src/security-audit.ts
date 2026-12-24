@@ -23,6 +23,7 @@ export const AUDITED_PROCEDURES: Record<string, AuditedProcedure> = {
   "tailscale.grant": { type: "approval.policy.changed", kind: "tailscale", fields: ["id"] },
   "tailscale.company": { type: "approval.policy.changed", kind: "tailscale", fields: ["enabled"] },
   "models.connect": { type: "credential.created", kind: "model", fields: ["provider"] },
+  "models.connectFreeMycellios": { type: "credential.created", kind: "model" },
   "models.connectMycellios": { type: "credential.created", kind: "model" },
   "models.finishOAuth": { type: "credential.created", kind: "model" },
   "models.disconnect": { type: "credential.deleted", kind: "model", fields: ["provider"] },

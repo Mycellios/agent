@@ -28,6 +28,8 @@ try {
   const errors = [], unexpected = [];
   const page = await browser.newPage({ viewport: { width: 1100, height: 840 } });
   page.on("pageerror", error => errors.push(error.message));
+  let freeAttempts = 0;
+  const welcomes = [];
   let needsModel = false, unavailable = false, oldServer = false, interrupted = false;
   const codexOnly = [{ id: "codex", name: "Codex", available: true }];
   let engineList = codexOnly, installs = 0;
@@ -52,9 +54,32 @@ try {
       case "models/mycelliosModels": return result(mycelliosModels);
       case "models/connect": { const input = request.postDataJSON().json; enables.push(input); return result({ ...mycelliosConnection, enabledModelIds: input.enabledModelIds }); }
       case "models/setRole": { const input = request.postDataJSON().json; roles.push(input); return result({ primary: input.primary, backups: [] }); }
+      case "bots/welcome":
+        if (needsModel) assert.equal(bots.find(bot => bot.id === request.postDataJSON().json.botId)?.modelProvider, "device");
+        welcomes.push(request.postDataJSON().json.botId);
+        return result({ queued: true });
+      case "bots/setComputer":
+        assert.deepEqual(request.postDataJSON().json, { botId: bots[0].id, mode: "dedicated" });
+        bots[0].computerMode = "dedicated";
+        return result(bots[0]);
+      case "bots/update": {
+        const { botId, ...patch } = request.postDataJSON().json;
+        assert.equal(botId, bots[0].id);
+        assert.equal(patch.modelProvider, "device");
+        assert.equal(patch.modelId, "magnitude-lfm2.5-350m");
+        assert.equal(bots[0].computerMode, "dedicated");
+        return result(Object.assign(bots[0], patch));
+      }
       case "bots/list": return result(bots);
+      case "threads/queueState": return result({ messages: [] });
       case "engines/list": return result(engineList);
       case "engines/installOpenCode": installs++; engineList = engineList.map(engine => engine.id === "opencode" ? { ...engine, available: true, canInstall: false } : engine); return result({ installed: true });
+      case "models/connectFreeMycellios":
+        assert.equal(bots.length, 3);
+        assert.deepEqual(request.postDataJSON().json, { expectedUserId: "fixture-owner", expectedSpaceId: "fixture-space" });
+        freeAttempts++;
+        if (!unavailable) { needsModel = false; return result({ ...mycelliosConnection, modelId: "mycellios/managed/free" }); }
+        return route.fulfill({ status: 503, json: { json: { defined: false, code: "SERVICE_UNAVAILABLE", status: 503, message: "Synthetic unavailable account" } } });
       case "models/connectMycellios":
         connects++;
         if (!unavailable) { needsModel = false; return result(mycelliosConnection); }
@@ -66,7 +91,7 @@ try {
         const input = request.postDataJSON().json;
         creates.push(input);
         if (interrupted && bots.length === 1) { interrupted = false; return route.abort(); }
-        const bot = bots.find(bot => bot.spawnKey === input.spawnKey) ?? { id: `fixture-mico-${bots.length + 1}`, ...input };
+        const bot = bots.find(bot => bot.spawnKey === input.spawnKey) ?? { id: `fixture-mico-${bots.length + 1}`, spaceId: "fixture-space", ...input };
         if (!bots.includes(bot)) bots.push(bot);
         return result(bot);
       }
@@ -79,57 +104,113 @@ try {
   }
   async function gallery() { await page.getByRole("button", { name: "Or start from a role", exact: true }).click(); }
   async function createSEO() { await gallery(); await page.getByRole("button", { name: "Create and open this team: SEO", exact: true }).click(); }
-  // First run asks one question. Free models connect Mycellios, select the managed AntSeed free route
-  // it recommends (never a recommended paid one, nor a zero-priced network model) and open the team.
+  // Direct entry creates the entire team before trying the free-only connection.
+  needsModel = true; unavailable = true;
+  await page.goto(origin + "/__onboarding_team?lang=es");
+  await expect(page.getByTestId("team-created")).toBeVisible();
+  await expect(page.getByRole("status").first()).toContainText("La IA gratuita no está disponible");
+  assert.deepEqual(welcomes, []);
+  await page.evaluate(() => localStorage.clear());
+  await page.reload();
+  await expect(page.getByRole("status").first()).toContainText("La IA gratuita no está disponible");
+  assert.equal(creates.length, 3);
+  await page.locator("summary").first().click();
+  await expect(page.getByRole("checkbox").first()).toBeVisible();
+  await expect(page.locator('a[href="https://www.mycellios.com/terms"]')).toBeVisible();
+  await expect(page.locator("details button").last()).toBeVisible();
+  await page.locator("summary").first().click();
+  const draft = page.locator("textarea").first();
+  await draft.fill("Organiza mi semana");
+  await draft.press("Enter");
+  await expect(draft).toHaveValue("Organiza mi semana");
+  await page.screenshot({ path: path.join(output, "free-unavailable-es.png") });
+  assert.equal(freeAttempts, 2);
+  assert.equal(connects, 0);
+  assert.equal(installs, 0);
+  assert.equal(roles.length, 0);
+  assert.equal(enables.length, 0);
+  assert.equal(creates.length, 3);
+  assert(creates.every(input => !input.agentEngine && !input.model && input.expectedUserId === "fixture-owner"));
+  unavailable = false;
+  await page.getByRole("button", { name: "Reintentar", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Usar mi suscripción de IA" })).toBeHidden();
+  await expect(draft).toHaveValue("Organiza mi semana");
+  await expect(page.getByTestId("team-created")).toHaveAttribute("data-sent", "false");
+  assert.equal(freeAttempts, 3);
+  await expect.poll(() => welcomes).toEqual([bots[0].id]);
+  assert.equal(creates.length, 3);
+  // Disconnecting an existing default team must not silently opt it back in.
   needsModel = true;
-  const zeroPrice = { currency: "credits", unit: "token", serviceFeeBasisPoints: 400, input: "0", output: "0" };
-  mycelliosModels = [
-    { provider: "openai-compatible", id: "mycellios/managed/fixture-paid", label: "Paid", billing: "Credits", recommended: true, mycelliosProcessing: "external", mycelliosPricing: { ...zeroPrice, input: "1", output: "2" } },
-    { provider: "openai-compatible", id: "fixture-network", label: "Network", billing: "0 Credits", recommended: true, mycelliosProcessing: "network", mycelliosPricing: { ...zeroPrice, serviceFeeBasisPoints: 0 } },
-    { provider: "openai-compatible", id: "mycellios/managed/fixture-free-other", label: "Other free", billing: "0 Credits", mycelliosProcessing: "external", mycelliosPricing: zeroPrice },
-    { provider: "openai-compatible", id: "mycellios/managed/free", label: "Free", billing: "0 Credits", recommended: true, mycelliosProcessing: "external", mycelliosPricing: zeroPrice },
-  ];
-  for (const lang of ["es", "en"]) {
-    await page.goto(origin + "/__onboarding_team" + (lang === "es" ? "?lang=es" : ""));
-    await expect(page.getByTestId("first-run-choice")).toBeVisible();
-    await page.screenshot({ path: path.join(output, `first-run-choice${lang === "es" ? "-es" : ""}.png`) });
-  }
-  // A saved team-builder address from an older first run still lands on the single choice.
-  await page.goto(origin + "/__onboarding_team?start=/onboarding/team");
-  await expect(page.getByTestId("first-run-choice")).toBeVisible();
-  await expect(page.getByTestId("onboarding-team")).toHaveCount(0);
-  await page.getByRole("button", { name: "Use free models", exact: true }).click();
-  await expect(page.getByTestId("team-created")).toBeVisible();
-  assert.equal(connects, 1);
-  assert.deepEqual(enables.map(input => input.enabledModelIds), [["fixture-paid", "mycellios/managed/free"]]);
-  assert.equal(roles.length, 1);
-  assert.deepEqual(roles[0].primary, { provider: "openai-compatible", modelId: "mycellios/managed/free", credentialId: "fixture-mycellios" });
-  assert(bots.length >= 2 && creates.every(input => !input.agentEngine && input.expectedUserId === "fixture-owner"));
-  proof.freeModelsStart = true;
-  // Free models only come through AntSeed: without the managed free route the start says so instead
-  // of opening the team on a paid model, a zero-priced network model or OpenCode's anonymous models,
-  // whether or not OpenCode is installed or downloadable.
-  const withOpenCode = [...codexOnly, { id: "opencode", name: "OpenCode", available: false, canInstall: true }];
-  for (const [accountUnavailable, models] of [[true, []], [false, mycelliosModels.slice(0, 2)]]) {
-    bots = []; creates = []; roles = []; installs = 0; unavailable = accountUnavailable; needsModel = true; engineList = withOpenCode; mycelliosModels = models;
-    await page.goto(origin + "/__onboarding_team");
-    await page.getByRole("button", { name: "Use free models", exact: true }).click();
-    await expect(page.getByRole("alert")).toHaveText("No free models are available right now. Try again in a few minutes or use your AI subscription.");
-    await expect(page.getByTestId("team-created")).toHaveCount(0);
-    assert.equal(bots.length, 0); assert.equal(roles.length, 0); assert.equal(installs, 0);
-  }
-  unavailable = false; engineList = codexOnly; needsModel = true;
-  proof.freeStartNeverPaid = true;
-  bots = []; creates = []; connects = 0; enables = []; roles = []; mycelliosModels = [];
-  // A subscription goes straight to its connection, then opens the same team on it.
   await page.goto(origin + "/__onboarding_team");
-  await page.getByRole("button", { name: "Use my AI subscription", exact: true }).click();
-  await page.screenshot({ path: path.join(output, "subscription-step.png") });
-  await page.getByRole("button", { name: "Codex", exact: true }).click();
-  await expect(page.getByTestId("team-created")).toBeVisible();
-  assert.equal(connects, 0); assert.equal(roles.length, 0);
-  assert(bots.length >= 2 && creates.every(input => input.agentEngine === "codex"));
-  proof.subscriptionStart = true;
+  await expect(page.getByRole("button", { name: "Connect free AI" })).toBeVisible();
+  assert.equal(freeAttempts, 3);
+  proof.noReconnectAfterDisconnect = true;
+  await page.addInitScript(() => {
+    if (!location.search.includes("desktop=1")) return;
+    let inspected = false, loaded, job, stop, first = true;
+    const modelId = "magnitude-lfm2.5-350m";
+    window.mycelliosDesktop = {
+      localModels: {
+        status: async () => ({
+          supported: true, inspected, hardware: { tier: "weak", memoryMiB: 32102 },
+          recommended: "qwen3.5-0.8b", loaded, job,
+          magnitudeAuto: { modelId, downloadBytes: loaded ? 0 : 400000000 },
+          models: [
+            { id: "qwen3.5-0.8b", fit: "fast", installed: false, speed: { measured: false } },
+            { id: modelId, engine: "magnitude", fit: "slower", installed: loaded === modelId,
+              speed: { measured: loaded === modelId, generation: 17.4 } },
+          ],
+        }),
+        inspect: async () => { inspected = true; },
+        install: async id => {
+          if (id !== modelId) throw new Error("Expected the concrete Magnitude recommendation");
+          if (first) {
+            first = false;
+            job = { phase: "download", modelId: id, downloaded: 13000000, total: 1000000000 };
+            await new Promise(resolve => { stop = resolve; });
+            job = undefined;
+            return;
+          }
+          loaded = id;
+        },
+        cancel: async () => stop(),
+      },
+      computer: { requestAccess: async () => true, connect: async id => ({ here: id === "fixture-mico-1" }) },
+    };
+  });
+  await page.goto(origin + "/__onboarding_team?desktop=1&lang=es");
+  await draft.fill("Keep my draft");
+  const localStart = page.getByRole("button", { name: "Iniciar en este equipo", exact: true });
+  await localStart.click({ timeout: 5000 });
+  await expect(page.getByRole("status").first()).toContainText("13 MB / 1.0 GB");
+  await page.getByRole("button", { name: "Cancelar", exact: true }).click();
+  await expect(localStart).toBeVisible();
+  await expect(draft).toHaveValue("Keep my draft");
+  assert.equal(welcomes.length, 1);
+  await localStart.click();
+  await expect.poll(() => welcomes).toEqual([bots[0].id, bots[0].id]);
+  await expect(draft).toHaveValue("Keep my draft");
+  await expect(page.getByTestId("team-created")).toHaveAttribute("data-sent", "false");
+  assert.equal(needsModel, true);
+  assert.equal(freeAttempts, 3);
+  proof.deviceWithoutDefault = true;
+  proof.weakDesktopMagnitude = true;
+  proof.directEntryDuringOutage = true;
+  proof.manualFreeRecovery = true;
+  proof.welcomeAfterRecovery = true;
+  bots = []; creates = []; needsModel = true; interrupted = true;
+  await page.goto(origin + "/__onboarding_team");
+  await expect(page.getByRole("alert")).toContainText("Could not create your team");
+  assert.equal(bots.length, 1);
+  await page.reload();
+  await expect(page.getByRole("button", { name: "Connect free AI" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Use my AI subscription" })).toBeVisible();
+  await draft.fill("Keep this draft");
+  await draft.press("Enter");
+  await expect(draft).toHaveValue("Keep this draft");
+  assert.equal(bots.length, 1);
+  assert.equal(freeAttempts, 3);
+  proof.interruptedEntry = true;
   bots = []; creates = []; needsModel = false;
   // A configured personal model still reaches the team builder and is never replaced.
   await open();

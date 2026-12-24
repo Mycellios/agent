@@ -133,6 +133,44 @@ describe("Mycellios account RPC authorization", () => {
     expect(f.credentials).toHaveBeenCalledWith(expect.objectContaining({ where: { userId: f.actor.userId, provider: "openai-compatible" } }));
     expect(f.transport).toHaveBeenCalledTimes(2);
   });
+  it("binds free setup to the signed-in user and Space before provider access", async () => {
+    const f = fixture(true);
+    for (const [expectedUserId, expectedSpaceId] of [["other", f.actor.spaceId], [f.actor.userId, "other"]] as const)
+      await expect(f.signedInClient.models.connectFreeMycellios({ expectedUserId, expectedSpaceId }))
+        .rejects.toMatchObject({ code: "FORBIDDEN" });
+    expect(f.transport).not.toHaveBeenCalled();
+  });
+
+  it("only persists managed/free at exact zero and preserves a concurrent main choice", async () => {
+    const f = fixture(true);
+    f.connected();
+    f.secret.mockResolvedValue({ ciphertext: "encrypted-fixture" });
+    const pricing = { currency: "credits", unit: "token", serviceFeeBasisPoints: 400, input: "0", output: "0.000" };
+    const free = { id: "mycellios/managed/free", processing: "external", modality: "text", pricing };
+    let candidate: unknown;
+    f.transport.mockImplementation(async (url?: unknown) => Response.json(String(url).endsWith("/models")
+      ? { data: [{ id: "qwen3-8b", recommended: true }, candidate] }
+      : { ...f.account, contributionFundingSupported: true }) as never);
+    const connect = () => f.signedInClient.models.connectFreeMycellios({
+      expectedUserId: f.actor.userId, expectedSpaceId: f.actor.spaceId,
+    });
+    const save = vi.spyOn(modelCredentials, "persistModelCredential").mockResolvedValue({
+      id: "fixture-credential", provider: "openai-compatible", label: "Mycellios", hasKey: true, isDefault: false,
+    } as never);
+    try {
+      for (candidate of [null, { ...free, pricing: undefined }, { ...free, id: "mycellios/managed/other" },
+        { ...free, available: false }, { ...free, processing: "network" },
+        ...["input", "output", "request"].map(field => ({ ...free, pricing: { ...pricing, [field]: "0.000000000000000001" } }))]) {
+        await expect(connect()).rejects.toMatchObject({ code: "SERVICE_UNAVAILABLE" });
+      }
+      expect(save).not.toHaveBeenCalled();
+      candidate = free;
+      await connect();
+      expect(save).toHaveBeenCalledExactlyOnceWith(expect.anything(), f.actor, expect.objectContaining({
+        keepExistingDefault: true, scope: "account", modelId: free.id,
+      }), expect.anything());
+    } finally { save.mockRestore(); }
+  });
   it("keeps an existing main model when connecting Mycellios and reuses the owned key", async () => {
     const f = fixture(true);
     f.connected();

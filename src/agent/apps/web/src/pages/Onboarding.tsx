@@ -53,7 +53,6 @@ import {
 import { ModelHeadersEditor } from "../components/ModelHeadersEditor";
 import { ModelPicker } from "./model-settings/model-picker";
 import { MycelliosWordmark } from "../components/MycelliosBrand";
-import { ProviderLogo } from "../components/ProviderLogo";
 import { PageLoading } from "../components/PageLoading";
 import { SignupSurvey } from "../components/SignupSurvey";
 import { appPath } from "../lib/app-path";
@@ -74,14 +73,12 @@ import { useModelOAuthSignIn } from "../lib/use-model-oauth-signin";
 import { errorText } from "../lib/user-error";
 import { CompatibleKeyField } from "./model-settings/compatible-key-field";
 import { OnboardingImport } from "./onboarding-import";
+import { beginFreeSetup } from "./shell/free-setup";
 import { createOnboardingTeam, draftOnboardingTeam, type OnboardingTeamMember } from "./onboarding/create-onboarding-team";
 import { useTeamCopy } from "./onboarding/team-copy";
-import { enableCompatibleModel } from "./model-settings/enable-compatible-model";
-import { pickFreeMycelliosModel } from "../lib/free-models";
 import { TeamBuilder } from "./onboarding/TeamBuilder";
-import { FirstRunChoice, PlanLogos } from "./onboarding/FirstRunChoice";
+import { FirstRunPreferences, PlanLogos } from "./onboarding/FirstRunPreferences";
 import { BackLink, ChoiceList, ChoiceRow, OnboardingHeading } from "./onboarding/onboarding-ui";
-import { getGeneralPreferences, setGeneralPreferences } from "../lib/general-preferences";
 import { TeamCreditsError } from "./onboarding/team-catalog";
 import { InstalledAgentOnboarding } from "./shell/agent-engine-settings";
 
@@ -103,11 +100,6 @@ const MAIN_PROVIDER_OPTIONS: ReadonlyArray<{ provider: string; auth?: ProviderAu
 function providerOptionValue(provider: string, auth?: ProviderAuth): string {
   return auth ? `${provider}:${auth}` : provider;
 }
-/** The plans the first-run subscription step offers, in the same order as the choice logos. */
-const SUBSCRIPTIONS = [
-  { name: "ChatGPT", provider: "openai-codex", option: "openai-codex" },
-  { name: "Claude", provider: "anthropic", option: "anthropic:sign-in" },
-] as const;
 const FIRST_BOT_NAME = productBrand.companionName;
 const FIRST_BOT_LOCK = "mycellios:onboarding-first-bot";
 
@@ -135,9 +127,9 @@ export function OnboardingPage() {
   const { step: routeStep } = useParams();
   const { search } = useLocation();
   // The team builder is no longer part of first run. A saved /onboarding/team address goes
-  // through the first-run choice; only an explicit ?builder=1 opens the builder.
+  // through the default setup; only an explicit ?builder=1 opens the builder.
   const linkedStep =
-    routeStep === "survey" || routeStep === "model" || routeStep === "choice" ||
+    routeStep === "survey" || routeStep === "model" ||
     (routeStep === "team" && new URLSearchParams(search).get("builder") === "1")
       ? routeStep
       : undefined;
@@ -145,14 +137,10 @@ export function OnboardingPage() {
   const step = surveyDone ? "loading" : (linkedStep ?? "loading");
   const [billingEnabled, setBillingEnabled] = useState(false);
   // The step after the survey; null until me loads.
-  const [afterSurvey, setAfterSurvey] = useState<"model" | "choice" | "bot" | null>(null);
-  // "Use my AI subscription" on the first-run choice: connect a plan, then build the team on it.
-  const [planFirst, setPlanFirst] = useState(false);
-  const [startingFree, setStartingFree] = useState(false);
-  const [choiceError, setChoiceError] = useState("");
-  const [choiceStatus, setChoiceStatus] = useState("");
+  const [afterSurvey, setAfterSurvey] = useState<"start" | "bot" | null>(null);
+  const [teamError, setTeamError] = useState(false);
+  const startingTeam = useRef(false);
   const teamCopy = useTeamCopy();
-  const [analytics, setAnalytics] = useState(() => getGeneralPreferences().productAnalytics);
   const [mycelliosSignIn, setMycelliosSignIn] = useState<boolean | null>(null);
   const [connectingMycellios, setConnectingMycellios] = useState(false);
   const [catalog, setCatalog] = useState<ModelCatalogEntry[]>([]);
@@ -198,6 +186,7 @@ export function OnboardingPage() {
   const [codeCopied, copyOAuthCode] = useCopyText();
   const [providerSetup, setProviderSetup] = useState(false);
   const pendingTeamRef = useRef<OnboardingTeamMember[] | null>(null);
+  const newTeamNeedsModel = useRef(false);
   const setupOwnerRef = useRef<{ userId: string; spaceId: string } | null>(null);
   const setupAbortRef = useRef(new AbortController());
   const finishAfterModelRef = useRef<() => Promise<void>>(async () => undefined);
@@ -221,17 +210,24 @@ export function OnboardingPage() {
 
   useEffect(() => {
     let active = true;
-    setupAbortRef.current = new AbortController();
+    if (step !== "model") return;
+    void rpc.models.list().then(rows => { if (active) setCatalog(rows); }).catch(() => undefined);
     void fetchAuthCapabilities()
       .then((caps) => { if (active) setMycelliosSignIn(caps.mycelliosAccount === true); })
       .catch(() => { if (active) setMycelliosSignIn(false); });
-    void Promise.all([rpc.me(), rpc.models.list().catch(() => []), rpc.bots.list()])
-      .then(([me, models, bots]) => {
+    return () => { active = false; };
+  }, [step]);
+
+  useEffect(() => {
+    let active = true;
+    setupAbortRef.current = new AbortController();
+    void Promise.all([rpc.me(), rpc.bots.list()])
+      .then(([me, bots]) => {
         if (!active) return;
+        newTeamNeedsModel.current = !bots.length && me.needsModel;
         setupOwnerRef.current = { userId: me.userId, spaceId: me.spaceId };
         setBillingEnabled(me.billingEnabled);
-        setCatalog(models);
-        const next = bots.length === 0 ? "choice" : me.needsModel ? "model" : "bot";
+        const next = bots.length === 0 ? "start" : "bot";
         setAfterSurvey(next);
         if (!linkedStep) goTo(me.needsSignupSurvey ? "survey" : next);
       })
@@ -253,7 +249,17 @@ export function OnboardingPage() {
     goTo(afterSurvey);
   }, [surveyDone, afterSurvey]);
 
-  function goTo(next: "survey" | "choice" | "model" | "team" | "bot") {
+  function goTo(next: "survey" | "start" | "model" | "team" | "bot") {
+    if (next === "start") {
+      if (startingTeam.current) return;
+      startingTeam.current = true;
+      setTeamError(false);
+      void finishTeam(defaultTeam()).catch(() => {
+        startingTeam.current = false;
+        if (!setupAbortRef.current.signal.aborted) setTeamError(true);
+      });
+      return;
+    }
     const imported = importedBotRef.current;
     navigate(next === "bot" ? (imported ? `/app/${imported.id}` : "/app") : next === "team" ? "/onboarding/team?builder=1" : `/onboarding/${next}`, {
       replace: true,
@@ -275,6 +281,7 @@ export function OnboardingPage() {
     });
     if (signal.aborted) return;
     pendingTeamRef.current = null;
+    if (startingTeam.current && newTeamNeedsModel.current) beginFreeSetup({ ...owner, leadId: first.id });
     navigate(`/app/${first.id}`, { replace: true });
   }
 
@@ -317,58 +324,6 @@ export function OnboardingPage() {
     });
   }
 
-  /**
-   * "Use free models" must never start on a paid model, and every free model it offers runs through
-   * AntSeed: Mycellios's managed free route, chosen from live AntSeed signals. Without one (no
-   * account, an outage or no free route right now) say so and leave the subscription choice open;
-   * never fall back to another free provider such as OpenCode's anonymous models.
-   */
-  async function startFree() {
-    if (startingFree) return;
-    const owner = setupOwnerRef.current;
-    if (!owner) return;
-    setStartingFree(true);
-    setChoiceError("");
-    setChoiceStatus("");
-    const scoped = rpcForSpace(owner.spaceId);
-    if (!(await startOnMycellios(scoped, owner))) {
-      setChoiceError(t`No free models are available right now. Try again in a few minutes or use your AI subscription.`);
-      setStartingFree(false);
-      return;
-    }
-    try {
-      await finishTeam(defaultTeam());
-    } catch {
-      setChoiceStatus("");
-      setChoiceError(t`Could not create your team. Try again.`);
-      setStartingFree(false);
-    }
-  }
-
-  async function startOnMycellios(scoped: ReturnType<typeof rpcForSpace>, owner: { userId: string; spaceId: string }) {
-    let connection;
-    try {
-      connection = await scoped.models.connectMycellios();
-    } catch {
-      return false;
-    }
-    // Only a free main model counts: without one the start continues elsewhere, never on a paid default.
-    try {
-      const free = pickFreeMycelliosModel(await scoped.models.mycelliosModels());
-      if (!free) return false;
-      connection = await enableCompatibleModel(scoped, owner.spaceId, connection, free.id, t`This connection has reached its enabled model limit.`);
-      await scoped.models.setRole({
-        preserveModelMode: true,
-        role: "main",
-        expectedUserId: owner.userId,
-        primary: { provider: free.provider, modelId: free.id, credentialId: connection.id },
-      });
-      return true;
-    } catch {
-      return false;
-    }
-  }
-
   const providers = useMemo(() => {
     const seen = new Map<string, ModelCatalogEntry>();
     for (const entry of catalog) {
@@ -393,7 +348,7 @@ export function OnboardingPage() {
   // The hosted Mycellios catalog comes from the signed-in account, not from a
   // provider key, so the model picker has real options without a probe.
   useEffect(() => {
-    if (!isMycellios) return;
+    if (step !== "model" || !isMycellios) return;
     let alive = true;
     void rpc.models
       .mycelliosModels()
@@ -406,7 +361,7 @@ export function OnboardingPage() {
     return () => {
       alive = false;
     };
-  }, [isMycellios]);
+  }, [step, isMycellios]);
   const cloudflareRoutingReady =
     !isCloudflare || cloudflareModelRouting({ provider, accountId, gatewayId }) !== undefined;
   const subscriptionSignIn = selected?.signIn !== undefined && providerAuth !== "key";
@@ -735,7 +690,13 @@ export function OnboardingPage() {
       />
     </CompatibleKeyField>
   );
-  if (step === "loading") return <PageLoading />;
+  if (teamError) return (
+    <div className="mx-auto max-w-md px-4 py-10">
+      <p role="alert"><Trans>Could not create your team. Try again.</Trans></p>
+      <Button className="mt-4" onClick={() => goTo("start")}><Trans>Retry</Trans></Button>
+    </div>
+  );
+  if (step === "loading" || startingTeam.current) return <PageLoading />;
 
   return (
     <div className="min-h-full bg-background px-4 py-10 sm:px-6 sm:py-14" data-qa="onboarding">
@@ -750,7 +711,9 @@ export function OnboardingPage() {
                 setNotImported(false);
                 setSurveyDone(true);
               }}
-            />
+            >
+              <FirstRunPreferences />
+            </SignupSurvey>
             {importedBotId ? null : (
               <Button
                 variant="link"
@@ -777,16 +740,9 @@ export function OnboardingPage() {
                 return;
               }
               importedBotRef.current = bot;
-              // The survey's own Continue then opens the imported bot, skipping the model
-              // step when the import brought a usable connection.
-              void rpc
-                .me()
-                .then((me) => setAfterSurvey(me.needsModel ? "model" : "bot"))
-                .catch(() => undefined)
-                .finally(() => {
-                  setImportedBotId(bot.id);
-                  setImporting(false);
-                });
+              setAfterSurvey("bot");
+              setImportedBotId(bot.id);
+              setImporting(false);
             }}
           />
         ) : null}
@@ -796,32 +752,6 @@ export function OnboardingPage() {
               <Trans>Your first bot already existed, so the agent was not imported.</Trans>
             </p>
           </div>
-        ) : null}
-        {step === "choice" ? (
-          <FirstRunChoice
-            analytics={analytics}
-            onAnalyticsChange={(enabled) => {
-              try {
-                setGeneralPreferences({ productAnalytics: enabled });
-                setAnalytics(enabled);
-              } catch {
-                setAnalytics(getGeneralPreferences().productAnalytics);
-              }
-            }}
-            loading={startingFree}
-            error={choiceError}
-            status={choiceStatus}
-            onStartFree={() => void startFree()}
-            onUsePlan={() => {
-              setPlanFirst(true);
-              setChoiceError("");
-              pendingTeamRef.current = defaultTeam();
-              setAdvancedSetup(false);
-              selectProvider("openai-codex");
-              setConnectionPath("account");
-              goTo("model");
-            }}
-          />
         ) : null}
         {step === "team" ? (
           <TeamBuilder
@@ -841,16 +771,14 @@ export function OnboardingPage() {
         ) : null}
         {step === "model" ? (
           <div>
-            {connectionPath !== null && !planFirst ? (
+            {connectionPath !== null ? (
               <BackLink disabled={savingModel} onClick={() => { cancelOAuthAttempt(); setConnectionPath(null); }}>{t`Back`}</BackLink>
-            ) : planFirst ? (
-              <BackLink disabled={savingModel} onClick={() => { cancelOAuthAttempt(); setPlanFirst(false); goTo("choice"); }}>{t`Back`}</BackLink>
             ) : providerSetup ? (
               <BackLink disabled={savingModel} onClick={() => { cancelOAuthAttempt(); goTo("team"); }}>{t`Back to your team`}</BackLink>
             ) : null}
             <div className="mt-4">
               <OnboardingHeading
-                title={planFirst ? <Trans>Connect your subscription</Trans> : <Trans>Set up your assistant</Trans>}
+                title={<Trans>Set up your assistant</Trans>}
                 description={connectionPath === null ? t`Choose how to connect. Mycellios handles the model setup for you.` : undefined}
               />
             </div>
@@ -869,7 +797,7 @@ export function OnboardingPage() {
                 onClick={() => { setAdvancedSetup(true); selectProvider("opencode-go"); setConnectionPath("key"); }}
               />
             </ChoiceList> : null}
-            <div hidden={connectionPath === null} className={planFirst ? "mt-2" : "mt-8 rounded-xl border border-border bg-card p-5"}>
+            <div hidden={connectionPath === null} className="mt-8 rounded-xl border border-border bg-card p-5">
             {connectionPath === "account" ? (
               <InstalledAgentOnboarding
                 onSelect={async (agentEngine) => {
@@ -1062,27 +990,7 @@ export function OnboardingPage() {
                     <Trans>Back to simple setup</Trans>
                   </Button>
                 ) : null}
-                {planFirst ? (
-                  <section className="mt-6">
-                    <h2 className="mb-2 text-sm font-medium text-muted-foreground">
-                      <Trans>Your subscription</Trans>
-                    </h2>
-                    <ChoiceList>
-                      {SUBSCRIPTIONS.map((plan) => (
-                        <ChoiceRow
-                          key={plan.provider}
-                          title={plan.name}
-                          aria-label={plan.name}
-                          pressed={provider === plan.provider}
-                          trailing={<span className="grid size-4 place-items-center [&_img]:size-4 [&_span]:size-4 [&_svg]:size-4"><ProviderLogo name={plan.name} providerId={plan.provider} /></span>}
-                          disabled={oauthPending}
-                          onClick={() => selectProvider(plan.option)}
-                        />
-                      ))}
-                    </ChoiceList>
-                  </section>
-                ) : null}
-                <div className="block text-sm font-medium text-foreground" hidden={planFirst}>
+                <div className="block text-sm font-medium text-foreground">
                   <span>
                     <Trans>Provider</Trans>
                   </span>
@@ -1150,7 +1058,7 @@ export function OnboardingPage() {
                 </div>
                 {provider ? (
                   <>
-                    <div className="mt-6 block text-sm text-foreground" hidden={planFirst && !isOpenAiCompatible}>
+                    <div className="mt-6 block text-sm text-foreground">
                       {isOpenAiCompatible ? (
                         <>
                           {null}
@@ -1589,7 +1497,7 @@ export function OnboardingPage() {
                   </p>
                 ) : null}
                 {error ? <p className="mt-3 text-sm text-destructive">{error}</p> : null}
-                <div className="mt-6 flex flex-col gap-2" hidden={planFirst && subscriptionSignIn}>
+                <div className="mt-6 flex flex-col gap-2">
                   <Button size="lg" className="w-full" disabled={!canSaveModel} onClick={() => void saveModel()}>
                     <Trans>Continue</Trans>
                   </Button>

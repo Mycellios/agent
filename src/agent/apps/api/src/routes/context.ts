@@ -446,13 +446,6 @@ export function createRouterContext(deps: RouterDeps) {
       assertSpaceRoleAllows(context.spaceRole, path);
       return asTenant(actor, () => next({ context: { ...context, actor } }));
     })
-    .use(async ({ context, next, path }) => {
-      if (path.length === 1 && (path[0] === "me" || path[0] === "bootstrap") ||
-          path.length === 2 && path[0] === "models" && path[1] === "credentials") {
-        await mycelliosProvider.ensure(context.actor, context.requestHeaders, context.signal);
-      }
-      return next();
-    })
     .use(async ({ context, next, path }, input) => {
       const result = await next();
       const event = procedureSecurityEvent(path, input, context.actor);

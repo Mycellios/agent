@@ -22128,3 +22128,40 @@ msgstr "Copiar ID"
 #: src/pages/settings/ApiKeysSettings.tsx
 msgid "Models and selected Micos"
 msgstr "Modelos y Micos seleccionados"
+
+msgid "Free AI is unavailable. You can keep writing."
+msgstr "La IA gratuita no está disponible. Puedes seguir escribiendo."
+
+msgid "Connecting free AI. You can start writing."
+msgstr "Conectando con la IA gratuita. Ya puedes escribir."
+
+msgid "Connect free AI"
+msgstr "Conectar IA gratuita"
+
+#: src/pages/shell/free-setup.tsx
+msgid "Start on this computer"
+msgstr "Iniciar en este equipo"
+
+#: src/pages/shell/free-setup.tsx
+msgid "Try again on this computer"
+msgstr "Reintentar en este equipo"
+
+#: src/pages/shell/free-setup.tsx
+msgid "Starting AI on this computer…"
+msgstr "Iniciando la IA en este equipo…"
+
+#: src/pages/shell/free-setup.tsx
+msgid "Could not start AI on this computer."
+msgstr "No se pudo iniciar la IA en este equipo."
+
+#: src/pages/shell/free-setup.tsx
+msgid "No fast model is available for this computer."
+msgstr "No hay un modelo rápido compatible con este equipo."
+
+#: src/pages/shell/free-setup.tsx
+msgid "Free AI is unavailable. We’ll download what you need."
+msgstr "La IA gratuita no está disponible. Se descargará lo necesario."
+
+#: src/pages/shell/free-setup.tsx
+msgid "We’ll download what you need."
+msgstr "Se descargará lo necesario."
