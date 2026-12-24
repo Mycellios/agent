@@ -49,6 +49,11 @@ export function createPreview({port=5191, hostname='localhost', preview='http://
       res.writeHead(403); res.end('Local preview origin required'); return;
     }
     if (!req.url?.startsWith('/') || req.url.startsWith('//')) {res.writeHead(400);res.end();return;}
+    // The embedded browser may send a different language from the desktop UI.
+    const locale = process.env.MYCELLIOS_PREVIEW_LOGIN_LOCALE;
+    if ((locale === 'es' || locale === 'en') && req.url.split('?')[0] === '/oauth/consent') {
+      req.headers['accept-language'] = locale;
+    }
     if(await localSignIn(req,res,origin))return;
     if (req.url === '/__preview/status') {
       res.setHeader('content-type','application/json');

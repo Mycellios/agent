@@ -165,7 +165,7 @@ function WorkspaceRailContent(props: WorkspaceRailProps) {
     { id: "usage", label: t`Usage`, icon: UsageIcon, action: props.onUsage, current: props.usage },
     {
       id: "activity",
-      label: t`Activity`,
+      label: t`Run history`,
       icon: ActivityIcon,
       action: props.onActivity,
       current: props.activity,

@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
 import type { ReactNode } from "react";
-import { act } from "react";
+import { act, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { NeedsYouItem, NeedsYouList } from "@mycellios/contracts";
+import type { Bot, InboxTask, NeedsYouItem, NeedsYouList } from "@mycellios/contracts";
 vi.mock("@lingui/react/macro", () => ({ useLingui: () => ({ t: (strings: TemplateStringsArray, ...values: unknown[]) => strings.reduce((out, text, i) => out + text + (values[i] ?? ""), "") }) }));
 vi.mock("../lib/relative-time", () => ({ formatRelativeTime: () => "1h ago" }));
 vi.mock("@mycellios/ui-web", () => ({
@@ -12,14 +12,20 @@ vi.mock("@mycellios/ui-web", () => ({
   Disclosure: ({ summary, children, className: _, ...props }: Record<string, unknown> & { summary: ReactNode; children: ReactNode }) =>
     <section {...props}><h3>{summary}</h3>{children}</section>,
 }));
-vi.mock("@mycellios/ui-web/components/ui/sheet", () => ({
-  Sheet: ({ open, children }: { open: boolean; children: ReactNode }) => (open ? <div role="dialog">{children}</div> : null),
-  SheetContent: ({ children }: { children: ReactNode }) => <div>{children}</div>,
-  SheetTitle: ({ children }: { children: ReactNode }) => <h2>{children}</h2>,
-  SheetDescription: ({ children }: { children: ReactNode }) => <p>{children}</p>,
-  SheetClose: ({ children }: { children: ReactNode }) => <button type="button">{children}</button>,
-}));
-import { NeedsYouOverview, needsYouItemPath, needsYouUnavailable } from "./NeedsYouOverview";
+import { ActivityButton, NeedsYouOverview, needsYouItemPath, needsYouUnavailable, useActivityFeed } from "./NeedsYouOverview";
+import type { ActivityRoster } from "../lib/activity-feed";
+
+function Activity({ rpc, openChat, roster = { spaceId: "s", bots: [], groups: [], tasks: [] } }: {
+  rpc: Parameters<typeof useActivityFeed>[0]; openChat: (path: string) => void; roster?: ActivityRoster;
+}) {
+  const state = useActivityFeed(rpc, roster);
+  const [open, setOpen] = useState(false);
+  return <>
+    <ActivityButton state={state} mobile open={open} onOpen={() => setOpen(true)} />
+    {open && <NeedsYouOverview state={state} mobile onBack={() => setOpen(false)}
+      openChat={path => { setOpen(false); openChat(path); }} />}
+  </>;
+}
 
 let root: Root, el: HTMLDivElement;
 beforeEach(() => { Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true }); el = document.createElement("div"); document.body.append(el); root = createRoot(el); });
@@ -33,17 +39,17 @@ const list = (patch: Partial<NeedsYouList>): NeedsYouList => ({ available: true,
 
 async function render(answer: NeedsYouList | null, openChat = vi.fn()) {
   const rpc = { needsYou: { list: vi.fn(async (_input?: unknown): Promise<NeedsYouList | null> => answer) } };
-  await act(async () => root.render(<NeedsYouOverview rpc={rpc as never} openChat={openChat} />));
+  await act(async () => root.render(<Activity rpc={rpc as never} openChat={openChat} />));
   return { rpc, openChat };
 }
 const openButton = () => el.querySelector<HTMLButtonElement>("[data-testid=needs-you-overview-open]");
 
-it("is absent while the server does not offer the list", async () => {
+it("keeps Activity available without protected cards when the server does not offer the list", async () => {
   await render(list({ available: false }));
-  expect(el.innerHTML).toBe("");
+  expect(el.querySelector("[data-needs-you-item]")).toBeNull();
 });
 
-it("groups items in Now and Today, names the Mico and opens the right chat", async () => {
+it("separates decisions from updates, names the Mico and opens the right chat", async () => {
   const { openChat } = await render(list({
     items: [
       item({ key: "a", kind: "approval" }),
@@ -52,12 +58,12 @@ it("groups items in Now and Today, names the Mico and opens the right chat", asy
     ],
     counts: { now: 2, today: 1 },
   }));
-  expect(openButton()?.textContent).toBe("View all pending items");
+  expect(openButton()?.textContent).toBe("Activity2");
   await act(async () => openButton()!.click());
-  expect(el.querySelector('[aria-label="3 items"]')?.textContent).toBe("3");
+  expect(el.textContent).toContain("2 pending decisions");
   const now = el.querySelector("[data-needs-you-level=now]")!;
   const today = el.querySelector("[data-needs-you-level=today]")!;
-  expect(now.querySelector("h3")?.textContent).toContain("Now");
+  expect(now.querySelector("h2")?.textContent).toContain("Waiting for your reply");
   expect([...now.querySelectorAll("li button")].map((button) => button.getAttribute("aria-label"))).toEqual([
     "Ana: Waiting for your approval",
     "Ana: Which date works?",
@@ -65,7 +71,7 @@ it("groups items in Now and Today, names the Mico and opens the right chat", asy
   expect(today.querySelector("li button")?.getAttribute("aria-label")).toBe("Leo: 3 open items untouched for a day, such as: Send the invoice");
   await act(async () => now.querySelectorAll<HTMLButtonElement>("li button")[1]!.click());
   expect(openChat).toHaveBeenCalledWith("/app/bot1?respond=1&task=side1");
-  expect(el.querySelector("[role=dialog]")).toBeNull();
+  expect(el.querySelector("[data-testid=activity-feed]")).toBeNull();
 });
 
 it("says so when nothing needs the person", async () => {
@@ -172,7 +178,7 @@ for (const [name, answer] of [
     const click = act(async () => showMore()!.click());
     if (held && "reject" in held) await act(async () => held.reject({ code: "FORBIDDEN" }));
     await click;
-    expect(el.innerHTML).toBe("");
+    expect(el.querySelector("[data-needs-you-item]")).toBeNull();
     const calls = rpc.needsYou.list.mock.calls.length;
     await tick(5 * 60_000);
     expect(rpc.needsYou.list.mock.calls.length).toBe(calls);
@@ -186,7 +192,7 @@ it("hides the list when a later page of the same read is no longer offered", asy
     .mockResolvedValueOnce(list({ available: false }));
   await act(async () => openButton()!.click());
   await act(async () => showMore()!.click());
-  expect(el.innerHTML).toBe("");
+  expect(el.querySelector("[data-needs-you-item]")).toBeNull();
 });
 
 it("keeps the list and retries when \"Show more\" fails for another reason", async () => {
@@ -225,10 +231,10 @@ it("does not say so when the list is complete", async () => {
 it("keeps trying after a failed first read, and stops only when the list is not offered", async () => {
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
   const { rpc } = await render(null);
-  expect(el.innerHTML).toBe("");
+  expect(el.querySelector("[data-needs-you-item]")).toBeNull();
   rpc.needsYou.list.mockResolvedValueOnce(null);
   await tick(5_000);
-  expect(el.innerHTML).toBe("");
+  expect(el.querySelector("[data-needs-you-item]")).toBeNull();
   rpc.needsYou.list.mockResolvedValueOnce(list({ items: [item({ key: "a" })], counts: { now: 1, today: 0 } }));
   await tick(10_000);
   expect(openButton()).not.toBeNull();
@@ -256,7 +262,7 @@ describe("the person's own actions", () => {
   const withActions = (patch: Partial<NeedsYouList>) => list({ actions: true, held: [], ...patch });
   async function renderActions(answer: NeedsYouList, update: (input: unknown) => unknown = vi.fn(async () => ({ available: true, changed: true }))) {
     const rpc = { needsYou: { list: vi.fn(async (_input?: unknown): Promise<NeedsYouList | null> => answer), update: vi.fn(update) } };
-    await act(async () => root.render(<NeedsYouOverview rpc={rpc as never} openChat={vi.fn()} />));
+    await act(async () => root.render(<Activity rpc={rpc as never} openChat={vi.fn()} />));
     await act(async () => openButton()!.click());
     return rpc;
   }
@@ -265,7 +271,7 @@ describe("the person's own actions", () => {
 
   it("offers no action on a server that does not take them", async () => {
     const rpc = { needsYou: { list: vi.fn(async () => list({ items: [item({ key: "run:a" })], counts: { now: 1, today: 0 } })), update: vi.fn() } };
-    await act(async () => root.render(<NeedsYouOverview rpc={rpc as never} openChat={vi.fn()} />));
+    await act(async () => root.render(<Activity rpc={rpc as never} openChat={vi.fn()} />));
     await act(async () => openButton()!.click());
     expect(el.querySelector("[data-needs-you-actions]")).toBeNull();
   });
@@ -352,4 +358,91 @@ describe("the person's own actions", () => {
     expect(el.querySelector("[data-testid=needs-you-overview-held]")).toBeNull();
     expect(el.querySelector('[data-needs-you-level=today] [data-needs-you-actions="look:h"]')).not.toBeNull();
   });
+});
+
+describe("unified activity", () => {
+  const bot = { id: "bot1", spaceId: "s", name: "Ana", color: "green", status: "idle", unread: true,
+    unreadCount: 10, preview: "Plan", updatedAt: item({}).since } as Bot;
+  const task = { botId: bot.id, threadId: "side 1", title: "Menu", unread: true, updatedAt: bot.updatedAt } as InboxTask;
+
+  it("counts only decisions and opens one row per unread chat in this Space, including exact tabs", async () => {
+    const openChat = vi.fn();
+    const roster = { spaceId: "s", bots: [bot, { ...bot, id: "other", spaceId: "other", preview: "Private" }], groups: [],
+      tasks: [task, task, { ...task, botId: "other", title: "Private" }, { ...task, threadId: "old", archivedAt: bot.updatedAt, title: "Archived" }] };
+    const rpc = { needsYou: { list: vi.fn(async () => list({})) } };
+    await act(async () => root.render(<Activity rpc={rpc as never} roster={roster} openChat={openChat} />));
+    expect(openButton()?.textContent).toBe("Activity");
+    await act(async () => openButton()!.click());
+    expect(el.textContent).toContain("2 unread chats");
+    expect(el.textContent).toContain("10 new messages");
+    expect(el.textContent).not.toMatch(/Private|Archived/);
+    expect(el.querySelectorAll("[data-activity-thread]")).toHaveLength(2);
+    await act(async () => el.querySelector<HTMLButtonElement>('[data-activity-thread*="task="]')!.click());
+    expect(openChat).toHaveBeenCalledWith("/app/bot1?task=side+1");
+    await act(async () => openButton()!.click());
+    await act(async () => el.querySelector<HTMLButtonElement>('[aria-label="Back to Micos"]')!.click());
+    expect(el.querySelector("[data-testid=activity-feed]")).toBeNull();
+  });
+
+  it("keeps a read decision once when all sources refer to the same tab, without writes", async () => {
+    const roster = { spaceId: "s", bots: [{ ...bot, unread: false, status: "waiting_input", waitingTaskThreadId: task.threadId }],
+      groups: [], tasks: [{ ...task, status: "waiting_input" as const, unread: false }] };
+    const update = vi.fn();
+    const rpc = { needsYou: { list: vi.fn(async () => list({ actions: true, items: [item({ kind: "approval", threadId: task.threadId })] })), update } };
+    const openChat = vi.fn();
+    await act(async () => root.render(<Activity rpc={rpc as never} roster={roster} openChat={openChat} />));
+    await act(async () => openButton()!.click());
+    expect(openButton()?.textContent).toBe("Activity1");
+    expect(el.querySelectorAll("[data-needs-you-item]")).toHaveLength(1);
+    expect(el.textContent).toContain("Menu");
+    await act(async () => el.querySelector<HTMLButtonElement>("[data-needs-you-item]")!.click());
+    expect(openChat).toHaveBeenCalledWith("/app/bot1?respond=1&task=side+1");
+    expect(update).not.toHaveBeenCalled();
+    expect(openButton()?.textContent).toBe("Activity1");
+  });
+
+  it("falls back to roster and inbox without exposing writes or counting failures as decisions", async () => {
+    const roster = { spaceId: "s", bots: [{ ...bot, unread: false, runErrorId: "failure", status: "waiting_input",
+      waitingTaskThreadId: task.threadId, conversations: { open: 1, waiting: 1, unread: 1, working: 0, revision: "r" } }],
+      groups: [], tasks: [{ ...task, status: "waiting_input" as const }] };
+    const rpc = { needsYou: { list: vi.fn(async () => { throw { code: "FORBIDDEN" }; }) } };
+    await act(async () => root.render(<Activity rpc={rpc as never} roster={roster} openChat={vi.fn()} />));
+    await act(async () => openButton()!.click());
+    expect(openButton()?.textContent).toBe("Activity1");
+    expect(el.querySelectorAll("[data-needs-you-item]")).toHaveLength(1);
+    expect(el.querySelector("[data-needs-you-actions]")).toBeNull();
+    expect(el.querySelector("[data-activity-thread]")).toBeNull();
+    expect(el.querySelector("[data-needs-you=error]")).not.toBeNull();
+  });
+});
+
+it("refreshes decisions when returning from a chat and keeps the badge separate from unread totals", async () => {
+  const rpc = { needsYou: { list: vi.fn().mockResolvedValueOnce(list({ items: [item({})] })).mockResolvedValueOnce(list({})) } };
+  const roster = { spaceId: "s", groups: [], bots: [{ id: "a", spaceId: "s", name: "Ana", status: "idle",
+    unread: true, unreadCount: 4, updatedAt: item({}).since } as Bot] };
+  function View({ open }: { open: boolean }) {
+    const state = useActivityFeed(rpc, roster, open);
+    return <>
+      <ActivityButton state={state} mobile={false} open={open} onOpen={vi.fn()} />
+      {open && <NeedsYouOverview state={state} openChat={vi.fn()} onBack={vi.fn()} />}
+    </>;
+  }
+  await act(async () => root.render(<View open={false} />));
+  expect(openButton()?.textContent).toBe("Activity1");
+  await act(async () => root.render(<View open />));
+  expect(openButton()?.textContent).toBe("Activity");
+  expect(el.querySelector("header")?.textContent).toContain("4 new messages · 1 unread chat");
+  expect(rpc.needsYou.list).toHaveBeenCalledTimes(2);
+});
+
+it("keeps the view partial when the roster knows about more unread conversations than the inbox", async () => {
+  const rpc = { needsYou: { list: vi.fn(async () => list({})) } };
+  const roster = { spaceId: "s", groups: [], bots: [{ id: "a", spaceId: "s", name: "Ana", status: "idle",
+    conversations: { unread: 3 } } as Bot] };
+  await act(async () => root.render(<Activity rpc={rpc as never} roster={roster} openChat={vi.fn()} />));
+  await act(async () => openButton()!.click());
+  expect(el.querySelector("[data-testid=needs-you-overview-incomplete]")).not.toBeNull();
+  expect(el.querySelector("[data-testid=needs-you-overview-empty]")).toBeNull();
+  expect(el.querySelector("header")?.textContent).not.toContain("3 new messages");
+  expect(el.textContent).toContain("Conversations, new replies");
 });

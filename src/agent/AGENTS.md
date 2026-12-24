@@ -1056,6 +1056,14 @@
   PostgreSQL and the actual Mico connector. Never run its fixtures on production.
   Headscale transport evidence does not certify Tailscale SaaS browser consent.
 
+- Activity (`?view=activity`) combines pending decisions and unread conversations
+  for the selected Space. Only decisions count toward its badge. Opening the list
+  must not mark the underlying chat read. Mico rows open the main chat, while
+  Activity links target the exact thread. Conversations order keeps pins first
+  across folders within each Space. Manual order restores the folder tree.
+  Verify NeedsYouOverview, its catalog, sidebar-chat-order and sidebar-header-spaces
+  tests. The local web fixture at `/e2e/fixtures/actividad.html` uses sample data.
+
 - The Account and Projects sidebar opens scoped settings independently of the current chat.
   Bind each Space panel and its writes to the Space being edited, even when the
   open conversation belongs to another Space. Preserve account model credentials
@@ -3207,6 +3215,12 @@
   or expired consent URLs restart login; direct OAuth approval responses and empty
   redirects must preserve the callback and session cookies. Qualify with
   `node --test scripts/production-preview.test.mjs` and a real browser session.
+  For email sign-in, request a code for an existing account only after explicit
+  submission with the configured Turnstile challenge. If the challenge cannot
+  run locally, offer the official Mycellios site for issuance. Keep code entry
+  available independently of the challenge. Never log codes or tokens.
+  Set MYCELLIOS_PREVIEW_LOGIN_LOCALE to es or en to override the embedded
+  browser language on the local sign-in form.
   Development previews opt in to local Vite asset routing for hot reload; keep
   credential headers stripped from UI requests and HMR bound to loopback. Never
   proxy arbitrary screen/computer WebSockets or start local production workers.
@@ -3288,7 +3302,8 @@
   `npm run export:brand --workspace @mycellios/ui-tokens`. Keep separate opaque maskable/iOS
   and transparent adaptive/notification outputs; Windows ICO includes small native frames.
 - Preserve the separate contribution and paid-model ledgers; product naming does not merge or revalue them. Paid top-ups use the shared integer conversion in `credit-units.ts` (10 USD = 10 Credits). Mico/Micos names the user agents; Spore is the official token name, with existing launch gates unchanged.
-  Trial Spore in Usage is off-chain and has no monetary value. Derive it from the
+  The Usage screen does not request or display trial Spore. The off-chain reward
+  has no monetary value. Derive it from the
   account's canonical processed usage across Spaces, using the same token buckets
   as the usage report. Keep it separate from Credits, paid usage and blockchain
   balances. Verify reward thresholds, isolation and duplicate calls with the

@@ -60,6 +60,7 @@ export function SidebarViewMenu({ folders, onMarkAllRead, hasUnread, mobile = fa
   const toggle = <K extends keyof SidebarFilter>(key: K, value: SidebarFilter[K][number]) =>
     writeSidebarFilter(toggleSidebarFilter(filter, key, value));
   const orders: Array<{ value: SidebarChatOrder; label: string; icon: LucideIcon }> = [
+    { value: "inbox", label: t`Conversations`, icon: MessagesSquare },
     { value: "manual", label: t`Manual`, icon: GripVertical },
     { value: "recent", label: t`Recent activity`, icon: Clock },
     { value: "unread-first", label: t`Unread first`, icon: ArrowUpNarrowWide },

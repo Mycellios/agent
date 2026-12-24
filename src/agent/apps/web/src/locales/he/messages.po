@@ -1555,7 +1555,7 @@ msgstr ""
 
 #: src/pages/MessagingSettingsOverlay.tsx
 msgid "Conversations"
-msgstr ""
+msgstr "שיחות"
 
 #: src/components/ComputersUnavailableHint.tsx
 #: src/pages/model-settings/connection-controls.tsx
@@ -3608,7 +3608,7 @@ msgstr "צ'אט קבוצתי חדש"
 
 #: src/pages/shell/chat-context.tsx
 msgid "New messages"
-msgstr ""
+msgstr "הודעות חדשות"
 
 #: src/pages/ScratchpadSection.tsx
 msgid "New open-work item"
@@ -9027,6 +9027,42 @@ msgstr "{0} Micos עם שגיאות"
 #: src/pages/shell/needs-you-group.tsx
 msgid "Hide these alerts"
 msgstr "הסתרת ההתראות האלה"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "1 pending decision"
+msgstr "החלטה אחת ממתינה"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "{count} pending decisions"
+msgstr "{count} החלטות ממתינות"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "1 unread chat"
+msgstr "שיחה אחת שלא נקראה"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "{chats} unread chats"
+msgstr "{chats} שיחות שלא נקראו"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Waiting for your reply"
+msgstr "ממתינים לתשובתך"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Back to Micos"
+msgstr "חזרה אל Micos"
+
+#: src/pages/Shell.tsx
+msgid "Back to Activity"
+msgstr "חזרה לפעילות"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "{count} conversations wait for you"
+msgstr "{count} שיחות ממתינות לתשובתך"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "What's new"
+msgstr "מה חדש"
 
 msgid "Check now"
 msgstr "בדיקה עכשיו"

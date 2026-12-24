@@ -409,3 +409,18 @@ export async function presentMainDeploymentDefault(page: Page, provider: string,
     await route.fulfill({ response, json: body });
   });
 }
+
+/** Folder gestures are available in manual order, independent of the device default. */
+export async function useManualRoster({ page }: { page: Page }) {
+  await page.addInitScript(() => {
+    const key = "mycellios.general.v1";
+    localStorage.setItem(key, JSON.stringify({ ...JSON.parse(localStorage.getItem(key) ?? "{}"), sidebarChatOrder: "manual" }));
+  });
+}
+
+export async function openRunHistory(page: Page) {
+  const rail = page.getByTestId("workspace-rail");
+  await rail.getByRole("button", { name: "More", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Run history", exact: true }).click();
+  await expect(page.getByTestId("activity-list")).toBeVisible();
+}
