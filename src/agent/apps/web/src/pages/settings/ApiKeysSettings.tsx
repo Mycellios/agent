@@ -29,7 +29,15 @@ import { useSpaceRpc } from "../../lib/space-rpc";
 import { errorText } from "../../lib/user-error";
 import { ApiKeyCreateForm } from "./ApiKeyCreateForm";
 
-type Created = { id: string; name: string; secret: string };
+type Created = { id: string; name: string; secret: string; micos?: Array<{ id: string; name: string }> };
+
+function fullMico(error: unknown) {
+  if (errorCode(error) !== "CONFLICT" || !error || typeof error !== "object" || !("data" in error)) return null;
+  const data = error.data;
+  if (!data || typeof data !== "object" || !("micoName" in data) || !("micoId" in data)) return null;
+  return typeof data.micoName === "string" && typeof data.micoId === "string"
+    ? data.micoName + " (" + data.micoId + ")" : null;
+}
 type Row =
   | { origin: "account"; id: string; createdAt: string; key: MycelliosApiKey }
   | { origin: "mico"; id: string; createdAt: string; key: MicoApiKeyView };
@@ -100,17 +108,21 @@ export function ApiKeysSettingsPanel({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [accountId, rpc, attempt]);
 
-  async function createAccountKey(name: string): Promise<boolean> {
+  async function createAccountKey(name: string, allMicos: boolean): Promise<boolean> {
     if (!accountId || busy) return false;
     setBusy("create"); setActionError(null); setCreated(null); setNotice(null);
     try {
-      const result = await rpc.mycelliosApiKeys.create({ expectedUserId: accountId, name });
+      const result = await rpc.mycelliosApiKeys.create({ expectedUserId: accountId, name, ...(allMicos ? { allMicos: true } : {}) });
       if (!live.current) return false;
-      setCreated({ id: result.key.id, name: result.key.name, secret: result.secret });
+      setCreated({ id: result.key.id, name: result.key.name, secret: result.secret, micos: result.micos });
       setKeys((current) => [result.key, ...(current ?? []).filter((key) => key.id !== result.key.id)]);
       return true;
     } catch (error) {
-      if (live.current) setActionError(describe(error, "create"));
+      const mico = allMicos && fullMico(error);
+      if (live.current && mico) setActionError(t`${mico} already has 10 keys. Revoke one of its keys and try again.`);
+      else if (live.current) setActionError(allMicos && errorCode(error) === "PRECONDITION_FAILED"
+        ? t`This key needs an active Mico in this Space and both messaging and routine APIs enabled.`
+        : describe(error, "create"));
       return false;
     } finally {
       if (live.current) setBusy(null);
@@ -160,11 +172,14 @@ export function ApiKeysSettingsPanel({
     }
   }
 
-  async function pauseRoutines(key: MicoApiKeyView) {
-    if (busy) return;
+  async function pauseRoutines(row: Row) {
+    if (busy || (row.origin === "account" && !accountId)) return;
+    const { key } = row;
     setBusy("pause"); setActionError(null); setNotice(null);
     try {
-      const result = await rpc.micoApiKeys.pauseRoutines({ kind: key.kind, botId: key.botId, keyId: key.id });
+      const result = row.origin === "account"
+        ? await rpc.mycelliosApiKeys.pauseRoutines({ expectedUserId: accountId!, keyId: row.id })
+        : await rpc.micoApiKeys.pauseRoutines({ kind: row.key.kind, botId: row.key.botId, keyId: row.id });
       if (live.current) setNotice(t`Paused ${result.paused} routines created by ${key.name}.`);
     } catch (error) {
       if (live.current) setActionError(errorText(error));
@@ -172,6 +187,12 @@ export function ApiKeysSettingsPanel({
       if (live.current) setBusy(null);
     }
   }
+
+  const pauseButton = (row: Row) => (row.key.routines ?? 0) > 0 ? (
+    <Button type="button" variant="outline" size="sm" disabled={busy !== null} onClick={() => void pauseRoutines(row)} aria-label={t`Pause routines of ${row.key.name}`}>
+      <Pause aria-hidden size={14} />{t`Pause routines`}
+    </Button>
+  ) : null;
 
   const date = (value: string | null) => {
     if (!value) return null;
@@ -220,6 +241,24 @@ export function ApiKeysSettingsPanel({
                 <CopyButton value={created.secret} label={t`Copy key`} />
                 <Button type="button" variant="ghost" size="sm" onClick={() => setCreated(null)}>{t`Done`}</Button>
               </div>
+              {created.micos?.length ? (
+                <details>
+                  <summary className="cursor-pointer text-sm">{t`Mico IDs and Agent API URLs`}</summary>
+                  <p className="my-2 text-sm">{t`Append /messages to send a message or /routines to list routines. Use the same key as a Bearer token.`}</p>
+                  {created.micos.map(({ id, name }) => {
+                    const url = "https://www.mycellios.com/agent/api/v1/micos/" + encodeURIComponent(id);
+                    return (
+                      <SettingsRow key={id} label={name}
+                        description={<code className="break-all text-[13px]">{url}</code>}
+                        control={<span className="inline-flex flex-wrap gap-2">
+                          <CopyButton value={id} label={t`Copy ID`} />
+                          <CopyButton value={url} label={t`Copy URL`} />
+                        </span>}
+                      />
+                    );
+                  })}
+                </details>
+              ) : null}
             </section>
           ) : null}
           <ApiKeyCreateForm
@@ -244,18 +283,23 @@ export function ApiKeysSettingsPanel({
                   return (
                     <SettingsRow
                       key={`account-${row.id}`}
-                      label={<span className="inline-flex min-w-0 flex-wrap items-center gap-2"><KeyRound aria-hidden size={14} className="shrink-0 text-muted-foreground" /><span className="break-words">{key.name}</span><Badge variant="secondary">{t`Use models`}</Badge>{key.usedByAgent ? <Badge variant="secondary">{t`Used by Mycellios Agent`}</Badge> : null}</span>}
+                      label={<span className="inline-flex min-w-0 flex-wrap items-center gap-2"><KeyRound aria-hidden size={14} className="shrink-0 text-muted-foreground" /><span className="break-words">{key.name}</span><Badge variant="secondary">{key.allMicos ? t`Models and all my Micos` : t`Use models`}</Badge>{key.usedByAgent ? <Badge variant="secondary">{t`Used by Mycellios Agent`}</Badge> : null}</span>}
                       description={<>
                         <code className="text-[12px]">{key.prefix}…</code>
                         {" · "}{createdOn ? t`Created ${createdOn}` : t`Creation date unavailable`}
                         {" · "}{usedOn ? t`Last used ${usedOn}` : t`Never used`}
+                        {key.allMicos ? <span className="block">{t`This key uses one of the ten key slots per Mico during its 90 days of Mico access.`}</span> : null}
+                        {key.routines !== undefined ? <span className="block">{t`Routines created: ${key.routines}. Revoking this key pauses them.`}</span> : null}
                         {key.usedByAgent ? <span className="block">{t`Mycellios Agent uses this key to pay for your Micos with Credits. It cannot be revoked here.`}</span> : null}
                       </>}
-                      control={key.usedByAgent ? null : (
-                        <Button type="button" variant="outline" size="sm" disabled={busy !== null} onClick={() => setRevoking(row)} aria-label={t`Revoke ${key.name}`}>
-                          <Trash2 aria-hidden size={14} />{t`Revoke`}
-                        </Button>
-                      )}
+                      control={<span className="inline-flex flex-wrap justify-end gap-2">
+                        {pauseButton(row)}
+                        {key.usedByAgent ? null : (
+                          <Button type="button" variant="outline" size="sm" disabled={busy !== null} onClick={() => setRevoking(row)} aria-label={t`Revoke ${key.name}`}>
+                            <Trash2 aria-hidden size={14} />{t`Revoke`}
+                          </Button>
+                        )}
+                      </span>}
                     />
                   );
                 }
@@ -274,11 +318,7 @@ export function ApiKeysSettingsPanel({
                       {key.permissions.includes("micos.routines") ? <span className="block">{t`Routines created: ${key.routines}. Revoking this key pauses them.`}</span> : null}
                     </>}
                     control={<span className="inline-flex flex-wrap justify-end gap-2">
-                      {key.permissions.includes("micos.routines") && key.routines > 0 ? (
-                        <Button type="button" variant="outline" size="sm" disabled={busy !== null} onClick={() => void pauseRoutines(key)} aria-label={t`Pause routines of ${key.name}`}>
-                          <Pause aria-hidden size={14} />{t`Pause routines`}
-                        </Button>
-                      ) : null}
+                      {key.permissions.includes("micos.routines") ? pauseButton(row) : null}
                       <Button type="button" variant="outline" size="sm" disabled={busy !== null} onClick={() => setRevoking(row)} aria-label={t`Revoke ${key.name}`}>
                         <Trash2 aria-hidden size={14} />{t`Revoke`}
                       </Button>

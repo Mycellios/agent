@@ -459,6 +459,7 @@ export const appContract = {
   mycelliosApiKeys: {
     list: oc.input(MycelliosApiKeyListInput).output(MycelliosApiKeyListSchema),
     create: oc.input(MycelliosApiKeyCreateInput).output(MycelliosApiKeyCreatedSchema),
+    pauseRoutines: oc.input(MycelliosApiKeyRevokeInput).output(z.object({ paused: z.number().int().nonnegative() })),
     revoke: oc.input(MycelliosApiKeyRevokeInput).output(z.object({ revoked: z.literal(true) })),
   },
   mycelliosApiBilling: {

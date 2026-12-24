@@ -20,6 +20,10 @@ const {
   asSystem,
   createDb,
   createThreadEvents,
+  accountMicoGrants,
+  runAsTenant,
+  issueAccountMicoGrants,
+  stopAccountMicoGrants,
   issueMicoApiKey,
   issueMicoRoutineToken,
   issueMicoScriptToken,
@@ -312,12 +316,82 @@ try {
   assert.equal((await message(legacyScript.token)).status, 404);
   assert.equal((await put(legacyRoutine.token, "legacy-routine")).status, 404);
 
+  // A single newly issued model secret, two native ledgers. No request reaches
+  // a real authority or a real Mico in this isolated verification.
+  const prefix = "myc_live_sample1234";
+  const accountKey = { id: "account-1", name: "shared", prefix, secret: `${prefix}_${"t".repeat(43)}` };
+  const realFetch = globalThis.fetch;
+  let probes = 0;
+  let active = true;
+  globalThis.fetch = async (url, init) => {
+    probes++;
+    assert.equal(String(url), "https://www.mycellios.com/v1/account");
+    assert.equal(new Headers(init?.headers).get("authorization"), `Bearer ${accountKey.secret}`);
+    assert.equal(init?.redirect, "error");
+    assert.equal(init?.cache, "no-store");
+    assert.ok(init?.signal);
+    return active ? Response.json({ object: "account", user_id: "account-owner" }) : new Response(null, { status: 401 });
+  };
+  try {
+    assert.equal((await message(accountKey.secret)).status, 404);
+    assert.equal(probes, 0);
+    const granted = await issueAccountMicoGrants(prisma, owner, accountKey);
+    assert.equal(granted.status, "issued");
+    assert.deepEqual(granted.micos, [bot, second].map(({ id, name }) => ({ id, name })).sort((a, b) => a.id < b.id ? -1 : 1));
+    assert.deepEqual([...(await accountMicoGrants(prisma, owner.userId, ["other", accountKey.id])).keys()], [accountKey.id]);
+    assert.equal((await accountMicoGrants(prisma, "other", [accountKey.id])).size, 0);
+    assert.equal((await listMicoApiKeys(prisma, owner)).some((key) => key.hint === prefix), false);
+    assert.equal((await readMicoScriptsSettings(prisma, scope))?.requestsPerHour, 120);
+    const late = await prisma.bot.create({ data: { ...owner, name: "Later", color: "#3B82F6" } });
+    assert.equal((await message(accountKey.secret, late.id)).status, 404);
+    assert.equal(probes, 0);
+    for (const id of [bot.id, second.id]) {
+      assert.equal((await message(accountKey.secret, id)).status, 202);
+      assert.equal((await put(accountKey.secret, "account-review", id)).status, 201);
+    }
+    assert.equal(probes, 4);
+    const managed = await prisma.routine.findMany({ where: { ...owner, name: "account-review" } });
+    assert.equal(new Set(managed.map((row) => row.createdByTokenId)).size, 2);
+    active = false;
+    assert.equal((await message(accountKey.secret)).status, 404);
+    assert.equal((await put(accountKey.secret, "account-review")).status, 404);
+    active = true;
+    const sibling = await prisma.space.create({ data: { id: "keys-sibling-space", name: "Other", organizationId: org.id } });
+    const client = db.prisma;
+    await runAsTenant({ userId: owner.userId, spaceId: sibling.id }, async () => {
+      const found = await accountMicoGrants(client, owner.userId, [accountKey.id], true);
+      assert.equal(found.get(accountKey.id)?.routines, 2);
+      assert.deepEqual(found.get(accountKey.id)?.spaces, new Set([owner.spaceId]));
+      assert.equal(await stopAccountMicoGrants(client, "other", accountKey.id, "revoke"), null);
+      assert.equal(await stopAccountMicoGrants(client, owner.userId, "other", "revoke"), null);
+      assert.equal((await stopAccountMicoGrants(client, owner.userId, accountKey.id, "pause"))?.length, 2);
+      assert.equal((await accountMicoGrants(client, owner.userId, [accountKey.id])).get(accountKey.id)?.active, true);
+      await prisma.routine.updateMany({ where: { id: { in: managed.map((row) => row.id) } }, data: { active: true } });
+      assert.equal((await stopAccountMicoGrants(client, owner.userId, accountKey.id, "revoke"))?.length, 2);
+    });
+    assert.equal(await prisma.routine.count({ where: { ...owner, name: "account-review", active: true } }), 0);
+    assert.equal((await message(accountKey.secret, second.id)).status, 404);
+    assert.equal((await put(accountKey.secret, "account-review")).status, 404);
+    assert.equal(probes, 6);
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+
+  // Expired network grants must remain revocable without consuming live slots.
+  assert.equal((await issueAccountMicoGrants(prisma, owner, accountKey)).status, "issued");
+  await prisma.micoApiKey.updateMany({
+    where: { ...owner, hint: prefix }, data: { expiresAt: new Date(Date.now() - 1000) },
+  });
+  assert.equal((await accountMicoGrants(prisma, owner.userId, [accountKey.id])).get(accountKey.id)?.active, false);
   // At most ten keys per Mico.
   const results = [];
   for (let index = 0; index < 9; index++)
     results.push((await issue({ name: `bulk-${index}`, permissions: ["micos.message"] })).status);
   assert.deepEqual(results, [...Array(8).fill("issued"), "limit"]);
   assert.equal((await issue({ name: "overflow", permissions: ["micos.message"] })).status, "limit");
+  assert.deepEqual(await issueAccountMicoGrants(prisma, owner, accountKey), {
+    status: "limit", mico: { id: bot.id, name: bot.name },
+  });
   assert.ok(wakeups >= 1);
   console.log("Mico API keys verified");
 } finally {
