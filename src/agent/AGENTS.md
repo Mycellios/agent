@@ -1,3 +1,10 @@
+- Desktop Pi backups can use the server's scoped desktopTransport without a
+  local key. Keep the provider and model checks. Only the exact managed
+  insufficient-Credits refusal can stand in for a missing HTTP 402 here.
+  Keep webhook recovery bounded to safe server turns before any output or
+  action. Never replay Desktop receipts or uncertain payments. Check
+  pi-runtime-fallback, server-failover and executor-routine-failure tests.
+
 - Codex OAuth uses the earlier of the saved and access-token expiry. On an explicit
   expiry before output, renew under the connection lock and retry the same call
   once, respecting private turns. Keep Desktop renewal on the cloud side of

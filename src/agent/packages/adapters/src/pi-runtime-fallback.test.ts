@@ -742,6 +742,37 @@ describe("Pi runtime ordered model fallback", () => {
     expect(providerState.stream.mock.lastCall?.[2]).toMatchObject({ apiKey: undefined });
   });
 
+  it("keeps the free route on the same account after a managed balance refusal", async () => {
+    const free = model(primary.provider, "mycellios/managed/free", 16_384);
+    providerState.models.set(`${free.provider}/${free.id}`, { ...free });
+    providerState.stream.mockImplementation((target: typeof primary) =>
+      target.id === primary.id
+        ? stream(target, message(target, [], "error", "You do not have enough Credits for this request. Add Credits or choose the free model."))
+        : stream(target, message(target, [{ type: "text", text: "free answer" }], "stop")),
+    );
+    const events = await run(request([{ provider: free.provider, id: free.id, apiKey: "account" }]));
+    expect(events.at(-1)).toEqual({ type: "done", text: "free answer" });
+  });
+
+  it("uses an account-scoped Desktop backup without a local key", async () => {
+    const choice = { provider: backupA.provider, id: backupA.id };
+    const input = request([choice]);
+    const result = message(backupA, [{ type: "text", text: "backup" }], "stop");
+    const open = vi.fn(async (_context: unknown, _options: Record<string, unknown>) => ({
+      read: async () => ({ events: [{ type: "done", reason: "stop", message: result }], done: true, result }),
+      cancel: async () => {},
+    }));
+    input.resolveFallbackModel = async () => ({
+      ...choice, desktopTransport: { model: { ...backupA }, open },
+    });
+    providerState.stream.mockImplementation(() =>
+      stream(primary, message(primary, [], "error", "429 rate limit")),
+    );
+    await run(input);
+    expect(open).toHaveBeenCalledOnce();
+    expect(open.mock.calls[0]?.[1]).not.toHaveProperty("apiKey");
+  });
+
   it("skips a backup with no user credential even when a process key is set", async () => {
     const unconnected = model("openrouter", "unconnected", 16_384);
     providerState.models.set(
@@ -957,9 +988,10 @@ describe("Pi runtime ordered model fallback", () => {
     }
   });
 
-  it("uses the configured backup for an explicit insufficient-balance error", async () => {
-    const balanceError =
-      '402: {"message":"Insufficient Balance","type":"insufficient_balance_error","code":"invalid_request_error"}';
+  it.each([
+    '402: {"message":"Insufficient Balance","type":"insufficient_balance_error","code":"invalid_request_error"}',
+    "You do not have enough Credits for this request. Add Credits or choose the free model.",
+  ])("uses the configured backup for an explicit insufficient-balance error %s", async (balanceError) => {
     providerState.stream.mockImplementation((target: Model<"openai-completions">) =>
       target.provider === primary.provider
         ? stream(target, message(target, [], "error", balanceError))
