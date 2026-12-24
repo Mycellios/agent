@@ -118,11 +118,16 @@ export function mycelliosApiKeyRoutes({ authed, deps }: RouterContext) {
         const { secret, ...key } = created;
         if (input.allMicos) {
           try {
-            const status = await issueAccountMicoGrants(deps.prisma, {
+            const result = await issueAccountMicoGrants(deps.prisma, {
               userId: context.actor.userId, spaceId: context.actor.spaceId,
             }, created);
-            if (status === "limit") throw new ORPCError("CONFLICT");
-            if (status === "unavailable") throw new ORPCError("PRECONDITION_FAILED");
+            if (result.status === "limit") {
+              throw new ORPCError("CONFLICT", {
+                data: { micoId: result.mico.id, micoName: result.mico.name },
+              });
+            }
+            if (result.status === "unavailable") throw new ORPCError("PRECONDITION_FAILED");
+            return { key: { ...toKey(key, undefined), allMicos: true }, secret, micos: result.micos };
           } catch (error) {
             // The caller has never seen this secret. Compensate even on disconnect.
             await removeKey(token, created.id);
@@ -130,7 +135,7 @@ export function mycelliosApiKeyRoutes({ authed, deps }: RouterContext) {
             throw new ORPCError("SERVICE_UNAVAILABLE");
           }
         }
-        return { key: { ...toKey(key, undefined), allMicos: Boolean(input.allMicos) }, secret };
+        return { key: { ...toKey(key, undefined), allMicos: false }, secret };
       }),
       revoke: authed.mycelliosApiKeys.revoke.handler(async ({ context, input }) => {
         ownedBy(input.expectedUserId, context.actor.userId);

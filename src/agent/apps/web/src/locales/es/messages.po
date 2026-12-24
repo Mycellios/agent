@@ -22057,3 +22057,19 @@ msgstr "Esta clave requiere al menos un Mico activo en este espacio y que estén
 #: src/pages/settings/ApiKeysSettings.tsx
 msgid "This key uses one of the ten key slots per Mico during its 90 days of Mico access."
 msgstr "Esta clave ocupa una de las diez plazas de cada Mico durante los 90 días de acceso."
+
+#: src/pages/settings/ApiKeysSettings.tsx
+msgid "{mico} already has 10 keys. Revoke one of its keys and try again."
+msgstr "{mico} ya tiene 10 claves. Revoca una de sus claves y vuelve a intentarlo."
+
+#: src/pages/settings/ApiKeysSettings.tsx
+msgid "Mico IDs and Agent API URLs"
+msgstr "Identificadores de los Micos y direcciones de la API de Agent"
+
+#: src/pages/settings/ApiKeysSettings.tsx
+msgid "Append /messages to send a message or /routines to list routines. Use the same key as a Bearer token."
+msgstr "Añade /messages para enviar un mensaje o /routines para consultar las rutinas. Usa la misma clave como token Bearer."
+
+#: src/pages/settings/ApiKeysSettings.tsx
+msgid "Copy ID"
+msgstr "Copiar ID"

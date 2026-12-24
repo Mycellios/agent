@@ -335,7 +335,9 @@ try {
   try {
     assert.equal((await message(accountKey.secret)).status, 404);
     assert.equal(probes, 0);
-    assert.equal(await issueAccountMicoGrants(prisma, owner, accountKey), "issued");
+    const granted = await issueAccountMicoGrants(prisma, owner, accountKey);
+    assert.equal(granted.status, "issued");
+    assert.deepEqual(granted.micos, [bot, second].map(({ id, name }) => ({ id, name })).sort((a, b) => a.id < b.id ? -1 : 1));
     assert.deepEqual([...(await accountMicoGrants(prisma, owner.userId, ["other", accountKey.id])).keys()], [accountKey.id]);
     assert.equal((await accountMicoGrants(prisma, "other", [accountKey.id])).size, 0);
     assert.equal((await listMicoApiKeys(prisma, owner)).some((key) => key.hint === prefix), false);
@@ -376,7 +378,7 @@ try {
   }
 
   // Expired network grants must remain revocable without consuming live slots.
-  assert.equal(await issueAccountMicoGrants(prisma, owner, accountKey), "issued");
+  assert.equal((await issueAccountMicoGrants(prisma, owner, accountKey)).status, "issued");
   await prisma.micoApiKey.updateMany({
     where: { ...owner, hint: prefix }, data: { expiresAt: new Date(Date.now() - 1000) },
   });
@@ -387,6 +389,9 @@ try {
     results.push((await issue({ name: `bulk-${index}`, permissions: ["micos.message"] })).status);
   assert.deepEqual(results, [...Array(8).fill("issued"), "limit"]);
   assert.equal((await issue({ name: "overflow", permissions: ["micos.message"] })).status, "limit");
+  assert.deepEqual(await issueAccountMicoGrants(prisma, owner, accountKey), {
+    status: "limit", mico: { id: bot.id, name: bot.name },
+  });
   assert.ok(wakeups >= 1);
   console.log("Mico API keys verified");
 } finally {

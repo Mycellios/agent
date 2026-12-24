@@ -69,16 +69,21 @@ export async function issueAccountMicoGrants(
   return prisma.$transaction(async (tx) => {
     // Lock the entire snapshot in stable order, including the cap checks. A failure
     // on any one Mico must leave no grants or newly enabled settings on the others.
-    const bots = await tx.$queryRaw<Array<{ id: string }>>`
-      SELECT id FROM bots WHERE "spaceId" = ${owner.spaceId} AND "userId" = ${owner.userId}
+    const bots = await tx.$queryRaw<Array<{ id: string; name: string }>>`
+      SELECT id, name FROM bots WHERE "spaceId" = ${owner.spaceId} AND "userId" = ${owner.userId}
       AND "archivedAt" IS NULL ORDER BY id FOR UPDATE
     `;
-    if (!bots.length) return "unavailable" as const;
+    if (!bots.length) return { status: "unavailable" as const };
     const full = await tx.micoApiKey.groupBy({
       by: ["botId"], where: { botId: { in: bots.map((bot) => bot.id) }, ...keyCapacityFilter() },
       having: { botId: { _count: { gte: MICO_API_KEYS_PER_MICO_MAX } } },
     });
-    if (full.length) return "limit" as const;
+    if (full.length) {
+      const blocked = new Set(full.map((row) => row.botId));
+      const mico = bots.find((row) => blocked.has(row.id));
+      if (!mico) throw new Error("Unexpected Mico capacity result");
+      return { status: "limit" as const, mico };
+    }
     // Existing settings, including an explicit owner pause and hourly limits, win.
     await tx.micoScriptSettings.createMany({
       data: bots.map(({ id: botId }) => ({
@@ -94,7 +99,7 @@ export async function issueAccountMicoGrants(
         ...MicoApiKeyRoutineLimitsSchema.parse({}),
       })),
     });
-    return "issued" as const;
+    return { status: "issued" as const, micos: bots };
   });
 }
 

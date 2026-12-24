@@ -21719,3 +21719,19 @@ msgstr "This key needs an active Mico in this Space and both messaging and routi
 #: src/pages/settings/ApiKeysSettings.tsx
 msgid "This key uses one of the ten key slots per Mico during its 90 days of Mico access."
 msgstr "This key uses one of the ten key slots per Mico during its 90 days of Mico access."
+
+#: src/pages/settings/ApiKeysSettings.tsx
+msgid "{mico} already has 10 keys. Revoke one of its keys and try again."
+msgstr "{mico} already has 10 keys. Revoke one of its keys and try again."
+
+#: src/pages/settings/ApiKeysSettings.tsx
+msgid "Mico IDs and Agent API URLs"
+msgstr "Mico IDs and Agent API URLs"
+
+#: src/pages/settings/ApiKeysSettings.tsx
+msgid "Append /messages to send a message or /routines to list routines. Use the same key as a Bearer token."
+msgstr "Append /messages to send a message or /routines to list routines. Use the same key as a Bearer token."
+
+#: src/pages/settings/ApiKeysSettings.tsx
+msgid "Copy ID"
+msgstr "Copy ID"

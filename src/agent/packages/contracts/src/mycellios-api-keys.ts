@@ -41,6 +41,7 @@ export const MycelliosApiKeyRevokeInput = z
 /** The full secret is returned once, to the caller that created it. */
 export const MycelliosApiKeyCreatedSchema = z.object({
   key: MycelliosApiKeySchema,
+  micos: z.array(z.object({ id: z.string(), name: z.string() })).optional(),
   secret: z.string().min(16).max(4096),
 });
 export type MycelliosApiKeyCreated = z.infer<typeof MycelliosApiKeyCreatedSchema>;

@@ -29,7 +29,15 @@ import { useSpaceRpc } from "../../lib/space-rpc";
 import { errorText } from "../../lib/user-error";
 import { ApiKeyCreateForm } from "./ApiKeyCreateForm";
 
-type Created = { id: string; name: string; secret: string };
+type Created = { id: string; name: string; secret: string; micos?: Array<{ id: string; name: string }> };
+
+function fullMico(error: unknown) {
+  if (errorCode(error) !== "CONFLICT" || !error || typeof error !== "object" || !("data" in error)) return null;
+  const data = error.data;
+  if (!data || typeof data !== "object" || !("micoName" in data) || !("micoId" in data)) return null;
+  return typeof data.micoName === "string" && typeof data.micoId === "string"
+    ? data.micoName + " (" + data.micoId + ")" : null;
+}
 type Row =
   | { origin: "account"; id: string; createdAt: string; key: MycelliosApiKey }
   | { origin: "mico"; id: string; createdAt: string; key: MicoApiKeyView };
@@ -106,11 +114,13 @@ export function ApiKeysSettingsPanel({
     try {
       const result = await rpc.mycelliosApiKeys.create({ expectedUserId: accountId, name, ...(allMicos ? { allMicos: true } : {}) });
       if (!live.current) return false;
-      setCreated({ id: result.key.id, name: result.key.name, secret: result.secret });
+      setCreated({ id: result.key.id, name: result.key.name, secret: result.secret, micos: result.micos });
       setKeys((current) => [result.key, ...(current ?? []).filter((key) => key.id !== result.key.id)]);
       return true;
     } catch (error) {
-      if (live.current) setActionError(allMicos && errorCode(error) === "PRECONDITION_FAILED"
+      const mico = allMicos && fullMico(error);
+      if (live.current && mico) setActionError(t`${mico} already has 10 keys. Revoke one of its keys and try again.`);
+      else if (live.current) setActionError(allMicos && errorCode(error) === "PRECONDITION_FAILED"
         ? t`This key needs an active Mico in this Space and both messaging and routine APIs enabled.`
         : describe(error, "create"));
       return false;
@@ -231,6 +241,24 @@ export function ApiKeysSettingsPanel({
                 <CopyButton value={created.secret} label={t`Copy key`} />
                 <Button type="button" variant="ghost" size="sm" onClick={() => setCreated(null)}>{t`Done`}</Button>
               </div>
+              {created.micos?.length ? (
+                <details>
+                  <summary className="cursor-pointer text-sm">{t`Mico IDs and Agent API URLs`}</summary>
+                  <p className="my-2 text-sm">{t`Append /messages to send a message or /routines to list routines. Use the same key as a Bearer token.`}</p>
+                  {created.micos.map(({ id, name }) => {
+                    const url = "https://www.mycellios.com/agent/api/v1/micos/" + encodeURIComponent(id);
+                    return (
+                      <SettingsRow key={id} label={name}
+                        description={<code className="break-all text-[13px]">{url}</code>}
+                        control={<span className="inline-flex flex-wrap gap-2">
+                          <CopyButton value={id} label={t`Copy ID`} />
+                          <CopyButton value={url} label={t`Copy URL`} />
+                        </span>}
+                      />
+                    );
+                  })}
+                </details>
+              ) : null}
             </section>
           ) : null}
           <ApiKeyCreateForm

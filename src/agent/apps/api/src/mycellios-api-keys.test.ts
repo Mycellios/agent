@@ -11,8 +11,8 @@ const keyRow = (id: string, prefix: string, name: string) => ({
 
 function fixture({ sso = true, agentKey = true, enabled = true, spaceId = "space" } = {}) {
   const grants = {
-    $queryRaw: vi.fn(async (sql: TemplateStringsArray): Promise<{ id: string; botId?: string }[]> =>
-      sql.join("").includes("FROM mico_api_keys") ? [] : [{ id: "bot-a" }, { id: "bot-b" }]),
+    $queryRaw: vi.fn(async (sql: TemplateStringsArray): Promise<{ id: string; botId?: string; name?: string }[]> =>
+      sql.join("").includes("FROM mico_api_keys") ? [] : [{ id: "bot-a", name: "First" }, { id: "bot-b", name: "Second" }]),
     routine: { groupBy: vi.fn(async (): Promise<unknown[]> => []), updateManyAndReturn: vi.fn(async () => [{ id: "routine-1", createdByTokenId: "grant" }]) },
     micoRoutineAudit: { createMany: vi.fn(async () => ({ count: 1 })) },
     micoApiKey: {
@@ -82,6 +82,7 @@ describe("Mycellios API keys in the Agent account", () => {
   it("returns a new secret once to the caller", async () => {
     const f = fixture();
     const created = await f.client.mycelliosApiKeys.create({ expectedUserId: "owner", name: "  CLI  " });
+    expect(created.micos).toBeUndefined();
     expect(created.secret).toMatch(/^myc_live_newkey0001_/);
     expect(created.key).toMatchObject({ id: "key_new", prefix: "myc_live_newkey0001", usedByAgent: false });
     expect(JSON.parse(String(f.transport.mock.calls[0]![1]?.body))).toEqual({ name: "CLI" });
@@ -91,6 +92,7 @@ describe("Mycellios API keys in the Agent account", () => {
     const f = fixture();
     const result = await f.client.mycelliosApiKeys.create({ expectedUserId: "owner", name: "CLI", allMicos: true });
     expect(result.key.allMicos).toBe(true);
+    expect(result.micos).toEqual([{ id: "bot-a", name: "First" }, { id: "bot-b", name: "Second" }]);
     expect(f.transport).toHaveBeenCalledTimes(1);
     expect(JSON.parse(String(f.transport.mock.calls[0]![1]?.body))).toEqual({ name: "CLI" });
     const rows = f.grants.micoApiKey.createMany.mock.calls[0]![0].data;
@@ -158,7 +160,7 @@ describe("Mycellios API keys in the Agent account", () => {
     const f = fixture();
     f.grants.micoApiKey.groupBy.mockResolvedValueOnce([{ botId: "bot-b" }]);
     await expect(f.client.mycelliosApiKeys.create({ expectedUserId: "owner", name: "CLI", allMicos: true }))
-      .rejects.toMatchObject({ code: "CONFLICT" });
+      .rejects.toMatchObject({ code: "CONFLICT", data: { micoId: "bot-b", micoName: "Second" } });
     expect(f.grants.micoApiKey.createMany).not.toHaveBeenCalled();
     expect(f.transport).toHaveBeenLastCalledWith("https://www.mycellios.com/v1/api-keys/key_new", expect.objectContaining({ method: "DELETE" }));
   });

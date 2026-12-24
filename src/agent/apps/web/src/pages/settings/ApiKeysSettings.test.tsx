@@ -168,7 +168,7 @@ it("requires explicit opt-in for one account key covering all current Micos", as
   expect(boxes().map((box) => box.checked)).toEqual([false, true, true, false]);
   await tick(boxes()[0]!);
   expect(boxes().map((box) => box.checked)).toEqual([true, false, false, false]);
-  rpc.create.mockResolvedValue({ key: { ...key("all", "Unified"), allMicos: true }, secret: "one-secret" });
+  rpc.create.mockResolvedValue({ key: { ...key("all", "Unified"), allMicos: true }, secret: "one-secret", micos: [{ id: "granted-id", name: "Granted Mico" }] });
   await tick(boxes()[3]!);
   expect(boxes().map((box) => box.checked)).toEqual([false, false, false, true]);
   expect(div.querySelector('select[aria-label="Mico"]')).toBeNull();
@@ -177,6 +177,11 @@ it("requires explicit opt-in for one account key covering all current Micos", as
   expect(rpc.create).toHaveBeenCalledExactlyOnceWith({ expectedUserId: "owner", name: "Unified", allMicos: true });
   expect(mico.create).not.toHaveBeenCalled();
   expect(div.querySelector<HTMLInputElement>('input[readonly]')!.value).toBe("one-secret");
+  expect(div.textContent).toContain("Granted Mico");
+  expect(div.textContent).toContain("https://www.mycellios.com/agent/api/v1/micos/granted-id");
+  expect(div.textContent).not.toContain("/micos/bot1");
+  await act(async () => buttons(div, "Done")[0]!.click());
+  expect(div.textContent).not.toContain("granted-id");
 });
 
 it("revokes an older routine token through the same list and pauses a key's routines", async () => {
@@ -218,4 +223,15 @@ it("explains missing prerequisites when combined access is unavailable", async (
   await type(div.querySelector<HTMLInputElement>('input[aria-label="Key name"]')!, "Combined");
   await act(async () => div.querySelector("form")!.requestSubmit());
   expect(div.textContent).toContain("needs an active Mico");
+});
+
+it("identifies the Mico that has reached its limit", async () => {
+  rpc.list.mockResolvedValue({ keys: [] });
+  rpc.create.mockRejectedValueOnce({ code: "CONFLICT", data: { micoId: "full-id", micoName: "Ops" } });
+  mico.list.mockResolvedValue({ available: ["micos.message", "micos.routines"], keys: [] });
+  const div = await render(<ApiKeysSettingsPanel accountId="owner" bots={[{ id: "a", name: "A" }]} />);
+  await tick(div.querySelector<HTMLInputElement>('input[id$="-allMicos"]')!);
+  await type(div.querySelector<HTMLInputElement>('input[aria-label="Key name"]')!, "Combined");
+  await act(async () => div.querySelector("form")!.requestSubmit());
+  expect(div.textContent).toContain("Ops (full-id) already has 10 keys");
 });
