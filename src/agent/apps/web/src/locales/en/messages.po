@@ -21850,3 +21850,11 @@ msgstr "Conversation limit reached. Start a new chat."
 
 msgid "Could not send the message. Check your connection and try again."
 msgstr "Could not send the message. Check your connection and try again."
+
+#: src/pages/shell/direct-chat.tsx
+msgid "The reply could not be confirmed. Check your Credits before sending again."
+msgstr "The reply could not be confirmed. Check your Credits before sending again."
+
+#: src/pages/shell/direct-chat.tsx
+msgid "No Credits available. Choose a free model or a personal provider."
+msgstr "No Credits available. Choose a free model or a personal provider."

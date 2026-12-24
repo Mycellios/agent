@@ -77,3 +77,50 @@ test("connecting a provider returns to the same direct draft", async ({ page }) 
   await expect(page).toHaveURL(directUrl);
   await expect(composer).toHaveValue("Do not drop this draft");
 });
+
+test("a paid Mycellios model requires selection and an available balance", async ({ page }) => {
+  await signup(page, `credits-${Date.now()}@mycellios.test`, "password12", "Credit Sample");
+  await completeOnboarding(page);
+  // Isolate the UI from real credentials and spending. API integration covers admission.
+  const paid = { provider: "openai-compatible", id: "mycellios/managed/example", credentialId: "owned", billing: "credits" };
+  const model = { ...paid, label: "Credit example" };
+  const amount = 1_000_000;
+  let available = 0;
+  const sends: unknown[] = [];
+  await page.route("**/rpc/development/directModels", route => route.fulfill({ json: { json: [model] } }));
+  await page.route("**/rpc/models/mycelliosAccount", route => route.fulfill({ json: { json: {
+    object: "economic_account", asset: "MYC_MICROCREDITS", balanceMicrounits: amount,
+    availableMicrounits: available, reservedMicrounits: amount - available,
+    lifetimeMicrounits: amount, settledJobs: 0, contributionFundingSupported: true, environment: "sandbox",
+  } } }));
+  const reply = { model: paid, revision: 1, messages: [
+    { role: "user", text: "Paid question" }, { role: "assistant", text: "Test response" },
+  ] };
+  await page.route("**/rpc/development/directSend", route => {
+    sends.push(route.request().postDataJSON().json);
+    return route.fulfill({ json: { json: reply } });
+  });
+  await page.route("**/rpc/development/directRead", route => route.fulfill({ json: { json: reply } }));
+  await page.getByRole("button", { name: "New chat", exact: true }).first().click();
+  const picker = page.getByRole("combobox", { name: "Model", exact: true });
+  const send = page.getByRole("button", { name: "Send", exact: true });
+  const composer = page.getByRole("textbox", { name: "Write to start" });
+  await expect(picker).toBeVisible();
+  await composer.fill("Paid question");
+  await expect(send).toBeDisabled();
+  await picker.click();
+  await page.getByRole("option", { name: /Credit example/ }).click();
+  await expect(send).toBeDisabled();
+  await composer.press("Enter");
+  expect(sends).toHaveLength(0);
+  available = amount;
+  await page.reload();
+  await expect(composer).toHaveValue("Paid question");
+  await expect(send).toBeDisabled();
+  await picker.click();
+  await page.getByRole("option", { name: /Credit example/ }).click();
+  await expect(send).toBeEnabled();
+  await send.click();
+  await expect(page.getByText("Test response", { exact: true })).toBeVisible();
+  expect(sends).toEqual([expect.objectContaining({ model: paid, text: "Paid question" })]);
+});

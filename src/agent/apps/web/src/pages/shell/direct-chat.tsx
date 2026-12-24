@@ -1,8 +1,8 @@
 import { useLingui } from "@lingui/react/macro";
-import type { DirectModel } from "@mycellios/contracts";
+import { CREDIT_MICROUNITS, type DirectModel } from "@mycellios/contracts";
 import { Button, OptionSelect, Textarea } from "@mycellios/ui-web";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowUp, Menu } from "lucide-react";
+import { ArrowUp, Menu, RefreshCw } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import {
   beginComposerDraftSubmission, readComposerDraft, scheduleComposerDraft,
@@ -15,14 +15,14 @@ export function canUseDirectChat(user: string | undefined, guest: boolean) {
   return !!user && !guest && !user.startsWith("ed_");
 }
 
-const modelKey = (model: DirectModel) => JSON.stringify([model.provider, model.credentialId, model.id]);
+const modelKey = (model: DirectModel) => JSON.stringify([model.provider, model.credentialId, model.id, model.billing]);
 export const directListKey = (user: string, space: string) => ["direct-list", user, space];
 
 export function DirectChat({ rpc, user, space, id, draft, projectId, onMenu, onConnect, onSaved, settingsOpen }: {
   rpc: RpcClient; user: string; space: string; id: string; draft: boolean; projectId: string | null;
   onMenu(): void; onConnect(): void; onSaved(): void; settingsOpen: boolean;
 }) {
-  const { t } = useLingui();
+  const { t, i18n } = useLingui();
   const client = useQueryClient();
   const key = ["direct-history", user, space, id];
   const history = useQuery({ queryKey: key, queryFn: ({ signal }) => rpc.development.directRead({ id }, { signal }),
@@ -43,20 +43,35 @@ export function DirectChat({ rpc, user, space, id, draft, projectId, onMenu, onC
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
   useEffect(() => { bottom.current?.scrollIntoView?.({ block: "nearest" }); }, [history.data, busy]);
   const choices = models.data ?? [];
-  const selected = selection ?? (history.data ? modelKey(history.data.model) : choices[0] && modelKey(choices[0]));
+  // Pin the initial choice once. A catalog refresh cannot change the payer.
+  useEffect(() => {
+    if (!draft || selection !== undefined || !models.data || models.isFetching) return;
+    const initial = models.data.find(m => m.billing === "free") ?? models.data.find(m => !m.billing);
+    if (initial) select(modelKey(initial));
+  }, [draft, models.data, models.isFetching, selection]);
+  const selected = selection ?? (history.data && modelKey(history.data.model));
   const model = choices.find(m => modelKey(m) === selected);
+  const linked = choices.some(m => m.billing);
+  const wallet = useQuery({
+    queryKey: ["direct-wallet", user, space, choices.find(m => m.billing)?.credentialId],
+    queryFn: ({ signal }) => rpc.models.mycelliosAccount({ refresh: true }, { signal }),
+    enabled: linked && !settingsOpen, retry: false, gcTime: 0, refetchInterval: 60000,
+  });
+  const account = !wallet.isError && wallet.data?.contributionFundingSupported ? wallet.data : null;
+  const balance = account ? Math.max(0, account.availableMicrounits ?? account.balanceMicrounits - (account.reservedMicrounits ?? 0)) : null;
+  const blocked = model?.billing === "credits" && (wallet.isFetching || !balance || models.isError);
   const ready = draft || !!history.data;
   const messages = history.data?.messages ?? [];
   const full = messages.length >= 400;
   async function send() {
-    if (!ready || full || !model || pending.current || !text.trim()) return;
+    if (!ready || full || blocked || !model || pending.current || !text.trim()) return;
     pending.current = true;
     const submission = beginComposerDraftSubmission(draftKey, text);
     setBusy(true);
     setError("");
     try {
       const result = await rpc.development.directSend({
-        id, projectId, model: { id: model.id, provider: model.provider, credentialId: model.credentialId },
+        id, projectId, model: { id: model.id, provider: model.provider, credentialId: model.credentialId, ...(model.billing ? { billing: model.billing } : {}) },
         revision: history.data?.revision ?? 0, text,
       });
       settleComposerDraftSubmission(draftKey, submission, true);
@@ -67,9 +82,15 @@ export function DirectChat({ rpc, user, space, id, draft, projectId, onMenu, onC
     } catch {
       settleComposerDraftSubmission(draftKey, submission, false);
       if (!alive.current) return;
-      setError(t`Could not send the message. Check your connection and try again.`);
+      setError(model.billing === "credits"
+        ? t`The reply could not be confirmed. Check your Credits before sending again.`
+        : t`Could not send the message. Check your connection and try again.`);
       if (!draft) void history.refetch();
     } finally {
+      if (model.billing === "credits") {
+        window.dispatchEvent(new Event("mycellios:wallet-changed"));
+        if (alive.current) void wallet.refetch();
+      }
       pending.current = false;
       if (alive.current) setBusy(false);
     }
@@ -80,7 +101,9 @@ export function DirectChat({ rpc, user, space, id, draft, projectId, onMenu, onC
       {choices.length ? <OptionSelect aria-label={t`Model`} className="min-w-0 max-w-sm" disabled={busy || !ready}
         value={model ? selected! : ""} onValueChange={select}
         options={[...(!model ? [{ label: t`Choose a model`, value: "", disabled: true }] : []),
-          ...choices.map(m => ({ label: m.label, value: modelKey(m) }))]} />
+          ...choices.map(m => ({ label: m.billing
+            ? ["Mycellios", m.billing === "free" ? t`Free` : t`Credits`, m.label].join(" · ")
+            : m.label, value: modelKey(m) }))]} />
         : <span className="text-sm font-medium">{models.isPending ? t`Loading…` : t`Choose a model`}</span>}
     </header>
     <div className="min-h-0 flex-1 overflow-y-auto">
@@ -98,8 +121,19 @@ export function DirectChat({ rpc, user, space, id, draft, projectId, onMenu, onC
     <form className="mx-auto w-full max-w-3xl px-4 pb-5" onSubmit={e => { e.preventDefault(); void send(); }}>
       {error && <p role="alert" className="mb-2 text-sm text-destructive">{error}</p>}
       {full && <p role="status">{t`Conversation limit reached. Start a new chat.`}</p>}
-      {models.isError ? <Button type="button" variant="ghost" onClick={() => void models.refetch()}>{t`Try again`}</Button>
-        : !models.isPending && !model && <Button type="button" variant="ghost" onClick={onConnect}>{t`Connect provider`}</Button>}
+      <div className="mb-2 flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
+        {linked ? <span role="status">Mycellios · {t`Credits`} · {wallet.isPending ? t`Loading…`
+          : balance === null ? t`Balance unavailable`
+          : new Intl.NumberFormat(i18n.locale, { maximumFractionDigits: 6 }).format(balance / CREDIT_MICROUNITS)}</span>
+          : !models.isPending && <Button type="button" size="sm" variant="secondary" disabled={busy} onClick={onConnect}>{t`Use my credits`}</Button>}
+        {!models.isPending && <Button type="button" size="sm" variant="ghost" disabled={busy} onClick={onConnect}>{t`Connect provider`}</Button>}
+        {!models.isPending && <Button type="button" size="icon" variant="ghost" className="size-7"
+          aria-label={models.isError || (linked && !balance) ? t`Try again` : t`Refresh`}
+          disabled={busy || models.isFetching || wallet.isFetching}
+          onClick={() => { void models.refetch(); if (linked) void wallet.refetch(); }}><RefreshCw size={14} /></Button>}
+        {models.isError && <span role="alert">{t`Your providers could not be checked. Retry when the server is reachable.`}</span>}
+        {model?.billing === "credits" && balance === 0 && <span role="status">{t`No Credits available. Choose a free model or a personal provider.`}</span>}
+      </div>
       <div className="flex items-end gap-2 rounded-3xl border bg-background p-2">
         <Textarea aria-label={t`Write to start`} placeholder={t`Write to start`} value={busy ? "" : text} maxLength={16000}
           disabled={busy || !ready || full} rows={1} className="max-h-48 min-h-10 flex-1 resize-none border-0 shadow-none"
@@ -110,7 +144,7 @@ export function DirectChat({ rpc, user, space, id, draft, projectId, onMenu, onC
             if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); void send(); }
           }} />
         <Button type="submit" size="icon" className="rounded-full" aria-label={t`Send`}
-          disabled={!model || !ready || full || busy || !text.trim()}><ArrowUp size={18} /></Button>
+          disabled={!model || blocked || !ready || full || busy || !text.trim()}><ArrowUp size={18} /></Button>
       </div>
     </form>
   </>;

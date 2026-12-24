@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { zstdDecompressSync } from "node:zlib";
-import { EncryptedSecretStore } from "@mycellios/adapters";
+import { EncryptedSecretStore, serializeModelSecret } from "@mycellios/adapters";
 import { asSystem, createDb } from "@mycellios/db";
 import { createRouterClient } from "@orpc/server";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
@@ -109,6 +109,79 @@ describe.skipIf(!process.env.VERIFY_DATABASE || !process.env.DATABASE_URL)("dire
       expect(request.tools ?? []).toEqual([]);
     }
     expect(JSON.stringify(requests[1]!.input)).toMatch(/First question.*First answer.*Next question/);
+    expect(await system.bot.count({ where: { spaceId } })).toBe(0);
+  }, 30000);
+
+  it("uses only the owner's funded managed route, with a bounded quote and no implicit replay", async () => {
+    const secrets = new EncryptedSecretStore(randomUUID());
+    const apiKey = randomUUID();
+    const provider = "openai-compatible";
+    const secret = await secrets.put(serializeModelSecret({
+      kind: "openai_compatible", apiKey, baseUrl: "https://www.mycellios.com/v1",
+      headers: { "x-mycellios-funding": "contribution-credits" },
+      enabledModelIds: ["mycellios/managed/free"], maxTokens: 1024,
+    }), { userId: peerId, spaceId, operationId: "fixture", traceId: "fixture", signal: AbortSignal.timeout(15000) });
+    const system = asSystem(db.prisma);
+    await system.secret.create({ data: { id: secret.id, userId: peerId, kind: "model", ciphertext: secret.ciphertext } });
+    const connection = await system.userModelCredential.create({
+      data: { userId: peerId, provider, secretId: secret.id, label: "Mycellios" },
+    });
+    const pricing = { currency: "credits", unit: "token", serviceFeeBasisPoints: 400, input: "0", output: "0" };
+    const free = { id: "mycellios/managed/free", processing: "external", modality: "text", pricing };
+    const paid = { ...free, id: "mycellios/managed/vast/muse", max_output_tokens: 512, pricing: { ...pricing, request: "0.01" } };
+    let available = 0, maximum = 10000, status = 200;
+    const requests: Request[] = [];
+    const transport: typeof fetch = async (input, init) => {
+      const req = new Request(input, init);
+      const url = new URL(req.url);
+      expect(url.origin).toBe("https://www.mycellios.com");
+      expect(req.headers.get("authorization") === "Bearer " + apiKey).toBe(true);
+      if (url.pathname === "/v1/models") return Response.json({ data: [free, paid, { ...paid, id: "mycellios/managed/disabled", available: false }] });
+      if (url.pathname === "/v1/account/economy") return Response.json({
+        object: "economic_account", asset: "MYC_MICROCREDITS", balanceMicrounits: 20000, lifetimeMicrounits: 20000,
+        availableMicrounits: available, settledJobs: 0, contributionFundingSupported: true,
+      });
+      expect(req.headers.get("x-mycellios-funding")).toBe("contribution-credits");
+      if (url.pathname === "/v1/managed/quote") return Response.json({ maximumMicrounits: maximum });
+      expect(url.pathname).toBe("/v1/chat/completions");
+      requests.push(req);
+      return Response.json({ choices: [{ finish_reason: "stop", message: { role: "assistant", content: "Answer" } }] }, { status });
+    };
+    const router = createRouter({ prisma: db.prisma, secrets, env: { sandboxProvider: "fake" },
+      modelConnectionFetch: transport, dataDir: process.cwd() } as unknown as RouterDeps);
+    const client = (id: string) => createRouterClient(router, {
+      context: { actor: { userId: id, spaceId, email: email(id), isDeploymentOwner: false } },
+    }).development;
+    const owner = client(peerId);
+    const choices = await owner.directModels({});
+    expect(choices.map(m => m.billing).sort()).toEqual(["credits", "free"]);
+    const model = { provider, id: paid.id, credentialId: connection.id, billing: "credits" as const };
+    const chat = { id: randomUUID(), revision: 0, projectId: null, model, text: "Hello" };
+    await expect(client(userId).directSend(chat)).rejects.toThrow();
+    await expect(owner.directSend({ ...chat, model: { ...model, billing: "free" } })).rejects.toMatchObject({ code: "FORBIDDEN" });
+    await expect(owner.directSend({ ...chat, model: { ...model, credentialId: "foreign" } })).rejects.toMatchObject({ code: "FORBIDDEN" });
+    await expect(owner.directSend(chat)).rejects.toMatchObject({ code: "BAD_GATEWAY" });
+    const freeChat = { ...chat, id: randomUUID(), model: { ...model, id: free.id, billing: "free" as const } };
+    await expect(owner.directSend(freeChat)).rejects.toMatchObject({ code: "BAD_GATEWAY" });
+    expect(requests).toHaveLength(0);
+    maximum = 0;
+    await owner.directSend(freeChat);
+    expect(requests[0]!.headers.get("x-mycellios-max-credit-microunits")).toBe("0");
+    maximum = 10000;
+    available = 9000;
+    await expect(owner.directSend(chat)).rejects.toMatchObject({ code: "BAD_GATEWAY" });
+    expect(requests).toHaveLength(1);
+    available = 20000;
+    status = 202;
+    await expect(owner.directSend(chat)).rejects.toMatchObject({ code: "BAD_GATEWAY" });
+    expect(requests).toHaveLength(2);
+    status = 200;
+    expect((await owner.directSend(chat)).messages.at(-1)?.text).toBe("Answer");
+    expect(requests).toHaveLength(3);
+    expect(requests[2]!.headers.get("idempotency-key")).toMatch(/^direct-[a-f0-9]{64}$/);
+    expect(requests[2]!.headers.get("idempotency-key")).toBe(requests[1]!.headers.get("idempotency-key"));
+    expect(requests[2]!.headers.get("x-mycellios-max-credit-microunits")).toBe("10000");
+    expect(await requests[2]!.json()).toEqual({ model: paid.id, max_tokens: 512, messages: [{ role: "user", content: "Hello" }] });
     expect(await system.bot.count({ where: { spaceId } })).toBe(0);
   }, 30000);
 });

@@ -12,6 +12,7 @@ export const ProjectSummary = z.object({
 export type ProjectSummary = z.infer<typeof ProjectSummary>;
 
 export const DirectModel = z.object({
+  billing: z.enum(["free", "credits"]).optional(),
   credentialId: z.string().min(1).max(200), provider: z.string().min(1).max(120), id: z.string().min(1).max(300),
 });
 export type DirectModel = z.infer<typeof DirectModel>;

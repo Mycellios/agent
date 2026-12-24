@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { connectedModelResolver } from "@mycellios/adapters";
-import { DirectHistory, type Actor, type ModelCatalogEntry } from "@mycellios/contracts";
+import { directMycellios } from "../direct-mycellios.js";
+import { OPENAI_COMPATIBLE_PROVIDER_ID, DirectHistory, type Actor, type ModelCatalogEntry } from "@mycellios/contracts";
 import { ORPCError } from "@orpc/server";
 import { z } from "zod";
 import { desktopModelAccess } from "../../../../packages/adapters/src/desktop-model-access.js";
@@ -11,11 +12,11 @@ export function directChoices(catalog: ModelCatalogEntry[], credentials: { id: s
   return catalog.flatMap(entry => {
     if (!providers.has(entry.provider) || entry.placeholder || entry.protocol === "decisions" || entry.id === "scripted") return [];
     return credentials.filter(c => c.provider === entry.provider && (!entry.credentialIds || entry.credentialIds.includes(c.id)))
-      .map(c => ({ credentialId: c.id, provider: c.provider, id: entry.id, label: entry.label + " · " + (c.label || c.provider) }));
+      .map(c => ({ credentialId: c.id, provider: c.provider, id: entry.id, label: "Personal · " + entry.label + " · " + (c.label || c.provider) }));
   });
 }
 
-export function directContext(messages: DirectHistory["messages"]) {
+function recentMessages(messages: DirectHistory["messages"]) {
   // Only complete exchanges from this conversation, newest first within the budget.
   let start = messages.length - 1;
   let size = messages[start]?.text.length ?? 0;
@@ -23,7 +24,11 @@ export function directContext(messages: DirectHistory["messages"]) {
     size += messages[start - 1]!.text.length + messages[start - 2]!.text.length;
     start -= 2;
   }
-  return { messages: messages.slice(start).map(({ role, text }) => role === "user"
+  return messages.slice(start);
+}
+
+export function directContext(messages: DirectHistory["messages"]) {
+  return { messages: recentMessages(messages).map(({ role, text }) => role === "user"
     ? { role, content: text, timestamp: Date.now() }
     : { role, content: [{ type: "text", text }], timestamp: Date.now(), provider: "history", model: "history",
       api: "openai-completions", stopReason: "stop", usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0,
@@ -42,13 +47,23 @@ function scope(actor: Actor) {
 export function directChatRoutes({ deps, authed, modelRoleCatalog, codexCatalog }: RouterContext) {
   const db = deps.prisma;
   const resolve = connectedModelResolver({ prisma: db, secretStore: deps.secrets, codexCatalog });
-  async function choices(actor: Actor) {
+  async function personalChoices(actor: Actor) {
     const { userId } = scope(actor);
     const credentials = await db.userModelCredential.findMany({ where: { userId }, select: { id: true, provider: true, label: true } });
-    return credentials.length ? directChoices(await modelRoleCatalog(actor, "main"), credentials) : [];
+    return credentials.some(c => providers.has(c.provider)) ? directChoices(await modelRoleCatalog(actor, "main"), credentials) : [];
   }
   return {
-    directModels: authed.development.directModels.handler(({ context }) => choices(context.actor)),
+    directModels: authed.development.directModels.handler(async ({ context }) => {
+      scope(context.actor);
+      const [personal, native] = await Promise.allSettled([
+        personalChoices(context.actor), directMycellios(deps, context.actor, context.signal),
+      ]);
+      const models = [...(native.status === "fulfilled" ? native.value?.choices ?? [] : []),
+        ...(personal.status === "fulfilled" ? personal.value : [])];
+      if (!models.length && (personal.status === "rejected" || native.status === "rejected"))
+        throw new ORPCError("SERVICE_UNAVAILABLE");
+      return models;
+    }),
     directList: authed.development.directList.handler(async ({ context }) => {
       const rows = await db.directChat.findMany({
         where: { ...scope(context.actor), revision: { gt: 0 } },
@@ -70,7 +85,13 @@ export function directChatRoutes({ deps, authed, modelRoleCatalog, codexCatalog 
       if (revision && !row) throw new ORPCError("CONFLICT");
       const messages = row ? DirectHistory.parse(row.history).messages : [];
       if (messages.length >= 400) throw new ORPCError("BAD_REQUEST");
-      if (!(await choices(context.actor)).some(c => c.credentialId === model.credentialId &&
+      const native = model.provider === OPENAI_COMPATIBLE_PROVIDER_ID
+        ? await directMycellios(deps, context.actor, context.signal).catch(() => { throw new ORPCError("SERVICE_UNAVAILABLE"); })
+        : null;
+      if (model.provider === OPENAI_COMPATIBLE_PROVIDER_ID) {
+        if (!native?.choices.some(c => c.credentialId === model.credentialId && c.id === model.id && c.billing === model.billing))
+          throw new ORPCError("FORBIDDEN");
+      } else if (model.billing || !(await personalChoices(context.actor)).some(c => c.credentialId === model.credentialId &&
         c.provider === model.provider && c.id === model.id)) throw new ORPCError("FORBIDDEN");
       const lease = randomUUID();
       const expiresAt = new Date(Date.now() + 180000);
@@ -89,25 +110,30 @@ export function directChatRoutes({ deps, authed, modelRoleCatalog, codexCatalog 
       try {
         const deadline = AbortSignal.timeout(150000);
         const signal = context.signal ? AbortSignal.any([context.signal, deadline]) : deadline;
-        const config = await resolve(owner, model.provider, model.id, undefined, true, null, model.credentialId,
-          undefined, { credentialId: model.credentialId });
-        if (config.callObserver || (!config.apiKey && !config.oauth)) throw new Error("Personal connection required");
-        const transport = desktopModelAccess(config, signal, new Set(), {
-          runId: lease, userId: owner.userId, operationKind: "answer", onUsage: undefined, push: () => undefined,
-        }, "private").desktopTransport!;
         messages.push({ role: "user", text: input.text });
-        const stream = await transport.open(directContext(messages), { maxTokens: Math.min(config.maxTokens ?? 4096, 4096) });
-        try {
-          for (;;) {
-            const batch = await stream.read();
-            if (!batch.done) continue;
-            const result = resultSchema.parse(batch.result);
-            const text = result.content.filter(block => block.type === "text").map(block => block.text).join("").trim();
-            if (!text || text.length > 64000) throw new Error("Missing or oversized response");
-            messages.push({ role: "assistant", text });
-            break;
-          }
-        } finally { await stream.cancel().catch(() => undefined); }
+        if (native) {
+          const text = await native.answer(model, id, revision, recentMessages(messages), signal);
+          messages.push({ role: "assistant", text });
+        } else {
+          const config = await resolve(owner, model.provider, model.id, undefined, true, null, model.credentialId,
+            undefined, { credentialId: model.credentialId });
+          if (config.callObserver || (!config.apiKey && !config.oauth)) throw new Error("Personal connection required");
+          const transport = desktopModelAccess(config, signal, new Set(), {
+            runId: lease, userId: owner.userId, operationKind: "answer", onUsage: undefined, push: () => undefined,
+          }, "private").desktopTransport!;
+          const stream = await transport.open(directContext(messages), { maxTokens: Math.min(config.maxTokens ?? 4096, 4096) });
+          try {
+            for (;;) {
+              const batch = await stream.read();
+              if (!batch.done) continue;
+              const result = resultSchema.parse(batch.result);
+              const text = result.content.filter(block => block.type === "text").map(block => block.text).join("").trim();
+              if (!text || text.length > 64000) throw new Error("Missing or oversized response");
+              messages.push({ role: "assistant", text });
+              break;
+            }
+          } finally { await stream.cancel().catch(() => undefined); }
+        }
         const history = { model, messages };
         await db.directChat.update({ where: { ...where, lease },
           data: { history, revision: revision + 1, lease: null, expiresAt: null } });

@@ -2,7 +2,7 @@ import { beforeEach, expect, it, vi } from "vitest";
 import { directChatRoutes, directChoices, directContext } from "./routes/direct-chat.js";
 
 const { resolve, open } = vi.hoisted(() => ({ resolve: vi.fn(), open: vi.fn() }));
-vi.mock("@mycellios/adapters", () => ({ connectedModelResolver: () => resolve }));
+vi.mock("@mycellios/adapters", () => ({ connectedModelResolver: () => resolve, parseModelSecret: JSON.parse }));
 vi.mock("../../../packages/adapters/src/desktop-model-access.js", () => ({
   desktopModelAccess: () => ({ desktopTransport: { open } }),
 }));
@@ -13,16 +13,20 @@ const catalog = [{ ...model, label: "Test", billing: "key" }];
 const credential = { provider: "openai", id: "mine", label: "Personal" };
 const input = { id: "chat", projectId: "p", revision: 0, text: "Hello", model };
 const handler = { handler: (fn: unknown) => fn };
-function fixture() {
+function fixture(saved?: object) {
   const directChat = { findFirst: vi.fn(), create: vi.fn(), update: vi.fn(), updateMany: vi.fn(), deleteMany: vi.fn() };
   const developmentProject = { findFirst: vi.fn().mockResolvedValue({ id: "p" }) };
   const userModelCredential = { findMany: vi.fn().mockResolvedValue([credential]) };
+  const lookup = vi.fn().mockResolvedValue({ ciphertext: "fixture" });
+  if (saved) userModelCredential.findMany.mockResolvedValue([{ id: "mine", provider: "openai-compatible", secretId: "secret" }]);
+  const modelConnectionFetch = vi.fn();
   const routes = directChatRoutes({
-    deps: { prisma: { directChat, developmentProject, userModelCredential } },
+    deps: { prisma: { directChat, developmentProject, userModelCredential, secret: { findFirst: lookup } },
+      modelConnectionFetch, secrets: { load: async () => JSON.stringify(saved) } },
     modelRoleCatalog: async () => catalog,
     authed: { development: { directModels: handler, directList: handler, directRead: handler, directSend: handler } },
   } as never) as unknown as { directSend(value: unknown): Promise<unknown>; directRead(value: unknown): Promise<unknown> };
-  return { directChat, developmentProject, routes };
+  return { directChat, developmentProject, routes, lookup, modelConnectionFetch };
 }
 beforeEach(() => {
   vi.clearAllMocks();
@@ -77,4 +81,19 @@ it("resumes only the owned history and refuses concurrent sends", async () => {
     { role: "user", content: "Hello" },
   ]);
   expect(directChat.findFirst).toHaveBeenCalledWith({ where: { ...actor, id: "chat", revision: 1 } });
+});
+
+it.each([
+  ["https://www.mycellios.com.example.test/v1", "contribution-credits"],
+  ["https://www.mycellios.com/v1", "wrong-wallet"],
+  ["https://www.mycellios.com/v1/other", "contribution-credits"],
+])("rejects a compatible endpoint or funding mismatch before discovery (%s)", async (baseUrl, funding) => {
+  const { routes, lookup, modelConnectionFetch } = fixture({
+    kind: "openai_compatible", apiKey: "fixture", baseUrl, headers: { "x-mycellios-funding": funding },
+  });
+  const request = { ...input, model: { ...model, provider: "openai-compatible", id: "mycellios/managed/free", billing: "free" } };
+  await expect(routes.directSend({ context: { actor }, input: request })).rejects.toMatchObject({ code: "FORBIDDEN" });
+  expect(lookup).toHaveBeenCalledWith({ where: { userId: "u", spaceId: null, id: "secret" }, select: { ciphertext: true } });
+  expect(modelConnectionFetch).not.toHaveBeenCalled();
+  expect(open).not.toHaveBeenCalled();
 });

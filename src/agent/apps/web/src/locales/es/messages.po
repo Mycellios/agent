@@ -11596,7 +11596,7 @@ msgid "You are signed in. This installation does not yet have access to Mycellio
 msgstr "Tu sesión está iniciada. El acceso a créditos Mycellios aún no está habilitado aquí."
 
 msgid "Use my credits"
-msgstr "Usar mis créditos"
+msgstr "Usar mis Créditos"
 
 msgid "Credits are not enabled in this installation."
 msgstr "Los créditos no están habilitados en esta instalación."
@@ -22188,3 +22188,11 @@ msgstr "Has alcanzado el límite de la conversación. Abre un chat nuevo."
 
 msgid "Could not send the message. Check your connection and try again."
 msgstr "No se pudo enviar el mensaje. Revisa la conexión e inténtalo de nuevo."
+
+#: src/pages/shell/direct-chat.tsx
+msgid "The reply could not be confirmed. Check your Credits before sending again."
+msgstr "No se pudo confirmar la respuesta. Revisa tus Créditos antes de volver a enviar."
+
+#: src/pages/shell/direct-chat.tsx
+msgid "No Credits available. Choose a free model or a personal provider."
+msgstr "No tienes Créditos disponibles. Elige un modelo gratis o un proveedor personal."
