@@ -65,6 +65,7 @@ describeWithDatabase("API authorization and resource isolation", () => {
       agentRuntime: "scripted",
       wakeupDriver: "memory",
       signupsEnabled: "true",
+      sharedComposioEnabled: true, // The isolation fixture creates a connection through the fake provider.
       composio: new ComposioConnector({ client: new FakeComposioClient() }),
     });
     pushTokens = new PrismaPushTokenStore(handles.prisma, encryptionKey);
@@ -463,8 +464,8 @@ describeWithDatabase("API authorization and resource isolation", () => {
       expect.objectContaining({ id: ownerConnection.connectionId }),
     );
     expect(
-      await rpc<{ hits: unknown[] }>(app, intruder, "search/query", { q: ownerBot.name }),
-    ).toEqual({ hits: [] });
+      await rpc<{ hits: unknown[]; more: boolean }>(app, intruder, "search/query", { q: ownerBot.name }),
+    ).toEqual({ hits: [], more: false });
 
     // These endpoints are deliberately idempotent for unknown IDs. Success must not mutate
     // a row in a different workspace or disclose whether it exists.
