@@ -1061,7 +1061,7 @@
   must not mark the underlying chat read. Mico rows open the main chat, while
   Activity links target the exact thread. Conversations order keeps pins first
   across folders within each Space. Manual order restores the folder tree.
-  Verify NeedsYouOverview, its catalog, sidebar-chat-order and sidebar-header-spaces
+  Verify NeedsYouOverview, its catalog, auto-read, sidebar-chat-order and sidebar-header-spaces
   tests. The local web fixture at `/e2e/fixtures/actividad.html` uses sample data.
 
 - The Account and Projects sidebar opens scoped settings independently of the current chat.
