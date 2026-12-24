@@ -1556,7 +1556,7 @@ msgstr "クレジットで続行"
 
 #: src/pages/MessagingSettingsOverlay.tsx
 msgid "Conversations"
-msgstr ""
+msgstr "会話"
 
 #: src/components/ComputersUnavailableHint.tsx
 #: src/pages/model-settings/connection-controls.tsx
@@ -9028,6 +9028,42 @@ msgstr "エラーが発生した Micos：{0} 件"
 #: src/pages/shell/needs-you-group.tsx
 msgid "Hide these alerts"
 msgstr "これらの通知を非表示にする"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "1 pending decision"
+msgstr "判断待ち 1 件"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "{count} pending decisions"
+msgstr "判断待ち {count} 件"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "1 unread chat"
+msgstr "未読のチャット 1 件"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "{chats} unread chats"
+msgstr "未読のチャット {chats} 件"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Waiting for your reply"
+msgstr "返信待ち"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Back to Micos"
+msgstr "Micos に戻る"
+
+#: src/pages/Shell.tsx
+msgid "Back to Activity"
+msgstr "アクティビティに戻る"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "{count} conversations wait for you"
+msgstr "返信待ちの会話 {count} 件"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "What's new"
+msgstr "新着情報"
 
 msgid "Keep for memory reviews"
 msgstr "メモリ確認用に確保"

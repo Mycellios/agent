@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "@playwright/test";
-import { captureScreenshot, completeOnboarding, signup } from "./helpers";
+import { openRunHistory, captureScreenshot, completeOnboarding, signup } from "./helpers";
 
 const EXPIRED_TAKEOVER = "Stopped. This was still waiting for you on the screen.";
 const EXPIRED_MESSAGE_ID = "msg-stuck-expired";
@@ -110,8 +110,8 @@ test("aged queued work is marked and an expired wait leaves a status line", asyn
     });
   });
 
-  const activityToggle = page.getByRole("button", { name: "Activity", exact: true });
-  await activityToggle.click();
+  const activityToggle = page.locator("[data-activity-mode]");
+  await openRunHistory(page);
   await page.reload();
   await expect(activityToggle).toHaveAttribute("aria-pressed", "true");
   await expect(page.getByRole("status", { name: "Loading activity…" })).toBeHidden({

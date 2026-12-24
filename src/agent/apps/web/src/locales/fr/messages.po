@@ -1557,7 +1557,7 @@ msgstr ""
 
 #: src/pages/MessagingSettingsOverlay.tsx
 msgid "Conversations"
-msgstr ""
+msgstr "Discussions"
 
 #: src/components/ComputersUnavailableHint.tsx
 #: src/pages/model-settings/connection-controls.tsx
@@ -3610,7 +3610,7 @@ msgstr "Nouvelle discussion de groupe"
 
 #: src/pages/shell/chat-context.tsx
 msgid "New messages"
-msgstr ""
+msgstr "Nouveaux messages"
 
 #: src/pages/ScratchpadSection.tsx
 msgid "New open-work item"
@@ -9029,6 +9029,42 @@ msgstr "{0} Micos en erreur"
 #: src/pages/shell/needs-you-group.tsx
 msgid "Hide these alerts"
 msgstr "Masquer ces alertes"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "1 pending decision"
+msgstr "1 décision en attente"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "{count} pending decisions"
+msgstr "{count} décisions en attente"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "1 unread chat"
+msgstr "1 discussion non lue"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "{chats} unread chats"
+msgstr "{chats} discussions non lues"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Waiting for your reply"
+msgstr "En attente de votre réponse"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Back to Micos"
+msgstr "Retour aux Micos"
+
+#: src/pages/Shell.tsx
+msgid "Back to Activity"
+msgstr "Retour à l’activité"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "{count} conversations wait for you"
+msgstr "{count} discussions attendent votre réponse"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "What's new"
+msgstr "Nouveautés"
 
 msgid "Check now"
 msgstr "Vérifier maintenant"

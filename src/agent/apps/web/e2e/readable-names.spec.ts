@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { createDb } from "../../../packages/db/src/index";
-import { captureScreenshot, completeOnboarding, openUserSettings, rpc, signup } from "./helpers";
+import { openRunHistory, captureScreenshot, completeOnboarding, openUserSettings, rpc, signup } from "./helpers";
 import { expectReadableNames } from "./visible-name-guard";
 
 test("legacy opaque names never appear in navigation, account, chats or Activity", async ({
@@ -77,7 +77,7 @@ test("legacy opaque names never appear in navigation, account, chats or Activity
     await page.evaluate(() => localStorage.setItem("mycellios.uiLocale", "en"));
     await page.goto(`/app/${bot.id}`);
     await rpc(page, "threads/send", { botId: bot.id, text: "keep working until I stop you" });
-    await page.getByRole("button", { name: "Activity", exact: true }).click();
+    await openRunHistory(page);
     await page.reload();
     await expect(page.getByRole("status", { name: "Loading activity…" })).toBeHidden();
     await expect(page.locator("aside").getByRole("button", { name: /^Bot, / })).toBeVisible();

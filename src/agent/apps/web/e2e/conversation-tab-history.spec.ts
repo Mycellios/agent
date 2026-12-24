@@ -185,6 +185,9 @@ test("a project chat shows its own preloaded messages on its first opening", asy
 });
 
 test("Answer opens the exact task and uses its preloaded question", async ({ page }) => {
+  await page.route("**/rpc/needsYou/list", route => route.fulfill({ json: { json: {
+    available: false, items: [], counts: { now: 0, today: 0 }, nextCursor: null, truncated: false,
+  } } }));
   await signup(page, `task-answer-${Date.now()}@example.test`, "password12", "Task answer");
   await completeOnboarding(page);
   const botId = activeBotId(page);
@@ -230,7 +233,8 @@ test("Answer opens the exact task and uses its preloaded question", async ({ pag
       ...payload.json, current: { ...payload.json.current, bots },
     } } });
   });
-  const answer = page.locator(`[data-needs-you="answer"][data-needs-you-bot="${botId}"]`);
+  await page.getByTestId("needs-you-overview-open").click();
+  const answer = page.locator(`[data-needs-you-item="question"][data-needs-you-bot="${botId}"]`);
   await expect(answer).toBeVisible();
   await expect.poll(() => historyReads).toBe(1);
   await answer.click();

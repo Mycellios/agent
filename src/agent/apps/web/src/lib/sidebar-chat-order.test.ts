@@ -41,3 +41,13 @@ it("sorts each folder by recent activity on request, keeping pins and the saved 
   expect(result.some(group => group.key.endsWith(":unread"))).toBe(false);
   expect(JSON.stringify(groups)).toBe(before);
 });
+it("shows recent conversations across folders without mixing Spaces or losing pins", () => {
+  const input = [...groups, { key: "nested", spaceId: "s1", bots: [row("new", false, "2026-12-01")] }];
+  const before = JSON.stringify(input);
+  const result = orderSidebarChats(input, "inbox", "Unread");
+  expect(result.map(group => group.bots.map(item => item.chat.id))).toEqual([
+    ["pin", "new", "read", "unread", "question"], ["other"],
+  ]);
+  expect(JSON.stringify(input)).toBe(before);
+  expect(orderSidebarChats(input, "manual", "Unread")).toEqual(input);
+});

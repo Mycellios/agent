@@ -9964,27 +9964,6 @@ msgstr "OpenCode no está disponible en este espacio."
 msgid "Create your account and get {SPORE_WELCOME_REWARD} trial Spore with no monetary value."
 msgstr "Crea tu cuenta y recibe {SPORE_WELCOME_REWARD} Spore de prueba sin valor monetario."
 
-msgid "Trial Spore"
-msgstr "Spore de prueba"
-
-msgid "{0} welcome Spore · {1} earned from usage"
-msgstr "{0} Spore de bienvenida · {1} ganados por uso"
-
-msgid "{0} / {1} tokens toward the next Spore"
-msgstr "{0} / {1} tokens para el siguiente Spore"
-
-msgid "Could not load Spore rewards."
-msgstr "No se pudieron cargar las recompensas Spore."
-
-msgid "Loading Spore rewards…"
-msgstr "Cargando recompensas Spore…"
-
-msgid "Earn 1 Spore for every million tokens processed."
-msgstr "Gana 1 Spore por cada millón de tokens procesados."
-
-msgid "Across all your spaces. Trial rewards have no monetary value and are not on-chain."
-msgstr "Cuenta el uso de todos tus espacios. Las recompensas de prueba no tienen valor monetario ni están en blockchain."
-
 msgid "Could not check local voice. Try again."
 msgstr "No se pudo comprobar la voz local. Inténtalo de nuevo."
 
@@ -10358,9 +10337,6 @@ msgstr "Ejemplo de programación · no se están ejecutando tareas"
 
 msgid "Create a Mico"
 msgstr "Crear un Mico"
-
-msgid "Trial balance. No monetary value."
-msgstr "Saldo de prueba. Sin valor monetario."
 
 msgid "How it works"
 msgstr "Cómo funciona"
@@ -21151,10 +21127,6 @@ msgstr "Conexiones de la cuenta"
 msgid "Account settings"
 msgstr "Ajustes de la cuenta"
 
-#: src/pages/usage/UsageWorkspace.tsx
-msgid "Across your account and projects. Trial rewards have no monetary value and are not on-chain."
-msgstr "Incluye tu cuenta y tus proyectos. Las recompensas de prueba no tienen valor monetario ni se registran en la cadena de bloques."
-
 #: src/pages/settings/ProfileOverview.tsx
 msgid "Activity here"
 msgstr "Actividad"
@@ -21714,6 +21686,85 @@ msgstr "Desktop reutiliza PyTorch con CUDA si es compatible. Si hace falta, desc
 #: src/components/TurboGpuControl.tsx
 msgid "Could not prepare PyTorch with CUDA. Check your connection and make sure you have 15 GB free, then try again. Boot settings are unchanged."
 msgstr "No se pudo preparar PyTorch con CUDA. Comprueba tu conexión y asegúrate de tener 15 GB libres antes de reintentar. El arranque sigue sin cambios."
+
+#: src/components/NeedsYouOverview.tsx
+msgid "1 pending decision"
+msgstr "1 decisión pendiente"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "1 unread chat"
+msgstr "1 conversación sin leer"
+
+#: src/pages/Shell.tsx
+msgid "Back to Activity"
+msgstr "Volver a Actividad"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Waiting for your reply"
+msgstr "Esperan tu respuesta"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "{chats} unread chats"
+msgstr "{chats} conversaciones sin leer"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "{count} conversations wait for you"
+msgstr "{count} conversaciones te esperan"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "{count} pending decisions"
+msgstr "{count} decisiones pendientes"
+
+msgid "Previous"
+msgstr "Anterior"
+
+msgid "Page"
+msgstr "Página"
+
+msgid "Map"
+msgstr "Mapa"
+
+msgid "List"
+msgstr "Lista"
+
+msgid "Visible groups"
+msgstr "Grupos visibles"
+
+msgid "See all results"
+msgstr "Ver todos los resultados"
+
+msgid "Search all notes"
+msgstr "Buscar en todas las notas"
+
+msgid "More actions"
+msgstr "Más acciones"
+
+msgid "{name}’s memory"
+msgstr "Memoria de {name}"
+
+msgid "{0} notes · {links} connections"
+msgstr "{0} notas · {links} conexiones"
+
+msgid "Show a group to explore its notes."
+msgstr "Activa un grupo para explorar sus notas."
+
+msgid "Add preferences or context here."
+msgstr "Añade aquí tus preferencias o contexto."
+
+msgid "Showing a selection · See all notes"
+msgstr "Vista parcial · Ver todas las notas"
+
+msgid "Choose a Mico to read its memory or create a note to start a branch."
+msgstr "Elige un Mico para leer su memoria o crea una nota para empezar una rama."
+
+msgid "Dashed lines show [[links]] between notes."
+msgstr "Las líneas discontinuas indican [[enlaces]] entre notas."
+
+msgid "Notes you and your Micos save will appear here."
+msgstr "Aquí aparecerán las notas que guardéis tú y tus Micos."
+
+msgid "Add preferences or context here. Type [[ to connect this memory to another note."
+msgstr "Añade aquí tus preferencias o contexto. Escribe [[ para conectar esta memoria con otra nota."
 
 msgid "AI models"
 msgstr "Modelos de IA"

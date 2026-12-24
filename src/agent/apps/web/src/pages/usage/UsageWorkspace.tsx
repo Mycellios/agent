@@ -1,7 +1,6 @@
 import { LoadingSkeleton } from "../../components/LoadingSkeleton";
 import { useLingui } from "@lingui/react/macro";
-import { TOKENS_PER_TRIAL_SPORE, type Bot, type Space, type UsageDashboard, type UsageDashboardTotals } from "@mycellios/contracts";
-import { useQuery } from "@tanstack/react-query";
+import { type Bot, type Space, type UsageDashboard, type UsageDashboardTotals } from "@mycellios/contracts";
 import { NativeSelectOption, NativeSelect,
   BotAvatar,
   Button,
@@ -74,11 +73,6 @@ export function UsageWorkspace({
     locale = i18n.locale || "en",
     zone = localTimezone();
   const key = `mycellios:usage:${scope}`;
-  const rewards = useQuery({
-    queryKey: ["spore-rewards", scope],
-    queryFn: ({ signal }) => client.usage.sporeRewards(undefined, { signal }),
-    refetchInterval: 60_000,
-  });
   const [filter, setFilter] = useState<Filter>(() => {
     try {
       const saved = JSON.parse(localStorage.getItem(key) ?? "null");
@@ -341,10 +335,7 @@ export function UsageWorkspace({
             size="icon-sm"
             aria-label={t`Refresh usage`}
             disabled={loading}
-            onClick={() => {
-              refresh((value) => value + 1);
-              void rewards.refetch();
-            }}
+            onClick={() => refresh((value) => value + 1)}
           >
             <RefreshCw
               size={15}
@@ -354,28 +345,6 @@ export function UsageWorkspace({
         </div>
       </header>
       <div className="rk-usage-content rk-scroll">
-        <section className="mb-4 rounded-xl border border-border bg-card px-4 py-3" aria-label={t`Trial Spore`}>
-          <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-            <h2 className="text-sm text-muted-foreground">{t`Trial Spore`}</h2>
-            {rewards.data ? <p className="text-2xl font-semibold tabular-nums">{exact(rewards.data.welcome + rewards.data.earned)} Spore</p> : (
-              <p className="text-sm text-muted-foreground" role="status">
-                {rewards.isError ? t`Could not load Spore rewards.` : t`Loading Spore rewards…`}
-              </p>
-            )}
-          </div>
-          <p className="mt-1 text-xs text-muted-foreground">{t`Trial balance. No monetary value.`}</p>
-          <details className="mt-2 text-xs text-muted-foreground">
-            <summary className="w-fit cursor-pointer rounded-sm py-1 underline-offset-4 hover:text-foreground hover:underline focus-visible:outline-2 focus-visible:outline-ring">{t`How it works`}</summary>
-            <div className="space-y-1.5 pt-2">
-              {rewards.data ? <>
-                <p>{t`${exact(rewards.data.welcome)} welcome Spore · ${exact(rewards.data.earned)} earned from usage`}</p>
-                <p className="tabular-nums">{t`${exact(rewards.data.progressTokens)} / ${exact(TOKENS_PER_TRIAL_SPORE)} tokens toward the next Spore`}</p>
-              </> : null}
-              <p>{t`Earn 1 Spore for every million tokens processed.`}</p>
-              <p>{t`Across your account and projects. Trial rewards have no monetary value and are not on-chain.`}</p>
-            </div>
-          </details>
-        </section>
         {error ? (
           <p className="rk-usage-notice text-destructive" role="alert">
             {t`Could not load usage data.`} {error}
