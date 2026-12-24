@@ -22047,8 +22047,8 @@ msgid "Models and all my Micos"
 msgstr "Modelos y todos mis Micos"
 
 #: src/pages/settings/ApiKeyCreateForm.tsx
-msgid "Use account Credits for models. For 90 days, send messages to your current and future Micos across all your Spaces and manage routines created by this key. Disabled messaging stays off."
-msgstr "Usa créditos de la cuenta para modelos. Durante 90 días podrás enviar mensajes a tus Micos actuales y futuros de todos tus espacios y gestionar las rutinas creadas con esta clave. Los mensajes desactivados seguirán desactivados."
+msgid "Use account Credits for models. For 90 days, send messages to your current and future Micos across all your Spaces and manage routines created by this key. Micos with 10 active keys need a free slot first. Disabled messaging stays off."
+msgstr "Usa créditos de la cuenta para modelos. Durante 90 días podrás enviar mensajes a tus Micos actuales y futuros de todos tus espacios y gestionar las rutinas creadas con esta clave. Si un Mico ya tiene 10 claves activas, primero revoca una. Los mensajes desactivados seguirán desactivados."
 
 #: src/pages/settings/ApiKeysSettings.tsx
 msgid "This key requires both the messaging and routine APIs to be enabled."

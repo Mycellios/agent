@@ -228,3 +228,11 @@ it("binds a global grant to the verified remote owner before any Micos exist", a
   await f.client.mycelliosApiKeys.list({ expectedUserId: "owner" });
   expect(f.grants.accountMicoGrant.deleteMany).toHaveBeenCalledWith({ where: { userId: "owner", keyId: result.key.id } });
 });
+
+it("removes the new network key when account-wide authorization cannot be saved", async () => {
+  const f = fixture();
+  f.grants.accountMicoGrant.create.mockRejectedValueOnce(new Error("Database unavailable"));
+  await expect(f.client.mycelliosApiKeys.create({ expectedUserId: "owner", name: "CLI", accountWide: true }))
+    .rejects.toMatchObject({ code: "SERVICE_UNAVAILABLE" });
+  expect(f.transport).toHaveBeenLastCalledWith("https://www.mycellios.com/v1/api-keys/key_new", expect.objectContaining({ method: "DELETE" }));
+});

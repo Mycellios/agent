@@ -715,7 +715,7 @@ it("opens channels and members of a Space someone else owns, without the Space p
     onLeaveSpace,
   });
   try {
-    expect(navIds(view.container)).toEqual(["settings-nav-space-channels", "settings-nav-space-members"]);
+    expect(navIds(view.container)).toEqual(["settings-nav-space-channels", "settings-nav-space-members", "settings-nav-api-keys"]);
     expect(view.container.querySelector('[data-testid="user-settings"]')?.getAttribute("data-settings-section"))
       .toBe("space-channels");
     await view.rerender({ space: { id: "space-shared", name: "Launch", role: "member" }, spaces,
@@ -725,6 +725,9 @@ it("opens channels and members of a Space someone else owns, without the Space p
     expect(view.container.querySelector("[data-testid=\"settings-space\"]")?.tagName).toBe("P");
     await act(async () => panel?.click());
     expect(onLeaveSpace).toHaveBeenCalledWith("space-shared");
+    await view.rerender({ space: { id: "space-shared", name: "Launch", role: "member" }, spaces,
+      section: "api-keys", spaceMembersEnabled: true });
+    expect(view.container.textContent).toContain("Account keys panel");
   } finally {
     await view.cleanup();
   }

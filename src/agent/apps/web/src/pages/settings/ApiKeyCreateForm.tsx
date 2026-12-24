@@ -163,7 +163,7 @@ export function ApiKeyCreateForm({
           {option(
             "allMicos",
             t`Models and all my Micos`,
-            t`Use account Credits for models. For 90 days, send messages to your current and future Micos across all your Spaces and manage routines created by this key. Disabled messaging stays off.`,
+            t`Use account Credits for models. For 90 days, send messages to your current and future Micos across all your Spaces and manage routines created by this key. Micos with 10 active keys need a free slot first. Disabled messaging stays off.`,
             canUnify,
           )}
         </fieldset>

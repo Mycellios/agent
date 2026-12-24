@@ -55,7 +55,8 @@ const NO_MICO_KEYS: MicoApiKeyList = { available: [], keys: [] };
 export function ApiKeysSettingsPanel({
   accountId,
   bots = [],
-}: { accountId?: string; bots?: ReadonlyArray<{ id: string; name: string }> }) {
+  accountOnly = false,
+}: { accountId?: string; accountOnly?: boolean; bots?: ReadonlyArray<{ id: string; name: string }> }) {
   const { t, i18n } = useLingui();
   const rpc = useSpaceRpc();
   const [accountRpc] = useState(() => createSpaceRpc(null));
@@ -91,7 +92,8 @@ export function ApiKeysSettingsPanel({
   useEffect(() => {
     setKeys(null); setLoadError(null); setMicoKeys(null);
     const abort = new AbortController();
-    void rpc.micoApiKeys.list(undefined, { signal: abort.signal })
+    if (accountOnly) setMicoKeys(NO_MICO_KEYS);
+    else void rpc.micoApiKeys.list(undefined, { signal: abort.signal })
       .then((result) => { if (!abort.signal.aborted) setMicoKeys(result); })
       .catch(() => { if (!abort.signal.aborted) setMicoKeys(NO_MICO_KEYS); });
     if (!accountId) {
@@ -109,7 +111,7 @@ export function ApiKeysSettingsPanel({
     return () => abort.abort();
     // `describe` reads only translated copy; the lists follow account and retries.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [accountId, accountRpc, rpc, attempt]);
+  }, [accountId, accountOnly, accountRpc, rpc, attempt]);
 
   async function createAccountKey(name: string, allMicos: boolean): Promise<boolean> {
     if (!accountId || busy) return false;
@@ -275,7 +277,7 @@ export function ApiKeysSettingsPanel({
           />
           {actionError ? <p role="alert" className="px-1 text-sm text-destructive">{actionError}</p> : null}
           {notice ? <p role="status" className="px-1 text-sm text-muted-foreground">{notice}</p> : null}
-          {rows.length === 0 ? (
+          {rows.length === 0 && !micoKeys ? null : rows.length === 0 ? (
             <p className="px-1 text-sm text-muted-foreground">{t`You have no API keys yet.`}</p>
           ) : (
             <SettingsGroup title={t`Your keys`}>
