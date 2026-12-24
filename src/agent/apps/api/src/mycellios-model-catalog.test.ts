@@ -178,4 +178,11 @@ describe("Mycellios account chat catalog", () => {
     expect(entries[0]).toMatchObject({ mycelliosProcessing: "network", billing: "Credits / 1M tokens · Input up to 1 · Output up to 2" });
     expect(entries[0]?.billing).not.toContain("4%");
   });
+  it("does not invent an external service fee for native fixed pricing", async () => {
+    const entries = await readMycelliosChatModels("account", { fetch: vi.fn(async () => Response.json({ data: [
+      { id: "native-text", processing: "network", pricing: {
+        currency: "credits", unit: "token", serviceFeeBasisPoints: 0, input: "0", output: "0", request: "0.01" } },
+    ] })) });
+    expect(entries[0]?.billing).toBe("0.01 Credits / request");
+  });
 });

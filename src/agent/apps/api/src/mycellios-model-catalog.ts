@@ -1,7 +1,7 @@
 import { createOpenAiCompatibleFetch, isChatModelId } from "@mycellios/adapters";
 import type { ModelCatalogEntry } from "@mycellios/contracts";
 import {
-  knownModelContextWindow,
+  knownModelContextWindow, MAX_MODEL_MAX_TOKENS,
   OPENAI_COMPATIBLE_PROVIDER_ID,
   productBrand,
 } from "@mycellios/contracts";
@@ -29,15 +29,16 @@ function perMillion(value: string): string {
 function creditBilling(pricing:NonNullable<ReturnType<typeof managedPrice>>) {
   const zero=(value:string)=>/^0(?:\.0+)?$/.test(value);
   const fixed=pricing.request&&!zero(pricing.request)?`${pricing.request} Credits / request`:null;
-  if(zero(pricing.input)&&zero(pricing.output))return fixed?`${fixed} · 4% included`:"0 Credits";
-  return `Credits / 1M tokens · Input ${pricing.estimate==="maximum"?"up to ":""}${perMillion(pricing.input)} · Output ${pricing.estimate==="maximum"?"up to ":""}${perMillion(pricing.output)}${fixed?` · ${fixed}`:""}${pricing.serviceFeeBasisPoints===400?" · 4% included":""}`;
+  const fee = pricing.serviceFeeBasisPoints === 400 ? " · 4% included" : "";
+  if (zero(pricing.input) && zero(pricing.output)) return fixed ? fixed + fee : "0 Credits";
+  return `Credits / 1M tokens · Input ${pricing.estimate==="maximum"?"up to ":""}${perMillion(pricing.input)} · Output ${pricing.estimate==="maximum"?"up to ":""}${perMillion(pricing.output)}${fixed?` · ${fixed}`:""}${fee}`;
 }
 
 /** Account-scoped discovery only. No inference, credit changes or key creation. */
 export async function readMycelliosChatModels(
   token: string,
   options: { fetch?: typeof fetch; signal?: AbortSignal; credentialId?: string } = {},
-): Promise<ModelCatalogEntry[]> {
+): Promise<(ModelCatalogEntry & { outputLimit?: number })[]> {
   const signal = AbortSignal.any([
     AbortSignal.timeout(12_000),
     ...(options.signal ? [options.signal] : []),
@@ -75,7 +76,7 @@ export async function readMycelliosChatModels(
   }
   if (!Array.isArray(body.data)) throw new Error("Invalid Mycellios model catalog.");
   const seen = new Set<string>();
-  const result: ModelCatalogEntry[] = [];
+  const result: (ModelCatalogEntry & { outputLimit?: number })[] = [];
   for (const item of body.data) {
     if (!item || typeof item !== "object") continue;
     const row = item as Record<string, unknown>;
@@ -121,6 +122,9 @@ export async function readMycelliosChatModels(
       ...(pricing ? { mycelliosProcessing: row.processing as "external" | "network", mycelliosPricing: pricing }
         : row.processing === "network" ? { mycelliosProcessing: "network" as const } : {}),
       live: true,
+      ...(typeof row.max_output_tokens === "number" && Number.isSafeInteger(row.max_output_tokens)
+        && row.max_output_tokens > 0 && row.max_output_tokens <= MAX_MODEL_MAX_TOKENS
+        ? { outputLimit: row.max_output_tokens } : {}),
       // The coordinator's own figure for the route; absent or malformed means unknown.
       ...(knownModelContextWindow(row.context_length) !== undefined
         ? { contextWindow: row.context_length as number }

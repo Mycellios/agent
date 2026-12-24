@@ -1357,6 +1357,10 @@
   untrusted. Sidebar search also returns side-conversation messages (opening ?task=)
   with kind filters, and each chat has an in-chat search (threads.searchMessages); both
   keep blind-index token matching for encrypted messages.
+  Direct chat clients can send text without a Mico. Scope encrypted titles and
+  history to the owner and Space. Require an explicit paid selection, check the
+  live account catalog and quote, and never change the payer on a retry. Test
+  direct-chat and content-encryption on an isolated PostgreSQL database.
   The + (also Ctrl/Cmd+Shift+O, the picker and the Mico's sidebar menu) opens a draft
   tab (`?draft=1`, no thread): its composer keeps unsent text per Mico under
   `bot:<id>:new-conversation`, and its first message creates the conversation with the
