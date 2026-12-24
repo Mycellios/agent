@@ -102,6 +102,27 @@ describe("built-in Mycellios account provider", () => {
     await f.provider.ensure(actor, new Headers());
     expect(f.rows).not.toHaveBeenCalled(); expect(f.token).not.toHaveBeenCalled(); expect(f.persist).not.toHaveBeenCalled();
   });
+  it.each([true, false])("serializes different default choices and reuses one key (explicit first: %s)", async explicitFirst => {
+    const f = fixture();
+    let release!: () => void;
+    const gate = new Promise<void>(resolve => { release = resolve; });
+    f.token.mockImplementationOnce(async () => {
+      await gate;
+      return "synthetic-linked-session";
+    });
+    const explicit = () => f.provider.connect(actor, new Headers());
+    const automatic = () => f.provider.ensure(actor, new Headers());
+    const first = explicitFirst ? explicit() : automatic();
+    await vi.waitFor(() => expect(f.token).toHaveBeenCalledOnce());
+    const second = explicitFirst ? f.provider.connect(actor, new Headers(), undefined, false) : explicit();
+    f.rows.mockResolvedValue([{ id: "fixture-connection", secretId: "fixture-secret" }]);
+    release();
+    await Promise.all([first, second]);
+    expect(f.persist.mock.calls.map(call => [call[2].makeDefault, call[2].credentialId])).toEqual([
+      [explicitFirst, null], [!explicitFirst, "fixture-connection"],
+    ]);
+    expect(f.transport.mock.calls.filter(([url, init]) => String(url).endsWith("/api-keys") && init?.method === "POST")).toHaveLength(1);
+  });
   it("coalesces concurrent account setup across different Spaces", async () => {
     const f = fixture();
     await Promise.all([f.provider.ensure(actor, new Headers()), f.provider.ensure({ ...actor, spaceId: "other-space" }, new Headers())]);

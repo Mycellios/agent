@@ -10,10 +10,17 @@ import type { RouterDeps } from "./router.js";
 
 /** Account setup creates no inference, reservation or credit award. */
 export function createMycelliosProvider(deps: RouterDeps, codexCatalog: CodexLiveCatalog) {
-  const pending = new Map<string, ReturnType<typeof persistModelCredential>>();
+  const pending = new Map<string, { makeDefault: boolean; setup: ReturnType<typeof persistModelCredential> }>();
   async function connect(actor: Actor, headers?: Headers, signal?: AbortSignal, makeDefault = true) {
-    const active = pending.get(actor.userId);
-    if (active) return active;
+    // Only identical choices can share the write. A different choice must
+    // re-read the saved connection after the first write, never mint a second key.
+    for (;;) {
+      if (signal?.aborted) throw new ORPCError("SERVICE_UNAVAILABLE");
+      const active = pending.get(actor.userId);
+      if (!active) break;
+      if (active.makeDefault === makeDefault) return active.setup;
+      await active.setup;
+    }
     const setup = (async () => {
       const existing = await ownedMycelliosConnection(deps, actor.userId);
       let token = existing?.saved.apiKey;
@@ -49,9 +56,9 @@ export function createMycelliosProvider(deps: RouterDeps, codexCatalog: CodexLiv
         throw error;
       }
     })();
-    pending.set(actor.userId, setup);
+    pending.set(actor.userId, { makeDefault, setup });
     try { return await setup; }
-    finally { if (pending.get(actor.userId) === setup) pending.delete(actor.userId); }
+    finally { if (pending.get(actor.userId)?.setup === setup) pending.delete(actor.userId); }
   }
   return {
     connect,
