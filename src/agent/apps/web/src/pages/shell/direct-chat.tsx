@@ -64,7 +64,7 @@ export function DirectChat({ rpc, user, space, id, draft, projectId, onMenu, onC
   });
   const account = !wallet.isError && wallet.data?.contributionFundingSupported ? wallet.data : null;
   const balance = account ? Math.max(0, account.availableMicrounits ?? account.balanceMicrounits - (account.reservedMicrounits ?? 0)) : null;
-  const blocked = models.isError || (model?.billing === "credits" && (wallet.isFetching || !balance));
+  const blocked = awaitingReply || models.isError || (model?.billing === "credits" && (wallet.isFetching || !balance));
   const ready = draft || !!history.data;
   const messages = history.data?.messages ?? [];
   const full = messages.length >= 400;

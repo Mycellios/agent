@@ -22196,3 +22196,15 @@ msgstr "No se pudo confirmar la respuesta. Revisa tus Créditos antes de volver 
 #: src/pages/shell/direct-chat.tsx
 msgid "No Credits available. Choose a free model or a personal provider."
 msgstr "No tienes Créditos disponibles. Elige un modelo gratis o un proveedor personal."
+
+#: src/pages/shell/direct-chat.tsx
+msgid "Mycellios is checking this request. The reply is pending. Do not resend it."
+msgstr "Mycellios está comprobando la solicitud. La respuesta sigue pendiente. No vuelvas a enviar el mensaje."
+
+#: src/pages/shell/direct-chat.tsx
+msgid "Mycellios models are unavailable. Retry or choose a personal connection."
+msgstr "Los modelos de Mycellios no están disponibles. Inténtalo de nuevo o elige una conexión personal."
+
+#: src/pages/shell/direct-chat.tsx
+msgid "Personal models are unavailable. Retry or choose a Mycellios model."
+msgstr "Los modelos de tus conexiones personales no están disponibles. Inténtalo de nuevo o elige un modelo de Mycellios."

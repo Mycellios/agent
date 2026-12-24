@@ -144,18 +144,19 @@ it.each(["partial", "personal outage", "offline"])("requires explicit selection 
   expect(el.textContent).toContain("Choose a model");
 });
 
-it("keeps a pending request visible after a hold exhausts the available balance", async () => {
+it.each([0, 10000])("prevents resending a pending request with %i available", async remaining => {
   const { balance, show, development, wait, el } = setupDirectChat();
   balance(20000);
   const send = await show("pending", false);
   development.directSend.mockRejectedValueOnce({ code: "DIRECT_PENDING" });
-  balance(0);
+  balance(remaining);
   expect(send.disabled).toBe(false);
   await act(() => { el.querySelector("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })); });
   await wait();
   expect(el.textContent).toContain("pending");
   expect(el.textContent).not.toContain("Choose a free model");
   expect(send.disabled).toBe(true);
+  await act(() => { el.querySelector("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })); });
   expect(development.directSend).toHaveBeenCalledOnce();
 });
 

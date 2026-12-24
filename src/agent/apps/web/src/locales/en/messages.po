@@ -21858,3 +21858,15 @@ msgstr "The reply could not be confirmed. Check your Credits before sending agai
 #: src/pages/shell/direct-chat.tsx
 msgid "No Credits available. Choose a free model or a personal provider."
 msgstr "No Credits available. Choose a free model or a personal provider."
+
+#: src/pages/shell/direct-chat.tsx
+msgid "Mycellios is checking this request. The reply is pending. Do not resend it."
+msgstr "Mycellios is checking this request. The reply is pending. Do not resend it."
+
+#: src/pages/shell/direct-chat.tsx
+msgid "Mycellios models are unavailable. Retry or choose a personal connection."
+msgstr "Mycellios models are unavailable. Retry or choose a personal connection."
+
+#: src/pages/shell/direct-chat.tsx
+msgid "Personal models are unavailable. Retry or choose a Mycellios model."
+msgstr "Personal models are unavailable. Retry or choose a Mycellios model."
