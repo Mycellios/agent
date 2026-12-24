@@ -3,6 +3,7 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import { createRoot } from "react-dom/client";
 import { MemoryRouter, Routes, Route } from "react-router-dom";
 import { TooltipProvider } from "@mycellios/ui-web";
+import { withSpaceHeaders } from "../../src/lib/rpc";
 import { bootstrapI18n, i18n } from "../../src/lib/i18n";
 import { applyResolvedAppearance } from "../../src/lib/ui-appearance";
 import { queryClient, QueryUserProvider, setQueryUser } from "../../src/lib/query";
@@ -36,7 +37,7 @@ const topics = ["Integración con LeadFlow","Informe semanal"].map((title,index)
   createdAt:ago(1800),updatedAt:ago(10+index*60),runId:null,error:null,progress:null
 }));
 const me = { spaceId,userId,timezone:"Europe/Madrid",needsSignupSurvey:false,needsModel:false,billingEnabled:false,
-  defaultModel:"demo",defaultProvider:"demo",email:"demo@example.invalid",name:"Daniel" };
+  defaultModel:"demo",defaultProvider:"demo",email:"demo@example.invalid",name:"Demo" };
 const current = {bots,groups:[],botSections:[]};
 const project = { ...current,id:"marketing",name:"Marketing",isDefault:false,hasContent:true,
   bots:[{...bots[7]!,id:"hugo",spaceId:"marketing",threadId:"hugo-main",name:"Hugo",unread:true,
@@ -56,7 +57,9 @@ window.fetch = async (resource, init) => {
   }
   const raw = request.method==="GET"?url.searchParams.get("data"):await request.text();
   const input = raw?JSON.parse(raw).json??{}:{};
-  const inProject = request.headers.get("x-rakazo-space-id")==="marketing";
+  const inProject = Array.from(withSpaceHeaders(undefined, "marketing")).some(
+    ([key, value]) => value === "marketing" && request.headers.get(key) === value,
+  );
   const roster = inProject ? project : current;
   const navigation = {current:roster,spaces,sharedSpaces:[]};
   const bot = roster.bots.find(b=>b.id===input.botId)??roster.bots[0]!;
