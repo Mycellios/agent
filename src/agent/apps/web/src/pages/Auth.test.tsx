@@ -203,7 +203,7 @@ it.each(["in", "up"] as const)("offers SSO and hides credentials on %s", async (
   expect(host.textContent).toContain("Continue with Example");
   expect(host.querySelector("input")).toBeNull();
   // Desktop readiness depends on this marker when SSO is the only option.
-  expect(host.querySelector('[data-rakazo-surface="auth"]')).not.toBeNull();
+  expect(host.querySelector('[data-mycellios-surface="auth"]')).not.toBeNull();
   const sso = host.querySelector("button")!;
   expect(sso.dataset.variant).toBe("default");
   expect(sso.className).toContain("w-full");
@@ -215,7 +215,7 @@ it("retries failed capabilities without exposing a password form", async () => {
   await render();
   expect(host.textContent).toContain("Could not load sign-in options");
   expect(host.querySelector("input")).toBeNull();
-  expect(host.querySelector('[data-rakazo-surface="auth"]')).not.toBeNull();
+  expect(host.querySelector('[data-mycellios-surface="auth"]')).not.toBeNull();
   const retry = [...host.querySelectorAll("button")].find(
     (button) => button.textContent === "Retry",
   )!;

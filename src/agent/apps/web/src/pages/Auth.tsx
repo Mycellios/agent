@@ -590,7 +590,7 @@ export function AuthFrame({
 }) {
   return (
     <div className="flex min-h-full items-center justify-center bg-background px-6 py-16 text-foreground">
-      <form data-rakazo-surface="auth" onSubmit={onSubmit} className="flex w-full min-w-0 max-w-[380px] flex-col items-center">
+      <form data-mycellios-surface="auth" onSubmit={onSubmit} className="flex w-full min-w-0 max-w-[380px] flex-col items-center">
         <div className="flex items-center gap-4">
           <div className="flex size-[72px] items-center justify-center rounded-[20px] bg-[#3f9f78]/15" aria-hidden="true">
             <AuthMushroomMark />
