@@ -4973,7 +4973,7 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
         };
   const renderHeaderActions = (close?: () => void) => (
     <>
-    {active && currentSpaceId && !inGroup && !taskScope && !call && !voiceConversation && !desktopBridge() ?
+    {!guestMode && active && currentSpaceId && !inGroup && !taskScope && !call && !voiceConversation && !desktopBridge() ?
       <Dive key={JSON.stringify([userId, currentSpaceId, active.id])} bot={active} space={currentSpaceId} /> : null}
     {active && !inGroup ? <NewChatControl key={`context-actions:${active.id}`} botId={active.id} name={active.name} color={active.color}
       canCompact={canCompactActive} request={contextRequest} onRequestHandled={clearContextRequest}

@@ -590,8 +590,8 @@
   in the main process. Verify floating-window, desktop-companions,
   companion-renderer, window-icon and floating-chats tests.
 
-- Guest chat (specs/guest-chat/spec.md at the repository root) replaces the signed-out
-  welcome page on the bare `/` route, and the sign-in redirect on the bare `/app` route
+- Guest chat (specs/guest-chat/spec.md at the repository root) replaces the sign-in
+  redirect on the bare `/` and `/app` routes
   (hosted `/agent` redirects there), of an ordinary browser tab when the coordinator's
   `/mobile/v1/guest/config` reports it enabled; deep links, Desktop, the Android host,
   native WebViews and installed PWAs keep sign-in. `GuestEntry` shows the ordinary Shell
