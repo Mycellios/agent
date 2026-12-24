@@ -4,7 +4,7 @@
   Keep webhook recovery bounded to safe server turns before any output or
   action. Never replay Desktop receipts or uncertain payments. Check
   pi-runtime-fallback, server-failover and executor-routine-failure tests.
-  After a native or Muse refusal on Desktop before any output or action,
+  After a provider refusal on Desktop before any output or action,
   server failover preserves the first receipt and uses the existing
   nativeSignInBackup segment once. Keep this decision across approval and
   lease changes. Check executor-turn-checkpoint and desktop-agent-runtime.

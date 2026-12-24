@@ -11305,10 +11305,9 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
           // move to the one spare segment, including when payment approval intervenes.
           const dispatchedOnDesktop = desktopRunDispatched && computerKind === "desktop";
           if (dispatchedOnDesktop && (turnModel?.nativeQuotaBackup || current.limitResetAt)) return false;
-          const desktopBackup = dispatchedOnDesktop && (nativeEngine || Boolean(museScope));
-          if (desktopBackup && (turnStarted || modelSwitches.length || checkpointAtClaim || takeoverResume ||
+          if (dispatchedOnDesktop && (turnStarted || modelSwitches.length || checkpointAtClaim || takeoverResume ||
               heldForTakeover || latestRestartCapture || storedTurnCheckpoint || effectOccurrences.length)) return false;
-          const segment = desktopBackup ? { desktopBackup: true as const } : {};
+          const segment = dispatchedOnDesktop ? { desktopBackup: true as const } : {};
           let askFirst: { candidate: ModelRoleChoice; servedBy: string | null; costClass: RouteCostClass } | undefined;
           const pendingCharge = input.pendingCharge || turnModel?.failover?.pendingCharge;
           const tried = new Set(turnModel?.failover?.tried ?? []);
@@ -11371,7 +11370,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
                   id: runId, status: "running", leaseOwner: workerId, leaseFence: fence,
                   task: { paused: false },
                   ...(messagingChannelRun ? { messagingMirroredAt: null } : {}),
-                  ...(desktopBackup ? { checkpoint: null } : {}), firstResponseAt: null, effects: { none: {} },
+                  ...(dispatchedOnDesktop ? { checkpoint: null } : {}), firstResponseAt: null, effects: { none: {} },
                 },
                 data: {
                   status: "queued", leaseOwner: null, leaseExpiresAt: null,
@@ -11410,7 +11409,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
             const staged = await deps.prisma.run.updateMany({
               where: {
                 id: runId, status: "running", leaseOwner: workerId, leaseFence: fence,
-                task: { paused: false }, ...(desktopBackup ? { checkpoint: null } : {}), firstResponseAt: null, effects: { none: {} },
+                task: { paused: false }, ...(dispatchedOnDesktop ? { checkpoint: null } : {}), firstResponseAt: null, effects: { none: {} },
               },
               data: {
                 modelProvider: candidate.provider,

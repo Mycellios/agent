@@ -1344,7 +1344,7 @@ describe("server-side failover", () => {
     return { model, state, calls };
   }
 
-  it.each(["claude", "muse", "second refusal", "before dispatch", "after output"] as const)(
+  it.each(["pi", "claude", "muse", "second refusal", "before dispatch", "after output"] as const)(
     "keeps the Desktop receipt separate across server failover (%s)", async scenario => {
       const model = await startModelEmulator({ steps: [] });
       const runtime = new PiAgentRuntime();
@@ -1354,7 +1354,7 @@ describe("server-side failover", () => {
         segments.push(desktopAgentSegmentId(request));
         if (segments.length === 1) {
           if (scenario === "after output") yield { type: "text", text: "Started working." };
-          if (scenario === "muse") throw new ModelAccountError(providerLimit);
+          if (scenario === "muse" || scenario === "pi") throw new ModelAccountError(providerLimit);
           throw nativeAgentProtocolError({ status: 402 });
         }
         if (scenario === "second refusal") throw new ModelAccountError(providerLimit);
@@ -1365,7 +1365,7 @@ describe("server-side failover", () => {
         state.run.trigger = "user";
         state.ownerDefaults.automaticBackup = true;
         if (scenario === "muse") state.botSettings.modelId = "mycellios/managed/vast/muse";
-        else state.botSettings.agentEngine = "claude";
+        else if (scenario !== "pi") state.botSettings.agentEngine = "claude";
         const backup = "mycellios/managed/antseed/deepseek";
         state.extraConnections.push({ ...state.credentialFixture, id: "backup-credential", secretId: "fixture-credits" });
         for (const [index, modelId] of [backup, "mycellios/managed/antseed/alternative"].entries()) {
