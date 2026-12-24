@@ -11300,7 +11300,15 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
          * skipped, and a route outside the person's own list is used only when it is already paid for.
          */
         const moveToBackup = async (input: { reason: "limit" | "unavailable"; failedFrom: string; skipHeld: boolean; mayAsk?: boolean; pendingCharge?: boolean }): Promise<boolean> => {
-          if (splitChat) return false;
+          if (splitChat || turnModel?.failover?.desktopBackup) return false;
+          // Desktop receipts survive a new lease. Only a refused, untouched primary can
+          // move to the one spare segment, including when payment approval intervenes.
+          const dispatchedOnDesktop = desktopRunDispatched && computerKind === "desktop";
+          if (dispatchedOnDesktop && (turnModel?.nativeQuotaBackup || current.limitResetAt)) return false;
+          const desktopBackup = dispatchedOnDesktop && (nativeEngine || Boolean(museScope));
+          if (desktopBackup && (turnStarted || modelSwitches.length || checkpointAtClaim || takeoverResume ||
+              heldForTakeover || latestRestartCapture || storedTurnCheckpoint || effectOccurrences.length)) return false;
+          const segment = desktopBackup ? { desktopBackup: true as const } : {};
           let askFirst: { candidate: ModelRoleChoice; servedBy: string | null; costClass: RouteCostClass } | undefined;
           const pendingCharge = input.pendingCharge || turnModel?.failover?.pendingCharge;
           const tried = new Set(turnModel?.failover?.tried ?? []);
@@ -11363,7 +11371,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
                   id: runId, status: "running", leaseOwner: workerId, leaseFence: fence,
                   task: { paused: false },
                   ...(messagingChannelRun ? { messagingMirroredAt: null } : {}),
-                  firstResponseAt: null, effects: { none: {} },
+                  ...(desktopBackup ? { checkpoint: null } : {}), firstResponseAt: null, effects: { none: {} },
                 },
                 data: {
                   status: "queued", leaseOwner: null, leaseExpiresAt: null,
@@ -11374,7 +11382,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
                     provider: candidate.provider, modelId: candidate.modelId,
                     credentialId: servedBy ?? candidate.credentialId ?? null,
                     thinkingLevel: candidate.thinkingLevel ?? null,
-                    failover: { tried: [...tried, key].slice(-40), from: input.failedFrom, reason: input.reason, costClass, ...(pendingCharge ? { pendingCharge: true } : {}) },
+                    failover: { ...segment, tried: [...tried, key].slice(-40), from: input.failedFrom, reason: input.reason, costClass, ...(pendingCharge ? { pendingCharge: true } : {}) },
                   },
                 },
               });
@@ -11402,7 +11410,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
             const staged = await deps.prisma.run.updateMany({
               where: {
                 id: runId, status: "running", leaseOwner: workerId, leaseFence: fence,
-                task: { paused: false }, firstResponseAt: null, effects: { none: {} },
+                task: { paused: false }, ...(desktopBackup ? { checkpoint: null } : {}), firstResponseAt: null, effects: { none: {} },
               },
               data: {
                 modelProvider: candidate.provider,
@@ -11412,7 +11420,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
                   provider: candidate.provider, modelId: candidate.modelId,
                   credentialId: servedBy ?? candidate.credentialId ?? null,
                   thinkingLevel: candidate.thinkingLevel ?? null,
-                  failover: { tried: [...tried, key].slice(-40), from: input.failedFrom, reason: input.reason, costClass, approval },
+                  failover: { ...segment, tried: [...tried, key].slice(-40), from: input.failedFrom, reason: input.reason, costClass, approval },
                 },
               },
             });
@@ -11739,7 +11747,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
               } : {}),
               // A routine run that waited for a usage limit (limitResetAt) starts on the PC again
               // as this same second segment, which older PCs know: the first start's receipt stays.
-              nativeSignInBackup: (turnModel?.nativeQuotaBackup || current.limitResetAt) && computerKind === "desktop"
+              nativeSignInBackup: (turnModel?.nativeQuotaBackup || turnModel?.failover?.desktopBackup || current.limitResetAt) && computerKind === "desktop"
                 ? true : undefined,
               resetNativeSession: Boolean(priorExecutedTurn && priorExecutedTurn.modelProvider !== runModelProvider),
               threadId: thread.id,

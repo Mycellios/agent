@@ -14,6 +14,8 @@ export const FailoverRecordSchema = z.object({
   reason: z.enum(["limit", "unavailable"]),
   costClass: z.enum(["included", "metered", "credits"]),
   pendingCharge: z.literal(true).optional(),
+  /** The initial Desktop receipt is spent. Only the fixed backup segment remains. */
+  desktopBackup: z.literal(true).optional(),
   /**
    * Set while the person is asked to pay for this route (sha256 of its key). The run waits for
    * their answer and starts on this route only once the approval is recorded on it.
