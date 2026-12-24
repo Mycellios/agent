@@ -460,3 +460,18 @@ it("renews the linked Dev account on direct catalog refresh without a bootstrap"
     expect(f.transport.mock.calls.some(([url]) => String(url).endsWith("/api-keys"))).toBe(true);
   } finally { vi.unstubAllEnvs(); }
 });
+
+it("keeps the credential id for renewal without exposing a legacy key in Dev", async () => {
+  const f = fixture(true);
+  f.connected();
+  f.secret.mockResolvedValue({ ciphertext: "fixture" });
+  vi.stubEnv("MYCELLIOS_LOCAL_ACCOUNT_ENABLED", "1");
+  try {
+    const { ownedMycelliosConnection } = await import("./mycellios-owned-connection.js");
+    const result = await ownedMycelliosConnection(f.deps, f.actor.userId);
+    expect(result?.credential.id).toBe("fixture-credential");
+    expect(result?.saved.apiKey).toBeUndefined();
+  } finally {
+    vi.unstubAllEnvs();
+  }
+});

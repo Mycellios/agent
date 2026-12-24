@@ -4284,6 +4284,7 @@
   the exact zero-price mycellios/managed/free route. Never authorize the Dev
   OAuth client as a general payer. A rejected temporary key can be renewed
   through the linked session without fetching the wallet.
+  Block paid media, video editing and checkout in Dev even with legacy keys.
   With the dedicated Dev client enabled, new sign-ins use the shared Mycellios
   account flow exclusively. Keep project-preview data and existing sessions.
   Never expose a password form as a fallback on an identity service outage.

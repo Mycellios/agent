@@ -8,7 +8,7 @@ export function devIdentityEnvironment(value) {
  if(value?.client_id!==DEV_OIDC_CLIENT || typeof value.client_secret!=='string' || value.client_secret.length<24 ||
    !Array.isArray(value.redirect_uris) || value.redirect_uris.length!==1 || value.redirect_uris[0]!==DEV_OIDC_CALLBACK)
   throw new Error('Invalid dedicated local Mycellios identity');
- return {MYCELLIOS_LOCAL_ACCOUNT_ENABLED:'1',AUTH_PASSWORD_ENABLED:'false',MYCELLIOS_SSO_ENABLED:'true',OIDC_ISSUER:'https://www.mycellios.com/agent/auth/v1',OIDC_CLIENT_ID:DEV_OIDC_CLIENT,OIDC_CLIENT_SECRET:value.client_secret,OIDC_NAME:'Mycellios',OIDC_SCOPES:'openid email profile'};
+ return {MYCELLIOS_LOCAL_ACCOUNT_ENABLED:'1',MYCELLIOS_MEDIA_STUDIO_ENABLED:'false',AUTH_PASSWORD_ENABLED:'false',MYCELLIOS_SSO_ENABLED:'true',OIDC_ISSUER:'https://www.mycellios.com/agent/auth/v1',OIDC_CLIENT_ID:DEV_OIDC_CLIENT,OIDC_CLIENT_SECRET:value.client_secret,OIDC_NAME:'Mycellios',OIDC_SCOPES:'openid email profile'};
 }
 export function loadDevIdentityEnvironment() {
  if(!existsSync(new URL('../.cache/local-sso-enabled',import.meta.url)))return {};

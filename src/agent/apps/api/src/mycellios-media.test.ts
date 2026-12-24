@@ -45,3 +45,13 @@ it("never returns the saved provider key or forwards a caller-selected URL",asyn
  vi.stubEnv("MYCELLIOS_MANAGED_APPS_ENABLED","true");const f=setup(),response=await f.call("quote","alice");expect(response.status).toBe(200);
  expect(await response.text()).not.toContain("private-fixture");expect(f.upstream.mock.calls[0]?.[0]).toBe(productBrand.apiBaseUrl+"/managed/media/quote");
 });
+
+it.each(["models", "execute", "checkout"])("blocks Dev media %s before looking up a legacy key", async action => {
+  vi.stubEnv("MYCELLIOS_LOCAL_ACCOUNT_ENABLED", "1");
+  vi.stubEnv("MYCELLIOS_MEDIA_STUDIO_ENABLED", "true");
+  vi.stubEnv("MYCELLIOS_MANAGED_APPS_ENABLED", "true");
+  const f = setup();
+  expect((await f.call(action, "alice")).status).toBe(403);
+  expect(f.lookup).not.toHaveBeenCalled();
+  expect(f.upstream).not.toHaveBeenCalled();
+});

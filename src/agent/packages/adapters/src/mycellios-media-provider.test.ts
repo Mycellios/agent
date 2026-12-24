@@ -5,7 +5,7 @@ import type { PrismaClient } from "@mycellios/db";
 import { describe, expect, it, vi } from "vitest";
 import { buildMediaApprovalCard, formatCreditMicrounits, mediaApprovalDetail } from "./media-approval-card.js";
 import { generateMediaFromTool } from "./media-generation-tools.js";
-import { MycelliosCreditMediaProvider } from "./mycellios-media-provider.js";
+import { MycelliosCreditMediaProvider, mycelliosCreditMediaEnabled, ownedMycelliosApiKey } from "./mycellios-media-provider.js";
 
 // The fetch is a local fixture: nothing reaches the canonical service.
 const BASE = productBrand.apiBaseUrl;
@@ -305,4 +305,16 @@ describe("Credit-funded media tool", () => {
       data: { status: "media_failed" },
     });
   });
+});
+
+it("never searches for legacy media keys in a free-only Dev worker", async () => {
+  vi.stubEnv("MYCELLIOS_LOCAL_ACCOUNT_ENABLED", "1");
+  vi.stubEnv("MYCELLIOS_MEDIA_STUDIO_ENABLED", "true");
+  try {
+    const findMany = vi.fn().mockResolvedValue([{ secretId: "first" }, { secretId: "legacy" }]);
+    const deps = { prisma: { userModelCredential: { findMany } } };
+    expect(await ownedMycelliosApiKey(deps as never, "owner")).toBeNull();
+    expect(findMany).not.toHaveBeenCalled();
+    expect(mycelliosCreditMediaEnabled()).toBe(false);
+  } finally { vi.unstubAllEnvs(); }
 });
