@@ -3657,8 +3657,9 @@
   New accounts enter their default team's chat after any required signup survey,
   without waiting for model discovery. Keep terms, voluntary analytics and import
   available. Reads of me, bootstrap and credentials must not provision connections.
-  Shell recognizes the automatic team from the first Mico and a default roster
-  member in the account Space, independently of browser storage. A lone first
+  Auto-connect only during a pending first signup in this tab, scoped to the
+  account, Space and default team. Clear on success or Settings. The roster
+  alone never opts an existing account into free providers. A lone first
   Mico may be an import. Offer manual setup in chat and never gate re-entry
   on a model. Without a signup survey, keep preferences and import in chat.
   Scope models.connectFreeMycellios retries to the account, Space and lead.

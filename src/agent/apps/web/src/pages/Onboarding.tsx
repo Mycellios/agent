@@ -73,6 +73,7 @@ import { useModelOAuthSignIn } from "../lib/use-model-oauth-signin";
 import { errorText } from "../lib/user-error";
 import { CompatibleKeyField } from "./model-settings/compatible-key-field";
 import { OnboardingImport } from "./onboarding-import";
+import { beginFreeSetup } from "./shell/free-setup";
 import { createOnboardingTeam, draftOnboardingTeam, type OnboardingTeamMember } from "./onboarding/create-onboarding-team";
 import { useTeamCopy } from "./onboarding/team-copy";
 import { TeamBuilder } from "./onboarding/TeamBuilder";
@@ -185,6 +186,7 @@ export function OnboardingPage() {
   const [codeCopied, copyOAuthCode] = useCopyText();
   const [providerSetup, setProviderSetup] = useState(false);
   const pendingTeamRef = useRef<OnboardingTeamMember[] | null>(null);
+  const newTeamNeedsModel = useRef(false);
   const setupOwnerRef = useRef<{ userId: string; spaceId: string } | null>(null);
   const setupAbortRef = useRef(new AbortController());
   const finishAfterModelRef = useRef<() => Promise<void>>(async () => undefined);
@@ -222,6 +224,7 @@ export function OnboardingPage() {
     void Promise.all([rpc.me(), rpc.bots.list()])
       .then(([me, bots]) => {
         if (!active) return;
+        newTeamNeedsModel.current = !bots.length && me.needsModel;
         setupOwnerRef.current = { userId: me.userId, spaceId: me.spaceId };
         setBillingEnabled(me.billingEnabled);
         const next = bots.length === 0 ? "start" : "bot";
@@ -278,6 +281,7 @@ export function OnboardingPage() {
     });
     if (signal.aborted) return;
     pendingTeamRef.current = null;
+    if (startingTeam.current && newTeamNeedsModel.current) beginFreeSetup({ ...owner, leadId: first.id });
     navigate(`/app/${first.id}`, { replace: true });
   }
 

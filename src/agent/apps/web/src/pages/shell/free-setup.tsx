@@ -12,8 +12,24 @@ export function usesMainModel(bot: Profile) {
   return !(bot.modelProvider && bot.modelId) && (!bot.agentEngine || bot.agentEngine === "pi");
 }
 
-// Imports and manually created Micos can share the lead key. Only a default
-// roster identifies automatic setup across browsers without a local marker.
+// Team shape alone cannot distinguish a new signup from a disconnected account.
+const setupKey = (team: Team) => JSON.stringify(["pendingFree", team.userId, team.spaceId, team.leadId]);
+let pending: string | null = null;
+export function beginFreeSetup(team: Team) {
+  pending = setupKey(team);
+  try { sessionStorage.setItem(pending, "1"); } catch { /* In-memory setup still works. */ }
+}
+function pendingSetup(team: Team) {
+  const key = setupKey(team);
+  if (pending === key) return true;
+  try { return sessionStorage.getItem(key) === "1"; } catch { return false; }
+}
+function endFreeSetup(team: Team) {
+  const key = setupKey(team);
+  if (pending === key) pending = null;
+  try { sessionStorage.removeItem(key); } catch { /* Storage may be disabled. */ }
+}
+
 const memberKeys = proposeTeam().members.slice(1).map(id => memberSpawnKey(id, false));
 export function defaultTeamLead(bots: readonly Profile[]) {
   const lead = bots.find(bot => bot.spawnKey === FIRST_MICO_SPAWN_KEY);
@@ -39,15 +55,23 @@ export function useChatWelcome(rpc: RpcClient, me: Me | null | undefined, bot: P
 
 const delays = [3_000, 10_000, 30_000];
 
-export function useFreeSetup(rpc: RpcClient, team: Team | null, paused: boolean, ready: (me: Me) => void, automatic = true) {
+export function useFreeSetup(rpc: RpcClient, team: Team | null, paused: boolean, ready: (me: Me) => void, automatic: boolean) {
+  const completed = useRef<string | null>(null);
   const [requested, setRequested] = useState<Team | null>(null);
-  const enabled = automatic || Boolean(team && requested?.userId === team.userId &&
+  const enabled = Boolean(automatic && team && pendingSetup(team)) || Boolean(team && requested?.userId === team.userId &&
     requested.spaceId === team.spaceId && requested.leadId === team.leadId);
   const [retry, setRetry] = useState(0);
   const [waiting, setWaiting] = useState(false);
   const userId = team?.userId, spaceId = team?.spaceId, leadId = team?.leadId;
   useEffect(() => {
-    if (!userId || !spaceId || !leadId || paused) return;
+    if (!userId || !spaceId || !leadId || paused) {
+      if (userId && spaceId && leadId && paused) endFreeSetup({ userId, spaceId, leadId });
+      completed.current = null;
+      setRequested(null);
+      return;
+    }
+    const key = setupKey({ userId, spaceId, leadId });
+    if (completed.current === key) return;
     const controller = new AbortController();
     const { signal } = controller;
     let timer: ReturnType<typeof setTimeout>;
@@ -67,6 +91,9 @@ export function useFreeSetup(rpc: RpcClient, team: Team | null, paused: boolean,
         }
         if (signal.aborted || me.userId !== expectedUserId || me.spaceId !== expectedSpaceId) return;
         if (!me.needsModel) {
+          completed.current = key;
+          endFreeSetup({ userId: expectedUserId, spaceId: expectedSpaceId, leadId });
+          setRequested(null);
           ready(me);
           return;
         }

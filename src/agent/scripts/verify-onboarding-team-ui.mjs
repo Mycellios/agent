@@ -127,6 +127,12 @@ try {
   assert.equal(freeAttempts, 3);
   await expect.poll(() => welcomes).toEqual([bots[0].id]);
   assert.equal(creates.length, 3);
+  // Disconnecting an existing default team must not silently opt it back in.
+  needsModel = true;
+  await page.goto(origin + "/__onboarding_team");
+  await expect(page.getByRole("button", { name: "Connect free AI" })).toBeVisible();
+  assert.equal(freeAttempts, 3);
+  proof.noReconnectAfterDisconnect = true;
   proof.directEntryDuringOutage = true;
   proof.manualFreeRecovery = true;
   proof.welcomeAfterRecovery = true;

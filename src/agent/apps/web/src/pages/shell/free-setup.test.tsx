@@ -4,7 +4,7 @@ import { createRoot } from "react-dom/client";
 import { afterEach, expect, it, vi } from "vitest";
 import { FIRST_MICO_SPAWN_KEY, type Me } from "@mycellios/contracts";
 import type { RpcClient } from "../../lib/rpc";
-import { defaultTeamLead, useChatWelcome, usesMainModel, useFreeSetup } from "./free-setup";
+import { beginFreeSetup, defaultTeamLead, useChatWelcome, usesMainModel, useFreeSetup } from "./free-setup";
 
 vi.mock("@lingui/react/macro", () => ({ Trans: () => null }));
 vi.mock("@mycellios/ui-web", () => ({ Button: () => null }));
@@ -12,6 +12,7 @@ vi.mock("@mycellios/ui-web", () => ({ Button: () => null }));
 const team = { userId: "user", spaceId: "space", leadId: "lead" };
 afterEach(() => {
   localStorage.clear();
+  sessionStorage.clear();
   vi.useRealTimers();
 });
 
@@ -65,8 +66,9 @@ it("bounds retries, cools down on focus and online, and cleans up after recovery
   const connect = vi.fn().mockRejectedValue(new Error("offline"));
   const me = vi.fn().mockResolvedValue({ ...team, needsModel: true });
   const rpc = { me, models: { connectFreeMycellios: connect } } as unknown as RpcClient;
+  beginFreeSetup(team);
   function Setup() {
-    useFreeSetup(rpc, team, false, ready);
+    useFreeSetup(rpc, team, false, ready, true);
     return null;
   }
   const wake = () => {
