@@ -4669,6 +4669,9 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
       let desktopRunDispatched = false;
       // The first runtime event or tool call starts the turn; it may have effects from then on.
       let turnStarted = false;
+      // Only a confirmed zero-cost Pi refusal can precede Desktop failover.
+      // Keep turnStarted unchanged for quota waits and other recovery paths.
+      let desktopWorkStarted = false;
       let progressOnly = true;
       let savedSwitchCheckpoint = false;
       let runCompleted = false;
@@ -10853,6 +10856,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
         };
         const applyTool = async (...params: Parameters<typeof dispatchTool>) => {
           turnStarted = true;
+          desktopWorkStarted = true;
           progressOnly = false;
           if (params[0] !== QUICK_CHAT_REACTION_TOOL) reactionBlocked = true;
           if (desktopUpdateRequested) return pauseForRestart();
@@ -11305,7 +11309,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
           // move to the one spare segment, including when payment approval intervenes.
           const dispatchedOnDesktop = desktopRunDispatched && computerKind === "desktop";
           if (dispatchedOnDesktop && (turnModel?.nativeQuotaBackup || current.limitResetAt)) return false;
-          if (dispatchedOnDesktop && (turnStarted || modelSwitches.length || checkpointAtClaim || takeoverResume ||
+          if (dispatchedOnDesktop && (desktopWorkStarted || modelSwitches.length || checkpointAtClaim || takeoverResume ||
               heldForTakeover || latestRestartCapture || storedTurnCheckpoint || effectOccurrences.length)) return false;
           const segment = dispatchedOnDesktop ? { desktopBackup: true as const } : {};
           let askFirst: { candidate: ModelRoleChoice; servedBy: string | null; costClass: RouteCostClass } | undefined;
@@ -12257,6 +12261,8 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
           let takeoverBlocked = false;
           for await (const event of withRuntimeCleanup(runtimeEvents, runAbortController, stallWatch)) {
             turnStarted = true;
+            if (event.type !== "usage" || event.usageSource !== "provider-rejected" || event.costUsd !== 0)
+              desktopWorkStarted = true;
             if (event.type !== "progress" || !event.activity || event.waiting) progressOnly = false;
             if (desktopUpdateRequested) { await pauseForRestart(); return; }
             if (approvalPausePending || restartPausePending || pcPausePending) return;

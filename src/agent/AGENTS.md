@@ -7,7 +7,8 @@
   After a provider refusal on Desktop before any output or action,
   server failover preserves the first receipt and uses the existing
   nativeSignInBackup segment once. Keep this decision across approval and
-  lease changes. Check executor-turn-checkpoint and desktop-agent-runtime.
+  lease changes. Only zero-cost provider-rejected Pi usage may precede this
+  switch. Check executor-turn-checkpoint, pi-usage and desktop-agent-runtime.
 
 - Codex OAuth uses the earlier of the saved and access-token expiry. On an explicit
   expiry before output, renew under the connection lock and retry the same call
