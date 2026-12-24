@@ -41,7 +41,7 @@ it("keeps manual profiles unprovisioned and requests one real welcome after Sett
   const rpc = { me, models: { connectFreeMycellios: connect }, bots: { welcome } } as unknown as RpcClient;
   function Chat({ paused }: { paused: boolean }) {
     const [current, ready] = useState(missing);
-    useFreeSetup(rpc, current.needsModel ? team : null, paused, ready, false);
+    useFreeSetup(rpc, current.needsModel ? team : null, paused, ready, false, current);
     useChatWelcome(rpc, current, lead, true, refresh);
     return null;
   }
@@ -68,7 +68,7 @@ it("bounds retries, cools down on focus and online, and cleans up after recovery
   const rpc = { me, models: { connectFreeMycellios: connect } } as unknown as RpcClient;
   beginFreeSetup(team);
   function Setup() {
-    useFreeSetup(rpc, team, false, ready, true);
+    useFreeSetup(rpc, team, false, ready, true, { ...team, needsModel: true });
     return null;
   }
   const wake = () => {
@@ -93,4 +93,25 @@ it("bounds retries, cools down on focus and online, and cleans up after recovery
   await vi.advanceTimersByTimeAsync(60_000);
   wake();
   expect(me).toHaveBeenCalledTimes(6);
+});
+
+it("retires signup retries when another device connects before a later disconnect", async () => {
+  (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+  const root = createRoot(document.createElement("div"));
+  const connect = vi.fn().mockRejectedValue(new Error("offline"));
+  const me = vi.fn().mockResolvedValue({ ...team, needsModel: true });
+  const rpc = { me, models: { connectFreeMycellios: connect } } as unknown as RpcClient;
+  const ready = vi.fn();
+  beginFreeSetup(team);
+  function Chat({ needsModel }: { needsModel: boolean }) {
+    useFreeSetup(rpc, needsModel ? team : null, false, ready, true, { ...team, needsModel });
+    return null;
+  }
+  try {
+    await act(async () => root.render(<Chat needsModel />));
+    expect(connect).toHaveBeenCalledOnce();
+    await act(async () => root.render(<Chat needsModel={false} />));
+    await act(async () => root.render(<Chat needsModel />));
+    expect(connect).toHaveBeenCalledOnce();
+  } finally { act(() => root.unmount()); }
 });

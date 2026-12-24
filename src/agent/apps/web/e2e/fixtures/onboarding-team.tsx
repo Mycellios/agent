@@ -26,7 +26,7 @@ function CreatedTeam() {
   const active = lead ?? bots[0];
   const blocked = Boolean(active && me?.needsModel && usesMainModel(active));
   const team = blocked && active && me ? { ...me, leadId: active.id } : null;
-  const setup = useFreeSetup(rpc, team, false, setMe, Boolean(lead));
+  const setup = useFreeSetup(rpc, team, false, setMe, Boolean(lead), me);
   useChatWelcome(rpc, me, active, Boolean(lead), async () => undefined);
   const input = useRef<HTMLInputElement>(null);
   const [sent, setSent] = useState(false);

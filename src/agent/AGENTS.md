@@ -3658,7 +3658,8 @@
   without waiting for model discovery. Keep terms, voluntary analytics and import
   available. Reads of me, bootstrap and credentials must not provision connections.
   Auto-connect only during a pending first signup in this tab, scoped to the
-  account, Space and default team. Clear on success or Settings. The roster
+  account, Space and default team. Clear on any observed connection, including
+  from another device, or on opening Settings. The roster
   alone never opts an existing account into free providers. A lone first
   Mico may be an import. Offer manual setup in chat and never gate re-entry
   on a model. Without a signup survey, keep preferences and import in chat.

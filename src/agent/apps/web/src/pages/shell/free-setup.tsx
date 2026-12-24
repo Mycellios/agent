@@ -14,19 +14,22 @@ export function usesMainModel(bot: Profile) {
 
 // Team shape alone cannot distinguish a new signup from a disconnected account.
 const setupKey = (team: Team) => JSON.stringify(["pendingFree", team.userId, team.spaceId, team.leadId]);
-let pending: string | null = null;
+type Owner = Pick<Me, "userId" | "spaceId">;
+const ownerKey = (owner: Owner) => JSON.stringify(["pendingFree", owner.userId, owner.spaceId]);
+const pending = new Map<string, string>();
 export function beginFreeSetup(team: Team) {
-  pending = setupKey(team);
-  try { sessionStorage.setItem(pending, "1"); } catch { /* In-memory setup still works. */ }
+  const key = ownerKey(team);
+  pending.set(key, team.leadId);
+  try { sessionStorage.setItem(key, team.leadId); } catch { /* In-memory setup still works. */ }
 }
 function pendingSetup(team: Team) {
-  const key = setupKey(team);
-  if (pending === key) return true;
-  try { return sessionStorage.getItem(key) === "1"; } catch { return false; }
+  const key = ownerKey(team);
+  if (pending.has(key)) return pending.get(key) === team.leadId;
+  try { return sessionStorage.getItem(key) === team.leadId; } catch { return false; }
 }
-function endFreeSetup(team: Team) {
-  const key = setupKey(team);
-  if (pending === key) pending = null;
+function endFreeSetup(owner: Owner) {
+  const key = ownerKey(owner);
+  pending.delete(key);
   try { sessionStorage.removeItem(key); } catch { /* Storage may be disabled. */ }
 }
 
@@ -55,7 +58,14 @@ export function useChatWelcome(rpc: RpcClient, me: Me | null | undefined, bot: P
 
 const delays = [3_000, 10_000, 30_000];
 
-export function useFreeSetup(rpc: RpcClient, team: Team | null, paused: boolean, ready: (me: Me) => void, automatic: boolean) {
+export function useFreeSetup(rpc: RpcClient, team: Team | null, paused: boolean, ready: (me: Me) => void, automatic: boolean,
+  account: Pick<Me, "userId" | "spaceId" | "needsModel"> | null | undefined) {
+  // A refresh can observe a model connected elsewhere even with no active chat.
+  const connectedUser = account?.needsModel === false ? account.userId : undefined;
+  const connectedSpace = account?.spaceId;
+  useEffect(() => {
+    if (connectedUser && connectedSpace) endFreeSetup({ userId: connectedUser, spaceId: connectedSpace });
+  }, [connectedUser, connectedSpace]);
   const completed = useRef<string | null>(null);
   const [requested, setRequested] = useState<Team | null>(null);
   const enabled = Boolean(automatic && team && pendingSetup(team)) || Boolean(team && requested?.userId === team.userId &&
@@ -65,7 +75,7 @@ export function useFreeSetup(rpc: RpcClient, team: Team | null, paused: boolean,
   const userId = team?.userId, spaceId = team?.spaceId, leadId = team?.leadId;
   useEffect(() => {
     if (!userId || !spaceId || !leadId || paused) {
-      if (userId && spaceId && leadId && paused) endFreeSetup({ userId, spaceId, leadId });
+      if (userId && spaceId && leadId && paused) endFreeSetup({ userId, spaceId });
       completed.current = null;
       setRequested(null);
       return;
@@ -92,7 +102,7 @@ export function useFreeSetup(rpc: RpcClient, team: Team | null, paused: boolean,
         if (signal.aborted || me.userId !== expectedUserId || me.spaceId !== expectedSpaceId) return;
         if (!me.needsModel) {
           completed.current = key;
-          endFreeSetup({ userId: expectedUserId, spaceId: expectedSpaceId, leadId });
+          endFreeSetup(me);
           setRequested(null);
           ready(me);
           return;

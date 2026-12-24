@@ -3026,7 +3026,7 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
     queryClient.setQueryData(queries.me.queryKey(), me);
     void queryClient.invalidateQueries({ queryKey: queries.models.credentials.queryKey() });
   }, [queries]);
-  const freeSetup = useFreeSetup(rpc, pendingTeam, overlay?.kind === "settings", onFreeSetupReady, Boolean(lead && !taskScope));
+  const freeSetup = useFreeSetup(rpc, pendingTeam, overlay?.kind === "settings", onFreeSetupReady, Boolean(lead && !taskScope), bootstrapMe);
   useChatWelcome(rpc, bootstrapMe, active, Boolean(
     !inGroup && !taskScope && active && !active.archivedAt && activeSnapshot && !activeSnapshot.run &&
     activeSnapshot.olderCursor == null && pendingMessages.length === 0 &&
