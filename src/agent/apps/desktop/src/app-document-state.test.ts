@@ -39,6 +39,28 @@ describe("app document state", () => {
     }
   });
 
+  // Neither screen has an email field or an English "Sign in" button to match on.
+  it.each([
+    ["translated SSO-only sign-in", "<button>Continuar con Mycellios</button>"],
+    ["failed sign-in options", '<div role="alert"><button>Reintentar</button></div>'],
+  ])("is ready on the %s screen", (_, content) => {
+    const form = `<form data-rakazo-surface="auth">${content}</form>`;
+    expect(stateOf(`<div id="root"><div data-rakazo-app-state="ready">${form}</div></div>`)).toBe(
+      "ready",
+    );
+    expect(
+      stateOf(`<div id="root"><div data-rakazo-app-state="session-pending">${form}</div></div>`),
+    ).toBe("pending");
+  });
+
+  it("keeps accepting the welcome surface", () => {
+    expect(
+      stateOf(
+        '<div id="root"><div data-rakazo-app-state="ready"><div data-rakazo-surface="welcome"></div></div></div>',
+      ),
+    ).toBe("ready");
+  });
+
   it("reports the web app's error screen so launch keeps its Refresh", () => {
     expect(
       stateOf(
