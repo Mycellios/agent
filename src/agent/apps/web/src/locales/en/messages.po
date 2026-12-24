@@ -21739,3 +21739,31 @@ msgstr "Copy ID"
 #: src/pages/settings/ApiKeysSettings.tsx
 msgid "Models and selected Micos"
 msgstr "Models and selected Micos"
+
+#: src/pages/shell/free-setup.tsx
+msgid "Start on this computer"
+msgstr "Start on this computer"
+
+#: src/pages/shell/free-setup.tsx
+msgid "Try again on this computer"
+msgstr "Try again on this computer"
+
+#: src/pages/shell/free-setup.tsx
+msgid "Starting AI on this computer…"
+msgstr "Starting AI on this computer…"
+
+#: src/pages/shell/free-setup.tsx
+msgid "Could not start AI on this computer."
+msgstr "Could not start AI on this computer."
+
+#: src/pages/shell/free-setup.tsx
+msgid "No fast model is available for this computer."
+msgstr "No fast model is available for this computer."
+
+#: src/pages/shell/free-setup.tsx
+msgid "Free AI is unavailable. We’ll download what you need."
+msgstr "Free AI is unavailable. We’ll download what you need."
+
+#: src/pages/shell/free-setup.tsx
+msgid "We’ll download what you need."
+msgstr "We’ll download what you need."

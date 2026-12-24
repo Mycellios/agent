@@ -5,7 +5,7 @@ import { Composer } from "../../src/pages/shell/composer";
 import type { Bot, Me } from "@mycellios/contracts";
 import { rpcForSpace } from "../../src/lib/rpc";
 import { ChatPreferences } from "../../src/pages/onboarding/FirstRunPreferences";
-import { defaultTeamLead, FreeSetupNotice, useFreeSetup, useChatWelcome, usesMainModel } from "../../src/pages/shell/free-setup";
+import { defaultTeamLead, FreeSetupNotice, useDeviceSetup, useFreeSetup, useChatWelcome, usesMainModel } from "../../src/pages/shell/free-setup";
 import { createRoot } from "react-dom/client";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { messages as spanish } from "../../src/locales/es/messages.po";
@@ -26,18 +26,22 @@ function CreatedTeam() {
   const active = lead ?? bots[0];
   const blocked = Boolean(active && me?.needsModel && usesMainModel(active));
   const team = blocked && active && me ? { ...me, leadId: active.id } : null;
-  const setup = useFreeSetup(rpc, team, false, setMe, Boolean(lead), me);
-  useChatWelcome(rpc, me, active, Boolean(lead), async () => undefined);
+  const device = useDeviceSetup(rpc, me, blocked ? active : null, async (botId, patch) => {
+    const updated = await rpc.bots.update({ botId, ...patch });
+    setBots(current => current.map(bot => bot.id === updated.id ? updated : bot));
+  });
+  const setup = useFreeSetup(rpc, team, device.busy, setMe, Boolean(lead), me);
+  useChatWelcome(rpc, me, active, Boolean(lead || active?.modelProvider === "device"), async () => undefined);
   const input = useRef<HTMLInputElement>(null);
   const [sent, setSent] = useState(false);
   const noop = () => undefined;
   if (!me) return null;
   if (!active) return <div data-testid="team-created">Single Mico setup</div>;
-  if (!usesMainModel(active)) return <div data-testid="team-created">Profiles ready</div>;
+  if (!usesMainModel(active) && active.modelProvider !== "device") return <div data-testid="team-created">Profiles ready</div>;
   return (
     <div className="flex min-h-screen flex-col justify-end" data-testid="team-created" data-sent={sent}>
       {!me.billingEnabled && <ChatPreferences onImport={noop} />}
-      {blocked && <FreeSetupNotice {...setup} settings={noop} />}
+      {blocked && <FreeSetupNotice {...setup} device={device} settings={noop} />}
       <Composer
         artifactTarget={{ botId: active.id }}
         activeName="Coordinator"

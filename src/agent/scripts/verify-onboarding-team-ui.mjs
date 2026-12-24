@@ -55,9 +55,21 @@ try {
       case "models/connect": { const input = request.postDataJSON().json; enables.push(input); return result({ ...mycelliosConnection, enabledModelIds: input.enabledModelIds }); }
       case "models/setRole": { const input = request.postDataJSON().json; roles.push(input); return result({ primary: input.primary, backups: [] }); }
       case "bots/welcome":
-        assert.equal(needsModel, false);
+        if (needsModel) assert.equal(bots.find(bot => bot.id === request.postDataJSON().json.botId)?.modelProvider, "device");
         welcomes.push(request.postDataJSON().json.botId);
         return result({ queued: true });
+      case "bots/setComputer":
+        assert.deepEqual(request.postDataJSON().json, { botId: bots[0].id, mode: "dedicated" });
+        bots[0].computerMode = "dedicated";
+        return result(bots[0]);
+      case "bots/update": {
+        const { botId, ...patch } = request.postDataJSON().json;
+        assert.equal(botId, bots[0].id);
+        assert.equal(patch.modelProvider, "device");
+        assert.equal(patch.modelId, "qwen3.5-2b");
+        assert.equal(bots[0].computerMode, "dedicated");
+        return result(Object.assign(bots[0], patch));
+      }
       case "bots/list": return result(bots);
       case "threads/queueState": return result({ messages: [] });
       case "engines/list": return result(engineList);
@@ -79,7 +91,7 @@ try {
         const input = request.postDataJSON().json;
         creates.push(input);
         if (interrupted && bots.length === 1) { interrupted = false; return route.abort(); }
-        const bot = bots.find(bot => bot.spawnKey === input.spawnKey) ?? { id: `fixture-mico-${bots.length + 1}`, ...input };
+        const bot = bots.find(bot => bot.spawnKey === input.spawnKey) ?? { id: `fixture-mico-${bots.length + 1}`, spaceId: "fixture-space", ...input };
         if (!bots.includes(bot)) bots.push(bot);
         return result(bot);
       }
@@ -133,6 +145,45 @@ try {
   await expect(page.getByRole("button", { name: "Connect free AI" })).toBeVisible();
   assert.equal(freeAttempts, 3);
   proof.noReconnectAfterDisconnect = true;
+  await page.addInitScript(() => {
+    if (!location.search.includes("desktop=1")) return;
+    let inspected = false, loaded, job, stop, first = true;
+    window.mycelliosDesktop = {
+      localModels: {
+        status: async () => ({ supported: true, inspected, recommended: "qwen3.5-2b", loaded, job,
+          models: [{ id: "qwen3.5-2b", fit: "fast", installed: Boolean(loaded) }] }),
+        inspect: async () => { inspected = true; },
+        install: async id => {
+          if (first) {
+            first = false;
+            job = { phase: "download", modelId: id, downloaded: 13000000, total: 1000000000 };
+            await new Promise(resolve => { stop = resolve; });
+            job = undefined;
+            return;
+          }
+          loaded = id;
+        },
+        cancel: async () => stop(),
+      },
+      computer: { requestAccess: async () => true, connect: async id => ({ here: id === "fixture-mico-1" }) },
+    };
+  });
+  await page.goto(origin + "/__onboarding_team?desktop=1&lang=es");
+  await draft.fill("Keep my draft");
+  const localStart = page.getByRole("button", { name: "Iniciar en este equipo", exact: true });
+  await localStart.click({ timeout: 5000 });
+  await expect(page.getByRole("status").first()).toContainText("13 MB / 1.0 GB");
+  await page.getByRole("button", { name: "Cancelar", exact: true }).click();
+  await expect(localStart).toBeVisible();
+  await expect(draft).toHaveValue("Keep my draft");
+  assert.equal(welcomes.length, 1);
+  await localStart.click();
+  await expect.poll(() => welcomes).toEqual([bots[0].id, bots[0].id]);
+  await expect(draft).toHaveValue("Keep my draft");
+  await expect(page.getByTestId("team-created")).toHaveAttribute("data-sent", "false");
+  assert.equal(needsModel, true);
+  assert.equal(freeAttempts, 3);
+  proof.deviceWithoutDefault = true;
   proof.directEntryDuringOutage = true;
   proof.manualFreeRecovery = true;
   proof.welcomeAfterRecovery = true;

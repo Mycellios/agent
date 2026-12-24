@@ -1,9 +1,12 @@
 import { Trans } from "@lingui/react/macro";
-import { FIRST_MICO_SPAWN_KEY, type Bot, type Me } from "@mycellios/contracts";
+import { FIRST_MICO_SPAWN_KEY, isDeviceModelId, MAGNITUDE_AUTO_MODEL_ID, MANAGED_FREE_MODEL_ID, parsePairedAntseedModelId, type Bot, type Me } from "@mycellios/contracts";
 import { Button } from "@mycellios/ui-web";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { memberSpawnKey, proposeTeam } from "../onboarding/team-catalog";
 import type { RpcClient } from "../../lib/rpc";
+import { connectThisComputer, desktopBridge } from "../../lib/desktop";
+import { formatModelSize, localModelsBridge, useLocalModels } from "../../lib/local-models";
+import type { ChatModelPatch } from "./chat-header-model";
 
 type Team = Pick<Me, "userId" | "spaceId"> & { leadId: string };
 type Profile = Pick<Bot, "id" | "spawnKey" | "agentEngine" | "modelProvider" | "modelId">;
@@ -130,15 +133,132 @@ export function useFreeSetup(rpc: RpcClient, team: Team | null, paused: boolean,
   return { enabled, waiting, retry: () => { setRequested(team); setRetry(value => value + 1); } };
 }
 
-export function FreeSetupNotice({ enabled, waiting, retry, settings }: ReturnType<typeof useFreeSetup> & { settings: () => void }) {
+export function failedFreeModel(bot: Profile, defaultModel: string | null | undefined, failedModel: string | null | undefined) {
+  // Failures before provider dispatch can leave the run without a recorded model.
+  return (!bot.agentEngine || bot.agentEngine === "pi") && (failedModel == null || failedModel === MANAGED_FREE_MODEL_ID) &&
+    (usesMainModel(bot) ? defaultModel : bot.modelId) === MANAGED_FREE_MODEL_ID;
+}
+
+export function useDeviceSetup(rpc: RpcClient, me: Me | null | undefined, bot: Bot | null | undefined,
+  save: (botId: string, patch: ChatModelPatch) => Promise<void>) {
+  const scope = bot && me && JSON.stringify([me.userId, me.spaceId, me.needsModel, me.defaultModel,
+    bot.id, bot.modelProvider, bot.modelId, bot.agentEngine, bot.computerMode]);
+  const current = useRef<AbortController | null>(null);
+  const [phase, setPhase] = useState<"idle" | "checking" | "installing" | "binding" | "error" | "unsupported">("idle");
+  const busy = phase === "checking" || phase === "installing" || phase === "binding";
+  const [installing, setInstalling] = useState<string>();
+  const { status } = useLocalModels(phase === "installing");
+  useLayoutEffect(() => {
+    setPhase("idle");
+    return () => {
+      current.current?.abort();
+      current.current = null;
+    };
+  }, [scope, rpc]);
+
+  const bridge = localModelsBridge();
+  const available = Boolean(scope && bridge && desktopBridge()?.computer?.connect && phase !== "unsupported");
+  async function start() {
+    if (!available || !bridge || !bot || !me || current.current) return;
+    const controller = new AbortController();
+    current.current = controller;
+    const { signal } = controller;
+    setPhase("checking");
+    try {
+      let info = await bridge.status();
+      signal.throwIfAborted();
+      if (!info.supported) { setPhase("unsupported"); return; }
+      if (info.job && !info.job.error) throw new Error("Busy");
+      if (!info.inspected) {
+        await bridge.inspect();
+        signal.throwIfAborted();
+        info = await bridge.status();
+      }
+      signal.throwIfAborted();
+      const model = info.models.find(entry => entry.id === info.recommended);
+      if (!info.supported || !info.inspected || !model || model.fit !== "fast" || model.engine ||
+          !isDeviceModelId(model.id) || model.id === MAGNITUDE_AUTO_MODEL_ID || parsePairedAntseedModelId(model.id)) {
+        setPhase("unsupported");
+        return;
+      }
+      if (info.job && !info.job.error) throw new Error("Busy");
+      setInstalling(model.id);
+      setPhase("installing");
+      await bridge.install(model.id);
+      signal.throwIfAborted();
+      const ready = await bridge.status();
+      signal.throwIfAborted();
+      if (ready.loaded !== model.id || !ready.models.some(entry => entry.id === model.id && entry.installed && entry.fit === "fast"))
+        throw new Error("Model not ready");
+      setPhase("binding");
+      // A download can outlive the original chat, account or model selection.
+      const [account, profiles] = await Promise.all([rpc.me(), rpc.bots.list()]);
+      signal.throwIfAborted();
+      const active = profiles.find(candidate => candidate.id === bot.id);
+      if (account.userId !== me.userId || account.spaceId !== me.spaceId || account.needsModel !== me.needsModel ||
+          account.defaultModel !== me.defaultModel || !active || active.spaceId !== me.spaceId || active.archivedAt ||
+          active.agentEngine !== bot.agentEngine || active.modelId !== bot.modelId || active.modelProvider !== bot.modelProvider ||
+          active.computerMode !== bot.computerMode) throw new Error("Chat changed");
+      // Never move a Mico from a different PC or bypass Desktop consent.
+      await connectThisComputer(bot.id);
+      signal.throwIfAborted();
+      const bound = await rpc.bots.setComputer({ botId: bot.id, mode: "dedicated" });
+      signal.throwIfAborted();
+      if (bound.id !== bot.id || bound.spaceId !== me.spaceId || bound.computerMode !== "dedicated" ||
+          bound.modelId !== bot.modelId || bound.modelProvider !== bot.modelProvider || bound.agentEngine !== bot.agentEngine)
+        throw new Error("Chat changed");
+      await save(bot.id, { agentEngine: "pi", nativeConfig: null, modelProvider: "device", modelId: model.id, thinkingLevel: null });
+      if (!signal.aborted) setPhase("idle");
+    } catch {
+      if (!signal.aborted) setPhase("error");
+    } finally {
+      if (current.current === controller) current.current = null;
+    }
+  }
+  async function cancel() {
+    if (phase !== "installing" || !current.current || !bridge?.cancel) return;
+    const controller = current.current;
+    controller.abort();
+    try { await bridge.cancel(); } catch { /* Never assign after cancellation. */ }
+    if (current.current === controller || !current.current) setPhase("idle");
+  }
+  const job = phase === "installing" && status?.job?.modelId === installing && !status?.job?.error ? status?.job : undefined;
+  return { phase, available, busy, start, cancel, job, cancellable: phase === "installing" && Boolean(bridge?.cancel) };
+}
+
+export function FreeSetupNotice({ enabled, waiting, retry, settings, device, connectedFailure = false }:
+  ReturnType<typeof useFreeSetup> & { settings: () => void; device: ReturnType<typeof useDeviceSetup>; connectedFailure?: boolean }) {
+  const offer = device.available && (connectedFailure || !enabled || waiting);
+  const job = device.job;
   return (
-    <div className="pointer-events-auto mx-auto flex max-w-3xl flex-wrap items-center justify-center gap-x-3 bg-background px-4 py-2 text-sm">
-      {!enabled ? <Button variant="link" size="sm" onClick={retry}><Trans>Connect free AI</Trans></Button> :
-      <span role="status" className="text-muted-foreground">
-        {waiting ? <Trans>Free AI is unavailable. You can keep writing.</Trans> : <Trans>Connecting free AI. You can start writing.</Trans>}
-      </span>}
-      {enabled && waiting && <Button variant="link" size="sm" onClick={retry}><Trans>Retry</Trans></Button>}
-      <Button variant="link" size="sm" onClick={settings}><Trans>Use my AI subscription</Trans></Button>
+    <div className="pointer-events-auto mx-auto flex max-w-3xl flex-wrap items-center justify-center gap-x-3 gap-y-1 bg-background px-4 py-2 text-sm">
+      {device.busy ? <>
+        <span role="status" className="text-muted-foreground tabular-nums">
+          {device.phase === "checking" ? <Trans>Checking your PC…</Trans> :
+            job && (job.phase === "download" || job.phase === "engine") && job.total > 0 ?
+              <><Trans>Downloading…</Trans> {job.downloaded ? formatModelSize(job.downloaded) : "0 MB"} / {formatModelSize(job.total)}</> :
+              job?.phase === "verify" ? <Trans>Checking the download…</Trans> :
+              job?.phase === "measure" ? <Trans>Measuring its speed on this PC…</Trans> :
+              <Trans>Starting AI on this computer…</Trans>}
+        </span>
+        {device.cancellable && <Button variant="link" size="sm" onClick={device.cancel}><Trans>Cancel</Trans></Button>}
+      </> : <>
+        <span role="status" className="text-muted-foreground">
+          {device.phase === "error" ? <Trans>Could not start AI on this computer.</Trans> :
+            device.phase === "unsupported" ? <Trans>No fast model is available for this computer.</Trans> :
+            offer ? (connectedFailure || waiting ? <Trans>Free AI is unavailable. We’ll download what you need.</Trans> :
+              <Trans>We’ll download what you need.</Trans>) :
+            connectedFailure || waiting ? <Trans>Free AI is unavailable. You can keep writing.</Trans> :
+            enabled ? <Trans>Connecting free AI. You can start writing.</Trans> : null}
+        </span>
+        {offer && <Button size="sm" onClick={device.start}>
+          {device.phase === "error" ? <Trans>Try again on this computer</Trans> : <Trans>Start on this computer</Trans>}
+        </Button>}
+        {!connectedFailure && (!enabled || waiting) && <Button variant="link" size="sm" onClick={retry}>
+          {enabled ? <Trans>Retry</Trans> : <Trans>Connect free AI</Trans>}
+        </Button>}
+        <Button variant="link" size="sm" onClick={settings}><Trans>Use my AI subscription</Trans></Button>
+      </>}
     </div>
   );
 }

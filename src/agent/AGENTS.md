@@ -3668,6 +3668,12 @@
   creation and with the owned key. Never substitute a paid route or another provider.
   Keep drafts editable without automatic sends. Resume bots.welcome after effective
   model setup and keep subscriptions in Settings. The team builder remains at /onboarding/team?builder=1.
+  In a direct Pi chat without a model or after a failed Free turn, offer Desktop
+  setup above the composer. Inspect only on click, suspend Free retries and accept
+  only the concrete fast recommendation after installation and loading. Recheck
+  account, Space and active Mico, bind this PC without moving a remote Mico, then
+  save only its device override. Keep native consent and never replay a draft.
+  Check device-model-selection and the Desktop fixture in verify-onboarding-team-ui.
   Check free-setup, composer, mycellios-account-router, mycellios-sso-connection,
   model setup gate and bot intro run tests.
   Explicit role/audience/start choices create bounded templates without model calls.

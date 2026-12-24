@@ -5107,6 +5107,14 @@ describe("bot intro run", () => {
     return { create, enqueue, deps, userModelCredentialFindMany };
   }
 
+  it("queues a welcome on this PC without an account model or connection", async () => {
+    const { enqueue, deps } = introDeps({ hasCredential: false });
+    await expect(enqueueBotIntroRun(deps, actor, {
+      ...bot, modelProvider: "device", modelId: "qwen3.5-2b", agentEngine: "pi",
+    })).resolves.toBe(true);
+    expect(enqueue).toHaveBeenCalledOnce();
+  });
+
   it("queues an invisible-prompt run so the bot asks what it is for", async () => {
     const { create, enqueue, deps } = introDeps();
 

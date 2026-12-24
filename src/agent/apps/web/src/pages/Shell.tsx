@@ -16,7 +16,7 @@ import { FloatingChatButton } from "../components/FloatingChatButton";
 import { Dive } from "../components/Dive";
 import { MicoEdgeDock } from "../components/MicoEdgeDock";
 import { getGeneralPreferences } from "../lib/general-preferences";
-import { FreeSetupNotice, defaultTeamLead, usesMainModel, useChatWelcome, useFreeSetup } from "./shell/free-setup";
+import { FreeSetupNotice, defaultTeamLead, failedFreeModel, useDeviceSetup, usesMainModel, useChatWelcome, useFreeSetup } from "./shell/free-setup";
 import { Meeting } from "./shell/meeting";
 import { SideQuestion, type SideQuestionTarget } from "./shell/side-question";
 import { isInstalledWebApp, pushSupported, useWebPushPresence, usesServerPush } from "../lib/web-push";
@@ -3026,7 +3026,13 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
     queryClient.setQueryData(queries.me.queryKey(), me);
     void queryClient.invalidateQueries({ queryKey: queries.models.credentials.queryKey() });
   }, [queries]);
-  const freeSetup = useFreeSetup(rpc, pendingTeam, overlay?.kind === "settings", onFreeSetupReady, Boolean(lead && !taskScope), bootstrapMe);
+  const connectedFailure = Boolean(!newConversation && !inGroup && !guestMode && !taskScope && failedBot &&
+    failedRun?.trigger !== "routine" && failedFreeModel(failedBot, bootstrapMe?.defaultModel, failedRun?.modelId));
+  const deviceSetup = useDeviceSetup(rpc, bootstrapMe,
+    (pendingTeam || connectedFailure) && !taskScope && !guestMode && !inGroup && active && !active.archivedAt &&
+    active.spaceId === bootstrapMe?.spaceId && userId === bootstrapMe?.userId && overlay?.kind !== "settings" ? active : null,
+    saveChatModel);
+  const freeSetup = useFreeSetup(rpc, pendingTeam, deviceSetup.busy || overlay?.kind === "settings", onFreeSetupReady, Boolean(lead && !taskScope), bootstrapMe);
   useChatWelcome(rpc, bootstrapMe, active, Boolean(
     !inGroup && !taskScope && active && !active.archivedAt && activeSnapshot && !activeSnapshot.run &&
     activeSnapshot.olderCursor == null && pendingMessages.length === 0 &&
@@ -5689,7 +5695,9 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
             ) : null}
             {bootstrapMe?.billingEnabled === false && !guestMode && !inGroup && !taskScope &&
               active?.spawnKey === FIRST_MICO_SPAWN_KEY && <ChatPreferences onImport={() => showBotImport(false)} />}
-            {pendingTeam && <FreeSetupNotice {...freeSetup} settings={() => openSettings("models")} />}
+            {(pendingTeam || connectedFailure && deviceSetup.available) &&
+              <FreeSetupNotice {...freeSetup} device={deviceSetup} connectedFailure={connectedFailure && !pendingTeam}
+                settings={() => openSettings("models")} />}
             <Composer
               sendBlocked={waitingForModel}
               renderAwaitingReplies={awaitingReplies}
