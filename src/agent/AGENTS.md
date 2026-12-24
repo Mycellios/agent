@@ -3755,7 +3755,9 @@
 - Inline dictation uses the platform's interim speech results when available,
   falling back to the configured recorder when the browser cannot stream.
   Keep calls and note recording on their configured transcription paths and
-  fence capture by composer scope. Inline dictation appends to the editable
+  fence capture by composer scope. Wait for onReady before starting the composer
+  timer or enabling Stop. Keep Discard available during microphone setup.
+  Inline dictation appends to the editable
   draft. A voice note attaches playable audio through the existing upload
   path. Both require Send. Inline composer capture continues when the window is
   hidden, subject to the recorder's existing duration and device limits.

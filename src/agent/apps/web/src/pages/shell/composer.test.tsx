@@ -1085,6 +1085,11 @@ it("keeps inline dictation recording when the window is hidden until Stop is cli
     renderComposer(send);
     const button = (label: string) => container!.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`)!;
     await act(async () => button("Dictate message").click());
+    expect(container!.textContent).toContain("Starting…");
+    expect(button("Stop recording")).toBeNull();
+    expect(button("Discard recording").disabled).toBe(false);
+    act(() => listen.mock.calls[0]![0].onReady?.());
+    expect(button("Stop recording").disabled).toBe(false);
     visibility.mockReturnValue("hidden");
     act(() => document.dispatchEvent(new Event("visibilitychange")));
     expect(submit).not.toHaveBeenCalled();
