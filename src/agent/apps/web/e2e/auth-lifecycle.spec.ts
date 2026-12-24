@@ -1,6 +1,6 @@
 import type { Request } from "@playwright/test";
 import { expect, test } from "@playwright/test";
-import { captureScreenshot, completeOnboarding, signup, signupThroughForm } from "./helpers";
+import { prepareSignedOutEntry, captureScreenshot, completeOnboarding, signup, signupThroughForm } from "./helpers";
 
 test("sign-up stays blank until session and sign-in options are ready", async ({
   page,
@@ -26,7 +26,7 @@ test("sign-up stays blank until session and sign-in options are ready", async ({
 
   await page.goto("/sign-up");
   await expect(page.locator('[data-rakazo-app-state="session-pending"] .brand-launch-mark')).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Create your Mycellios" })).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Create account", exact: true })).toHaveCount(0);
   await captureScreenshot(page, testInfo, "signup-session-pending");
 
   const capabilitiesRequested = page.waitForRequest("**/api/auth/capabilities");
@@ -37,7 +37,7 @@ test("sign-up stays blank until session and sign-in options are ready", async ({
   await captureScreenshot(page, testInfo, "signup-options-pending");
 
   releaseCapabilities();
-  await expect(page.getByRole("heading", { name: "Create your Mycellios" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Create account", exact: true })).toBeVisible();
   await expect(page.getByLabel("Email", { exact: true })).toBeVisible();
   await captureScreenshot(page, testInfo, "signup-ready");
 });
@@ -100,23 +100,17 @@ test("restricted signup waits for mailbox verification", async ({ page }, testIn
   await expect(page.getByRole("heading", { name: "Sign in", exact: true })).toBeVisible();
 });
 
-test("signed-out welcome fits a narrow phone and offers sign in", async ({ page }, testInfo) => {
-  await page.route("**/api/auth/get-session**", (route) => route.fulfill({ json: null }));
-  await page.route("**/api/auth/capabilities", (route) =>
-    route.fulfill({
-      json: { passwordAuth: true, sso: null, passwordReset: false, resetUrl: null },
-    }),
-  );
+test("signed-out root goes straight to sign-in on a narrow phone", async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 320, height: 640 });
+  await prepareSignedOutEntry(page);
   await page.goto("/");
-  const main = page.getByRole("main");
-  await expect(main.getByRole("heading", { name: "Mycellios", level: 1 })).toBeVisible();
-  await expect(main.getByRole("button", { name: "Sign up", exact: true })).toBeVisible();
-  await expect(page.locator("body")).toHaveJSProperty("scrollWidth", 320);
-  await captureScreenshot(page, testInfo, "logged-out-welcome-phone");
-  await main.getByRole("link", { name: "Sign in", exact: true }).click();
   await expect(page).toHaveURL(/\/sign-in$/);
   await expect(page.getByRole("heading", { name: "Sign in", exact: true })).toBeVisible();
+  await expect(page.locator("body")).toHaveJSProperty("scrollWidth", 320);
+  await captureScreenshot(page, testInfo, "logged-out-sign-in-phone");
+  await page.getByRole("link", { name: "Sign up", exact: true }).click();
+  await expect(page).toHaveURL(/\/sign-up$/);
+  await expect(page.getByRole("heading", { name: "Create account", exact: true })).toBeVisible();
 });
 
 test("logout protects bot deep links and sign-in restores the session", async ({
@@ -175,14 +169,15 @@ test("logout protects bot deep links and sign-in restores the session", async ({
   await Promise.all(refreshes);
   await page.evaluate(() => new Promise((resolve) => setTimeout(resolve, 250)));
   expect(pageErrors).toEqual([]);
+  await page.route("**/mobile/v1/guest/config", route => route.fulfill({ json: { enabled: false } }));
   await page.goto("/");
-  await expect(page.locator('[data-rakazo-surface="welcome"]')).toBeVisible();
-  await expect(page.getByText(/Your team of always-on agents/)).toBeVisible();
-  await page.getByRole("button", { name: /Sign up/ }).click();
+  await expect(page).toHaveURL(/\/sign-in$/);
+  await expect(page.getByRole("heading", { name: "Sign in", exact: true })).toBeVisible();
+  await page.getByRole("link", { name: "Sign up", exact: true }).click();
   await expect(page).toHaveURL(/\/sign-up$/);
-  await expect(page.getByRole("heading", { name: "Create your Mycellios" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Create account", exact: true })).toBeVisible();
   await page.goto("/");
-  await captureScreenshot(page, testInfo, "37-logged-out-welcome");
+  await captureScreenshot(page, testInfo, "37-logged-out-sign-in");
 
   await page.goto(protectedBotPath);
   await page.waitForURL((url) => url.pathname === "/sign-in");
