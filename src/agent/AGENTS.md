@@ -4280,6 +4280,10 @@
   Dev OAuth client from Windows DPAPI, never inherited production credentials.
   Its registered loopback callback on 5188 forwards only the exact OAuth GET to
   local auth; preserve issuer, nonce, PKCE and explicit account-link checks.
+  Dedicated Dev model access accepts only temporary myc_dev_ credentials and
+  the exact zero-price mycellios/managed/free route. Never authorize the Dev
+  OAuth client as a general payer. A rejected temporary key can be renewed
+  through the linked session without fetching the wallet.
   With the dedicated Dev client enabled, new sign-ins use the shared Mycellios
   account flow exclusively. Keep project-preview data and existing sessions.
   Never expose a password form as a fallback on an identity service outage.

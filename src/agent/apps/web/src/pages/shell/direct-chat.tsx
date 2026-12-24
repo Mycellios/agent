@@ -57,10 +57,11 @@ export function DirectChat({ rpc, user, space, id, draft, projectId, onMenu, onC
   const selected = selection ?? (history.data && modelKey(history.data.model));
   const model = choices.find(m => modelKey(m) === selected);
   const linked = choices.some(m => m.billing);
+  const hasPaidModels = choices.some(m => m.billing === "credits");
   const wallet = useQuery({
     queryKey: ["direct-wallet", user, space, choices.find(m => m.billing)?.credentialId],
     queryFn: ({ signal }) => rpc.models.mycelliosAccount({ refresh: true }, { signal }),
-    enabled: linked && !settingsOpen, retry: false, gcTime: 0, refetchInterval: 60000,
+    enabled: hasPaidModels && !settingsOpen, retry: false, gcTime: 0, refetchInterval: 60000,
   });
   const account = !wallet.isError && wallet.data?.contributionFundingSupported ? wallet.data : null;
   const balance = account ? Math.max(0, account.availableMicrounits ?? account.balanceMicrounits - (account.reservedMicrounits ?? 0)) : null;
@@ -133,16 +134,16 @@ export function DirectChat({ rpc, user, space, id, draft, projectId, onMenu, onC
       {awaitingReply && <p role="status" className="mb-2 text-sm">{t`Mycellios is checking this request. The reply is pending. Do not resend it.`}</p>}
       {full && <p role="status">{t`Conversation limit reached. Start a new chat.`}</p>}
       <div className="mb-2 flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
-        {linked ? <span role="status">Mycellios · {t`Credits`} · {wallet.isPending ? t`Loading…`
+        {hasPaidModels ? <span role="status">Mycellios · {t`Credits`} · {wallet.isPending ? t`Loading…`
           : balance === null ? t`Balance unavailable`
           : new Intl.NumberFormat(i18n.locale, { maximumFractionDigits: 6 }).format(balance / CREDIT_MICROUNITS)}</span>
-          : !discoveryFailed && !models.isPending && <Button type="button" size="sm" variant="secondary" disabled={busy} onClick={onConnect}>{t`Use my credits`}</Button>}
+          : !linked && !discoveryFailed && !models.isPending && <Button type="button" size="sm" variant="secondary" disabled={busy} onClick={onConnect}>{t`Use my credits`}</Button>}
         {model?.billing === "credits" && model.priceLabel && <span>{model.priceLabel}</span>}
         {!models.isPending && <Button type="button" size="sm" variant="ghost" disabled={busy} onClick={onConnect}>{t`Connect provider`}</Button>}
         {!models.isPending && <Button type="button" size="icon" variant="ghost" className="size-7"
-          aria-label={discoveryFailed || (linked && !balance) ? t`Try again` : t`Refresh`}
+          aria-label={discoveryFailed || (hasPaidModels && !balance) ? t`Try again` : t`Refresh`}
           disabled={busy || models.isFetching || wallet.isFetching}
-          onClick={() => { void models.refetch(); if (linked) void wallet.refetch(); }}><RefreshCw size={14} /></Button>}
+          onClick={() => { void models.refetch(); if (hasPaidModels) void wallet.refetch(); }}><RefreshCw size={14} /></Button>}
         {models.isError && <span role="alert">{t`Your providers could not be checked. Retry when the server is reachable.`}</span>}
         {!models.isError && unavailableCatalog && <span role="alert">{unavailableCatalog === "mycellios"
           ? t`Mycellios models are unavailable. Retry or choose a personal connection.`

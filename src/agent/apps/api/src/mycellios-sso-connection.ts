@@ -2,7 +2,7 @@ import { readMycelliosAccount } from "@mycellios/adapters";
 import type { StoredModelSecret } from "@mycellios/adapters";
 import { productBrand } from "@mycellios/contracts";
 import { readBoundedJsonResponse } from "@mycellios/core";
-import { readMycelliosChatModels } from "./mycellios-model-catalog.js";
+import { devFreeKey, readMycelliosChatModels } from "./mycellios-model-catalog.js";
 
 export class MycelliosConnectionUnavailable extends Error {
   constructor() {
@@ -66,8 +66,12 @@ export async function provisionMycelliosConnection(
       keyId = created.id;
       saved = { ...saved, kind: "openai_compatible", baseUrl, apiKey: created.secret };
     }
-    const account = await readMycelliosAccount(saved, { fetch: transport, signal });
-    if (!account?.contributionFundingSupported) throw new Error();
+    if (process.env.MYCELLIOS_LOCAL_ACCOUNT_ENABLED === "1" && !devFreeKey(saved.apiKey))
+      throw new Error("Dev requires a free-only credential");
+    if (!devFreeKey(saved.apiKey)) {
+      const account = await readMycelliosAccount(saved, { fetch: transport, signal });
+      if (!account?.contributionFundingSupported) throw new Error();
+    }
     const connection = {
       ...saved,
       headers: { ...saved.headers, "x-mycellios-funding": "contribution-credits" },

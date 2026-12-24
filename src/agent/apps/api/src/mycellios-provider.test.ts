@@ -156,3 +156,30 @@ describe("built-in Mycellios account provider", () => {
     expect(f.transport).not.toHaveBeenCalled(); expect(f.persist).not.toHaveBeenCalled();
   });
 });
+
+it("renews a rejected Dev key through the signed-in owner without consulting Credits", async () => {
+  const f = fixture();
+  f.rows.mockResolvedValue([{ id: "fixture-connection", secretId: "fixture-secret" }]);
+  const old = "myc_dev_expired-credential";
+  const fresh = "myc_dev_fresh-credential";
+  vi.mocked(f.deps.secrets.load).mockResolvedValue(serializeModelSecret({
+    kind: "openai_compatible", baseUrl: "https://www.mycellios.com/v1", apiKey: old,
+    headers: { "x-mycellios-funding": "contribution-credits" },
+  }));
+  f.transport.mockImplementation(async (input, init) => {
+    const bearer = new Headers(init?.headers).get("authorization");
+    if (String(input).endsWith("/api-keys") && bearer === "Bearer synthetic-linked-session")
+      return Response.json({ id: "renewed", secret: fresh });
+    expect(String(input)).toBe("https://www.mycellios.com/v1/models");
+    if (bearer === "Bearer " + old) return new Response(null, { status: 401 });
+    expect(bearer).toBe("Bearer " + fresh);
+    return Response.json({ data: [{ id: "mycellios/managed/free", modality: "text", processing: "external",
+      creditEligible: true, pricing: { input: "0", output: "0", currency: "credits", unit: "token", serviceFeeBasisPoints: 400 } }] });
+  });
+  await f.provider.ensure(actor, new Headers());
+  expect(f.token).toHaveBeenCalledOnce();
+  expect(f.persist.mock.calls[0]?.[2]).toMatchObject({
+    credentialId: "fixture-connection", makeDefault: false, modelId: "mycellios/managed/free",
+  });
+  expect(f.transport.mock.calls.some(([url]) => String(url).includes("economy"))).toBe(false);
+});

@@ -157,3 +157,15 @@ describe("Mycellios SSO model connection", () => {
     expect(transport).toHaveBeenCalledTimes(1);
   });
 });
+
+it("rejects and revokes an unrestricted key in the dedicated local Dev profile", async () => {
+  vi.stubEnv("MYCELLIOS_LOCAL_ACCOUNT_ENABLED", "1");
+  try {
+    const transport = transportFixture();
+    await expect(provisionMycelliosConnection("fixture-session", { fetch: transport }))
+      .rejects.toBeInstanceOf(MycelliosConnectionUnavailable);
+    expect(transport.mock.calls.map(([url, init]) => [new URL(String(url)).pathname, init?.method])).toEqual([
+      ["/v1/api-keys", "POST"], ["/v1/api-keys/key-1", "DELETE"],
+    ]);
+  } finally { vi.unstubAllEnvs(); }
+});

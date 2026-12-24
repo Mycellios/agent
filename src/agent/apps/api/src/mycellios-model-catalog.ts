@@ -7,6 +7,9 @@ import {
 } from "@mycellios/contracts";
 import { readBoundedJsonResponse } from "@mycellios/core";
 
+export const devFreeKey = (token?: string) => token?.startsWith("myc_dev_") === true;
+export class DevKeyExpired extends Error {}
+
 const MIN_MICO_CONTEXT_TOKENS = 8_192;
 
 function managedPrice(row: Record<string, unknown>) {
@@ -59,6 +62,7 @@ export async function readMycelliosChatModels(
     const response = await fetcher(`${productBrand.apiBaseUrl}/models`, init);
     if (!response.ok) {
       await response.body?.cancel();
+      if (response.status === 401 && devFreeKey(token)) throw new DevKeyExpired();
       throw new Error("Mycellios model catalog is temporarily unavailable.");
     }
     return readBoundedJsonResponse<{ data?: unknown }>(response, 4_194_304, signal);
@@ -67,7 +71,7 @@ export async function readMycelliosChatModels(
   // Native discovery refreshes external metadata without blocking native callers.
   // At its TTL boundary, wait once for owned metadata, then reread the canonical
   // enabled catalog. Inventory entries and expired prices never grant admission.
-  if (Array.isArray(body.data) && body.data.some(item => item && typeof item === "object"
+  if (!devFreeKey(token) && Array.isArray(body.data) && body.data.some(item => item && typeof item === "object"
     && item.processing === "external" && item.available === false && item.reason === "ready")) {
     const refreshed = await fetcher(`${productBrand.apiBaseUrl}/managed/catalog`, init);
     const ready = refreshed.ok;
@@ -102,6 +106,9 @@ export async function readMycelliosChatModels(
       continue;
     if (row.available === false || row.creditEligible === false || seen.has(row.id)) continue;
     const pricing = managedPrice(row);
+    if (devFreeKey(token) && (row.id !== "mycellios/managed/free" || !externalText ||
+      row.creditEligible !== true || !pricing ||
+      ![pricing.input, pricing.output, pricing.request ?? "0"].every(value => /^0(?:\.0+)?$/.test(value)))) continue;
     if (row.processing === "external" && !pricing) continue; // Unknown cost is unavailable, never free.
     if (
       row.processing !== "external" &&

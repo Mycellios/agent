@@ -186,3 +186,15 @@ describe("Mycellios account chat catalog", () => {
     expect(entries[0]?.billing).toBe("0.01 Credits / request");
   });
 });
+
+it("allows only the exact zero-cost managed free route for Dev credentials", async () => {
+  const pricing = { currency: "credits", unit: "token", serviceFeeBasisPoints: 400, input: "0", output: "0" };
+  const free = { id: "mycellios/managed/free", processing: "external", modality: "text", creditEligible: true, pricing };
+  const fetch = vi.fn(async () => Response.json({ data: [
+    { ...free, id: "mycellios/managed/other" }, { ...free, pricing: { ...pricing, request: "0.0000001" } },
+    { ...free, pricing: null }, { ...free, processing: "network" }, { ...free, creditEligible: false },
+    { ...free, name: "Only this" },
+  ] }));
+  const result = await readMycelliosChatModels("myc_dev_fixture", { fetch });
+  expect(result.map(row => row.label)).toEqual(["Only this"]);
+});

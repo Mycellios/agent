@@ -214,6 +214,18 @@ describe("Mycellios tool compatibility", () => {
     expect(JSON.stringify(received)).not.toContain("<tool_response>");
     expect(events.some(e => e.type === "done")).toBe(true);
   });
+  it("pins Mycellios Free to zero even with an inherited budget or backup callback", async () => {
+    const transport = vi.fn<typeof fetch>(async () => Response.json({}));
+    const reservePendingBackup = vi.fn(async () => true);
+    await createMycelliosChatFetch(transport, { reservePendingBackup })(endpoint, {
+      method: "POST", headers: { "x-mycellios-max-credit-microunits": "50000" },
+      body: JSON.stringify({ ...request, model: "mycellios/managed/free" }),
+    });
+    expect(transport).toHaveBeenCalledOnce();
+    expect(new Headers(transport.mock.calls[0]![1]?.headers).get("x-mycellios-max-credit-microunits")).toBe("0");
+    expect(reservePendingBackup).not.toHaveBeenCalled();
+  });
+
   it("never dispatches a backup when its maximum does not fit", async () => {
     const transport = vi.fn<typeof fetch>(async () => Response.json({ maximumMicrounits: 50000 }));
     const reservePendingBackup = vi.fn(async () => false);

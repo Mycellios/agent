@@ -66,7 +66,7 @@ import {
 import { assertCompatibleDefaultChange } from "../model-pins.js";
 import { withSerializableRetry } from "../serializable-retry.js";
 import type { RouterContext } from "./context.js";
-import { readMycelliosChatModels } from "../mycellios-model-catalog.js";
+import { devFreeKey, readMycelliosChatModels } from "../mycellios-model-catalog.js";
 import { ownedMycelliosConnection } from "../mycellios-owned-connection.js";
 import { createMycelliosAccountCache, createMycelliosModelsCache } from "../mycellios-account-cache.js";
 
@@ -215,10 +215,12 @@ export function modelsRoutes(ctx: RouterContext) {
           return await readModelsCached(
             { userId: context.actor.userId, baseUrl: productBrand.apiBaseUrl, apiKey: token, credentialId: owned?.credential.id },
             async () => {
-              const account = await readMycelliosAccount({ baseUrl: productBrand.apiBaseUrl, apiKey: token }, {
-                fetch: deps.modelConnectionFetch, signal: AbortSignal.timeout(15_000),
-              });
-              if (!account?.contributionFundingSupported) throw new Error("Credit funding is unavailable");
+              if (!devFreeKey(token)) {
+                const account = await readMycelliosAccount({ baseUrl: productBrand.apiBaseUrl, apiKey: token }, {
+                  fetch: deps.modelConnectionFetch, signal: AbortSignal.timeout(15_000),
+                });
+                if (!account?.contributionFundingSupported) throw new Error("Credit funding is unavailable");
+              }
               return readMycelliosChatModels(token, { fetch: deps.modelConnectionFetch, credentialId: owned?.credential.id });
             },
             { signal: context.signal },
@@ -239,6 +241,7 @@ export function modelsRoutes(ctx: RouterContext) {
         try {
           // Existing owned connections keep working independently of SSO refresh.
           const owned = await ownedMycellios(context.actor);
+          if (devFreeKey(owned?.saved.apiKey) || process.env.MYCELLIOS_LOCAL_ACCOUNT_ENABLED === "1") return null;
           if (owned) return await readOwned(owned.saved, owned.credential.id);
           // The signed-in account has a balance even before connecting a model.
           // Never display another provider's or another account's key balance as this user's Credits.

@@ -113,6 +113,15 @@ function setupDirectChat() {
   return { show, wait, development, el, client, paid, free, personal, balance(value: number | null) { available = value; } };
 }
 
+it("enables a free-only catalog without loading or advertising a wallet", async () => {
+  const { development, show, el, client, free } = setupDirectChat();
+  development.directModels = async () => [free];
+  expect((await show("free-only", true)).disabled).toBe(false);
+  expect(client.getQueryState(["direct-wallet", "u", "s", "mine"])?.dataUpdateCount).toBe(0);
+  expect(el.textContent).not.toContain("Use my credits");
+  expect(el.textContent).not.toContain("Mycellios · Credits");
+});
+
 it("prefers personal over free and does not switch when the connection disappears", async () => {
   const { development, show, el, client, wait, free, personal } = setupDirectChat();
   development.directModels = async () => [free, personal];
