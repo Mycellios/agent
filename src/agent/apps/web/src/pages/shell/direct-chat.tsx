@@ -51,7 +51,7 @@ export function DirectChat({ rpc, user, space, id, draft, projectId, onMenu, onC
     if (!draft || selection !== undefined || models.isFetching || settingsOpen) return;
     // After a failed discovery, even recovery requires a deliberate choice.
     if (discoveryFailed) return select("");
-    const initial = models.data?.find(m => !m.billing) ?? models.data?.find(m => m.billing === "free");
+    const initial = models.data?.find(m => m.billing === "free") ?? models.data?.find(m => !m.billing);
     if (initial) select(modelKey(initial));
   }, [draft, models.data, models.isFetching, selection, discoveryFailed, settingsOpen]);
   const selected = selection ?? (history.data && modelKey(history.data.model));

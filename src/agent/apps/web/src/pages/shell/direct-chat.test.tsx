@@ -122,13 +122,13 @@ it("enables a free-only catalog without loading or advertising a wallet", async 
   expect(el.textContent).not.toContain("Mycellios · Credits");
 });
 
-it("prefers personal over free and does not switch when the connection disappears", async () => {
+it("prefers free over personal and does not switch when the connection disappears", async () => {
   const { development, show, el, client, wait, free, personal } = setupDirectChat();
   development.directModels = async () => [free, personal];
   const send = await show("mixed", true);
   expect(send.disabled).toBe(false);
-  expect(el.textContent).toContain("Personal model");
-  development.directModels = async () => [free];
+  expect(el.textContent).toContain("Zero");
+  development.directModels = async () => [personal];
   await act(async () => { await client.invalidateQueries({ queryKey: ["direct-models"] }); });
   await wait();
   expect(send.disabled).toBe(true);
