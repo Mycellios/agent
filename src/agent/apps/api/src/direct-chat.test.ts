@@ -2,7 +2,8 @@ import { beforeEach, expect, it, vi } from "vitest";
 import { directChatRoutes, directChoices, directContext } from "./routes/direct-chat.js";
 
 const { resolve, open } = vi.hoisted(() => ({ resolve: vi.fn(), open: vi.fn() }));
-vi.mock("@mycellios/adapters", () => ({ connectedModelResolver: () => resolve, parseModelSecret: JSON.parse }));
+vi.mock("@mycellios/adapters", () => ({ connectedModelResolver: () => resolve, parseModelSecret: JSON.parse,
+  createOpenAiCompatibleFetch: (transport: typeof fetch) => transport }));
 vi.mock("../../../packages/adapters/src/desktop-model-access.js", () => ({
   desktopModelAccess: () => ({ desktopTransport: { open } }),
 }));
@@ -25,8 +26,8 @@ function fixture(saved?: object) {
       modelConnectionFetch, secrets: { load: async () => JSON.stringify(saved) } },
     modelRoleCatalog: async () => catalog,
     authed: { development: { directModels: handler, directList: handler, directRead: handler, directSend: handler } },
-  } as never) as unknown as { directSend(value: unknown): Promise<unknown>; directRead(value: unknown): Promise<unknown> };
-  return { directChat, developmentProject, routes, lookup, modelConnectionFetch };
+  } as never) as unknown as { directModels(value: unknown): Promise<unknown>; directSend(value: unknown): Promise<unknown>; directRead(value: unknown): Promise<unknown> };
+  return { directChat, developmentProject, routes, lookup, modelConnectionFetch, userModelCredential };
 }
 beforeEach(() => {
   vi.clearAllMocks();
@@ -95,5 +96,19 @@ it.each([
   await expect(routes.directSend({ context: { actor }, input: request })).rejects.toMatchObject({ code: "FORBIDDEN" });
   expect(lookup).toHaveBeenCalledWith({ where: { userId: "u", spaceId: null, id: "secret" }, select: { ciphertext: true } });
   expect(modelConnectionFetch).not.toHaveBeenCalled();
+  expect(open).not.toHaveBeenCalled();
+});
+
+it("keeps personal choices visible and flags failed Mycellios discovery", async () => {
+  const { routes, userModelCredential, modelConnectionFetch } = fixture({
+    kind: "openai_compatible", apiKey: "fixture", baseUrl: "https://www.mycellios.com/v1",
+    headers: { "x-mycellios-funding": "contribution-credits" },
+  });
+  modelConnectionFetch.mockResolvedValue(new Response(null, { status: 503 }));
+  userModelCredential.findMany.mockResolvedValue([credential, { id: "native", provider: "openai-compatible", secretId: "secret" }]);
+  expect(await routes.directModels({ context: { actor } })).toEqual([
+    expect.objectContaining({ ...model, unavailableCatalog: "mycellios" }),
+  ]);
+  expect(modelConnectionFetch).toHaveBeenCalledOnce();
   expect(open).not.toHaveBeenCalled();
 });

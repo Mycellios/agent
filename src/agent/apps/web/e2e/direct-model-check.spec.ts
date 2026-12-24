@@ -83,7 +83,7 @@ test("a paid Mycellios model requires selection and an available balance", async
   await completeOnboarding(page);
   // Isolate the UI from real credentials and spending. API integration covers admission.
   const paid = { provider: "openai-compatible", id: "mycellios/managed/example", credentialId: "owned", billing: "credits" };
-  const model = { ...paid, label: "Credit example" };
+  const model = { ...paid, label: "Credit example", priceLabel: "0.01 Credits per request" };
   const amount = 1_000_000;
   let available = 0;
   const sends: unknown[] = [];
@@ -110,6 +110,7 @@ test("a paid Mycellios model requires selection and an available balance", async
   await expect(send).toBeDisabled();
   await picker.click();
   await page.getByRole("option", { name: /Credit example/ }).click();
+  await expect(page.getByText(model.priceLabel, { exact: true })).toBeVisible();
   await expect(send).toBeDisabled();
   await composer.press("Enter");
   expect(sends).toHaveLength(0);
@@ -119,6 +120,7 @@ test("a paid Mycellios model requires selection and an available balance", async
   await expect(send).toBeDisabled();
   await picker.click();
   await page.getByRole("option", { name: /Credit example/ }).click();
+  await expect(page.getByText(model.priceLabel, { exact: true })).toBeVisible();
   await expect(send).toBeEnabled();
   await send.click();
   await expect(page.getByText("Test response", { exact: true })).toBeVisible();

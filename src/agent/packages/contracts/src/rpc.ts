@@ -1203,7 +1203,10 @@ export const appContract = {
     ),
   },
   development: {
-    directModels: oc.input(z.object({})).output(z.array(DirectModel.extend({ label: z.string() }))),
+    directModels: oc.input(z.object({})).output(z.array(DirectModel.extend({
+      label: z.string(), priceLabel: z.string().optional(),
+      unavailableCatalog: z.enum(["personal", "mycellios"]).optional(),
+    }))),
     directList: oc.input(z.object({})).output(z.array(DirectChatRow)),
     directRead: oc.input(z.object({ id: z.string().uuid() })).output(DirectHistory.extend({ revision: z.number().int() })),
     directSend: oc.input(z.strictObject({

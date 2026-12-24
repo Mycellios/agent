@@ -154,6 +154,7 @@ describe.skipIf(!process.env.VERIFY_DATABASE || !process.env.DATABASE_URL)("dire
     }).development;
     const owner = client(peerId);
     const choices = await owner.directModels({});
+    expect(choices.find(m => m.id === paid.id)).toMatchObject({ priceLabel: "0.01 Credits / request · 4% included" });
     expect(choices.map(m => m.billing).sort()).toEqual(["credits", "free"]);
     const model = { provider, id: paid.id, credentialId: connection.id, billing: "credits" as const };
     const chat = { id: randomUUID(), revision: 0, projectId: null, model, text: "Hello" };
@@ -173,7 +174,10 @@ describe.skipIf(!process.env.VERIFY_DATABASE || !process.env.DATABASE_URL)("dire
     expect(requests).toHaveLength(1);
     available = 20000;
     status = 202;
+    await expect(owner.directSend(chat)).rejects.toMatchObject({ code: "DIRECT_PENDING" });
+    available = 0;
     await expect(owner.directSend(chat)).rejects.toMatchObject({ code: "BAD_GATEWAY" });
+    available = 20000;
     expect(requests).toHaveLength(2);
     status = 200;
     expect((await owner.directSend(chat)).messages.at(-1)?.text).toBe("Answer");

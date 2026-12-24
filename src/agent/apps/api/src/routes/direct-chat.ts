@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { connectedModelResolver } from "@mycellios/adapters";
-import { directMycellios } from "../direct-mycellios.js";
+import { directMycellios, DirectReplyPending } from "../direct-mycellios.js";
 import { OPENAI_COMPATIBLE_PROVIDER_ID, DirectHistory, type Actor, type ModelCatalogEntry } from "@mycellios/contracts";
 import { ORPCError } from "@orpc/server";
 import { z } from "zod";
@@ -60,9 +60,11 @@ export function directChatRoutes({ deps, authed, modelRoleCatalog, codexCatalog 
       ]);
       const models = [...(native.status === "fulfilled" ? native.value?.choices ?? [] : []),
         ...(personal.status === "fulfilled" ? personal.value : [])];
-      if (!models.length && (personal.status === "rejected" || native.status === "rejected"))
-        throw new ORPCError("SERVICE_UNAVAILABLE");
-      return models;
+      const unavailableCatalog = native.status === "rejected" ? "mycellios" as const
+        : personal.status === "rejected" ? "personal" as const : undefined;
+      if (!unavailableCatalog) return models;
+      if (!models.length) throw new ORPCError("SERVICE_UNAVAILABLE");
+      return models.map(model => ({ ...model, unavailableCatalog }));
     }),
     directList: authed.development.directList.handler(async ({ context }) => {
       const rows = await db.directChat.findMany({
@@ -138,9 +140,10 @@ export function directChatRoutes({ deps, authed, modelRoleCatalog, codexCatalog 
         await db.directChat.update({ where: { ...where, lease },
           data: { history, revision: revision + 1, lease: null, expiresAt: null } });
         return { ...history, revision: revision + 1 };
-      } catch {
+      } catch (error) {
         if (!revision) await db.directChat.deleteMany({ where: { ...where, lease } });
         else await db.directChat.updateMany({ where: { ...where, lease }, data: { lease: null, expiresAt: null } });
+        if (error instanceof DirectReplyPending) throw new ORPCError("DIRECT_PENDING", { status: 409 });
         throw new ORPCError("BAD_GATEWAY");
       }
     }),

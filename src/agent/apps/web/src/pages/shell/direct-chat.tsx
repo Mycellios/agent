@@ -36,6 +36,7 @@ export function DirectChat({ rpc, user, space, id, draft, projectId, onMenu, onC
     setText(current => current === sent ? "" : current);
   }), [draftKey]);
   const [busy, setBusy] = useState(false);
+  const [awaitingReply, setAwaitingReply] = useState(false);
   const [error, setError] = useState("");
   const alive = useRef(true);
   const pending = useRef(false);
@@ -43,12 +44,16 @@ export function DirectChat({ rpc, user, space, id, draft, projectId, onMenu, onC
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
   useEffect(() => { bottom.current?.scrollIntoView?.({ block: "nearest" }); }, [history.data, busy]);
   const choices = models.data ?? [];
+  const unavailableCatalog = choices[0]?.unavailableCatalog;
+  const discoveryFailed = models.isError || !!unavailableCatalog;
   // Pin the initial choice once. A catalog refresh cannot change the payer.
   useEffect(() => {
-    if (!draft || selection !== undefined || !models.data || models.isFetching) return;
-    const initial = models.data.find(m => m.billing === "free") ?? models.data.find(m => !m.billing);
+    if (!draft || selection !== undefined || models.isFetching || settingsOpen) return;
+    // After a failed discovery, even recovery requires a deliberate choice.
+    if (discoveryFailed) return select("");
+    const initial = models.data?.find(m => !m.billing) ?? models.data?.find(m => m.billing === "free");
     if (initial) select(modelKey(initial));
-  }, [draft, models.data, models.isFetching, selection]);
+  }, [draft, models.data, models.isFetching, selection, discoveryFailed, settingsOpen]);
   const selected = selection ?? (history.data && modelKey(history.data.model));
   const model = choices.find(m => modelKey(m) === selected);
   const linked = choices.some(m => m.billing);
@@ -59,7 +64,7 @@ export function DirectChat({ rpc, user, space, id, draft, projectId, onMenu, onC
   });
   const account = !wallet.isError && wallet.data?.contributionFundingSupported ? wallet.data : null;
   const balance = account ? Math.max(0, account.availableMicrounits ?? account.balanceMicrounits - (account.reservedMicrounits ?? 0)) : null;
-  const blocked = model?.billing === "credits" && (wallet.isFetching || !balance || models.isError);
+  const blocked = models.isError || (model?.billing === "credits" && (wallet.isFetching || !balance));
   const ready = draft || !!history.data;
   const messages = history.data?.messages ?? [];
   const full = messages.length >= 400;
@@ -69,6 +74,7 @@ export function DirectChat({ rpc, user, space, id, draft, projectId, onMenu, onC
     const submission = beginComposerDraftSubmission(draftKey, text);
     setBusy(true);
     setError("");
+    setAwaitingReply(false);
     try {
       const result = await rpc.development.directSend({
         id, projectId, model: { id: model.id, provider: model.provider, credentialId: model.credentialId, ...(model.billing ? { billing: model.billing } : {}) },
@@ -79,9 +85,13 @@ export function DirectChat({ rpc, user, space, id, draft, projectId, onMenu, onC
       if (!alive.current) return;
       client.setQueryData(key, result);
       if (draft) onSaved();
-    } catch {
+    } catch (cause) {
       settleComposerDraftSubmission(draftKey, submission, false);
       if (!alive.current) return;
+      if (cause && typeof cause === "object" && "code" in cause && cause.code === "DIRECT_PENDING") {
+        setAwaitingReply(true);
+        return;
+      }
       setError(model.billing === "credits"
         ? t`The reply could not be confirmed. Check your Credits before sending again.`
         : t`Could not send the message. Check your connection and try again.`);
@@ -102,7 +112,7 @@ export function DirectChat({ rpc, user, space, id, draft, projectId, onMenu, onC
         value={model ? selected! : ""} onValueChange={select}
         options={[...(!model ? [{ label: t`Choose a model`, value: "", disabled: true }] : []),
           ...choices.map(m => ({ label: m.billing
-            ? ["Mycellios", m.billing === "free" ? t`Free` : t`Credits`, m.label].join(" · ")
+            ? ["Mycellios", m.billing === "free" ? t`Free` : t`Credits`, m.label, m.priceLabel].filter(Boolean).join(" · ")
             : m.label, value: modelKey(m) }))]} />
         : <span className="text-sm font-medium">{models.isPending ? t`Loading…` : t`Choose a model`}</span>}
     </header>
@@ -120,19 +130,24 @@ export function DirectChat({ rpc, user, space, id, draft, projectId, onMenu, onC
     </div>
     <form className="mx-auto w-full max-w-3xl px-4 pb-5" onSubmit={e => { e.preventDefault(); void send(); }}>
       {error && <p role="alert" className="mb-2 text-sm text-destructive">{error}</p>}
+      {awaitingReply && <p role="status" className="mb-2 text-sm">{t`Mycellios is checking this request. The reply is pending. Do not resend it.`}</p>}
       {full && <p role="status">{t`Conversation limit reached. Start a new chat.`}</p>}
       <div className="mb-2 flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
         {linked ? <span role="status">Mycellios · {t`Credits`} · {wallet.isPending ? t`Loading…`
           : balance === null ? t`Balance unavailable`
           : new Intl.NumberFormat(i18n.locale, { maximumFractionDigits: 6 }).format(balance / CREDIT_MICROUNITS)}</span>
-          : !models.isPending && <Button type="button" size="sm" variant="secondary" disabled={busy} onClick={onConnect}>{t`Use my credits`}</Button>}
+          : !discoveryFailed && !models.isPending && <Button type="button" size="sm" variant="secondary" disabled={busy} onClick={onConnect}>{t`Use my credits`}</Button>}
+        {model?.billing === "credits" && model.priceLabel && <span>{model.priceLabel}</span>}
         {!models.isPending && <Button type="button" size="sm" variant="ghost" disabled={busy} onClick={onConnect}>{t`Connect provider`}</Button>}
         {!models.isPending && <Button type="button" size="icon" variant="ghost" className="size-7"
-          aria-label={models.isError || (linked && !balance) ? t`Try again` : t`Refresh`}
+          aria-label={discoveryFailed || (linked && !balance) ? t`Try again` : t`Refresh`}
           disabled={busy || models.isFetching || wallet.isFetching}
           onClick={() => { void models.refetch(); if (linked) void wallet.refetch(); }}><RefreshCw size={14} /></Button>}
         {models.isError && <span role="alert">{t`Your providers could not be checked. Retry when the server is reachable.`}</span>}
-        {model?.billing === "credits" && balance === 0 && <span role="status">{t`No Credits available. Choose a free model or a personal provider.`}</span>}
+        {!models.isError && unavailableCatalog && <span role="alert">{unavailableCatalog === "mycellios"
+          ? t`Mycellios models are unavailable. Retry or choose a personal connection.`
+          : t`Personal models are unavailable. Retry or choose a Mycellios model.`}</span>}
+        {!awaitingReply && model?.billing === "credits" && balance === 0 && <span role="status">{t`No Credits available. Choose a free model or a personal provider.`}</span>}
       </div>
       <div className="flex items-end gap-2 rounded-3xl border bg-background p-2">
         <Textarea aria-label={t`Write to start`} placeholder={t`Write to start`} value={busy ? "" : text} maxLength={16000}

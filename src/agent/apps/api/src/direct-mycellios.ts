@@ -8,6 +8,8 @@ import { readMycelliosChatModels } from "./mycellios-model-catalog.js";
 import { ownedMycelliosConnection } from "./mycellios-owned-connection.js";
 import type { RouterDeps } from "./router.js";
 
+export class DirectReplyPending extends Error {}
+
 const zero = (value: string) => /^0(?:\.0+)?$/.test(value);
 
 // The account catalog grants access for this single selection. Never mutate a
@@ -24,7 +26,7 @@ export async function directMycellios(deps: RouterDeps, actor: Actor, signal?: A
     const free = zero(price.input) && zero(price.output) && zero(price.request ?? "0");
     if (free && entry.mycelliosProcessing !== "external") return [];
     const billing = free ? "free" as const : "credits" as const;
-    return [{ id: entry.id, label: entry.label, provider: OPENAI_COMPATIBLE_PROVIDER_ID, credentialId, billing }];
+    return [{ id: entry.id, label: entry.label, priceLabel: entry.billing, provider: OPENAI_COMPATIBLE_PROVIDER_ID, credentialId, billing }];
   });
   return {
     choices,
@@ -51,7 +53,8 @@ export async function directMycellios(deps: RouterDeps, actor: Actor, signal?: A
       const post = async (path: string, limit: number) => {
         const response = await transport(baseUrl + path, { method: "POST", redirect: "error", headers, body, signal });
         if (response.status !== 200) {
-          await response.body?.cancel();
+          await response.body?.cancel().catch(() => undefined);
+          if (path === "/chat/completions" && response.status === 202) throw new DirectReplyPending();
           throw new Error("Managed request refused or pending");
         }
         return readBoundedJsonResponse<unknown>(response, limit, signal);

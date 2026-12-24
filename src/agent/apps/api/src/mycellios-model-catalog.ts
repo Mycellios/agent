@@ -29,8 +29,9 @@ function perMillion(value: string): string {
 function creditBilling(pricing:NonNullable<ReturnType<typeof managedPrice>>) {
   const zero=(value:string)=>/^0(?:\.0+)?$/.test(value);
   const fixed=pricing.request&&!zero(pricing.request)?`${pricing.request} Credits / request`:null;
-  if(zero(pricing.input)&&zero(pricing.output))return fixed?`${fixed} · 4% included`:"0 Credits";
-  return `Credits / 1M tokens · Input ${pricing.estimate==="maximum"?"up to ":""}${perMillion(pricing.input)} · Output ${pricing.estimate==="maximum"?"up to ":""}${perMillion(pricing.output)}${fixed?` · ${fixed}`:""}${pricing.serviceFeeBasisPoints===400?" · 4% included":""}`;
+  const fee = pricing.serviceFeeBasisPoints === 400 ? " · 4% included" : "";
+  if (zero(pricing.input) && zero(pricing.output)) return fixed ? fixed + fee : "0 Credits";
+  return `Credits / 1M tokens · Input ${pricing.estimate==="maximum"?"up to ":""}${perMillion(pricing.input)} · Output ${pricing.estimate==="maximum"?"up to ":""}${perMillion(pricing.output)}${fixed?` · ${fixed}`:""}${fee}`;
 }
 
 /** Account-scoped discovery only. No inference, credit changes or key creation. */

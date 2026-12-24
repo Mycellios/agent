@@ -2,7 +2,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
-import { expect, it, vi } from "vitest";
+import { expect, it, onTestFinished, vi } from "vitest";
 import type { RpcClient } from "../../lib/rpc";
 import { canUseDirectChat, DirectChat } from "./direct-chat";
 vi.mock("@lingui/react/macro", () => ({ useLingui: () => ({ i18n: { locale: "en" }, t: (parts: TemplateStringsArray) => parts.join("") }) }));
@@ -72,15 +72,15 @@ it("reserves direct chat for signed-in accounts outside the event bridge", () =>
   expect(canUseDirectChat("owner", false)).toBe(true);
 });
 
-it("never defaults to Credits and checks spendable balance without blocking free messages", async () => {
+function setupDirectChat() {
   const el = document.createElement("div");
   const root = createRoot(el);
   const client = new QueryClient();
-  const paid = { credentialId: "mine", provider: "openai-compatible", id: "managed", billing: "credits", label: "Paid" };
-  const free = { ...paid, id: "free", billing: "free", label: "Zero" };
+  const paid = { credentialId: "mine", provider: "openai-compatible", id: "managed", billing: "credits", label: "Paid", priceLabel: "0.01 Credits / request" };
+  const free = { ...paid, id: "free", billing: "free", label: "Zero", priceLabel: "0 Credits" };
   let available: number | null = 0;
   const development = {
-    directModels: async () => [paid],
+    directModels: async (): Promise<unknown[]> => [paid],
     directRead: async () => ({ model: paid, messages: [], revision: 1 }),
     directSend: vi.fn(),
   };
@@ -104,33 +104,85 @@ it("never defaults to Credits and checks spendable balance without blocking free
     });
     return el.querySelector<HTMLButtonElement>('button[aria-label="Send"]')!;
   };
-  try {
-    available = 500000;
-    expect((await show("fresh", true)).disabled).toBe(true);
-    expect(el.textContent).toContain("Choose a model");
-    expect(el.textContent).toContain("0.5");
-    available = 0;
-    const send = await show("existing", false);
-    expect(el.textContent).toContain("No Credits available");
-    expect(send.disabled).toBe(true);
-    await act(() => { el.querySelector("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })); });
-    expect(development.directSend).not.toHaveBeenCalled();
-    available = 1;
-    await act(() => el.querySelector<HTMLButtonElement>('button[aria-label="Try again"]')!.click());
-    await wait();
-    expect(send.disabled).toBe(false);
-    available = null;
-    development.directModels = async () => [paid, free];
-    expect((await show("free", true)).disabled).toBe(false);
-    expect(el.textContent).toContain("Balance unavailable");
-    expect(el.textContent).toContain("Mycellios · Free · Zero");
-    development.directModels = async () => [paid];
-    await act(async () => { await client.invalidateQueries({ queryKey: ["direct-models"] }); });
-    await wait();
-    expect(el.querySelector<HTMLButtonElement>('button[aria-label="Send"]')!.disabled).toBe(true);
-  } finally {
+  onTestFinished(async () => {
     await act(() => root.unmount());
     client.clear();
     vi.unstubAllGlobals();
-  }
+  });
+  const personal = { provider: "openai", credentialId: "key", id: "private", label: "Personal model" };
+  return { show, wait, development, el, client, paid, free, personal, balance(value: number | null) { available = value; } };
+}
+
+it("prefers personal over free and does not switch when the connection disappears", async () => {
+  const { development, show, el, client, wait, free, personal } = setupDirectChat();
+  development.directModels = async () => [free, personal];
+  const send = await show("mixed", true);
+  expect(send.disabled).toBe(false);
+  expect(el.textContent).toContain("Personal model");
+  development.directModels = async () => [free];
+  await act(async () => { await client.invalidateQueries({ queryKey: ["direct-models"] }); });
+  await wait();
+  expect(send.disabled).toBe(true);
+});
+
+it.each(["partial", "personal outage", "offline"])("requires explicit selection after discovery failure (%s)", async scenario => {
+  const { development, show, el, wait, free, personal } = setupDirectChat();
+  development.directModels = async () => {
+    if (scenario === "offline") throw new Error("offline");
+    return scenario === "partial" ? [{ ...personal, unavailableCatalog: "mycellios" }]
+      : [{ ...free, unavailableCatalog: "personal" }];
+  };
+  const partial = await show("partial", true);
+  expect(partial.disabled).toBe(true);
+  expect(el.textContent).toContain(scenario === "partial" ? "Mycellios models are unavailable"
+    : scenario === "offline" ? "Your providers could not be checked" : "Personal models are unavailable");
+  expect(el.textContent).not.toContain("Use my credits");
+  development.directModels = async () => [free, personal];
+  await act(() => el.querySelector<HTMLButtonElement>('button[aria-label="Try again"]')!.click());
+  await wait();
+  expect(partial.disabled).toBe(true);
+  expect(el.textContent).toContain("Choose a model");
+});
+
+it("keeps a pending request visible after a hold exhausts the available balance", async () => {
+  const { balance, show, development, wait, el } = setupDirectChat();
+  balance(20000);
+  const send = await show("pending", false);
+  development.directSend.mockRejectedValueOnce({ code: "DIRECT_PENDING" });
+  balance(0);
+  expect(send.disabled).toBe(false);
+  await act(() => { el.querySelector("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })); });
+  await wait();
+  expect(el.textContent).toContain("pending");
+  expect(el.textContent).not.toContain("Choose a free model");
+  expect(send.disabled).toBe(true);
+  expect(development.directSend).toHaveBeenCalledOnce();
+});
+
+it("never defaults to Credits and checks spendable balance without blocking free messages", async () => {
+  const { balance, show, development, wait, el, client, free, paid } = setupDirectChat();
+  balance(500000);
+  expect((await show("fresh", true)).disabled).toBe(true);
+  expect(el.textContent).toContain("Choose a model");
+  expect(el.textContent).toContain("0.5");
+  balance(0);
+  const send = await show("existing", false);
+  expect(el.textContent).toContain("0.01 Credits / request");
+  expect(el.textContent).toContain("No Credits available");
+  expect(send.disabled).toBe(true);
+  await act(() => { el.querySelector("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })); });
+  expect(development.directSend).not.toHaveBeenCalled();
+  balance(1);
+  await act(() => el.querySelector<HTMLButtonElement>('button[aria-label="Try again"]')!.click());
+  await wait();
+  expect(send.disabled).toBe(false);
+  balance(null);
+  development.directModels = async () => [paid, free];
+  expect((await show("free", true)).disabled).toBe(false);
+  expect(el.textContent).toContain("Balance unavailable");
+  expect(el.textContent).toContain("Mycellios · Free · Zero");
+  development.directModels = async () => [paid];
+  await act(async () => { await client.invalidateQueries({ queryKey: ["direct-models"] }); });
+  await wait();
+  expect(el.querySelector<HTMLButtonElement>('button[aria-label="Send"]')!.disabled).toBe(true);
 });
