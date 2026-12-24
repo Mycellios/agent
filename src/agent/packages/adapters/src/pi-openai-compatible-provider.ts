@@ -18,6 +18,7 @@ import {
 } from "@mycellios/contracts";
 import { Agent } from "undici";
 import { declaredVisionModelIds, inputModalities } from "./model-modalities.js";
+import { mycelliosApiBaseUrl } from "./mycellios-api.js";
 import { createMycelliosChatFetch } from "./mycellios-chat.js";
 import {
   createAddressCheckedLookup,
@@ -236,6 +237,10 @@ export function createOpenAiCompatibleFetch(
         const merged = new Headers(headers);
         for (const [name, value] of Object.entries(customHeaders)) merged.set(name, value);
         headers = merged;
+      }
+      if (process.env.MYCELLIOS_LOCAL_ACCOUNT_ENABLED === "1" && mycelliosApiBaseUrl(url.origin + "/v1")) {
+        const auth = new Headers(headers).get("authorization");
+        if (!auth?.startsWith("Bearer myc_dev_")) throw new Error("Dev requires a free-only credential");
       }
       const response = await transport(url, {
         ...requestInit,

@@ -1113,3 +1113,16 @@ describe("built-in public compatible host", () => {
     expect(transport).not.toHaveBeenCalled();
   });
 });
+
+it("blocks a legacy full-access Mycellios key at the Dev worker transport boundary", async () => {
+  vi.stubEnv("MYCELLIOS_LOCAL_ACCOUNT_ENABLED", "1");
+  try {
+    const transport = vi.fn<typeof fetch>(async () => Response.json({}));
+    const send = createOpenAiCompatibleFetch(transport);
+    const url = "https://www.mycellios.com/v1/chat/completions";
+    await expect(send(url, { headers: { authorization: "Bearer legacy" } })).rejects.toThrow("free-only");
+    expect(transport).not.toHaveBeenCalled();
+    await send(url, { headers: { authorization: "Bearer myc_dev_test" } });
+    expect(transport).toHaveBeenCalledOnce();
+  } finally { vi.unstubAllEnvs(); }
+});

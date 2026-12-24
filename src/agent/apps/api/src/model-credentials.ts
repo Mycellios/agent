@@ -346,9 +346,16 @@ export function createModelConnector(deps: RouterDeps, codexCatalog: CodexLiveCa
         const saved = parseModelSecret(plaintext);
         if (saved.kind === "openai_compatible") {
           await verifyOpenAiCompatibleApiKey(saved, deps.modelConnectionFetch, signal);
-          plaintext = serializeModelSecret(
-            await configureMycelliosFunding(saved, { signal, fetch: deps.modelConnectionFetch }),
-          );
+          if (isMycelliosBaseUrl(saved.baseUrl) && saved.apiKey?.startsWith("myc_dev_")) {
+            if ([input.modelId, ...(saved.enabledModelIds ?? [])].some(id => id && id !== "mycellios/managed/free"))
+              throw new ORPCError("FORBIDDEN");
+          } else {
+            if (isMycelliosBaseUrl(saved.baseUrl) && process.env.MYCELLIOS_LOCAL_ACCOUNT_ENABLED === "1")
+              throw new ORPCError("FORBIDDEN");
+            plaintext = serializeModelSecret(
+              await configureMycelliosFunding(saved, { signal, fetch: deps.modelConnectionFetch }),
+            );
+          }
         }
       }
       if (input.apiKey?.trim()) {

@@ -25,6 +25,9 @@ export function createMycelliosProvider(deps: RouterDeps, codexCatalog: CodexLiv
     const setup = (async () => {
       const existing = await ownedMycelliosConnection(deps, actor.userId);
       let saved = existing?.saved;
+      // Retain the connection id but never send a legacy full-access key from Dev.
+      if (process.env.MYCELLIOS_LOCAL_ACCOUNT_ENABLED === "1" && !devFreeKey(saved?.apiKey))
+        saved = undefined;
       if (saved?.apiKey && devFreeKey(saved.apiKey)) {
         try {
           await readMycelliosChatModels(saved.apiKey, { fetch: deps.modelConnectionFetch, signal });
@@ -76,13 +79,16 @@ export function createMycelliosProvider(deps: RouterDeps, codexCatalog: CodexLiv
       if (!deps.env.mycelliosSso || !headers) return;
       const existing = await ownedMycelliosConnection(deps, actor.userId);
       if (existing?.saved.apiKey && existing.saved.headers?.["x-mycellios-funding"] === "contribution-credits") {
-        if (!devFreeKey(existing.saved.apiKey)) return;
-        // Only a rejected credential merits reissuing. An outage must not mint keys.
-        try {
-          await readMycelliosChatModels(existing.saved.apiKey, { fetch: deps.modelConnectionFetch, signal });
-          return;
-        } catch (error) {
-          if (!(error instanceof DevKeyExpired)) return;
+        if (!devFreeKey(existing.saved.apiKey)) {
+          if (process.env.MYCELLIOS_LOCAL_ACCOUNT_ENABLED !== "1") return;
+        } else {
+          // Only a rejected credential merits reissuing. An outage must not mint keys.
+          try {
+            await readMycelliosChatModels(existing.saved.apiKey, { fetch: deps.modelConnectionFetch, signal });
+            return;
+          } catch (error) {
+            if (!(error instanceof DevKeyExpired)) return;
+          }
         }
       }
       // An unavailable account service must not prevent access to the user's

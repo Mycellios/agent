@@ -43,7 +43,7 @@ function fixture(sso = true) {
   } as unknown as RouterDeps;
   return { provider: createMycelliosProvider(deps, {} as CodexLiveCatalog), deps, rows, token, transport, persist };
 }
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => { vi.unstubAllEnvs(); vi.restoreAllMocks(); });
 
 describe("built-in Mycellios account provider", () => {
   it.each(["empty", "personal", "backups"] as const)("persists the system default only for an empty account (%s)", async selection => {
@@ -157,10 +157,11 @@ describe("built-in Mycellios account provider", () => {
   });
 });
 
-it("renews a rejected Dev key through the signed-in owner without consulting Credits", async () => {
+it.each(["myc_dev_expired-credential", "legacy-full-key"])("replaces %s through the signed-in owner without consulting Credits", async old => {
+  vi.stubEnv("MYCELLIOS_LOCAL_ACCOUNT_ENABLED", "1");
   const f = fixture();
   f.rows.mockResolvedValue([{ id: "fixture-connection", secretId: "fixture-secret" }]);
-  const old = "myc_dev_expired-credential";
+
   const fresh = "myc_dev_fresh-credential";
   vi.mocked(f.deps.secrets.load).mockResolvedValue(serializeModelSecret({
     kind: "openai_compatible", baseUrl: "https://www.mycellios.com/v1", apiKey: old,

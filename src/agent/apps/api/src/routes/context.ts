@@ -447,7 +447,14 @@ export function createRouterContext(deps: RouterDeps) {
       return asTenant(actor, () => next({ context: { ...context, actor } }));
     })
     .use(async ({ context, next, path }) => {
-      if (path.length === 1 && (path[0] === "me" || path[0] === "bootstrap") ||
+      // Refresh from the owner's live session before discovery or a new turn.
+      // Never replay a submitted turn or pass a session to background workers.
+      const devModelRequest = process.env.MYCELLIOS_LOCAL_ACCOUNT_ENABLED === "1" && path.length === 2 && (
+        (path[0] === "development" && (path[1] === "directModels" || path[1] === "directSend")) ||
+        (path[0] === "models" && (path[1] === "mycelliosModels" || path[1] === "list")) ||
+        (path[0] === "threads" && path[1] === "send")
+      );
+      if (devModelRequest || path.length === 1 && (path[0] === "me" || path[0] === "bootstrap") ||
           path.length === 2 && path[0] === "models" && path[1] === "credentials") {
         await mycelliosProvider.ensure(context.actor, context.requestHeaders, context.signal);
       }

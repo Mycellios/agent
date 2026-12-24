@@ -211,6 +211,8 @@ export function modelsRoutes(ctx: RouterContext) {
           : null);
         if (!token) throw new ORPCError("UNAUTHORIZED");
         try {
+          if (process.env.MYCELLIOS_LOCAL_ACCOUNT_ENABLED === "1" && !devFreeKey(token))
+            throw new ORPCError("SERVICE_UNAVAILABLE");
           // One shared read per owner and minute; it keeps its own deadlines, not the caller's signal.
           return await readModelsCached(
             { userId: context.actor.userId, baseUrl: productBrand.apiBaseUrl, apiKey: token, credentialId: owned?.credential.id },
