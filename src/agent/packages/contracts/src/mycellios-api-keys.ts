@@ -19,11 +19,13 @@ export const MycelliosApiKeySchema = z.object({
   usedByAgent: z.boolean(),
   /** The owner included the active Micos in this Space at issuance. */
   allMicos: z.boolean().optional(),
+  accountWide: z.boolean().optional(),
   routines: z.number().int().nonnegative().optional(),
 });
 export type MycelliosApiKey = z.infer<typeof MycelliosApiKeySchema>;
 
 export const MycelliosApiKeyListSchema = z.object({
+  accountWideAvailable: z.boolean().optional(),
   apiBaseUrl: z.string(),
   keys: z.array(MycelliosApiKeySchema),
 });
@@ -31,9 +33,10 @@ export type MycelliosApiKeyList = z.infer<typeof MycelliosApiKeyListSchema>;
 
 export const MycelliosApiKeyListInput = z.object({ expectedUserId: ExpectedUserId }).strict();
 export const MycelliosApiKeyCreateInput = z
-  .object({ expectedUserId: ExpectedUserId, name: z.string().trim().min(1).max(80), allMicos: z.boolean().optional() })
+  .object({ expectedUserId: ExpectedUserId, name: z.string().trim().min(1).max(80), accountWide: z.literal(true).optional(), allMicos: z.boolean().optional() })
   .strict()
-  .refine((input) => !input.allMicos || MicoCredentialNameSchema.safeParse(input.name).success, { path: ["name"], message: "Invalid Mico credential name" });
+  .refine((input) => !(input.accountWide && input.allMicos))
+  .refine((input) => !(input.allMicos || input.accountWide) || MicoCredentialNameSchema.safeParse(input.name).success, { path: ["name"], message: "Invalid Mico credential name" });
 export const MycelliosApiKeyRevokeInput = z
   .object({ expectedUserId: ExpectedUserId, keyId: z.string().min(1).max(100) })
   .strict();

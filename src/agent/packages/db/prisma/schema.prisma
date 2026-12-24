@@ -282,6 +282,7 @@ model AiDataConsent {
 }
 
 model User {
+  accountMicoGrants AccountMicoGrant[]
   localMemoryReviews LocalMemoryReview[] @relation("ReviewUser")
   messagePins MessagePin[]
   hostedWebs HostedWeb[]
@@ -1941,6 +1942,21 @@ model MicoRoutineToken {
 
   @@index([botId])
   @@map("mico_routine_tokens")
+}
+
+/// Explicit account-wide authorization. Per-Mico receipts remain in mico_api_keys.
+model AccountMicoGrant {
+  userId       String
+  user         User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  keyId        String
+  remoteUserId String
+  digest       String @unique
+  name         String
+  hint         String
+  expiresAt    DateTime
+
+  @@id([userId, keyId])
+  @@map("account_mico_grants")
 }
 
 /// specs/scoped-api-keys: one owner-issued key (myck_) for one Mico with the permissions ticked

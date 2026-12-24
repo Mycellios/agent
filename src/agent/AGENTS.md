@@ -2730,8 +2730,10 @@
 - Scoped keys (specs/scoped-api-keys): the Agent owns `myck_` keys (table `mico_api_keys`) with fixed
   permissions `micos.message` and `micos.routines` for one Mico, max 10 per Mico; permissions cannot
   be widened after creation. The optional “Models and all my Micos” choice creates one new
-  network `myc_live_` key via the signed-in owner's session with 90-day grants for the current
-  active Micos owned by that user in that Space. Keep existing keys unchanged. Match each local
+  network `myc_live_` key from account Settings without requiring a Space selection. Its
+  90-day authorization covers active Micos owned by the authenticated user across Spaces,
+  including Micos created during that period. Verify current ownership and access on use.
+  Keep older Space grants and models-only keys at their original scope. Match each local
   digest before checking the account service, preserve messaging pauses and separate receipts
   and routine ownership per Mico. Never store a raw account key in Agent grants. Revoke the
   group and pause its routines together from any Space of the same authenticated account.

@@ -57,6 +57,95 @@ function credentialDigest(botId: string, token: string) {
     : micoApiKeyDigest(token);
 }
 
+const rootDigest = (token: string) => accountHash("mycellios:account-wide:v1", token);
+type VerifyAccount = (token: string, remoteUserId?: string) => Promise<boolean>;
+
+export async function issueGlobalMicoGrant(
+  prisma: PrismaClient, userId: string, remoteUserId: string,
+  key: { id: string; name: string; prefix: string; secret: string },
+) {
+  if (!remoteUserId || !isAccountMicoKey(key.secret) || key.prefix !== key.secret.slice(0, 19)) {
+    throw new Error("Invalid account key");
+  }
+  return runAsSystem("register explicit owner authorization across Spaces", () =>
+    prisma.$transaction(async (tx) => {
+      const micos = await tx.bot.findMany({
+        where: { userId, archivedAt: null, space: { deletingAt: null, memberships: { some: { userId, role: "owner" } } } },
+        select: { id: true, name: true }, orderBy: { id: "asc" },
+      });
+      await tx.accountMicoGrant.create({
+        data: {
+          userId, remoteUserId, keyId: key.id, digest: rootDigest(key.secret),
+          name: key.name, hint: key.prefix,
+          expiresAt: new Date(Date.now() + MICO_ROUTINE_EXPIRY_DAYS_DEFAULT * DAY_MS),
+        },
+      });
+      return micos;
+    }),
+  );
+}
+
+// A separate digest domain prevents a surviving child from ever authenticating
+// as a legacy snapshot grant after the root has been revoked.
+async function admittedDigest(
+  prisma: PrismaClient, botId: string, token: string, verify?: VerifyAccount,
+) {
+  const legacy = credentialDigest(botId, token);
+  if (!legacy || !isAccountMicoKey(token)) return legacy;
+  if (!verify) return null;
+  const digest = rootDigest(token);
+  const root = await prisma.accountMicoGrant.findUnique({ where: { digest } });
+  if (!root) {
+    const snapshot = await prisma.micoApiKey.findFirst({
+      where: { botId, digest: legacy, expiresAt: { gt: new Date() }, bot: { archivedAt: null } },
+      select: { id: true },
+    });
+    return snapshot && await verify(token) ? legacy : null;
+  }
+  if (root.expiresAt.getTime() <= Date.now()) return null;
+  const { userId, keyId, remoteUserId } = root;
+  const bot = await prisma.bot.findFirst({
+    where: { id: botId, userId, archivedAt: null, space: { deletingAt: null, memberships: { some: { userId, role: "owner" } } } },
+    select: { spaceId: true },
+  });
+  if (!bot || !(await verify(token, remoteUserId))) return null;
+  const scope = { userId, spaceId: bot.spaceId, botId };
+  const child = accountHash("mycellios:account-wide-mico:v1", bot.spaceId, botId, token);
+  return prisma.$transaction(async (tx) => {
+    // Never hold a database lock during the network call. Recheck both the
+    // root and current membership under lock before admitting even a repeat.
+    const roots = await tx.$queryRaw<{ expiresAt: Date }[]>`
+      SELECT "expiresAt" FROM account_mico_grants
+      WHERE digest = ${digest} AND "userId" = ${userId} AND "keyId" = ${keyId}
+      AND "remoteUserId" = ${remoteUserId} FOR SHARE
+    `;
+    if (!roots[0] || !(await lockOwnedMico(tx, scope))) return null;
+    const access = await tx.$queryRaw<{ id: string }[]>`
+      SELECT m.id FROM space_members m JOIN spaces s ON s.id = m."spaceId"
+      WHERE m."spaceId" = ${scope.spaceId} AND m."userId" = ${userId}
+      AND m.role = 'owner' AND s."deletingAt" IS NULL FOR SHARE OF m, s
+    `;
+    if (!access.length || roots[0].expiresAt.getTime() <= Date.now()) return null;
+    const group = accountGroup(scope, keyId);
+    const existing = await tx.micoApiKey.findUnique({ where: { digest: child }, select: { id: true } });
+    if (existing) return existing.id.startsWith(group) ? child : null;
+    const used = await tx.micoApiKey.count({ where: { botId, ...keyCapacityFilter() } });
+    if (used >= MICO_API_KEYS_PER_MICO_MAX) return null;
+    await tx.micoScriptSettings.createMany({
+      data: [{ ...scope, enabled: true, requestsPerHour: MICO_SCRIPT_REQUESTS_PER_HOUR }],
+      skipDuplicates: true,
+    });
+    await tx.micoApiKey.create({
+      data: {
+        ...scope, id: group + randomBytes(16).toString("hex"), name: root.name, hint: root.hint,
+        digest: child, permissions: ["micos.message", "micos.routines"], expiresAt: roots[0].expiresAt,
+        ...MicoApiKeyRoutineLimitsSchema.parse({}),
+      },
+    });
+    return child;
+  });
+}
+
 /** Only called with a newly issued credential from the actor's authenticated account session. */
 export async function issueAccountMicoGrants(
   prisma: PrismaClient, owner: Owner, key: { id: string; name: string; prefix: string; secret: string },
@@ -110,8 +199,18 @@ export async function issueAccountMicoGrants(
 export async function accountMicoGrants(
   prisma: PrismaClient, userId: string, keyIds: string[], countRoutines = false,
 ) {
-  const matches = new Map<string, { spaces: Set<string>; active: boolean; routines: number }>();
+  const matches = new Map<string, { spaces: Set<string>; accountWide?: boolean; active: boolean; routines: number }>();
   if (!keyIds.length) return matches;
+  const roots = await runAsSystem("list authenticated owner account-wide grants", () =>
+    prisma.accountMicoGrant.findMany({
+      where: { userId, keyId: { in: keyIds } }, select: { keyId: true, expiresAt: true },
+    }),
+  );
+  for (const root of roots) {
+    matches.set(root.keyId, {
+      spaces: new Set(), accountWide: true, active: root.expiresAt.getTime() > Date.now(), routines: 0,
+    });
+  }
   const rows = await runAsSystem("locate authenticated owner's account key grants across Spaces", () =>
     prisma.micoApiKey.findMany({
       where: { userId, id: { startsWith: ACCOUNT_GRANT } },
@@ -134,7 +233,7 @@ export async function accountMicoGrants(
       matched.set(row.id, keyId);
       const entry = matches.get(keyId) ?? { spaces: new Set<string>(), active: false, routines: 0 };
       entry.spaces.add(spaceId);
-      entry.active ||= row.expiresAt.getTime() > Date.now();
+      if (!entry.accountWide) entry.active ||= row.expiresAt.getTime() > Date.now();
       matches.set(keyId, entry);
     }
     if (!countRoutines || !matched.size) continue;
@@ -154,8 +253,13 @@ export async function accountMicoGrants(
 export async function stopAccountMicoGrants(
   prisma: PrismaClient, userId: string, keyId: string, action: "pause" | "revoke",
 ) {
+  // DELETE waits for in-flight materializations. Discover their committed
+  // children afterwards so a concurrent first request cannot escape cleanup.
+  const removed = action === "revoke" && await runAsSystem("end owner account-wide grant", () =>
+    prisma.accountMicoGrant.deleteMany({ where: { userId, keyId } }),
+  );
   const match = (await accountMicoGrants(prisma, userId, [keyId])).get(keyId);
-  if (!match) return null;
+  if (!match) return removed && removed.count ? [] : null;
   const stopped: string[] = [];
   for (const spaceId of match.spaces) {
     const owner = { userId, spaceId };
@@ -445,9 +549,9 @@ export async function findMicoApiKeyRoutineCredential(
   prisma: PrismaClient,
   botId: string,
   token: string,
-  verifyAccount?: (token: string) => Promise<boolean>,
+  verifyAccount?: VerifyAccount,
 ) {
-  const digest = credentialDigest(botId, token);
+  const digest = await admittedDigest(prisma, botId, token, verifyAccount);
   if (!digest) return null;
   const now = new Date();
   const resolved = await prisma.micoApiKey.findFirst({
@@ -471,7 +575,6 @@ export async function findMicoApiKeyRoutineCredential(
     resolved.userId !== resolved.bot.userId
   )
     return null;
-  if (isAccountMicoKey(token) && !(await verifyAccount?.(token))) return null;
   if (!resolved.lastUsedAt || now.getTime() - resolved.lastUsedAt.getTime() > TOUCH_AFTER_MS) {
     await prisma.micoApiKey.updateMany({
       where: {
@@ -497,9 +600,9 @@ export async function findMicoApiKeyScriptCredential(
   prisma: PrismaClient,
   botId: string,
   token: string,
-  verifyAccount?: (token: string) => Promise<boolean>,
+  verifyAccount?: VerifyAccount,
 ) {
-  const digest = credentialDigest(botId, token);
+  const digest = await admittedDigest(prisma, botId, token, verifyAccount);
   if (!digest) return null;
   const resolved = await prisma.micoApiKey.findFirst({
     where: {
@@ -532,7 +635,6 @@ export async function findMicoApiKeyScriptCredential(
   ) {
     return null;
   }
-  if (isAccountMicoKey(token) && !(await verifyAccount?.(token))) return null;
   const { bot: _bot, ...scope } = resolved;
   return { ...scope, requestsPerHour: settings.requestsPerHour, source: "key" as const };
 }
