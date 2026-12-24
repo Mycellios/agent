@@ -13261,9 +13261,9 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
             !nativeEngine && (leaseTarget.agentEngine ?? "pi") === "pi" && !run.modelPinned &&
             (!turnModel || (turnModel.failover && !turnModel.failover.pendingCharge && !turnModel.failover.approval)) &&
             !turnModel?.nativeQuotaBackup && !turnModel?.quotaResume;
-          const canRecover = webhook
-            ? untouchedWebhook && recoverableWebhookFailure(recoveryMessage, fallbackModels.length > 0 || !!turnModel?.failover)
-            : !turnStarted && mayAutoRecover(run.trigger, error, recoveryMessage);
+          const startupRecovery = !turnStarted && mayAutoRecover(run.trigger, error, recoveryMessage);
+          const webhookRecovery = untouchedWebhook && recoverableWebhookFailure(recoveryMessage);
+          const canRecover = startupRecovery || webhookRecovery;
           const recoveryDelay = canRecover && !desktopRunDispatched && !scripted && !memberRun && !messagingChannelRun &&
             !thread.groupId && !takeoverResume && !heldForTakeover && !run.checkpoint && !checkpointLoadError &&
             !turnCheckpoint && !runningHelpers.size && leaseValid && !deps.shutdownSignal?.aborted && !assembled.trim()
@@ -13279,7 +13279,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
               )) return false;
               // Pi saves a transcript before switching providers, even before its first output.
               // Only this attempt's switch snapshot may be discarded. All real effects still fence replay.
-              const switchOnly = webhook && savedSwitchCheckpoint;
+              const switchOnly = webhookRecovery && savedSwitchCheckpoint;
               const updated = await tx.run.updateMany({
                 where: {
                   id: runId, status: "running", leaseOwner: workerId, leaseFence: fence,
@@ -13291,7 +13291,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
                 data: {
                   status: "queued", wakeAt, leaseOwner: null, leaseExpiresAt: null,
                   // Resolve the primary and currently permitted backups again on the next lease.
-                  ...(webhook && turnModel?.failover ? { modelExecution: Prisma.DbNull } : {}),
+                  ...(webhookRecovery && turnModel?.failover ? { modelExecution: Prisma.DbNull } : {}),
                 },
               });
               if (updated.count !== 1) return false;

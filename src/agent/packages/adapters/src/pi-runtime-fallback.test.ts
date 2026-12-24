@@ -742,6 +742,18 @@ describe("Pi runtime ordered model fallback", () => {
     expect(providerState.stream.mock.lastCall?.[2]).toMatchObject({ apiKey: undefined });
   });
 
+  it("keeps the free route on the same account after a managed balance refusal", async () => {
+    const free = model(primary.provider, "mycellios/managed/free", 16_384);
+    providerState.models.set(`${free.provider}/${free.id}`, { ...free });
+    providerState.stream.mockImplementation((target: typeof primary) =>
+      target.id === primary.id
+        ? stream(target, message(target, [], "error", "You do not have enough Credits for this request. Add Credits or choose the free model."))
+        : stream(target, message(target, [{ type: "text", text: "free answer" }], "stop")),
+    );
+    const events = await run(request([{ provider: free.provider, id: free.id, apiKey: "account" }]));
+    expect(events.at(-1)).toEqual({ type: "done", text: "free answer" });
+  });
+
   it("uses an account-scoped Desktop backup without a local key", async () => {
     const choice = { provider: backupA.provider, id: backupA.id };
     const input = request([choice]);

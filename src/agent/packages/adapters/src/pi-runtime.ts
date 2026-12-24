@@ -4262,7 +4262,7 @@ function fallbackAwareModelStream(
                   event.error.errorMessage ?? "Model request failed.",
                 );
               }
-              if (await switchBackup(target, definitive === "credential" || definitive === "balance")) {
+              if (await switchBackup(target, definitive === "credential")) {
                 restart = true;
                 break;
               }

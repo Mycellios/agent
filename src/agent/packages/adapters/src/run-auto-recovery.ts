@@ -19,22 +19,26 @@ const EXCLUDED_TRIGGERS: ReadonlySet<string> = new Set(["routine", "messaging"])
 
 /** Only for a fresh, owned Pi webhook. Every attempted route must have a known safe failure.
  * A refused balance can recover through another route, never by retrying a lone empty wallet. */
-export function recoverableWebhookFailure(message: string, hasBackup: boolean): boolean {
+export function recoverableWebhookFailure(message: string): boolean {
   if (pendingManagedCharge(message) || isInterruptedRunError(message)) return false;
   const chain = parseModelFallbackFailure(message);
   const failures = chain
     ? [chain.primaryError, ...chain.backups.filter(item => item.status === "failed").map(item => item.reason)]
     : [message];
-  return failures.every(reason => {
+  // Skipped routes and permanent refusals cannot supply a reason to retry.
+  let retryable = false;
+  for (const reason of failures) {
     if (pendingManagedCharge(reason)) return false;
-    if (reason === MODEL_OUTPUT_LIMIT_ERROR || reason === managedRefusalText("managed_free_tier_exhausted")) return true;
     if (reason === managedRefusalText("insufficient_contribution_credits") ||
         reason === "Not enough model credits. Add credits in Billing or connect your own API key." ||
         normalizeRunError(reason).kind === "quota" ||
         /(?:OpenCode Go |monthly )(?:monthly )?(?:usage )?limit is used up/i.test(reason))
-      return hasBackup || Boolean(chain);
-    return isTransientModelError(reason);
-  });
+      continue;
+    if (reason !== MODEL_OUTPUT_LIMIT_ERROR && reason !== managedRefusalText("managed_free_tier_exhausted") &&
+        !isTransientModelError(reason)) return false;
+    retryable = true;
+  }
+  return retryable;
 }
 
 /** Cheap checks first, so the caller counts the tries only for a run that could recover. */

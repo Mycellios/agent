@@ -417,6 +417,21 @@ describe("recovering a chat turn that failed for a reason that clears by itself"
     expect(enqueue).toHaveBeenCalledWith(expect.objectContaining({ name: "run.continue", availableAt: wakeAt }));
   });
 
+  it.each([crash(), new Error("sandbox provision failed: 502")])("retains webhook startup recovery for %s", async error => {
+    const { finalizeRun, enqueue } = await failRun({ error, trigger: "webhook", attempts: 1, recovers: true });
+    expect(finalizeRun).not.toHaveBeenCalled();
+    expect(enqueue).toHaveBeenCalledOnce();
+  });
+
+  it("stops when an empty wallet has only skipped backups", async () => {
+    const error = new ModelAccountError(modelFallbackFailure(
+      "You do not have enough Credits for this request. Add Credits or choose the free model.",
+      [{ provider: "openai-codex", modelId: "other", status: "skipped", reason: "No credential" }],
+    ));
+    const { finalizeRun } = await failRun({ error, trigger: "webhook", progress: true, attempts: 1, recovers: true });
+    expect(finalizeRun).toHaveBeenCalledWith(expect.objectContaining({ outcome: "failed" }));
+  });
+
   const exhausted = (primary: string, reason: string) => new ModelAccountError(modelFallbackFailure(primary, [
     { provider: "mycellios", modelId: "backup", status: "failed", reason },
     { provider: "openai-codex", modelId: "other", status: "skipped", reason: "No credential" },
