@@ -314,7 +314,7 @@ test("unified API key offers model and Mico access without exposing a secret", a
   await signup(page, `keys-${Date.now()}@mycellios.test`, "password12", "Settings");
   await completeOnboarding(page);
   await page.route("**/rpc/mycelliosApiKeys/list", (route) =>
-    route.fulfill({ json: { json: { apiBaseUrl: "https://www.mycellios.com/v1", keys: [] } } }));
+    route.fulfill({ json: { json: { apiBaseUrl: "https://www.mycellios.com/v1", accountWideAvailable: true, keys: [] } } }));
   await page.route("**/rpc/micoApiKeys/list", (route) =>
     route.fulfill({ json: { json: { available: ["micos.message", "micos.routines"], keys: [] } } }));
   const settings = await openUserSettings(page);

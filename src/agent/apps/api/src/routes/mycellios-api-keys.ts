@@ -1,5 +1,5 @@
 import { routineJobKey } from "@mycellios/adapter-kit";
-import { accountMicoGrants, issueAccountMicoGrants, stopAccountMicoGrants } from "@mycellios/db";
+import { accountMicoGrants, issueAccountMicoGrants, issueGlobalMicoGrant, stopAccountMicoGrants } from "@mycellios/db";
 import { ORPCError } from "@orpc/server";
 import type { MycelliosApiKey } from "@mycellios/contracts";
 import { productBrand } from "@mycellios/contracts";
@@ -85,10 +85,16 @@ export function mycelliosApiKeyRoutes({ authed, deps }: RouterContext) {
           if (key.revoked_at && grants.has(key.id)) await stopGrants(context.actor.userId, key.id, "revoke");
         }
         return {
+          accountWideAvailable: Boolean(deps.env.micoScriptsEnabled && deps.env.micoRoutineApiEnabled),
           apiBaseUrl: productBrand.apiBaseUrl,
           keys: keys.map((key) => {
             const grant = !key.revoked_at && grants.get(key.id);
-            return { ...toKey(key, secret), allMicos: Boolean(grant && grant.active), ...(grant ? { routines: grant.routines } : {}) };
+            return {
+              ...toKey(key, secret),
+              allMicos: Boolean(grant && grant.active && !grant.accountWide),
+              accountWide: Boolean(grant && grant.active && grant.accountWide),
+              ...(grant ? { routines: grant.routines } : {}),
+            };
           }),
         };
       }),
@@ -104,9 +110,14 @@ export function mycelliosApiKeyRoutes({ authed, deps }: RouterContext) {
       create: authed.mycelliosApiKeys.create.handler(async ({ context, input }) => {
         ownedBy(input.expectedUserId, context.actor.userId);
         const token = await sessionToken(context.requestHeaders, context.actor.userId);
-        if (input.allMicos && (!deps.env.micoScriptsEnabled || !deps.env.micoRoutineApiEnabled)) {
+        if ((input.accountWide || input.allMicos) && (!deps.env.micoScriptsEnabled || !deps.env.micoRoutineApiEnabled)) {
           throw new ORPCError("PRECONDITION_FAILED");
         }
+        const account = input.accountWide
+          ? await json(token, "/account", { method: "GET" },
+              z.object({ object: z.literal("account"), user_id: z.string().min(1).max(256) }),
+              KEY_RESPONSE_BYTES, context.signal)
+          : null;
         const created = await json(
           token,
           "/api-keys",
@@ -116,8 +127,12 @@ export function mycelliosApiKeyRoutes({ authed, deps }: RouterContext) {
           context.signal,
         );
         const { secret, ...key } = created;
-        if (input.allMicos) {
+        if (account || input.allMicos) {
           try {
+            if (account) {
+              const micos = await issueGlobalMicoGrant(deps.prisma, context.actor.userId, account.user_id, created);
+              return { key: { ...toKey(key, undefined), accountWide: true }, secret, micos };
+            }
             const result = await issueAccountMicoGrants(deps.prisma, {
               userId: context.actor.userId, spaceId: context.actor.spaceId,
             }, created);
