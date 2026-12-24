@@ -1,6 +1,5 @@
 import type { RenderAwaitingReplies } from "../../components/AwaitingReplies";
 import { useGeneralPreferences } from "../../lib/general-preferences";
-import { ComposerSnow } from "../../components/composer/ComposerSnow";
 import { isAndroidHost } from "../../lib/android-host";
 import { useSpaceRpc, useBoundTaskThreadScope } from "../../lib/space-rpc";
 import { useLingui } from "@lingui/react/macro";
@@ -900,7 +899,6 @@ export const Composer = memo(function Composer({
           className="hidden"
           onChange={(event) => pickAttachments(event.target.files)}
         />
-        <ComposerSnow />
         {voice.state && mobileVoice ? (
           <Button type="button" variant="ghost" size="icon" className="col-start-1 row-start-2 size-11 rounded-full text-muted-foreground"
             aria-label={t`Discard recording`} onClick={voice.cancel}><Trash2 size={17} aria-hidden /></Button>

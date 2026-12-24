@@ -5,7 +5,7 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, expect, it, vi } from "vitest";
 import { adeRows, createAdeQueue } from "./ade-conversations";
-import { AdeSidebar, AdeViewProvider, SidebarMode } from "./ade-sidebar";
+import { AdeSearch, AdeSidebar, AdeViewProvider } from "./ade-sidebar";
 
 const list = vi.hoisted(() => vi.fn());
 vi.mock("../../lib/rpc", () => ({ rpcForSpace: () => ({ development: { list } }) }));
@@ -55,16 +55,29 @@ it("limits reads to two, skips cancelled work and recovers from a failed request
   expect(starts.sort()).toEqual([0, 1, 3, 4]);
 });
 
+it("keeps status reads dormant until the search opens", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const host = document.createElement("div");
+  const root = createRoot(host);
+  try {
+    await act(() => root.render(<AdeSearch userId="owner" spaceId="home" bots={[bot("a")]}
+      projects={[]} onOpen={vi.fn()} />));
+    expect(host.querySelector('[aria-label="Conversations by status"]')?.getAttribute("aria-expanded")).toBe("false");
+    expect(list).not.toHaveBeenCalled();
+  } finally {
+    await act(() => root.unmount());
+  }
+});
+
 it("uses only current Space Micos, follows main and task routes and isolates account data", async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   const client = new QueryClient();
   const host = document.createElement("div");
   const root = createRoot(host);
-  const onOpen = vi.fn(), onChange = vi.fn();
+  const onOpen = vi.fn(), onSelect = vi.fn();
   list.mockResolvedValueOnce([thread("ask/1", "waiting"), thread("old", "closed")]).mockResolvedValue([]);
   const render = (owner: string, activeThreadId?: string) => <QueryClientProvider client={client}>
-    <SidebarMode ade onChange={onChange} />
-    <AdeViewProvider><AdeSidebar userId={owner} spaceId="home" bots={[bot("a"), bot("other", "away")]}
+    <AdeViewProvider><AdeSidebar onSelect={onSelect} userId={owner} spaceId="home" bots={[bot("a"), bot("other", "away")]}
       projects={[{ id: "p", name: "Studio", conversations: [] }]} activeBotId="a" activeThreadId={activeThreadId} onOpen={onOpen} /></AdeViewProvider>
   </QueryClientProvider>;
   try {
@@ -87,8 +100,8 @@ it("uses only current Space Micos, follows main and task routes and isolates acc
     });
     expect(host.querySelector('[data-ade-thread="old"]')).toBeTruthy();
     expect(host.querySelector('[data-ade-thread="main-a"]')).toBeNull();
-    await act(() => host.querySelector<HTMLButtonElement>('[aria-pressed="false"]')!.click());
-    expect(onChange).toHaveBeenCalledWith(false);
+    await act(() => host.querySelector<HTMLButtonElement>('[data-ade-thread="ask/1"]')!.click());
+    expect(onSelect).toHaveBeenCalledTimes(3);
     expect(onOpen).toHaveBeenCalledTimes(2);
     await act(() => root.render(render("another")));
     expect(host.textContent).not.toContain("ask/1");

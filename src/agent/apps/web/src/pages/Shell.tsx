@@ -117,6 +117,7 @@ import { useQuery } from "@tanstack/react-query";
 import {
   ArrowLeft,
   Bell,
+  Code2,
   Globe,
   Menu,
   Monitor,
@@ -174,8 +175,7 @@ import { privateMicosBridge } from "../lib/private-micos";
 import { notificationTarget } from "../pwa/notification-target";
 import { ReviewWorkspacePanel } from "../components/ReviewWorkspacePanel";
 import { AccountProjects } from "./shell/AccountProjects";
-import { AdeTools } from "./shell/ade-tools";
-import { AdeSidebar, AdeViewProvider, SidebarMode } from "./shell/ade-sidebar";
+import { AdeSearch, AdeViewProvider } from "./shell/ade-sidebar";
 import { SidebarProjects } from "../components/SidebarProjects";
 import { PrivateMicosRoster } from "../components/PrivateMicosRoster";
 import { useProjects } from "../lib/use-projects";
@@ -407,6 +407,7 @@ function readAloud(text: string, opts: { botId: string; messageId: string; brows
   });
 }
 
+const AdeTools = lazyOverlay(() => import("./shell/ade-tools").then(module => module.AdeTools));
 const BotContextMenu = lazyOverlay(() =>
   import("./BotContextMenu").then((module) => module.BotContextMenu),
 );
@@ -458,8 +459,6 @@ function threadSnapshotSignal(parent: AbortSignal, timeout = THREAD_SNAPSHOT_TIM
 export function ShellPage() {
   // A new key per space switch, so nothing from the previous space survives it.
   const spaceEpoch = useSpaceEpoch();
-  // Keep the desktop view across task-scoped remounts without changing the chat route.
-  const [adeOwner, setAdeOwner] = useState<string | null>(null);
   const reviewTarget = useParams();
   const [taskSearch] = useSearchParams();
   const taskThreadId = reviewTarget.botId && !taskSearch.has("view") ? taskSearch.get("task") || undefined : undefined;
@@ -480,13 +479,13 @@ export function ShellPage() {
   return <SpaceRpcProvider spaceId={taskSpaceId} client={scopedRpc} taskScope={taskScope}>
     <AdeViewProvider key={JSON.stringify([owner, spaceEpoch])}>
       <ReviewWorkspaceProvider key={JSON.stringify([owner, spaceEpoch, taskSpaceId, taskScope, ...(newConversation ? [NEW_CONVERSATION_TAB] : [])])} scope={JSON.stringify(taskThreadId ? [owner, taskSpaceId, reviewTarget.botId, taskThreadId] : [owner, reviewTarget.botId ?? reviewTarget.groupId])}>
-        <SpaceShell ade={!!owner && adeOwner === owner} onAdeChange={value => setAdeOwner(value ? owner : null)} taskScope={taskScope} newConversation={newConversation} spaceId={taskSpaceId} />
+        <SpaceShell taskScope={taskScope} newConversation={newConversation} spaceId={taskSpaceId} />
       </ReviewWorkspaceProvider>
     </AdeViewProvider>
   </SpaceRpcProvider>;
 }
 
-function SpaceShell({ ade, onAdeChange, taskScope, newConversation = false, spaceId: initialSpaceId }: { ade: boolean; onAdeChange: (value: boolean) => void; taskScope?: TaskThreadScope; newConversation?: boolean; spaceId?: string | null }) {
+function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceId }: { taskScope?: TaskThreadScope; newConversation?: boolean; spaceId?: string | null }) {
   const { t, i18n } = useLingui();
   const reviewWorkspace = useReviewWorkspace();
   const { botId, groupId } = useParams();
@@ -884,8 +883,8 @@ function SpaceShell({ ade, onAdeChange, taskScope, newConversation = false, spac
     return () => desktop.removeEventListener("change", closeMobileSidebar);
   }, [mobileNavigation]);
   const [activityMode, setActivityMode] = useState(readActivityMode);
-  const showMode = !guestMode && !miniSidebar && !isMobileSidebar && !activityMode && !!userId;
-  const showAde = showMode && ade;
+  const [toolsTarget, setToolsTarget] = useState<string | null>(null);
+  const toolsTrigger = useRef<HTMLButtonElement>(null);
   const [adeWidth, reserveAde] = useState<number | null>(null);
   const adeRail = desktopHidesTitleBar() ? 72 : 52;
   const [activityFilters, setActivityFilters] = useState<ActivityListFilters>(emptyActivityFilters);
@@ -4981,6 +4980,15 @@ function SpaceShell({ ade, onAdeChange, taskScope, newConversation = false, spac
               onClick={() => { closeTools(); setContextRequest("reset"); }}><RotateCcw size={16} aria-hidden />{t`Reset context…`}</Button> : null}
           </>;
         };
+  const toolsScope = JSON.stringify([userId, currentSpaceId, active?.id, taskScope?.taskThreadId]);
+  const canShowTools = !guestMode && !isMobileSidebar && userId && currentSpaceId && active &&
+    !floatingChat && !inGroup && !networkView && !libraryView && !memoryView && !marketplaceView && !workflowView && !scheduleView && !usageView && !taskView && !routineView;
+  const toolsOpen = !!canShowTools && toolsTarget === toolsScope;
+  const toolsVisible = toolsOpen && !panel && adeWidth !== 0;
+  const closeDevelopmentTools = () => {
+    setToolsTarget(null);
+    toolsTrigger.current?.focus({ preventScroll: true });
+  };
   const renderHeaderActions = (close?: () => void) => (
     <>
     {active && currentSpaceId && !inGroup && !taskScope && !call && !voiceConversation && !desktopBridge() ?
@@ -5001,6 +5009,16 @@ function SpaceShell({ ade, onAdeChange, taskScope, newConversation = false, spac
         mobile={isMobileSidebar ? { anchor: mobileBrowserTrigger, open: mobileMessageTool === "pins", onClose: () => setMobileMessageTool(null) } : undefined} key={`pins:${activeSnapshot.threadId}`} state={messagePins} onJump={jumpToReplyMessage}
         mico={!inGroup && active ? { rpc, scope: JSON.stringify([userId, shellSpaceId]), botId: active.id, name: active.name,
           threadId: activeSnapshot.threadId, onOpen: pin => void openPinnedConversation(pin) } : undefined} /></span> : null}
+      {canShowTools && <Button ref={toolsTrigger} variant="ghost" size="icon-sm"
+        aria-label={t`Development tools`} title={t`Development tools`} aria-expanded={toolsVisible}
+        onClick={() => {
+          if (toolsVisible) return closeDevelopmentTools();
+          hideAside();
+          setComputerOpen(false);
+          setPanel(null);
+          if (reviewWorkspace?.open) reviewWorkspace.hide();
+          setToolsTarget(toolsScope);
+        }}><Code2 size={16} /></Button>}
       {(active || activeGroup) ? <ChatHeaderTools triggerRef={mobileBrowserTrigger}
         attention={conversationsWaiting > 0 && panel !== "conversations"}
         open={panel === "tools"} onToggle={() => {
@@ -5324,19 +5342,12 @@ function SpaceShell({ ade, onAdeChange, taskScope, newConversation = false, spac
           setMobileSidebarOpen={setMobileSidebarOpen}
           setPanel={setPanel}
           navigate={navigate}
-          onCreateChatFolder={() => { if (showAde) onAdeChange(false); setBotsSidebarCollapsedPref(false); setQuery(""); if (activityMode) toggleActivityMode(); setCreatingFolder(true); }}
+          onCreateChatFolder={() => { setBotsSidebarCollapsedPref(false); setQuery(""); if (activityMode) toggleActivityMode(); setCreatingFolder(true); }}
           setCreateBotOpen={setCreateBotOpen}
           onCreateProject={() => { setBotsSidebarCollapsedPref(false); setQuery(""); if (activityMode) toggleActivityMode(); setNewSpaceOpen(true); }}
         />
-        {showMode && <SidebarMode ade={ade} onChange={onAdeChange} />}
         <div className={`rk-scroll flex min-h-0 flex-1 flex-col overflow-y-auto ${isMobileSidebar ? "gap-1 px-3 pb-4" : "scroll-fade-y scroll-fade-12 gap-0.5 px-2.5 pb-2.5"}`}>
-          {showAde && userId && currentSpaceId ? (
-            <AdeSidebar key={JSON.stringify([userId, currentSpaceId])} userId={userId} spaceId={currentSpaceId}
-              spaceName={sidebarSpaces.find(space => space.id === currentSpaceId)?.name}
-              bots={bots} projects={projectCollection.projects} onOpen={openSpaceChat}
-              activeBotId={newConversation || routineView || taskView ? undefined : active?.id}
-              activeThreadId={taskScope?.taskThreadId} />
-          ) : showSpaceSearch && !miniSidebar ? (
+          {showSpaceSearch && !miniSidebar ? (
             <SpaceSearchResults
               hits={searchHits}
               loading={searchLoading}
@@ -5362,11 +5373,19 @@ function SpaceShell({ ade, onAdeChange, taskScope, newConversation = false, spac
                 />
               ) : null}
               {!miniSidebar && !activityMode && (
-                <Button className="my-1 w-full shrink-0 gap-2" onClick={() => {
-                  const target = !inGroup && active?.spaceId === currentSpaceId ? active : bots.find(bot => bot.spaceId === currentSpaceId);
-                  if (target) openSpaceChat(target.spaceId, `/app/${encodeURIComponent(target.id)}?draft=1`);
-                  else setCreateBotOpen(true);
-                }}><SquarePen size={16} />{t`New chat`}</Button>
+                <div className="my-1 flex shrink-0 items-center gap-1">
+                  <Button className="min-w-0 flex-1 gap-2" onClick={() => {
+                    const target = !inGroup && active?.spaceId === currentSpaceId ? active : bots.find(bot => bot.spaceId === currentSpaceId);
+                    if (target) openSpaceChat(target.spaceId, `/app/${encodeURIComponent(target.id)}?draft=1`);
+                    else setCreateBotOpen(true);
+                  }}><SquarePen size={16} />{t`New chat`}</Button>
+                  {!guestMode && !isMobileSidebar && userId && currentSpaceId &&
+                    <AdeSearch key={JSON.stringify([userId, currentSpaceId])} userId={userId} spaceId={currentSpaceId}
+                      spaceName={sidebarSpaces.find(space => space.id === currentSpaceId)?.name}
+                      bots={bots} projects={projectCollection.projects} onOpen={openSpaceChat}
+                      activeBotId={newConversation || routineView || taskView || inGroup ? undefined : active?.id}
+                      activeThreadId={taskScope?.taskThreadId} />}
+                </div>
               )}
               {!miniSidebar && !activityMode && !showSpaceSearch && currentSpaceId ? <NeedsYouOverview rpc={rpc} mobile={isMobileSidebar}
                 openChat={path => openSpaceChat(currentSpaceId, path)} /> : null}
@@ -5459,7 +5478,7 @@ function SpaceShell({ ade, onAdeChange, taskScope, newConversation = false, spac
               ) : null}
             </>
           )}
-          {!showAde && <div className={miniSidebar ? "hidden" : "contents"}>
+          <div className={miniSidebar ? "hidden" : "contents"}>
             <ArchivedChats
               archivedBots={archivedBots}
               archivedGroups={archivedGroups}
@@ -5469,7 +5488,7 @@ function SpaceShell({ ade, onAdeChange, taskScope, newConversation = false, spac
               setDeleteTarget={setDeleteTarget}
               setDeleteGroupTarget={setDeleteGroupTarget}
             />
-          </div>}
+          </div>
         </div>
         {!isMobileSidebar ? <>
           <div className={miniSidebar ? "hidden" : "contents"}><PasskeyOffer /></div>
@@ -5825,13 +5844,15 @@ function SpaceShell({ ade, onAdeChange, taskScope, newConversation = false, spac
         ) : null}
         </>}
       </main>
-      {showAde && !floatingChat && !inGroup && !networkView && !libraryView && !memoryView && !marketplaceView && !workflowView && !scheduleView && !usageView && !taskView && !routineView &&
-        <div className={panel && !reviewWorkspace?.open ? "hidden" : "contents"}>
-          <AdeTools reviewing={reviewWorkspace?.open} rail={adeRail} reserve={reserveAde} key={JSON.stringify([userId,currentSpaceId,active?.id,taskScope?.taskThreadId,activeProject?.id])}
-            scope={JSON.stringify([userId,currentSpaceId,active?.id,taskScope?.taskThreadId])}
-            botId={active?.id} thread={taskScope?.taskThreadId} project={activeProject?.name} rpc={rpc}
-            browser={chatTools.onBrowser} created={threadId=>{hideAside(); setPanel(null); projectCollection.refresh(); navigate({pathname: `/app/${encodeURIComponent(active!.id)}`,search:`task=${encodeURIComponent(threadId)}`});}}/>
-        </div>}
+      {toolsOpen &&
+        <Suspense fallback={null}>
+          <div className={panel && !reviewWorkspace?.open ? "hidden" : "contents"}>
+            <AdeTools reviewing={reviewWorkspace?.open} rail={adeRail} reserve={reserveAde} key={JSON.stringify([userId,currentSpaceId,active?.id,taskScope?.taskThreadId,activeProject?.id])}
+              scope={toolsScope} onClose={closeDevelopmentTools}
+              botId={active?.id} thread={taskScope?.taskThreadId} project={activeProject?.name} rpc={rpc}
+              browser={chatTools.onBrowser} created={threadId=>{hideAside(); setPanel(null); projectCollection.refresh(); navigate({pathname: `/app/${encodeURIComponent(active!.id)}`,search:`task=${encodeURIComponent(threadId)}`});}}/>
+          </div>
+        </Suspense>}
       </FrozenWhileCovered>
 
       {canMeet && meetingKey === asideKey && active && userId && currentSpaceId &&
@@ -5853,7 +5874,7 @@ function SpaceShell({ ade, onAdeChange, taskScope, newConversation = false, spac
         workspaceNavigation={!isMobileSidebar ? <>
           {workAreaHeader("browser")}
           {adeWidth === 0 && <div className="flex gap-1 border-b p-1">
-            <Button variant="ghost" size="sm" onClick={() => reviewWorkspace?.hide()}>{t`ADE tools`}</Button>
+            <Button variant="ghost" size="sm" onClick={() => reviewWorkspace?.hide()}>{t`Development tools`}</Button>
             <Button variant="ghost" size="sm" aria-pressed className="bg-muted" onClick={chatTools.onBrowser}>{t`Browser`}</Button>
           </div>}
         </> : undefined} agentName={inGroup ? activeGroup?.name : active?.name}

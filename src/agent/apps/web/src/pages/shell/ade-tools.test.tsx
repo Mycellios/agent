@@ -10,11 +10,12 @@ it("keeps tools accessible without a project and scopes the layout to the conver
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   const host = document.createElement("div"),
     root = createRoot(host);
-  const browser = vi.fn();
+  const browser = vi.fn(), onClose = vi.fn();
   const render = (scope: string) =>
     act(async () =>
       root.render(
         <AdeTools
+          onClose={onClose}
           key={scope}
           scope={scope}
           rpc={{} as never}
@@ -36,6 +37,12 @@ it("keeps tools accessible without a project and scopes the layout to the conver
     expect(host.querySelector('[aria-label="Terminal"]')?.getAttribute("aria-expanded")).toBe("true");
     await click("Browser");
     expect(browser).toHaveBeenCalledOnce();
+    await act(() => {
+      host.querySelector("button")!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    });
+    expect(onClose).toHaveBeenCalledOnce();
+    await click("Close");
+    expect(onClose).toHaveBeenCalledTimes(2);
     await render("other/thread");
     expect(host.textContent).toContain("Project files");
     await render("owner/thread");
@@ -74,6 +81,7 @@ it("reattaches the native terminal only in its own conversation and stops explic
     act(async () =>
       root.render(
         <AdeTools
+          onClose={vi.fn()}
           key={id}
           scope={id}
           botId="mico"
@@ -135,6 +143,7 @@ it("shows a bounded preview and clears explicit additions on refresh", async () 
     await act(async () =>
       root.render(
         <AdeTools
+          onClose={vi.fn()}
           scope="fixture"
           botId="mico"
           project="repo"

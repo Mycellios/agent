@@ -1,7 +1,7 @@
 import { useLingui } from "@lingui/react/macro";
 import { Button, Checkbox, Input } from "@mycellios/ui-web";
 import type { AdeAction, AdeResult, DesktopMicoFolder } from "@mycellios/contracts";
-import { Code2, Folder, GitBranch, Globe, Monitor, Terminal, ChevronUp, ChevronDown } from "lucide-react";
+import { Code2, Folder, GitBranch, Globe, Monitor, Terminal, ChevronUp, ChevronDown, X } from "lucide-react";
 import { AdeDrafts } from "./ade-sidebar";
 import { useBotsSidebarWidth } from "./sidebar-layout";
 import { useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
@@ -9,6 +9,7 @@ import { desktopBridge } from "../../lib/desktop";
 import type { RpcClient } from "../../lib/rpc";
 
 type Props = {
+  onClose(): void;
   scope: string;
   botId?: string;
   thread?: string;
@@ -93,6 +94,7 @@ export function adeWidths(available: number, preferred: number, collapsed: boole
 }
 export function AdeTools({
   scope,
+  onClose,
   botId,
   thread,
   project,
@@ -321,7 +323,13 @@ export function AdeTools({
   );
   return (
     <aside
-      aria-label="ADE"
+      aria-label={t`Development tools`}
+      onKeyDown={event => {
+        if (event.key === "Escape" && !event.defaultPrevented && !event.nativeEvent.isComposing) {
+          event.stopPropagation();
+          onClose();
+        }
+      }}
       className={`min-h-0 shrink-0 border-s bg-background text-sm ${browserOnly ? "hidden" : "flex"} ${overlay ? "absolute end-0 inset-y-0 z-20" : ""}`}
       style={{ width }}
     >
@@ -338,6 +346,7 @@ export function AdeTools({
           <Button
             size="icon-sm"
             variant="ghost"
+            autoFocus
             title={t`Browser`}
             aria-label={t`Browser`}
             onClick={() => {
@@ -365,6 +374,9 @@ export function AdeTools({
               {!view.collapsed && label}
             </Button>
           ))}
+          <Button size="icon-sm" variant="ghost" aria-label={t`Close`} title={t`Close`} onClick={onClose}>
+            <X size={15} />
+          </Button>
         </div>
         <div hidden={view.collapsed} className="min-h-0 flex-1 overflow-auto p-3 space-y-3">
           {project && <strong className="block truncate">{project}</strong>}

@@ -22129,8 +22129,11 @@ msgstr "Abre primero el directorio de trabajo."
 msgid "Start terminal"
 msgstr "Iniciar terminal"
 
-msgid "ADE tools"
-msgstr "Herramientas ADE"
+msgid "Conversations by status"
+msgstr "Conversaciones por estado"
+
+msgid "Development tools"
+msgstr "Herramientas de desarrollo"
 
 msgid "To use another computer, open Desktop there. Repository access is local."
 msgstr "Para usar otro equipo, abre Desktop allí. El acceso al repositorio es local."

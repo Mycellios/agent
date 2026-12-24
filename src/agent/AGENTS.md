@@ -1476,13 +1476,14 @@
   expose that endpoint from an independent task or label it New conversation.
   Verify the task navigation and NewChatControl regression tests.
 
-- In the expanded Chat sidebar, show pinned chats once in the horizontal
+- In the expanded sidebar, show pinned chats once in the horizontal
   favorites strip. Keep the main chat and new-topic actions alongside the
   expanded Mico's conversations. Project threads stay under their project.
   Keep folder membership intact when pinning and unpinning. Check
   space-sidebar.test.ts and SidebarMicoConversations.test.tsx.
-- The expanded desktop sidebar can switch between Chat and ADE without navigating.
-  ADE reads development.list with two concurrent reads, scoped by account, Space,
+- Keep a single desktop sidebar. Conversation status search opens on demand,
+  and development tools open on the right from the active Mico chat.
+  Status search reads development.list with two concurrent reads, scoped by account, Space,
   Mico and roster revision. Keep project rows out of the regular tab cache and
   skip pending deletions. Verify ade-sidebar.test.tsx and ade-sidebar.spec.ts.
   ADE tools use the native project conversation grant and owner revalidation for

@@ -1,8 +1,8 @@
 ### Added
 
-- Switch between Chat and ADE in the desktop sidebar to search conversations across
-  the current Space's Micos and projects by status without leaving your draft.
-- Resize ADE tools per conversation. In Desktop, choose a local Git repository
+- Search conversations by status from the desktop sidebar and open development
+  tools beside the current chat without switching modes.
+- Resize development tools per conversation. In Desktop, choose a local Git repository
   and base branch, edit text files with conflict checks, inspect diffs and history,
   preview selected new text files alongside tracked changes and open GitHub comparison for a published branch.
   Untracked symbolic links are listed separately. Projects can open with Git LFS installed when no files use it.
@@ -12,3 +12,7 @@
   checks the last known origin branch and leaves publication to you.
 - Open pinned Micos from the favorites strip in Chat. Expand a Mico to switch
   between its main chat and topics, or start a new topic from the sidebar.
+
+### Changed
+
+- Removed seasonal snow and frost from the message composer.

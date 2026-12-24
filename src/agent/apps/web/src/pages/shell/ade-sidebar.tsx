@@ -1,23 +1,27 @@
 import { useLingui } from "@lingui/react/macro";
 import type { AdeResult, Bot, ProjectSummary, SideThread } from "@mycellios/contracts";
-import { BotAvatar, Button, InputGroup, InputGroupAddon, InputGroupInput } from "@mycellios/ui-web";
+import { BotAvatar, Button, InputGroup, InputGroupAddon, InputGroupInput, Popover, PopoverContent, PopoverTrigger } from "@mycellios/ui-web";
 import { useQueries, useQueryClient } from "@tanstack/react-query";
-import { ChevronDown, Search } from "lucide-react";
-import { createContext, useContext, useState, type ReactNode } from "react";
+import { ChevronDown, ListFilter, Search } from "lucide-react";
+import { createContext, useContext, useState, type ComponentProps, type ReactNode } from "react";
 import { ThreadStatusMark } from "../../components/ThreadStatusMark";
 import { formatRelativeTime } from "../../lib/relative-time";
 import { rpcForSpace } from "../../lib/rpc";
 import { adeRows, createAdeQueue, sections, type AdeRow, type AdeSection } from "./ade-conversations";
 
-export function SidebarMode({ ade, onChange }: { ade: boolean; onChange: (value: boolean) => void }) {
+export function AdeSearch(props: ComponentProps<typeof AdeSidebar>) {
   const { t } = useLingui();
-  return <div className="mx-2.5 mb-2 flex shrink-0 gap-1 rounded-lg bg-muted p-1">
-    {[false, true].map(value => <Button key={String(value)} size="sm" variant="ghost"
-      aria-pressed={ade === value} onClick={() => onChange(value)}
-      className="h-7 flex-1 text-muted-foreground aria-pressed:bg-background aria-pressed:text-foreground">
-      {value ? "ADE" : t`Chat`}
-    </Button>)}
-  </div>;
+  const [open, setOpen] = useState(false);
+  const label = t`Conversations by status`;
+  return <Popover open={open} onOpenChange={setOpen}>
+    <PopoverTrigger render={<Button variant="ghost" size="icon" />} aria-label={label} title={label}>
+      <ListFilter size={16} />
+    </PopoverTrigger>
+    <PopoverContent align="end" aria-label={label}
+      className="max-h-[min(70dvh,var(--available-height))] w-80 max-w-[calc(100vw-24px)] overflow-y-auto p-2">
+      {open && <AdeSidebar {...props} onSelect={() => setOpen(false)} />}
+    </PopoverContent>
+  </Popover>;
 }
 
 const pageSize = 40;
@@ -77,9 +81,9 @@ function AdeGroup({ title, rows, active, search, onSelect, view, onChange }: {
   </section>;
 }
 
-export function AdeSidebar({ userId, spaceId, spaceName, bots, projects, activeBotId, activeThreadId, onOpen }: {
+export function AdeSidebar({ userId, spaceId, spaceName, bots, projects, activeBotId, activeThreadId, onOpen, onSelect }: {
   userId: string; spaceId: string; spaceName?: string; bots: Bot[]; projects: ProjectSummary[];
-  activeBotId?: string; activeThreadId?: string; onOpen: (spaceId: string, path: string) => void;
+  onSelect?: () => void; activeBotId?: string; activeThreadId?: string; onOpen: (spaceId: string, path: string) => void;
 }) {
   const { t } = useLingui();
   const context = useContext(AdeViewContext);
@@ -111,6 +115,7 @@ export function AdeSidebar({ userId, spaceId, spaceName, bots, projects, activeB
   };
   const failed = reads.filter(read => read.isError);
   function select(row: AdeRow) {
+    onSelect?.();
     if (row === active) return;
     onOpen(spaceId, `/app/${encodeURIComponent(row.bot.id)}${row.main ? "" : `?task=${encodeURIComponent(row.threadId)}`}`);
   }
@@ -118,7 +123,7 @@ export function AdeSidebar({ userId, spaceId, spaceName, bots, projects, activeB
     <InputGroup className="mb-2 h-[34px] shrink-0 rounded-full">
       <InputGroupAddon><Search size={16} aria-hidden="true" /></InputGroupAddon>
       <InputGroupInput type="search" aria-label={t`Search`} placeholder={t`Search`} value={query}
-        onChange={event => setQuery(event.target.value)} onKeyDown={event => { if (event.key === "Escape") setQuery(""); }} />
+        onChange={event => setQuery(event.target.value)} />
     </InputGroup>
     {active && <details className="mx-2 mb-2 text-xs text-muted-foreground">
       <summary className="cursor-pointer py-1 font-medium">{t`Context`}</summary>

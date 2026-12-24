@@ -21791,8 +21791,11 @@ msgstr "Open the worktree first."
 msgid "Start terminal"
 msgstr "Start terminal"
 
-msgid "ADE tools"
-msgstr "ADE tools"
+msgid "Conversations by status"
+msgstr "Conversations by status"
+
+msgid "Development tools"
+msgstr "Development tools"
 
 msgid "To use another computer, open Desktop there. Repository access is local."
 msgstr "To use another computer, open Desktop there. Repository access is local."
