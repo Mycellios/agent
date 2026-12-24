@@ -136,6 +136,7 @@ export interface SpaceKeyRecord {
 
 /** Tables whose rows the ring can resolve to a space and an owner. */
 export type SpaceSource =
+  | "direct_chats"
   | "local_memory_reviews"
   | "hosted_webs"
   | "hosted_web_data"
@@ -170,6 +171,7 @@ export interface RowContext {
 
 /** Column holding each table's owner. Application code never changes these. */
 export const ROW_OWNER: Record<SpaceSource, string> = {
+  direct_chats: "userId",
   local_memory_reviews:"userId",
   hosted_webs: "userId",
   hosted_web_data: "userId",
@@ -190,6 +192,7 @@ export interface Queryable {
 
 const COLUMNS = `id, "spaceId", version, "masterKeyId", "wrappedKey"`;
 const ROW_CONTEXT: Record<SpaceSource, string> = {
+  direct_chats: `SELECT "spaceId", "userId" AS owner FROM direct_chats WHERE id = $1`,
   local_memory_reviews:`SELECT "spaceId", "userId" AS owner FROM local_memory_reviews WHERE id = $1`,
   hosted_webs: `SELECT "spaceId", "userId" AS owner FROM hosted_webs WHERE id = $1`,
   hosted_web_data: `SELECT "spaceId", "userId" AS owner FROM hosted_web_data WHERE id = $1`,

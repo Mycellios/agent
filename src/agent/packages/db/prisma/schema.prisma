@@ -324,6 +324,7 @@ model User {
   memoryConnections           MemoryConnection[]
   micoMemoryGrants            MicoMemoryGrant[]
   botSections                 BotSection[]
+  directChats                 DirectChat[]
   developmentProjects         DevelopmentProject[]
   actionApprovalRules         ActionApprovalRule[]
   actionAutoReviewPreferences ActionAutoReviewPreference[]
@@ -604,6 +605,7 @@ model Space {
   micoShares                  MicoShare[]
   bots                        Bot[]
   botSections                 BotSection[]
+  directChats                 DirectChat[]
   developmentProjects         DevelopmentProject[]
   botDeletions                BotDeletion[]
   threads                     Thread[]
@@ -1329,7 +1331,26 @@ model ChatGroupFolder {
   @@map("chat_group_folders")
 }
 
+model DirectChat {
+  id String @id
+  spaceId String
+  space Space @relation(fields: [spaceId], references: [id], onDelete: Cascade)
+  userId String
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  projectId String?
+  project DevelopmentProject? @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  title String
+  history Json
+  revision Int @default(0)
+  lease String?
+  expiresAt DateTime?
+  updatedAt DateTime @updatedAt
+  @@index([spaceId, userId, updatedAt])
+  @@map("direct_chats")
+}
+
 model DevelopmentProject {
+  directChats DirectChat[]
   id String @id
   spaceId String
   space Space @relation(fields: [spaceId], references: [id], onDelete: Cascade)

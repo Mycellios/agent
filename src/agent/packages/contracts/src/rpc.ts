@@ -109,7 +109,7 @@ import {
 import { RoutineCalendarInputSchema, RoutineCalendarSchema } from "./routine-calendar.js";
 import { UsageDashboardInputSchema, UsageDashboardSchema } from "./usage-dashboard.js";
 import { SporeRewardsSchema } from "./spore-rewards.js";
-import { ProjectId, ProjectName, ProjectSummary } from "./projects.js";
+import { DirectChatRow, DirectModel, DirectHistory, ProjectId, ProjectName, ProjectSummary } from "./projects.js";
 import { WorkflowSchema, WorkflowGraphSchema, WorkflowExecutionSchema, WorkflowOutputDestinationOptionSchema, WorkflowRestartRequestSchema, WorkflowVersionSchema } from "./workflows.js";
 import { WorkflowVideoApprovalSchema, WorkflowVideoApprovalTargetSchema, WorkflowVideoQuoteSchema } from "./workflows.js";
 import { MediaApprovalModel } from "./media-approval.js";
@@ -1205,6 +1205,16 @@ export const appContract = {
     ),
   },
   development: {
+    directModels: oc.input(z.object({})).output(z.array(DirectModel.extend({
+      label: z.string(), priceLabel: z.string().optional(),
+      unavailableCatalog: z.enum(["personal", "mycellios"]).optional(),
+    }))),
+    directList: oc.input(z.object({})).output(z.array(DirectChatRow)),
+    directRead: oc.input(z.object({ id: z.string().uuid() })).output(DirectHistory.extend({ revision: z.number().int() })),
+    directSend: oc.input(z.strictObject({
+      id: z.string().uuid(), projectId: ProjectId.nullable(), revision: z.number().int().nonnegative(),
+      model: DirectModel, text: z.string().trim().min(1).max(16000),
+    })).output(DirectHistory.extend({ revision: z.number().int() })),
     projects: oc.input(z.object({})).output(z.array(ProjectSummary)),
     primaryRun: oc.input(z.object({ botId: Id, runId: Id })).output(z.boolean()),
     saveProject: oc.input(z.object({ id: ProjectId, name: ProjectName })).output(z.object({ id: ProjectId })),
