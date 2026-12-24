@@ -149,6 +149,7 @@ export function OnboardingPage() {
   // "Use my AI subscription" on the first-run choice: connect a plan, then build the team on it.
   const [planFirst, setPlanFirst] = useState(false);
   const [startingFree, setStartingFree] = useState(false);
+  const [freeUnavailable, setFreeUnavailable] = useState(false);
   const [choiceError, setChoiceError] = useState("");
   const [choiceStatus, setChoiceStatus] = useState("");
   const teamCopy = useTeamCopy();
@@ -321,18 +322,22 @@ export function OnboardingPage() {
    * "Use free models" must never start on a paid model, and every free model it offers runs through
    * AntSeed: Mycellios's managed free route, chosen from live AntSeed signals. Without one (no
    * account, an outage or no free route right now) say so and leave the subscription choice open;
-   * never fall back to another free provider such as OpenCode's anonymous models.
+   * never fall back to another free provider such as OpenCode's anonymous models. The failure also
+   * offers entering without a model: the team is created with no model selected, so a transient
+   * catalog or connection failure never blocks the app.
    */
   async function startFree() {
     if (startingFree) return;
     const owner = setupOwnerRef.current;
     if (!owner) return;
+    setFreeUnavailable(false);
     setStartingFree(true);
     setChoiceError("");
     setChoiceStatus("");
     const scoped = rpcForSpace(owner.spaceId);
     if (!(await startOnMycellios(scoped, owner))) {
-      setChoiceError(t`No free models are available right now. Try again in a few minutes or use your AI subscription.`);
+      setFreeUnavailable(true);
+      setChoiceError(t`We couldn’t connect a free model. You can enter now and choose a model later.`);
       setStartingFree(false);
       return;
     }
@@ -348,7 +353,7 @@ export function OnboardingPage() {
   async function startOnMycellios(scoped: ReturnType<typeof rpcForSpace>, owner: { userId: string; spaceId: string }) {
     let connection;
     try {
-      connection = await scoped.models.connectMycellios();
+      connection = await scoped.models.connectMycellios({ makeDefault: false });
     } catch {
       return false;
     }
@@ -366,6 +371,22 @@ export function OnboardingPage() {
       return true;
     } catch {
       return false;
+    }
+  }
+
+  /** Enter with the default team without changing model preferences. */
+  async function enterWithoutModel() {
+    if (startingFree) return;
+    const owner = setupOwnerRef.current;
+    if (!owner) return;
+    setStartingFree(true);
+    setChoiceError("");
+    setChoiceStatus("");
+    try {
+      await finishTeam(defaultTeam());
+    } catch {
+      setChoiceError(t`Could not create your team. Try again.`);
+      setStartingFree(false);
     }
   }
 
@@ -811,6 +832,7 @@ export function OnboardingPage() {
             loading={startingFree}
             error={choiceError}
             status={choiceStatus}
+            onEnterWithoutModel={freeUnavailable ? () => void enterWithoutModel() : undefined}
             onStartFree={() => void startFree()}
             onUsePlan={() => {
               setPlanFirst(true);

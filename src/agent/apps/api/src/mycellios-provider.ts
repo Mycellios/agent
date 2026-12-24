@@ -11,7 +11,7 @@ import type { RouterDeps } from "./router.js";
 /** Account setup creates no inference, reservation or credit award. */
 export function createMycelliosProvider(deps: RouterDeps, codexCatalog: CodexLiveCatalog) {
   const pending = new Map<string, ReturnType<typeof persistModelCredential>>();
-  async function connect(actor: Actor, headers?: Headers, signal?: AbortSignal) {
+  async function connect(actor: Actor, headers?: Headers, signal?: AbortSignal, makeDefault = true) {
     const active = pending.get(actor.userId);
     if (active) return active;
     const setup = (async () => {
@@ -42,7 +42,7 @@ export function createMycelliosProvider(deps: RouterDeps, codexCatalog: CodexLiv
             enabledModelIds: [...new Set([...(existing?.saved.enabledModelIds ?? []), provisioned.modelId])],
           }),
           label: "Mycellios", modelId: provisioned.modelId,
-          keepExistingDefault: true, scope: "account", signal,
+          makeDefault, keepExistingDefault: true, scope: "account", signal,
         }, codexCatalog);
       } catch (error) {
         await provisioned.revoke();
@@ -62,7 +62,7 @@ export function createMycelliosProvider(deps: RouterDeps, codexCatalog: CodexLiv
       // An unavailable account service must not prevent access to the user's
       // other providers. The permanent provider entry offers an explicit retry.
       const setupSignal = AbortSignal.any([AbortSignal.timeout(8_000), ...(signal ? [signal] : [])]);
-      try { await connect(actor, headers, setupSignal); }
+      try { await connect(actor, headers, setupSignal, false); }
       catch (error) {
         if (!(error instanceof ORPCError)) throw error;
       }

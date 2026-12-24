@@ -13561,8 +13561,12 @@ msgid "On this computer"
 msgstr "On this computer"
 
 #: src/pages/Onboarding.tsx
-msgid "No free models are available right now. Try again in a few minutes or use your AI subscription."
-msgstr "No free models are available right now. Try again in a few minutes or use your AI subscription."
+msgid "We couldn’t connect a free model. You can enter now and choose a model later."
+msgstr "We couldn’t connect a free model. You can enter now and choose a model later."
+
+#: src/pages/onboarding/FirstRunChoice.tsx
+msgid "Enter without a model"
+msgstr "Enter without a model"
 
 #: src/pages/Onboarding.tsx
 msgid "Could not create your team. Try again."

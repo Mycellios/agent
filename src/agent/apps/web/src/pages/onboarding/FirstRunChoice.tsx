@@ -1,6 +1,6 @@
 import { Trans, useLingui } from "@lingui/react/macro";
 import { MICO_AVATAR_DEFAULT_SHAPES, micoAvatarValue } from "@mycellios/contracts";
-import { BotAvatar, Checkbox, Spinner } from "@mycellios/ui-web";
+import { BotAvatar, Button, Checkbox, Spinner } from "@mycellios/ui-web";
 import { useId } from "react";
 import { ProviderLogo } from "../../components/ProviderLogo";
 import { PRIVACY_URL, TERMS_URL } from "../../lib/legal-links";
@@ -31,6 +31,7 @@ export function FirstRunChoice({
   status = "",
   onStartFree,
   onUsePlan,
+  onEnterWithoutModel,
 }: {
   disabled?: boolean;
   /** Free models were chosen and the team is being prepared. */
@@ -43,6 +44,8 @@ export function FirstRunChoice({
   onAnalyticsChange: (enabled: boolean) => void;
   onStartFree: () => void;
   onUsePlan: () => void;
+  /** Enter with no model selected when no free route is available; shown only with an error. */
+  onEnterWithoutModel?: () => void;
 }) {
   const { t } = useLingui();
   const id = useId();
@@ -107,6 +110,17 @@ export function FirstRunChoice({
         <p id={`${id}-error`} role="alert" className="mt-4 max-w-[440px] text-sm text-destructive">
           {error}
         </p>
+      ) : null}
+      {error && onEnterWithoutModel ? (
+        <Button
+          type="button"
+          variant="link"
+          className="mt-3 px-0 text-foreground"
+          disabled={disabled || loading}
+          onClick={onEnterWithoutModel}
+        >
+          <Trans>Enter without a model</Trans>
+        </Button>
       ) : null}
       <p className="mt-6 max-w-[440px] text-sm leading-relaxed text-muted-foreground">
         <Trans>

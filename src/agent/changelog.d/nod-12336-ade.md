@@ -18,6 +18,7 @@
   between its main chat and topics, or start a new topic from the sidebar.
 
 ### Changed
+- If a free model cannot connect, enter with your team and choose a model later. Automatic account setup leaves your model selection unchanged.
 
 - Dev with a linked Mycellios identity now opens the same sign-in flow as the hosted app.
 

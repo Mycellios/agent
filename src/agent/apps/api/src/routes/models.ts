@@ -163,8 +163,8 @@ export function modelsRoutes(ctx: RouterContext) {
           throw new ORPCError("SERVICE_UNAVAILABLE", { message: "Could not link browser earnings to your Mycellios account." });
         }
       }),
-      connectMycellios: authed.models.connectMycellios.handler(({ context }) =>
-        ctx.mycelliosProvider.connect(context.actor, context.requestHeaders, context.signal),
+      connectMycellios: authed.models.connectMycellios.handler(({ context, input }) =>
+        ctx.mycelliosProvider.connect(context.actor, context.requestHeaders, context.signal, input?.makeDefault),
       ),
       mycelliosVideoEdit:authed.models.mycelliosVideoEdit.handler(async({context,input})=>{
         if(process.env.MYCELLIOS_MANAGED_APPS_ENABLED!=="true")throw new ORPCError("PRECONDITION_FAILED",{message:"El editor con monedero está en preparación. No se ha enviado ni cobrado nada."});

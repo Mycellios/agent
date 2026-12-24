@@ -72,13 +72,18 @@ describe("built-in Mycellios account provider", () => {
     }
     expect(JSON.stringify(result)).not.toContain(key);
   });
+  it("connects for free setup without installing the catalog default", async () => {
+    const f = fixture();
+    await f.provider.connect(actor, new Headers(), undefined, false);
+    expect(f.persist.mock.calls[0]![2].makeDefault).toBe(false);
+  });
   it("automatically configures the current linked account without inference or altering an explicit default", async () => {
     const f = fixture(); const headers = new Headers();
     await f.provider.ensure(actor, headers);
     expect(f.token).toHaveBeenCalledExactlyOnceWith(headers, actor.userId);
     expect(f.persist).toHaveBeenCalledWith(f.deps, actor, expect.objectContaining({
       provider: "openai-compatible", label: "Mycellios", modelId: "fixture-credit-model",
-      scope: "account", keepExistingDefault: true,
+      scope: "account", keepExistingDefault: true, makeDefault: false,
     }), expect.anything());
     expect(JSON.parse(f.persist.mock.calls[0]![2].plaintext)).toMatchObject({
       apiKey: key, headers: { "x-mycellios-funding": "contribution-credits" }, maxTokens: 1024,

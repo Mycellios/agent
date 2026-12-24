@@ -91,3 +91,17 @@ it("shows why the free start failed and links it to the row", () => {
   expect(alert.textContent).toBe("Mycellios could not start right now. Try again.");
   expect(button("Use free models").getAttribute("aria-describedby")).toContain(alert.id);
 });
+
+it("offers entering without a model only when the free start failed", () => {
+  const onEnterWithoutModel = vi.fn();
+  render({ error: "No free models are available right now.", onEnterWithoutModel });
+  const entry = [...host.querySelectorAll("button")].find((el) => el.textContent === "Enter without a model")!;
+  expect(entry).toBeDefined();
+  act(() => entry.click());
+  expect(onEnterWithoutModel).toHaveBeenCalledOnce();
+});
+
+it("does not offer entering without a model without an error", () => {
+  render({ onEnterWithoutModel: vi.fn() });
+  expect([...host.querySelectorAll("button")].some((el) => el.textContent === "Enter without a model")).toBe(false);
+});

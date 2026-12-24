@@ -28,6 +28,7 @@ try {
   const errors = [], unexpected = [];
   const page = await browser.newPage({ viewport: { width: 1100, height: 840 } });
   page.on("pageerror", error => errors.push(error.message));
+  let testingFreeStart = true;
   let needsModel = false, unavailable = false, oldServer = false, interrupted = false;
   const codexOnly = [{ id: "codex", name: "Codex", available: true }];
   let engineList = codexOnly, installs = 0;
@@ -56,6 +57,7 @@ try {
       case "engines/list": return result(engineList);
       case "engines/installOpenCode": installs++; engineList = engineList.map(engine => engine.id === "opencode" ? { ...engine, available: true, canInstall: false } : engine); return result({ installed: true });
       case "models/connectMycellios":
+        if (testingFreeStart) assert.equal(request.postDataJSON().json.makeDefault, false);
         connects++;
         if (!unavailable) { needsModel = false; return result(mycelliosConnection); }
         return route.fulfill({ status: 503, json: { json: { defined: false, code: "SERVICE_UNAVAILABLE", status: 503, message: "Synthetic unavailable account" } } });
@@ -108,17 +110,21 @@ try {
   proof.freeModelsStart = true;
   // Free models only come through AntSeed: without the managed free route the start says so instead
   // of opening the team on a paid model, a zero-priced network model or OpenCode's anonymous models,
-  // whether or not OpenCode is installed or downloadable.
+  // whether or not OpenCode is installed or downloadable. Entering without a model still opens the
+  // team, with no model selected and no paid default left behind.
   const withOpenCode = [...codexOnly, { id: "opencode", name: "OpenCode", available: false, canInstall: true }];
   for (const [accountUnavailable, models] of [[true, []], [false, mycelliosModels.slice(0, 2)]]) {
     bots = []; creates = []; roles = []; installs = 0; unavailable = accountUnavailable; needsModel = true; engineList = withOpenCode; mycelliosModels = models;
     await page.goto(origin + "/__onboarding_team");
     await page.getByRole("button", { name: "Use free models", exact: true }).click();
-    await expect(page.getByRole("alert")).toHaveText("No free models are available right now. Try again in a few minutes or use your AI subscription.");
+    await expect(page.getByRole("alert")).toHaveText("We couldn’t connect a free model. You can enter now and choose a model later.");
     await expect(page.getByTestId("team-created")).toHaveCount(0);
-    assert.equal(bots.length, 0); assert.equal(roles.length, 0); assert.equal(installs, 0);
+    await page.getByRole("button", { name: "Enter without a model", exact: true }).click();
+    await expect(page.getByTestId("team-created")).toBeVisible();
+    assert(bots.length >= 2); assert.equal(roles.length, 0); assert.equal(installs, 0);
   }
   unavailable = false; engineList = codexOnly; needsModel = true;
+  testingFreeStart = false;
   proof.freeStartNeverPaid = true;
   bots = []; creates = []; connects = 0; enables = []; roles = []; mycelliosModels = [];
   // A subscription goes straight to its connection, then opens the same team on it.

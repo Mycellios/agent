@@ -982,7 +982,7 @@ export const appContract = {
     removePairedAntseed: oc.input(z.object({ id: z.string().uuid() }).strict())
       .output(z.object({ removed: z.literal(true) })),
     mycelliosAccount: oc.input(z.object({ refresh: z.boolean().optional() }).optional()).output(MycelliosAccountSchema.nullable()),
-    connectMycellios: oc.output(ModelCredentialSchema),
+    connectMycellios: oc.input(z.object({ makeDefault: z.literal(false) }).optional()).output(ModelCredentialSchema),
     mycelliosModels: oc.output(z.array(ModelCatalogEntrySchema)),
     mycelliosVideoEdit:oc.input(z.object({action:z.enum(["info","quote","execute","status","content"]),payload:z.string().max(34_000_000)})).output(z.unknown()),
     mycelliosMedia: oc.input(z.object({ action:z.enum(["models","quote","execute","status","content","checkout"]),expectedUserId:z.string().min(1).max(128).optional(),
