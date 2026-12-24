@@ -3669,8 +3669,11 @@
   Keep drafts editable without automatic sends. Resume bots.welcome after effective
   model setup and keep subscriptions in Settings. The team builder remains at /onboarding/team?builder=1.
   In a direct Pi chat without a model or after a failed Free turn, offer Desktop
-  setup above the composer. Inspect only on click, suspend Free retries and accept
-  only the concrete fast recommendation after installation and loading. Recheck
+  setup above the composer. Inspect only on click and suspend Free retries.
+  Reuse a measured fast installation when available. On weak hardware or without
+  a fast standard recommendation, prefer Desktop's concrete Magnitude Auto choice.
+  Install at most one model and require it installed, loaded and measured with an
+  acceptable fit. Recheck the Magnitude Auto choice before binding. Recheck the
   account, Space and active Mico, bind this PC without moving a remote Mico, then
   save only its device override. Keep native consent and never replay a draft.
   Check device-model-selection and the Desktop fixture in verify-onboarding-team-ui.

@@ -1,5 +1,5 @@
 import { Trans } from "@lingui/react/macro";
-import { FIRST_MICO_SPAWN_KEY, isDeviceModelId, MAGNITUDE_AUTO_MODEL_ID, MANAGED_FREE_MODEL_ID, parsePairedAntseedModelId, type Bot, type Me } from "@mycellios/contracts";
+import { FIRST_MICO_SPAWN_KEY, isDeviceModelId, MAGNITUDE_AUTO_MODEL_ID, MANAGED_FREE_MODEL_ID, parsePairedAntseedModelId, type Bot, type LocalModelInfo, type LocalModelsStatus, type Me } from "@mycellios/contracts";
 import { Button } from "@mycellios/ui-web";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { memberSpawnKey, proposeTeam } from "../onboarding/team-catalog";
@@ -139,6 +139,33 @@ export function failedFreeModel(bot: Profile, defaultModel: string | null | unde
     (usesMainModel(bot) ? defaultModel : bot.modelId) === MANAGED_FREE_MODEL_ID;
 }
 
+function isConcreteDeviceModel(model: LocalModelInfo) {
+  return isDeviceModelId(model.id) && model.id !== MAGNITUDE_AUTO_MODEL_ID && !parsePairedAntseedModelId(model.id);
+}
+
+function fitsDeviceSetup(model: LocalModelInfo) {
+  return model.fit === "fast" || (model.engine === "magnitude" && model.fit === "slower");
+}
+
+function chooseDeviceSetupModel(info: LocalModelsStatus) {
+  const standard = info.models.filter(model => !model.engine && isConcreteDeviceModel(model) && fitsDeviceSetup(model));
+  const magnitude = info.models.find(model => model.engine === "magnitude" && model.id === info.magnitudeAuto?.modelId &&
+    isConcreteDeviceModel(model) && fitsDeviceSetup(model));
+  const recommended = standard.find(model => model.id === info.recommended);
+  const reusable = (model: LocalModelInfo) => model.installed && model.speed.measured && model.fit === "fast";
+  const installed = standard.find(model => model.id === info.loaded && reusable(model)) ?? standard.find(reusable);
+  if (installed) return installed;
+  if (magnitude && reusable(magnitude)) return magnitude;
+  return info.hardware?.tier === "weak" ? magnitude ?? recommended : recommended ?? magnitude;
+}
+
+function deviceSetupReady(status: LocalModelsStatus, model: LocalModelInfo) {
+  const entry = status.models.find(candidate => candidate.id === model.id && candidate.engine === model.engine);
+  return status.supported && status.inspected && !(status.job && !status.job.error) && status.loaded === model.id &&
+    entry?.installed && entry.speed.measured && fitsDeviceSetup(entry) &&
+    (model.engine !== "magnitude" || (status.magnitudeAuto?.modelId === model.id && status.magnitudeAuto.downloadBytes === 0));
+}
+
 export function useDeviceSetup(rpc: RpcClient, me: Me | null | undefined, bot: Bot | null | undefined,
   save: (botId: string, patch: ChatModelPatch) => Promise<void>) {
   const scope = bot && me && JSON.stringify([me.userId, me.spaceId, me.needsModel, me.defaultModel,
@@ -175,21 +202,20 @@ export function useDeviceSetup(rpc: RpcClient, me: Me | null | undefined, bot: B
         info = await bridge.status();
       }
       signal.throwIfAborted();
-      const model = info.models.find(entry => entry.id === info.recommended);
-      if (!info.supported || !info.inspected || !model || model.fit !== "fast" || model.engine ||
-          !isDeviceModelId(model.id) || model.id === MAGNITUDE_AUTO_MODEL_ID || parsePairedAntseedModelId(model.id)) {
-        setPhase("unsupported");
-        return;
-      }
+      const model = info.supported && info.inspected ? chooseDeviceSetupModel(info) : undefined;
+      if (!model) { setPhase("unsupported"); return; }
       if (info.job && !info.job.error) throw new Error("Busy");
-      setInstalling(model.id);
-      setPhase("installing");
-      await bridge.install(model.id);
+      if (model.installed && model.speed.measured && bridge.warm) {
+        await bridge.warm(model.id);
+      } else {
+        setInstalling(model.id);
+        setPhase("installing");
+        await bridge.install(model.id);
+      }
       signal.throwIfAborted();
       const ready = await bridge.status();
       signal.throwIfAborted();
-      if (ready.loaded !== model.id || !ready.models.some(entry => entry.id === model.id && entry.installed && entry.fit === "fast"))
-        throw new Error("Model not ready");
+      if (!deviceSetupReady(ready, model)) throw new Error("Model not ready");
       setPhase("binding");
       // A download can outlive the original chat, account or model selection.
       const [account, profiles] = await Promise.all([rpc.me(), rpc.bots.list()]);
@@ -202,6 +228,10 @@ export function useDeviceSetup(rpc: RpcClient, me: Me | null | undefined, bot: B
       // Never move a Mico from a different PC or bypass Desktop consent.
       await connectThisComputer(bot.id);
       signal.throwIfAborted();
+      // Desktop consent can leave time for another chat to switch the loaded model.
+      const confirmed = await bridge.status();
+      signal.throwIfAborted();
+      if (!deviceSetupReady(confirmed, model)) throw new Error("Model not ready");
       const bound = await rpc.bots.setComputer({ botId: bot.id, mode: "dedicated" });
       signal.throwIfAborted();
       if (bound.id !== bot.id || bound.spaceId !== me.spaceId || bound.computerMode !== "dedicated" ||

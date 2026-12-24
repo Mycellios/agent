@@ -66,7 +66,7 @@ try {
         const { botId, ...patch } = request.postDataJSON().json;
         assert.equal(botId, bots[0].id);
         assert.equal(patch.modelProvider, "device");
-        assert.equal(patch.modelId, "qwen3.5-2b");
+        assert.equal(patch.modelId, "magnitude-lfm2.5-350m");
         assert.equal(bots[0].computerMode, "dedicated");
         return result(Object.assign(bots[0], patch));
       }
@@ -148,12 +148,22 @@ try {
   await page.addInitScript(() => {
     if (!location.search.includes("desktop=1")) return;
     let inspected = false, loaded, job, stop, first = true;
+    const modelId = "magnitude-lfm2.5-350m";
     window.mycelliosDesktop = {
       localModels: {
-        status: async () => ({ supported: true, inspected, recommended: "qwen3.5-2b", loaded, job,
-          models: [{ id: "qwen3.5-2b", fit: "fast", installed: Boolean(loaded) }] }),
+        status: async () => ({
+          supported: true, inspected, hardware: { tier: "weak", memoryMiB: 32102 },
+          recommended: "qwen3.5-0.8b", loaded, job,
+          magnitudeAuto: { modelId, downloadBytes: loaded ? 0 : 400000000 },
+          models: [
+            { id: "qwen3.5-0.8b", fit: "fast", installed: false, speed: { measured: false } },
+            { id: modelId, engine: "magnitude", fit: "slower", installed: loaded === modelId,
+              speed: { measured: loaded === modelId, generation: 17.4 } },
+          ],
+        }),
         inspect: async () => { inspected = true; },
         install: async id => {
+          if (id !== modelId) throw new Error("Expected the concrete Magnitude recommendation");
           if (first) {
             first = false;
             job = { phase: "download", modelId: id, downloaded: 13000000, total: 1000000000 };
@@ -184,6 +194,7 @@ try {
   assert.equal(needsModel, true);
   assert.equal(freeAttempts, 3);
   proof.deviceWithoutDefault = true;
+  proof.weakDesktopMagnitude = true;
   proof.directEntryDuringOutage = true;
   proof.manualFreeRecovery = true;
   proof.welcomeAfterRecovery = true;
