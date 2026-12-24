@@ -17,6 +17,9 @@ test("New chat leaves the Mico draft alone and sends only to a selected connecti
   await expect(page.getByRole("button", { name: "Send", exact: true })).toBeDisabled();
   await page.goBack();
   await expect(mico).toHaveValue("Private unsent Mico note");
+  await page.goForward();
+  await expect(composer).toHaveValue("Without connection");
+  await page.goBack();
 
   // Simulate the personal connection at the RPC boundary. Never contact a provider.
   const model = { provider: "openai", id: "example", credentialId: "personal" };

@@ -175,7 +175,7 @@ import { privateMicosBridge } from "../lib/private-micos";
 import { notificationTarget } from "../pwa/notification-target";
 import { ReviewWorkspacePanel } from "../components/ReviewWorkspacePanel";
 import { AccountProjects } from "./shell/AccountProjects";
-import { DirectChat, directListKey } from "./shell/direct-chat";
+import { canUseDirectChat, DirectChat, directListKey } from "./shell/direct-chat";
 import { AdeSearch, AdeViewProvider } from "./shell/ade-sidebar";
 import { SidebarProjects } from "../components/SidebarProjects";
 import { PrivateMicosRoster } from "../components/PrivateMicosRoster";
@@ -564,14 +564,15 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
   // Mirrors searchParams for effects that only need to read it once on run,
   // not re-run on every unrelated query-param change (e.g. the SSE subscribe
   // effect below, which should only restart when the active bot changes).
-  const directView = !guestMode && searchParams.get("view") === "direct";
+  const directAllowed = canUseDirectChat(userId, guestMode);
+  const directView = directAllowed && searchParams.get("view") === "direct";
   const directId = directView ? searchParams.get("chat") : null;
   const searchParamsRef = useRef(searchParams);
   searchParamsRef.current = searchParams;
   /** Picking the thread for a bare or stale route keeps an overlay the URL asked for. */
   const redirectKeepingOverlay = useCallback(
     (pathname: string) => {
-      if (searchParamsRef.current.get("view") === "direct" && !guestMode) return;
+      if (searchParamsRef.current.get("view") === "direct" && directAllowed) return;
       const search = new URLSearchParams(shellOverlaySearch(searchParamsRef.current));
       if (searchParamsRef.current.get("view") === "library" || searchParamsRef.current.get("view") === "memory") {
         for (const key of ["view", "file", "libraryBot", "note", "memory"]) {
@@ -587,7 +588,7 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
         { replace: true },
       );
     },
-    [navigate],
+    [navigate, directAllowed],
   );
   const queries = spaceQueries(userId ?? null, shellSpaceId, taskScope);
   // Space settings are shared by the main chat and every task chat of the Space, so they use
@@ -964,9 +965,9 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
   const directList = useQuery({
     queryKey: directListKey(userId ?? "", currentSpaceId ?? ""),
     queryFn: ({ signal }) => rpc.development.directList({}, { signal }),
-    enabled: !!userId && !!currentSpaceId && !guestMode, retry: false,
+    enabled: directAllowed && !!currentSpaceId, retry: false,
   });
-  const directRows = directList.data ?? [];
+  const directRows = directAllowed ? directList.data ?? [] : [];
   const looseChats = directRows.filter(row => !row.projectId);
   const directProject = directId ? directRows.find(row => row.id === directId)?.projectId ?? searchParams.get("project") : null;
   function openDirect(id?: string, projectId?: string) {
@@ -5398,7 +5399,7 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
               {!miniSidebar && !activityMode && (
                 <div className="my-1 flex shrink-0 items-center gap-1">
                   <Button className="min-w-0 flex-1 gap-2" onClick={() => {
-                    if (!guestMode) return openDirect();
+                    if (directAllowed) return openDirect();
                     const target = !inGroup && active?.spaceId === currentSpaceId ? active : bots.find(bot => bot.spaceId === currentSpaceId);
                     if (target) openSpaceChat(target.spaceId, `/app/${encodeURIComponent(target.id)}?draft=1`);
                     else setCreateBotOpen(true);
@@ -5447,7 +5448,7 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
                   ) : null}
                   {!miniSidebar && !activityMode ? <SidebarProjects key={JSON.stringify([userId, currentSpaceId])} projects={projectCollection.projects} rpc={rpc} bots={bots}
                     directRows={directRows} directId={directId} directProject={directProject}
-                    onDirect={guestMode ? undefined : openDirect}
+                    onDirect={directAllowed ? openDirect : undefined}
                     historyPreferenceKey={userId && currentSpaceId ? projectHistoryPreferenceKey(userId, currentSpaceId) : undefined}
                     activeThread={taskScope?.taskThreadId} creating={creatingFolder} onCreating={setCreatingFolder} onRefresh={() => { projectCollection.refresh(); void directList.refetch(); }} failed={projectCollection.error}
                     onWarm={readingFirstHistory ? undefined : warmProjectConversation}

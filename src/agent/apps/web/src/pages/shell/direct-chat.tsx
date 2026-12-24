@@ -4,7 +4,16 @@ import { Button, OptionSelect, Textarea } from "@mycellios/ui-web";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowUp, Menu } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import {
+  beginComposerDraftSubmission, readComposerDraft, scheduleComposerDraft,
+  settleComposerDraftSubmission, subscribeComposerDraftAccepted,
+} from "../../lib/composer-draft";
 import type { RpcClient } from "../../lib/rpc";
+
+// The event bridge only authorizes its provisioned Mico.
+export function canUseDirectChat(user: string | undefined, guest: boolean) {
+  return !!user && !guest && !user.startsWith("ed_");
+}
 
 const modelKey = (model: DirectModel) => JSON.stringify([model.provider, model.credentialId, model.id]);
 export const directListKey = (user: string, space: string) => ["direct-list", user, space];
@@ -21,7 +30,11 @@ export function DirectChat({ rpc, user, space, id, draft, projectId, onMenu, onC
   const models = useQuery({ queryKey: ["direct-models", user, space],
     queryFn: ({ signal }) => rpc.development.directModels({}, { signal }), enabled: !settingsOpen, staleTime: 0, retry: false });
   const [selection, select] = useState<string>();
-  const [text, setText] = useState("");
+  const draftKey = JSON.stringify(["direct", user, space, id]);
+  const [text, setText] = useState(() => readComposerDraft(draftKey));
+  useEffect(() => subscribeComposerDraftAccepted(draftKey, sent => {
+    setText(current => current === sent ? "" : current);
+  }), [draftKey]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const alive = useRef(true);
@@ -38,6 +51,7 @@ export function DirectChat({ rpc, user, space, id, draft, projectId, onMenu, onC
   async function send() {
     if (!ready || full || !model || pending.current || !text.trim()) return;
     pending.current = true;
+    const submission = beginComposerDraftSubmission(draftKey, text);
     setBusy(true);
     setError("");
     try {
@@ -45,12 +59,13 @@ export function DirectChat({ rpc, user, space, id, draft, projectId, onMenu, onC
         id, projectId, model: { id: model.id, provider: model.provider, credentialId: model.credentialId },
         revision: history.data?.revision ?? 0, text,
       });
+      settleComposerDraftSubmission(draftKey, submission, true);
       void client.invalidateQueries({ queryKey: directListKey(user, space) });
       if (!alive.current) return;
       client.setQueryData(key, result);
-      setText("");
       if (draft) onSaved();
     } catch {
+      settleComposerDraftSubmission(draftKey, submission, false);
       if (!alive.current) return;
       setError(t`Could not send the message. Check your connection and try again.`);
       if (!draft) void history.refetch();
@@ -88,7 +103,10 @@ export function DirectChat({ rpc, user, space, id, draft, projectId, onMenu, onC
       <div className="flex items-end gap-2 rounded-3xl border bg-background p-2">
         <Textarea aria-label={t`Write to start`} placeholder={t`Write to start`} value={busy ? "" : text} maxLength={16000}
           disabled={busy || !ready || full} rows={1} className="max-h-48 min-h-10 flex-1 resize-none border-0 shadow-none"
-          onChange={e => setText(e.target.value)} onKeyDown={e => {
+          onChange={e => {
+            setText(e.target.value);
+            scheduleComposerDraft(draftKey, e.target.value);
+          }} onKeyDown={e => {
             if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); void send(); }
           }} />
         <Button type="submit" size="icon" className="rounded-full" aria-label={t`Send`}
