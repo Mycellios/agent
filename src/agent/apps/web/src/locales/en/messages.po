@@ -21422,3 +21422,366 @@ msgstr "Notes you and your Micos save will appear here."
 
 msgid "Add preferences or context here. Type [[ to connect this memory to another note."
 msgstr "Add preferences or context here. Type [[ to connect this memory to another note."
+
+msgid "AI models"
+msgstr "AI models"
+
+msgid "For all your Micos"
+msgstr "For all your Micos"
+
+msgid "Custom"
+msgstr "Custom"
+
+msgid "Mycellios chooses a model from your subscriptions based on the task and availability. Without a subscription, it keeps your default model. Your custom list stays saved."
+msgstr "Mycellios chooses a model from your subscriptions based on the task and availability. Without a subscription, it keeps your default model. Your custom list stays saved."
+
+msgid "Add model"
+msgstr "Add model"
+
+msgid "Move {name} up"
+msgstr "Move {name} up"
+
+msgid "Move {name} down"
+msgstr "Move {name} down"
+
+msgid "Use Automatic if none are available"
+msgstr "Use Automatic if none are available"
+
+msgid "Drag to reorder. If the first model fails, your Micos will try the next one."
+msgstr "Drag to reorder. If the first model fails, your Micos will try the next one."
+
+msgid "Your Micos will only use Credits with your permission."
+msgstr "Your Micos will only use Credits with your permission."
+
+msgid "Try other connections if this model fails"
+msgstr "Try other connections if this model fails"
+
+msgid "Daily spending"
+msgstr "Daily spending"
+
+msgid "Follow-up limit in Credits"
+msgstr "Follow-up limit in Credits"
+
+msgid "Leave blank to use the shared automatic memory budget. Zero allows local rules only."
+msgstr "Leave blank to use the shared automatic memory budget. Zero allows local rules only."
+
+msgid "Keep for memory reviews"
+msgstr "Keep for memory reviews"
+
+msgid "Credits to leave untouched in the shared budget."
+msgstr "Credits to leave untouched in the shared budget."
+
+msgid "Follow-ups today: {0} Credits spent, {1} reserved."
+msgstr "Follow-ups today: {0} Credits spent, {1} reserved."
+
+msgid "Shared daily budget: {0} of {1} Credits reserved. Resets at 00:00 UTC."
+msgstr "Shared daily budget: {0} of {1} Credits reserved. Resets at 00:00 UTC."
+
+msgid "Enter 0 to 0.1 Credits with up to six decimal places."
+msgstr "Enter 0 to 0.1 Credits with up to six decimal places."
+
+msgid "Only local rules can run with this budget."
+msgstr "Only local rules can run with this budget."
+
+msgid "Save budget"
+msgstr "Save budget"
+
+msgid "Select the draft and copy it manually."
+msgstr "Select the draft and copy it manually."
+
+msgid "Snoozed until {0}"
+msgstr "Snoozed until {0}"
+
+msgid "Sources"
+msgstr "Sources"
+
+msgid "Mail"
+msgstr "Mail"
+
+msgid "Private chat"
+msgstr "Private chat"
+
+msgid "Private draft"
+msgstr "Private draft"
+
+msgid "Edits stay here until you leave. Nothing is sent."
+msgstr "Edits stay here until you leave. Nothing is sent."
+
+msgid "Copy draft"
+msgstr "Copy draft"
+
+msgid "Later · 2 hours"
+msgstr "Later · 2 hours"
+
+msgid "Marked useful"
+msgstr "Marked useful"
+
+msgid "Stop this type"
+msgstr "Stop this type"
+
+msgid "Could not refresh proactivity. Reload to see the latest settings."
+msgstr "Could not refresh proactivity. Reload to see the latest settings."
+
+msgid "Replies"
+msgstr "Replies"
+
+msgid "Schedule conflicts"
+msgstr "Schedule conflicts"
+
+msgid "Alert sent"
+msgstr "Alert sent"
+
+msgid "Snoozed"
+msgstr "Snoozed"
+
+msgid "Pause reviews and alerts across your account. A primary Mico limits this Space to its own private chats."
+msgstr "Pause reviews and alerts across your account. A primary Mico limits this Space to its own private chats."
+
+msgid "Proactivity is paused."
+msgstr "Proactivity is paused."
+
+msgid "Checks are paused. Review automatic memory, Mico permissions and server availability."
+msgstr "Checks are paused. Review automatic memory, Mico permissions and server availability."
+
+msgid "Topics"
+msgstr "Topics"
+
+msgid "Follow-ups"
+msgstr "Follow-ups"
+
+msgid "Alerts"
+msgstr "Alerts"
+
+msgid "Primary Mico"
+msgstr "Primary Mico"
+
+msgid "Mico for this Space"
+msgstr "Mico for this Space"
+
+msgid "Switching clears feedback and mailbox access. Suggestions start in Follow-ups only. Without a primary Mico, regular deadline reminders continue."
+msgstr "Switching clears feedback and mailbox access. Suggestions start in Follow-ups only. Without a primary Mico, regular deadline reminders continue."
+
+msgid "Your Mico or model changed. Confirm your selection to resume."
+msgstr "Your Mico or model changed. Confirm your selection to resume."
+
+msgid "Confirm Mico"
+msgstr "Confirm Mico"
+
+msgid "After a minute of inactivity, up to 12 main chat reviews per day share the automatic memory budget. Local checks compare recent private plans without additional model calls."
+msgstr "After a minute of inactivity, up to 12 main chat reviews per day share the automatic memory budget. Local checks compare recent private plans without additional model calls."
+
+msgid "Private follow-ups"
+msgstr "Private follow-ups"
+
+msgid "No follow-ups right now."
+msgstr "No follow-ups right now."
+
+msgid "Choose a primary Mico in Topics to see private suggestions."
+msgstr "Choose a primary Mico in Topics to see private suggestions."
+
+msgid "History · 14 days"
+msgstr "History · 14 days"
+
+msgid "Reset feedback and stopped types"
+msgstr "Reset feedback and stopped types"
+
+msgid "Private alerts"
+msgstr "Private alerts"
+
+msgid "Send me suggestions"
+msgstr "Send me suggestions"
+
+msgid "Notifications are paused for this Mico."
+msgstr "Notifications are paused for this Mico."
+
+msgid "Messages go to your private main chat."
+msgstr "Messages go to your private main chat."
+
+msgid "Follow-ups only"
+msgstr "Follow-ups only"
+
+msgid "Timing"
+msgstr "Timing"
+
+msgid "Urgent conflicts can arrive sooner. Feedback and unanswered suggestions adjust the wait."
+msgstr "Urgent conflicts can arrive sooner. Feedback and unanswered suggestions adjust the wait."
+
+msgid "Quiet · 60 min"
+msgstr "Quiet · 60 min"
+
+msgid "Normal · 30 min"
+msgstr "Normal · 30 min"
+
+msgid "Active · 15 min"
+msgstr "Active · 15 min"
+
+msgid "Private chats"
+msgstr "Private chats"
+
+msgid "Only your own messages with the primary Mico. Shared and external chats are excluded."
+msgstr "Only your own messages with the primary Mico. Shared and external chats are excluded."
+
+msgid "No primary Mico"
+msgstr "No primary Mico"
+
+msgid "Read approvals in Gmail"
+msgstr "Read approvals in Gmail"
+
+msgid "Enable a proactive look for this Mico and connect Gmail first. Selecting a mailbox allows read-only checks of matching threads and Sent. Nothing is sent."
+msgstr "Enable a proactive look for this Mico and connect Gmail first. Selecting a mailbox allows read-only checks of matching threads and Sent. Nothing is sent."
+
+msgid "Mailbox status"
+msgstr "Mailbox status"
+
+msgid "Waiting for a matching plan"
+msgstr "Waiting for a matching plan"
+
+msgid "Checked"
+msgstr "Checked"
+
+msgid "Paused or unavailable"
+msgstr "Paused or unavailable"
+
+msgid "Remove mailbox"
+msgstr "Remove mailbox"
+
+msgid "Proactivity"
+msgstr "Proactivity"
+
+msgid "Choose your primary Mico, topics and alert hours."
+msgstr "Choose your primary Mico, topics and alert hours."
+
+msgid "Check now"
+msgstr "Check now"
+
+msgid "Mailbox check queued. Refresh to see the result."
+msgstr "Mailbox check queued. Refresh to see the result."
+
+msgid "You have a private suggestion."
+msgstr "You have a private suggestion."
+
+msgid "AI draft · Private"
+msgstr "AI draft · Private"
+
+msgid "Check Replies, the proactive look and GitHub access."
+msgstr "Check Replies, the proactive look and GitHub access."
+
+msgid "Check Replies, the proactive look and Gmail access."
+msgstr "Check Replies, the proactive look and Gmail access."
+
+msgid "Check queued. Refresh to see the result."
+msgstr "Check queued. Refresh to see the result."
+
+msgid "Check recent inbox messages and Sent. Only the subject appears in your private suggestions."
+msgstr "Check recent inbox messages and Sent. Only the subject appears in your private suggestions."
+
+msgid "Check repository access and reconnect GitHub."
+msgstr "Check repository access and reconnect GitHub."
+
+msgid "Configure your provider to POST an empty body to /api/v1/bots/inbox-signal with Authorization: Bearer <key> and a unique Idempotency-Key header. The key appears once. Active waits also check every two minutes."
+msgstr "Configure your provider to POST an empty body to /api/v1/bots/inbox-signal with Authorization: Bearer <key> and a unique Idempotency-Key header. The key appears once. Active waits also check every two minutes."
+
+msgid "Connected account ID"
+msgstr "Connected account ID"
+
+msgid "Copy signal key"
+msgstr "Copy signal key"
+
+msgid "Disable instant signal"
+msgstr "Disable instant signal"
+
+msgid "Disconnect GitHub checks"
+msgstr "Disconnect GitHub checks"
+
+msgid "Enable Replies and a proactive look. Watch up to five private chat links hourly for seven days. Read only."
+msgstr "Enable Replies and a proactive look. Watch up to five private chat links hourly for seven days. Read only."
+
+msgid "Enter the connected account ID from Composio for the app you want to check. Only the assigned account is used."
+msgstr "Enter the connected account ID from Composio for the app you want to check. Only the assigned account is used."
+
+msgid "Find messages I owe a reply to"
+msgstr "Find messages I owe a reply to"
+
+msgid "GitHub checks"
+msgstr "GitHub checks"
+
+msgid "GitHub connected"
+msgstr "GitHub connected"
+
+msgid "Instant mailbox signal"
+msgstr "Instant mailbox signal"
+
+msgid "Next check"
+msgstr "Next check"
+
+msgid "Next check · {0}"
+msgstr "Next check · {0}"
+
+msgid "Personal Composio"
+msgstr "Personal Composio"
+
+msgid "Private AI drafts"
+msgstr "Private AI drafts"
+
+msgid "Read replies and approvals in Gmail"
+msgstr "Read replies and approvals in Gmail"
+
+msgid "Share a GitHub pull request link in your private chat to start watching."
+msgstr "Share a GitHub pull request link in your private chat to start watching."
+
+msgid "Signal key"
+msgstr "Signal key"
+
+msgid "Stop watching"
+msgstr "Stop watching"
+
+msgid "Use GitHub"
+msgstr "Use GitHub"
+
+msgid "Use Gmail"
+msgstr "Use Gmail"
+
+msgid "Use your Mico’s model during budgeted reviews of new private chat messages. Mail stays out of the model. No extra requests."
+msgstr "Use your Mico’s model during budgeted reviews of new private chat messages. Mail stays out of the model. No extra requests."
+
+msgid "Watch again for seven days"
+msgstr "Watch again for seven days"
+
+msgid "Watched pull requests"
+msgstr "Watched pull requests"
+
+#: src/pages/settings/ApiKeyCreateForm.tsx
+msgid "Models and all my Micos"
+msgstr "Models and all my Micos"
+
+#: src/pages/settings/ApiKeyCreateForm.tsx
+msgid "Use account Credits for models. For 90 days, send messages to your current and future Micos across all your Spaces and manage routines created by this key. Micos with 10 active keys need a free slot first. Disabled messaging stays off."
+msgstr "Use account Credits for models. For 90 days, send messages to your current and future Micos across all your Spaces and manage routines created by this key. Micos with 10 active keys need a free slot first. Disabled messaging stays off."
+
+#: src/pages/settings/ApiKeysSettings.tsx
+msgid "This key requires both the messaging and routine APIs to be enabled."
+msgstr "This key requires both the messaging and routine APIs to be enabled."
+
+#: src/pages/settings/ApiKeysSettings.tsx
+msgid "Each Mico can have up to ten keys. Mico access expires 90 days after creation."
+msgstr "Each Mico can have up to ten keys. Mico access expires 90 days after creation."
+
+#: src/pages/settings/ApiKeysSettings.tsx
+msgid "{mico} already has 10 keys. Revoke one of its keys and try again."
+msgstr "{mico} already has 10 keys. Revoke one of its keys and try again."
+
+#: src/pages/settings/ApiKeysSettings.tsx
+msgid "Mico IDs and Agent API URLs"
+msgstr "Mico IDs and Agent API URLs"
+
+#: src/pages/settings/ApiKeysSettings.tsx
+msgid "Append /messages to send a message or /routines to list routines. Use the same key as a Bearer token."
+msgstr "Append /messages to send a message or /routines to list routines. Use the same key as a Bearer token."
+
+#: src/pages/settings/ApiKeysSettings.tsx
+msgid "Copy ID"
+msgstr "Copy ID"
+
+#: src/pages/settings/ApiKeysSettings.tsx
+msgid "Models and selected Micos"
+msgstr "Models and selected Micos"

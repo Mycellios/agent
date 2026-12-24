@@ -9064,3 +9064,12 @@ msgstr "대화 {count}개에서 답변을 기다리고 있습니다"
 #: src/components/NeedsYouOverview.tsx
 msgid "What's new"
 msgstr "새 소식"
+
+msgid "Check now"
+msgstr "지금 확인"
+
+msgid "Mailbox check queued. Refresh to see the result."
+msgstr "메일함 확인이 대기열에 추가되었습니다. 새로고침하여 결과를 확인하세요."
+
+msgid "You have a private suggestion."
+msgstr "비공개 제안이 있습니다."

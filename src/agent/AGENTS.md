@@ -1,3 +1,10 @@
+- Desktop Pi backups can use the server's scoped desktopTransport without a
+  local key. Keep the provider and model checks. Only the exact managed
+  insufficient-Credits refusal can stand in for a missing HTTP 402 here.
+  Keep webhook recovery bounded to safe server turns before any output or
+  action. Never replay Desktop receipts or uncertain payments. Check
+  pi-runtime-fallback, server-failover and executor-routine-failure tests.
+
 - Codex OAuth uses the earlier of the saved and access-token expiry. On an explicit
   expiry before output, renew under the connection lock and retry the same call
   once, respecting private turns. Keep Desktop renewal on the cloud side of
@@ -309,6 +316,9 @@
   the pending review, proactive looks, Needs you and open loops switches). A person-started `scratchpad_add` adds one ordinary routine,
   "Pending review", with a `pending` watch: a database-only check (no computer, no model) every
   12 hours that starts at most one review per 20 hours and per UTC date and settles when nothing is forgotten.
+  The scheduled review note describes old items and checks the same task before reporting
+  a current blocker. Strip both review and change notes from owner instructions in
+  `routineTaskInstructions`. Check the routine-watch tests.
   The `pendingReview` record in the Mico's preferences, written under a row lock, makes creation
   atomic and a deleted routine final even after the history is cleared; the routine is identified
   by `PENDING_REVIEW_SOURCE` in its provenance, never by name. Never create it from a routine,
@@ -580,8 +590,8 @@
   in the main process. Verify floating-window, desktop-companions,
   companion-renderer, window-icon and floating-chats tests.
 
-- Guest chat (specs/guest-chat/spec.md at the repository root) replaces the signed-out
-  welcome page on the bare `/` route, and the sign-in redirect on the bare `/app` route
+- Guest chat (specs/guest-chat/spec.md at the repository root) replaces the sign-in
+  redirect on the bare `/` and `/app` routes
   (hosted `/agent` redirects there), of an ordinary browser tab when the coordinator's
   `/mobile/v1/guest/config` reports it enabled; deep links, Desktop, the Android host,
   native WebViews and installed PWAs keep sign-in. `GuestEntry` shows the ordinary Shell
@@ -666,11 +676,44 @@
   Unscoped `discord:` threads and plain addresses stay with the deployment bot; never
   connect its token as an owner's bot. Verify discord-messaging and discord/ tests
   (discord-phase2) against DiscordEmulator; never call Discord.
+- Settings → Proactivity selects one primary Mico per owner and Space. Keep
+  suggestions private until contact is enabled. Only match the owner's own
+  private plans with that Mico, recheck current sources before delivery and
+  keep drafts editable locally. A mailbox needs separate consent, an authorized
+  proactive look and the selected Gmail connection. Check the original recipient,
+  unique reference or unambiguous subject, Sent and latest thread before
+  suggesting a next step. Inbox scanning and AI drafts require separate opt-ins.
+  Keep provider content out of model input. Drafts share the existing managed
+  review and its spending limits. Use a pinned personal Composio account or
+  an explicitly enabled shared connector for mailbox and GitHub reads.
+  POST /api/v1/bots/inbox-signal accepts a revocable bearer and Idempotency-Key
+  solely to wake a check. Never log credentials or trust the body as evidence.
+  Only watch private owner-linked PRs (five, seven days). Recheck the current
+  head and failing suites before notifying. Verify webhook, shared-composio,
+  assistance and follow-ups.postgres tests after changing these paths.
+  Never send a draft or close a chat plan from email. Keep assistance state in
+  the encrypted review journal, isolated from review cursors and shared spending.
+  Store the optional alert timezone in that journal, never in the strict
+  account defaults. Preserve it on a primary switch and clear it on deselection.
+  Keep up to 24 references to the nearest open deadlines in the encrypted
+  journal. Recheck the original message, its hash and current permissions even
+  when it falls outside the recent-message window. Never restore deleted text.
+  Keep the private notice generic and bound to the current owner, Space and
+  unread message. Opening Follow-ups acknowledges only the displayed notice.
+  Background Desktop notifications use the same claim and open only the
+  validated Follow-ups destination in the matching Space. Keep stopped types
+  disabled until reset, independently of the 14-day feedback window.
+  Manual Gmail checks reuse the same read-only job and consent checks. Verify
+  both quotes before accepting a model-assisted conflict in the existing review.
+  Test assistance policy, owner isolation and Proactivity settings alongside
+  the existing private follow-ups checks.
 - Private follow-ups use separate memory.review jobs after one idle minute
   in the owner's main chat. Keep negative review generations separate from
   memory and skill cursors. Share the automatic memory budget and encrypted
-  journal. Limit each owner/Space to 12 batches of up to 12 messages and one
-  private alert per local day. Carry pending batches over to the next local
+  journal. Limit each owner/Space to 12 batches of up to 12 messages. Regular
+  reminders allow one private alert per local day. Opted-in primary suggestions
+  use adaptive timing within alert hours and deduplicate each offer across
+  retries. Carry pending batches over to the next local
   day for up to seven days. Use the server zone until the device supplies one.
   Respect pauses, notification preferences and MYCELLIOS_FOLLOW_UPS=false.
   Before quoting, a cheaper AntSeed text sibling may be selected within the same
@@ -2454,7 +2497,18 @@
   instance; further admitted turns wait unclaimed there, as Pi tasks do.
   Private Pi and native tasks reserve the existing computer lease
   before computer/file/command tools, never share it between runs, so screen and browser
-  tools stay serialized. Verify scripts/verify-native-concurrency-db.ts with both switch
+  tools stay serialized. On dedicated desktops a confirmed foreground inspection
+  can release its lease before the turn ends. Reacquire a fresh fence before
+  further computer use. Keep overlapping writes, background commands, projects
+  and screen control exclusive. Acquire the desktop before publishing a takeover
+  card or pausing for screen access. Pi batches containing request_takeover run
+  sequentially so later tools cannot start while screen access is being granted.
+  Keep unrelated batches parallel. Contention must not replay previous commands
+  or fail the turn. File sharing, native image generation and local
+  animation report COMPUTER_BUSY on contention before reading, reserving a
+  generation or rendering. Validate the animation card and check for an existing
+  receipt before requesting the desktop. Verify executor-native-concurrency and
+  scripts/verify-native-concurrency-db.ts with both switch
   states, native-process-slots and the native runtime/Desktop engine tests. Workflows reuse
   existing Micos, owner/Space RPCs and the existing reconciler, freeze graph versions
   and persist private step runs. Stop commits cancellation and process teardown
@@ -2673,7 +2727,7 @@
   and `node --import tsx scripts/verify-routine-events-db.ts` (fresh loopback cluster).
 
 - The Mico routine API (specs/mico-routine-api) requires `MYCELLIOS_MICO_ROUTINE_API_ENABLED=true`
-  plus a scoped key (specs/scoped-api-keys) the owner issues in Settings → API keys, with the `micos.routines` permission for one chosen Mico (`mycr_` tokens issued before it keep working but are no longer issued). A Mico, a routine
+  plus a key the owner issues in Settings → API keys with a `micos.routines` grant for that Mico (`mycr_` tokens issued before it keep working but are no longer issued). A Mico, a routine
   run or a script never mints, reads or widens it. The token reaches only routines it created (others
   answer 404), is capped by the owner's limits, expires, and revoking it or the kill switch pauses them.
   Every write attempt is audited and counts toward 60 an hour; an owner edit sets `ownerEditedAt`
@@ -2683,8 +2737,18 @@
 
 - Scoped keys (specs/scoped-api-keys): the Agent owns `myck_` keys (table `mico_api_keys`) with fixed
   permissions `micos.message` and `micos.routines` for one Mico, max 10 per Mico; permissions cannot
-  be widened after creation. `models.use` stays the network `myc_live_` key and appears in the same
-  list. Legacy `mycs_`/`mycr_` tokens keep working in their own tables and can be listed and revoked
+  be widened after creation. The optional “Models and all my Micos” choice creates one new
+  network `myc_live_` key from account Settings without requiring a Space selection. Its
+  90-day authorization covers active Micos owned by the authenticated user across Spaces,
+  including Micos created during that period. Verify current ownership and access on use.
+  Keep older Space grants and models-only keys at their original scope. Match each local
+  digest before checking the account service, preserve messaging pauses and separate receipts
+  and routine ownership per Mico. Never store a raw account key in Agent grants. Revoke the
+  group and pause its routines together from any Space of the same authenticated account.
+  Match the original Space, owner and upstream key ID before touching any grants. Reconcile
+  external revocations on account key refresh. Expired account grants do not count toward
+  the per-Mico cap. The CLI accepts this key in MYCELLIOS_TOKEN or
+  MYCELLIOS_TOKEN_FILE only for the official Agent URL. Legacy `mycs_`/`mycr_` tokens keep working in their own tables and can be listed and revoked
   from the same list. One `micoApiKeys` RPC group serves the list; both HTTP routes accept `myck_`
   next to the legacy prefixes. Verify with `npx tsx scripts/verify-mico-api-keys-db.ts`.
 
@@ -3050,7 +3114,12 @@
   retry-thread-run in API and web.
   Owned Micos inherit automatic switching from the account unless overridden.
   Try the ordered saved backups before other owned connections, and use the
-  separate paid-backup setting for charges on unsaved routes. Retain the
+  separate paid-backup setting for charges on unsaved routes. Pi and server failover
+  both check the resolved cost. For a Mico override prefer the effective main model
+  over a stale preference on its owned connection, without granting payment approval.
+  After empty output exhausts length recovery, Pi may switch within the same call,
+  preserving settled tool results. Check automatic-backups and pi-runtime-model-recovery.
+  Retain the
   selected route for a resumed turn. Classify native subscription billing
   refusals before passing them to server failover so the raw diagnostic stays
   private. A provider usage reset belongs to the usage hold, even when the
@@ -3084,6 +3153,16 @@
   speech/transcription services and tool-less demos are not Mico chat capacity.
   A native provider whose connection already grants catalog access can select
   its models directly. Keep enabling a model separate from selecting it.
+- Account AI models stores the Automatic switch in User.automaticModel separately
+  from the ordered main role. Preserve saved choices across mode changes and
+  keep Space and Mico overrides. Explicit account picks activate Custom in the
+  same transaction. Connection setup and free onboarding preserve the mode.
+  Automatic ranks included subscriptions by task using only the private Engine
+  snapshot (MYCELLIOS_MODEL_RANKINGS_PATH), connection holds and recent failures.
+  Never send chat data to a ranking service, guess a model alias, or change
+  Credit permissions based on scores. Check automatic-ranking, automatic-backups,
+  model-roles, mico-settings,
+  ModelRoleSettings, ModelSettingsOverlay and chat-header-model tests.
 - Provider forms manage connections and keys; model selection belongs to the role
   picker. Connecting a provider never changes a role. Discover compatible catalogs
   using the owned saved credential; enable a newly chosen model before saving its
@@ -4450,6 +4529,7 @@
 
 - Windows Desktop coding uses the native shell cwd checks for Git Bash aliases and bounded patch input.
   Preserve shell approval rules when exposing apply_project_patch and keep the original exit status.
+  Reserve the desktop like shell before recording patch effects or announcing a running command.
 
 - Account Settings → Models owns the Muse opt-in. Keep the
   versioned Vast notice, owner/session checks and catalog refresh on changes.

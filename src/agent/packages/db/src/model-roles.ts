@@ -134,7 +134,7 @@ export async function listModelRoleChoices(
  */
 export async function updateModelRole(
   prisma: PrismaClient,
-  target: Scope & { scope?: SettingsScope },
+  target: Scope & { scope?: SettingsScope; preserveModelMode?: boolean },
   role: ModelRole,
   patch: Partial<ModelRoleSettings>,
 ): Promise<ModelRoleSettings> {
@@ -155,11 +155,24 @@ export async function updateModelRole(
           `;
           if (users.length !== 1) throw new Error("Model settings owner not found");
         }
+        if (!target.preserveModelMode && role === "main" && (patch.primary || patch.backups?.length)) {
+          await activateCustomModels(tx, resolved);
+        }
         return writeModelRole(tx, resolved, role, patch);
       },
       { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted },
     ),
   );
+}
+
+/** Explicit picks from older clients must take effect in the same transaction as the list.
+ * Provisioning a connection also writes a role, but is not a manual pick. */
+export async function activateCustomModels(tx: Pick<Prisma.TransactionClient, "user">, target: ModelRoleTarget) {
+  if (target.scope !== "account") return;
+  await tx.user.updateMany({
+    where: { id: target.userId, automaticModel: true },
+    data: { automaticModel: false, micoSettingsVersion: { increment: 1 } },
+  });
 }
 
 /**

@@ -16,6 +16,7 @@ import { type HistoryAccess, runHistoryTool, runPinMessageTool } from "./history
 import { agentNewChatTool, requestAgentNewChat, finishAgentNewChat } from "./agent-new-chat.js";
 import { planCardTool } from "./plan-card.js";
 import { BUILTIN_TOOL_NAMES, DEVICE_MODEL_CONTEXT_WINDOW, DEVICE_MODEL_MAX_TOKENS, DEVICE_MODEL_TOOL_NAMES, isDeviceModelId, isDeviceModelProvider, parsePairedAntseedModelId, routeCostClass } from "@mycellios/contracts";
+import { taskSpecialty } from "./automatic-ranking.js";
 import { automaticBackupChain, loadBackupConnections } from "./automatic-backups.js";
 import { DEFAULT_PLAN_AUTO_START_SECONDS, effectiveMicoSettings, readMicoOverrides, isMycelliosBaseUrl, isTaskConversation, readMicoDefaults, SHARED_MICO_PAYER_ERROR } from "@mycellios/contracts";
 import { reservePendingBackup } from "@mycellios/db";
@@ -195,8 +196,10 @@ import {
   stableJsonValue,
   toolEffectIdempotencyKey,
 } from "@mycellios/core/node/approval-effect-key";
-import type { McpServer, Prisma, PrismaClient, ThreadEvents, WebPresence } from "@mycellios/db";
+import type { McpServer, PrismaClient, ThreadEvents, WebPresence } from "@mycellios/db";
 import {
+  Prisma,
+  clearRunTurnCheckpoints,
   appendEventInTransaction,
   countUnreadInboxChats,
   createSpaceForMember,
@@ -451,7 +454,7 @@ import {
 } from "./mcp-server-tool.js";
 import { createMediaGenerationProvider } from "./media-generation-factory.js";
 import { generateMediaFromTool } from "./media-generation-tools.js";
-import { resolveRunMediaGeneration } from "./native-image-generation.js";
+import { NativeComputerImageProvider, resolveRunMediaGeneration } from "./native-image-generation.js";
 import { buildDemoVideoApprovalCard, buildMediaApprovalCard } from "./media-approval-card.js";
 import { demoVideoRequestFromInput, demoVideoToolInputSchema } from "./demo-video-tool.js";
 import {
@@ -502,7 +505,7 @@ import {
   modelIdSupportsImages,
 } from "./model-vision.js";
 import {
-  isBashShell, nativeShellStdinCommand, nativeShellCommandArgv,
+  hostShellFamily, isBashShell, nativeShellStdinCommand, nativeShellCommandArgv,
   NATIVE_GIT_PATCH_COMMAND, NATIVE_NODE_STDIN_COMMAND, NATIVE_NODE_STDIN_MAX_BYTES,
 } from "./native-shell.js";
 import { hostComputerInstruction } from "./host-computer-instruction.js";
@@ -559,7 +562,7 @@ import {
 import { renderRoutineHandoff } from "./routine-context.js";
 import { lazyRunComputer } from "./run-computer.js";
 import { escalateFailureToPrincipal } from "./principal-help.js";
-import { autoRecoveryDelayMs, mayAutoRecover } from "./run-auto-recovery.js";
+import { delayForAttempt, mayAutoRecover, recoverableWebhookFailure } from "./run-auto-recovery.js";
 import {
   commitConsumedRunSecret,
   loadRunLocation,
@@ -3596,6 +3599,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
     prewarmTurnContext(options: { minutes: number; maxThreads?: number; signal?: AbortSignal }) {
       return warmContext.prewarm(deps.prisma, options);
     },
+    connector: deps.connector,
     async resolveModel(scope: {
       userId: string;
       spaceId: string;
@@ -4656,6 +4660,8 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
       let desktopRunDispatched = false;
       // The first runtime event or tool call starts the turn; it may have effects from then on.
       let turnStarted = false;
+      let progressOnly = true;
+      let savedSwitchCheckpoint = false;
       let runCompleted = false;
       let lastLeaseCheckAt = 0;
       let retainComputerLease = false;
@@ -4701,13 +4707,14 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
       let detachShutdown: (() => void) | undefined;
       const heartbeat = setInterval(() => {
         if (runCompleted) return;
+        const renewing = computerLease;
         void Promise.all([
           renewRunLease(deps, runId, workerId, fence, loopsTurn),
-          renewComputerExecutionLease(deps.prisma, computerLease),
+          renewComputerExecutionLease(deps.prisma, renewing),
         ])
           .then(([runRenewed, computerRenewed]) => {
             if (runCompleted) return;
-            if (!runRenewed || !computerRenewed) {
+            if (!runRenewed || (!computerRenewed && renewing === computerLease)) {
               leaseValid = false;
               runAbortController?.abort();
             }
@@ -4781,7 +4788,6 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
           peerMessage,
           task,
           storedConnections,
-          main,
           settings,
           configuredMemory,
           savedSkills,
@@ -4829,7 +4835,6 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
                   status: true,
                 },
               }),
-          resolveMemberMainModel(deps, run),
           deps.prisma.deploymentSettings.findUnique({
             where: { id: "default" },
           }),
@@ -5070,7 +5075,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
           }),
         );
         const micoOwnerPromise = startedEarly(() =>
-          deps.prisma.user.findUniqueOrThrow({ where: { id: run.userId }, select: { micoDefaults: true } }),
+          deps.prisma.user.findUniqueOrThrow({ where: { id: run.userId }, select: { micoDefaults: true, automaticModel: true } }),
         );
         const answerFieldsPromise = startedEarly(() =>
           ownedWorkflow ? workflowAnswerFields(deps.prisma, run, thread) : Promise.resolve(undefined),
@@ -5155,6 +5160,12 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
           run.sourceMessageId,
         );
         const turnBlocks = currentTurnMessage?.blocks;
+        const main = await resolveMemberMainModel(deps, run, undefined, {
+          specialty: !turnModel && !run.modelPinned && !hasModelOverride && agentEngine === "pi" && !memberRun
+            ? taskSpecialty(personMessageText(currentTurnMessage) || task.prompt || "", run.trigger)
+            : undefined,
+          images: turnBlocks?.some(block => block.kind === "image"),
+        });
         const allowSilentPeerMessage = botMessageAllowsSilence(
           peerMessage?.intent,
           peerMessage?.repliesToRequest,
@@ -5278,7 +5289,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
           !thread.groupId && !memberRun ? loadBotGroupDirectory(deps.prisma, run) : Promise.resolve(undefined));
         // Backups may be the owner's own keys or sign-ins, which never serve a member's turn.
         const backupModelsPromise = startedEarly(() =>
-          !deps.runtime.describe().capabilities.scripted && !memberRun
+          !deps.runtime.describe().capabilities.scripted && !memberRun && !main?.automatic
             ? effectiveModelRole(deps.prisma, run, "main", { settings, deployment: runDeployment }).then((role) => role.backups)
             : Promise.resolve([] as ModelRoleChoice[]));
         // The person's other connections, which automatic backups add after the saved list.
@@ -5633,11 +5644,34 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
         }, context.signal);
         const pendingTurnFiles: MessageBlock[][] = [turnBlocks ?? []];
         let copyingTurnFiles = Promise.resolve();
+        // A dedicated desktop may give up its fence after one confirmed inspection.
+        // Any other use (including overlapping calls) pins it for the rest of the turn.
+        let computerUses = 0;
+        let yieldingComputer: Promise<void> | undefined;
+        let yieldedComputer = false;
+        const enterComputer = async () => {
+          if (yieldingComputer) await yieldingComputer;
+          computerUses++;
+          if (privateLane || yieldedComputer) {
+            try { await reserveComputer(); }
+            catch (error) { computerUses--; throw error; }
+            context.screenLeaseId = screenLeaseIdForRun(computerLease, runId, fence);
+          }
+        };
+        const tryEnterComputer = async () => {
+          try { await enterComputer(); return undefined; }
+          catch (error) {
+            if (!(error instanceof ComputerBusyError)) throw error;
+            return { error: "This Mico's computer is in use by another task. No computer action was executed. Continue independent work or retry after that task releases it.", code: "COMPUTER_BUSY" as const };
+          }
+        };
         // Serialize copies before each tool, including attachments received while a boot is in flight.
-        const getRunComputer = async (reason: "tool" | "takeover" | "script", tool?: string) => {
+        const getRunComputer = async (reason: "tool" | "takeover" | "script", tool?: string, admitted = false) => {
           // Computer tools pause the turn before they get here (applyTool); a tool that only
           // sometimes needs the computer reports that the PC is away instead.
           if (awayPc) throw new Error(`${(await pcNamePromise) ?? "This Mico's PC"} is away, so this step cannot use it yet.`);
+          // Some tools only need the computer conditionally (for example, sending a file).
+          if (!admitted && (!tool || !COMPUTER_REQUIRED_TOOL_NAMES.has(tool))) await enterComputer();
           if (context.groupFolders && thread.groupId)
             await refreshGroupFolders(
               deps.prisma,
@@ -5872,7 +5906,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
             computerAvailable,
             computerKind,
             sandbox: deps.sandbox,
-            computer: () => getRunComputer("tool", "generate_image"),
+            computer: () => getRunComputer("tool", "generate_image", true),
           },
           async () => {
             if (lightRun || !mycelliosCreditMediaEnabled() || isBackgroundRunTrigger(run.trigger)) return undefined;
@@ -6149,6 +6183,8 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
             { userId: run.userId, spaceId: run.spaceId },
             "approval",
             {},
+            undefined,
+            main,
           ));
         // Approval changes made while a run is active apply to its next tool.
         const loadAutoReviewPreference = async () => {
@@ -6742,6 +6778,24 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
             return { error: "The scratchpad could not be read or changed just now." };
           }
         };
+        const canYieldDesktop = computerKind === "desktop" && storedComputer.scope === "dedicated" &&
+          !scripted && !isolatedProjectRun && !context.projectSessionId && !context.cloudWorkspace &&
+          !thread.groupId && !context.groupFolders && !hostEnvironment?.projectPath && !hostEnvironment?.projectRoot &&
+          !heldForTakeover && !takeoverResume && !resumeHeldLease && !restartingTurn &&
+          (privateLane || (turnModel?.agentEngine ?? leaseTarget.agentEngine) === "pi");
+        const yieldInspectionLease = async () => {
+          if (computerUses !== 1 || pendingCommands.size || !computerLease || context.signal.aborted) return;
+          const lease = computerLease;
+          computerLease = null;
+          yieldedComputer = true;
+          computerUses = 0;
+          // A lost release acknowledgement must never replay the completed command.
+          // The next use must obtain a fresh fence even if this write failed.
+          yieldingComputer = releaseComputerExecutionLease(deps.prisma, lease).catch(() => {
+            getLogger().warn("computer.lease_release_unconfirmed", { "run.id": runId });
+          });
+          try { await yieldingComputer; } finally { yieldingComputer = undefined; }
+        };
         const dispatchTool = async (
           name: string,
           args: Record<string, unknown>,
@@ -6811,12 +6865,9 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
               return { error: ROUTINE_FAILURE_SURFACE_ERROR };
             return { error: "This tool is disabled for this bot." };
           }
-          if (privateLane && COMPUTER_REQUIRED_TOOL_NAMES.has(name)) {
-            try { await reserveComputer(); context.screenLeaseId = screenLeaseIdForRun(computerLease, runId, fence); }
-            catch (error) {
-              if (!(error instanceof ComputerBusyError)) throw error;
-              return { error: "This Mico's computer is in use by another task. No computer action was executed. Continue independent work or retry after that task releases it.", code: "COMPUTER_BUSY" };
-            }
+          if (COMPUTER_REQUIRED_TOOL_NAMES.has(name)) {
+            const busy = await tryEnterComputer();
+            if (busy) return busy;
           }
           if (PAGE_BROWSER_TOOL_NAMES.has(name) && !pageBrowserAllowed) {
             return { error: "Page browser is unavailable on this computer." };
@@ -7656,6 +7707,8 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
               executionId: applied?.effect.id ?? executionId,
               recoverOnly,
               firstFrame: mediaGeneration.pricing ? firstFrame : undefined,
+              beforeImageReservation: mediaGeneration instanceof NativeComputerImageProvider && !awayPc
+                ? tryEnterComputer : undefined,
               provider: mediaGeneration,
               prisma: deps.prisma,
               context,
@@ -8636,10 +8689,16 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
               args,
               signal: context.signal,
               currentOffer: studioOffer(),
-              renderOnComputer: animationHostId ? async (request) =>
-                deps.sandbox.renderAnimation!(await getRunComputer("tool", name), { ...request, hostId: animationHostId }, context) : undefined,
+              prepareComputerRender: animationHostId ? async () => {
+                if (!awayPc) {
+                  const busy = await tryEnterComputer();
+                  if (busy) return busy;
+                }
+                const computer = await getRunComputer("tool", name, true);
+                return (request) => deps.sandbox.renderAnimation!(computer, { ...request, hostId: animationHostId }, context);
+              } : undefined,
             });
-            if ("error" in made) return finish({ error: made.error });
+            if ("error" in made) return finish(made);
             await publishMessage(deps, run, "bot", [made.block]);
             return finish({
               ok: true, attached: true, artifactId: made.artifactId, seconds: made.seconds, bytes: made.bytes,
@@ -8818,6 +8877,13 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
                   ...(observer?.yieldSignal ? { yieldSignal: observer.yieldSignal } : {}),
                 },
               );
+              const finishInspection = async (result: unknown) => {
+                const saved = await finish(result);
+                if (saved === result && canYieldDesktop && !projectPatch && !useLocalModel && stdin === undefined &&
+                    computer.kind === "desktop" && !shellEnvironment?.projectPath && !shellEnvironment?.projectRoot &&
+                    isDesktopInspection(command, shellEnvironment)) await yieldInspectionLease();
+                return saved;
+              };
               if (desktopCommand && observed.completion) {
                 const final = await observed.completion;
                 clearPublishTimer();
@@ -8835,7 +8901,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
                   "desktop.elapsed_ms": Date.now() - commandStartedAt,
                   "desktop.exit_code": final.code,
                 });
-                return finish({ ...final, commandId, durable: true });
+                return finishInspection({ ...final, commandId, durable: true });
               }
               if (observed.completion) {
                 let releaseStored!:()=>void;
@@ -8877,7 +8943,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
                 exitCode: redacted.code,
                 output: commandOutput(redacted, false).slice(-COMPUTER_COMMAND_OUTPUT_MAX_CHARS),
               });
-              return finish(finishedShellToolResult({ ...redacted, commandId }));
+              return finishInspection(finishedShellToolResult({ ...redacted, commandId }));
             } catch (error) {
               clearPublishTimer();
               if (desktopCommand && !context.signal.aborted && isUnconfirmedCommandDelivery(error) && deps.sandbox.commandStatus) {
@@ -10534,8 +10600,12 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
               for (const filePath of paths) {
                 let bytes: Uint8Array;
                 try {
+                  if (!awayPc) {
+                    const busy = await tryEnterComputer();
+                    if (busy) return finish(busy);
+                  }
                   bytes = await deps.sandbox.readFile(
-                    await getRunComputer("tool", name),
+                    await getRunComputer("tool", name, true),
                     resolveBotWorkspacePath(computerMode, bot.id, filePath),
                     context,
                     { maxBytes: deps.maxUploadSizeBytes ?? ATTACHMENT_MAX_BYTES },
@@ -10774,6 +10844,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
         };
         const applyTool = async (...params: Parameters<typeof dispatchTool>) => {
           turnStarted = true;
+          progressOnly = false;
           if (params[0] !== QUICK_CHAT_REACTION_TOOL) reactionBlocked = true;
           if (desktopUpdateRequested) return pauseForRestart();
           // While its PC is away, a server turn's first computer call pauses it before any effect
@@ -11187,6 +11258,13 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
           try {
             fallbackModels = automaticBackupChain({
               saved: configuredBackups,
+              main: main?.credential ? {
+                provider: main.provider,
+                modelId: main.modelId,
+                credentialId: main.credential.id,
+                thinkingLevel: main.thinkingLevel,
+              } : undefined,
+              ranked: main?.rankedConnections,
               primary: { provider: runModelProvider, modelId: runModelId, credentialId: credential?.id },
               ...(await backupConnectionsPromise),
             });
@@ -11412,12 +11490,14 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
           // Re-read the account default too: it can be revoked without touching the bot row.
           let defaults: unknown = micoOwner.micoDefaults;
           try {
-            const savedOwner = await deps.prisma.user.findUnique({ where: { id: run.userId }, select: { micoDefaults: true } });
+            const savedOwner = await deps.prisma.user.findUnique({ where: { id: run.userId }, select: { micoDefaults: true, automaticModel: true } });
+            if (savedOwner?.automaticModel !== micoOwner.automaticModel) return false;
             if (savedOwner) defaults = savedOwner.micoDefaults;
           } catch {
             // Keep the defaults captured for this run when the client cannot re-read them.
           }
           if (effectiveMicoSettings(defaults, savedBot.micoPreferences).automaticBackup !== true) return false;
+          if (main?.automatic) return configuredBackups.length === 0;
           const role = await effectiveModelRole(deps.prisma, run, "main", { settings, deployment: runDeployment });
           return quotaBackupScope([], role.backups) === quotaBackupScope([], configuredBackups);
         };
@@ -11742,22 +11822,16 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
               resolveFallbackModel: fallbackModelKeys.size
                 ? async (provider, modelId, connectionId) => {
                     const key = fallbackKey(provider, modelId, connectionId);
-                    if (!fallbackModelKeys.has(key))
-                      throw new Error("Backup model is not selected");
-                    return capBriefModel(await resolveConnectedModel(
+                    const choice = fallbackModels.find(candidate =>
+                      fallbackKey(candidate.provider, candidate.modelId, candidate.credentialId) === key);
+                    if (!choice) throw new Error("Backup model is not selected");
+                    const model = await resolveConnectedModel(
                       { userId: run.userId, spaceId: run.spaceId },
                       provider,
                       modelId,
                       (values) => runSecrets.push(...values),
                       true,
-                      fallbackModels.find(
-                        (candidate) =>
-                          fallbackKey(
-                            candidate.provider,
-                            candidate.modelId,
-                            candidate.credentialId,
-                          ) === key,
-                      )?.thinkingLevel ?? null,
+                      choice.thinkingLevel ?? null,
                       connectionId,
                       (id) => resolvedBackupCredentials.set(key, id),
                       undefined,
@@ -11767,7 +11841,15 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
                         authKind: route.oauth ? "oauth" : "api_key",
                         managed: !route.ownCredential,
                       })),
-                    ), briefRun || loopsRun);
+                    );
+                    // Check the actual payer before Pi can use the model. A rejected candidate
+                    // lets Pi try the next connection, just as server failover does.
+                    const approved = !backupApprovalUsed && (choice === approvedBackup || choice === approvedNativeBackup);
+                    const cost = resolvedBackupCosts.get(key) ?? routeCostClass({ provider, modelId });
+                    if (automaticBackup && !approved && !movesWithoutChoice(choice, configuredBackups, cost, allowPaidBackup)) {
+                      throw new ModelAccountError("This paid backup requires approval.");
+                    }
+                    return capBriefModel(model, briefRun || loopsRun);
                   }
                 : undefined,
               onModelChange: async (provider, modelId, connectionId, checkpoint, primaryQuotaResetAt) => {
@@ -11784,6 +11866,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
                   const saved = JSON.parse(checkpoint);
                   saved.effectOccurrences = effectOccurrences;
                   await saveRunTurnCheckpoint(deps.prisma, run, workerId, fence, JSON.stringify(saved));
+                  savedSwitchCheckpoint = true;
                 }
                 const automaticForSwitch = automaticBackup && (!quotaBackupEligible || primaryQuotaResetAt === undefined ||
                   await stillAllowsQuotaBackup().catch(() => false));
@@ -12155,8 +12238,10 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
               return RUN_STALL_MS;
             },
           };
+          let takeoverBlocked = false;
           for await (const event of withRuntimeCleanup(runtimeEvents, runAbortController, stallWatch)) {
             turnStarted = true;
+            if (event.type !== "progress" || !event.activity || event.waiting) progressOnly = false;
             if (desktopUpdateRequested) { await pauseForRestart(); return; }
             if (approvalPausePending || restartPausePending || pcPausePending) return;
             if (!leaseValid) return;
@@ -12364,8 +12449,17 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
               return;
             } else if (event.type === "takeover") {
               if (!(await renewRunLease(deps, runId, workerId, fence, loopsTurn))) return;
-              // The user takes over the computer's screen, so it must be up before the run waits.
-              await getRunComputer("takeover");
+              // Older runtimes and scripts can emit a takeover without calling the tool first.
+              if (!awayPc && await tryEnterComputer()) {
+                takeoverBlocked = true;
+                const note = "This Mico's computer is in use by another task. You can retry after that task releases it.";
+                const status = `${assistantTurnSeparator(assembled, note)}${note}`;
+                assembled += status;
+                currentTextSegment += status;
+                continue;
+              }
+              // The screen must be up and held before the user sees the takeover card.
+              await getRunComputer("takeover", "request_takeover", true);
               const safeReason = redactSecrets(event.reason, runSecrets);
               // Publish pending narration as tagged mid-turn progress so reconciliation
               // does not treat pre-takeover text as the delegated final result.
@@ -12393,6 +12487,10 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
                 hasStreamedText = false;
                 pendingProgress = "";
               }
+              await workspaceCheckpoint.flush();
+              if (!(await holdComputerExecutionLeaseForTakeover(deps.prisma, computerLease))) {
+                throw new Error("Computer lease expired before takeover");
+              }
               // Give the user a full idle period to answer before the computer may suspend.
               scheduleComputerSleep(deps.jobs, storedComputer.id);
               await publishMessage(
@@ -12402,10 +12500,6 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
                 [{ kind: "computer", state: TAKEOVER_COMPUTER_PENDING_STATE, text: safeReason }],
                 true,
               );
-              await workspaceCheckpoint.flush();
-              if (!(await holdComputerExecutionLeaseForTakeover(deps.prisma, computerLease))) {
-                throw new Error("Computer lease expired before takeover");
-              }
               await persistTurnCheckpoint(event.executionId);
               await settleRunningHelpers();
               const paused = await deps.events.pauseRunForTakeover({
@@ -12623,7 +12717,8 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
           pendingProgress += progressRedactor.finish();
           await flushProgress();
 
-          for (const turn of script ?? []) {
+          // A scripted takeover normally parks before these deferred writes.
+          for (const turn of takeoverBlocked ? [] : script ?? []) {
             for (const file of turn.files ?? []) {
               workspaceCheckpoint.markDirty();
               await deps.sandbox.writeFile(
@@ -12818,7 +12913,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
           });
           if (!completed) return;
           // The route that answered is healthy again: forget its rest, probe or not.
-          if (routeHolds?.length && !memberRun) {
+          if ((routeHolds?.length || main?.automatic) && !memberRun) {
             await clearRouteHolds(deps.prisma, {
               userId: run.userId,
               provider: activeModel["model.provider"],
@@ -12946,6 +13041,10 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
             }
           } catch (error) {
             getLogger().error("history.compact enqueue failed", error);
+          }
+          if (ownerPrivateChat && thread.taskBotId === bot.id && followUpsOn()) {
+            await deps.jobs.enqueue(followUpJob(thread.id, "assist", new Date(Date.now() + FOLLOW_UP_IDLE)))
+              .catch(() => getLogger().warn("follow_up.enqueue_failed"));
           }
           if (ownerPrivateChat && thread.botId === bot.id && followUpsOn()) {
             await deps.jobs.enqueue(followUpJob(thread.id, "review", new Date(Date.now() + FOLLOW_UP_IDLE)))
@@ -13153,27 +13252,50 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
           // outage, a crashed native agent, a sandbox host error) goes back to the queue and starts
           // again later, so the person sees no failure unless every try fails (run-auto-recovery.ts).
           const recoveryMessage = userRunError(error);
-          const recoveryDelay = !turnStarted && !desktopRunDispatched && !scripted && !memberRun && !messagingChannelRun &&
+          const webhook = run.trigger === "webhook";
+          const untouchedWebhook = webhook && progressOnly && !latestRestartCapture && !storedTurnCheckpoint &&
+            !effectOccurrences.length && !handedOff && !privateLane && !managedRoutineRun && !splitChat &&
+            !thread.externalConversationId && !thread.memberUserId && !isSharedChannelThread(thread) &&
+            thread.userId === run.userId && thread.spaceId === run.spaceId &&
+            bot.userId === run.userId && bot.spaceId === run.spaceId &&
+            !nativeEngine && (leaseTarget.agentEngine ?? "pi") === "pi" && !run.modelPinned &&
+            (!turnModel || (turnModel.failover && !turnModel.failover.pendingCharge && !turnModel.failover.approval)) &&
+            !turnModel?.nativeQuotaBackup && !turnModel?.quotaResume;
+          const startupRecovery = !turnStarted && mayAutoRecover(run.trigger, error, recoveryMessage);
+          const webhookRecovery = untouchedWebhook && recoverableWebhookFailure(recoveryMessage);
+          const canRecover = startupRecovery || webhookRecovery;
+          const recoveryDelay = canRecover && !desktopRunDispatched && !scripted && !memberRun && !messagingChannelRun &&
             !thread.groupId && !takeoverResume && !heldForTakeover && !run.checkpoint && !checkpointLoadError &&
-            !turnCheckpoint && !runningHelpers.size && leaseValid && !deps.shutdownSignal?.aborted && !assembled.trim() &&
-            mayAutoRecover(run.trigger, error, recoveryMessage)
-            ? autoRecoveryDelayMs({
-                error, message: recoveryMessage, trigger: run.trigger,
-                // Without a count the failure stands, so a failing database never hides it.
-                attempts: await Promise.resolve().then(() => deps.prisma.attempt.count({ where: { runId } })).catch(() => 0),
-              })
+            !turnCheckpoint && !runningHelpers.size && leaseValid && !deps.shutdownSignal?.aborted && !assembled.trim()
+            // Without a count the failure stands, so a failing database never hides it.
+            ? delayForAttempt(await Promise.resolve().then(() => deps.prisma.attempt.count({ where: { runId } })).catch(() => 0))
             : undefined;
           if (recoveryDelay !== undefined && !await receivedOutsideMessage()) {
             const wakeAt = new Date(Date.now() + recoveryDelay);
             const released = await deps.prisma.$transaction(async (tx) => {
+              if (webhook && (
+                await tx.event.count({ where: { runId, type: "agent.tool.called" } }) ||
+                await tx.message.count({ where: { runId, threadId: thread.id, role: "bot" } })
+              )) return false;
+              // Pi saves a transcript before switching providers, even before its first output.
+              // Only this attempt's switch snapshot may be discarded. All real effects still fence replay.
+              const switchOnly = webhookRecovery && savedSwitchCheckpoint;
               const updated = await tx.run.updateMany({
                 where: {
                   id: runId, status: "running", leaseOwner: workerId, leaseFence: fence,
-                  task: { paused: false }, firstResponseAt: null, effects: { none: {} },
+                  task: { paused: false }, firstResponseAt: null,
+                  effects: { none: switchOnly
+                    ? { NOT: { kind: RUN_TURN_CHECKPOINT_KIND, status: RUN_TURN_CHECKPOINT_KIND } }
+                    : {} },
                 },
-                data: { status: "queued", wakeAt, leaseOwner: null, leaseExpiresAt: null },
+                data: {
+                  status: "queued", wakeAt, leaseOwner: null, leaseExpiresAt: null,
+                  // Resolve the primary and currently permitted backups again on the next lease.
+                  ...(webhookRecovery && turnModel?.failover ? { modelExecution: Prisma.DbNull } : {}),
+                },
               });
               if (updated.count !== 1) return false;
+              if (switchOnly) await clearRunTurnCheckpoints(tx, [runId]);
               await tx.attempt.update({
                 where: { id: attempt.id },
                 data: { status: "interrupted", finishedAt: new Date() },
@@ -14249,10 +14371,36 @@ const MAC_WEB_WORK_INSTRUCTION =
   "When asked to build a website on this Mac, keep it in the selected project or in a named folder in the Mico workspace. If the user asks for an export on the Desktop, put a copy in a new named folder there. Provide the actual path. To show a local preview the user requested, verify its loopback URL responds, then use macOS open with the quoted URL to launch the default browser. Report a successful open command as a handoff to macOS.";
 
 const FILE_TOOL_NAMES = ["list_files", "read_file", "write_file", "edit_file", "attach_file"] as const;
+// A shell exit alone cannot rule out detached descendants. Recognize only
+// foreground inspections, including literal grep patterns containing pipes.
+function isDesktopInspection(command: string, environment?: { platform: string; shell: string }): boolean {
+  if (!environment || hostShellFamily(environment.platform, environment.shell) === "powershell") {
+    return /^(?:pwd|whoami|uname|ls|dir|cat|head|tail|wc|grep|Get-Location|Get-ChildItem|Get-Content)(?:[ \t]+[a-zA-Z0-9_./:\\*-]+)*$/.test(command.trim());
+  }
+  // Consume every character. Never skip unknown shell syntax, including single
+  // &, substitutions, escapes, comments and redirects to arbitrary files.
+  const token = /[ \t]+|\|\|?|;|\[[a-zA-Z0-9]+\]|!(?=[ \t])|2>\/dev\/null(?=[ \t;|]|$)|'[^'\r\n]*'|"[^"$\x60\\\r\n]*"|[a-zA-Z0-9_./:*~=-]+/y;
+  let needsCommand = true;
+  while (token.lastIndex < command.length) {
+    const word = token.exec(command)?.[0];
+    if (!word) return false;
+    if (/^[ \t]/.test(word)) continue;
+    if (needsCommand) {
+      if (token.lastIndex < command.length && !/[ \t;|]/.test(command.charAt(token.lastIndex))) return false;
+      if (!/^(?:pwd|whoami|uname|ls|dir|cat|head|tail|wc|grep|cut|test)$/.test(word)) return false;
+      needsCommand = false;
+    } else if (word === ";" || word === "|" || word === "||") {
+      needsCommand = true;
+    }
+  }
+  return !needsCommand;
+}
+
 const COMPUTER_REQUIRED_TOOL_NAMES = new Set<string>([
   ...FILE_TOOL_NAMES,
   ...PAGE_BROWSER_TOOL_NAMES,
   "shell",
+  "apply_project_patch",
   "command_status",
   "open_path",
   "launch_app",

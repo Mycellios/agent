@@ -9064,3 +9064,12 @@ msgstr "{count} conversas aguardam sua resposta"
 #: src/components/NeedsYouOverview.tsx
 msgid "What's new"
 msgstr "Novidades"
+
+msgid "Check now"
+msgstr "Verificar agora"
+
+msgid "Mailbox check queued. Refresh to see the result."
+msgstr "A verificação da caixa de entrada está na fila. Atualize para ver o resultado."
+
+msgid "You have a private suggestion."
+msgstr "Você tem uma sugestão privada."

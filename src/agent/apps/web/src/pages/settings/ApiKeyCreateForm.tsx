@@ -20,22 +20,24 @@ import { SettingsGroup, SettingsRow } from "../../components/SettingsRows";
 
 const MAX_ROUTINE_CHOICES = [1, 3, 5, 10, 25] as const;
 const ACCOUNT_KEY = "models";
-type Choice = typeof ACCOUNT_KEY | MicoApiKeyPermission;
+type Choice = "allMicos" | typeof ACCOUNT_KEY | MicoApiKeyPermission;
 
 type Props = {
   /** The signed-in Mycellios account, when keys for models can be created. */
   accountId: string | undefined;
+  accountWideAvailable: boolean;
   /** Permissions for Micos this server can issue. */
   available: ReadonlyArray<MicoApiKeyPermission>;
   bots: ReadonlyArray<{ id: string; name: string }>;
   busy: boolean;
-  onCreateAccountKey: (name: string) => Promise<boolean>;
+  onCreateAccountKey: (name: string, allMicos: boolean) => Promise<boolean>;
   onCreateMicoKey: (input: MicoApiKeyCreateInput) => Promise<boolean>;
 };
 
 /** One create flow: the owner names the key and ticks what it may do (specs/scoped-api-keys). */
 export function ApiKeyCreateForm({
   accountId,
+  accountWideAvailable,
   available,
   bots,
   busy,
@@ -60,17 +62,19 @@ export function ApiKeyCreateForm({
   const [allowWatch, setAllowWatch] = useState(false);
 
   const botId = bots.find((bot) => bot.id === chosenBot)?.id ?? bots[0]?.id;
-  const forModels = choices.includes(ACCOUNT_KEY);
+  const canUnify = accountId !== undefined && accountWideAvailable === true;
+  const allMicos = choices.includes("allMicos");
+  const forModels = allMicos || choices.includes(ACCOUNT_KEY);
   const message = choices.includes("micos.message");
   const routines = choices.includes("micos.routines");
-  const ready = name.trim().length > 0 && choices.length > 0 && (forModels || botId !== undefined);
+  const ready = (!allMicos || (canUnify && name.trim().length <= 60)) && name.trim().length > 0 && choices.length > 0 && (forModels || botId !== undefined);
 
-  /** A key for models is the account's own key; it cannot be combined with Mico permissions. */
+  // Broader access requires an explicit selection, never infer it from separate ticks.
   function toggle(choice: Choice, on: boolean) {
     setChoices((current) => {
       if (!on) return current.filter((item) => item !== choice);
-      if (choice === ACCOUNT_KEY) return [ACCOUNT_KEY];
-      return [...current.filter((item) => item !== ACCOUNT_KEY), choice];
+      if (choice === ACCOUNT_KEY || choice === "allMicos") return [choice];
+      return [...current.filter((item) => item !== ACCOUNT_KEY && item !== "allMicos"), choice];
     });
   }
 
@@ -79,11 +83,11 @@ export function ApiKeyCreateForm({
     const trimmed = name.trim();
     if (!ready || busy) return;
     const created = forModels
-      ? await onCreateAccountKey(trimmed)
+      ? await onCreateAccountKey(trimmed, allMicos)
       : await onCreateMicoKey({
           botId: botId!,
           name: trimmed,
-          permissions: choices.filter((item): item is MicoApiKeyPermission => item !== ACCOUNT_KEY),
+          permissions: choices.filter((item): item is MicoApiKeyPermission => item !== ACCOUNT_KEY && item !== "allMicos"),
           expiresInDays,
           ...(message ? { requestsPerHour } : {}),
           ...(routines
@@ -129,7 +133,7 @@ export function ApiKeyCreateForm({
             <Input
               value={name}
               onChange={(event) => setName(event.target.value)}
-              maxLength={80}
+              maxLength={allMicos ? 60 : 80}
               placeholder={t`For example My app`}
               aria-label={t`Key name`}
               disabled={busy}
@@ -155,6 +159,12 @@ export function ApiKeyCreateForm({
             t`Manage routines`,
             t`Create and manage timed routines of one Mico. It only reaches the routines it created.`,
             canMico && available.includes("micos.routines"),
+          )}
+          {option(
+            "allMicos",
+            t`Models and all my Micos`,
+            t`Use account Credits for models. For 90 days, send messages to your current and future Micos across all your Spaces and manage routines created by this key. Micos with 10 active keys need a free slot first. Disabled messaging stays off.`,
+            canUnify,
           )}
         </fieldset>
         {!forModels && canMico ? (

@@ -9,24 +9,22 @@ function stateOf(html: string) {
   return new Function(`return ${APP_DOCUMENT_STATE_SCRIPT};`)() as unknown;
 }
 
+function appStateDocument(state: string, content: string) {
+  return `<div id="root"><div data-rakazo-app-state="${state}">${content}</div></div>`;
+}
+
 describe("app document state", () => {
   afterEach(() => {
     document.body.innerHTML = "";
   });
 
   it("waits while the session is pending", () => {
-    expect(
-      stateOf(
-        '<div id="root"><div data-rakazo-app-state="session-pending">Opening your Space…</div></div>',
-      ),
-    ).toBe("pending");
+    expect(stateOf(appStateDocument("session-pending", "Opening your Space…"))).toBe("pending");
   });
 
   it("is ready once the session and a usable surface are mounted", () => {
     expect(
-      stateOf(
-        '<div id="root"><div data-rakazo-app-state="ready"><div data-testid="shell-root" data-ready="true"></div></div></div>',
-      ),
+      stateOf(appStateDocument("ready", '<div data-testid="shell-root" data-ready="true"></div>')),
     ).toBe("ready");
   });
 
@@ -39,10 +37,29 @@ describe("app document state", () => {
     }
   });
 
+  // Neither screen has an email field or an English "Sign in" button to match on.
+  it.each([
+    ["translated SSO-only sign-in", "<button>Continuar con Mycellios</button>"],
+    ["failed sign-in options", '<div role="alert"><button>Reintentar</button></div>'],
+  ])("is ready on the %s screen", (_, content) => {
+    const form = `<form data-mycellios-surface="auth">${content}</form>`;
+    expect(stateOf(appStateDocument("ready", form))).toBe("ready");
+    expect(stateOf(appStateDocument("session-pending", form))).toBe("pending");
+  });
+
+  it("keeps accepting the welcome surface", () => {
+    expect(stateOf(appStateDocument("ready", '<div data-rakazo-surface="welcome"></div>'))).toBe(
+      "ready",
+    );
+  });
+
   it("reports the web app's error screen so launch keeps its Refresh", () => {
     expect(
       stateOf(
-        '<div id="root"><div data-rakazo-app-state="failed"><p>Something went wrong. Try again.</p><button>Refresh</button></div></div>',
+        appStateDocument(
+          "failed",
+          '<p>Something went wrong. Try again.</p><button>Refresh</button>',
+        ),
       ),
     ).toBe("failed");
   });

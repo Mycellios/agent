@@ -5067,12 +5067,18 @@ describe("bot intro run", () => {
       ? { modelId: "model-1", credential: { id: "cred-1", provider: "test" } }
       : null;
     const userModelPreference = { findFirst: vi.fn().mockResolvedValue(preference) };
+    // An automatic owner with no credentials: automatic detection still looks
+    // them up and finds none, rather than the fixture omitting the table.
+    const userModelCredentialFindMany = vi.fn().mockResolvedValue([]);
     const deps = {
       prisma: {
         $transaction: vi.fn(async (fn: (client: typeof tx) => unknown) => fn(tx)),
         userModelPreference,
+        userModelCredential: { findMany: userModelCredentialFindMany },
         deploymentSettings: { findUnique: vi.fn().mockResolvedValue(null) },
-        user: { findUnique: vi.fn().mockResolvedValue({ name: "Ada Lovelace" }) },
+        user: {
+          findUnique: vi.fn().mockResolvedValue({ name: "Ada Lovelace", automaticModel: !hasCredential }),
+        },
         space: {
           findUnique: vi.fn().mockResolvedValue({ name: "Personal", isDefault: true }),
         },
@@ -5087,7 +5093,7 @@ describe("bot intro run", () => {
       deps.prisma,
       hasCredential ? [mainRole({ userId: "user-1" }, "test", "model-1")] : [],
     );
-    return { create, enqueue, deps };
+    return { create, enqueue, deps, userModelCredentialFindMany };
   }
 
   it("queues an invisible-prompt run so the bot asks what it is for", async () => {
@@ -5163,10 +5169,13 @@ describe("bot intro run", () => {
   });
 
   it("does nothing when no model is configured yet", async () => {
-    const { create, enqueue, deps } = introDeps({ hasCredential: false });
+    const { create, enqueue, deps, userModelCredentialFindMany } = introDeps({ hasCredential: false });
 
     await enqueueBotIntroRun(deps, actor, bot);
 
+    expect(userModelCredentialFindMany).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { userId: "user-1" } }),
+    );
     expect(create).not.toHaveBeenCalled();
     expect(enqueue).not.toHaveBeenCalled();
   });
@@ -5653,6 +5662,7 @@ describe("codex live catalog", () => {
     };
     const upsert = vi.fn(async () => ({ id: "pref-spark" }));
     const tx = {
+      user: { updateMany: vi.fn().mockResolvedValue({ count: 1 }) },
       userModelCredential: { findMany: vi.fn().mockResolvedValue([oauthCredential]) },
       userModelPreference: {
         findMany: vi.fn().mockResolvedValue([]),
@@ -5684,6 +5694,10 @@ describe("codex live catalog", () => {
 
     expect(response.status).toBe(200);
     await expect(response.json()).resolves.toEqual({ json: { ok: true } });
+    expect(tx.user.updateMany).toHaveBeenCalledWith({
+      where: { id: actor.userId, automaticModel: true },
+      data: { automaticModel: false, micoSettingsVersion: { increment: 1 } },
+    });
     expect(upsert).toHaveBeenCalledWith(
       expect.objectContaining({
         where: {

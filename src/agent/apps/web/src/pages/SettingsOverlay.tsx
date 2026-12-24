@@ -1,6 +1,7 @@
 import "./settings/settings.css";
 import { ProfileOverview } from "./settings/ProfileOverview";
 import { Disclosure, ExpandedSettings } from "@mycellios/ui-web/components/ui/disclosure";
+import { ProactivitySettings } from "./settings/ProactivitySettings";
 import { DesktopCompanionsPanel } from "./settings/DesktopCompanionsPanel";
 import { AppBehaviorPanel } from "./settings/GeneralPreferences";
 import { desktopBridge, desktopHidesTitleBar } from "../lib/desktop";
@@ -97,7 +98,7 @@ const mobileListFirst: ReadonlySet<SettingsSection> = new Set(["general", "space
 
 /** Account settings that also display data from a selected space. */
 const accountSectionsWithSpaceData: ReadonlySet<SettingsSection> = new Set([
-  "logs", "agents", "notifications", "agent-dock",
+  "logs", "agents", "proactivity", "notifications", "agent-dock",
 ]);
 
 type NavItem = {
@@ -131,6 +132,7 @@ export function SettingsOverlay({
   name,
   usage,
   onUsageOpen,
+  followUps,
   section: initialSection,
   onSectionChange,
   onNameSaved,
@@ -146,6 +148,7 @@ export function SettingsOverlay({
   onMemoryConfigChange,
   onClose,
 }: {
+  followUps?: boolean;
   bots?: Bot[];
   onBotNotificationsChange?: (id: string, enabled: boolean) => Promise<void>;
   onBusyMessageModeChange?: (id: string, value: BusyMessageMode | null) => Promise<void>;
@@ -262,7 +265,7 @@ export function SettingsOverlay({
       ? "general"
       : requestedSection === "usage" ? "profile" : requestedSection;
   const section: SettingsSection = sharedSpace
-    ? availableSection === "space-members" ? "space-members" : "space-channels"
+    ? availableSection === "space-members" || availableSection === "api-keys" ? availableSection : "space-channels"
     : (availableSection === "space-members" || availableSection === "space-channels") && !membersAvailable
       ? "space"
       : availableSection;
@@ -290,7 +293,7 @@ export function SettingsOverlay({
   });
   const otherMemory = useQuery(otherMemoryOptions);
   const otherBotsOptions = spaceQueries(userId, spaceId).bots.list.queryOptions({
-    enabled: otherSpace && (section === "agents" || section === "notifications" || section === "agent-dock" || section === "api-keys"),
+    enabled: otherSpace && (section === "agents" || section === "notifications" || section === "agent-dock" || (section === "api-keys" && !sharedSpace)),
   });
   const otherBots = useQuery(otherBotsOptions);
   const shownBots = (otherSpace ? (otherBots.data ?? []) : bots).filter(
@@ -351,10 +354,11 @@ export function SettingsOverlay({
   // macOS draws the window buttons over the top-left of this full-window panel.
   const macWindowButtons = desktopHidesTitleBar();
   const channelsNav: NavItem = { id: "space-channels", label: t`Channels`, icon: Hash };
-  const navItems: NavItem[] = serverSettings ? sharedSpace ? [
+  const navItems: NavItem[] = sharedSpace ? [
     channelsNav,
     { id: "space-members", label: t`Members`, icon: Users },
-  ] : [
+    { id: "api-keys", label: t`API keys`, icon: KeyRound, group: "account" },
+  ] : serverSettings ? [
     { id: "space", label: t`General`, icon: Settings },
     ...(membersAvailable ? [channelsNav, { id: "space-members" as const, label: t`Members`, icon: Users }] : []),
     { id: "memory", label: t`Memory`, icon: Brain },
@@ -365,6 +369,7 @@ export function SettingsOverlay({
   ] : [
     { id: "general", label: t`General`, icon: Settings },
     { id: "agents", label: t`Micos`, icon: BotIcon },
+    { id: "proactivity", label: t`Proactivity`, icon: Bell },
     ...(messagingEnabled && onOpenMessaging
       ? [{ id: "chat-apps" as const, label: t`Chat apps`, icon: MessagesSquare, action: onOpenMessaging }]
       : []),
@@ -644,6 +649,13 @@ export function SettingsOverlay({
                     : "rk-scroll overflow-y-auto overscroll-contain px-4 pb-8 pt-5 md:px-8 md:pb-8 md:pt-6"
                 }`}
               >
+                {section === "general" ? (
+                  <div className="rk-settings-shortcuts mb-4">
+                    <Button variant="outline" size="sm" onClick={() => leaveSettings(() => changeSection("api-keys"))}>
+                      <KeyRound aria-hidden size={14} />{t`API keys`}
+                    </Button>
+                  </div>
+                ) : null}
                 {section === "general" || section === "profile" ? (
                   <GeneralSettingsPanels
                     key={section}
@@ -667,10 +679,12 @@ export function SettingsOverlay({
                 ) : null}
                 {section === "agent-dock" && botsBlocked ? botsReadState : (section === "dynamic-island" || section === "agent-dock") && <DesktopCompanionsPanel
                   key={section} kind={section === "agent-dock" ? "dock" : "island"} bots={shownBots} accountId={userId ?? undefined} spaces={spaces} currentSpaceId={currentSpaceId} onBusyChange={setCompanionBusy} />}
+                {section === "proactivity" && <ProactivitySettings key={spaceId} openList={followUps} onLeaveList={() => onSectionChange?.("proactivity")} />}
                 {section === "agents" && botsBlocked ? (
                   botsReadState
                 ) : section === "agents" ? (
                   <MicosSettingsPanel
+                    onProactivity={() => leaveSettings(() => changeSection("proactivity"))}
                     bots={shownBots}
                     onBusyChange={setCompanionBusy}
                     onDirtyChange={micosDirty}
@@ -692,7 +706,7 @@ export function SettingsOverlay({
                   />
                 ) : null}
                 {section === "mobile" ? <MobileSettingsPanel accountId={userId ?? undefined} /> : null}
-                {section === "api-keys" ? <ApiKeysSettingsPanel key={userId ?? "signed-out"} accountId={userId ?? undefined} bots={botsBlocked ? [] : shownBots} /> : null}
+                {section === "api-keys" ? <ApiKeysSettingsPanel key={userId ?? "signed-out"} accountId={userId ?? undefined} accountOnly={sharedSpace} bots={sharedSpace || botsBlocked ? [] : shownBots} /> : null}
                 {section === "api-plan" ? <ApiPlanSettingsPanel key={userId ?? "signed-out"} accountId={userId ?? undefined} /> : null}
                 {section === "api-usage" ? <ApiUsageSettingsPanel key={userId ?? "signed-out"} accountId={userId ?? undefined} /> : null}
                 {section === "transfer" ? <TransferSettingsPanel key={`${userId ?? "signed-out"}:${space?.id ?? ""}`} /> : null}

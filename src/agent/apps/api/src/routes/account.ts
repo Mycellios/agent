@@ -1,5 +1,6 @@
 import { ORPCError } from "@orpc/server";
 import {
+  followUpNotice, assistanceView, updateAssistance, AssistanceConflict,
   deploymentAutoReviewDefault,
   effectiveModelRole,
   hasHostedModelCredits,
@@ -12,6 +13,7 @@ import {
   PushSessionEndedError,
   realignMorningBriefTimezone,
   realignOpenLoopsTimezone,
+  resolveMemberMainModel,
 } from "@mycellios/adapters";
 import { getLogger } from "@mycellios/logging";
 import { normalizedWebPushEndpoint, type ActionApprovalRule, type Actor, type Me, type SettingsScope } from "@mycellios/contracts";
@@ -120,6 +122,22 @@ export function accountRoutes(ctx: RouterContext) {
       ),
     },
     preferences: {
+      followUpNotice: authed.preferences.followUpNotice.handler(async ({ context, input }) => {
+        if (!context.sessionId || !deps.webPush) return null;
+        return followUpNotice(deps.prisma, context.actor, input, await deps.webPush.settings(context.actor.userId));
+      }),
+      assistance: authed.preferences.assistance.handler(({ context }) =>
+        assistanceView(deps.prisma, context.actor).catch(error => {
+          if (error instanceof AssistanceConflict) throw new ORPCError("FORBIDDEN");
+          throw error;
+        }),
+      ),
+      updateAssistance: authed.preferences.updateAssistance.handler(({ context, input }) =>
+        updateAssistance(deps.prisma, deps.jobs, context.actor, input).catch(error => {
+          if (error instanceof AssistanceConflict) throw new ORPCError("CONFLICT");
+          throw error;
+        }),
+      ),
       micos: authed.preferences.micos.handler(({ context }) => micoSettingsState(deps.prisma, context.actor)),
       updateMicos: authed.preferences.updateMicos.handler(({ context, input }) => updateMicoSettings(deps.prisma, context.actor, input)),
       applyBusyMode: authed.preferences.applyBusyMode.handler(({ context, input }) => applyMicoBusyMode(deps.prisma, context.actor, input.mode, (id, seq) => deps.events.notify(id, seq))),
@@ -415,15 +433,16 @@ async function loadAutoReviewSettings(deps: RouterDeps, actor: Actor, scope?: Se
       ? { provider: deps.env.defaultProvider, model: deps.env.defaultModel }
       : null,
   };
+  // The account page judges the account's approval model; a Space, the one that applies there.
+  // Resolve the main only for inherited reviews. Explicit checkers need no other connection.
+  const requested = scope === "account" ? "account" : undefined;
+  const resolveMain = () => resolveMemberMainModel(
+    { prisma: deps.prisma, secretStore: deps.secrets },
+    actor,
+    requested,
+  );
   const [role, preference] = await Promise.all([
-    // The account page judges the account's approval model; a Space, the one that applies there.
-    effectiveModelRole(
-      deps.prisma,
-      actor,
-      "approval",
-      defaults,
-      scope === "account" ? "account" : undefined,
-    ),
+    effectiveModelRole(deps.prisma, actor, "approval", defaults, requested, resolveMain),
     findAutoReviewPreference(deps.prisma, actor, scope),
   ]);
   const stored = {

@@ -926,9 +926,6 @@ export class NativeAgentRuntime implements AgentRuntime {
           executionId,
           ...questionnaire,
         });
-      } else if (name === "request_takeover") {
-        paused = true;
-        queue.push({ type: "takeover", executionId, reason: text(args.reason) });
       } else {
         // A message the person sends meanwhile moves a running shell to the background.
         const watch = watchSteeringDuringTool(request, signal);
@@ -939,6 +936,11 @@ export class NativeAgentRuntime implements AgentRuntime {
           });
         } finally {
           watch.stop();
+        }
+        if (name === "request_takeover" && (value as { ok?: boolean } | undefined)?.ok === true) {
+          signal.throwIfAborted();
+          paused = true;
+          queue.push({ type: "takeover", executionId, reason: text(args.reason) });
         }
       }
       paused ||= isToolPauseResult(value);

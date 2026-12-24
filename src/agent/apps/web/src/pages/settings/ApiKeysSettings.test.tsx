@@ -3,10 +3,16 @@ import { act, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
-const rpc = vi.hoisted(() => ({ list: vi.fn(), create: vi.fn(), revoke: vi.fn() }));
+const rpc = vi.hoisted(() => ({ list: vi.fn(), create: vi.fn(), revoke: vi.fn(), pauseRoutines: vi.fn() }));
 const mico = vi.hoisted(() => ({ list: vi.fn(), create: vi.fn(), revoke: vi.fn(), pauseRoutines: vi.fn() }));
 // The real hook returns a stable client for the current scope.
-const client = vi.hoisted(() => ({ mycelliosApiKeys: rpc, micoApiKeys: mico }));
+const client = vi.hoisted(() => ({ micoApiKeys: mico }));
+vi.mock("../../lib/rpc", () => ({
+  createSpaceRpc: (spaceId: string | null) => {
+    expect(spaceId).toBeNull();
+    return { mycelliosApiKeys: rpc };
+  },
+}));
 vi.mock("../../lib/space-rpc", () => ({ useSpaceRpc: () => client }));
 vi.mock("../../components/LoadingSkeleton", () => ({ LoadingSkeleton: () => <div role="status">Loading</div> }));
 vi.mock("@lingui/react/macro", () => ({ useLingui: () => ({
@@ -68,7 +74,7 @@ async function render(node: ReactNode) {
 const buttons = (div: HTMLElement, text: string) => [...div.querySelectorAll("button")].filter((b) => b.textContent?.includes(text));
 
 it("protects Agent's own key and revokes another only after confirmation", async () => {
-  rpc.list.mockResolvedValue({ apiBaseUrl: "https://www.mycellios.com/v1", keys: [key("agent", "Mycellios Agent", true), key("app", "My app")] });
+  rpc.list.mockResolvedValue({ accountWideAvailable: true, apiBaseUrl: "https://www.mycellios.com/v1", keys: [key("agent", "Mycellios Agent", true), key("app", "My app")] });
   rpc.revoke.mockResolvedValue({ revoked: true });
   const div = await render(<ApiKeysSettingsPanel accountId="owner" />);
   expect(rpc.list).toHaveBeenCalledWith({ expectedUserId: "owner" }, expect.objectContaining({ signal: expect.any(AbortSignal) }));
@@ -86,7 +92,7 @@ it("protects Agent's own key and revokes another only after confirmation", async
 });
 
 it("shows a new secret once and forgets it when dismissed", async () => {
-  rpc.list.mockResolvedValue({ apiBaseUrl: "https://www.mycellios.com/v1", keys: [] });
+  rpc.list.mockResolvedValue({ accountWideAvailable: true, apiBaseUrl: "https://www.mycellios.com/v1", keys: [] });
   rpc.create.mockResolvedValue({ key: key("cli", "CLI"), secret: "myc_live_cli_secret-value-for-test" });
   const div = await render(<ApiKeysSettingsPanel accountId="owner" />);
   const input = div.querySelector<HTMLInputElement>('input[aria-label="Key name"]')!;
@@ -119,7 +125,7 @@ const type = async (input: HTMLInputElement, value: string) => act(async () => {
 const tick = async (box: HTMLInputElement) => act(async () => box.click());
 
 it("lists account keys and Mico keys together with their permissions", async () => {
-  rpc.list.mockResolvedValue({ apiBaseUrl: "https://www.mycellios.com/v1", keys: [key("app", "My app")] });
+  rpc.list.mockResolvedValue({ accountWideAvailable: true, apiBaseUrl: "https://www.mycellios.com/v1", keys: [key("app", "My app")] });
   mico.list.mockResolvedValue({
     available: ["micos.message", "micos.routines"],
     keys: [
@@ -138,13 +144,13 @@ it("lists account keys and Mico keys together with their permissions", async () 
 });
 
 it("creates a routines key for one Mico with the chosen limits and shows its secret once", async () => {
-  rpc.list.mockResolvedValue({ apiBaseUrl: "https://www.mycellios.com/v1", keys: [] });
+  rpc.list.mockResolvedValue({ accountWideAvailable: true, apiBaseUrl: "https://www.mycellios.com/v1", keys: [] });
   mico.list.mockResolvedValue({ available: ["micos.message", "micos.routines"], keys: [] });
   mico.create.mockResolvedValue({ key: micoKey({ routines: 0 }), secret: "myck_secret-value-for-test-0123456789" });
   const div = await render(<ApiKeysSettingsPanel accountId="owner" bots={[{ id: "bot1", name: "Ops Mico" }]} />);
   await type(div.querySelector<HTMLInputElement>('input[aria-label="Key name"]')!, "ops");
   const boxes = [...div.querySelectorAll<HTMLInputElement>('input[type="checkbox"]:not([role="switch"])')];
-  expect(boxes).toHaveLength(3);
+  expect(boxes).toHaveLength(4);
   await tick(boxes[2]!); // Manage routines: replaces the models choice
   expect(boxes[0]!.checked).toBe(false);
   expect(boxes[2]!.checked).toBe(true);
@@ -158,20 +164,34 @@ it("creates a routines key for one Mico with the chosen limits and shows its sec
   expect(div.querySelector<HTMLInputElement>("input[readonly]")!.value).toBe("myck_secret-value-for-test-0123456789");
 });
 
-it("a models key cannot be combined with Mico permissions", async () => {
-  rpc.list.mockResolvedValue({ apiBaseUrl: "https://www.mycellios.com/v1", keys: [] });
+it("requires explicit opt-in for one account key covering current and future Micos", async () => {
+  rpc.list.mockResolvedValue({ accountWideAvailable: true, apiBaseUrl: "https://www.mycellios.com/v1", keys: [] });
   mico.list.mockResolvedValue({ available: ["micos.message", "micos.routines"], keys: [] });
   const div = await render(<ApiKeysSettingsPanel accountId="owner" bots={[{ id: "bot1", name: "Ops Mico" }]} />);
   const boxes = () => [...div.querySelectorAll<HTMLInputElement>('input[type="checkbox"]:not([role="switch"])')];
   await tick(boxes()[1]!);
   await tick(boxes()[2]!);
-  expect(boxes().map((box) => box.checked)).toEqual([false, true, true]);
+  expect(boxes().map((box) => box.checked)).toEqual([false, true, true, false]);
   await tick(boxes()[0]!);
-  expect(boxes().map((box) => box.checked)).toEqual([true, false, false]);
+  expect(boxes().map((box) => box.checked)).toEqual([true, false, false, false]);
+  rpc.create.mockResolvedValue({ key: { ...key("all", "Unified"), accountWide: true }, secret: "one-secret", micos: [{ id: "granted-id", name: "Granted Mico" }] });
+  await tick(boxes()[3]!);
+  expect(boxes().map((box) => box.checked)).toEqual([false, false, false, true]);
+  expect(div.querySelector('select[aria-label="Mico"]')).toBeNull();
+  await type(div.querySelector<HTMLInputElement>('input[aria-label="Key name"]')!, "Unified");
+  await act(async () => div.querySelector("form")!.requestSubmit());
+  expect(rpc.create).toHaveBeenCalledExactlyOnceWith({ expectedUserId: "owner", name: "Unified", accountWide: true });
+  expect(mico.create).not.toHaveBeenCalled();
+  expect(div.querySelector<HTMLInputElement>('input[readonly]')!.value).toBe("one-secret");
+  expect(div.textContent).toContain("Granted Mico");
+  expect(div.textContent).toContain("https://www.mycellios.com/agent/api/v1/micos/granted-id");
+  expect(div.textContent).not.toContain("/micos/bot1");
+  await act(async () => buttons(div, "Done")[0]!.click());
+  expect(div.textContent).not.toContain("granted-id");
 });
 
 it("revokes an older routine token through the same list and pauses a key's routines", async () => {
-  rpc.list.mockResolvedValue({ apiBaseUrl: "https://www.mycellios.com/v1", keys: [] });
+  rpc.list.mockResolvedValue({ accountWideAvailable: true, apiBaseUrl: "https://www.mycellios.com/v1", keys: [] });
   mico.list.mockResolvedValue({
     available: ["micos.routines"],
     keys: [micoKey({ id: "old", kind: "legacy-routine", name: "legacy" })],
@@ -186,4 +206,51 @@ it("revokes an older routine token through the same list and pauses a key's rout
   await act(async () => div.querySelector<HTMLButtonElement>("[data-confirm]")!.click());
   expect(mico.revoke).toHaveBeenCalledExactlyOnceWith({ kind: "legacy-routine", botId: "bot1", keyId: "old" });
   expect(div.textContent).not.toContain("legacy");
+});
+
+it("pauses a shared key's routines without revoking the key", async () => {
+  rpc.list.mockResolvedValue({ keys: [{ ...key("shared", "Shared"), allMicos: true, routines: 2 }] });
+  rpc.pauseRoutines.mockResolvedValue({ paused: 2 });
+  const div = await render(<ApiKeysSettingsPanel accountId="owner" />);
+  expect(div.textContent).toContain("Routines created: 2");
+  await act(async () => buttons(div, "Pause routines")[0]!.click());
+  expect(rpc.pauseRoutines).toHaveBeenCalledExactlyOnceWith({ expectedUserId: "owner", keyId: "shared" });
+  expect(rpc.revoke).not.toHaveBeenCalled();
+  expect(mico.pauseRoutines).not.toHaveBeenCalled();
+  expect(div.textContent).toContain("Paused 2 routines created by Shared");
+});
+
+it("explains missing prerequisites when combined access is unavailable", async () => {
+  rpc.list.mockResolvedValue({ accountWideAvailable: true, keys: [] });
+  rpc.create.mockRejectedValueOnce({ code: "PRECONDITION_FAILED" });
+  mico.list.mockResolvedValue({ available: ["micos.message", "micos.routines"], keys: [] });
+  const div = await render(<ApiKeysSettingsPanel accountId="owner" bots={[{ id: "a", name: "A" }]} />);
+  await tick(div.querySelector<HTMLInputElement>('input[id$="-allMicos"]')!);
+  await type(div.querySelector<HTMLInputElement>('input[aria-label="Key name"]')!, "Combined");
+  await act(async () => div.querySelector("form")!.requestSubmit());
+  expect(div.textContent).toContain("requires both");
+});
+
+it("identifies the Mico that has reached its limit", async () => {
+  rpc.list.mockResolvedValue({ accountWideAvailable: true, keys: [] });
+  rpc.create.mockRejectedValueOnce({ code: "CONFLICT", data: { micoId: "full-id", micoName: "Ops" } });
+  mico.list.mockResolvedValue({ available: ["micos.message", "micos.routines"], keys: [] });
+  const div = await render(<ApiKeysSettingsPanel accountId="owner" bots={[{ id: "a", name: "A" }]} />);
+  await tick(div.querySelector<HTMLInputElement>('input[id$="-allMicos"]')!);
+  await type(div.querySelector<HTMLInputElement>('input[aria-label="Key name"]')!, "Combined");
+  await act(async () => div.querySelector("form")!.requestSubmit());
+  expect(div.textContent).toContain("Ops (full-id) already has 10 keys");
+});
+
+it("creates an account key without a visible Mico or a completed Space read", async () => {
+  rpc.list.mockResolvedValue({ accountWideAvailable: true, keys: [] });
+  mico.list.mockReturnValueOnce(new Promise(() => {}));
+  rpc.create.mockResolvedValue({ key: { ...key("wide", "Wide"), accountWide: true }, secret: "once", micos: [] });
+  const div = await render(<ApiKeysSettingsPanel accountId="owner" />);
+  expect(div.textContent).toContain("current and future Micos across all your Spaces");
+  await tick(div.querySelector<HTMLInputElement>('input[id$="-allMicos"]')!);
+  await type(div.querySelector<HTMLInputElement>('input[aria-label="Key name"]')!, "Wide");
+  await act(async () => div.querySelector("form")!.requestSubmit());
+  expect(rpc.create).toHaveBeenCalledExactlyOnceWith({ expectedUserId: "owner", name: "Wide", accountWide: true });
+  expect(mico.create).not.toHaveBeenCalled();
 });

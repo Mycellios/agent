@@ -25,6 +25,7 @@ import { KeyboardProvider } from "react-native-keyboard-controller";
 import Animated, { useAnimatedStyle, useSharedValue } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { AppErrorBoundary } from "../components/app-error-boundary";
+import { SuggestionToast } from "../components/suggestion-toast";
 import { CallCard } from "../components/CallCard";
 import { chatRouteHeader } from "../components/chat-route-header";
 import { CodeCopyButton } from "../components/code-copy-button";
@@ -453,6 +454,7 @@ function LayoutContent() {
                 </SplitFrame>
                 <VoicePlayerBar style={{ marginTop: 8, marginBottom: insets.bottom + 8 }} />
               </View>
+              <SuggestionToast />
               <ComputerUpdateProgress />
               <MessageMenuHost />
               <MessageActionSheetHost />

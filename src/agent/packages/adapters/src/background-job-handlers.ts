@@ -1,3 +1,4 @@
+import { dispatchAssistance } from "./assistance.js";
 import { handleFollowUp } from "./follow-ups.js";
 import { reviewLocalMemory } from "./local-memory-review.js";
 import type { MemoryStore } from "@mycellios/adapter-kit";
@@ -62,6 +63,7 @@ function asOwner<Key, P extends Key>(
 const OWNER = { spaceId: true, userId: true } as const;
 
 export function createBackgroundJobHandlers(deps: {
+  mcp?: import("./assistance-sources.js").ReaderDeps["mcp"];
   executor: ReturnType<typeof createRunExecutor>;
   prisma: PrismaClient;
   sandbox: SandboxProvider;
@@ -233,6 +235,15 @@ export function createBackgroundJobHandlers(deps: {
       if (result === "busy") getLogger().warn("conversation delete waits for its last run", { threadId: payload.threadId });
     }),
     "memory.review": asOwner(thread, async (payload) => {
+      if (payload.followUp === "assist") {
+        return dispatchAssistance({
+          prisma: deps.prisma,
+          jobs: deps.jobs,
+          events: deps.events,
+          notifications: deps.followUpNotifications,
+          connector: deps.executor.connector,mcp:deps.mcp,
+        }, payload.threadId);
+      }
       if (payload.followUp && deps.executor.resolveModel) {
         return handleFollowUp({ notifications: deps.followUpNotifications, prisma: deps.prisma, jobs: deps.jobs, events: deps.events, resolveModel: deps.executor.resolveModel }, payload.threadId, payload.followUp);
       }

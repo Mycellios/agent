@@ -91,3 +91,13 @@ describe("refined and answered notices", () => {
     expect(parseDismissPayload(payload, now)).toBeNull();
   });
 });
+
+it("opens only a private suggestion in the correct Space's Follow-ups list", () => {
+  const parsed = parsePushPayload({ ...payload, kind: "completion", suggestion: true, preview: true, body: "Meet Léa at 17:00" }, now)!;
+  const notice = pushNotification(parsed, scope, "en");
+  expect(notice.options.body).toBe("You have a private suggestion.");
+  expect(JSON.stringify(notice)).not.toContain("Léa");
+  expect(notificationTarget(notice.options.data.url, origin, "/agent")).toBe(scope + "app?noticeSpace=space&settings=proactivity&space=space&followUps=list");
+  expect(notificationTarget(notice.options.data.url.replace("space=space", "space=other"), origin, "/agent")).toBeNull();
+  expect(parsePushPayload({ ...parsed, groupId: "group" }, now)).toBeNull();
+});

@@ -9064,3 +9064,12 @@ msgstr "{count} sohbet yanıtınızı bekliyor"
 #: src/components/NeedsYouOverview.tsx
 msgid "What's new"
 msgstr "Yenilikler"
+
+msgid "Check now"
+msgstr "Şimdi kontrol et"
+
+msgid "Mailbox check queued. Refresh to see the result."
+msgstr "Posta kutusu kontrolü sıraya alındı. Sonucu görmek için yenileyin."
+
+msgid "You have a private suggestion."
+msgstr "Size özel bir öneri var."

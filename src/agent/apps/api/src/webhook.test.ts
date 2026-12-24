@@ -231,6 +231,15 @@ describe("GitHub webhook signatures", () => {
 });
 
 describe("inbound webhook HTTP route", () => {
+  it("rejects unauthenticated inbox signals and oversized events before looking up a tenant",async()=>{
+    const deps=createDeps(),app=mount(deps);
+    const path="/api/v1/bots/inbox-signal";
+    expect((await app.request(path,{method:"POST",body:"ignore this"})).status).toBe(401);
+    expect((await app.request(path,{method:"POST",body:"x".repeat(1025)})).status).toBe(413);
+    expect(deps.jobs.enqueue).not.toHaveBeenCalled();
+    expect(deps.sendUserMessage).not.toHaveBeenCalled();
+  });
+
   it("rejects missing authorization", async () => {
     const deps = createDeps();
     const app = mount(deps);

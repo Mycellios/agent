@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 const { messageBot } = vi.hoisted(() => ({ messageBot: vi.fn() }));
 vi.mock("./bot-messages.js", () => ({ messageBot }));
+import { modelFallbackFailure } from "@mycellios/core";
 import type { PrismaClient } from "@mycellios/db";
 import { escalateFailureToPrincipal, failureProposal, principalFailureNotice, PRINCIPAL_HELP_QUIET_MS } from "./principal-help.js";
 
@@ -11,6 +12,17 @@ describe("what the principal Mico proposes", () => {
     expect(failureProposal(SIGN_IN)).toMatch(/Sign in again/);
     expect(failureProposal("This model's context window is too small. Choose another model.")).toMatch(/Choose another model|larger context/);
     expect(failureProposal("Something nobody has seen before")).toMatch(/Open its chat/);
+  });
+
+  it.each(["429 quota exhausted", "401 Invalid API key", "The model hit its output limit before writing a response."])("reports exhausted backups after %s without exposing diagnostics", primary => {
+    const failure = modelFallbackFailure(primary, [
+      { provider: "a", modelId: "one", status: "failed", reason: "402 private diagnostic" },
+      { provider: "b", modelId: "two", status: "skipped", reason: "private diagnostic" },
+    ]);
+    const notice = principalFailureNotice("Ivan", failure);
+    expect(notice).toContain("1 failed, 1 skipped");
+    expect(notice).not.toMatch(/private diagnostic|Add backup models/);
+    if (primary.startsWith("401")) expect(notice).toContain("Sign in again");
   });
 
   it("names the Mico, says what happened and stays short", () => {

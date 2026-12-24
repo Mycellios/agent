@@ -35,6 +35,7 @@ const RESPONSE_TOO_LARGE = "Expo push response is too large.";
 export function expoPushData(message: NotificationMessage, spaceId: string, deliveryId: string) {
   return {
     kind: message.kind,
+    ...(message.kind === "completion" && message.suggestion && message.followUpMessageId ? { suggestionId: message.followUpMessageId } : {}),
     botId: message.botId,
     threadId: message.threadId,
     deliveryId,

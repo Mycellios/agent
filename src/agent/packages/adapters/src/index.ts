@@ -1,3 +1,5 @@
+export { followUpNotice } from "./assistance-notice.js";
+export {inboxSignal,assistanceView,updateAssistance,AssistanceConflict} from "./assistance.js";
 export * from "./tailscale.js";
 export * from "./agent-connections.js";
 export * from "./agent-environment.js";

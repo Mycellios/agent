@@ -309,3 +309,22 @@ test("usage lists spend per model", async ({ page }, testInfo) => {
   await expect(usage.locator("tbody tr")).not.toHaveCount(0);
   await captureScreenshot(page, testInfo, "settings-usage-models");
 });
+
+test("unified API key offers model and Mico access without exposing a secret", async ({ page }, testInfo) => {
+  await signup(page, `keys-${Date.now()}@mycellios.test`, "password12", "Settings");
+  await completeOnboarding(page);
+  await page.route("**/rpc/mycelliosApiKeys/list", (route) =>
+    route.fulfill({ json: { json: { apiBaseUrl: "https://www.mycellios.com/v1", accountWideAvailable: true, keys: [] } } }));
+  await page.route("**/rpc/micoApiKeys/list", (route) =>
+    route.fulfill({ json: { json: { available: ["micos.message", "micos.routines"], keys: [] } } }));
+  const settings = await openUserSettings(page);
+  await settings.getByTestId("settings-nav-api-keys").click();
+  const panel = settings.getByTestId("api-keys-settings");
+  await panel.getByLabel("Key name").fill("Automation");
+  const all = panel.getByRole("checkbox", { name: /Models and all my Micos/ });
+  await all.click();
+  await expect(all).toBeChecked();
+  await expect(panel.getByRole("button", { name: "Create key" })).toBeEnabled();
+  await expect(panel.getByRole("combobox", { name: "Mico" })).toHaveCount(0);
+  await captureScreenshot(page, testInfo, "settings-unified-api-key");
+});

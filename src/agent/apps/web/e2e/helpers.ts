@@ -3,6 +3,18 @@ import { expect, test } from "@playwright/test";
 import { productBrand } from "@mycellios/contracts";
 import { signupRequiresEmailVerification } from "@mycellios/core";
 
+export async function prepareSignedOutEntry(page: Page) {
+  await page.addInitScript(() => {
+    localStorage.setItem("mycellios.uiLocale", "en");
+    localStorage.setItem("mycellios.uiLocaleConfirmed", "en");
+  });
+  await page.route("**/mobile/v1/guest/config", route => route.fulfill({ json: { enabled: false } }));
+  await page.route("**/api/auth/get-session**", route => route.fulfill({ contentType: "application/json", body: "null" }));
+  await page.route("**/api/auth/capabilities", route =>
+    route.fulfill({ json: { passwordAuth: true, sso: null, passwordReset: false, resetUrl: null } }),
+  );
+}
+
 export function isRealSandboxProvider(provider = process.env.SANDBOX_PROVIDER) {
   return provider === "e2b" || provider === "daytona" || provider === "boat";
 }

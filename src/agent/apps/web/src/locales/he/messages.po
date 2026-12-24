@@ -9063,3 +9063,12 @@ msgstr "{count} שיחות ממתינות לתשובתך"
 #: src/components/NeedsYouOverview.tsx
 msgid "What's new"
 msgstr "מה חדש"
+
+msgid "Check now"
+msgstr "בדיקה עכשיו"
+
+msgid "Mailbox check queued. Refresh to see the result."
+msgstr "בדיקת תיבת הדואר בתור. יש לרענן כדי לראות את התוצאה."
+
+msgid "You have a private suggestion."
+msgstr "יש לך הצעה פרטית."

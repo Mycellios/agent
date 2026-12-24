@@ -9065,3 +9065,12 @@ msgstr "{count} चैट में आपके जवाब का इंत�
 #: src/components/NeedsYouOverview.tsx
 msgid "What's new"
 msgstr "नया क्या है"
+
+msgid "Check now"
+msgstr "अभी जाँचें"
+
+msgid "Mailbox check queued. Refresh to see the result."
+msgstr "मेलबॉक्स की जाँच कतार में है। नतीजा देखने के लिए रीफ़्रेश करें।"
+
+msgid "You have a private suggestion."
+msgstr "आपके लिए एक निजी सुझाव है।"

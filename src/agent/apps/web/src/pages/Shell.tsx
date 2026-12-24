@@ -305,6 +305,7 @@ import { WorkspaceRail } from "./shell/workspace-rail";
 import { FrozenWhileCovered } from "./shell/frozen-while-covered";
 import { useChatHistory } from "./shell/use-chat-history";
 import { ChatHeaderModel, type ChatModelPatch } from "./shell/chat-header-model";
+import { SuggestionToasts } from "./shell/suggestion-toasts";
 import { EngineUpdateToasts } from "./shell/engine-update-toasts";
 import { ChatHeaderTools, ChatToolsPanel, MobileChatActions } from "./shell/chat-tools-panel";
 import {OpenMycelliosDev} from "../components/OpenMycelliosDev";
@@ -1413,7 +1414,7 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
       const completedReply = streamReady && replySoundGate(event, subscribedThreadId, initialCursor);
       const runCue = streamReady ? runCueGate(event, subscribedThreadId, initialCursor) : null;
       // Teammate-started completions and held group replies stay silent; unread still counts.
-      if (options.quiet) return;
+      if (options.quiet || (event.type === "thread.message.created" && event.payload.suggestion === true)) return;
       const preferences = notificationPreferences(userId);
       if (!preferences.enabled || preferences.mutedUntil > Date.now() ||
         !accountNotificationAllowed(userId, botId, event, Date.now(), { taskConversation: options.taskConversation })) return;
@@ -4978,7 +4979,7 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
         };
   const renderHeaderActions = (close?: () => void) => (
     <>
-    {active && currentSpaceId && !inGroup && !taskScope && !call && !voiceConversation && !desktopBridge() ?
+    {!guestMode && active && currentSpaceId && !inGroup && !taskScope && !call && !voiceConversation && !desktopBridge() ?
       <Dive key={JSON.stringify([userId, currentSpaceId, active.id])} bot={active} space={currentSpaceId} /> : null}
     {active && !inGroup ? <NewChatControl key={`context-actions:${active.id}`} botId={active.id} name={active.name} color={active.color}
       canCompact={canCompactActive} request={contextRequest} onRequestHandled={clearContextRequest}
@@ -5204,6 +5205,8 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
   const shell = (
     <>
     <ServerConnectionDialogs ownerId={userId ?? null} />
+    {userId && !guestMode && !floatingChat && <SuggestionToasts key={userId} userId={userId} bots={bots}
+      open={spaceId => setOverlay({ kind: "settings", section: "proactivity", spaceId, followUps: true })} />}
     <EngineUpdateToasts bot={inGroup ? null : active} />
     <DesktopCompanions bots={bots} spaceId={currentSpaceId} scope={userId ? JSON.stringify([userId, currentSpaceId]) : ""} onOpen={openSpaceChat} />
     {userId && currentSpaceId ? <MicoEdgeDock key={JSON.stringify([userId, currentSpaceId])}
@@ -6405,10 +6408,11 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
             email={session.data?.user.email}
             usage={usage}
             onUsageOpen={refreshUsage}
+            followUps={overlay.followUps}
             section={overlay.section}
             onSectionChange={(section) => {
               if (section === "space-mcp" && overlay.spaceId === null) openSettings(section);
-              else setOverlay({ ...overlay, section });
+              else setOverlay({ ...overlay, section, followUps: undefined });
             }}
             billingEnabled={bootstrapMe?.billingEnabled === true}
             sandboxProvider={bootstrapMe?.sandboxProvider}

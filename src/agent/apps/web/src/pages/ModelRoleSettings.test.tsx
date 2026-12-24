@@ -9,17 +9,19 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 /** Provider rows end with their "Connect" action; models show their name alone. */
 const optionName = (entry: Element) => entry.textContent?.replace(/(Connect|Default)$/, "");
+const preferences = vi.hoisted(() => ({ micos: vi.fn(), updateMicos: vi.fn() }));
 const api = vi.hoisted(() => ({ role: vi.fn(), forRole: vi.fn(), setRole: vi.fn(), probeOpenAiCompatible: vi.fn(), mycelliosModels: vi.fn(), connect: vi.fn() }));
 vi.mock("../lib/localized-provider-hint", () => ({
   providerDisplayName: (provider: string, name: string, auth?: string) =>
     provider === "anthropic" && auth === "oauth" ? "Claude subscription" : name,
 }));
 vi.mock("../lib/space-rpc", () => {
-  const client = { models: api };
+  const client = { models: api, preferences };
   return { useSpaceRpc: () => client };
 });
 vi.mock("@lingui/react/macro", () => ({
   useLingui: () => ({
+    i18n,
     t: (parts: TemplateStringsArray, ...values: string[]) =>
       parts.reduce((text, part, i) => text + part + (values[i] ?? ""), ""),
   }),
@@ -128,6 +130,10 @@ beforeEach(() => {
   queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   onConnect.mockReset();
   onManage.mockReset();
+  preferences.micos.mockReset().mockResolvedValue({ revision: 4, defaults: { automaticBackup: false } });
+  preferences.updateMicos.mockReset().mockImplementation(async ({ revision, patch }) => ({
+    revision: revision + 1, defaults: { automaticBackup: false, ...patch },
+  }));
   api.role.mockReset().mockImplementation(async () => saved);
   api.forRole.mockReset().mockResolvedValue(catalog);
   api.probeOpenAiCompatible.mockReset().mockResolvedValue({ models: [] });
@@ -149,15 +155,85 @@ afterEach(async () => {
   vi.unstubAllGlobals();
 });
 describe("shared role editor", () => {
+  it.each([
+    [true, "Try other connections if this model fails"],
+    [false, "Use Automatic if none are available"],
+  ] as const)("shows the enabled backup switch and daily budget with automaticModel=%s", async (automaticModel, label) => {
+    preferences.micos.mockResolvedValue({
+      revision: 4, defaults: { automaticModel, automaticBackup: true, pendingBackupDailyMicros: 500_000 },
+    });
+    await render({ compactPrimary: true });
+    const backup = () => container.querySelector(`[role="switch"][aria-label="${label}"]`);
+    await vi.waitFor(() => expect(backup()?.getAttribute("aria-checked")).toBe("true"));
+    expect(container.textContent).toContain(label);
+    expect([...container.querySelectorAll("button")].some(button => button.textContent === "0.5 Credits/day")).toBe(true);
+  });
+
+  it("keeps the account order through automatic mode and promotes a model on the same account", async () => {
+    saved = { primary: pin(chat), backups: [pin(mini)] };
+    await render({ compactPrimary: true });
+    const mode = (name: string) => [...container.querySelectorAll("button")].find(button => button.textContent === name);
+    await vi.waitFor(() => expect(mode("Custom")?.getAttribute("aria-pressed")).toBe("true"));
+    expect(rows()).toHaveLength(2);
+    await click(mode("Automatic"));
+    await vi.waitFor(() => expect(rows()).toHaveLength(0));
+    expect(preferences.updateMicos).toHaveBeenCalledWith({ kind: "defaults", revision: 4, patch: { automaticModel: true } });
+    expect(trigger("Add model")).toBeNull();
+    await click(mode("Custom"));
+    await vi.waitFor(() => expect(rows()).toHaveLength(2));
+    expect(preferences.updateMicos).toHaveBeenLastCalledWith({ kind: "defaults", revision: 5, patch: { automaticModel: false } });
+    expect(api.setRole).not.toHaveBeenCalled();
+    await click(trigger("Move Mini up"));
+    expect(saved).toEqual({ primary: pin(mini), backups: [pin(chat)] });
+    await click(trigger("Move Mini down"));
+    await click(trigger("Remove Chat"));
+    expect(saved).toEqual({ primary: pin(mini), backups: [] });
+  });
+  it("refreshes a stale preference revision without clearing the list or retrying a write", async () => {
+    saved = { primary: pin(chat), backups: [] };
+    preferences.updateMicos.mockRejectedValueOnce(new Error("conflict"));
+    await render({ compactPrimary: true });
+    await vi.waitFor(() => expect(rows()).toHaveLength(1));
+    preferences.micos.mockResolvedValue({ revision: 6, defaults: { automaticModel: true, automaticBackup: false } });
+    await click([...container.querySelectorAll("button")].find(button => button.textContent === "Automatic"));
+    await vi.waitFor(() => expect(container.querySelector('[role="alert"]')?.textContent).toContain("Preferences may have changed"));
+    expect(rows()).toHaveLength(0);
+    expect(preferences.updateMicos).toHaveBeenCalledOnce();
+    expect(api.setRole).not.toHaveBeenCalled();
+  });
+  it("promotes a model dragged onto the default and keeps the previous default as backup", async () => {
+    saved = { primary: pin(chat), backups: [pin(mini)] };
+    await render({ compactPrimary: true });
+    await vi.waitFor(() => expect(rows()).toHaveLength(2));
+    const [first, second] = container.querySelectorAll<HTMLElement>('[data-testid^="model-role-row-"]');
+    expect(first!.textContent).toContain("Default");
+    expect(second!.draggable).toBe(true);
+    const drag = Object.assign(new Event("dragstart", { bubbles: true }), { dataTransfer: {} });
+    await act(async () => { second!.dispatchEvent(drag); });
+    await act(async () => { first!.dispatchEvent(new Event("drop", { bubbles: true })); });
+    expect(saved).toEqual({ primary: pin(mini), backups: [pin(chat)] });
+    expect(rows()[0]).toContain("MiniDefault");
+  });
+  it("starts automatic without choices and saves the first custom pick as primary", async () => {
+    await render({ compactPrimary: true });
+    const mode = (name: string) => [...container.querySelectorAll("button")].find(button => button.textContent === name);
+    await vi.waitFor(() => expect(mode("Automatic")?.getAttribute("aria-pressed")).toBe("true"));
+    await click(mode("Custom"));
+    await vi.waitFor(() => expect(trigger("Add model")).toBeTruthy());
+    await pick("Add model", "Mini");
+    expect(saved).toEqual({ primary: pin(mini), backups: [] });
+  });
   it("distinguishes managed models by host and saves the original route", async () => {
     const muse = "mycellios/managed/vast/muse";
     const models = [muse, "mycellios/managed/vast/qwen4-35b-a3b", "mycellios/managed/antseed/muse-glimmer-1.5"];
     api.mycelliosModels.mockResolvedValue(models.map(id => ({ provider: "openai-compatible", id, label: id, billing: "" })));
+    preferences.micos.mockResolvedValue({ revision: 4, defaults: { automaticModel: false } });
     await render({ compactPrimary: true, credentials: [{
       id: "myc", provider: "openai-compatible", label: "Mycellios", hasKey: true, isDefault: false,
       baseUrl: "https://www.mycellios.com/v1", modelId: muse,
     }] });
-    await click(trigger("Change Main model"));
+    await vi.waitFor(() => expect(trigger("Add model")).toBeTruthy());
+    await click(trigger("Add model"));
     const list = () => document.querySelector('[role="listbox"]')?.textContent;
     await vi.waitFor(() => expect(list()).toContain("Muse Glimmer 1.5 30B · Mycellios"));
     expect(list()).toContain("Qwen4 35B A3B · Mycellios");
@@ -174,7 +250,7 @@ describe("shared role editor", () => {
     }
     await click([...document.querySelectorAll<HTMLElement>('[role="option"]')].find(entry => optionName(entry) === "Muse Glimmer 1.5 30B · Mycellios"));
     expect(saved.primary).toEqual({ provider: "openai-compatible", modelId: muse, credentialId: "myc" });
-    expect(trigger("Change Main model")?.textContent).toContain("Muse Glimmer 1.5 30B · Mycellios");
+    expect(rows()[0]).toContain("Muse Glimmer 1.5 30B · Mycellios");
   });
   it("keeps Mycellios on its account-eligible catalog instead of discovering non-chat services", async () => {
     api.mycelliosModels.mockResolvedValue([{ provider: "openai-compatible", id: "new-network-model", label: "Network model", billing: "Uses your Mycellios credits" }]);

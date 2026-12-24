@@ -1,3 +1,4 @@
+import { AssistanceView, AssistanceUpdate } from "./assistance.js";
 import {
   HostedWebAgent,
   HostedWebCard,
@@ -458,6 +459,7 @@ export const appContract = {
   mycelliosApiKeys: {
     list: oc.input(MycelliosApiKeyListInput).output(MycelliosApiKeyListSchema),
     create: oc.input(MycelliosApiKeyCreateInput).output(MycelliosApiKeyCreatedSchema),
+    pauseRoutines: oc.input(MycelliosApiKeyRevokeInput).output(z.object({ paused: z.number().int().nonnegative() })),
     revoke: oc.input(MycelliosApiKeyRevokeInput).output(z.object({ revoked: z.literal(true) })),
   },
   mycelliosApiBilling: {
@@ -663,6 +665,11 @@ export const appContract = {
   },
   preferences: {
     micos: oc.output(MicoSettingsState),
+    followUpNotice: oc.input(z.object({
+      action: z.enum(["show", "read"]), id: z.string().min(1).max(200).optional(),
+    }).strict()).output(z.object({ id: z.string() }).nullable()),
+    assistance: oc.output(AssistanceView),
+    updateAssistance: oc.input(AssistanceUpdate).output(AssistanceView),
     updateMicos: oc.input(MicoSettingsUpdate).output(MicoSettingsState),
     applyBusyMode: oc.input(z.object({ mode: z.enum(["queue", "steer"]).nullable() })).output(z.object({ ok: z.literal(true) })),
     update: oc
@@ -997,6 +1004,8 @@ export const appContract = {
     setRole: oc
       .input(
         ModelRoleUpdateSchema.extend({
+          /** Setup may provision a free route without making a manual model choice. */
+          preserveModelMode: z.boolean().optional(),
           role: ModelRoleSchema,
           expectedUserId: Id.optional(),
           scope: SettingsScopeSchema.optional(),
