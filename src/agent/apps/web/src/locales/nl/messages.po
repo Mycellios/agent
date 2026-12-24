@@ -9235,3 +9235,12 @@ msgstr "Opnieuw zeven dagen volgen"
 
 msgid "Watched pull requests"
 msgstr "Gevolgde pullrequests"
+
+msgid "Favorites"
+msgstr "Favorieten"
+
+msgid "New topic"
+msgstr "Nieuw onderwerp"
+
+msgid "Chats without a project"
+msgstr "Chats zonder project"

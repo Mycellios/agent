@@ -1,7 +1,7 @@
 import { useLingui } from "@lingui/react/macro";
 import type { MicoConversationSummary } from "@mycellios/contracts";
 import { Button } from "@mycellios/ui-web";
-import { MessageCircle } from "lucide-react";
+import { House, MessageCircle, Plus } from "lucide-react";
 import { formatRelativeTime } from "../lib/relative-time";
 import { sidebarConversationRows } from "../lib/sidebar-conversations";
 import { type ConversationRow, conversationStatus } from "../lib/thread-tabs";
@@ -26,25 +26,33 @@ function ConversationLine({ row, active, compact = false, onOpen }: {
  * The conversations under an expanded Mico row: every one that needs a look, then the most
  * recent others, with "Show N more" / "Show less". A click opens the conversation.
  */
-export function SidebarMicoConversations({ rows, all, onToggleAll, activeThreadId, onOpen, loading = false }: {
+export function SidebarMicoConversations({ rows, all, onToggleAll, activeThreadId, onOpen, onMain, onNew, loading = false }: {
   rows: readonly ConversationRow[];
   all: boolean;
   onToggleAll: () => void;
   activeThreadId?: string;
   onOpen: (threadId: string) => void;
   loading?: boolean;
+  onMain?: () => void;
+  onNew?: () => void;
 }) {
   const { t } = useLingui();
   const { needLook, recent, hidden, total } = sidebarConversationRows(rows, all);
   const shown = [...needLook, ...recent];
   return <fieldset data-testid="sidebar-mico-conversations" aria-label={t`Conversations`}
     className="m-0 ms-[34px] flex min-w-0 flex-col gap-px border-0 border-s border-sidebar-border p-0 ps-1.5 pb-1">
+    {onMain && <Button size="sm" variant="ghost" className="h-7 justify-start gap-2 px-2 text-xs" onClick={onMain}>
+      <House size={13} />{t`Main chat`}
+    </Button>}
     {shown.map(row => <ConversationLine key={row.threadId} row={row} active={row.threadId === activeThreadId} onOpen={onOpen} />)}
-    {!total ? <p className="px-2 py-1 text-xs text-muted-foreground">{loading ? t`Loading…` : t`No conversations yet`}</p> : null}
+    {!total && (loading || !onNew) ? <p className="px-2 py-1 text-xs text-muted-foreground">{loading ? t`Loading…` : t`No conversations yet`}</p> : null}
     {hidden > 0 || all && total > needLook.length + 3 ? <Button size="xs" variant="ghost" className="self-start px-2 font-normal text-muted-foreground"
       aria-expanded={all} onClick={onToggleAll}>
       {all ? t`Show less` : t`Show ${hidden} more`}
     </Button> : null}
+    {onNew && <Button size="sm" variant="ghost" className="h-7 justify-start gap-2 px-2 text-xs text-primary" onClick={onNew}>
+      <Plus size={13} />{t`New topic`}
+    </Button>}
   </fieldset>;
 }
 

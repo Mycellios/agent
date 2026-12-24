@@ -29,7 +29,7 @@ import { ShareToMicoDialog } from "./shell/share-to-mico";
 import { useSharedContent } from "./shell/use-shared-content";
 import { sharedDraftText } from "../lib/shared-content";
 import { Trans, useLingui } from "@lingui/react/macro";
-import { Archive, CalendarClock, LayoutGrid, Pin, Minimize2, RotateCcw, Store, Users } from "lucide-react";
+import { Archive, CalendarClock, LayoutGrid, Pin, SquarePen, Minimize2, RotateCcw, Store, Users } from "lucide-react";
 import { ArtifactsPage } from "./Artifacts";
 import { MemoryWorkspace } from "./MemoryWorkspace";
 import { MemoryRecallGate } from "../components/memory/MemoryRecall";
@@ -5361,19 +5361,13 @@ function SpaceShell({ ade, onAdeChange, taskScope, newConversation = false, spac
                   }}
                 />
               ) : null}
-              {!miniSidebar && !activityMode && !showSpaceSearch && currentSpaceId ? (
-                <AccountProjects
-                  spaces={sidebarSpaces}
-                  currentId={currentSpaceId}
-                  shared={bootstrapMe?.spaceMembersEnabled ? sharedSpaces : []}
-                  onOpen={openRosterChat}
-                  onShared={id => openSettings("space-channels", id)}
-                  onSettings={openSpaceSettings}
-                  onCreate={() => setNewSpaceOpen(true)}
-                  onFiles={() => showLibrary()}
-                  onMemory={() => showMemory()}
-                />
-              ) : null}
+              {!miniSidebar && !activityMode && (
+                <Button className="my-1 w-full shrink-0 gap-2" onClick={() => {
+                  const target = !inGroup && active?.spaceId === currentSpaceId ? active : bots.find(bot => bot.spaceId === currentSpaceId);
+                  if (target) openSpaceChat(target.spaceId, `/app/${encodeURIComponent(target.id)}?draft=1`);
+                  else setCreateBotOpen(true);
+                }}><SquarePen size={16} />{t`New chat`}</Button>
+              )}
               {!miniSidebar && !activityMode && !showSpaceSearch && currentSpaceId ? <NeedsYouOverview rpc={rpc} mobile={isMobileSidebar}
                 openChat={path => openSpaceChat(currentSpaceId, path)} /> : null}
               {!miniSidebar && !activityMode && !showSpaceSearch ? <NeedsYouGroup groups={sidebarGroups} mobile={isMobileSidebar} openSpaceChat={openSpaceChat}
@@ -5382,14 +5376,35 @@ function SpaceShell({ ade, onAdeChange, taskScope, newConversation = false, spac
                   for (const id of runIds) rememberSeenRunErrorId(id);
                   setDismissedRunErrorIds(current => new Set([...current, ...runIds]));
                 }} /> : null}
-              {!miniSidebar && !activityMode ? <SidebarProjects key={JSON.stringify([userId, currentSpaceId])} projects={projectCollection.projects} rpc={rpc} bots={bots}
-                historyPreferenceKey={userId && currentSpaceId ? projectHistoryPreferenceKey(userId, currentSpaceId) : undefined}
-                activeThread={taskScope?.taskThreadId} creating={creatingFolder} onCreating={setCreatingFolder} onRefresh={projectCollection.refresh} failed={projectCollection.error}
-                onWarm={readingFirstHistory ? undefined : warmProjectConversation}
-                onSelect={(botId, threadId) => {
-                  if (currentSpaceId) openSpaceChat(currentSpaceId, `/app/${encodeURIComponent(botId)}?task=${encodeURIComponent(threadId)}`);
-                }} /> : null}
               <SidebarRoster
+                onTogglePin={(botId, pinned) => {
+                  void rpc.bots.update({ botId, pinned }).then(() => refreshBots())
+                    .catch(error => toast.error(errorText(error, t`Could not update`)));
+                }}
+                accountSpace={sidebarSpaces.find(space => space.id === currentSpaceId)?.isDefault === true}
+                revealProjects={creatingFolder || Boolean(activeProject)}
+                projects={!activityMode && <>
+                  {!miniSidebar && !activityMode && !showSpaceSearch && currentSpaceId ? (
+                    <AccountProjects
+                      spaces={sidebarSpaces}
+                      currentId={currentSpaceId}
+                      shared={bootstrapMe?.spaceMembersEnabled ? sharedSpaces : []}
+                      onOpen={openRosterChat}
+                      onShared={id => openSettings("space-channels", id)}
+                      onSettings={openSpaceSettings}
+                      onCreate={() => setNewSpaceOpen(true)}
+                      onFiles={() => showLibrary()}
+                      onMemory={() => showMemory()}
+                    />
+                  ) : null}
+                  {!miniSidebar && !activityMode ? <SidebarProjects key={JSON.stringify([userId, currentSpaceId])} projects={projectCollection.projects} rpc={rpc} bots={bots}
+                    historyPreferenceKey={userId && currentSpaceId ? projectHistoryPreferenceKey(userId, currentSpaceId) : undefined}
+                    activeThread={taskScope?.taskThreadId} creating={creatingFolder} onCreating={setCreatingFolder} onRefresh={projectCollection.refresh} failed={projectCollection.error}
+                    onWarm={readingFirstHistory ? undefined : warmProjectConversation}
+                    onSelect={(botId, threadId) => {
+                      if (currentSpaceId) openSpaceChat(currentSpaceId, `/app/${encodeURIComponent(botId)}?task=${encodeURIComponent(threadId)}`);
+                    }} /> : null}
+                </>}
                 mini={miniSidebar}
                 mobile={isMobileSidebar}
                 activeSpaceId={currentSpaceId}

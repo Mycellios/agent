@@ -9038,3 +9038,12 @@ msgstr "La vérification de la boîte mail est en attente. Actualisez pour voir 
 
 msgid "You have a private suggestion."
 msgstr "Vous avez une suggestion privée."
+
+msgid "Favorites"
+msgstr "Favoris"
+
+msgid "New topic"
+msgstr "Nouveau sujet"
+
+msgid "Chats without a project"
+msgstr "Discussions sans projet"

@@ -9236,3 +9236,12 @@ msgstr "Снова следить семь дней"
 
 msgid "Watched pull requests"
 msgstr "Отслеживаемые запросы на слияние"
+
+msgid "Favorites"
+msgstr "Избранное"
+
+msgid "New topic"
+msgstr "Новая тема"
+
+msgid "Chats without a project"
+msgstr "Чаты без проекта"

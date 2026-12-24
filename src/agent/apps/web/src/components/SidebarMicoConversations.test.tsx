@@ -50,3 +50,20 @@ describe("a Mico's conversations in the sidebar", () => {
     expect(renderToStaticMarkup(<HoverConversations rows={[]} onOpen={() => undefined} />)).toBe("");
   });
 });
+
+it("can open the main chat or draft a first topic before any conversations exist", async () => {
+  const host = document.createElement("div");
+  const root = createRoot(host);
+  roots.push(root);
+  const main = vi.fn(), draft = vi.fn(), open = vi.fn();
+  await act(() => root.render(<SidebarMicoConversations rows={[]} all={false} onToggleAll={vi.fn()}
+    onMain={main} onNew={draft} onOpen={open} />));
+  const buttons = Array.from(host.querySelectorAll("button"));
+  expect(buttons.map(button => button.textContent)).toEqual(["Main chat", "New topic"]);
+  await act(() => buttons[0]!.click());
+  expect(main).toHaveBeenCalledOnce();
+  expect(draft).not.toHaveBeenCalled();
+  await act(() => buttons[1]!.click());
+  expect(draft).toHaveBeenCalledOnce();
+  expect(open).not.toHaveBeenCalled();
+});

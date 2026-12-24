@@ -9038,3 +9038,12 @@ msgstr "मेलबॉक्स की जाँच कतार में ह�
 
 msgid "You have a private suggestion."
 msgstr "आपके लिए एक निजी सुझाव है।"
+
+msgid "Favorites"
+msgstr "पसंदीदा"
+
+msgid "New topic"
+msgstr "नया विषय"
+
+msgid "Chats without a project"
+msgstr "बिना प्रोजेक्ट वाली चैट"

@@ -157,3 +157,21 @@ export function countUnreadChats(
     0,
   );
 }
+
+/** Keep pinned and filed chats in place. Only loose group chats belong below projects. */
+export function splitRosterChats<T extends { key: string; bots: { kind: string }[]; sectionId: string | null; canOpenSpaceSettings: boolean }>(
+  groups: T[], label: string,
+) {
+  const chats: T[] = [];
+  const team = groups.flatMap<T>(group => {
+    if (group.key !== "unassigned") return [group];
+    const loose = group.bots.filter(row => row.kind === "group");
+    if (!loose.length) return [group];
+    const bots = group.bots.filter(row => row.kind !== "group");
+    const keepHeader = bots.length > 0 || groups.some(item => item.sectionId);
+    chats.push({ ...group, key: "loose-chats", title: label, bots: loose,
+      canOpenSpaceSettings: !keepHeader && group.canOpenSpaceSettings });
+    return keepHeader ? [{ ...group, bots }] : [];
+  });
+  return { team, chats };
+}

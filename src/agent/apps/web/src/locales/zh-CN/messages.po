@@ -9235,3 +9235,12 @@ msgstr "重新跟踪七天"
 
 msgid "Watched pull requests"
 msgstr "跟踪的拉取请求"
+
+msgid "Favorites"
+msgstr "收藏"
+
+msgid "New topic"
+msgstr "新话题"
+
+msgid "Chats without a project"
+msgstr "无项目的聊天"

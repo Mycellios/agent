@@ -10,3 +10,5 @@
   isolated terminal keeps each conversation's session for 15 minutes without
   input and requires Linux with bubblewrap and util-linux script and prlimit. GitHub review
   checks the last known origin branch and leaves publication to you.
+- Open pinned Micos from the favorites strip in Chat. Expand a Mico to switch
+  between its main chat and topics, or start a new topic from the sidebar.

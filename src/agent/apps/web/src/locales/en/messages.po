@@ -21823,3 +21823,12 @@ msgstr "Only the first 1 MiB is shown. The commit includes the full changes."
 
 msgid "Commit tracked changes and selected files"
 msgstr "Commit tracked changes and selected files"
+
+msgid "Favorites"
+msgstr "Favorites"
+
+msgid "New topic"
+msgstr "New topic"
+
+msgid "Chats without a project"
+msgstr "Chats without a project"

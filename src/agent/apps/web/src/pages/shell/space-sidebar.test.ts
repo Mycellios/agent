@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { commitSpaceRename, countUnreadChats, sidebarGroupsForSpaces } from "./space-sidebar";
+import { commitSpaceRename, countUnreadChats, sidebarGroupsForSpaces, splitRosterChats } from "./space-sidebar";
 
 function chat(id: string, name: string) {
   return {
@@ -221,4 +221,17 @@ it("counts unread bots and groups from the sidebar across spaces", () => {
   input[0]!.bots[0]!.unread = true;
   expect(countUnreadChats(sidebarGroupsForSpaces(input, ""))).toBe(3);
   expect(countUnreadChats([])).toBe(0);
+});
+
+it("keeps every favorite once, preserves folders and separates only loose group chats", () => {
+  const pins = Array.from({ length: 22 }, (_, i) => ({ ...chat(String(i), "Pin"), pinned: true, sectionId: "folder" }));
+  const groups = sidebarGroupsForSpaces([{
+    ...space("home", "Account"), botSections: [{ id: "folder", name: "Work" }],
+    bots: [...pins, chat("free", "Free"), { ...chat("filed", "Filed"), sectionId: "folder" }],
+    groups: [chat("loose", "Loose"), { ...chat("team", "Team"), sectionId: "folder" }],
+  }], "");
+  const { team, chats } = splitRosterChats(groups, "Chats");
+  expect(team.map(group => group.bots.map(row => row.id))).toEqual([pins.map(pin => pin.id), ["free"], ["filed", "team"]]);
+  expect(chats.map(group => group.bots.map(row => row.id))).toEqual([["loose"]]);
+  expect(groups.find(group => group.key === "unassigned")?.bots).toHaveLength(2);
 });

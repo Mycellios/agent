@@ -9036,3 +9036,12 @@ msgstr "בדיקת תיבת הדואר בתור. יש לרענן כדי לראו
 
 msgid "You have a private suggestion."
 msgstr "יש לך הצעה פרטית."
+
+msgid "Favorites"
+msgstr "מועדפים"
+
+msgid "New topic"
+msgstr "נושא חדש"
+
+msgid "Chats without a project"
+msgstr "צ׳אטים ללא פרויקט"

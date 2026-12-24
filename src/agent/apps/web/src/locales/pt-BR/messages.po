@@ -9037,3 +9037,12 @@ msgstr "A verificação da caixa de entrada está na fila. Atualize para ver o r
 
 msgid "You have a private suggestion."
 msgstr "Você tem uma sugestão privada."
+
+msgid "Favorites"
+msgstr "Favoritos"
+
+msgid "New topic"
+msgstr "Novo assunto"
+
+msgid "Chats without a project"
+msgstr "Conversas sem projeto"

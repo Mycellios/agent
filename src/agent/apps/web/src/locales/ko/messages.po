@@ -9037,3 +9037,12 @@ msgstr "메일함 확인이 대기열에 추가되었습니다. 새로고침하�
 
 msgid "You have a private suggestion."
 msgstr "비공개 제안이 있습니다."
+
+msgid "Favorites"
+msgstr "즐겨찾기"
+
+msgid "New topic"
+msgstr "새 주제"
+
+msgid "Chats without a project"
+msgstr "프로젝트에 속하지 않은 채팅"

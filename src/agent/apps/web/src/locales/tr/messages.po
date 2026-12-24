@@ -9037,3 +9037,12 @@ msgstr "Posta kutusu kontrolü sıraya alındı. Sonucu görmek için yenileyin.
 
 msgid "You have a private suggestion."
 msgstr "Size özel bir öneri var."
+
+msgid "Favorites"
+msgstr "Favoriler"
+
+msgid "New topic"
+msgstr "Yeni konu"
+
+msgid "Chats without a project"
+msgstr "Projesiz sohbetler"
