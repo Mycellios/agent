@@ -71,6 +71,18 @@ it("uses the main Desktop window for first-party sign-in without opening a popup
   expect(open).not.toHaveBeenCalled(); expect(channels).toHaveLength(0);
 });
 
+it("keeps Dev account sign-in and the callback in the Desktop session", async () => {
+  const { location, begin, open, land, popup } = desktopWindow();
+  location.origin = "http://127.0.0.1:5192";
+  location.href = location.origin + "/sign-in";
+  const pending = runSsoFlow(begin, ["/app"], "same-window");
+  await vi.waitFor(() => expect(popup.location.href).toBe(result.data.url));
+  expect(open).toHaveBeenCalledOnce();
+  expect(land()).toBe(true);
+  await expect(pending).resolves.toBe(result);
+  expect(location.assign).toHaveBeenCalledWith(location.origin + "/app");
+});
+
 it("returns a same-window sign-in failure for an explicit retry without opening another window", async () => {
   const { open, channels } = desktopWindow();
   const failure = { data: null, error: { code: "SSO_UNAVAILABLE" } };
