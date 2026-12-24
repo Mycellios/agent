@@ -12,6 +12,7 @@ process.env.RAKAZO_PROJECT_LOCAL = "1";
 process.env.CONTENT_ENCRYPTION = "off";
 const { createDb, asSystem, runAsTenant, createThreadEvents } = await import("@mycellios/db");
 const { developmentRoutes } = await import("../apps/api/src/routes/development.js");
+const { appContract } = await import("@mycellios/contracts");
 const { projectExecutionLeaseKey } = await import("../packages/adapters/src/project-execution.js");
 const { acquireComputerExecutionLease, releaseComputerExecutionLease, renewComputerExecutionLease } = await import("../packages/adapters/src/computer-lifecycle.js");
 const socket = createServer(); await new Promise<void>(resolve => socket.listen(0, "127.0.0.1", resolve));
@@ -30,9 +31,12 @@ try {
   const sql = database.getPgClient(); await sql.connect();
   try {
     assert.match((await sql.query("SHOW listen_addresses")).rows[0].listen_addresses, /^(localhost|127\.0\.0\.1|::1)$/);
+    // Rebuild the dependent chat table after replaying the project migrations.
+    await sql.query('DROP TABLE "direct_chats"');
     await sql.query('DROP TABLE "development_projects"');
     await sql.query(await readFile("packages/db/prisma/migrations/20261105130000_development_projects/migration.sql", "utf8"));
     await sql.query(await readFile("packages/db/prisma/migrations/20261203100000_development_project_archive/migration.sql", "utf8"));
+    await sql.query(await readFile("packages/db/prisma/migrations/20261224100000_direct_chats/migration.sql", "utf8"));
   } finally { await sql.end(); }
   checks.push("actual additive project migration applied to a fresh loopback database");
   db = createDb(url, { encryptContent: false, applicationName: "synthetic-project-acceptance" });
@@ -43,7 +47,7 @@ try {
   await system.space.create({ data: { id: scope.spaceId, name: "Synthetic", organizationId: id } });
   const bot = await system.bot.create({ data: { ...scope, name: "Fixture developer", color: "#10B981", thread: { create: scope } }, include: { thread: true } });
   const handler = { handler: (fn: unknown) => fn };
-  const routes = developmentRoutes({ deps: { prisma }, authed: { development: { open: handler, rename: handler, list: handler, status: handler, projects: handler, saveProject: handler, removeProject: handler, projectTask: handler, primaryRun: handler, requests: handler, archive: handler, restore: handler, remove: handler, branch: handler } } } as never).development as unknown as Record<string, (v: unknown) => Promise<any>>;
+  const routes = developmentRoutes({ deps: { prisma }, authed: { development: Object.fromEntries(Object.keys(appContract.development).map(name => [name, handler])) } } as never).development as unknown as Record<string, (v: unknown) => Promise<any>>;
   const call = (name: string, input: object, actor = scope) => runAsTenant(actor, () => routes[name]!({ context: { actor }, input }));
   const project = { id: randomUUID(), name: "Synthetic application" };
   await call("saveProject", project); await call("saveProject", project);
