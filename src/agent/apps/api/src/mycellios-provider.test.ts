@@ -72,9 +72,11 @@ describe("built-in Mycellios account provider", () => {
     }
     expect(JSON.stringify(result)).not.toContain(key);
   });
-  it("automatically configures the current linked account without inference or altering an explicit default", async () => {
+  it("explicitly connects the current linked account without inference or altering an explicit default", async () => {
     const f = fixture(); const headers = new Headers();
-    await f.provider.ensure(actor, headers);
+    expect(f.provider).not.toHaveProperty("ensure");
+    expect(f.transport).not.toHaveBeenCalled();
+    await f.provider.connect(actor, headers);
     expect(f.token).toHaveBeenCalledExactlyOnceWith(headers, actor.userId);
     expect(f.persist).toHaveBeenCalledWith(f.deps, actor, expect.objectContaining({
       provider: "openai-compatible", label: "Mycellios", modelId: "fixture-credit-model",
@@ -88,24 +90,28 @@ describe("built-in Mycellios account provider", () => {
   it("reuses an owned funded connection without provisioning or renewing identity", async () => {
     const f = fixture();
     f.rows.mockResolvedValue([{ id: "fixture-connection", secretId: "fixture-secret" }]);
-    await f.provider.ensure(actor, new Headers());
-    expect(f.token).not.toHaveBeenCalled(); expect(f.transport).not.toHaveBeenCalled(); expect(f.persist).not.toHaveBeenCalled();
+    await f.provider.connect(actor, new Headers());
+    expect(f.token).not.toHaveBeenCalled();
+    expect(f.transport.mock.calls.map(([url]) => new URL(String(url)).pathname.split("/").pop())).toEqual(["economy", "models"]);
+    expect(f.persist.mock.calls[0]![2].credentialId).toBe("fixture-connection");
+    expect(JSON.parse(f.persist.mock.calls[0]![2].plaintext).apiKey).toBe(key);
     expect(f.rows).toHaveBeenCalledWith(expect.objectContaining({ where: { userId: actor.userId, provider: "openai-compatible" } }));
   });
   it("does not select an identity or create a key for an unlinked local account", async () => {
     const f = fixture(false);
-    await f.provider.ensure(actor, new Headers());
-    expect(f.rows).not.toHaveBeenCalled(); expect(f.token).not.toHaveBeenCalled(); expect(f.persist).not.toHaveBeenCalled();
+    await expect(f.provider.connect(actor, new Headers())).rejects.toMatchObject({ code: "FORBIDDEN" });
+    expect(f.transport).not.toHaveBeenCalled(); expect(f.token).not.toHaveBeenCalled(); expect(f.persist).not.toHaveBeenCalled();
   });
   it("coalesces concurrent account setup across different Spaces", async () => {
     const f = fixture();
-    await Promise.all([f.provider.ensure(actor, new Headers()), f.provider.ensure({ ...actor, spaceId: "other-space" }, new Headers())]);
+    await Promise.all([f.provider.connect(actor, new Headers()), f.provider.connect({ ...actor, spaceId: "other-space" }, new Headers())]);
     expect(f.persist).toHaveBeenCalledOnce();
     expect(f.transport.mock.calls.filter(([url, init]) => String(url).endsWith("/api-keys") && init?.method === "POST")).toHaveLength(1);
   });
-  it("keeps other providers accessible on an identity outage and permits an explicit retry", async () => {
+  it("rejects a missing identity without provisioning and permits an explicit retry", async () => {
     const f = fixture(); f.token.mockResolvedValueOnce(null);
-    await expect(f.provider.ensure(actor, new Headers())).resolves.toBeUndefined();
+    await expect(f.provider.connect(actor, new Headers())).rejects.toMatchObject({ code: "UNAUTHORIZED" });
+    expect(f.transport).not.toHaveBeenCalled();
     expect(f.persist).not.toHaveBeenCalled();
     await f.provider.connect(actor, new Headers()); expect(f.persist).toHaveBeenCalledOnce();
   });
