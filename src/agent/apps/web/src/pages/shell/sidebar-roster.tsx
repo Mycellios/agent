@@ -6,7 +6,8 @@ import { filterSidebarGroups, sidebarFilterActive, useSidebarFilter, writeSideba
 import { micoConversationScope, setMicoConversationsOpen, useOpenMicoConversations, useSidebarConversationRows } from "../../lib/sidebar-conversations";
 import { closeTab, NEW_CONVERSATION_TAB, updateConversationTabs, useConversationRows, useConversationTabs } from "../../lib/thread-tabs";
 import { type RpcClient, rpcForSpace } from "../../lib/rpc";
-import { HoverConversations, OpenMicoConversations, SidebarMicoConversations } from "../../components/SidebarMicoConversations";
+import { useRunningDelegations } from "../../lib/running-delegations";
+import { HoverConversations, MicoDelegations, OpenMicoConversations, SidebarMicoConversations } from "../../components/SidebarMicoConversations";
 import { i18n } from "@lingui/core";
 import { t } from "@lingui/core/macro";
 import { Trans, useLingui } from "@lingui/react/macro";
@@ -137,7 +138,7 @@ export function SidebarRoster({
   /** Opens one of a Mico's conversations in the chat. */
   onOpenConversation?: (spaceId: string, botId: string, threadId: string) => void;
   /** Reads an expanded Mico's conversations in its own Space. */
-  conversationClient?: (spaceId: string) => Pick<RpcClient, "development">;
+  conversationClient?: (spaceId: string) => Pick<RpcClient, "development" | "tasks">;
   /** Warms the history a click on this row would open, without marking it read. */
   onWarmChat?: (spaceId: string, botId: string, taskThreadId?: string) => void;
   /** Warms the first visible Micos in the background; returns a cancel function. */
@@ -226,6 +227,11 @@ export function SidebarRoster({
       shortNames.set(key, (shortNames.get(key) ?? new Set()).add(row.chat.id));
     }
   }
+  // Delegated work shows under the Mico doing it, read per space and again when conversations move.
+  const rosterBots = orderedGroups.flatMap(group => group.bots).flatMap(row => row.kind === "bot" ? [row.chat] : []);
+  const delegations = useRunningDelegations(conversationClient,
+    mini ? [] : rosterBots.map(chat => chat.spaceId),
+    rosterBots.map(chat => chat.conversations?.revision ?? "").join());
   // Waiting for the person first, then the rest; pinned stay on top.
   const orderByPending = <T extends (typeof orderedGroups)[number]["bots"][number]>(key: string, rows: T[], sort: boolean): T[] => {
     if (!sort) return rows;
@@ -786,6 +792,10 @@ export function SidebarRoster({
                       revision={item.chat.conversations?.revision} activeThreadId={selected ? activeThreadId : undefined}
                       onOpen={threadId => conversationsOf(item.chat.spaceId, item.chat.id, threadId)} />
                   ) : null}
+                  {!mini && item.kind === "bot" ? <MicoDelegations onControl={delegations.control}
+                    rows={delegations.rows.filter(row => row.botId === item.chat.id)}
+                    onOpen={threadId => threadId ? conversationsOf(item.chat.spaceId, item.chat.id, threadId)
+                      : openSpaceChat(item.chat.spaceId, `/app/${encodeURIComponent(item.chat.id)}`)} /> : null}
                   </Fragment>
                 );
               })}

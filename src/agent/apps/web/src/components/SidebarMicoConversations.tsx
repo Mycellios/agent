@@ -2,8 +2,9 @@ import { useLingui } from "@lingui/react/macro";
 import { useState } from "react";
 import type { MicoConversationSummary } from "@mycellios/contracts";
 import { Button } from "@mycellios/ui-web";
-import { House, MessageCircle, MessageCircleQuestion, Plus, X } from "lucide-react";
+import { House, LoaderCircle, MessageCircle, MessageCircleQuestion, Pause, Play, Plus, Square, X } from "lucide-react";
 import { formatShortRelativeTime } from "../lib/relative-time";
+import type { Delegation } from "../lib/running-delegations";
 import { openConversations } from "../lib/sidebar-conversations";
 import { type ConversationRow, conversationStatus, pickerConversations } from "../lib/thread-tabs";
 import { ThreadStatusMark } from "./ThreadStatusMark";
@@ -55,6 +56,59 @@ function OpenLine({ row, active, onOpen, onClose }: {
       className="absolute end-1.5 top-1/2 size-6 -translate-y-1/2 text-muted-foreground opacity-0 hover:bg-background hover:text-foreground group-hover/open:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100"
       onClick={() => close(row.threadId)}><X size={14} aria-hidden="true" /></Button>}
   </div>;
+}
+
+const WAITS_FOR_PERSON = new Set(["waiting_input", "waiting_takeover"]);
+
+function DelegationLine({ row, onOpen, onControl }: {
+  row: Delegation;
+  onOpen: () => void;
+  onControl: (row: Delegation, action: "pause" | "resume" | "cancel") => Promise<void>;
+}) {
+  const { t } = useLingui();
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const stopped = row.status === "paused";
+  const title = row.title || t`Delegated task`;
+  const act = (action: "pause" | "resume" | "cancel") => {
+    setBusy(true);
+    setFailed(false);
+    void onControl(row, action).catch(() => setFailed(true)).finally(() => setBusy(false));
+  };
+  const actions = stopped
+    ? [...(row.paused ? [{ action: "resume" as const, label: t`Resume`, Icon: Play }] : []),
+      { action: "cancel" as const, label: t`Cancel task`, Icon: X }]
+    : [{ action: "pause" as const, label: t`Stop`, Icon: Square }];
+  return <div className="group/work relative min-w-0">
+    <Button size="sm" variant="ghost" data-sidebar-delegation={row.taskId} onClick={onOpen}
+      title={failed ? t`The list could not be updated. Try again.` : title}
+      className={`h-[30px] min-h-[30px] w-full min-w-0 justify-start gap-3 rounded-[10px] py-0 ps-2 text-start font-normal text-foreground/65 ${actions.length > 1 ? "pe-16" : "pe-11"}`}>
+      <span className="flex w-9 shrink-0 justify-center">
+        {stopped ? <Pause size={14} className="text-muted-foreground" aria-label={t`Stopped`} />
+          : WAITS_FOR_PERSON.has(row.status) ? <MessageCircleQuestion size={14} className="text-muted-foreground" aria-label={t`Needs you`} />
+          : <LoaderCircle size={14} className={`text-muted-foreground ${row.status === "running" ? "motion-safe:animate-spin" : ""}`} aria-label={t`Working`} />}
+      </span>
+      <span className={`min-w-0 flex-1 truncate text-[13px] leading-[17px] ${failed ? "text-destructive" : ""}`} dir="auto">{title}</span>
+    </Button>
+    <div className="absolute end-1.5 top-1/2 flex -translate-y-1/2 opacity-0 group-hover/work:opacity-100 group-focus-within/work:opacity-100 pointer-coarse:opacity-100">
+      {actions.map(({ action, label, Icon }) => <Button key={action} size="icon-xs" variant="ghost" aria-label={label} title={label}
+        disabled={busy} className="size-6 text-muted-foreground hover:bg-background hover:text-foreground" onClick={() => act(action)}>
+        <Icon size={13} aria-hidden="true" /></Button>)}
+    </div>
+  </div>;
+}
+
+/** The delegated work a Mico is doing, under its row, with Stop on hover. */
+export function MicoDelegations({ rows, onOpen, onControl }: {
+  rows: readonly Delegation[];
+  onOpen: (threadId?: string) => void;
+  onControl: (row: Delegation, action: "pause" | "resume" | "cancel") => Promise<void>;
+}) {
+  const { t } = useLingui();
+  if (!rows.length) return null;
+  return <fieldset data-testid="sidebar-mico-delegations" aria-label={t`Delegated work`} className="m-0 -mt-1 mb-2 flex min-w-0 flex-col border-0 p-0">
+    {rows.map(row => <DelegationLine key={row.taskId} row={row} onOpen={() => onOpen(row.threadId)} onControl={onControl} />)}
+  </fieldset>;
 }
 
 /** A Mico's open tabs and what waits for the person, under its row without expanding it. */
