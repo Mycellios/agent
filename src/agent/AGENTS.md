@@ -1534,6 +1534,11 @@
   recheck access before committing. Linux shells also require util-linux prlimit.
   Set MYCELLIOS_TEST_ADE_BWRAP=1 for the isolated ade-terminal tests on Linux.
   Check ade-tools, ade-worktree, project-conversations-ipc and project-workspaces.
+- Desktop Split view in Shell keeps up to two visible conversations and a tab for each additional
+  selection. Bind each right-hand chat to its own Space and optional task with createSpaceRpc.
+  Never send through the coordinator client. Keep direct chats on DirectChat and preserve draft keys.
+  Only visible panes poll and mark read. Check parallel-chats, SideConversationView, sidebar-roster,
+  sidebar-header, SidebarProjects, direct-chat and conversation-pane tests.
 - Side conversations stay visible from the main chat and the sidebar
   (specs/conversation-surfaces/spec.md; the reference product is a behavior reference only).
   The side panel's Conversations pane (from Chat tools) lists the open conversations and the

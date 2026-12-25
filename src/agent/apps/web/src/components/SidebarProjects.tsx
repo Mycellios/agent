@@ -1,3 +1,4 @@
+import { ParallelRow } from "./ParallelRow";
 import { Trans, useLingui } from "@lingui/react/macro";
 import type { DirectChatRow, ProjectSummary } from "@mycellios/contracts";
 import { Button, Input, OptionSelect, Popover, PopoverContent, PopoverTrigger } from "@mycellios/ui-web";
@@ -10,8 +11,8 @@ import type { RpcClient } from "../lib/rpc";
 import { useSidebarSectionCollapsed } from "../lib/sidebar-sections";
 import { SidebarProjectActions } from "./SidebarProjectActions";
 
-export function SidebarProjects({ projects, rpc, bots, activeThread, historyPreferenceKey, creating, onCreating, onRefresh, onSelect, onWarm, failed, directRows = [], directId, directProject, onDirect }: {
-  directRows?: DirectChatRow[]; directId?: string | null; directProject?: string | null;
+export function SidebarProjects({ parallelEnabled, projects, rpc, bots, activeThread, historyPreferenceKey, creating, onCreating, onRefresh, onSelect, onWarm, failed, directRows = [], directId, directProject, onDirect }: {
+  parallelEnabled?: boolean; directRows?: DirectChatRow[]; directId?: string | null; directProject?: string | null;
   onDirect?(id?: string, projectId?: string): void;
   projects: ProjectSummary[]; rpc: RpcClient; bots: { id: string; name: string }[];
   historyPreferenceKey?: string;
@@ -60,7 +61,7 @@ export function SidebarProjects({ projects, rpc, bots, activeThread, historyPref
     setIntendedProjectId(id => id === projectId ? undefined : id);
   }
   if (!projects.length && !creating) return null;
-  return <section aria-label={t`Chat folders`} className="min-w-0 py-2">
+  return <section aria-label={t`Chat folders`} className="min-w-0 shrink-0 pt-1">
     <div className="flex items-center justify-between gap-1 ps-1 pe-2 text-xs font-medium text-muted-foreground">
       <button type="button" aria-expanded={!sectionCollapsed} data-testid="sidebar-projects-toggle" onClick={toggleSection}
         className="group/section flex min-h-7 min-w-0 items-center gap-1 rounded-md px-1.5 text-start outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring">
@@ -87,25 +88,26 @@ export function SidebarProjects({ projects, rpc, bots, activeThread, historyPref
     </form> : null}
     {sectionCollapsed ? null : projects.map(project => <div key={project.id} className="min-w-0">
       <div className="group/project flex min-w-0 items-center gap-1">
-        <Button variant="ghost" size="sm" className="min-w-0 flex-1 justify-start gap-2" aria-expanded={expanded.includes(project.id)}
+        <Button variant="ghost" size="sm" className="min-w-0 flex-1 justify-start gap-2 px-2 font-normal" aria-expanded={expanded.includes(project.id)}
           onPointerEnter={() => setIntendedProjectId(project.id)} onPointerLeave={() => clearProjectIntent(project.id)}
           onFocus={() => setIntendedProjectId(project.id)} onBlur={() => clearProjectIntent(project.id)}
           onClick={() => expand(ids => ids.includes(project.id) ? ids.filter(id => id !== project.id) : [...ids, project.id])}>
-          <ChevronDown size={13} className={expanded.includes(project.id) ? "shrink-0" : "shrink-0 -rotate-90"} /><Folder size={15} className="shrink-0" /><span className="truncate">{project.name}</span>
+          <Folder size={16} className="shrink-0" /><span className="truncate">{project.name}</span>
+          <ChevronDown size={13} className={expanded.includes(project.id) ? "shrink-0" : "shrink-0 -rotate-90"} />
         </Button>
         <NewProjectConversation onDirect={onDirect} project={project} bots={bots} rpc={rpc} onCreated={(botId, threadId) => { onRefresh(); onSelect(botId, threadId); }} />
         <SidebarProjectActions project={project} rpc={rpc} onRefresh={onRefresh} />
       </div>
-      {expanded.includes(project.id) ? <div className="ms-4 space-y-0.5 border-s border-border ps-1">
-        {project.conversations.map(chat => <Button key={chat.threadId} variant={chat.threadId === activeThread ? "secondary" : "ghost"} size="sm" className="w-full min-w-0 justify-start gap-2 aria-[current=page]:font-semibold"
+      {expanded.includes(project.id) ? <div className="ms-4 space-y-0.5 border-s border-sidebar-border ps-2">
+        {project.conversations.map(chat => <ParallelRow key={chat.threadId} target={parallelEnabled && chat.threadId !== activeThread ? {botId:chat.botId,threadId:chat.threadId}:undefined}><Button variant={chat.threadId === activeThread ? "secondary" : "ghost"} size="sm" className="w-full min-w-0 justify-start gap-2 aria-[current=page]:font-semibold"
           onPointerEnter={() => warmFromIntent(chat.botId, chat.threadId)} onFocus={() => warmFromIntent(chat.botId, chat.threadId)}
           aria-current={chat.threadId === activeThread ? "page" : undefined} onClick={() => onSelect(chat.botId, chat.threadId)} title={chat.title}>
           <MessageSquare size={14} className="shrink-0" /><span className="truncate">{chat.title}</span>{chat.unread ? <span aria-label={t`Unread`} className="size-1.5 shrink-0 rounded-full bg-primary" /> : null}
-        </Button>)}
+        </Button></ParallelRow>)}
         {directRows.filter(row => row.projectId === project.id).map(row =>
-          <Button key={row.id} variant={directId === row.id ? "secondary" : "ghost"} size="sm"
-            className="w-full justify-start gap-2" aria-current={directId === row.id ? "page" : undefined}
-            onClick={() => onDirect?.(row.id)}><MessageSquare size={14} /><span className="truncate">{row.title}</span></Button>)}
+          <ParallelRow key={row.id} target={parallelEnabled && directId !== row.id ? {directId:row.id}:undefined}><Button variant={directId === row.id ? "secondary" : "ghost"} size="sm"
+            title={row.title} className="w-full min-w-0 justify-start gap-2 aria-[current=page]:font-semibold" aria-current={directId === row.id ? "page" : undefined}
+            onClick={() => onDirect?.(row.id)}><MessageSquare size={14} /><span className="truncate">{row.title}</span></Button></ParallelRow>)}
         {!project.conversations.length && !directRows.some(row => row.projectId === project.id) ? <p className="px-2 py-1 text-xs text-muted-foreground"><Trans>Add a conversation to begin.</Trans></p> : null}
       </div> : null}
     </div>)}

@@ -1,0 +1,30 @@
+.rk-parallel {
+  position: relative;
+  flex: 0 1 var(--parallel-width, 39%);
+  width: var(--parallel-width,39%);
+  min-width: 320px;
+  max-width: 60%;
+  display: flex;
+  flex-direction: column;
+  border-inline-start: 1px solid var(--border);
+  background: var(--background);
+  isolation: isolate;
+}
+.rk-parallel > article { display:flex; min-height:0; flex:1 1 0; flex-direction:column; overflow:hidden; }
+.rk-parallel > article + article {border-top:1px solid var(--border)}
+.rk-parallel-head {display:flex; align-items:center; gap:5px; padding:0 10px; height:46px; flex:none; background:var(--sidebar); border-bottom:1px solid var(--border); -webkit-app-region:no-drag}
+.rk-parallel article:focus-within .rk-parallel-head{background:var(--accent)}
+.rk-parallel [data-side-conversation] form {margin:0 12px 12px; padding:6px; border:1px solid var(--border); border-radius:16px; background:var(--muted)}
+.rk-parallel [data-side-conversation] form > div{align-items:center}
+.rk-parallel [data-side-conversation] textarea{border:0;background:transparent;box-shadow:none;min-height:34px}
+.rk-parallel [data-side-conversation] button[type=submit]{border-radius:50%}
+.rk-parallel [data-message-role]{flex-shrink:0;overflow-wrap:anywhere}
+.rk-parallel [data-message-role=user]{max-width:88%}
+.rk-parallel [data-testid=side-conversation-messages]{padding:16px;gap:14px}
+.rk-parallel .rk-conversation-header{height:38px;padding-inline:10px}
+.rk-parallel .rk-conversation-header + div > div{padding:12px;gap:10px}
+.rk-parallel article > form{padding:6px 10px 10px;max-height:48%;overflow:auto}
+.rk-parallel-grip {position:absolute;inset-block:0;inset-inline-start:-4px;width:8px;cursor:col-resize;touch-action:none;z-index:5}
+.rk-parallel-grip:hover{background:color-mix(in srgb,var(--primary) 20%,transparent)}
+.rk-parallel-drop {position:fixed;inset:6px 6px 6px auto; width:34%;display:grid;place-items:center;background:var(--popover);color:var(--popover-foreground);border:2px dashed var(--border);border-radius:14px;z-index:90;pointer-events:auto}
+@media(max-width:1000px){.rk-parallel{position:absolute;inset-block:0;inset-inline-end:0;z-index:35;max-width:92%;width:min(460px,90%)}.rk-parallel-grip{display:none}}

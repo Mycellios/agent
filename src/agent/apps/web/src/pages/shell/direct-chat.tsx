@@ -18,9 +18,9 @@ export function canUseDirectChat(user: string | undefined, guest: boolean) {
 const modelKey = (model: DirectModel) => JSON.stringify([model.provider, model.credentialId, model.id, model.billing]);
 export const directListKey = (user: string, space: string) => ["direct-list", user, space];
 
-export function DirectChat({ rpc, user, space, id, draft, projectId, onMenu, onConnect, onSaved, settingsOpen }: {
+export function DirectChat({ rpc, user, space, id, draft, projectId, onMenu, onConnect, onSaved, settingsOpen, headerAction }: {
   rpc: RpcClient; user: string; space: string; id: string; draft: boolean; projectId: string | null;
-  onMenu(): void; onConnect(): void; onSaved(): void; settingsOpen: boolean;
+  onMenu(): void; onConnect(): void; onSaved(): void; settingsOpen: boolean; headerAction?: import("react").ReactNode;
 }) {
   const { t, i18n } = useLingui();
   const client = useQueryClient();
@@ -116,6 +116,7 @@ export function DirectChat({ rpc, user, space, id, draft, projectId, onMenu, onC
             ? ["Mycellios", m.billing === "free" ? t`Free` : t`Credits`, m.label, m.priceLabel].filter(Boolean).join(" · ")
             : m.label, value: modelKey(m) }))]} />
         : <span className="text-sm font-medium">{models.isPending ? t`Loading…` : t`Choose a model`}</span>}
+      {headerAction}
     </header>
     <div className="min-h-0 flex-1 overflow-y-auto">
       <div className="mx-auto flex min-h-full max-w-3xl flex-col gap-5 px-5 py-6">

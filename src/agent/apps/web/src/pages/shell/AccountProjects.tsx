@@ -21,8 +21,7 @@ export function AccountProjects({
   onMemory(): void;
 }) {
   const { t } = useLingui();
-  const [expanded, setExpanded] = useState<boolean>();
-  const collapsed = !(expanded ?? (shared.length > 0));
+  const [collapsed, setCollapsed] = useState(false);
   const waiting = (space: Destination) => space.bots.some(bot =>
     bot.status === "waiting_input" || bot.status === "waiting_takeover" || (bot.conversations?.waiting ?? 0) > 0);
   const unread = (space: Destination) => space.bots.some(bot => bot.unread || (bot.conversations?.unread ?? 0) > 0)
@@ -54,6 +53,10 @@ export function AccountProjects({
           {!active && signal([item])}
           <span className="ms-auto text-xs font-normal tabular-nums text-muted-foreground">{item.bots.length}<span className="sr-only"> {item.bots.length === 1 ? t`Mico` : t`Micos`}</span></span>
         </Button>
+        {active && <>
+          <Button size="icon-sm" variant="ghost" aria-label={t`Files`} title={t`Files`} onClick={onFiles}><Files aria-hidden size={15} /></Button>
+          <Button size="icon-sm" variant="ghost" aria-label={t`Memory`} title={t`Memory`} onClick={onMemory}><Brain aria-hidden size={15} /></Button>
+        </>}
         <Button variant="ghost" size="icon-sm" className="shrink-0 text-muted-foreground max-md:size-11"
           data-testid={active ? "current-destination-settings" : undefined} aria-label={t`Settings for ${label}`} title={t`Settings for ${label}`} onClick={() => onSettings(item.id)}>
           <Settings size={15} aria-hidden />
@@ -62,18 +65,18 @@ export function AccountProjects({
     );
   };
   return (
-    <nav aria-label={t`Account and projects`} className="mb-1 min-w-0 border-b border-sidebar-border pb-2">
-      {account && row(account)}
+    <nav aria-label={t`Account and projects`} className="mt-2 min-w-0 shrink-0">
       <div className="mt-1 flex items-center justify-between">
-        <Button variant="text" size="sm" aria-expanded={!collapsed} onClick={() => setExpanded(collapsed)}
+        <Button variant="text" size="sm" aria-expanded={!collapsed} onClick={() => setCollapsed(!collapsed)}
           className="min-w-0 flex-1 justify-start gap-1 px-2 text-xs font-medium text-muted-foreground max-md:h-11">
           {t`Projects`}
           {collapsed && signal(projects.filter(project => project.id !== currentId))}
-          <ChevronDown aria-hidden size={14} className={`transition-transform motion-reduce:transition-none ${collapsed ? "-rotate-90" : ""}`} />
+          <ChevronDown aria-hidden size={14} className={`ms-auto transition-transform motion-reduce:transition-none ${collapsed ? "-rotate-90" : ""}`} />
         </Button>
         <Button variant="ghost" size="icon-sm" className="max-md:size-11" aria-label={t`New project`} title={t`New project`} onClick={onCreate}><Plus aria-hidden size={16} /></Button>
       </div>
-      {collapsed ? current && !current.isDefault && row(current) : <>
+      {collapsed ? current && row(current) : <>
+        {account && row(account)}
         {projects.map(row)}
         {shared.map(item => (
           <Button key={item.id} variant="ghost" data-testid="shared-space" className="h-9 w-full justify-start gap-2 px-2 max-md:h-11" onClick={() => onShared(item.id)}>
@@ -81,16 +84,7 @@ export function AccountProjects({
             <span className="ms-auto truncate text-xs text-muted-foreground">{item.ownerName}</span>
           </Button>
         ))}
-        {!projects.length && !shared.length && (
-          <Button variant="ghost" onClick={onCreate} className="h-10 w-full justify-start gap-2 px-2 text-sm text-muted-foreground max-md:h-11">
-            <Folder size={16} aria-hidden />{t`Create your first project`}
-          </Button>
-        )}
       </>}
-      {current && <div className="mt-2 grid grid-cols-2 gap-1">
-        <Button size="sm" variant="ghost" className="min-w-0 gap-1.5 px-1 max-md:h-11" onClick={onFiles}><Files aria-hidden size={15} /><span className="truncate">{t`Files`}</span></Button>
-        <Button size="sm" variant="ghost" className="min-w-0 gap-1.5 px-1 max-md:h-11" onClick={onMemory}><Brain aria-hidden size={15} /><span className="truncate">{t`Memory`}</span></Button>
-      </div>}
     </nav>
   );
 }

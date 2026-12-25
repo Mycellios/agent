@@ -1,0 +1,61 @@
+// @vitest-environment jsdom
+import type { Space } from "@mycellios/contracts";
+import { act, type ComponentProps, type ReactNode } from "react";
+import { createRoot } from "react-dom/client";
+import { expect, it, vi } from "vitest";
+import { PARALLEL_EVENT } from "../../lib/parallel-chats";
+import { sidebarGroupsForSpaces } from "./space-sidebar";
+import { SidebarRoster } from "./sidebar-roster";
+
+vi.mock("@lingui/react/macro", () => ({
+  useLingui: () => ({ t: (strings: TemplateStringsArray, ...values: unknown[]) => String.raw(strings, ...values) }),
+}));
+vi.mock("../../components/RosterMessagePreview", () => ({
+  RosterMessagePreview: ({ children }: { children: ReactNode }) => children,
+}));
+
+it("limits only Micos, separates loose chats and opens a parallel chat without navigating", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  const openSpaceChat = vi.fn();
+  const parallel = vi.fn();
+  window.addEventListener(PARALLEL_EVENT, parallel);
+  const row = { spaceId: "home", updatedAt: "2026-01-01", sectionId: null, pinned: false };
+  const space = {
+    id: "home", name: "Home", botSections: [],
+    bots: Array.from({ length: 6 }, (_, i) => ({ ...row, id: String(i), name: `Mico ${i}`, status: "idle", color: "blue" })),
+    groups: [{ ...row, id: "team", name: "Team chat", members: [] }],
+  } as unknown as Space;
+  const props = {
+    sidebarGroups: sidebarGroupsForSpaces([space], ""), spaces: [space], botSections: space.botSections,
+    parallelEnabled: true, activeSpaceId: "home", bootstrapMe: { spaceId: "home" }, active: { id: "5" }, openSpaceChat,
+    collapsedSidebarSections: new Set<string>(), dismissedRunErrorIds: new Set<string>(),
+    directChats: <button type="button">Direct chat</button>,
+  } as unknown as ComponentProps<typeof SidebarRoster>;
+  try {
+    await act(() => root.render(<SidebarRoster {...props} />));
+    const rows = () => host.querySelectorAll("[data-parallel-bot]");
+    expect(rows()).toHaveLength(4);
+    expect(host.querySelector('[data-parallel-bot="5"]')).toBeTruthy();
+    expect(host.textContent?.match(/Team chat/g)).toHaveLength(1);
+    expect(host.textContent?.match(/Direct chat/g)).toHaveLength(1);
+    const toggle = Array.from(host.querySelectorAll("button")).find(button => button.textContent?.includes("View all (6)"))!;
+    await act(() => toggle.click());
+    expect(rows()).toHaveLength(6);
+    await act(() => host.querySelector<HTMLButtonElement>('[data-parallel-open="4"]')!.click());
+    expect(parallel.mock.calls[0]?.[0].detail.botId).toBe("4");
+    expect(openSpaceChat).not.toHaveBeenCalled();
+    await act(() => host.querySelector<HTMLButtonElement>('[data-parallel-bot="4"]')!.click());
+    expect(openSpaceChat).toHaveBeenCalledWith("home", "/app/4");
+    expect(host.querySelector('[data-roster-expand="4"]')).toBeTruthy();
+    await act(() => toggle.click());
+    expect(rows()).toHaveLength(4);
+  } finally {
+    window.removeEventListener(PARALLEL_EVENT, parallel);
+    await act(() => root.unmount());
+    host.remove();
+    vi.unstubAllGlobals();
+  }
+});

@@ -1,8 +1,9 @@
+import mark from "../../../public/mycellios/mark.png";
 import { ServerConnections } from "../../components/ServerConnections";
 import { useLingui } from "@lingui/react/macro";
 import type { Bot } from "@mycellios/contracts";
 import { Button, Popover, PopoverContent, PopoverTrigger } from "@mycellios/ui-web";
-import { ArrowLeft, ArrowRight, Search, Bell, MessageSquarePlus, PanelLeftOpen, Plus, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, Search, Bell, MessageSquarePlus, PanelLeft, PanelLeftOpen, Plus, X } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { IconTooltip } from "../../components/IconTooltip";
 import { desktopHidesTitleBar } from "../../lib/desktop";
@@ -135,11 +136,14 @@ export function SidebarHeader({
       {mobile ? <Button variant="floating" size="icon-lg" className="size-11 shrink-0 rounded-full" aria-label={onOpenNavigation ? t`Workspace navigation` : t`Close navigation`} onClick={onOpenNavigation ?? (() => setMobileSidebarOpen(false))}><PanelLeftOpen size={22} /></Button> : null}
       {mobile ? <div className="order-last min-w-0 basis-full"><ServerConnections /></div> : null}
       <div className={`relative flex shrink-0 items-center ${mobile ? "gap-2" : "gap-0.5"} ${mini ? "flex-col" : mobile ? "ms-auto" : "col-span-2 w-full"}`}>
-        {!mini ? <div className="me-auto hidden items-center md:flex" data-guest-allowed>
+        {!mini && !mobile && <div className="me-auto flex min-w-0 items-center gap-2 px-1 text-sm font-semibold">
+          <img src={mark} width={22} height={22} alt="" /><span className="truncate">Mycellios</span>
+        </div>}
+        {!mini ? <div className="hidden items-center md:flex" data-guest-allowed>
           <IconTooltip label={t`Back`}><Button variant="ghost" size="icon-sm" className="app-no-drag size-7" aria-label={t`Back`} disabled={!history.canBack} onClick={history.back}><ArrowLeft size={15} /></Button></IconTooltip>
           <IconTooltip label={t`Forward`}><Button variant="ghost" size="icon-sm" className="app-no-drag size-7" aria-label={t`Forward`} disabled={!history.canForward} onClick={history.forward}><ArrowRight size={15} /></Button></IconTooltip>
         </div> : null}
-        {onSearch ? (
+        {onSearch && (mini || !search || activityMode) ? (
           <IconTooltip label={t`Search`}>
             <Button
               variant="ghost"
@@ -176,11 +180,15 @@ export function SidebarHeader({
           </Button>
         </IconTooltip> : null}
         {mini || mobile || !search ? createMenu : null}
+        {!mobile && <Button variant="ghost" size="icon-sm" className="app-no-drag size-7 text-muted-foreground"
+          aria-label={mini ? t`Open navigation` : t`Close navigation`} onClick={() => setBotsSidebarCollapsedPref(!mini)}>
+          <PanelLeft size={16} aria-hidden />
+        </Button>}
         {mobileMenu}
         {mobile && onOpenNavigation ? <Button variant="floating" size="icon-lg" className="size-11 rounded-full" data-guest-allowed aria-label={t`Close navigation`} onClick={() => setMobileSidebarOpen(false)}><X aria-hidden /></Button> : null}
       </div>
     </div>
-    {search && !mini && !mobile ? <div data-testid="sidebar-search-row" className="mx-2.5 my-2.5 flex shrink-0 items-center gap-1.5">{search}{createMenu}</div> : null}
+    {search && !mini && !mobile ? <div data-testid="sidebar-search-row" className="mx-2.5 mb-1 mt-1 flex shrink-0 items-center gap-1.5">{search}{createMenu}</div> : null}
     </>
   );
 }

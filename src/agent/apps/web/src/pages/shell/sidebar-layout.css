@@ -1,0 +1,34 @@
+[data-testid="bots-sidebar"] .rk-sidebar-topbar {
+  border-bottom: 0;
+}
+
+[data-testid="sidebar-search-row"] .rk-sidebar-search {
+  border-radius: var(--radius-lg);
+}
+
+[data-testid="bots-sidebar"] [data-sidebar-new-chat] {
+  justify-content: flex-start;
+  background: var(--sidebar-accent);
+  color: var(--sidebar-foreground);
+  box-shadow: none;
+}
+
+[data-testid="bots-sidebar"] [data-sidebar-new-chat]:hover {
+  background: var(--accent);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  [data-parallel-open] {
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  :is(:hover, :focus-within) > [data-parallel-open] {
+    opacity: 1;
+    pointer-events: auto;
+  }
+
+  :is(:hover, :focus-within):has(> [data-parallel-open]) > [data-parallel-bot].w-full {
+    padding-inline-end: 4.875rem;
+  }
+}

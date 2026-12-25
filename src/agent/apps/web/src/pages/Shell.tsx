@@ -30,7 +30,8 @@ import { ShareToMicoDialog } from "./shell/share-to-mico";
 import { useSharedContent } from "./shell/use-shared-content";
 import { sharedDraftText } from "../lib/shared-content";
 import { Trans, useLingui } from "@lingui/react/macro";
-import { Archive, CalendarClock, LayoutGrid, Pin, SquarePen, Minimize2, RotateCcw, Store, Users } from "lucide-react";
+import { ParallelChats, SplitButton, ParallelTasks } from "./shell/parallel-chats";
+import { Archive, CalendarClock, LayoutGrid, Pin, MessageSquare, SquarePen, Minimize2, RotateCcw, Store, Users } from "lucide-react";
 import { ArtifactsPage } from "./Artifacts";
 import { MemoryWorkspace } from "./MemoryWorkspace";
 import { MemoryRecallGate } from "../components/memory/MemoryRecall";
@@ -178,6 +179,7 @@ import { ReviewWorkspacePanel } from "../components/ReviewWorkspacePanel";
 import { AccountProjects } from "./shell/AccountProjects";
 import { canUseDirectChat, DirectChat, directListKey } from "./shell/direct-chat";
 import { AdeSearch, AdeViewProvider } from "./shell/ade-sidebar";
+import { ParallelRow } from "../components/ParallelRow";
 import { SidebarProjects } from "../components/SidebarProjects";
 import { PrivateMicosRoster } from "../components/PrivateMicosRoster";
 import { useProjects } from "../lib/use-projects";
@@ -3309,11 +3311,12 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
   const transcriptFooter = useMemo(() => mirrorBotId ? <>
     {conversationFailure}
     {openWaits}
+    {!isMobileSidebar && <ParallelTasks botId={mirrorBotId} rows={conversationRows} />}
     <MirroredRequests botId={mirrorBotId} enabled={mirrorEnabled} revision={mirrorRevision} rpc={rpc}
       bind={bindMirroredRequest} onWarmConversation={warmConversation}
       onOpenConversation={threadId => selectConversationRef.current(threadId)} />
   </> : openWaits ? <>{conversationFailure}{openWaits}</> : conversationFailure,
-  [conversationFailure, openWaits, mirrorBotId, mirrorEnabled, mirrorRevision, rpc, bindMirroredRequest, warmConversation]);
+  [conversationFailure, openWaits, isMobileSidebar, conversationRows, mirrorBotId, mirrorEnabled, mirrorRevision, rpc, bindMirroredRequest, warmConversation]);
   const shellReady =
     initialBotsLoaded &&
     (inGroup
@@ -5020,6 +5023,7 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
   const toolsScope = JSON.stringify([userId, currentSpaceId, active?.id, taskScope?.taskThreadId]);
   const canShowTools = !guestMode && !isMobileSidebar && userId && currentSpaceId && active &&
     !floatingChat && !inGroup && !activityView && !networkView && !libraryView && !memoryView && !marketplaceView && !workflowView && !scheduleView && !usageView && !taskView && !routineView;
+  const parallelEnabled = Boolean(userId && currentSpaceId && (canShowTools || (directView && !isMobileSidebar && !floatingChat)));
   const toolsOpen = !!canShowTools && toolsTarget === toolsScope;
   const toolsVisible = toolsOpen && !panel && adeWidth !== 0;
   const closeDevelopmentTools = () => {
@@ -5046,6 +5050,7 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
         mobile={isMobileSidebar ? { anchor: mobileBrowserTrigger, open: mobileMessageTool === "pins", onClose: () => setMobileMessageTool(null) } : undefined} key={`pins:${activeSnapshot.threadId}`} state={messagePins} onJump={jumpToReplyMessage}
         mico={!inGroup && active ? { rpc, scope: JSON.stringify([userId, shellSpaceId]), botId: active.id, name: active.name,
           threadId: activeSnapshot.threadId, onOpen: pin => void openPinnedConversation(pin) } : undefined} /></span> : null}
+      {canShowTools && <SplitButton />}
       {canShowTools && <Button ref={toolsTrigger} variant="ghost" size="icon-sm"
         aria-label={t`Development tools`} title={t`Development tools`} aria-expanded={toolsVisible}
         onClick={() => {
@@ -5380,7 +5385,7 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
           mini={miniSidebar}
           mobileMenu={isMobileSidebar ? mobileRosterMenu : undefined}
           onOpenNavigation={isMobileSidebar && !floatingChat ? () => mobileNavigation.open(null) : undefined}
-          search={!isMobileSidebar && activityMode ? sidebarSearch : undefined}
+          search={!isMobileSidebar ? sidebarSearch : undefined}
           onCreateFolder={() => { const spaceId = currentSpaceId ?? bootstrapMe?.spaceId; if (spaceId) setNewSectionTarget({ kind: "folder", parentId: null, spaceId }); }}
           createMenuOpen={createMenuOpen}
           setCreateMenuOpen={setCreateMenuOpen}
@@ -5431,7 +5436,7 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
               ) : null}
               {!miniSidebar && !activityMode && (
                 <div className="my-1 flex shrink-0 items-center gap-1">
-                  <Button className="min-w-0 flex-1 gap-2" onClick={() => {
+                  <Button data-sidebar-new-chat className="min-w-0 flex-1 gap-2" onClick={() => {
                     if (directAllowed) return openDirect();
                     const target = !inGroup && active?.spaceId === currentSpaceId ? active : bots.find(bot => bot.spaceId === currentSpaceId);
                     if (target) openSpaceChat(target.spaceId, `/app/${encodeURIComponent(target.id)}?draft=1`);
@@ -5452,13 +5457,13 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
                   void rpc.bots.update({ botId, pinned }).then(() => refreshBots())
                     .catch(error => toast.error(errorText(error, t`Could not update`)));
                 }}
-                accountSpace={sidebarSpaces.find(space => space.id === currentSpaceId)?.isDefault === true}
-                revealProjects={creatingFolder || Boolean(activeProject || directProject)}
+                parallelEnabled={parallelEnabled}
                 directChats={!activityMode && looseChats.length > 0 ? looseChats.map(row =>
-                  <Button key={row.id} variant="ghost" size="sm" aria-current={directId === row.id ? "page" : undefined}
+                  <ParallelRow key={row.id} target={parallelEnabled && directId !== row.id ? {directId:row.id}:undefined}>
+                  <Button variant="ghost" size="sm" aria-current={directId === row.id ? "page" : undefined}
                     className="w-full justify-start aria-[current=page]:bg-sidebar-accent" onClick={() => openDirect(row.id)}>
-                    <span className="truncate">{row.title}</span>
-                  </Button>) : null}
+                    <MessageSquare size={15}/><span className="truncate">{row.title}</span>
+                  </Button></ParallelRow>) : null}
                 projects={!activityMode && <>
                   {!miniSidebar && !activityMode && !showSpaceSearch && currentSpaceId ? (
                     <AccountProjects
@@ -5473,7 +5478,7 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
                       onMemory={() => showMemory()}
                     />
                   ) : null}
-                  {!miniSidebar && !activityMode ? <SidebarProjects key={JSON.stringify([userId, currentSpaceId])} projects={projectCollection.projects} rpc={rpc} bots={bots}
+                  {!miniSidebar && !activityMode ? <SidebarProjects parallelEnabled={parallelEnabled} key={JSON.stringify([userId, currentSpaceId])} projects={projectCollection.projects} rpc={rpc} bots={bots}
                     directRows={directRows} directId={directId} directProject={directProject}
                     onDirect={directAllowed ? openDirect : undefined}
                     historyPreferenceKey={userId && currentSpaceId ? projectHistoryPreferenceKey(userId, currentSpaceId) : undefined}
@@ -5577,6 +5582,7 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
         <CallReturnBar />
         {directView && directId && userId && currentSpaceId ? (
           <DirectChat key={JSON.stringify([userId, currentSpaceId, directId])} user={userId} space={currentSpaceId}
+            headerAction={!isMobileSidebar && !floatingChat ? <SplitButton /> : undefined}
             id={directId} draft={searchParams.get("new") === "1"} projectId={searchParams.get("project")} rpc={rpc}
             onMenu={() => setMobileSidebarOpen(true)} onConnect={() => openSettings("models")} settingsOpen={overlay?.kind === "settings"}
             onSaved={() => setSearchParams({ view: "direct", chat: directId }, { replace: true })} />
@@ -5922,6 +5928,19 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
         ) : null}
         </>}
       </main>
+      {parallelEnabled && currentSpaceId && userId &&
+        <ParallelChats key={JSON.stringify([userId,currentSpaceId])} user={userId} space={currentSpaceId} bots={bots}
+          activeId={directView ? undefined : active?.id} rows={directView ? [] : conversationRows}
+          projects={projectCollection.projects} direct={directRows}
+          main={directId ? {directId} : active && !newConversation ? {botId:active.id,threadId:taskScope?.taskThreadId} : undefined}
+          blocked={!!(panel || toolsOpen || computerOpen || reviewWorkspace?.open || asideVisible)}
+          reveal={()=>{hideAside();setPanel(null);setToolsTarget(null);setComputerOpen(false);reviewWorkspace?.hide();}}
+          connect={()=>openSettings("models")}
+          open={target=>{
+            if ("directId" in target) return openDirect(target.directId);
+            if (!directView && active?.id===target.botId) return openConversationInChat(target.threadId);
+            openSpaceChat(currentSpaceId,`/app/${encodeURIComponent(target.botId)}`+(target.threadId?`?task=${encodeURIComponent(target.threadId)}`:""));
+          }} />}
       {toolsOpen &&
         <Suspense fallback={null}>
           <div className={panel && !reviewWorkspace?.open ? "hidden" : "contents"}>
