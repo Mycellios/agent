@@ -96,3 +96,13 @@ test("marking a decision done keeps the panel open", async ({ page }) => {
   await expect(page.locator("body")).toHaveAttribute("data-write", "needsYou/update");
   await expect(feed).toBeVisible();
 });
+
+test("collapsed sidebar keeps the same pending panel accessible", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("mycellios:bots-sidebar-collapsed:demo-owner", "1"));
+  await page.goto("/e2e/fixtures/actividad.html?interventions");
+  const sidebar = page.getByTestId("bots-sidebar");
+  await expect(sidebar).toHaveAttribute("data-collapsed", "true", {timeout:30000});
+  await sidebar.getByRole("button", {name:/Necesitan tu atención/}).click();
+  await expect(page.getByTestId("decision-panel").locator("[data-sidebar-decision]")).toHaveCount(2);
+  await expect(sidebar).toHaveAttribute("data-collapsed", "true");
+});

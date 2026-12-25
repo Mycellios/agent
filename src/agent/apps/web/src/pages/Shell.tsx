@@ -5480,8 +5480,8 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
                   }}
                 />
               ) : null}
-              {!miniSidebar && !activityMode && !showSpaceSearch && activitySpace ?
-                <SidebarDecisions state={activity} open={decisionPanelOpen} onOpen={decisionPanelOpen ? () => setDecisionSpace(null) : showDecisions} /> : null}
+              {!activityMode && !showSpaceSearch && activitySpace ?
+                <SidebarDecisions mini={miniSidebar} state={activity} open={decisionPanelOpen} onOpen={decisionPanelOpen ? () => setDecisionSpace(null) : showDecisions} /> : null}
               <SidebarRoster
                 onTogglePin={(botId, pinned) => {
                   void rpc.bots.update({ botId, pinned }).then(() => refreshBots())

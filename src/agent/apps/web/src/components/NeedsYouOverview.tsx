@@ -8,7 +8,7 @@ import { activityFeed, visiblePreview, type ActivityRoster } from "../lib/activi
 import { NeedsYouGroup } from "../pages/shell/needs-you-group";
 import { PendingAnswer } from "./PendingAnswer";
 import { createSpaceRpc } from "../lib/rpc";
-import { ArrowLeft, Check, X, ChevronRight } from "lucide-react";
+import { ArrowLeft, Bell, Check, X, ChevronRight } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { formatRelativeTime } from "../lib/relative-time";
 import type { RpcClient } from "../lib/rpc";
@@ -262,7 +262,8 @@ function activityGroups({ updates, rosterFailures }: Feed) {
   return [...groups.values()];
 }
 
-export function SidebarDecisions({ state, onOpen, open }: {
+export function SidebarDecisions({ state, onOpen, open, mini = false }: {
+  mini?: boolean;
   state: ActivityState; onOpen: () => void; open: boolean;
 }) {
   const { t } = useLingui();
@@ -273,10 +274,16 @@ export function SidebarDecisions({ state, onOpen, open }: {
   return <button type="button" data-testid="sidebar-decisions" onClick={onOpen} aria-expanded={open}
     aria-controls={open ? "pending-decisions" : undefined}
     className="mb-1 flex h-9 w-full shrink-0 items-center gap-2 rounded-md px-2 text-sm font-medium hover:bg-sidebar-accent aria-expanded:bg-sidebar-accent">
+    {mini ? <span className="relative mx-auto" title={t`Waiting on you`}>
+      <Bell size={16} aria-hidden />
+      <span aria-hidden className="absolute -end-0.5 -top-0.5 size-1.5 rounded-full bg-warning" />
+      <span className="sr-only">{t`Waiting on you`} {count || null}</span>
+    </span> : <>
     <span className="size-1.5 rounded-full bg-warning" aria-hidden />
     <span className="truncate">{t`Waiting on you`}</span>
     <span data-testid="activity-decisions" className="ms-auto text-xs tabular-nums text-muted-foreground">{count || null}{state.incomplete || state.cursor ? "+" : ""}</span>
     <ChevronRight size={14} aria-hidden className="text-muted-foreground rtl:rotate-180" />
+    </>}
   </button>;
 }
 
