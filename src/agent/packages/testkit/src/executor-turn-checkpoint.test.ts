@@ -1395,6 +1395,45 @@ describe("server-side failover", () => {
     },
   );
 
+  it.each([
+    ["spending limit", "mycellios/managed/vast/muse", "Mycellios reached its spending limit. No request was submitted.", 1, true],
+    ["unavailable", "mycellios/managed/vast/muse", "The model provider is temporarily unavailable. No request was submitted.", 1, true],
+    ["an earlier unpriced attempt", "mycellios/managed/vast/muse", "Mycellios reached its spending limit. No request was submitted.", 2, false],
+    ["another provider", "other-model", "Mycellios reached its spending limit. No request was submitted.", 1, false],
+    ["a longer message", "mycellios/managed/vast/muse", "503 Mycellios reached its spending limit. No request was submitted. Charge pending.", 1, false],
+  ] as const)("Desktop uses a metered backup only after a proven unsent refusal (%s)", async (_label, modelId, refusal, attempts, moves) => {
+    const model = await startModelEmulator({ steps: [] });
+    const runtime = new PiAgentRuntime();
+    const calls = vi.spyOn(runtime, "run").mockImplementation(async function* (request, context) {
+      context?.onDesktopRunDispatched?.();
+      if (request.nativeSignInBackup) {
+        yield { type: "done", text: "Recovered." };
+        return;
+      }
+      for (let attempt = 0; attempt < attempts; attempt++)
+        yield { type: "usage", provider: request.model.provider, model: request.model.id, accounted: true,
+          inputTokens: null, outputTokens: null, costUsd: null, usageSource: "pi-normalized" };
+      throw new ModelAccountError(refusal);
+    });
+    try {
+      const state = fixture(model.model, false, "read_file", false, runtime, false, true);
+      state.ownerDefaults.automaticBackup = true;
+      state.run.trigger = "user";
+      state.botSettings.modelId = modelId;
+      state.extraConnections.push({ ...state.credentialFixture, id: "backup-credential" });
+      state.savedBackups.push({ provider: model.model.provider, modelId: "backup-model", position: 1, credentialId: "backup-credential", thinkingLevel: null });
+      await state.executor.continueRun(state.run.id, "first-worker");
+      expect(state.run.status).toBe(moves ? "queued" : "failed");
+      expect(calls).toHaveBeenCalledTimes(1);
+      if (!moves) return;
+      expect(state.run.modelExecution).toMatchObject({ modelId: "backup-model", failover: { desktopBackup: true } });
+      expect(state.run.modelExecution).not.toHaveProperty("failover.pendingCharge");
+      await state.executor.continueRun(state.run.id, "second-worker");
+      expect(state.run.status).toBe("completed");
+      expect(calls).toHaveBeenCalledTimes(2);
+    } finally { await model.close(); }
+  });
+
   it.each(["pi", "pi after output", "pi charged", "claude", "muse", "second refusal", "before dispatch", "after output"] as const)(
     "keeps the Desktop receipt separate across server failover (%s)", async scenario => {
       const model = await startModelEmulator({ steps: [] });

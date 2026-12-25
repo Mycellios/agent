@@ -473,6 +473,7 @@ import {
   personalMemoryErrorMessage,
   personalMemoryInstruction,
 } from "./personal-memory.js";
+import { isUnsentManagedRefusal } from "./managed-refusal.js";
 import { appendMemoryFact, selectMemoryTools } from "./memory-tools.js";
 import type { ModelCallRequester } from "./model-credit-observer.js";
 import {
@@ -4689,7 +4690,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
       // The first runtime event or tool call starts the turn; it may have effects from then on.
       let turnStarted = false;
       // Pi may report a retry and indeterminate usage before a provider outage.
-      let desktopChargeUncertain = false;
+      let desktopUnpricedCalls = 0;
       // Keep turnStarted unchanged for quota waits and other recovery paths.
       let desktopWorkStarted = false;
       let progressOnly = true;
@@ -11323,7 +11324,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
          * the caller then ends this execution. Each route is tried once per run, routes at rest are
          * skipped, and a route outside the person's own list is used only when it is already paid for.
          */
-        const moveToBackup = async (input: { reason: "limit" | "unavailable"; failedFrom: string; skipHeld: boolean; mayAsk?: boolean; pendingCharge?: boolean }): Promise<boolean> => {
+        const moveToBackup = async (input: { reason: "limit" | "unavailable"; failedFrom: string; skipHeld: boolean; mayAsk?: boolean; pendingCharge?: boolean; unsentRefusal?: boolean }): Promise<boolean> => {
           if (splitChat || turnModel?.failover?.desktopBackup) return false;
           // Desktop receipts survive a new lease. Only a refused, untouched primary can
           // move to the one spare segment, including when payment approval intervenes.
@@ -11335,8 +11336,9 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
           let askFirst: { candidate: ModelRoleChoice; servedBy: string | null; costClass: RouteCostClass } | undefined;
           // An empty 5xx response does not establish a zero cost. Apply the existing
           // pending-charge policy, including its second check when the lease changes.
+          // A proven unsent refusal explains only its own call, never an earlier unpriced one.
           const pendingCharge = input.pendingCharge || turnModel?.failover?.pendingCharge ||
-            (dispatchedOnDesktop && desktopChargeUncertain);
+            (dispatchedOnDesktop && desktopUnpricedCalls > (input.unsentRefusal ? 1 : 0));
           const tried = new Set(turnModel?.failover?.tried ?? []);
           tried.add(fallbackKey(runModelProvider, runModelId, credential?.id));
           tried.add(fallbackKey(activeModel["model.provider"], activeModel["model.id"], null));
@@ -12290,7 +12292,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
                   event.inputTokens == null && event.outputTokens == null && event.totalTokens == null &&
                   event.reasoningTokens == null && event.cacheReadTokens == null && event.cacheWriteTokens == null &&
                   event.cacheWrite1hTokens == null && !event.agentId) {
-                desktopChargeUncertain = true;
+                desktopUnpricedCalls++;
               } else if (event.usageSource !== "provider-rejected" || event.costUsd !== 0) {
                 desktopWorkStarted = true;
               }
@@ -13300,7 +13302,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
             if (automaticBackup && backupListKnown && !run.modelPinned &&
                 leaseValid && !deps.shutdownSignal?.aborted && (!nativeEngine || !turnStarted) && !assembled.trim() &&
                 !run.checkpoint && !checkpointLoadError && !turnCheckpoint && !runningHelpers.size &&
-                await moveToBackup({ reason: failure.reason, pendingCharge: failure.pendingCharge, failedFrom: turnModel?.failover?.from ?? `${runModelProvider}/${runModelId}`, skipHeld: true, mayAsk: true })) {
+                await moveToBackup({ reason: failure.reason, pendingCharge: failure.pendingCharge, failedFrom: turnModel?.failover?.from ?? `${runModelProvider}/${runModelId}`, skipHeld: true, mayAsk: true, unsentRefusal: isUnsentManagedRefusal(failedModel, userRunError(error)) })) {
               return;
             }
           }
