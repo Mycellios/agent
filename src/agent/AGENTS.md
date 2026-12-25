@@ -1494,7 +1494,7 @@
   24 conversations and seven days at most, deleted on sign-out. Shown only while
   that conversation's history read is pending, without actions or navigation
   delay. Verify conversation-history-store, preload, sign-out, MicoTaskTabs,
-  MirroredRequests, bootstrap and transcript-new-messages tests.
+  PendingAnswer, bootstrap and transcript-new-messages tests.
   Read messages, active runs, and the event cursor in one Repeatable Read snapshot
   without taking a thread row lock. Verify the navigation and lock regressions in
   conversation-tab-history.spec.ts and working-bot.postgres.test.ts.
@@ -1552,11 +1552,10 @@
   draft by activity with ThreadStatusMark and time, "Waiting for you: N" (state waiting), and
   opens one in the chat or beside it as a pane tab (Open in the chat, Close; closing shows the
   right, then left neighbour, else the list; phones have no beside view). A beside view and a
-  mirrored request each use their own immutable client bound to that thread, read first, and
-  mark read only once its messages loaded. development.requests lists pending asks and takeovers
-  of the Mico's open conversations (owner/Space/Mico-checked, decrypted through the client); the
-  main chat shows them as compact cards that answer questions, approvals and plans only through
-  threads.answer with that taskThreadId; credentials and takeovers link to the conversation.
+  pending answer each use an immutable client bound to that thread. The right panel
+  reads the exact conversation before sending a reply through threads.answer.
+  Credentials and takeovers open their conversation. Keep other threads' requests
+  out of the main transcript.
   The roster carries unreadCount (main-chat replies after the read cursor and the person's last
   message, no progress notes, capped at 100, shown 99+) and a conversations summary (open,
   unread, waiting, working, revision) from one metadata query per list; a failed read keeps the
@@ -1567,7 +1566,7 @@
   as Read uses threads.markAllRead({botId}) (main chat and open conversations, never archived or
   deleting); Mark as Unread makes the newest reply unread; the view menu's Mark all as read calls
   markAllRead per Space. "Needs you" sits above the roster only while something waits and leaves
-  rows in their folders. Show the combined Now/Today count inside the overview only.
+  rows in their folders. Keep the pending count independent of unread messages.
   Grouped errors expand to the affected Micos and their original chats. Only the
   explicit hide action dismisses their sidebar alerts. Its rows show the roster's waitingSince and, for an ordinary question
   only (currentMicoScriptQuestion), waitingQuestion; other cards keep their text in the chat.
@@ -1576,7 +1575,7 @@
   expire after 24 h. The device filter (Micos, groups, unread, working, folders) and Recent
   activity sort are opt-in: never change the default order or grouping. The transcript shows
   "N new messages" with Jump and Mark as read while the New divider is out of sight. Verify
-  ConversationsPane, SideConversationView, MirroredRequests, SidebarMicoConversations,
+  ConversationsPane, SideConversationView, PendingAnswer, SidebarMicoConversations,
   BotContextMenu, transcript-new-messages, sidebar-filter, conversation-pane, needs-you,
   sidebar-conversations, roster-status, sidebar-chat-order, thread-read(-routes) and db
   conversation-surfaces tests, `node --import tsx scripts/verify-conversation-surfaces-db.ts`
@@ -1625,7 +1624,7 @@
   tasks or delegated work; only the failure that ends recovery reaches the teammate. "Waiting for replies"
   (tasks.awaitingReplies) reuses the person's Stop and the revisioned work controls
   (Continue = resume). Desktop keeps a bounded disclosure above the composer.
-  Open it initially only for work that needs attention, and put actionable work
+  Start it collapsed, and put actionable work
   before ordinary activity and completed replies. Narrow main chats use one bottom sheet for replies and queued
   messages, with a compact trigger. Use recipient states for the reply heading and
   use the server's settlement flag for dismissal. When delegated work leads the
@@ -4473,7 +4472,7 @@
   Keep existing plain-text answers and dedicated authorization flows compatible.
   API and native runtimes share the same bounded parser. Persist/redact the whole
   questionnaire and resume only via the existing scoped, fenced answer operation
-  (a side conversation's card mirrored into the main chat answers through that same operation).
+  (the pending panel answers through that same operation).
   Skip supplies no authorization. Credentials and protected actions keep their
   dedicated cards. Verify questionnaire, AskCard, Pi/native pause and continuation tests.
 - `ask_location` follows the reference app's location request (behavior reference only, our

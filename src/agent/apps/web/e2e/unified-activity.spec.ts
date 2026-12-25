@@ -107,3 +107,11 @@ test("collapsed sidebar keeps the same pending panel accessible", async ({ page 
   await expect(page.getByTestId("decision-panel").locator("[data-sidebar-decision]")).toHaveCount(2);
   await expect(sidebar).toHaveAttribute("data-collapsed", "true");
 });
+
+test("legacy Activity links open pending decisions over the current chat", async ({ page }) => {
+  await page.goto("/e2e/fixtures/actividad.html?legacy&interventions");
+  await page.getByTestId("workspace-rail").waitFor();
+  await expect(page.getByTestId("decision-panel")).toBeVisible();
+  await expect(page.getByTestId("transcript")).toBeVisible();
+  await expect(page.locator("body")).not.toHaveAttribute("data-write");
+});

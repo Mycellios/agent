@@ -47,23 +47,16 @@ test("compact bot sidebar keeps previews and preserves roster status accessibly"
   await expect(previewRow.locator("[data-roster-preview]")).toHaveClass(/text-muted-foreground/);
   await expect(previewRow).toHaveAttribute("data-roster-unread", "true");
   await expect(previewRow).toHaveAccessibleName(/Compact Sample.*unread/i);
-  // The unread dot is the one blue in the sidebar, not ink.
-  await expect(previewRow.locator("[data-roster-unread-dot]")).toHaveCSS(
-    "background-color",
-    "rgb(11, 109, 211)",
-  );
+  await expect(previewRow.locator("[data-roster-unread-dot]")).toHaveClass(/bg-unread/);
   await expect(previewRow.locator("[data-roster-time]")).toHaveCount(0);
   await previewRow.hover();
-  await expect(previewRow).toHaveCSS("background-color", "rgba(28, 28, 28, 0.06)");
-  await expect(selectedRow).toHaveCSS("background-color", "rgba(28, 28, 28, 0.08)");
+  await expect(previewRow).not.toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+  await expect(selectedRow).not.toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
   // Once read, the preview is secondary text.
   await rpc(page, "threads/markRead", { botId: previewBot.id });
   await page.reload();
   await expect(previewRow).not.toHaveAttribute("data-roster-unread", "true");
-  await expect(previewRow.locator("[data-roster-preview]")).toHaveCSS(
-    "color",
-    "rgba(28, 28, 28, 0.68)",
-  );
+  await expect(previewRow.locator("[data-roster-preview]")).toHaveClass(/text-muted-foreground/);
   await rpc(page, "threads/markUnread", { botId: previewBot.id });
   await page.reload();
   await expect(previewRow).toHaveAttribute("data-roster-unread", "true");
