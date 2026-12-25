@@ -35,7 +35,7 @@ export function translateResponse(status,contentType,path) {
 export function isPreviewUiPath(path, development=false) {
   // Every folder and icon in apps/web/public is UI too (provider logos, app covers, licenses).
   return /^\/(?:$|\?|app(?:\/|\?|$)|sign-in(?:\?|$)|sign-up(?:\?|$)|onboarding(?:\/|\?|$)|assets\/|mycellios\/|providers\/|cadencia\/|licenses\/|apple-touch-icon|icon-(?:192|512)\.png|favicon|manifest|sw\.js|registerSW|workbox-)/.test(path) ||
-    (development && /^\/(?:@vite\/|@react-refresh(?:\?|$)|@id\/|@fs\/|src\/|node_modules\/|theme\.js(?:\?|$)|html-viewer\.html(?:\?|$)|preview-bridge\.js(?:\?|$))/.test(path));
+    (development && /^\/(?:public\/mycellios\/(?:mark|mico)\.png(?:\?|$)|@vite\/|@react-refresh(?:\?|$)|@id\/|@fs\/|src\/|node_modules\/|theme\.js(?:\?|$)|html-viewer\.html(?:\?|$)|preview-bridge\.js(?:\?|$))/.test(path));
 }
 export function createPreview({port=5191, hostname='localhost', preview='http://127.0.0.1:5187', development=false}={}) {
   if (development && !/^http:\/\/(?:127\.0\.0\.1|localhost):\d+\/$/.test(new URL(preview).href)) throw new Error('Development UI must be loopback-only');

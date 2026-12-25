@@ -5,11 +5,11 @@ import {createPreview,isPreviewUiPath,upstreamPath,localUrl,rewriteJson,cookieFo
 import {validateAuthorization,callbackForPreview,resolvedAuthorization,registerAuthorization,authorizationFresh} from './production-preview-login.mjs';
 
 test('development modules stay local without rerouting account endpoints or enabling remote targets',()=>{
- for(const path of ['/@vite/client','/@react-refresh','/@fs/C:/repo/file.ts','/@id/react','/src/main.tsx','/node_modules/.vite/deps/react.js','/theme.js','/html-viewer.html','/preview-bridge.js']) {
+ for(const path of ['/public/mycellios/mark.png?import','/public/mycellios/mico.png?import','/@vite/client','/@react-refresh','/@fs/C:/repo/file.ts','/@id/react','/src/main.tsx','/node_modules/.vite/deps/react.js','/theme.js','/html-viewer.html','/preview-bridge.js']) {
   assert.equal(isPreviewUiPath(path,true),true);
   assert.equal(isPreviewUiPath(path,false),false);
  }
- for(const path of ['/rpc/models','/api/auth/get-session','/oauth/consent','/auth/v1/token','/api/computers/screen']) assert.equal(isPreviewUiPath(path,true),false);
+ for(const path of ['/public/v1/auth-config','/public/mycellios/mark.png/other','/rpc/models','/api/auth/get-session','/oauth/consent','/auth/v1/token','/api/computers/screen']) assert.equal(isPreviewUiPath(path,true),false);
  // Public UI files (provider logos, app covers) come from the local UI, never the landing site.
  for(const path of ['/providers/openai-black.svg','/cadencia/cover.png','/licenses/geist.txt','/icon-192.png']) assert.equal(isPreviewUiPath(path),true);
  assert.throws(()=>createPreview({development:true,preview:'https://evil.test'}));
