@@ -246,8 +246,12 @@ export function NeedsYouOverview({ state, mobile = false, openChat, onBack, open
         return item.detail ?? t`Waiting for your answer`;
       case "takeover":
         return t`Waiting for you to take over`;
-      case "failed_work":
-        return t`A turn stopped with an error`;
+      case "failed_work": {
+        if (item.cause === "usage_limit") return t`Stopped: its AI reached a usage limit`;
+        if (item.cause === "sign_in") return t`Stopped: its AI account needs you to sign in again`;
+        const count = item.count;
+        return count > 1 ? t`${count} turns stopped with an error` : t`A turn stopped with an error`;
+      }
       case "failed_routine":
         return item.detail ? t`Routine failed: ${item.detail}` : t`A routine failed`;
       case "raised_look": {

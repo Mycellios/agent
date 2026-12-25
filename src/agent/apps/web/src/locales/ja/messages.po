@@ -6947,6 +6947,18 @@ msgid "A turn failed"
 msgstr ""
 
 #: src/components/NeedsYouOverview.tsx
+msgid "Stopped: its AI reached a usage limit"
+msgstr "停止中: AIが使用量の上限に達しました"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Stopped: its AI account needs you to sign in again"
+msgstr "停止中: AIアカウントへの再サインインが必要です"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "{count} turns stopped with an error"
+msgstr "{count}件のターンがエラーで停止しました"
+
+#: src/components/NeedsYouOverview.tsx
 msgid "A turn stopped with an error"
 msgstr "ターンがエラーで停止しました"
 

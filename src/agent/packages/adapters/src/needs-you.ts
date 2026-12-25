@@ -15,6 +15,7 @@ import {
   PENDING_REVIEW_STALE_MS,
   PROACTIVE_LOOK_SOURCE,
   ROUTINE_TEST_NONCE_PREFIX,
+  runErrorNotice,
   WAITING_ON_USER_RUN_STATUSES,
   type NeedsYouCandidate,
 } from "@mycellios/core";
@@ -259,21 +260,25 @@ async function waitingItems(prisma: PrismaClient, scope: Scope): Promise<Source>
   return { found, truncated: inputs.truncated || takeovers.truncated };
 }
 
-type FailedRow = ThreadRow & { id: string; botId: string; routineId: string | null; trigger: string; routineName: string | null; updatedAt: Date };
+type FailedRow = ThreadRow & { id: string; botId: string; routineId: string | null; trigger: string; routineName: string | null; updatedAt: Date; error: string | null; failures: number };
 
 /**
  * Turns that failed in the last day and that nothing replaced, as the sidebar counts them
  * (failedWorkByBot): the newest run of its thread (a morning brief run never counts as newer), not retried, and no later completed run of the
  * same routine. The query excludes the replaced ones before its bound, so resolved failures never
  * hide a standing one; the person's own work comes first, then the longest standing. One item per
- * conversation. A routine run stays a routine failure even when its routine was deleted
+ * conversation, except work that arrives by webhook: each delivery can open its own conversation, so
+ * one Mico's failed deliveries share one item (its newest, with how many) and never fill the bound
+ * and hide another Mico that stopped. A routine run stays a routine failure even when its routine was deleted
  * (`trigger = 'routine'`), as classifyManagedRoutineRun fails closed for such runs.
  */
 async function failedItems(prisma: PrismaClient, scope: Scope, now: Date): Promise<Source> {
   const since = new Date(now.getTime() - FAILED_WORK_WINDOW_DAYS * DAY_MS);
   const { rows, truncated } = bounded<FailedRow>(await prisma.$queryRaw<FailedRow[]>`
-    SELECT r.id, r."botId", r."threadId", r."routineId", r.trigger, ro.name AS "routineName", r."updatedAt",
-      t."botId" AS "threadBotId", t."taskBotId" AS "threadTaskBotId"
+    SELECT f.* FROM (SELECT r.id, r."botId", r."threadId", r."routineId", r.trigger, ro.name AS "routineName", r."updatedAt", r.error,
+      t."botId" AS "threadBotId", t."taskBotId" AS "threadTaskBotId",
+      (count(*) OVER same)::int AS failures,
+      row_number() OVER (same ORDER BY r."createdAt" DESC, r.id DESC) AS newest
     FROM runs r
     JOIN threads t ON t.id = r."threadId"
     ${ownBotSql("b", Prisma.sql`r."botId"`, scope)}
@@ -288,12 +293,16 @@ async function failedItems(prisma: PrismaClient, scope: Scope, now: Date): Promi
       AND NOT EXISTS (SELECT 1 FROM runs n WHERE n."retryOfRunId" = r.id)
       AND NOT (r."routineId" IS NOT NULL AND EXISTS (SELECT 1 FROM runs n WHERE n."routineId" = r."routineId"
         AND n.status = 'completed' AND n."createdAt" > r."createdAt"))
-    ORDER BY (r."routineId" IS NOT NULL OR r.trigger = 'routine') ASC, r."updatedAt" ASC, r.id ASC
+    WINDOW same AS (PARTITION BY CASE WHEN r.trigger = 'webhook' AND r."routineId" IS NULL THEN 'webhook:' || r."botId" ELSE r.id END)) f
+    WHERE f.newest = 1
+    ORDER BY (f."routineId" IS NOT NULL OR f.trigger = 'routine') ASC, f."updatedAt" ASC, f.id ASC
     LIMIT ${NEEDS_YOU_FAILED_LIMIT + 1}`, NEEDS_YOU_FAILED_LIMIT);
   const found = rows.flatMap((run): Found[] => {
     const threadId = threadOf(run.botId, run);
     if (threadId === undefined) return [];
-    const base = { key: `failed:${run.id}`, botId: run.botId, count: 1, since: run.updatedAt, threadId };
+    const cause = runErrorNotice(run.error);
+    const base = { key: `failed:${run.id}`, botId: run.botId, count: run.failures ?? 1, since: run.updatedAt, threadId,
+      ...(cause === "failure" ? {} : { cause }) };
     return run.routineId || run.trigger === "routine"
       ? [{ ...base, kind: "failed_routine", detail: run.routineName ?? null }]
       : [{ ...base, kind: "failed_work", detail: null }];

@@ -59,6 +59,7 @@ suite("Web Push on isolated PostgreSQL", () => {
       ALTER TABLE events ADD COLUMN IF NOT EXISTS "createdAt" timestamptz NOT NULL DEFAULT now();
       CREATE TABLE IF NOT EXISTS runs (id text PRIMARY KEY, "userId" text, "spaceId" text, "botId" text, "threadId" text, status text, "updatedAt" timestamptz);
       ALTER TABLE runs ADD COLUMN IF NOT EXISTS checkpoint text;
+      ALTER TABLE runs ADD COLUMN IF NOT EXISTS "createdAt" timestamptz NOT NULL DEFAULT now();
     `);
     const migration = await fs.readFile(
       new URL("../../db/prisma/migrations/20261108010000_web_push/migration.sql", import.meta.url),
@@ -398,6 +399,27 @@ suite("Web Push on isolated PostgreSQL", () => {
     const payload = JSON.parse(sender.mock.calls[0]![1] as string);
     expect(payload).toMatchObject({ kind: "failure", detail: "usage_limit", title: "Mycellios" });
     expect(JSON.stringify(payload)).not.toContain("quota exhausted");
+  });
+  it("keeps a usage limit for an hour while the app is open, unless a later turn replaces it", async () => {
+    await db.pool.query("UPDATE runs SET status='failed'; INSERT INTO events (id,\"runId\",type,seq) VALUES ('event-failed','run','run.failed',2)");
+    await register();
+    await service.enqueue({ ...message, kind: "usage_limit" }, context);
+    const left = await db.pool.query("SELECT \"expiresAt\" > now() + interval '50 minutes' AS kept FROM web_push_deliveries");
+    expect(left.rows).toEqual([{ kept: true }]);
+    await due();
+    const [row] = await pending();
+    await service.presence("alice", "session-a", randomUUID(), true);
+    await service.deliver(row!.id);
+    expect(sender).not.toHaveBeenCalled();
+    await db.pool.query("TRUNCATE web_push_presence");
+    await due();
+    await service.deliver(row!.id);
+    expect(sender).toHaveBeenCalledOnce();
+    await db.pool.query(`UPDATE web_push_deliveries SET "finishedAt"=NULL, "leaseUntil"=NULL, attempts=0;
+      INSERT INTO runs (id,"userId","spaceId","botId","threadId",status,"updatedAt","createdAt") VALUES ('later','alice','space','bot','thread','completed',now(),now()+interval '1 second')`);
+    await due();
+    await service.deliver(row!.id);
+    expect(sender).toHaveBeenCalledOnce();
   });
   it("drops an already queued ordinary failure when the account switches to needs-me", async () => {
     await db.pool.query("UPDATE runs SET status='failed'; INSERT INTO events (id,\"runId\",type,seq) VALUES ('event-failed','run','run.failed',2)");

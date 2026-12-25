@@ -14202,6 +14202,18 @@ msgid "A turn failed"
 msgstr "A turn failed"
 
 #: src/components/NeedsYouOverview.tsx
+msgid "Stopped: its AI reached a usage limit"
+msgstr "Stopped: its AI reached a usage limit"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Stopped: its AI account needs you to sign in again"
+msgstr "Stopped: its AI account needs you to sign in again"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "{count} turns stopped with an error"
+msgstr "{count} turns stopped with an error"
+
+#: src/components/NeedsYouOverview.tsx
 msgid "A turn stopped with an error"
 msgstr "A turn stopped with an error"
 
