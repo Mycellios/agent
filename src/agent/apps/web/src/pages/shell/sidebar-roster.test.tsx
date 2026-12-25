@@ -70,17 +70,21 @@ it("offers a new folder from the Micos heading, even when every Mico is pinned",
   const host = document.createElement("div");
   const root = createRoot(host);
   const setSpaceMenu = vi.fn();
+  const onTogglePin = vi.fn();
   const space = {
     id: "home", name: "Home", botSections: [], groups: [],
     bots: [{ spaceId: "home", updatedAt: "2026-01-01", sectionId: null, pinned: true, id: "a", name: "Mico", status: "idle", color: "blue" }],
   } as unknown as Space;
   const props = {
     sidebarGroups: sidebarGroupsForSpaces([space], ""), spaces: [space], botSections: [],
-    activeSpaceId: "home", bootstrapMe: { spaceId: "home" }, setSpaceMenu, spaceMenuAnchor: { current: null },
+    activeSpaceId: "home", bootstrapMe: { spaceId: "home" }, setSpaceMenu, onTogglePin, spaceMenuAnchor: { current: null },
     collapsedSidebarSections: new Set<string>(), dismissedRunErrorIds: new Set<string>(),
   } as unknown as ComponentProps<typeof SidebarRoster>;
   try {
     await act(() => root.render(<SidebarRoster {...props} />));
+    expect(host.querySelectorAll('[data-roster-pinned="true"]')).toHaveLength(1);
+    await act(() => host.querySelector<HTMLButtonElement>('button[aria-label="Unpin"]')!.click());
+    expect(onTogglePin).toHaveBeenCalledWith("a", false);
     await act(() => host.querySelector<HTMLButtonElement>('button[aria-label="Actions for Micos"]')!.click());
     expect(setSpaceMenu).toHaveBeenCalledWith(expect.objectContaining({ id: "home", newFolder: true }));
   } finally {

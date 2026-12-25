@@ -1517,8 +1517,8 @@
   expose that endpoint from an independent task or label it New conversation.
   Verify the task navigation and NewChatControl regression tests.
 
-- In the expanded desktop sidebar, show pinned chats once in a single row of
-  avatars with accessible names. Open remaining favorites from the +N menu.
+- In the expanded desktop sidebar, show pinned chats once at the top of Micos
+  with a visible name and pin control. Preserve filtering and compact rows.
   Keep the main chat and new-topic actions alongside the
   expanded Mico's conversations. Project threads stay under their project.
   Keep folder membership intact when pinning and unpinning. Check

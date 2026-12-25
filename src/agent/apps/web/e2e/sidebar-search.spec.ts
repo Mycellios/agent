@@ -71,46 +71,41 @@ for (const width of [316, 240]) {
 }
 
 for (const width of [316, 240]) {
-  test(`favorites strip keeps a single row and opens hidden chats at ${width}px`, async ({ page }, testInfo) => {
+  test(`pinned Micos lead one compact list at ${width}px`, async ({ page }, testInfo) => {
     await page.addInitScript(value => {
       localStorage.setItem("mycellios:bots-sidebar-width:demo-owner", String(value));
     }, width);
-    await page.goto("/e2e/fixtures/actividad.html?favorites");
-    await page.getByTestId("bots-sidebar").waitFor({ state: "visible", timeout: 60_000 });
+    await page.goto("/e2e/fixtures/actividad.html?seven");
     const sidebar = page.getByTestId("bots-sidebar");
-    const strip = sidebar.getByTestId("favorite-strip");
-    const tiles = strip.locator("[data-roster-bot-id]");
-    const more = sidebar.getByTestId("favorite-overflow");
-    await expect(more).toBeVisible();
-    const visible = await tiles.count();
-    expect(visible).toBeGreaterThanOrEqual(width === 316 ? 6 : 4);
-    await expect(more).toHaveText(`+${9 - visible}`);
-    const positions = await tiles.evaluateAll(nodes => nodes.map(node => node.getBoundingClientRect().toJSON()));
-    expect(new Set(positions.map(rect => rect.y)).size).toBe(1);
-    expect(await strip.evaluate(el => el.scrollWidth <= el.clientWidth && el.clientHeight <= 52)).toBe(true);
-    await expect(sidebar.getByText("Favoritos", { exact: true })).toBeHidden();
-    await sidebar.screenshot({ path: testInfo.outputPath("favorites.png") });
-    await more.click();
-    await page.getByText("Luna", { exact: true }).filter({ visible: true }).click();
-    await expect(page.getByTestId("transcript")).toContainText("Hola desde Luna");
+    await sidebar.waitFor({ state: "visible", timeout: 60_000 });
+    const rows = sidebar.locator("[data-roster-bot-id]");
+    const pins = sidebar.locator('[data-roster-pinned="true"]');
+    await expect(pins).toHaveCount(7);
+    await expect(rows).toHaveCount(8);
+    await expect(rows.last()).toHaveAttribute("data-roster-bot-id", "elena");
+    await expect(sidebar.getByRole("button", { name: "Contraer Micos", exact: true })).toHaveCount(1);
+    await expect(sidebar.getByText("Favoritos", { exact: true })).toHaveCount(0);
+    await expect(sidebar.getByTestId("favorite-strip")).toHaveCount(0);
+    await expect(sidebar.getByRole("button", {name:"Desfijar", exact:true})).toHaveCount(7);
+    for (const row of await pins.all()) {
+      await expect(row.locator("[data-roster-bot-name]")).toBeVisible();
+      expect((await row.boundingBox())!.height).toBeLessThanOrEqual(38);
+    }
+    expect(await sidebar.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+    await sidebar.screenshot({ path: testInfo.outputPath("micos.png") });
     await sidebar.getByText("No leídos", { exact: true }).click();
-    await expect(tiles).toHaveCount(3);
-    await expect(more).toBeHidden();
-    await strip.locator('[data-roster-bot-id="jarvis"]').click();
+    await expect(pins).toHaveCount(3);
+    await sidebar.locator('[data-roster-bot-id="jarvis"]').click();
     await expect(page.getByTestId("transcript")).toContainText("Ya está listo el informe");
   });
 }
 
-test("favorites strip shows all seven names on demand without duplicating chats", async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem("mycellios:bots-sidebar-width:demo-owner", "316"));
-  await page.goto("/e2e/fixtures/actividad.html?seven");
-  const strip = page.getByTestId("favorite-strip");
-  await expect(strip.locator("[data-roster-bot-id]")).toHaveCount(7);
-  await expect(page.getByTestId("favorite-overflow")).toHaveCount(0);
-  await expect(page.getByTestId("bots-sidebar").locator('[data-roster-bot-id="jarvis"]')).toHaveCount(1);
-  const jarvis = strip.getByRole("button", { name: "Jarvis", exact: true });
-  await jarvis.hover();
-  await expect(page.getByText("Jarvis", { exact: true }).filter({ visible: true }).first()).toBeVisible();
+test("pinned Micos stay reachable when every chat is pinned", async ({ page }) => {
+  await page.goto("/e2e/fixtures/actividad.html?favorites");
+  const sidebar = page.getByTestId("bots-sidebar");
+  await expect(sidebar.locator('[data-roster-pinned="true"]')).toHaveCount(9);
+  await sidebar.locator('[data-roster-bot-id="luna"]').click();
+  await expect(page.getByTestId("transcript")).toContainText("Hola desde Luna");
 });
 
 test("mobile favorites keep visible names without hover", async ({ page }) => {
