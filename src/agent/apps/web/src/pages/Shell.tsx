@@ -3159,14 +3159,15 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
       },
     };
   }, [inGroup, active, floatingChat, groups, navigate]);
-  // Teammates the Mico's requests still wait on, above the main chat's composer.
+  // Teammates the Mico's requests still wait on. Only mobile shows them above the composer;
+  // on desktop what needs the person is already in the sidebar.
   const lastMessageId = activeSnapshot?.messages.at(-1)?.id ?? "";
   const awaitingRefresh = `${waitsRefresh}:${lastMessageId}`;
   const reassignBots = useMemo(() => bots.filter((bot) => !bot.archivedAt).map((bot) => ({ id: bot.id, name: bot.name, color: bot.color })), [bots]);
-  const awaitingReplies = useMemo<RenderAwaitingReplies | undefined>(() => mainChatBotId
+  const awaitingReplies = useMemo<RenderAwaitingReplies | undefined>(() => mainChatBotId && isMobileSidebar
     ? (queue) => <AwaitingReplies key={mainChatBotId} rpc={rpc} botId={mainChatBotId} bots={reassignBots}
-        refreshKey={awaitingRefresh} mobileQueue={queue} conversations={isMobileSidebar ? undefined : conversationRows} /> : undefined,
-  [rpc, mainChatBotId, reassignBots, awaitingRefresh, isMobileSidebar, conversationRows]);
+        refreshKey={awaitingRefresh} mobileQueue={queue} /> : undefined,
+  [rpc, mainChatBotId, reassignBots, awaitingRefresh, isMobileSidebar]);
   const transcriptFooter = useMemo(() => openWaits ? <>{conversationFailure}{openWaits}</> : conversationFailure,
     [conversationFailure, openWaits]);
   const shellReady =
