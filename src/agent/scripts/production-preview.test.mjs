@@ -117,12 +117,18 @@ async function loginFixture(t,emailCodeEnabled=true) {
 test('OTP verifies a pasted code once and preserves the consent callback and state',async t=>{
  const {submit,requests,responses,logs,id,endpoint}=await loginFixture(t);
  const {html}=await submit();
- assert.ok(html.includes('href="'+site+'/oauth/consent" target="_blank" rel="noopener noreferrer"'));
- assert.match(html,/Escribe el código aquí/);
+ // Consent without an authorization_id only renders an error page; agent sign-in starts its own authorization.
+ assert.ok(html.includes('href="'+site+'/agent/sign-in" target="_blank" rel="noopener noreferrer"'));
+ assert.doesNotMatch(html,/href="[^"]*\/oauth\/consent"/);
+ assert.ok(!html.includes(id));
+ assert.match(html,/vuelve a Dev para introducirlo aquí/);
+ assert.match(html,/ventana privada/);
  assert.match(html,/>Código</);
  assert.match(html,/autocomplete="one-time-code"/);
  assert.doesNotMatch(html,/name="password"/);
- assert.match((await submit(undefined,'en')).html,/>Code</);
+ const english=(await submit(undefined,'en')).html;
+ assert.match(english,/>Code</);
+ assert.match(english,/return to Dev and enter it here.*private window/);
  responses.push(Response.json(session),Response.json({authorization_id:id,client:{id:'agent'},scope:'openid email profile',redirect_uri:callback}),Response.json({redirect_url:callback+query}));
  const results=await Promise.all([submit(otp),submit(otp)]);
  results.push(await submit(otp));

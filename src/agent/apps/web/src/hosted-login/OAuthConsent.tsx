@@ -1,6 +1,5 @@
 import { mountTurnstile } from "../../../../../contracts/browser-turnstile.mjs";
 import { useEffect, useState } from "react";
-import mico from "../../public/mycellios/mico.png";
 import wordmark from "../../public/mycellios/mark.png";
 import { BrandLaunch } from "../components/BrandLaunch";
 import { desktopBridge } from "../lib/desktop";
@@ -132,6 +131,8 @@ export function OAuthConsent() {
     let active = true;
     void (async () => {
       const authority = { ...config, url: location.origin };
+      // An old bare consent link has no request to resume. Use the guarded restart.
+      if (!new URLSearchParams(location.search).has("authorization_id")) throw new OAuthConsentError(400);
       const id = authorizationId(location.search);
       let s = await validAuthSession(config, session);
       let d: Awaited<ReturnType<typeof getOAuthAuthorization>> | null;
@@ -242,7 +243,7 @@ export function OAuthConsent() {
         pending={signingIn || loading}
         attempt={attempt + resume}
         locale={locale}
-        markSrc={mico}
+        markSrc={wordmark}
         wordSrc={wordmark}
         status={error ? undefined : signingIn ? launchText(locale, "signingIn") : launchText(locale, "loading")}
         alert={error || undefined}
