@@ -414,6 +414,7 @@ describe("automatic account model", () => {
       expect(result).toMatchObject({ provider: "openai-codex", credentialId: "openai-codex", automatic: true });
       expect(result?.modelId).toBeTruthy();
     }
+    expect((await resolve(true))?.configured).toMatchObject({ modelId: "chosen", credentialId: "manual" });
   });
   it("preserves effort for the same automatic model only", async () => {
     const automatic = await resolve(true);
