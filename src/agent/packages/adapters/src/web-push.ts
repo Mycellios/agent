@@ -23,6 +23,7 @@ import type { PrismaClient } from "@mycellios/db";
 import { notStartedNoticeOpen, runAsSystem } from "@mycellios/db";
 import { getLogger } from "@mycellios/logging";
 import webpush from "web-push";
+import { morningBriefRunSql } from "./needs-you.js";
 import { EncryptedSecretStore } from "./secrets.js";
 
 export type VapidConfig = { publicKey: string; privateKey: string; subject: string };
@@ -121,6 +122,9 @@ const FOLLOW_UP_RUN = "follow-up:";
 const WORK_NOT_STARTED_RUN = "work-not-started:";
 /** Kinds whose run ended failed; the later ones only refine why. */
 const FAILED_RUN_KINDS = new Set<NotificationKind>(["failure", "not_started", "usage_limit", "sign_in"]);
+
+/** The Mico cannot work until its provider recovers or the person acts. */
+const BLOCKED_RUN_KINDS = new Set<NotificationKind>(["usage_limit", "sign_in"]);
 
 /** Durable registrations and outbox; queue payloads contain IDs, never endpoints or chat text. */
 export class WebPushService {
@@ -311,7 +315,8 @@ export class WebPushService {
         : notStarted ? { id: notStarted.taskId, createdAt: new Date() }
         : await this.notificationEvent(runId, message.kind);
       if (!event || (message.requestId && event.id !== message.requestId) || event.createdAt.getTime() < Date.now() - 300_000) return 0;
-      const expiresAt = event.createdAt.getTime() + 300_000;
+      // A stopped provider stays stopped, so its notice outlasts the wait while the app is open.
+      const expiresAt = event.createdAt.getTime() + (BLOCKED_RUN_KINDS.has(message.kind) ? 3_600_000 : 300_000);
       const eventKey = message.taskReminder ? `${runId}:${event.id}` : event.id;
       const name = message.taskReminder || pcAway || notStarted ? message.title : run.thread.group?.name ?? run.bot.name;
       const appearance = parseBotAvatarValue(currentMicoAvatarValue(run.bot.color, message.botId));
@@ -695,6 +700,8 @@ export class WebPushService {
       select: {
         status: true,
         updatedAt: true,
+        createdAt: true,
+        threadId: true,
         thread: { select: { unread: true, groupId: true, taskBotId: true, taskKey: true } },
         bot: { select: { notifyOnFinish: true, archivedAt: true } },
         space: {
@@ -719,6 +726,13 @@ export class WebPushService {
       );
     }
     if (!run.thread.unread) return false;
+    // Held while the app was open: a later turn already tells how the Mico is.
+    // A brief or an open-loops check only reads, so it replaces nothing (as in "Needs you").
+    if (BLOCKED_RUN_KINDS.has(row.kind)) {
+      const later = await this.db.$queryRaw<unknown[]>`SELECT 1 FROM runs n WHERE n."threadId" = ${run.threadId}
+        AND n.id <> ${row.runId} AND n."createdAt" > ${run.createdAt} AND NOT ${morningBriefRunSql("n")} LIMIT 1`;
+      if (later.length) return false;
+    }
     // A helper can fail while its turn keeps working; its card is the unread message.
     if (row.kind === "helper_failed") return true;
     return row.kind === "completion" ? run.status === "completed" : FAILED_RUN_KINDS.has(row.kind) && run.status === "failed";

@@ -14575,6 +14575,18 @@ msgid "A turn failed"
 msgstr "Un turno falló"
 
 #: src/components/NeedsYouOverview.tsx
+msgid "Stopped: its AI reached a usage limit"
+msgstr "Parado: su IA ha llegado al límite de uso"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Stopped: its AI account needs you to sign in again"
+msgstr "Parado: tienes que volver a conectar su cuenta de IA"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "{count} turns stopped with an error"
+msgstr "{count} turnos se detuvieron con un error"
+
+#: src/components/NeedsYouOverview.tsx
 msgid "A turn stopped with an error"
 msgstr "Un turno se detuvo con un error"
 

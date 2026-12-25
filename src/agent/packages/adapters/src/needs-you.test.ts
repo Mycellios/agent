@@ -22,7 +22,7 @@ const FP = "0123456789abcdef";
 const collectNeedsYou = async (...args: Parameters<typeof collect>) => (await collect(...args)).items;
 
 type Raw = { id: string; botId: string; threadId: string; updatedAt: Date; createdAt?: Date; routineId?: string | null; trigger?: string;
-  routineName?: string | null; threadBotId: string | null; threadTaskBotId: string | null; status?: string; checkpoint?: string | null };
+  routineName?: string | null; threadBotId: string | null; threadTaskBotId: string | null; status?: string; checkpoint?: string | null; error?: string; failures?: number };
 
 /** The SQL text and parameters of a $queryRaw call, as Prisma would send them. */
 function sqlOf(args: unknown[]): { text: string; values: unknown[] } {
@@ -119,6 +119,18 @@ describe("merged Needs you list", () => {
     ]);
     expect(items[0]).toMatchObject({ botId: "b1", botName: "Ana", botColor: "green", count: 1 });
     expect(items.at(-1)).toMatchObject({ count: 2, since: ago(72 * HOUR).toISOString() });
+  });
+
+  it("says why a Mico stopped when the person can act on it, and how many incoming tasks failed", async () => {
+    const f = fake({ failed: [
+      row("limit", { trigger: "webhook", failures: 5, error: "The native agent account has reached its usage limit. Check its plan or wait for the allowance to reset." }),
+      row("sign", { threadId: "s2", ...sideThread, error: "The native agent needs you to sign in again. Check its account connection." }),
+      row("other", { threadId: "s3", ...sideThread, error: "Something broke" }),
+    ] });
+    const items = await collectNeedsYou(f.client, scope, NOW);
+    expect(Object.fromEntries(items.map((item) => [item.key, [item.cause, item.count]]))).toEqual({
+      "failed:limit": ["usage_limit", 5], "failed:sign": ["sign_in", 1], "failed:other": [undefined, 1],
+    });
   });
 
   it("keeps the text of secrets, plans and media out of the list, and treats them as what they ask for", async () => {
@@ -256,7 +268,7 @@ describe("merged Needs you list", () => {
       `NOT EXISTS (SELECT 1 FROM runs n WHERE n."threadId" = r."threadId" AND (n."createdAt" > r."createdAt" OR (n."createdAt" = r."createdAt" AND n.id > r.id)) AND NOT (n.trigger = 'routine' AND (COALESCE(n."clientNonce", '') LIKE ? OR COALESCE(n."clientNonce", '') LIKE ?)))`,
       `NOT EXISTS (SELECT 1 FROM runs n WHERE n."retryOfRunId" = r.id)`,
       `n.status = 'completed' AND n."createdAt" > r."createdAt"`,
-      `ORDER BY (r."routineId" IS NOT NULL OR r.trigger = 'routine') ASC, r."updatedAt" ASC, r.id ASC`,
+      `ORDER BY (f."routineId" IS NOT NULL OR f.trigger = 'routine') ASC, f."updatedAt" ASC, f.id ASC`,
     ]) {
       expect(failed).toContain(clause);
       expect(failed.indexOf(clause)).toBeLessThan(bound);

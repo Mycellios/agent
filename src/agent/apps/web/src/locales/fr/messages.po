@@ -6948,6 +6948,18 @@ msgid "A turn failed"
 msgstr ""
 
 #: src/components/NeedsYouOverview.tsx
+msgid "Stopped: its AI reached a usage limit"
+msgstr "Arrêté : son IA a atteint une limite d’utilisation"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Stopped: its AI account needs you to sign in again"
+msgstr "Arrêté : reconnectez son compte d’IA"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "{count} turns stopped with an error"
+msgstr "{count} tours arrêtés par une erreur"
+
+#: src/components/NeedsYouOverview.tsx
 msgid "A turn stopped with an error"
 msgstr "Un tour s'est arrêté sur une erreur"
 

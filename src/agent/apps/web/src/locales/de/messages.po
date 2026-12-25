@@ -6948,6 +6948,18 @@ msgid "A turn failed"
 msgstr ""
 
 #: src/components/NeedsYouOverview.tsx
+msgid "Stopped: its AI reached a usage limit"
+msgstr "Gestoppt: Seine KI hat ein Nutzungslimit erreicht"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Stopped: its AI account needs you to sign in again"
+msgstr "Gestoppt: Du musst dich erneut bei seinem KI-Konto anmelden"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "{count} turns stopped with an error"
+msgstr "{count} Durchläufe wurden mit einem Fehler gestoppt"
+
+#: src/components/NeedsYouOverview.tsx
 msgid "A turn stopped with an error"
 msgstr "Ein Durchlauf wurde mit einem Fehler beendet"
 

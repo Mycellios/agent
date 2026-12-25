@@ -91,6 +91,7 @@ export function mergeNeedsYou(candidates: readonly NeedsYouCandidate[]): NeedsYo
       botName: candidate.botName.slice(0, 200),
       botColor: candidate.botColor.slice(0, 64),
       detail: needsYouDetail(candidate.detail),
+      ...(candidate.cause ? { cause: candidate.cause } : {}),
       count: Math.max(1, Math.floor(candidate.count)),
       since: candidate.since.toISOString(),
       threadId: candidate.threadId,

@@ -6948,6 +6948,18 @@ msgid "A turn failed"
 msgstr ""
 
 #: src/components/NeedsYouOverview.tsx
+msgid "Stopped: its AI reached a usage limit"
+msgstr "रुका हुआ: इसका AI उपयोग सीमा तक पहुँच गया"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Stopped: its AI account needs you to sign in again"
+msgstr "रुका हुआ: इसके AI खाते में फिर से साइन इन करें"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "{count} turns stopped with an error"
+msgstr "{count} टर्न त्रुटि के साथ रुक गए"
+
+#: src/components/NeedsYouOverview.tsx
 msgid "A turn stopped with an error"
 msgstr "एक टर्न त्रुटि के साथ रुक गया"
 
