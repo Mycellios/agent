@@ -110,6 +110,7 @@ import {
 import type { ActionApprovalRule, ToolCallStreak } from "@mycellios/core";
 import {
   appendTextSegment,
+  MODEL_RETRY_ACTIVITY,
   DELEGATED_DELIVERY_CHECK,
   BACKGROUND_RUN_TRIGGERS,
   appendToolCallSegment,
@@ -4669,7 +4670,8 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
       let desktopRunDispatched = false;
       // The first runtime event or tool call starts the turn; it may have effects from then on.
       let turnStarted = false;
-      // Only a confirmed zero-cost Pi refusal can precede Desktop failover.
+      // Pi may report a retry and indeterminate usage before a provider outage.
+      let desktopChargeUncertain = false;
       // Keep turnStarted unchanged for quota waits and other recovery paths.
       let desktopWorkStarted = false;
       let progressOnly = true;
@@ -11313,7 +11315,11 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
               heldForTakeover || latestRestartCapture || storedTurnCheckpoint || effectOccurrences.length)) return false;
           const segment = dispatchedOnDesktop ? { desktopBackup: true as const } : {};
           let askFirst: { candidate: ModelRoleChoice; servedBy: string | null; costClass: RouteCostClass } | undefined;
-          const pendingCharge = input.pendingCharge || turnModel?.failover?.pendingCharge;
+          // An empty 5xx response does not establish a zero cost. Apply the existing
+          // pending-charge policy, including its second check when the lease changes.
+          if (dispatchedOnDesktop && desktopChargeUncertain && input.reason !== "unavailable" && !input.pendingCharge) return false;
+          const pendingCharge = input.pendingCharge || turnModel?.failover?.pendingCharge ||
+            (dispatchedOnDesktop && desktopChargeUncertain);
           const tried = new Set(turnModel?.failover?.tried ?? []);
           tried.add(fallbackKey(runModelProvider, runModelId, credential?.id));
           tried.add(fallbackKey(activeModel["model.provider"], activeModel["model.id"], null));
@@ -12261,8 +12267,19 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
           let takeoverBlocked = false;
           for await (const event of withRuntimeCleanup(runtimeEvents, runAbortController, stallWatch)) {
             turnStarted = true;
-            if (event.type !== "usage" || event.usageSource !== "provider-rejected" || event.costUsd !== 0)
+            // Retry notices are not model output. Never clear a previous sign of real work.
+            if (event.type === "usage") {
+              if (event.usageSource === "pi-normalized" && event.costUsd === null &&
+                  event.inputTokens == null && event.outputTokens == null && event.totalTokens == null &&
+                  event.reasoningTokens == null && event.cacheReadTokens == null && event.cacheWriteTokens == null &&
+                  event.cacheWrite1hTokens == null && !event.agentId) {
+                desktopChargeUncertain = true;
+              } else if (event.usageSource !== "provider-rejected" || event.costUsd !== 0) {
+                desktopWorkStarted = true;
+              }
+            } else if (event.type !== "progress" || !event.activity || event.waiting || event.text !== MODEL_RETRY_ACTIVITY) {
               desktopWorkStarted = true;
+            }
             if (event.type !== "progress" || !event.activity || event.waiting) progressOnly = false;
             if (desktopUpdateRequested) { await pauseForRestart(); return; }
             if (approvalPausePending || restartPausePending || pcPausePending) return;

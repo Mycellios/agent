@@ -2,7 +2,7 @@ import type { PrismaClient as AdmissionPrismaClient } from "@mycellios/db";
 import { desktopAgentSegmentId } from "../../adapters/src/desktop-agent-segment.js";
 import { ComputerUpdatingError } from "../../adapters/src/computer-errors.js";
 import { ModelAccountError, type AdapterContext, type AgentRunModel } from "@mycellios/adapter-kit";
-import { APPROVED_ACTION_NOT_RUN_ERROR } from "@mycellios/core";
+import { APPROVED_ACTION_NOT_RUN_ERROR, MODEL_RETRY_ACTIVITY } from "@mycellios/core";
 import { desktopDiagnosticMessage } from "@mycellios/contracts";
 import { describe, expect, it, vi } from "vitest";
 import type * as ComputerLifecycle from "../../adapters/src/computer-lifecycle.js";
@@ -1343,6 +1343,51 @@ describe("server-side failover", () => {
     state.savedBackups.push({ provider: model.model.provider, modelId: "backup-model", position: 1, credentialId: "backup-credential", thinkingLevel: null });
     return { model, state, calls };
   }
+
+  it.each(["429", "503", "503 metered only", "other activity", "prior text", "measured usage"] as const)(
+    "Desktop retry notices preserve safe failover (%s)", async scenario => {
+      const model = await startModelEmulator({ steps: [] });
+      const runtime = new PiAgentRuntime();
+      const outage = scenario.startsWith("503");
+      const calls = vi.spyOn(runtime, "run").mockImplementation(async function* (request, context) {
+        context?.onDesktopRunDispatched?.();
+        if (request.nativeSignInBackup) {
+          yield { type: "done", text: "Recovered." };
+          return;
+        }
+        if (scenario === "prior text") yield { type: "text", text: "Beginning" };
+        yield { type: "usage", provider: request.model.provider, model: request.model.id, accounted: true,
+          inputTokens: null, outputTokens: scenario === "measured usage" ? 10 : null,
+          costUsd: outage || scenario === "measured usage" ? null : 0,
+          usageSource: outage || scenario === "measured usage" ? "pi-normalized" : "provider-rejected" };
+        yield { type: "progress", activity: true, text: scenario === "other activity" ? "Running" : MODEL_RETRY_ACTIVITY };
+        throw new ModelAccountError(outage ? "503 Service unavailable" : "429 Too many requests");
+      });
+      try {
+        const state = fixture(model.model, false, "read_file", false, runtime, false, true);
+        state.ownerDefaults.automaticBackup = true;
+        state.run.trigger = "user";
+        state.extraConnections.push({ ...state.credentialFixture, id: "backup-credential" });
+        state.savedBackups.push({ provider: model.model.provider, modelId: "backup-model", position: 1, credentialId: "backup-credential", thinkingLevel: null });
+        if (scenario === "503") {
+          state.extraConnections.push({ ...state.credentialFixture, provider: "anthropic", id: "included", secretId: "fixture-included" });
+          state.savedBackups.push({ provider: "anthropic", modelId: "claude-sonnet-4-6", position: 2, credentialId: "included", thinkingLevel: null });
+        }
+        await state.executor.continueRun(state.run.id, "first-worker");
+        if (scenario !== "429" && scenario !== "503") {
+          expect(state.run.status).toBe("failed");
+          expect(calls).toHaveBeenCalledTimes(1);
+          return;
+        }
+        expect(state.run.status).toBe("queued");
+        expect(state.run.modelExecution).toMatchObject({ credentialId: outage ? "included" : "backup-credential",
+          failover: { desktopBackup: true, ...(outage ? { pendingCharge: true } : {}) } });
+        await state.executor.continueRun(state.run.id, "second-worker");
+        expect(state.run.status).toBe("completed");
+        expect(calls).toHaveBeenCalledTimes(2);
+      } finally { await model.close(); }
+    },
+  );
 
   it.each(["pi", "pi after output", "pi charged", "claude", "muse", "second refusal", "before dispatch", "after output"] as const)(
     "keeps the Desktop receipt separate across server failover (%s)", async scenario => {
