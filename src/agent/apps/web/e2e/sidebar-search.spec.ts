@@ -53,8 +53,14 @@ for (const width of [316, 240]) {
       expect(box.height).toBe(28);
     }
     expect(await bar.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
-    expect((await sidebar.getByTestId("sidebar-chat-filters").boundingBox())!.y).toBe(top + 40);
-    await page.screenshot({ path: testInfo.outputPath("header.png"), clip: { x: 0, y: 0, width: 1200, height: 140 } });
+    const filters = sidebar.getByTestId("sidebar-chat-filters");
+    const pending = sidebar.getByTestId("sidebar-decisions");
+    await expect(filters).toHaveCSS("height", "36px");
+    await expect(pending).toHaveCSS("height", "40px");
+    const tabs = (await filters.boundingBox())!;
+    expect(tabs.y - (top + 40)).toBe(8);
+    expect((await pending.boundingBox())!.y - (tabs.y + tabs.height)).toBe(8);
+    await page.screenshot({ path: testInfo.outputPath("header.png"), clip: { x: 0, y: 0, width: 1200, height: 185 } });
     await create.click();
     await expect(create).toHaveAttribute("aria-expanded", "true");
     await page.keyboard.press("Escape");
