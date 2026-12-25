@@ -76,6 +76,7 @@ for (const width of [316, 240]) {
       localStorage.setItem("mycellios:bots-sidebar-width:demo-owner", String(value));
     }, width);
     await page.goto("/e2e/fixtures/actividad.html?favorites");
+    await page.getByTestId("bots-sidebar").waitFor({ state: "visible", timeout: 60_000 });
     const sidebar = page.getByTestId("bots-sidebar");
     const strip = sidebar.getByTestId("favorite-strip");
     const tiles = strip.locator("[data-roster-bot-id]");
