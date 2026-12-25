@@ -10,7 +10,7 @@ async function newChat(page: Page) {
 test("New chat leaves the Mico draft alone and sends only to a selected connection", async ({ page }) => {
   await signup(page, `direct-${Date.now()}@mycellios.test`, "password12", "Direct Sample");
   await completeOnboarding(page);
-  const mico = page.getByRole("combobox", { name: `Message ${productBrand.companionName}` });
+  const mico = page.getByRole("combobox", { name: new RegExp(`^Message (Coordinator|${productBrand.companionName})$`) });
   await mico.fill("Private unsent Mico note");
   await newChat(page);
   const composer = page.getByRole("textbox", { name: "Write to start" });

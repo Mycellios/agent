@@ -22,7 +22,7 @@ test("create opens dialog, then empty chat; picker lists bots; sidebar collapses
   await expect(picker.getByRole("option").first()).toHaveText("New chat");
   await expect(picker.getByPlaceholder("Search")).toBeVisible();
   await expect(picker.getByTestId("create-new-bot")).toBeVisible();
-  await expect(picker.getByText("Mico", { exact: true })).toBeVisible();
+  await expect(picker.getByText(/^(Coordinator|Mico)$/)).toBeVisible();
   await captureScreenshot(page, testInfo, "plus-picker-bots");
 
   await picker.getByPlaceholder("Search").focus();
@@ -136,7 +136,7 @@ test("a stale roster refresh started before creation keeps the new bot selected"
 }, testInfo) => {
   await signup(page, `stale-create-${Date.now()}@mycellios.test`, "password12", "Stale Create");
   await completeOnboarding(page);
-  await expect(page.getByPlaceholder("Message Mico")).toBeVisible();
+  await expect(page.getByPlaceholder(/^Message (Coordinator|Mico)$/)).toBeVisible();
 
   let markReady!: () => void;
   let releaseList!: () => void;

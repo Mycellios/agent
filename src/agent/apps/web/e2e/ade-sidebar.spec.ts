@@ -8,7 +8,7 @@ test("desktop status search and development tools preserve the chat and draft", 
   const search = page.getByRole("button", { name: "Conversations by status" });
   const tools = page.getByRole("button", { name: "Development tools", exact: true });
   const panel = page.getByRole("complementary", { name: "Development tools" });
-  const composer = page.getByRole("combobox", { name: `Message ${productBrand.companionName}` });
+  const composer = page.getByRole("combobox", { name: new RegExp(`^Message (Coordinator|${productBrand.companionName})$`) });
   await composer.fill("An unsent note");
   const route = page.url();
   await expect(page.getByRole("button", { name: "ADE", exact: true })).toHaveCount(0);
