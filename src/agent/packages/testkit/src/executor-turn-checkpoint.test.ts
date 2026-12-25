@@ -1,7 +1,8 @@
 import type { PrismaClient as AdmissionPrismaClient } from "@mycellios/db";
+import { desktopAgentSegmentId } from "../../adapters/src/desktop-agent-segment.js";
 import { ComputerUpdatingError } from "../../adapters/src/computer-errors.js";
 import { ModelAccountError, type AdapterContext, type AgentRunModel } from "@mycellios/adapter-kit";
-import { APPROVED_ACTION_NOT_RUN_ERROR } from "@mycellios/core";
+import { APPROVED_ACTION_NOT_RUN_ERROR, MODEL_RETRY_ACTIVITY } from "@mycellios/core";
 import { desktopDiagnosticMessage } from "@mycellios/contracts";
 import { describe, expect, it, vi } from "vitest";
 import type * as ComputerLifecycle from "../../adapters/src/computer-lifecycle.js";
@@ -30,6 +31,7 @@ function fixture(
   requireApproval = true,
   runtime = new PiAgentRuntime({ maxEagerToolSchemas: ALL_TOOL_SCHEMAS_EAGER }),
   nativeQuota = false,
+  desktop = false,
 ) {
   const run = {
     id: "fixture-run",
@@ -342,6 +344,7 @@ function fixture(
       },
     },
     sandbox: {
+      ...(desktop ? { provisionKind: async () => "desktop" } : {}),
       describe: () => ({ id: "fake", capabilities: { graphical: true } }),
       readFile: reads,
       writeFile: writes,
@@ -1340,6 +1343,107 @@ describe("server-side failover", () => {
     state.savedBackups.push({ provider: model.model.provider, modelId: "backup-model", position: 1, credentialId: "backup-credential", thinkingLevel: null });
     return { model, state, calls };
   }
+
+  it.each(["429", "429 unpriced", "429 then 503", "503", "503 metered only", "other activity", "prior text", "measured usage"] as const)(
+    "Desktop retry notices preserve safe failover (%s)", async scenario => {
+      const model = await startModelEmulator({ steps: [] });
+      const runtime = new PiAgentRuntime();
+      const outage = scenario.startsWith("503");
+      const uncertain = outage || scenario === "429 unpriced" || scenario === "429 then 503";
+      const unpriced = outage || scenario === "429 unpriced" || scenario === "measured usage";
+      const calls = vi.spyOn(runtime, "run").mockImplementation(async function* (request, context) {
+        context?.onDesktopRunDispatched?.();
+        if (request.nativeSignInBackup) {
+          yield { type: "done", text: "Recovered." };
+          return;
+        }
+        if (scenario === "prior text") yield { type: "text", text: "Beginning" };
+        yield { type: "usage", provider: request.model.provider, model: request.model.id, accounted: true,
+          inputTokens: null, outputTokens: scenario === "measured usage" ? 10 : null,
+          costUsd: unpriced ? null : 0,
+          usageSource: unpriced ? "pi-normalized" : "provider-rejected" };
+        yield { type: "progress", activity: true, text: scenario === "other activity" ? "Running" : MODEL_RETRY_ACTIVITY };
+        // Pi returns the first transient error even when the last attempt failed differently.
+        if (scenario === "429 then 503") yield { type: "usage", provider: request.model.provider,
+          model: request.model.id, accounted: true, inputTokens: null, outputTokens: null,
+          costUsd: null, usageSource: "pi-normalized" };
+        throw new ModelAccountError(outage ? "503 Service unavailable" : "429 Too many requests");
+      });
+      try {
+        const state = fixture(model.model, false, "read_file", false, runtime, false, true);
+        state.ownerDefaults.automaticBackup = true;
+        state.run.trigger = "user";
+        state.extraConnections.push({ ...state.credentialFixture, id: "backup-credential" });
+        state.savedBackups.push({ provider: model.model.provider, modelId: "backup-model", position: 1, credentialId: "backup-credential", thinkingLevel: null });
+        if (uncertain && scenario !== "503 metered only") {
+          state.extraConnections.push({ ...state.credentialFixture, provider: "anthropic", id: "included", secretId: "fixture-included" });
+          state.savedBackups.push({ provider: "anthropic", modelId: "claude-sonnet-4-6", position: 2, credentialId: "included", thinkingLevel: null });
+        }
+        await state.executor.continueRun(state.run.id, "first-worker");
+        if (!scenario.startsWith("429") && scenario !== "503") {
+          expect(state.run.status).toBe("failed");
+          expect(calls).toHaveBeenCalledTimes(1);
+          return;
+        }
+        expect(state.run.status).toBe("queued");
+        expect(state.run.modelExecution).toMatchObject({ credentialId: uncertain ? "included" : "backup-credential",
+          failover: { desktopBackup: true, ...(uncertain ? { pendingCharge: true } : {}) } });
+        await state.executor.continueRun(state.run.id, "second-worker");
+        expect(state.run.status).toBe("completed");
+        expect(calls).toHaveBeenCalledTimes(2);
+      } finally { await model.close(); }
+    },
+  );
+
+  it.each(["pi", "pi after output", "pi charged", "claude", "muse", "second refusal", "before dispatch", "after output"] as const)(
+    "keeps the Desktop receipt separate across server failover (%s)", async scenario => {
+      const model = await startModelEmulator({ steps: [] });
+      const runtime = new PiAgentRuntime();
+      const segments: Array<string | undefined> = [];
+      const calls = vi.spyOn(runtime, "run").mockImplementation(async function* (request, context) {
+        if (scenario !== "before dispatch" || segments.length) context?.onDesktopRunDispatched?.();
+        segments.push(desktopAgentSegmentId(request));
+        if (segments.length === 1) {
+          if (scenario === "after output") yield { type: "text", text: "Started working." };
+          if (scenario === "muse" || scenario.startsWith("pi")) {
+            if (scenario === "pi after output") yield { type: "text", text: "Already started." };
+            yield { type: "usage", provider: request.model.provider, model: request.model.id, accounted: true,
+              inputTokens: null, outputTokens: null, costUsd: scenario === "pi charged" ? 0.01 : 0,
+              usageSource: scenario === "pi charged" ? "provider-reported-via-pi" : "provider-rejected" };
+            throw new ModelAccountError(providerLimit);
+          }
+          throw nativeAgentProtocolError({ status: 402 });
+        }
+        if (scenario === "second refusal") throw new ModelAccountError(providerLimit);
+        yield { type: "done", text: "Answered on the backup." };
+      });
+      try {
+        const state = fixture(model.model, false, "read_file", false, runtime, false, true);
+        state.run.trigger = "user";
+        state.ownerDefaults.automaticBackup = true;
+        if (scenario === "muse") state.botSettings.modelId = "mycellios/managed/vast/muse";
+        else if (!scenario.startsWith("pi")) state.botSettings.agentEngine = "claude";
+        const backup = "mycellios/managed/antseed/deepseek";
+        state.extraConnections.push({ ...state.credentialFixture, id: "backup-credential", secretId: "fixture-credits" });
+        for (const [index, modelId] of [backup, "mycellios/managed/antseed/alternative"].entries()) {
+          state.savedBackups.push({ provider: model.model.provider, modelId, position: index + 1,
+            credentialId: "backup-credential", thinkingLevel: null });
+        }
+        await state.executor.continueRun(state.run.id, "first-worker");
+        expect(segments).toEqual([undefined]);
+        if (scenario === "after output" || scenario === "pi after output" || scenario === "pi charged") {
+          expect(state.run.status).toBe("failed");
+          return;
+        }
+        expect(state.run.status).toBe("queued");
+        expect(state.run.modelExecution).toMatchObject({ agentEngine: "pi", modelId: backup, failover: { reason: "limit" } });
+        await state.executor.continueRun(state.run.id, "second-worker");
+        expect(calls).toHaveBeenCalledTimes(2);
+        expect(segments[1]).toBe(scenario === "before dispatch" ? undefined : desktopAgentSegmentId({ nativeSignInBackup: true }));
+        expect(state.run.status).toBe(scenario === "second refusal" ? "failed" : "completed");
+      } finally { await model.close(); }
+    },
+  );
 
   it.each([false, true])("restricts a pending charge to an included backup (payer changed: %s)", async (changed) => {
     const { model, state, calls } = await setup(true, "The provider result or charge is still being checked. Do not submit a new paid request.");
