@@ -4,6 +4,7 @@ import { captureScreenshot } from "./helpers";
 test("desktop decisions stay actionable above the filtered Micos", async ({ page }, testInfo) => {
   await page.goto("/e2e/fixtures/actividad.html?interventions");
   const rail = page.getByTestId("workspace-rail");
+  await rail.waitFor({ state: "visible" });
   await expect(rail.getByTestId("needs-you-overview-open")).toHaveCount(0);
   const filters = page.getByTestId("sidebar-chat-filters");
   const decisions = page.getByTestId("sidebar-decisions");
