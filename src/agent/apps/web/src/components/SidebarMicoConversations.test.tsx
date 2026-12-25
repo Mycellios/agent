@@ -22,14 +22,14 @@ const rows: ConversationRow[] = [
 const listed = (host: ParentNode) => Array.from(host.querySelectorAll("[data-sidebar-conversation]")).map(row => row.getAttribute("data-sidebar-conversation"));
 
 describe("a Mico's conversations in the sidebar", () => {
-  it("lists the ones needing a look and three recent others, then Show N more and Show less", async () => {
+  it("lists three, the ones that matter first, then Show N more and Show less", async () => {
     const host = document.createElement("div"); document.body.append(host);
     const root = createRoot(host); roots.push(root);
     const open = vi.fn(), toggle = vi.fn();
     await act(() => root.render(<SidebarMicoConversations rows={rows} all={false} onToggleAll={toggle} activeThreadId="b" onOpen={open} />));
-    expect(listed(host)).toEqual(["asks", "a", "b", "c"]);
+    expect(listed(host)).toEqual(["b", "asks", "a"]);
     expect(host.querySelector('[data-sidebar-conversation="b"]')?.getAttribute("aria-current")).toBe("page");
-    const more = Array.from(host.querySelectorAll("button")).find(button => button.textContent === "Show 2 more")!;
+    const more = Array.from(host.querySelectorAll("button")).find(button => button.textContent === "Show 3 more")!;
     await act(() => more.click());
     expect(toggle).toHaveBeenCalled();
     await act(() => root.render(<SidebarMicoConversations rows={rows} all onToggleAll={toggle} onOpen={open} />));
@@ -59,7 +59,7 @@ it("can open the main chat or draft a first topic before any conversations exist
   await act(() => root.render(<SidebarMicoConversations rows={[]} all={false} onToggleAll={vi.fn()}
     onMain={main} onNew={draft} onOpen={open} />));
   const buttons = Array.from(host.querySelectorAll("button"));
-  expect(buttons.map(button => button.textContent)).toEqual(["Main chat", "New topic"]);
+  expect(buttons.map(button => button.textContent || button.getAttribute("aria-label"))).toEqual(["Main chat", "New topic"]);
   await act(() => buttons[0]!.click());
   expect(main).toHaveBeenCalledOnce();
   expect(draft).not.toHaveBeenCalled();

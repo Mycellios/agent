@@ -9065,3 +9065,7 @@ msgstr "Expandir {title}"
 
 msgid "Collapse {title}"
 msgstr "Recolher {title}"
+
+#: src/pages/shell/sidebar-roster.tsx
+msgid "{waitingCount} need you"
+msgstr "{waitingCount} need you"

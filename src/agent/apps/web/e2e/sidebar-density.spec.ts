@@ -106,7 +106,7 @@ test("compact bot sidebar keeps previews and preserves roster status accessibly"
     await expect(previewRow).toHaveAccessibleDescription("Working…", { timeout: 30_000 });
     await expect(previewRow.locator('[data-roster-status="running"]')).toBeVisible();
     await expect(previewRow.locator('[data-working="true"]')).toBeVisible();
-    await expect(previewRow.locator("[data-roster-preview]")).toHaveText("keep working until I stop you");
+    await expect(previewRow.locator('[data-roster-state="working"]')).toHaveText("Working…");
     await captureScreenshot(page, testInfo, "sidebar-density-compact-working");
   } finally {
     await rpc(page, "threads/stop", { botId: previewBot.id }).catch(() => undefined);

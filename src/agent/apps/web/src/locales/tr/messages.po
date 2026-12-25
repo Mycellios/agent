@@ -9065,3 +9065,7 @@ msgstr "{title} genişlet"
 
 msgid "Collapse {title}"
 msgstr "{title} daralt"
+
+#: src/pages/shell/sidebar-roster.tsx
+msgid "{waitingCount} need you"
+msgstr "{waitingCount} need you"

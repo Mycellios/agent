@@ -9066,3 +9066,7 @@ msgstr "{title} विस्तृत करें"
 
 msgid "Collapse {title}"
 msgstr "{title} संक्षिप्त करें"
+
+#: src/pages/shell/sidebar-roster.tsx
+msgid "{waitingCount} need you"
+msgstr "{waitingCount} को आपकी ज़रूरत है"

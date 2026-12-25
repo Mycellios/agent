@@ -21645,3 +21645,7 @@ msgstr "Preview unavailable"
 #: src/pages/shell/ade-tools.tsx
 msgid "Symbolic links cannot be included"
 msgstr "Symbolic links cannot be included"
+
+#: src/pages/shell/sidebar-roster.tsx
+msgid "{waitingCount} need you"
+msgstr "{waitingCount} need you"

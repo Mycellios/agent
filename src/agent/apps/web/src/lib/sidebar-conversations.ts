@@ -5,20 +5,28 @@ import {
   useConversationRows, writeConversationRows,
 } from "./thread-tabs";
 
-/** Recent conversations a sidebar row shows below the ones that need a look, before "Show more". */
-export const SIDEBAR_RECENT_CONVERSATIONS = 3;
+/** Conversations a sidebar row shows before "Show more". */
+export const SIDEBAR_CONVERSATIONS = 3;
+
+/** The open one, then waiting for you, then at work, then unread; a read failure is just recent. */
+function conversationRank(row: ConversationRow, activeThreadId?: string): number {
+  if (row.threadId === activeThreadId) return 0;
+  const status = conversationStatus(row);
+  if (status === "waiting") return 1;
+  if (status === "working" || status === "queued") return 2;
+  return row.unread ? 3 : 4;
+}
 
 /**
- * What an expanded Mico row lists: every open conversation that needs a look (working, waiting,
- * failed or with an unread reply) and the most recent of the others; the rest stay behind
- * "Show N more" until `all`.
+ * What an expanded Mico row lists: three open conversations, the ones that matter most first and
+ * then the most recent; the rest stay behind "Show N more" until `all`.
  */
-export function sidebarConversationRows(rows: readonly ConversationRow[], all = false) {
+export function sidebarConversationRows(rows: readonly ConversationRow[], all = false, activeThreadId?: string) {
   const open = pickerConversations(rows).open;
-  const needLook = open.filter(row => conversationStatus(row) !== null);
-  const others = open.filter(row => conversationStatus(row) === null);
-  const recent = all ? others : others.slice(0, SIDEBAR_RECENT_CONVERSATIONS);
-  return { needLook, recent, hidden: others.length - recent.length, total: open.length };
+  // A stable sort keeps the most recent first within each rank.
+  const ranked = [...open].sort((a, b) => conversationRank(a, activeThreadId) - conversationRank(b, activeThreadId));
+  const shown = all ? ranked : ranked.slice(0, SIDEBAR_CONVERSATIONS);
+  return { shown, hidden: ranked.length - shown.length, total: ranked.length };
 }
 
 /** The tabs' rows leave project sessions to their project; the sidebar does the same. */

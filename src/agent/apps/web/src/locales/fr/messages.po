@@ -9066,3 +9066,7 @@ msgstr "Développer {title}"
 
 msgid "Collapse {title}"
 msgstr "Réduire {title}"
+
+#: src/pages/shell/sidebar-roster.tsx
+msgid "{waitingCount} need you"
+msgstr "{waitingCount} ont besoin de vous"

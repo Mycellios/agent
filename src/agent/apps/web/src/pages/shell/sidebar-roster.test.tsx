@@ -158,8 +158,10 @@ it("keeps previews and accessible status dots while filtering unread replies ind
       expect(button.querySelector("[data-roster-status]")?.getAttribute("title")).toBe(status);
     }
     expect(host.querySelector("[data-roster-question], [data-roster-answer]")).toBeNull();
-    expect(bot("a")?.querySelector("[data-roster-preview]")?.textContent).toBe("Draft ready");
-    expect(bot("b")?.querySelector("[data-roster-preview]")?.textContent).toBe("Which draft?");
+    // A state takes the place of the preview on the row's second line.
+    expect(bot("a")?.querySelector("[data-roster-state]")?.textContent).toBe("Error");
+    expect(bot("b")?.querySelector("[data-roster-state]")?.textContent).toBe("Needs you");
+    expect(bot("b")?.querySelector("[data-roster-preview]")).toBeNull();
     await act(() => writeSidebarFilter({ ...EMPTY_SIDEBAR_FILTER, states: ["unread"] }));
     expect(bot("b")).toBeNull();
     expect(bot("a")?.querySelector("[data-roster-unread-count]")?.textContent).toBe("14");

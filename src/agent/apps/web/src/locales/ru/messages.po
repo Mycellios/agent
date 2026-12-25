@@ -9264,3 +9264,7 @@ msgstr "Развернуть {title}"
 
 msgid "Collapse {title}"
 msgstr "Свернуть {title}"
+
+#: src/pages/shell/sidebar-roster.tsx
+msgid "{waitingCount} need you"
+msgstr "{waitingCount} need you"

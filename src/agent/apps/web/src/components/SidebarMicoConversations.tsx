@@ -2,8 +2,8 @@ import { useLingui } from "@lingui/react/macro";
 import type { MicoConversationSummary } from "@mycellios/contracts";
 import { Button } from "@mycellios/ui-web";
 import { House, MessageCircle, Plus } from "lucide-react";
-import { formatRelativeTime } from "../lib/relative-time";
-import { sidebarConversationRows } from "../lib/sidebar-conversations";
+import { formatShortRelativeTime } from "../lib/relative-time";
+import { SIDEBAR_CONVERSATIONS, sidebarConversationRows } from "../lib/sidebar-conversations";
 import { type ConversationRow, conversationStatus } from "../lib/thread-tabs";
 import { ThreadStatusMark } from "./ThreadStatusMark";
 
@@ -13,18 +13,20 @@ function ConversationLine({ row, active, compact = false, onOpen }: {
   const { t } = useLingui();
   const status = conversationStatus(row);
   const title = row.title || t`New conversation`;
+  const mark = status ? <ThreadStatusMark status={status} /> : <MessageCircle size={13} className="shrink-0 text-muted-foreground" aria-hidden="true" />;
   return <Button size="sm" variant="ghost" data-sidebar-conversation={row.threadId} aria-current={active ? "page" : undefined}
-    className={`h-auto w-full min-w-0 justify-start gap-2 rounded-lg py-1 text-start font-normal aria-[current=page]:bg-sidebar-accent ${compact ? "min-h-7 px-1.5" : "min-h-8 px-2"} ${status === "unread" ? "font-medium text-foreground" : "text-foreground/80"}`}
+    className={`h-7 min-h-7 w-full min-w-0 justify-start gap-2 rounded-lg py-0 text-start font-normal aria-[current=page]:bg-sidebar-accent ${compact ? "px-1.5" : "pe-2 ps-2"} ${status === "unread" ? "text-foreground" : "text-foreground/75"}`}
     onClick={() => onOpen(row.threadId)}>
-    {status ? <ThreadStatusMark status={status} /> : <MessageCircle size={13} className="shrink-0 text-muted-foreground" aria-hidden="true" />}
+    {/* The icon column is as wide as the Mico's avatar, so titles line up with its name. */}
+    {compact ? mark : <span className="flex w-8 shrink-0 justify-center">{mark}</span>}
     <span className="min-w-0 flex-1 truncate text-[13px]" dir="auto" title={title}>{title}</span>
-    {row.updatedAt ? <time dateTime={row.updatedAt} className="shrink-0 text-[11px] text-faint-foreground">{formatRelativeTime(row.updatedAt)}</time> : null}
+    {row.updatedAt ? <time dateTime={row.updatedAt} className="shrink-0 text-[11px] tabular-nums text-faint-foreground">{formatShortRelativeTime(row.updatedAt)}</time> : null}
   </Button>;
 }
 
 /**
- * The conversations under an expanded Mico row: every one that needs a look, then the most
- * recent others, with "Show N more" / "Show less". A click opens the conversation.
+ * The conversations under an expanded Mico row: the main chat (with "New topic" on it) and three
+ * conversations, with "Show N more" / "Show less". A click opens the conversation.
  */
 export function SidebarMicoConversations({ rows, all, onToggleAll, activeThreadId, onOpen, onMain, onNew, loading = false }: {
   rows: readonly ConversationRow[];
@@ -37,22 +39,23 @@ export function SidebarMicoConversations({ rows, all, onToggleAll, activeThreadI
   onNew?: () => void;
 }) {
   const { t } = useLingui();
-  const { needLook, recent, hidden, total } = sidebarConversationRows(rows, all);
-  const shown = [...needLook, ...recent];
+  const { shown, hidden, total } = sidebarConversationRows(rows, all, activeThreadId);
   return <fieldset data-testid="sidebar-mico-conversations" aria-label={t`Conversations`}
-    className="m-0 ms-[34px] flex min-w-0 flex-col gap-px border-0 border-s border-sidebar-border p-0 ps-1.5 pb-1">
-    {onMain && <Button size="sm" variant="ghost" className="h-7 justify-start gap-2 px-2 text-xs" onClick={onMain}>
-      <House size={13} />{t`Main chat`}
-    </Button>}
+    className="m-0 flex min-w-0 flex-col gap-px border-0 p-0 pb-1">
+    {onMain && <div className="group/main relative min-w-0">
+      <Button size="sm" variant="ghost" className="h-7 min-h-7 w-full justify-start gap-2 rounded-lg py-0 pe-9 ps-2 text-[13px] font-normal text-foreground/75" onClick={onMain}>
+        <span className="flex w-8 shrink-0 justify-center"><House size={13} className="text-muted-foreground" aria-hidden="true" /></span>{t`Main chat`}
+      </Button>
+      {onNew && <Button size="icon-xs" variant="ghost" aria-label={t`New topic`} title={t`New topic`}
+        className="absolute end-0.5 top-1/2 size-6 -translate-y-1/2 text-muted-foreground opacity-0 group-hover/main:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100"
+        onClick={onNew}><Plus size={14} aria-hidden="true" /></Button>}
+    </div>}
     {shown.map(row => <ConversationLine key={row.threadId} row={row} active={row.threadId === activeThreadId} onOpen={onOpen} />)}
-    {!total && (loading || !onNew) ? <p className="px-2 py-1 text-xs text-muted-foreground">{loading ? t`Loading…` : t`No conversations yet`}</p> : null}
-    {hidden > 0 || all && total > needLook.length + 3 ? <Button size="xs" variant="ghost" className="self-start px-2 font-normal text-muted-foreground"
+    {!total && (loading || !onNew) ? <p className="py-1 pe-2 ps-12 text-xs text-muted-foreground">{loading ? t`Loading…` : t`No conversations yet`}</p> : null}
+    {hidden > 0 || all && total > SIDEBAR_CONVERSATIONS ? <Button size="xs" variant="ghost" className="self-start pe-2 ps-12 font-normal text-muted-foreground"
       aria-expanded={all} onClick={onToggleAll}>
       {all ? t`Show less` : t`Show ${hidden} more`}
     </Button> : null}
-    {onNew && <Button size="sm" variant="ghost" className="h-7 justify-start gap-2 px-2 text-xs text-primary" onClick={onNew}>
-      <Plus size={13} />{t`New topic`}
-    </Button>}
   </fieldset>;
 }
 
@@ -66,8 +69,8 @@ export function HoverConversations({ rows, summary, onOpen }: {
   onOpen: (threadId: string) => void;
 }) {
   const { t } = useLingui();
-  const { needLook, recent, total } = sidebarConversationRows(rows);
-  const shown = [...needLook, ...recent].slice(0, 6);
+  const { shown: ranked, total } = sidebarConversationRows(rows, true);
+  const shown = ranked.slice(0, 6);
   if (!total && !summary?.open) return null;
   const open = total || summary?.open || 0;
   const count = summary?.waiting ?? 0;

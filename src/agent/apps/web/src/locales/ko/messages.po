@@ -9065,3 +9065,7 @@ msgstr "{title} 펼치기"
 
 msgid "Collapse {title}"
 msgstr "{title} 접기"
+
+#: src/pages/shell/sidebar-roster.tsx
+msgid "{waitingCount} need you"
+msgstr "{waitingCount}개가 기다리고 있어요"

@@ -9263,3 +9263,7 @@ msgstr "{title} uitklappen"
 
 msgid "Collapse {title}"
 msgstr "{title} inklappen"
+
+#: src/pages/shell/sidebar-roster.tsx
+msgid "{waitingCount} need you"
+msgstr "{waitingCount} hebben je nodig"

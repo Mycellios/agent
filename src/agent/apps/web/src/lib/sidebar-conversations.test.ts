@@ -23,13 +23,13 @@ describe("conversations under a Mico in the sidebar", () => {
     row("deleting", { deleteAfter: at(-1) }),
   ];
 
-  it("lists every conversation that needs a look, then the three most recent others", () => {
+  it("lists three: the open one, then waiting, unread and the most recent", () => {
     const shown = sidebarConversationRows(rows);
-    expect(shown.needLook.map(item => item.threadId)).toEqual(["failed", "reply", "asks"]);
-    expect(shown.recent.map(item => item.threadId)).toEqual(["new", "mid", "older"]);
-    expect(shown.hidden).toBe(1);
+    expect(shown.shown.map(item => item.threadId)).toEqual(["asks", "reply", "new"]);
+    expect(shown.hidden).toBe(4);
     expect(shown.total).toBe(7);
-    expect(sidebarConversationRows(rows, true).recent.map(item => item.threadId)).toEqual(["new", "mid", "older", "old"]);
+    expect(sidebarConversationRows(rows, false, "old").shown.map(item => item.threadId)[0]).toBe("old");
+    expect(sidebarConversationRows(rows, true).shown).toHaveLength(7);
   });
 
   it("leaves project sessions to their project and shares the tabs' list key", () => {

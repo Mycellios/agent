@@ -9263,3 +9263,7 @@ msgstr "展开 {title}"
 
 msgid "Collapse {title}"
 msgstr "折叠 {title}"
+
+#: src/pages/shell/sidebar-roster.tsx
+msgid "{waitingCount} need you"
+msgstr "{waitingCount} need you"

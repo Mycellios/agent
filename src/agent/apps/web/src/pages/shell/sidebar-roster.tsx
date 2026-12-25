@@ -27,7 +27,7 @@ import {
   ContextMenuTrigger,
   GroupAvatar,
 } from "@mycellios/ui-web";
-import { Check, ChevronRight, Columns2, Folder, FolderOpen, FolderPlus, MoreHorizontal, Pencil, Pin, Star, Trash2 } from "lucide-react";
+import { Check, ChevronRight, Columns2, Folder, FolderOpen, FolderPlus, MoreHorizontal, Pencil, Pin, Star, Trash2, CircleAlert, LoaderCircle, MessageCircleQuestion } from "lucide-react";
 
 // Space header controls stay quiet until the header is hovered or a control has focus.
 const hoverReveal = "opacity-0 transition-opacity group-hover/space-header:opacity-100 group-focus-within/space-header:opacity-100";
@@ -402,6 +402,12 @@ export function SidebarRoster({
                 const rosterLine = item.kind === "bot"
                   ? desktopMico || !compact ? preview : null
                   : compact ? null : preview || item.chat.members.map(member => member.name).join(", ");
+                const waitingCount = item.kind === "bot" ? Math.max(1, item.chat.conversations?.waiting ?? 0) : 0;
+                const rowState = signal === "answer" || signal === "takeover" || signal === "conversation-waiting"
+                  ? { Icon: MessageCircleQuestion, tone: "text-warning", label: waitingCount > 1 ? t`${waitingCount} need you` : t`Needs you` }
+                  : signal === "error" ? { Icon: CircleAlert, tone: "text-destructive", label: t`Error` }
+                  : signal === "working" ? { Icon: LoaderCircle, tone: "text-muted-foreground", label: t`Working…` }
+                  : null;
                 const rowDropTarget: RosterDropTarget | null =
                   item.chat.spaceId !== bootstrapMe?.spaceId
                     ? null
@@ -625,7 +631,14 @@ export function SidebarRoster({
                             ) : null}
                           </div>
                         </div>
-                        {rosterLine ? (
+                        {rowState && (desktopMico || !compact) ? (
+                          // The dot on the avatar already names the state to assistive technology.
+                          <div aria-hidden="true" data-roster-state={signal}
+                            className={`flex min-w-0 items-center gap-1 ${rowState.tone} ${mobile ? "mt-0.5 text-sm" : "text-xs"}`}>
+                            <rowState.Icon size={12} className={`shrink-0 ${signal === "working" ? "animate-spin motion-reduce:animate-none" : ""}`} />
+                            <span className="truncate">{rowState.label}</span>
+                          </div>
+                        ) : rosterLine ? (
                           <div dir="auto" data-roster-preview="true"
                             className={`truncate font-normal text-muted-foreground ${mobile ? "mt-0.5 text-sm" : "text-xs"}`}>
                             {rosterLine}
@@ -696,7 +709,7 @@ export function SidebarRoster({
                     )}
                     {expandable && item.chat.spaceId === bootstrapMe?.spaceId && (
                       <Button size="icon-xs" variant="ghost" aria-label={pinned ? t`Unpin` : t`Pin`} title={pinned ? t`Unpin` : t`Pin`}
-                        className={`absolute end-7 top-1/2 size-6 -translate-y-1/2 text-muted-foreground ${mobile || pinned ? "" : "opacity-0 group-hover/row:opacity-100 focus-visible:opacity-100"}`}
+                        className={`absolute end-7 top-1/2 size-6 -translate-y-1/2 text-muted-foreground ${mobile ? "" : "opacity-0 group-hover/row:opacity-100 focus-visible:opacity-100"}`}
                         onClick={() => onTogglePin(item.chat.id, !pinned)}>
                         {mobile ? <Star size={13} /> : <Pin size={13} fill={pinned ? "currentColor" : "none"} />}
                       </Button>
