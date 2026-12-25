@@ -112,7 +112,7 @@ it("shows a muted desktop folder preview and hides script envelopes with their p
     await act(() => root.render(<SidebarRoster {...props} />));
     expect(host.textContent).toContain("Work");
     const writer = host.querySelector('[data-roster-bot-id="a"]')!;
-    expect(writer.querySelector("[data-roster-bot-name]")?.classList.contains("font-medium")).toBe(true);
+    expect(writer.querySelector("[data-roster-bot-name]")?.classList.contains("font-semibold")).toBe(true);
     // A desktop row is one line at rest; the last message stays in the hover card.
     expect(writer.querySelector("[data-roster-preview]")).toBeNull();
     expect(host.textContent).toContain("Helper");

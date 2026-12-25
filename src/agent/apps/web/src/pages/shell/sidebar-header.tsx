@@ -42,7 +42,7 @@ type PendingFilter = {
   onChange: (active: boolean) => void;
 };
 
-const filterButtonClass = "relative h-8 rounded-none border-0 px-0 text-[13px] font-medium text-muted-foreground hover:bg-transparent aria-pressed:text-foreground after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 aria-pressed:after:bg-current";
+const filterButtonClass = "relative h-9 rounded-none border-0 px-0 text-[13px] font-medium text-muted-foreground hover:bg-transparent aria-pressed:text-foreground after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 aria-pressed:after:bg-current";
 
 function SidebarChatFilters({ statusFilter, pendingFilter }: { statusFilter: ReactNode; pendingFilter?: PendingFilter }) {
   const { t } = useLingui();

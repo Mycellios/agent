@@ -294,7 +294,7 @@ export function SidebarRoster({
                   <ContextMenu disabled={!section}>
                     <ContextMenuTrigger
                       render={<CollapsibleTrigger />}
-                      className={`flex min-w-0 items-center gap-2 rounded-lg px-2.5 ${mobile ? "min-h-10 justify-start text-[13px] font-semibold tracking-tight text-muted-foreground" : `justify-between py-1 text-xs ${section ? "font-medium text-foreground" : "font-normal text-muted-foreground"}`} ${micos ? "col-start-1 row-start-1 w-full" : "flex-1"}`}
+                      className={`flex min-w-0 items-center gap-2 rounded-lg px-2.5 ${mobile ? "min-h-10 justify-start text-[13px] font-semibold tracking-tight text-muted-foreground" : `justify-between py-1 ${desktop && micos ? "min-h-8 text-[13px]" : "text-xs"} ${section ? "font-medium text-foreground" : "font-normal text-muted-foreground"}`} ${micos ? "col-start-1 row-start-1 w-full" : "flex-1"}`}
                       onContextMenu={
                         section
                           ? (event) => event.currentTarget.focus()
@@ -424,7 +424,6 @@ export function SidebarRoster({
                   : null;
                 const rowName = desktopMico && shortNames.get(shortName(item.chat.name))?.size === 1
                   ? shortName(item.chat.name) : item.chat.name;
-                const unreadMark = Boolean(item.chat.unread) || conversationUnread;
                 const rowDropTarget: RosterDropTarget | null =
                   item.chat.spaceId !== bootstrapMe?.spaceId
                     ? null
@@ -446,7 +445,7 @@ export function SidebarRoster({
                     <BotAvatar
                       color={item.chat.color}
                       identity={item.chat.id}
-                      size={desktopMico ? (pinned ? 32 : 26) : mini ? 46 : tiles ? 34 : botsSidebarDensity === "compact" ? 24 : 28}
+                      size={desktopMico ? 36 : mini ? 46 : tiles ? 34 : botsSidebarDensity === "compact" ? 24 : 28}
                       status={item.chat.status}
                       unread={Boolean(item.chat.unread)}
                     />
@@ -582,12 +581,12 @@ export function SidebarRoster({
                     className={`flex items-center ${
                       tiles ? "h-[74px] w-full min-w-0 flex-col justify-center gap-1 rounded-xl px-0.5 text-[11.5px]"
                         : mini ? "mx-auto size-12 justify-center rounded-xl"
-                        : `w-full gap-2 rounded-lg ps-2 py-1 ${!expandable ? "pe-2"
+                        : `w-full rounded-[10px] ps-2 py-1 ${desktopMico ? "gap-3" : "gap-2"} ${!expandable ? "pe-2"
                           : desktopMico
                             // Room for the row's buttons only while they show.
                             ? `${expanded ? "pe-9" : "pe-2"} ${parallel ? "group-hover/row:pe-20 group-focus-within/row:pe-20 pointer-coarse:pe-20" : "group-hover/row:pe-14 group-focus-within/row:pe-14 pointer-coarse:pe-14"}`
                             : parallel ? "pe-20" : "pe-14"
-                        } ${mobile ? "min-h-11" : desktopMico ? needsYou || rowError ? "min-h-11" : "min-h-10" : botsSidebarDensity === "compact" ? "min-h-9" : "min-h-[38px]"}`
+                        } ${mobile ? "min-h-11" : desktopMico ? "min-h-[52px]" : botsSidebarDensity === "compact" ? "min-h-9" : "min-h-[38px]"}`
                     } text-start ${
                       item.kind === "bot" && sidebarChatOrder === "manual" ? "cursor-grab active:cursor-grabbing" : ""
                     } ${
@@ -596,7 +595,7 @@ export function SidebarRoster({
                         : "group-hover/row:bg-accent"
                     }`}
                   >
-                    {desktopMico ? <span className="flex w-8 shrink-0 justify-center">{markedAvatar}</span> : markedAvatar}
+                    {desktopMico ? <span className="flex w-9 shrink-0 justify-center">{markedAvatar}</span> : markedAvatar}
                     {tiles ? <span dir="auto" title={item.chat.name} data-roster-bot-name={item.kind === "bot" ? "" : undefined}
                       className="w-full truncate text-center">{item.kind === "bot" ? item.chat.name.split(/\s+·\s+/, 1)[0] : item.chat.name}</span> : !mini ? (
                       <div className="min-w-0 flex-1">
@@ -605,8 +604,8 @@ export function SidebarRoster({
                             <span
                               dir="auto"
                               data-roster-bot-name={item.kind === "bot" ? "" : undefined}
-                              className={`min-w-0 truncate text-foreground ${mobile ? "text-sm" : "text-[13px]"} ${
-                                mobile || (desktopMico ? unreadMark : pinned || item.chat.unread) ? "font-semibold" : "font-medium"
+                              className={`min-w-0 truncate text-foreground ${mobile ? "text-sm" : desktopMico ? "text-[15px] leading-5" : "text-[13px]"} ${
+                                mobile || desktopMico || pinned || item.chat.unread ? "font-semibold" : "font-medium"
                               }`}
                             >
                               {rowName}
@@ -622,8 +621,8 @@ export function SidebarRoster({
                           <div className="flex shrink-0 items-center gap-1.5">
                             {desktopMico && (rowError || signal === "working") ? (
                               <span aria-hidden="true" title={statusLabel ?? undefined} data-roster-status={rowError ? "error" : item.chat.status}>
-                                {rowError ? <TriangleAlert size={14} className="text-warning" />
-                                  : <LoaderCircle size={12} className="animate-spin text-muted-foreground motion-reduce:animate-none" />}
+                                {rowError ? <TriangleAlert size={16} className="text-warning" />
+                                  : <LoaderCircle size={16} className="animate-spin text-muted-foreground motion-reduce:animate-none" />}
                               </span>
                             ) : null}
                             {desktopMico && needsYou && !rowError ? (
@@ -642,7 +641,7 @@ export function SidebarRoster({
                                 aria-hidden="true"
                                 data-roster-unread-dot
                                 data-roster-unread-count={unreadText}
-                                className="inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-unread px-1 text-[10px] font-semibold leading-none text-white tabular-nums"
+                                className={`inline-flex items-center justify-center rounded-full bg-unread px-1 font-semibold leading-none text-white tabular-nums ${desktopMico ? "h-[18px] min-w-[18px] text-xs" : "h-4 min-w-4 text-[10px]"}`}
                               >
                                 {unreadText}
                               </span>
@@ -665,8 +664,8 @@ export function SidebarRoster({
                         {rowState && (desktopMico ? needsYou || signal === "error" : !compact) ? (
                           // The dot on the avatar already names the state to assistive technology.
                           <div aria-hidden="true" data-roster-state={signal}
-                            className={`flex min-w-0 items-center gap-1 ${rowState.tone} ${mobile ? "mt-0.5 text-sm" : "text-xs"}`}>
-                            <rowState.Icon size={12} className={`shrink-0 ${signal === "working" ? "animate-spin motion-reduce:animate-none" : ""}`} />
+                            className={`flex min-w-0 items-center gap-1 ${rowState.tone} ${mobile ? "mt-0.5 text-sm" : desktopMico ? "text-[13px] leading-[17px]" : "text-xs"}`}>
+                            <rowState.Icon size={desktopMico ? 14 : 12} className={`shrink-0 ${signal === "working" ? "animate-spin motion-reduce:animate-none" : ""}`} />
                             <span className="truncate">{rowState.label}</span>
                           </div>
                         ) : rosterLine ? (
@@ -753,7 +752,7 @@ export function SidebarRoster({
                         className={`absolute end-0.5 top-1/2 size-7 -translate-y-1/2 rounded text-muted-foreground hover:bg-background hover:text-foreground ${mobile || expanded ? "" : "opacity-0 group-hover/row:opacity-100 group-focus-within/row:opacity-100 pointer-coarse:opacity-100"}`}
                         onClick={() => setMicoConversationsOpen(item.chat.id, !expanded)}
                       >
-                        <ChevronRight size={13} aria-hidden="true" className={`transition-transform rtl:-scale-x-100 ${expanded ? "rotate-90 rtl:-rotate-90" : ""}`} />
+                        <ChevronRight size={mobile ? 13 : 16} aria-hidden="true" className={`transition-transform rtl:-scale-x-100 ${expanded ? "rotate-90 rtl:-rotate-90" : ""}`} />
                       </Button>
                     ) : null}
                   </div>

@@ -15,13 +15,13 @@ function ConversationLine({ row, active, compact = false, onOpen }: {
   const name = row.title || t`New conversation`;
   // A pasted address says nothing in a narrow list; the full title stays on hover.
   const title = name.replace(/https?:\/\/\S+/g, "").trim() || name;
-  const mark = status ? <ThreadStatusMark status={status} /> : <MessageCircle size={13} className="shrink-0 text-muted-foreground" aria-hidden="true" />;
+  const mark = status ? <ThreadStatusMark status={status} /> : <MessageCircle size={compact ? 13 : 16} className="shrink-0 text-muted-foreground" aria-hidden="true" />;
   return <Button size="sm" variant="ghost" data-sidebar-conversation={row.threadId} aria-current={active ? "page" : undefined}
-    className={`h-7 min-h-7 w-full min-w-0 justify-start gap-2 rounded-lg py-0 text-start font-normal aria-[current=page]:bg-sidebar-accent ${compact ? "px-1.5" : "pe-2 ps-2"} ${status === "unread" ? "text-foreground" : "text-foreground/75"}`}
+    className={`w-full min-w-0 justify-start rounded-[10px] py-0 text-start font-normal aria-[current=page]:bg-sidebar-accent ${compact ? "h-7 min-h-7 gap-2 px-1.5" : "h-[34px] min-h-[34px] gap-3 pe-2 ps-2"} ${status === "unread" ? "text-foreground" : "text-foreground/75"}`}
     title={row.updatedAt ? `${name} · ${formatShortRelativeTime(row.updatedAt)}` : name} onClick={() => onOpen(row.threadId)}>
     {/* The icon column is as wide as the Mico's avatar, so titles line up with its name. */}
-    {compact ? mark : <span className="flex w-8 shrink-0 justify-center">{mark}</span>}
-    <span className="min-w-0 flex-1 truncate text-[13px]" dir="auto">{title}</span>
+    {compact ? mark : <span className="flex w-9 shrink-0 justify-center">{mark}</span>}
+    <span className={`min-w-0 flex-1 truncate ${compact ? "text-[13px]" : "text-sm leading-[18px]"}`} dir="auto">{title}</span>
   </Button>;
 }
 
@@ -44,16 +44,16 @@ export function SidebarMicoConversations({ rows, all, onToggleAll, activeThreadI
   return <fieldset data-testid="sidebar-mico-conversations" aria-label={t`Conversations`}
     className="m-0 flex min-w-0 flex-col gap-px border-0 p-0 pb-1">
     {onMain && <div className="group/main relative min-w-0">
-      <Button size="sm" variant="ghost" className="h-7 min-h-7 w-full justify-start gap-2 rounded-lg py-0 pe-9 ps-2 text-[13px] font-normal text-foreground/75" onClick={onMain}>
-        <span className="flex w-8 shrink-0 justify-center"><House size={13} className="text-muted-foreground" aria-hidden="true" /></span>{t`Main chat`}
+      <Button size="sm" variant="ghost" className="h-[34px] min-h-[34px] w-full justify-start gap-3 rounded-[10px] py-0 pe-9 ps-2 text-sm font-normal text-foreground/75" onClick={onMain}>
+        <span className="flex w-9 shrink-0 justify-center"><House size={16} className="text-muted-foreground" aria-hidden="true" /></span>{t`Main chat`}
       </Button>
       {onNew && <Button size="icon-xs" variant="ghost" aria-label={t`New topic`} title={t`New topic`}
         className="absolute end-0.5 top-1/2 size-6 -translate-y-1/2 text-muted-foreground opacity-0 group-hover/main:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100"
         onClick={onNew}><Plus size={14} aria-hidden="true" /></Button>}
     </div>}
     {shown.map(row => <ConversationLine key={row.threadId} row={row} active={row.threadId === activeThreadId} onOpen={onOpen} />)}
-    {!total && (loading || !onNew) ? <p className="py-1 pe-2 ps-12 text-xs text-muted-foreground">{loading ? t`Loading…` : t`No conversations yet`}</p> : null}
-    {hidden > 0 || all && total > live ? <Button size="xs" variant="ghost" className="self-start pe-2 ps-12 font-normal text-muted-foreground"
+    {!total && (loading || !onNew) ? <p className="py-1 pe-2 ps-14 text-[13px] text-muted-foreground">{loading ? t`Loading…` : t`No conversations yet`}</p> : null}
+    {hidden > 0 || all && total > live ? <Button size="xs" variant="ghost" className="self-start pe-2 ps-14 text-[13px] font-normal text-muted-foreground"
       aria-expanded={all} onClick={onToggleAll}>
       {all ? t`Show less` : t`View all (${total})`}
     </Button> : null}
