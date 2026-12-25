@@ -1,4 +1,3 @@
-import mark from "../../../public/mycellios/mark.png";
 import { ServerConnections } from "../../components/ServerConnections";
 import { useLingui } from "@lingui/react/macro";
 import type { Bot } from "@mycellios/contracts";
@@ -135,10 +134,7 @@ export function SidebarHeader({
     >
       {mobile ? <Button variant="floating" size="icon-lg" className="size-11 shrink-0 rounded-full" aria-label={onOpenNavigation ? t`Workspace navigation` : t`Close navigation`} onClick={onOpenNavigation ?? (() => setMobileSidebarOpen(false))}><PanelLeftOpen size={22} /></Button> : null}
       {mobile ? <div className="order-last min-w-0 basis-full"><ServerConnections /></div> : null}
-      <div className={`relative flex shrink-0 items-center ${mobile ? "gap-2" : "gap-0.5"} ${mini ? "flex-col" : mobile ? "ms-auto" : "col-span-2 w-full"}`}>
-        {!mini && !mobile && <div className="me-auto flex min-w-0 items-center gap-2 px-1 text-sm font-semibold">
-          <img src={mark} width={22} height={22} alt="" /><span className="truncate">Mycellios</span>
-        </div>}
+      <div className={`relative flex shrink-0 items-center ${mobile ? "gap-2" : "gap-0.5"} ${mini ? "flex-col" : mobile ? "ms-auto" : "col-span-2 w-full justify-end"}`}>
         {!mini ? <div className="hidden items-center md:flex" data-guest-allowed>
           <IconTooltip label={t`Back`}><Button variant="ghost" size="icon-sm" className="app-no-drag size-7" aria-label={t`Back`} disabled={!history.canBack} onClick={history.back}><ArrowLeft size={15} /></Button></IconTooltip>
           <IconTooltip label={t`Forward`}><Button variant="ghost" size="icon-sm" className="app-no-drag size-7" aria-label={t`Forward`} disabled={!history.canForward} onClick={history.forward}><ArrowRight size={15} /></Button></IconTooltip>
