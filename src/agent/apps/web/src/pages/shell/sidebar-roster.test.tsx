@@ -116,7 +116,7 @@ it("shows a muted desktop folder preview and hides script envelopes with their p
     await act(() => root.render(<SidebarRoster {...props} />));
     expect(host.textContent).toContain("Work");
     const writer = host.querySelector('[data-roster-bot-id="a"]')!;
-    expect(writer.querySelector("[data-roster-bot-name]")?.classList.contains("font-semibold")).toBe(true);
+    expect(writer.querySelector("[data-roster-bot-name]")?.classList.contains("font-medium")).toBe(true);
     const preview = writer.querySelector("[data-roster-preview]");
     expect(preview?.textContent).toBe("Draft ready");
     expect(preview?.classList.contains("text-muted-foreground")).toBe(true);
