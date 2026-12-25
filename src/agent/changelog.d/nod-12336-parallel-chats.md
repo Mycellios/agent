@@ -5,3 +5,4 @@
 - Open recent completed tasks from the main chat alongside ongoing work.
 - Open sidebar search without redrawing the chat and clear outdated matches when the query changes.
 - Start a chat from the + beside Search, or press Ctrl/Cmd+N in Desktop. The same menu creates Micos, groups and projects. Create folders from the Micos or Chat folders section menu.
+- Open Activity from the bell below Micos in the desktop navigation bar. Its badge shows pending decisions.

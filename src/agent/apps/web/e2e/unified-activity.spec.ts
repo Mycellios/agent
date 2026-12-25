@@ -1,5 +1,24 @@
 import { expect, test } from "@playwright/test";
 
+test("the fixed Activity bell opens the feed and Micos returns to chats", async ({ page }) => {
+  await page.goto("/e2e/fixtures/actividad.html");
+  const rail = page.getByTestId("workspace-rail");
+  const micos = rail.getByRole("button", { name: "Micos", exact: true });
+  const bell = rail.getByTestId("needs-you-overview-open");
+  await expect(page.getByTestId("needs-you-overview-open")).toHaveCount(1);
+  await expect(bell).toHaveAccessibleName("Actividad 2");
+  await micos.click();
+  await expect(page.getByTestId("activity-feed")).toBeHidden();
+  await bell.click();
+  await expect(page.getByTestId("activity-feed")).toBeVisible();
+  await expect(bell).toHaveAttribute("aria-current", "page");
+  await expect(micos).not.toHaveAttribute("aria-current", "page");
+  await micos.click();
+  await expect(page.getByTestId("activity-feed")).toBeHidden();
+  await expect(micos).toHaveAttribute("aria-current", "page");
+  await expect(bell).not.toHaveAttribute("aria-current", "page");
+});
+
 test("Activity opens a specific topic while a Mico opens its main chat", async ({ page }) => {
   await page.goto("/e2e/fixtures/actividad.html");
   const feed = page.getByTestId("activity-feed");

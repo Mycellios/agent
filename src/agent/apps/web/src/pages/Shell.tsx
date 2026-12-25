@@ -5243,6 +5243,9 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
       <Button variant="ghost" size="icon-lg" className="-me-2 -mt-1 size-11 shrink-0" aria-label={t`Close navigation`} onClick={() => mobileNavigation.close()}><X aria-hidden /></Button>
     </div> : undefined}
     footer={mobile ? sidebarFooter(() => mobileNavigation.close()) : undefined}
+    activityView={activityView}
+    activityButton={!mobile && !isMobileSidebar && activitySpace ?
+      <ActivityButton state={activity} mobile={false} open={activityView} onOpen={showActivity} /> : undefined}
     invite={!mobile && userId ? <InviteFriends key={userId} userId={userId} className="rk-rail-button" /> : undefined}
     onNavigate={mobile ? () => mobileNavigation.close() : undefined}
     apps={appsOpen} library={libraryView} memory={memoryView} onMemory={() => showMemory()} onApps={openApps} integrations={marketplaceView && activeMarketplaceTab === "apps"} onMarketIntegrations={() => showMarketplace("apps")} networkStats={networkView} onNetworkStats={showNetworkStats}
@@ -5451,8 +5454,8 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
                   }}
                 />
               ) : null}
-              {!miniSidebar && !activityMode && !showSpaceSearch && activitySpace ?
-                <ActivityButton state={activity} mobile={isMobileSidebar} open={activityView} onOpen={showActivity} /> : null}
+              {isMobileSidebar && !miniSidebar && !activityMode && !showSpaceSearch && activitySpace ?
+                <ActivityButton state={activity} mobile open={activityView} onOpen={showActivity} /> : null}
               <SidebarRoster
                 onTogglePin={(botId, pinned) => {
                   void rpc.bots.update({ botId, pinned }).then(() => refreshBots())

@@ -4,6 +4,7 @@ import {
 } from "@mycellios/contracts";
 import { BotAvatar, Button, Disclosure } from "@mycellios/ui-web";
 import { activityFeed, type ActivityRoster } from "../lib/activity-feed";
+import { IconTooltip } from "./IconTooltip";
 import { NeedsYouGroup } from "../pages/shell/needs-you-group";
 import { ArrowLeft, Bell, Check, ChevronRight, ThumbsDown, ThumbsUp, Users } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -220,14 +221,20 @@ export function ActivityButton({ state, mobile, open, onOpen }: {
 }) {
   const { t } = useLingui();
   const count = state.feed.count;
-  return <Button variant="ghost" data-testid="needs-you-overview-open" aria-current={open ? "page" : undefined}
-    className={`w-full justify-start gap-2 px-2 aria-[current=page]:bg-accent ${mobile ? "min-h-11 text-sm" : "min-h-9 text-[13px]"}`}
+  const label = t`Activity`;
+  const badge = count > 0 ? `${count}${state.incomplete || state.cursor ? "+" : ""}` : "";
+  const button = <Button variant="ghost" size={mobile ? "default" : "icon"} data-testid="needs-you-overview-open"
+    aria-label={badge ? `${label} ${badge}` : label} aria-current={open ? "page" : undefined}
+    className={mobile ? "w-full justify-start gap-2 px-2 aria-[current=page]:bg-accent min-h-11 text-sm" : "app-no-drag rk-rail-button"}
     onClick={onOpen}>
-    <Bell aria-hidden size={16} />{t`Activity`}
-    {count > 0 ? <span data-testid="activity-decisions" className="ms-auto rounded-full bg-warning/15 px-2 text-xs font-medium tabular-nums text-warning">
-      {count}{state.incomplete || state.cursor ? "+" : ""}
-    </span> : null}
+    <Bell aria-hidden size={mobile ? 16 : 20} strokeWidth={mobile ? 2 : 1.6} />{mobile && label}
+    {badge && <span data-testid="activity-decisions" className={mobile
+      ? "ms-auto rounded-full bg-warning/15 px-2 text-xs font-medium tabular-nums text-warning"
+      : "absolute -end-1 top-0 min-w-4 rounded-full bg-amber-400 px-1 text-[10px] font-semibold leading-4 tabular-nums text-amber-950"}>
+      {badge}
+    </span>}
   </Button>;
+  return mobile ? button : <IconTooltip label={label} side="right">{button}</IconTooltip>;
 }
 
 export function NeedsYouOverview({ state, mobile = false, openChat, onBack, openMicoPc, openModels, dismissRunErrors,

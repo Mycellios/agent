@@ -1063,7 +1063,9 @@
   Headscale transport evidence does not certify Tailscale SaaS browser consent.
 
 - Activity (`?view=activity`) combines pending decisions and unread conversations
-  for the selected Space. Only decisions count toward its badge. Opening the list
+  for the selected Space. Only decisions count toward its badge. Keep the Activity
+  bell in the desktop workspace rail and the mobile sidebar. Run history stays separate.
+  Opening the list
   must not mark the underlying chat read. Mico rows open the main chat, while
   Activity links target the exact thread. Conversations order keeps pins first
   across folders within each Space. Manual order restores the folder tree.

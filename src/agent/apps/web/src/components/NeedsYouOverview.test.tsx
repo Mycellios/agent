@@ -5,6 +5,9 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Bot, InboxTask, NeedsYouItem, NeedsYouList } from "@mycellios/contracts";
 vi.mock("@lingui/react/macro", () => ({ useLingui: () => ({ t: (strings: TemplateStringsArray, ...values: unknown[]) => strings.reduce((out, text, i) => out + text + (values[i] ?? ""), "") }) }));
+vi.mock("./IconTooltip", () => ({
+  IconTooltip: ({ children, label }: { children: ReactNode; label: string }) => <div title={label}>{children}</div>,
+}));
 vi.mock("../lib/relative-time", () => ({ formatRelativeTime: () => "1h ago" }));
 vi.mock("@mycellios/ui-web", () => ({
   Button: ({ children, variant: _, size: __, ...props }: Record<string, unknown> & { children: ReactNode }) => <button type="button" {...props}>{children}</button>,
@@ -417,7 +420,7 @@ describe("unified activity", () => {
 });
 
 it("refreshes decisions when returning from a chat and keeps the badge separate from unread totals", async () => {
-  const rpc = { needsYou: { list: vi.fn().mockResolvedValueOnce(list({ items: [item({})] })).mockResolvedValueOnce(list({})) } };
+  const rpc = { needsYou: { list: vi.fn().mockResolvedValueOnce(list({ items: [item({})], truncated: true })).mockResolvedValueOnce(list({})) } };
   const roster = { spaceId: "s", groups: [], bots: [{ id: "a", spaceId: "s", name: "Ana", status: "idle",
     unread: true, unreadCount: 4, updatedAt: item({}).since } as Bot] };
   function View({ open }: { open: boolean }) {
@@ -428,9 +431,14 @@ it("refreshes decisions when returning from a chat and keeps the badge separate 
     </>;
   }
   await act(async () => root.render(<View open={false} />));
-  expect(openButton()?.textContent).toBe("Activity1");
+  expect(openButton()?.textContent).toBe("1+");
+  expect(openButton()?.getAttribute("aria-label")).toBe("Activity 1+");
+  expect(openButton()?.parentElement?.title).toBe("Activity");
+  expect(openButton()?.hasAttribute("aria-current")).toBe(false);
   await act(async () => root.render(<View open />));
-  expect(openButton()?.textContent).toBe("Activity");
+  expect(openButton()?.querySelector("[data-testid=activity-decisions]")).toBeNull();
+  expect(openButton()?.getAttribute("aria-label")).toBe("Activity");
+  expect(openButton()?.getAttribute("aria-current")).toBe("page");
   expect(el.querySelector("header")?.textContent).toContain("4 new messages · 1 unread chat");
   expect(rpc.needsYou.list).toHaveBeenCalledTimes(2);
 });
