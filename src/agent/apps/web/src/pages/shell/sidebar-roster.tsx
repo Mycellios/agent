@@ -25,6 +25,10 @@ import {
   ContextMenuSubContent,
   ContextMenuSubTrigger,
   ContextMenuTrigger,
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
   GroupAvatar,
 } from "@mycellios/ui-web";
 import { Check, ChevronRight, Columns2, Folder, FolderOpen, FolderPlus, MoreHorizontal, Pencil, Star, Trash2 } from "lucide-react";
@@ -32,7 +36,7 @@ import { Check, ChevronRight, Columns2, Folder, FolderOpen, FolderPlus, MoreHori
 // Space header controls stay quiet until the header is hovered or a control has focus.
 const hoverReveal = "opacity-0 transition-opacity group-hover/space-header:opacity-100 group-focus-within/space-header:opacity-100";
 import type { Dispatch, ReactNode, RefObject, SetStateAction } from "react";
-import { Fragment, Suspense, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ROSTER_HOVER_INTENT_MS, type RosterHistoryTarget, rosterHistoryPreloads } from "../../lib/roster-history-preload";
 import { revealActiveRosterRow } from "../../lib/roster-active-scroll";
 import { IconTooltip } from "../../components/IconTooltip";
@@ -50,7 +54,60 @@ import type { RosterDropAction, RosterDropTarget } from "./roster-drop";
 import { type sidebarGroupsForSpaces, splitRosterChats } from "./space-sidebar";
 
 const VISIBLE_MICOS = 4;
-const VISIBLE_FAVORITES = 8;
+const MOBILE_VISIBLE_FAVORITES = 8;
+const FAVORITE_SIZE = 40;
+
+function RosterRows<T extends { kind: string; chat: { id: string } }>({
+  rows, strip, activeKey, children,
+}: {
+  rows: readonly T[];
+  strip: boolean;
+  activeKey: string;
+  children: (row: T, overflow: boolean) => ReactNode;
+}) {
+  const { t } = useLingui();
+  const ref = useRef<HTMLDivElement>(null);
+  const [slots, setSlots] = useState(7);
+  useLayoutEffect(() => {
+    const element = ref.current;
+    if (!strip || !element) return;
+    const measure = (width: number) => {
+      if (width > 0) setSlots(Math.max(1, Math.floor(width / FAVORITE_SIZE)));
+    };
+    measure(element.clientWidth);
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(([entry]) => {
+      if (entry) measure(entry.contentRect.width);
+    });
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [strip]);
+
+  if (!strip) return <>{rows.map(row => children(row, false))}</>;
+  const visible = rows.length > slots ? rows.slice(0, slots - 1) : rows.slice();
+  const active = rows.find(row => `${row.kind}:${row.chat.id}` === activeKey);
+  if (active && visible.length && !visible.includes(active)) visible[visible.length - 1] = active;
+  const overflow = rows.filter(row => !visible.includes(row));
+  return (
+    <div ref={ref} data-testid="favorite-strip" role="group" aria-label={t`Favorites`}
+      className="flex min-w-0 items-center overflow-hidden py-1"
+      style={{ columnGap: `clamp(0px, (100% - ${slots * FAVORITE_SIZE}px) / ${Math.max(1, slots - 1)}, 4px)` }}>
+      {visible.map(row => children(row, false))}
+      {overflow.length > 0 && (
+        <DropdownMenu>
+          <DropdownMenuTrigger data-testid="favorite-overflow" data-guest-allowed
+            aria-label={`${t`Favorites`} +${overflow.length}`}
+            className="size-[40px] shrink-0 rounded-full bg-sidebar-accent text-sm font-medium hover:bg-accent">
+            +{overflow.length}
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="w-64 max-w-[calc(100vw-24px)] overflow-y-auto">
+            {overflow.map(row => children(row, true))}
+          </DropdownMenuContent>
+        </DropdownMenu>
+      )}
+    </div>
+  );
+}
 
 export function SidebarRoster({
   sidebarGroups,
@@ -160,7 +217,7 @@ export function SidebarRoster({
   const allFolders = useMemo(() => [...folderTrees.values()].flat(), [folderTrees]);
   const filtering = !mini && sidebarFilterActive(sidebarFilter);
   const chatOrder = filtering && sidebarChatOrder === "inbox" ? "recent" : sidebarChatOrder;
-  // Conversations order flattens folders, but the favorites grid stays on its own.
+  // Conversations order flattens folders, but the favorites section stays on its own.
   const isFavorites = (group: (typeof sidebarGroups)[number]) => group.key === "pinned" || group.key.endsWith(":pinned");
   const orderedChats = chatOrder === "inbox" && !mini
     ? [...new Set(sidebarGroups.map(group => group.spaceId))].flatMap(spaceId => {
@@ -209,6 +266,10 @@ export function SidebarRoster({
   const bareMicosSpace = !mini && !filtering && sidebarGroups.length > 0 && activeSpaceId &&
     !team.some(group => group.spaceId === activeSpaceId && isMicosGroup(group) && !isHiddenGroup(group))
     ? activeSpaceId : null;
+  // The hidden Favorites heading used to host the Space actions.
+  const favoriteSpaceActions = new Set(!mini && !mobile
+    ? team.filter(group => isFavorites(group) && group.canOpenSpaceSettings).map(group => group.spaceId)
+    : []);
   const openHeadingMenu = (anchor: HTMLElement, spaceId: string, position: { x: number; y: number }, micos: boolean, spaceActions: boolean) => {
     spaceMenuAnchor.current = anchor;
     setSpaceMenu({ id: spaceId, position, ...(micos ? { newFolder: true, folderOnly: !spaceActions } : {}) });
@@ -217,8 +278,9 @@ export function SidebarRoster({
         if (isHiddenGroup(group)) return null;
         const loose = group.key === "loose-chats";
         const tiles = !mini && isFavorites(group);
-        const limit = tiles ? VISIBLE_FAVORITES : VISIBLE_MICOS;
-        const limited = !mini && !filtering && (tiles || group.key === "unassigned") && group.bots.length > limit;
+        const strip = tiles && !mobile;
+        const limit = tiles ? MOBILE_VISIBLE_FAVORITES : VISIBLE_MICOS;
+        const limited = !strip && !mini && !filtering && (tiles || group.key === "unassigned") && group.bots.length > limit;
         const listKey = JSON.stringify([group.spaceId, group.key]);
         const showAll = expandedLists.has(listKey);
         const rows = limited && !showAll ? group.bots.slice(0, limit) : group.bots;
@@ -241,8 +303,8 @@ export function SidebarRoster({
         const groupBotIds = group.bots.flatMap((item) =>
           item.kind === "bot" ? [item.chat.id] : [],
         );
-        const hasSpaceActions = group.canOpenSpaceSettings;
         const micos = isMicosGroup(group);
+        const hasSpaceActions = group.canOpenSpaceSettings || (micos && favoriteSpaceActions.has(group.spaceId));
         const hasMenu = hasSpaceActions || micos;
         const headerDropTarget: RosterDropTarget | null =
           sidebarChatOrder === "manual" && group.spaceId === bootstrapMe?.spaceId &&
@@ -267,14 +329,14 @@ export function SidebarRoster({
         return (
           <Collapsible
             key={group.key}
-            open={mini || !collapsed}
+            open={strip || mini || !collapsed}
             onOpenChange={() => {
               if (!mini) toggleSidebarSection(group.key);
             }}
             data-sidebar-group={group.key}
             className={`flex min-w-0 shrink-0 flex-col gap-0.5 ${mini && groupIndex > 0 ? "mt-2 border-t border-sidebar-border pt-2" : ""}`}
           >
-            {!mini && !loose && (group.title || hasMenu) ? (
+            {!strip && !mini && !loose && (group.title || hasMenu) ? (
               // biome-ignore lint/a11y/useSemanticElements: groups sidebar controls, not form fields; Move to remains the keyboard alternative.
               <div
                 role="group"
@@ -398,7 +460,7 @@ export function SidebarRoster({
                         ? `col-start-1 row-start-1 justify-self-end self-center ${mobile ? "size-11" : hoverReveal}`
                         : undefined
                     }
-                    aria-label={hasSpaceActions ? t`Actions for ${group.spaceName}` : t`Actions for ${headerName({ title, subtitle })}`}
+                    aria-label={group.canOpenSpaceSettings ? t`Actions for ${group.spaceName}` : t`Actions for ${headerName({ title, subtitle })}`}
                     onClick={(event) => {
                       const rect = event.currentTarget.getBoundingClientRect();
                       openHeadingMenu(event.currentTarget, group.spaceId, { x: rect.left, y: rect.bottom }, micos, hasSpaceActions);
@@ -410,11 +472,11 @@ export function SidebarRoster({
               </div>
             ) : null}
             <CollapsibleContent className="min-w-0">
-              <div className={tiles ? "grid min-w-0 grid-cols-4 gap-1 py-1" : "flex flex-col gap-0.5"}>
+              <div className={strip ? "min-w-0" : tiles ? "grid min-w-0 grid-cols-4 gap-1 py-1" : "flex flex-col gap-0.5"}>
               {mobile && group.sectionId && group.bots.length === 0 && !allGroups.some(item => item.ancestorKeys.includes(group.key)) ? (
                 <p className="px-2.5 pb-2 text-sm text-muted-foreground">{t`No chats in this folder`}</p>
               ) : null}
-              {rows.map((item) => {
+              <RosterRows rows={rows} strip={strip} activeKey={activeRowKey}>{(item, overflow) => {
                 const selected =
                   (item.kind === "bot" && !inGroup && active?.id === item.chat.id) ||
                   (item.kind === "group" && inGroup && activeGroup?.id === item.chat.id);
@@ -456,12 +518,13 @@ export function SidebarRoster({
                 const rowSameList =
                   Boolean(draggedBotId) && groupBotIds.includes(draggedBotId ?? "");
                 const rowDropKey = `row:${item.kind}:${item.chat.id}`;
+                const favoriteSize = overflow ? 28 : 32;
                 const avatar =
                   item.kind === "bot" ? (
                     <BotAvatar
                       color={item.chat.color}
                       identity={item.chat.id}
-                      size={mini ? 46 : tiles ? 34 : botsSidebarDensity === "compact" ? 24 : 28}
+                      size={strip ? favoriteSize : mini ? 46 : tiles ? 34 : botsSidebarDensity === "compact" ? 24 : 28}
                       status={item.chat.status}
                       unread={Boolean(item.chat.unread)}
                     />
@@ -472,10 +535,64 @@ export function SidebarRoster({
                           ? (activeSnapshot.members ?? item.chat.members)
                           : item.chat.members
                       }
-                      size={mini ? 40 : tiles ? 34 : 26}
+                      size={strip ? favoriteSize : mini ? 40 : tiles ? 34 : 26}
                     />
                   );
                 const parallel = parallelEnabled && !mobile && item.kind === "bot" && item.chat.spaceId === activeSpaceId;
+                const openChat = () => {
+                  const params = new URLSearchParams();
+                  // The Mico always opens its main chat. Pending decisions target specific questions.
+                  if (item.kind === "bot" && item.chat.status === "waiting_input" && !item.chat.waitingTaskThreadId) {
+                    params.set("respond", "1");
+                  }
+                  if (tiles && item.kind === "bot") {
+                    setMicoConversationsOpen(item.chat.id, !selected || !openMicos.includes(item.chat.id) || !!activeThreadId);
+                  }
+                  openSpaceChat(item.chat.spaceId, item.kind === "bot"
+                    ? `/app/${encodeURIComponent(item.chat.id)}${params.size ? `?${params}` : ""}` : `/app/g/${encodeURIComponent(item.chat.id)}`);
+                };
+                const markedAvatar = (
+                  <span className={strip ? "relative shrink-0 [&>span.absolute]:end-0" : "relative shrink-0"}>
+                    {avatar}
+                    {statusLabel && (
+                      <>
+                        <span hidden id={statusId}>{statusLabel}</span>
+                        <span aria-hidden="true" title={statusLabel}
+                          data-roster-status={signal === "error" ? "error" : item.kind === "bot" ? item.chat.status : undefined}
+                          className={`absolute -end-0.5 bottom-0 size-1.5 rounded-full ring-2 ring-sidebar ${
+                            signal === "error" ? "bg-destructive" : signal === "working" ? "bg-status-working"
+                              : signal === "answer" || signal === "takeover" || signal === "conversation-waiting" ? "bg-warning"
+                              : "bg-muted-foreground"
+                          }`} />
+                      </>
+                    )}
+                    {(mini || tiles) && (item.chat.unread || conversationUnread) && (
+                      <>
+                        {conversationUnread ? (
+                          <span aria-hidden="true" data-roster-conversation-unread
+                            className="absolute -end-0.5 top-0 size-2 rounded-full border-[1.5px] border-unread bg-sidebar" />
+                        ) : (
+                          <span aria-hidden="true" data-roster-unread-dot
+                            className="absolute -end-0.5 top-0 size-2 rounded-full bg-unread ring-2 ring-sidebar" />
+                        )}
+                        <span hidden id={`roster-unread-${item.kind}-${item.chat.id}`}>
+                          {conversationUnread ? t`, new replies in conversations` : unreadText ? t`, ${unreadText} unread` : <Trans> (unread)</Trans>}
+                        </span>
+                      </>
+                    )}
+                  </span>
+                );
+                const description = [
+                  statusId,
+                  (mini || tiles) && (item.chat.unread || conversationUnread) ? `roster-unread-${item.kind}-${item.chat.id}` : null,
+                ].filter(Boolean).join(" ") || undefined;
+                if (overflow) return (
+                  <DropdownMenuItem key={rowDropKey} data-guest-allowed onClick={openChat} aria-describedby={description}
+                    className="gap-2 whitespace-normal">
+                    {markedAvatar}
+                    <span dir="auto" className="min-w-0 [overflow-wrap:anywhere]">{item.chat.name}</span>
+                  </DropdownMenuItem>
+                );
                 const chatTrigger = (
                   <ContextMenuTrigger
                     render={<button type="button" />}
@@ -489,10 +606,7 @@ export function SidebarRoster({
                     data-roster-error={rowError ? "true" : undefined}
                     aria-current={selected ? "page" : undefined}
                     aria-label={mini || tiles ? item.chat.name : undefined}
-                    aria-describedby={[
-                      statusId,
-                      (mini || tiles) && (item.chat.unread || conversationUnread) ? `roster-unread-${item.kind}-${item.chat.id}` : null,
-                    ].filter(Boolean).join(" ") || undefined}
+                    aria-describedby={description}
                     aria-keyshortcuts={
                       item.kind === "bot" && sidebarChatOrder === "manual" ? "Alt+ArrowUp Alt+ArrowDown" : undefined
                     }
@@ -543,18 +657,7 @@ export function SidebarRoster({
                       event.preventDefault();
                       reorderRosterBot(item.chat.id, target, groupBotIds);
                     }}
-                    onClick={() => {
-                      const params = new URLSearchParams();
-                      // The Mico always opens its main chat. Pending decisions target specific questions.
-                      if (item.kind === "bot" && item.chat.status === "waiting_input" && !item.chat.waitingTaskThreadId) {
-                        params.set("respond", "1");
-                      }
-                      if (tiles && item.kind === "bot") {
-                        setMicoConversationsOpen(item.chat.id, !selected || !openMicos.includes(item.chat.id) || !!activeThreadId);
-                      }
-                      openSpaceChat(item.chat.spaceId, item.kind === "bot"
-                        ? `/app/${encodeURIComponent(item.chat.id)}${params.size ? `?${params}` : ""}` : `/app/g/${encodeURIComponent(item.chat.id)}`);
-                    }}
+                    onClick={openChat}
                     onPointerEnter={selected ? undefined : () => warmRow(item, ROSTER_HOVER_INTENT_MS)}
                     onPointerLeave={() => clearTimeout(hoverIntent.current)}
                     onPointerDown={selected ? undefined : () => warmRow(item)}
@@ -562,7 +665,8 @@ export function SidebarRoster({
                     // Focus the row so closing the menu returns focus here.
                     onContextMenu={(event) => event.currentTarget.focus()}
                     className={`flex items-center ${
-                      tiles ? "h-[74px] w-full min-w-0 flex-col justify-center gap-1 rounded-xl px-0.5 text-[11.5px]"
+                      strip ? "size-[40px] justify-center rounded-xl"
+                        : tiles ? "h-[74px] w-full min-w-0 flex-col justify-center gap-1 rounded-xl px-0.5 text-[11.5px]"
                         : mini ? "mx-auto size-12 justify-center rounded-xl"
                         : `w-full gap-2 rounded-lg ps-2 py-1 ${expandable ? "pe-14" : "pe-2"} ${mobile ? "min-h-11" : botsSidebarDensity === "compact" ? "min-h-9" : "min-h-[38px]"}`
                     } text-start ${
@@ -573,36 +677,8 @@ export function SidebarRoster({
                         : "group-hover/row:bg-accent"
                     }`}
                   >
-                    <span className="relative shrink-0">
-                      {avatar}
-                      {statusLabel && (
-                        <>
-                          <span hidden id={statusId}>{statusLabel}</span>
-                          <span aria-hidden="true" title={statusLabel}
-                            data-roster-status={signal === "error" ? "error" : item.kind === "bot" ? item.chat.status : undefined}
-                            className={`absolute -end-0.5 bottom-0 size-1.5 rounded-full ring-2 ring-sidebar ${
-                              signal === "error" ? "bg-destructive" : signal === "working" ? "bg-status-working"
-                                : signal === "answer" || signal === "takeover" || signal === "conversation-waiting" ? "bg-warning"
-                                : "bg-muted-foreground"
-                            }`} />
-                        </>
-                      )}
-                      {(mini || tiles) && (item.chat.unread || conversationUnread) && (
-                        <>
-                          {conversationUnread ? (
-                            <span aria-hidden="true" data-roster-conversation-unread
-                              className="absolute -end-0.5 top-0 size-2 rounded-full border-[1.5px] border-unread bg-sidebar" />
-                          ) : (
-                            <span aria-hidden="true" data-roster-unread-dot
-                              className="absolute -end-0.5 top-0 size-2 rounded-full bg-unread ring-2 ring-sidebar" />
-                          )}
-                          <span hidden id={`roster-unread-${item.kind}-${item.chat.id}`}>
-                            {conversationUnread ? t`, new replies in conversations` : unreadText ? t`, ${unreadText} unread` : <Trans> (unread)</Trans>}
-                          </span>
-                        </>
-                      )}
-                    </span>
-                    {tiles ? <span dir="auto" title={item.chat.name} data-roster-bot-name={item.kind === "bot" ? "" : undefined}
+                    {markedAvatar}
+                    {strip ? null : tiles ? <span dir="auto" title={item.chat.name} data-roster-bot-name={item.kind === "bot" ? "" : undefined}
                       className="w-full truncate text-center">{item.kind === "bot" ? item.chat.name.split(/\s+·\s+/, 1)[0] : item.chat.name}</span> : !mini ? (
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center justify-between gap-1.5">
@@ -698,11 +774,11 @@ export function SidebarRoster({
                     >
                       {item.kind === "bot" ? (
                         <RosterMessagePreview name={item.chat.name} status={item.chat.status} preview={preview}
-                          hasError={rowError} mini={mini} pcWaiting={pcWaitingLabel} disabled={mobile || Boolean(draggedBotId) || Boolean(botMenu)}
+                          hasError={rowError} mini={mini || strip} pcWaiting={pcWaitingLabel} disabled={mobile || Boolean(draggedBotId) || Boolean(botMenu)}
                           conversations={conversationCard}>
                           {chatTrigger}
                         </RosterMessagePreview>
-                      ) : mini ? (
+                      ) : mini || strip ? (
                         <IconTooltip
                           side="inline-end"
                           label={item.chat.name}
@@ -719,12 +795,12 @@ export function SidebarRoster({
                     {parallel && (
                       <Button size="icon-xs" variant="ghost" data-parallel-open={item.chat.id}
                         aria-label={t`Open beside the chat`} title={t`Open beside the chat`}
-                        className={`absolute size-6 rounded-md bg-sidebar-accent text-muted-foreground hover:text-foreground ${mini || tiles ? "start-0 top-0" : "end-[52px] top-1/2 -translate-y-1/2"}`}
+                        className={`absolute ${strip ? "size-4" : "size-6"} rounded-md bg-sidebar-accent text-muted-foreground hover:text-foreground ${mini || tiles ? "start-0 top-0" : "end-[52px] top-1/2 -translate-y-1/2"}`}
                         onClick={() => openParallelChat(item.chat.id)}><Columns2 size={14} /></Button>
                     )}
                     {tiles && item.kind === "bot" && item.chat.spaceId === bootstrapMe?.spaceId && (
                       <Button size="icon-xs" variant="ghost" aria-label={t`Unpin`} title={t`Unpin`}
-                        className={`absolute end-0 top-0 size-5 rounded-full bg-sidebar text-primary ${mobile ? "" : "opacity-0 group-hover/row:opacity-100 focus-visible:opacity-100"}`}
+                        className={`absolute end-0 top-0 ${strip ? "size-4" : "size-5"} rounded-full bg-sidebar text-primary ${mobile ? "" : "opacity-0 group-hover/row:opacity-100 focus-visible:opacity-100"}`}
                         onClick={() => onTogglePin(item.chat.id, false)}><Star size={12} fill="currentColor" /></Button>
                     )}
                     {expandable && item.chat.spaceId === bootstrapMe?.spaceId && (
@@ -751,7 +827,7 @@ export function SidebarRoster({
                   ) : null}
                   </Fragment>
                 );
-              })}
+              }}</RosterRows>
               </div>
               {limited && <Button size="sm" variant="ghost" aria-expanded={showAll}
                 className="w-full justify-start gap-2 px-2 text-muted-foreground"
@@ -787,14 +863,14 @@ export function SidebarRoster({
         <div data-testid="sidebar-micos-heading" className="flex shrink-0 items-center justify-between gap-1 pt-3 ps-2.5 text-xs text-muted-foreground"
           onContextMenu={event => {
             event.preventDefault();
-            openHeadingMenu(event.currentTarget, bareMicosSpace, { x: event.clientX, y: event.clientY }, true, false);
+            openHeadingMenu(event.currentTarget, bareMicosSpace, { x: event.clientX, y: event.clientY }, true, favoriteSpaceActions.has(bareMicosSpace));
           }}>
           <span>{t`Micos`}</span>
           <Button variant="ghost" size="icon-sm" className={mobile ? "size-11" : undefined}
             aria-label={t`Actions for ${micosLabel}`}
             onClick={event => {
               const rect = event.currentTarget.getBoundingClientRect();
-              openHeadingMenu(event.currentTarget, bareMicosSpace, { x: rect.left, y: rect.bottom }, true, false);
+              openHeadingMenu(event.currentTarget, bareMicosSpace, { x: rect.left, y: rect.bottom }, true, favoriteSpaceActions.has(bareMicosSpace));
             }}><MoreHorizontal size={14} aria-hidden="true" /></Button>
         </div>
       ) : null}

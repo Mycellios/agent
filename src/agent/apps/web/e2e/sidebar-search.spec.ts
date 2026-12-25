@@ -71,27 +71,53 @@ for (const width of [316, 240]) {
 }
 
 for (const width of [316, 240]) {
-  test(`favorites grid keeps four columns and expands at ${width}px`, async ({ page }, testInfo) => {
+  test(`favorites strip keeps a single row and opens hidden chats at ${width}px`, async ({ page }, testInfo) => {
     await page.addInitScript(value => {
       localStorage.setItem("mycellios:bots-sidebar-width:demo-owner", String(value));
     }, width);
     await page.goto("/e2e/fixtures/actividad.html?favorites");
     const sidebar = page.getByTestId("bots-sidebar");
-    const tiles = sidebar.locator("[data-roster-bot-id]");
-    await expect(tiles).toHaveCount(8);
+    const strip = sidebar.getByTestId("favorite-strip");
+    const tiles = strip.locator("[data-roster-bot-id]");
+    const more = sidebar.getByTestId("favorite-overflow");
+    await expect(more).toBeVisible();
+    const visible = await tiles.count();
+    expect(visible).toBeGreaterThanOrEqual(width === 316 ? 6 : 4);
+    await expect(more).toHaveText(`+${9 - visible}`);
     const positions = await tiles.evaluateAll(nodes => nodes.map(node => node.getBoundingClientRect().toJSON()));
-    expect(new Set(positions.map(rect => rect.x)).size).toBe(4);
-    expect(new Set(positions.map(rect => rect.y)).size).toBe(2);
-    expect(await sidebar.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
-    await expect(sidebar.locator('[title="Nereo · Marketing"]')).toHaveText("Nereo");
+    expect(new Set(positions.map(rect => rect.y)).size).toBe(1);
+    expect(await strip.evaluate(el => el.scrollWidth <= el.clientWidth && el.clientHeight <= 52)).toBe(true);
+    await expect(sidebar.getByText("Favoritos", { exact: true })).toBeHidden();
     await sidebar.screenshot({ path: testInfo.outputPath("favorites.png") });
-    await sidebar.getByRole("button", { name: /Ver todo.*9/ }).click();
-    await expect(tiles).toHaveCount(9);
-    await sidebar.getByRole("button", { name: "Mostrar menos" }).click();
-    await expect(tiles).toHaveCount(8);
+    await more.click();
+    await page.getByText("Luna", { exact: true }).filter({ visible: true }).click();
+    await expect(page.getByTestId("transcript")).toContainText("Hola desde Luna");
     await sidebar.getByText("No leídos", { exact: true }).click();
     await expect(tiles).toHaveCount(3);
-    await sidebar.locator('[data-roster-bot-id="jarvis"]').click();
+    await expect(more).toBeHidden();
+    await strip.locator('[data-roster-bot-id="jarvis"]').click();
     await expect(page.getByTestId("transcript")).toContainText("Ya está listo el informe");
   });
 }
+
+test("favorites strip shows all seven names on demand without duplicating chats", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("mycellios:bots-sidebar-width:demo-owner", "316"));
+  await page.goto("/e2e/fixtures/actividad.html?seven");
+  const strip = page.getByTestId("favorite-strip");
+  await expect(strip.locator("[data-roster-bot-id]")).toHaveCount(7);
+  await expect(page.getByTestId("favorite-overflow")).toHaveCount(0);
+  await expect(page.getByTestId("bots-sidebar").locator('[data-roster-bot-id="jarvis"]')).toHaveCount(1);
+  const jarvis = strip.getByRole("button", { name: "Jarvis", exact: true });
+  await jarvis.hover();
+  await expect(page.getByText("Jarvis", { exact: true }).filter({ visible: true }).first()).toBeVisible();
+});
+
+test("mobile favorites keep visible names without hover", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/e2e/fixtures/actividad.html?seven");
+  await expect(page.getByTestId("transcript")).toBeAttached();
+  await page.getByRole("button", { name: "Abrir navegación" }).first().click();
+  const sidebar = page.getByTestId("bots-sidebar");
+  await expect(sidebar.getByTestId("favorite-strip")).toHaveCount(0);
+  await expect(sidebar.locator('[data-roster-bot-id="jarvis"]')).toContainText("Jarvis");
+});

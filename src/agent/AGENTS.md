@@ -1517,8 +1517,9 @@
   expose that endpoint from an independent task or label it New conversation.
   Verify the task navigation and NewChatControl regression tests.
 
-- In the expanded sidebar, show pinned chats once in a four-column
-  favorites grid. Initially show up to eight, with all matches when filtered. Keep the main chat and new-topic actions alongside the
+- In the expanded desktop sidebar, show pinned chats once in a single row of
+  avatars with accessible names. Open remaining favorites from the +N menu.
+  Keep the main chat and new-topic actions alongside the
   expanded Mico's conversations. Project threads stay under their project.
   Keep folder membership intact when pinning and unpinning. Check
   space-sidebar.test.ts and SidebarMicoConversations.test.tsx.
