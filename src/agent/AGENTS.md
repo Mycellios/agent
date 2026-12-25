@@ -1064,7 +1064,7 @@
 
 - Activity (`?view=activity`) combines pending decisions and unread conversations
   for the selected Space. Only decisions count toward its badge. Keep desktop decisions above Favorites regardless of the unread filter.
-  Open Activity from the section heading or More on desktop and the bell on mobile. Run history stays separate.
+  The single desktop decision row opens a right panel. Bind replies to the selected Space, Mico, thread, run and message, preserving the central draft. Open Activity from More on desktop and the bell on mobile. Run history stays separate.
   Keep decisions separate. Group updates by Mico and let people expand repeated
   failures to reach each thread. Opening the list must not mark the underlying chat read. Mico rows open the main chat, while
   Activity decision rows target the exact thread and pending run when known.

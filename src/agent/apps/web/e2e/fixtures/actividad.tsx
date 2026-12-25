@@ -74,7 +74,7 @@ window.fetch = async (resource, init) => {
     if(/^\/(api|v1|mobile|public)\//.test(url.pathname)) return Response.json({});
     return original(resource,init);
   }
-  if (interventions && ["computer/takeover","threads/send","runs/answer","needsYou/update"].includes(path))
+  if (interventions && ["computer/takeover","threads/send","runs/answer","threads/answer","needsYou/update"].includes(path))
     document.body.dataset.write = path;
   const raw = request.method==="GET"?url.searchParams.get("data"):await request.text();
   const input = raw?JSON.parse(raw).json??{}:{};
@@ -107,6 +107,13 @@ window.fetch = async (resource, init) => {
     case "bots/list": result=roster.bots;break;
     case "runs/list": result={runs:[]};break;
     case "threads/get": case "threads/head": result=thread;break;
+    case "threads/answer":
+      if(!interventions || input.botId !== "bruno" || input.runId !== "question" ||
+        input.messageId !== "bruno-main-pending" || input.answer !== "Conserva las copias") throw Error("Wrong decision");
+      pending.splice(0,1);
+      bot.status="idle";
+      bot.waitingQuestion=undefined;
+      result={ok:true};break;
     case "threads/markRead":
       if(topic){topic.unread=false;bots[1]!.conversations!.unread=0;}
       else {bot.unread=false;bot.unreadCount=0;}

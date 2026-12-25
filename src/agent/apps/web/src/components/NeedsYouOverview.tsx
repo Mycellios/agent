@@ -7,7 +7,9 @@ import { needsYouPath } from "../lib/needs-you";
 import { activityFeed, visiblePreview, type ActivityRoster } from "../lib/activity-feed";
 import { IconTooltip } from "./IconTooltip";
 import { NeedsYouGroup } from "../pages/shell/needs-you-group";
-import { ArrowLeft, Bell, Check, Users } from "lucide-react";
+import { PendingAnswer } from "./PendingAnswer";
+import { createSpaceRpc } from "../lib/rpc";
+import { ArrowLeft, Bell, Check, Users, X, ChevronRight } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { formatRelativeTime } from "../lib/relative-time";
 import type { RpcClient } from "../lib/rpc";
@@ -217,7 +219,7 @@ export function useActivityFeed(rpc: NeedsYouClient, roster: ActivityRoster, ope
   const { spaceId, bots, groups, tasks, homeAlerts, dismissedRunErrorIds } = roster;
   const feed = useMemo(() => activityFeed({ spaceId, bots, groups, tasks, homeAlerts, dismissedRunErrorIds },
     data?.items ?? [], fallback, !!data?.actions), [spaceId, bots, groups, tasks, homeAlerts, dismissedRunErrorIds, data, fallback]);
-  return { feed, data, error, changed, incomplete, cursor, loadingMore, loadMore, pending, actionError, act };
+  return { feed, data, error, changed, incomplete, cursor, loadingMore, loadMore, pending, actionError, act, refresh: () => reload.current?.() };
 }
 
 type ActivityState = ReturnType<typeof useActivityFeed>;
@@ -269,39 +271,70 @@ function activityGroups({ updates, news, missing, rosterFailures }: Feed, tasksL
   return [...groups.values()];
 }
 
-/** Keep the everyday sidebar short. The heading opens all decisions, including later pages. */
-export function SidebarDecisions({ state, openChat, onOpen, open }: {
-  state: ActivityState; openChat: (path: string) => void; onOpen: () => void; open: boolean;
+export function SidebarDecisions({ state, onOpen, open }: {
+  state: ActivityState; onOpen: () => void; open: boolean;
 }) {
   const { t } = useLingui();
-  const { count, decisions, extra, reviews } = state.feed;
+  const { count } = state.feed;
   if (!count) return null;
-  const rows = [...decisions, ...extra].map(item => ({
-    key: item.key, name: item.botName, color: item.botColor, id: item.botId,
-    path: needsYouItemPath(item),
-    action: item.kind === "takeover" ? t`Take over` : item.kind === "question" ? t`Reply` : t`Review`,
-    detail: item.detail,
-  }));
-  for (const { bot } of reviews) rows.push({
-    key: "review:" + bot.id, name: bot.name, color: bot.color, id: bot.id,
-    path: "/app/" + encodeURIComponent(bot.id), action: t`Review`, detail: null,
-  });
-  return <section data-testid="sidebar-decisions" className="mb-2 min-w-0 shrink-0" aria-label={t`Waiting on you`}>
-    <button type="button" data-testid="needs-you-overview-open" onClick={onOpen} aria-current={open ? "page" : undefined}
-      className="flex h-8 w-full items-center gap-2 rounded-md px-2 text-xs font-medium text-muted-foreground hover:bg-sidebar-accent">
-      <span className="size-1.5 rounded-full bg-warning" aria-hidden />
-      {t`Waiting on you`}
-      <span data-testid="activity-decisions" className="tabular-nums">{count}{state.incomplete || state.cursor ? "+" : ""}</span>
-      <span aria-hidden className="ms-auto text-base">›</span>
-    </button>
-    {rows.slice(0, 3).map(row => <button key={row.key} type="button" data-sidebar-decision={row.id}
-      onClick={() => openChat(row.path)} title={visiblePreview(row.detail) || row.action}
-      className="flex min-h-9 w-full items-center gap-2 rounded-md px-2 text-start text-sm hover:bg-sidebar-accent">
-      <BotAvatar identity={row.id} color={row.color} size={24} />
-      <span className="min-w-0 flex-1 truncate font-medium" dir="auto">{row.name}</span>
-      <span className="shrink-0 text-xs text-muted-foreground">{row.action}</span>
-    </button>)}
-  </section>;
+  return <button type="button" data-testid="sidebar-decisions" onClick={onOpen} aria-expanded={open}
+    aria-controls={open ? "pending-decisions" : undefined}
+    className="mb-1 flex h-9 w-full shrink-0 items-center gap-2 rounded-md px-2 text-sm font-medium hover:bg-sidebar-accent aria-expanded:bg-sidebar-accent">
+    <span className="size-1.5 rounded-full bg-warning" aria-hidden />
+    <span className="truncate">{t`Waiting on you`}</span>
+    <span data-testid="activity-decisions" className="ms-auto text-xs tabular-nums text-muted-foreground">{count}{state.incomplete || state.cursor ? "+" : ""}</span>
+    <ChevronRight size={14} aria-hidden className="text-muted-foreground rtl:rotate-180" />
+  </button>;
+}
+
+export function DecisionPanel({ state, spaceId, openChat, onClose }: {
+  state: ActivityState; spaceId: string; openChat: (path: string) => void; onClose: () => void;
+}) {
+  const { t } = useLingui();
+  const [selected, select] = useState<string | null>(null);
+  const { decisions, extra, reviews, titleFor } = state.feed;
+  const items = [...decisions, ...extra];
+  const current = items.find(item => item.key === selected);
+  const botId = current?.botId;
+  const threadId = current?.threadId;
+  const client = useMemo(() => createSpaceRpc(spaceId, botId && threadId
+    ? { botId, taskThreadId: threadId } : undefined), [spaceId, botId, threadId]);
+  const heading = t`Waiting on you`;
+  return <aside id="pending-decisions" aria-label={heading} data-testid="decision-panel"
+    className="app-no-drag z-10 flex h-full min-h-0 w-[clamp(320px,31vw,440px)] shrink-0 flex-col border-s border-border bg-background max-[1100px]:absolute max-[1100px]:end-0 max-[1100px]:inset-y-0">
+    <header className="flex min-h-12 items-center gap-2 border-b border-border px-3">
+      {current && <Button variant="ghost" size="icon-sm" aria-label={t`Back`} onClick={() => select(null)}><ArrowLeft size={16} /></Button>}
+      {current && <BotAvatar identity={current.botId} color={current.botColor} size={26} />}
+      <h2 className="min-w-0 flex-1 truncate text-sm font-semibold" dir="auto">{current?.botName ?? heading}</h2>
+      <Button variant="ghost" size="icon-sm" aria-label={t`Close`} onClick={onClose}><X size={16} /></Button>
+    </header>
+    <div className="min-h-0 flex-1 overflow-y-auto p-3">
+      {current ? <PendingAnswer key={current.key} item={current} client={client}
+        onResolved={() => { select(null); void state.refresh(); }}
+        onOpenInChat={() => openChat(needsYouItemPath(current))} /> : <>
+        {state.error && <p role="alert" className="text-sm text-destructive">{t`Could not refresh this list.`}</p>}
+        {items.map(item => {
+          const action = item.kind === "takeover" ? t`Take over` : item.kind === "question" ? t`Reply` : t`Review`;
+          const detail = visiblePreview(item.detail) || (item.threadId ? visiblePreview(titleFor(item)) || t`Conversations` : t`Main chat`);
+          return <button type="button" key={item.key} data-sidebar-decision={item.botId}
+            onClick={() => select(item.key)} className="flex w-full items-start gap-2 rounded-lg px-2 py-3 text-start hover:bg-accent">
+            <BotAvatar identity={item.botId} color={item.botColor} size={30} />
+            <span className="grid min-w-0 flex-1 gap-1">
+              <span className="flex items-baseline gap-2">
+                <span className="min-w-0 flex-1 truncate text-sm font-semibold" dir="auto">{item.botName}</span>
+                <span className="shrink-0 text-xs text-muted-foreground">{action}</span>
+              </span>
+              <span className="line-clamp-2 text-sm text-foreground/80 [overflow-wrap:anywhere]" dir="auto">{detail}</span>
+            </span>
+          </button>;
+        })}
+        {reviews.map(({bot}) => <Button key={bot.id} variant="ghost" className="w-full justify-start"
+          onClick={() => openChat('/app/' + encodeURIComponent(bot.id))}>{bot.name} · {t`Review`}</Button>)}
+        {!items.length && !reviews.length && !state.error && <p className="p-3 text-sm text-muted-foreground">{t`Nothing needs you right now.`}</p>}
+        {state.cursor && <Button variant="ghost" disabled={state.loadingMore} onClick={() => void state.loadMore()}>{t`Show more`}</Button>}
+      </>}
+    </div>
+  </aside>;
 }
 
 export function ActivityButton({ state, mobile, open, onOpen }: {

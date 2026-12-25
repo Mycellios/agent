@@ -1,5 +1,10 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import { captureScreenshot } from "./helpers";
+
+async function openHistory(page: Page) {
+  await page.getByTestId("workspace-rail").getByRole("button", {name: "Más", exact:true}).click();
+  await page.getByRole("menuitem", {name:"Actividad",exact:true}).click();
+}
 
 test("desktop decisions stay actionable above the filtered Micos", async ({ page }, testInfo) => {
   await page.goto("/e2e/fixtures/actividad.html?interventions");
@@ -18,9 +23,27 @@ test("desktop decisions stay actionable above the filtered Micos", async ({ page
   await expect(decisions).toBeVisible();
   await filters.getByText("Todos", {exact:true}).click();
   await expect(page.locator('[data-roster-bot-id="bruno"]')).toBeVisible();
-  await decisions.locator('[data-sidebar-decision="bruno"]').click();
-  await expect(page.getByTestId("composer-bar").locator("textarea")).toBeFocused();
+  await page.locator('[data-roster-bot-id="jarvis"]').click();
+  const chat = page.getByTestId("transcript");
+  await expect(chat).toContainText("Ya está listo el informe");
+  const composer = page.getByTestId("composer-bar").locator("textarea");
+  await composer.fill("Borrador para Jarvis");
+  await decisions.click();
+  const panel = page.getByTestId("decision-panel");
+  await expect(panel.locator("[data-sidebar-decision]")).toHaveCount(2);
+  await panel.locator('[data-sidebar-decision="bruno"]').click();
+  await expect(panel.getByText(/conserve las copias/)).toBeVisible();
   await expect(page.locator("body")).not.toHaveAttribute("data-write");
+  await panel.getByRole("textbox").fill("Conserva las copias");
+  await captureScreenshot(page, testInfo, "decision-reply");
+  await panel.getByRole("button", {name:"Enviar respuesta"}).click();
+  await expect(page.locator("body")).toHaveAttribute("data-write","threads/answer");
+  await expect(decisions.getByTestId("activity-decisions")).toHaveText("1");
+  await expect(panel.locator('[data-sidebar-decision="bruno"]')).toHaveCount(0);
+  await panel.getByRole("button", {name:"Cerrar"}).click();
+  await expect(panel).toBeHidden();
+  await expect(chat).toContainText("Ya está listo el informe");
+  await expect(composer).toHaveValue("Borrador para Jarvis");
 });
 
 test("desktop hides empty decisions and retains Activity in More", async ({ page }) => {
@@ -44,10 +67,10 @@ test("Activity opens a specific topic while a Mico opens its main chat", async (
   await expect(page.locator('[aria-expanded="false"] [data-project-signal="unread"]')).toBeVisible();
   await page.locator('[data-roster-bot-id="jarvis"]').click();
   await expect(page.getByTestId("transcript")).toContainText("Ya está listo el informe");
-  await page.getByTestId("needs-you-overview-open").click();
+  await openHistory(page);
   await feed.getByText("Integración con LeadFlow").click();
   await expect(page.getByTestId("transcript")).toContainText("8 contactos nuevos");
-  await page.getByTestId("needs-you-overview-open").click();
+  await openHistory(page);
   await expect(feed.locator("[data-activity-thread]")).toHaveCount(2);
   await expect(badge).toHaveText("2");
 });
@@ -123,7 +146,7 @@ test("name, avatar, preview and action go to the question without sending a repl
     await expect(page.getByTestId("transcript").getByText(/conserve las copias/).first()).toBeInViewport();
     await expect(page.getByTestId("composer-bar").locator("textarea")).toBeFocused();
     await expect(page.locator("body")).not.toHaveAttribute("data-write");
-    await page.getByTestId("needs-you-overview-open").click();
+    await openHistory(page);
   }
 });
 

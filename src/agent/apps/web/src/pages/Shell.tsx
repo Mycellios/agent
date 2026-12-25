@@ -291,7 +291,7 @@ import { SendToGroupContext } from "../components/SendToGroup";
 import { closeBeside, openBeside, pruneBeside, showBeside, updateBeside, useBeside } from "../lib/conversation-pane";
 import { micoConversationScope } from "../lib/sidebar-conversations";
 import { SidebarViewMenu } from "./shell/sidebar-view-menu";
-import { ActivityButton, SidebarDecisions, NeedsYouOverview, needsYouUnavailable, useActivityFeed } from "../components/NeedsYouOverview";
+import { ActivityButton, DecisionPanel, SidebarDecisions, NeedsYouOverview, needsYouUnavailable, useActivityFeed } from "../components/NeedsYouOverview";
 import { sendFirstMessage } from "../lib/new-conversation";
 import { MessagePinsContext, PinnedMessagesButton, useMessagePins } from "../components/PinnedMessages";
 import { ChatSearchButton } from "../components/ChatSearch";
@@ -5290,6 +5290,11 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
     onBoard={bootstrapMe?.ticketBoardEnabled ? () => navigate("/app/board") : undefined}
   />;
   const activitySpace = !guestMode && !floatingChat && userId ? currentSpaceId : null;
+  const [decisionSpace, setDecisionSpace] = useState<string | null>(null);
+  const decisionPanelOpen = !!activitySpace && decisionSpace === activitySpace && !isMobileSidebar;
+  useEffect(() => {
+    if (!decisionPanelOpen || panel || toolsOpen || computerOpen || reviewWorkspace?.open || asideVisible) setDecisionSpace(null);
+  }, [decisionPanelOpen, panel, toolsOpen, computerOpen, reviewWorkspace?.open, asideVisible]);
   const activityTasks = useQuery({
     ...spaceQueries(userId ?? null, activitySpace).taskInbox.list.queryOptions(),
     enabled: Boolean(activitySpace && activityView),
@@ -5300,8 +5305,9 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
   const activity = useActivityFeed(activitySpace ? rpcForSpace(activitySpace) : rpc, {
     spaceId: activitySpace ?? "", bots, groups, homeAlerts: homeAlertsQuery.data?.blocked, dismissedRunErrorIds,
     tasks: activityView && !needsYouUnavailable(activityTasks.error) ? activityTasks.data : undefined,
-  }, activityView);
+  }, activityView || decisionPanelOpen);
   function showActivity() {
+    setDecisionSpace(null);
     if (activityMode) toggleActivityMode();
     reviewWorkspace?.hide();
     setPanel(null);
@@ -5483,8 +5489,11 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
               {isMobileSidebar && !miniSidebar && !activityMode && !showSpaceSearch && activitySpace ?
                 <ActivityButton state={activity} mobile open={activityView} onOpen={showActivity} /> : null}
               {!isMobileSidebar && !miniSidebar && !activityMode && !showSpaceSearch && activitySpace ?
-                <SidebarDecisions state={activity} open={activityView} onOpen={showActivity}
-                  openChat={path => openSpaceChat(activitySpace, path)} /> : null}
+                <SidebarDecisions state={activity} open={decisionPanelOpen} onOpen={() => {
+                  if (decisionPanelOpen) return setDecisionSpace(null);
+                  hideAside(); setPanel(null); setToolsTarget(null); setComputerOpen(false); reviewWorkspace?.hide();
+                  setDecisionSpace(activitySpace);
+                }} /> : null}
               <SidebarRoster
                 onTogglePin={(botId, pinned) => {
                   void rpc.bots.update({ botId, pinned }).then(() => refreshBots())
@@ -5960,13 +5969,16 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
         ) : null}
         </>}
       </main>
+      {decisionPanelOpen && <DecisionPanel key={activitySpace} spaceId={activitySpace} state={activity}
+        onClose={() => setDecisionSpace(null)}
+        openChat={path => { setDecisionSpace(null); openSpaceChat(activitySpace, path); }} />}
       {parallelEnabled && currentSpaceId && userId &&
         <ParallelChats key={JSON.stringify([userId,currentSpaceId])} user={userId} space={currentSpaceId} bots={bots}
           activeId={directView ? undefined : active?.id} rows={directView ? [] : conversationRows}
           projects={projectCollection.projects} direct={directRows}
           main={directId ? {directId} : active && !newConversation ? {botId:active.id,threadId:taskScope?.taskThreadId} : undefined}
-          blocked={!!(panel || toolsOpen || computerOpen || reviewWorkspace?.open || asideVisible)}
-          reveal={()=>{hideAside();setPanel(null);setToolsTarget(null);setComputerOpen(false);reviewWorkspace?.hide();}}
+          blocked={!!(decisionPanelOpen || panel || toolsOpen || computerOpen || reviewWorkspace?.open || asideVisible)}
+          reveal={()=>{setDecisionSpace(null);hideAside();setPanel(null);setToolsTarget(null);setComputerOpen(false);reviewWorkspace?.hide();}}
           connect={()=>openSettings("models")}
           open={target=>{
             if ("directId" in target) return openDirect(target.directId);

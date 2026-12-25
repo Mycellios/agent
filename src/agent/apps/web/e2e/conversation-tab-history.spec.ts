@@ -235,7 +235,8 @@ test("Answer opens the exact task and uses its preloaded question", async ({ pag
       ...payload.json, current: { ...payload.json.current, bots },
     } } });
   });
-  await page.getByTestId("needs-you-overview-open").click();
+  await page.getByTestId("workspace-rail").getByRole("button", { name: "More", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Activity", exact: true }).click();
   const answer = page.locator(`[data-needs-you-item="question"][data-needs-you-bot="${botId}"]`);
   await expect(answer).toBeVisible();
   await expect.poll(() => historyReads).toBe(1);
