@@ -176,7 +176,7 @@ import { privateMicosBridge } from "../lib/private-micos";
 import { notificationTarget } from "../pwa/notification-target";
 import { ReviewWorkspacePanel } from "../components/ReviewWorkspacePanel";
 import { canUseDirectChat, DirectChat, directListKey } from "./shell/direct-chat";
-import { AdeSearch, AdeViewProvider } from "./shell/ade-sidebar";
+import { AdeViewProvider } from "./shell/ade-sidebar";
 import { ParallelRow } from "../components/ParallelRow";
 import { SidebarProjects } from "../components/SidebarProjects";
 import { PrivateMicosRoster } from "../components/PrivateMicosRoster";
@@ -4896,6 +4896,8 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
         }} /> : null}
     </>
   );
+  // On desktop the view menu sits beside the chat tabs; elsewhere it stays in the search field.
+  const viewMenuInTabs = Boolean(!guestMode && !isMobileSidebar && !miniSidebar && !activityMode && userId && currentSpaceId);
   const sidebarSearch = miniSidebar ? null : !activityMode ? (
     <button
       type="button"
@@ -4958,7 +4960,7 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
             ) : null}
           </InputGroupButton>
         </InputGroupAddon>
-      ) : (
+      ) : viewMenuInTabs ? null : (
         <InputGroupAddon align="inline-end">
           <SidebarViewMenu folders={sidebarFolders} hasUnread={sidebarHasUnread} onMarkAllRead={markEverythingRead} mobile={isMobileSidebar} />
         </InputGroupAddon>
@@ -5251,11 +5253,11 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
               setDecisionSpace(null);
             },
           } : undefined}
-          statusFilter={!guestMode && !isMobileSidebar && !activityMode && userId && currentSpaceId ?
-            <AdeSearch key={JSON.stringify([userId, currentSpaceId])} userId={userId} spaceId={currentSpaceId}
-              bots={bots} projects={projectCollection.projects} onOpen={openSpaceChat}
-              activeBotId={newConversation || activityView || routineView || taskView || inGroup ? undefined : active?.id}
-              activeThreadId={taskScope?.taskThreadId} /> : undefined}
+          statusFilter={viewMenuInTabs && userId && currentSpaceId ?
+            <SidebarViewMenu key={JSON.stringify([userId, currentSpaceId])} folders={sidebarFolders} hasUnread={sidebarHasUnread} onMarkAllRead={markEverythingRead}
+              conversations={{ userId, spaceId: currentSpaceId, bots, projects: projectCollection.projects, onOpen: openSpaceChat,
+                activeBotId: newConversation || activityView || routineView || taskView || inGroup ? undefined : active?.id,
+                activeThreadId: taskScope?.taskThreadId }} /> : undefined}
           onNewChat={startNewChat}
           createMenuOpen={createMenuOpen}
           setCreateMenuOpen={setCreateMenuOpen}

@@ -5,7 +5,8 @@ import { captureScreenshot, completeOnboarding, signup } from "./helpers";
 test("desktop status search and development tools preserve the chat and draft", async ({ page }, testInfo) => {
   await signup(page, `ade-${Date.now()}@mycellios.test`, "password12", "ADE Sample");
   await completeOnboarding(page);
-  const search = page.getByRole("button", { name: "Conversations by status" });
+  const search = page.getByTestId("sidebar-view-menu");
+  const all = page.getByRole("button", { name: "All conversations" });
   const tools = page.getByRole("button", { name: "Development tools", exact: true });
   const panel = page.getByRole("complementary", { name: "Development tools" });
   const composer = page.getByRole("combobox", { name: new RegExp(`^Message (Coordinator|${productBrand.companionName})$`) });
@@ -15,13 +16,15 @@ test("desktop status search and development tools preserve the chat and draft", 
   await expect(panel).toHaveCount(0);
   await expect(page.locator("[data-ade-thread]")).toHaveCount(0);
   await search.press("Enter");
+  await all.click();
   const current = page.locator('[data-ade-thread][aria-current="page"]');
-  await expect(current).toContainText(productBrand.companionName);
+  await expect(current).toContainText(new RegExp(`Coordinator|${productBrand.companionName}`));
   await expect(page.getByTestId("create-menu-trigger")).toBeVisible();
   await captureScreenshot(page, testInfo, "ade-sidebar");
   await page.keyboard.press("Escape");
   await expect(search).toBeFocused();
   await search.click();
+  await all.click();
   await current.click();
   await expect(page.locator("[data-ade-thread]")).toHaveCount(0);
   await tools.press("Enter");

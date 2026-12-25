@@ -5,7 +5,8 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, expect, it, vi } from "vitest";
 import { adeRows, createAdeQueue } from "./ade-conversations";
-import { AdeSearch, AdeSidebar, AdeViewProvider } from "./ade-sidebar";
+import { AdeSidebar, AdeViewProvider } from "./ade-sidebar";
+import { SidebarViewMenu } from "./sidebar-view-menu";
 
 const list = vi.hoisted(() => vi.fn());
 vi.mock("../../lib/rpc", () => ({ rpcForSpace: () => ({ development: { list } }) }));
@@ -55,14 +56,14 @@ it("limits reads to two, skips cancelled work and recovers from a failed request
   expect(starts.sort()).toEqual([0, 1, 3, 4]);
 });
 
-it("keeps status reads dormant until the search opens", async () => {
+it("keeps status reads dormant until the view menu opens", async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   const host = document.createElement("div");
   const root = createRoot(host);
   try {
-    await act(() => root.render(<AdeSearch userId="owner" spaceId="home" bots={[bot("a")]}
-      projects={[]} onOpen={vi.fn()} />));
-    expect(host.querySelector('[aria-label="Conversations by status"]')?.getAttribute("aria-expanded")).toBe("false");
+    await act(() => root.render(<SidebarViewMenu folders={[]} hasUnread={false} onMarkAllRead={vi.fn()}
+      conversations={{ userId: "owner", spaceId: "home", bots: [bot("a")], projects: [], onOpen: vi.fn() }} />));
+    expect(host.querySelector('[data-testid="sidebar-view-menu"]')?.getAttribute("aria-expanded")).toBe("false");
     expect(list).not.toHaveBeenCalled();
   } finally {
     await act(() => root.unmount());
