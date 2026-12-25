@@ -163,11 +163,23 @@ export function ParallelChats(props: Props) {
 export function ParallelTasks({ botId, rows }: {botId:string; rows:readonly ConversationRow[]}) {
   const {i18n}=useLingui();
   const es=i18n.locale.startsWith("es");
-  const tasks=rows.filter(r=>!isClosedConversation(r) && (r.state==="running" || r.state==="queued" || r.state==="waiting") && (r.kind==="delegation" || r.startedBy==="agent" || r.startedBy==="delegation"));
-  if(!tasks.length)return null;
-  return <div className="my-2 divide-y border-y">{tasks.slice(0,3).map(row=>
-    <Button key={row.threadId} variant="ghost" className="w-full justify-start gap-2 rounded-none text-sm" onClick={()=>openParallelChat(botId,row.threadId)}>
-      <span className="size-2 rounded-full bg-amber-400"/><span className="min-w-0 flex-1 truncate text-start">{row.title}</span>
-      <span className="text-xs text-muted-foreground">{row.state==="waiting"?(es?"Te necesita":"Needs you"):(es?"En curso":"Working")}</span><Columns2 size={14}/>
-    </Button>)}</div>;
+  const tasks = rows.filter(row => !isClosedConversation(row) &&
+    (row.kind === "delegation" || row.startedBy === "agent" || row.startedBy === "delegation"));
+  const summary = tasks.filter(row => row.state === "running" || row.state === "queued" || row.state === "waiting").slice(0, 3);
+  if (summary.length < 3) {
+    const completed = tasks.filter(row => row.state === "idle" && row.outcome === "completed")
+      .sort((a, b) => (b.updatedAt ?? b.createdAt ?? "").localeCompare(a.updatedAt ?? a.createdAt ?? ""));
+    summary.push(...completed.slice(0, 3 - summary.length));
+  }
+  if (!summary.length) return null;
+  return <div className="my-2 divide-y border-y">{summary.map(row => {
+    const done = row.state === "idle";
+    const label = done ? (es ? "Completado" : "Completed")
+      : row.state === "waiting" ? (es ? "Te necesita" : "Needs you") : (es ? "En curso" : "Working");
+    return <Button key={row.threadId} variant="ghost" className="w-full justify-start gap-2 rounded-none text-sm" onClick={() => openParallelChat(botId, row.threadId)}>
+      <span className={done ? "size-2 rounded-full bg-emerald-500" : "size-2 rounded-full bg-amber-400"}/>
+      <span className="min-w-0 flex-1 truncate text-start">{row.title}</span>
+      <span className="text-xs text-muted-foreground">{label}</span><Columns2 size={14}/>
+    </Button>;
+  })}</div>;
 }

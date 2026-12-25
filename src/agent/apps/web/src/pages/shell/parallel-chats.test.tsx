@@ -2,8 +2,8 @@
 import { act, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { expect, it, vi } from "vitest";
-import { ParallelChats } from "./parallel-chats";
-import { openParallelChat, toggleParallelChats } from "../../lib/parallel-chats";
+import { ParallelChats, ParallelTasks } from "./parallel-chats";
+import { openParallelChat, PARALLEL_EVENT, toggleParallelChats } from "../../lib/parallel-chats";
 import { createSpaceRpc } from "../../lib/rpc";
 
 vi.mock("@lingui/react/macro",()=>({useLingui:()=>({i18n:{locale:"es"},t:(s: TemplateStringsArray,...v:unknown[])=>String.raw(s,...v)})}));
@@ -50,4 +50,37 @@ it("opens only selected chats in this Space and keeps their independent drafts a
     await act(async()=>toggleParallelChats());
     expect(fields()[0]?.value).toBe("draft 1");
   }finally{await act(async()=>root.unmount());host.remove();localStorage.clear();vi.unstubAllGlobals();}
+});
+
+it("shows recent completed Mico tasks alongside active work and opens the finished thread", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const host = document.createElement("div");
+  const root = createRoot(host);
+  const open = vi.fn();
+  window.addEventListener(PARALLEL_EVENT, open);
+  const done = { kind: "delegation", state: "idle", outcome: "completed" } as const;
+  try {
+    await act(async () => root.render(<ParallelTasks botId="a" rows={[
+      { ...done, threadId: "archived", title: "Archivada", archived: true },
+      { ...done, threadId: "failed", title: "Fallida", outcome: "failed" },
+      { ...done, threadId: "stopped", title: "Cancelada", outcome: "interrupted" },
+      { ...done, threadId: "personal", title: "Personal", kind: "conversation", startedBy: "user" },
+      { ...done, threadId: "agent", title: "Informe", kind: "conversation", startedBy: "agent" },
+    ]} />));
+    expect(host.textContent).toBe("InformeCompletado");
+    await act(async () => root.render(<ParallelTasks botId="a" rows={[
+      { ...done, threadId: "old", title: "Anterior", updatedAt: "2026-01-01T00:00:00Z" },
+      { ...done, threadId: "retry", title: "Reintento", state: "running" },
+      { ...done, threadId: "ask", title: "Pregunta", state: "waiting" },
+      { ...done, threadId: "new", title: "Resultado", updatedAt: "2026-01-02T00:00:00Z" },
+    ]} />));
+    const buttons = Array.from(host.querySelectorAll("button"));
+    expect(buttons.map(b => b.textContent)).toEqual(["ReintentoEn curso", "PreguntaTe necesita", "ResultadoCompletado"]);
+    buttons[2]!.click();
+    expect(open.mock.calls[0]![0].detail).toEqual({ botId: "a", threadId: "new" });
+  } finally {
+    window.removeEventListener(PARALLEL_EVENT, open);
+    await act(async () => root.unmount());
+    vi.unstubAllGlobals();
+  }
 });
