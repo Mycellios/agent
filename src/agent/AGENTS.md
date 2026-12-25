@@ -4072,6 +4072,9 @@
   existing manual recovery path. Verify executor-turn-checkpoint tests.
 
 - Only the relay's own answer (200, or 404 unavailable) says whether a PC is available.
+  During a server handoff, a pre-dispatch probe that reports ComputerUpdatingError(false)
+  must release the owned run lease and schedule a delayed retry without consuming the
+  setup failure budget. Preserve resume checkpoints and never replay dispatched work.
   A probe that times out, loses its connection or finds the relay busy (409, 429, 5xx)
   throws DesktopUnreachableError: never "offline", never a move to a server workspace.
   Before the turn starts or reaches the PC it is a counted setup failure (same requeue,

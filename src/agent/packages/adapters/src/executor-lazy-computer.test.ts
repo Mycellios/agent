@@ -61,6 +61,12 @@ async function runRoutine(
     pcAway?: boolean;
     /** A server-loop turn whose PC was here when claimed and has left by its first computer call. */
     pcLeaves?: boolean;
+    /** The early probe that finds the relay handing its PCs to a new server version. */
+    desktopUpdating?: "pc-away-check" | "offline-check";
+    /** A server turn that paused for its PC and was released, so it asks for the PC again. */
+    pausedForPc?: boolean;
+    /** Another worker takes the run while the early probe waits. */
+    requeueClaimLost?: boolean;
   } = {},
 ) {
   if (options.native) provisionComputer.mockResolvedValue({ ...COMPUTER, kind: "desktop" });
@@ -88,8 +94,12 @@ async function runRoutine(
     retryOfRunId: null,
     leaseFence: 0,
     ...(options.pcLeaves ? { serverLoop: true } : {}),
+    ...(options.pausedForPc
+      ? { serverLoop: true, startedAt: new Date("2026-01-01T00:00:00Z"), waitingForDevice: "home-key" }
+      : {}),
   };
-  const pcTracked = options.pcAway || options.pcLeaves;
+  const pcTracked = options.pcAway || options.pcLeaves || options.desktopUpdating === "pc-away-check";
+  const updating = async (): Promise<never> => { throw new ComputerUpdatingError(false); };
   const toolResults: unknown[] = [];
   const steeringInputs: unknown[] = [];
   const runtimeRun = vi.fn(async function* (
@@ -141,6 +151,7 @@ async function runRoutine(
       })),
       updateMany: vi.fn(async ({ data }: { data: Record<string, unknown> }) => {
         if (options.preflightClaimLost && data.error === "Bot has no computer") return { count: 0 };
+        if (options.requeueClaimLost && data.status === "queued") return { count: 0 };
         Object.assign(run, data);
         return { count: 1 };
       }),
@@ -268,6 +279,8 @@ async function runRoutine(
     ...(options.desktopUnanswered === "offline-check"
       ? { provisionKind: vi.fn(async () => { throw unanswered(); }) }
       : {}),
+    ...(options.desktopUpdating === "pc-away-check" ? { hostPresence: vi.fn(updating) } : {}),
+    ...(options.desktopUpdating === "offline-check" ? { provisionKind: vi.fn(updating) } : {}),
     environment: options.native
       ? vi.fn(async () => {
           if (options.nativeUnavailable) throw new Error("native app is closed");
@@ -828,6 +841,47 @@ describe("run computer provisioning", () => {
       data: expect.objectContaining({ status: "setup_failed", error: null }),
     }));
     expect(continueJobs(enqueue)).toHaveLength(1);
+  });
+
+  it.each(["pc-away-check", "offline-check"] as const)(
+    "releases the lease when the %s meets a server update, however long it lasts",
+    async (desktopUpdating) => {
+      const { finalizeRun, runtimeRun, enqueue, run, prisma } = await runRoutine([], {
+        native: true, desktopUpdating, priorSetupFailures: 7,
+      });
+      expect(runtimeRun).not.toHaveBeenCalled();
+      expect(finalizeRun).not.toHaveBeenCalled();
+      // No attempt, so a long update never adds up to the setup-failure limit.
+      expect(prisma.attempt.create).not.toHaveBeenCalled();
+      expect(run).toMatchObject({ status: "queued", error: null, leaseOwner: null, leaseExpiresAt: null });
+      expect(prisma.run.updateMany).toHaveBeenLastCalledWith(expect.objectContaining({
+        where: expect.objectContaining({ status: "running", leaseOwner: "worker-1", leaseFence: 1 }),
+      }));
+      const jobs = continueJobs(enqueue);
+      expect(jobs).toEqual([[expect.objectContaining({ payload: { runId: run.id } })]]);
+      const { availableAt } = jobs[0]![0] as { availableAt: Date };
+      expect(availableAt.getTime()).toBeLessThanOrEqual(Date.now() + 10_000);
+    },
+  );
+
+  it("keeps a released server turn waiting for its PC through a server update", async () => {
+    const { runtimeRun, enqueue, run } = await runRoutine([], {
+      native: true, desktopUpdating: "pc-away-check", pausedForPc: true,
+    });
+    expect(runtimeRun).not.toHaveBeenCalled();
+    expect(run).toMatchObject({
+      status: "queued", leaseOwner: null, serverLoop: true, waitingForDevice: "home-key",
+      startedAt: new Date("2026-01-01T00:00:00Z"),
+    });
+    expect(continueJobs(enqueue)).toHaveLength(1);
+  });
+
+  it("queues nothing when another worker took the run during a server update", async () => {
+    const { runtimeRun, enqueue } = await runRoutine([], {
+      native: true, desktopUpdating: "pc-away-check", requeueClaimLost: true,
+    });
+    expect(runtimeRun).not.toHaveBeenCalled();
+    expect(continueJobs(enqueue)).toEqual([]);
   });
 
   it("starts a Pi routine on the server while its PC is away and pauses it at the first computer call", async () => {
