@@ -22336,3 +22336,6 @@ msgstr "La IA gratuita no está disponible. Se descargará lo necesario."
 #: src/pages/shell/free-setup.tsx
 msgid "We’ll download what you need."
 msgstr "Se descargará lo necesario."
+
+msgid "Waiting on you"
+msgstr "Necesitan tu atención"

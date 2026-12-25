@@ -9280,3 +9280,6 @@ msgstr "新しいトピック"
 
 msgid "Chats without a project"
 msgstr "プロジェクト未所属のチャット"
+
+msgid "Waiting on you"
+msgstr "対応が必要です"

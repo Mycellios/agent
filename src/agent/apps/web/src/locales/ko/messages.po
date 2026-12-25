@@ -9082,3 +9082,6 @@ msgstr "새 주제"
 
 msgid "Chats without a project"
 msgstr "프로젝트에 속하지 않은 채팅"
+
+msgid "Waiting on you"
+msgstr "확인이 필요합니다"

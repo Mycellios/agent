@@ -9081,3 +9081,6 @@ msgstr "נושא חדש"
 
 msgid "Chats without a project"
 msgstr "צ׳אטים ללא פרויקט"
+
+msgid "Waiting on you"
+msgstr "דורש את תשומת הלב שלך"

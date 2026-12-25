@@ -45,6 +45,11 @@ const project = { ...current,id:"marketing",name:"Marketing",isDefault:false,has
 const spaces = [{...current,id:spaceId,name:"Personal",isDefault:true,hasContent:true},project];
 const items = bots.filter(b=>b.waitingQuestion).map(b=>({key:b.id,kind:"question",level:"now",botId:b.id,
   botName:b.name,botColor:b.color,detail:b.preview,count:1,since:b.updatedAt,threadId:null}));
+const failures = location.search.includes("failures=1") ? topics.map((topic, index) => ({
+  key: "failure-" + index, kind: "failed_work", level: "today", botId: topic.botId,
+  botName: bots[1]!.name, botColor: bots[1]!.color, detail: null, count: 1,
+  since: topic.updatedAt, threadId: topic.threadId,
+})) : [];
 const original = window.fetch.bind(window);
 window.fetch = async (resource, init) => {
   const request = new Request(resource,init), url = new URL(request.url);
@@ -84,7 +89,7 @@ window.fetch = async (resource, init) => {
     case "taskInbox/available": result={enabled:true};break;
     case "taskInbox/list": result=inProject?[]:topics;break;
     case "development/list": result=topics.filter(t=>t.botId===input.botId);break;
-    case "needsYou/list": result={available:true,items:inProject?[]:items,counts:{now:inProject?0:items.length,today:0},nextCursor:null,truncated:false};break;
+    case "needsYou/list": result={available:true,actions:failures.length > 0,items:inProject?[]:[...items,...failures],counts:{now:inProject?0:items.length,today:inProject?0:failures.length},nextCursor:null,truncated:false};break;
     case "models/planLimits": result={accounts:[],checkedAt:ago(0)};break;
     default: if(request.method!=="GET") return Response.json({}, {status:404});
   }
@@ -93,7 +98,7 @@ window.fetch = async (resource, init) => {
 localStorage.setItem("mycellios.chrome-extension-card.dismissed","true");
 localStorage.removeItem("mycellios.activity-mode");
 localStorage.setItem("mycellios:space-id",spaceId);
-applyResolvedAppearance("light");
+applyResolvedAppearance(failures.length ? "dark" : "light");
 setQueryUser(userId);
 void bootstrapI18n("es").then(()=>createRoot(document.getElementById("root")!).render(
   <I18nProvider i18n={i18n}><MemoryRouter initialEntries={["/app/mico?view=activity"]}>

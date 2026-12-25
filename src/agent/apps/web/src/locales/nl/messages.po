@@ -9280,3 +9280,6 @@ msgstr "Nieuw onderwerp"
 
 msgid "Chats without a project"
 msgstr "Chats zonder project"
+
+msgid "Waiting on you"
+msgstr "Heeft je aandacht nodig"

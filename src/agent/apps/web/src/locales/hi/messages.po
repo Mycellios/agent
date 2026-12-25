@@ -9083,3 +9083,6 @@ msgstr "नया विषय"
 
 msgid "Chats without a project"
 msgstr "बिना प्रोजेक्ट वाली चैट"
+
+msgid "Waiting on you"
+msgstr "आपके ध्यान की ज़रूरत है"

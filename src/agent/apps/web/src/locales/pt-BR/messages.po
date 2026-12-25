@@ -9082,3 +9082,6 @@ msgstr "Novo assunto"
 
 msgid "Chats without a project"
 msgstr "Conversas sem projeto"
+
+msgid "Waiting on you"
+msgstr "Precisam da sua atenção"

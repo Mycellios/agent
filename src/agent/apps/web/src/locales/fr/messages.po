@@ -9083,3 +9083,6 @@ msgstr "Nouveau sujet"
 
 msgid "Chats without a project"
 msgstr "Discussions sans projet"
+
+msgid "Waiting on you"
+msgstr "Votre attention est requise"

@@ -9280,3 +9280,6 @@ msgstr "新话题"
 
 msgid "Chats without a project"
 msgstr "无项目的聊天"
+
+msgid "Waiting on you"
+msgstr "需要你处理"

@@ -6,7 +6,7 @@ import { BotAvatar, Button, Disclosure } from "@mycellios/ui-web";
 import { activityFeed, type ActivityRoster } from "../lib/activity-feed";
 import { IconTooltip } from "./IconTooltip";
 import { NeedsYouGroup } from "../pages/shell/needs-you-group";
-import { ArrowLeft, Bell, Check, ChevronRight, ThumbsDown, ThumbsUp, Users } from "lucide-react";
+import { ArrowLeft, Bell, Check, Users } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { formatRelativeTime } from "../lib/relative-time";
 import type { RpcClient } from "../lib/rpc";
@@ -216,6 +216,52 @@ export function useActivityFeed(rpc: NeedsYouClient, roster: ActivityRoster, ope
 
 type ActivityState = ReturnType<typeof useActivityFeed>;
 
+type Feed = ActivityState["feed"];
+type News = Feed["news"][number];
+type UpdateRow = { item: NeedsYouItem; repeats: NeedsYouItem[] };
+type ActivityGroup = {
+  key: string; name: string; color: string; botId: string; group?: boolean;
+  rows: (UpdateRow | News)[]; missing?: boolean;
+};
+
+/** Insertion order follows the newest event, both across Micos and within each Mico. */
+function activityGroups({ updates, news, missing }: Feed, tasksLoading?: boolean) {
+  const groups = new Map<string, ActivityGroup>();
+  const failures = new Map<string, UpdateRow>();
+  function groupFor(botId: string, name: string, color: string, group = false) {
+    const key = group ? `group:${botId}` : `bot:${botId}`;
+    let entry = groups.get(key);
+    if (!entry) {
+      entry = { key, botId, name, color, group, rows: [] };
+      groups.set(key, entry);
+    }
+    return entry;
+  }
+  const events = [...updates, ...news].sort((a, b) => Date.parse(b.since) - Date.parse(a.since));
+  for (const event of events) {
+    if (!("kind" in event)) {
+      groupFor(event.botId, event.name, event.color, event.group).rows.push(event);
+      continue;
+    }
+    const group = groupFor(event.botId, event.botName, event.botColor);
+    const row: UpdateRow = { item: event, repeats: [] };
+    if (event.kind === "failed_work" || event.kind === "failed_routine") {
+      const key = JSON.stringify([event.botId, event.kind, event.detail]);
+      const first = failures.get(key);
+      if (first) {
+        first.repeats.push(event);
+        continue;
+      }
+      failures.set(key, row);
+    }
+    group.rows.push(row);
+  }
+  if (!tasksLoading) {
+    for (const bot of missing) groupFor(bot.id, bot.name, bot.color).missing = true;
+  }
+  return [...groups.values()];
+}
+
 export function ActivityButton({ state, mobile, open, onOpen }: {
   state: ActivityState; mobile: boolean; open: boolean; onOpen: () => void;
 }) {
@@ -267,152 +313,159 @@ export function NeedsYouOverview({ state, mobile = false, openChat, onBack, open
       }
     }
   };
-  const renderItem = (item: NeedsYouItem, held: boolean, fallback = false) => {
+  const { count, decisions, extra, reviews, alerts, missing } = feed;
+  const groups = useMemo(() => activityGroups(feed, tasksLoading), [feed, tasksLoading]);
+  const partial = incomplete || !!cursor || feed.tasksMayBeTruncated || (!tasksLoading && missing.length > 0) || tasksError;
+  const loading = (!data && !error) || tasksLoading;
+  const hasUpdates = groups.length > 0 || alerts.length > 0;
+  const actionClass = "inline-flex min-h-8 items-center rounded-lg bg-muted px-3 text-[13px] font-medium text-primary max-sm:min-h-11";
+  const rowClass = "flex min-h-11 min-w-0 flex-1 items-center gap-3 rounded-md py-2 text-start text-sm hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring";
+  const time = (since: string) => <time dateTime={since} className="shrink-0 text-xs font-normal text-muted-foreground">
+    {formatRelativeTime(since)}
+  </time>;
+  const renderItem = (item: NeedsYouItem, mode: "decision" | "fallback" | "held" | "update" | "repeat") => {
     const text = describe(item);
     const busy = pending?.key === item.key;
-    const disabled = pending !== null;
-    return <li key={item.key} className="flex flex-col">
-      <div className="flex items-center gap-1 max-sm:flex-wrap">
+    const decision = mode === "decision" || mode === "fallback";
+    const label = !decision ? "" : item.kind === "question" ? t`Reply` : item.kind === "takeover" ? t`Take over` : t`Review`;
+    const thread = item.threadId ? feed.titleFor(item) || t`Conversations` : t`Main chat`;
+    const identity = decision || mode === "held";
+    const actionsLabel = t`Actions for ${text}`;
+    return <li key={item.key} className={identity ? "py-2" : undefined}>
+      <div className="group/entry flex items-center gap-1">
         <button type="button" data-needs-you-item={item.kind} data-needs-you-bot={item.botId}
-          aria-label={`${item.botName}: ${text}`}
-          className="flex min-h-11 min-w-0 flex-1 items-center gap-3 rounded-lg px-2 py-3 text-start outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring"
-          onClick={() => {
-            openChat(needsYouItemPath(item));
-          }}>
-          <BotAvatar color={item.botColor} identity={item.botId} size={mobile ? 28 : 36} />
-          <span className="grid min-w-0 flex-1">
-            <span className="flex min-w-0 items-baseline gap-1.5">
-              <span className="truncate text-body2 font-medium" dir="auto">{item.botName}</span>
-              <time dateTime={item.since} className="ms-auto shrink-0 text-[10.5px] text-muted-foreground">{formatRelativeTime(item.since)}</time>
+          aria-label={[label, item.botName, text, thread, formatRelativeTime(item.since)].filter(Boolean).join(" · ")}
+          className={rowClass} onClick={() => openChat(needsYouItemPath(item))}>
+          {identity && <BotAvatar color={item.botColor} identity={item.botId} size={32} className="self-start" />}
+          <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-4 gap-y-2">
+            <span className="grid min-w-0 flex-1 basis-56 max-sm:basis-full gap-0.5 [overflow-wrap:anywhere]">
+              {identity && <span className="flex items-baseline justify-between gap-2">
+                <span className="min-w-0 truncate font-medium" dir="auto">{item.botName}</span>{time(item.since)}
+              </span>}
+              {mode !== "repeat" && <span className="line-clamp-2" dir="auto">{text}</span>}
+              <span className={mode === "repeat" ? "" : "text-xs text-muted-foreground"} dir="auto">{thread}</span>
             </span>
-            <span className="my-0.5 line-clamp-2 break-words text-[13px] font-medium" dir="auto">{text}</span>
-            <span className="truncate text-xs text-muted-foreground" dir="auto">{item.threadId ? feed.titleFor(item) || t`Conversations` : t`Main chat`}</span>
+            {label && <span className={actionClass}>{label}</span>}
           </span>
-          <ChevronRight aria-hidden size={16} className="shrink-0 text-muted-foreground" />
+          {!identity && time(item.since)}
         </button>
-        {data?.actions && !fallback ? <fieldset aria-label={t`Actions for ${text}`} aria-busy={busy || undefined}
-          data-needs-you-actions={item.key} className="m-0 flex min-w-0 shrink-0 items-center max-sm:ms-auto max-sm:basis-full max-sm:justify-end border-0 p-0 pt-1">
-          {held
-            ? <Button variant="ghost" size="sm" className={mobile ? "min-h-11" : ""} disabled={disabled}
+        {data?.actions && mode !== "fallback" && <fieldset aria-label={`${actionsLabel} · ${item.botName} · ${thread}`} aria-busy={busy || undefined}
+          data-needs-you-actions={item.key} className="m-0 min-w-0 border-0 p-0">
+          {mode === "held"
+            ? <Button variant="ghost" size="sm" className="min-h-11 whitespace-normal" disabled={!!pending}
               onClick={() => void act(item, "raise_anyway")}>{t`Raise anyway`}</Button>
-            : <>
-              <Button variant="ghost" size={mobile ? "icon-lg" : "icon-sm"} disabled={disabled} aria-pressed={item.feedback === "useful"}
-                aria-label={t`Useful`} title={t`Useful`} onClick={() => void act(item, "useful")}>
-                <ThumbsUp aria-hidden="true" className={item.feedback === "useful" ? "fill-current" : ""} />
-              </Button>
-              <Button variant="ghost" size={mobile ? "icon-lg" : "icon-sm"} disabled={disabled} aria-pressed={item.feedback === "not_useful"}
-                aria-label={t`Not useful`} title={t`Not useful`} onClick={() => void act(item, "not_useful")}>
-                <ThumbsDown aria-hidden="true" className={item.feedback === "not_useful" ? "fill-current" : ""} />
-              </Button>
-              <Button variant="ghost" size={mobile ? "icon-lg" : "icon-sm"} disabled={disabled}
-                aria-label={t`Mark as done`} title={t`Mark as done`} onClick={() => void act(item, "done")}>
-                <Check aria-hidden="true" />
-              </Button>
-            </>}
-        </fieldset> : null}
+            : <Button variant="ghost" size="icon-sm" className={mobile ? "size-11 text-muted-foreground" : "text-muted-foreground max-sm:size-11 [@media(hover:hover)]:opacity-0 group-hover/entry:opacity-100 group-focus-within/entry:opacity-100"} disabled={!!pending}
+              aria-label={t`Mark as done`} title={t`Mark as done`} onClick={() => void act(item, "done")}>
+              <Check aria-hidden />
+            </Button>}
+        </fieldset>}
       </div>
-      {busy ? <p role="status" className="px-2 text-[10.5px] text-muted-foreground">{t`Saving…`}</p> : null}
-      {actionError === item.key && !busy
-        ? <p role="alert" className="px-2 text-[10.5px] text-destructive">{t`Could not save this change. Try again.`}</p>
-        : null}
+      {busy && <p role="status" className="text-xs text-muted-foreground">{t`Saving…`}</p>}
+      {actionError === item.key && !busy && <p role="alert" className="text-xs text-destructive">{t`Could not save this change. Try again.`}</p>}
     </li>;
   };
 
-  const { count, decisions, extra, reviews, updates, news, alerts, missing } = feed;
-  const chats = news.length;
-  const partial = incomplete || !!cursor || feed.tasksMayBeTruncated || (!tasksLoading && missing.length > 0) || tasksError;
-  const loading = (!data && !error) || tasksLoading;
-  // Side conversations and groups expose a flag only. Never infer a message count from it.
-  const newMessageCount = news.every(row => row.count && row.count < 100)
-    ? news.reduce((sum, row) => sum + (row.count ?? 0), 0) : 0;
-  const summary = [
-    count ? (count === 1 ? t`1 pending decision` : t`${count} pending decisions`) : "",
-    newMessageCount ? (newMessageCount === 1 ? t`1 new message` : t`${newMessageCount} new messages`) : "",
-    chats ? (chats === 1 ? t`1 unread chat` : t`${chats} unread chats`) : "",
-  ].filter(Boolean).join(" · ");
-  const hasUpdates = news.length + updates.length + alerts.length + missing.length > 0;
+  const renderUpdate = (row: UpdateRow | News) => {
+    if ("item" in row) {
+      const { item, repeats } = row;
+      if (!repeats.length) return renderItem(item, "update");
+      return <li key={item.key}>
+        <Disclosure summaryClassName="min-h-11 w-full text-sm"
+          summary={<>
+            <span className="min-w-0 [overflow-wrap:anywhere]" dir="auto">{describe(item)}</span>
+            <span className="shrink-0 text-xs tabular-nums text-muted-foreground">×{repeats.length + 1}</span>
+            <span className="ms-auto">{time(item.since)}</span>
+          </>}>
+          <ul className="border-s border-border ps-3">{[item, ...repeats].map(entry => renderItem(entry, "repeat"))}</ul>
+        </Disclosure>
+      </li>;
+    }
+    const path = row.group ? `/app/g/${encodeURIComponent(row.botId)}` : needsYouItemPath(row);
+    const newMessageCount = row.count;
+    return <li key={path}><button type="button" data-activity-thread={path}
+      className={`${rowClass} w-full`} onClick={() => openChat(path)}>
+      <span className="grid min-w-0 flex-1 gap-0.5">
+        <span className="sr-only">{row.name} · </span>
+        <span className="line-clamp-2 [overflow-wrap:anywhere]" dir="auto">{row.title || t`New messages`}</span>
+        <span className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
+          <span aria-hidden className="size-1.5 rounded-full bg-unread" />
+          {row.threadId ? t`Conversations` : row.group ? t`Group` : t`Main chat`}
+          {newMessageCount ? <span>· {newMessageCount >= 100 ? "99+" : newMessageCount === 1 ? t`1 new message` : t`${newMessageCount} new messages`}</span> : null}
+        </span>
+      </span>
+      {time(row.since)}
+    </button></li>;
+  };
 
-  return <section data-testid="activity-feed" aria-label={t`Activity`} className="flex min-h-0 flex-1 flex-col">
-    <header className="rk-window-buttons-clear shrink-0 border-b border-border px-4 py-3 md:px-6">
-      <div className="flex items-center gap-2">
-        <Button variant="ghost" size="icon-lg" className="app-no-drag -ms-2" aria-label={t`Back to Micos`} onClick={onBack}>
+  return <section data-testid="activity-feed" aria-label={t`Activity`} className="flex min-h-0 min-w-0 flex-1 flex-col">
+    <header className="rk-window-buttons-clear shrink-0 px-4 py-3 md:px-6">
+      <div className="mx-auto flex max-w-[720px] items-center gap-2">
+        <Button variant="ghost" size="icon-lg" className="app-no-drag -ms-2 max-sm:size-11" aria-label={t`Back to Micos`} onClick={onBack}>
           <ArrowLeft aria-hidden />
         </Button>
-        <h1 className="text-2xl font-semibold tracking-tight">{t`Activity`}</h1>
+        <h1 className="text-xl font-semibold tracking-tight">{t`Activity`}</h1>
       </div>
-      {summary && <p className="mt-1 text-[13px] text-muted-foreground">{summary}</p>}
     </header>
-    <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 pb-[max(1rem,env(safe-area-inset-bottom))] md:px-5">
-      <div className="mx-auto max-w-3xl space-y-4 pt-4">
-          {loading ? <p role="status" className="text-xs text-muted-foreground">{t`Loading…`}</p> : null}
-          {error || tasksError ? <p role="alert" className="text-xs text-destructive">{t`Could not refresh this list.`}</p> : null}
-          {changed ? <p role="status" data-testid="needs-you-overview-changed" className="text-xs text-muted-foreground">
-            {t`This item changed since you looked, so the list was updated. Check it and try again.`}
-          </p> : null}
-          {partial ? <p data-testid="needs-you-overview-incomplete" className="text-xs text-muted-foreground">
-            {t`This list is incomplete: some items only appear in each Mico's chat.`}
-          </p> : null}
-          {!count && !hasUpdates && !partial && !loading && !error ?
-            <p data-testid="needs-you-overview-empty" className="py-6 text-center text-sm text-muted-foreground">{t`Nothing needs you right now.`}</p> : null}
-          {count > 0 && <section data-needs-you-level="now" className="rounded-2xl border border-border bg-card px-2 pt-3">
-            <h2 className="flex items-center gap-2 px-2 text-[13px] font-semibold text-warning">
-              <span aria-hidden className="size-1.5 rounded-full bg-warning" />{t`Waiting for your reply`}
-            </h2>
-            <ul className="divide-y divide-border">
-              {decisions.map(item => renderItem(item, false))}
-              {extra.map(item => renderItem(item, false, true))}
-              {reviews.map(({ bot, count }) => <li key={bot.id}>
-                <Button variant="ghost" className="min-h-11 w-full justify-start" onClick={() => openChat(`/app/${encodeURIComponent(bot.id)}`)}>
-                  <span className="truncate">{bot.name}</span>{count > 1 ? t`${count} conversations wait for you` : t`A conversation waits for you`}
-                </Button>
-              </li>)}
-            </ul>
-          </section>}
-          {hasUpdates && <section data-needs-you-level="today">
-            <h2 className="px-2 text-[13px] font-semibold">{t`What's new`}</h2>
-            <ul className="divide-y divide-border">
-              {updates.map(item => renderItem(item, false))}
-              {news.map(row => {
-                const path = row.group ? `/app/g/${encodeURIComponent(row.botId)}`
-                  : needsYouItemPath(row);
-                const newMessageCount = row.count;
-                return <li key={path}><button type="button" data-activity-thread={path}
-                  className="flex w-full items-center gap-3 rounded-lg px-2 py-3 text-start hover:bg-accent"
-                  onClick={() => openChat(path)}>
-                  {row.group ? <Users aria-hidden size={28} /> : <BotAvatar color={row.color} identity={row.botId} size={mobile ? 28 : 36} />}
-                  <span className="grid min-w-0 flex-1">
-                    <span className="flex items-baseline gap-2"><b className="truncate text-xs" dir="auto">{row.name}</b>
-                      <time dateTime={row.since} className="ms-auto shrink-0 text-[11px] text-muted-foreground">{formatRelativeTime(row.since)}</time>
-                    </span>
-                    <span className="my-0.5 line-clamp-2 break-words text-[13px] font-medium" dir="auto">{row.title || t`New messages`}</span>
-                    <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
-                      <span aria-hidden className="size-1.5 rounded-full bg-unread" />
-                      {row.threadId ? t`Conversations` : row.group ? t`Group` : t`Main chat`}
-                      {newMessageCount ? <span>· {newMessageCount >= 100 ? "99+" : newMessageCount === 1 ? t`1 new message` : t`${newMessageCount} new messages`}</span> : null}
-                    </span>
+    <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-[max(1rem,env(safe-area-inset-bottom))] md:px-6">
+      <div className="mx-auto max-w-[720px] space-y-7 pt-4">
+        {loading && <p role="status" className="text-xs text-muted-foreground">{t`Loading…`}</p>}
+        {(error || tasksError) && <p role="alert" className="text-sm text-destructive">{t`Could not refresh this list.`}</p>}
+        {changed && <p role="status" data-testid="needs-you-overview-changed" className="text-xs text-muted-foreground">
+          {t`This item changed since you looked, so the list was updated. Check it and try again.`}
+        </p>}
+        {!count && !hasUpdates && !partial && !loading && !error &&
+          <p data-testid="needs-you-overview-empty" className="py-6 text-center text-sm text-muted-foreground">{t`Nothing needs you right now.`}</p>}
+        {count > 0 && <section data-needs-you-level="now">
+          <h2 className="text-sm font-semibold">{t`Waiting on you`}</h2>
+          <ul className="divide-y divide-border">
+            {decisions.map(item => renderItem(item, "decision"))}
+            {extra.map(item => renderItem(item, "fallback"))}
+            {reviews.map(({ bot, count }) => <li key={bot.id} className="py-2">
+              <button type="button" className={`${rowClass} w-full`} onClick={() => openChat(`/app/${encodeURIComponent(bot.id)}`)}>
+                <BotAvatar color={bot.color} identity={bot.id} size={32} />
+                <span className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
+                  <span className="grid min-w-0 flex-1 basis-56 [overflow-wrap:anywhere]">
+                    <span className="font-medium" dir="auto">{bot.name}</span>
+                    {count > 1 ? t`${count} conversations wait for you` : t`A conversation waits for you`}
                   </span>
-                  <ChevronRight aria-hidden size={16} className="text-muted-foreground" />
-                </button></li>;
-              })}
-              {!tasksLoading && missing.map(bot => <li key={bot.id}><Button variant="ghost" className="min-h-11 w-full justify-start"
-                onClick={() => openChat(`/app/${encodeURIComponent(bot.id)}`)}>
-                <span className="truncate">{bot.name}</span>{t`Conversations, new replies`}
-              </Button></li>)}
-            </ul>
-            {alerts.length > 0 && <NeedsYouGroup groups={[]} activityEntries={alerts} mobile={mobile}
-              openSpaceChat={(_, path) => openChat(path)} openMicoPc={openMicoPc} openModels={openModels} dismissRunErrors={dismissRunErrors} />}
-          </section>}
-          {cursor ? <Button variant="ghost" disabled={loadingMore} onClick={() => void loadMore()}>{t`Show more`}</Button> : null}
-          {data?.actions && data.held.length > 0
-            ? <Disclosure data-testid="needs-you-overview-held" className="border-t border-border pt-3"
-              summary={<span className="text-sm font-semibold">{t`Held back`} <span className="text-xs font-normal text-muted-foreground tabular-nums">{data.held.length}</span></span>}>
-              <p className="mb-1 mt-1 text-xs text-muted-foreground">
-                {t`Kinds of items you said twice were not useful from that Mico. Approvals and questions are never held back.`}
-              </p>
-              <ul className="flex flex-col gap-0.5">{data.held.map((item) => renderItem(item, true))}</ul>
-            </Disclosure>
-            : null}
-        </div>
+                  <span className={actionClass}>{t`Review`}</span>
+                </span>
+              </button>
+            </li>)}
+          </ul>
+        </section>}
+        {hasUpdates && <section data-needs-you-level="today">
+          <h2 className="text-sm font-semibold">{t`What's new`}</h2>
+          <ul className="divide-y divide-border">
+            {groups.map(group => <li key={group.key} className="flex gap-3 py-4">
+              {group.group ? <Users aria-hidden size={32} className="shrink-0 text-muted-foreground" />
+                : <BotAvatar color={group.color} identity={group.botId} size={32} />}
+              <div className="min-w-0 flex-1">
+                <h3 dir="auto" className="text-sm font-medium [overflow-wrap:anywhere]">{group.name}</h3>
+                <ul>
+                  {group.rows.map(renderUpdate)}
+                  {group.missing && <li><button type="button" className={`${rowClass} w-full`}
+                    onClick={() => openChat(`/app/${encodeURIComponent(group.botId)}`)}>{t`Conversations, new replies`}</button></li>}
+                </ul>
+              </div>
+            </li>)}
+          </ul>
+          {alerts.length > 0 && <NeedsYouGroup groups={[]} activityEntries={alerts} mobile={mobile}
+            openSpaceChat={(_, path) => openChat(path)} openMicoPc={openMicoPc} openModels={openModels} dismissRunErrors={dismissRunErrors} />}
+        </section>}
+        {cursor && <Button variant="ghost" className="min-h-11" disabled={loadingMore} onClick={() => void loadMore()}>{t`Show more`}</Button>}
+        {data?.actions && data.held.length > 0 &&
+          <Disclosure data-testid="needs-you-overview-held" className="border-t border-border pt-3" summaryClassName="min-h-11"
+            summary={<span className="text-sm font-semibold">{t`Held back`} <span className="text-xs font-normal text-muted-foreground tabular-nums">{data.held.length}</span></span>}>
+            <p className="my-1 text-xs text-muted-foreground">
+              {t`Kinds of items you said twice were not useful from that Mico. Approvals and questions are never held back.`}
+            </p>
+            <ul className="divide-y divide-border">{data.held.map(item => renderItem(item, "held"))}</ul>
+          </Disclosure>}
+        {partial && <footer data-testid="needs-you-overview-incomplete" className="border-t border-border py-4 text-xs text-muted-foreground">
+          {t`This list is incomplete: some items only appear in each Mico's chat.`}
+        </footer>}
+      </div>
     </div>
   </section>;
 }

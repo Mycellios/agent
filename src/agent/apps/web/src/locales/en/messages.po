@@ -21984,3 +21984,6 @@ msgstr "Free AI is unavailable. We’ll download what you need."
 #: src/pages/shell/free-setup.tsx
 msgid "We’ll download what you need."
 msgstr "We’ll download what you need."
+
+msgid "Waiting on you"
+msgstr "Waiting on you"
