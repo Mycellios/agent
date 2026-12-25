@@ -305,13 +305,13 @@ html[data-theme-sweep]::view-transition-new(rk-theme-spore) {
 .rk-rail-button[aria-current="page"] {
   background: color-mix(in srgb, var(--foreground) 15%, transparent); color: var(--foreground);
 }
-.rk-rail-divider { width: 18px; height: 1px; margin: 3px 0; flex-shrink: 0; background: var(--border); }
+.rk-rail-divider { width: 20px; height: 1px; margin: 4px 0; flex-shrink: 0; background: var(--border); }
 @media (prefers-reduced-motion: reduce) {
   .rk-rail-button { transition: none; }
 }
 .rk-rail-button:focus-visible { box-shadow: 0 0 0 2px var(--ring); }
-.rk-rail-pages { min-height: 0; overflow-y: auto; scrollbar-width: thin; }
-.rk-workspace-rail > div:last-child { flex-shrink: 0; }
+.rk-rail-pages { min-height: 0; overflow-y: auto; scrollbar-width: thin; gap: 8px; padding-top: 10px; }
+.rk-workspace-rail > div:last-child { flex-shrink: 0; gap: 6px; }
 .rk-rail-more-menu {
   width: 264px;
   max-width: calc(100vw - 16px);
