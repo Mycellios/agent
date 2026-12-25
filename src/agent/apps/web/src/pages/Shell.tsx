@@ -8,6 +8,7 @@ import { deferThreadProgressPresentation } from "../lib/thread-events";
 import { usePendingThreadSends } from "./shell/use-pending-thread-sends";
 import { useConversationMotion } from "./shell/use-conversation-motion";
 import { nextPromptRequest } from "./shell/next-chat-prompt";
+import { activityIntent, activityTarget, focusAnswerWhenReady } from "./shell/activity-deep-link";
 import { useNextPromptPreference } from "../lib/next-prompt-preference";
 import { clearLocalConversationText, LocalConversationText, recentConversationText, showLocalConversationText,
   useLocalConversationText } from "./shell/local-conversation-text";
@@ -2964,20 +2965,46 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
   const waitingForAnswer = currentRuns.some(run => run.status === "waiting_input");
   const answerableAskIds = useMemo(() => answerableAskMessageIds(activeSnapshot), [activeSnapshot]);
   const composerQuestionId = activeSnapshot?.messages.findLast(message => answerableAskIds.has(message.id))?.id;
+  // A pending answer focus belongs to one chat only.
+  const cancelAnswerFocus = useRef<(() => void) | null>(null);
+  useEffect(() => () => cancelAnswerFocus.current?.(), [pcAwayChatKey, groupId]);
+  // A stale Activity link must not jump to a later request after the user has moved on.
   useEffect(() => {
-    if (searchParams.get("respond") !== "1" || inGroup || !activeSnapshot) return;
-    const question = activeSnapshot.messages.findLast(message => answerableAskIds.has(message.id));
+    if (!activityIntent(searchParams)) return;
+    const timer = window.setTimeout(() => {
+      const next = new URLSearchParams(searchParams);
+      next.delete("respond");
+      next.delete("run");
+      setSearchParams(next, { replace: true, state: locationState });
+    }, 15_000);
+    return () => window.clearTimeout(timer);
+  }, [searchParams, setSearchParams, locationState]);
+  useEffect(() => {
+    const intent = activityIntent(searchParams);
+    // Never act on another Mico's chat while the route's own one is not there.
+    if (!intent || inGroup || !activeSnapshot || (botId && active?.id !== botId)) return;
+    const target = activityTarget(activeSnapshot, intent, answerableAskIds);
     // Wait for the pending card to arrive if a roster refresh preceded its message.
-    if (!question && waitingForAnswer) return;
+    if (target.type === "wait") return;
     const next = new URLSearchParams(searchParams);
     next.delete("respond");
-    if (question) {
+    next.delete("run");
+    if (target.type === "message") {
       // The card is already in this transcript. An around-page jump would fetch
       // the same history again and could block scrolling to the pending question.
-      setScrollRequest({ messageId: jumpTargetId(transcriptRef.current, question.id), nonce: ++jumpGeneration.current });
+      const rowId = jumpTargetId(transcriptRef.current, target.messageId);
+      // A cached question can render before the initial scroll to the latest message.
+      initiallyScrolledThread.current = activeSnapshot.threadId;
+      setScrollRequest({ messageId: rowId, nonce: ++jumpGeneration.current });
+      if (target.answer) {
+        cancelAnswerFocus.current?.();
+        // The composer answers only the latest question, so it stands in for that one alone.
+        cancelAnswerFocus.current = focusAnswerWhenReady(rowId,
+          target.messageId === composerQuestionId ? '[data-testid="composer-bar"] textarea' : null);
+      }
     }
     setSearchParams(next, { replace: true, state: locationState });
-  }, [searchParams, inGroup, activeSnapshot, waitingForAnswer, answerableAskIds, setSearchParams, locationState]);
+  }, [searchParams, inGroup, botId, active?.id, activeSnapshot, answerableAskIds, composerQuestionId, setSearchParams, locationState]);
   const dismissableAskIds = useMemo(
     () => dismissableAskMessageIds(activeSnapshot, userId),
     [activeSnapshot, userId],

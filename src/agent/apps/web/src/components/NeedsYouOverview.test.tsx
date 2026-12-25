@@ -264,6 +264,14 @@ it("leads to the main chat for items without a conversation", () => {
   expect(needsYouItemPath({ botId: "b1", kind: "approval", threadId: null })).toBe("/app/b1?respond=1");
 });
 
+it("targets a single intervention without treating fallback or failure keys as runs", () => {
+  expect(needsYouItemPath(item({ key: "run:r&1", threadId: "side 1" }))).toBe("/app/bot1?respond=1&task=side+1&run=r%261");
+  expect(needsYouItemPath(item({ key: "run:approval", kind: "approval" }))).toBe("/app/bot1?respond=1&run=approval");
+  expect(needsYouItemPath(item({ key: "run:r2", kind: "takeover", threadId: "a/b" }))).toBe("/app/bot1?respond=takeover&task=a%2Fb&run=r2");
+  expect(needsYouItemPath(item({ key: "fallback", kind: "takeover" }))).toBe("/app/bot1?respond=takeover");
+  expect(needsYouItemPath(item({ key: "failed:r2", kind: "failed_work" }))).toBe("/app/bot1");
+});
+
 describe("the person's own actions", () => {
   const withActions = (patch: Partial<NeedsYouList>) => list({ actions: true, held: [], ...patch });
   async function renderActions(answer: NeedsYouList, update: (input: unknown) => unknown = vi.fn(async () => ({ available: true, changed: true }))) {

@@ -57,6 +57,12 @@ if (failures.length) {
   items[1]!.botName = "Leo · Coordinación de proyectos y seguimiento comercial";
   bots[6]!.status = "waiting_takeover";
 }
+const interventions = new URLSearchParams(location.search).has("interventions");
+const pending = interventions ? [
+  { ...items[0], key: "run:question", threadId: null },
+  { key: "run:control", botId: "jarvis", botName: "Jarvis", botColor: bots[1]!.color, count: 1,
+    kind: "takeover", level: "now", since: ago(10), detail: null, threadId: "topic-1" },
+] : items;
 const original = window.fetch.bind(window);
 window.fetch = async (resource, init) => {
   const request = new Request(resource,init), url = new URL(request.url);
@@ -67,6 +73,8 @@ window.fetch = async (resource, init) => {
     if(/^\/(api|v1|mobile|public)\//.test(url.pathname)) return Response.json({});
     return original(resource,init);
   }
+  if (interventions && ["computer/takeover","threads/send","runs/answer","needsYou/update"].includes(path))
+    document.body.dataset.write = path;
   const raw = request.method==="GET"?url.searchParams.get("data"):await request.text();
   const input = raw?JSON.parse(raw).json??{}:{};
   const inProject = Array.from(withSpaceHeaders(undefined, "marketing")).some(
@@ -78,7 +86,16 @@ window.fetch = async (resource, init) => {
   const threadId = input.taskThreadId??bot.threadId;
   const topic = topics.find(t=>t.threadId===threadId);
   const text = topic ? topic===topics[0]?"La sincronización ha terminado. Hay 8 contactos nuevos en LeadFlow.":"He preparado el informe semanal." : bot.preview;
-  const thread = {botId:bot.id,threadId,cursor:1,olderCursor:null,run:null,messages:[
+  const requestItem = interventions && pending.find(item => item.botId === bot.id && (item.threadId ?? bot.threadId) === threadId);
+  const control = requestItem && requestItem.kind === "takeover";
+  const run = requestItem ? { id: requestItem.key.slice(4), botId:bot.id, threadId,
+    trigger:"user", status:control?"waiting_takeover":"waiting_input", createdAt:bot.updatedAt } : null;
+  const thread = {botId:bot.id,threadId,cursor:1,olderCursor:null,run,activeRuns:run?[run]:[],messages:run ? [
+    { id:threadId+"-pending",threadId,seq:1,role:"bot",botId:bot.id,runId:run.id,createdAt:bot.updatedAt,
+      blocks:[control ? {kind:"computer",state:"Needs you",text:"Inicia sesión para continuar"} : {kind:"ask",status:"pending",text}] },
+    ...Array.from({length:22},(_,index)=>({id:"later-"+index,threadId,seq:index+2,role:"bot",botId:bot.id,
+      createdAt:ago(1),blocks:[{kind:"text",text:"Actualización posterior "+index}]})),
+  ] : [
     {id:threadId+"-answer",threadId,seq:1,role:"bot",botId:bot.id,createdAt:bot.updatedAt,blocks:[{kind:"text",text}]}
   ]};
   let result:unknown=[];
@@ -96,7 +113,7 @@ window.fetch = async (resource, init) => {
     case "taskInbox/available": result={enabled:true};break;
     case "taskInbox/list": result=inProject?[]:topics;break;
     case "development/list": result=topics.filter(t=>t.botId===input.botId);break;
-    case "needsYou/list": result={available:true,actions:failures.length > 0,items:inProject?[]:[...items,...failures],counts:{now:inProject?0:items.length,today:inProject?0:failures.length},nextCursor:null,truncated:failures.length > 0};break;
+    case "needsYou/list": result={available:true,actions:interventions || failures.length > 0,items:inProject?[]:[...pending,...failures],counts:{now:inProject?0:items.length,today:inProject?0:failures.length},nextCursor:null,truncated:failures.length > 0};break;
     case "models/planLimits": result={accounts:[],checkedAt:ago(0)};break;
     default: if(request.method!=="GET") return Response.json({}, {status:404});
   }

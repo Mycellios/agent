@@ -1067,7 +1067,8 @@
   bell in the desktop workspace rail and the mobile sidebar. Run history stays separate.
   Keep decisions separate. Group updates by Mico and let people expand repeated
   failures to reach each thread. Opening the list must not mark the underlying chat read. Mico rows open the main chat, while
-  Activity links target the exact thread. Conversations order keeps pins first
+  Activity decision rows target the exact thread and pending run when known.
+  Opening a row never submits an answer or takes control automatically. Conversations order keeps pins first
   across folders within each Space. Manual order restores the folder tree.
   Verify NeedsYouOverview, its catalog, auto-read, sidebar-chat-order and sidebar-header-spaces
   tests. The local web fixture at `/e2e/fixtures/actividad.html` uses sample data.

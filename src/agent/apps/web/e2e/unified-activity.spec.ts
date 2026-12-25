@@ -93,3 +93,33 @@ test("desktop Activity keeps mixed actions and times aligned on hover", async ({
   await actions.first().hover();
   expect(await measure()).toEqual(before);
 });
+
+test("name, avatar, preview and action go to the question without sending a reply", async ({ page }) => {
+  await page.goto("/e2e/fixtures/actividad.html?interventions");
+  const row = page.locator('[data-needs-you-item="question"]');
+  for (const target of [row.getByText("Bruno", { exact: true }), row.locator(".rakazo-bot-avatar"),
+    row.getByText(/conserve las copias/), row.locator("[data-activity-action]")]) {
+    await target.click();
+    await expect(page.getByTestId("transcript").getByText(/conserve las copias/).first()).toBeInViewport();
+    await expect(page.getByTestId("composer-bar").locator("textarea")).toBeFocused();
+    await expect(page.locator("body")).not.toHaveAttribute("data-write");
+    await page.getByTestId("needs-you-overview-open").click();
+  }
+});
+
+test("the takeover row targets the waiting task without taking control", async ({ page }) => {
+  await page.goto("/e2e/fixtures/actividad.html?interventions");
+  await page.locator('[data-needs-you-item="takeover"]').getByText("Jarvis", { exact: true }).click();
+  await expect(page.getByTestId("computer-card-open")).toBeInViewport();
+  await expect(page.getByTestId("computer-card")).toContainText("Inicia sesión para continuar");
+  await expect(page.locator("body")).not.toHaveAttribute("data-write");
+});
+
+test("marking a decision done stays on Activity", async ({ page }) => {
+  await page.goto("/e2e/fixtures/actividad.html?interventions");
+  const feed = page.getByTestId("activity-feed");
+  await feed.locator('[data-needs-you-item="question"]').hover();
+  await feed.getByRole("button", { name: "Marcar como hecho" }).first().click();
+  await expect(page.locator("body")).toHaveAttribute("data-write", "needsYou/update");
+  await expect(feed).toBeVisible();
+});

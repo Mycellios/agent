@@ -44,10 +44,15 @@ function appendItems(current: readonly NeedsYouItem[], page: readonly NeedsYouIt
 }
 
 /** Where an item leads: the chat (or conversation) to act in; a question opens its answer box. */
-export function needsYouItemPath(item: Pick<NeedsYouItem, "botId" | "threadId"> & Partial<Pick<NeedsYouItem, "kind">>): string {
+export function needsYouItemPath(item: Pick<NeedsYouItem, "botId" | "threadId"> & Partial<Pick<NeedsYouItem, "kind" | "key">>): string {
   const params = new URLSearchParams();
   if (item.kind === "question" || item.kind === "approval") params.set("respond", "1");
+  if (item.kind === "takeover") params.set("respond", "takeover");
   if (item.threadId) params.set("task", item.threadId);
+  // Roster-only decisions have no run key. Do not mistake their aggregate id for a run.
+  if (params.has("respond") && item.key?.startsWith("run:") && item.key.length > 4) {
+    params.set("run", item.key.slice(4));
+  }
   const query = params.toString();
   return `/app/${encodeURIComponent(item.botId)}${query ? `?${query}` : ""}`;
 }
@@ -342,7 +347,9 @@ export function NeedsYouOverview({ state, mobile = false, openChat, onBack, open
       <div className={mode === "held" ? "flex items-center gap-1" : "group/entry flex items-center gap-1 @min-[600px]/activity:grid @min-[600px]/activity:grid-cols-[minmax(0,1fr)_32px]"}>
         <button type="button" data-needs-you-item={item.kind} data-needs-you-bot={item.botId}
           aria-label={[label, item.botName, text, thread, formatRelativeTime(item.since)].filter(Boolean).join(" · ")}
-          className={identity ? identityClass : updateClass} onClick={() => openChat(needsYouItemPath(item))}>
+          className={decision
+            ? `${identityClass} cursor-pointer @min-[600px]/activity:col-span-2 @min-[600px]/activity:row-start-1 @min-[600px]/activity:pe-9`
+            : identity ? identityClass : updateClass} onClick={() => openChat(needsYouItemPath(item))}>
           {identity && <BotAvatar color={item.botColor} identity={item.botId} size={32} className="shrink-0 self-start @min-[600px]/activity:self-center" />}
           {identity ? <span className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-0.5 @min-[600px]/activity:flex">
             <span className="contents @min-[600px]/activity:grid @min-[600px]/activity:min-w-0 @min-[600px]/activity:flex-1 @min-[600px]/activity:gap-0.5">
@@ -364,7 +371,7 @@ export function NeedsYouOverview({ state, mobile = false, openChat, onBack, open
           </>}
         </button>
         {canAct && <fieldset aria-label={`${actionsLabel} · ${item.botName} · ${thread}`} aria-busy={busy || undefined}
-          data-needs-you-actions={item.key} className="m-0 min-w-0 border-0 p-0">
+          data-needs-you-actions={item.key} className={`m-0 min-w-0 border-0 p-0 ${decision ? "@min-[600px]/activity:relative @min-[600px]/activity:col-start-2 @min-[600px]/activity:row-start-1" : ""}`}>
           {mode === "held"
             ? <Button variant="ghost" size="sm" className="min-h-11 whitespace-normal" disabled={!!pending}
               onClick={() => void act(item, "raise_anyway")}>{t`Raise anyway`}</Button>
