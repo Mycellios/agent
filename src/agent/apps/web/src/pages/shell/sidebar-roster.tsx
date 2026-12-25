@@ -457,7 +457,7 @@ export function SidebarRoster({
                   : signal === "conversation-waiting" ? t`A conversation needs you`
                   : compactRosterStatusLabel(item.chat.status) ?? rosterConversationStatusLabel(item.chat) ?? pcWaitingLabel;
                 const statusId = statusLabel ? `roster-status-${item.kind}-${item.chat.id}` : undefined;
-                const rosterLine = pinned ? null : item.kind === "bot"
+                const rosterLine = item.kind === "bot"
                   ? desktopMico || !compact ? preview : null
                   : compact ? null : preview || item.chat.members.map(member => member.name).join(", ");
                 const rowDropTarget: RosterDropTarget | null =
@@ -481,7 +481,7 @@ export function SidebarRoster({
                     <BotAvatar
                       color={item.chat.color}
                       identity={item.chat.id}
-                      size={pinned ? 22 : mini ? 46 : tiles ? 34 : botsSidebarDensity === "compact" ? 24 : 28}
+                      size={desktopMico ? (pinned ? 32 : 26) : mini ? 46 : tiles ? 34 : botsSidebarDensity === "compact" ? 24 : 28}
                       status={item.chat.status}
                       unread={Boolean(item.chat.unread)}
                     />
@@ -492,7 +492,7 @@ export function SidebarRoster({
                           ? (activeSnapshot.members ?? item.chat.members)
                           : item.chat.members
                       }
-                      size={pinned ? 22 : mini ? 40 : tiles ? 34 : 26}
+                      size={pinned ? 32 : mini ? 40 : tiles ? 34 : 26}
                     />
                   );
                 const parallel = parallelEnabled && !mobile && item.kind === "bot" && item.chat.spaceId === activeSpaceId;
@@ -617,7 +617,7 @@ export function SidebarRoster({
                     className={`flex items-center ${
                       tiles ? "h-[74px] w-full min-w-0 flex-col justify-center gap-1 rounded-xl px-0.5 text-[11.5px]"
                         : mini ? "mx-auto size-12 justify-center rounded-xl"
-                        : `w-full gap-2 rounded-lg ps-2 py-1 ${expandable ? parallel ? "pe-20" : "pe-14" : "pe-2"} ${pinned ? "h-8" : mobile ? "min-h-11" : botsSidebarDensity === "compact" ? "min-h-9" : "min-h-[38px]"}`
+                        : `w-full gap-2 rounded-lg ps-2 py-1 ${expandable ? parallel ? "pe-20" : "pe-14" : "pe-2"} ${desktopMico || mobile ? "min-h-11" : botsSidebarDensity === "compact" ? "min-h-9" : "min-h-[38px]"}`
                     } text-start ${
                       item.kind === "bot" && sidebarChatOrder === "manual" ? "cursor-grab active:cursor-grabbing" : ""
                     } ${
@@ -626,7 +626,7 @@ export function SidebarRoster({
                         : "group-hover/row:bg-accent"
                     }`}
                   >
-                    {markedAvatar}
+                    {desktopMico ? <span className="flex w-8 shrink-0 justify-center">{markedAvatar}</span> : markedAvatar}
                     {tiles ? <span dir="auto" title={item.chat.name} data-roster-bot-name={item.kind === "bot" ? "" : undefined}
                       className="w-full truncate text-center">{item.kind === "bot" ? item.chat.name.split(/\s+·\s+/, 1)[0] : item.chat.name}</span> : !mini ? (
                       <div className="min-w-0 flex-1">
@@ -636,7 +636,7 @@ export function SidebarRoster({
                               dir="auto"
                               data-roster-bot-name={item.kind === "bot" ? "" : undefined}
                               className={`min-w-0 truncate text-foreground ${mobile ? "text-sm" : "text-[13px]"} ${
-                                desktopMico || mobile || item.chat.unread ? "font-semibold" : "font-medium"
+                                pinned || mobile || (!desktopMico && item.chat.unread) ? "font-semibold" : "font-medium"
                               }`}
                             >
                               {item.chat.name}

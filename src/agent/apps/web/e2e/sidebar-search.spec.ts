@@ -87,10 +87,17 @@ for (const width of [316, 240]) {
     await expect(sidebar.getByText("Favoritos", { exact: true })).toHaveCount(0);
     await expect(sidebar.getByTestId("favorite-strip")).toHaveCount(0);
     await expect(sidebar.getByRole("button", {name:"Desfijar", exact:true})).toHaveCount(7);
-    for (const row of await pins.all()) {
-      await expect(row.locator("[data-roster-bot-name]")).toBeVisible();
-      expect((await row.boundingBox())!.height).toBeLessThanOrEqual(38);
-    }
+    const names = rows.locator("[data-roster-bot-name]");
+    await expect(names).toHaveCount(8);
+    await expect(rows.locator("[data-roster-preview]")).toHaveCount(8);
+    const leftEdges = await names.evaluateAll(nodes => nodes.map(node => node.getBoundingClientRect().left));
+    expect(new Set(leftEdges).size).toBe(1);
+    const heights = await rows.evaluateAll(nodes => nodes.map(node => node.getBoundingClientRect().height));
+    expect(new Set(heights).size).toBe(1);
+    await expect(pins.first().locator("[data-mood]").first()).toHaveCSS("width", "32px");
+    await expect(rows.last().locator("[data-mood]").first()).toHaveCSS("width", "26px");
+    await expect(names.first()).toHaveCSS("font-weight", "600");
+    await expect(names.last()).toHaveCSS("font-weight", "500");
     expect(await sidebar.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
     await sidebar.screenshot({ path: testInfo.outputPath("micos.png") });
     await sidebar.getByText("No leídos", { exact: true }).click();
