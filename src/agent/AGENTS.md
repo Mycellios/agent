@@ -3250,9 +3250,10 @@
   and guarded update marker migrate profiles without guessing a previous version.
 
 - For Desktop Dev with a real account, run `node scripts/desktop-production-dev.mjs <isolated-profile>`
-  with a version-matched local-renderer.json and a local-web build at APP_BASE_PATH=/agent/.
-  Only this explicit Dev opt-in enables the private renderer in unpackaged Electron.
-  Leave OAuth and Turnstile on the official HTTPS origin. Rebuild local assets after UI edits.
+  with a built Desktop main process. The isolated launcher uses Vite HMR on 127.0.0.1:5194
+  under /agent/. Keep cookies, API, OAuth and Turnstile off Vite. UI edits in this checkout
+  refresh live. Rebuild and restart for Electron main or preload changes. Verify dev-ui-request,
+  renderer-assets and renderer-interception tests and a live CSS edit.
 
 - The loopback production preview proxies the fixed authenticated Agent API; it
   never starts development workers against production data. Keep first-party
