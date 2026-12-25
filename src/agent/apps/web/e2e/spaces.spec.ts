@@ -10,7 +10,7 @@ test("Account is available in the profile menu and chat creation requires approv
 
   const sidebar = page.getByTestId("bots-sidebar");
   await expect(sidebar.locator("[data-destination]").getByText("Account", { exact: true })).toHaveCount(0);
-  await expect(sidebar.getByRole("button", { name: /^Mico(?!s)/ })).toHaveCount(1);
+  await expect(sidebar.getByRole("button", { name: /^(Coordinator|Mico)$/ })).toHaveCount(1);
   await page.getByTestId("profile-menu-trigger").click();
   await page.getByTestId("personal-space-settings").click();
   const onlySpaceSettings = page.getByTestId("user-settings");
@@ -30,7 +30,7 @@ test("Account is available in the profile menu and chat creation requires approv
   await captureScreenshot(page, testInfo, "new-space-dialog");
   await dialog.getByRole("button", { name: "Cancel" }).click();
 
-  const composer = page.getByRole("combobox", { name: "Message Mico" });
+  const composer = page.getByRole("combobox", { name: /^Message (Coordinator|Mico)$/ });
   await composer.fill("Create a project named Customer support");
   await composer.press("Enter");
   await expect(page.getByRole("button", { name: "Create project", exact: true })).toBeVisible({
@@ -127,7 +127,7 @@ test("a new space offers first Mico creation, is renamed in its settings, and is
   await expect(sidebar).toBeVisible();
   await expect(sidebar.getByText("Temporary", { exact: true })).toHaveCount(0);
   await expect(page).not.toHaveURL(/\/onboarding/);
-  await expect(sidebar.getByRole("button", { name: /^Mico(?!s)/ })).toHaveCount(1);
+  await expect(sidebar.getByRole("button", { name: /^(Coordinator|Mico)$/ })).toHaveCount(1);
   await page.reload();
   await expect(sidebar.getByText("Temporary", { exact: true })).toHaveCount(0);
 
@@ -135,14 +135,14 @@ test("a new space offers first Mico creation, is renamed in its settings, and is
   await page.goto("/onboarding");
   await page.waitForURL(/\/app/);
   await expect(page).not.toHaveURL(/\/onboarding/);
-  await expect(sidebar.getByRole("button", { name: /^Mico(?!s)/ })).toHaveCount(1);
+  await expect(sidebar.getByRole("button", { name: /^(Coordinator|Mico)$/ })).toHaveCount(1);
 });
 
 test("deleting the last bot in a space stays in the app after first use", async ({ page }) => {
   const stamp = Date.now();
   await signup(page, `spaces-empty-${stamp}@mycellios.test`, "password12", "Space Owner");
   await completeOnboarding(page);
-  const [chief] = await rpc<Array<{ id: string }>>(page, "bots/list", {});
+  const [chief] = await rpc<Array<{ id: string; name: string }>>(page, "bots/list", {});
   expect(chief).toBeTruthy();
   await rpc(page, "bots/archive", { botId: chief!.id });
   await page.reload();
@@ -182,7 +182,7 @@ test("deleting the last bot in a space stays in the app after first use", async 
     .click();
   await expect(sidebar.getByText("Side", { exact: true })).toHaveCount(0);
   await sidebar.getByRole("button", { name: /^Archived/ }).click();
-  await expect(sidebar.getByText("Mico", { exact: true })).toBeVisible();
+  await expect(sidebar.getByText(chief!.name, { exact: true })).toBeVisible();
 });
 
 test("a space's menu opens its settings in place, and settings can switch space", async ({
@@ -278,4 +278,24 @@ test("a space's menu opens its settings in place, and settings can switch space"
   await expect(settings.getByTestId("settings-space")).toHaveCount(0);
   await settings.getByTestId("settings-nav-models").click();
   await expect(settings.getByTestId("settings-space")).toHaveCount(0);
+});
+
+test("personal profile opens memory and Micos saves chat folders across reloads", async ({ page }) => {
+  await signup(page, `personal-folders-${Date.now()}@mycellios.test`, "password12", "Folder Owner");
+  await completeOnboarding(page);
+  const settings = await openUserSettings(page, "memory");
+  await expect(settings).toHaveAttribute("data-settings-section", "memory");
+  await page.keyboard.press("Escape");
+  await expect(settings).toHaveCount(0);
+  const sidebar = page.getByTestId("bots-sidebar");
+  await sidebar.getByRole("button", { name: /^Actions for (Account|Micos)$/ }).click();
+  await page.getByTestId("create-new-chat-folder").click();
+  const input = sidebar.getByRole("textbox", { name: "Folder name" });
+  await input.fill("Personal notes");
+  await input.press("Enter");
+  const folder = sidebar.locator("[data-sidebar-group]").getByText("Personal notes", { exact: true });
+  await expect(folder).toBeVisible();
+  await page.reload();
+  await expect(folder).toBeVisible();
+  await expect(sidebar.locator("[data-destination]")).toHaveCount(0);
 });

@@ -234,7 +234,13 @@ export async function openUserSettings(
   // A reload keeps settings open because the URL holds them; closing clears the URL at once.
   if (!new URL(page.url()).searchParams.has("settings")) {
     if (scope === "space") {
-      await page.getByTestId("current-destination-settings").click();
+      const projectSettings = page.getByTestId("current-destination-settings");
+      if (await projectSettings.isVisible()) {
+        await projectSettings.click();
+      } else {
+        await page.getByTestId("profile-menu-trigger").click();
+        await page.getByTestId("personal-space-settings").click();
+      }
     } else {
       await page.getByTestId("workspace-rail").getByRole("button", { name: "Settings", exact: true }).click();
     }
@@ -262,7 +268,7 @@ export async function openMobileFooter(page: Page) {
   const footer = page.getByTestId("sidebar-footer");
   if (await footer.isVisible()) return footer;
   // The closed navigation is aria-hidden, so its More button only resolves once it is open.
-  const more = page.getByTestId("bots-sidebar").getByRole("button", { name: "More", exact: true });
+  const more = page.getByTestId("bots-sidebar").getByRole("button", { name: "More", exact: true }).and(page.locator('[aria-haspopup="dialog"]'));
   if (!(await more.isVisible())) {
     await page.getByRole("button", { name: "Open navigation", exact: true }).click();
   }

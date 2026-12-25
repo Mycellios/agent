@@ -153,3 +153,13 @@ test("profile menu returns from a project to personal Micos", async ({ page }) =
   await page.getByTestId("return-to-account").click();
   await expect(sidebar.locator('[data-roster-bot-id="jarvis"]')).toBeVisible();
 });
+
+test("mobile profile menu offers personal settings", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/e2e/fixtures/actividad.html?personalOnly");
+  const sidebar = page.getByTestId("bots-sidebar");
+  await page.getByRole("button", { name: "Abrir navegación" }).first().click();
+  await sidebar.locator('[aria-haspopup="dialog"]').and(sidebar.getByRole("button", { name: "Más", exact: true })).click();
+  await page.getByTestId("user-menu-trigger").click();
+  await expect(page.getByTestId("personal-space-settings")).toHaveText("Ajustes de Cuenta");
+});

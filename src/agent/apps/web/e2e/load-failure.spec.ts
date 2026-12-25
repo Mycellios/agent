@@ -149,6 +149,7 @@ test("preload recovery keeps Settings bound to another space", async ({ page }, 
     { times: 1 },
   );
   const reloaded = page.waitForEvent("load");
+  await page.getByTestId("profile-menu-trigger").click();
   await page.getByRole("button", { name: "Settings for Account" }).click();
   await reloaded;
   const settings = page.getByTestId("user-settings");
