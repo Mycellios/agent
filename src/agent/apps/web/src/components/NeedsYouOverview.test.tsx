@@ -56,15 +56,17 @@ it("says why a Mico stopped, and how many incoming tasks failed", async () => {
       item({ key: "b", kind: "failed_work", cause: "sign_in", threadId: "t1" }),
       item({ key: "c", kind: "failed_work", count: 60, threadId: "t2" }),
       item({ key: "d", kind: "failed_work", threadId: "t3" }),
+      item({ key: "e", kind: "failed_routine", detail: "Daily", cause: "usage_limit", threadId: "t4" }),
     ],
-    counts: { now: 4, today: 0 },
+    counts: { now: 5, today: 0 },
   }));
   await act(async () => openButton()!.click());
   expect([...el.querySelectorAll("[data-needs-you-item]")].map((button) => button.getAttribute("aria-label"))).toEqual([
-    "Ana: Stopped: its AI reached a usage limit",
+    "Ana: Stopped: its AI reached a usage limit (5)",
     "Ana: Stopped: its AI account needs you to sign in again",
     "Ana: 60 turns stopped with an error",
     "Ana: A turn stopped with an error",
+    "Ana: Routine failed: Daily · Stopped: its AI reached a usage limit",
   ]);
 });
 

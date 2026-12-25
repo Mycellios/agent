@@ -23,6 +23,7 @@ import type { PrismaClient } from "@mycellios/db";
 import { notStartedNoticeOpen, runAsSystem } from "@mycellios/db";
 import { getLogger } from "@mycellios/logging";
 import webpush from "web-push";
+import { morningBriefRunSql } from "./needs-you.js";
 import { EncryptedSecretStore } from "./secrets.js";
 
 export type VapidConfig = { publicKey: string; privateKey: string; subject: string };
@@ -726,9 +727,12 @@ export class WebPushService {
     }
     if (!run.thread.unread) return false;
     // Held while the app was open: a later turn already tells how the Mico is.
-    if (BLOCKED_RUN_KINDS.has(row.kind) &&
-        await this.db.run.findFirst({ where: { id: { not: row.runId }, threadId: run.threadId, createdAt: { gt: run.createdAt } }, select: { id: true } }))
-      return false;
+    // A brief or an open-loops check only reads, so it replaces nothing (as in "Needs you").
+    if (BLOCKED_RUN_KINDS.has(row.kind)) {
+      const later = await this.db.$queryRaw<unknown[]>`SELECT 1 FROM runs n WHERE n."threadId" = ${run.threadId}
+        AND n.id <> ${row.runId} AND n."createdAt" > ${run.createdAt} AND NOT ${morningBriefRunSql("n")} LIMIT 1`;
+      if (later.length) return false;
+    }
     // A helper can fail while its turn keeps working; its card is the unread message.
     if (row.kind === "helper_failed") return true;
     return row.kind === "completion" ? run.status === "completed" : FAILED_RUN_KINDS.has(row.kind) && run.status === "failed";

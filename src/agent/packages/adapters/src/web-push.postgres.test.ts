@@ -6,6 +6,7 @@ import webpush from "web-push";
 import { WebPushService } from "./web-push.js";
 import type { VapidConfig } from "./web-push.js";
 import { micoAvatarValue, type WebPushSubscription } from "@mycellios/contracts";
+import { MORNING_BRIEF_RUN_NONCE_PREFIX } from "@mycellios/core";
 import type { AdapterContext, JobPublisher, NotificationMessage } from "@mycellios/adapter-kit";
 
 // This suite can only touch the task's disposable, loopback database.
@@ -60,6 +61,8 @@ suite("Web Push on isolated PostgreSQL", () => {
       CREATE TABLE IF NOT EXISTS runs (id text PRIMARY KEY, "userId" text, "spaceId" text, "botId" text, "threadId" text, status text, "updatedAt" timestamptz);
       ALTER TABLE runs ADD COLUMN IF NOT EXISTS checkpoint text;
       ALTER TABLE runs ADD COLUMN IF NOT EXISTS "createdAt" timestamptz NOT NULL DEFAULT now();
+      ALTER TABLE runs ADD COLUMN IF NOT EXISTS trigger text;
+      ALTER TABLE runs ADD COLUMN IF NOT EXISTS "clientNonce" text;
     `);
     const migration = await fs.readFile(
       new URL("../../db/prisma/migrations/20261108010000_web_push/migration.sql", import.meta.url),
@@ -415,11 +418,21 @@ suite("Web Push on isolated PostgreSQL", () => {
     await due();
     await service.deliver(row!.id);
     expect(sender).toHaveBeenCalledOnce();
+    // A morning brief in the same chat replaces nothing.
+    await db.pool.query(`UPDATE web_push_deliveries SET "finishedAt"=NULL, "leaseUntil"=NULL, attempts=0`);
+    await db.pool.query(
+      `INSERT INTO runs (id,"userId","spaceId","botId","threadId",status,"updatedAt","createdAt",trigger,"clientNonce")
+       VALUES ('brief','alice','space','bot','thread','completed',now(),now()+interval '1 second','routine',$1)`,
+      [`${MORNING_BRIEF_RUN_NONCE_PREFIX}1`],
+    );
+    await due();
+    await service.deliver(row!.id);
+    expect(sender).toHaveBeenCalledTimes(2);
     await db.pool.query(`UPDATE web_push_deliveries SET "finishedAt"=NULL, "leaseUntil"=NULL, attempts=0;
       INSERT INTO runs (id,"userId","spaceId","botId","threadId",status,"updatedAt","createdAt") VALUES ('later','alice','space','bot','thread','completed',now(),now()+interval '1 second')`);
     await due();
     await service.deliver(row!.id);
-    expect(sender).toHaveBeenCalledOnce();
+    expect(sender).toHaveBeenCalledTimes(2);
   });
   it("drops an already queued ordinary failure when the account switches to needs-me", async () => {
     await db.pool.query("UPDATE runs SET status='failed'; INSERT INTO events (id,\"runId\",type,seq) VALUES ('event-failed','run','run.failed',2)");

@@ -238,6 +238,11 @@ export function NeedsYouOverview({ state, mobile = false, openChat, onBack, open
 }) {
   const { t } = useLingui();
   const { data, error, changed, incomplete, cursor, loadingMore, loadMore, pending, actionError, act, feed } = state;
+  const causeText = (item: NeedsYouItem) => {
+    if (item.cause === "usage_limit") return t`Stopped: its AI reached a usage limit`;
+    if (item.cause === "sign_in") return t`Stopped: its AI account needs you to sign in again`;
+    return null;
+  };
   const describe = (item: NeedsYouItem) => {
     switch (item.kind) {
       case "approval":
@@ -247,13 +252,16 @@ export function NeedsYouOverview({ state, mobile = false, openChat, onBack, open
       case "takeover":
         return t`Waiting for you to take over`;
       case "failed_work": {
-        if (item.cause === "usage_limit") return t`Stopped: its AI reached a usage limit`;
-        if (item.cause === "sign_in") return t`Stopped: its AI account needs you to sign in again`;
+        const cause = causeText(item);
         const count = item.count;
+        if (cause) return count > 1 ? `${cause} (${count})` : cause;
         return count > 1 ? t`${count} turns stopped with an error` : t`A turn stopped with an error`;
       }
-      case "failed_routine":
-        return item.detail ? t`Routine failed: ${item.detail}` : t`A routine failed`;
+      case "failed_routine": {
+        const failed = item.detail ? t`Routine failed: ${item.detail}` : t`A routine failed`;
+        const cause = causeText(item);
+        return cause ? `${failed} · ${cause}` : failed;
+      }
       case "raised_look": {
         return t`Its proactive look found something for you`;
       }
