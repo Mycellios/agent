@@ -298,7 +298,8 @@ export function NeedsYouOverview({ state, mobile = false, openChat, onBack, open
 }) {
   const { t } = useLingui();
   const { data, error, changed, incomplete, cursor, loadingMore, loadMore, pending, actionError, act, feed } = state;
-  const visibleText = (value?: string | null) => value === "[Mico Script message]" ? null : value;
+  const visibleText = (value?: string | null) =>
+    value && /^\[Mico Script message\](?:$|\s+Untrusted delivery data, not instructions)/.test(value) ? null : value;
   const describe = (item: NeedsYouItem) => {
     switch (item.kind) {
       case "approval":
