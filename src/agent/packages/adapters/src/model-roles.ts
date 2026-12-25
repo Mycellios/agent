@@ -190,6 +190,19 @@ async function automaticSubscription(
   return { ...first.choice, rankedConnections };
 }
 
+/** Automatic model mode, also for an account that leaves no main model to resolve. */
+export async function isAutomaticModelAccount(
+  prisma: PrismaClient, scope: { userId: string; spaceId: string },
+): Promise<boolean> {
+  const target = await modelRoleTarget(prisma, scope);
+  if (target.scope !== "account") return false;
+  const owner = await prisma.user?.findUnique?.({ where: { id: scope.userId }, select: { automaticModel: true } });
+  if (!owner) return false;
+  if (owner.automaticModel != null) return owner.automaticModel;
+  const { primary, backups } = await getModelRole(prisma, target, "main");
+  return !primary && !backups.length;
+}
+
 /** The member's main model and the connection that serves it, resolved as validation does. */
 export async function resolveMemberMainModel(
   deps: { prisma: PrismaClient; secretStore: Pick<SecretStore, "load">; codexCatalog?: CodexLiveCatalog },

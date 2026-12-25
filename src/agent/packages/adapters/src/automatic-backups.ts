@@ -150,15 +150,20 @@ export async function automaticMycelliosRoutes(
   return { connectionIds, routes };
 }
 
-/** Automatic's order: subscriptions, then Mycellios, then whatever still needs the person's word. */
+/**
+ * Automatic's order: subscriptions, then Mycellios, then whatever still needs the person's word.
+ * The sign-ins of the Mico's PC are subscriptions too, and go first among the backups: a turn
+ * that started on that PC has one spare start there, which its own CLI must be able to take.
+ */
 export function automaticModeOrder(
   chain: readonly ModelRoleChoice[],
   subscriptions: ReadonlySet<string>,
   mycellios: AutomaticMycellios,
+  pcSessions: readonly ModelRoleChoice[] = [],
 ): ModelRoleChoice[] {
   const rest = chain.filter((choice) => !choice.credentialId || !mycellios.connectionIds.has(choice.credentialId));
   const included = rest.filter((choice) => !!choice.credentialId && subscriptions.has(choice.credentialId))
-    .slice(0, MAX_MODEL_BACKUPS - mycellios.routes.length);
-  return [...included, ...mycellios.routes, ...rest.filter((choice) => !included.includes(choice))]
+    .slice(0, MAX_MODEL_BACKUPS - mycellios.routes.length - pcSessions.length);
+  return [...pcSessions, ...included, ...mycellios.routes, ...rest.filter((choice) => !included.includes(choice))]
     .slice(0, MAX_MODEL_BACKUPS);
 }

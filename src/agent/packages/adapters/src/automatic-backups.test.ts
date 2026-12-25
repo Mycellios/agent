@@ -1,6 +1,7 @@
 import { MAX_MODEL_BACKUPS } from "@mycellios/contracts";
 import { describe, expect, it } from "vitest";
-import { automaticBackupChain, automaticMycelliosRoutes } from "./automatic-backups.js";
+import { automaticBackupChain, automaticModeOrder, automaticMycelliosRoutes } from "./automatic-backups.js";
+import { pcSessionRoutes } from "./pc-session.js";
 
 const defaults: Record<string, string> = { anthropic: "claude-default", openrouter: "router-default" };
 const defaultModel = (provider: string) => defaults[provider] ?? null;
@@ -97,5 +98,26 @@ describe("Automatic Mycellios routes", () => {
   });
   it("still spends no Credits without a daily limit", async () => {
     expect(await routes(false, muse)).toEqual(["mycellios/managed/free"]);
+  });
+});
+
+describe("the sign-ins of the Mico's PC", () => {
+  it("offers only the CLIs that PC confirmed as signed in, Claude Code first", () => {
+    const state = { engines: ["opencode", "codex", "claude"], signedIn: ["codex", "claude"], signedOut: [] } as const;
+    expect(pcSessionRoutes({ ...state, engines: [...state.engines], signedIn: [...state.signedIn], signedOut: [] }))
+      .toEqual([{ provider: "native-claude", modelId: "default" }, { provider: "native-codex", modelId: "default" }]);
+    expect(pcSessionRoutes({ engines: ["claude"], signedIn: ["claude"], signedOut: ["claude"] })).toEqual([]);
+    // An older Desktop that does not say who is signed in offers nothing.
+    expect(pcSessionRoutes({ engines: ["claude", "codex"], signedOut: [] })).toEqual([]);
+    expect(pcSessionRoutes(undefined)).toEqual([]);
+  });
+
+  it("go first among the backups, before other subscriptions, Mycellios and keys billed per use", () => {
+    const sub = { provider: "opencode-go", modelId: "m", credentialId: "go" };
+    const key = { provider: "openrouter", modelId: "m", credentialId: "router" };
+    const free = { provider: "openai-compatible", modelId: "mycellios/managed/free", credentialId: "mycellios" };
+    const pc = { provider: "native-claude", modelId: "default" };
+    expect(automaticModeOrder([key, sub], new Set(["go"]), { connectionIds: new Set(["mycellios"]), routes: [free] }, [pc]))
+      .toEqual([pc, sub, free, key]);
   });
 });

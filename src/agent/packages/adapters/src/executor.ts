@@ -21,6 +21,7 @@ import { automaticBackupChain, automaticModeOrder, automaticMycelliosRoutes, loa
 import { DEFAULT_PLAN_AUTO_START_SECONDS, effectiveMicoSettings, readMicoOverrides, isMycelliosBaseUrl, isTaskConversation, readMicoDefaults, SHARED_MICO_PAYER_ERROR } from "@mycellios/contracts";
 import { reservePendingBackup } from "@mycellios/db";
 import { creditBackup } from "./pending-backup.js";
+import { pcSessionEngine, pcSessionRoutes, routeLabel } from "./pc-session.js";
 import { managedAutomaticIds, managedBackupIds, readMycelliosModelLimits } from "./mycellios-model-limits.js";
 import { boundedLateInput, recallDeadlineMsFromEnv, ttlMemo, WarmTurnContext, warmTurnContextOptionsFromEnv } from "./warm-turn-context.js";
 import { uncachedSecretStore, withSecretLoadCache } from "./secret-load-cache.js";
@@ -388,7 +389,7 @@ import {
   unchangedVisualStreakAfterPageBrowser,
 } from "./computer-tools.js";
 import { checkpointRunComputerWorkspace } from "./computer-workspace.js";
-import { nativeWorkProjectSession } from "@mycellios/core";
+import { isUncertainDesktopRun, nativeWorkProjectSession } from "@mycellios/core";
 import { projectExecutionLeaseKey, PROJECT_SHARED_SCREEN_TOOLS } from "./project-execution.js";
 import { delegateWork, ownWords, workStatus, workReturnWillRecover, saveWorkState, settleObservedShell, eventWaitState, openEventWait, listEventWaits, closeEventWait, isSharedChannelThread, IsolationError, type EventWaitView } from "@mycellios/db";
 import type { NativeCommandReceipt } from "./native-command-journal.js";
@@ -484,7 +485,7 @@ import {
 import type { EffectiveModelRole } from "./model-roles.js";
 import {
   effectiveModelRole,
-  resolveMemberMainModel,
+  isAutomaticModelAccount, resolveMemberMainModel,
   selectConfiguredModel,
 } from "./model-roles.js";
 import {
@@ -4331,6 +4332,10 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
       const leaseTarget = await leaseTargetPromise;
       markClaim("target");
       const turnModel = readTurnModelSelection(current.modelExecution);
+      // Automatic chose a sign-in on the PC and it has not started there: a PC that left moves
+      // the turn to its next route below instead of parking it.
+      const freshPcSession = Boolean(turnModel?.pcSession) && !resumeCheckpoint && !heldForTakeover &&
+        !takeoverResume && !current.checkpoint;
       // A Space member's turn on a shared Mico (specs/space-members): every run in their
       // conversation, whoever's message started it, gets the member policy below.
       const sharedChannel = Boolean(current.thread?.memberUserId && isSharedChannelThread(current.thread));
@@ -4430,7 +4435,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
       }
       // Unattended work of a This PC Mico waits for its home PC while it is away, before any
       // attempt, workspace or engine (specs/pc-away-work). Member turns never use the PC.
-      const pcAway = memberUserId || workflowCorrection || loopsTurn ? undefined : await checkPcAway(deps, {
+      const pcAway = memberUserId || workflowCorrection || loopsTurn || freshPcSession ? undefined : await checkPcAway(deps, {
         run: current,
         routine: current.routine,
         computer: leaseTarget.computer,
@@ -4511,7 +4516,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
       // An opted-in routine chooses Docker before the ordinary Desktop presence check.
       // Member turns have no computer, so they never take either server route. A server loop
       // keeps the PC as its computer and takes no server workspace.
-      const cloudSelection = memberUserId || serverLoop ? undefined : await selectRunCloudWorkspace(
+      const cloudSelection = memberUserId || serverLoop || freshPcSession ? undefined : await selectRunCloudWorkspace(
         deps.prisma, deps.sandbox, { ...run, isolatedBrowser: current.routine?.isolatedBrowser === true },
         leaseTarget.computer, { workerId, fence },
         {
@@ -5201,6 +5206,17 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
             : undefined,
           images: turnBlocks?.some(block => block.kind === "image"),
         });
+        // Automatic also covers the Claude Code and Codex sign-ins of this Mico's own PC, for the
+        // owner's turns that already work with that PC. Asked beside the rest of setup.
+        const automaticAccount = main ? main.automatic === true : await isAutomaticModelAccount(deps.prisma, run);
+        const pcSessionsPromise = automaticAccount && (agentEngine === "pi" || turnModel?.pcSession) &&
+          !restrictedRun && !managedRoutineRun && !serverLoop && !cloudComputer && !thread.groupId &&
+          !thread.externalConversationId && run.userId === bot.userId &&
+          bot.computer?.kind === "desktop" && bot.computer.scope !== "isolated"
+          ? startedEarly(async () => pcSessionRoutes(await deps.sandbox.nativeEngineState?.({
+              ...context, signal: AbortSignal.any([context.signal, AbortSignal.timeout(4_000)]),
+            }).catch(() => undefined)))
+          : undefined;
         const allowSilentPeerMessage = botMessageAllowsSilence(
           peerMessage?.intent,
           peerMessage?.repliesToRequest,
@@ -5527,6 +5543,33 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
             await backOffRoutineAfterAccountError(deps, run.routineId);
           }
         };
+        // With no subscription of the account, the PC's sign-in goes first: before a saved key,
+        // Mycellios or the deployment's model, which may not even be connected. Nothing has run
+        // yet, so the next lease starts there.
+        if (pcSessionsPromise && !main?.rankedConnections && !turnModel && !run.modelPinned && !hasModelOverride &&
+            !nativeEngine && !memberRun && !deps.runtime.describe().capabilities.scripted &&
+            !checkpointAtClaim && !takeoverResume && !heldForTakeover) {
+          const available = await pcSessionsPromise.catch(() => []);
+          const holds = available.length ? await listRouteHolds(deps.prisma, run.userId) : [];
+          const pcFirst = available.find(choice => !activeRouteHold(holds, choice, Date.now()));
+          const moved = pcFirst && await deps.prisma.run.updateMany({
+            where: { id: runId, status: "running", leaseOwner: workerId, leaseFence: fence,
+              task: { paused: false }, firstResponseAt: null, effects: { none: {} } },
+            data: {
+              status: "queued", leaseOwner: null, leaseExpiresAt: null,
+              modelProvider: pcFirst.provider, modelId: pcFirst.modelId,
+              modelExecution: { agentEngine: pcSessionEngine(pcFirst.provider)!, nativeConfig: null,
+                provider: pcFirst.provider, modelId: pcFirst.modelId, credentialId: null, thinkingLevel: null,
+                pcSession: true },
+            },
+          });
+          if (moved && moved.count === 1) {
+            await deps.prisma.attempt.update({ where: { id: attempt.id }, data: { status: "interrupted", finishedAt: new Date() } });
+            await deps.jobs.enqueue(runContinueJob(runId))
+              .catch((error) => getLogger().error("pc session continue enqueue failed", error));
+            return;
+          }
+        }
         if ((pinError && !nativeEngine) || (turnModel?.credentialId && !credential)) {
           await failRunBeforeModel(pinError ?? PINNED_PROVIDER_NOT_CONNECTED, !pinError || pinError === PINNED_PROVIDER_NOT_CONNECTED);
           return;
@@ -11310,16 +11353,21 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
         }
         // Automatic mode: subscriptions, then Mycellios Free, then Credits within the daily limit
         // (none without one). Keys billed per use still need the person's word.
-        const automaticMode = automaticBackup && backupListKnown && main?.automatic === true;
+        const automaticMode = automaticBackup && backupListKnown && automaticAccount;
         let mycellios: AutomaticMycellios = { connectionIds: new Set(), routes: [] };
         if (automaticMode) {
+          // A sign-in that reached its limit rests like any other route.
+          const holds = pcSessionsPromise ? await listRouteHolds(deps.prisma, run.userId) : [];
+          const pcSessions = ((await pcSessionsPromise?.catch(() => [])) ?? []).filter(choice =>
+            !activeRouteHold(holds, choice, Date.now()));
+          fallbackModels = [...pcSessions, ...fallbackModels];
           try {
             mycellios = await automaticMycelliosRoutes(
               { prisma: deps.prisma, secretStore: deps.secretStore, catalog: deps.managedAutomaticIds },
               run.userId, pendingBudget, main?.configured?.modelId);
             fallbackModels = automaticModeOrder(fallbackModels, new Set(main?.rankedConnections
               ? [main.credential?.id, ...main.rankedConnections.map((choice) => choice.credentialId)].filter((id): id is string => !!id)
-              : []), mycellios);
+              : []), mycellios, pcSessions);
           } catch (error) {
             getLogger().warn("Automatic Mycellios routes could not be loaded", { runId, error });
           }
@@ -11344,6 +11392,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
           }
           return { costClass: routeCostClass(described), capped: false };
         };
+        const isPcSession = (choice: { provider: string }) => !!pcSessionEngine(choice.provider);
         // The running model is not its own backup, unless another account serves it.
         fallbackModels = fallbackModels.filter(
           (candidate) =>
@@ -11362,15 +11411,16 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
          * the caller then ends this execution. Each route is tried once per run, routes at rest are
          * skipped, and a route outside the person's own list is used only when it is already paid for.
          */
-        const moveToBackup = async (input: { reason: "limit" | "unavailable"; failedFrom: string; skipHeld: boolean; mayAsk?: boolean; pendingCharge?: boolean; unsentRefusal?: boolean; resetAt?: number }): Promise<boolean> => {
-          if (splitChat || turnModel?.failover?.desktopBackup) return false;
+        const moveToBackup = async (input: { reason: "limit" | "unavailable"; failedFrom: string; skipHeld: boolean; mayAsk?: boolean; pendingCharge?: boolean; unsentRefusal?: boolean; resetAt?: number; pcLeft?: boolean }): Promise<boolean> => {
+          // A PC route left before it started there spent no Desktop segment, so it may move on.
+          if (splitChat || (turnModel?.failover?.desktopBackup && !input.pcLeft)) return false;
           // Desktop receipts survive a new lease. Only a refused, untouched primary can
           // move to the one spare segment, including when payment approval intervenes.
           const dispatchedOnDesktop = desktopRunDispatched && computerKind === "desktop";
           if (dispatchedOnDesktop && (turnModel?.nativeQuotaBackup || current.limitResetAt)) return false;
           if (dispatchedOnDesktop && (desktopWorkStarted || modelSwitches.length || checkpointAtClaim || takeoverResume ||
               heldForTakeover || latestRestartCapture || storedTurnCheckpoint || effectOccurrences.length)) return false;
-          const segment = dispatchedOnDesktop ? { desktopBackup: true as const } : {};
+          const segment = dispatchedOnDesktop || turnModel?.failover?.desktopBackup ? { desktopBackup: true as const } : {};
           let askFirst: { candidate: ModelRoleChoice; servedBy: string | null; costClass: RouteCostClass } | undefined;
           // An empty 5xx response does not establish a zero cost. Apply the existing
           // pending-charge policy, including its second check when the lease changes.
@@ -11400,9 +11450,10 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
             if (pendingCharge && candidate.modelId === activeModel["model.id"]) continue;
             if (tried.has(fallbackKey(candidate.provider, candidate.modelId))) continue;
             if (input.skipHeld && activeRouteHold(holds, candidate, Date.now())) continue;
+            const pcEngine = pcSessionEngine(candidate.provider);
             let servedBy: string | null = null;
             let route: { ownCredential: boolean; oauth: boolean } | undefined;
-            const resolvedCandidate = await resolveConnectedModel(
+            const resolvedCandidate = pcEngine ? undefined : await resolveConnectedModel(
               { userId: run.userId, spaceId: run.spaceId },
               candidate.provider,
               candidate.modelId,
@@ -11415,9 +11466,9 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
               (resolvedRoute) => { route = resolvedRoute; },
               isAutomaticMycellios(candidate),
             ).catch(() => undefined);
-            if (!resolvedCandidate) continue;
-            const cost = backupCost(candidate, route);
-            const creditRoute = !!route?.ownCredential &&
+            if (!resolvedCandidate && !pcEngine) continue;
+            const cost = pcEngine ? { costClass: "included" as const, capped: false } : backupCost(candidate, route);
+            const creditRoute = !!resolvedCandidate && !!route?.ownCredential &&
               creditBackup(candidate.provider, candidate.modelId, resolvedCandidate);
             // An automatic paid route that cannot be capped is never used, nor offered.
             if (cost.capped && !(pendingBudget && creditRoute)) continue;
@@ -11446,10 +11497,11 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
                   modelProvider: candidate.provider,
                   modelId: candidate.modelId,
                   modelExecution: {
-                    agentEngine: "pi", nativeConfig: null,
+                    agentEngine: pcEngine ?? "pi", nativeConfig: null,
                     provider: candidate.provider, modelId: candidate.modelId,
                     credentialId: servedBy ?? candidate.credentialId ?? null,
                     thinkingLevel: candidate.thinkingLevel ?? null,
+                    ...(pcEngine ? { pcSession: true } : {}),
                     ...(isAutomaticMycellios(candidate) ? { managedRoute: true } : {}),
                     ...(cost.capped ? { cappedCredits: true } : {}),
                     failover: { ...segment, tried: [...tried, key].slice(-40), from: input.failedFrom, reason: input.reason, costClass,
@@ -11544,7 +11596,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
           modelSwitches.push({
             kind: "model_switch",
             fromModel: redactSecrets(turnModel.failover.from, runSecrets),
-            toModel: redactSecrets(`${runModelProvider}/${runModelId}`, runSecrets),
+            toModel: redactSecrets(routeLabel(runModelProvider, runModelId), runSecrets),
             reason: turnModel.failover.reason,
             costClass: turnModel.failover.costClass,
             ...(turnModel.failover.pendingCharge ? { pendingCharge: true } : {}),
@@ -11645,6 +11697,14 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
               reason: primaryHold.cause === "unavailable" || primaryHold.cause === "auth" ? "unavailable" : "limit",
               failedFrom: `${runModelProvider}/${runModelId}`, skipHeld: true,
               ...(primaryHold.cause === "usage" ? { resetAt: primaryHold.until.getTime() } : {}),
+            })) return;
+          }
+          // The PC or its sign-in left after Automatic chose it: the next route takes the turn.
+          if (freshPcSession && automaticMode) {
+            const available = (await pcSessionsPromise?.catch(() => [])) ?? [];
+            if (!available.some(choice => choice.provider === runModelProvider) && await moveToBackup({
+              reason: "unavailable", failedFrom: turnModel?.failover?.from ?? routeLabel(runModelProvider, runModelId),
+              skipHeld: true, mayAsk: true, pcLeft: true,
             })) return;
           }
           if (turnModel?.quotaResume &&
@@ -11904,7 +11964,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
                   : undefined,
               },
               // Keep further switches on the server where the pending-charge fence is enforced.
-              fallbackModels: turnModel?.failover?.pendingCharge ? [] : fallbackModels.map(({ provider, modelId, credentialId }) => ({
+              fallbackModels: turnModel?.failover?.pendingCharge ? [] : fallbackModels.filter(choice => !isPcSession(choice)).map(({ provider, modelId, credentialId }) => ({
                 provider,
                 id: modelId,
                 ...(credentialId ? { connectionId: credentialId } : {}),
@@ -11922,6 +11982,15 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
                     const choice = fallbackModels.find(candidate =>
                       fallbackKey(candidate.provider, candidate.modelId, candidate.credentialId) === key);
                     if (!choice) throw new Error("Backup model is not selected");
+                    // Pi cannot run a PC route. While this turn can still restart there, refuse
+                    // Pi's own switch so the server moves it to the PC first.
+                    if (agentEngine === "pi" && computerKind === "desktop" && fallbackModels.some(isPcSession) &&
+                        !run.modelPinned && !desktopWorkStarted && !modelSwitches.length && !checkpointAtClaim &&
+                        !takeoverResume && !heldForTakeover && !latestRestartCapture && !storedTurnCheckpoint &&
+                        !effectOccurrences.length && !run.checkpoint && !current.limitResetAt &&
+                        !turnModel?.nativeQuotaBackup && !turnModel?.failover?.desktopBackup) {
+                      throw new ModelAccountError("The Mico's PC session is tried first.");
+                    }
                     let capped = false;
                     const model = await resolveConnectedModel(
                       { userId: run.userId, spaceId: run.spaceId },
@@ -12285,6 +12354,8 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
                 runtimeRequest.resumeFromCheckpoint || runtimeRequest.turnCheckpoint ||
                 // Already on its second Desktop segment: a backup has none left.
                 runtimeRequest.nativeSignInBackup ||
+                // Automatic's own PC route moves on below, past resting routes.
+                turnModel?.pcSession ||
                 latestRestartCapture || turnStarted || !leaseValid ||
                 context.signal.aborted) throw error;
               if (quotaRefusal) {
@@ -12356,6 +12427,8 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
                   event.reasoningTokens == null && event.cacheReadTokens == null && event.cacheWriteTokens == null &&
                   event.cacheWrite1hTokens == null && !event.agentId) {
                 desktopUnpricedCalls++;
+              } else if (turnModel?.pcSession && event.usageSource === "native-cli") {
+                // The PC's CLI started its model; text and tools are what count as work.
               } else if (event.usageSource !== "provider-rejected" || event.costUsd !== 0) {
                 desktopWorkStarted = true;
               }
@@ -13363,15 +13436,23 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
           // unavailable for ordinary turns. Still try any remaining included routes.
           const backupLimit = (turnModel?.failover?.pendingCharge || turnModel?.cappedCredits) &&
             /Daily backup Credit limit reached/i.test(userRunError(error));
-          const failure: ReturnType<typeof serverFailoverCause> = backupLimit ? { cause: "billing", reason: "limit" } : serverFailoverCause(userRunError(error));
+          const pcRoute = Boolean(turnModel?.pcSession) && !desktopWorkStarted;
+          // Whatever stopped a PC route before it did anything (away, signed out, not installed)
+          // moves on. A lost connection to a started run stays uncertain and is never replaced.
+          const failure: ReturnType<typeof serverFailoverCause> = backupLimit ? { cause: "billing", reason: "limit" }
+            : serverFailoverCause(userRunError(error)) ?? (pcRoute && error instanceof Error && !isUncertainDesktopRun(error.message)
+              ? isNativeUsageLimit(error) ? { cause: "usage", reason: "limit" } : { cause: "unavailable", reason: "unavailable" }
+              : null);
           if (failure && !memberRun && !scripted) {
             const failedProvider = activeModel["model.provider"];
             const failedModel = activeModel["model.id"];
             const failedOnPrimary = failedProvider === runModelProvider && failedModel === runModelId;
+            const pcEngineRan = !!turnModel?.pcSession && !!pcSessionEngine(failedProvider);
             // A paid model without funds must not rest the free route of the same Mycellios account.
             const modelOnly = automaticMode && failedModel.startsWith("mycellios/managed/") &&
               (failure.cause === "billing" || failure.cause === "usage");
-            if (!backupLimit) await recordRouteHold(deps.prisma, {
+            // An away or signed-out PC is asked again next turn; only an account limit rests.
+            if (!backupLimit && (!pcEngineRan || failure.cause === "usage" || failure.cause === "rate")) await recordRouteHold(deps.prisma, {
               userId: run.userId,
               provider: failedProvider,
               credentialId: failedOnPrimary && !modelOnly ? credential?.id ?? null : null,
@@ -13382,9 +13463,9 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
             const failedResetAt = failure.resetAt ?? nativeQuotaResetAt(error, quotaNow) ??
               (error instanceof Error ? providerQuotaReset(failedProvider, error.message, quotaNow) : undefined);
             if (automaticBackup && backupListKnown && !run.modelPinned &&
-                leaseValid && !deps.shutdownSignal?.aborted && (!nativeEngine || !turnStarted) && !assembled.trim() &&
+                leaseValid && !deps.shutdownSignal?.aborted && (!nativeEngine || !turnStarted || pcRoute) && !assembled.trim() &&
                 !run.checkpoint && !checkpointLoadError && !turnCheckpoint && !runningHelpers.size &&
-                await moveToBackup({ reason: failure.reason, pendingCharge: failure.pendingCharge, failedFrom: turnModel?.failover?.from ?? `${runModelProvider}/${runModelId}`, skipHeld: true, mayAsk: true, unsentRefusal: isUnsentManagedRefusal(failedModel, userRunError(error)),
+                await moveToBackup({ reason: failure.reason, pendingCharge: failure.pendingCharge, failedFrom: turnModel?.failover?.from ?? routeLabel(runModelProvider, runModelId), skipHeld: true, mayAsk: true, unsentRefusal: isUnsentManagedRefusal(failedModel, userRunError(error)),
                   ...(routineLimit && (switchedReset ?? failedResetAt) !== undefined ? { resetAt: switchedReset ?? failedResetAt } : {}) })) {
               return;
             }
