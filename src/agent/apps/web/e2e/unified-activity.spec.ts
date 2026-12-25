@@ -80,7 +80,7 @@ test("desktop Activity keeps mixed actions and times aligned on hover", async ({
       .map(el => el.getBoundingClientRect()).filter(rect => rect.height > 0);
     return {
       avatars: boxes('[data-needs-you-level="now"] .rakazo-bot-avatar').map(rect => rect.left),
-      names: boxes('[data-needs-you-level="now"] [data-needs-you-item] span.font-medium[dir="auto"]').map(rect => rect.left),
+      names: boxes('[data-needs-you-level="now"] [data-needs-you-item] span.font-semibold[dir="auto"]').map(rect => rect.left),
       actions: boxes("[data-activity-action]").map(rect => [rect.left, rect.right]),
       times: boxes("time").map(rect => rect.right),
       heights: boxes('[data-needs-you-level="now"] li').map(rect => rect.height),

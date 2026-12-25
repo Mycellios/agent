@@ -413,6 +413,22 @@ describe("unified activity", () => {
     expect(el.querySelector("[data-testid=activity-feed]")).toBeNull();
   });
 
+  it("replaces only the exact script marker and keeps real text mentioning it", async () => {
+    const marker = "[Mico Script message]";
+    const roster = { spaceId: "s", bots: [{ ...bot, preview: marker }], groups: [],
+      tasks: [{ ...task, title: `Explain ${marker}` }] };
+    const rpc = { needsYou: { list: vi.fn(async () => list({ items: [item({ detail: marker, threadId: "other" })] })) } };
+    await act(async () => root.render(<Activity rpc={rpc as never} roster={roster} openChat={vi.fn()} />));
+    await act(async () => openButton()!.click());
+    const main = el.querySelector('[data-activity-thread="/app/bot1"]');
+    expect(main?.textContent).toContain("New messages");
+    expect(main?.textContent).not.toContain(marker);
+    expect(el.querySelector('[data-activity-thread*="task="]')?.textContent).toContain(`Explain ${marker}`);
+    const question = el.querySelector('[data-needs-you-item="question"]');
+    expect(question?.textContent).toContain("Waiting for your answer");
+    expect(question?.getAttribute("aria-label")).not.toContain(marker);
+  });
+
   it("orders mixed updates by latest event and separates groups sharing a Mico id", async () => {
     const group = { id: bot.id, name: "Team", spaceId: "s", unread: true, preview: "Meeting",
       updatedAt: "2026-12-15T09:00:00.000Z" } as Group;
@@ -531,13 +547,17 @@ it("refreshes decisions when returning from a chat and keeps the badge separate 
 });
 
 it("keeps the view partial when the roster knows about more unread conversations than the inbox", async () => {
+  const openChat = vi.fn();
   const rpc = { needsYou: { list: vi.fn(async () => list({})) } };
   const roster = { spaceId: "s", groups: [], bots: [{ id: "a", spaceId: "s", name: "Ana", status: "idle",
     conversations: { unread: 3 } } as Bot] };
-  await act(async () => root.render(<Activity rpc={rpc as never} roster={roster} openChat={vi.fn()} />));
+  await act(async () => root.render(<Activity rpc={rpc as never} roster={roster} openChat={openChat} />));
   await act(async () => openButton()!.click());
   expect(el.querySelector("[data-testid=needs-you-overview-incomplete]")).not.toBeNull();
   expect(el.querySelector("[data-testid=needs-you-overview-empty]")).toBeNull();
   expect(el.querySelector("header")?.textContent).not.toContain("3 new messages");
-  expect(el.textContent).toContain("Conversations, new replies");
+  const replies = el.querySelector<HTMLButtonElement>('button[aria-label="Conversations, new replies · Ana"]');
+  expect(replies?.textContent).toBe("New messages");
+  await act(async () => replies!.click());
+  expect(openChat).toHaveBeenCalledWith("/app/a");
 });

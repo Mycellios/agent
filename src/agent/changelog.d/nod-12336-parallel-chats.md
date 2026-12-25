@@ -6,5 +6,5 @@
 - Open sidebar search without redrawing the chat and clear outdated matches when the query changes.
 - Start a chat from the + beside Search, or press Ctrl/Cmd+N in Desktop. The same menu creates Micos, groups and projects. Create folders from the Micos or Chat folders section menu.
 - Open Activity from the bell below Micos in the desktop navigation bar. Its badge shows pending decisions.
-- Activity puts decisions first and groups updates by Mico. Compact desktop rows align avatars, names, timestamps and actions. Expand repeated errors to open the affected conversations.
+- Activity puts decisions first and groups updates by Mico. Names stand out from message previews, and internal script labels stay hidden. Compact desktop rows align avatars, names, timestamps and actions. Expand repeated errors to open the affected conversations.
 - Click anywhere on a pending Activity request to go straight to the question or handoff. Mark as done stays separate.

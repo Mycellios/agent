@@ -298,24 +298,25 @@ export function NeedsYouOverview({ state, mobile = false, openChat, onBack, open
 }) {
   const { t } = useLingui();
   const { data, error, changed, incomplete, cursor, loadingMore, loadMore, pending, actionError, act, feed } = state;
+  const visibleText = (value?: string | null) => value === "[Mico Script message]" ? null : value;
   const describe = (item: NeedsYouItem) => {
     switch (item.kind) {
       case "approval":
         return t`Waiting for your approval`;
       case "question":
-        return item.detail ?? t`Waiting for your answer`;
+        return visibleText(item.detail) ?? t`Waiting for your answer`;
       case "takeover":
         return t`Waiting for you to take over`;
       case "failed_work":
         return t`A turn stopped with an error`;
       case "failed_routine":
-        return item.detail ? t`Routine failed: ${item.detail}` : t`A routine failed`;
+        return visibleText(item.detail) ? t`Routine failed: ${item.detail}` : t`A routine failed`;
       case "raised_look": {
         return t`Its proactive look found something for you`;
       }
       case "forgotten": {
         const count = item.count;
-        const title = item.detail ?? "";
+        const title = visibleText(item.detail) || item.botName;
         return count > 1 ? t`${count} open items untouched for a day, such as: ${title}` : t`Open item untouched for a day: ${title}`;
       }
     }
@@ -327,7 +328,7 @@ export function NeedsYouOverview({ state, mobile = false, openChat, onBack, open
   const hasUpdates = groups.length > 0 || alerts.length > 0;
   // Every desktop timestamp ends before the action (128 + 12 gap) and check (32 + 4 gap).
   const actionClass = "inline-flex min-h-11 max-w-full items-center justify-center rounded-lg bg-muted px-2 text-[13px] font-medium text-primary @min-[600px]/activity:h-8 @min-[600px]/activity:min-h-8 @min-[600px]/activity:w-[128px] @min-[600px]/activity:shrink-0";
-  const rowClass = "flex min-h-11 min-w-0 flex-1 items-center gap-3 rounded-md py-2 text-start text-sm hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring";
+  const rowClass = "flex min-h-11 min-w-0 flex-1 items-center gap-3 rounded-md py-2 text-start text-sm font-normal text-foreground/85 hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring";
   const updateClass = `${rowClass} @min-[600px]/activity:pe-[140px] @min-[600px]/activity:py-1`;
   const headingClass = "pb-1 pt-4 text-sm font-semibold";
   const identityClass = `${rowClass} @min-[600px]/activity:min-h-[60px]`;
@@ -339,7 +340,7 @@ export function NeedsYouOverview({ state, mobile = false, openChat, onBack, open
     const busy = pending?.key === item.key;
     const decision = mode === "decision" || mode === "fallback";
     const label = !decision ? "" : item.kind === "question" ? t`Reply` : item.kind === "takeover" ? t`Take over` : t`Review`;
-    const thread = item.threadId ? feed.titleFor(item) || t`Conversations` : t`Main chat`;
+    const thread = item.threadId ? visibleText(feed.titleFor(item)) || t`Conversations` : t`Main chat`;
     const identity = decision || mode === "held";
     const actionsLabel = t`Actions for ${text}`;
     const canAct = data?.actions && mode !== "fallback";
@@ -354,7 +355,7 @@ export function NeedsYouOverview({ state, mobile = false, openChat, onBack, open
           {identity ? <span className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-0.5 @min-[600px]/activity:flex">
             <span className="contents @min-[600px]/activity:grid @min-[600px]/activity:min-w-0 @min-[600px]/activity:flex-1 @min-[600px]/activity:gap-0.5">
               <span className="contents @min-[600px]/activity:flex @min-[600px]/activity:min-w-0 @min-[600px]/activity:items-baseline @min-[600px]/activity:gap-1.5">
-                <span className="min-w-0 truncate font-medium" dir="auto">{item.botName}</span>
+                <span className="min-w-0 truncate font-semibold text-foreground" dir="auto">{item.botName}</span>
                 <span aria-hidden className="hidden text-xs text-muted-foreground @min-[600px]/activity:inline">·</span>
                 <span className="col-span-2 row-start-3 min-w-0 truncate text-xs text-muted-foreground" dir="auto">{thread}</span>
               </span>
@@ -393,7 +394,7 @@ export function NeedsYouOverview({ state, mobile = false, openChat, onBack, open
       return <li key={item.key}>
         <Disclosure summaryClassName="relative min-h-11 w-full text-sm @min-[600px]/activity:pe-[176px] @min-[600px]/activity:[&>svg]:absolute @min-[600px]/activity:[&>svg]:end-2"
           summary={<>
-            <span className="min-w-0 [overflow-wrap:anywhere] @min-[600px]/activity:truncate" dir="auto">{describe(item)}</span>
+            <span className="min-w-0 font-normal text-foreground/85 [overflow-wrap:anywhere] @min-[600px]/activity:truncate" dir="auto">{describe(item)}</span>
             <span className="shrink-0 text-xs tabular-nums text-muted-foreground">×{repeats.length + 1}</span>
             <span className="ms-auto shrink-0">{time(item.since)}</span>
           </>}>
@@ -407,7 +408,7 @@ export function NeedsYouOverview({ state, mobile = false, openChat, onBack, open
       className={`${rowClass} w-full @min-[600px]/activity:pe-[176px] @min-[600px]/activity:py-1`} onClick={() => openChat(path)}>
       <span className="grid min-w-0 flex-1 gap-0.5">
         <span className="sr-only">{row.name} · </span>
-        <span className="line-clamp-2 [overflow-wrap:anywhere] @min-[600px]/activity:block @min-[600px]/activity:truncate" dir="auto">{row.title || t`New messages`}</span>
+        <span className="line-clamp-2 [overflow-wrap:anywhere] @min-[600px]/activity:block @min-[600px]/activity:truncate" dir="auto">{visibleText(row.title) || t`New messages`}</span>
         <span className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
           <span aria-hidden className="size-1.5 rounded-full bg-unread" />
           {row.threadId ? t`Conversations` : row.group ? t`Group` : t`Main chat`}
@@ -446,7 +447,7 @@ export function NeedsYouOverview({ state, mobile = false, openChat, onBack, open
                 <BotAvatar color={bot.color} identity={bot.id} size={32} />
                 <span className="flex min-w-0 flex-1 flex-col items-start gap-2 @min-[600px]/activity:flex-row @min-[600px]/activity:items-center @min-[600px]/activity:gap-3">
                   <span className="grid min-w-0 flex-1 [overflow-wrap:anywhere] @min-[600px]/activity:truncate">
-                    <span className="truncate font-medium" dir="auto">{bot.name}</span>
+                    <span className="truncate font-semibold text-foreground" dir="auto">{bot.name}</span>
                     {count > 1 ? t`${count} conversations wait for you` : t`A conversation waits for you`}
                   </span>
                   <span data-activity-action className={actionClass}>{t`Review`}</span>
@@ -463,9 +464,10 @@ export function NeedsYouOverview({ state, mobile = false, openChat, onBack, open
                 : <BotAvatar color={group.color} identity={group.botId} size={32} />}
               <div className="min-w-0 flex-1">
                 <div className="flex min-w-0 flex-wrap items-center gap-x-2">
-                  <h3 dir="auto" className="min-w-0 truncate text-sm font-medium">{group.name}</h3>
-                  {group.missing && <button type="button" className="min-h-11 rounded-md text-start text-xs text-primary hover:underline focus-visible:ring-2 focus-visible:ring-ring @min-[600px]/activity:min-h-6"
-                    onClick={() => openChat(`/app/${encodeURIComponent(group.botId)}`)}>{t`Conversations, new replies`}</button>}
+                  <h3 dir="auto" className="min-w-0 truncate text-sm font-semibold">{group.name}</h3>
+                  {group.missing && <button type="button" aria-label={`${t`Conversations, new replies`} · ${group.name}`}
+                    className="min-h-11 rounded-md text-start text-xs font-normal text-muted-foreground hover:text-foreground hover:underline focus-visible:ring-2 focus-visible:ring-ring @min-[600px]/activity:min-h-6"
+                    onClick={() => openChat(`/app/${encodeURIComponent(group.botId)}`)}>{t`New messages`}</button>}
                 </div>
                 <ul>
                   {group.rows.map(renderUpdate)}
