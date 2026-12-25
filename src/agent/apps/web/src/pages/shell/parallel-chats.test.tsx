@@ -78,6 +78,14 @@ it("shows recent completed Mico tasks alongside active work and opens the finish
     expect(buttons.map(b => b.textContent)).toEqual(["ReintentoEn curso", "PreguntaTe necesita", "ResultadoCompletado"]);
     buttons[2]!.click();
     expect(open.mock.calls[0]![0].detail).toEqual({ botId: "a", threadId: "new" });
+    await act(async () => root.render(<ParallelTasks botId="a" rows={[
+      { ...done, threadId: "a", title: "A", state: "running" },
+      { ...done, threadId: "b", title: "B", state: "queued" },
+      { ...done, threadId: "c", title: "C", state: "waiting" },
+      { ...done, threadId: "new", title: "Resultado" },
+    ]} />));
+    expect(host.querySelectorAll("button")).toHaveLength(4);
+    expect(host.lastElementChild?.lastElementChild?.textContent).toBe("ResultadoCompletado");
   } finally {
     window.removeEventListener(PARALLEL_EVENT, open);
     await act(async () => root.unmount());

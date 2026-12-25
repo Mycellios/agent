@@ -166,11 +166,10 @@ export function ParallelTasks({ botId, rows }: {botId:string; rows:readonly Conv
   const tasks = rows.filter(row => !isClosedConversation(row) &&
     (row.kind === "delegation" || row.startedBy === "agent" || row.startedBy === "delegation"));
   const summary = tasks.filter(row => row.state === "running" || row.state === "queued" || row.state === "waiting").slice(0, 3);
-  if (summary.length < 3) {
-    const completed = tasks.filter(row => row.state === "idle" && row.outcome === "completed")
-      .sort((a, b) => (b.updatedAt ?? b.createdAt ?? "").localeCompare(a.updatedAt ?? a.createdAt ?? ""));
-    summary.push(...completed.slice(0, 3 - summary.length));
-  }
+  const completed = tasks.filter(row => row.state === "idle" && row.outcome === "completed")
+    .sort((a, b) => (b.updatedAt ?? b.createdAt ?? "").localeCompare(a.updatedAt ?? a.createdAt ?? ""));
+  // Keep the latest result accessible even when all three active slots are occupied.
+  summary.push(...completed.slice(0, Math.max(1, 3 - summary.length)));
   if (!summary.length) return null;
   return <div className="my-2 divide-y border-y">{summary.map(row => {
     const done = row.state === "idle";
