@@ -9085,3 +9085,7 @@ msgstr "Projesiz sohbetler"
 
 msgid "Waiting on you"
 msgstr "İlgilenmeniz gerekiyor"
+
+msgctxt "sidebar chats"
+msgid "Pending"
+msgstr "Bekleyen"

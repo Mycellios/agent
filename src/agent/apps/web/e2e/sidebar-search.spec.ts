@@ -56,10 +56,11 @@ for (const width of [316, 240]) {
     const filters = sidebar.getByTestId("sidebar-chat-filters");
     const pending = sidebar.getByTestId("sidebar-decisions");
     await expect(filters).toHaveCSS("height", "36px");
-    await expect(pending).toHaveCSS("height", "40px");
+    await expect(pending).toContainText("Pendientes");
     const tabs = (await filters.boundingBox())!;
     expect(tabs.y - (top + 40)).toBe(8);
-    expect((await pending.boundingBox())!.y - (tabs.y + tabs.height)).toBe(8);
+    expect((await pending.boundingBox())!.y).toBe(tabs.y);
+    expect(await filters.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
     await page.screenshot({ path: testInfo.outputPath("header.png"), clip: { x: 0, y: 0, width: 1200, height: 185 } });
     await create.click();
     await expect(create).toHaveAttribute("aria-expanded", "true");

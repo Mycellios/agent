@@ -9086,3 +9086,7 @@ msgstr "बिना प्रोजेक्ट वाली चैट"
 
 msgid "Waiting on you"
 msgstr "आपके ध्यान की ज़रूरत है"
+
+msgctxt "sidebar chats"
+msgid "Pending"
+msgstr "लंबित"

@@ -21995,3 +21995,7 @@ msgstr "All"
 msgctxt "sidebar chats"
 msgid "Unread"
 msgstr "Unread"
+
+msgctxt "sidebar chats"
+msgid "Pending"
+msgstr "Pending"

@@ -9284,3 +9284,7 @@ msgstr "Chats ohne Projekt"
 
 msgid "Waiting on you"
 msgstr "Braucht deine Aufmerksamkeit"
+
+msgctxt "sidebar chats"
+msgid "Pending"
+msgstr "Offen"

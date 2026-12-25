@@ -1062,9 +1062,10 @@
   PostgreSQL and the actual Mico connector. Never run its fixtures on production.
   Headscale transport evidence does not certify Tailscale SaaS browser consent.
 
-- All and Unread filter chats only. The single pending row above Favorites opens the
-  selected Space's right panel on desktop and mobile. Legacy `?view=activity` opens
-  that panel. Keep questions, approvals, interventions and grouped failures there.
+- All and Unread filter chats. Pending replaces the expanded desktop roster with
+  the selected Space's questions, approvals, interventions and grouped failures.
+  Open the selected decision on the right. Mobile, collapsed navigation and legacy
+  `?view=activity` links keep the list in that panel.
   Bind replies to the selected Space, Mico, thread, run and message, preserving the
   central draft. Run history stays separate. Group active and completed delegations
   behind one disclosure. Mico rows open the main chat. Pending rows target the

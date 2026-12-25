@@ -290,7 +290,7 @@ import { SendToGroupContext } from "../components/SendToGroup";
 import { closeBeside, openBeside, pruneBeside, showBeside, updateBeside, useBeside } from "../lib/conversation-pane";
 import { micoConversationScope } from "../lib/sidebar-conversations";
 import { SidebarViewMenu } from "./shell/sidebar-view-menu";
-import { DecisionPanel, SidebarDecisions, needsYouUnavailable, useActivityFeed } from "../components/NeedsYouOverview";
+import { DecisionList, DecisionPanel, pendingCount, SidebarDecisions, needsYouUnavailable, useActivityFeed } from "../components/NeedsYouOverview";
 import { sendFirstMessage } from "../lib/new-conversation";
 import { MessagePinsContext, PinnedMessagesButton, useMessagePins } from "../components/PinnedMessages";
 import { ChatSearchButton } from "../components/ChatSearch";
@@ -5282,18 +5282,39 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
   useEffect(() => {
     if (!decisionPanelOpen || panel || toolsOpen || computerOpen || reviewWorkspace?.open || asideVisible) setDecisionSpace(null);
   }, [decisionPanelOpen, panel, toolsOpen, computerOpen, reviewWorkspace?.open, asideVisible]);
+  const [pendingSpace, setPendingSpace] = useState<string | null>(null);
+  const [selection, setSelectionKey] = useState<string | null>(null);
+  const canFilterPending = !!activitySpace && !miniSidebar && !isMobileSidebar && !activityMode;
+  const filteringPending = canFilterPending && pendingSpace === activitySpace;
+  const needsDetails = filteringPending || decisionPanelOpen;
+  useEffect(() => {
+    if (!filteringPending) setPendingSpace(null);
+  }, [filteringPending]);
   const activityTasks = useQuery({
     ...spaceQueries(userId ?? null, activitySpace).taskInbox.list.queryOptions(),
-    enabled: Boolean(activitySpace && decisionPanelOpen),
+    enabled: Boolean(activitySpace && needsDetails),
     staleTime: 0, // Reopening after reading a task must refresh its unread flag.
     refetchInterval: query => needsYouUnavailable(query.state.error) ? false : 30_000,
     retry: false,
   });
   const activity = useActivityFeed(activitySpace ? rpcForSpace(activitySpace) : rpc, {
     spaceId: activitySpace ?? "", bots, groups, homeAlerts: homeAlertsQuery.data?.blocked, dismissedRunErrorIds,
-    tasks: decisionPanelOpen && !needsYouUnavailable(activityTasks.error) ? activityTasks.data : undefined,
-  }, decisionPanelOpen);
-  function showDecisions() {
+    tasks: needsDetails && !needsYouUnavailable(activityTasks.error) ? activityTasks.data : undefined,
+  }, needsDetails);
+  const decisionProps = {
+    state: activity, mobile: isMobileSidebar, openMicoPc, openModels: () => openSettings("models"),
+    tasksLoading: activityTasks.isLoading, tasksError: activityTasks.isError && !needsYouUnavailable(activityTasks.error),
+    dismissRunErrors: (runIds: readonly string[]) => {
+      for (const id of runIds) rememberSeenRunErrorId(id);
+      setDismissedRunErrorIds(current => new Set([...current, ...runIds]));
+    },
+    openChat: (path: string) => {
+      setDecisionSpace(null);
+      if (activitySpace) openSpaceChat(activitySpace, path, isMobileSidebar);
+    },
+  };
+  function showDecisions(key: string | null = null) {
+    setSelectionKey(key);
     hideAside();
     setToolsTarget(null);
     reviewWorkspace?.hide();
@@ -5429,6 +5450,13 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
           mobileMenu={isMobileSidebar ? mobileRosterMenu : undefined}
           onOpenNavigation={isMobileSidebar && !floatingChat ? () => mobileNavigation.open(null) : undefined}
           search={!isMobileSidebar ? sidebarSearch : undefined}
+          pendingFilter={canFilterPending ? {
+            active: filteringPending, count: pendingCount(activity), partial: Boolean(activity.incomplete || activity.cursor),
+            onChange: active => {
+              setPendingSpace(active ? activitySpace : null);
+              setDecisionSpace(null);
+            },
+          } : undefined}
           statusFilter={!guestMode && !isMobileSidebar && !activityMode && userId && currentSpaceId ?
             <AdeSearch key={JSON.stringify([userId, currentSpaceId])} userId={userId} spaceId={currentSpaceId}
               spaceName={sidebarSpaces.find(space => space.id === currentSpaceId)?.name}
@@ -5465,6 +5493,8 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
               botColor={(botId) => bots.find((bot) => bot.id === botId)?.color}
               onSelect={(hit) => void jumpToSearchHit(hit)}
             />
+          ) : filteringPending ? (
+            <DecisionList key={activitySpace} {...decisionProps} onSelect={showDecisions} />
           ) : (
             <>
               {activityMode && !miniSidebar ? (
@@ -5480,8 +5510,8 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
                   }}
                 />
               ) : null}
-              {!activityMode && !showSpaceSearch && activitySpace ?
-                <SidebarDecisions mini={miniSidebar} state={activity} open={decisionPanelOpen} onOpen={decisionPanelOpen ? () => setDecisionSpace(null) : showDecisions} /> : null}
+              {(miniSidebar || isMobileSidebar) && !activityMode && !showSpaceSearch && activitySpace ?
+                <SidebarDecisions mini={miniSidebar} state={activity} open={decisionPanelOpen} onOpen={decisionPanelOpen ? () => setDecisionSpace(null) : () => showDecisions()} /> : null}
               <SidebarRoster
                 onTogglePin={(botId, pinned) => {
                   void rpc.bots.update({ botId, pinned }).then(() => refreshBots())
@@ -5639,7 +5669,7 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
                 size="icon-lg"
                 aria-label={locationState?.fromActivity ? t`Waiting on you` : t`Open navigation`}
                 data-guest-allowed
-                onClick={locationState?.fromActivity ? showDecisions : () => setMobileSidebarOpen(true)}
+                onClick={locationState?.fromActivity ? () => showDecisions() : () => setMobileSidebarOpen(true)}
                 className="app-no-drag size-12 shrink-0 rounded-full md:hidden"
               >
                 {active || activeGroup ? <ArrowLeft className="size-6" /> : <Menu strokeWidth={1.7} className="size-6" />}
@@ -5949,15 +5979,8 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
         ) : null}
         </>}
       </main>
-      {decisionPanelOpen && <DecisionPanel key={activitySpace} spaceId={activitySpace} state={activity}
-        onClose={() => setDecisionSpace(null)}
-          tasksLoading={activityTasks.isLoading} tasksError={activityTasks.isError && !needsYouUnavailable(activityTasks.error)}
-          openMicoPc={openMicoPc} openModels={() => openSettings("models")}
-          dismissRunErrors={runIds => {
-            for (const id of runIds) rememberSeenRunErrorId(id);
-            setDismissedRunErrorIds(current => new Set([...current, ...runIds]));
-          }}
-        mobile={isMobileSidebar} openChat={path => { setDecisionSpace(null); openSpaceChat(activitySpace, path, isMobileSidebar); }} />}
+      {decisionPanelOpen && <DecisionPanel key={activitySpace} spaceId={activitySpace} {...decisionProps}
+        selection={selection} onClose={() => setDecisionSpace(null)} />}
       {parallelEnabled && currentSpaceId && userId &&
         <ParallelChats key={JSON.stringify([userId,currentSpaceId])} user={userId} space={currentSpaceId} bots={bots}
           activeId={directView ? undefined : active?.id} rows={directView ? [] : conversationRows}

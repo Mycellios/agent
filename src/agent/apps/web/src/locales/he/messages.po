@@ -9084,3 +9084,7 @@ msgstr "צ׳אטים ללא פרויקט"
 
 msgid "Waiting on you"
 msgstr "דורש את תשומת הלב שלך"
+
+msgctxt "sidebar chats"
+msgid "Pending"
+msgstr "ממתינים"

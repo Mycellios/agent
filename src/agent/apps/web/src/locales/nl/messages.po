@@ -9283,3 +9283,7 @@ msgstr "Chats zonder project"
 
 msgid "Waiting on you"
 msgstr "Heeft je aandacht nodig"
+
+msgctxt "sidebar chats"
+msgid "Pending"
+msgstr "Open"

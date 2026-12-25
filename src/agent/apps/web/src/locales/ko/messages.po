@@ -9085,3 +9085,7 @@ msgstr "프로젝트에 속하지 않은 채팅"
 
 msgid "Waiting on you"
 msgstr "확인이 필요합니다"
+
+msgctxt "sidebar chats"
+msgid "Pending"
+msgstr "대기"

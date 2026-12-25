@@ -9086,3 +9086,7 @@ msgstr "Discussions sans projet"
 
 msgid "Waiting on you"
 msgstr "Votre attention est requise"
+
+msgctxt "sidebar chats"
+msgid "Pending"
+msgstr "Attente"

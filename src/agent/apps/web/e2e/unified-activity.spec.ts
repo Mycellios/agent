@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { captureScreenshot } from "./helpers";
 
-test("desktop decisions stay actionable above the filtered Micos", async ({ page }, testInfo) => {
+test("desktop Pending replaces the roster and opens only the selected action", async ({ page }, testInfo) => {
   await page.goto("/e2e/fixtures/actividad.html?interventions");
   const rail = page.getByTestId("workspace-rail");
   await rail.waitFor({ state: "visible" });
@@ -25,8 +25,12 @@ test("desktop decisions stay actionable above the filtered Micos", async ({ page
   await composer.fill("Borrador para Jarvis");
   await decisions.click();
   const panel = page.getByTestId("decision-panel");
-  await expect(panel.locator("[data-sidebar-decision]")).toHaveCount(2);
-  await panel.locator('[data-sidebar-decision="bruno"]').click();
+  await expect(panel).toBeHidden();
+  await expect(decisions).toHaveAttribute("aria-pressed", "true");
+  const list = page.getByTestId("bots-sidebar").getByTestId("decision-list");
+  await expect(list.locator("[data-sidebar-decision]")).toHaveCount(2);
+  await expect(page.locator("[data-roster-bot-id]")).toHaveCount(0);
+  await list.locator('[data-sidebar-decision="bruno"]').click();
   await expect(panel.getByText(/conserve las copias/)).toBeVisible();
   await expect(page.locator("body")).not.toHaveAttribute("data-write");
   await panel.getByRole("textbox").fill("Conserva las copias");
@@ -34,18 +38,24 @@ test("desktop decisions stay actionable above the filtered Micos", async ({ page
   await panel.getByRole("button", {name:"Enviar respuesta"}).click();
   await expect(page.locator("body")).toHaveAttribute("data-write","threads/answer");
   await expect(decisions.getByTestId("activity-decisions")).toHaveText("1");
-  await expect(panel.locator('[data-sidebar-decision="bruno"]')).toHaveCount(0);
-  await panel.getByRole("button", {name:"Cerrar"}).click();
+  await expect(list.locator('[data-sidebar-decision="bruno"]')).toHaveCount(0);
+  await expect(panel).toBeHidden();
+  await list.locator('[data-sidebar-decision="jarvis"]').click();
+  await expect(panel).toBeVisible();
+  await filters.getByText("No leídos", {exact:true}).click();
+  await expect(list).toBeHidden();
   await expect(panel).toBeHidden();
   await expect(chat).toContainText("Ya está listo el informe");
   await expect(composer).toHaveValue("Borrador para Jarvis");
 });
 
-test("desktop hides empty decisions and removes Activity in More", async ({ page }) => {
+test("desktop hides the empty badge and removes Activity in More", async ({ page }) => {
   await page.goto("/e2e/fixtures/actividad.html?quiet");
   const rail = page.getByTestId("workspace-rail");
   await expect(page.getByTestId("sidebar-chat-filters")).toBeVisible();
-  await expect(page.getByTestId("sidebar-decisions")).toHaveCount(0);
+  await expect(page.getByTestId("activity-decisions")).toHaveCount(0);
+  await page.getByTestId("sidebar-decisions").click();
+  await expect(page.getByTestId("needs-you-overview-empty")).toBeVisible();
   await rail.getByRole("button", {name: "Más", exact:true}).click();
   await expect(page.getByRole("menuitem", { name: "Actividad", exact: true })).toHaveCount(0);
 });
@@ -66,8 +76,7 @@ test("mobile opens pending questions without submitting them", async ({ page }) 
 test("repeated errors stay compact and each affected conversation opens separately", async ({ page }, testInfo) => {
   await page.goto("/e2e/fixtures/actividad.html?failures=1");
   await page.getByTestId("sidebar-decisions").click();
-  const feed = page.getByTestId("decision-panel");
-  await expect(feed.getByRole("heading", { name: "Necesitan tu atención" })).toBeVisible();
+  const feed = page.getByTestId("decision-list");
   const updates = feed.locator('[data-needs-you-level="today"]');
   await expect(updates.getByText("Jarvis", { exact: true })).toHaveCount(1);
   const failure = updates.getByText("Un turno se detuvo con un error", { exact: false });
@@ -88,10 +97,10 @@ test("the takeover row targets the waiting task without taking control", async (
   await expect(page.locator("body")).not.toHaveAttribute("data-write");
 });
 
-test("marking a decision done keeps the panel open", async ({ page }) => {
+test("marking a decision done keeps the filter open", async ({ page }) => {
   await page.goto("/e2e/fixtures/actividad.html?interventions");
   await page.getByTestId("sidebar-decisions").click();
-  const feed = page.getByTestId("decision-panel");
+  const feed = page.getByTestId("decision-list");
   await feed.locator('[data-needs-you-item="question"]').hover();
   await feed.getByRole("button", { name: "Marcar como hecho" }).first().click();
   await expect(page.locator("body")).toHaveAttribute("data-write", "needsYou/update");

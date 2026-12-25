@@ -9283,3 +9283,7 @@ msgstr "プロジェクト未所属のチャット"
 
 msgid "Waiting on you"
 msgstr "対応が必要です"
+
+msgctxt "sidebar chats"
+msgid "Pending"
+msgstr "保留中"

@@ -22347,3 +22347,7 @@ msgstr "Todos"
 msgctxt "sidebar chats"
 msgid "Unread"
 msgstr "No leídos"
+
+msgctxt "sidebar chats"
+msgid "Pending"
+msgstr "Pendientes"

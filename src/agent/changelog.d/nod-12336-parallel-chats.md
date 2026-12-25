@@ -5,6 +5,6 @@
 - Search, create chats and navigate from a single compact row on Windows, Linux and desktop web.
 - Open sidebar search without redrawing the chat and clear outdated matches when the query changes.
 - Start a chat from the + beside Search, or press Ctrl/Cmd+N in Desktop. The same menu creates Micos, groups and projects. Create folders from the Micos or Chat folders section menu.
-- Switch between All and Unread under Search. One row above Favorites opens pending decisions beside your chat. Answer without leaving your draft.
-- Questions, approvals, handoffs and errors share one panel. Expand repeated errors to reach each conversation. Mark as done stays separate.
+- Switch between All, Unread and Pending under Search on desktop. Open a pending decision beside your chat and answer without leaving your draft.
+- Questions, approvals, handoffs and errors appear together. Expand repeated errors to reach each conversation. Mark as done stays separate.
 - Expand a single row in the chat to see delegated work and recent results. Micos show their latest message and a compact status.

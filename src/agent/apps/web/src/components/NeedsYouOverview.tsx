@@ -262,14 +262,18 @@ function activityGroups({ updates, rosterFailures }: Feed) {
   return [...groups.values()];
 }
 
+export function pendingCount(state: ActivityState) {
+  const { feed } = state;
+  return feed.count + feed.alerts.filter(alert => !alert.providerGroup || !state.data?.actions).length + feed.rosterFailures.length +
+    activityGroups(feed).reduce((sum, group) => sum + group.rows.length, 0);
+}
+
 export function SidebarDecisions({ state, onOpen, open, mini = false }: {
   mini?: boolean;
   state: ActivityState; onOpen: () => void; open: boolean;
 }) {
   const { t } = useLingui();
-  const { feed } = state;
-  const count = feed.count + feed.alerts.filter(alert => !alert.providerGroup || !state.data?.actions).length + feed.rosterFailures.length +
-    activityGroups(feed).reduce((sum, group) => sum + group.rows.length, 0);
+  const count = pendingCount(state);
   if (!count && !state.incomplete && !state.cursor && !state.error && !state.data?.held.length && !open) return null;
   return <button type="button" data-testid="sidebar-decisions" onClick={onOpen} aria-expanded={open}
     aria-controls={open ? "pending-decisions" : undefined}
@@ -287,30 +291,34 @@ export function SidebarDecisions({ state, onOpen, open, mini = false }: {
   </button>;
 }
 
-export function DecisionPanel({ state, spaceId, openChat, onClose, ...options }: Omit<DecisionListProps, "onSelect"> & {
-  spaceId: string; onClose: () => void;
+export function DecisionPanel({ state, spaceId, openChat, onClose, selection, ...options }: Omit<DecisionListProps, "onSelect"> & {
+  spaceId: string; onClose: () => void; selection?: string | null;
 }) {
   const { t } = useLingui();
   const [selected, select] = useState<string | null>(null);
   const { decisions, extra } = state.feed;
   const items = [...decisions, ...extra];
-  const current = items.find(item => item.key === selected);
+  const current = items.find(item => item.key === (selection ?? selected));
   const botId = current?.botId;
   const threadId = current?.threadId;
   const client = useMemo(() => createSpaceRpc(spaceId, botId && threadId
     ? { botId, taskThreadId: threadId } : undefined), [spaceId, botId, threadId]);
+  useEffect(() => {
+    if (selection && !current) onClose();
+  }, [selection, current, onClose]);
+  if (selection && !current) return null;
   const heading = t`Waiting on you`;
   return <aside id="pending-decisions" aria-label={heading} data-testid="decision-panel"
     className="app-no-drag z-30 flex max-w-full h-full min-h-0 w-[clamp(320px,31vw,440px)] shrink-0 flex-col border-s border-border bg-background max-[1100px]:absolute max-[1100px]:end-0 max-[1100px]:inset-y-0">
     <header className="flex min-h-12 items-center gap-2 border-b border-border px-3">
-      {current && <Button variant="ghost" size="icon-sm" aria-label={t`Back`} onClick={() => select(null)}><ArrowLeft size={16} /></Button>}
+      {current && !selection && <Button variant="ghost" size="icon-sm" aria-label={t`Back`} onClick={() => select(null)}><ArrowLeft size={16} /></Button>}
       {current && <BotAvatar identity={current.botId} color={current.botColor} size={26} />}
       <h2 className="min-w-0 flex-1 truncate text-sm font-semibold" dir="auto">{current?.botName ?? heading}</h2>
       <Button variant="ghost" size="icon-sm" aria-label={t`Close`} onClick={onClose}><X size={16} /></Button>
     </header>
     <div className="min-h-0 flex-1 overflow-y-auto p-3">
       {current ? <PendingAnswer key={current.key} item={current} client={client}
-        onResolved={() => { select(null); void state.refresh(); }}
+        onResolved={() => { if (selection) onClose(); else select(null); void state.refresh(); }}
         onOpenInChat={() => openChat(needsYouItemPath(current))} /> :
         <DecisionList state={state} openChat={openChat} onSelect={select} {...options} />}
     </div>
