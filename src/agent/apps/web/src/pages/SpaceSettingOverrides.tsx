@@ -62,7 +62,16 @@ export function SpaceSettingOverrides({
     }
   }
 
-  if (!overrides.data?.includes(setting)) return children;
+  // Which copy is in effect is unknown until this answers, so neither is offered for editing.
+  if (!overrides.data) {
+    return overrides.isError ? (
+      <div className="space-y-2">
+        <p role="alert" className="text-[12.5px] text-destructive">{errorText(overrides.error)}</p>
+        <Button variant="outline" size="sm" onClick={() => void overrides.refetch()}>{t`Retry`}</Button>
+      </div>
+    ) : null;
+  }
+  if (!overrides.data.includes(setting)) return children;
   return (
     <div className="space-y-4" data-testid={`space-setting-${setting}`}>
       <SettingsGroup>

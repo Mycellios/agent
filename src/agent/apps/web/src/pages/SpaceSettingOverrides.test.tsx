@@ -110,8 +110,7 @@ afterEach(async () => {
 it("shows the account's own panel when the personal Space customizes nothing", async () => {
   spaceSettings.overrides.mockResolvedValue(["voice"]);
   await render("models");
-  await vi.waitFor(() => expect(spaceSettings.overrides).toHaveBeenCalled());
-  expect(panel("account")).not.toBeNull();
+  await vi.waitFor(() => expect(panel("account")).not.toBeNull());
   expect(restore()).toBeUndefined();
   expect(panels).toEqual([]);
 });
@@ -139,4 +138,20 @@ it("keeps the customized settings when returning to the defaults fails", async (
   await act(async () => restore()!.click());
   await vi.waitFor(() => expect(container.querySelector('[role="alert"]')?.textContent).toBe("Could not save this"));
   expect(panel("models")).not.toBeNull();
+});
+
+it("offers neither copy until it knows which one is in effect", async () => {
+  spaceSettings.overrides.mockReturnValue(new Promise(() => undefined));
+  await render("models");
+  expect(panel("account")).toBeNull();
+  expect(panel("models")).toBeNull();
+});
+
+it("retries instead of showing the account panel when the check fails", async () => {
+  spaceSettings.overrides.mockRejectedValueOnce(new Error("offline")).mockResolvedValue(["models"]);
+  await render("models");
+  await vi.waitFor(() => expect(container.querySelector('[role="alert"]')).not.toBeNull());
+  expect(panel("account")).toBeNull();
+  await act(async () => [...container.querySelectorAll("button")].find((item) => item.textContent === "Retry")?.click());
+  await vi.waitFor(() => expect(panel("models")).not.toBeNull());
 });
