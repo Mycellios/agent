@@ -4435,10 +4435,10 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
         backupServed,
         lease: { workerId, fence },
       }).catch((error: unknown) => {
-        if (error instanceof DesktopUnreachableError) return error;
+        if (isUnsentDesktopCheck(error)) return error;
         throw error;
       });
-      if (pcAway instanceof DesktopUnreachableError) {
+      if (isUnsentDesktopCheck(pcAway)) {
         await retryUnansweredDesktopCheck(deps, run, { workerId, fence }, resumeCheckpoint, heldForTakeover, pcAway);
         return;
       }
@@ -4515,11 +4515,11 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
           ...(pcAway?.presence ? { presence: pcAway.presence } : {}),
         },
       ).catch((error: unknown) => {
-        if (error instanceof ComputerLimitError || error instanceof DesktopUnreachableError ||
+        if (error instanceof ComputerLimitError || isUnsentDesktopCheck(error) ||
           error instanceof RoutineBrowserComputerError) return error;
         throw error;
       });
-      if (cloudSelection instanceof DesktopUnreachableError) {
+      if (isUnsentDesktopCheck(cloudSelection)) {
         await retryUnansweredDesktopCheck(
           deps, run, { workerId, fence }, resumeCheckpoint, heldForTakeover, cloudSelection,
         );
@@ -15302,10 +15302,17 @@ async function requeueComputerRun(
   });
 }
 
+/** A Desktop check that got no answer, or met a server update before anything was sent. */
+function isUnsentDesktopCheck(error: unknown): error is DesktopUnreachableError | ComputerUpdatingError {
+  return error instanceof DesktopUnreachableError ||
+    (error instanceof ComputerUpdatingError && !error.dispatched);
+}
+
 /**
- * The offline-workspace check runs before the attempt starts. When it gets no answer, nothing
- * was sent to the PC and no server workspace was chosen, so it counts as a setup failure: the
- * run waits and retries, and ends with the check's own sentence once the limit runs out.
+ * The PC-away and offline-workspace checks run before the attempt starts, so nothing was sent
+ * to the PC and no server workspace was chosen. No answer counts as a setup failure: the run
+ * waits and retries, and ends with the check's own sentence once the limit runs out. A server
+ * update is waited out instead, uncounted, however long it lasts.
  */
 async function retryUnansweredDesktopCheck(
   deps: ExecutorDeps,
@@ -15313,9 +15320,13 @@ async function retryUnansweredDesktopCheck(
   lease: { workerId: string; fence: number },
   resumeCheckpoint: TakeoverResumeCheckpoint | null,
   heldForTakeover: boolean,
-  error: DesktopUnreachableError,
+  error: DesktopUnreachableError | ComputerUpdatingError,
 ): Promise<void> {
   const { workerId, fence } = lease;
+  if (error instanceof ComputerUpdatingError) {
+    await requeueComputerRun(deps, run.id, workerId, fence, resumeCheckpoint, heldForTakeover);
+    return;
+  }
   // Recheck ownership before recording an attempt; never settle a stolen lease.
   const owned = await deps.prisma.run.updateMany({
     where: { id: run.id, status: "running", leaseOwner: workerId, leaseFence: fence },
