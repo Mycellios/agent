@@ -11,7 +11,7 @@ describe("useRunningDelegations", () => {
         { taskId: "t1", botId: "b1", status: "running", updatedAt: "2026-12-25T10:00:00.000Z", taskThreadId: "th1" },
         { taskId: "t2", botId: "b1", status: "completed", updatedAt: "2026-12-25T10:00:00.000Z" },
       ]),
-      work: vi.fn(async () => [{ id: "t1", expectedResult: "Check the mail\nDetails", delegationRevision: 3, paused: false }]),
+      work: vi.fn(async () => [{ id: "t1", parentTaskId: "root", expectedResult: "Check the mail\nDetails", delegationRevision: 3, paused: false }]),
       controlWork: vi.fn(async () => ({})),
     };
     const clientFor = () => ({ tasks }) as never;

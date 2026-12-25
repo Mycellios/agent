@@ -15,6 +15,7 @@ export type Delegation = {
   paused: boolean;
 };
 
+const WAITS_FOR_PERSON = new Set(["waiting_input", "waiting_takeover"]);
 const ACTIVE = new Set(["queued", "leased", "running", "waiting", "waiting_input", "waiting_takeover", "paused"]);
 /** While something runs the list follows it closely; with nothing running it only looks for new work. */
 const BUSY_POLL_MS = 10_000;
@@ -33,7 +34,7 @@ export function useRunningDelegations(
 ) {
   const [rows, setRows] = useState<readonly Delegation[]>([]);
   const [reload, setReload] = useState(0);
-  const details = useRef(new Map<string, Pick<Delegation, "title" | "revision" | "paused">>());
+  const details = useRef(new Map<string, Pick<Delegation, "title" | "revision" | "paused"> | null>());
   const spaces = [...new Set(spaceIds)].sort().join("\n");
 
   useEffect(() => {
@@ -46,12 +47,16 @@ export function useRunningDelegations(
       return Promise.all(listed.map(async (row): Promise<Delegation | null> => {
         const key = `${row.taskId}:${row.updatedAt}`;
         let detail = details.current.get(key);
-        if (!detail) {
+        if (detail === undefined) {
           const own = (await client.tasks.work({ taskId: row.taskId })).find(item => item.id === row.taskId);
-          if (!own) return null;
-          detail = { title: own.expectedResult?.trim().split("\n")[0] ?? "", revision: own.delegationRevision, paused: own.paused };
+          // Only work handed to someone: the parent of a delegation is the Mico's own conversation.
+          detail = own?.parentTaskId
+            ? { title: own.expectedResult?.trim().split("\n")[0] ?? "", revision: own.delegationRevision, paused: own.paused }
+            : null;
           details.current.set(key, detail);
         }
+        // One that waits for the person in its own conversation is already listed as that conversation.
+        if (!detail || (WAITS_FOR_PERSON.has(row.status) && row.taskThreadId)) return null;
         return { taskId: row.taskId, botId: row.botId, spaceId, status: row.status, threadId: row.taskThreadId, ...detail };
       }));
     };
