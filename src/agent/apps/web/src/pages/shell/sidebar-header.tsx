@@ -35,43 +35,21 @@ export function useNewChatHotkey(ready: boolean, onNewChat: () => void) {
   }, [pending, ready, onNewChat]);
 }
 
-type PendingFilter = {
-  active: boolean;
-  count: number;
-  partial: boolean;
-  onChange: (active: boolean) => void;
-};
-
 const filterButtonClass = "relative h-9 rounded-none border-0 px-0 text-[13px] font-medium text-muted-foreground hover:bg-transparent aria-pressed:text-foreground after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 aria-pressed:after:bg-current";
 
-function SidebarChatFilters({ statusFilter, pendingFilter }: { statusFilter: ReactNode; pendingFilter?: PendingFilter }) {
+function SidebarChatFilters({ statusFilter }: { statusFilter: ReactNode }) {
   const { t } = useLingui();
   const filter = useSidebarFilter();
   const unreadOnly = filter.states.length === 1 && filter.states[0] === "unread";
   return (
     <div data-testid="sidebar-chat-filters" className="mx-2.5 flex shrink-0 items-center gap-4 border-b border-border ps-2">
       {[false, true].map(unread => (
-        <Button key={String(unread)} variant="ghost" size="sm" aria-pressed={!pendingFilter?.active && unreadOnly === unread}
+        <Button key={String(unread)} variant="ghost" size="sm" aria-pressed={unreadOnly === unread}
           className={filterButtonClass}
-          onClick={() => {
-            pendingFilter?.onChange(false);
-            writeSidebarFilter({ ...filter, states: unread ? ["unread"] : [] });
-          }}>
+          onClick={() => writeSidebarFilter({ ...filter, states: unread ? ["unread"] : [] })}>
           {unread ? t({ message: "Unread", context: "sidebar chats" }) : t({ message: "All", context: "sidebar chats" })}
         </Button>
       ))}
-      {pendingFilter && (
-        <Button variant="ghost" size="sm" data-testid="sidebar-decisions" aria-pressed={pendingFilter.active}
-          className={filterButtonClass} onClick={() => pendingFilter.onChange(true)}>
-          {t({ message: "Pending", context: "sidebar chats" })}
-          {pendingFilter.count > 0 && (
-            <span data-testid="activity-decisions"
-              className="inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-warning/15 px-1 text-[11px] font-semibold tabular-nums text-warning">
-              {Math.min(9, pendingFilter.count)}{pendingFilter.count > 9 || pendingFilter.partial ? "+" : null}
-            </span>
-          )}
-        </Button>
-      )}
       <div className="ms-auto flex shrink-0">{statusFilter}</div>
     </div>
   );
@@ -81,7 +59,6 @@ export function SidebarHeader({
   mini = false,
   search,
   statusFilter,
-  pendingFilter,
   onSearch,
   onNewChat,
   createMenuOpen,
@@ -99,7 +76,6 @@ export function SidebarHeader({
   mini?: boolean;
   search?: ReactNode;
   statusFilter?: ReactNode;
-  pendingFilter?: PendingFilter;
   onSearch?: () => void;
   onNewChat: () => void;
   createMenuOpen: boolean;
@@ -225,7 +201,7 @@ export function SidebarHeader({
       </div>
     </div>
     {search && !mini && !mobile && !compact ? <div data-testid="sidebar-search-row" className="mx-2.5 mb-1 mt-1 flex shrink-0 items-center gap-1.5">{search}{createMenu}</div> : null}
-    {!mini && !mobile && !activityMode && (statusFilter || pendingFilter) ? <SidebarChatFilters statusFilter={statusFilter} pendingFilter={pendingFilter} /> : null}
+    {!mini && !mobile && !activityMode && statusFilter ? <SidebarChatFilters statusFilter={statusFilter} /> : null}
     </>
   );
 }

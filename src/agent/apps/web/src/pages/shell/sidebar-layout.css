@@ -51,29 +51,6 @@
   height: 36px;
 }
 
-[data-testid="sidebar-chat-filters"]:has([data-testid="sidebar-decisions"]) {
-  container: chat-filters / inline-size;
-  gap: 0;
-  height: 36px;
-  margin-block: 8px;
-}
-
-[data-testid="sidebar-chat-filters"]:has([data-testid="sidebar-decisions"]) > button {
-  height: 36px;
-  gap: 4px;
-  font-size: clamp(11px, 5cqi, 13px);
-}
-
-[data-testid="sidebar-chat-filters"]:has([data-testid="sidebar-decisions"]) > button + button {
-  margin-inline-start: clamp(4px, 15cqi - 29px, 14px);
-}
-
-@container chat-filters (max-width: 235px) {
-  [data-testid="sidebar-chat-filters"] > [data-testid="sidebar-decisions"] {
-    gap: 2px;
-  }
-}
-
 @media (min-width: 768px) {
   [data-workspace-chrome]:has(.rk-sidebar-compact) :is(.rk-workspace-rail > div:first-child, .rk-conversation-header:not(.rk-parallel *)) {
     height: 40px;

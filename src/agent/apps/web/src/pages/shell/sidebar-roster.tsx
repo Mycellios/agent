@@ -4,9 +4,10 @@ import { useGeneralPreferences } from "../../lib/general-preferences";
 import { orderSidebarChats } from "../../lib/sidebar-chat-order";
 import { filterSidebarGroups, sidebarFilterActive, useSidebarFilter, writeSidebarFilter, EMPTY_SIDEBAR_FILTER } from "../../lib/sidebar-filter";
 import { micoConversationScope, setMicoConversationsOpen, useOpenMicoConversations, useSidebarConversationRows } from "../../lib/sidebar-conversations";
-import { useConversationRows } from "../../lib/thread-tabs";
+import { useConversationRows, writeConversationRows } from "../../lib/thread-tabs";
+import { errorText } from "../../lib/user-error";
 import { type RpcClient, rpcForSpace } from "../../lib/rpc";
-import { HoverConversations, SidebarMicoConversations } from "../../components/SidebarMicoConversations";
+import { HoverConversations, PendingMicoConversations, SidebarMicoConversations } from "../../components/SidebarMicoConversations";
 import { i18n } from "@lingui/core";
 import { t } from "@lingui/core/macro";
 import { Trans, useLingui } from "@lingui/react/macro";
@@ -19,6 +20,7 @@ import {
   CollapsibleContent,
   CollapsibleTrigger,
   ContextMenu,
+  toast,
   ContextMenuContent,
   ContextMenuItem,
   ContextMenuSub,
@@ -163,6 +165,9 @@ export function SidebarRoster({
   const preloadTargets = JSON.stringify(onPreloadChats && !filtering
     ? rosterHistoryPreloads(orderedGroups, activeSpaceId, inGroup ? undefined : active?.id) : []);
   useEffect(() => onPreloadChats?.(JSON.parse(preloadTargets) as RosterHistoryTarget[]), [onPreloadChats, preloadTargets]);
+  // Rows keep their places while the pointer is over them, so "Done" never moves the next click.
+  const [orderHeld, setOrderHeld] = useState(false);
+  const shownOrder = useRef(new Map<string, string[]>());
   const hoverIntent = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => () => clearTimeout(hoverIntent.current), []);
   // A search result opens its Mico with the roster remounted at the top; reveal the
@@ -223,6 +228,22 @@ export function SidebarRoster({
       shortNames.set(key, (shortNames.get(key) ?? new Set()).add(row.chat.id));
     }
   }
+  // Waiting for the person first, then unread replies, then the rest; pinned stay on top.
+  const orderByPending = <T extends (typeof orderedGroups)[number]["bots"][number]>(key: string, rows: T[], sort: boolean): T[] => {
+    if (!sort) return rows;
+    const rank = (row: T) => {
+      if (row.kind !== "bot") return 2;
+      const chat = row.chat;
+      if (chat.status === "waiting_input" || chat.status === "waiting_takeover" || (chat.conversations?.waiting ?? 0) > 0) return 0;
+      return chat.unread || (chat.conversations?.unread ?? 0) > 0 ? 1 : 2;
+    };
+    const ordered = [...rows].sort((a, b) => Number(Boolean(b.chat.pinned)) - Number(Boolean(a.chat.pinned)) || rank(a) - rank(b));
+    const held = orderHeld ? shownOrder.current.get(key) : undefined;
+    const place = (row: T) => { const index = held!.indexOf(row.chat.id); return index < 0 ? held!.length : index; };
+    const result = held ? ordered.sort((a, b) => place(a) - place(b)) : ordered;
+    shownOrder.current.set(key, result.map(row => row.chat.id));
+    return result;
+  };
   const renderGroup = (group: (typeof orderedGroups)[number], groupIndex: number) => {
         if (isHiddenGroup(group)) return null;
         const loose = group.key === "loose-chats";
@@ -380,11 +401,12 @@ export function SidebarRoster({
               </div>
             ) : null}
             <CollapsibleContent className="min-w-0">
-              <div className={tiles ? "grid min-w-0 grid-cols-4 gap-1 py-1" : "flex flex-col gap-0.5"}>
+              <div className={tiles ? "grid min-w-0 grid-cols-4 gap-1 py-1" : "flex flex-col gap-0.5"}
+                onPointerEnter={() => setOrderHeld(true)} onPointerLeave={() => setOrderHeld(false)}>
               {mobile && group.sectionId && group.bots.length === 0 && !allGroups.some(item => item.ancestorKeys.includes(group.key)) ? (
                 <p className="px-2.5 pb-2 text-sm text-muted-foreground">{t`No chats in this folder`}</p>
               ) : null}
-              {group.bots.map(item => {
+              {orderByPending(group.key, group.bots, desktop && micos && !filtering).map(item => {
                 const selected =
                   (item.kind === "bot" && !inGroup && active?.id === item.chat.id) ||
                   (item.kind === "group" && inGroup && activeGroup?.id === item.chat.id);
@@ -424,6 +446,8 @@ export function SidebarRoster({
                   : null;
                 const rowName = desktopMico && shortNames.get(shortName(item.chat.name))?.size === 1
                   ? shortName(item.chat.name) : item.chat.name;
+                const conversations = item.kind === "bot" ? item.chat.conversations : undefined;
+                const listsPending = desktopMico && !expanded && ((conversations?.waiting ?? 0) > 0 || (conversations?.unread ?? 0) > 0);
                 const rowDropTarget: RosterDropTarget | null =
                   item.chat.spaceId !== bootstrapMe?.spaceId
                     ? null
@@ -661,7 +685,7 @@ export function SidebarRoster({
                             ) : null}
                           </div>
                         </div>
-                        {rowState && (desktopMico ? needsYou || signal === "error" : !compact) ? (
+                        {rowState && (desktopMico ? (needsYou && !(listsPending && signal === "conversation-waiting")) || signal === "error" : !compact) ? (
                           // The dot on the avatar already names the state to assistive technology.
                           <div aria-hidden="true" data-roster-state={signal}
                             className={`flex min-w-0 items-center gap-1 ${rowState.tone} ${mobile ? "mt-0.5 text-sm" : desktopMico ? "text-[13px] leading-[17px]" : "text-xs"}`}>
@@ -758,6 +782,10 @@ export function SidebarRoster({
                   </div>
                   {expanded && item.kind === "bot" ? (
                     <ExpandedMicoConversations openSpaceChat={openSpaceChat} spaceId={item.chat.spaceId} botId={item.chat.id} userId={userId} clientFor={conversationClient}
+                      revision={item.chat.conversations?.revision} activeThreadId={selected ? activeThreadId : undefined}
+                      onOpen={threadId => conversationsOf(item.chat.spaceId, item.chat.id, threadId)} />
+                  ) : listsPending && item.kind === "bot" ? (
+                    <PendingRows spaceId={item.chat.spaceId} botId={item.chat.id} userId={userId} clientFor={conversationClient}
                       revision={item.chat.conversations?.revision} activeThreadId={selected ? activeThreadId : undefined}
                       onOpen={threadId => conversationsOf(item.chat.spaceId, item.chat.id, threadId)} />
                   ) : null}
@@ -872,6 +900,40 @@ function HoverConversationsFor({ scope, summary, onOpen }: {
   return <HoverConversations rows={rows} summary={summary} onOpen={onOpen} />;
 }
 
+/** A collapsed Mico's pending conversations, read like the expanded list. */
+function PendingRows({ spaceId, botId, userId, revision, activeThreadId, onOpen, clientFor }: {
+  clientFor: (spaceId: string) => Pick<RpcClient, "development">;
+  spaceId: string;
+  botId: string;
+  userId?: string;
+  revision?: string;
+  activeThreadId?: string;
+  onOpen: (threadId: string) => void;
+}) {
+  const scope = micoConversationScope(userId, spaceId, botId);
+  const client = useMemo(() => clientFor(spaceId), [clientFor, spaceId]);
+  const { rows } = useSidebarConversationRows({ enabled: true, rpc: client, scope, botId, revision });
+  const done = useDoneConversation(client, scope, botId);
+  return <PendingMicoConversations rows={rows} activeThreadId={activeThreadId} onOpen={onOpen} onDone={done} />;
+}
+
+/** "Done" archives the conversation, with Undo. */
+function useDoneConversation(client: Pick<RpcClient, "development">, scope: string, botId: string) {
+  const { t } = useLingui();
+  const mark = (threadId: string, patch: object) =>
+    writeConversationRows(scope, rows => rows.map(row => row.threadId === threadId ? { ...row, ...patch } : row));
+  return (threadId: string) => {
+    void client.development.archive({ botId, taskThreadId: threadId }).then(result => {
+      mark(threadId, { archived: true, archivedAt: result.archivedAt, state: "closed" });
+      toast(t`Conversation archived`, { action: { label: t`Undo`, onClick: () => {
+        void client.development.restore({ botId, taskThreadId: threadId })
+          .then(() => mark(threadId, { archived: false, archivedAt: null, state: "idle" }))
+          .catch(cause => toast.error(errorText(cause, t`Could not restore the conversation. Try again.`)));
+      } } });
+    }).catch(cause => toast.error(errorText(cause, t`Could not archive the conversation. Try again.`)));
+  };
+}
+
 /** The list under an expanded Mico row, read again whenever the roster says its conversations moved. */
 function ExpandedMicoConversations({ openSpaceChat, spaceId, botId, userId, revision, activeThreadId, onOpen, clientFor }: {
   openSpaceChat: (spaceId: string, path: string) => void;
@@ -887,7 +949,8 @@ function ExpandedMicoConversations({ openSpaceChat, spaceId, botId, userId, revi
   const scope = micoConversationScope(userId, spaceId, botId);
   const client = useMemo(() => clientFor(spaceId), [clientFor, spaceId]);
   const { rows, loaded } = useSidebarConversationRows({ enabled: true, rpc: client, scope, botId, revision });
-  return <SidebarMicoConversations rows={rows} all={all} onToggleAll={() => setAll(value => !value)}
+  const done = useDoneConversation(client, scope, botId);
+  return <SidebarMicoConversations onDone={done} rows={rows} all={all} onToggleAll={() => setAll(value => !value)}
     onMain={() => openSpaceChat(spaceId, `/app/${encodeURIComponent(botId)}`)}
     onNew={() => openSpaceChat(spaceId, `/app/${encodeURIComponent(botId)}?draft=1`)}
     activeThreadId={activeThreadId} onOpen={onOpen} loading={!loaded} />;

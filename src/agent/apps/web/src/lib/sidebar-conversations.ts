@@ -34,6 +34,18 @@ export function sidebarConversationRows(rows: readonly ConversationRow[], all = 
   return { shown, live: live.length, hidden: open.length - shown.length, total: open.length };
 }
 
+/** A conversation that still asks something of the person: it waits for them, or has an unread reply. */
+export function isPendingConversation(row: ConversationRow): boolean {
+  const status = conversationStatus(row);
+  return status === "waiting" || (row.unread === true && status !== null && status !== "working" && status !== "queued");
+}
+
+/** The pending open conversations: the ones waiting for the person first, then the most recent. */
+export function pendingConversations(rows: readonly ConversationRow[]): ConversationRow[] {
+  return pickerConversations(rows).open.filter(isPendingConversation)
+    .sort((a, b) => Number(conversationStatus(b) === "waiting") - Number(conversationStatus(a) === "waiting"));
+}
+
 /** The tabs' rows leave project sessions to their project; the sidebar does the same. */
 export const sidebarListedRows = (rows: readonly { projectKey?: string }[]) =>
   rows.filter(row => !row.projectKey?.startsWith("project:"));

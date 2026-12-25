@@ -282,7 +282,7 @@ import { SendToGroupContext } from "../components/SendToGroup";
 import { closeBeside, openBeside, pruneBeside, showBeside, updateBeside, useBeside } from "../lib/conversation-pane";
 import { micoConversationScope } from "../lib/sidebar-conversations";
 import { SidebarViewMenu } from "./shell/sidebar-view-menu";
-import { DecisionList, DecisionPanel, pendingCount, SidebarDecisions, needsYouUnavailable, useActivityFeed } from "../components/NeedsYouOverview";
+import { DecisionPanel, SidebarDecisions, needsYouUnavailable, useActivityFeed } from "../components/NeedsYouOverview";
 import { sendFirstMessage } from "../lib/new-conversation";
 import { MessagePinsContext, PinnedMessagesButton, useMessagePins } from "../components/PinnedMessages";
 import { ChatSearchButton } from "../components/ChatSearch";
@@ -5079,14 +5079,8 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
   useEffect(() => {
     if (!decisionPanelOpen || panel || toolsOpen || computerOpen || reviewWorkspace?.open || asideVisible) setDecisionSpace(null);
   }, [decisionPanelOpen, panel, toolsOpen, computerOpen, reviewWorkspace?.open, asideVisible]);
-  const [pendingSpace, setPendingSpace] = useState<string | null>(null);
   const [selection, setSelectionKey] = useState<string | null>(null);
-  const canFilterPending = !!activitySpace && !miniSidebar && !isMobileSidebar && !activityMode;
-  const filteringPending = canFilterPending && pendingSpace === activitySpace;
-  const needsDetails = filteringPending || decisionPanelOpen;
-  useEffect(() => {
-    if (!filteringPending) setPendingSpace(null);
-  }, [filteringPending]);
+  const needsDetails = decisionPanelOpen;
   const activityTasks = useQuery({
     ...spaceQueries(userId ?? null, activitySpace).taskInbox.list.queryOptions(),
     enabled: Boolean(activitySpace && needsDetails),
@@ -5246,13 +5240,6 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
           mobileMenu={isMobileSidebar ? mobileRosterMenu : undefined}
           onOpenNavigation={isMobileSidebar && !floatingChat ? () => mobileNavigation.open(null) : undefined}
           search={!isMobileSidebar ? sidebarSearch : undefined}
-          pendingFilter={canFilterPending ? {
-            active: filteringPending, count: pendingCount(activity), partial: Boolean(activity.incomplete || activity.cursor),
-            onChange: active => {
-              setPendingSpace(active ? activitySpace : null);
-              setDecisionSpace(null);
-            },
-          } : undefined}
           statusFilter={viewMenuInTabs && userId && currentSpaceId ?
             <SidebarViewMenu key={JSON.stringify([userId, currentSpaceId])} folders={sidebarFolders} hasUnread={sidebarHasUnread} onMarkAllRead={markEverythingRead}
               conversations={{ userId, spaceId: currentSpaceId, bots, projects: projectCollection.projects, onOpen: openSpaceChat,
@@ -5287,8 +5274,6 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
               botColor={(botId) => bots.find((bot) => bot.id === botId)?.color}
               onSelect={(hit) => void jumpToSearchHit(hit)}
             />
-          ) : filteringPending ? (
-            <DecisionList key={activitySpace} {...decisionProps} onSelect={showDecisions} />
           ) : (
             <>
               {activityMode && !miniSidebar ? (

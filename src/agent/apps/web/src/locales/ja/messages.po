@@ -9271,3 +9271,11 @@ msgstr "{waitingCount}件があなたを待っています"
 #: src/components/SidebarMicoConversations.tsx
 msgid "View all ({total})"
 msgstr "すべて表示({total})"
+
+#: src/components/SidebarMicoConversations.tsx
+msgid "{more} more"
+msgstr "他{more}件"
+
+#: src/components/SidebarMicoConversations.tsx
+msgid "Conversation archived"
+msgstr "Conversation archived"

@@ -1,9 +1,10 @@
 import { useLingui } from "@lingui/react/macro";
+import { useState } from "react";
 import type { MicoConversationSummary } from "@mycellios/contracts";
 import { Button } from "@mycellios/ui-web";
-import { House, MessageCircle, Plus } from "lucide-react";
+import { Check, House, MessageCircle, MessageCircleQuestion, Plus } from "lucide-react";
 import { formatShortRelativeTime } from "../lib/relative-time";
-import { sidebarConversationRows } from "../lib/sidebar-conversations";
+import { isPendingConversation, pendingConversations, sidebarConversationRows } from "../lib/sidebar-conversations";
 import { type ConversationRow, conversationStatus } from "../lib/thread-tabs";
 import { ThreadStatusMark } from "./ThreadStatusMark";
 
@@ -25,11 +26,63 @@ function ConversationLine({ row, active, compact = false, onOpen }: {
   </Button>;
 }
 
+/** Pending rows shown under a Mico before "N more". */
+const PENDING_SHOWN = 2;
+
+/** A conversation that still asks something of the person, with "Done" where its age is. */
+function PendingLine({ row, active, onOpen, onDone }: {
+  row: ConversationRow; active: boolean; onOpen: (threadId: string) => void; onDone?: (threadId: string) => void;
+}) {
+  const { t } = useLingui();
+  const waiting = conversationStatus(row) === "waiting";
+  const name = row.title || t`New conversation`;
+  const title = name.replace(/https?:\/\/\S+/g, "").trim() || name;
+  return <div className="group/pending relative min-w-0">
+    <Button size="sm" variant="ghost" data-sidebar-conversation={row.threadId} data-pending={waiting ? "waiting" : "unread"}
+      aria-current={active ? "page" : undefined} title={name} onClick={() => onOpen(row.threadId)}
+      className={`h-[34px] min-h-[34px] w-full min-w-0 justify-start gap-3 rounded-[10px] py-0 pe-11 ps-2 text-start aria-[current=page]:bg-sidebar-accent ${waiting ? "font-normal text-foreground/90" : "font-semibold text-foreground"}`}>
+      <span className="flex w-9 shrink-0 justify-center">
+        {waiting ? <MessageCircleQuestion size={14} className="text-warning" aria-label={t`Needs you`} />
+          : <span role="img" aria-label={t`Unread`} className="size-2 rounded-full bg-unread" />}
+      </span>
+      <span className="min-w-0 flex-1 truncate text-sm leading-[18px]" dir="auto">{title}</span>
+    </Button>
+    {row.updatedAt ? <time dateTime={row.updatedAt}
+      className={`pointer-events-none absolute end-1 top-1/2 w-8 -translate-y-1/2 text-end text-xs tabular-nums text-muted-foreground ${onDone ? "group-hover/pending:invisible group-focus-within/pending:invisible pointer-coarse:invisible" : ""}`}>
+      {formatShortRelativeTime(row.updatedAt)}</time> : null}
+    {onDone && <Button size="icon-xs" variant="ghost" aria-label={t`Mark as done`} title={t`Mark as done`} data-pending-done={row.threadId}
+      className="absolute end-1.5 top-1/2 size-6 -translate-y-1/2 text-muted-foreground opacity-0 hover:bg-background hover:text-foreground group-hover/pending:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100"
+      onClick={() => onDone(row.threadId)}><Check size={14} aria-hidden="true" /></Button>}
+  </div>;
+}
+
+/** What a Mico still asks of the person, shown under its row without expanding it. */
+export function PendingMicoConversations({ rows, activeThreadId, onOpen, onDone }: {
+  rows: readonly ConversationRow[];
+  activeThreadId?: string;
+  onOpen: (threadId: string) => void;
+  onDone?: (threadId: string) => void;
+}) {
+  const { t } = useLingui();
+  const [all, setAll] = useState(false);
+  const pending = pendingConversations(rows);
+  const shown = all ? pending : pending.slice(0, PENDING_SHOWN);
+  const more = pending.length - PENDING_SHOWN;
+  if (!pending.length) return null;
+  return <fieldset data-testid="sidebar-mico-pending" aria-label={t`Pending`} className="m-0 mb-1 flex min-w-0 flex-col gap-px border-0 p-0">
+    {shown.map(row => <PendingLine key={row.threadId} row={row} active={row.threadId === activeThreadId} onOpen={onOpen} onDone={onDone} />)}
+    {more > 0 && <Button size="xs" variant="ghost" className="h-7 self-start pe-2 ps-14 text-[13px] font-normal text-muted-foreground"
+      aria-expanded={all} onClick={() => setAll(value => !value)}>
+      {all ? t`Show less` : t`${more} more`}
+    </Button>}
+  </fieldset>;
+}
+
 /**
  * The conversations under an expanded Mico row: the main chat (with "New topic" on it) and three
  * conversations, with "Show N more" / "Show less". A click opens the conversation.
  */
-export function SidebarMicoConversations({ rows, all, onToggleAll, activeThreadId, onOpen, onMain, onNew, loading = false }: {
+export function SidebarMicoConversations({ rows, all, onToggleAll, activeThreadId, onOpen, onMain, onNew, onDone, loading = false }: {
   rows: readonly ConversationRow[];
   all: boolean;
   onToggleAll: () => void;
@@ -38,6 +91,7 @@ export function SidebarMicoConversations({ rows, all, onToggleAll, activeThreadI
   loading?: boolean;
   onMain?: () => void;
   onNew?: () => void;
+  onDone?: (threadId: string) => void;
 }) {
   const { t } = useLingui();
   const { shown, live, hidden, total } = sidebarConversationRows(rows, all, activeThreadId);
@@ -51,7 +105,9 @@ export function SidebarMicoConversations({ rows, all, onToggleAll, activeThreadI
         className="absolute end-0.5 top-1/2 size-6 -translate-y-1/2 text-muted-foreground opacity-0 group-hover/main:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100"
         onClick={onNew}><Plus size={14} aria-hidden="true" /></Button>}
     </div>}
-    {shown.map(row => <ConversationLine key={row.threadId} row={row} active={row.threadId === activeThreadId} onOpen={onOpen} />)}
+    {shown.map(row => isPendingConversation(row)
+      ? <PendingLine key={row.threadId} row={row} active={row.threadId === activeThreadId} onOpen={onOpen} onDone={onDone} />
+      : <ConversationLine key={row.threadId} row={row} active={row.threadId === activeThreadId} onOpen={onOpen} />)}
     {!total && (loading || !onNew) ? <p className="py-1 pe-2 ps-14 text-[13px] text-muted-foreground">{loading ? t`Loading…` : t`No conversations yet`}</p> : null}
     {hidden > 0 || all && total > live ? <Button size="xs" variant="ghost" className="self-start pe-2 ps-14 text-[13px] font-normal text-muted-foreground"
       aria-expanded={all} onClick={onToggleAll}>

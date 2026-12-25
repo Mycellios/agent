@@ -9073,3 +9073,11 @@ msgstr "{waitingCount} need you"
 #: src/components/SidebarMicoConversations.tsx
 msgid "View all ({total})"
 msgstr "View all ({total})"
+
+#: src/components/SidebarMicoConversations.tsx
+msgid "{more} more"
+msgstr "{more} more"
+
+#: src/components/SidebarMicoConversations.tsx
+msgid "Conversation archived"
+msgstr "Conversation archived"

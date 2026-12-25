@@ -8,7 +8,7 @@ vi.mock("@lingui/react/macro", () => ({
   useLingui: () => ({ t: (strings: TemplateStringsArray, ...values: unknown[]) => String.raw(strings, ...values) }),
 }));
 vi.mock("@lingui/core/macro", () => ({ t: (strings: TemplateStringsArray, ...values: unknown[]) => String.raw(strings, ...values) }));
-import { HoverConversations, SidebarMicoConversations } from "./SidebarMicoConversations";
+import { HoverConversations, PendingMicoConversations, SidebarMicoConversations } from "./SidebarMicoConversations";
 import type { ConversationRow } from "../lib/thread-tabs";
 
 const roots: ReturnType<typeof createRoot>[] = [];
@@ -65,5 +65,25 @@ it("can open the main chat or draft a first topic before any conversations exist
   expect(draft).not.toHaveBeenCalled();
   await act(() => buttons[1]!.click());
   expect(draft).toHaveBeenCalledOnce();
+  expect(open).not.toHaveBeenCalled();
+});
+
+it("lists what still asks something of the person: two, then the rest, each with Done", async () => {
+  const host = document.createElement("div"); document.body.append(host);
+  const root = createRoot(host); roots.push(root);
+  const done = vi.fn(), open = vi.fn();
+  const pending: ConversationRow[] = [
+    { threadId: "read", title: "Read", state: "idle", updatedAt: at(1) },
+    { threadId: "new", title: "New reply", state: "idle", unread: true, updatedAt: at(2) },
+    { threadId: "asks", title: "Asks", state: "waiting", updatedAt: at(50) },
+    { threadId: "old", title: "Old reply", state: "idle", unread: true, updatedAt: at(90) },
+    { threadId: "gone", title: "Archived", state: "closed", archived: true, unread: true, updatedAt: at(3) },
+  ];
+  await act(() => root.render(<PendingMicoConversations rows={pending} onOpen={open} onDone={done} />));
+  expect(listed(host)).toEqual(["asks", "new"]);
+  await act(() => Array.from(host.querySelectorAll("button")).find(button => button.textContent === "1 more")!.click());
+  expect(listed(host)).toEqual(["asks", "new", "old"]);
+  await act(() => host.querySelector<HTMLButtonElement>('[data-pending-done="new"]')!.click());
+  expect(done).toHaveBeenCalledWith("new");
   expect(open).not.toHaveBeenCalled();
 });
