@@ -4,6 +4,8 @@ import type { PrismaClient } from "@mycellios/db";
 import { currentDbContext } from "@mycellios/db";
 import { createLogger, createTestSink, installLogger } from "@mycellios/logging";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { animationReceiptNonce } from "./animation-launch.js";
+import { DEMO_VIDEO_APP_ID, resolveAppLaunchOffer } from "./app-launch-offers.js";
 import { InMemoryRealtimeFanout } from "./realtime.js";
 import { RunExecutionHost } from "./run-execution.js";
 import { RunJobPublisher, RunWorkerHost, withRunWorker } from "./run-wakeup.js";
@@ -587,6 +589,7 @@ describe("turns beside a waiting takeover", () => {
           where.status === "waiting_takeover" ? holderReads() : where.trigger?.in ? [] : rows),
       },
       externalEffect: { findMany: effects },
+      message: { findMany: vi.fn(async () => []) },
       computerExecutionLease: { findMany: leaseReads },
       $queryRaw: vi.fn(async () => [{ delayedRuns: 0, oldestDueAt: null }]),
     } as unknown as PrismaClient;
@@ -603,6 +606,64 @@ describe("turns beside a waiting takeover", () => {
     } finally {
       await host.stop();
       vi.unstubAllEnvs();
+    }
+  });
+});
+
+describe("approved local video beside a waiting takeover", () => {
+  it("holds only the unrendered local video and dispatches it once the computer is free", async () => {
+    const offer = resolveAppLaunchOffer(DEMO_VIDEO_APP_ID, undefined, {}, { id: "a".repeat(64), creditVideo: true })!;
+    const values = { topic: "A lighthouse", style: "Noir", seconds: 30, format: "9:16", voice: "Grave", music: false };
+    const card = (approved?: object) => [{ blocks: [{ kind: "ask", text: "Make a video?",
+      status: approved ? "answered" : "pending", appLaunch: { ...offer, ...(approved ? { approved } : {}) } }] }];
+    const cards: Record<string, unknown[]> = {
+      render: card({ maximumMicrounits: 0, values }),
+      quote: card({ maximumMicrounits: 0, requestVideoQuote: true, values }),
+      rendered: card({ maximumMicrounits: 0, values }),
+      unanswered: card(),
+      unreadable: [{ blocks: [{ kind: "ask" }] }],
+      plain: [],
+    };
+    const pending = new Set(Object.keys(cards));
+    const rows = () => [...pending].map((id) => ({ id, botId: id, spaceId: "space", userId: "user", threadId: id,
+      modelExecution: null, thread: { botId: id }, createdAt: new Date(), bot: { computerId: "computer", agentEngine: "pi" } }));
+    let held = true;
+    const prisma = {
+      run: {
+        findMany: vi.fn(async ({ where }: { where: { status?: string; trigger?: { in?: string[] } } }) =>
+          where.status === "waiting_takeover"
+            ? Object.keys(cards).map((botId) => ({ id: `${botId}:holder`, botId, threadId: "ventas" }))
+            : where.trigger?.in ? [] : rows()),
+      },
+      externalEffect: { findMany: vi.fn(async () => []) },
+      message: { findMany: vi.fn(async ({ where }: { where: { runId: string } }) => cards[where.runId]) },
+      artifact: {
+        findUnique: vi.fn(async ({ where }: { where: { spaceId_userId_clientNonce: { clientNonce: string } } }) =>
+          where.spaceId_userId_clientNonce.clientNonce === animationReceiptNonce("rendered") ? { id: "video" } : null),
+      },
+      computerExecutionLease: {
+        findMany: vi.fn(async () => held
+          ? Object.keys(cards).map((botId) => ({ computerId: "computer", botId, runId: `${botId}:holder` }))
+          : []),
+      },
+      $queryRaw: vi.fn(async () => [{ delayedRuns: 0, oldestDueAt: null }]),
+    } as unknown as PrismaClient;
+    const entered: string[] = [];
+    const host = new RunWorkerHost(prisma, new InMemoryRealtimeFanout(), { intervalMs: 20 });
+    try {
+      await host.start({
+        "run.continue": async ({ runId }) => {
+          entered.push(runId);
+          pending.delete(runId);
+        },
+      } as BackgroundJobHandlers);
+      await vi.waitFor(() => expect([...entered].sort()).toEqual(["plain", "quote", "rendered", "unanswered"]));
+      held = false;
+      await vi.waitFor(() => expect(entered).toContain("render"));
+      expect(entered.filter((id) => id === "render")).toHaveLength(1);
+      expect(entered).toContain("unreadable");
+    } finally {
+      await host.stop();
     }
   });
 });

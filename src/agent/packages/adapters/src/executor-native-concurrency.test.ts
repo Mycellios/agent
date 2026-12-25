@@ -487,3 +487,19 @@ describe("group and external chats while another conversation waits for a takeov
     expect(result.run.status).toBe("queued");
   });
 });
+
+describe("approved local video while another conversation waits for a takeover", () => {
+  const takeover = { threadId: "ventas", status: "waiting_takeover" };
+
+  it.each(["pi", "claude"])("keeps the %s turn queued while held and renders once after release", async (engine) => {
+    const held = await turn(MAIN, engine, { busy: true, holder: takeover, animationCard: "approved" });
+    expect(held.runtimeRun).not.toHaveBeenCalled();
+    expect(held.renderAnimation).not.toHaveBeenCalled();
+    expect(held.finalizeRun).not.toHaveBeenCalled();
+    expect(held.run.status).toBe("queued");
+
+    const released = await turn(MAIN, engine, { animationCard: "approved" });
+    expect(released.leasedBeforeTurn).toBe(1);
+    expect(released.renderAnimation).toHaveBeenCalledTimes(1);
+  });
+});

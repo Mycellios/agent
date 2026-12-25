@@ -1,4 +1,5 @@
 import type { PrismaClient } from "@mycellios/db";
+import { animationReceiptNonce, latestStudioCard } from "./animation-launch.js";
 export type TakeoverResumeCheckpoint = "takeover" | "takeover-skipped";
 
 export const TAKEOVER_RESUME_CHECKPOINTS: readonly TakeoverResumeCheckpoint[] = [
@@ -95,12 +96,19 @@ export function isUnlanedConversation(
  * Turns of those conversations that may start without the computer while another conversation of the same
  * Mico holds it for a person's takeover: they reserve it before their first computer tool.
  * The dispatch scan and the executor share this rule, so a dispatched turn is never requeued
- * over that lease. A turn with an approved action keeps waiting: its replay may need the
- * computer, and refusing it there would lose the approval.
+ * over that lease. A turn with an approved action or local video still to run keeps waiting:
+ * it may need the computer, and refusing it there would lose the approval.
  */
 export async function turnsBesideTakeover(
   prisma: PrismaClient,
-  turns: { runId: string; botId: string; threadId: string; holderRunId: string }[],
+  turns: {
+    runId: string;
+    spaceId: string;
+    userId: string;
+    botId: string;
+    threadId: string;
+    holderRunId: string;
+  }[],
 ): Promise<Set<string>> {
   if (!turns.length) return new Set();
   const holders = await prisma.run.findMany({
@@ -121,5 +129,36 @@ export async function turnsBesideTakeover(
     select: { runId: true },
   });
   const replaying = new Set(approved.map((effect) => effect.runId));
-  return new Set(beside.filter((turn) => !replaying.has(turn.runId)).map((turn) => turn.runId));
+  const admitted = new Set<string>();
+  for (const turn of beside) {
+    if (!replaying.has(turn.runId) && !(await localVideoPending(prisma, turn)))
+      admitted.add(turn.runId);
+  }
+  return admitted;
+}
+
+/**
+ * Whether this run holds an approved video card that renders on this computer and has not
+ * attached its video. A quote request, a closed card and ordinary turns do not. An unreadable
+ * card keeps its own turn waiting without stopping the others.
+ */
+async function localVideoPending(
+  prisma: PrismaClient,
+  turn: { runId: string; spaceId: string; userId: string; threadId: string },
+): Promise<boolean> {
+  const latest = await latestStudioCard(prisma, turn).catch(() => "unreadable" as const);
+  if (latest === "unreadable") return true;
+  if (
+    latest?.card.engine !== "local-animation" ||
+    !latest.choice ||
+    latest.choice.requestVideoQuote
+  )
+    return false;
+  const { spaceId, userId, runId } = turn;
+  return !(await prisma.artifact.findUnique({
+    where: {
+      spaceId_userId_clientNonce: { spaceId, userId, clientNonce: animationReceiptNonce(runId) },
+    },
+    select: { id: true },
+  }));
 }

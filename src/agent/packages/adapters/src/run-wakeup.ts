@@ -239,7 +239,7 @@ export class RunWorkerHost implements JobWorkerHost {
       },
       orderBy: [{ createdAt: "asc" }, { id: "asc" }],
       take: batchSize,
-      select: { id: true, createdAt: true, botId: true, threadId: true, userId: true, status: true, modelExecution: true, thread: { select: { projectKey: true, botId: true, taskBotId: true, groupId: true, externalConversationId: true } }, bot: { select: { computerId: true, agentEngine: true } } },
+      select: { id: true, createdAt: true, botId: true, threadId: true, spaceId: true, userId: true, status: true, modelExecution: true, thread: { select: { projectKey: true, botId: true, taskBotId: true, groupId: true, externalConversationId: true } }, bot: { select: { computerId: true, agentEngine: true } } },
     });
     // Leave resource waits queued. Reclaiming them on every scan changes their
     // age, hides stuck-work reminders, and produces false execution starts.
@@ -267,7 +267,7 @@ export class RunWorkerHost implements JobWorkerHost {
     const besideTakeover = await turnsBesideTakeover(this.prisma, rows.flatMap((row) => {
       const lease = holder(row);
       return lease && isUnlanedConversation(row.thread, row.botId) && turnRunsLanes(row, nativeConcurrency)
-        ? [{ runId: row.id, botId: row.botId, threadId: row.threadId, holderRunId: lease.runId }]
+        ? [{ runId: row.id, spaceId: row.spaceId, userId: row.userId, botId: row.botId, threadId: row.threadId, holderRunId: lease.runId }]
         : [];
     }));
     const unblocked = rows.filter((row) => sideLane(row) || !holder(row) || besideTakeover.has(row.id));

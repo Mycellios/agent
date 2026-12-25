@@ -4597,7 +4597,8 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
           })
         : null;
       const deferredLane = privateLane || Boolean(takeoverHolder && (await turnsBesideTakeover(deps.prisma, [
-        { runId, botId: run.botId, threadId: run.threadId, holderRunId: takeoverHolder.runId },
+        { runId, spaceId: run.spaceId, userId: run.userId, botId: run.botId, threadId: run.threadId,
+          holderRunId: takeoverHolder.runId },
       ])).has(runId));
       let pendingComputerReservation: Promise<void> | undefined;
       const reserveComputer = async () => {

@@ -2508,7 +2508,9 @@
   For engines with concurrent lanes, main, group and external chats can start
   without the computer while another thread holds it for human takeover. Keep the reservation
   exclusive and defer computer access until a tool requires it. Same-thread waits
-  and approved actions awaiting replay must not use this exception. Check
+  and approved actions awaiting replay must not use this exception. Keep an
+  approved local video queued until the computer is free unless its attachment
+  already exists. A video quote alone does not require that reservation. Check
   run-wakeup and executor-native-concurrency tests.
   Private Pi and native tasks reserve the existing computer lease
   before computer/file/command tools, never share it between runs, so screen and browser
