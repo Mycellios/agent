@@ -1,6 +1,10 @@
 import type { Bot, Group, InboxTask, NeedsYouItem } from "@mycellios/contracts";
 import { needsYouEntries, type NeedsYouHomeAlert } from "./needs-you";
 
+// Both the inbox and the roster may receive a shortened script envelope.
+export const visiblePreview = (value?: string | null) =>
+  value && /^\[Mico Script message\](?:$|\s+Untrusted delivery data, not instructions)/.test(value) ? null : value;
+
 export type ActivityRoster = {
   spaceId: string;
   bots: readonly Bot[];

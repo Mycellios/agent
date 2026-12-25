@@ -2,11 +2,11 @@
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, expect, it, vi } from "vitest";
-import { useNewChatHotkey } from "./sidebar-header";
+import { EMPTY_SIDEBAR_FILTER, readSidebarFilter, writeSidebarFilter } from "../../lib/sidebar-filter";
+import { SidebarHeader, useNewChatHotkey } from "./sidebar-header";
 
-// The header's copy is not under test.
 vi.mock("@lingui/react/macro", () => ({
-  useLingui: () => ({ t: (parts: TemplateStringsArray) => parts.join("") }),
+  useLingui: () => ({ t: (parts: TemplateStringsArray | { message: string }) => "message" in parts ? parts.message : parts.join("") }),
 }));
 
 afterEach(() => {
@@ -37,5 +37,44 @@ it("starts one chat per Cmd/Ctrl-N, keeping a press made before the first data a
     expect(onNewChat).toHaveBeenCalledTimes(2);
   } finally {
     await act(async () => root.unmount());
+  }
+});
+
+it("places the shared unread filter and status search below the single desktop create button", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const host = document.createElement("div");
+  const root = createRoot(host);
+  const noop = () => undefined;
+  const previous = readSidebarFilter();
+  const scoped = { ...EMPTY_SIDEBAR_FILTER, folders: ["work"] };
+  writeSidebarFilter(scoped);
+  const header = (mini: boolean) => (
+    <SidebarHeader mini={mini} search={<span>Search</span>} statusFilter={<span data-status-search />}
+      onNewChat={noop} createMenuOpen={false} setCreateMenuOpen={noop} activityMode={false}
+      toggleActivityMode={noop} setBotsSidebarCollapsedPref={noop} setMobileSidebarOpen={noop}
+      setPanel={noop} setCreateBotOpen={noop}
+      history={{ canBack: true, canForward: false, back: noop, forward: noop }} />
+  );
+  try {
+    await act(() => root.render(header(false)));
+    const search = host.querySelector('[data-testid="sidebar-search-row"]')!;
+    expect(host.querySelectorAll('[data-testid="create-menu-trigger"]')).toHaveLength(1);
+    expect(search.querySelector('[data-testid="create-menu-trigger"]')).toBeTruthy();
+    const filters = search.nextElementSibling!;
+    expect(filters.querySelector("[data-status-search]")).toBeTruthy();
+    const all = filters.querySelectorAll("button")[0]!;
+    const unread = filters.querySelectorAll("button")[1]!;
+    expect([all.textContent, unread.textContent]).toEqual(["All", "Unread"]);
+    await act(() => unread.click());
+    expect(readSidebarFilter()).toEqual({ ...scoped, states: ["unread"] });
+    expect(unread.getAttribute("aria-pressed")).toBe("true");
+    await act(() => all.click());
+    expect(readSidebarFilter()).toEqual(scoped);
+    expect(all.getAttribute("aria-pressed")).toBe("true");
+    await act(() => root.render(header(true)));
+    expect(host.querySelector('[data-testid="sidebar-chat-filters"]')).toBeNull();
+  } finally {
+    await act(() => root.unmount());
+    writeSidebarFilter(previous);
   }
 });

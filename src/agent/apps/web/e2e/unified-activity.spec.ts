@@ -1,23 +1,37 @@
 import { expect, test } from "@playwright/test";
 import { captureScreenshot } from "./helpers";
 
-test("the fixed Activity bell opens the feed and Micos returns to chats", async ({ page }) => {
-  await page.goto("/e2e/fixtures/actividad.html");
+test("desktop decisions stay actionable above the filtered Micos", async ({ page }, testInfo) => {
+  await page.goto("/e2e/fixtures/actividad.html?interventions");
   const rail = page.getByTestId("workspace-rail");
-  const micos = rail.getByRole("button", { name: "Micos", exact: true });
-  const bell = rail.getByTestId("needs-you-overview-open");
-  await expect(page.getByTestId("needs-you-overview-open")).toHaveCount(1);
-  await expect(bell).toHaveAccessibleName("Actividad 2");
-  await micos.click();
+  await expect(rail.getByTestId("needs-you-overview-open")).toHaveCount(0);
+  await rail.getByRole("button", { name: "Micos", exact: true }).click();
+  const filters = page.getByTestId("sidebar-chat-filters");
+  const decisions = page.getByTestId("sidebar-decisions");
+  await expect(decisions.getByTestId("activity-decisions")).toHaveText("2");
+  await expect(page.locator('[data-roster-bot-id="bruno"]')).toBeVisible();
   await expect(page.getByTestId("activity-feed")).toBeHidden();
-  await bell.click();
+  await captureScreenshot(page, testInfo, "desktop-sidebar");
+  await filters.getByText("No leídos", {exact:true}).click();
+  await expect(page.locator('[data-roster-bot-id="bruno"]')).toHaveCount(0);
+  await expect(page.locator('[data-roster-bot-id="jarvis"]')).toBeVisible();
+  await expect(decisions).toBeVisible();
+  await filters.getByText("Todos", {exact:true}).click();
+  await expect(page.locator('[data-roster-bot-id="bruno"]')).toBeVisible();
+  await decisions.locator('[data-sidebar-decision="bruno"]').click();
+  await expect(page.getByTestId("composer-bar").locator("textarea")).toBeFocused();
+  await expect(page.locator("body")).not.toHaveAttribute("data-write");
+});
+
+test("desktop hides empty decisions and retains Activity in More", async ({ page }) => {
+  await page.goto("/e2e/fixtures/actividad.html?quiet");
+  const rail = page.getByTestId("workspace-rail");
+  await rail.getByRole("button", { name: "Micos", exact: true }).click();
+  await expect(page.getByTestId("sidebar-chat-filters")).toBeVisible();
+  await expect(page.getByTestId("sidebar-decisions")).toHaveCount(0);
+  await rail.getByRole("button", {name: "Más", exact:true}).click();
+  await page.getByRole("menuitem", { name: "Actividad", exact: true }).click();
   await expect(page.getByTestId("activity-feed")).toBeVisible();
-  await expect(bell).toHaveAttribute("aria-current", "page");
-  await expect(micos).not.toHaveAttribute("aria-current", "page");
-  await micos.click();
-  await expect(page.getByTestId("activity-feed")).toBeHidden();
-  await expect(micos).toHaveAttribute("aria-current", "page");
-  await expect(bell).not.toHaveAttribute("aria-current", "page");
 });
 
 test("Activity opens a specific topic while a Mico opens its main chat", async ({ page }) => {

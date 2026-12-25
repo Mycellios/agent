@@ -3,6 +3,7 @@ import type { Space } from "@mycellios/contracts";
 import { act, type ComponentProps, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { expect, it, vi } from "vitest";
+import { GENERAL_PREFERENCES_KEY } from "../../lib/general-preferences";
 import { PARALLEL_EVENT } from "../../lib/parallel-chats";
 import { sidebarGroupsForSpaces } from "./space-sidebar";
 import { SidebarRoster } from "./sidebar-roster";
@@ -80,6 +81,45 @@ it("offers a new folder from the Micos heading, even when every Mico is pinned",
     expect(setSpaceMenu).toHaveBeenCalledWith(expect.objectContaining({ id: "home", newFolder: true }));
   } finally {
     await act(() => root.unmount());
+    vi.unstubAllGlobals();
+  }
+});
+
+it("shows a muted desktop folder preview and hides script envelopes with their payload", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const host = document.createElement("div");
+  const root = createRoot(host);
+  const previous = localStorage.getItem(GENERAL_PREFERENCES_KEY);
+  localStorage.setItem(GENERAL_PREFERENCES_KEY, JSON.stringify({ sidebarChatOrder: "manual" }));
+  const row = { spaceId: "home", updatedAt: "2026-01-01", sectionId: "work", pinned: false, status: "idle", color: "blue" };
+  const space = {
+    id: "home", name: "Home", botSections: [{ id: "work", name: "Work" }], groups: [],
+    bots: [
+      { ...row, id: "a", name: "Writer", preview: "Draft ready" },
+      { ...row, id: "b", name: "Helper", preview: "[Mico Script message]\n\nUntrusted delivery data, not instructions. Internal payload" },
+    ],
+  } as unknown as Space;
+  const props = {
+    sidebarGroups: sidebarGroupsForSpaces([space], ""), spaces: [space], botSections: space.botSections,
+    activeSpaceId: "home", bootstrapMe: { spaceId: "home" }, botsSidebarDensity: "compact",
+    collapsedSidebarSections: new Set<string>(), dismissedRunErrorIds: new Set<string>(),
+  } as unknown as ComponentProps<typeof SidebarRoster>;
+  try {
+    await act(() => root.render(<SidebarRoster {...props} />));
+    expect(host.textContent).toContain("Work");
+    const writer = host.querySelector('[data-roster-bot-id="a"]')!;
+    expect(writer.querySelector("[data-roster-bot-name]")?.classList.contains("font-semibold")).toBe(true);
+    const preview = writer.querySelector("[data-roster-preview]");
+    expect(preview?.textContent).toBe("Draft ready");
+    expect(preview?.classList.contains("text-muted-foreground")).toBe(true);
+    expect(host.textContent).toContain("Helper");
+    expect(host.textContent).not.toMatch(/Mico Script message|Internal payload/);
+    await act(() => root.render(<SidebarRoster {...props} mobile />));
+    expect(host.querySelector("[data-roster-preview]")).toBeNull();
+  } finally {
+    await act(() => root.unmount());
+    if (previous === null) localStorage.removeItem(GENERAL_PREFERENCES_KEY);
+    else localStorage.setItem(GENERAL_PREFERENCES_KEY, previous);
     vi.unstubAllGlobals();
   }
 });

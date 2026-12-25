@@ -22339,3 +22339,11 @@ msgstr "Se descargará lo necesario."
 
 msgid "Waiting on you"
 msgstr "Necesitan tu atención"
+
+msgctxt "sidebar chats"
+msgid "All"
+msgstr "Todos"
+
+msgctxt "sidebar chats"
+msgid "Unread"
+msgstr "No leídos"

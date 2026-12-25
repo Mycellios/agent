@@ -4,7 +4,7 @@ import {
 } from "@mycellios/contracts";
 import { BotAvatar, Button, Disclosure } from "@mycellios/ui-web";
 import { needsYouPath } from "../lib/needs-you";
-import { activityFeed, type ActivityRoster } from "../lib/activity-feed";
+import { activityFeed, visiblePreview, type ActivityRoster } from "../lib/activity-feed";
 import { IconTooltip } from "./IconTooltip";
 import { NeedsYouGroup } from "../pages/shell/needs-you-group";
 import { ArrowLeft, Bell, Check, Users } from "lucide-react";
@@ -269,6 +269,41 @@ function activityGroups({ updates, news, missing, rosterFailures }: Feed, tasksL
   return [...groups.values()];
 }
 
+/** Keep the everyday sidebar short. The heading opens all decisions, including later pages. */
+export function SidebarDecisions({ state, openChat, onOpen, open }: {
+  state: ActivityState; openChat: (path: string) => void; onOpen: () => void; open: boolean;
+}) {
+  const { t } = useLingui();
+  const { count, decisions, extra, reviews } = state.feed;
+  if (!count) return null;
+  const rows = [...decisions, ...extra].map(item => ({
+    key: item.key, name: item.botName, color: item.botColor, id: item.botId,
+    path: needsYouItemPath(item),
+    action: item.kind === "takeover" ? t`Take over` : item.kind === "question" ? t`Reply` : t`Review`,
+    detail: item.detail,
+  }));
+  for (const { bot } of reviews) rows.push({
+    key: "review:" + bot.id, name: bot.name, color: bot.color, id: bot.id,
+    path: "/app/" + encodeURIComponent(bot.id), action: t`Review`, detail: null,
+  });
+  return <section data-testid="sidebar-decisions" className="mb-2 min-w-0 shrink-0" aria-label={t`Waiting on you`}>
+    <button type="button" data-testid="needs-you-overview-open" onClick={onOpen} aria-current={open ? "page" : undefined}
+      className="flex h-8 w-full items-center gap-2 rounded-md px-2 text-xs font-medium text-muted-foreground hover:bg-sidebar-accent">
+      <span className="size-1.5 rounded-full bg-warning" aria-hidden />
+      {t`Waiting on you`}
+      <span data-testid="activity-decisions" className="tabular-nums">{count}{state.incomplete || state.cursor ? "+" : ""}</span>
+      <span aria-hidden className="ms-auto text-base">›</span>
+    </button>
+    {rows.slice(0, 3).map(row => <button key={row.key} type="button" data-sidebar-decision={row.id}
+      onClick={() => openChat(row.path)} title={visiblePreview(row.detail) || row.action}
+      className="flex min-h-9 w-full items-center gap-2 rounded-md px-2 text-start text-sm hover:bg-sidebar-accent">
+      <BotAvatar identity={row.id} color={row.color} size={24} />
+      <span className="min-w-0 flex-1 truncate font-medium" dir="auto">{row.name}</span>
+      <span className="shrink-0 text-xs text-muted-foreground">{row.action}</span>
+    </button>)}
+  </section>;
+}
+
 export function ActivityButton({ state, mobile, open, onOpen }: {
   state: ActivityState; mobile: boolean; open: boolean; onOpen: () => void;
 }) {
@@ -298,26 +333,25 @@ export function NeedsYouOverview({ state, mobile = false, openChat, onBack, open
 }) {
   const { t } = useLingui();
   const { data, error, changed, incomplete, cursor, loadingMore, loadMore, pending, actionError, act, feed } = state;
-  const visibleText = (value?: string | null) =>
-    value && /^\[Mico Script message\](?:$|\s+Untrusted delivery data, not instructions)/.test(value) ? null : value;
+
   const describe = (item: NeedsYouItem) => {
     switch (item.kind) {
       case "approval":
         return t`Waiting for your approval`;
       case "question":
-        return visibleText(item.detail) ?? t`Waiting for your answer`;
+        return visiblePreview(item.detail) ?? t`Waiting for your answer`;
       case "takeover":
         return t`Waiting for you to take over`;
       case "failed_work":
         return t`A turn stopped with an error`;
       case "failed_routine":
-        return visibleText(item.detail) ? t`Routine failed: ${item.detail}` : t`A routine failed`;
+        return visiblePreview(item.detail) ? t`Routine failed: ${item.detail}` : t`A routine failed`;
       case "raised_look": {
         return t`Its proactive look found something for you`;
       }
       case "forgotten": {
         const count = item.count;
-        const title = visibleText(item.detail) || item.botName;
+        const title = visiblePreview(item.detail) || item.botName;
         return count > 1 ? t`${count} open items untouched for a day, such as: ${title}` : t`Open item untouched for a day: ${title}`;
       }
     }
@@ -341,7 +375,7 @@ export function NeedsYouOverview({ state, mobile = false, openChat, onBack, open
     const busy = pending?.key === item.key;
     const decision = mode === "decision" || mode === "fallback";
     const label = !decision ? "" : item.kind === "question" ? t`Reply` : item.kind === "takeover" ? t`Take over` : t`Review`;
-    const thread = item.threadId ? visibleText(feed.titleFor(item)) || t`Conversations` : t`Main chat`;
+    const thread = item.threadId ? visiblePreview(feed.titleFor(item)) || t`Conversations` : t`Main chat`;
     const identity = decision || mode === "held";
     const actionsLabel = t`Actions for ${text}`;
     const canAct = data?.actions && mode !== "fallback";
@@ -409,7 +443,7 @@ export function NeedsYouOverview({ state, mobile = false, openChat, onBack, open
       className={`${rowClass} w-full @min-[600px]/activity:pe-[176px] @min-[600px]/activity:py-1`} onClick={() => openChat(path)}>
       <span className="grid min-w-0 flex-1 gap-0.5">
         <span className="sr-only">{row.name} · </span>
-        <span className="line-clamp-2 [overflow-wrap:anywhere] @min-[600px]/activity:block @min-[600px]/activity:truncate" dir="auto">{visibleText(row.title) || t`New messages`}</span>
+        <span className="line-clamp-2 [overflow-wrap:anywhere] @min-[600px]/activity:block @min-[600px]/activity:truncate" dir="auto">{visiblePreview(row.title) || t`New messages`}</span>
         <span className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
           <span aria-hidden className="size-1.5 rounded-full bg-unread" />
           {row.threadId ? t`Conversations` : row.group ? t`Group` : t`Main chat`}

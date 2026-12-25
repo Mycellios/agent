@@ -1,3 +1,4 @@
+import { visiblePreview } from "../../lib/activity-feed";
 import { openParallelChat } from "../../lib/parallel-chats";
 import { useGeneralPreferences } from "../../lib/general-preferences";
 import { orderSidebarChats } from "../../lib/sidebar-chat-order";
@@ -413,6 +414,9 @@ export function SidebarRoster({
                 const selected =
                   (item.kind === "bot" && !inGroup && active?.id === item.chat.id) ||
                   (item.kind === "group" && inGroup && activeGroup?.id === item.chat.id);
+                // The script envelope and its entire payload are internal, including in hover cards.
+                const preview = visiblePreview(item.chat.preview);
+                const desktopMico = !mobile && !mini && !tiles && item.kind === "bot";
                 const compact = !filtering || botsSidebarDensity === "compact";
                 const workStatusLabel =
                   item.kind === "bot" ? rosterWorkStatusLabel(item.chat.status) : null;
@@ -441,8 +445,8 @@ export function SidebarRoster({
                   ? compactStatusLabel
                   : (workStatusLabel ?? conversationLabel ?? pcWaitingLabel ??
                     (item.kind === "bot"
-                      ? item.chat.preview || (item.chat.status !== "idle" ? item.chat.status : "")
-                      : item.chat.preview ||
+                      ? preview || (item.chat.status !== "idle" ? item.chat.status : "")
+                      : preview ||
                         item.chat.members.map((member) => member.name).join(", ")));
                 const pcWaitingShown = pcWaitingLabel !== null && rosterLine === pcWaitingLabel;
                 const rowDropTarget: RosterDropTarget | null =
@@ -635,7 +639,7 @@ export function SidebarRoster({
                               dir="auto"
                               data-roster-bot-name={item.kind === "bot" ? "" : undefined}
                               className={`min-w-0 truncate text-foreground ${mobile ? "text-sm" : "text-[13px]"} ${
-                                mobile || item.chat.unread ? "font-semibold" : "font-medium"
+                                desktopMico || mobile || item.chat.unread ? "font-semibold" : "font-medium"
                               }`}
                             >
                               {item.chat.name}
@@ -707,6 +711,10 @@ export function SidebarRoster({
                               {rowError ? <CircleAlert size={12} aria-hidden="true" /> : pcWaitingShown ? <Clock size={12} aria-hidden="true" /> : null}
                               <span>{compactStatusLabel}</span>
                             </div>
+                          ) : desktopMico && preview ? (
+                            <div dir="auto" data-roster-preview="true" className="truncate text-xs font-normal text-muted-foreground">
+                              {preview}
+                            </div>
                           ) : null
                         ) : rosterLine ? (
                           <div
@@ -721,15 +729,15 @@ export function SidebarRoster({
                                   ? conversationWaiting ? "font-medium text-warning" : "font-medium text-status-working"
                                 : pcWaitingShown
                                   ? "font-medium text-muted-foreground"
-                                : item.chat.unread
+                                : item.chat.unread && !desktopMico
                                   ? "font-medium text-foreground/75"
                                   : "text-muted-foreground"
                             }`}
                           >
                             {pcWaitingShown ? <Clock aria-hidden="true" className="me-1 inline size-3 align-[-2px]" /> : null}
                             {rosterLine}
-                            {(workStatusLabel || conversationLabel) && item.chat.preview && item.chat.preview !== rosterLine
-                              ? <span className="font-normal text-muted-foreground"> · {item.chat.preview}</span> : null}
+                            {(workStatusLabel || conversationLabel) && preview && preview !== rosterLine
+                              ? <span className="font-normal text-muted-foreground"> · {preview}</span> : null}
                           </div>
                         ) : null}
                       </div>
@@ -765,7 +773,7 @@ export function SidebarRoster({
                       }
                     >
                       {item.kind === "bot" ? (
-                        <RosterMessagePreview name={item.chat.name} status={item.chat.status} preview={item.chat.preview}
+                        <RosterMessagePreview name={item.chat.name} status={item.chat.status} preview={preview}
                           hasError={rowError} mini={mini} pcWaiting={pcWaitingLabel} disabled={mobile || Boolean(draggedBotId) || Boolean(botMenu)}
                           conversations={conversationCard}>
                           {chatTrigger}

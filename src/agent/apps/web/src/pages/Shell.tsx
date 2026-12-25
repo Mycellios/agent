@@ -291,7 +291,7 @@ import { SendToGroupContext } from "../components/SendToGroup";
 import { closeBeside, openBeside, pruneBeside, showBeside, updateBeside, useBeside } from "../lib/conversation-pane";
 import { micoConversationScope } from "../lib/sidebar-conversations";
 import { SidebarViewMenu } from "./shell/sidebar-view-menu";
-import { ActivityButton, NeedsYouOverview, needsYouUnavailable, useActivityFeed } from "../components/NeedsYouOverview";
+import { ActivityButton, SidebarDecisions, NeedsYouOverview, needsYouUnavailable, useActivityFeed } from "../components/NeedsYouOverview";
 import { sendFirstMessage } from "../lib/new-conversation";
 import { MessagePinsContext, PinnedMessagesButton, useMessagePins } from "../components/PinnedMessages";
 import { ChatSearchButton } from "../components/ChatSearch";
@@ -5271,8 +5271,7 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
     </div> : undefined}
     footer={mobile ? sidebarFooter(() => mobileNavigation.close()) : undefined}
     activityView={activityView}
-    activityButton={!mobile && !isMobileSidebar && activitySpace ?
-      <ActivityButton state={activity} mobile={false} open={activityView} onOpen={showActivity} /> : undefined}
+    onOpenOverview={!mobile && !isMobileSidebar && activitySpace ? showActivity : undefined}
     invite={!mobile && userId ? <InviteFriends key={userId} userId={userId} className="rk-rail-button" /> : undefined}
     onNavigate={mobile ? () => mobileNavigation.close() : undefined}
     apps={appsOpen} library={libraryView} memory={memoryView} onMemory={() => showMemory()} onApps={openApps} integrations={marketplaceView && activeMarketplaceTab === "apps"} onMarketIntegrations={() => showMarketplace("apps")} networkStats={networkView} onNetworkStats={showNetworkStats}
@@ -5483,6 +5482,9 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
               ) : null}
               {isMobileSidebar && !miniSidebar && !activityMode && !showSpaceSearch && activitySpace ?
                 <ActivityButton state={activity} mobile open={activityView} onOpen={showActivity} /> : null}
+              {!isMobileSidebar && !miniSidebar && !activityMode && !showSpaceSearch && activitySpace ?
+                <SidebarDecisions state={activity} open={activityView} onOpen={showActivity}
+                  openChat={path => openSpaceChat(activitySpace, path)} /> : null}
               <SidebarRoster
                 onTogglePin={(botId, pinned) => {
                   void rpc.bots.update({ botId, pinned }).then(() => refreshBots())

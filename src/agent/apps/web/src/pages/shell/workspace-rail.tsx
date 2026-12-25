@@ -56,7 +56,7 @@ type WorkspaceRailProps = {
   activeBotId?: string;
   activity: boolean;
   activityView?: boolean;
-  activityButton?: ReactNode;
+  onOpenOverview?: () => void;
   library?: boolean;
   memory?: boolean;
   onMemory?: () => void;
@@ -247,7 +247,6 @@ function WorkspaceRailContent(props: WorkspaceRailProps) {
             <MicoIcon size={20} strokeWidth={1.6} aria-hidden="true" />
           </Button>
         </IconTooltip>
-        {props.activityButton}
         <span className="rk-rail-divider" aria-hidden="true" />
         {pages
           .filter((page) => page.id === "tasks" && pins.includes(page.id))
@@ -316,6 +315,9 @@ function WorkspaceRailContent(props: WorkspaceRailProps) {
             className="app-no-drag rk-rail-more-menu"
             aria-label={t`More`}
           >
+            {props.onOpenOverview && <DropdownMenuItem onClick={props.onOpenOverview} aria-current={props.activityView ? "page" : undefined}>
+              <ActivityIcon size={16} aria-hidden />{t`Activity`}
+            </DropdownMenuItem>}
             {pages.map(({ id, label, icon: Icon, action, current, extra, unavailable }, index) => (
               <div key={id} role="none">
                 {extra && !pages[index - 1]?.extra ? <DropdownMenuSeparator /> : null}

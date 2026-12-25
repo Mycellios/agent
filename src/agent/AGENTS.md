@@ -1063,8 +1063,8 @@
   Headscale transport evidence does not certify Tailscale SaaS browser consent.
 
 - Activity (`?view=activity`) combines pending decisions and unread conversations
-  for the selected Space. Only decisions count toward its badge. Keep the Activity
-  bell in the desktop workspace rail and the mobile sidebar. Run history stays separate.
+  for the selected Space. Only decisions count toward its badge. Keep desktop decisions above Favorites regardless of the unread filter.
+  Open Activity from the section heading or More on desktop and the bell on mobile. Run history stays separate.
   Keep decisions separate. Group updates by Mico and let people expand repeated
   failures to reach each thread. Opening the list must not mark the underlying chat read. Mico rows open the main chat, while
   Activity decision rows target the exact thread and pending run when known.

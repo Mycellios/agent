@@ -5,6 +5,7 @@ import { ArrowLeft, ArrowRight, Search, Bell, PanelLeft, PanelLeftOpen, Plus, X 
 import { useEffect, useState, type ReactNode } from "react";
 import { IconTooltip } from "../../components/IconTooltip";
 import { desktopHidesTitleBar } from "../../lib/desktop";
+import { useSidebarFilter, writeSidebarFilter } from "../../lib/sidebar-filter";
 import type { Panel } from "../../lib/right-panel-state";
 import { BotCreatePicker } from "./bot-picker";
 import { isNewChatHotkey } from "./command-palette-hotkey";
@@ -32,6 +33,24 @@ export function useNewChatHotkey(ready: boolean, onNewChat: () => void) {
     setPending(false);
     onNewChat();
   }, [pending, ready, onNewChat]);
+}
+
+function SidebarChatFilters({ statusFilter }: { statusFilter: ReactNode }) {
+  const { t } = useLingui();
+  const filter = useSidebarFilter();
+  const unreadOnly = filter.states.length === 1 && filter.states[0] === "unread";
+  return (
+    <div data-testid="sidebar-chat-filters" className="mx-2.5 flex shrink-0 items-center gap-4 border-b border-border ps-2">
+      {[false, true].map(unread => (
+        <Button key={String(unread)} variant="ghost" size="sm" aria-pressed={unreadOnly === unread}
+          className="relative h-8 rounded-none border-0 px-0 text-[13px] font-medium text-muted-foreground hover:bg-transparent aria-pressed:text-foreground after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 aria-pressed:after:bg-current"
+          onClick={() => writeSidebarFilter({ ...filter, states: unread ? ["unread"] : [] })}>
+          {unread ? t({ message: "Unread", context: "sidebar chats" }) : t({ message: "All", context: "sidebar chats" })}
+        </Button>
+      ))}
+      <div className="ms-auto flex shrink-0">{statusFilter}</div>
+    </div>
+  );
 }
 
 export function SidebarHeader({
@@ -135,7 +154,6 @@ export function SidebarHeader({
           <IconTooltip label={t`Back`}><Button variant="ghost" size="icon-sm" className="app-no-drag size-7" aria-label={t`Back`} disabled={!history.canBack} onClick={history.back}><ArrowLeft size={15} /></Button></IconTooltip>
           <IconTooltip label={t`Forward`}><Button variant="ghost" size="icon-sm" className="app-no-drag size-7" aria-label={t`Forward`} disabled={!history.canForward} onClick={history.forward}><ArrowRight size={15} /></Button></IconTooltip>
         </div> : null}
-        {!mini && !mobile ? statusFilter : null}
         {onSearch && (mini || !search || activityMode) ? (
           <IconTooltip label={t`Search`}>
             <Button
@@ -182,6 +200,7 @@ export function SidebarHeader({
       </div>
     </div>
     {search && !mini && !mobile ? <div data-testid="sidebar-search-row" className="mx-2.5 mb-1 mt-1 flex shrink-0 items-center gap-1.5">{search}{createMenu}</div> : null}
+    {!mini && !mobile && !activityMode && statusFilter ? <SidebarChatFilters statusFilter={statusFilter} /> : null}
     </>
   );
 }

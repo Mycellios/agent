@@ -21987,3 +21987,11 @@ msgstr "We’ll download what you need."
 
 msgid "Waiting on you"
 msgstr "Waiting on you"
+
+msgctxt "sidebar chats"
+msgid "All"
+msgstr "All"
+
+msgctxt "sidebar chats"
+msgid "Unread"
+msgstr "Unread"
