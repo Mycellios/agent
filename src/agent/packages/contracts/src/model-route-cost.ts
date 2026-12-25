@@ -36,6 +36,15 @@ export function routeCostClass(route: RouteCostInput): RouteCostClass {
   return route.authKind === "oauth" ? "included" : "metered";
 }
 
+/**
+ * What Automatic model mode may use as the person's own subscription. Beyond the included routes,
+ * OpenCode Go is a flat monthly plan the person pays, billed through a key. Every other key or
+ * balance, OpenCode Zen included, stays metered.
+ */
+export function automaticSubscriptionRoute(route: RouteCostInput): boolean {
+  return canonicalPiProviderId(route.provider) === "opencode-go" || routeCostClass(route) === "included";
+}
+
 /** Automatic switching without asking is only for routes the person already pays for. */
 export function switchesWithoutAsking(costClass: RouteCostClass): boolean {
   return costClass === "included";

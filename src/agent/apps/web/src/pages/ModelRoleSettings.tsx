@@ -143,7 +143,7 @@ function AutomaticBackup({ read, write, automatic }: ReturnType<typeof useModelP
           <Coins aria-hidden className="me-1 size-4" />
           {t`Use Credits for backups`}
           <InfoTooltip label={t`Use Credits for backups`} icon="info">
-            {t`If the first charge is unconfirmed, a Mico can use Credits to try another model. Both requests may be charged. All Micos share the daily limit. Each attempt counts at its maximum cost until 00:00 UTC.`}
+            {t`In Automatic, a Mico can use paid Mycellios models when your subscriptions and Mycellios Free cannot answer. It can also try another model if the first charge is unconfirmed; both requests may be charged. All Micos share the daily limit. Each attempt counts at its maximum cost until 00:00 UTC.`}
           </InfoTooltip>
         </span>
         <DropdownMenu>

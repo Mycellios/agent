@@ -15,13 +15,13 @@ import { isMorningBriefRun, isOpenLoopItem, isOpenLoopsRun, isPersonRequestedRou
 import { type HistoryAccess, runHistoryTool, runPinMessageTool } from "./history-tools.js";
 import { agentNewChatTool, requestAgentNewChat, finishAgentNewChat } from "./agent-new-chat.js";
 import { planCardTool } from "./plan-card.js";
-import { BUILTIN_TOOL_NAMES, DEVICE_MODEL_CONTEXT_WINDOW, DEVICE_MODEL_MAX_TOKENS, DEVICE_MODEL_TOOL_NAMES, isDeviceModelId, isDeviceModelProvider, parsePairedAntseedModelId, routeCostClass } from "@mycellios/contracts";
+import { BUILTIN_TOOL_NAMES, DEVICE_MODEL_CONTEXT_WINDOW, DEVICE_MODEL_MAX_TOKENS, DEVICE_MODEL_TOOL_NAMES, isDeviceModelId, isDeviceModelProvider, parsePairedAntseedModelId, routeCostClass, automaticSubscriptionRoute, MANAGED_FREE_MODEL_ID } from "@mycellios/contracts";
 import { taskSpecialty } from "./automatic-ranking.js";
-import { automaticBackupChain, loadBackupConnections } from "./automatic-backups.js";
+import { automaticBackupChain, automaticModeOrder, automaticMycelliosRoutes, loadBackupConnections, type AutomaticMycellios } from "./automatic-backups.js";
 import { DEFAULT_PLAN_AUTO_START_SECONDS, effectiveMicoSettings, readMicoOverrides, isMycelliosBaseUrl, isTaskConversation, readMicoDefaults, SHARED_MICO_PAYER_ERROR } from "@mycellios/contracts";
 import { reservePendingBackup } from "@mycellios/db";
 import { creditBackup } from "./pending-backup.js";
-import { managedBackupIds, readMycelliosModelLimits } from "./mycellios-model-limits.js";
+import { managedAutomaticIds, managedBackupIds, readMycelliosModelLimits } from "./mycellios-model-limits.js";
 import { boundedLateInput, recallDeadlineMsFromEnv, ttlMemo, WarmTurnContext, warmTurnContextOptionsFromEnv } from "./warm-turn-context.js";
 import { uncachedSecretStore, withSecretLoadCache } from "./secret-load-cache.js";
 import { executeHostedAppTool } from "./hosted-app-tools.js";
@@ -3107,6 +3107,7 @@ export interface ExecutorDeps {
   /** Per-model Mycellios catalog limits; defaults to a cached read-only catalog lookup. */
   mycelliosModelLimits?: typeof readMycelliosModelLimits;
   managedBackupIds?: typeof managedBackupIds;
+  managedAutomaticIds?: typeof managedAutomaticIds;
   maxUploadSizeBytes?: number;
   contextStrategy?: AgentContextStrategy;
   prisma: PrismaClient;
@@ -3473,6 +3474,7 @@ export function connectedModelResolver(deps: ModelResolutionDeps) {
     recordedPayer?: { credentialId: string | null },
     /** What the resolved route is, for its cost class: the person's own sign-in, key or a managed route. */
     onResolvedRoute?: (route: { ownCredential: boolean; oauth: boolean }) => void,
+    managedRoute?: boolean,
   ): Promise<AgentRunRequest["model"]> => {
     // A model on the Mico's own PC: no connection, key or Credits. Desktop serves it and
     // the turn can only run there (desktop-agent-runtime refuses every server route).
@@ -3489,7 +3491,7 @@ export function connectedModelResolver(deps: ModelResolutionDeps) {
       scope,
       provider,
       modelId,
-      { hostedProvider, credentialId },
+      { hostedProvider, credentialId, managedRoute },
     );
     if (validationError) throw new Error(validationError);
     const credential = recordedPayer?.credentialId === null ? null : await findConnectedModelCredential(
@@ -3515,7 +3517,7 @@ export function connectedModelResolver(deps: ModelResolutionDeps) {
       provider,
       modelId,
       registerSecrets,
-      { requireStoredSecret, preservePayer: recordedPayer !== undefined },
+      { requireStoredSecret, preservePayer: recordedPayer !== undefined, managedRoute },
     );
     onResolvedCredential?.(resolved.ownCredential ? credential?.id ?? null : null);
     onResolvedRoute?.({ ownCredential: resolved.ownCredential === true, oauth: Boolean(resolved.oauth) });
@@ -3592,7 +3594,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
       });
       if (!run) return null;
       const selected = readTurnModelSelection(run.modelExecution);
-      if (!selected || selected.agentEngine !== "pi" || selected.provider === "scripted" ||
+      if (!selected || selected.cappedCredits || selected.agentEngine !== "pi" || selected.provider === "scripted" ||
         isDeviceModelProvider(selected.provider) || selected.provider !== run.modelProvider ||
         selected.modelId !== run.modelId) return null;
 
@@ -3600,7 +3602,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
       const actor = { userId: owner.userId, spaceId: owner.spaceId };
       const model = await resolveConnectedModel(actor, selected.provider, selected.modelId, undefined,
         selected.credentialId !== null, selected.thinkingLevel, selected.credentialId ?? undefined,
-        id => { servedBy = id; }, { credentialId: selected.credentialId });
+        id => { servedBy = id; }, { credentialId: selected.credentialId }, undefined, selected.managedRoute);
       // A changed payer or connection means the original execution route is unavailable.
       return servedBy === selected.credentialId ? model : null;
     },
@@ -5284,7 +5286,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
               runModelId,
               (values) => runSecrets.push(...values),
               turnModel?.credentialId
-                ? { requireStoredSecret: true, preservePayer: true, requester, ...loopsLease }
+                ? { requireStoredSecret: true, preservePayer: true, managedRoute: turnModel.managedRoute, requester, ...loopsLease }
                 : { requester, ...loopsLease },
             ))
           : undefined;
@@ -5557,7 +5559,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
                 runModelId,
                 (values) => runSecrets.push(...values),
                 turnModel?.credentialId
-                  ? { requireStoredSecret: true, preservePayer: true, requester, ...loopsLease }
+                  ? { requireStoredSecret: true, preservePayer: true, managedRoute: turnModel.managedRoute, requester, ...loopsLease }
                   : { requester, ...loopsLease },
               );
         } catch (error) {
@@ -11306,6 +11308,42 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
             getLogger().warn("Automatic backup connections could not be loaded", { runId, error });
           }
         }
+        // Automatic mode: subscriptions, then Mycellios Free, then Credits within the daily limit
+        // (none without one). Keys billed per use still need the person's word.
+        const automaticMode = automaticBackup && backupListKnown && main?.automatic === true;
+        let mycellios: AutomaticMycellios = { connectionIds: new Set(), routes: [] };
+        if (automaticMode) {
+          try {
+            mycellios = await automaticMycelliosRoutes(
+              { prisma: deps.prisma, secretStore: deps.secretStore, catalog: deps.managedAutomaticIds },
+              run.userId, pendingBudget);
+            fallbackModels = automaticModeOrder(fallbackModels, new Set(main?.rankedConnections
+              ? [main.credential?.id, ...main.rankedConnections.map((choice) => choice.credentialId)].filter((id): id is string => !!id)
+              : []), mycellios);
+          } catch (error) {
+            getLogger().warn("Automatic Mycellios routes could not be loaded", { runId, error });
+          }
+        }
+        const isAutomaticMycellios = (choice: { modelId: string; credentialId?: string | null }) =>
+          !!choice.credentialId && mycellios.connectionIds.has(choice.credentialId) &&
+          choice.modelId.startsWith("mycellios/managed/");
+        /** What a route of the chain costs; `capped` marks a Credit route held to the daily limit. */
+        const backupCost = (
+          choice: { provider: string; modelId: string; credentialId?: string | null },
+          route: { ownCredential: boolean; oauth: boolean } | undefined,
+        ): { costClass: RouteCostClass; capped: boolean } => {
+          const authKind = route?.oauth ? "oauth" as const : "api_key" as const;
+          const described = { provider: choice.provider, modelId: choice.modelId, authKind,
+            managed: route ? !route.ownCredential : false };
+          if (automaticMode && route?.ownCredential && isAutomaticMycellios(choice)) {
+            const free = choice.modelId === MANAGED_FREE_MODEL_ID;
+            return { costClass: free ? "included" : "credits", capped: !free };
+          }
+          if (automaticMode && !described.managed && automaticSubscriptionRoute(described)) {
+            return { costClass: "included", capped: false };
+          }
+          return { costClass: routeCostClass(described), capped: false };
+        };
         // The running model is not its own backup, unless another account serves it.
         fallbackModels = fallbackModels.filter(
           (candidate) =>
@@ -11324,7 +11362,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
          * the caller then ends this execution. Each route is tried once per run, routes at rest are
          * skipped, and a route outside the person's own list is used only when it is already paid for.
          */
-        const moveToBackup = async (input: { reason: "limit" | "unavailable"; failedFrom: string; skipHeld: boolean; mayAsk?: boolean; pendingCharge?: boolean; unsentRefusal?: boolean }): Promise<boolean> => {
+        const moveToBackup = async (input: { reason: "limit" | "unavailable"; failedFrom: string; skipHeld: boolean; mayAsk?: boolean; pendingCharge?: boolean; unsentRefusal?: boolean; resetAt?: number }): Promise<boolean> => {
           if (splitChat || turnModel?.failover?.desktopBackup) return false;
           // Desktop receipts survive a new lease. Only a refused, untouched primary can
           // move to the one spare segment, including when payment approval intervenes.
@@ -11375,16 +11413,18 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
               (id) => { servedBy = id; },
               undefined,
               (resolvedRoute) => { route = resolvedRoute; },
+              isAutomaticMycellios(candidate),
             ).catch(() => undefined);
             if (!resolvedCandidate) continue;
-            const capped = alternatives.includes(candidate.modelId) && !!route?.ownCredential &&
+            const cost = backupCost(candidate, route);
+            const creditRoute = !!route?.ownCredential &&
               creditBackup(candidate.provider, candidate.modelId, resolvedCandidate);
-            const costClass = capped ? "credits" : routeCostClass({
-              provider: candidate.provider,
-              modelId: candidate.modelId,
-              authKind: route?.oauth ? "oauth" : "api_key",
-              managed: route ? !route.ownCredential : false,
-            });
+            // An automatic paid route that cannot be capped is never used, nor offered.
+            if (cost.capped && !(pendingBudget && creditRoute)) continue;
+            // After an unconfirmed charge only one paid attempt is authorized.
+            const capped = (cost.capped && !turnModel?.failover?.pendingCharge) ||
+              (alternatives.includes(candidate.modelId) && creditRoute);
+            const costClass = capped ? "credits" : cost.costClass;
             if (!permitsPendingChargeBackup(costClass, pendingCharge, capped)) continue;
             if (!capped && !movesWithoutChoice(candidate, configuredBackups, costClass, allowPaidBackup)) {
               // Only a route that costs money and that the person never chose: ask before using it,
@@ -11410,7 +11450,11 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
                     provider: candidate.provider, modelId: candidate.modelId,
                     credentialId: servedBy ?? candidate.credentialId ?? null,
                     thinkingLevel: candidate.thinkingLevel ?? null,
-                    failover: { ...segment, tried: [...tried, key].slice(-40), from: input.failedFrom, reason: input.reason, costClass, ...(pendingCharge ? { pendingCharge: true } : {}) },
+                    ...(isAutomaticMycellios(candidate) ? { managedRoute: true } : {}),
+                    ...(cost.capped ? { cappedCredits: true } : {}),
+                    failover: { ...segment, tried: [...tried, key].slice(-40), from: input.failedFrom, reason: input.reason, costClass,
+                      ...(input.resetAt ?? turnModel?.failover?.resetAt ? { resetAt: input.resetAt ?? turnModel?.failover?.resetAt } : {}),
+                      ...(pendingCharge ? { pendingCharge: true } : {}) },
                   },
                 },
               });
@@ -11488,6 +11532,9 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
         );
         const resolvedBackupCredentials = new Map<string, string | null>();
         const resolvedBackupCosts = new Map<string, RouteCostClass>();
+        const cappedBackupKeys = new Set<string>();
+        // The subscription's reset, when the engine left it for a backup during this turn.
+        let primaryLimitResetAt: number | undefined;
         // Each model change of this run, so the reply can say where it continued and what that costs.
         const modelSwitches: Array<Extract<MessageBlock, { kind: "model_switch" }>> = [];
         // A native engine's usage limit may carry no reset time; the switch is still a limit.
@@ -11574,8 +11621,12 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
         try {
           if (checkpointLoadError) throw checkpointLoadError;
           // A credential can change between enqueue and dispatch. Recheck the actual payer.
-          const cappedBackup = !!turnModel?.failover?.pendingCharge && turnModel.failover.costClass === "credits" &&
+          const cappedBackup = (!!turnModel?.cappedCredits ||
+              (!!turnModel?.failover?.pendingCharge && turnModel.failover.costClass === "credits")) &&
             pendingBudget && !!resolved.ownCredential && creditBackup(runModelProvider, runModelId, resolved);
+          if (turnModel?.cappedCredits && !cappedBackup) {
+            throw new ModelAccountError("Daily backup Credit limit reached.");
+          }
           if (turnModel?.failover?.pendingCharge && !permitsPendingChargeBackup(cappedBackup ? "credits" : routeCostClass({
             provider: runModelProvider, modelId: runModelId, managed: !resolved.ownCredential,
             authKind: resolved.oauth ? "oauth" : "api_key",
@@ -11593,6 +11644,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
             if (primaryHold && await moveToBackup({
               reason: primaryHold.cause === "unavailable" || primaryHold.cause === "auth" ? "unavailable" : "limit",
               failedFrom: `${runModelProvider}/${runModelId}`, skipHeld: true,
+              ...(primaryHold.cause === "usage" ? { resetAt: primaryHold.until.getTime() } : {}),
             })) return;
           }
           if (turnModel?.quotaResume &&
@@ -11870,6 +11922,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
                     const choice = fallbackModels.find(candidate =>
                       fallbackKey(candidate.provider, candidate.modelId, candidate.credentialId) === key);
                     if (!choice) throw new Error("Backup model is not selected");
+                    let capped = false;
                     const model = await resolveConnectedModel(
                       { userId: run.userId, spaceId: run.spaceId },
                       provider,
@@ -11880,25 +11933,33 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
                       connectionId,
                       (id) => resolvedBackupCredentials.set(key, id),
                       undefined,
-                      (route) => resolvedBackupCosts.set(key, routeCostClass({
-                        provider,
-                        modelId,
-                        authKind: route.oauth ? "oauth" : "api_key",
-                        managed: !route.ownCredential,
-                      })),
+                      (route) => {
+                        const cost = backupCost(choice, route);
+                        capped = cost.capped;
+                        resolvedBackupCosts.set(key, cost.costClass);
+                      },
+                      isAutomaticMycellios(choice),
                     );
+                    if (capped) {
+                      if (!pendingBudget || !creditBackup(provider, modelId, model)) {
+                        throw new ModelAccountError("Daily backup Credit limit reached.");
+                      }
+                      cappedBackupKeys.add(key);
+                    }
                     // Check the actual payer before Pi can use the model. A rejected candidate
                     // lets Pi try the next connection, just as server failover does.
                     const approved = !backupApprovalUsed && (choice === approvedBackup || choice === approvedNativeBackup);
                     const cost = resolvedBackupCosts.get(key) ?? routeCostClass({ provider, modelId });
-                    if (automaticBackup && !approved && !movesWithoutChoice(choice, configuredBackups, cost, allowPaidBackup)) {
+                    if (automaticBackup && !approved && !capped && !movesWithoutChoice(choice, configuredBackups, cost, allowPaidBackup)) {
                       throw new ModelAccountError("This paid backup requires approval.");
                     }
-                    return capBriefModel(model, briefRun || loopsRun);
+                    return capBriefModel(capped ? { ...model, reservePendingBackup: (micros: number) =>
+                      reservePendingBackup(deps.prisma, run.userId, micros) } : model, briefRun || loopsRun);
                   }
                 : undefined,
               onModelChange: async (provider, modelId, connectionId, checkpoint, primaryQuotaResetAt) => {
                 const key = fallbackKey(provider, modelId, connectionId);
+                primaryLimitResetAt ??= primaryQuotaResetAt;
                 const approvedResume = Boolean(approvedBackup || approvedNativeBackup) && !backupApprovalUsed;
                 const selected = checkpoint || approvedResume || automaticBackup
                   ? fallbackModelKeys.has(key)
@@ -11975,6 +12036,8 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
                         thinkingLevel: startingBackupModel?.thinkingLevel ?? backup?.thinkingLevel ?? null,
                         ...(nativeQuotaApproval || (nativeEngine && startingBackupModel && automaticBackup) ? { nativeQuotaBackup: true } : {}),
                         ...(turnModel?.failover ? { failover: turnModel.failover } : {}),
+                        ...(backup && isAutomaticMycellios(backup) ? { managedRoute: true } : {}),
+                        ...(cappedBackupKeys.has(key) ? { cappedCredits: true } : {}),
                         ...(quotaBackup ? { quotaBackup } : {}),
                       },
                     } : {}),
@@ -13199,7 +13262,10 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
                 runModelProvider === "openai-codex"
                 ? providerQuotaReset(runModelProvider, error.message, quotaNow) : undefined)
             : undefined;
-          const resetAt = quotaWait?.resetAt ?? initialReset;
+          // Automatic already tried every eligible backup in this turn and none answered.
+          const switchedReset = automaticMode && !assembled.trim() && !effectOccurrences.length &&
+            serverFailoverCause(userRunError(error)) ? primaryLimitResetAt : undefined;
+          const resetAt = quotaWait?.resetAt ?? initialReset ?? switchedReset;
           if (quotaWaitEligible && backupListKnown && resetAt !== undefined && Number.isSafeInteger(resetAt) &&
               resetAt > quotaNow && resetAt <= quotaNow + MAX_QUOTA_WINDOW_MS && !desktopRunDispatched &&
               !turnModel?.quotaResume && !run.checkpoint && !checkpointLoadError && !runningHelpers.size &&
@@ -13228,7 +13294,9 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
                     task: { paused: false },
                     ...(messagingChannelRun ? { messagingMirroredAt: null } : {}),
                     ...(snapshot ? { effects: { none: { status: { in: ["intended", "executing", "ambiguous", "approved"] } } } }
-                      : { firstResponseAt: null, effects: { none: {} } }),
+                      // The switch's own saved transcript is no effect; it is discarded below.
+                      : { firstResponseAt: null, effects: { none: switchedReset !== undefined && savedSwitchCheckpoint
+                        ? { NOT: { kind: RUN_TURN_CHECKPOINT_KIND, status: RUN_TURN_CHECKPOINT_KIND } } : {} } }),
                   },
                   data: {
                     status: "queued", wakeAt, leaseOwner: null, leaseExpiresAt: null,
@@ -13241,6 +13309,8 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
                   },
                 });
                 if (updated.count !== 1) return false;
+                if (switchedReset !== undefined && savedSwitchCheckpoint && !snapshot)
+                  await clearRunTurnCheckpoints(tx, [runId]);
                 await writeCheckpoint?.(tx);
                 await tx.attempt.update({
                   where: { id: attempt.id },
@@ -13260,52 +13330,66 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
           // it never resumes a checkpoint, so it also covers a turn that reached the PC, as long
           // as the PC reported nothing before the limit (a native CLI's own tools leave no effect
           // rows); the next start is a separate segment.
-          if (routineLimit && leaseValid && !deps.shutdownSignal?.aborted && !run.checkpoint &&
-              !checkpointLoadError && !turnCheckpoint && !runningHelpers.size &&
-              activeModel["model.provider"] === runModelProvider && activeModel["model.id"] === runModelId) {
+          const settleRoutine = async (afterBackups: boolean) => {
+            // The reset left behind by a backup that did not answer either.
+            const leftReset = switchedReset ?? (afterBackups ? turnModel?.failover?.resetAt : undefined);
+            if (!routineLimit || !leaseValid || deps.shutdownSignal?.aborted || run.checkpoint ||
+                checkpointLoadError || turnCheckpoint || runningHelpers.size ||
+                (leftReset === undefined &&
+                  (activeModel["model.provider"] !== runModelProvider || activeModel["model.id"] !== runModelId))) return false;
             const routineReset = quotaWait?.resetAt ?? (!turnStarted
               ? nativeQuotaResetAt(error, quotaNow) ??
                 (error instanceof Error ? providerQuotaReset(runModelProvider, error.message, quotaNow) : undefined)
-              : undefined);
-            if (routineReset !== undefined && (routineLimit === "skip" || !current.limitResetAt) &&
-                await settleRoutineAtLimit(deps, {
-                  run: { id: runId, threadId: thread.id, trigger: run.trigger },
-                  choice: routineLimit,
-                  resetAt: routineReset,
-                  attemptId: attempt.id,
-                  lease: { workerId, fence },
-                  now: new Date(quotaNow),
-                })) {
-              return;
-            }
-          }
+              : undefined) ?? leftReset;
+            return routineReset !== undefined && (routineLimit === "skip" || !current.limitResetAt) &&
+              Boolean(await settleRoutineAtLimit(deps, {
+                run: { id: runId, threadId: thread.id, trigger: run.trigger },
+                choice: routineLimit,
+                resetAt: routineReset,
+                attemptId: attempt.id,
+                lease: { workerId, fence },
+                now: new Date(quotaNow),
+                ...(automaticMode ? { resetModel: true, switchCheckpoint: savedSwitchCheckpoint } : {}),
+              }));
+          };
+          // Automatic moves to the next eligible route first and waits only when none is left.
+          const backupsBeforeWaiting = automaticMode && routineLimit === "wait";
+          if (!backupsBeforeWaiting && await settleRoutine(false)) return;
           // Server-side failover (specs/model-failover/spec.md): the provider could not serve a turn
           // that has produced nothing, so it continues on the person's next backup. This also covers
           // a Desktop that cannot fail over itself. Each route is tried once per run, and the failed
           // route rests (route holds) so the next turns start on a healthy one.
           // Exhausting the shared recovery allowance does not make a model
           // unavailable for ordinary turns. Still try any remaining included routes.
-          const backupLimit = turnModel?.failover?.pendingCharge && /Daily backup Credit limit reached/i.test(userRunError(error));
+          const backupLimit = (turnModel?.failover?.pendingCharge || turnModel?.cappedCredits) &&
+            /Daily backup Credit limit reached/i.test(userRunError(error));
           const failure: ReturnType<typeof serverFailoverCause> = backupLimit ? { cause: "billing", reason: "limit" } : serverFailoverCause(userRunError(error));
           if (failure && !memberRun && !scripted) {
             const failedProvider = activeModel["model.provider"];
             const failedModel = activeModel["model.id"];
             const failedOnPrimary = failedProvider === runModelProvider && failedModel === runModelId;
+            // A paid model without funds must not rest the free route of the same Mycellios account.
+            const modelOnly = automaticMode && failedModel.startsWith("mycellios/managed/") &&
+              (failure.cause === "billing" || failure.cause === "usage");
             if (!backupLimit) await recordRouteHold(deps.prisma, {
               userId: run.userId,
               provider: failedProvider,
-              credentialId: failedOnPrimary ? credential?.id ?? null : null,
+              credentialId: failedOnPrimary && !modelOnly ? credential?.id ?? null : null,
               modelId: failedModel,
               cause: failure.cause,
               ...(failure.resetAt !== undefined ? { resetAt: failure.resetAt } : {}),
             });
+            const failedResetAt = failure.resetAt ?? nativeQuotaResetAt(error, quotaNow) ??
+              (error instanceof Error ? providerQuotaReset(failedProvider, error.message, quotaNow) : undefined);
             if (automaticBackup && backupListKnown && !run.modelPinned &&
                 leaseValid && !deps.shutdownSignal?.aborted && (!nativeEngine || !turnStarted) && !assembled.trim() &&
                 !run.checkpoint && !checkpointLoadError && !turnCheckpoint && !runningHelpers.size &&
-                await moveToBackup({ reason: failure.reason, pendingCharge: failure.pendingCharge, failedFrom: turnModel?.failover?.from ?? `${runModelProvider}/${runModelId}`, skipHeld: true, mayAsk: true, unsentRefusal: isUnsentManagedRefusal(failedModel, userRunError(error)) })) {
+                await moveToBackup({ reason: failure.reason, pendingCharge: failure.pendingCharge, failedFrom: turnModel?.failover?.from ?? `${runModelProvider}/${runModelId}`, skipHeld: true, mayAsk: true, unsentRefusal: isUnsentManagedRefusal(failedModel, userRunError(error)),
+                  ...(routineLimit && (switchedReset ?? failedResetAt) !== undefined ? { resetAt: switchedReset ?? failedResetAt } : {}) })) {
               return;
             }
           }
+          if (backupsBeforeWaiting && await settleRoutine(Boolean(failure))) return;
           // A turn that has done nothing yet and failed for a reason that clears by itself (a provider
           // outage, a crashed native agent, a sandbox host error) goes back to the queue and starts
           // again later, so the person sees no failure unless every try fails (run-auto-recovery.ts).
@@ -15731,9 +15815,12 @@ function assertCompatibleModelEnabled(
   credential: { provider: string; defaultModel?: string | null },
   secret: StoredModelSecret,
   modelId: string,
+  managedRoute?: boolean,
 ) {
   if (!isOpenAiCompatibleProvider(credential.provider)) return;
   if (secret.kind !== "openai_compatible") return;
+  // Automatic's managed route on the Mycellios connection (model-selection.ts).
+  if (managedRoute && modelId.startsWith("mycellios/managed/") && isMycelliosBaseUrl(secret.baseUrl)) return;
   if (secret.enabledModelIds !== undefined) {
     if (!enabledOpenAiCompatibleModelIds(secret, credential.defaultModel).includes(modelId)) {
       throw new UnavailableModelForAuthError("Unknown model for that provider");
@@ -15883,9 +15970,11 @@ async function resolveModelKeyMaterial(
   {
     requireStoredSecret = false,
     preservePayer = false,
+    managedRoute,
   }: {
     requireStoredSecret?: boolean;
     preservePayer?: boolean;
+    managedRoute?: boolean;
     /** A Space member's turn: metered calls check their access and allowance (resolveModelKey). */
     requester?: ModelCallRequester;
     /** Holds every metered call to this worker's lease on its run (the evening check of open loops). */
@@ -15986,7 +16075,7 @@ async function resolveModelKeyMaterial(
         if (!liveListed) throw new UnavailableModelForAuthError(authError);
       }
       resolved ??= await resolveAuth();
-      assertCompatibleModelEnabled(credential, resolved.secret, modelId);
+      assertCompatibleModelEnabled(credential, resolved.secret, modelId, managedRoute);
       const oauth = resolved.secret.kind === "oauth" ? resolved.secret.credential : undefined;
       const baseUrl =
         resolved.secret.kind === "openai_compatible" ? resolved.secret.baseUrl : undefined;

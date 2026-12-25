@@ -20714,8 +20714,8 @@ msgid "Use Credits for backups"
 msgstr "Use Credits for backups"
 
 #: src/pages/ModelRoleSettings.tsx
-msgid "If the first charge is unconfirmed, a Mico can use Credits to try another model. Both requests may be charged. All Micos share the daily limit. Each attempt counts at its maximum cost until 00:00 UTC."
-msgstr "If the first charge is unconfirmed, a Mico can use Credits to try another model. Both requests may be charged. All Micos share the daily limit. Each attempt counts at its maximum cost until 00:00 UTC."
+msgid "In Automatic, a Mico can use paid Mycellios models when your subscriptions and Mycellios Free cannot answer. It can also try another model if the first charge is unconfirmed; both requests may be charged. All Micos share the daily limit. Each attempt counts at its maximum cost until 00:00 UTC."
+msgstr "In Automatic, a Mico can use paid Mycellios models when your subscriptions and Mycellios Free cannot answer. It can also try another model if the first charge is unconfirmed; both requests may be charged. All Micos share the daily limit. Each attempt counts at its maximum cost until 00:00 UTC."
 
 #: src/pages/ModelRoleSettings.tsx
 msgid "Do not use Credits"

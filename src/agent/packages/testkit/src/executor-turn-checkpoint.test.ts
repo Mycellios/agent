@@ -57,6 +57,8 @@ function fixture(
     micoPreferences: {} as { automaticBackup?: boolean },
   };
   const ownerDefaults: { automaticBackup?: boolean; pendingBackupDailyMicros?: number } = {};
+  // Automatic model mode (the account's User.automaticModel).
+  const account: { automatic?: boolean } = {};
   const credential = {
     id: "fixture-credential",
     provider: model.provider,
@@ -86,7 +88,14 @@ function fixture(
   };
   const prisma = new Proxy(
     {
-      user: { findUniqueOrThrow: async () => ({ micoDefaults: ownerDefaults }) },
+      user: {
+        findUniqueOrThrow: async () => ({ micoDefaults: ownerDefaults, automaticModel: account.automatic }),
+        get findUnique() {
+          return account.automatic
+            ? async () => ({ micoDefaults: ownerDefaults, automaticModel: true })
+            : undefined;
+        },
+      },
       $contentEncryption: () =>
         encryptedCheckpoint
           ? {
@@ -311,9 +320,17 @@ function fixture(
     deploymentModelKey: "fixture-key",
     mycelliosModelLimits: async () => undefined,
     managedBackupIds: async () => ["mycellios/managed/antseed/alternative"],
+    managedAutomaticIds: async () => ({ free: true, paid: ["mycellios/managed/antseed/deepseek"] }),
     secretStore: {
       load: async (_ciphertext: string, id: string) =>
-        id === "fixture-included" ? JSON.stringify({
+        id === "fixture-go" ? "go-key" : id === "fixture-mycellios" ? JSON.stringify({
+          kind: "openai_compatible",
+          apiKey: "local",
+          baseUrl: "https://www.mycellios.com/v1",
+          headers: { "x-mycellios-funding": "contribution-credits" },
+          // Neither automatic route was saved as enabled.
+          enabledModelIds: ["mycellios/another-model"],
+        }) : id === "fixture-included" ? JSON.stringify({
           kind: "oauth",
           credential: { type: "oauth", access: "fixture-access", refresh: "fixture-refresh", expires: Date.now() + 3600_000 },
         }) : JSON.stringify({
@@ -368,6 +385,7 @@ function fixture(
   } as unknown as Parameters<typeof createRunExecutor>[0]);
   return {
     executor,
+    account,
     credentialFixture: credential,
     botSettings,
     ownerDefaults,
@@ -1696,5 +1714,136 @@ describe("server-side failover", () => {
     } finally {
       await model.close();
     }
+  });
+});
+
+describe("Automatic mode falls back to subscriptions, then Mycellios Free, then Credits", () => {
+  const codexLimit = "You have hit your ChatGPT usage limit. Try again in ~3000 min.";
+
+  async function setup(answers: (modelId: string, provider: string) => string | undefined, dailyMicros = 500_000) {
+    const model = await startModelEmulator({ steps: [] });
+    const runtime = new PiAgentRuntime();
+    const calls = vi.spyOn(runtime, "run").mockImplementation(async function* (request) {
+      const refusal = answers(request.model.id, request.model.provider);
+      if (refusal) throw new ModelAccountError(refusal);
+      yield { type: "done", text: `Answered on ${request.model.id}.` };
+    });
+    const state = fixture(model.model, false, "read_file", false, runtime);
+    state.account.automatic = true;
+    Object.assign(state.run, { routine: { whenLimitReached: "wait" } });
+    // The Mico follows the account: it has no model of its own.
+    Object.assign(state.botSettings, { modelProvider: null, modelId: null });
+    state.ownerDefaults.pendingBackupDailyMicros = dailyMicros;
+    // Codex and Go are subscriptions; OpenRouter is a key billed per use.
+    state.extraConnections.push(
+      { ...state.credentialFixture, id: "codex", provider: "openai-codex", defaultModel: "", secretId: "fixture-included" },
+      { ...state.credentialFixture, id: "go", provider: "opencode-go", defaultModel: "", secretId: "fixture-go" },
+      { ...state.credentialFixture, id: "mycellios", defaultModel: "", secretId: "fixture-mycellios" },
+      { ...state.credentialFixture, id: "metered", provider: "openrouter", defaultModel: "", secretId: "fixture-go" },
+    );
+    const used = () => calls.mock.calls.map(([request]) => request.model.id.startsWith("mycellios/")
+      ? request.model.id : request.model.provider);
+    const step = async () => {
+      state.run.status = "queued";
+      await state.executor.continueRun(state.run.id, "worker");
+    };
+    return { model, state, calls, used, step };
+  }
+  const limited = (_modelId: string, provider: string) =>
+    provider === "openai-codex" ? codexLimit : provider === "opencode-go" ? "429 Too many requests" : undefined;
+
+  it("tries the other subscription, the free route and then a capped Credit model, never the metered key", async () => {
+    const free = "mycellios/managed/free";
+    const paid = "mycellios/managed/antseed/deepseek";
+    const test = await setup((modelId, provider) => modelId === paid ? undefined
+      : modelId === free ? "This free model is busy right now. Try again in a few minutes or choose another model."
+      : limited(modelId, provider) ?? "unexpected route");
+    try {
+      test.state.run.trigger = "user";
+      for (let turn = 0; turn < 4; turn++) await test.step();
+      expect(test.used()).toEqual(["openai-codex", "opencode-go", free, paid]);
+      expect(test.state.run.status).toBe("completed");
+      expect(test.state.pauseRunForInput).not.toHaveBeenCalled();
+      expect(test.state.run.modelExecution).toMatchObject({ cappedCredits: true, failover: { costClass: "credits" } });
+      expect(test.calls.mock.calls.at(-1)![0].model.reservePendingBackup).toBeTypeOf("function");
+      expect(test.calls.mock.calls[2]![0].model.reservePendingBackup).toBeUndefined();
+    } finally { await test.model.close(); }
+  });
+
+  it("never spends Credits without a daily limit, and asks before the metered key", async () => {
+    const test = await setup((modelId, provider) => modelId === "mycellios/managed/free"
+      ? "You have used today's free Mycellios messages. They renew at 00:00 UTC, or choose another model."
+      : limited(modelId, provider), 0);
+    try {
+      test.state.run.trigger = "user";
+      for (let turn = 0; turn < 3; turn++) await test.step();
+      expect(test.used()).toEqual(["openai-codex", "opencode-go", "mycellios/managed/free"]);
+      expect(test.state.run.status).toBe("waiting_input");
+      expect(test.state.run.modelExecution).toMatchObject({ failover: { costClass: "metered" } });
+    } finally { await test.model.close(); }
+  });
+
+  it("stops before a chosen Credit model once the daily limit is removed", async () => {
+    const test = await setup((modelId, provider) => modelId === "mycellios/managed/free"
+      ? "503 Service unavailable" : limited(modelId, provider));
+    try {
+      test.state.run.trigger = "user";
+      for (let turn = 0; turn < 3; turn++) await test.step();
+      expect(test.state.run.modelExecution).toMatchObject({ cappedCredits: true });
+      test.state.ownerDefaults.pendingBackupDailyMicros = 0;
+      await test.step();
+      // No call was made on Credits; the only route left asks first.
+      expect(test.calls).toHaveBeenCalledTimes(3);
+      expect(test.state.run.status).toBe("waiting_input");
+      expect(test.state.run.modelExecution).toMatchObject({ failover: { costClass: "metered" } });
+    } finally { await test.model.close(); }
+  });
+
+  it("moves a routine to the next route instead of waiting for the reset", async () => {
+    const test = await setup((_modelId, provider) => provider === "openai-codex" ? codexLimit : undefined);
+    try {
+      await test.step();
+      expect(test.state.run).not.toHaveProperty("limitResetAt");
+      expect(test.state.run.modelExecution).toMatchObject({ provider: "opencode-go", failover: { costClass: "included" } });
+      await test.step();
+      expect(test.state.run.status).toBe("completed");
+    } finally { await test.model.close(); }
+  });
+
+  it("makes a routine wait for the reset only when no route answers", async () => {
+    const test = await setup((modelId, provider) => limited(modelId, provider) ?? "503 Service unavailable", 0);
+    try {
+      // Without a key billed per use to ask about.
+      test.state.extraConnections.pop();
+      for (let turn = 0; turn < 3; turn++) await test.step();
+      expect(test.used()).toEqual(["openai-codex", "opencode-go", "mycellios/managed/free"]);
+      expect(test.state.run.status).toBe("queued");
+      expect((test.state.run as { limitResetAt?: Date }).limitResetAt!.getTime()).toBeGreaterThan(Date.now() + 2 * 24 * 3600_000);
+      // It resolves its model again when it wakes.
+      expect(test.state.run.modelExecution).not.toMatchObject({ provider: expect.anything() });
+    } finally { await test.model.close(); }
+  });
+
+  it("waits for the reset when the backup picked during the turn does not answer either", async () => {
+    const test = await setup(() => undefined, 0);
+    const resetAt = Date.now() + 3 * 24 * 3600_000;
+    try {
+      test.calls.mockImplementation(async function* (request) {
+        if (request.model.provider === "openai-codex") {
+          const choice = request.fallbackModels!.find((entry) => entry.provider === "opencode-go")!;
+          await request.resolveFallbackModel!(choice.provider, choice.id, choice.connectionId);
+          await request.onModelChange!(choice.provider, choice.id, choice.connectionId,
+            JSON.stringify({ version: 1, restartInterrupted: true, provider: "openai-codex", model: request.model.id,
+              systemPrompt: "fixture", pendingToolCallId: "", historyMessageIds: [],
+              messages: [{ role: "user", content: "fixture", timestamp: 1 }] }), resetAt);
+        }
+        throw new ModelAccountError("503 Service unavailable");
+      });
+      test.state.extraConnections.splice(2);
+      await test.step();
+      expect(test.state.run.status).toBe("queued");
+      expect((test.state.run as { limitResetAt?: Date }).limitResetAt).toEqual(new Date(resetAt));
+      expect(test.state.effects).toEqual([]);
+    } finally { await test.model.close(); }
   });
 });

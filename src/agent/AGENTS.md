@@ -2017,7 +2017,8 @@
   governs the same runs when their own model hits a usage limit with a reset within 7 days,
   before any reply, effect, checkpoint or helper: the run goes back to the queue under its
   lease fence with limitResetAt and wakeAt one minute after the reset; `wait` starts it again
-  once as a fresh turn (Desktop on the nativeSignInBackup segment, no backup model there),
+  once as a fresh turn (Desktop on the nativeSignInBackup segment, no backup model there;
+  Automatic mode tries its eligible backups first, see AI models above),
   folding later times into it (missedReason usage_limit); `skip` cancels it with
   USAGE_LIMIT_SKIPPED_MESSAGE, no chat line or push. Test/Run fail as before. History marks
   `waitingForLimitUntil` and `skippedUsageLimit`; pause/delete cancels the wait. Stuck work
@@ -3178,7 +3179,15 @@
   Automatic ranks included subscriptions by task using only the private Engine
   snapshot (MYCELLIOS_MODEL_RANKINGS_PATH), connection holds and recent failures.
   Never send chat data to a ranking service, guess a model alias, or change
-  Credit permissions based on scores. Check automatic-ranking, automatic-backups,
+  Credit permissions based on scores. In Automatic, OpenCode Go (a flat plan billed
+  through a key) is also a subscription, behind sign-ins on a tie; OpenCode Zen and every
+  other key stay metered. Backups go: subscriptions, then exact-zero Mycellios Free on the
+  owned Mycellios connection, then up to three managed Credit models, only while
+  pendingBackupDailyMicros allows backups (also with paid backups on). Each such call is
+  quoted and reserved against that limit, including in-turn switches and later leases
+  (modelExecution.cappedCredits). Metered keys are never used without saved paid consent.
+  A routine or a chat turn waits for a usage reset only when no route answers. Check
+  automatic-ranking, automatic-backups, executor-turn-checkpoint,
   model-roles, mico-settings,
   ModelRoleSettings, ModelSettingsOverlay and chat-header-model tests.
 - Provider forms manage connections and keys; model selection belongs to the role
