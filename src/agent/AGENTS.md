@@ -3918,7 +3918,8 @@
 - Narrow workspace navigation fills the viewport and keeps search at the bottom.
   Keep account tools behind the overflow and folder expansion scoped to the
   mobile layout. Verify mobile-sidebar-swipe.spec.ts.
-  On desktop, keep search visible below the expanded sidebar header. The search
+  On Windows, Linux and desktop web, keep history, search, creation and collapse in one
+  40px row aligned with the chat header. Keep the 51px macOS traffic-light clearance. The search
   icon in the collapsed sidebar expands it and focuses the same field.
   The desktop rail footer follows the reference app, top to bottom: usage, Hifa Store,
   Help, Settings and the server menu last. It has no account avatar or app

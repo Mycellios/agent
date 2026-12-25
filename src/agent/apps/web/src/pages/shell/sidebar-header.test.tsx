@@ -49,7 +49,7 @@ it("places the shared unread filter and status search below the single desktop c
   const scoped = { ...EMPTY_SIDEBAR_FILTER, folders: ["work"] };
   writeSidebarFilter(scoped);
   const header = (mini: boolean) => (
-    <SidebarHeader mini={mini} search={<span>Search</span>} statusFilter={<span data-status-search />}
+    <SidebarHeader mini={mini} search={<button aria-label="Search">Search</button>} statusFilter={<span data-status-search />}
       onNewChat={noop} createMenuOpen={false} setCreateMenuOpen={noop} activityMode={false}
       toggleActivityMode={noop} setBotsSidebarCollapsedPref={noop} setMobileSidebarOpen={noop}
       setPanel={noop} setCreateBotOpen={noop}
@@ -60,7 +60,11 @@ it("places the shared unread filter and status search below the single desktop c
     const search = host.querySelector('[data-testid="sidebar-search-row"]')!;
     expect(host.querySelectorAll('[data-testid="create-menu-trigger"]')).toHaveLength(1);
     expect(search.querySelector('[data-testid="create-menu-trigger"]')).toBeTruthy();
-    const filters = search.nextElementSibling!;
+    const topbar = host.querySelector('[data-testid="sidebar-topbar"]')!;
+    expect(topbar.contains(search)).toBe(true);
+    expect(Array.from(topbar.querySelectorAll("button"), button => button.getAttribute("aria-label")))
+      .toEqual(["Back", "Forward", "Search", "Create", "Close navigation"]);
+    const filters = topbar.nextElementSibling!;
     expect(filters.querySelector("[data-status-search]")).toBeTruthy();
     const all = filters.querySelectorAll("button")[0]!;
     const unread = filters.querySelectorAll("button")[1]!;
@@ -72,7 +76,14 @@ it("places the shared unread filter and status search below the single desktop c
     expect(readSidebarFilter()).toEqual(scoped);
     expect(all.getAttribute("aria-pressed")).toBe("true");
     await act(() => root.render(header(true)));
+    expect(host.querySelector(".rk-sidebar-compact")).toBeNull();
+    expect(host.querySelector('[data-testid="sidebar-search-row"]')).toBeNull();
     expect(host.querySelector('[data-testid="sidebar-chat-filters"]')).toBeNull();
+    vi.stubGlobal("mycelliosDesktop", { platform: "darwin" });
+    await act(() => root.render(header(false)));
+    const drag = host.querySelector('[data-testid="sidebar-topbar"].app-drag')!;
+    expect(drag.nextElementSibling?.getAttribute("data-testid")).toBe("sidebar-search-row");
+    expect(host.querySelector(".rk-sidebar-compact")).toBeNull();
   } finally {
     await act(() => root.unmount());
     writeSidebarFilter(previous);

@@ -28,3 +28,37 @@ test("desktop sidebar search opens the global search from the top bar, expanded 
   await expect(palette).toBeFocused();
   await expect(palette).toHaveValue("");
 });
+
+for (const width of [316, 240]) {
+  test(`compact desktop header aligns search and chat at ${width}px sidebar width`, async ({ page }, testInfo) => {
+    await page.setViewportSize({ width: 1200, height: 740 });
+    await page.addInitScript(value => {
+      localStorage.setItem("mycellios:bots-sidebar-width:demo-owner", String(value));
+    }, width);
+    await page.goto("/e2e/fixtures/actividad.html?interventions");
+    const sidebar = page.getByTestId("bots-sidebar");
+    const bar = sidebar.getByTestId("sidebar-topbar");
+    const search = sidebar.getByTestId("sidebar-search");
+    const create = sidebar.getByTestId("create-menu-trigger");
+    const chat = page.getByTestId("conversation-header");
+    await chat.waitFor();
+    await expect(sidebar).toHaveCSS("width", width + "px");
+    await expect(bar).toHaveCSS("height", "40px");
+    await expect(chat).toHaveCSS("height", "40px");
+    const top = (await bar.boundingBox())!.y;
+    expect((await chat.boundingBox())!.y).toBeCloseTo(top);
+    for (const control of [search, create]) {
+      const box = (await control.boundingBox())!;
+      expect(Math.abs(box.y + box.height / 2 - top - 20)).toBeLessThanOrEqual(0.5);
+      expect(box.height).toBe(28);
+    }
+    expect(await bar.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+    expect((await sidebar.getByTestId("sidebar-chat-filters").boundingBox())!.y).toBe(top + 40);
+    await page.screenshot({ path: testInfo.outputPath("header.png"), clip: { x: 0, y: 0, width: 1200, height: 140 } });
+    await create.click();
+    await expect(create).toHaveAttribute("aria-expanded", "true");
+    await page.keyboard.press("Escape");
+    await search.click();
+    await expect(page.getByTestId("command-palette-search")).toBeFocused();
+  });
+}

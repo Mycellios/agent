@@ -98,15 +98,16 @@ export function SidebarHeader({
   const { t } = useLingui();
   const hiddenTitleBar = desktopHidesTitleBar();
   const mobile = mobileMenu != null;
+  const compact = !mobile && !mini && !hiddenTitleBar && Boolean(search);
   const createMenu = (
         <Popover open={createMenuOpen} onOpenChange={setCreateMenuOpen}>
           <IconTooltip label={t`Create`}>
             <PopoverTrigger
-              className={`app-no-drag flex items-center justify-center rounded-full outline-none hover:text-foreground/75 focus-visible:ring-2 focus-visible:ring-ring ${mobile ? "size-11 bg-muted/90 text-foreground/75 backdrop-blur hover:bg-accent" : mini ? "rk-create-button" : TOP_ACTION}`}
+              className={`app-no-drag flex items-center justify-center rounded-full outline-none hover:text-foreground/75 focus-visible:ring-2 focus-visible:ring-ring ${mobile ? "size-11 bg-muted/90 text-foreground/75 backdrop-blur hover:bg-accent" : mini ? "rk-create-button" : compact ? "size-7 shrink-0 text-muted-foreground hover:bg-sidebar-accent" : TOP_ACTION}`}
               aria-label={t`Create`}
               data-testid="create-menu-trigger"
             >
-              <Plus size={mobile ? 22 : mini ? 17 : 19} strokeWidth={mobile ? 1.8 : mini ? 2.2 : 1.9} aria-hidden="true" />
+              <Plus size={mobile ? 22 : mini || compact ? 17 : 19} strokeWidth={mobile ? 1.8 : mini ? 2.2 : 1.9} aria-hidden="true" />
             </PopoverTrigger>
           </IconTooltip>
           {/* Unmount with the state change so the panel it opens never coexists with the menu. */}
@@ -141,7 +142,7 @@ export function SidebarHeader({
     <>
     <div
       data-testid="sidebar-topbar"
-      className={mobile
+      className={compact ? "rk-sidebar-topbar rk-sidebar-compact flex shrink-0 items-center px-2" : mobile
         // On macOS the window buttons sit in this corner; the sheet may render outside the shell,
         // so it clears them itself (7px inset + 59px group + 12px) and drags the window.
         ? `flex shrink-0 flex-wrap items-center gap-2 px-4 pb-1 pt-2 ${hiddenTitleBar ? "app-drag ps-[78px]" : ""}`
@@ -149,12 +150,13 @@ export function SidebarHeader({
     >
       {mobile ? <Button variant="floating" size="icon-lg" className="size-11 shrink-0 rounded-full" aria-label={onOpenNavigation ? t`Workspace navigation` : t`Close navigation`} onClick={onOpenNavigation ?? (() => setMobileSidebarOpen(false))}><PanelLeftOpen size={22} /></Button> : null}
       {mobile ? <div className="order-last min-w-0 basis-full"><ServerConnections /></div> : null}
-      <div className={`relative flex shrink-0 items-center ${mobile ? "gap-2" : "gap-0.5"} ${mini ? "flex-col" : mobile ? "ms-auto" : "col-span-2 w-full justify-end"}`}>
-        {!mini ? <div className="hidden items-center md:flex" data-guest-allowed>
+      <div className={compact ? "flex min-w-0 flex-1 items-center gap-1" : `relative flex shrink-0 items-center ${mobile ? "gap-2" : "gap-0.5"} ${mini ? "flex-col" : mobile ? "ms-auto" : "col-span-2 w-full justify-end"}`}>
+        {!mini ? <div className={compact ? "flex shrink-0 items-center gap-1" : "hidden items-center md:flex"} data-guest-allowed>
           <IconTooltip label={t`Back`}><Button variant="ghost" size="icon-sm" className="app-no-drag size-7" aria-label={t`Back`} disabled={!history.canBack} onClick={history.back}><ArrowLeft size={15} /></Button></IconTooltip>
           <IconTooltip label={t`Forward`}><Button variant="ghost" size="icon-sm" className="app-no-drag size-7" aria-label={t`Forward`} disabled={!history.canForward} onClick={history.forward}><ArrowRight size={15} /></Button></IconTooltip>
         </div> : null}
-        {onSearch && (mini || !search || activityMode) ? (
+        {compact ? <div data-testid="sidebar-search-row" className="flex min-w-0 flex-1 items-center gap-1">{search}{createMenu}</div> : null}
+        {!compact && onSearch && (mini || !search || activityMode) ? (
           <IconTooltip label={t`Search`}>
             <Button
               variant="ghost"
@@ -168,7 +170,7 @@ export function SidebarHeader({
             </Button>
           </IconTooltip>
         ) : null}
-        {!mobile ? <IconTooltip label={t`Run history`}>
+        {!mobile && !compact ? <IconTooltip label={t`Run history`}>
           <Button
             variant="ghost"
             size="icon-sm"
@@ -199,7 +201,7 @@ export function SidebarHeader({
         {mobile && onOpenNavigation ? <Button variant="floating" size="icon-lg" className="size-11 rounded-full" data-guest-allowed aria-label={t`Close navigation`} onClick={() => setMobileSidebarOpen(false)}><X aria-hidden /></Button> : null}
       </div>
     </div>
-    {search && !mini && !mobile ? <div data-testid="sidebar-search-row" className="mx-2.5 mb-1 mt-1 flex shrink-0 items-center gap-1.5">{search}{createMenu}</div> : null}
+    {search && !mini && !mobile && !compact ? <div data-testid="sidebar-search-row" className="mx-2.5 mb-1 mt-1 flex shrink-0 items-center gap-1.5">{search}{createMenu}</div> : null}
     {!mini && !mobile && !activityMode && statusFilter ? <SidebarChatFilters statusFilter={statusFilter} /> : null}
     </>
   );
