@@ -3186,7 +3186,15 @@
   pendingBackupDailyMicros allows backups (also with paid backups on). Each such call is
   quoted and reserved against that limit, including in-turn switches and later leases
   (modelExecution.cappedCredits). Metered keys are never used without saved paid consent.
-  A routine or a chat turn waits for a usage reset only when no route answers. Check
+  A routine or a chat turn waits for a usage reset only when no route answers.
+  Automatic also covers the Claude Code and Codex sign-ins of a This PC Mico's own computer
+  (`pc-session.ts`), only for its owner's private turns (not isolated, group, external,
+  member, channel or built-in routine turns) and only when that PC confirms within 4 s that the
+  CLI is signed in. They count as subscriptions: first among the backups (a Desktop-run turn has
+  one spare start), and the main model when the account has no subscription of its own. The turn
+  moves to them, or past them, only before any text, tool or effect; Pi's in-turn backups never
+  receive them, and they are marked `pcSession` on the run. A usage or rate limit rests them like
+  any route; a PC that is gone or signed out does not. Never read another person's device. Check
   automatic-ranking, automatic-backups, executor-turn-checkpoint,
   model-roles, mico-settings,
   ModelRoleSettings, ModelSettingsOverlay and chat-header-model tests.

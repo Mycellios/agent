@@ -4,6 +4,7 @@ import type { DeploymentModelDefaults, MemberMainModel } from "./model-roles.js"
 import {
   deploymentModelRole,
   effectiveModelRole,
+  isAutomaticModelAccount,
   resolveMemberMainModel,
   selectConfiguredModel,
 } from "./model-roles.js";
@@ -467,5 +468,18 @@ describe("automatic account model", () => {
     expect(both).toMatchObject({ provider: "openai-codex" });
     expect(both?.rankedConnections?.map((choice) => choice.provider)).toEqual(["opencode-go"]);
     expect(await pick(["opencode", "openrouter"])).toMatchObject({ provider: "manual" });
+  });
+});
+
+describe("automatic mode of an account with no main model to resolve", () => {
+  const account = (automaticModel: boolean | null, rows: RoleRow[] = []) => isAutomaticModelAccount(
+    Object.assign(roleClient(rows), { user: { findUnique: async () => ({ automaticModel }) } }), scope);
+  const backup = { role: "main", position: 1, provider: "openai", modelId: "m", thinkingLevel: null };
+
+  it("follows the saved switch, and is on while nothing is saved", async () => {
+    expect(await account(true, [backup])).toBe(true);
+    expect(await account(false)).toBe(false);
+    expect(await account(null)).toBe(true);
+    expect(await account(null, [backup])).toBe(false);
   });
 });

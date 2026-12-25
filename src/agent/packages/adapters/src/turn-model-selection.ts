@@ -13,6 +13,8 @@ const TurnModelSelectionSchema = z.object({
   nativeQuotaBackup: z.literal(true).optional(),
   /** The turn already moved to this model before it produced anything (server-side failover). */
   failover: FailoverRecordSchema.optional(),
+  /** Automatic moved this turn to a sign-in on the Mico's PC; it never waits for that PC. */
+  pcSession: z.literal(true).optional(),
   /** Automatic's own Mycellios route, which needs no saved enablement. */
   managedRoute: z.literal(true).optional(),
   /** Automatic chose a paid Mycellios model: every call is reserved against the daily limit. */
