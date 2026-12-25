@@ -65,3 +65,31 @@ test("repeated errors stay compact and each affected conversation opens separate
   await updates.getByText("Informe semanal", { exact: true }).click();
   await expect(page.getByTestId("transcript")).toContainText("He preparado el informe semanal.");
 });
+
+test("desktop Activity keeps mixed actions and times aligned on hover", async ({ page }) => {
+  await page.goto("/e2e/fixtures/actividad.html?failures=1");
+  const feed = page.getByTestId("activity-feed");
+  const decisions = feed.locator('[data-needs-you-level="now"]');
+  const actions = decisions.locator("[data-activity-action]");
+  await expect(actions).toHaveText(["Responder", "Tomar el control", "Tomar el control"]);
+  await expect(decisions.locator("[data-needs-you-actions]")).toHaveCount(2);
+  await expect(feed.locator("[data-activity-thread]")).toHaveCount(2);
+  await page.evaluate(() => document.fonts.ready);
+  const measure = () => feed.evaluate(root => {
+    const boxes = (selector: string) => Array.from(root.querySelectorAll(selector))
+      .map(el => el.getBoundingClientRect()).filter(rect => rect.height > 0);
+    return {
+      actions: boxes("[data-activity-action]").map(rect => [rect.left, rect.right]),
+      times: boxes("time").map(rect => rect.right),
+      heights: boxes('[data-needs-you-level="now"] li').map(rect => rect.height),
+    };
+  });
+  const before = await measure();
+  expect(new Set(before.actions.map(([left]) => left)).size).toBe(1);
+  expect(new Set(before.actions.map(([, right]) => right)).size).toBe(1);
+  expect(before.times.length).toBeGreaterThanOrEqual(5);
+  expect(Math.max(...before.times) - Math.min(...before.times)).toBeLessThanOrEqual(1);
+  expect(Math.max(...before.heights)).toBeLessThanOrEqual(65);
+  await actions.first().hover();
+  expect(await measure()).toEqual(before);
+});

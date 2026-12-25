@@ -50,6 +50,13 @@ const failures = location.search.includes("failures=1") ? topics.map((topic, ind
   botName: bots[1]!.name, botColor: bots[1]!.color, detail: null, count: 1,
   since: topic.updatedAt, threadId: topic.threadId,
 })) : [];
+// Mix server decisions and a roster-only takeover to exercise rows without a Done control.
+if (failures.length) {
+  items[0]!.detail = "¿Quieres que conserve las copias de los últimos 30 días o prefieres liberar espacio antes de ejecutar la siguiente tarea programada?";
+  items[1]!.kind = "takeover";
+  items[1]!.botName = "Leo · Coordinación de proyectos y seguimiento comercial";
+  bots[6]!.status = "waiting_takeover";
+}
 const original = window.fetch.bind(window);
 window.fetch = async (resource, init) => {
   const request = new Request(resource,init), url = new URL(request.url);
@@ -89,7 +96,7 @@ window.fetch = async (resource, init) => {
     case "taskInbox/available": result={enabled:true};break;
     case "taskInbox/list": result=inProject?[]:topics;break;
     case "development/list": result=topics.filter(t=>t.botId===input.botId);break;
-    case "needsYou/list": result={available:true,actions:failures.length > 0,items:inProject?[]:[...items,...failures],counts:{now:inProject?0:items.length,today:inProject?0:failures.length},nextCursor:null,truncated:false};break;
+    case "needsYou/list": result={available:true,actions:failures.length > 0,items:inProject?[]:[...items,...failures],counts:{now:inProject?0:items.length,today:inProject?0:failures.length},nextCursor:null,truncated:failures.length > 0};break;
     case "models/planLimits": result={accounts:[],checkedAt:ago(0)};break;
     default: if(request.method!=="GET") return Response.json({}, {status:404});
   }

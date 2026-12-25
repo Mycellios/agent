@@ -320,9 +320,13 @@ export function NeedsYouOverview({ state, mobile = false, openChat, onBack, open
   const partial = incomplete || !!cursor || feed.tasksMayBeTruncated || (!tasksLoading && missing.length > 0) || tasksError;
   const loading = (!data && !error) || tasksLoading;
   const hasUpdates = groups.length > 0 || alerts.length > 0;
-  const actionClass = "inline-flex min-h-8 items-center rounded-lg bg-muted px-3 text-[13px] font-medium text-primary max-sm:min-h-11";
+  // Every desktop timestamp ends before the action (128 + 12 gap) and check (32 + 4 gap).
+  const actionClass = "inline-flex min-h-11 max-w-full items-center justify-center rounded-lg bg-muted px-2 text-[13px] font-medium text-primary @min-[600px]/activity:h-8 @min-[600px]/activity:min-h-8 @min-[600px]/activity:w-[128px] @min-[600px]/activity:shrink-0";
   const rowClass = "flex min-h-11 min-w-0 flex-1 items-center gap-3 rounded-md py-2 text-start text-sm hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring";
-  const time = (since: string) => <time dateTime={since} className="shrink-0 text-xs font-normal text-muted-foreground">
+  const updateClass = `${rowClass} @min-[600px]/activity:pe-[140px] @min-[600px]/activity:py-1`;
+  const headingClass = "pb-1 pt-4 text-sm font-semibold";
+  const identityClass = `${rowClass} @min-[600px]/activity:min-h-[60px]`;
+  const time = (since: string) => <time dateTime={since} className="shrink-0 whitespace-nowrap text-xs font-normal text-muted-foreground">
     {formatRelativeTime(since)}
   </time>;
   const renderItem = (item: NeedsYouItem, mode: "decision" | "fallback" | "held" | "update" | "repeat") => {
@@ -333,30 +337,38 @@ export function NeedsYouOverview({ state, mobile = false, openChat, onBack, open
     const thread = item.threadId ? feed.titleFor(item) || t`Conversations` : t`Main chat`;
     const identity = decision || mode === "held";
     const actionsLabel = t`Actions for ${text}`;
-    return <li key={item.key} className={identity ? "py-2" : undefined}>
-      <div className="group/entry flex items-center gap-1">
+    const canAct = data?.actions && mode !== "fallback";
+    return <li key={item.key}>
+      <div className={mode === "held" ? "flex items-center gap-1" : "group/entry flex items-center gap-1 @min-[600px]/activity:grid @min-[600px]/activity:grid-cols-[minmax(0,1fr)_32px]"}>
         <button type="button" data-needs-you-item={item.kind} data-needs-you-bot={item.botId}
           aria-label={[label, item.botName, text, thread, formatRelativeTime(item.since)].filter(Boolean).join(" · ")}
-          className={rowClass} onClick={() => openChat(needsYouItemPath(item))}>
-          {identity && <BotAvatar color={item.botColor} identity={item.botId} size={32} className="self-start" />}
-          <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-4 gap-y-2">
-            <span className="grid min-w-0 flex-1 basis-56 max-sm:basis-full gap-0.5 [overflow-wrap:anywhere]">
-              {identity && <span className="flex items-baseline justify-between gap-2">
-                <span className="min-w-0 truncate font-medium" dir="auto">{item.botName}</span>{time(item.since)}
-              </span>}
-              {mode !== "repeat" && <span className="line-clamp-2" dir="auto">{text}</span>}
-              <span className={mode === "repeat" ? "" : "text-xs text-muted-foreground"} dir="auto">{thread}</span>
+          className={identity ? identityClass : updateClass} onClick={() => openChat(needsYouItemPath(item))}>
+          {identity && <BotAvatar color={item.botColor} identity={item.botId} size={32} className="shrink-0 self-start @min-[600px]/activity:self-center" />}
+          {identity ? <span className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-0.5 @min-[600px]/activity:flex">
+            <span className="contents @min-[600px]/activity:grid @min-[600px]/activity:min-w-0 @min-[600px]/activity:flex-1 @min-[600px]/activity:gap-0.5">
+              <span className="contents @min-[600px]/activity:flex @min-[600px]/activity:min-w-0 @min-[600px]/activity:items-baseline @min-[600px]/activity:gap-1.5">
+                <span className="min-w-0 truncate font-medium" dir="auto">{item.botName}</span>
+                <span aria-hidden className="hidden text-xs text-muted-foreground @min-[600px]/activity:inline">·</span>
+                <span className="col-span-2 row-start-3 min-w-0 truncate text-xs text-muted-foreground" dir="auto">{thread}</span>
+              </span>
+              <span className="col-span-2 row-start-2 line-clamp-2 @min-[600px]/activity:col-auto @min-[600px]/activity:row-auto [overflow-wrap:anywhere] @min-[600px]/activity:block @min-[600px]/activity:truncate" dir="auto">{text}</span>
             </span>
-            {label && <span className={actionClass}>{label}</span>}
-          </span>
-          {!identity && time(item.since)}
+            {time(item.since)}
+            {label && <span data-activity-action className={`${actionClass} col-span-2 mt-1 justify-self-start @min-[600px]/activity:mt-0`}>{label}</span>}
+          </span> : <>
+            <span className="grid min-w-0 flex-1 gap-0.5 [overflow-wrap:anywhere]">
+              {mode !== "repeat" && <span className="line-clamp-2 @min-[600px]/activity:block @min-[600px]/activity:truncate" dir="auto">{text}</span>}
+              <span className={mode === "repeat" ? "@min-[600px]/activity:truncate" : "text-xs text-muted-foreground @min-[600px]/activity:truncate"} dir="auto">{thread}</span>
+            </span>
+            {time(item.since)}
+          </>}
         </button>
-        {data?.actions && mode !== "fallback" && <fieldset aria-label={`${actionsLabel} · ${item.botName} · ${thread}`} aria-busy={busy || undefined}
+        {canAct && <fieldset aria-label={`${actionsLabel} · ${item.botName} · ${thread}`} aria-busy={busy || undefined}
           data-needs-you-actions={item.key} className="m-0 min-w-0 border-0 p-0">
           {mode === "held"
             ? <Button variant="ghost" size="sm" className="min-h-11 whitespace-normal" disabled={!!pending}
               onClick={() => void act(item, "raise_anyway")}>{t`Raise anyway`}</Button>
-            : <Button variant="ghost" size="icon-sm" className={mobile ? "size-11 text-muted-foreground" : "text-muted-foreground max-sm:size-11 [@media(hover:hover)]:opacity-0 group-hover/entry:opacity-100 group-focus-within/entry:opacity-100"} disabled={!!pending}
+            : <Button variant="ghost" size="icon-sm" className={mobile ? "size-11 text-muted-foreground" : "size-11 text-muted-foreground @min-[600px]/activity:size-8 [@media(hover:hover)]:opacity-0 group-hover/entry:opacity-100 group-focus-within/entry:opacity-100"} disabled={!!pending}
               aria-label={t`Mark as done`} title={t`Mark as done`} onClick={() => void act(item, "done")}>
               <Check aria-hidden />
             </Button>}
@@ -372,11 +384,11 @@ export function NeedsYouOverview({ state, mobile = false, openChat, onBack, open
       const { item, repeats } = row;
       if (!repeats.length) return renderItem(item, "update");
       return <li key={item.key}>
-        <Disclosure summaryClassName="min-h-11 w-full text-sm"
+        <Disclosure summaryClassName="relative min-h-11 w-full text-sm @min-[600px]/activity:pe-[176px] @min-[600px]/activity:[&>svg]:absolute @min-[600px]/activity:[&>svg]:end-2"
           summary={<>
-            <span className="min-w-0 [overflow-wrap:anywhere]" dir="auto">{describe(item)}</span>
+            <span className="min-w-0 [overflow-wrap:anywhere] @min-[600px]/activity:truncate" dir="auto">{describe(item)}</span>
             <span className="shrink-0 text-xs tabular-nums text-muted-foreground">×{repeats.length + 1}</span>
-            <span className="ms-auto">{time(item.since)}</span>
+            <span className="ms-auto shrink-0">{time(item.since)}</span>
           </>}>
           <ul className="border-s border-border ps-3">{[item, ...repeats].map(entry => renderItem(entry, "repeat"))}</ul>
         </Disclosure>
@@ -385,10 +397,10 @@ export function NeedsYouOverview({ state, mobile = false, openChat, onBack, open
     const path = row.group ? `/app/g/${encodeURIComponent(row.botId)}` : needsYouItemPath(row);
     const newMessageCount = row.count;
     return <li key={path}><button type="button" data-activity-thread={path}
-      className={`${rowClass} w-full`} onClick={() => openChat(path)}>
+      className={`${rowClass} w-full @min-[600px]/activity:pe-[176px] @min-[600px]/activity:py-1`} onClick={() => openChat(path)}>
       <span className="grid min-w-0 flex-1 gap-0.5">
         <span className="sr-only">{row.name} · </span>
-        <span className="line-clamp-2 [overflow-wrap:anywhere]" dir="auto">{row.title || t`New messages`}</span>
+        <span className="line-clamp-2 [overflow-wrap:anywhere] @min-[600px]/activity:block @min-[600px]/activity:truncate" dir="auto">{row.title || t`New messages`}</span>
         <span className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
           <span aria-hidden className="size-1.5 rounded-full bg-unread" />
           {row.threadId ? t`Conversations` : row.group ? t`Group` : t`Main chat`}
@@ -409,7 +421,7 @@ export function NeedsYouOverview({ state, mobile = false, openChat, onBack, open
       </div>
     </header>
     <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-[max(1rem,env(safe-area-inset-bottom))] md:px-6">
-      <div className="mx-auto max-w-[720px] space-y-7 pt-4">
+      <div className={`mx-auto max-w-[720px] ${mobile ? "" : "@container/activity"}`}>
         {loading && <p role="status" className="text-xs text-muted-foreground">{t`Loading…`}</p>}
         {(error || tasksError) && <p role="alert" className="text-sm text-destructive">{t`Could not refresh this list.`}</p>}
         {changed && <p role="status" data-testid="needs-you-overview-changed" className="text-xs text-muted-foreground">
@@ -418,40 +430,42 @@ export function NeedsYouOverview({ state, mobile = false, openChat, onBack, open
         {!count && !hasUpdates && !partial && !loading && !error &&
           <p data-testid="needs-you-overview-empty" className="py-6 text-center text-sm text-muted-foreground">{t`Nothing needs you right now.`}</p>}
         {count > 0 && <section data-needs-you-level="now">
-          <h2 className="text-sm font-semibold">{t`Waiting on you`}</h2>
+          <h2 className={headingClass}>{t`Waiting on you`}</h2>
           <ul className="divide-y divide-border">
             {decisions.map(item => renderItem(item, "decision"))}
             {extra.map(item => renderItem(item, "fallback"))}
-            {reviews.map(({ bot, count }) => <li key={bot.id} className="py-2">
-              <button type="button" className={`${rowClass} w-full`} onClick={() => openChat(`/app/${encodeURIComponent(bot.id)}`)}>
+            {reviews.map(({ bot, count }) => <li key={bot.id} className="@min-[600px]/activity:pe-9">
+              <button type="button" className={`${identityClass} w-full`} onClick={() => openChat(`/app/${encodeURIComponent(bot.id)}`)}>
                 <BotAvatar color={bot.color} identity={bot.id} size={32} />
-                <span className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
-                  <span className="grid min-w-0 flex-1 basis-56 [overflow-wrap:anywhere]">
-                    <span className="font-medium" dir="auto">{bot.name}</span>
+                <span className="flex min-w-0 flex-1 flex-col items-start gap-2 @min-[600px]/activity:flex-row @min-[600px]/activity:items-center @min-[600px]/activity:gap-3">
+                  <span className="grid min-w-0 flex-1 [overflow-wrap:anywhere] @min-[600px]/activity:truncate">
+                    <span className="truncate font-medium" dir="auto">{bot.name}</span>
                     {count > 1 ? t`${count} conversations wait for you` : t`A conversation waits for you`}
                   </span>
-                  <span className={actionClass}>{t`Review`}</span>
+                  <span data-activity-action className={actionClass}>{t`Review`}</span>
                 </span>
               </button>
             </li>)}
           </ul>
         </section>}
         {hasUpdates && <section data-needs-you-level="today">
-          <h2 className="text-sm font-semibold">{t`What's new`}</h2>
+          <h2 className={headingClass}>{t`What's new`}</h2>
           <ul className="divide-y divide-border">
-            {groups.map(group => <li key={group.key} className="flex gap-3 py-4">
+            {groups.map(group => <li key={group.key} className="flex gap-3 py-2">
               {group.group ? <Users aria-hidden size={32} className="shrink-0 text-muted-foreground" />
                 : <BotAvatar color={group.color} identity={group.botId} size={32} />}
               <div className="min-w-0 flex-1">
-                <h3 dir="auto" className="text-sm font-medium [overflow-wrap:anywhere]">{group.name}</h3>
+                <div className="flex min-w-0 flex-wrap items-center gap-x-2">
+                  <h3 dir="auto" className="min-w-0 truncate text-sm font-medium">{group.name}</h3>
+                  {group.missing && <button type="button" className="min-h-11 rounded-md text-start text-xs text-primary hover:underline focus-visible:ring-2 focus-visible:ring-ring @min-[600px]/activity:min-h-6"
+                    onClick={() => openChat(`/app/${encodeURIComponent(group.botId)}`)}>{t`Conversations, new replies`}</button>}
+                </div>
                 <ul>
                   {group.rows.map(renderUpdate)}
                   {group.failure && <li><button type="button" data-needs-you="error" data-needs-you-bot={group.botId}
                     className={`${rowClass} w-full`} onClick={() => openChat(needsYouPath(group.failure!))}>
                     {t`A turn stopped with an error`}{group.failure.count > 1 && <span className="text-xs text-muted-foreground">×{group.failure.count}</span>}
                   </button></li>}
-                  {group.missing && <li><button type="button" className={`${rowClass} w-full`}
-                    onClick={() => openChat(`/app/${encodeURIComponent(group.botId)}`)}>{t`Conversations, new replies`}</button></li>}
                 </ul>
               </div>
             </li>)}
