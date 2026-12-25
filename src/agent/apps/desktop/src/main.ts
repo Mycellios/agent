@@ -108,7 +108,7 @@ import {
   bundledRendererHeaders,
   forwardedRendererRequestInit,
   isRendererAssetMiss,
-  resolvePackagedRenderer,
+  resolveDesktopRenderer,
 } from "./renderer-assets.js";
 import { forwardDocument, isDocumentRequest } from "./renderer-navigation.js";
 import { revealSecondInstanceWindow, secondInstanceWindow } from "./second-instance.js";
@@ -1020,9 +1020,8 @@ async function installBundledRenderer(
   partition: string | null,
   managedLocalStack: boolean,
 ) {
-  if (!app.isPackaged || process.env.RAKAZO_DISABLE_BUNDLED_RENDERER === "1") return;
-  const renderer = await resolvePackagedRenderer({userData:app.getPath("userData"),resources:process.resourcesPath,
-    targetUrl,nativeVersion:app.getVersion(),managedLocalStack});
+  const renderer = await resolveDesktopRenderer({userData:app.getPath("userData"),resources:process.resourcesPath,
+    targetUrl,nativeVersion:app.getVersion(),managedLocalStack,packaged:app.isPackaged,env:process.env});
   if (!renderer) return;
   const {root,firstParty} = renderer;
   const localRoot = renderer.local ? root : null;

@@ -3249,6 +3249,11 @@
   defer for active calls, recording or visible dialogs. The old observed build
   and guarded update marker migrate profiles without guessing a previous version.
 
+- For Desktop Dev with a real account, run `node scripts/desktop-production-dev.mjs <isolated-profile>`
+  with a version-matched local-renderer.json and a local-web build at APP_BASE_PATH=/agent/.
+  Only this explicit Dev opt-in enables the private renderer in unpackaged Electron.
+  Leave OAuth and Turnstile on the official HTTPS origin. Rebuild local assets after UI edits.
+
 - The loopback production preview proxies the fixed authenticated Agent API; it
   never starts development workers against production data. Keep first-party
   client/callback validation, PKCE/state and secure cookie flags intact. Consumed

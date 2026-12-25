@@ -9,6 +9,21 @@ import { firstPartyRendererTarget, servesBundledRenderer } from "./setup-config.
 
 const PASSTHROUGH_PATHS = ["/api", "/rpc", "/novnc", "/auth"];
 
+/**
+ * Packaged builds keep their shipped UI. An unpackaged run only takes the owner-configured
+ * local UI, and only by explicit opt-in: it has no shipped resources to fall back to.
+ */
+export async function resolveDesktopRenderer(
+  input: Parameters<typeof resolvePackagedRenderer>[0] & { packaged: boolean; env: NodeJS.ProcessEnv },
+) {
+  if (input.env.RAKAZO_DISABLE_BUNDLED_RENDERER === "1") return null;
+  if (input.packaged) return resolvePackagedRenderer(input);
+  if (input.env.MYCELLIOS_DEV_LOCAL_RENDERER !== "1") return null;
+  const root = await localRendererOverride(input.userData, input.targetUrl, input.nativeVersion);
+  if (!root) return null;
+  return { root, basePath: "/agent", local: true, firstParty: firstPartyRendererTarget(input.targetUrl) };
+}
+
 /** Choose the UI shipped by this version after an older private override expires. */
 export async function resolvePackagedRenderer(input: {
   userData: string; resources: string; targetUrl: string; nativeVersion: string; managedLocalStack: boolean;
