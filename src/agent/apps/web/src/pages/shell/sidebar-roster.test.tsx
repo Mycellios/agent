@@ -59,3 +59,27 @@ it("limits only Micos, separates loose chats and opens a parallel chat without n
     vi.unstubAllGlobals();
   }
 });
+
+it("offers a new folder from the Micos heading, even when every Mico is pinned", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const host = document.createElement("div");
+  const root = createRoot(host);
+  const setSpaceMenu = vi.fn();
+  const space = {
+    id: "home", name: "Home", botSections: [], groups: [],
+    bots: [{ spaceId: "home", updatedAt: "2026-01-01", sectionId: null, pinned: true, id: "a", name: "Mico", status: "idle", color: "blue" }],
+  } as unknown as Space;
+  const props = {
+    sidebarGroups: sidebarGroupsForSpaces([space], ""), spaces: [space], botSections: [],
+    activeSpaceId: "home", bootstrapMe: { spaceId: "home" }, setSpaceMenu, spaceMenuAnchor: { current: null },
+    collapsedSidebarSections: new Set<string>(), dismissedRunErrorIds: new Set<string>(),
+  } as unknown as ComponentProps<typeof SidebarRoster>;
+  try {
+    await act(() => root.render(<SidebarRoster {...props} />));
+    await act(() => host.querySelector<HTMLButtonElement>('button[aria-label="Actions for Micos"]')!.click());
+    expect(setSpaceMenu).toHaveBeenCalledWith(expect.objectContaining({ id: "home", newFolder: true }));
+  } finally {
+    await act(() => root.unmount());
+    vi.unstubAllGlobals();
+  }
+});

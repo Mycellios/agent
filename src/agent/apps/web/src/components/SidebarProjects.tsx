@@ -1,8 +1,11 @@
 import { ParallelRow } from "./ParallelRow";
 import { Trans, useLingui } from "@lingui/react/macro";
 import type { DirectChatRow, ProjectSummary } from "@mycellios/contracts";
-import { Button, Input, OptionSelect, Popover, PopoverContent, PopoverTrigger } from "@mycellios/ui-web";
-import { ChevronDown, Folder, MessageSquare, Plus, X } from "lucide-react";
+import {
+  Button, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger,
+  Input, OptionSelect, Popover, PopoverContent, PopoverTrigger,
+} from "@mycellios/ui-web";
+import { ChevronDown, Folder, MessageSquare, MessageSquarePlus, MoreHorizontal, Plus, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import {
   createProjectHistoryPreloader, projectHistoryPreloads, readLastProjectThread, scopedProjectHistoryPreloader,
@@ -22,6 +25,7 @@ export function SidebarProjects({ parallelEnabled, projects, rpc, bots, activeTh
   failed: boolean;
 }) {
   const { t } = useLingui();
+  const chatFoldersLabel = t`Chat folders`;
   const activeProjectId = directProject ?? projects.find(p => p.conversations.some(c => c.threadId === activeThread))?.id;
   const [sectionCollapsed, toggleSection] = useSidebarSectionCollapsed("projects");
   const [expanded, expand] = useState<string[]>(() => activeProjectId ? [activeProjectId] : []);
@@ -30,6 +34,7 @@ export function SidebarProjects({ parallelEnabled, projects, rpc, bots, activeTh
   const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [headingMenu, setHeadingMenu] = useState(false);
   const projectId = useRef(crypto.randomUUID());
   const alive = useRef(true);
   const saving = useRef(false);
@@ -60,14 +65,26 @@ export function SidebarProjects({ parallelEnabled, projects, rpc, bots, activeTh
   function clearProjectIntent(projectId: string) {
     setIntendedProjectId(id => id === projectId ? undefined : id);
   }
-  if (!projects.length && !creating) return null;
   return <section aria-label={t`Chat folders`} className="min-w-0 shrink-0 pt-1">
-    <div className="flex items-center justify-between gap-1 ps-1 pe-2 text-xs font-medium text-muted-foreground">
+    <div className="flex items-center justify-between gap-1 ps-1 pe-2 text-xs font-medium text-muted-foreground"
+      onContextMenu={event => { event.preventDefault(); setHeadingMenu(true); }}>
       <button type="button" aria-expanded={!sectionCollapsed} data-testid="sidebar-projects-toggle" onClick={toggleSection}
         className="group/section flex min-h-7 min-w-0 items-center gap-1 rounded-md px-1.5 text-start outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring">
         <span><Trans>Chat folders</Trans></span>
         <ChevronDown aria-hidden="true" size={13} className={`shrink-0 transition-transform motion-reduce:transition-none ${sectionCollapsed ? "-rotate-90" : "opacity-0 group-hover/section:opacity-100 group-focus-visible/section:opacity-100"}`} />
       </button>
+      <DropdownMenu open={headingMenu} onOpenChange={setHeadingMenu}>
+        <DropdownMenuTrigger render={<Button variant="ghost" size="icon-sm" className="shrink-0"
+          aria-label={t`Actions for ${chatFoldersLabel}`} />}>
+          <MoreHorizontal size={14} aria-hidden="true" />
+        </DropdownMenuTrigger>
+        {/* The folder name input keeps the focus once the form opens. */}
+        <DropdownMenuContent align="end" finalFocus={!creating}>
+          <DropdownMenuItem data-testid="create-new-chat-folder" onClick={() => { if (sectionCollapsed) toggleSection(); onCreating(true); }}>
+            <MessageSquarePlus /><Trans>New chat folder</Trans>
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
     </div>
     {creating ? <form className="space-y-2 p-2" onSubmit={async event => {
       event.preventDefault(); if (saving.current || !name.trim()) return;

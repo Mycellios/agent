@@ -120,6 +120,7 @@ import {
   ArrowLeft,
   Bell,
   Code2,
+  FolderPlus,
   Globe,
   Menu,
   Monitor,
@@ -926,6 +927,10 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
   const [spaceMenu, setSpaceMenu] = useState<{
     id: string;
     position: { x: number; y: number };
+    /** Set by the Micos heading: offer a new folder there. */
+    newFolder?: boolean;
+    /** The heading does not host the Space actions. */
+    folderOnly?: boolean;
   } | null>(null);
   const spaceMenuAnchor = useRef<HTMLElement | null>(null);
   useEffect(() => {
@@ -934,7 +939,7 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
     spaceMenuAnchor.current = null;
   }, [spaceMenu]);
   const closeSpaceMenu = useCallback(() => setSpaceMenu(null), []);
-  const spaceMenuTarget = spaceMenu
+  const spaceMenuTarget = spaceMenu && !spaceMenu.folderOnly
     ? (spaces.find((space) => space.id === spaceMenu.id) ?? null)
     : null;
   const [clearTarget, setClearTarget] = useState<
@@ -5402,7 +5407,6 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
               activeBotId={newConversation || activityView || routineView || taskView || inGroup ? undefined : active?.id}
               activeThreadId={taskScope?.taskThreadId} /> : undefined}
           onNewChat={startNewChat}
-          onCreateFolder={() => { const spaceId = currentSpaceId ?? bootstrapMe?.spaceId; if (spaceId) setNewSectionTarget({ kind: "folder", parentId: null, spaceId }); }}
           createMenuOpen={createMenuOpen}
           setCreateMenuOpen={setCreateMenuOpen}
           activityMode={activityMode}
@@ -5416,11 +5420,8 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
               : () => commandPalette.current?.open()
           }
           setBotsSidebarCollapsedPref={setBotsSidebarCollapsedPref}
-          bots={bots}
           setMobileSidebarOpen={setMobileSidebarOpen}
           setPanel={setPanel}
-          navigate={navigate}
-          onCreateChatFolder={() => { setBotsSidebarCollapsedPref(false); setQuery(""); if (activityMode) toggleActivityMode(); setCreatingFolder(true); }}
           setCreateBotOpen={setCreateBotOpen}
           onCreateProject={() => { setBotsSidebarCollapsedPref(false); setQuery(""); if (activityMode) toggleActivityMode(); setNewSpaceOpen(true); }}
         />
@@ -6263,11 +6264,23 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
               }
             />
             <DropdownMenuContent
-              aria-label={t`Project actions`}
+              aria-label={spaceMenu.folderOnly ? t`New folder` : t`Project actions`}
               align="start"
               sideOffset={0}
               className="w-[220px]"
             >
+              {spaceMenu.newFolder ? (
+                <DropdownMenuItem
+                  data-testid="create-new-folder"
+                  onClick={() => {
+                    setSpaceMenu(null);
+                    setNewSectionTarget({ kind: "folder", parentId: null, spaceId: spaceMenu.id });
+                  }}
+                >
+                  <FolderPlus />
+                  {t`New folder`}
+                </DropdownMenuItem>
+              ) : null}
               {spaceMenuTarget ? (
                 <DropdownMenuItem
                   onClick={() => {

@@ -68,6 +68,20 @@ it("warms the intended folder before opening it while another read is still pend
   }
 });
 
+it("keeps the Chat folders heading and its menu when there are no folders", async () => {
+  const host = document.createElement("div");
+  const root = createRoot(host);
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  try {
+    await act(() => root.render(<SidebarProjects projects={[]} rpc={{} as RpcClient} bots={[]} creating={false}
+      onCreating={() => undefined} onRefresh={() => undefined} onSelect={() => undefined} failed={false} />));
+    expect(host.querySelector('button[aria-label="Actions for Chat folders"]')).toBeTruthy();
+  } finally {
+    await act(() => root.unmount());
+    vi.unstubAllGlobals();
+  }
+});
+
 it("plans every other conversation in small projects, including rows past five", () => {
   const targets = projectHistoryPreloads(
     [project("First", 3), project("Second", 6)], undefined, undefined, "Second 5", "Second 3",

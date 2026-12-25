@@ -111,7 +111,7 @@ export function SidebarRoster({
   applyRosterDrop: (target: RosterDropTarget, sameList: boolean, botIds: string[]) => void;
   openSpaceChat: (spaceId: string, path: string) => void;
   spaceMenuAnchor: RefObject<HTMLElement | null>;
-  setSpaceMenu: (menu: { id: string; position: { x: number; y: number } }) => void;
+  setSpaceMenu: (menu: { id: string; position: { x: number; y: number }; newFolder?: boolean; folderOnly?: boolean }) => void;
   setRenameSectionTarget: (target: { section: BotSection; spaceId: string }) => void;
   setDeleteSectionTarget: (target: { section: BotSection; spaceId: string }) => void;
   onCreateFolder: (parentId: string | null, spaceId: string) => void;
@@ -147,6 +147,7 @@ export function SidebarRoster({
   onPreloadChats?: (targets: RosterHistoryTarget[]) => (() => void) | undefined;
 }) {
   const { t } = useLingui();
+  const micosLabel = t`Micos`;
   const { sidebarChatOrder } = useGeneralPreferences();
   const folderTrees = useMemo(() => {
     const trees = new Map(spaces.map(space => [space.id, sidebarFolderTree(space.botSections)] as const));
@@ -197,9 +198,22 @@ export function SidebarRoster({
       ? { ...group, key: "unassigned" } : group), t`Chats`);
   const [allInSpace, showAllInSpace] = useState<string | null>(null);
   const chatsOpen = !collapsedSidebarSections.has("loose-chats");
+  // The Micos heading of each Space carries "New folder"; folders have their own context menu.
+  const isMicosGroup = (group: (typeof orderedGroups)[number]) =>
+    !group.sectionId && !group.emptySpaceId && /(^|:)(unassigned|actions|inbox)$/.test(group.key);
+  // Preserve the empty drop target while moving a Mico between folders.
+  const isHiddenGroup = (group: (typeof orderedGroups)[number]) =>
+    !draggedBotId && !group.canOpenSpaceSettings && group.key === "unassigned" && !group.bots.length;
+  // Every Mico pinned or filed leaves no Micos heading; keep folder creation reachable.
+  const bareMicosSpace = !mini && !filtering && sidebarGroups.length > 0 && activeSpaceId &&
+    !team.some(group => group.spaceId === activeSpaceId && isMicosGroup(group) && !isHiddenGroup(group))
+    ? activeSpaceId : null;
+  const openHeadingMenu = (anchor: HTMLElement, spaceId: string, position: { x: number; y: number }, micos: boolean, spaceActions: boolean) => {
+    spaceMenuAnchor.current = anchor;
+    setSpaceMenu({ id: spaceId, position, ...(micos ? { newFolder: true, folderOnly: !spaceActions } : {}) });
+  };
   const renderGroup = (group: (typeof orderedGroups)[number], groupIndex: number) => {
-        // Preserve the empty drop target while moving a Mico between folders.
-        if (!draggedBotId && !group.canOpenSpaceSettings && group.key === "unassigned" && !group.bots.length) return null;
+        if (isHiddenGroup(group)) return null;
         const loose = group.key === "loose-chats";
         const limited = !mini && !filtering && group.key === "unassigned" && group.bots.length > VISIBLE_MICOS;
         const showAll = allInSpace === group.spaceId;
@@ -223,6 +237,8 @@ export function SidebarRoster({
           item.kind === "bot" ? [item.chat.id] : [],
         );
         const hasSpaceActions = group.canOpenSpaceSettings;
+        const micos = isMicosGroup(group);
+        const hasMenu = hasSpaceActions || micos;
         const headerDropTarget: RosterDropTarget | null =
           sidebarChatOrder === "manual" && group.spaceId === bootstrapMe?.spaceId &&
           !group.emptySpaceId &&
@@ -253,13 +269,13 @@ export function SidebarRoster({
             data-sidebar-group={group.key}
             className={`flex min-w-0 shrink-0 flex-col gap-0.5 ${mini && groupIndex > 0 ? "mt-2 border-t border-sidebar-border pt-2" : ""}`}
           >
-            {!mini && !loose && (group.title || hasSpaceActions) ? (
+            {!mini && !loose && (group.title || hasMenu) ? (
               // biome-ignore lint/a11y/useSemanticElements: groups sidebar controls, not form fields; Move to remains the keyboard alternative.
               <div
                 role="group"
                 data-roster-drop={rosterDropKey === headerDropKey ? "true" : undefined}
                 className={`${
-                  group.title && hasSpaceActions
+                  group.title && hasMenu
                     ? "grid"
                     : `flex items-center${group.title ? "" : " justify-end"}`
                 } group/space-header sticky top-0 z-10 pb-0.5 ${section ? folderDepth > 0 ? "pt-0" : "pt-2" : "pt-3"} ${mobile ? "" : "rounded-lg"} ${rosterDropKey === headerDropKey ? "bg-sidebar-accent" : mobile ? "bg-background" : "bg-sidebar"}`}
@@ -286,7 +302,7 @@ export function SidebarRoster({
                       render={
                         group.emptySpaceId ? <button type="button" /> : <CollapsibleTrigger />
                       }
-                      className={`flex min-w-0 items-center gap-2 rounded-lg px-2.5 ${mobile ? "min-h-10 justify-start text-[13px] font-semibold tracking-tight text-muted-foreground" : `justify-between py-1 text-xs ${section ? "font-medium text-foreground" : "font-normal text-muted-foreground"}`} ${hasSpaceActions ? "col-start-1 row-start-1 w-full" : "flex-1"}`}
+                      className={`flex min-w-0 items-center gap-2 rounded-lg px-2.5 ${mobile ? "min-h-10 justify-start text-[13px] font-semibold tracking-tight text-muted-foreground" : `justify-between py-1 text-xs ${section ? "font-medium text-foreground" : "font-normal text-muted-foreground"}`} ${hasMenu ? "col-start-1 row-start-1 w-full" : "flex-1"}`}
                       onClick={() => {
                         if (group.emptySpaceId) {
                           openSpaceChat(group.emptySpaceId, "/app");
@@ -295,14 +311,11 @@ export function SidebarRoster({
                       onContextMenu={
                         section
                           ? (event) => event.currentTarget.focus()
-                          : hasSpaceActions
+                          : hasMenu
                             ? (event) => {
                                 event.preventDefault();
-                                spaceMenuAnchor.current = event.currentTarget;
-                                setSpaceMenu({
-                                  id: group.spaceId,
-                                  position: { x: event.clientX, y: event.clientY },
-                                });
+                                openHeadingMenu(event.currentTarget, group.spaceId,
+                                  { x: event.clientX, y: event.clientY }, micos, hasSpaceActions);
                               }
                             : undefined
                       }
@@ -315,7 +328,7 @@ export function SidebarRoster({
                       }
                     >
                       <span
-                        className={`flex min-w-0 items-center gap-1.5 truncate ${hasSpaceActions ? "pe-7" : ""}`}
+                        className={`flex min-w-0 items-center gap-1.5 truncate ${hasMenu ? "pe-7" : ""}`}
                       >
                         {section && !group.emptySpaceId && <ChevronRight size={13} aria-hidden className={collapsed ? "" : "rotate-90"} />}
                         <span className="truncate">{title}</span>
@@ -330,7 +343,7 @@ export function SidebarRoster({
                         {collapsed && unread > 0 ? <span className="text-[11px] tabular-nums">{unread}</span> : null}
                         {collapsed ? <Folder size={14} aria-hidden="true" /> : <FolderOpen size={14} aria-hidden="true" />}
                       </span> : group.emptySpaceId ? null : (
-                        <ChevronRight size={14} aria-hidden className={`ms-auto shrink-0 ${hasSpaceActions ? "me-7" : ""} ${collapsed ? "" : "rotate-90"}`} />
+                        <ChevronRight size={14} aria-hidden className={`ms-auto shrink-0 ${hasMenu ? "me-7" : ""} ${collapsed ? "" : "rotate-90"}`} />
                       )}
                     </ContextMenuTrigger>
                     {section ? (
@@ -371,7 +384,7 @@ export function SidebarRoster({
                     ) : null}
                   </ContextMenu>
                 ) : null}
-                {hasSpaceActions ? (
+                {hasMenu ? (
                   <Button
                     variant="ghost"
                     size="icon-sm"
@@ -380,14 +393,10 @@ export function SidebarRoster({
                         ? `col-start-1 row-start-1 justify-self-end self-center ${mobile ? "size-11" : hoverReveal}`
                         : undefined
                     }
-                    aria-label={t`Actions for ${group.spaceName}`}
+                    aria-label={hasSpaceActions ? t`Actions for ${group.spaceName}` : t`Actions for ${headerName({ title, subtitle })}`}
                     onClick={(event) => {
                       const rect = event.currentTarget.getBoundingClientRect();
-                      spaceMenuAnchor.current = event.currentTarget;
-                      setSpaceMenu({
-                        id: group.spaceId,
-                        position: { x: rect.left, y: rect.bottom },
-                      });
+                      openHeadingMenu(event.currentTarget, group.spaceId, { x: rect.left, y: rect.bottom }, micos, hasSpaceActions);
                     }}
                   >
                     <MoreHorizontal size={14} aria-hidden="true" />
@@ -841,6 +850,21 @@ export function SidebarRoster({
         </div>
       ) : null}
       {team.map(renderGroup)}
+      {bareMicosSpace ? (
+        <div data-testid="sidebar-micos-heading" className="flex shrink-0 items-center justify-between gap-1 pt-3 ps-2.5 text-xs text-muted-foreground"
+          onContextMenu={event => {
+            event.preventDefault();
+            openHeadingMenu(event.currentTarget, bareMicosSpace, { x: event.clientX, y: event.clientY }, true, false);
+          }}>
+          <span>{t`Micos`}</span>
+          <Button variant="ghost" size="icon-sm" className={mobile ? "size-11" : undefined}
+            aria-label={t`Actions for ${micosLabel}`}
+            onClick={event => {
+              const rect = event.currentTarget.getBoundingClientRect();
+              openHeadingMenu(event.currentTarget, bareMicosSpace, { x: rect.left, y: rect.bottom }, true, false);
+            }}><MoreHorizontal size={14} aria-hidden="true" /></Button>
+        </div>
+      ) : null}
       {!mini && projects}
       {!mini && !filtering && (chats.length > 0 || directChats) && (
         <section className="mt-2 min-w-0 shrink-0">

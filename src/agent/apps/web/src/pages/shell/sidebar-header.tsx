@@ -1,6 +1,5 @@
 import { ServerConnections } from "../../components/ServerConnections";
 import { useLingui } from "@lingui/react/macro";
-import type { Bot } from "@mycellios/contracts";
 import { Button, Popover, PopoverContent, PopoverTrigger } from "@mycellios/ui-web";
 import { ArrowLeft, ArrowRight, Search, Bell, PanelLeft, PanelLeftOpen, Plus, X } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
@@ -42,17 +41,13 @@ export function SidebarHeader({
   onSearch,
   onNewChat,
   onCreateProject,
-  onCreateFolder,
   createMenuOpen,
   setCreateMenuOpen,
   activityMode,
   toggleActivityMode,
   setBotsSidebarCollapsedPref,
-  bots,
   setMobileSidebarOpen,
   setPanel,
-  navigate,
-  onCreateChatFolder,
   setCreateBotOpen,
   history,
   mobileMenu,
@@ -64,17 +59,13 @@ export function SidebarHeader({
   onSearch?: () => void;
   onNewChat: () => void;
   onCreateProject?: () => void;
-  onCreateFolder?: () => void;
   createMenuOpen: boolean;
   setCreateMenuOpen: (open: boolean) => void;
   activityMode: boolean;
   toggleActivityMode: () => void;
   setBotsSidebarCollapsedPref: (collapsed: boolean) => void;
-  bots: Bot[];
   setMobileSidebarOpen: (open: boolean) => void;
   setPanel: (panel: Panel) => void;
-  navigate: (path: string) => void;
-  onCreateChatFolder?: () => void;
   setCreateBotOpen: (open: boolean) => void;
   history: { canBack: boolean; canForward: boolean; back: () => void; forward: () => void };
   onRoutines?: () => void;
@@ -106,24 +97,16 @@ export function SidebarHeader({
               className="app-no-drag w-auto gap-0 overflow-hidden p-0 data-closed:animate-none"
             >
               <BotCreatePicker
-                bots={bots}
                 onNewChat={() => {
                   setCreateMenuOpen(false);
                   setMobileSidebarOpen(false);
                   onNewChat();
                 }}
-                onCreateChatFolder={onCreateChatFolder ? () => { setCreateMenuOpen(false); onCreateChatFolder(); } : undefined}
                 onCreateSpace={onCreateProject ? () => { setCreateMenuOpen(false); onCreateProject(); } : undefined}
-                onCreateFolder={onCreateFolder ? () => { setCreateMenuOpen(false); setMobileSidebarOpen(false); onCreateFolder(); } : undefined}
                 onCreateBot={() => {
                   setCreateMenuOpen(false);
                   setMobileSidebarOpen(false);
                   setCreateBotOpen(true);
-                }}
-                onShowBot={(id) => {
-                  setCreateMenuOpen(false);
-                  setMobileSidebarOpen(false);
-                  navigate(`/app/${id}`);
                 }}
                 onCreateGroup={() => {
                   setCreateMenuOpen(false);
