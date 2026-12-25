@@ -40,13 +40,13 @@ function OpenLine({ row, active, onOpen, onClose }: {
   return <div className="group/open relative min-w-0">
     <Button size="sm" variant="ghost" data-sidebar-conversation={row.threadId}
       aria-current={active ? "page" : undefined} title={name} onClick={() => onOpen(row.threadId)}
-      className={`h-[34px] min-h-[34px] w-full min-w-0 justify-start gap-3 rounded-[10px] py-0 pe-11 ps-2 text-start aria-[current=page]:bg-sidebar-accent ${status === "unread" ? "font-semibold text-foreground" : "font-normal text-foreground/80"}`}>
+      className={`h-[30px] min-h-[30px] w-full min-w-0 justify-start gap-3 rounded-[10px] py-0 pe-11 ps-2 text-start font-normal aria-[current=page]:bg-sidebar-accent ${status === "unread" ? "text-foreground" : "text-foreground/65"}`}>
       <span className="flex w-9 shrink-0 justify-center">
-        {waiting ? <MessageCircleQuestion size={14} className="text-warning" aria-label={t`Needs you`} />
+        {waiting ? <MessageCircleQuestion size={14} className="text-muted-foreground" aria-label={t`Needs you`} />
           : status ? <ThreadStatusMark status={status} />
           : <MessageCircle size={14} className="text-muted-foreground" aria-hidden="true" />}
       </span>
-      <span className="min-w-0 flex-1 truncate text-sm leading-[18px]" dir="auto">{title}</span>
+      <span className="min-w-0 flex-1 truncate text-[13px] leading-[17px]" dir="auto">{title}</span>
     </Button>
     {row.updatedAt ? <time dateTime={row.updatedAt}
       className={`pointer-events-none absolute end-1 top-1/2 w-8 -translate-y-1/2 text-end text-xs tabular-nums text-muted-foreground ${close ? "group-hover/open:invisible group-focus-within/open:invisible pointer-coarse:invisible" : ""}`}>
@@ -69,7 +69,7 @@ export function OpenMicoConversations({ rows, tabIds, activeThreadId, onOpen, on
   const [all, setAll] = useState(false);
   const { shown, older } = openConversations(rows, tabIds, { all, activeThreadId });
   if (!shown.length && !older) return null;
-  return <fieldset data-testid="sidebar-mico-open" aria-label={t`Conversations`} className="m-0 mb-1 flex min-w-0 flex-col gap-px border-0 p-0">
+  return <fieldset data-testid="sidebar-mico-open" aria-label={t`Conversations`} className="m-0 -mt-1 mb-2 flex min-w-0 flex-col border-0 p-0">
     {shown.map(row => <OpenLine key={row.threadId} row={row} active={row.threadId === activeThreadId} onOpen={onOpen} onClose={onClose} />)}
     {(older > 0 || all) && <Button size="xs" variant="ghost" className="h-7 self-start pe-2 ps-14 text-[13px] font-normal text-muted-foreground"
       aria-expanded={all} onClick={() => setAll(value => !value)}>
@@ -101,9 +101,9 @@ export function SidebarMicoConversations({ rows, tabIds = [], all, onToggleAll, 
   const listed = openConversations(rows, tabIds, { all: true }).shown;
   const shown = all ? [...listed, ...open.filter(row => !listed.includes(row))] : listed;
   return <fieldset data-testid="sidebar-mico-conversations" aria-label={t`Conversations`}
-    className="m-0 flex min-w-0 flex-col gap-px border-0 p-0 pb-1">
+    className="m-0 -mt-1 mb-2 flex min-w-0 flex-col border-0 p-0">
     {onMain && <div className="group/main relative min-w-0">
-      <Button size="sm" variant="ghost" className="h-[34px] min-h-[34px] w-full justify-start gap-3 rounded-[10px] py-0 pe-9 ps-2 text-sm font-normal text-foreground/75" onClick={onMain}>
+      <Button size="sm" variant="ghost" className="h-[30px] min-h-[30px] w-full justify-start gap-3 rounded-[10px] py-0 pe-9 ps-2 text-[13px] font-normal text-foreground/65" onClick={onMain}>
         <span className="flex w-9 shrink-0 justify-center"><House size={16} className="text-muted-foreground" aria-hidden="true" /></span>{t`Main chat`}
       </Button>
       {onNew && <Button size="icon-xs" variant="ghost" aria-label={t`New topic`} title={t`New topic`}

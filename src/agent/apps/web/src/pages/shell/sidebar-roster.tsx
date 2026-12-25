@@ -641,7 +641,8 @@ export function SidebarRoster({
                           <div className="flex shrink-0 items-center gap-1.5">
                             {desktopMico && (rowError || signal === "working") ? (
                               <span aria-hidden="true" title={statusLabel ?? undefined} data-roster-status={rowError ? "error" : item.chat.status}>
-                                {rowError ? <TriangleAlert size={16} className="text-warning" />
+                                {/* "Stopped" on the second line already says it; the icon only stands in when that line is taken. */}
+                                {rowError ? signal === "error" ? null : <TriangleAlert size={16} className="text-destructive" />
                                   : <LoaderCircle size={16} className="animate-spin text-muted-foreground motion-reduce:animate-none" />}
                               </span>
                             ) : null}
@@ -656,7 +657,7 @@ export function SidebarRoster({
                                 {formatRosterTime(item.chat.updatedAt)}
                               </span>
                             ) : null}
-                            {desktopMico && (rowError || signal === "working") ? null : unreadText ? (
+                            {desktopMico && signal === "working" ? null : unreadText ? (
                               <span
                                 aria-hidden="true"
                                 data-roster-unread-dot
@@ -681,7 +682,7 @@ export function SidebarRoster({
                             ) : null}
                           </div>
                         </div>
-                        {rowState && (desktopMico ? (needsYou && !(listsWaiting && signal === "conversation-waiting")) || signal === "error" : !compact) ? (
+                        {rowState && (desktopMico ? needsYou || signal === "error" : !compact) ? (
                           // The dot on the avatar already names the state to assistive technology.
                           <div aria-hidden="true" data-roster-state={signal}
                             className={`flex min-w-0 items-center gap-1 ${rowState.tone} ${mobile ? "mt-0.5 text-sm" : desktopMico ? "text-[13px] leading-[17px]" : "text-xs"}`}>

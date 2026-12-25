@@ -535,7 +535,7 @@ export function MicoTaskTabs({
         }}
         onDrop={event => { event.preventDefault(); dropOn(tab.threadId, dropMark?.id === tab.threadId ? dropMark.after : false); }}
         onDragEnd={() => { setDragged(null); setDropMark(null); }}
-        className="app-no-drag group/task-tab relative flex h-7 min-w-0 max-w-64 flex-auto items-center overflow-hidden rounded-md text-muted-foreground hover:bg-muted/60 hover:text-foreground data-[active]:bg-muted data-[active]:text-foreground data-[drop=before]:shadow-[inset_2px_0_0_var(--primary)] data-[drop=after]:shadow-[inset_-2px_0_0_var(--primary)]">
+        className="app-no-drag group/task-tab relative flex h-7 min-w-0 max-w-64 flex-auto items-center overflow-hidden rounded-md text-muted-foreground hover:bg-muted/60 hover:text-foreground data-[active]:bg-foreground/10 data-[active]:text-foreground data-[drop=before]:shadow-[inset_2px_0_0_var(--primary)] data-[drop=after]:shadow-[inset_-2px_0_0_var(--primary)]">
         {editing ? titleEditor() : <Button ref={node => { if (node) tabButtons.current.set(tab.threadId, node); else tabButtons.current.delete(tab.threadId); }}
           size="sm" variant="ghost"
           className={`h-full min-w-0 flex-1 shrink justify-start gap-1.5 overflow-hidden bg-transparent px-2 font-normal hover:bg-transparent ${draft ? "italic" : ""}`}
@@ -610,7 +610,7 @@ export function MicoTaskTabs({
   const pickerLabel = inMenu
     ? (hiddenReplies ? t`Conversations, new replies` : t`Conversations`)
     : (hiddenReplies ? t`All conversations, new replies` : allConversationsLabel);
-  const replyDot = hiddenReplies ? <span aria-hidden="true" data-testid="conversations-new-replies" className="absolute end-1 top-1 size-1.5 rounded-full bg-primary" /> : null;
+  const replyDot = hiddenReplies ? <span aria-hidden="true" data-testid="conversations-new-replies" className="absolute end-0.5 top-0.5 size-1.5 rounded-full bg-primary" /> : null;
 
   // The switcher names only a side conversation: on the main chat the Mico's name is already its tab.
   const switcher = compact && !minimal && Boolean(current);

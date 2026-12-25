@@ -166,8 +166,8 @@ it("keeps previews and accessible status dots while filtering unread replies ind
     expect(bot("b")?.querySelector("[data-roster-preview]")).toBeNull();
     await act(() => writeSidebarFilter({ ...EMPTY_SIDEBAR_FILTER, states: ["unread"] }));
     expect(bot("b")).toBeNull();
-    // One mark per row: the error stands in for the unread count.
-    expect(bot("a")?.querySelector("[data-roster-unread-count]")).toBeNull();
+    // The second line says "Stopped", so the right side keeps the unread count.
+    expect(bot("a")?.querySelector("[data-roster-unread-count]")?.textContent).toBe("14");
     expect(bot("c")?.querySelector("[data-roster-bot-name]")?.classList.contains("font-semibold")).toBe(true);
   } finally {
     await act(() => root.unmount());
