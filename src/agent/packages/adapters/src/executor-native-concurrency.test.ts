@@ -38,6 +38,8 @@ async function turn(thread: ThreadShape, engine: string, options: {
   animationCard?: "approved" | "stale";
   taskReturn?: boolean;
   projectPath?: string;
+  /** Another run holds this Mico's computer, in that conversation and state. */
+  holder?: { threadId: string; status: string; approved?: boolean };
 } = {}) {
   vi.stubEnv("MYCELLIOS_NATIVE_CONCURRENCY", options.flag ?? "");
   if (options.nextTool) vi.stubEnv("MEDIA_GENERATION_PROVIDER", "native");
@@ -55,6 +57,7 @@ async function turn(thread: ThreadShape, engine: string, options: {
     id: "run-1", botId: "bot-1", threadId: thread.id, taskId: "task-1", spaceId: "space-1", userId: "user-1",
     status: "queued", trigger: options.taskReturn ? "task_return" : "user", sourceMessageId: "source-1", clientNonce: null, leaseFence: 0,
   };
+  if (options.holder) Object.assign(run, { thread: { ...thread, memberUserId: null } });
   let fence = 0;
   const leaseTaken = vi.fn(async () => [{ fence: ++fence }]);
   const executions: string[] = [];
@@ -137,12 +140,17 @@ async function turn(thread: ThreadShape, engine: string, options: {
       findUnique: vi.fn(async () => run),
       findUniqueOrThrow: vi.fn(async () => run),
       findFirst: vi.fn(async () => null),
+      findMany: vi.fn(async () => options.holder?.status === "waiting_takeover"
+        ? [{ id: "run-other", botId: run.botId, threadId: options.holder.threadId }] : []),
       count: vi.fn(async () => 0),
       updateMany: vi.fn(async ({ data }: { data: Record<string, unknown> }) => { Object.assign(run, data); return { count: 1 }; }),
     },
     userActionAutoReviewPreference: { findUnique: async () => ({ enabled: false, skipApprovals: true }) },
     externalEffect: {
       ...empty,
+      findMany: async ({ where }: { where?: { status?: unknown } } = {}) =>
+        options.holder?.approved && where?.status === "approved"
+          ? [{ runId: run.id, kind: "shell", request: {}, idempotencyKey: "approved-1" }] : [],
       create: createEffect,
       updateMany: async () => ({ count: 1 }),
       update: async () => ({}),
@@ -172,7 +180,10 @@ async function turn(thread: ThreadShape, engine: string, options: {
     task: { findUniqueOrThrow: vi.fn(async () => ({ id: run.taskId, prompt: "Do the work" })), findMany: vi.fn(async () => []) },
     computer: { updateMany: vi.fn(async () => ({ count: 1 })) },
     deploymentSettings: { findUnique: vi.fn(async () => ({ defaultModelProvider: "openrouter", defaultModelId: "fixture-model" })) },
-    computerExecutionLease: { updateManyAndReturn: leaseTaken, updateMany: release },
+    computerExecutionLease: {
+      findFirst: async () => options.holder ? { runId: "run-other" } : null,
+      updateManyAndReturn: leaseTaken, updateMany: release,
+    },
     // Another run of this Mico holds the computer: its SKIP LOCKED lease reads return nothing.
     $queryRaw: vi.fn(async (strings: TemplateStringsArray) =>
       (options.busy || (options.busyAfterRelease && release.mock.calls.length)) && strings.join("?").includes("SKIP LOCKED") ? [] : [{ id: "row-1", scope: "dedicated" }]),
@@ -218,7 +229,7 @@ async function turn(thread: ThreadShape, engine: string, options: {
     secrets: [],
   } as unknown as Parameters<typeof createRunExecutor>[0]);
   await executor.continueRun(run.id, "worker-1");
-  return { savedEvents, finalizeRun, pauseRunForTakeover, createEffect, readFile, findArtifact, renderAnimation, runtimeRun, leasedBeforeTurn, leaseTaken, toolResult, offered, releasedDuringTurn, release, executions, nextResult, sideResult };
+  return { run, savedEvents, finalizeRun, pauseRunForTakeover, createEffect, readFile, findArtifact, renderAnimation, runtimeRun, leasedBeforeTurn, leaseTaken, toolResult, offered, releasedDuringTurn, release, executions, nextResult, sideResult };
 }
 
 describe("computer lease of native turns", () => {
@@ -402,5 +413,30 @@ describe("computer lease of native turns", () => {
   it("still reserves it before the turn in the main chat and for a generic ACP agent", async () => {
     expect((await turn(MAIN, "codex", { flag: "1" })).leasedBeforeTurn).toBe(1);
     expect((await turn(SIDE, "acp", { flag: "1" })).leasedBeforeTurn).toBe(1);
+  });
+});
+
+describe("main chat while another conversation waits for a takeover", () => {
+  const takeover = { threadId: "ventas", status: "waiting_takeover" };
+
+  it.each(["pi", "codex", "claude", "opencode"])("answers a %s turn without reserving the held computer and refuses its tools", async (engine) => {
+    const result = await turn(MAIN, engine, { busy: true, holder: takeover, tool: "shell", command: "pwd" });
+    expect(result.leasedBeforeTurn).toBe(0);
+    expect(result.toolResult).toMatchObject({ code: "COMPUTER_BUSY" });
+    expect(result.executions).toHaveLength(0);
+    expect(result.release).not.toHaveBeenCalled();
+    expect(result.finalizeRun).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ outcome: "completed" }));
+  });
+
+  it.each<[string, string, { threadId: string; status: string; approved?: boolean }, string?]>([
+    ["this same conversation waits", "pi", { threadId: MAIN.id, status: "waiting_takeover" }],
+    ["the holder is still working", "pi", { threadId: "ventas", status: "running" }],
+    ["an approved action must be replayed", "pi", { ...takeover, approved: true }],
+    ["native concurrency is off", "claude", takeover, "0"],
+    ["the engine is a generic ACP agent", "acp", takeover],
+  ])("keeps waiting when %s", async (_case, engine, holder, flag) => {
+    const result = await turn(MAIN, engine, { busy: true, holder, flag });
+    expect(result.runtimeRun).not.toHaveBeenCalled();
+    expect(result.run.status).toBe("queued");
   });
 });

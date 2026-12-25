@@ -646,6 +646,7 @@ import {
   TAKEOVER_RESUME_CHECKPOINTS,
   takeoverCheckpointOf,
   takeoverContinuePlan,
+  turnsBesideTakeover,
 } from "./takeover-resume.js";
 import { TASK_CATALOG_GUIDANCE, taskCatalogFromTool } from "./task-catalog.js";
 import { getActiveTeachingSession, parsePlaybook } from "./teaching-session.js";
@@ -4294,7 +4295,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
       const current = await deps.prisma.run.findUniqueOrThrow({
         where: { id: runId },
         include: {
-          thread: { select: { memberUserId: true, taskKey: true, taskBotId: true } },
+          thread: { select: { memberUserId: true, taskKey: true, botId: true, taskBotId: true } },
           routine: { select: { isolatedBrowser: true, whenPcAway: true, whenLimitReached: true } },
         },
       });
@@ -4575,13 +4576,25 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
       // A member's conversation never holds the Mico's computer.
       // A side conversation of a Mico with lanes (Pi, or Codex, Claude Code and OpenCode while the
       // operator enables native concurrency) reserves the computer only before its first computer,
-      // file or command tool and never shares it with another run. Every other turn reserves it here.
+      // file or command tool and never shares it with another run. The main chat of such a Mico does
+      // the same while another conversation holds it for a takeover. Every other turn reserves it here.
       // The evening check of open loops never uses a computer, so it never holds the Mico's.
       const privateLane = Boolean(memberUserId) || loopsTurn || (!isolatedProjectRun &&
         (enginePiFallback || micoRunsLanes({ agentEngine: turnModel?.agentEngine ?? leaseTarget.agentEngine })) &&
         Boolean(await (laneThreadPromise ?? deps.prisma.thread.findFirst({
         where: { id: run.threadId, taskBotId: run.botId, spaceId: run.spaceId, userId: run.userId }, select: { id: true },
       }))));
+      // The person is using the computer for another conversation: this main chat starts without it.
+      const takeoverHolder = !privateLane && !isolatedProjectRun && current.thread?.botId === run.botId &&
+        (enginePiFallback || micoRunsLanes({ agentEngine: turnModel?.agentEngine ?? leaseTarget.agentEngine }))
+        ? await deps.prisma.computerExecutionLease.findFirst({
+            where: { computerId: assignedComputerId, botId: run.botId, runId: { not: runId }, expiresAt: { gt: new Date() } },
+            select: { runId: true },
+          })
+        : null;
+      const deferredLane = privateLane || Boolean(takeoverHolder && (await turnsBesideTakeover(deps.prisma, [
+        { runId, botId: run.botId, threadId: run.threadId, holderRunId: takeoverHolder.runId },
+      ])).has(runId));
       let pendingComputerReservation: Promise<void> | undefined;
       const reserveComputer = async () => {
         if (computerLease) return;
@@ -4608,7 +4621,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
       };
       markClaim("checks");
       try {
-        if (!privateLane) await reserveComputer();
+        if (!deferredLane) await reserveComputer();
         markClaim("computer");
       } catch (error) {
         if (!(error instanceof ComputerBusyError)) throw error;
@@ -5666,7 +5679,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
         const enterComputer = async () => {
           if (yieldingComputer) await yieldingComputer;
           computerUses++;
-          if (privateLane || yieldedComputer) {
+          if (deferredLane || yieldedComputer) {
             try { await reserveComputer(); }
             catch (error) { computerUses--; throw error; }
             context.screenLeaseId = screenLeaseIdForRun(computerLease, runId, fence);
@@ -6796,7 +6809,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
           !scripted && !isolatedProjectRun && !context.projectSessionId && !context.cloudWorkspace &&
           !thread.groupId && !context.groupFolders && !hostEnvironment?.projectPath && !hostEnvironment?.projectRoot &&
           !heldForTakeover && !takeoverResume && !resumeHeldLease && !restartingTurn &&
-          (privateLane || (turnModel?.agentEngine ?? leaseTarget.agentEngine) === "pi");
+          (deferredLane || (turnModel?.agentEngine ?? leaseTarget.agentEngine) === "pi");
         const yieldInspectionLease = async () => {
           if (computerUses !== 1 || pendingCommands.size || !computerLease || context.signal.aborted) return;
           const lease = computerLease;
@@ -13292,7 +13305,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
           const recoveryMessage = userRunError(error);
           const webhook = run.trigger === "webhook";
           const untouchedWebhook = webhook && progressOnly && !latestRestartCapture && !storedTurnCheckpoint &&
-            !effectOccurrences.length && !handedOff && !privateLane && !managedRoutineRun && !splitChat &&
+            !effectOccurrences.length && !handedOff && !deferredLane && !managedRoutineRun && !splitChat &&
             !thread.externalConversationId && !thread.memberUserId && !isSharedChannelThread(thread) &&
             thread.userId === run.userId && thread.spaceId === run.spaceId &&
             bot.userId === run.userId && bot.spaceId === run.spaceId &&

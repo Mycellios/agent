@@ -1,3 +1,4 @@
+import type { PrismaClient } from "@mycellios/db";
 export type TakeoverResumeCheckpoint = "takeover" | "takeover-skipped";
 
 export const TAKEOVER_RESUME_CHECKPOINTS: readonly TakeoverResumeCheckpoint[] = [
@@ -72,4 +73,37 @@ export function refreshTakeoverContinuePlan(
   if (!plan.heldForTakeover) return plan;
   if (!takeoverCheckpointOf(current.checkpoint)) return plan;
   return takeoverContinuePlan(current);
+}
+
+/**
+ * Main-chat turns that may start without the computer while another conversation of the same
+ * Mico holds it for a person's takeover: they reserve it before their first computer tool.
+ * The dispatch scan and the executor share this rule, so a dispatched turn is never requeued
+ * over that lease. A turn with an approved action keeps waiting: its replay may need the
+ * computer, and refusing it there would lose the approval.
+ */
+export async function turnsBesideTakeover(
+  prisma: PrismaClient,
+  turns: { runId: string; botId: string; threadId: string; holderRunId: string }[],
+): Promise<Set<string>> {
+  if (!turns.length) return new Set();
+  const holders = await prisma.run.findMany({
+    where: { id: { in: turns.map((turn) => turn.holderRunId) }, status: "waiting_takeover" },
+    select: { id: true, botId: true, threadId: true },
+  });
+  const beside = turns.filter((turn) =>
+    holders.some(
+      (holder) =>
+        holder.id === turn.holderRunId &&
+        holder.botId === turn.botId &&
+        holder.threadId !== turn.threadId,
+    ),
+  );
+  if (!beside.length) return new Set();
+  const approved = await prisma.externalEffect.findMany({
+    where: { runId: { in: beside.map((turn) => turn.runId) }, status: "approved" },
+    select: { runId: true },
+  });
+  const replaying = new Set(approved.map((effect) => effect.runId));
+  return new Set(beside.filter((turn) => !replaying.has(turn.runId)).map((turn) => turn.runId));
 }

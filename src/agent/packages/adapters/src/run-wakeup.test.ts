@@ -549,3 +549,55 @@ describe("durable direct run wakeups", () => {
     expect(background.stop).toHaveBeenCalledTimes(2);
   });
 });
+
+describe("turns beside a waiting takeover", () => {
+  it.each([
+    ["", ["pi:chat", "native:chat"]],
+    ["0", ["pi:chat"]],
+  ])("with native concurrency %j dispatches only safe main chats", async (flag, expected) => {
+    vi.stubEnv("MYCELLIOS_NATIVE_CONCURRENCY", flag);
+    const row = (id: string, thread: { botId?: string; taskBotId?: string }, threadId = id, agentEngine = "pi",
+      modelExecution: unknown = null) => ({ id, botId: id.split(":")[0]!, userId: "user", threadId, modelExecution, thread,
+      createdAt: new Date(), bot: { computerId: "computer", agentEngine } });
+    const rows = [
+      // Listed first: an unreadable saved model must not stop the rows after it.
+      row("broken:chat", { botId: "broken" }, "broken:chat", "pi", { provider: 1 }),
+      row("pi:chat", { botId: "pi" }),
+      row("same:chat", { botId: "same" }, "same-held"),
+      row("busy:chat", { botId: "busy" }),
+      row("approved:chat", { botId: "approved" }),
+      row("native:chat", { botId: "native" }, "native:chat", "claude"),
+      row("acp:chat", { botId: "acp" }, "acp:chat", "acp"),
+      row("group:chat", {}),
+    ];
+    const bots = rows.map((item) => item.botId);
+    const holderThread = (botId: string) => (botId === "same" ? "same-held" : "ventas");
+    const holderReads = vi.fn(async () => bots.filter((botId) => botId !== "busy")
+      .map((botId) => ({ id: `${botId}:holder`, botId, threadId: holderThread(botId) })));
+    const effects = vi.fn(async () => [{ runId: "approved:chat" }]);
+    const leaseReads = vi.fn(async () => bots.map((botId) => ({ computerId: "computer", botId, runId: `${botId}:holder` })));
+    const prisma = {
+      run: {
+        findMany: vi.fn(async ({ where }: { where: { status?: string; trigger?: { in?: string[] } } }) =>
+          where.status === "waiting_takeover" ? holderReads() : where.trigger?.in ? [] : rows),
+      },
+      externalEffect: { findMany: effects },
+      computerExecutionLease: { findMany: leaseReads },
+      $queryRaw: vi.fn(async () => [{ delayedRuns: 0, oldestDueAt: null }]),
+    } as unknown as PrismaClient;
+    const entered: string[] = [];
+    const host = new RunWorkerHost(prisma, new InMemoryRealtimeFanout(), { intervalMs: 60_000 });
+    try {
+      await host.start({
+        "run.continue": async ({ runId }) => {
+          entered.push(runId);
+        },
+      } as BackgroundJobHandlers);
+      await vi.waitFor(() => expect(entered).toEqual(expected));
+      expect(leaseReads).toHaveBeenCalled();
+    } finally {
+      await host.stop();
+      vi.unstubAllEnvs();
+    }
+  });
+});
