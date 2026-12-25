@@ -19,7 +19,7 @@ vi.mock("../../components/RosterMessagePreview", () => ({
   RosterMessagePreview: ({ children }: { children: ReactNode }) => children,
 }));
 
-it("limits only Micos, separates loose chats and opens a parallel chat without navigating", async () => {
+it("lists all Micos, separates loose chats and opens a parallel chat without navigating", async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   const host = document.createElement("div");
   document.body.append(host);
@@ -42,21 +42,17 @@ it("limits only Micos, separates loose chats and opens a parallel chat without n
   try {
     await act(() => root.render(<SidebarRoster {...props} />));
     const rows = () => host.querySelectorAll("[data-parallel-bot]");
-    expect(rows()).toHaveLength(4);
+    expect(rows()).toHaveLength(6);
     expect(host.querySelector('[data-parallel-bot="5"]')).toBeTruthy();
     expect(host.textContent?.match(/Team chat/g)).toHaveLength(1);
     expect(host.textContent?.match(/Direct chat/g)).toHaveLength(1);
-    const toggle = Array.from(host.querySelectorAll("button")).find(button => button.textContent?.includes("View all (6)"))!;
-    await act(() => toggle.click());
-    expect(rows()).toHaveLength(6);
     await act(() => host.querySelector<HTMLButtonElement>('[data-parallel-open="4"]')!.click());
     expect(parallel.mock.calls[0]?.[0].detail.botId).toBe("4");
     expect(openSpaceChat).not.toHaveBeenCalled();
     await act(() => host.querySelector<HTMLButtonElement>('[data-parallel-bot="4"]')!.click());
     expect(openSpaceChat).toHaveBeenCalledWith("home", "/app/4");
     expect(host.querySelector('[data-roster-expand="4"]')).toBeTruthy();
-    await act(() => toggle.click());
-    expect(rows()).toHaveLength(4);
+    expect(host.textContent).not.toContain("View all");
   } finally {
     window.removeEventListener(PARALLEL_EVENT, parallel);
     await act(() => root.unmount());

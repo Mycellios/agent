@@ -1062,6 +1062,7 @@
   PostgreSQL and the actual Mico connector. Never run its fixtures on production.
   Headscale transport evidence does not certify Tailscale SaaS browser consent.
 
+- The Micos list scrolls without a row limit. Restore archived Micos and groups from the profile menu.
 - All and Unread filter chats. Pending replaces the expanded desktop roster with
   the selected Space's questions, approvals, interventions and grouped failures.
   Open the selected decision on the right. Mobile, collapsed navigation and legacy

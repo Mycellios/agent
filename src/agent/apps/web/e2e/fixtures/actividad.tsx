@@ -39,6 +39,13 @@ if (new URLSearchParams(location.search).has("favorites")) {
 if (new URLSearchParams(location.search).has("seven")) {
   bots.forEach((bot, index) => { bot.pinned = index < 7; });
 }
+const largeRoster = new URLSearchParams(location.search).has("largeRoster");
+if (largeRoster) {
+  while (bots.length < 70) {
+    const id = "extra-" + bots.length;
+    bots.push({ ...bots[0]!, id, threadId: id + "-main", name: id, pinned: false, updatedAt: ago(200 + bots.length) });
+  }
+}
 const topics = ["Integración con LeadFlow","Informe semanal"].map((title,index)=>({
   id:"topic-"+index,threadId:"topic-"+index,botId:"jarvis",title,taskKey:"demo"+index,projectKey:"demo",
   kind:"conversation",state:"idle",outcome:"completed",status:"completed",archivedAt:null,unread:index===0,
@@ -110,7 +117,7 @@ window.fetch = async (resource, init) => {
   let result:unknown=[];
   switch(path) {
     case "me": result=me;break;
-    case "bootstrap": result={me:{...me,spaceId:bot.spaceId},...roster,...navigation,archivedBots:[],archivedGroups:[],thread,routines:[]};break;
+    case "bootstrap": result={me:{...me,spaceId:bot.spaceId},...roster,...navigation,archivedBots:largeRoster ? [{...bots[0],id:"archived",name:"Anterior",archivedAt:ago(60)}] : [],archivedGroups:[],thread,routines:[]};break;
     case "spaces/list": result=navigation;break;
     case "bots/list": result=roster.bots;break;
     case "runs/list": result={runs:[]};break;

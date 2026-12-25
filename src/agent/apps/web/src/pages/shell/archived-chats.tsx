@@ -14,7 +14,7 @@ import type { createSpaceRpc } from "../../lib/rpc";
 export function ArchivedChats({
   archivedBots,
   archivedGroups,
-  showSpaceSearch,
+  spaceName,
   rpc,
   refreshBots,
   setDeleteTarget,
@@ -22,7 +22,8 @@ export function ArchivedChats({
 }: {
   archivedBots: Bot[];
   archivedGroups: Group[];
-  showSpaceSearch: boolean;
+  /** Names the project when these are not the personal account's archived chats. */
+  spaceName?: string;
   rpc: ReturnType<typeof createSpaceRpc>;
   refreshBots: (includeArchived?: boolean) => Promise<void>;
   setDeleteTarget: (bot: Bot) => void;
@@ -30,15 +31,15 @@ export function ArchivedChats({
 }) {
   const { t } = useLingui();
   const [archivedOpen, setArchivedOpen] = useState(false);
-  return archivedBots.length + archivedGroups.length > 0 && !showSpaceSearch ? (
+  return archivedBots.length + archivedGroups.length > 0 ? (
     <Collapsible
       open={archivedOpen}
       onOpenChange={setArchivedOpen}
       className="mt-2 border-t border-border pt-2"
     >
       <CollapsibleTrigger className="flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-[13.5px] text-muted-foreground hover:bg-sidebar-accent">
-        <span>
-          <Trans>Archived</Trans>
+        <span className="min-w-0 truncate">
+          <Trans>Archived</Trans>{spaceName ? ` · ${spaceName}` : null}
         </span>
         <span>{archivedBots.length + archivedGroups.length}</span>
       </CollapsibleTrigger>

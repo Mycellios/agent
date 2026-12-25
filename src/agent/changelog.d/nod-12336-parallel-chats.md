@@ -1,7 +1,7 @@
 ### Changed
 
 - Open two conversations alongside your main chat in Desktop. Expand a pane to focus, switch between open chats or close a pane without deleting its conversation.
-- Find Micos, projects and independent chats in a compact sidebar. Show all Micos to reach the rest of a large team.
+- Find Micos, projects and independent chats in a compact sidebar. Scroll through all Micos with pins first and open archived chats from the profile menu.
 - Search, create chats and navigate from a single compact row on Windows, Linux and desktop web.
 - Open sidebar search without redrawing the chat and clear outdated matches when the query changes.
 - Start a chat from the + beside Search, or press Ctrl/Cmd+N in Desktop. The same menu creates Micos, groups and projects. Create folders from the Micos menu.

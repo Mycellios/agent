@@ -49,8 +49,6 @@ import {
 import type { RosterDropAction, RosterDropTarget } from "./roster-drop";
 import { type sidebarGroupsForSpaces, splitRosterChats } from "./space-sidebar";
 
-const VISIBLE_MICOS = 4;
-const MOBILE_VISIBLE_FAVORITES = 8;
 export function SidebarRoster({
   sidebarGroups,
   projects, chatFolders, creatingFolder, directChats, parallelEnabled = false,
@@ -199,7 +197,6 @@ export function SidebarRoster({
     ? { team: orderedGroups, chats: [] }
     : splitRosterChats(orderedGroups.map(group => group.key.endsWith(":inbox")
       ? { ...group, key: "unassigned" } : group), t`Chats`);
-  const [expandedLists, setExpandedLists] = useState(() => new Set<string>());
   const chatsOpen = !collapsedSidebarSections.has("loose-chats");
   // The Micos heading of each Space carries "New folder"; folders have their own context menu.
   const isMicosGroup = (group: (typeof orderedGroups)[number]) =>
@@ -236,18 +233,6 @@ export function SidebarRoster({
         const loose = group.key === "loose-chats";
         const tiles = !mini && isFavorites(group);
         const pins = desktop && isMicosGroup(group) ? pinsBySpace.get(group.spaceId)?.bots : undefined;
-        const limit = tiles ? MOBILE_VISIBLE_FAVORITES : VISIBLE_MICOS + (pins?.length ?? 0);
-        const limited = !mini && !filtering && (tiles || group.key === "unassigned") && group.bots.length > limit;
-        const listKey = JSON.stringify([group.spaceId, group.key]);
-        const showAll = expandedLists.has(listKey);
-        const rows = limited && !showAll ? group.bots.slice(0, limit) : group.bots;
-        // Keep the active chat visible after a deep link or folding the list.
-        if (limited && !showAll) {
-          const selected = group.bots.find(item => inGroup
-            ? item.kind === "group" && item.chat.id === activeGroup?.id
-            : item.kind === "bot" && item.chat.id === active?.id);
-          if (selected && !rows.includes(selected)) rows[limit - 1] = selected;
-        }
         const favorite = tiles ? group.bots.find(row => row.kind === "bot" && row.chat.id === active?.id && !inGroup) : undefined;
         // A filter shows its matches even inside closed folders.
         const collapsed = loose ? !chatsOpen : !filtering && Boolean(group.title) && collapsedSidebarSections.has(group.key);
@@ -434,7 +419,7 @@ export function SidebarRoster({
               {mobile && group.sectionId && group.bots.length === 0 && !allGroups.some(item => item.ancestorKeys.includes(group.key)) ? (
                 <p className="px-2.5 pb-2 text-sm text-muted-foreground">{t`No chats in this folder`}</p>
               ) : null}
-              {rows.map(item => {
+              {group.bots.map(item => {
                 const selected =
                   (item.kind === "bot" && !inGroup && active?.id === item.chat.id) ||
                   (item.kind === "group" && inGroup && activeGroup?.id === item.chat.id);
@@ -782,17 +767,6 @@ export function SidebarRoster({
                 );
               })}
               </div>
-              {limited && <Button size="sm" variant="ghost" aria-expanded={showAll}
-                className="w-full justify-start gap-2 px-2 text-muted-foreground"
-                onClick={() => setExpandedLists(current => {
-                  const next = new Set(current);
-                  if (next.has(listKey)) next.delete(listKey);
-                  else next.add(listKey);
-                  return next;
-                })}>
-                <ChevronRight size={14} aria-hidden className={showAll ? "rotate-90" : ""} />
-                {showAll ? t`Show less` : <>{t`View all`} ({group.bots.length})</>}
-              </Button>}
               {favorite && favorite.kind === "bot" && openMicos.includes(favorite.chat.id) && (
                 <ExpandedMicoConversations key={favorite.chat.id} openSpaceChat={openSpaceChat}
                   spaceId={favorite.chat.spaceId} botId={favorite.chat.id} userId={userId} clientFor={conversationClient}

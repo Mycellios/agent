@@ -5198,6 +5198,15 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
         onClick={() => { dismiss(); openSpaceSettings(personalSpace.id); }}>
         <Settings aria-hidden />{t`Settings for ${label}`}
       </Button>
+      <ArchivedChats
+        archivedBots={archivedBots}
+        archivedGroups={archivedGroups}
+        rpc={rpc}
+        refreshBots={refreshBots}
+        spaceName={personalSpace.id === currentSpaceId ? undefined : sidebarSpaces.find(space => space.id === currentSpaceId)?.name}
+        setDeleteTarget={bot => { dismiss(); setDeleteTarget(bot); }}
+        setDeleteGroupTarget={group => { dismiss(); setDeleteGroupTarget(group); }}
+      />
     </>;
   };
   const profileMenu = !guestMode && personalSpace ? (
@@ -5206,7 +5215,7 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
         title={t`Profile`} aria-label={t`Account menu for ${name}`}>
         <UserRound size={19} strokeWidth={1.6} aria-hidden />
       </PopoverTrigger>
-      <PopoverContent side="inline-end" align="end" className="app-no-drag w-56 gap-0 p-1">
+      <PopoverContent side="inline-end" align="end" className="app-no-drag max-h-[75dvh] w-72 gap-0 overflow-y-auto p-1">
         <Button variant="ghost" className="h-9 w-full justify-start font-medium"
           onClick={() => { setMenuOpen(false); openSettings("profile"); }}>
           <span className="truncate">{name}</span>
@@ -5645,17 +5654,6 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
               ) : null}
             </>
           )}
-          <div className={miniSidebar ? "hidden" : "contents"}>
-            <ArchivedChats
-              archivedBots={archivedBots}
-              archivedGroups={archivedGroups}
-              showSpaceSearch={showSpaceSearch}
-              rpc={rpc}
-              refreshBots={refreshBots}
-              setDeleteTarget={setDeleteTarget}
-              setDeleteGroupTarget={setDeleteGroupTarget}
-            />
-          </div>
         </div>
         {!isMobileSidebar ? <>
           <div className={miniSidebar ? "hidden" : "contents"}><PasskeyOffer /></div>
