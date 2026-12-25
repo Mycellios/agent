@@ -283,6 +283,35 @@ describe("a call that spends its whole output budget on thinking", () => {
     expect(events.at(-1)).toEqual({ type: "done", text: "Recovered." });
   });
 
+  it("switches after empty length recovery with settled tools intact", async () => {
+    providerState.stream
+      .mockImplementationOnce(() => toolCall(plain, "effect-1"))
+      .mockImplementationOnce(() => thinkingOnly(plain, "length"))
+      .mockImplementationOnce(() => thinkingOnly(plain, "length"))
+      .mockImplementation(() => reply(backup));
+    const input = request(plain, {}, [{ provider: backup.provider, id: backup.id, apiKey: "backup-key" }]);
+    input.requireBackupApproval = true;
+    input.onModelChange = vi.fn(async () => {});
+    const events = await run(input);
+    expect(input.executeTool).toHaveBeenCalledOnce();
+    expect(input.onModelChange).toHaveBeenCalledOnce();
+    expect(sentContexts().at(-1)).toContain("effect-1");
+    expect(sentOptions().map(o => o.maxTokens)).toEqual([4096, 4096, 8192, 4096]);
+    expect(events.at(-1)).toEqual({ type: "done", text: "Recovered." });
+  });
+
+  it.each(["private", "partial"] as const)("does not switch after empty length on a %s reply", async (kind) => {
+    const input = request(plain, {}, [{ provider: backup.provider, id: backup.id, apiKey: "backup-key" }]);
+    input.privateContent = kind === "private";
+    input.onModelChange = vi.fn(async () => {});
+    if (kind === "partial") providerState.stream.mockImplementationOnce(() => replyAtLimit(plain, "Part one"));
+    providerState.stream.mockImplementation(() => thinkingOnly(plain, "length"));
+    await expect(run(input)).rejects.toThrow(/output limit/);
+    expect(input.onModelChange).not.toHaveBeenCalled();
+    expect(providerState.stream.mock.calls.every(([target]) => target.id === plain.id)).toBe(true);
+    if (kind === "private") expect(providerState.stream).toHaveBeenCalledOnce();
+  });
+
   it("fails as before when the repeat runs out too, without a third call", async () => {
     providerState.stream.mockImplementation(() => thinkingOnly(plain, "length"));
     await expect(run(request(plain))).rejects.toThrow(

@@ -1,7 +1,9 @@
 import { Trans, useLingui } from "@lingui/react/macro";
-import { AppMarkStack, Button, Popover, PopoverContent, PopoverTrigger } from "@mycellios/ui-web";
+import { productBrand } from "@mycellios/contracts";
+import { AppMarkStack, Button, buttonVariants, Popover, PopoverContent, PopoverTrigger } from "@mycellios/ui-web";
 import {
   Archive,
+  Cpu,
   Download,
   Gauge,
   Sparkles,
@@ -212,6 +214,18 @@ export function SidebarFooter({
                 <Trans>Mycellios on your phone</Trans>
               </Button>
               <DesktopDownloadLink inAccountMenu />
+              <a
+                href={new URL("/engine", productBrand.apiBaseUrl).href}
+                target="_blank"
+                rel="noopener noreferrer"
+                className={buttonVariants({
+                  variant: "ghost",
+                  className: "h-9 w-full justify-start gap-2.5 font-normal",
+                })}
+              >
+                <Cpu className="size-4 shrink-0 text-muted-foreground" strokeWidth={1.75} aria-hidden />
+                {`${productBrand.shortName} Engine`}
+              </a>
               <Button
                 variant="ghost"
                 className="h-9 w-full justify-start gap-2.5 font-normal"

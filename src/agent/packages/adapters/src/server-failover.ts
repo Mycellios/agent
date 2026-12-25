@@ -2,6 +2,7 @@ import { normalizeRunError } from "@mycellios/core";
 import type { ModelRoleChoice, RouteCostClass } from "@mycellios/contracts";
 import type { RouteHoldCause } from "@mycellios/db";
 import * as z from "zod";
+import { managedRefusalText } from "./managed-refusal.js";
 
 /**
  * What a run remembers about moving to another model before it produced anything
@@ -34,6 +35,10 @@ export function serverFailoverCause(
   message: string,
   now = Date.now(),
 ): { cause: RouteHoldCause; reason: "limit" | "unavailable"; resetAt?: number; pendingCharge?: true } | null {
+  // The managed gateway replaces the HTTP 402 with this exact pre-submission refusal.
+  if (message.trim() === managedRefusalText("insufficient_contribution_credits")) {
+    return { cause: "billing", reason: "limit" };
+  }
   const failure = normalizeRunError(message, undefined, "en-US", now);
   if (failure.kind === "pending-charge") {
     return { cause: "unavailable", reason: "unavailable", pendingCharge: true };

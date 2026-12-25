@@ -1,6 +1,8 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "@playwright/test";
-import { captureScreenshot, completeOnboarding, signup } from "./helpers";
+import { captureScreenshot, completeOnboarding, signup, useManualRoster } from "./helpers";
+
+test.beforeEach(useManualRoster);
 
 function rosterRow(page: Page, name: RegExp) {
   return page.locator("[data-sidebar-group] [data-roster-bot-id]").filter({

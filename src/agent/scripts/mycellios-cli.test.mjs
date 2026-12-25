@@ -71,3 +71,17 @@ test("rejects invalid Mico ids, unsafe URLs and missing text without sending a t
     assert.doesNotMatch(result.stderr, /mycs_fixture/);
   }
 });
+
+test("one account key works for messages and routines only on the official Agent URL", async () => {
+  const token = "myc_live_0123456789_" + "x".repeat(43);
+  for (const argv of [["run", "mico", "hello"], ["routine", "list", "mico"]]) {
+    const env = { MYCELLIOS_TOKEN: token, MYCELLIOS_URL: "https://www.mycellios.com/agent/" };
+    const ok = await attempt(argv, { env, deliveries: [{ status: "completed", routines: [] }] });
+    assert.equal(ok.code, 0);
+    assert.equal(ok.calls.length, 1);
+    assert.equal(ok.calls[0].headers.Authorization, "Bearer " + token);
+    const refused = await attempt(argv, { env: { MYCELLIOS_TOKEN: token } });
+    assert.equal(refused.calls.length, 0);
+    assert.equal(refused.code, 5);
+  }
+});

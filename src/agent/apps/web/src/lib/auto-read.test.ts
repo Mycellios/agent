@@ -31,6 +31,9 @@ describe("queued automatic reads", () => {
       "const deliverBrowserNotification",
     );
     const group = slice("readVisibleGroups.current.add(groupId);", ".then((answer)");
+    expect(shell).toContain("const openChat = activityView ? null :");
+    expect(shell).toContain("[activeGroup?.id, groupId, notifyBrowserForEvent, activityView]");
+    expect(bot).toContain("if (activityView || manuallyUnread.current.has(id) || newConversation) return;");
     expect(bot).toContain("autoReadStillWanted(readVisit.current.visit, visit)");
     expect(group).toContain("autoReadStillWanted(readVisit.current.visit, visit)");
   });
@@ -46,7 +49,7 @@ describe("queued automatic reads", () => {
     const fromMessage = slice("const markTranscriptMessageUnread = useCallback(", "} else if (activeBotId.current) {");
     expect(fromMessage).toContain("manuallyUnread.current.add(groupId)");
     // Opening the group clears it, so the next visit reads as usual.
-    const open = slice("if (!groupId || !activeGroup) return;", "const markVisibleGroupRead");
+    const open = slice("if (activityView || !groupId || !activeGroup) return;", "const markVisibleGroupRead");
     expect(open).toContain("manuallyUnread.current.delete(activeGroup.id)");
   });
 
@@ -87,9 +90,9 @@ describe("queued automatic reads", () => {
       "// A task conversation is read once its own snapshot loads",
       "useEffect(() => {\n    if (!active) return;",
     );
-    expect(open).toContain("if (!active || !taskThreadLoaded) return;");
+    expect(open).toContain("if (activityView || !active || !taskThreadLoaded) return;");
     expect(open).toContain("markBotReadIfVisible(active.id)");
-    expect(open).toContain("[active?.id, markBotReadIfVisible, taskThreadLoaded]");
+    expect(open).toContain("[active?.id, markBotReadIfVisible, taskThreadLoaded, activityView]");
     const load = slice("loadInitial: async () => {", "loadHead:");
     expect(load).toContain("if (taskScope && !abort.signal.aborted) setTaskThreadLoaded(true);");
     expect(load.indexOf("setTaskThreadLoaded(true)")).toBeGreaterThan(load.indexOf("await ("));

@@ -157,7 +157,15 @@ export function SidebarRoster({
   const openMicos = useOpenMicoConversations();
   const allFolders = useMemo(() => [...folderTrees.values()].flat(), [folderTrees]);
   const filtering = !mini && sidebarFilterActive(sidebarFilter);
-  const orderedChats = orderSidebarChats(sidebarGroups, sidebarChatOrder, t`Unread`);
+  const chatOrder = filtering && sidebarChatOrder === "inbox" ? "recent" : sidebarChatOrder;
+  // Conversations order flattens folders, but the favorites strip stays on its own.
+  const isFavorites = (group: (typeof sidebarGroups)[number]) => group.key === "pinned" || group.key.endsWith(":pinned");
+  const orderedChats = chatOrder === "inbox" && !mini
+    ? [...new Set(sidebarGroups.map(group => group.spaceId))].flatMap(spaceId => {
+        const own = sidebarGroups.filter(group => group.spaceId === spaceId);
+        return [...own.filter(isFavorites), ...orderSidebarChats(own.filter(group => !isFavorites(group)), chatOrder, t`Unread`)];
+      })
+    : orderSidebarChats(sidebarGroups, chatOrder, t`Unread`);
   const allGroups = filtering ? filterSidebarGroups(orderedChats, sidebarFilter, allFolders) : orderedChats;
   const orderedGroups = allGroups.filter(group => mini || filtering || !group.ancestorKeys.some(key => collapsedSidebarSections.has(key)));
   const conversationsOf = (spaceId: string, botId: string, threadId: string) => onOpenConversation?.(spaceId, botId, threadId);
@@ -178,8 +186,7 @@ export function SidebarRoster({
   const warmRow = (item: (typeof orderedGroups)[number]["bots"][number], delay = 0) => {
     clearTimeout(hoverIntent.current);
     if (!onWarmChat || item.kind !== "bot") return;
-    const waiting = mini && item.chat.status === "waiting_input" ? item.chat.waitingTaskThreadId ?? undefined : undefined;
-    const warm = () => onWarmChat(item.chat.spaceId, item.chat.id, waiting);
+    const warm = () => onWarmChat(item.chat.spaceId, item.chat.id);
     if (delay) hoverIntent.current = setTimeout(warm, delay);
     else warm();
   };
@@ -523,17 +530,16 @@ export function SidebarRoster({
                       reorderRosterBot(item.chat.id, target, groupBotIds);
                     }}
                     onClick={() => {
-                      if (mini && item.kind === "bot" && item.chat.status === "waiting_input") {
-                        const params = new URLSearchParams({ respond: "1" });
-                        if (item.chat.waitingTaskThreadId) params.set("task", item.chat.waitingTaskThreadId);
-                        openSpaceChat(item.chat.spaceId, `/app/${encodeURIComponent(item.chat.id)}?${params}`);
-                        return;
+                      const params = new URLSearchParams();
+                      // The Mico always opens its main chat. Activity targets specific questions.
+                      if (item.kind === "bot" && item.chat.status === "waiting_input" && !item.chat.waitingTaskThreadId) {
+                        params.set("respond", "1");
                       }
                       if (tiles && item.kind === "bot") {
                         setMicoConversationsOpen(item.chat.id, !selected || !openMicos.includes(item.chat.id) || !!activeThreadId);
                       }
                       openSpaceChat(item.chat.spaceId, item.kind === "bot"
-                        ? `/app/${encodeURIComponent(item.chat.id)}` : `/app/g/${encodeURIComponent(item.chat.id)}`);
+                        ? `/app/${encodeURIComponent(item.chat.id)}${params.size ? `?${params}` : ""}` : `/app/g/${encodeURIComponent(item.chat.id)}`);
                     }}
                     onPointerEnter={selected ? undefined : () => warmRow(item, ROSTER_HOVER_INTENT_MS)}
                     onPointerLeave={() => clearTimeout(hoverIntent.current)}
@@ -617,7 +623,7 @@ export function SidebarRoster({
                             ) : null}
                           </div>
                           <div className="flex shrink-0 items-center gap-1.5">
-                            {item.kind === "bot" && item.chat.status === "waiting_input" ? <RosterReplyIndicator status={item.chat.status} /> : !compact ? (
+                            {item.kind === "bot" && item.chat.status === "waiting_input" && !item.chat.waitingTaskThreadId ? <RosterReplyIndicator status={item.chat.status} /> : !compact ? (
                               <span
                                 data-roster-time
                                 className={`tabular-nums ${mobile ? "text-xs text-muted-foreground" : "text-[10.5px] text-faint-foreground/80"}`}
@@ -696,6 +702,8 @@ export function SidebarRoster({
                           >
                             {pcWaitingShown ? <Clock aria-hidden="true" className="me-1 inline size-3 align-[-2px]" /> : null}
                             {rosterLine}
+                            {(workStatusLabel || conversationLabel) && item.chat.preview && item.chat.preview !== rosterLine
+                              ? <span className="font-normal text-muted-foreground"> · {item.chat.preview}</span> : null}
                           </div>
                         ) : null}
                       </div>

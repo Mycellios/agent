@@ -44,7 +44,6 @@ describe.skipIf(!process.env.VERIFY_DATABASE || !process.env.DATABASE_URL)("dire
 
   afterAll(async () => {
     vi.unstubAllGlobals();
-    vi.unstubAllEnvs();
     const system = asSystem(db.prisma);
     await system.organization.deleteMany({ where: { id: spaceId } });
     await system.user.deleteMany({ where: { id: { in: [userId, peerId] } } });
@@ -53,7 +52,6 @@ describe.skipIf(!process.env.VERIFY_DATABASE || !process.env.DATABASE_URL)("dire
   });
 
   it("continues a private project conversation with a personal connection and no Mico", async () => {
-    vi.stubEnv("RAKAZO_LIVE_MODEL_CATALOG", "off");
     const requests: { input: unknown; tools?: unknown[]; model: string; authorized: boolean }[] = [];
     const claims = { "https://api.openai.com/auth": { chatgpt_account_id: "fixture" } };
     const access = `header.${Buffer.from(JSON.stringify(claims)).toString("base64")}.fixture`;
@@ -130,6 +128,7 @@ describe.skipIf(!process.env.VERIFY_DATABASE || !process.env.DATABASE_URL)("dire
     const free = { id: "mycellios/managed/free", processing: "external", modality: "text", pricing };
     const paid = { ...free, id: "mycellios/managed/vast/muse", max_output_tokens: 512, pricing: { ...pricing, request: "0.01" } };
     let available = 0, maximum = 10000, status = 200;
+    const releases: number[] = [];
     const requests: Request[] = [];
     const transport: typeof fetch = async (input, init) => {
       const req = new Request(input, init);
@@ -145,6 +144,8 @@ describe.skipIf(!process.env.VERIFY_DATABASE || !process.env.DATABASE_URL)("dire
       if (url.pathname === "/v1/managed/quote") return Response.json({ maximumMicrounits: maximum });
       expect(url.pathname).toBe("/v1/chat/completions");
       requests.push(req);
+      const release = releases.shift();
+      if (release) return Response.json({ status: "released", requestId: "fixture-release" }, { status: release });
       return Response.json({ choices: [{ finish_reason: "stop", message: { role: "assistant", content: "Answer" } }] }, { status });
     };
     const router = createRouter({ prisma: db.prisma, secrets, env: { sandboxProvider: "fake" },
@@ -186,6 +187,22 @@ describe.skipIf(!process.env.VERIFY_DATABASE || !process.env.DATABASE_URL)("dire
     expect(requests[2]!.headers.get("idempotency-key")).toBe(requests[1]!.headers.get("idempotency-key"));
     expect(requests[2]!.headers.get("x-mycellios-max-credit-microunits")).toBe("10000");
     expect(await requests[2]!.json()).toEqual({ model: paid.id, max_tokens: 512, messages: [{ role: "user", content: "Hello" }] });
+    const retry = { ...chat, id: randomUUID() };
+    releases.push(409);
+    status = 202;
+    await expect(owner.directSend(retry)).rejects.toMatchObject({ code: "DIRECT_PENDING" });
+    expect(requests).toHaveLength(5);
+    const key = (index: number) => requests[index]!.headers.get("idempotency-key");
+    expect(key(3)).not.toBe(key(4));
+    status = 200;
+    releases.push(202);
+    expect((await owner.directSend(retry)).messages.at(-1)?.text).toBe("Answer");
+    expect(key(3)).toBe(key(5));
+    expect(key(4)).toBe(key(6));
+    expect(requests[6]!.headers.get("x-mycellios-max-credit-microunits")).toBe("10000");
+    releases.push(409, 409, 409);
+    await expect(owner.directSend({ ...chat, id: randomUUID() })).rejects.toMatchObject({ code: "BAD_GATEWAY" });
+    expect(requests).toHaveLength(10);
     expect(await system.bot.count({ where: { spaceId } })).toBe(0);
   }, 30000);
 });

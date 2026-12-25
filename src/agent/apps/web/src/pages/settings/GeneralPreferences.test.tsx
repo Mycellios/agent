@@ -111,7 +111,7 @@ it("does not pretend a conversation preference was saved when local storage is f
 it("lets the user change chat ordering without changing other preferences", async () => {
   const div = await render(<ConversationExtras />);
   const select = div.querySelector<HTMLSelectElement>('select[aria-label="Chat order"]')!;
-  expect(select.value).toBe("manual");
+  expect(select.value).toBe("inbox");
   await act(async () => { select.value = "unread-group"; select.dispatchEvent(new Event("change", { bubbles: true })); });
   expect(select.value).toBe("unread-group");
   expect(JSON.parse(localStorage.getItem("mycellios.general.v1")!).sidebarChatOrder).toBe("unread-group");

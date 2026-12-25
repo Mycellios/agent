@@ -1464,6 +1464,22 @@ describe("server-side failover", () => {
       return ctx;
     }
 
+    it.each([false, true])("gates Pi resolution of an unsaved metered backup (paid %s)", async (paidBackup) => {
+      const { model, state, calls } = await setup(false);
+      try {
+        state.savedBackups.length = 0;
+        Object.assign(state.ownerDefaults, { paidBackup });
+        await state.executor.continueRun(state.run.id, "worker");
+        const request = calls.mock.calls[0]![0];
+        const choice = request.fallbackModels!.find(c => c.connectionId === "backup-credential")!;
+        const resolved = request.resolveFallbackModel!(choice.provider, choice.id, choice.connectionId);
+        if (paidBackup) await expect(resolved).resolves.toMatchObject({ id: choice.id });
+        else await expect(resolved).rejects.toThrow(/approval/i);
+      } finally {
+        await model.close();
+      }
+    });
+
     it("asks before moving to a route the person never chose and that bills them", async () => {
       const { model, state, calls } = await askSetup();
       try {

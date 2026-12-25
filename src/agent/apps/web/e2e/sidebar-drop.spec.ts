@@ -6,7 +6,10 @@ import {
   rpc,
   signup,
   waitForSidebarTransitions,
+  useManualRoster,
 } from "./helpers";
+
+test.beforeEach(useManualRoster);
 
 test("drag bots into collapsed sections, another section's row, and group chats", async ({
   page,

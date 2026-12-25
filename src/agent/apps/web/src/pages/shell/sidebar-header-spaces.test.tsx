@@ -79,10 +79,22 @@ it("keeps the active project visible when folded and navigates to the selected M
   const onOpen = vi.fn();
   const project = { ...personal, name: "Finance", id: "p", isDefault: false, bots: [{ id: "mico" }] } as Space;
   await show({ onOpen, spaces: [personal, project] });
+  await act(async () => container.querySelector<HTMLButtonElement>('[aria-expanded="false"]')!.click());
   const find = () => Array.from(container.querySelectorAll("button")).find(button => button.textContent?.includes("Finance"));
   await act(async () => find()!.click());
   expect(onOpen).toHaveBeenCalledWith("p", "/app/mico");
   await show({ spaces: [personal, project], currentId: "p" });
   await act(async () => container.querySelector<HTMLButtonElement>("[aria-expanded]")!.click());
   expect(find()?.getAttribute("aria-current")).toBe("page");
+});
+
+it("keeps an unread side conversation visible even in a folded project", async () => {
+  const project = { ...personal, name: "Finance", id: "p", isDefault: false,
+    bots: [{ id: "mico", conversations: { unread: 1 } }] } as Space;
+  await show({ spaces: [personal, project] });
+  const toggle = container.querySelector<HTMLButtonElement>('[aria-expanded="false"]')!;
+  expect(toggle.querySelector('[data-project-signal="unread"]')).toBeTruthy();
+  await act(async () => toggle.click());
+  expect(toggle.querySelector("[data-project-signal]")).toBeNull();
+  expect(container.querySelector('[data-destination="p"] [data-project-signal="unread"]')).toBeTruthy();
 });

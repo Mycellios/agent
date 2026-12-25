@@ -156,6 +156,11 @@ describe("redaction", () => {
     });
   });
 
+  it("redacts account keys used for both models and Micos", () => {
+    const key = "myc_live_a-b_cdef01_" + "x".repeat(43);
+    expect(redactSensitiveText("key " + key)).not.toContain(key);
+  });
+
   it("redacts secrets embedded in free text", () => {
     const redacted = redactSensitiveText(
       "user person@example.com used Bearer supersecret and token=abc123",

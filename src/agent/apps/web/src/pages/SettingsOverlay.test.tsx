@@ -123,6 +123,7 @@ vi.mock("../lib/rpc", () => ({
     bots: { list: () => spaceBots(spaceId) },
   }),
 }));
+vi.mock("./settings/ApiKeysSettings", () => ({ ApiKeysSettingsPanel: () => <p>Account keys panel</p> }));
 vi.mock("./BillingSettingsPanel", () => ({ BillingSettingsPanel: () => null }));
 vi.mock("./SkillLibrarySettings", () => ({ SkillLibrarySettings: () => null }));
 vi.mock("./MemorySettingsOverlay", () => ({
@@ -714,7 +715,7 @@ it("opens channels and members of a Space someone else owns, without the Space p
     onLeaveSpace,
   });
   try {
-    expect(navIds(view.container)).toEqual(["settings-nav-space-channels", "settings-nav-space-members"]);
+    expect(navIds(view.container)).toEqual(["settings-nav-space-channels", "settings-nav-space-members", "settings-nav-api-keys"]);
     expect(view.container.querySelector('[data-testid="user-settings"]')?.getAttribute("data-settings-section"))
       .toBe("space-channels");
     await view.rerender({ space: { id: "space-shared", name: "Launch", role: "member" }, spaces,
@@ -724,6 +725,9 @@ it("opens channels and members of a Space someone else owns, without the Space p
     expect(view.container.querySelector("[data-testid=\"settings-space\"]")?.tagName).toBe("P");
     await act(async () => panel?.click());
     expect(onLeaveSpace).toHaveBeenCalledWith("space-shared");
+    await view.rerender({ space: { id: "space-shared", name: "Launch", role: "member" }, spaces,
+      section: "api-keys", spaceMembersEnabled: true });
+    expect(view.container.textContent).toContain("Account keys panel");
   } finally {
     await view.cleanup();
   }
@@ -747,4 +751,17 @@ it("starts talking before opening either advanced voice section", async () => {
   } finally {
     await cleanup();
   }
+});
+
+it("opens API keys from General without selecting a Space or loading Micos", async () => {
+  const onSectionChange = vi.fn();
+  const view = await render({ section: "general", onSectionChange });
+  try {
+    const button = [...view.container.querySelectorAll<HTMLButtonElement>(".rk-settings-shortcuts button")]
+      .find((item) => item.textContent?.includes("API keys"));
+    await act(async () => button!.click());
+    expect(onSectionChange).toHaveBeenCalledWith("api-keys");
+    expect(view.container.textContent).toContain("Account keys panel");
+    expect(view.container.querySelector('[data-testid="settings-space"]')).toBeNull();
+  } finally { await view.cleanup(); }
 });

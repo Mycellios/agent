@@ -171,6 +171,7 @@ it("opens integrations and keeps the existing account actions and links", async 
     "Settings",
     "Mycellios on your phone",
     "Get Mycellios Desktop",
+    "Mycellios Engine",
     "What's new",
     "Log out",
   ]);
@@ -178,6 +179,18 @@ it("opens integrations and keeps the existing account actions and links", async 
     "Account menu for Demo User",
   );
 });
+
+it.each(["web", "desktop"])("opens Engine without account data on %s", async (platform) => {
+  if (platform === "desktop") bridge("idle");
+  await render();
+  const link = [...document.querySelectorAll('[data-slot="popover-content"] a')].find(
+    (row) => row.textContent === "Mycellios Engine",
+  );
+  expect(link?.getAttribute("href")).toBe("https://www.mycellios.com/engine");
+  expect(link?.getAttribute("target")).toBe("_blank");
+  expect(link?.getAttribute("rel")).toBe("noopener noreferrer");
+});
+
 it("omits Board when unavailable", async () => {
   await render();
   expect(document.querySelector('[data-slot="popover-content"]')?.textContent).not.toContain(

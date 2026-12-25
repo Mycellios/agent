@@ -6,7 +6,10 @@ import {
   openUserSettings,
   rpc,
   signup,
+  useManualRoster,
 } from "./helpers";
+
+test.beforeEach(useManualRoster);
 
 test("pinned bots and sidebar sections persist", async ({ page }, testInfo) => {
   const stamp = Date.now();

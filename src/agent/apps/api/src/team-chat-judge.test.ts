@@ -319,12 +319,14 @@ describe("team chat engagement judge", () => {
   it.each(["saved", "lookup failure"])(
     "judges with optional owner timezone (%s)",
     async (state) => {
-      const findUnique = vi.fn(async () => ({ timezone: "Pacific/Auckland" }));
-      if (state === "lookup failure") {
-        findUnique.mockRejectedValueOnce(new Error("lookup unavailable"));
-      }
+      const findUnique = vi.fn(async ({ select }: { select: { automaticModel?: boolean } }) => {
+        if (select.automaticModel) return { automaticModel: true };
+        if (state === "lookup failure") throw new Error("lookup unavailable");
+        return { timezone: "Pacific/Auckland" };
+      });
       const prisma = {
         user: { findUnique },
+        userModelCredential: { findMany: vi.fn(async () => []) },
         deploymentSettings: { findUnique: vi.fn(async () => null) },
         userModelPreference: { findFirst: vi.fn(async () => null) },
         usageRecord: { create: vi.fn(async () => ({ id: "usage-1" })) },

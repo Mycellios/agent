@@ -1,3 +1,4 @@
+import { verifyAccountMicoKey } from "./account-mico-key.js";
 import { createHash } from "node:crypto";
 import {
   isReservedCredentialName,
@@ -34,13 +35,13 @@ import { readBoundedBody } from "./http-body.js";
 export async function authenticateMicoRoutine(
   prisma: PrismaClient, botId: string, authorization: string | undefined,
 ) {
-  if (!authorization || authorization.length > 64 || botId.length > 128) return null;
-  const bearer = /^Bearer (myc[rk]_[A-Za-z0-9_-]{43})$/i.exec(authorization);
+  if (!authorization || authorization.length > 70 || botId.length > 128) return null;
+  const bearer = /^Bearer ((?:myc[rk]_|myc_live_[A-Za-z0-9_-]{10}_)[A-Za-z0-9_-]{43})$/i.exec(authorization);
   if (!bearer) return null;
   const token = bearer[1]!;
   return runAsSystem("resolve bearer credential for the Mico routine API", () =>
-    token.startsWith(MICO_API_KEY_PREFIX)
-      ? findMicoApiKeyRoutineCredential(prisma, botId, token)
+    token.startsWith(MICO_API_KEY_PREFIX) || token.startsWith("myc_live_")
+      ? findMicoApiKeyRoutineCredential(prisma, botId, token, verifyAccountMicoKey)
       : findMicoRoutineCredential(prisma, botId, token),
   );
 }

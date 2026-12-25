@@ -1557,7 +1557,7 @@ msgstr ""
 
 #: src/pages/MessagingSettingsOverlay.tsx
 msgid "Conversations"
-msgstr ""
+msgstr "Unterhaltungen"
 
 #: src/components/ComputersUnavailableHint.tsx
 #: src/pages/model-settings/connection-controls.tsx
@@ -4554,7 +4554,7 @@ msgstr ""
 
 #: src/pages/RoutineRunHistory.tsx
 msgid "Run history"
-msgstr ""
+msgstr "Ausführungsverlauf"
 
 #: src/pages/shell/use-routine-editor.ts
 msgid "Run time must be in the future."
@@ -9029,6 +9029,42 @@ msgstr "{0} Micos mit Fehlern"
 #: src/pages/shell/needs-you-group.tsx
 msgid "Hide these alerts"
 msgstr "Diese Hinweise ausblenden"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "1 pending decision"
+msgstr "1 offene Entscheidung"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "{count} pending decisions"
+msgstr "{count} offene Entscheidungen"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "1 unread chat"
+msgstr "1 ungelesener Chat"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "{chats} unread chats"
+msgstr "{chats} ungelesene Chats"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Waiting for your reply"
+msgstr "Warten auf deine Antwort"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Back to Micos"
+msgstr "Zurück zu Micos"
+
+#: src/pages/Shell.tsx
+msgid "Back to Activity"
+msgstr "Zurück zur Aktivität"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "{count} conversations wait for you"
+msgstr "{count} Unterhaltungen warten auf dich"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "What's new"
+msgstr "Neuigkeiten"
 
 msgid "Keep for memory reviews"
 msgstr "Für Gedächtnisprüfungen reservieren"

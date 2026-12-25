@@ -196,8 +196,10 @@ import {
   stableJsonValue,
   toolEffectIdempotencyKey,
 } from "@mycellios/core/node/approval-effect-key";
-import type { McpServer, Prisma, PrismaClient, ThreadEvents, WebPresence } from "@mycellios/db";
+import type { McpServer, PrismaClient, ThreadEvents, WebPresence } from "@mycellios/db";
 import {
+  Prisma,
+  clearRunTurnCheckpoints,
   appendEventInTransaction,
   countUnreadInboxChats,
   createSpaceForMember,
@@ -560,7 +562,7 @@ import {
 import { renderRoutineHandoff } from "./routine-context.js";
 import { lazyRunComputer } from "./run-computer.js";
 import { escalateFailureToPrincipal } from "./principal-help.js";
-import { autoRecoveryDelayMs, mayAutoRecover } from "./run-auto-recovery.js";
+import { delayForAttempt, mayAutoRecover, recoverableWebhookFailure } from "./run-auto-recovery.js";
 import {
   commitConsumedRunSecret,
   loadRunLocation,
@@ -4667,6 +4669,8 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
       let desktopRunDispatched = false;
       // The first runtime event or tool call starts the turn; it may have effects from then on.
       let turnStarted = false;
+      let progressOnly = true;
+      let savedSwitchCheckpoint = false;
       let runCompleted = false;
       let lastLeaseCheckAt = 0;
       let retainComputerLease = false;
@@ -10849,6 +10853,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
         };
         const applyTool = async (...params: Parameters<typeof dispatchTool>) => {
           turnStarted = true;
+          progressOnly = false;
           if (params[0] !== QUICK_CHAT_REACTION_TOOL) reactionBlocked = true;
           if (desktopUpdateRequested) return pauseForRestart();
           // While its PC is away, a server turn's first computer call pauses it before any effect
@@ -11262,6 +11267,12 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
           try {
             fallbackModels = automaticBackupChain({
               saved: configuredBackups,
+              main: main?.credential ? {
+                provider: main.provider,
+                modelId: main.modelId,
+                credentialId: main.credential.id,
+                thinkingLevel: main.thinkingLevel,
+              } : undefined,
               ranked: main?.rankedConnections,
               primary: { provider: runModelProvider, modelId: runModelId, credentialId: credential?.id },
               ...(await backupConnectionsPromise),
@@ -11820,22 +11831,16 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
               resolveFallbackModel: fallbackModelKeys.size
                 ? async (provider, modelId, connectionId) => {
                     const key = fallbackKey(provider, modelId, connectionId);
-                    if (!fallbackModelKeys.has(key))
-                      throw new Error("Backup model is not selected");
-                    return capBriefModel(await resolveConnectedModel(
+                    const choice = fallbackModels.find(candidate =>
+                      fallbackKey(candidate.provider, candidate.modelId, candidate.credentialId) === key);
+                    if (!choice) throw new Error("Backup model is not selected");
+                    const model = await resolveConnectedModel(
                       { userId: run.userId, spaceId: run.spaceId },
                       provider,
                       modelId,
                       (values) => runSecrets.push(...values),
                       true,
-                      fallbackModels.find(
-                        (candidate) =>
-                          fallbackKey(
-                            candidate.provider,
-                            candidate.modelId,
-                            candidate.credentialId,
-                          ) === key,
-                      )?.thinkingLevel ?? null,
+                      choice.thinkingLevel ?? null,
                       connectionId,
                       (id) => resolvedBackupCredentials.set(key, id),
                       undefined,
@@ -11845,7 +11850,15 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
                         authKind: route.oauth ? "oauth" : "api_key",
                         managed: !route.ownCredential,
                       })),
-                    ), briefRun || loopsRun);
+                    );
+                    // Check the actual payer before Pi can use the model. A rejected candidate
+                    // lets Pi try the next connection, just as server failover does.
+                    const approved = !backupApprovalUsed && (choice === approvedBackup || choice === approvedNativeBackup);
+                    const cost = resolvedBackupCosts.get(key) ?? routeCostClass({ provider, modelId });
+                    if (automaticBackup && !approved && !movesWithoutChoice(choice, configuredBackups, cost, allowPaidBackup)) {
+                      throw new ModelAccountError("This paid backup requires approval.");
+                    }
+                    return capBriefModel(model, briefRun || loopsRun);
                   }
                 : undefined,
               onModelChange: async (provider, modelId, connectionId, checkpoint, primaryQuotaResetAt) => {
@@ -11862,6 +11875,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
                   const saved = JSON.parse(checkpoint);
                   saved.effectOccurrences = effectOccurrences;
                   await saveRunTurnCheckpoint(deps.prisma, run, workerId, fence, JSON.stringify(saved));
+                  savedSwitchCheckpoint = true;
                 }
                 const automaticForSwitch = automaticBackup && (!quotaBackupEligible || primaryQuotaResetAt === undefined ||
                   await stillAllowsQuotaBackup().catch(() => false));
@@ -12236,6 +12250,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
           let takeoverBlocked = false;
           for await (const event of withRuntimeCleanup(runtimeEvents, runAbortController, stallWatch)) {
             turnStarted = true;
+            if (event.type !== "progress" || !event.activity || event.waiting) progressOnly = false;
             if (desktopUpdateRequested) { await pauseForRestart(); return; }
             if (approvalPausePending || restartPausePending || pcPausePending) return;
             if (!leaseValid) return;
@@ -13246,27 +13261,50 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
           // outage, a crashed native agent, a sandbox host error) goes back to the queue and starts
           // again later, so the person sees no failure unless every try fails (run-auto-recovery.ts).
           const recoveryMessage = userRunError(error);
-          const recoveryDelay = !turnStarted && !desktopRunDispatched && !scripted && !memberRun && !messagingChannelRun &&
+          const webhook = run.trigger === "webhook";
+          const untouchedWebhook = webhook && progressOnly && !latestRestartCapture && !storedTurnCheckpoint &&
+            !effectOccurrences.length && !handedOff && !privateLane && !managedRoutineRun && !splitChat &&
+            !thread.externalConversationId && !thread.memberUserId && !isSharedChannelThread(thread) &&
+            thread.userId === run.userId && thread.spaceId === run.spaceId &&
+            bot.userId === run.userId && bot.spaceId === run.spaceId &&
+            !nativeEngine && (leaseTarget.agentEngine ?? "pi") === "pi" && !run.modelPinned &&
+            (!turnModel || (turnModel.failover && !turnModel.failover.pendingCharge && !turnModel.failover.approval)) &&
+            !turnModel?.nativeQuotaBackup && !turnModel?.quotaResume;
+          const startupRecovery = !turnStarted && mayAutoRecover(run.trigger, error, recoveryMessage);
+          const webhookRecovery = untouchedWebhook && recoverableWebhookFailure(recoveryMessage);
+          const canRecover = startupRecovery || webhookRecovery;
+          const recoveryDelay = canRecover && !desktopRunDispatched && !scripted && !memberRun && !messagingChannelRun &&
             !thread.groupId && !takeoverResume && !heldForTakeover && !run.checkpoint && !checkpointLoadError &&
-            !turnCheckpoint && !runningHelpers.size && leaseValid && !deps.shutdownSignal?.aborted && !assembled.trim() &&
-            mayAutoRecover(run.trigger, error, recoveryMessage)
-            ? autoRecoveryDelayMs({
-                error, message: recoveryMessage, trigger: run.trigger,
-                // Without a count the failure stands, so a failing database never hides it.
-                attempts: await Promise.resolve().then(() => deps.prisma.attempt.count({ where: { runId } })).catch(() => 0),
-              })
+            !turnCheckpoint && !runningHelpers.size && leaseValid && !deps.shutdownSignal?.aborted && !assembled.trim()
+            // Without a count the failure stands, so a failing database never hides it.
+            ? delayForAttempt(await Promise.resolve().then(() => deps.prisma.attempt.count({ where: { runId } })).catch(() => 0))
             : undefined;
           if (recoveryDelay !== undefined && !await receivedOutsideMessage()) {
             const wakeAt = new Date(Date.now() + recoveryDelay);
             const released = await deps.prisma.$transaction(async (tx) => {
+              if (webhook && (
+                await tx.event.count({ where: { runId, type: "agent.tool.called" } }) ||
+                await tx.message.count({ where: { runId, threadId: thread.id, role: "bot" } })
+              )) return false;
+              // Pi saves a transcript before switching providers, even before its first output.
+              // Only this attempt's switch snapshot may be discarded. All real effects still fence replay.
+              const switchOnly = webhookRecovery && savedSwitchCheckpoint;
               const updated = await tx.run.updateMany({
                 where: {
                   id: runId, status: "running", leaseOwner: workerId, leaseFence: fence,
-                  task: { paused: false }, firstResponseAt: null, effects: { none: {} },
+                  task: { paused: false }, firstResponseAt: null,
+                  effects: { none: switchOnly
+                    ? { NOT: { kind: RUN_TURN_CHECKPOINT_KIND, status: RUN_TURN_CHECKPOINT_KIND } }
+                    : {} },
                 },
-                data: { status: "queued", wakeAt, leaseOwner: null, leaseExpiresAt: null },
+                data: {
+                  status: "queued", wakeAt, leaseOwner: null, leaseExpiresAt: null,
+                  // Resolve the primary and currently permitted backups again on the next lease.
+                  ...(webhookRecovery && turnModel?.failover ? { modelExecution: Prisma.DbNull } : {}),
+                },
               });
               if (updated.count !== 1) return false;
+              if (switchOnly) await clearRunTurnCheckpoints(tx, [runId]);
               await tx.attempt.update({
                 where: { id: attempt.id },
                 data: { status: "interrupted", finishedAt: new Date() },

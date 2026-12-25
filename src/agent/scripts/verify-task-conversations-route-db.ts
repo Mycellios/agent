@@ -13,6 +13,7 @@ process.env.CONTENT_ENCRYPTION = "off";
 const { createDb, asSystem, runAsTenant, createThreadEvents, createRepos, claimMicoRun } = await import("@mycellios/db");
 const { taskInboxRoutes } = await import("../apps/api/src/routes/task-inbox.js");
 const { developmentRoutes } = await import("../apps/api/src/routes/development.js");
+const { appContract } = await import("@mycellios/contracts");
 const { resolveThreadTarget } = await import("../apps/api/src/thread-target.js");
 const { routineCalendar } = await import("../apps/api/src/routine-calendar.js");
 const { sporeRewards, usageDashboard } = await import("../apps/api/src/usage-dashboard.js");
@@ -87,7 +88,7 @@ try {
   assert.equal(target.threadId, first.threadId);
   assert.equal("projectSessionId" in target, false);
   checks.push("real starts retain nonce identity and create independent normal Mico task conversations");
-  const development = Object.fromEntries(["open", "rename", "list", "requests", "status", "projects", "saveProject", "removeProject", "projectTask", "primaryRun", "archive", "restore", "remove", "branch"].map(name => [name, handler]));
+  const development = Object.fromEntries(Object.keys(appContract.development).map(name => [name, handler]));
   const dev = developmentRoutes({ deps, authed: { development } } as never).development as unknown as Record<string, (v: unknown) => Promise<any>>;
   const tabs = await runAsTenant(actor, () => dev.list!({ context: { actor }, input: { botId: bot.id } }));
   assert.equal(tabs.length, 2);

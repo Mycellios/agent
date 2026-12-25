@@ -17,6 +17,7 @@ import {
   RoutineWatchRetry,
   readItems,
   resolveWatchPath,
+  routineTaskInstructions,
   stableStringify,
   tickRoutineWatch,
   toolResultText,
@@ -1123,6 +1124,18 @@ describe("pending watch", () => {
   afterEach(() => {
     if (saved === undefined) delete process.env.MYCELLIOS_PENDING_REVIEW;
     else process.env.MYCELLIOS_PENDING_REVIEW = saved;
+  });
+
+  it("treats old items as a review, keeping untrusted details out of owner instructions", async () => {
+    const now = new Date();
+    const { deps } = depsWith([old("a", 3, now)]);
+    const tick = await tickRoutineWatch(deps, { ...target, name: "Review" }, { threadId: "t1", botId: "b1" }, now);
+    expect(tick.run).toBe(true);
+    if (!tick.run) return;
+    expect(tick.note).toContain("item a");
+    expect(tick.note).not.toContain("changed");
+    expect(tick.note).toContain("same task");
+    expect(routineTaskInstructions("Review" + tick.note)).toBe("Review");
   });
 
   it("reads only this Mico's open items", async () => {

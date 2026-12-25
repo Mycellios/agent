@@ -15,7 +15,8 @@ import { DesktopCompanions } from "../components/DesktopCompanions";
 import { FloatingChatButton } from "../components/FloatingChatButton";
 import { Dive } from "../components/Dive";
 import { MicoEdgeDock } from "../components/MicoEdgeDock";
-import { getGeneralPreferences } from "../lib/general-preferences";
+import { FreeSetupNotice, defaultTeamLead, failedFreeModel, useDeviceSetup, usesMainModel, useChatWelcome, useFreeSetup } from "./shell/free-setup";
+import { getGeneralPreferences, setGeneralPreferences } from "../lib/general-preferences";
 import { Meeting } from "./shell/meeting";
 import { SideQuestion, type SideQuestionTarget } from "./shell/side-question";
 import { isInstalledWebApp, pushSupported, useWebPushPresence, usesServerPush } from "../lib/web-push";
@@ -286,8 +287,7 @@ import { SendToGroupContext } from "../components/SendToGroup";
 import { closeBeside, openBeside, pruneBeside, showBeside, updateBeside, useBeside } from "../lib/conversation-pane";
 import { micoConversationScope } from "../lib/sidebar-conversations";
 import { SidebarViewMenu } from "./shell/sidebar-view-menu";
-import { NeedsYouGroup } from "./shell/needs-you-group";
-import { NeedsYouOverview } from "../components/NeedsYouOverview";
+import { ActivityButton, NeedsYouOverview, needsYouUnavailable, useActivityFeed } from "../components/NeedsYouOverview";
 import { sendFirstMessage } from "../lib/new-conversation";
 import { MessagePinsContext, PinnedMessagesButton, useMessagePins } from "../components/PinnedMessages";
 import { ChatSearchButton } from "../components/ChatSearch";
@@ -360,6 +360,7 @@ import { ResizableSidePanel } from "./ResizableSidePanel";
 import { RoutineEditor } from "./RoutineEditor";
 import { SpaceSearchResults } from "./SpaceSearch";
 import { settingsKeywords } from "./settings/navigation";
+import { ChatPreferences } from "./onboarding/FirstRunPreferences";
 import { AgentImportForm } from "./shell/agent-import";
 import { ArchivedChats } from "./shell/archived-chats";
 import { BotSettings } from "./shell/bot-panel";
@@ -455,6 +456,12 @@ const MOBILE_SIDEBAR_SWIPE_EDGE_PX = 32;
 const MOBILE_SIDEBAR_SWIPE_DISTANCE_PX = 56;
 function threadSnapshotSignal(parent: AbortSignal, timeout = THREAD_SNAPSHOT_TIMEOUT_MS): AbortSignal {
   return anySignal([parent, AbortSignal.timeout(timeout)]);
+}
+
+// A successful folder edit should reveal its destination in the roster.
+function revealFolderOrder() {
+  if (getGeneralPreferences().sidebarChatOrder !== "inbox") return;
+  try { setGeneralPreferences({ sidebarChatOrder: "manual" }); } catch { /* Storage may be unavailable. */ }
 }
 
 export function ShellPage() {
@@ -560,6 +567,7 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
     [],
   );
   const [searchParams, setSearchParams] = useSearchParams();
+  const activityView = !guestMode && !floatingChat && searchParams.get("view") === "activity";
   useAndroidShortcut(setSearchParams);
   // Mirrors searchParams for effects that only need to read it once on run,
   // not re-run on every unrelated query-param change (e.g. the SSE subscribe
@@ -574,7 +582,7 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
     (pathname: string) => {
       if (searchParamsRef.current.get("view") === "direct" && directAllowed) return;
       const search = new URLSearchParams(shellOverlaySearch(searchParamsRef.current));
-      if (searchParamsRef.current.get("view") === "library" || searchParamsRef.current.get("view") === "memory") {
+      if (searchParamsRef.current.get("view") === "activity" || searchParamsRef.current.get("view") === "library" || searchParamsRef.current.get("view") === "memory") {
         for (const key of ["view", "file", "libraryBot", "note", "memory"]) {
           const value = searchParamsRef.current.get(key);
           if (value) search.set(key, value);
@@ -1162,7 +1170,7 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
     setScreenLoadError(null);
   }, [computerBot?.id, screenUrl]);
   const activeGroup = groups.find((group) => group.id === groupId);
-  const openChat = groupId ? `group:${groupId}` : active ? `bot:${active.id}` : null;
+  const openChat = activityView ? null : groupId ? `group:${groupId}` : active ? `bot:${active.id}` : null;
   if (readVisit.current.chat !== openChat) {
     readVisit.current = { chat: openChat, visit: readVisit.current.visit + 1 };
   }
@@ -1305,7 +1313,7 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
   // otherwise the auto-read below would undo the action on the next window focus.
   const markBotReadIfVisible = useCallback(
     (id: string) => {
-      if (manuallyUnread.current.has(id) || newConversation) return;
+      if (activityView || manuallyUnread.current.has(id) || newConversation) return;
       if (document.visibilityState === "visible" && document.hasFocus()) {
         const visit = readVisit.current.visit;
         void markBotRead(
@@ -1319,7 +1327,7 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
           .catch(() => undefined);
       }
     },
-    [markBotRead, captureReadBoundary, newConversation],
+    [markBotRead, captureReadBoundary, newConversation, activityView],
   );
   /** The new-messages banner's Mark as read: the divider goes and the open chat counts as read. */
   const markReadFromBanner = useCallback(() => {
@@ -2044,7 +2052,7 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
 
   useEffect(() => {
     // A task conversation is read once its own snapshot loads, like the main chat on open.
-    if (!active || !taskThreadLoaded) return;
+    if (activityView || !active || !taskThreadLoaded) return;
     // Opening a bot clears the manual unread flag so it can auto-read again.
     manuallyUnread.current.delete(active.id);
     const markVisibleBotRead = () => {
@@ -2057,7 +2065,7 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
       window.removeEventListener("focus", markVisibleBotRead);
       document.removeEventListener("visibilitychange", markVisibleBotRead);
     };
-  }, [active?.id, markBotReadIfVisible, taskThreadLoaded]);
+  }, [active?.id, markBotReadIfVisible, taskThreadLoaded, activityView]);
 
   useEffect(() => {
     if (!active) return;
@@ -2203,7 +2211,7 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
   }, [active?.id, markBotReadIfVisible, notifyBrowserForEvent, threadLoadAttempt]);
 
   useEffect(() => {
-    if (!groupId || !activeGroup) return;
+    if (activityView || !groupId || !activeGroup) return;
     manuallyUnread.current.delete(activeGroup.id);
     readVisibleGroups.current.delete(groupId);
     const markVisibleGroupRead = () => {
@@ -2327,7 +2335,7 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
       const left = snapshotRef.current;
       if (left?.groupId === groupId) queryClient.setQueryData(threadKey, left);
     };
-  }, [activeGroup?.id, groupId, notifyBrowserForEvent]);
+  }, [activeGroup?.id, groupId, notifyBrowserForEvent, activityView]);
 
   const sidebarSpaces = useMemo(
     () =>
@@ -2441,7 +2449,7 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
     [],
   );
   const openSpaceChat = useCallback(
-    (spaceId: string, path: string) => {
+    (spaceId: string, path: string, fromActivity = false) => {
       setMobileSidebarOpen(false);
       const request = ++spaceSwitchRequest.current;
       const previousEffective = selectedSpaceId() ?? bootstrapMe?.spaceId;
@@ -2484,7 +2492,7 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
             }
           }
         }
-        navigate(path, { state: { conversationSwitch: true } });
+        navigate(path, { state: { conversationSwitch: true, fromActivity } });
         return;
       }
       const reload = () => {
@@ -2848,12 +2856,12 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
   // Desktop keeps the recent text of side conversations opened in the account's default Space
   // (never a shared Space, where membership can end) to paint them while their history loads.
   const desktopHistorySaved = useRef<string | undefined>(undefined);
-  const defaultDesktopHistorySpace = currentSpaceId && spaces.some(space => space.id === currentSpaceId && space.isDefault)
+  const currentAccountSpaceId = currentSpaceId && spaces.some(space => space.id === currentSpaceId && space.isDefault)
     ? currentSpaceId : null;
-  const desktopHistoryScope = useMemo(() => userId && bootstrapMe?.userId === userId && defaultDesktopHistorySpace &&
+  const desktopHistoryScope = useMemo(() => userId && bootstrapMe?.userId === userId && currentAccountSpaceId &&
     taskScope && !guestMode && desktopBridge()?.conversationHistory
-    ? { userId, spaceId: defaultDesktopHistorySpace, botId: taskScope.botId, threadId: taskScope.taskThreadId } : null,
-  [bootstrapMe?.userId, defaultDesktopHistorySpace, guestMode, taskScope, userId]);
+    ? { userId, spaceId: currentAccountSpaceId, botId: taskScope.botId, threadId: taskScope.taskThreadId } : null,
+  [bootstrapMe?.userId, currentAccountSpaceId, guestMode, taskScope, userId]);
   const desktopHistoryRunActive = Boolean(activeSnapshot?.run &&
     !["completed", "failed", "cancelled"].includes(activeSnapshot.run.status));
   useEffect(() => {
@@ -2952,8 +2960,8 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
       // the same history again and could block scrolling to the pending question.
       setScrollRequest({ messageId: jumpTargetId(transcriptRef.current, question.id), nonce: ++jumpGeneration.current });
     }
-    setSearchParams(next, { replace: true });
-  }, [searchParams, inGroup, activeSnapshot, waitingForAnswer, answerableAskIds, setSearchParams]);
+    setSearchParams(next, { replace: true, state: locationState });
+  }, [searchParams, inGroup, activeSnapshot, waitingForAnswer, answerableAskIds, setSearchParams, locationState]);
   const dismissableAskIds = useMemo(
     () => dismissableAskMessageIds(activeSnapshot, userId),
     [activeSnapshot, userId],
@@ -3047,24 +3055,28 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
   useLayoutEffect(() => {
     transcriptRef.current = transcript;
   }, [transcript]);
-  // An untouched Mico chat asks for its welcome once per model setup; the server queues at most
-  // one, and none after any run or message, so repeats and races are harmless.
-  const welcomeAttempts = useRef(new Set<string>());
-  const welcomeKey =
+  const lead = currentAccountSpaceId ? defaultTeamLead(bots) : undefined;
+  const waitingForModel = Boolean(bootstrapMe?.needsModel && !guestMode && !inGroup && active && usesMainModel(active));
+  const pendingTeam = waitingForModel && bootstrapMe && active && userId === bootstrapMe.userId &&
+    currentSpaceId === bootstrapMe.spaceId && active.spaceId === currentSpaceId
+    ? { userId, spaceId: bootstrapMe.spaceId, leadId: lead?.id ?? active.id } : null;
+  const onFreeSetupReady = useCallback((me: Me) => {
+    setBootstrapMe(current => current?.userId === me.userId && current.spaceId === me.spaceId ? me : current);
+    queryClient.setQueryData(queries.me.queryKey(), me);
+    void queryClient.invalidateQueries({ queryKey: queries.models.credentials.queryKey() });
+  }, [queries]);
+  const connectedFailure = Boolean(!newConversation && !inGroup && !guestMode && !taskScope && failedBot &&
+    failedRun?.trigger !== "routine" && failedFreeModel(failedBot, bootstrapMe?.defaultModel, failedRun?.modelId));
+  const deviceSetup = useDeviceSetup(rpc, bootstrapMe,
+    (pendingTeam || connectedFailure) && !taskScope && !guestMode && !inGroup && active && !active.archivedAt &&
+    active.spaceId === bootstrapMe?.spaceId && userId === bootstrapMe?.userId && overlay?.kind !== "settings" ? active : null,
+    saveChatModel);
+  const freeSetup = useFreeSetup(rpc, pendingTeam, deviceSetup.busy || overlay?.kind === "settings", onFreeSetupReady, Boolean(lead && !taskScope), bootstrapMe);
+  useChatWelcome(rpc, bootstrapMe, active, Boolean(
     !inGroup && !taskScope && active && !active.archivedAt && activeSnapshot && !activeSnapshot.run &&
     activeSnapshot.olderCursor == null && pendingMessages.length === 0 &&
     !activeSnapshot.messages.some((message) => message.role === "user" || message.role === "bot")
-      ? [active.id, active.modelProvider, active.modelId, active.agentEngine, bootstrapMe?.defaultModel].join("|")
-      : null;
-  useEffect(() => {
-    if (!welcomeKey || welcomeAttempts.current.has(welcomeKey)) return;
-    welcomeAttempts.current.add(welcomeKey);
-    const botId = welcomeKey.split("|")[0]!;
-    void Promise.resolve()
-      .then(() => rpc.bots.welcome({ botId }))
-      .then(({ queued }) => (queued ? refreshBots() : undefined))
-      .catch(() => undefined);
-  }, [welcomeKey, rpc, refreshBots]);
+  ), refreshBots);
   const transcriptArtifactTarget = useMemo<ArtifactTarget>(
     () => (inGroup ? { groupId: groupId ?? "" } : { botId: active?.id ?? "" }),
     [active?.id, groupId, inGroup],
@@ -3538,7 +3550,7 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
     async (text: string, mentions: ComposerMention[], clientNonce: string, delivery?: "queue" | "steer", origin?: SendOrigin) => {
       const initialBotTarget = activeBotId.current;
       const initialGroupTarget = activeGroupId.current;
-      if ((!initialBotTarget && !initialGroupTarget) || sendingRef.current ||
+      if (waitingForModel || (!initialBotTarget && !initialGroupTarget) || sendingRef.current ||
         (taskScope && activeSnapshot?.threadId !== taskScope.taskThreadId)) return false;
       const originThreadKey = initialGroupTarget ?? initialBotTarget;
       const attachments = attachmentsForThread(pendingAttachments, originThreadKey);
@@ -3725,6 +3737,7 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
       pushPublicKey,
       navigate,
       pendingAttachments,
+      waitingForModel,
       sending,
       suggestNext,
       isMobileSidebar,
@@ -3741,7 +3754,7 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
   const sendNewConversation = useCallback(
     async (text: string, mentions: ComposerMention[], clientNonce: string, _delivery?: "queue" | "steer", origin?: SendOrigin) => {
       const botTarget = activeBotId.current;
-      if (!newConversation || !botTarget || activeGroupId.current || sendingRef.current || !conversationScope) return false;
+      if (waitingForModel || !newConversation || !botTarget || activeGroupId.current || sendingRef.current || !conversationScope) return false;
       const attachments = attachmentsForThread(pendingAttachments, botTarget);
       const plan = resolveComposerSendPlan({ text, mentions, hasAttachments: attachments.length > 0 });
       if (!plan.shouldSend) return false;
@@ -3806,7 +3819,7 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
         setSending(false);
       }
     },
-    [newConversation, conversationScope, pendingAttachments, rpc, shellSpaceId, floatingChat, t, pendingSendScope, beginPendingSend, suggestNext, isMobileSidebar, setPcAwayBackupBotId],
+    [waitingForModel, newConversation, conversationScope, pendingAttachments, rpc, shellSpaceId, floatingChat, t, pendingSendScope, beginPendingSend, suggestNext, isMobileSidebar, setPcAwayBackupBotId],
   );
   const stopRun = useCallback(async () => {
     if (sending) return;
@@ -4636,7 +4649,7 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
         const request = contextBot
           ? rpc.bots.update({ botId: contextBot.id, sectionId })
           : rpc.groups.update({ groupId: contextGroup!.id, sectionId });
-        void request.then(() => refreshBots());
+        void request.then(() => { revealFolderOrder(); return refreshBots(); });
       }}
       onCreateSection={() => {
         setNewSectionTarget(
@@ -4878,9 +4891,9 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
     const history = desktopBridge()?.conversationHistory;
     const destinationKey = destinationTask &&
       spaceQueries(userId ?? null, shellSpaceId, destinationTask).threads.get.queryKey({ input: { botId: active.id } });
-    if (threadId && destinationKey && userId && state?.me?.userId === userId && defaultDesktopHistorySpace && history &&
+    if (threadId && destinationKey && userId && state?.me?.userId === userId && currentAccountSpaceId && history &&
       !guestMode && !queryClient.getQueryData(destinationKey)) {
-      const scope = { userId, spaceId: defaultDesktopHistorySpace, botId: active.id, threadId };
+      const scope = { userId, spaceId: currentAccountSpaceId, botId: active.id, threadId };
       void history.read(scope).then(recent => {
         if (selection === conversationSelection.current && !queryClient.getQueryData(destinationKey)) {
           showLocalConversationText(scope, recent);
@@ -5006,7 +5019,7 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
         };
   const toolsScope = JSON.stringify([userId, currentSpaceId, active?.id, taskScope?.taskThreadId]);
   const canShowTools = !guestMode && !isMobileSidebar && userId && currentSpaceId && active &&
-    !floatingChat && !inGroup && !networkView && !libraryView && !memoryView && !marketplaceView && !workflowView && !scheduleView && !usageView && !taskView && !routineView;
+    !floatingChat && !inGroup && !activityView && !networkView && !libraryView && !memoryView && !marketplaceView && !workflowView && !scheduleView && !usageView && !taskView && !routineView;
   const toolsOpen = !!canShowTools && toolsTarget === toolsScope;
   const toolsVisible = toolsOpen && !panel && adeWidth !== 0;
   const closeDevelopmentTools = () => {
@@ -5015,7 +5028,7 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
   };
   const renderHeaderActions = (close?: () => void) => (
     <>
-    {active && currentSpaceId && !inGroup && !taskScope && !call && !voiceConversation && !desktopBridge() ?
+    {!guestMode && active && currentSpaceId && !inGroup && !taskScope && !call && !voiceConversation && !desktopBridge() ?
       <Dive key={JSON.stringify([userId, currentSpaceId, active.id])} bot={active} space={currentSpaceId} /> : null}
     {active && !inGroup ? <NewChatControl key={`context-actions:${active.id}`} botId={active.id} name={active.name} color={active.color}
       canCompact={canCompactActive} request={contextRequest} onRequestHandled={clearContextRequest}
@@ -5192,7 +5205,7 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
             <Archive />{t`Library`}
           </Button>
           <Button variant="ghost" data-mobile-chat-action aria-pressed={activityMode} onClick={() => { close(); toggleActivityMode(); }}>
-            <Bell />{t`Activity`}
+            <Bell />{t`Run history`}
           </Button>
           <ProviderQuota scope={JSON.stringify([userId, currentSpaceId])} onModels={() => { close(); openSettings("models"); }} onUsage={() => { close(); showUsage(); }} compact={false} />
           <HelpMenu compact={false} onWhatsNew={() => { close(); setReleaseNotesOpen(true); }} />
@@ -5228,6 +5241,26 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
     onPrivate={privateMicosBridge() ? () => setOverlay({ kind: "private" }) : undefined}
     onBoard={bootstrapMe?.ticketBoardEnabled ? () => navigate("/app/board") : undefined}
   />;
+  const activitySpace = !guestMode && !floatingChat && userId ? currentSpaceId : null;
+  const activityTasks = useQuery({
+    ...spaceQueries(userId ?? null, activitySpace).taskInbox.list.queryOptions(),
+    enabled: Boolean(activitySpace && activityView),
+    staleTime: 0, // Reopening after reading a task must refresh its unread flag.
+    refetchInterval: query => needsYouUnavailable(query.state.error) ? false : 30_000,
+    retry: false,
+  });
+  const activity = useActivityFeed(activitySpace ? rpcForSpace(activitySpace) : rpc, {
+    spaceId: activitySpace ?? "", bots, groups, homeAlerts: homeAlertsQuery.data?.blocked, dismissedRunErrorIds,
+    tasks: activityView && !needsYouUnavailable(activityTasks.error) ? activityTasks.data : undefined,
+  }, activityView);
+  function showActivity() {
+    if (activityMode) toggleActivityMode();
+    reviewWorkspace?.hide();
+    setPanel(null);
+    setComputerOpen(false);
+    setMobileSidebarOpen(false);
+    if (!activityView) setSearchParams({ view: "activity" }, { replace: Boolean(locationState?.fromActivity) });
+  }
   const shell = (
     <>
     <ServerConnectionDialogs ownerId={userId ?? null} />
@@ -5408,18 +5441,12 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
                     <AdeSearch key={JSON.stringify([userId, currentSpaceId])} userId={userId} spaceId={currentSpaceId}
                       spaceName={sidebarSpaces.find(space => space.id === currentSpaceId)?.name}
                       bots={bots} projects={projectCollection.projects} onOpen={openSpaceChat}
-                      activeBotId={newConversation || routineView || taskView || inGroup ? undefined : active?.id}
+                      activeBotId={newConversation || activityView || routineView || taskView || inGroup ? undefined : active?.id}
                       activeThreadId={taskScope?.taskThreadId} />}
                 </div>
               )}
-              {!miniSidebar && !activityMode && !showSpaceSearch && currentSpaceId ? <NeedsYouOverview rpc={rpc} mobile={isMobileSidebar}
-                openChat={path => openSpaceChat(currentSpaceId, path)} /> : null}
-              {!miniSidebar && !activityMode && !showSpaceSearch ? <NeedsYouGroup groups={sidebarGroups} mobile={isMobileSidebar} openSpaceChat={openSpaceChat}
-                homeAlerts={homeAlertsQuery.data?.blocked} openMicoPc={openMicoPc} openModels={() => openSettings("models")} dismissedRunErrorIds={dismissedRunErrorIds}
-                dismissRunErrors={runIds => {
-                  for (const id of runIds) rememberSeenRunErrorId(id);
-                  setDismissedRunErrorIds(current => new Set([...current, ...runIds]));
-                }} /> : null}
+              {!miniSidebar && !activityMode && !showSpaceSearch && activitySpace ?
+                <ActivityButton state={activity} mobile={isMobileSidebar} open={activityView} onOpen={showActivity} /> : null}
               <SidebarRoster
                 onTogglePin={(botId, pinned) => {
                   void rpc.bots.update({ botId, pinned }).then(() => refreshBots())
@@ -5481,8 +5508,8 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
                 }}
                 toggleSidebarSection={toggleSidebarSection}
                 inGroup={inGroup}
-                active={active}
-                activeGroup={activeGroup}
+                active={activityView ? undefined : active}
+                activeGroup={activityView ? undefined : activeGroup}
                 botsSidebarDensity={botsSidebarDensity}
                 dismissedRunErrorIds={dismissedRunErrorIds}
                 displayedRunError={displayedRunError}
@@ -5553,7 +5580,15 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
             id={directId} draft={searchParams.get("new") === "1"} projectId={searchParams.get("project")} rpc={rpc}
             onMenu={() => setMobileSidebarOpen(true)} onConnect={() => openSettings("models")} settingsOpen={overlay?.kind === "settings"}
             onSaved={() => setSearchParams({ view: "direct", chat: directId }, { replace: true })} />
-        ) : networkView ? <NetworkStatsPage onExit={exitRoutineView} /> : libraryView ? <ArtifactsPage workspaceBots={bots} onOpenNavigation={() => setMobileSidebarOpen(true)} /> : memoryView ? <MemoryWorkspace key={JSON.stringify([userId, currentSpaceId])} bots={bots.filter(bot => !currentSpaceId || bot.spaceId === currentSpaceId)} onOpenNavigation={() => setMobileSidebarOpen(true)} onOpenConversation={(source) => { if (source.kind === "group" && source.groupId) navigate(`/app/g/${encodeURIComponent(source.groupId)}`); else if (source.botId) navigate(source.kind === "main" ? `/app/${encodeURIComponent(source.botId)}` : `/app/${encodeURIComponent(source.botId)}?task=${encodeURIComponent(source.threadId)}`); }} /> : marketplaceView ? <MarketplaceWorkspace onConnectedAppsChange={setFooterLogos} initialIntegration={searchParams.get("integration") ?? undefined} onInitialIntegrationOpened={() => { const next = new URLSearchParams(searchParams); next.delete("integration"); setSearchParams(next, { replace: true }); }} spaceId={currentSpaceId} key={JSON.stringify([userId,currentSpaceId])} tab={activeMarketplaceTab} onTab={showMarketplace} onOpenStudio={appsEnabled ? () => setOverlay({kind:"apps"}) : undefined} scope={JSON.stringify([userId,currentSpaceId])} bots={bots.filter(bot=>!currentSpaceId||bot.spaceId===currentSpaceId)} activeBotId={active?.id} onExit={exitRoutineView} onMcp={()=>setOverlay({kind:"mcp"})} onWhatsAppLink={()=>setOverlay({kind:"messaging"})} onStartChat={active ? prompt => { appendComposerDraft(`bot:${active.id}:new-conversation`, prompt); openSpaceChat(active.spaceId, `/app/${encodeURIComponent(active.id)}?draft=1`); } : undefined} onShowBot={id=>navigate(`/app/${id}`)} onCreateBot={()=>setCreateBotOpen(true)} onBotsChanged={refreshBots} onCreated={bot=>{botsRefreshEpoch.current+=1;setBots(current=>current.some(item=>item.id===bot.id)?current:[bot,...current]);navigate(`/app/${bot.id}`);setPanel(null);}}/> : usageView ? <UsageWorkspace key={JSON.stringify([userId, currentSpaceId, usageBotId])} initialBotId={usageBotId} client={rpc} scope={JSON.stringify([userId, currentSpaceId])} bots={bots} spaces={spaces} spaceId={currentSpaceId} onSpace={openSpaceChat} onExit={exitRoutineView} onPreferences={() => openSettings("usage")} /> : scheduleView ? <ScheduleWorkspace key={JSON.stringify([userId, currentSpaceId])} client={rpc} scope={JSON.stringify([userId, currentSpaceId])} bots={bots} spaces={spaces} spaceId={currentSpaceId} onSpace={openSpaceChat} onExit={exitRoutineView} onOpenRoutine={routine => navigate(`/app/${routine.botId}?view=schedule&routine=${routine.id}`)} onShowBot={id => navigate(`/app/${id}`)} onCreateRoutine={id => navigate(`/app/${id}?view=schedule&routine=${NEW_ROUTINE_LINK}`)} /> : taskView ? <TasksWorkspace key={JSON.stringify([userId, currentSpaceId])} client={rpc} scope={JSON.stringify([userId, currentSpaceId])} bots={bots} spaces={spaces} spaceId={currentSpaceId} onSpace={openSpaceChat} initialBotId={active?.id ?? bots[0]?.id ?? ""} onOpenConversation={(item, messageId) => navigate(`/app/${encodeURIComponent(item.botId)}?task=${encodeURIComponent(item.threadId)}${messageId ? `&m=${encodeURIComponent(messageId)}` : ""}`)} selectedId={searchParams.get("inbox")} onSelect={id => { const next = new URLSearchParams(searchParams); if (id) next.set("inbox", id); else next.delete("inbox"); setSearchParams(next, { replace: true }); }} onExit={exitRoutineView} agentsOpen={taskAgentsOpen || mobileSidebarOpen} onToggleAgents={() => { if (window.matchMedia("(max-width: 767px)").matches) setMobileSidebarOpen(value => !value); else setTaskAgentsOpen(value => !value); }} transcribe={voiceStatus?.transcribe} /> : workflowView ? <WorkflowsAvailability onExit={exitRoutineView} onNavigation={() => setMobileSidebarOpen(true)}><WorkflowWorkspace key={JSON.stringify([userId, currentSpaceId])} client={rpc} scope={JSON.stringify([userId, currentSpaceId])} bots={bots} spaces={spaces} spaceId={currentSpaceId} onSpace={openSpaceChat} onExit={exitRoutineView} onNavigation={() => setMobileSidebarOpen(true)} /></WorkflowsAvailability> : routineView ? <RoutinesAvailability onExit={exitRoutineView} onNavigation={() => setMobileSidebarOpen(true)}>{active && !inGroup ? <RoutineWorkspace
+        ) : activityView && activitySpace ? <NeedsYouOverview state={activity} mobile={isMobileSidebar}
+          onBack={() => isMobileSidebar ? setMobileSidebarOpen(true) : exitRoutineView()}
+          openChat={path => openSpaceChat(activitySpace, path, true)}
+          tasksLoading={activityTasks.isLoading} tasksError={activityTasks.isError && !needsYouUnavailable(activityTasks.error)}
+          openMicoPc={openMicoPc} openModels={() => openSettings("models")}
+          dismissRunErrors={runIds => {
+            for (const id of runIds) rememberSeenRunErrorId(id);
+            setDismissedRunErrorIds(current => new Set([...current, ...runIds]));
+          }} /> : networkView ? <NetworkStatsPage onExit={exitRoutineView} /> : libraryView ? <ArtifactsPage workspaceBots={bots} onOpenNavigation={() => setMobileSidebarOpen(true)} /> : memoryView ? <MemoryWorkspace key={JSON.stringify([userId, currentSpaceId])} bots={bots.filter(bot => !currentSpaceId || bot.spaceId === currentSpaceId)} onOpenNavigation={() => setMobileSidebarOpen(true)} onOpenConversation={(source) => { if (source.kind === "group" && source.groupId) navigate(`/app/g/${encodeURIComponent(source.groupId)}`); else if (source.botId) navigate(source.kind === "main" ? `/app/${encodeURIComponent(source.botId)}` : `/app/${encodeURIComponent(source.botId)}?task=${encodeURIComponent(source.threadId)}`); }} /> : marketplaceView ? <MarketplaceWorkspace onConnectedAppsChange={setFooterLogos} initialIntegration={searchParams.get("integration") ?? undefined} onInitialIntegrationOpened={() => { const next = new URLSearchParams(searchParams); next.delete("integration"); setSearchParams(next, { replace: true }); }} spaceId={currentSpaceId} key={JSON.stringify([userId,currentSpaceId])} tab={activeMarketplaceTab} onTab={showMarketplace} onOpenStudio={appsEnabled ? () => setOverlay({kind:"apps"}) : undefined} scope={JSON.stringify([userId,currentSpaceId])} bots={bots.filter(bot=>!currentSpaceId||bot.spaceId===currentSpaceId)} activeBotId={active?.id} onExit={exitRoutineView} onMcp={()=>setOverlay({kind:"mcp"})} onWhatsAppLink={()=>setOverlay({kind:"messaging"})} onStartChat={active ? prompt => { appendComposerDraft(`bot:${active.id}:new-conversation`, prompt); openSpaceChat(active.spaceId, `/app/${encodeURIComponent(active.id)}?draft=1`); } : undefined} onShowBot={id=>navigate(`/app/${id}`)} onCreateBot={()=>setCreateBotOpen(true)} onBotsChanged={refreshBots} onCreated={bot=>{botsRefreshEpoch.current+=1;setBots(current=>current.some(item=>item.id===bot.id)?current:[bot,...current]);navigate(`/app/${bot.id}`);setPanel(null);}}/> : usageView ? <UsageWorkspace key={JSON.stringify([userId, currentSpaceId, usageBotId])} initialBotId={usageBotId} client={rpc} scope={JSON.stringify([userId, currentSpaceId])} bots={bots} spaces={spaces} spaceId={currentSpaceId} onSpace={openSpaceChat} onExit={exitRoutineView} onPreferences={() => openSettings("usage")} /> : scheduleView ? <ScheduleWorkspace key={JSON.stringify([userId, currentSpaceId])} client={rpc} scope={JSON.stringify([userId, currentSpaceId])} bots={bots} spaces={spaces} spaceId={currentSpaceId} onSpace={openSpaceChat} onExit={exitRoutineView} onOpenRoutine={routine => navigate(`/app/${routine.botId}?view=schedule&routine=${routine.id}`)} onShowBot={id => navigate(`/app/${id}`)} onCreateRoutine={id => navigate(`/app/${id}?view=schedule&routine=${NEW_ROUTINE_LINK}`)} /> : taskView ? <TasksWorkspace key={JSON.stringify([userId, currentSpaceId])} client={rpc} scope={JSON.stringify([userId, currentSpaceId])} bots={bots} spaces={spaces} spaceId={currentSpaceId} onSpace={openSpaceChat} initialBotId={active?.id ?? bots[0]?.id ?? ""} onOpenConversation={(item, messageId) => navigate(`/app/${encodeURIComponent(item.botId)}?task=${encodeURIComponent(item.threadId)}${messageId ? `&m=${encodeURIComponent(messageId)}` : ""}`)} selectedId={searchParams.get("inbox")} onSelect={id => { const next = new URLSearchParams(searchParams); if (id) next.set("inbox", id); else next.delete("inbox"); setSearchParams(next, { replace: true }); }} onExit={exitRoutineView} agentsOpen={taskAgentsOpen || mobileSidebarOpen} onToggleAgents={() => { if (window.matchMedia("(max-width: 767px)").matches) setMobileSidebarOpen(value => !value); else setTaskAgentsOpen(value => !value); }} transcribe={voiceStatus?.transcribe} /> : workflowView ? <WorkflowsAvailability onExit={exitRoutineView} onNavigation={() => setMobileSidebarOpen(true)}><WorkflowWorkspace key={JSON.stringify([userId, currentSpaceId])} client={rpc} scope={JSON.stringify([userId, currentSpaceId])} bots={bots} spaces={spaces} spaceId={currentSpaceId} onSpace={openSpaceChat} onExit={exitRoutineView} onNavigation={() => setMobileSidebarOpen(true)} /></WorkflowsAvailability> : routineView ? <RoutinesAvailability onExit={exitRoutineView} onNavigation={() => setMobileSidebarOpen(true)}>{active && !inGroup ? <RoutineWorkspace
           key={JSON.stringify([userId, currentSpaceId, active.id])}
           bot={active}
           client={rpc}
@@ -5575,9 +5610,9 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
               <Button
                 variant="floating"
                 size="icon-lg"
-                aria-label={t`Open navigation`}
+                aria-label={locationState?.fromActivity ? t`Back to Activity` : t`Open navigation`}
                 data-guest-allowed
-                onClick={() => setMobileSidebarOpen(true)}
+                onClick={locationState?.fromActivity ? showActivity : () => setMobileSidebarOpen(true)}
                 className="app-no-drag size-12 shrink-0 rounded-full md:hidden"
               >
                 {active || activeGroup ? <ArrowLeft className="size-6" /> : <Menu strokeWidth={1.7} className="size-6" />}
@@ -5774,7 +5809,13 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
                 onBackupChange={backup => setPcAwayBackupBotId(backup ? active.id : null)}
               />
             ) : null}
+            {bootstrapMe?.billingEnabled === false && !guestMode && !inGroup && !taskScope &&
+              active?.spawnKey === FIRST_MICO_SPAWN_KEY && <ChatPreferences onImport={() => showBotImport(false)} />}
+            {(pendingTeam || connectedFailure && deviceSetup.available) &&
+              <FreeSetupNotice {...freeSetup} device={deviceSetup} connectedFailure={connectedFailure && !pendingTeam}
+                settings={() => openSettings("models")} />}
             <Composer
+              sendBlocked={waitingForModel}
               renderAwaitingReplies={awaitingReplies}
               key={inGroup ? `group:${groupId}` : `bot:${active?.id}`}
               draftKey={(floatingChat ? "floating:" : "") + (inGroup ? `group:${groupId}` : taskScope ? `bot:${active?.id}:task:${taskScope.taskThreadId}` : newConversation ? `bot:${active?.id}:new-conversation` : `bot:${active?.id}`)}
@@ -5896,7 +5937,7 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
         <Meeting key={asideKey} userId={userId} spaceId={currentSpaceId} botId={active.id} name={active.name}
           es={i18n.locale.startsWith("es")} close={()=>setMeetingKey(null)}/>}
       {Object.entries(sideQuestionTargets).map(([key, target]) => <SideQuestion key={key} {...target} enterToSend={enterToSend}
-        active={key === asideKey && target.visible && !networkView && !libraryView && !memoryView && !marketplaceView && !usageView && !scheduleView && !taskView && !workflowView && !routineView && !panel && !reviewWorkspace?.open}
+        active={key === asideKey && target.visible && !activityView && !networkView && !libraryView && !memoryView && !marketplaceView && !usageView && !scheduleView && !taskView && !workflowView && !routineView && !panel && !reviewWorkspace?.open}
         onClose={() => closeAside(key)} onBrowser={chatTools.onBrowser} onFiles={chatTools.onFiles} onSettings={chatTools.onSettings} onVoice={chatTools.onVoice}/>) }
       {voiceConversation ? <VoiceConversation hidden={asideVisible} closing={voiceClosing} key={JSON.stringify([voiceEpoch,userId,voiceConversation.spaceId,voiceConversation.group?.id ?? voiceConversation.id,voiceConversation.group ? null : voiceConversation.taskThreadId])} rpc={voiceConversation.rpc} accountId={userId} spaceId={voiceConversation.spaceId} taskThreadId={voiceConversation.group ? undefined : voiceConversation.taskThreadId} bot={voiceConversation} group={voiceConversation.group} transcribe={voiceStatus?.transcribe} voiceReady={voiceStatus?.ready} onClose={() => setVoiceConversation(null)} onSettings={() => { setVoiceConversation(null); openSettings("voice"); }} /> : null}
 
@@ -6287,6 +6328,7 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
                   : newSectionTarget.kind === "group" ? { groupId: newSectionTarget.chat.id, name, parentId } : { name, parentId },
                 newSectionTarget.kind === "folder" ? { context: { spaceId: newSectionTarget.spaceId } } : undefined,
               );
+              revealFolderOrder();
               setNewSectionTarget(null);
               await refreshBots();
             }}

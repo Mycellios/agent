@@ -454,9 +454,8 @@ export function createRouterContext(deps: RouterDeps) {
         (path[0] === "models" && (path[1] === "mycelliosModels" || path[1] === "list")) ||
         (path[0] === "threads" && path[1] === "send")
       );
-      if (devModelRequest || path.length === 1 && (path[0] === "me" || path[0] === "bootstrap") ||
-          path.length === 2 && path[0] === "models" && path[1] === "credentials") {
-        await mycelliosProvider.ensure(context.actor, context.requestHeaders, context.signal);
+      if (devModelRequest) {
+        await mycelliosProvider.renewDev(context.actor, context.requestHeaders, context.signal);
       }
       return next();
     })

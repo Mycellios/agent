@@ -11,16 +11,13 @@ import type { RouterDeps } from "./router.js";
 
 /** Account setup creates no inference, reservation or credit award. */
 export function createMycelliosProvider(deps: RouterDeps, codexCatalog: CodexLiveCatalog) {
-  const pending = new Map<string, { makeDefault: boolean; setup: ReturnType<typeof persistModelCredential> }>();
-  async function connect(actor: Actor, headers?: Headers, signal?: AbortSignal, makeDefault = true) {
-    // Only identical choices can share the write. A different choice must
-    // re-read the saved connection after the first write, never mint a second key.
-    for (;;) {
-      if (signal?.aborted) throw new ORPCError("SERVICE_UNAVAILABLE");
-      const active = pending.get(actor.userId);
-      if (!active) break;
-      if (active.makeDefault === makeDefault) return active.setup;
-      await active.setup;
+  const pending = new Map<string, { freeOnly: boolean; setup: ReturnType<typeof persistModelCredential> }>();
+  async function connect(actor: Actor, headers?: Headers, signal?: AbortSignal, freeOnly = false) {
+    const active = pending.get(actor.userId);
+    // Never let an explicit Credits connection satisfy a concurrent free-only request.
+    if (active) {
+      if (active.freeOnly !== freeOnly) throw new ORPCError("CONFLICT");
+      return active.setup;
     }
     const setup = (async () => {
       const existing = await ownedMycelliosConnection(deps, actor.userId);
@@ -44,6 +41,7 @@ export function createMycelliosProvider(deps: RouterDeps, codexCatalog: CodexLiv
         if (!token) throw new ORPCError("UNAUTHORIZED");
       }
       const provisioned = await provisionMycelliosConnection(token, {
+        freeOnly,
         modelId: existing?.credential.userPreferences?.[0]?.modelId ?? deps.env.defaultModel,
         existing: saved, fetch: deps.modelConnectionFetch, signal,
       }).catch((error: unknown) => {
@@ -62,42 +60,34 @@ export function createMycelliosProvider(deps: RouterDeps, codexCatalog: CodexLiv
             enabledModelIds: [...new Set([...(devFreeKey(provisioned.connection.apiKey) ? [] : existing?.saved.enabledModelIds ?? []), provisioned.modelId])],
           }),
           label: "Mycellios", modelId: provisioned.modelId,
-          makeDefault, keepExistingDefault: true, scope: "account", signal,
+          ...(devFreeKey(provisioned.connection.apiKey) ? { makeDefault: false } : {}),
+          keepExistingDefault: true, scope: "account", signal,
         }, codexCatalog);
       } catch (error) {
         await provisioned.revoke();
         throw error;
       }
     })();
-    pending.set(actor.userId, { makeDefault, setup });
+    pending.set(actor.userId, { freeOnly, setup });
     try { return await setup; }
     finally { if (pending.get(actor.userId)?.setup === setup) pending.delete(actor.userId); }
   }
-  return {
-    connect,
-    async ensure(actor: Actor, headers?: Headers, signal?: AbortSignal) {
-      if (!deps.env.mycelliosSso || !headers) return;
-      const existing = await ownedMycelliosConnection(deps, actor.userId);
-      if (existing?.saved.apiKey && existing.saved.headers?.["x-mycellios-funding"] === "contribution-credits") {
-        if (!devFreeKey(existing.saved.apiKey)) {
-          if (process.env.MYCELLIOS_LOCAL_ACCOUNT_ENABLED !== "1") return;
-        } else {
-          // Only a rejected credential merits reissuing. An outage must not mint keys.
-          try {
-            await readMycelliosChatModels(existing.saved.apiKey, { fetch: deps.modelConnectionFetch, signal });
-            return;
-          } catch (error) {
-            if (!(error instanceof DevKeyExpired)) return;
-          }
-        }
+  async function renewDev(actor: Actor, headers?: Headers, signal?: AbortSignal) {
+    if (process.env.MYCELLIOS_LOCAL_ACCOUNT_ENABLED !== "1" || !deps.env.mycelliosSso || !headers) return;
+    const existing = await ownedMycelliosConnection(deps, actor.userId);
+    if (!existing) return;
+    if (existing.saved.apiKey) {
+      try {
+        await readMycelliosChatModels(existing.saved.apiKey, { fetch: deps.modelConnectionFetch, signal });
+        return;
+      } catch (error) {
+        if (!(error instanceof DevKeyExpired)) return;
       }
-      // An unavailable account service must not prevent access to the user's
-      // other providers. The permanent provider entry offers an explicit retry.
-      const setupSignal = AbortSignal.any([AbortSignal.timeout(8_000), ...(signal ? [signal] : [])]);
-      try { await connect(actor, headers, setupSignal, false); }
-      catch (error) {
-        if (!(error instanceof ORPCError)) throw error;
-      }
-    },
-  };
+    }
+    // Only renew an existing local connection. Never provision on account reads.
+    // Local discovery only accepts the restricted Dev key, never the SSO session.
+    // Provisioning checks the key prefix and the catalog admits only exact-zero Free.
+    await connect(actor, headers, signal);
+  }
+  return { connect, renewDev };
 }

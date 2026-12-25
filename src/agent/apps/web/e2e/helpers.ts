@@ -3,6 +3,22 @@ import { expect, test } from "@playwright/test";
 import { productBrand } from "@mycellios/contracts";
 import { signupRequiresEmailVerification } from "@mycellios/core";
 
+export async function useEnglishLocale(page: Page) {
+  await page.addInitScript(() => {
+    localStorage.setItem("mycellios.uiLocale", "en");
+    localStorage.setItem("mycellios.uiLocaleConfirmed", "en");
+  });
+}
+
+export async function prepareSignedOutEntry(page: Page) {
+  await useEnglishLocale(page);
+  await page.route("**/mobile/v1/guest/config", route => route.fulfill({ json: { enabled: false } }));
+  await page.route("**/api/auth/get-session**", route => route.fulfill({ contentType: "application/json", body: "null" }));
+  await page.route("**/api/auth/capabilities", route =>
+    route.fulfill({ json: { passwordAuth: true, sso: null, passwordReset: false, resetUrl: null } }),
+  );
+}
+
 export function isRealSandboxProvider(provider = process.env.SANDBOX_PROVIDER) {
   return provider === "e2b" || provider === "daytona" || provider === "boat";
 }
@@ -19,7 +35,7 @@ export function activeBotId(page: Page) {
 }
 
 export async function rpc<T>(page: Page, procedure: string, body: unknown): Promise<T> {
-  const response = await page.request.post(`/rpc/${procedure}`, { data: { json: body } });
+  const response = await page.request.post(`/rpc/${procedure}`, { data: { json: body }, headers: { origin: new URL(test.info().project.use.baseURL!).origin } });
   const parsed = (await response.json()) as { json?: T; error?: { message?: string } };
   if (!response.ok() || parsed.error) {
     throw new Error(`${procedure} ${response.status()}: ${parsed.error?.message ?? "failed"}`);
@@ -36,19 +52,13 @@ export async function completeOnboarding(page: Page, testInfo?: TestInfo) {
   const integrations = page.getByRole("heading", { name: "Server integrations", exact: true });
   const firstMico = page.getByTestId("first-mico-setup");
   const team = page.getByTestId("onboarding-team");
-  const choice = page.getByTestId("first-run-choice");
-  const companion = page.getByRole("combobox", { name: `Message ${productBrand.companionName}`, exact: true });
-  const entry = integrations.or(firstMico).or(companion).or(team).or(choice);
+  const companion = page.getByRole("combobox", { name: new RegExp(`^Message (Coordinator|${productBrand.companionName})$`) });
+  const entry = integrations.or(firstMico).or(companion).or(team);
   const language = page.getByRole("heading", { name: "Choose your language", exact: true });
   await entry.or(language).waitFor({ timeout: 20_000 });
   if (await language.isVisible()) {
     await page.getByRole("button", { name: "Continue", exact: true }).click();
     await entry.waitFor({ timeout: 20_000 });
-  }
-  if (await choice.isVisible().catch(() => false)) {
-    if (testInfo) await captureScreenshot(page, testInfo, "02-first-run-choice");
-    // E2E has no Mycellios account for free models; the team builder keeps the offline path.
-    await page.goto(page.url().replace(/\/onboarding\/choice.*$/, "/onboarding/team?builder=1"));
   }
   if (await integrations.isVisible().catch(() => false)) {
     if (testInfo) await captureScreenshot(page, testInfo, "02-connect-apps");
@@ -396,4 +406,19 @@ export async function presentMainDeploymentDefault(page: Page, provider: string,
     body.json.deploymentPrimary = { provider, modelId };
     await route.fulfill({ response, json: body });
   });
+}
+
+/** Folder gestures are available in manual order, independent of the device default. */
+export async function useManualRoster({ page }: { page: Page }) {
+  await page.addInitScript(() => {
+    const key = "mycellios.general.v1";
+    localStorage.setItem(key, JSON.stringify({ ...JSON.parse(localStorage.getItem(key) ?? "{}"), sidebarChatOrder: "manual" }));
+  });
+}
+
+export async function openRunHistory(page: Page) {
+  const rail = page.getByTestId("workspace-rail");
+  await rail.getByRole("button", { name: "More", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Run history", exact: true }).click();
+  await expect(page.getByTestId("activity-list")).toBeVisible();
 }

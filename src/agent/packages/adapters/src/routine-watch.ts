@@ -737,6 +737,7 @@ export type RoutineWatchTick =
   | { run: true; state: RoutineWatchState; nextRunAt: Date; note: string };
 
 /** Starts the note a change trigger appends to a routine's prompt; what follows is not the owner's. */
+const PENDING_NOTE_START = "\n\nScheduled review of older open items.";
 const ROUTINE_WATCH_NOTE_START = "\n\nThis run was started because something you watch changed (";
 
 /**
@@ -744,8 +745,12 @@ const ROUTINE_WATCH_NOTE_START = "\n\nThis run was started because something you
  * instructions without the change note, whose detail comes from what the watch read.
  */
 export function routineTaskInstructions(taskPrompt: string): string {
-  const note = taskPrompt.indexOf(ROUTINE_WATCH_NOTE_START);
-  return note === -1 ? taskPrompt : taskPrompt.slice(0, note);
+  let end = taskPrompt.length;
+  for (const marker of [ROUTINE_WATCH_NOTE_START, PENDING_NOTE_START]) {
+    const index = taskPrompt.indexOf(marker);
+    if (index !== -1) end = Math.min(end, index);
+  }
+  return taskPrompt.slice(0, end);
 }
 
 /**
@@ -811,7 +816,9 @@ export async function tickRoutineWatch(
       run: true,
       state: outcome.state,
       nextRunAt,
-      note: `${ROUTINE_WATCH_NOTE_START}${describeRoutineWatch(watch)}).\nWhat changed since the last check:\n${outcome.state.detail ?? "(no detail)"}`,
+      note: watch.kind === "pending"
+        ? `${PENDING_NOTE_START} Check the latest status of the same task before reporting a blocker. An earlier failed attempt alone does not show a new or ongoing outage. Distinguish a response length limit from exhausted quota. If recovery is unclear, say what remains unverified.\n${outcome.state.detail ?? "(no detail)"}`
+        : `${ROUTINE_WATCH_NOTE_START}${describeRoutineWatch(watch)}).\nWhat changed since the last check:\n${outcome.state.detail ?? "(no detail)"}`,
     };
   }
   const due = { id: routine.id, active: true, nextRunAt: scheduledAt };

@@ -14,7 +14,7 @@ export function guestShellPath(pathname: string): boolean {
 /**
  * The Agent entry for a signed-out visitor: when the coordinator enables guest chat for an
  * ordinary browser tab, the ordinary shell (children) in guest mode, backed by the browser-local
- * guest data layer; otherwise the fallback (welcome page or sign-in). Any failure keeps the fallback.
+ * guest data layer; otherwise the fallback (sign-in). Any failure keeps the fallback.
  */
 export function GuestEntry({ fallback, children }: { fallback: ReactNode; children: ReactNode }) {
   const { pathname, search } = useLocation();

@@ -739,29 +739,24 @@ function ArtifactCard({
 }) {
   const { t } = useLingui();
   return (
-    <div className="group relative">
+    <div className="group relative min-w-0 rounded-xl border border-border hover:bg-accent/40">
       <LibraryFileLink
         artifactId={artifact.id}
-        className="flex flex-col gap-3 rounded-xl border border-border p-3 text-foreground hover:bg-accent/40"
+        className="flex h-full flex-col gap-3 rounded-xl p-3 text-foreground"
       >
-        <div className="flex items-start justify-between">
-          <span className="grid h-9 w-9 place-items-center rounded-[10px] bg-accent text-accent-foreground">
+        <div className="relative grid aspect-video shrink-0 place-items-center overflow-hidden rounded-lg bg-muted text-muted-foreground">
+          {isAttachmentImageMimeType(artifact.mimeType) && artifact.size <= GRID_IMAGE_MAX_BYTES ? (
+            <ArtifactThumbnail key={artifact.version} artifact={artifact} />
+          ) : (
             <ArtifactMimeIcon mimeType={artifact.mimeType} />
-          </span>
-          <div className="flex items-center gap-1.5">
+          )}
+          <div className="absolute end-2 top-2 flex items-center gap-1.5 text-[11px] font-semibold">
             {artifact.versionCount > 1 ? (
-              <span className="rounded-md bg-muted px-2 py-1 text-[11px] font-semibold text-muted-foreground">
-                {`v${artifact.version}`}
-              </span>
+              <span className="rounded-md bg-card px-2 py-1">{`v${artifact.version}`}</span>
             ) : null}
-            <span className="rounded-md bg-muted px-2 py-1 text-[11px] font-semibold text-muted-foreground">
-              {mimeLabel(artifact.mimeType)}
-            </span>
+            <span className="rounded-md bg-card px-2 py-1">{mimeLabel(artifact.mimeType)}</span>
           </div>
         </div>
-        {isAttachmentImageMimeType(artifact.mimeType) && artifact.size <= GRID_IMAGE_MAX_BYTES ? (
-          <ArtifactThumbnail key={artifact.version} artifact={artifact} />
-        ) : null}
         <div className="min-w-0">
           <div className="truncate text-[15px] font-semibold">{artifact.name}</div>
           {artifact.description ? (
@@ -770,7 +765,7 @@ function ArtifactCard({
             </div>
           ) : null}
         </div>
-        <div className="mt-auto flex min-h-6 items-center gap-2 pe-8 text-[12px] text-muted-foreground">
+        <div className="mt-auto flex min-h-7 items-center gap-2 pe-9 text-[12px] text-muted-foreground">
           {bot ? (
             <>
               <BotAvatar color={bot.color} identity={bot.id} size={20} status={bot.status} />
@@ -792,7 +787,7 @@ function ArtifactCard({
             event.stopPropagation();
             onRequestDelete(artifact);
           }}
-          className="absolute bottom-3 end-3 bg-card text-muted-foreground opacity-0 hover:bg-destructive/10 hover:text-destructive group-hover:opacity-100 group-focus-within:opacity-100"
+          className="absolute bottom-3 end-3 text-muted-foreground opacity-0 [@media(hover:none)]:opacity-100 hover:bg-destructive/10 hover:text-destructive group-hover:opacity-100 group-focus-within:opacity-100"
         >
           <Trash2 strokeWidth={1.9} />
         </Button>
@@ -831,7 +826,7 @@ function ArtifactThumbnail({ artifact }: { artifact: ArtifactSummary }) {
   }, []);
 
   return (
-    <div ref={ref} className="grid aspect-video place-items-center overflow-hidden rounded-lg bg-muted text-muted-foreground">
+    <div ref={ref} className="absolute inset-0 grid place-items-center overflow-hidden">
       {bytes && image ? (
         <ArtifactThumbnailImage bytes={bytes} mimeType={image.mimeType} />
       ) : <ArtifactMimeIcon mimeType={artifact.mimeType} />}
@@ -905,7 +900,7 @@ function ArtifactRow({
 }
 
 function ArtifactMimeIcon({ mimeType, small }: { mimeType: string; small?: boolean }) {
-  const size = small ? 12 : 16;
+  const size = small ? 12 : 32;
   return (
     <svg
       width={size}

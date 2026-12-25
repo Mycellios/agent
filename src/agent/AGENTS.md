@@ -1,3 +1,10 @@
+- Desktop Pi backups can use the server's scoped desktopTransport without a
+  local key. Keep the provider and model checks. Only the exact managed
+  insufficient-Credits refusal can stand in for a missing HTTP 402 here.
+  Keep webhook recovery bounded to safe server turns before any output or
+  action. Never replay Desktop receipts or uncertain payments. Check
+  pi-runtime-fallback, server-failover and executor-routine-failure tests.
+
 - Codex OAuth uses the earlier of the saved and access-token expiry. On an explicit
   expiry before output, renew under the connection lock and retry the same call
   once, respecting private turns. Keep Desktop renewal on the cloud side of
@@ -309,6 +316,9 @@
   the pending review, proactive looks, Needs you and open loops switches). A person-started `scratchpad_add` adds one ordinary routine,
   "Pending review", with a `pending` watch: a database-only check (no computer, no model) every
   12 hours that starts at most one review per 20 hours and per UTC date and settles when nothing is forgotten.
+  The scheduled review note describes old items and checks the same task before reporting
+  a current blocker. Strip both review and change notes from owner instructions in
+  `routineTaskInstructions`. Check the routine-watch tests.
   The `pendingReview` record in the Mico's preferences, written under a row lock, makes creation
   atomic and a deleted routine final even after the history is cleared; the routine is identified
   by `PENDING_REVIEW_SOURCE` in its provenance, never by name. Never create it from a routine,
@@ -580,8 +590,8 @@
   in the main process. Verify floating-window, desktop-companions,
   companion-renderer, window-icon and floating-chats tests.
 
-- Guest chat (specs/guest-chat/spec.md at the repository root) replaces the signed-out
-  welcome page on the bare `/` route, and the sign-in redirect on the bare `/app` route
+- Guest chat (specs/guest-chat/spec.md at the repository root) replaces the sign-in
+  redirect on the bare `/` and `/app` routes
   (hosted `/agent` redirects there), of an ordinary browser tab when the coordinator's
   `/mobile/v1/guest/config` reports it enabled; deep links, Desktop, the Android host,
   native WebViews and installed PWAs keep sign-in. `GuestEntry` shows the ordinary Shell
@@ -1046,6 +1056,14 @@
   PostgreSQL and the actual Mico connector. Never run its fixtures on production.
   Headscale transport evidence does not certify Tailscale SaaS browser consent.
 
+- Activity (`?view=activity`) combines pending decisions and unread conversations
+  for the selected Space. Only decisions count toward its badge. Opening the list
+  must not mark the underlying chat read. Mico rows open the main chat, while
+  Activity links target the exact thread. Conversations order keeps pins first
+  across folders within each Space. Manual order restores the folder tree.
+  Verify NeedsYouOverview, its catalog, auto-read, sidebar-chat-order and sidebar-header-spaces
+  tests. The local web fixture at `/e2e/fixtures/actividad.html` uses sample data.
+
 - The Account and Projects sidebar opens scoped settings independently of the current chat.
   Bind each Space panel and its writes to the Space being edited, even when the
   open conversation belongs to another Space. Preserve account model credentials
@@ -1346,7 +1364,9 @@
   Paid models require an explicit selection.
   Keep the managed catalog and wallet authoritative. Never attach a Mico, its
   memory, tools or an implicit paid fallback.
-  Starting a topic from a Mico's menu opens a draft
+  Require a live quote and keep the payer on retries. Test direct-chat and
+  content-encryption on an isolated PostgreSQL database.
+  Starting a topic from a Mico’s menu opens a draft
   tab (`?draft=1`, no thread): its composer keeps unsent text per Mico under
   `bot:<id>:new-conversation`, and its first message creates the conversation with the
   draft's stored request key (a retry reuses it) and sends through a new immutable
@@ -2741,7 +2761,7 @@
   and `node --import tsx scripts/verify-routine-events-db.ts` (fresh loopback cluster).
 
 - The Mico routine API (specs/mico-routine-api) requires `MYCELLIOS_MICO_ROUTINE_API_ENABLED=true`
-  plus a scoped key (specs/scoped-api-keys) the owner issues in Settings → API keys, with the `micos.routines` permission for one chosen Mico (`mycr_` tokens issued before it keep working but are no longer issued). A Mico, a routine
+  plus a key the owner issues in Settings → API keys with a `micos.routines` grant for that Mico (`mycr_` tokens issued before it keep working but are no longer issued). A Mico, a routine
   run or a script never mints, reads or widens it. The token reaches only routines it created (others
   answer 404), is capped by the owner's limits, expires, and revoking it or the kill switch pauses them.
   Every write attempt is audited and counts toward 60 an hour; an owner edit sets `ownerEditedAt`
@@ -2751,8 +2771,18 @@
 
 - Scoped keys (specs/scoped-api-keys): the Agent owns `myck_` keys (table `mico_api_keys`) with fixed
   permissions `micos.message` and `micos.routines` for one Mico, max 10 per Mico; permissions cannot
-  be widened after creation. `models.use` stays the network `myc_live_` key and appears in the same
-  list. Legacy `mycs_`/`mycr_` tokens keep working in their own tables and can be listed and revoked
+  be widened after creation. The optional “Models and all my Micos” choice creates one new
+  network `myc_live_` key from account Settings without requiring a Space selection. Its
+  90-day authorization covers active Micos owned by the authenticated user across Spaces,
+  including Micos created during that period. Verify current ownership and access on use.
+  Keep older Space grants and models-only keys at their original scope. Match each local
+  digest before checking the account service, preserve messaging pauses and separate receipts
+  and routine ownership per Mico. Never store a raw account key in Agent grants. Revoke the
+  group and pause its routines together from any Space of the same authenticated account.
+  Match the original Space, owner and upstream key ID before touching any grants. Reconcile
+  external revocations on account key refresh. Expired account grants do not count toward
+  the per-Mico cap. The CLI accepts this key in MYCELLIOS_TOKEN or
+  MYCELLIOS_TOKEN_FILE only for the official Agent URL. Legacy `mycs_`/`mycr_` tokens keep working in their own tables and can be listed and revoked
   from the same list. One `micoApiKeys` RPC group serves the list; both HTTP routes accept `myck_`
   next to the legacy prefixes. Verify with `npx tsx scripts/verify-mico-api-keys-db.ts`.
 
@@ -3118,7 +3148,12 @@
   retry-thread-run in API and web.
   Owned Micos inherit automatic switching from the account unless overridden.
   Try the ordered saved backups before other owned connections, and use the
-  separate paid-backup setting for charges on unsaved routes. Retain the
+  separate paid-backup setting for charges on unsaved routes. Pi and server failover
+  both check the resolved cost. For a Mico override prefer the effective main model
+  over a stale preference on its owned connection, without granting payment approval.
+  After empty output exhausts length recovery, Pi may switch within the same call,
+  preserving settled tool results. Check automatic-backups and pi-runtime-model-recovery.
+  Retain the
   selected route for a resumed turn. Classify native subscription billing
   refusals before passing them to server failover so the raw diagnostic stays
   private. A provider usage reset belongs to the usage hold, even when the
@@ -3214,6 +3249,12 @@
   or expired consent URLs restart login; direct OAuth approval responses and empty
   redirects must preserve the callback and session cookies. Qualify with
   `node --test scripts/production-preview.test.mjs` and a real browser session.
+  For email sign-in, request a code for an existing account only after explicit
+  submission with the configured Turnstile challenge. If the challenge cannot
+  run locally, offer the official Mycellios site for issuance. Keep code entry
+  available independently of the challenge. Never log codes or tokens.
+  Set MYCELLIOS_PREVIEW_LOGIN_LOCALE to es or en to override the embedded
+  browser language on the local sign-in form.
   Development previews opt in to local Vite asset routing for hot reload; keep
   credential headers stripped from UI requests and HMR bound to loopback. Never
   proxy arbitrary screen/computer WebSockets or start local production workers.
@@ -3295,7 +3336,8 @@
   `npm run export:brand --workspace @mycellios/ui-tokens`. Keep separate opaque maskable/iOS
   and transparent adaptive/notification outputs; Windows ICO includes small native frames.
 - Preserve the separate contribution and paid-model ledgers; product naming does not merge or revalue them. Paid top-ups use the shared integer conversion in `credit-units.ts` (10 USD = 10 Credits). Mico/Micos names the user agents; Spore is the official token name, with existing launch gates unchanged.
-  Trial Spore in Usage is off-chain and has no monetary value. Derive it from the
+  The Usage screen does not request or display trial Spore. The off-chain reward
+  has no monetary value. Derive it from the
   account's canonical processed usage across Spaces, using the same token buckets
   as the usage report. Keep it separate from Credits, paid usage and blockchain
   balances. Verify reward thresholds, isolation and duplicate calls with the
@@ -3661,15 +3703,31 @@
   First-party onboarding starts with the signed-in Mycellios account and owned
   contribution credits; AntSeed remains an explicit alternative requiring the user's
   own key. Never fall back to another payer or provider when native credit access fails.
-  Empty accounts see one reference-style first-run choice (FirstRunChoice): free
-  models (recommended) connect Mycellios and make a zero-priced managed AntSeed
-  route (`mycellios/managed/*`, external processing; see lib/free-models.ts) the
-  main role when one exists. Free models come only through AntSeed: never offer a
-  zero-priced network model or fall back to OpenCode's anonymous free models;
-  if connection or discovery fails, offer entry with profiles only. Automatic
-  account setup and free onboarding must not install a catalog default. A subscription goes to ChatGPT/Claude sign-in or an
-  installed Codex/Claude Code/OpenCode. Both create the default team without model
-  calls; analytics stays opt-in. The team builder remains at /onboarding/team.
+  New accounts enter their default team's chat after any required signup survey,
+  without waiting for model discovery. Keep terms, voluntary analytics and import
+  available. Reads of me, bootstrap and credentials must not provision connections.
+  Auto-connect only during a pending first signup in this tab, scoped to the
+  account, Space and default team. Clear on any observed connection, including
+  from another device, or on opening Settings. The roster
+  alone never opts an existing account into free providers. A lone first
+  Mico may be an import. Offer manual setup in chat and never gate re-entry
+  on a model. Without a signup survey, keep preferences and import in chat.
+  Scope models.connectFreeMycellios retries to the account, Space and lead.
+  Check exact-zero external mycellios/managed/free on the server before key
+  creation and with the owned key. Never substitute a paid route or another provider.
+  Keep drafts editable without automatic sends. Resume bots.welcome after effective
+  model setup and keep subscriptions in Settings. The team builder remains at /onboarding/team?builder=1.
+  In a direct Pi chat without a model or after a failed Free turn, offer Desktop
+  setup above the composer. Inspect only on click and suspend Free retries.
+  Reuse a measured fast installation when available. On weak hardware or without
+  a fast standard recommendation, prefer Desktop's concrete Magnitude Auto choice.
+  Install at most one model and require it installed, loaded and measured with an
+  acceptable fit. Recheck the Magnitude Auto choice before binding. Recheck the
+  account, Space and active Mico, bind this PC without moving a remote Mico, then
+  save only its device override. Keep native consent and never replay a draft.
+  Check device-model-selection and the Desktop fixture in verify-onboarding-team-ui.
+  Check free-setup, composer, mycellios-account-router, mycellios-sso-connection,
+  model setup gate and bot intro run tests.
   Explicit role/audience/start choices create bounded templates without model calls.
   Verify with scripts/verify-onboarding-team-ui.mjs.
   Preserve configured providers and Space-scoped spawn keys on retries; setup

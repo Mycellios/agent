@@ -62,13 +62,17 @@
   min-width: 0;
   max-width: 220px;
 }
+.rk-usage-filters [data-slot="native-select-wrapper"] {
+  min-width: 0;
+  max-width: 100%;
+}
 .rk-usage-filters select {
   appearance: none;
   background: transparent;
   border: 0;
   color: var(--foreground);
   font-size: 13px;
-  padding: 5px 19px 5px 4px;
+  padding: 5px 30px 5px 4px;
   min-width: 0;
   max-width: 100%;
   text-overflow: ellipsis;

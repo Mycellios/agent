@@ -160,6 +160,7 @@ export const ROW_SECURITY_MODELS: ReadonlySet<string> = new Set([
   "MicoRoutineToken",
   "MicoRoutineAudit",
   "MicoApiKey",
+  "AccountMicoGrant",
   "MicoScriptSettings",
   "MicoScriptToken",
   "MicoScriptDelivery",

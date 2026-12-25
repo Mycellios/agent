@@ -21,7 +21,20 @@ export function AccountProjects({
   onMemory(): void;
 }) {
   const { t } = useLingui();
-  const [collapsed, setCollapsed] = useState(false);
+  const [expanded, setExpanded] = useState<boolean>();
+  const collapsed = !(expanded ?? (shared.length > 0));
+  const waiting = (space: Destination) => space.bots.some(bot =>
+    bot.status === "waiting_input" || bot.status === "waiting_takeover" || (bot.conversations?.waiting ?? 0) > 0);
+  const unread = (space: Destination) => space.bots.some(bot => bot.unread || (bot.conversations?.unread ?? 0) > 0)
+    || space.groups.some(group => group.unread);
+  function signal(rows: readonly Destination[]) {
+    const pending = rows.some(waiting);
+    if (!pending && !rows.some(unread)) return null;
+    return <span data-project-signal={pending ? "waiting" : "unread"}
+      className={`size-2 shrink-0 rounded-full ${pending ? "bg-warning" : "bg-unread"}`}>
+      <span className="sr-only">{pending ? t`Needs you` : t`New messages`}</span>
+    </span>;
+  }
   const account = spaces.find(item => item.isDefault);
   const projects = spaces.filter(item => !item.isDefault);
   const current = spaces.find(item => item.id === currentId);
@@ -38,6 +51,7 @@ export function AccountProjects({
           aria-current={active ? "page" : undefined} onClick={() => { if (!active) onOpen(item.id, path); }}>
           <Icon aria-hidden size={17} className="shrink-0" />
           <span className={`truncate ${active ? "font-semibold" : "font-normal"}`}>{label}</span>
+          {!active && signal([item])}
           <span className="ms-auto text-xs font-normal tabular-nums text-muted-foreground">{item.bots.length}<span className="sr-only"> {item.bots.length === 1 ? t`Mico` : t`Micos`}</span></span>
         </Button>
         <Button variant="ghost" size="icon-sm" className="shrink-0 text-muted-foreground max-md:size-11"
@@ -51,9 +65,10 @@ export function AccountProjects({
     <nav aria-label={t`Account and projects`} className="mb-1 min-w-0 border-b border-sidebar-border pb-2">
       {account && row(account)}
       <div className="mt-1 flex items-center justify-between">
-        <Button variant="text" size="sm" aria-expanded={!collapsed} onClick={() => setCollapsed(value => !value)}
+        <Button variant="text" size="sm" aria-expanded={!collapsed} onClick={() => setExpanded(collapsed)}
           className="min-w-0 flex-1 justify-start gap-1 px-2 text-xs font-medium text-muted-foreground max-md:h-11">
           {t`Projects`}
+          {collapsed && signal(projects.filter(project => project.id !== currentId))}
           <ChevronDown aria-hidden size={14} className={`transition-transform motion-reduce:transition-none ${collapsed ? "-rotate-90" : ""}`} />
         </Button>
         <Button variant="ghost" size="icon-sm" className="max-md:size-11" aria-label={t`New project`} title={t`New project`} onClick={onCreate}><Plus aria-hidden size={16} /></Button>

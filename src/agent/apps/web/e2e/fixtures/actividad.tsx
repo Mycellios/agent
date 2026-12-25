@@ -1,0 +1,106 @@
+import { I18nProvider } from "@lingui/react";
+import { QueryClientProvider } from "@tanstack/react-query";
+import { createRoot } from "react-dom/client";
+import { MemoryRouter, Routes, Route } from "react-router-dom";
+import { TooltipProvider } from "@mycellios/ui-web";
+import { withSpaceHeaders } from "../../src/lib/rpc";
+import { bootstrapI18n, i18n } from "../../src/lib/i18n";
+import { applyResolvedAppearance } from "../../src/lib/ui-appearance";
+import { queryClient, QueryUserProvider, setQueryUser } from "../../src/lib/query";
+import { DesktopUpdatesProvider } from "../../src/components/DesktopUpdates";
+import { ShellPage } from "../../src/pages/Shell";
+import "../../src/styles.css";
+
+// Exercise the real Shell and its navigation without an account or any external actions.
+const spaceId = "local-demo", userId = "demo-owner";
+const ago = (minutes: number) => new Date(Date.now() - minutes * 60000).toISOString();
+const bots = [
+  ["mico","Mico","Asistente personal","#9051e1","¿En qué te ayudo hoy?"],
+  ["jarvis","Jarvis","Automatizaciones","#825ad8","Ya está listo el informe de esta mañana."],
+  ["bruno","Bruno","Infraestructura","#de6537","¿Quieres que conserve las copias de los últimos 30 días?"],
+  ["leo","Leo","Prospección","#169a97","¿Revisamos los borradores antes de enviarlos?"],
+  ["entrenador","Entrenador","Gimnasio","#d69836","He preparado tu resumen de la semana."],
+  ["vera","Vera","Documentación","#8862d1","El PDF está actualizado."],
+  ["nereo","Nereo","Marketing","#e57563","Estoy revisando el calendario de enero."],
+  ["elena","Elena","Operaciones","#bc5fb3","He actualizado la planificación."],
+].map(([id,name,title,color,preview],index) => ({
+  id,name,title,color,preview,spaceId,threadId:id+"-main",pinned:index===0,sectionId:null,archivedAt:null,
+  description:title,instructions:"",notifyOnFinish:true,parentBotId:null,memoryScope:null,runErrorId:null,
+  status:index===2||index===3?"waiting_input":index===6?"running":"idle",
+  waitingQuestion:index===2||index===3?preview:undefined,unread:index===4||index===5,unreadCount:index===4||index===5?1:0,
+  createdAt:ago(1800),updatedAt:ago(index*17+2),
+  conversations:index===1?{open:2,unread:1,waiting:0,working:0,revision:"1"}:undefined,
+}));
+const topics = ["Integración con LeadFlow","Informe semanal"].map((title,index)=>({
+  id:"topic-"+index,threadId:"topic-"+index,botId:"jarvis",title,taskKey:"demo"+index,projectKey:"demo",
+  kind:"conversation",state:"idle",outcome:"completed",status:"completed",archivedAt:null,unread:index===0,
+  createdAt:ago(1800),updatedAt:ago(10+index*60),runId:null,error:null,progress:null
+}));
+const me = { spaceId,userId,timezone:"Europe/Madrid",needsSignupSurvey:false,needsModel:false,billingEnabled:false,
+  defaultModel:"demo",defaultProvider:"demo",email:"demo@example.invalid",name:"Demo" };
+const current = {bots,groups:[],botSections:[]};
+const project = { ...current,id:"marketing",name:"Marketing",isDefault:false,hasContent:true,
+  bots:[{...bots[7]!,id:"hugo",spaceId:"marketing",threadId:"hugo-main",name:"Hugo",unread:true,
+    unreadCount:1,preview:"He preparado el calendario de publicaciones para enero."}] };
+const spaces = [{...current,id:spaceId,name:"Personal",isDefault:true,hasContent:true},project];
+const items = bots.filter(b=>b.waitingQuestion).map(b=>({key:b.id,kind:"question",level:"now",botId:b.id,
+  botName:b.name,botColor:b.color,detail:b.preview,count:1,since:b.updatedAt,threadId:null}));
+const original = window.fetch.bind(window);
+window.fetch = async (resource, init) => {
+  const request = new Request(resource,init), url = new URL(request.url);
+  if(url.origin!==location.origin) throw Error("Local preview only");
+  if(url.pathname.endsWith("/auth/get-session")) return Response.json({user:{id:userId,email:me.email,name:me.name,emailVerified:true},session:{id:"example",userId}});
+  const path = url.pathname.split("/rpc/")[1];
+  if(!path) {
+    if(/^\/(api|v1|mobile|public)\//.test(url.pathname)) return Response.json({});
+    return original(resource,init);
+  }
+  const raw = request.method==="GET"?url.searchParams.get("data"):await request.text();
+  const input = raw?JSON.parse(raw).json??{}:{};
+  const inProject = Array.from(withSpaceHeaders(undefined, "marketing")).some(
+    ([key, value]) => value === "marketing" && request.headers.get(key) === value,
+  );
+  const roster = inProject ? project : current;
+  const navigation = {current:roster,spaces,sharedSpaces:[]};
+  const bot = roster.bots.find(b=>b.id===input.botId)??roster.bots[0]!;
+  const threadId = input.taskThreadId??bot.threadId;
+  const topic = topics.find(t=>t.threadId===threadId);
+  const text = topic ? topic===topics[0]?"La sincronización ha terminado. Hay 8 contactos nuevos en LeadFlow.":"He preparado el informe semanal." : bot.preview;
+  const thread = {botId:bot.id,threadId,cursor:1,olderCursor:null,run:null,messages:[
+    {id:threadId+"-answer",threadId,seq:1,role:"bot",botId:bot.id,createdAt:bot.updatedAt,blocks:[{kind:"text",text}]}
+  ]};
+  let result:unknown=[];
+  switch(path) {
+    case "me": result=me;break;
+    case "bootstrap": result={me:{...me,spaceId:bot.spaceId},...roster,...navigation,archivedBots:[],archivedGroups:[],thread,routines:[]};break;
+    case "spaces/list": result=navigation;break;
+    case "bots/list": result=roster.bots;break;
+    case "runs/list": result={runs:[]};break;
+    case "threads/get": case "threads/head": result=thread;break;
+    case "threads/markRead":
+      if(topic){topic.unread=false;bots[1]!.conversations!.unread=0;}
+      else {bot.unread=false;bot.unreadCount=0;}
+      result={ok:true};break;
+    case "taskInbox/available": result={enabled:true};break;
+    case "taskInbox/list": result=inProject?[]:topics;break;
+    case "development/list": result=topics.filter(t=>t.botId===input.botId);break;
+    case "needsYou/list": result={available:true,items:inProject?[]:items,counts:{now:inProject?0:items.length,today:0},nextCursor:null,truncated:false};break;
+    case "models/planLimits": result={accounts:[],checkedAt:ago(0)};break;
+    default: if(request.method!=="GET") return Response.json({}, {status:404});
+  }
+  return Response.json({json:result});
+};
+localStorage.setItem("mycellios.chrome-extension-card.dismissed","true");
+localStorage.removeItem("mycellios.activity-mode");
+localStorage.setItem("mycellios:space-id",spaceId);
+applyResolvedAppearance("light");
+setQueryUser(userId);
+void bootstrapI18n("es").then(()=>createRoot(document.getElementById("root")!).render(
+  <I18nProvider i18n={i18n}><MemoryRouter initialEntries={["/app/mico?view=activity"]}>
+    <QueryClientProvider client={queryClient}><QueryUserProvider value={userId}>
+      <DesktopUpdatesProvider><TooltipProvider><Routes>
+        <Route path="/app/:botId?" element={<ShellPage/>}/>
+      </Routes></TooltipProvider></DesktopUpdatesProvider>
+    </QueryUserProvider></QueryClientProvider>
+  </MemoryRouter></I18nProvider>
+));

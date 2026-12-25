@@ -50,11 +50,23 @@ export async function directMycellios(deps: RouterDeps, actor: Actor, signal?: A
       const transport = createOpenAiCompatibleFetch(deps.modelConnectionFetch);
       const headers = new Headers({ authorization: 'Bearer ' + apiKey, "content-type": "application/json",
         "x-mycellios-funding": "contribution-credits" });
-      const post = async (path: string, limit: number) => {
+      const post = async (path: string, limit: number, attempt = 0): Promise<unknown> => {
         const response = await transport(baseUrl + path, { method: "POST", redirect: "error", headers, body, signal });
         if (response.status !== 200) {
-          await response.body?.cancel().catch(() => undefined);
-          if (path === "/chat/completions" && response.status === 202) throw new DirectReplyPending();
+          if (path === "/chat/completions" && (response.status === 409 || response.status === 202)) {
+            const receipt = z.object({ status: z.literal("released"), requestId: z.string().min(1) })
+              .safeParse(await readBoundedJsonResponse<unknown>(response, 16384, signal).catch(() => null));
+            // The coordinator replays released reservations forever. Advance only after
+            // an explicit release, preserving the same cap and deterministic retry chain.
+            if (receipt.success && attempt < 2) {
+              const previous = headers.get("idempotency-key")!;
+              headers.set("idempotency-key", "direct-" + createHash("sha256").update(previous).digest("hex"));
+              return post(path, limit, attempt + 1);
+            }
+            if (!receipt.success && response.status === 202) throw new DirectReplyPending();
+          } else {
+            await response.body?.cancel().catch(() => undefined);
+          }
           throw new Error("Managed request refused or pending");
         }
         return readBoundedJsonResponse<unknown>(response, limit, signal);

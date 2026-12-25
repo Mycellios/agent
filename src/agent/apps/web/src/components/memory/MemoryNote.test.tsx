@@ -126,3 +126,20 @@ it("saves only changed text and keeps delete away from MEMORY.md", async () => {
   expect(button("Save").disabled).toBe(true);
   expect(host.textContent).not.toContain("Delete");
 });
+
+it("uses friendly memory titles without changing the Markdown in the editor", async () => {
+  const seed = note("m", "MEMORY.md", "# Bruno\n\n");
+  const titleFor = () => "Bruno’s memory";
+  await render({ note: seed, titleFor });
+  expect(host.querySelector("h2")?.textContent).toBe("Bruno’s memory");
+  expect(host.textContent).toContain("Add preferences");
+  await render({ note: seed, titleFor, editing: true, draft: seed.content });
+  const field = host.querySelector("textarea")!;
+  expect(field.getAttribute("aria-label")).toBe("Bruno’s memory");
+  expect(field.value).toBe(seed.content);
+});
+
+it("keeps a user-written heading visible even when it looks like a starter", async () => {
+  await render({ note: { ...note("m", "MEMORY.md", "# Plans\n\n"), userControlled: true } });
+  expect(host.textContent).toContain("Plans");
+});

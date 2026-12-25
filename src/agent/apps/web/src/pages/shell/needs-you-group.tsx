@@ -20,7 +20,8 @@ type RosterRow = {
  * act; the chats also stay where they are in their folders. A PC row opens its first Mico's PC
  * choice, which can move the others too; nothing moves by itself.
  */
-export function NeedsYouGroup({ groups, mobile = false, openSpaceChat, homeAlerts = [], openMicoPc, openModels, dismissedRunErrorIds, dismissRunErrors }: {
+export function NeedsYouGroup({ activityEntries, groups, mobile = false, openSpaceChat, homeAlerts = [], openMicoPc, openModels, dismissedRunErrorIds, dismissRunErrors }: {
+  activityEntries?: readonly NeedsYouEntry[];
   groups: readonly { bots: readonly RosterRow[] }[];
   mobile?: boolean;
   openSpaceChat: (spaceId: string, path: string) => void;
@@ -39,7 +40,7 @@ export function NeedsYouGroup({ groups, mobile = false, openSpaceChat, homeAlert
   const [collapsed, toggle] = useSidebarSectionCollapsed("needs-you");
   // Not memoized: a PC crosses the one-day mark with no change in its alert, so every render
   // reads the clock again (the list is a few rows built from the roster already in memory).
-  const entries = needsYouEntries([{
+  const entries = activityEntries ?? needsYouEntries([{
     bots: groups.flatMap(group => group.bots.flatMap(row => row.kind === "bot" ? [{
       id: row.chat.id, spaceId: row.chat.spaceId, name: row.chat.name, color: row.chat.color ?? "",
       status: row.chat.status ?? "idle", waitingTaskThreadId: row.chat.waitingTaskThreadId, conversations: row.chat.conversations,
@@ -47,7 +48,7 @@ export function NeedsYouGroup({ groups, mobile = false, openSpaceChat, homeAlert
     }] : [])),
   }], openMicoPc ? homeAlerts : [], Date.now(), dismissedRunErrorIds);
   if (!entries.length) return null;
-  const onlyFailures = entries.length === 1 && entries[0]?.failureGroup;
+  const onlyFailures = activityEntries || entries.length === 1 && entries[0]?.failureGroup;
   // A PC row is titled by the PC; the others by their Mico.
   const title = (entry: NeedsYouEntry) => entry.providerGroup ? t`${entry.count} Micos stopped by a model problem`
     : entry.action !== "move" ? entry.name
@@ -65,7 +66,7 @@ export function NeedsYouGroup({ groups, mobile = false, openSpaceChat, homeAlert
     : entry.action === "takeover" ? t`Take over`
     : entry.action === "move" ? t`Move` : entry.action === "error" ? t`See error` : t`Review`;
   const actionIcon = { answer: MessageCircleQuestion, takeover: Hand, review: MessagesSquare, move: MonitorOff, error: TriangleAlert };
-  return <section data-testid="sidebar-needs-you" aria-label={t`Needs you`} className="flex flex-col gap-0.5 pb-1">
+  return <section data-testid={activityEntries ? "activity-alerts" : "sidebar-needs-you"} aria-label={activityEntries ? t`Updates` : t`Needs you`} className="flex flex-col gap-0.5 pb-1">
     {onlyFailures ? null : <h2 className="px-1 pt-2">
       <button type="button" aria-expanded={!collapsed} data-testid="sidebar-needs-you-toggle" onClick={toggle}
         className={`group/section flex min-h-7 w-full items-center gap-1 rounded-md px-1.5 text-start outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring ${mobile ? "text-[13px] font-semibold text-muted-foreground" : "text-xs font-medium text-foreground"}`}>

@@ -163,8 +163,13 @@ export function modelsRoutes(ctx: RouterContext) {
           throw new ORPCError("SERVICE_UNAVAILABLE", { message: "Could not link browser earnings to your Mycellios account." });
         }
       }),
-      connectMycellios: authed.models.connectMycellios.handler(({ context, input }) =>
-        ctx.mycelliosProvider.connect(context.actor, context.requestHeaders, context.signal, input?.makeDefault),
+      connectFreeMycellios: authed.models.connectFreeMycellios.handler(({ context, input }) => {
+        if (input.expectedUserId !== context.actor.userId || input.expectedSpaceId !== context.actor.spaceId)
+          throw new ORPCError("FORBIDDEN");
+        return ctx.mycelliosProvider.connect(context.actor, context.requestHeaders, context.signal, true);
+      }),
+      connectMycellios: authed.models.connectMycellios.handler(({ context }) =>
+        ctx.mycelliosProvider.connect(context.actor, context.requestHeaders, context.signal),
       ),
       mycelliosVideoEdit:authed.models.mycelliosVideoEdit.handler(async({context,input})=>{
         if (process.env.MYCELLIOS_LOCAL_ACCOUNT_ENABLED === "1") throw new ORPCError("FORBIDDEN");

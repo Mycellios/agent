@@ -1556,7 +1556,7 @@ msgstr ""
 
 #: src/pages/MessagingSettingsOverlay.tsx
 msgid "Conversations"
-msgstr ""
+msgstr "Gesprekken"
 
 #: src/components/ComputersUnavailableHint.tsx
 #: src/pages/model-settings/connection-controls.tsx
@@ -9028,6 +9028,42 @@ msgstr "{0} Micos met fouten"
 #: src/pages/shell/needs-you-group.tsx
 msgid "Hide these alerts"
 msgstr "Deze meldingen verbergen"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "1 pending decision"
+msgstr "1 openstaande beslissing"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "{count} pending decisions"
+msgstr "{count} openstaande beslissingen"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "1 unread chat"
+msgstr "1 ongelezen gesprek"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "{chats} unread chats"
+msgstr "{chats} ongelezen gesprekken"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Waiting for your reply"
+msgstr "Wachten op je antwoord"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Back to Micos"
+msgstr "Terug naar Micos"
+
+#: src/pages/Shell.tsx
+msgid "Back to Activity"
+msgstr "Terug naar Activiteit"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "{count} conversations wait for you"
+msgstr "{count} gesprekken wachten op je antwoord"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "What's new"
+msgstr "Nieuws"
 
 msgid "Keep for memory reviews"
 msgstr "Reserveren voor geheugencontroles"

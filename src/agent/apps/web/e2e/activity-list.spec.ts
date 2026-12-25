@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "@playwright/test";
-import { captureScreenshot, completeOnboarding, signup } from "./helpers";
+import { openRunHistory, captureScreenshot, completeOnboarding, signup } from "./helpers";
 
 /** Activity rows sit above `[data-sidebar-group]` bots; match their aria-label. */
 function activityRow(page: Page, botName: string) {
@@ -15,8 +15,7 @@ async function captureActivitySidebar(
   name: string,
 ) {
   const aside = page.locator("aside").first();
-  const toggle = page.getByRole("button", { name: "Activity", exact: true });
-  await toggle.scrollIntoViewIfNeeded();
+  await aside.scrollIntoViewIfNeeded();
   // Keep the header (bell + Create) in frame with the Now/Recent list.
   const box = await aside.boundingBox();
   if (box) {
@@ -44,7 +43,7 @@ test("sidebar Now and Recent surface active and terminal runs", async ({ page },
   await completeOnboarding(page);
 
   const aside = page.locator("aside").first();
-  const activityToggle = page.getByRole("button", { name: "Activity", exact: true });
+  const activityToggle = page.locator("[data-activity-mode]");
   await expect(activityToggle).toHaveAttribute("aria-pressed", "false");
   await expect(activityToggle).toHaveAttribute("data-activity-mode", "off");
   await expect(aside.getByText("Now", { exact: true })).toHaveCount(0);
@@ -60,7 +59,7 @@ test("sidebar Now and Recent surface active and terminal runs", async ({ page },
     timeout: 30_000,
   });
 
-  await activityToggle.click();
+  await openRunHistory(page);
   await expect(activityToggle).toHaveAttribute("aria-pressed", "true");
   await expect(activityToggle).toHaveAttribute("data-activity-mode", "on");
 
@@ -118,12 +117,12 @@ test("sidebar Now and Recent surface active and terminal runs", async ({ page },
   await captureActivitySidebar(page, testInfo, "58c-activity-now-dark");
   await page.emulateMedia({ colorScheme: "light" });
   await runSearch.fill("Chief");
-  await activityToggle.click();
+  await page.getByTestId("workspace-rail").getByRole("button", { name: "Micos", exact: true }).click();
   const normalSearch = aside.getByRole("textbox", { name: "Search", exact: true });
   await expect(normalSearch).toHaveValue("");
   await normalSearch.fill("Chief");
   await expect(aside.getByTestId("activity-list")).toHaveCount(0);
-  await activityToggle.click();
+  await openRunHistory(page);
   await expect(runSearch).toHaveValue("");
   await expect(filtersButton).toHaveAttribute("aria-expanded", "false");
   await expect(activityRow(page, "Chief")).toBeVisible();
@@ -236,8 +235,8 @@ test("activity filters keep retry when a refresh fails", async ({ page }) => {
   });
 
   const aside = page.locator("aside").first();
-  const activityToggle = page.getByRole("button", { name: "Activity", exact: true });
-  await activityToggle.click();
+  const activityToggle = page.locator("[data-activity-mode]");
+  await openRunHistory(page);
   // The list refreshes every 15s; drive that poll with a controlled clock.
   await page.clock.install();
   await page.reload();

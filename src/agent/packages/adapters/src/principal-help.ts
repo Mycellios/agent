@@ -1,4 +1,4 @@
-import { buildFailureHelpWakePrompt, normalizeRunError, runErrorNotice } from "@mycellios/core";
+import { buildFailureHelpWakePrompt, normalizeRunError, parseModelFallbackFailure, runErrorNotice } from "@mycellios/core";
 import type { PrismaClient } from "@mycellios/db";
 import { appendEventInTransaction, createThreadMessageInTransaction, withTransactionRetry } from "@mycellios/db";
 import { getLogger } from "@mycellios/logging";
@@ -23,9 +23,15 @@ const MAX_NOTICE_CHARS = 500;
 /** What the person can do about a failure, from what the error says; the general advice when it says nothing more. */
 export function failureProposal(details: string): string {
   const failure = normalizeRunError(details);
-  if (runErrorNotice(details) === "sign_in") {
-    return "Sign in again to its account, in Settings or on the computer that runs it.";
+  const signIn = runErrorNotice(details) === "sign_in"
+    ? "Sign in again to its account, in Settings or on the computer that runs it." : null;
+  const exhausted = parseModelFallbackFailure(details);
+  if (exhausted && (failure.providerFailure || failure.kind === "output")) {
+    const failed = exhausted.backups.filter(item => item.status === "failed").length;
+    const action = signIn ?? "Check availability in Settings → Models.";
+    return `Backups checked (${failed} failed, ${exhausted.backups.length - failed} skipped). ${action}`;
   }
+  if (signIn) return signIn;
   if (failure.providerFailure) {
     return failure.recovery === "connection"
       ? "Reconnect its model provider in Settings → Models, and add backup models so it keeps going when a provider fails."

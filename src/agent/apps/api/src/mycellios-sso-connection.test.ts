@@ -30,6 +30,13 @@ function transportFixture(failModels = false, funding = true) {
   });
 }
 describe("Mycellios SSO model connection", () => {
+  it("does not issue keys while the free route is unavailable", async () => {
+    const transport = vi.fn(async (_url: RequestInfo | URL, _init?: RequestInit) => Response.json({ data: [{ id: "paid", recommended: true }] }));
+    await expect(provisionMycelliosConnection("fixture-session", { fetch: transport, freeOnly: true }))
+      .rejects.toThrow(MycelliosConnectionUnavailable);
+    expect(transport.mock.calls.map(([url, init]) => [String(url), init?.method]))
+      .toEqual([["https://www.mycellios.com/v1/models", "GET"]]);
+  });
   it("allows bounded public-authority round trips without expiring the full setup at twenty seconds", async () => {
     vi.useFakeTimers();
     vi.spyOn(AbortSignal, "timeout").mockImplementation((ms) => {

@@ -11,6 +11,9 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
   Button,
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
   Dialog,
   DialogContent,
   DialogFooter,
@@ -30,8 +33,11 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ChevronRight,
   Download,
-  FilePlus2,
-  FileText,
+  Plus,
+  Ellipsis,
+  SlidersHorizontal,
+  Check,
+  List,
   Folder,
   Menu,
   Network,
@@ -40,13 +46,10 @@ import {
 } from "lucide-react";
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import { IconTooltip } from "../components/IconTooltip";
+import { MemoryMap, MemoryAvatar } from "../components/memory/MemoryMap";
+import { starterMemory, type Colony } from "../lib/memory-map";
 import { MemoryGraph } from "../components/memory/MemoryGraph";
-import {
-  EmptyMemoryNote,
-  MemoryNote,
-  type MemoryNoteSource,
-} from "../components/memory/MemoryNote";
+import { MemoryNote, type MemoryNoteSource } from "../components/memory/MemoryNote";
 import { downloadArtifactBytes } from "../lib/artifact-open";
 import { desktopDragClass } from "../lib/desktop";
 import {
@@ -78,16 +81,9 @@ import { fetchFresh, useSpaceQueries, writeSaved } from "../lib/query";
 import { useSpaceRpc } from "../lib/space-rpc";
 
 const NO_NOTES: MemoryDocument[] = [];
-const FULL_GRAPH_LIMIT = 2000;
+
 type Mode = "notes" | "graph";
 
-/**
- * The memory page: every note the person's Micos keep in this Space, as a vault. A note
- * tree on the left, the open note in the middle with its links and backlinks, and its local
- * graph beside it; the graph mode shows how all notes connect. Reading and editing use the
- * same owner-scoped memory routes as Settings, so nothing here changes what a Mico receives
- * except the person's own edits.
- */
 export type MemoryConversationSource = {
   threadId: string;
   kind: "main" | "conversation" | "group";
@@ -114,7 +110,8 @@ export function MemoryWorkspace({
   const listQuery = useQuery({ ...list, refetchOnMount: "always" });
   const notes = listQuery.data ?? NO_NOTES;
   const selectedId = searchParams.get("note");
-  const mode: Mode = searchParams.get("memory") === "graph" ? "graph" : "notes";
+  const mode: Mode = searchParams.get("memory") === "notes" ? "notes" : "graph";
+  const [more, setMore] = useState(false);
   const [query, setQuery] = useState("");
   const [hiddenGroups, setHiddenGroups] = useState<ReadonlySet<string>>(() => new Set());
   const [editing, setEditing] = useState(false);
@@ -163,6 +160,15 @@ export function MemoryWorkspace({
     (note: VaultNote) => vaultDisplayPath(note, conversationsLabel, untitledConversation),
     [conversationsLabel, untitledConversation],
   );
+  const titleFor = useCallback(
+    (note: VaultNote) => {
+      if (note.path !== "MEMORY.md") return noteTitle(note.path);
+      const key = vaultGroupKey(note);
+      const name = groupLabel(key);
+      return key === "general" ? t`Shared memory` : t`${name}’s memory`;
+    },
+    [groupLabel, t],
+  );
   const resolve = useMemo(() => createLinkResolver(notes), [notes]);
   const graph = useMemo(() => buildVaultGraph(notes), [notes]);
   const byId = useMemo(() => new Map(notes.map((note) => [note.id, note])), [notes]);
@@ -170,12 +176,24 @@ export function MemoryWorkspace({
   const matches = useMemo(
     () =>
       query.trim()
-        ? new Set(notes.filter((note) => matchesVaultQuery(note, query)).map((note) => note.id))
+        ? new Set(
+            notes
+              .filter(
+                (note) =>
+                  matchesVaultQuery(note, query) ||
+                  groupLabel(vaultGroupKey(note))
+                    .toLocaleLowerCase()
+                    .includes(query.trim().toLocaleLowerCase()) ||
+                  titleFor(note).toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()),
+              )
+              .map((note) => note.id),
+          )
         : null,
-    [notes, query],
+    [notes, query, titleFor, groupLabel],
   );
   const groups = useMemo(() => {
-    const byGroup = new Map<string, VaultNote[]>();
+    const byGroup = new Map<string, VaultNote[]>([["general", []]]);
+    for (const bot of bots) byGroup.set(bot.id, []);
     for (const note of notes) {
       const key = vaultGroupKey(note);
       (byGroup.get(key) ?? byGroup.set(key, []).get(key)!).push(note);
@@ -184,7 +202,7 @@ export function MemoryWorkspace({
       a === "general" ? -1 : b === "general" ? 1 : groupLabel(a).localeCompare(groupLabel(b)),
     );
     return keys.map((key) => ({ key, notes: byGroup.get(key)! }));
-  }, [notes, groupLabel]);
+  }, [notes, groupLabel, bots]);
 
   const dirty = editing && selected !== null && draft !== selected.content;
   const setParams = (next: { id?: string | null; mode?: Mode }) => {
@@ -194,8 +212,7 @@ export function MemoryWorkspace({
       else params.delete("note");
     }
     if (next.mode !== undefined) {
-      if (next.mode === "graph") params.set("memory", "graph");
-      else params.delete("memory");
+      params.set("memory", next.mode);
     }
     setSearchParams(params, { replace: true });
   };
@@ -214,7 +231,18 @@ export function MemoryWorkspace({
     if (id !== selectedId) resetEditor();
     setParams({ id, ...(nextMode ? { mode: nextMode } : {}) });
   }
-  const openNote = (id: string) => (byId.has(id) ? go(id, "notes") : undefined);
+  function openNote(id: string) {
+    const note = byId.get(id);
+    if (!note) return;
+    const key = vaultGroupKey(note);
+    if (hiddenGroups.has(key))
+      setHiddenGroups((current) => {
+        const next = new Set(current);
+        next.delete(key);
+        return next;
+      });
+    go(id);
+  }
 
   function setNotes(update: (current: MemoryDocument[]) => MemoryDocument[]) {
     return writeSaved(queryClient, list.queryKey, (current) => update(current ?? []));
@@ -328,7 +356,34 @@ export function MemoryWorkspace({
       ),
     );
   }, [graph, hiddenGroups]);
-  const tooLarge = fullGraph.nodes.length > FULL_GRAPH_LIMIT;
+  const colonies = useMemo<Colony[]>(
+    () =>
+      groups.map(({ key, notes }) => ({
+        key,
+        name: groupLabel(key),
+        color: groupColors.get(key) ?? "var(--primary)",
+        avatar: botById.get(key)?.color,
+        root: notes.find((n) => n.path === "MEMORY.md")?.id,
+        count: notes.length,
+      })),
+    [groups, groupLabel, groupColors, botById],
+  );
+  const owner = selected ? colonies.find((g) => g.key === vaultGroupKey(selected)) : undefined;
+  const links = useMemo(() => graph.edges.filter((e) => byId.has(e.target)).length, [graph, byId]);
+  const namedNodes = useCallback(
+    (nodes: VaultGraphNode[]) =>
+      nodes.map((node) => {
+        const note = byId.get(node.id);
+        return note ? { ...node, label: titleFor(note) } : node;
+      }),
+    [byId, titleFor],
+  );
+
+  const mapGroups = useMemo(
+    () => colonies.filter((g) => !hiddenGroups.has(g.key)),
+    [colonies, hiddenGroups],
+  );
+  const mapNodes = useMemo(() => namedNodes(fullGraph.nodes), [fullGraph, namedNodes]);
 
   const sourcesQuery = useQuery({
     ...queries.memory.sources.queryOptions({ input: { documentId: selected?.id ?? "" } }),
@@ -357,8 +412,9 @@ export function MemoryWorkspace({
     [sourcesQuery.data, botById, onOpenConversation, t, untitledConversation],
   );
 
-  const newNote = (name = "", group = selected ? vaultGroupKey(selected) : "general") =>
-    setCreating({ name, group });
+  const newNote = (name = "", group = selected ? vaultGroupKey(selected) : "general") => {
+    if (!dirty) setCreating({ name, group });
+  };
   const groupChoices: VaultGroupChoice[] = [
     { key: "general", label: t`General` },
     ...bots.map((bot) => ({ key: bot.id, label: bot.name })),
@@ -410,27 +466,60 @@ export function MemoryWorkspace({
       className="flex h-full min-h-0 min-w-0 flex-1 flex-col bg-background text-foreground"
       data-testid="memory-workspace"
     >
-      <header
-        className={`${desktopDragClass()} rk-window-buttons-clear border-b border-border px-4 py-3 md:px-6`}
-      >
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-          <div className="flex min-w-0 items-center gap-2">
-            {onOpenNavigation ? (
-              <Button
-                variant="ghost"
-                size="icon"
-                aria-label={t`Open navigation`}
-                onClick={onOpenNavigation}
-                className="app-no-drag md:hidden"
-              >
-                <Menu aria-hidden />
-              </Button>
-            ) : null}
+      <header className={`${desktopDragClass()} rk-window-buttons-clear px-4 py-3 md:px-6`}>
+        <div className="flex flex-wrap items-center gap-2">
+          {onOpenNavigation && (
+            <Button
+              variant="ghost"
+              size="icon"
+              aria-label={t`Open navigation`}
+              onClick={onOpenNavigation}
+              className="app-no-drag md:hidden"
+            >
+              <Menu />
+            </Button>
+          )}
+          <div>
             <h1 className="text-heading2 font-semibold">
               <Trans>Memory</Trans>
             </h1>
+            {listQuery.data && (
+              <p className="text-xs text-muted-foreground">{t`${notes.length} notes · ${links} connections`}</p>
+            )}
           </div>
-          <div className="app-no-drag ms-auto flex min-w-0 flex-wrap items-center gap-2 max-sm:w-full">
+          <div className="app-no-drag ms-auto flex items-center gap-2">
+            {mode === "graph" && (
+              <Popover>
+                <PopoverTrigger
+                  render={<Button variant="ghost" size="icon-sm" />}
+                  aria-label={t`Visible groups`}
+                >
+                  <SlidersHorizontal />
+                </PopoverTrigger>
+                <PopoverContent align="end" className="max-h-80 overflow-auto gap-1">
+                  {colonies.map((g) => (
+                    <Button
+                      key={g.key}
+                      variant="ghost"
+                      className="justify-start"
+                      aria-pressed={!hiddenGroups.has(g.key)}
+                      onClick={() =>
+                        setHiddenGroups((current) => {
+                          const next = new Set(current);
+                          if (next.has(g.key)) next.delete(g.key);
+                          else next.add(g.key);
+                          return next;
+                        })
+                      }
+                    >
+                      <MemoryAvatar group={g} size={24} />
+                      <bdi className="truncate">{g.name}</bdi>
+                      {!hiddenGroups.has(g.key) && <Check className="ms-auto" />}
+                    </Button>
+                  ))}
+                </PopoverContent>
+              </Popover>
+            )}
             <ToggleGroup
               aria-label={t`Memory view`}
               value={[mode]}
@@ -439,81 +528,43 @@ export function MemoryWorkspace({
               }}
               spacing={1}
               size="sm"
-              className="rounded-lg border border-border p-0.5"
+              className="rounded-xl bg-muted p-1"
             >
-              <IconTooltip label={t`Notes`}>
-                <ToggleGroupItem
-                  value="notes"
-                  aria-label={t`Notes`}
-                  className="size-7 min-w-7 rounded-md px-0 text-muted-foreground aria-pressed:bg-accent aria-pressed:text-accent-foreground"
-                >
-                  <FileText size={15} strokeWidth={1.9} />
-                </ToggleGroupItem>
-              </IconTooltip>
-              <IconTooltip label={t`Graph`}>
-                <ToggleGroupItem
-                  value="graph"
-                  aria-label={t`Graph`}
-                  className="size-7 min-w-7 rounded-md px-0 text-muted-foreground aria-pressed:bg-accent aria-pressed:text-accent-foreground"
-                >
-                  <Network size={15} strokeWidth={1.9} />
-                </ToggleGroupItem>
-              </IconTooltip>
+              <ToggleGroupItem
+                value="graph"
+                aria-label={t`Map`}
+                className="rounded-lg px-3 aria-pressed:bg-background"
+              >
+                <Network />
+                <span className="max-sm:hidden">
+                  <Trans>Map</Trans>
+                </span>
+              </ToggleGroupItem>
+              <ToggleGroupItem
+                value="notes"
+                aria-label={t`List`}
+                className="rounded-lg px-3 aria-pressed:bg-background"
+              >
+                <List />
+                <span className="max-sm:hidden">
+                  <Trans>List</Trans>
+                </span>
+              </ToggleGroupItem>
             </ToggleGroup>
-            <div className="relative min-w-36 flex-1 sm:w-64 sm:flex-none">
-              <Search
-                size={15}
-                className="pointer-events-none absolute start-2.5 top-1/2 -translate-y-1/2 text-muted-foreground"
-                aria-hidden
-              />
-              <Input
-                type="search"
-                value={query}
-                onChange={(event) => setQuery(event.target.value)}
-                placeholder={t`Search notes`}
-                aria-label={t`Search notes`}
-                className="ps-8"
-              />
-            </div>
-            <IconTooltip label={t`Export as Markdown`}>
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                aria-label={t`Export as Markdown`}
-                disabled={notes.length === 0}
-                onClick={() => void exportVault()}
-              >
-                <Download aria-hidden />
-              </Button>
-            </IconTooltip>
-            <IconTooltip label={t`Import notes`}>
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                aria-label={t`Import notes`}
-                onClick={() => importInput.current?.click()}
-              >
-                <Upload aria-hidden />
-              </Button>
-            </IconTooltip>
-            <input
-              ref={importInput}
-              type="file"
-              accept=".md,.zip,text/markdown,application/zip"
-              multiple
-              hidden
-              data-testid="memory-import-input"
-              onChange={(event) => {
-                void pickImport(event.target.files);
-                event.target.value = "";
-              }}
-            />
-            <Button size="sm" onClick={() => newNote()}>
-              <FilePlus2 aria-hidden />
-              <Trans>New note</Trans>
-            </Button>
           </div>
         </div>
+        <input
+          ref={importInput}
+          type="file"
+          accept=".md,.zip,text/markdown,application/zip"
+          multiple
+          hidden
+          data-testid="memory-import-input"
+          onChange={(event) => {
+            void pickImport(event.target.files);
+            event.target.value = "";
+          }}
+        />
         {transferError ? (
           <p className="mt-2 text-[13px] text-destructive" role="alert">
             {transferError}
@@ -536,176 +587,160 @@ export function MemoryWorkspace({
           </Button>
         </div>
       ) : (
-        <div className="flex min-h-0 flex-1">
-          <nav
-            aria-label={t`Notes`}
-            className={`min-h-0 w-full shrink-0 overflow-y-auto border-border py-2 md:w-64 md:border-e ${selected && mode === "notes" ? "max-md:hidden" : ""} ${mode === "graph" ? "max-md:hidden" : ""}`}
-          >
-            {notes.length === 0 ? (
-              <p className="px-4 py-3 text-[13px] text-muted-foreground">
-                <Trans>
-                  Your Micos have not saved anything yet. Notes they keep, and notes you write,
-                  appear here.
-                </Trans>
-              </p>
-            ) : null}
-            {groups.map((group) => (
-              <VaultSection
-                key={group.key}
-                label={groupLabel(group.key)}
-                color={
-                  group.key === "general"
-                    ? generalColor
-                    : (groupColors.get(group.key) ?? generalColor)
+        <div className="mem-body">
+          <div className="mem-stage">
+            {mode === "graph" ? (
+              <MemoryMap
+                groups={mapGroups}
+                nodes={mapNodes}
+                edges={fullGraph.edges}
+                selected={selectedId}
+                matches={matches}
+                onOpen={(id, group) =>
+                  byId.has(id)
+                    ? openNote(id)
+                    : newNote(graph.nodes.find((n) => n.id === id)?.label ?? "", group)
                 }
-                tree={folderTree(
-                  group.notes
-                    .filter((note) => !matches || matches.has(note.id))
-                    .map((note) =>
-                      note.taskThreadId ? { ...note, path: displayPath(note) } : note,
-                    ),
-                )}
-                selectedId={selectedId}
-                onOpen={(id) => go(id, "notes")}
+                onNew={(group) => newNote("", group)}
+                onList={() => go(selectedId, "notes")}
               />
-            ))}
-            {matches && matches.size === 0 && notes.length ? (
-              <p className="px-4 py-3 text-[13px] text-muted-foreground">
-                <Trans>No notes match your search.</Trans>
-              </p>
-            ) : null}
-          </nav>
-
-          {mode === "graph" ? (
-            <section className="flex min-h-0 min-w-0 flex-1 flex-col" aria-label={t`Graph`}>
-              <div className="flex flex-wrap items-center gap-1.5 border-b border-border px-4 py-2">
-                {groups.map((group) => {
-                  const hidden = hiddenGroups.has(group.key);
-                  return (
-                    <Button
-                      key={group.key}
-                      variant={hidden ? "ghost" : "outline"}
-                      size="sm"
-                      aria-pressed={!hidden}
-                      onClick={() =>
-                        setHiddenGroups((current) => {
-                          const next = new Set(current);
-                          if (next.has(group.key)) next.delete(group.key);
-                          else next.add(group.key);
-                          return next;
-                        })
-                      }
-                      className={hidden ? "text-muted-foreground" : ""}
-                    >
-                      <span
-                        aria-hidden
-                        className="size-2.5 shrink-0 rounded-full"
-                        style={{
-                          background:
-                            group.key === "general"
-                              ? generalColor
-                              : (groupColors.get(group.key) ?? generalColor),
-                          opacity: hidden ? 0.4 : 1,
-                        }}
-                      />
-                      <span className="truncate" dir="auto">
-                        {groupLabel(group.key)}
-                      </span>
-                    </Button>
-                  );
-                })}
-                <span className="ms-auto text-xs text-muted-foreground">
-                  {t`${fullGraph.nodes.filter((node) => !node.ghost).length} notes · ${fullGraph.edges.length} links`}
-                </span>
-              </div>
-              {tooLarge ? (
-                <p className="p-6 text-sm text-muted-foreground">
-                  <Trans>
-                    There are too many notes to draw at once. Hide some groups or open a note to see
-                    its own links.
-                  </Trans>
-                </p>
-              ) : fullGraph.nodes.length === 0 ? (
-                <p className="p-6 text-sm text-muted-foreground">
-                  <Trans>Nothing to show. Notes appear here as your Micos remember things.</Trans>
-                </p>
-              ) : (
-                <MemoryGraph
-                  className="flex-1"
-                  nodes={fullGraph.nodes}
-                  edges={fullGraph.edges}
-                  colorFor={colorFor}
-                  selectedId={selectedId}
-                  highlighted={matches}
-                  onOpen={(id) =>
-                    byId.has(id)
-                      ? openNote(id)
-                      : newNote(graph.nodes.find((node) => node.id === id)?.label ?? "")
-                  }
-                />
-              )}
-              {fullGraph.edges.length === 0 && fullGraph.nodes.length > 0 ? (
-                <p className="border-t border-border px-4 py-2 text-xs text-muted-foreground">
-                  <Trans>Notes connect when one mentions another as [[note name]].</Trans>
-                </p>
-              ) : null}
-            </section>
-          ) : (
-            <>
-              <div className={`flex min-h-0 min-w-0 flex-1 ${selected ? "" : "max-md:hidden"}`}>
-                {selected ? (
-                  <MemoryNote
-                    key={selected.id}
-                    note={selected}
-                    locationLabel={groupLabel(vaultGroupKey(selected))}
-                    displayFolder={
-                      selected.taskThreadId ? noteFolder(displayPath(selected)) : undefined
-                    }
-                    sources={sources}
-                    notes={notes}
-                    resolve={resolve}
-                    backlinks={backlinks}
-                    outgoing={outgoing}
-                    editing={editing}
-                    draft={draft}
-                    busy={busy}
-                    error={error}
-                    conflicted={conflicted}
-                    confirmingDelete={confirmingDelete}
-                    onDraft={setDraft}
-                    onEdit={startEdit}
-                    onCancel={resetEditor}
-                    onSave={() => void save()}
-                    onToggleEssential={() => void toggleEssential()}
-                    onDownload={() => void download()}
-                    onDelete={() => void remove()}
-                    onOpenNote={openNote}
-                    onCreateFromLink={(target) => newNote(target, vaultGroupKey(selected))}
-                    onBack={() => go(null)}
+            ) : (
+              <nav aria-label={t`Notes`} className="mem-list">
+                {groups.map((group, i) => (
+                  <VaultSection
+                    key={group.key}
+                    group={colonies[i]!}
+                    titleFor={titleFor}
+                    expanded={!!matches}
+                    tree={folderTree(
+                      group.notes
+                        .filter((note) => !matches || matches.has(note.id))
+                        .map((note) =>
+                          note.taskThreadId ? { ...note, path: displayPath(note) } : note,
+                        ),
+                    )}
+                    selectedId={selectedId}
+                    onOpen={openNote}
                   />
-                ) : (
-                  <EmptyMemoryNote onCreate={() => newNote()} />
+                ))}
+                {!notes.length && (
+                  <p className="p-6 text-center text-muted-foreground">
+                    <Trans>Notes you and your Micos save will appear here.</Trans>
+                  </p>
                 )}
-              </div>
-              {selected && localGraph ? (
-                <aside
-                  className="hidden w-72 shrink-0 flex-col border-s border-border lg:flex xl:w-80"
-                  aria-label={t`Local graph`}
-                >
-                  <div className="flex items-center justify-between px-4 py-2">
-                    <h2 className="text-xs font-medium text-muted-foreground">
-                      <Trans>Connections</Trans>
-                    </h2>
-                    <Button variant="ghost" size="sm" onClick={() => go(selectedId, "graph")}>
-                      <Network aria-hidden />
-                      <Trans>Full graph</Trans>
+                {matches && !matches.size && (
+                  <p className="p-6 text-center">
+                    <Trans>No notes match your search.</Trans>
+                  </p>
+                )}
+              </nav>
+            )}
+            <div className="mem-dock">
+              {matches && mode === "graph" && (
+                <div className="mem-results">
+                  {!matches.size && (
+                    <p className="p-3 text-sm">
+                      <Trans>No notes match your search.</Trans>
+                    </p>
+                  )}
+                  {[...matches].slice(0, 12).map((id) => {
+                    const note = byId.get(id)!;
+                    return (
+                      <Button
+                        key={id}
+                        variant="ghost"
+                        className="w-full justify-start"
+                        onClick={() => {
+                          setQuery("");
+                          openNote(id);
+                        }}
+                      >
+                        <span className="truncate">{titleFor(note)}</span>
+                        <span className="ms-auto truncate text-xs text-muted-foreground">
+                          {groupLabel(vaultGroupKey(note))}
+                        </span>
+                      </Button>
+                    );
+                  })}
+                  {matches.size > 12 && (
+                    <Button
+                      variant="secondary"
+                      className="w-full"
+                      onClick={() => go(selectedId, "notes")}
+                    >
+                      <Trans>See all results</Trans>
                     </Button>
-                  </div>
-                  {localGraph.nodes.length > 1 ? (
+                  )}
+                </div>
+              )}
+              <Search size={17} className="shrink-0 text-muted-foreground" aria-hidden />
+              <Input
+                type="search"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder={t`Search all notes`}
+                aria-label={t`Search notes`}
+                className="min-w-0 flex-1 border-0 px-1 shadow-none"
+              />
+              <Button
+                className="rounded-full"
+                aria-label={t`New note`}
+                disabled={dirty}
+                onClick={() => newNote()}
+              >
+                <Plus />
+                <span className="mem-create">
+                  <Trans>New note</Trans>
+                </span>
+              </Button>
+              <Popover open={more} onOpenChange={setMore}>
+                <PopoverTrigger
+                  render={<Button variant="ghost" size="icon" />}
+                  aria-label={t`More actions`}
+                >
+                  <Ellipsis />
+                </PopoverTrigger>
+                <PopoverContent align="end" side="top" className="w-fit gap-1">
+                  <Button
+                    variant="ghost"
+                    className="justify-start"
+                    onClick={() => {
+                      setMore(false);
+                      importInput.current?.click();
+                    }}
+                  >
+                    <Upload />
+                    <Trans>Import notes</Trans>
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    className="justify-start"
+                    disabled={!notes.length}
+                    onClick={() => {
+                      setMore(false);
+                      void exportVault();
+                    }}
+                  >
+                    <Download />
+                    <Trans>Export as Markdown</Trans>
+                  </Button>
+                </PopoverContent>
+              </Popover>
+            </div>
+          </div>
+          {selected && (
+            <aside className="mem-reader" data-editing={editing}>
+              <MemoryNote
+                key={selected.id}
+                note={selected}
+                titleFor={titleFor}
+                avatar={owner && <MemoryAvatar group={owner} size={36} />}
+                connections={
+                  localGraph && localGraph.nodes.length > 1 && localGraph.nodes.length <= 120 ? (
                     <MemoryGraph
                       compact
-                      className="flex-1"
-                      nodes={localGraph.nodes}
+                      className="h-52 mt-5 rounded-xl bg-muted"
+                      nodes={namedNodes(localGraph.nodes)}
                       edges={localGraph.edges}
                       colorFor={colorFor}
                       selectedId={selected.id}
@@ -718,17 +753,35 @@ export function MemoryWorkspace({
                             )
                       }
                     />
-                  ) : (
-                    <p className="px-4 text-[13px] text-muted-foreground">
-                      <Trans>
-                        This note has no links yet. Mention another note as [[note name]] to connect
-                        them.
-                      </Trans>
-                    </p>
-                  )}
-                </aside>
-              ) : null}
-            </>
+                  ) : null
+                }
+                locationLabel={groupLabel(vaultGroupKey(selected))}
+                displayFolder={
+                  selected.taskThreadId ? noteFolder(displayPath(selected)) : undefined
+                }
+                sources={sources}
+                notes={notes}
+                resolve={resolve}
+                backlinks={backlinks}
+                outgoing={outgoing}
+                editing={editing}
+                draft={draft}
+                busy={busy}
+                error={error}
+                conflicted={conflicted}
+                confirmingDelete={confirmingDelete}
+                onDraft={setDraft}
+                onEdit={startEdit}
+                onCancel={resetEditor}
+                onSave={() => void save()}
+                onToggleEssential={() => void toggleEssential()}
+                onDownload={() => void download()}
+                onDelete={() => void remove()}
+                onOpenNote={openNote}
+                onCreateFromLink={(target) => newNote(target, vaultGroupKey(selected))}
+                onBack={() => go(null)}
+              />
+            </aside>
           )}
         </div>
       )}
@@ -778,7 +831,7 @@ export function MemoryWorkspace({
             ]);
             setCreating(null);
             resetEditor();
-            setParams({ id: created.id, mode: "notes" });
+            setParams({ id: created.id });
             setDraft("");
             setLoadedRevision(created.revision);
             setEditing(true);
@@ -825,47 +878,63 @@ export function MemoryWorkspace({
 }
 
 function VaultSection({
-  label,
-  color,
+  group,
+  titleFor,
+  expanded,
   tree,
   selectedId,
   onOpen,
 }: {
-  label: string;
-  color: string;
+  group: Colony;
+  titleFor: (note: VaultNote) => string;
+  expanded: boolean;
   tree: VaultFolder;
   selectedId: string | null;
   onOpen: (id: string) => void;
 }) {
   if (!tree.notes.length && !tree.folders.length) return null;
   return (
-    <section className="mb-2">
-      <h2 className="flex items-center gap-2 px-4 pt-2 pb-1 text-xs font-medium text-muted-foreground">
-        <span aria-hidden className="size-2 shrink-0 rounded-full" style={{ background: color }} />
+    <section className="mx-auto mb-6 max-w-4xl">
+      <h2 className="flex items-center gap-3 px-4 py-3 text-base font-semibold">
+        <MemoryAvatar group={group} size={34} />
         <span className="truncate" dir="auto">
-          {label}
+          {group.name}
         </span>
       </h2>
-      <FolderItems folder={tree} depth={0} selectedId={selectedId} onOpen={onOpen} />
+      <FolderItems
+        titleFor={titleFor}
+        expanded={expanded}
+        folder={tree}
+        depth={0}
+        selectedId={selectedId}
+        onOpen={onOpen}
+      />
     </section>
   );
 }
 
 function FolderItems({
   folder,
+  titleFor,
+  expanded,
   depth,
   selectedId,
   onOpen,
 }: {
   folder: VaultFolder;
+  titleFor: (note: VaultNote) => string;
+  expanded: boolean;
   depth: number;
   selectedId: string | null;
   onOpen: (id: string) => void;
 }) {
+  const { i18n, t } = useLingui();
   return (
     <ul>
       {folder.folders.map((child) => (
         <FolderNode
+          titleFor={titleFor}
+          expanded={expanded}
           key={child.path}
           folder={child}
           depth={depth}
@@ -880,12 +949,27 @@ function FolderItems({
             size="sm"
             aria-current={note.id === selectedId ? "page" : undefined}
             onClick={() => onOpen(note.id)}
-            className="h-8 w-full justify-start rounded-none font-normal aria-[current=page]:bg-accent aria-[current=page]:text-accent-foreground"
+            className="h-auto w-full justify-start rounded-xl py-3 font-normal aria-[current=page]:bg-accent aria-[current=page]:text-accent-foreground"
             style={{ paddingInlineStart: `${16 + depth * 14}px` }}
           >
-            <span className="truncate" dir="auto">
-              {noteTitle(note.path)}
+            <span className="min-w-0 flex-1 text-start">
+              <bdi className="block truncate text-sm font-medium">{titleFor(note)}</bdi>
+              <bdi className="block truncate text-sm text-muted-foreground">
+                {starterMemory(note)
+                  ? t`Add preferences or context here.`
+                  : note.content
+                      .slice(0, 180)
+                      .replace(/^[#\s]+/, "")
+                      .replace(/\s+/g, " ")}
+              </bdi>
             </span>
+            <time className="text-xs text-muted-foreground" dateTime={note.updatedAt}>
+              {new Date(note.updatedAt).toLocaleDateString(i18n.locale || "en", {
+                month: "short",
+                day: "numeric",
+                year: "numeric",
+              })}
+            </time>
           </Button>
         </li>
       ))}
@@ -895,11 +979,15 @@ function FolderItems({
 
 function FolderNode({
   folder,
+  titleFor,
+  expanded,
   depth,
   selectedId,
   onOpen,
 }: {
   folder: VaultFolder;
+  titleFor: (note: VaultNote) => string;
+  expanded: boolean;
   depth: number;
   selectedId: string | null;
   onOpen: (id: string) => void;
@@ -909,10 +997,10 @@ function FolderNode({
       entry.notes.some((note) => note.id === selectedId) || entry.folders.some(walk);
     return walk(folder);
   }, [folder, selectedId]);
-  const [open, setOpen] = useState(containsSelected);
+  const [open, setOpen] = useState(containsSelected || expanded);
   useEffect(() => {
-    if (containsSelected) setOpen(true);
-  }, [containsSelected]);
+    if (containsSelected || expanded) setOpen(true);
+  }, [containsSelected, expanded]);
   return (
     <li>
       <Button
@@ -933,7 +1021,14 @@ function FolderNode({
         </span>
       </Button>
       {open ? (
-        <FolderItems folder={folder} depth={depth + 1} selectedId={selectedId} onOpen={onOpen} />
+        <FolderItems
+          titleFor={titleFor}
+          expanded={expanded}
+          folder={folder}
+          depth={depth + 1}
+          selectedId={selectedId}
+          onOpen={onOpen}
+        />
       ) : null}
     </li>
   );

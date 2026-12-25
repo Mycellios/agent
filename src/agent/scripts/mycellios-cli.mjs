@@ -5,6 +5,18 @@ import { pathToFileURL } from "node:url";
 import { setTimeout as delay } from "node:timers/promises";
 
 const DEFAULT_URL = "https://www.mycellios.com/agent/";
+const ACCOUNT_TOKEN = /^myc_live_[A-Za-z0-9_-]{10}_[A-Za-z0-9_-]{43}$/;
+
+async function readToken(env, base, routine = false) {
+  const specific = routine && (env.MYCELLIOS_ROUTINE_TOKEN || env.MYCELLIOS_ROUTINE_TOKEN_FILE);
+  const name = specific ? "MYCELLIOS_ROUTINE_TOKEN" : "MYCELLIOS_TOKEN";
+  const file = env[name + "_FILE"];
+  const token = (env[name] || (file ? await readFile(file, "utf8") : "")).trim();
+  // A combined key can spend Credits. Never forward it to a custom Agent URL.
+  if (ACCOUNT_TOKEN.test(token)) return base.href === DEFAULT_URL ? token : "";
+  return routine && !specific && !token.startsWith("myck_") ? "" : token;
+}
+
 const DEFAULT_WAIT_MS = 30 * 60_000;
 const REQUEST_MS = 15_000;
 const POLL_MS = 1_000;
@@ -88,8 +100,8 @@ function display(body, json, stdout) {
 }
 
 /**
- * Routine API (specs/mico-routine-api): `routine list|apply|pause|resume|delete`, with the separate
- * owner-issued mycr_ token from MYCELLIOS_ROUTINE_TOKEN or MYCELLIOS_ROUTINE_TOKEN_FILE.
+ * Routine API (specs/mico-routine-api): `routine list|apply|pause|resume|delete`, with a shared key
+ * or a dedicated MYCELLIOS_ROUTINE_TOKEN or MYCELLIOS_ROUTINE_TOKEN_FILE override.
  * Exit codes: 0 done, 2 usage error, 5 unreachable, unknown Mico or token off, 6 refused by a limit.
  */
 async function runRoutineCli(argv, { env, input, stdout, stderr, fetcher }) {
@@ -117,9 +129,8 @@ async function runRoutineCli(argv, { env, input, stdout, stderr, fetcher }) {
     return 2;
   }
   try {
-    const token = (env.MYCELLIOS_ROUTINE_TOKEN ||
-      (env.MYCELLIOS_ROUTINE_TOKEN_FILE ? await readFile(env.MYCELLIOS_ROUTINE_TOKEN_FILE, "utf8") : "")).trim();
-    if (!/^myc[rk]_[A-Za-z0-9_-]+$/.test(token)) {
+    const token = await readToken(env, base, true);
+    if (!ACCOUNT_TOKEN.test(token) && !/^myc[rk]_[A-Za-z0-9_-]+$/.test(token)) {
       stderr.write("Set MYCELLIOS_ROUTINE_TOKEN or MYCELLIOS_ROUTINE_TOKEN_FILE with a key that has the routines permission (or a routine manager token).\n");
       return 5;
     }
@@ -180,9 +191,8 @@ export async function runCli(argv, {
 
   let deadline;
   try {
-    const token = (env.MYCELLIOS_TOKEN ||
-      (env.MYCELLIOS_TOKEN_FILE ? await readFile(env.MYCELLIOS_TOKEN_FILE, "utf8") : "")).trim();
-    if (!/^myc[sk]_[A-Za-z0-9_-]+$/.test(token)) {
+    const token = await readToken(env, base);
+    if (!ACCOUNT_TOKEN.test(token) && !/^myc[sk]_[A-Za-z0-9_-]+$/.test(token)) {
       stderr.write("Set MYCELLIOS_TOKEN or MYCELLIOS_TOKEN_FILE with a key that has the message permission (or a Mico Scripts token).\n");
       return 5;
     }
