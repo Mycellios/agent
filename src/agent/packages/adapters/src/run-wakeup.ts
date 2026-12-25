@@ -12,6 +12,8 @@ import { getLogger, runCorrelatedJob } from "@mycellios/logging";
 import { RunExecutionHost } from "./run-execution.js";
 import { accountRunShare, contendingAccounts, fairDispatchOrder } from "./run-fair-share.js";
 import { projectTaskLeaseKey } from "./project-execution.js";
+import { isUnlanedConversation, turnsBesideTakeover } from "./takeover-resume.js";
+import { readTurnModelSelection } from "./turn-model-selection.js";
 
 const RUN_READY_TOPIC = "runs:ready";
 const INTERACTIVE_QUEUE_WARNING_MS = 30_000;
@@ -49,6 +51,19 @@ export class RunJobPublisher implements JobPublisher {
 
   async close(): Promise<void> {
     await this.background.close();
+  }
+}
+
+/** An unreadable saved model keeps that one turn waiting; it never stops the scan for the rest. */
+function turnRunsLanes(
+  row: { modelExecution: unknown; bot: { agentEngine: string } },
+  nativeConcurrency: boolean,
+): boolean {
+  try {
+    const agentEngine = readTurnModelSelection(row.modelExecution)?.agentEngine ?? row.bot.agentEngine;
+    return micoRunsLanes({ agentEngine }, nativeConcurrency);
+  } catch {
+    return false;
   }
 }
 
@@ -224,7 +239,7 @@ export class RunWorkerHost implements JobWorkerHost {
       },
       orderBy: [{ createdAt: "asc" }, { id: "asc" }],
       take: batchSize,
-      select: { id: true, createdAt: true, botId: true, threadId: true, userId: true, status: true, thread: { select: { projectKey: true, taskBotId: true } }, bot: { select: { computerId: true, agentEngine: true } } },
+      select: { id: true, createdAt: true, botId: true, threadId: true, spaceId: true, userId: true, status: true, modelExecution: true, thread: { select: { projectKey: true, botId: true, taskBotId: true, groupId: true, externalConversationId: true } }, bot: { select: { computerId: true, agentEngine: true } } },
     });
     // Leave resource waits queued. Reclaiming them on every scan changes their
     // age, hides stuck-work reminders, and produces false execution starts.
@@ -238,17 +253,24 @@ export class RunWorkerHost implements JobWorkerHost {
         })
       : [];
     // A side conversation of a Mico with lanes reserves the computer only when a tool needs it,
-    // so a lease another conversation holds never keeps it waiting here.
+    // so a lease another conversation holds never keeps it waiting here. Its main, group and
+    // external chats do the same only while that holder waits for a person's takeover.
     const nativeConcurrency = nativeConcurrencyEnabled();
-    const unblocked = rows.filter(
-      (row) =>
-        (micoRunsLanes(row.bot, nativeConcurrency) && row.thread.taskBotId === row.botId && !row.thread.projectKey?.startsWith("project:")) || !leases.some(
-          (lease) =>
-            lease.botId === leaseKey(row) &&
-            lease.computerId === row.bot.computerId &&
-            lease.runId !== row.id,
-        ),
+    const holder = (row: typeof rows[number]) => leases.find(
+      (lease) =>
+        lease.botId === leaseKey(row) &&
+        lease.computerId === row.bot.computerId &&
+        lease.runId !== row.id,
     );
+    const sideLane = (row: typeof rows[number]) => micoRunsLanes(row.bot, nativeConcurrency) &&
+      row.thread.taskBotId === row.botId && !row.thread.projectKey?.startsWith("project:");
+    const besideTakeover = await turnsBesideTakeover(this.prisma, rows.flatMap((row) => {
+      const lease = holder(row);
+      return lease && isUnlanedConversation(row.thread, row.botId) && turnRunsLanes(row, nativeConcurrency)
+        ? [{ runId: row.id, spaceId: row.spaceId, userId: row.userId, botId: row.botId, threadId: row.threadId, holderRunId: lease.runId }]
+        : [];
+    }));
+    const unblocked = rows.filter((row) => sideLane(row) || !holder(row) || besideTakeover.has(row.id));
     const runnable = await this.fairShare(lane, unblocked, now);
     const dispatch = async (id: string) => {
       if (this.stopping) return;

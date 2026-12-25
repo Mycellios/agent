@@ -159,6 +159,9 @@ export function readAnimationResult(value: unknown, maxBytes: number, seconds: n
   return { bytes, seconds: raw.seconds };
 }
 
+/** The unique key of the one video a run attaches. */
+export const animationReceiptNonce = (runId: string) => "animation:" + createHash("sha256").update(runId).digest("hex");
+
 // Run leases serialize workers. The unique artifact receipt below also survives restarts.
 const rendering = new Set<string>();
 
@@ -192,7 +195,7 @@ export async function renderApprovedAnimation(input: {
   if (rendering.has(input.runId)) return duplicate;
   rendering.add(input.runId);
   try {
-    const clientNonce = "animation:" + createHash("sha256").update(input.runId).digest("hex");
+    const clientNonce = animationReceiptNonce(input.runId);
     const { spaceId, userId } = input;
     if (await input.prisma.artifact.findUnique({ where: { spaceId_userId_clientNonce: { spaceId, userId, clientNonce } }, select: { id: true } }))
       return duplicate;
