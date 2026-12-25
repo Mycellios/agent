@@ -348,7 +348,7 @@ export function NeedsYouOverview({ state, mobile = false, openChat, onBack, open
         <button type="button" data-needs-you-item={item.kind} data-needs-you-bot={item.botId}
           aria-label={[label, item.botName, text, thread, formatRelativeTime(item.since)].filter(Boolean).join(" · ")}
           className={decision
-            ? `${identityClass} cursor-pointer @min-[600px]/activity:col-span-2 @min-[600px]/activity:row-start-1 @min-[600px]/activity:pe-9`
+            ? `${identityClass} cursor-pointer @min-[600px]/activity:col-start-1 @min-[600px]/activity:col-end-3 @min-[600px]/activity:row-start-1 @min-[600px]/activity:pe-9`
             : identity ? identityClass : updateClass} onClick={() => openChat(needsYouItemPath(item))}>
           {identity && <BotAvatar color={item.botColor} identity={item.botId} size={32} className="shrink-0 self-start @min-[600px]/activity:self-center" />}
           {identity ? <span className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-0.5 @min-[600px]/activity:flex">

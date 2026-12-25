@@ -79,12 +79,18 @@ test("desktop Activity keeps mixed actions and times aligned on hover", async ({
     const boxes = (selector: string) => Array.from(root.querySelectorAll(selector))
       .map(el => el.getBoundingClientRect()).filter(rect => rect.height > 0);
     return {
+      avatars: boxes('[data-needs-you-level="now"] .rakazo-bot-avatar').map(rect => rect.left),
+      names: boxes('[data-needs-you-level="now"] [data-needs-you-item] span.font-medium[dir="auto"]').map(rect => rect.left),
       actions: boxes("[data-activity-action]").map(rect => [rect.left, rect.right]),
       times: boxes("time").map(rect => rect.right),
       heights: boxes('[data-needs-you-level="now"] li').map(rect => rect.height),
     };
   });
   const before = await measure();
+  for (const starts of [before.avatars, before.names]) {
+    expect(starts).toHaveLength(3);
+    expect(Math.max(...starts) - Math.min(...starts)).toBeLessThanOrEqual(1);
+  }
   expect(new Set(before.actions.map(([left]) => left)).size).toBe(1);
   expect(new Set(before.actions.map(([, right]) => right)).size).toBe(1);
   expect(before.times.length).toBeGreaterThanOrEqual(5);
