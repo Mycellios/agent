@@ -17,7 +17,7 @@ test("mobile dictation displays interim words, survives a pause and waits for Se
   await page.getByRole("button", { name: "Dictate message" }).click();
   await page.getByRole("button", { name: "First words" }).click();
   await expect(draft).toHaveValue("Draft: first guess");
-  await expect(page.getByRole("button", { name: "Send", exact: true })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Send", exact: true })).toHaveCount(0);
   await page.getByRole("button", { name: "Correct words" }).click();
   await expect(draft).toHaveValue("Draft: first phrase");
   await page.getByRole("button", { name: "Pause recognizer" }).click();
@@ -33,9 +33,19 @@ test("mobile dictation displays interim words, survives a pause and waits for Se
 test("mobile voice composer keeps editable dictation and playable audio until Send", async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.addInitScript(() => {
+    const open = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+    navigator.mediaDevices.getUserMedia = async options => {
+      navigator.mediaDevices.getUserMedia = open;
+      await new Promise<void>(resolve => {
+        window.addEventListener("allow-microphone", () => resolve(), { once: true });
+        document.documentElement.dataset.micRequested = "true";
+      });
+      return open(options);
+    };
     Object.defineProperty(window, "SpeechRecognition", { value: undefined });
     Object.defineProperty(window, "webkitSpeechRecognition", { value: undefined });
   });
+  await page.route("**/api/voice/transcribe/check", route => route.fulfill({ json: { ok: true } }));
   const transcriptions: string[] = [];
   await page.route("**/api/voice/transcribe", route => {
     const body = route.request().postDataJSON();
@@ -49,18 +59,29 @@ test("mobile voice composer keeps editable dictation and playable audio until Se
   await draft.fill("Existing draft");
   await page.getByRole("button", { name: "Dictate message" }).click();
   await expect(page.getByTestId("composer-voice-strip")).toBeVisible();
+  await expect(page.locator("html")).toHaveAttribute("data-mic-requested", "true");
+  await expect(page.getByRole("button", { name: "Stop recording" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Discard recording" })).toBeEnabled();
+  await draft.press("Enter");
+  await expect(page.getByTestId("composer-voice-strip")).toContainText("Starting…");
+  await page.evaluate(() => window.dispatchEvent(new Event("allow-microphone")));
+  await expect(page.getByRole("button", { name: "Stop recording" })).toBeEnabled();
   await captureScreenshot(page, testInfo, "inline-dictation-mobile");
   await expect(page.getByTestId("composer-voice-strip")).toContainText("0:01");
   await page.getByRole("button", { name: "Stop recording" }).click();
   await expect(draft).toHaveValue("Existing draft voice words");
   await expect(sent).toBeEmpty();
 
-  await page.getByRole("button", { name: "Add to message" }).click();
-  await page.getByRole("menuitem", { name: "Record voice message" }).click();
+  await page.getByRole("button", { name: "Dictate message" }).click();
   await expect(page.getByTestId("composer-voice-strip")).toBeVisible();
   // The fake microphone must produce at least one media packet.
   await expect(page.getByTestId("composer-voice-strip")).toContainText("0:01");
   await page.getByRole("button", { name: "Stop recording" }).click();
+  await expect(draft).toHaveValue("Existing draft voice words voice words");
+  await page.getByRole("button", { name: "Add to message" }).click();
+  const chooser = page.waitForEvent("filechooser");
+  await page.getByRole("menuitem", { name: "Attach files" }).click();
+  await (await chooser).setFiles("public/cadencia/demo.wav");
   await expect(page.locator("audio")).toHaveAttribute("src", /^blob:/);
   await expect.poll(() => page.locator("audio").evaluate(audio => (audio as HTMLAudioElement).readyState)).toBeGreaterThan(0);
   await expect(draft).toHaveValue("Existing draft voice words voice words");

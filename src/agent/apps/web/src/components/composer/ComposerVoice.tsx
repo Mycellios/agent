@@ -12,7 +12,7 @@ type Capture = {
   audio: Blob | null;
   words: string;
   onFinal: (words: string) => void;
-  phase: "recording" | "finishing";
+  phase: "starting" | "recording" | "finishing";
   finalizing: boolean;
 };
 
@@ -152,17 +152,23 @@ export function useComposerVoice({ scope, botId, transcribe, blocked, onText, on
   function start(recordAudio = false) {
     if (capture.current || blocked || dictation.state.status !== "idle") return;
     const session: Capture = {
-      scope, startedAt: Date.now(), audio: null, words: "", phase: "recording", finalizing: false,
+      scope, startedAt: 0, audio: null, words: "", phase: "starting", finalizing: false,
       onFinal: words => { if (owns(session)) session.words = words; },
     };
     capture.current = session;
-    setState({ phase: "recording", startedAt: session.startedAt });
+    setState({ phase: "starting", startedAt: session.startedAt });
     setError(null);
     void dictation.listen({
       mode: "hold", botId,
       transcribe,
       preferServer: transcribe,
       liveTranscript: !recordAudio,
+      onReady: () => {
+        if (!owns(session) || session.phase !== "starting") return;
+        session.phase = "recording";
+        session.startedAt = Date.now();
+        setState({ phase: "recording", startedAt: session.startedAt });
+      },
       onSpeechStart: () => {},
       waitForSpeechEnd: true,
       onRecording: recordAudio ? audio => { if (owns(session)) session.audio = audio; } : undefined,
@@ -200,6 +206,7 @@ export function useComposerVoice({ scope, botId, transcribe, blocked, onText, on
   }
 
   useEffect(() => {
+    if (state?.phase === "starting" && blocked) { cancel(); return; }
     if (state?.phase !== "recording") return;
     if (blocked) { finish(); return; }
     let lock: WakeLockSentinel | undefined;
@@ -243,9 +250,9 @@ function VoiceWave({ startedAt, compact = false }: { startedAt: number; compact?
 export function ComposerVoiceStrip({ voice, compact = false }: { voice: ReturnType<typeof useComposerVoice>; compact?: boolean }) {
   const { t } = useLingui();
   if (!voice.state) return null;
-  if (voice.preparing !== null) {
-    const percent = Math.round(voice.preparing * 100);
-    const label = t`Preparing dictation on this computer… ${percent}%`;
+  if (voice.state.phase === "starting" || voice.preparing !== null) {
+    const percent = Math.round((voice.preparing ?? 0) * 100);
+    const label = voice.preparing === null ? t`Starting…` : t`Preparing dictation on this computer… ${percent}%`;
     return (
       <div data-testid="composer-voice-strip" className={compact
         ? "flex h-8 shrink-0 items-center gap-1.5 rounded-full bg-muted ps-2.5 pe-1 text-xs text-muted-foreground"
