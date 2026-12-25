@@ -3,6 +3,7 @@ import {
   NEEDS_YOU_PAGE_DEFAULT, NEEDS_YOU_PAGE_MAX, type NeedsYouAction, type NeedsYouItem, type NeedsYouList,
 } from "@mycellios/contracts";
 import { BotAvatar, Button, Disclosure } from "@mycellios/ui-web";
+import { needsYouPath } from "../lib/needs-you";
 import { activityFeed, type ActivityRoster } from "../lib/activity-feed";
 import { IconTooltip } from "./IconTooltip";
 import { NeedsYouGroup } from "../pages/shell/needs-you-group";
@@ -210,7 +211,7 @@ export function useActivityFeed(rpc: NeedsYouClient, roster: ActivityRoster, ope
   const fallback = !data?.available || incomplete || !!nextCursor || error;
   const { spaceId, bots, groups, tasks, homeAlerts, dismissedRunErrorIds } = roster;
   const feed = useMemo(() => activityFeed({ spaceId, bots, groups, tasks, homeAlerts, dismissedRunErrorIds },
-    data?.items ?? [], fallback), [spaceId, bots, groups, tasks, homeAlerts, dismissedRunErrorIds, data, fallback]);
+    data?.items ?? [], fallback, !!data?.actions), [spaceId, bots, groups, tasks, homeAlerts, dismissedRunErrorIds, data, fallback]);
   return { feed, data, error, changed, incomplete, cursor, loadingMore, loadMore, pending, actionError, act };
 }
 
@@ -221,11 +222,11 @@ type News = Feed["news"][number];
 type UpdateRow = { item: NeedsYouItem; repeats: NeedsYouItem[] };
 type ActivityGroup = {
   key: string; name: string; color: string; botId: string; group?: boolean;
-  rows: (UpdateRow | News)[]; missing?: boolean;
+  rows: (UpdateRow | News)[]; missing?: boolean; failure?: Feed["rosterFailures"][number];
 };
 
 /** Insertion order follows the newest event, both across Micos and within each Mico. */
-function activityGroups({ updates, news, missing }: Feed, tasksLoading?: boolean) {
+function activityGroups({ updates, news, missing, rosterFailures }: Feed, tasksLoading?: boolean) {
   const groups = new Map<string, ActivityGroup>();
   const failures = new Map<string, UpdateRow>();
   function groupFor(botId: string, name: string, color: string, group = false) {
@@ -256,6 +257,7 @@ function activityGroups({ updates, news, missing }: Feed, tasksLoading?: boolean
     }
     group.rows.push(row);
   }
+  for (const failure of rosterFailures) groupFor(failure.botId, failure.name, failure.color).failure = failure;
   if (!tasksLoading) {
     for (const bot of missing) groupFor(bot.id, bot.name, bot.color).missing = true;
   }
@@ -444,12 +446,18 @@ export function NeedsYouOverview({ state, mobile = false, openChat, onBack, open
                 <h3 dir="auto" className="text-sm font-medium [overflow-wrap:anywhere]">{group.name}</h3>
                 <ul>
                   {group.rows.map(renderUpdate)}
+                  {group.failure && <li><button type="button" data-needs-you="error" data-needs-you-bot={group.botId}
+                    className={`${rowClass} w-full`} onClick={() => openChat(needsYouPath(group.failure!))}>
+                    {t`A turn stopped with an error`}{group.failure.count > 1 && <span className="text-xs text-muted-foreground">×{group.failure.count}</span>}
+                  </button></li>}
                   {group.missing && <li><button type="button" className={`${rowClass} w-full`}
                     onClick={() => openChat(`/app/${encodeURIComponent(group.botId)}`)}>{t`Conversations, new replies`}</button></li>}
                 </ul>
               </div>
             </li>)}
           </ul>
+          {feed.rosterFailures.length > 1 && dismissRunErrors && <Button variant="ghost" size="sm"
+            onClick={() => dismissRunErrors(feed.rosterFailures.flatMap(entry => entry.runIds ?? []))}>{t`Hide these alerts`}</Button>}
           {alerts.length > 0 && <NeedsYouGroup groups={[]} activityEntries={alerts} mobile={mobile}
             openSpaceChat={(_, path) => openChat(path)} openMicoPc={openMicoPc} openModels={openModels} dismissRunErrors={dismissRunErrors} />}
         </section>}

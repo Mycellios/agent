@@ -21,7 +21,7 @@ type Thread = {
 const threadKey = (botId: string, threadId: string | null) => JSON.stringify([botId, threadId]);
 
 /** Prefer actionable server cards. A roster or inbox signal for the same thread is not another decision. */
-export function activityFeed(roster: ActivityRoster, items: readonly NeedsYouItem[], fallback: boolean) {
+export function activityFeed(roster: ActivityRoster, items: readonly NeedsYouItem[], fallback: boolean, serverTracksDone: boolean) {
   const { spaceId, tasks = [], homeAlerts, dismissedRunErrorIds } = roster;
   const bots = roster.bots.filter(bot => bot.spaceId === spaceId && !bot.archivedAt);
   const byId = new Map(bots.map(bot => [bot.id, bot]));
@@ -77,18 +77,22 @@ export function activityFeed(roster: ActivityRoster, items: readonly NeedsYouIte
   const missing = bots.filter(bot => (bot.conversations?.unread ?? 0) > (sideUnread.get(bot.id)?.size ?? 0));
   const failures = new Set(updates.filter(item => item.kind === "failed_work" || item.kind === "failed_routine")
     .map(item => threadKey(item.botId, item.threadId)));
-  const alerts = needsYouEntries([{ bots: bots.map(bot => {
+  const entries = needsYouEntries([{ bots: bots.map(bot => {
     const failure = bot.failedWork;
-    const hasFailure = failures.has(threadKey(bot.id, failure?.latestThreadId ?? null));
+    // The roster has no per-user Done state. Never restore dismissed items from its aggregate.
+    const hasFailure = serverTracksDone || failures.has(threadKey(bot.id, failure?.latestThreadId ?? null));
     return { ...bot, status: "idle", conversations: null,
       failedWork: hasFailure ? null : failure, runErrorId: hasFailure ? null : bot.runErrorId };
   }) }], homeAlerts, Date.now(), dismissedRunErrorIds);
+  const alerts = entries.filter(entry => entry.action !== "error" || entry.providerGroup);
+  const rosterFailures = entries.flatMap(entry => entry.action === "error" && !entry.providerGroup
+    ? entry.failures ?? [entry] : []);
   const reviews = fallback ? bots.flatMap(bot => {
     const count = (bot.conversations?.waiting ?? 0) - (sideWaiting.get(bot.id)?.size ?? 0);
     return count > 0 ? [{ bot, count }] : [];
   }) : [];
   // taskInbox.list is bounded, and it does not supply an overall total or a cursor.
-  return { decisions, extra, updates, alerts, reviews, missing, tasksMayBeTruncated: tasks.length >= 200,
+  return { decisions, extra, updates, alerts, rosterFailures, reviews, missing, tasksMayBeTruncated: tasks.length >= 200,
     count: decisions.length + extra.length + reviews.reduce((sum, row) => sum + row.count, 0),
     titleFor: (item: NeedsYouItem) => titles.get(threadKey(item.botId, item.threadId)),
     news: [...news.values()].sort((a, b) => Date.parse(b.since) - Date.parse(a.since)) };

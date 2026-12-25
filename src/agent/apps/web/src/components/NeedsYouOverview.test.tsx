@@ -45,6 +45,8 @@ async function render(answer: NeedsYouList | null, openChat = vi.fn()) {
   await act(async () => root.render(<Activity rpc={rpc as never} openChat={openChat} />));
   return { rpc, openChat };
 }
+const actionButton = (key: string, label: string) =>
+  el.querySelector(`[data-needs-you-actions="${key}"]`)?.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`) ?? null;
 const openButton = () => el.querySelector<HTMLButtonElement>("[data-testid=needs-you-overview-open]");
 
 it("keeps Activity available without protected cards when the server does not offer the list", async () => {
@@ -270,9 +272,6 @@ describe("the person's own actions", () => {
     await act(async () => openButton()!.click());
     return rpc;
   }
-  const actionButton = (key: string, label: string) =>
-    el.querySelector(`[data-needs-you-actions="${key}"]`)?.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`) ?? null;
-
   it("offers no action on a server that does not take them", async () => {
     const rpc = { needsYou: { list: vi.fn(async () => list({ items: [item({ key: "run:a" })], counts: { now: 1, today: 0 } })), update: vi.fn() } };
     await act(async () => root.render(<Activity rpc={rpc as never} openChat={vi.fn()} />));
@@ -437,6 +436,33 @@ describe("unified activity", () => {
     expect(openChat).toHaveBeenCalledWith("/app/bot1?respond=1&task=side+1");
     expect(update).not.toHaveBeenCalled();
     expect(openButton()?.textContent).toBe("Activity1");
+  });
+
+  it("does not resurrect resolved failures from the roster, including after partial refresh", async () => {
+    const roster = { spaceId: "s", bots: [{ ...bot, failedWork: { count: 2, latestRunId: "b", latestThreadId: "two" } }], groups: [] };
+    const rpc = { needsYou: { list: vi.fn()
+      .mockResolvedValueOnce(list({ actions: true, items: ["one", "two"].map(key => item({ key, threadId: key, kind: "failed_work" })) }))
+      .mockResolvedValueOnce(list({ actions: true, truncated: true, items: [item({ key: "one", threadId: "one", kind: "failed_work" })] }))
+      .mockResolvedValueOnce(list({ actions: true })), update: vi.fn() } };
+    await act(async () => root.render(<Activity rpc={rpc as never} roster={roster} openChat={vi.fn()} />));
+    await act(async () => openButton()!.click());
+    for (const key of ["two", "one"]) {
+      await act(async () => actionButton(key, "Mark as done")!.click());
+      expect(el.querySelector("[data-needs-you=error]")).toBeNull();
+      expect(el.querySelectorAll("[data-needs-you-item]")).toHaveLength(key === "two" ? 1 : 0);
+    }
+  });
+
+  it("keeps roster errors and unread chats under one Mico on older servers", async () => {
+    const roster = { spaceId: "s", bots: [{ ...bot, failedWork: { count: 2, latestRunId: "b", latestThreadId: "two" } }], groups: [] };
+    const rpc = { needsYou: { list: vi.fn(async () => list({ available: false })) } };
+    const openChat = vi.fn();
+    await act(async () => root.render(<Activity rpc={rpc as never} roster={roster} openChat={openChat} />));
+    await act(async () => openButton()!.click());
+    const group = el.querySelector("[data-needs-you-level=today] li")!;
+    expect(group.querySelector("[data-activity-thread]")).not.toBeNull();
+    await act(async () => group.querySelector<HTMLButtonElement>("[data-needs-you=error]")!.click());
+    expect(openChat).toHaveBeenCalledWith("/app/bot1?task=two");
   });
 
   it("falls back to roster and inbox without exposing writes or counting failures as decisions", async () => {
