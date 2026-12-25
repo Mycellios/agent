@@ -1070,7 +1070,7 @@ export const Composer = memo(function Composer({
             disabled={disabled}
             placeholder={
               voice.state && mobileVoice
-                ? voice.transcriptAfterStop ? t`Text appears when you stop recording` : t`Listening…`
+                ? voice.state.phase === "starting" ? undefined : voice.transcriptAfterStop ? t`Text appears when you stop recording` : t`Listening…`
                 : showComposerPlaceholder
                 ? offeredPrompt?.text ?? customPlaceholder ?? (activeName
                   ? t`Message ${activeName}`
