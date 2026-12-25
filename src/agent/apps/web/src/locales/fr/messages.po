@@ -9070,3 +9070,7 @@ msgstr "Réduire {title}"
 #: src/pages/shell/sidebar-roster.tsx
 msgid "{waitingCount} need you"
 msgstr "{waitingCount} ont besoin de vous"
+
+#: src/components/SidebarMicoConversations.tsx
+msgid "View all ({total})"
+msgstr "Tout voir ({total})"

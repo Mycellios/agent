@@ -9268,3 +9268,7 @@ msgstr "{title} zuklappen"
 #: src/pages/shell/sidebar-roster.tsx
 msgid "{waitingCount} need you"
 msgstr "{waitingCount} brauchen dich"
+
+#: src/components/SidebarMicoConversations.tsx
+msgid "View all ({total})"
+msgstr "Alle ansehen ({total})"

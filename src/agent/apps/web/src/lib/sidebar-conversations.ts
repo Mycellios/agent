@@ -8,25 +8,30 @@ import {
 /** Conversations a sidebar row shows before "Show more". */
 export const SIDEBAR_CONVERSATIONS = 3;
 
-/** The open one, then waiting for you, then at work, then unread; a read failure is just recent. */
-function conversationRank(row: ConversationRow, activeThreadId?: string): number {
+const RECENT_FAILURE_MS = 24 * 60 * 60_000;
+
+/** The open one, then waiting for you, at work, unread and a failure of the last day; null is at rest. */
+function conversationRank(row: ConversationRow, activeThreadId: string | undefined, now: number): number | null {
   if (row.threadId === activeThreadId) return 0;
   const status = conversationStatus(row);
   if (status === "waiting") return 1;
   if (status === "working" || status === "queued") return 2;
-  return row.unread ? 3 : 4;
+  if (row.unread) return 3;
+  return status === "failed" && now - Date.parse(row.updatedAt ?? "") < RECENT_FAILURE_MS ? 4 : null;
 }
 
 /**
- * What an expanded Mico row lists: three open conversations, the ones that matter most first and
- * then the most recent; the rest stay behind "Show N more" until `all`.
+ * What an expanded Mico row lists: up to three conversations that are live, the ones that matter
+ * most first. The rest stay behind "View all".
  */
-export function sidebarConversationRows(rows: readonly ConversationRow[], all = false, activeThreadId?: string) {
+export function sidebarConversationRows(rows: readonly ConversationRow[], all = false, activeThreadId?: string, now = Date.now()) {
   const open = pickerConversations(rows).open;
+  const ranked = open.map(row => ({ row, rank: conversationRank(row, activeThreadId, now) }));
   // A stable sort keeps the most recent first within each rank.
-  const ranked = [...open].sort((a, b) => conversationRank(a, activeThreadId) - conversationRank(b, activeThreadId));
-  const shown = all ? ranked : ranked.slice(0, SIDEBAR_CONVERSATIONS);
-  return { shown, hidden: ranked.length - shown.length, total: ranked.length };
+  ranked.sort((a, b) => (a.rank ?? 5) - (b.rank ?? 5));
+  const live = ranked.filter(item => item.rank !== null).slice(0, SIDEBAR_CONVERSATIONS);
+  const shown = (all ? ranked : live).map(item => item.row);
+  return { shown, live: live.length, hidden: open.length - shown.length, total: open.length };
 }
 
 /** The tabs' rows leave project sessions to their project; the sidebar does the same. */

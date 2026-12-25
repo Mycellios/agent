@@ -9069,3 +9069,7 @@ msgstr "{title} 접기"
 #: src/pages/shell/sidebar-roster.tsx
 msgid "{waitingCount} need you"
 msgstr "{waitingCount}개가 기다리고 있어요"
+
+#: src/components/SidebarMicoConversations.tsx
+msgid "View all ({total})"
+msgstr "모두 보기({total})"

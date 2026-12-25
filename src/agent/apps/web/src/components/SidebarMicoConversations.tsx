@@ -3,7 +3,7 @@ import type { MicoConversationSummary } from "@mycellios/contracts";
 import { Button } from "@mycellios/ui-web";
 import { House, MessageCircle, Plus } from "lucide-react";
 import { formatShortRelativeTime } from "../lib/relative-time";
-import { SIDEBAR_CONVERSATIONS, sidebarConversationRows } from "../lib/sidebar-conversations";
+import { sidebarConversationRows } from "../lib/sidebar-conversations";
 import { type ConversationRow, conversationStatus } from "../lib/thread-tabs";
 import { ThreadStatusMark } from "./ThreadStatusMark";
 
@@ -12,15 +12,16 @@ function ConversationLine({ row, active, compact = false, onOpen }: {
 }) {
   const { t } = useLingui();
   const status = conversationStatus(row);
-  const title = row.title || t`New conversation`;
+  const name = row.title || t`New conversation`;
+  // A pasted address says nothing in a narrow list; the full title stays on hover.
+  const title = name.replace(/https?:\/\/\S+/g, "").trim() || name;
   const mark = status ? <ThreadStatusMark status={status} /> : <MessageCircle size={13} className="shrink-0 text-muted-foreground" aria-hidden="true" />;
   return <Button size="sm" variant="ghost" data-sidebar-conversation={row.threadId} aria-current={active ? "page" : undefined}
     className={`h-7 min-h-7 w-full min-w-0 justify-start gap-2 rounded-lg py-0 text-start font-normal aria-[current=page]:bg-sidebar-accent ${compact ? "px-1.5" : "pe-2 ps-2"} ${status === "unread" ? "text-foreground" : "text-foreground/75"}`}
-    onClick={() => onOpen(row.threadId)}>
+    title={row.updatedAt ? `${name} · ${formatShortRelativeTime(row.updatedAt)}` : name} onClick={() => onOpen(row.threadId)}>
     {/* The icon column is as wide as the Mico's avatar, so titles line up with its name. */}
     {compact ? mark : <span className="flex w-8 shrink-0 justify-center">{mark}</span>}
-    <span className="min-w-0 flex-1 truncate text-[13px]" dir="auto" title={title}>{title}</span>
-    {row.updatedAt ? <time dateTime={row.updatedAt} className="shrink-0 text-[11px] tabular-nums text-faint-foreground">{formatShortRelativeTime(row.updatedAt)}</time> : null}
+    <span className="min-w-0 flex-1 truncate text-[13px]" dir="auto">{title}</span>
   </Button>;
 }
 
@@ -39,7 +40,7 @@ export function SidebarMicoConversations({ rows, all, onToggleAll, activeThreadI
   onNew?: () => void;
 }) {
   const { t } = useLingui();
-  const { shown, hidden, total } = sidebarConversationRows(rows, all, activeThreadId);
+  const { shown, live, hidden, total } = sidebarConversationRows(rows, all, activeThreadId);
   return <fieldset data-testid="sidebar-mico-conversations" aria-label={t`Conversations`}
     className="m-0 flex min-w-0 flex-col gap-px border-0 p-0 pb-1">
     {onMain && <div className="group/main relative min-w-0">
@@ -52,9 +53,9 @@ export function SidebarMicoConversations({ rows, all, onToggleAll, activeThreadI
     </div>}
     {shown.map(row => <ConversationLine key={row.threadId} row={row} active={row.threadId === activeThreadId} onOpen={onOpen} />)}
     {!total && (loading || !onNew) ? <p className="py-1 pe-2 ps-12 text-xs text-muted-foreground">{loading ? t`Loading…` : t`No conversations yet`}</p> : null}
-    {hidden > 0 || all && total > SIDEBAR_CONVERSATIONS ? <Button size="xs" variant="ghost" className="self-start pe-2 ps-12 font-normal text-muted-foreground"
+    {hidden > 0 || all && total > live ? <Button size="xs" variant="ghost" className="self-start pe-2 ps-12 font-normal text-muted-foreground"
       aria-expanded={all} onClick={onToggleAll}>
-      {all ? t`Show less` : t`Show ${hidden} more`}
+      {all ? t`Show less` : t`View all (${total})`}
     </Button> : null}
   </fieldset>;
 }

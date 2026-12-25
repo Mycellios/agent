@@ -23,13 +23,16 @@ describe("conversations under a Mico in the sidebar", () => {
     row("deleting", { deleteAfter: at(-1) }),
   ];
 
-  it("lists three: the open one, then waiting, unread and the most recent", () => {
-    const shown = sidebarConversationRows(rows);
-    expect(shown.shown.map(item => item.threadId)).toEqual(["asks", "reply", "new"]);
+  it("lists the live ones: waiting, unread and a failure of the last day", () => {
+    const now = Date.parse(at(0));
+    const shown = sidebarConversationRows(rows, false, undefined, now);
+    expect(shown.shown.map(item => item.threadId)).toEqual(["asks", "reply", "failed"]);
     expect(shown.hidden).toBe(4);
     expect(shown.total).toBe(7);
-    expect(sidebarConversationRows(rows, false, "old").shown.map(item => item.threadId)[0]).toBe("old");
-    expect(sidebarConversationRows(rows, true).shown).toHaveLength(7);
+    expect(sidebarConversationRows(rows, false, "old", now).shown.map(item => item.threadId)).toEqual(["old", "asks", "reply"]);
+    // A day later the failure is just another old conversation.
+    expect(sidebarConversationRows(rows, false, undefined, now + 24 * 60 * 60_000).shown).toHaveLength(2);
+    expect(sidebarConversationRows(rows, true, undefined, now).shown).toHaveLength(7);
   });
 
   it("leaves project sessions to their project and shares the tabs' list key", () => {

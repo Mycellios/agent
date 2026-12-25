@@ -9267,3 +9267,7 @@ msgstr "{title}を折りたたむ"
 #: src/pages/shell/sidebar-roster.tsx
 msgid "{waitingCount} need you"
 msgstr "{waitingCount}件があなたを待っています"
+
+#: src/components/SidebarMicoConversations.tsx
+msgid "View all ({total})"
+msgstr "すべて表示({total})"

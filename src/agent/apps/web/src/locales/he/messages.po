@@ -9068,3 +9068,7 @@ msgstr "כיווץ {title}"
 #: src/pages/shell/sidebar-roster.tsx
 msgid "{waitingCount} need you"
 msgstr "{waitingCount} צריכים אותך"
+
+#: src/components/SidebarMicoConversations.tsx
+msgid "View all ({total})"
+msgstr "הצגת הכול ({total})"

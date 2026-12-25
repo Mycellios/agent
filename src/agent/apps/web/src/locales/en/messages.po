@@ -21649,3 +21649,7 @@ msgstr "Symbolic links cannot be included"
 #: src/pages/shell/sidebar-roster.tsx
 msgid "{waitingCount} need you"
 msgstr "{waitingCount} need you"
+
+#: src/components/SidebarMicoConversations.tsx
+msgid "View all ({total})"
+msgstr "View all ({total})"

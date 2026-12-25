@@ -113,9 +113,8 @@ it("shows a muted desktop folder preview and hides script envelopes with their p
     expect(host.textContent).toContain("Work");
     const writer = host.querySelector('[data-roster-bot-id="a"]')!;
     expect(writer.querySelector("[data-roster-bot-name]")?.classList.contains("font-medium")).toBe(true);
-    const preview = writer.querySelector("[data-roster-preview]");
-    expect(preview?.textContent).toBe("Draft ready");
-    expect(preview?.classList.contains("text-muted-foreground")).toBe(true);
+    // A desktop row is one line at rest; the last message stays in the hover card.
+    expect(writer.querySelector("[data-roster-preview]")).toBeNull();
     expect(host.textContent).toContain("Helper");
     expect(host.textContent).not.toMatch(/Mico Script message|Internal payload/);
     await act(() => root.render(<SidebarRoster {...props} mobile />));
@@ -139,6 +138,7 @@ it("keeps previews and accessible status dots while filtering unread replies ind
     bots: [
       { ...row, id: "a", name: "Writer", preview: "Draft ready", status: "idle", runErrorId: "err", unread: true, unreadCount: 14 },
       { ...row, id: "b", name: "Helper", preview: "Which draft?", status: "waiting_input", unread: false },
+      { ...row, id: "d", name: "Runner", status: "idle", unread: false, failedWork: { count: 2, latestRunId: "r2", latestThreadId: "t" } },
       { ...row, id: "c", name: "Editor", pinned: true, status: "waiting_takeover", conversations: { open: 1, unread: 1, waiting: 1, working: 0 } },
     ],
   } as unknown as Space;
@@ -158,14 +158,17 @@ it("keeps previews and accessible status dots while filtering unread replies ind
       expect(button.querySelector("[data-roster-status]")?.getAttribute("title")).toBe(status);
     }
     expect(host.querySelector("[data-roster-question], [data-roster-answer]")).toBeNull();
-    // A state takes the place of the preview on the row's second line.
-    expect(bot("a")?.querySelector("[data-roster-state]")?.textContent).toBe("Error");
+    // A stopped Mico and one that needs you earn a second line.
+    expect(bot("a")?.querySelector("[data-roster-state]")?.textContent).toBe("Stopped");
     expect(bot("b")?.querySelector("[data-roster-state]")?.textContent).toBe("Needs you");
+    // A failed routine or side chat stops the Mico too.
+    expect(bot("d")?.querySelector("[data-roster-state]")?.textContent).toBe("Stopped");
     expect(bot("b")?.querySelector("[data-roster-preview]")).toBeNull();
     await act(() => writeSidebarFilter({ ...EMPTY_SIDEBAR_FILTER, states: ["unread"] }));
     expect(bot("b")).toBeNull();
-    expect(bot("a")?.querySelector("[data-roster-unread-count]")?.textContent).toBe("14");
-    expect(bot("c")?.querySelector("[data-roster-conversation-unread]")).toBeTruthy();
+    // One mark per row: the error stands in for the unread count.
+    expect(bot("a")?.querySelector("[data-roster-unread-count]")).toBeNull();
+    expect(bot("c")?.querySelector("[data-roster-bot-name]")?.classList.contains("font-semibold")).toBe(true);
   } finally {
     await act(() => root.unmount());
     writeSidebarFilter(previous);

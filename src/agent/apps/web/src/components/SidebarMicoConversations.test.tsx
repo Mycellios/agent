@@ -22,14 +22,14 @@ const rows: ConversationRow[] = [
 const listed = (host: ParentNode) => Array.from(host.querySelectorAll("[data-sidebar-conversation]")).map(row => row.getAttribute("data-sidebar-conversation"));
 
 describe("a Mico's conversations in the sidebar", () => {
-  it("lists three, the ones that matter first, then Show N more and Show less", async () => {
+  it("lists only the live ones, then View all and Show less", async () => {
     const host = document.createElement("div"); document.body.append(host);
     const root = createRoot(host); roots.push(root);
     const open = vi.fn(), toggle = vi.fn();
     await act(() => root.render(<SidebarMicoConversations rows={rows} all={false} onToggleAll={toggle} activeThreadId="b" onOpen={open} />));
-    expect(listed(host)).toEqual(["b", "asks", "a"]);
+    expect(listed(host)).toEqual(["b", "asks"]);
     expect(host.querySelector('[data-sidebar-conversation="b"]')?.getAttribute("aria-current")).toBe("page");
-    const more = Array.from(host.querySelectorAll("button")).find(button => button.textContent === "Show 3 more")!;
+    const more = Array.from(host.querySelectorAll("button")).find(button => button.textContent === "View all (6)")!;
     await act(() => more.click());
     expect(toggle).toHaveBeenCalled();
     await act(() => root.render(<SidebarMicoConversations rows={rows} all onToggleAll={toggle} onOpen={open} />));
