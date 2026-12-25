@@ -368,7 +368,7 @@ import { ArchivedChats } from "./shell/archived-chats";
 import { BotSettings } from "./shell/bot-panel";
 import type { PendingAttachment } from "./shell/chat-shared";
 import { FALLBACK_BOT_COLOR } from "./shell/chat-shared";
-import { CommandPalette, isCommandPaletteHotkey } from "./shell/command-palette";
+import { type CommandPaletteHandle, CommandPaletteHost, isCommandPaletteHotkey } from "./shell/command-palette";
 import { Composer } from "./shell/composer";
 import { ComputerOverlay } from "./shell/computer-overlay";
 import { ComputerPanel } from "./shell/computer-panel";
@@ -882,7 +882,7 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
   const miniSidebar = botsSidebarCollapsed && !isMobileSidebar;
   const [newSpaceOpen, setNewSpaceOpen] = useState(false);
   const [createBotOpen, setCreateBotOpen] = useState(false);
-  const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
+  const commandPalette = useRef<CommandPaletteHandle>(null);
 
   useEffect(() => {
     const desktop = window.matchMedia("(min-width: 768px)");
@@ -4327,7 +4327,7 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
     function onKey(event: KeyboardEvent) {
       if (!isCommandPaletteHotkey(event)) return;
       event.preventDefault();
-      setCommandPaletteOpen((open) => !open);
+      commandPalette.current?.toggle();
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -5075,7 +5075,7 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
       type="button"
       data-testid="sidebar-search"
       aria-haspopup="dialog"
-      onClick={() => setCommandPaletteOpen(true)}
+      onClick={() => commandPalette.current?.open()}
       className={isMobileSidebar
         ? "rk-sidebar-search mx-4 mb-[max(1rem,env(safe-area-inset-bottom))] mt-2 flex min-h-12 w-auto shrink-0 items-center gap-2 rounded-full border border-border px-3 text-start text-muted-foreground"
         : "rk-sidebar-search flex h-[34px] min-w-0 flex-1 items-center gap-2 rounded-full px-3 text-start text-sm text-muted-foreground"}
@@ -5397,7 +5397,7 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
           onSearch={
             isMobileSidebar
               ? undefined
-              : () => setCommandPaletteOpen(true)
+              : () => commandPalette.current?.open()
           }
           setBotsSidebarCollapsedPref={setBotsSidebarCollapsedPref}
           bots={bots}
@@ -6389,9 +6389,8 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
           />
         ) : null}
 
-        <CommandPalette
-          open={commandPaletteOpen}
-          onOpenChange={setCommandPaletteOpen}
+        <CommandPaletteHost
+          ref={commandPalette}
           bots={bots}
           onSelectBot={(id) => {
             setMobileSidebarOpen(false);

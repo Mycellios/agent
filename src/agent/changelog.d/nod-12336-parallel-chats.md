@@ -3,3 +3,4 @@
 - Open two conversations alongside your main chat in Desktop. Expand a pane to focus, switch between open chats or close a pane without deleting its conversation.
 - Find Micos, projects and independent chats in a compact sidebar. Show all Micos to reach the rest of a large team.
 - Open recent completed tasks from the main chat alongside ongoing work.
+- Open sidebar search without redrawing the chat and clear outdated matches when the query changes.

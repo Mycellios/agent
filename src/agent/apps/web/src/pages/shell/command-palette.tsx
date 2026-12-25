@@ -17,9 +17,11 @@ import { ArrowDown, ArrowRightToLine, ArrowUp, CornerDownLeft, LoaderCircle, typ
 import {
   type KeyboardEvent as ReactKeyboardEvent,
   type ReactNode,
+  type Ref,
   type UIEvent,
   useCallback,
   useEffect,
+  useImperativeHandle,
   useMemo,
   useRef,
   useState,
@@ -30,12 +32,20 @@ import { Highlighted, ResultIcon, searchHitSection } from "../SpaceSearch";
 const SEARCH_DEBOUNCE_MS = 150;
 /** "All" previews a few results of each kind; a tab shows every result of its kind. */
 const ALL_SECTION_LIMIT = 5;
+/** Without text, "All" mounts only the rows Cmd/Ctrl+1–9 can reach; tabs list everything. */
+const SHORTCUT_ROWS = 9;
 /** Pixels from the bottom of the list at which the next page of a kind loads. */
 const LOAD_MORE_MARGIN = 120;
 
 export type GlobalSearchPage = { hits: SearchHit[]; more?: boolean };
 export type GlobalSearchSetting = { id: string; label: string; detail?: string; keywords?: string };
 export type GlobalSearchAction = { id: string; label: string; detail?: string; keywords?: string; icon: LucideIcon; run: () => void };
+
+/** Focus once the dialog has noted where to return it. Touch keeps the dialog's own focus, so no keyboard pops up. */
+function focusSearchInput(input: HTMLInputElement | null) {
+  if (!input || window.matchMedia?.("(pointer: coarse)").matches) return;
+  queueMicrotask(() => input.focus({ preventScroll: true }));
+}
 
 function isApplePlatform() {
   if (typeof navigator === "undefined") return false;
@@ -193,11 +203,9 @@ export function CommandPalette({
 }) {
   const [query, setQuery] = useState("");
   const [tab, setTab] = useState<Tab>("all");
-  const [hits, setHits] = useState<SearchHit[]>([]);
-  const [more, setMore] = useState(false);
-  const [loading, setLoading] = useState(false);
+  // Server results carry the request they answer, so an older answer is never shown or opened.
+  const [result, setResult] = useState<{ key: string; search: typeof search; hits: SearchHit[]; more: boolean; failed: boolean } | null>(null);
   const [loadingMore, setLoadingMore] = useState(false);
-  const [failed, setFailed] = useState(false);
   const [retry, setRetry] = useState(0);
   const [modKey, setModKey] = useState("⌘");
   const [selected, setSelected] = useState("");
@@ -219,30 +227,27 @@ export function CommandPalette({
   const filter = serverFilter(tab);
   // Messages and the mixed list need text; files and routines also list without it.
   const wantsServer = Boolean(search) && open && filter !== null && (needle.length > 0 || filter === "files" || filter === "routines");
+  const resultKey = `${filter}\n${needle}`;
+  const current = wantsServer && result?.key === resultKey && result.search === search ? result : null;
+  const hits = useMemo(() => current?.hits ?? [], [current]);
+  const more = current?.more ?? false;
+  const failed = current?.failed ?? false;
+  const loading = wantsServer && !current;
   useEffect(() => {
-    const current = ++request.current;
-    setFailed(false);
-    setMore(false);
+    const sequence = ++request.current;
+    setResult(null);
     setLoadingMore(false);
-    if (!wantsServer || !search || !filter) {
-      setHits([]);
-      setLoading(false);
-      return;
-    }
-    setLoading(true);
+    if (!wantsServer || !search || !filter) return;
+    const answer = { key: `${filter}\n${needle}`, search };
     const timer = window.setTimeout(() => {
       search(needle, filter).then(
         (page) => {
-          if (current !== request.current) return;
-          setHits(page.hits);
-          setMore(filter !== "all" && Boolean(page.more));
-          setLoading(false);
+          if (sequence !== request.current) return;
+          setResult({ ...answer, hits: page.hits, more: filter !== "all" && Boolean(page.more), failed: false });
         },
         () => {
-          if (current !== request.current) return;
-          setHits([]);
-          setLoading(false);
-          setFailed(true);
+          if (sequence !== request.current) return;
+          setResult({ ...answer, hits: [], more: false, failed: true });
         },
       );
     }, SEARCH_DEBOUNCE_MS);
@@ -251,22 +256,26 @@ export function CommandPalette({
 
   const loadMore = useCallback(() => {
     if (!search || !filter || filter === "all" || !more || loading || loadingMore) return;
-    const current = request.current;
+    const sequence = request.current;
     setLoadingMore(true);
     search(needle, filter, hits.length).then(
       (page) => {
-        if (current !== request.current) return;
-        setHits((previous) => {
-          const seen = new Set(previous.map(searchHitListKey));
-          return [...previous, ...page.hits.filter((hit) => !seen.has(searchHitListKey(hit)))];
+        if (sequence !== request.current) return;
+        setResult((previous) => {
+          if (!previous) return previous;
+          const seen = new Set(previous.hits.map(searchHitListKey));
+          return {
+            ...previous,
+            hits: [...previous.hits, ...page.hits.filter((hit) => !seen.has(searchHitListKey(hit)))],
+            more: Boolean(page.more),
+          };
         });
-        setMore(Boolean(page.more));
         setLoadingMore(false);
       },
       () => {
-        if (current !== request.current) return;
+        if (sequence !== request.current) return;
         setLoadingMore(false);
-        setFailed(true);
+        setResult((previous) => previous && { ...previous, failed: true });
       },
     );
   }, [search, filter, more, loading, loadingMore, needle, hits.length]);
@@ -282,6 +291,7 @@ export function CommandPalette({
   const sections = useMemo<Section[]>(() => {
     const preview = tab === "all" && needle.length > 0;
     const cap = <T,>(items: T[]) => (preview ? items.slice(0, ALL_SECTION_LIMIT) : items);
+    const blankAll = tab === "all" && !needle;
     const list: Section[] = [];
 
     if (tab === "all" || tab === "micos") {
@@ -296,7 +306,7 @@ export function CommandPalette({
         key: "micos",
         total: ranked.length,
         more: false,
-        rows: cap(ranked).map((bot) => ({
+        rows: (blankAll ? ranked.slice(0, SHORTCUT_ROWS) : cap(ranked)).map((bot) => ({
           key: `bot:${bot.id}`,
           run: () => onSelectBot(bot.id),
           content: (
@@ -315,7 +325,8 @@ export function CommandPalette({
         key: "groups",
         total: matched.length,
         more: false,
-        rows: cap(matched).map((group) => ({
+        // Groups fill whatever numbered rows the Micos left free.
+        rows: (blankAll ? matched.slice(0, Math.max(ALL_SECTION_LIMIT, SHORTCUT_ROWS - (list[0]?.rows.length ?? 0))) : cap(matched)).map((group) => ({
           key: `group:${group.id}`,
           run: () => onSelectGroup(group.id),
           content: (
@@ -468,6 +479,7 @@ export function CommandPalette({
         data-testid="command-palette"
       >
         <CommandInput
+          ref={focusSearchInput}
           value={query}
           onValueChange={setQuery}
           onKeyDown={onInputKeyDown}
@@ -561,6 +573,18 @@ export function CommandPalette({
       </Command>
     </CommandDialog>
   );
+}
+
+export type CommandPaletteHandle = { open: () => void; toggle: () => void };
+
+/** Owns the open state, so opening the palette does not render the screen behind it. */
+export function CommandPaletteHost({
+  ref,
+  ...props
+}: Omit<Parameters<typeof CommandPalette>[0], "open" | "onOpenChange"> & { ref?: Ref<CommandPaletteHandle> }) {
+  const [open, setOpen] = useState(false);
+  useImperativeHandle(ref, () => ({ open: () => setOpen(true), toggle: () => setOpen((value) => !value) }), []);
+  return <CommandPalette {...props} open={open} onOpenChange={setOpen} />;
 }
 
 export { isCommandPaletteHotkey } from "./command-palette-hotkey";

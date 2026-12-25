@@ -2,7 +2,7 @@
 
 import type { Bot, Group, SearchFilter, SearchHit } from "@mycellios/contracts";
 import type { ReactNode } from "react";
-import { act } from "react";
+import { act, createRef, Profiler } from "react";
 import type { Root } from "react-dom/client";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -16,7 +16,14 @@ vi.mock("@lingui/react/macro", () => ({
   useLingui: () => ({ t: (parts: TemplateStringsArray) => parts.join("") }),
 }));
 
-import { botRank, CommandPalette, type GlobalSearchPage, searchResultTime } from "./command-palette";
+import {
+  botRank,
+  CommandPalette,
+  type CommandPaletteHandle,
+  CommandPaletteHost,
+  type GlobalSearchPage,
+  searchResultTime,
+} from "./command-palette";
 
 function bot(id: string, name: string, extra: Partial<Bot> = {}): Bot {
   return { id, name, title: "", description: "", preview: "", color: "#888", status: "idle", ...extra } as Bot;
@@ -265,5 +272,86 @@ describe("CommandPalette", () => {
     await show({ search: vi.fn(async () => ({ hits: [] })) });
     await type("qwerty");
     expect(document.querySelector('[data-testid="search-empty"]')).not.toBeNull();
+  });
+
+  it("mounts only the numbered rows of a large roster until a tab or text asks for more", async () => {
+    const bots = Array.from({ length: 200 }, (_, index) => bot(`bot-${index}`, `Mico ${index}`));
+    const groups = Array.from({ length: 50 }, (_, index) => group(`group-${index}`, `Team ${index}`));
+    const props = await show({ bots, groups });
+    const rows = (key: string) => document.querySelectorAll(`[data-testid="search-section-${key}"] [data-search-row]`).length;
+    expect(rows("micos")).toBe(9);
+    expect(rows("groups")).toBe(5);
+    expect(document.querySelector('[data-testid="search-section-micos"]')!.textContent).toContain("200");
+    await press("9", { metaKey: true });
+    expect(props.onSelectBot).toHaveBeenCalledWith("bot-8");
+    await press("Tab");
+    expect(rows("micos")).toBe(200);
+    await press("Tab");
+    expect(rows("groups")).toBe(50);
+    await press("Tab", { shiftKey: true });
+    await press("Tab", { shiftKey: true });
+    await type("Mico 199");
+    expect(document.body.textContent).toContain("Mico 199");
+  });
+
+  it("numbers groups after a short roster", async () => {
+    const groups = Array.from({ length: 20 }, (_, index) => group(`group-${index}`, `Team ${index}`));
+    const props = await show({ bots: [bot("bot-ana", "Ana")], groups });
+    await press("9", { metaKey: true });
+    expect(props.onSelectGroup).toHaveBeenCalledWith("group-7");
+  });
+
+  it("never offers the previous answer after the text or tab changes", async () => {
+    const search = vi.fn(async (): Promise<GlobalSearchPage> => ({ hits: [message, file] }));
+    const props = await show({ search, bots: [], groups: [] });
+    await type("launch");
+    search.mockImplementation(() => new Promise<GlobalSearchPage>(() => undefined));
+    const rows = () => document.querySelectorAll("[data-search-row]").length;
+    expect(rows()).toBe(2);
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+    await act(async () => {
+      setter.call(input(), "other");
+      input().dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    expect(rows()).toBe(0);
+    await press("Enter");
+    expect(props.onSelectHit).not.toHaveBeenCalled();
+    search.mockImplementation(async () => ({ hits: [message, file] }));
+    await type("launch");
+    expect(rows()).toBe(2);
+    search.mockImplementation(() => new Promise<GlobalSearchPage>(() => undefined));
+    for (let step = 0; step < 3; step += 1) await press("Tab");
+    expect(selectedTab()).toBe("Messages");
+    expect(rows()).toBe(0);
+    await press("1", { metaKey: true });
+    expect(props.onSelectHit).not.toHaveBeenCalled();
+  });
+
+  it("opens through its handle without rendering its parent, focused on the input", async () => {
+    const ref = createRef<CommandPaletteHandle>();
+    let parentRenders = 0;
+    function Parent() {
+      parentRenders += 1;
+      return (
+        <>
+          <button type="button" onClick={() => ref.current?.open()}>open</button>
+          <CommandPaletteHost ref={ref} bots={[bot("bot-ana", "Ana")]} onSelectBot={vi.fn()} />
+        </>
+      );
+    }
+    const commits = vi.fn();
+    await act(async () => root.render(<Profiler id="palette" onRender={commits}><Parent /></Profiler>));
+    expect(input()).toBeNull();
+    const trigger = container.querySelector("button")!;
+    trigger.focus();
+    await act(async () => trigger.click());
+    expect(document.activeElement).toBe(input());
+    await act(async () => ref.current!.toggle());
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(300);
+    });
+    expect(input()).toBeNull();
+    expect(document.activeElement).toBe(trigger);
+    expect(parentRenders).toBe(1);
   });
 });
