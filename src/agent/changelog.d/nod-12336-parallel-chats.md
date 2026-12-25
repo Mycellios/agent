@@ -8,3 +8,4 @@
 - Switch between All, Unread and Pending under Search on desktop. Open a pending decision beside your chat and answer without leaving your draft.
 - Questions, approvals, handoffs and errors appear together. Expand repeated errors to reach each conversation. Mark as done stays separate.
 - Expand a single row in the chat to see delegated work and recent results. Micos show their latest message and a compact status.
+- See up to eight favorites in two rows without scrolling sideways. Expand the list to reach the rest.

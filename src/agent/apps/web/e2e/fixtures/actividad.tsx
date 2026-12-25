@@ -31,6 +31,11 @@ const bots = [
   createdAt:ago(1800),updatedAt:ago(index*17+2),
   conversations:index===1?{open:2,unread:1,waiting:0,working:0,revision:"1"}:undefined,
 }));
+if (new URLSearchParams(location.search).has("favorites")) {
+  for (const bot of bots) bot.pinned = true;
+  bots.find(bot => bot.id === "nereo")!.name = "Nereo · Marketing";
+  bots.push({ ...bots[0]!, id: "luna", threadId: "luna-main", name: "Luna", updatedAt: ago(200) });
+}
 const topics = ["Integración con LeadFlow","Informe semanal"].map((title,index)=>({
   id:"topic-"+index,threadId:"topic-"+index,botId:"jarvis",title,taskKey:"demo"+index,projectKey:"demo",
   kind:"conversation",state:"idle",outcome:"completed",status:"completed",archivedAt:null,unread:index===0,

@@ -69,3 +69,29 @@ for (const width of [316, 240]) {
     await expect(page.getByTestId("command-palette-search")).toBeFocused();
   });
 }
+
+for (const width of [316, 240]) {
+  test(`favorites grid keeps four columns and expands at ${width}px`, async ({ page }, testInfo) => {
+    await page.addInitScript(value => {
+      localStorage.setItem("mycellios:bots-sidebar-width:demo-owner", String(value));
+    }, width);
+    await page.goto("/e2e/fixtures/actividad.html?favorites");
+    const sidebar = page.getByTestId("bots-sidebar");
+    const tiles = sidebar.locator("[data-roster-bot-id]");
+    await expect(tiles).toHaveCount(8);
+    const positions = await tiles.evaluateAll(nodes => nodes.map(node => node.getBoundingClientRect().toJSON()));
+    expect(new Set(positions.map(rect => rect.x)).size).toBe(4);
+    expect(new Set(positions.map(rect => rect.y)).size).toBe(2);
+    expect(await sidebar.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+    await expect(sidebar.locator('[title="Nereo · Marketing"]')).toHaveText("Nereo");
+    await sidebar.screenshot({ path: testInfo.outputPath("favorites.png") });
+    await sidebar.getByRole("button", { name: /Ver todo.*9/ }).click();
+    await expect(tiles).toHaveCount(9);
+    await sidebar.getByRole("button", { name: "Mostrar menos" }).click();
+    await expect(tiles).toHaveCount(8);
+    await sidebar.getByText("No leídos", { exact: true }).click();
+    await expect(tiles).toHaveCount(3);
+    await sidebar.locator('[data-roster-bot-id="jarvis"]').click();
+    await expect(page.getByTestId("transcript")).toContainText("Ya está listo el informe");
+  });
+}

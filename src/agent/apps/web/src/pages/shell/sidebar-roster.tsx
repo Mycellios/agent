@@ -50,6 +50,7 @@ import type { RosterDropAction, RosterDropTarget } from "./roster-drop";
 import { type sidebarGroupsForSpaces, splitRosterChats } from "./space-sidebar";
 
 const VISIBLE_MICOS = 4;
+const VISIBLE_FAVORITES = 8;
 
 export function SidebarRoster({
   sidebarGroups,
@@ -159,7 +160,7 @@ export function SidebarRoster({
   const allFolders = useMemo(() => [...folderTrees.values()].flat(), [folderTrees]);
   const filtering = !mini && sidebarFilterActive(sidebarFilter);
   const chatOrder = filtering && sidebarChatOrder === "inbox" ? "recent" : sidebarChatOrder;
-  // Conversations order flattens folders, but the favorites strip stays on its own.
+  // Conversations order flattens folders, but the favorites grid stays on its own.
   const isFavorites = (group: (typeof sidebarGroups)[number]) => group.key === "pinned" || group.key.endsWith(":pinned");
   const orderedChats = chatOrder === "inbox" && !mini
     ? [...new Set(sidebarGroups.map(group => group.spaceId))].flatMap(spaceId => {
@@ -178,7 +179,7 @@ export function SidebarRoster({
   // A search result opens its Mico with the roster remounted at the top; reveal the
   // selected row so the chat that opened is the one highlighted in the sidebar.
   const activeRowKey = inGroup ? `group:${activeGroup?.id ?? ""}` : `bot:${active?.id ?? ""}`;
-  const activePinned = orderedGroups.some(group => group.key === "pinned" && group.bots.some(row =>
+  const activePinned = orderedGroups.some(group => isFavorites(group) && group.bots.some(row =>
     row.kind === "bot" && row.chat.id === active?.id));
   useEffect(() => {
     if (activeRowKey === "bot:" || activeRowKey === "group:") return;
@@ -196,7 +197,7 @@ export function SidebarRoster({
     ? { team: orderedGroups, chats: [] }
     : splitRosterChats(orderedGroups.map(group => group.key.endsWith(":inbox")
       ? { ...group, key: "unassigned" } : group), t`Chats`);
-  const [allInSpace, showAllInSpace] = useState<string | null>(null);
+  const [expandedLists, setExpandedLists] = useState(() => new Set<string>());
   const chatsOpen = !collapsedSidebarSections.has("loose-chats");
   // The Micos heading of each Space carries "New folder"; folders have their own context menu.
   const isMicosGroup = (group: (typeof orderedGroups)[number]) =>
@@ -215,15 +216,19 @@ export function SidebarRoster({
   const renderGroup = (group: (typeof orderedGroups)[number], groupIndex: number) => {
         if (isHiddenGroup(group)) return null;
         const loose = group.key === "loose-chats";
-        const limited = !mini && !filtering && group.key === "unassigned" && group.bots.length > VISIBLE_MICOS;
-        const showAll = allInSpace === group.spaceId;
-        const rows = limited && !showAll ? group.bots.slice(0, VISIBLE_MICOS) : group.bots;
-        // A search or deep link may select a Mico beyond the first four.
-        if (limited && !showAll && !inGroup && active) {
-          const selected = group.bots.find(item => item.chat.id === active.id);
-          if (selected && !rows.includes(selected)) rows[VISIBLE_MICOS - 1] = selected;
+        const tiles = !mini && isFavorites(group);
+        const limit = tiles ? VISIBLE_FAVORITES : VISIBLE_MICOS;
+        const limited = !mini && !filtering && (tiles || group.key === "unassigned") && group.bots.length > limit;
+        const listKey = JSON.stringify([group.spaceId, group.key]);
+        const showAll = expandedLists.has(listKey);
+        const rows = limited && !showAll ? group.bots.slice(0, limit) : group.bots;
+        // Keep the active chat visible after a deep link or folding the list.
+        if (limited && !showAll) {
+          const selected = group.bots.find(item => inGroup
+            ? item.kind === "group" && item.chat.id === activeGroup?.id
+            : item.kind === "bot" && item.chat.id === active?.id);
+          if (selected && !rows.includes(selected)) rows[limit - 1] = selected;
         }
-        const tiles = !mini && (group.key === "pinned" || group.key.endsWith(":pinned"));
         const favorite = tiles ? group.bots.find(row => row.kind === "bot" && row.chat.id === active?.id && !inGroup) : undefined;
         // A filter shows its matches even inside closed folders.
         const collapsed = loose ? !chatsOpen : !filtering && Boolean(group.title) && collapsedSidebarSections.has(group.key);
@@ -405,7 +410,7 @@ export function SidebarRoster({
               </div>
             ) : null}
             <CollapsibleContent className="min-w-0">
-              <div className={tiles ? "rk-scroll flex min-w-0 gap-1 overflow-x-auto py-1" : "flex flex-col gap-0.5"}>
+              <div className={tiles ? "grid min-w-0 grid-cols-4 gap-1 py-1" : "flex flex-col gap-0.5"}>
               {mobile && group.sectionId && group.bots.length === 0 && !allGroups.some(item => item.ancestorKeys.includes(group.key)) ? (
                 <p className="px-2.5 pb-2 text-sm text-muted-foreground">{t`No chats in this folder`}</p>
               ) : null}
@@ -557,7 +562,7 @@ export function SidebarRoster({
                     // Focus the row so closing the menu returns focus here.
                     onContextMenu={(event) => event.currentTarget.focus()}
                     className={`flex items-center ${
-                      tiles ? "h-[74px] w-14 flex-col justify-center gap-1 rounded-xl px-0.5 text-[11.5px]"
+                      tiles ? "h-[74px] w-full min-w-0 flex-col justify-center gap-1 rounded-xl px-0.5 text-[11.5px]"
                         : mini ? "mx-auto size-12 justify-center rounded-xl"
                         : `w-full gap-2 rounded-lg ps-2 py-1 ${expandable ? "pe-14" : "pe-2"} ${mobile ? "min-h-11" : botsSidebarDensity === "compact" ? "min-h-9" : "min-h-[38px]"}`
                     } text-start ${
@@ -598,7 +603,7 @@ export function SidebarRoster({
                       )}
                     </span>
                     {tiles ? <span dir="auto" title={item.chat.name} data-roster-bot-name={item.kind === "bot" ? "" : undefined}
-                      className="w-full truncate text-center">{item.chat.name}</span> : !mini ? (
+                      className="w-full truncate text-center">{item.kind === "bot" ? item.chat.name.split(/\s+·\s+/, 1)[0] : item.chat.name}</span> : !mini ? (
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center justify-between gap-1.5">
                           <div className="flex min-w-0 items-center gap-1.5 overflow-hidden">
@@ -672,7 +677,7 @@ export function SidebarRoster({
                 return (
                   <Fragment key={`${item.kind}:${item.chat.id}`}>
                   <div
-                    className="group/row relative shrink-0"
+                    className="group/row relative min-w-0 shrink-0"
                     style={{
                       opacity: item.kind === "bot" && draggedBotId === item.chat.id ? 0.55 : 1,
                     }}
@@ -750,7 +755,12 @@ export function SidebarRoster({
               </div>
               {limited && <Button size="sm" variant="ghost" aria-expanded={showAll}
                 className="w-full justify-start gap-2 px-2 text-muted-foreground"
-                onClick={() => showAllInSpace(showAll ? null : group.spaceId)}>
+                onClick={() => setExpandedLists(current => {
+                  const next = new Set(current);
+                  if (next.has(listKey)) next.delete(listKey);
+                  else next.add(listKey);
+                  return next;
+                })}>
                 <ChevronRight size={14} aria-hidden className={showAll ? "rotate-90" : ""} />
                 {showAll ? t`Show less` : <>{t`View all`} ({group.bots.length})</>}
               </Button>}
