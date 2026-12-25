@@ -55,8 +55,6 @@ type WorkspaceRailProps = {
   /** The open Mico: a This PC Mico's plan usage comes from its own PC's Codex. */
   activeBotId?: string;
   activity: boolean;
-  activityView?: boolean;
-  onOpenOverview?: () => void;
   library?: boolean;
   memory?: boolean;
   onMemory?: () => void;
@@ -206,7 +204,7 @@ function WorkspaceRailContent(props: WorkspaceRailProps) {
     return <nav className="rk-mobile-workspace-menu" aria-label={t`Workspace navigation`}>
       {props.header}
       <div className="rk-mobile-workspace-links">
-        <Button variant="ghost" aria-current={!props.activityView && !props.activity && !pages.some(page => page.current) && !props.apps ? "page" : undefined} onClick={go(props.onChats)}><MicoIcon aria-hidden /><span>{t`Micos`}</span></Button>
+        <Button variant="ghost" aria-current={!props.activity && !pages.some(page => page.current) && !props.apps ? "page" : undefined} onClick={go(props.onChats)}><MicoIcon aria-hidden /><span>{t`Micos`}</span></Button>
         {pages.map(({ id, label, icon: Icon, action, current, unavailable }) =>
           <Button key={id} variant="ghost" disabled={unavailable} aria-current={current ? "page" : undefined} onClick={go(action)}>
             <Icon aria-hidden /><span>{label}</span>
@@ -241,7 +239,7 @@ function WorkspaceRailContent(props: WorkspaceRailProps) {
             className="app-no-drag rk-rail-button"
             aria-label={t`Micos`}
             data-guest-allowed
-            aria-current={props.activityView || (props.onApps && props.apps) || props.marketplace || pages.some((page) => page.current) ? undefined : "page"}
+            aria-current={(props.onApps && props.apps) || props.marketplace || pages.some((page) => page.current) ? undefined : "page"}
             onClick={props.onChats}
           >
             <MicoIcon size={20} strokeWidth={1.6} aria-hidden="true" />
@@ -315,9 +313,6 @@ function WorkspaceRailContent(props: WorkspaceRailProps) {
             className="app-no-drag rk-rail-more-menu"
             aria-label={t`More`}
           >
-            {props.onOpenOverview && <DropdownMenuItem onClick={props.onOpenOverview} aria-current={props.activityView ? "page" : undefined}>
-              <ActivityIcon size={16} aria-hidden />{t`Activity`}
-            </DropdownMenuItem>}
             {pages.map(({ id, label, icon: Icon, action, current, extra, unavailable }, index) => (
               <div key={id} role="none">
                 {extra && !pages[index - 1]?.extra ? <DropdownMenuSeparator /> : null}

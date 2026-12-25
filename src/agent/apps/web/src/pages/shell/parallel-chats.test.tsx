@@ -2,7 +2,8 @@
 import { act, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { expect, it, vi } from "vitest";
-import { ParallelChats, ParallelTasks } from "./parallel-chats";
+import { ParallelTasks, recentTasks } from "../../components/ParallelTasks";
+import { ParallelChats } from "./parallel-chats";
 import { openParallelChat, PARALLEL_EVENT, toggleParallelChats } from "../../lib/parallel-chats";
 import { createSpaceRpc } from "../../lib/rpc";
 
@@ -60,32 +61,32 @@ it("shows recent completed Mico tasks alongside active work and opens the finish
   window.addEventListener(PARALLEL_EVENT, open);
   const done = { kind: "delegation", state: "idle", outcome: "completed" } as const;
   try {
-    await act(async () => root.render(<ParallelTasks botId="a" rows={[
+    await act(async () => root.render(<ParallelTasks botId="a" rows={recentTasks([
       { ...done, threadId: "archived", title: "Archivada", archived: true },
       { ...done, threadId: "failed", title: "Fallida", outcome: "failed" },
       { ...done, threadId: "stopped", title: "Cancelada", outcome: "interrupted" },
       { ...done, threadId: "personal", title: "Personal", kind: "conversation", startedBy: "user" },
       { ...done, threadId: "agent", title: "Informe", kind: "conversation", startedBy: "agent" },
-    ]} />));
-    expect(host.textContent).toBe("InformeCompletado");
-    await act(async () => root.render(<ParallelTasks botId="a" rows={[
+    ])} />));
+    expect(host.textContent).toBe("InformeCompleted");
+    await act(async () => root.render(<ParallelTasks botId="a" rows={recentTasks([
       { ...done, threadId: "old", title: "Anterior", updatedAt: "2026-01-01T00:00:00Z" },
       { ...done, threadId: "retry", title: "Reintento", state: "running" },
       { ...done, threadId: "ask", title: "Pregunta", state: "waiting" },
       { ...done, threadId: "new", title: "Resultado", updatedAt: "2026-01-02T00:00:00Z" },
-    ]} />));
+    ])} />));
     const buttons = Array.from(host.querySelectorAll("button"));
-    expect(buttons.map(b => b.textContent)).toEqual(["ReintentoEn curso", "PreguntaTe necesita", "ResultadoCompletado"]);
+    expect(buttons.map(b => b.textContent)).toEqual(["ReintentoWorking", "PreguntaNeeds you", "ResultadoCompleted"]);
     buttons[2]!.click();
     expect(open.mock.calls[0]![0].detail).toEqual({ botId: "a", threadId: "new" });
-    await act(async () => root.render(<ParallelTasks botId="a" rows={[
+    await act(async () => root.render(<ParallelTasks botId="a" rows={recentTasks([
       { ...done, threadId: "a", title: "A", state: "running" },
       { ...done, threadId: "b", title: "B", state: "queued" },
       { ...done, threadId: "c", title: "C", state: "waiting" },
       { ...done, threadId: "new", title: "Resultado" },
-    ]} />));
+    ])} />));
     expect(host.querySelectorAll("button")).toHaveLength(4);
-    expect(host.lastElementChild?.lastElementChild?.textContent).toBe("ResultadoCompletado");
+    expect(host.lastElementChild?.lastElementChild?.textContent).toBe("ResultadoCompleted");
   } finally {
     window.removeEventListener(PARALLEL_EVENT, open);
     await act(async () => root.unmount());

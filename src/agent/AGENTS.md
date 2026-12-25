@@ -1062,12 +1062,13 @@
   PostgreSQL and the actual Mico connector. Never run its fixtures on production.
   Headscale transport evidence does not certify Tailscale SaaS browser consent.
 
-- Activity (`?view=activity`) combines pending decisions and unread conversations
-  for the selected Space. Only decisions count toward its badge. Keep desktop decisions above Favorites regardless of the unread filter.
-  The single desktop decision row opens a right panel. Bind replies to the selected Space, Mico, thread, run and message, preserving the central draft. Open Activity from More on desktop and the bell on mobile. Run history stays separate.
-  Keep decisions separate. Group updates by Mico and let people expand repeated
-  failures to reach each thread. Opening the list must not mark the underlying chat read. Mico rows open the main chat, while
-  Activity decision rows target the exact thread and pending run when known.
+- All and Unread filter chats only. The single pending row above Favorites opens the
+  selected Space's right panel on desktop and mobile. Legacy `?view=activity` opens
+  that panel. Keep questions, approvals, interventions and grouped failures there.
+  Bind replies to the selected Space, Mico, thread, run and message, preserving the
+  central draft. Run history stays separate. Group active and completed delegations
+  behind one disclosure. Mico rows open the main chat. Pending rows target the
+  exact thread and pending run when known.
   Opening a row never submits an answer or takes control automatically. Conversations order keeps pins first
   across folders within each Space. Manual order restores the folder tree.
   Verify NeedsYouOverview, its catalog, auto-read, sidebar-chat-order and sidebar-header-spaces

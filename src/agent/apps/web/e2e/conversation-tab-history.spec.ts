@@ -235,12 +235,12 @@ test("Answer opens the exact task and uses its preloaded question", async ({ pag
       ...payload.json, current: { ...payload.json.current, bots },
     } } });
   });
-  await page.getByTestId("workspace-rail").getByRole("button", { name: "More", exact: true }).click();
-  await page.getByRole("menuitem", { name: "Activity", exact: true }).click();
+  await page.getByTestId("sidebar-decisions").click();
   const answer = page.locator(`[data-needs-you-item="question"][data-needs-you-bot="${botId}"]`);
   await expect(answer).toBeVisible();
   await expect.poll(() => historyReads).toBe(1);
   await answer.click();
+  await page.getByRole("button", { name: "Open in the chat" }).click();
   await expect(page).toHaveURL(new RegExp(`[?&]task=${threadId}(?:&|$)`));
   await expect(page.getByTestId("transcript").getByText(text, { exact: true })).toBeVisible({ timeout: 1_500 });
   expect(aroundReads).toBe(0);

@@ -27,7 +27,7 @@ import {
   ContextMenuTrigger,
   GroupAvatar,
 } from "@mycellios/ui-web";
-import { Check, ChevronRight, CircleAlert, Clock, Columns2, Folder, FolderOpen, FolderPlus, MoreHorizontal, Pencil, Star, Trash2 } from "lucide-react";
+import { Check, ChevronRight, Columns2, Folder, FolderOpen, FolderPlus, MoreHorizontal, Pencil, Star, Trash2 } from "lucide-react";
 
 // Space header controls stay quiet until the header is hovered or a control has focus.
 const hoverReveal = "opacity-0 transition-opacity group-hover/space-header:opacity-100 group-focus-within/space-header:opacity-100";
@@ -36,7 +36,6 @@ import { Fragment, Suspense, useEffect, useMemo, useRef, useState } from "react"
 import { ROSTER_HOVER_INTENT_MS, type RosterHistoryTarget, rosterHistoryPreloads } from "../../lib/roster-history-preload";
 import { revealActiveRosterRow } from "../../lib/roster-active-scroll";
 import { IconTooltip } from "../../components/IconTooltip";
-import { RosterReplyIndicator } from "../../components/RosterReplyIndicator";
 import { RosterMessagePreview } from "../../components/RosterMessagePreview";
 import type { BotsSidebarDensity } from "../../lib/bots-sidebar-density-pref";
 import {
@@ -44,7 +43,7 @@ import {
   rosterConversationStatusLabel,
   rosterHasUndismissedRunError,
   rosterPcWaitingLabel,
-  rosterWorkStatusLabel,
+  rosterRowSignal,
   unreadBadgeText,
 } from "../../lib/roster-status";
 import type { RosterDropAction, RosterDropTarget } from "./roster-drop";
@@ -418,15 +417,8 @@ export function SidebarRoster({
                 const preview = visiblePreview(item.chat.preview);
                 const desktopMico = !mobile && !mini && !tiles && item.kind === "bot";
                 const compact = !filtering || botsSidebarDensity === "compact";
-                const workStatusLabel =
-                  item.kind === "bot" ? rosterWorkStatusLabel(item.chat.status) : null;
-                // The main chat is idle but a conversation waits or works: say so in its place.
-                const conversationLabel =
-                  item.kind === "bot" ? rosterConversationStatusLabel(item.chat) : null;
-                // Unattended work waits for the Mico's away PC: a clock line, never "working".
                 const pcWaitingLabel = item.kind === "bot" ? rosterPcWaitingLabel(item.chat) : null;
                 const conversationCount = item.kind === "bot" ? (item.chat.conversations?.open ?? 0) : 0;
-                const conversationWaiting = item.kind === "bot" && (item.chat.conversations?.waiting ?? 0) > 0;
                 const expandable = item.kind === "bot" && !mini && !tiles;
                 const expanded = expandable && openMicos.includes(item.chat.id);
                 const unreadText = item.chat.unread && item.kind === "bot" ? unreadBadgeText(item.chat.unreadCount) : null;
@@ -435,20 +427,15 @@ export function SidebarRoster({
                   item.kind === "bot" &&
                   (rosterHasUndismissedRunError(item.chat.runErrorId, dismissedRunErrorIds) ||
                     (active?.id === item.chat.id && Boolean(displayedRunError)));
-                const compactStatusLabel =
-                  (compact || mini || tiles) && item.kind === "bot"
-                    ? rowError
-                      ? t`Error`
-                      : (compactRosterStatusLabel(item.chat.status) ?? conversationLabel ?? pcWaitingLabel)
-                    : null;
-                const rosterLine = compact
-                  ? compactStatusLabel
-                  : (workStatusLabel ?? conversationLabel ?? pcWaitingLabel ??
-                    (item.kind === "bot"
-                      ? preview || (item.chat.status !== "idle" ? item.chat.status : "")
-                      : preview ||
-                        item.chat.members.map((member) => member.name).join(", ")));
-                const pcWaitingShown = pcWaitingLabel !== null && rosterLine === pcWaitingLabel;
+                const signal = item.kind === "bot" ? rosterRowSignal(item.chat, rowError) : null;
+                const statusLabel = item.kind !== "bot" ? null
+                  : signal === "error" ? t`Error`
+                  : signal === "conversation-waiting" ? t`A conversation needs you`
+                  : compactRosterStatusLabel(item.chat.status) ?? rosterConversationStatusLabel(item.chat) ?? pcWaitingLabel;
+                const statusId = statusLabel ? `roster-status-${item.kind}-${item.chat.id}` : undefined;
+                const rosterLine = item.kind === "bot"
+                  ? desktopMico || !compact ? preview : null
+                  : compact ? null : preview || item.chat.members.map(member => member.name).join(", ");
                 const rowDropTarget: RosterDropTarget | null =
                   item.chat.spaceId !== bootstrapMe?.spaceId
                     ? null
@@ -494,21 +481,13 @@ export function SidebarRoster({
                     data-roster-bot-id={item.kind === "bot" ? item.chat.id : undefined}
                     data-roster-active={selected ? "true" : undefined}
                     data-roster-unread={item.chat.unread ? "true" : undefined}
-                    data-roster-error={rowError && (compact || mini || tiles) ? "true" : undefined}
+                    data-roster-error={rowError ? "true" : undefined}
                     aria-current={selected ? "page" : undefined}
                     aria-label={mini || tiles ? item.chat.name : undefined}
-                    aria-describedby={
-                      mini || tiles
-                        ? [
-                            item.chat.unread ? `roster-unread-${item.kind}-${item.chat.id}` : null,
-                            compactStatusLabel
-                              ? `roster-status-${item.kind}-${item.chat.id}`
-                              : null,
-                          ]
-                            .filter(Boolean)
-                            .join(" ") || undefined
-                        : undefined
-                    }
+                    aria-describedby={[
+                      statusId,
+                      (mini || tiles) && (item.chat.unread || conversationUnread) ? `roster-unread-${item.kind}-${item.chat.id}` : null,
+                    ].filter(Boolean).join(" ") || undefined}
                     aria-keyshortcuts={
                       item.kind === "bot" && sidebarChatOrder === "manual" ? "Alt+ArrowUp Alt+ArrowDown" : undefined
                     }
@@ -561,7 +540,7 @@ export function SidebarRoster({
                     }}
                     onClick={() => {
                       const params = new URLSearchParams();
-                      // The Mico always opens its main chat. Activity targets specific questions.
+                      // The Mico always opens its main chat. Pending decisions target specific questions.
                       if (item.kind === "bot" && item.chat.status === "waiting_input" && !item.chat.waitingTaskThreadId) {
                         params.set("respond", "1");
                       }
@@ -589,47 +568,35 @@ export function SidebarRoster({
                         : "group-hover/row:bg-accent"
                     }`}
                   >
-                    {mini || tiles ? (
-                      <span className="relative shrink-0">
-                        {avatar}
-                        {item.kind === "bot" ? <RosterReplyIndicator status={item.chat.status} avatar /> : null}
-                        {rowError ? (
-                          <span
-                            aria-hidden="true"
-                            className="absolute -end-0.5 bottom-0 size-2 rounded-full bg-destructive ring-2 ring-sidebar"
-                          />
-                        ) : null}
-                        {compactStatusLabel ? (
-                          <span
-                            className="sr-only"
-                            id={`roster-status-${item.kind}-${item.chat.id}`}
-                          >
-                            {compactStatusLabel}
+                    <span className="relative shrink-0">
+                      {avatar}
+                      {statusLabel && (
+                        <>
+                          <span hidden id={statusId}>{statusLabel}</span>
+                          <span aria-hidden="true" title={statusLabel}
+                            data-roster-status={signal === "error" ? "error" : item.kind === "bot" ? item.chat.status : undefined}
+                            className={`absolute -end-0.5 bottom-0 size-1.5 rounded-full ring-2 ring-sidebar ${
+                              signal === "error" ? "bg-destructive" : signal === "working" ? "bg-status-working"
+                                : signal === "answer" || signal === "takeover" || signal === "conversation-waiting" ? "bg-warning"
+                                : "bg-muted-foreground"
+                            }`} />
+                        </>
+                      )}
+                      {(mini || tiles) && (item.chat.unread || conversationUnread) && (
+                        <>
+                          {conversationUnread ? (
+                            <span aria-hidden="true" data-roster-conversation-unread
+                              className="absolute -end-0.5 top-0 size-2 rounded-full border-[1.5px] border-unread bg-sidebar" />
+                          ) : (
+                            <span aria-hidden="true" data-roster-unread-dot
+                              className="absolute -end-0.5 top-0 size-2 rounded-full bg-unread ring-2 ring-sidebar" />
+                          )}
+                          <span hidden id={`roster-unread-${item.kind}-${item.chat.id}`}>
+                            {conversationUnread ? t`, new replies in conversations` : unreadText ? t`, ${unreadText} unread` : <Trans> (unread)</Trans>}
                           </span>
-                        ) : null}
-                        {conversationUnread ? (
-                          <span aria-hidden="true" data-roster-conversation-unread
-                            className="absolute -end-0.5 top-0 size-2 rounded-full border-[1.5px] border-unread bg-sidebar" />
-                        ) : null}
-                        {item.chat.unread ? (
-                          <>
-                            <span
-                              aria-hidden="true"
-                              data-roster-unread-dot
-                              className="absolute -end-0.5 top-0 size-2 rounded-full bg-unread ring-2 ring-sidebar"
-                            />
-                            <span
-                              id={`roster-unread-${item.kind}-${item.chat.id}`}
-                              className="sr-only"
-                            >
-                              <Trans> (unread)</Trans>
-                            </span>
-                          </>
-                        ) : null}
-                      </span>
-                    ) : (
-                      <span className="relative shrink-0">{avatar}{item.kind === "bot" ? <RosterReplyIndicator status={item.chat.status} avatar /> : null}</span>
-                    )}
+                        </>
+                      )}
+                    </span>
                     {tiles ? <span dir="auto" title={item.chat.name} data-roster-bot-name={item.kind === "bot" ? "" : undefined}
                       className="w-full truncate text-center">{item.chat.name}</span> : !mini ? (
                       <div className="min-w-0 flex-1">
@@ -653,7 +620,7 @@ export function SidebarRoster({
                             ) : null}
                           </div>
                           <div className="flex shrink-0 items-center gap-1.5">
-                            {item.kind === "bot" && item.chat.status === "waiting_input" && !item.chat.waitingTaskThreadId ? <RosterReplyIndicator status={item.chat.status} /> : !compact ? (
+                            {item.kind === "group" && !compact ? (
                               <span
                                 data-roster-time
                                 className={`tabular-nums ${mobile ? "text-xs text-muted-foreground" : "text-[10.5px] text-faint-foreground/80"}`}
@@ -686,58 +653,10 @@ export function SidebarRoster({
                             ) : null}
                           </div>
                         </div>
-                        {compact ? (
-                          compactStatusLabel ? (
-                            <div
-                              dir="auto"
-                              data-roster-status={
-                                rowError
-                                  ? "error"
-                                  : item.kind === "bot"
-                                    ? item.chat.status
-                                    : undefined
-                              }
-                              data-roster-pc-waiting={pcWaitingShown ? "true" : undefined}
-                              className={`mt-0.5 flex items-center gap-1 text-[11.5px] ${
-                                rowError
-                                  ? "font-medium text-destructive"
-                                  : workStatusLabel
-                                    ? "font-semibold text-status-working"
-                                    : pcWaitingShown
-                                      ? "font-medium text-muted-foreground"
-                                      : "font-medium text-foreground/75"
-                              }`}
-                            >
-                              {rowError ? <CircleAlert size={12} aria-hidden="true" /> : pcWaitingShown ? <Clock size={12} aria-hidden="true" /> : null}
-                              <span>{compactStatusLabel}</span>
-                            </div>
-                          ) : desktopMico && preview ? (
-                            <div dir="auto" data-roster-preview="true" className="truncate text-xs font-normal text-muted-foreground">
-                              {preview}
-                            </div>
-                          ) : null
-                        ) : rosterLine ? (
-                          <div
-                            dir="auto"
-                            data-roster-preview={!workStatusLabel && !conversationLabel && !pcWaitingShown ? "true" : undefined}
-                            data-roster-conversation-status={conversationLabel ? "true" : undefined}
-                            data-roster-pc-waiting={pcWaitingShown ? "true" : undefined}
-                            className={`truncate ${mobile ? "mt-0.5 text-sm" : "text-xs"} ${
-                              workStatusLabel
-                                ? "font-semibold text-status-working"
-                                : conversationLabel
-                                  ? conversationWaiting ? "font-medium text-warning" : "font-medium text-status-working"
-                                : pcWaitingShown
-                                  ? "font-medium text-muted-foreground"
-                                : item.chat.unread && !desktopMico
-                                  ? "font-medium text-foreground/75"
-                                  : "text-muted-foreground"
-                            }`}
-                          >
-                            {pcWaitingShown ? <Clock aria-hidden="true" className="me-1 inline size-3 align-[-2px]" /> : null}
+                        {rosterLine ? (
+                          <div dir="auto" data-roster-preview="true"
+                            className={`truncate font-normal text-muted-foreground ${mobile ? "mt-0.5 text-sm" : "text-xs"}`}>
                             {rosterLine}
-                            {(workStatusLabel || conversationLabel) && preview && preview !== rosterLine
-                              ? <span className="font-normal text-muted-foreground"> · {preview}</span> : null}
                           </div>
                         ) : null}
                       </div>
@@ -781,11 +700,7 @@ export function SidebarRoster({
                       ) : mini ? (
                         <IconTooltip
                           side="inline-end"
-                          label={
-                            compactStatusLabel
-                              ? `${item.chat.name}: ${compactStatusLabel}`
-                              : item.chat.name
-                          }
+                          label={item.chat.name}
                         >
                           {chatTrigger}
                         </IconTooltip>

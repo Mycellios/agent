@@ -4,10 +4,14 @@ import { act, type ComponentProps, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { expect, it, vi } from "vitest";
 import { GENERAL_PREFERENCES_KEY } from "../../lib/general-preferences";
+import { EMPTY_SIDEBAR_FILTER, readSidebarFilter, writeSidebarFilter } from "../../lib/sidebar-filter";
 import { PARALLEL_EVENT } from "../../lib/parallel-chats";
 import { sidebarGroupsForSpaces } from "./space-sidebar";
 import { SidebarRoster } from "./sidebar-roster";
 
+vi.mock("@lingui/core/macro", () => ({
+  t: (strings: TemplateStringsArray, ...values: unknown[]) => String.raw(strings, ...values),
+}));
 vi.mock("@lingui/react/macro", () => ({
   useLingui: () => ({ t: (strings: TemplateStringsArray, ...values: unknown[]) => String.raw(strings, ...values) }),
 }));
@@ -120,6 +124,49 @@ it("shows a muted desktop folder preview and hides script envelopes with their p
     await act(() => root.unmount());
     if (previous === null) localStorage.removeItem(GENERAL_PREFERENCES_KEY);
     else localStorage.setItem(GENERAL_PREFERENCES_KEY, previous);
+    vi.unstubAllGlobals();
+  }
+});
+
+it("keeps previews and accessible status dots while filtering unread replies independently of actions", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const host = document.createElement("div");
+  const root = createRoot(host);
+  const previous = readSidebarFilter();
+  const row = { spaceId: "home", updatedAt: "2026-01-01", sectionId: null, pinned: false, color: "blue" };
+  const space = {
+    id: "home", name: "Home", botSections: [], groups: [],
+    bots: [
+      { ...row, id: "a", name: "Writer", preview: "Draft ready", status: "idle", runErrorId: "err", unread: true, unreadCount: 14 },
+      { ...row, id: "b", name: "Helper", preview: "Which draft?", status: "waiting_input", unread: false },
+      { ...row, id: "c", name: "Editor", pinned: true, status: "waiting_takeover", conversations: { open: 1, unread: 1, waiting: 1, working: 0 } },
+    ],
+  } as unknown as Space;
+  const props = {
+    sidebarGroups: sidebarGroupsForSpaces([space], ""), spaces: [space], botSections: [],
+    activeSpaceId: "home", bootstrapMe: { spaceId: "home" }, botsSidebarDensity: "compact",
+    collapsedSidebarSections: new Set<string>(), dismissedRunErrorIds: new Set<string>(),
+  } as unknown as ComponentProps<typeof SidebarRoster>;
+  const bot = (id: string) => host.querySelector(`[data-roster-bot-id="${id}"]`);
+  try {
+    writeSidebarFilter(EMPTY_SIDEBAR_FILTER);
+    await act(() => root.render(<SidebarRoster {...props} />));
+    for (const [id, status] of [["a", "Error"], ["b", "Needs an answer"], ["c", "Needs you"]] as const) {
+      const button = bot(id)!;
+      const description = button.getAttribute("aria-describedby")!.split(" ")[0];
+      expect(button.querySelector(`[hidden][id="${description}"]`)?.textContent).toBe(status);
+      expect(button.querySelector("[data-roster-status]")?.getAttribute("title")).toBe(status);
+    }
+    expect(host.querySelector("[data-roster-question], [data-roster-answer]")).toBeNull();
+    expect(bot("a")?.querySelector("[data-roster-preview]")?.textContent).toBe("Draft ready");
+    expect(bot("b")?.querySelector("[data-roster-preview]")?.textContent).toBe("Which draft?");
+    await act(() => writeSidebarFilter({ ...EMPTY_SIDEBAR_FILTER, states: ["unread"] }));
+    expect(bot("b")).toBeNull();
+    expect(bot("a")?.querySelector("[data-roster-unread-count]")?.textContent).toBe("14");
+    expect(bot("c")?.querySelector("[data-roster-conversation-unread]")).toBeTruthy();
+  } finally {
+    await act(() => root.unmount());
+    writeSidebarFilter(previous);
     vi.unstubAllGlobals();
   }
 });

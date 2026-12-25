@@ -5,11 +5,10 @@ import {
 import { BotAvatar, Button, Disclosure } from "@mycellios/ui-web";
 import { needsYouPath } from "../lib/needs-you";
 import { activityFeed, visiblePreview, type ActivityRoster } from "../lib/activity-feed";
-import { IconTooltip } from "./IconTooltip";
 import { NeedsYouGroup } from "../pages/shell/needs-you-group";
 import { PendingAnswer } from "./PendingAnswer";
 import { createSpaceRpc } from "../lib/rpc";
-import { ArrowLeft, Bell, Check, Users, X, ChevronRight } from "lucide-react";
+import { ArrowLeft, Check, X, ChevronRight } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { formatRelativeTime } from "../lib/relative-time";
 import type { RpcClient } from "../lib/rpc";
@@ -225,32 +224,27 @@ export function useActivityFeed(rpc: NeedsYouClient, roster: ActivityRoster, ope
 type ActivityState = ReturnType<typeof useActivityFeed>;
 
 type Feed = ActivityState["feed"];
-type News = Feed["news"][number];
 type UpdateRow = { item: NeedsYouItem; repeats: NeedsYouItem[] };
 type ActivityGroup = {
-  key: string; name: string; color: string; botId: string; group?: boolean;
-  rows: (UpdateRow | News)[]; missing?: boolean; failure?: Feed["rosterFailures"][number];
+  key: string; name: string; color: string; botId: string;
+  rows: UpdateRow[]; failure?: Feed["rosterFailures"][number];
 };
 
 /** Insertion order follows the newest event, both across Micos and within each Mico. */
-function activityGroups({ updates, news, missing, rosterFailures }: Feed, tasksLoading?: boolean) {
+function activityGroups({ updates, rosterFailures }: Feed) {
   const groups = new Map<string, ActivityGroup>();
   const failures = new Map<string, UpdateRow>();
-  function groupFor(botId: string, name: string, color: string, group = false) {
-    const key = group ? `group:${botId}` : `bot:${botId}`;
+  function groupFor(botId: string, name: string, color: string) {
+    const key = botId;
     let entry = groups.get(key);
     if (!entry) {
-      entry = { key, botId, name, color, group, rows: [] };
+      entry = { key, botId, name, color, rows: [] };
       groups.set(key, entry);
     }
     return entry;
   }
-  const events = [...updates, ...news].sort((a, b) => Date.parse(b.since) - Date.parse(a.since));
+  const events = [...updates].sort((a, b) => Date.parse(b.since) - Date.parse(a.since));
   for (const event of events) {
-    if (!("kind" in event)) {
-      groupFor(event.botId, event.name, event.color, event.group).rows.push(event);
-      continue;
-    }
     const group = groupFor(event.botId, event.botName, event.botColor);
     const row: UpdateRow = { item: event, repeats: [] };
     if (event.kind === "failed_work" || event.kind === "failed_routine") {
@@ -265,9 +259,6 @@ function activityGroups({ updates, news, missing, rosterFailures }: Feed, tasksL
     group.rows.push(row);
   }
   for (const failure of rosterFailures) groupFor(failure.botId, failure.name, failure.color).failure = failure;
-  if (!tasksLoading) {
-    for (const bot of missing) groupFor(bot.id, bot.name, bot.color).missing = true;
-  }
   return [...groups.values()];
 }
 
@@ -275,24 +266,26 @@ export function SidebarDecisions({ state, onOpen, open }: {
   state: ActivityState; onOpen: () => void; open: boolean;
 }) {
   const { t } = useLingui();
-  const { count } = state.feed;
-  if (!count) return null;
+  const { feed } = state;
+  const count = feed.count + feed.alerts.filter(alert => !alert.providerGroup || !state.data?.actions).length + feed.rosterFailures.length +
+    activityGroups(feed).reduce((sum, group) => sum + group.rows.length, 0);
+  if (!count && !state.incomplete && !state.cursor && !state.error && !state.data?.held.length && !open) return null;
   return <button type="button" data-testid="sidebar-decisions" onClick={onOpen} aria-expanded={open}
     aria-controls={open ? "pending-decisions" : undefined}
     className="mb-1 flex h-9 w-full shrink-0 items-center gap-2 rounded-md px-2 text-sm font-medium hover:bg-sidebar-accent aria-expanded:bg-sidebar-accent">
     <span className="size-1.5 rounded-full bg-warning" aria-hidden />
     <span className="truncate">{t`Waiting on you`}</span>
-    <span data-testid="activity-decisions" className="ms-auto text-xs tabular-nums text-muted-foreground">{count}{state.incomplete || state.cursor ? "+" : ""}</span>
+    <span data-testid="activity-decisions" className="ms-auto text-xs tabular-nums text-muted-foreground">{count || null}{state.incomplete || state.cursor ? "+" : ""}</span>
     <ChevronRight size={14} aria-hidden className="text-muted-foreground rtl:rotate-180" />
   </button>;
 }
 
-export function DecisionPanel({ state, spaceId, openChat, onClose }: {
-  state: ActivityState; spaceId: string; openChat: (path: string) => void; onClose: () => void;
+export function DecisionPanel({ state, spaceId, openChat, onClose, ...options }: Omit<DecisionListProps, "onSelect"> & {
+  spaceId: string; onClose: () => void;
 }) {
   const { t } = useLingui();
   const [selected, select] = useState<string | null>(null);
-  const { decisions, extra, reviews, titleFor } = state.feed;
+  const { decisions, extra } = state.feed;
   const items = [...decisions, ...extra];
   const current = items.find(item => item.key === selected);
   const botId = current?.botId;
@@ -301,7 +294,7 @@ export function DecisionPanel({ state, spaceId, openChat, onClose }: {
     ? { botId, taskThreadId: threadId } : undefined), [spaceId, botId, threadId]);
   const heading = t`Waiting on you`;
   return <aside id="pending-decisions" aria-label={heading} data-testid="decision-panel"
-    className="app-no-drag z-10 flex h-full min-h-0 w-[clamp(320px,31vw,440px)] shrink-0 flex-col border-s border-border bg-background max-[1100px]:absolute max-[1100px]:end-0 max-[1100px]:inset-y-0">
+    className="app-no-drag z-30 flex max-w-full h-full min-h-0 w-[clamp(320px,31vw,440px)] shrink-0 flex-col border-s border-border bg-background max-[1100px]:absolute max-[1100px]:end-0 max-[1100px]:inset-y-0">
     <header className="flex min-h-12 items-center gap-2 border-b border-border px-3">
       {current && <Button variant="ghost" size="icon-sm" aria-label={t`Back`} onClick={() => select(null)}><ArrowLeft size={16} /></Button>}
       {current && <BotAvatar identity={current.botId} color={current.botColor} size={26} />}
@@ -311,59 +304,20 @@ export function DecisionPanel({ state, spaceId, openChat, onClose }: {
     <div className="min-h-0 flex-1 overflow-y-auto p-3">
       {current ? <PendingAnswer key={current.key} item={current} client={client}
         onResolved={() => { select(null); void state.refresh(); }}
-        onOpenInChat={() => openChat(needsYouItemPath(current))} /> : <>
-        {state.error && <p role="alert" className="text-sm text-destructive">{t`Could not refresh this list.`}</p>}
-        {items.map(item => {
-          const action = item.kind === "takeover" ? t`Take over` : item.kind === "question" ? t`Reply` : t`Review`;
-          const detail = visiblePreview(item.detail) || (item.threadId ? visiblePreview(titleFor(item)) || t`Conversations` : t`Main chat`);
-          return <button type="button" key={item.key} data-sidebar-decision={item.botId}
-            onClick={() => select(item.key)} className="flex w-full items-start gap-2 rounded-lg px-2 py-3 text-start hover:bg-accent">
-            <BotAvatar identity={item.botId} color={item.botColor} size={30} />
-            <span className="grid min-w-0 flex-1 gap-1">
-              <span className="flex items-baseline gap-2">
-                <span className="min-w-0 flex-1 truncate text-sm font-semibold" dir="auto">{item.botName}</span>
-                <span className="shrink-0 text-xs text-muted-foreground">{action}</span>
-              </span>
-              <span className="line-clamp-2 text-sm text-foreground/80 [overflow-wrap:anywhere]" dir="auto">{detail}</span>
-            </span>
-          </button>;
-        })}
-        {reviews.map(({bot}) => <Button key={bot.id} variant="ghost" className="w-full justify-start"
-          onClick={() => openChat('/app/' + encodeURIComponent(bot.id))}>{bot.name} · {t`Review`}</Button>)}
-        {!items.length && !reviews.length && !state.error && <p className="p-3 text-sm text-muted-foreground">{t`Nothing needs you right now.`}</p>}
-        {state.cursor && <Button variant="ghost" disabled={state.loadingMore} onClick={() => void state.loadMore()}>{t`Show more`}</Button>}
-      </>}
+        onOpenInChat={() => openChat(needsYouItemPath(current))} /> :
+        <DecisionList state={state} openChat={openChat} onSelect={select} {...options} />}
     </div>
   </aside>;
 }
 
-export function ActivityButton({ state, mobile, open, onOpen }: {
-  state: ActivityState; mobile: boolean; open: boolean; onOpen: () => void;
-}) {
-  const { t } = useLingui();
-  const count = state.feed.count;
-  const label = t`Activity`;
-  const badge = count > 0 ? `${count}${state.incomplete || state.cursor ? "+" : ""}` : "";
-  const button = <Button variant="ghost" size={mobile ? "default" : "icon"} data-testid="needs-you-overview-open"
-    aria-label={badge ? `${label} ${badge}` : label} aria-current={open ? "page" : undefined}
-    className={mobile ? "w-full justify-start gap-2 px-2 aria-[current=page]:bg-accent min-h-11 text-sm" : "app-no-drag rk-rail-button"}
-    onClick={onOpen}>
-    <Bell aria-hidden size={mobile ? 16 : 20} strokeWidth={mobile ? 2 : 1.6} />{mobile && label}
-    {badge && <span data-testid="activity-decisions" className={mobile
-      ? "ms-auto rounded-full bg-warning/15 px-2 text-xs font-medium tabular-nums text-warning"
-      : "absolute -end-1 top-0 min-w-4 rounded-full bg-amber-400 px-1 text-[10px] font-semibold leading-4 tabular-nums text-amber-950"}>
-      {badge}
-    </span>}
-  </Button>;
-  return mobile ? button : <IconTooltip label={label} side="right">{button}</IconTooltip>;
-}
-
-export function NeedsYouOverview({ state, mobile = false, openChat, onBack, openMicoPc, openModels, dismissRunErrors,
-  tasksLoading, tasksError }: {
-  state: ActivityState; mobile?: boolean; openChat: (path: string) => void; onBack: () => void;
+type DecisionListProps = {
+  state: ActivityState; mobile?: boolean; openChat: (path: string) => void; onSelect: (key: string) => void;
   openMicoPc?: (spaceId: string, botId: string) => void; openModels?: () => void;
   dismissRunErrors?: (ids: readonly string[]) => void; tasksLoading?: boolean; tasksError?: boolean;
-}) {
+};
+
+export function DecisionList({ state, mobile = false, openChat, onSelect, openMicoPc, openModels, dismissRunErrors,
+  tasksLoading, tasksError }: DecisionListProps) {
   const { t } = useLingui();
   const { data, error, changed, incomplete, cursor, loadingMore, loadMore, pending, actionError, act, feed } = state;
 
@@ -389,17 +343,13 @@ export function NeedsYouOverview({ state, mobile = false, openChat, onBack, open
       }
     }
   };
-  const { count, decisions, extra, reviews, alerts, missing } = feed;
-  const groups = useMemo(() => activityGroups(feed, tasksLoading), [feed, tasksLoading]);
-  const partial = incomplete || !!cursor || feed.tasksMayBeTruncated || (!tasksLoading && missing.length > 0) || tasksError;
+  const { count, decisions, extra, reviews, alerts } = feed;
+  const groups = useMemo(() => activityGroups(feed), [feed]);
+  const partial = incomplete || !!cursor || feed.tasksMayBeTruncated || tasksError;
   const loading = (!data && !error) || tasksLoading;
   const hasUpdates = groups.length > 0 || alerts.length > 0;
-  // Every desktop timestamp ends before the action (128 + 12 gap) and check (32 + 4 gap).
-  const actionClass = "inline-flex min-h-11 max-w-full items-center justify-center rounded-lg bg-muted px-2 text-[13px] font-medium text-primary @min-[600px]/activity:h-8 @min-[600px]/activity:min-h-8 @min-[600px]/activity:w-[128px] @min-[600px]/activity:shrink-0";
+  const actionClass = "shrink-0 text-xs font-medium text-muted-foreground";
   const rowClass = "flex min-h-11 min-w-0 flex-1 items-center gap-3 rounded-md py-2 text-start text-sm font-normal text-foreground/85 hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring";
-  const updateClass = `${rowClass} @min-[600px]/activity:pe-[140px] @min-[600px]/activity:py-1`;
-  const headingClass = "pb-1 pt-4 text-sm font-semibold";
-  const identityClass = `${rowClass} @min-[600px]/activity:min-h-[60px]`;
   const time = (since: string) => <time dateTime={since} className="shrink-0 whitespace-nowrap text-xs font-normal text-muted-foreground">
     {formatRelativeTime(since)}
   </time>;
@@ -413,38 +363,33 @@ export function NeedsYouOverview({ state, mobile = false, openChat, onBack, open
     const actionsLabel = t`Actions for ${text}`;
     const canAct = data?.actions && mode !== "fallback";
     return <li key={item.key}>
-      <div className={mode === "held" ? "flex items-center gap-1" : "group/entry flex items-center gap-1 @min-[600px]/activity:grid @min-[600px]/activity:grid-cols-[minmax(0,1fr)_32px]"}>
+      <div className={mode === "held" ? "flex items-center gap-1" : "group/entry flex items-center gap-1"}>
         <button type="button" data-needs-you-item={item.kind} data-needs-you-bot={item.botId}
           aria-label={[label, item.botName, text, thread, formatRelativeTime(item.since)].filter(Boolean).join(" · ")}
-          className={decision
-            ? `${identityClass} cursor-pointer @min-[600px]/activity:col-start-1 @min-[600px]/activity:col-end-3 @min-[600px]/activity:row-start-1 @min-[600px]/activity:pe-9`
-            : identity ? identityClass : updateClass} onClick={() => openChat(needsYouItemPath(item))}>
-          {identity && <BotAvatar color={item.botColor} identity={item.botId} size={32} className="shrink-0 self-start @min-[600px]/activity:self-center" />}
-          {identity ? <span className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-0.5 @min-[600px]/activity:flex">
-            <span className="contents @min-[600px]/activity:grid @min-[600px]/activity:min-w-0 @min-[600px]/activity:flex-1 @min-[600px]/activity:gap-0.5">
-              <span className="contents @min-[600px]/activity:flex @min-[600px]/activity:min-w-0 @min-[600px]/activity:items-baseline @min-[600px]/activity:gap-1.5">
-                <span className="min-w-0 truncate font-semibold text-foreground" dir="auto">{item.botName}</span>
-                <span aria-hidden className="hidden text-xs text-muted-foreground @min-[600px]/activity:inline">·</span>
-                <span className="col-span-2 row-start-3 min-w-0 truncate text-xs text-muted-foreground" dir="auto">{thread}</span>
-              </span>
-              <span className="col-span-2 row-start-2 line-clamp-2 @min-[600px]/activity:col-auto @min-[600px]/activity:row-auto [overflow-wrap:anywhere] @min-[600px]/activity:block @min-[600px]/activity:truncate" dir="auto">{text}</span>
+          data-sidebar-decision={decision ? item.botId : undefined}
+          className={rowClass}
+          onClick={() => decision ? onSelect(item.key) : openChat(needsYouItemPath(item))}>
+          {identity && <BotAvatar color={item.botColor} identity={item.botId} size={30} className="shrink-0 self-start" />}
+          {identity ? <span className="grid min-w-0 flex-1 gap-1">
+            <span className="flex items-baseline gap-2">
+              <span className="min-w-0 flex-1 truncate font-semibold text-foreground" dir="auto">{item.botName}</span>
+              {label && <span data-activity-action className={actionClass}>{label}</span>}
             </span>
-            {time(item.since)}
-            {label && <span data-activity-action className={`${actionClass} col-span-2 mt-1 justify-self-start @min-[600px]/activity:mt-0`}>{label}</span>}
+            <span className="line-clamp-2 [overflow-wrap:anywhere]" dir="auto">{text}</span>
           </span> : <>
             <span className="grid min-w-0 flex-1 gap-0.5 [overflow-wrap:anywhere]">
-              {mode !== "repeat" && <span className="line-clamp-2 @min-[600px]/activity:block @min-[600px]/activity:truncate" dir="auto">{text}</span>}
-              <span className={mode === "repeat" ? "@min-[600px]/activity:truncate" : "text-xs text-muted-foreground @min-[600px]/activity:truncate"} dir="auto">{thread}</span>
+              {mode !== "repeat" && <span className="line-clamp-2" dir="auto">{text}</span>}
+              <span className={mode === "repeat" ? "break-words" : "text-xs text-muted-foreground"} dir="auto">{thread}</span>
             </span>
             {time(item.since)}
           </>}
         </button>
         {canAct && <fieldset aria-label={`${actionsLabel} · ${item.botName} · ${thread}`} aria-busy={busy || undefined}
-          data-needs-you-actions={item.key} className={`m-0 min-w-0 border-0 p-0 ${decision ? "@min-[600px]/activity:relative @min-[600px]/activity:col-start-2 @min-[600px]/activity:row-start-1" : ""}`}>
+          data-needs-you-actions={item.key} className="m-0 min-w-0 border-0 p-0">
           {mode === "held"
             ? <Button variant="ghost" size="sm" className="min-h-11 whitespace-normal" disabled={!!pending}
               onClick={() => void act(item, "raise_anyway")}>{t`Raise anyway`}</Button>
-            : <Button variant="ghost" size="icon-sm" className={mobile ? "size-11 text-muted-foreground" : "size-11 text-muted-foreground @min-[600px]/activity:size-8 [@media(hover:hover)]:opacity-0 group-hover/entry:opacity-100 group-focus-within/entry:opacity-100"} disabled={!!pending}
+            : <Button variant="ghost" size="icon-sm" className={mobile ? "size-11 text-muted-foreground" : "size-11 text-muted-foreground [@media(hover:hover)]:opacity-0 group-hover/entry:opacity-100 group-focus-within/entry:opacity-100"} disabled={!!pending}
               aria-label={t`Mark as done`} title={t`Mark as done`} onClick={() => void act(item, "done")}>
               <Check aria-hidden />
             </Button>}
@@ -455,116 +400,81 @@ export function NeedsYouOverview({ state, mobile = false, openChat, onBack, open
     </li>;
   };
 
-  const renderUpdate = (row: UpdateRow | News) => {
-    if ("item" in row) {
-      const { item, repeats } = row;
-      if (!repeats.length) return renderItem(item, "update");
-      return <li key={item.key}>
-        <Disclosure summaryClassName="relative min-h-11 w-full text-sm @min-[600px]/activity:pe-[176px] @min-[600px]/activity:[&>svg]:absolute @min-[600px]/activity:[&>svg]:end-2"
-          summary={<>
-            <span className="min-w-0 font-normal text-foreground/85 [overflow-wrap:anywhere] @min-[600px]/activity:truncate" dir="auto">{describe(item)}</span>
-            <span className="shrink-0 text-xs tabular-nums text-muted-foreground">×{repeats.length + 1}</span>
-            <span className="ms-auto shrink-0">{time(item.since)}</span>
-          </>}>
-          <ul className="border-s border-border ps-3">{[item, ...repeats].map(entry => renderItem(entry, "repeat"))}</ul>
-        </Disclosure>
-      </li>;
-    }
-    const path = row.group ? `/app/g/${encodeURIComponent(row.botId)}` : needsYouItemPath(row);
-    const newMessageCount = row.count;
-    return <li key={path}><button type="button" data-activity-thread={path}
-      className={`${rowClass} w-full @min-[600px]/activity:pe-[176px] @min-[600px]/activity:py-1`} onClick={() => openChat(path)}>
-      <span className="grid min-w-0 flex-1 gap-0.5">
-        <span className="sr-only">{row.name} · </span>
-        <span className="line-clamp-2 [overflow-wrap:anywhere] @min-[600px]/activity:block @min-[600px]/activity:truncate" dir="auto">{visiblePreview(row.title) || t`New messages`}</span>
-        <span className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
-          <span aria-hidden className="size-1.5 rounded-full bg-unread" />
-          {row.threadId ? t`Conversations` : row.group ? t`Group` : t`Main chat`}
-          {newMessageCount ? <span>· {newMessageCount >= 100 ? "99+" : newMessageCount === 1 ? t`1 new message` : t`${newMessageCount} new messages`}</span> : null}
-        </span>
-      </span>
-      {time(row.since)}
-    </button></li>;
+  const renderUpdate = (row: UpdateRow) => {
+    const { item, repeats } = row;
+    if (!repeats.length) return renderItem(item, "update");
+    return <li key={item.key}>
+      <Disclosure summaryClassName="relative min-h-11 w-full text-sm"
+        summary={<>
+          <span className="min-w-0 font-normal text-foreground/85 [overflow-wrap:anywhere]" dir="auto">{describe(item)}</span>
+          <span className="shrink-0 text-xs tabular-nums text-muted-foreground">×{repeats.length + 1}</span>
+          <span className="ms-auto shrink-0">{time(item.since)}</span>
+        </>}>
+        <ul className="border-s border-border ps-3">{[item, ...repeats].map(entry => renderItem(entry, "repeat"))}</ul>
+      </Disclosure>
+    </li>;
   };
 
-  return <section data-testid="activity-feed" aria-label={t`Activity`} className="flex min-h-0 min-w-0 flex-1 flex-col">
-    <header className="rk-window-buttons-clear shrink-0 px-4 py-3 md:px-6">
-      <div className="mx-auto flex max-w-[720px] items-center gap-2">
-        <Button variant="ghost" size="icon-lg" className="app-no-drag -ms-2 max-sm:size-11" aria-label={t`Back to Micos`} onClick={onBack}>
-          <ArrowLeft aria-hidden />
-        </Button>
-        <h1 className="text-xl font-semibold tracking-tight">{t`Activity`}</h1>
-      </div>
-    </header>
-    <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-[max(1rem,env(safe-area-inset-bottom))] md:px-6">
-      <div className={`mx-auto max-w-[720px] ${mobile ? "" : "@container/activity"}`}>
-        {loading && <p role="status" className="text-xs text-muted-foreground">{t`Loading…`}</p>}
-        {(error || tasksError) && <p role="alert" className="text-sm text-destructive">{t`Could not refresh this list.`}</p>}
-        {changed && <p role="status" data-testid="needs-you-overview-changed" className="text-xs text-muted-foreground">
-          {t`This item changed since you looked, so the list was updated. Check it and try again.`}
-        </p>}
-        {!count && !hasUpdates && !partial && !loading && !error &&
-          <p data-testid="needs-you-overview-empty" className="py-6 text-center text-sm text-muted-foreground">{t`Nothing needs you right now.`}</p>}
-        {count > 0 && <section data-needs-you-level="now">
-          <h2 className={headingClass}>{t`Waiting on you`}</h2>
-          <ul className="divide-y divide-border">
-            {decisions.map(item => renderItem(item, "decision"))}
-            {extra.map(item => renderItem(item, "fallback"))}
-            {reviews.map(({ bot, count }) => <li key={bot.id} className="@min-[600px]/activity:pe-9">
-              <button type="button" className={`${identityClass} w-full`} onClick={() => openChat(`/app/${encodeURIComponent(bot.id)}`)}>
-                <BotAvatar color={bot.color} identity={bot.id} size={32} />
-                <span className="flex min-w-0 flex-1 flex-col items-start gap-2 @min-[600px]/activity:flex-row @min-[600px]/activity:items-center @min-[600px]/activity:gap-3">
-                  <span className="grid min-w-0 flex-1 [overflow-wrap:anywhere] @min-[600px]/activity:truncate">
-                    <span className="truncate font-semibold text-foreground" dir="auto">{bot.name}</span>
-                    {count > 1 ? t`${count} conversations wait for you` : t`A conversation waits for you`}
-                  </span>
-                  <span data-activity-action className={actionClass}>{t`Review`}</span>
-                </span>
-              </button>
-            </li>)}
-          </ul>
-        </section>}
-        {hasUpdates && <section data-needs-you-level="today">
-          <h2 className={headingClass}>{t`What's new`}</h2>
-          <ul className="divide-y divide-border">
-            {groups.map(group => <li key={group.key} className="flex gap-3 py-2">
-              {group.group ? <Users aria-hidden size={32} className="shrink-0 text-muted-foreground" />
-                : <BotAvatar color={group.color} identity={group.botId} size={32} />}
-              <div className="min-w-0 flex-1">
-                <div className="flex min-w-0 flex-wrap items-center gap-x-2">
-                  <h3 dir="auto" className="min-w-0 truncate text-sm font-semibold">{group.name}</h3>
-                  {group.missing && <button type="button" aria-label={`${t`Conversations, new replies`} · ${group.name}`}
-                    className="min-h-11 rounded-md text-start text-xs font-normal text-muted-foreground hover:text-foreground hover:underline focus-visible:ring-2 focus-visible:ring-ring @min-[600px]/activity:min-h-6"
-                    onClick={() => openChat(`/app/${encodeURIComponent(group.botId)}`)}>{t`New messages`}</button>}
-                </div>
-                <ul>
-                  {group.rows.map(renderUpdate)}
-                  {group.failure && <li><button type="button" data-needs-you="error" data-needs-you-bot={group.botId}
-                    className={`${rowClass} w-full`} onClick={() => openChat(needsYouPath(group.failure!))}>
-                    {t`A turn stopped with an error`}{group.failure.count > 1 && <span className="text-xs text-muted-foreground">×{group.failure.count}</span>}
-                  </button></li>}
-                </ul>
-              </div>
-            </li>)}
-          </ul>
-          {feed.rosterFailures.length > 1 && dismissRunErrors && <Button variant="ghost" size="sm"
-            onClick={() => dismissRunErrors(feed.rosterFailures.flatMap(entry => entry.runIds ?? []))}>{t`Hide these alerts`}</Button>}
-          {alerts.length > 0 && <NeedsYouGroup groups={[]} activityEntries={alerts} mobile={mobile}
-            openSpaceChat={(_, path) => openChat(path)} openMicoPc={openMicoPc} openModels={openModels} dismissRunErrors={dismissRunErrors} />}
-        </section>}
-        {cursor && <Button variant="ghost" className="min-h-11" disabled={loadingMore} onClick={() => void loadMore()}>{t`Show more`}</Button>}
-        {data?.actions && data.held.length > 0 &&
-          <Disclosure data-testid="needs-you-overview-held" className="border-t border-border pt-3" summaryClassName="min-h-11"
-            summary={<span className="text-sm font-semibold">{t`Held back`} <span className="text-xs font-normal text-muted-foreground tabular-nums">{data.held.length}</span></span>}>
-            <p className="my-1 text-xs text-muted-foreground">
-              {t`Kinds of items you said twice were not useful from that Mico. Approvals and questions are never held back.`}
-            </p>
-            <ul className="divide-y divide-border">{data.held.map(item => renderItem(item, "held"))}</ul>
-          </Disclosure>}
-        {partial && <footer data-testid="needs-you-overview-incomplete" className="border-t border-border py-4 text-xs text-muted-foreground">
-          {t`This list is incomplete: some items only appear in each Mico's chat.`}
-        </footer>}
-      </div>
-    </div>
-  </section>;
+  return <div data-testid="decision-list">
+    {loading && <p role="status" className="text-xs text-muted-foreground">{t`Loading…`}</p>}
+    {(error || tasksError) && <p role="alert" className="text-sm text-destructive">{t`Could not refresh this list.`}</p>}
+    {changed && <p role="status" data-testid="needs-you-overview-changed" className="text-xs text-muted-foreground">
+      {t`This item changed since you looked, so the list was updated. Check it and try again.`}
+    </p>}
+    {!count && !hasUpdates && !partial && !loading && !error &&
+      <p data-testid="needs-you-overview-empty" className="py-6 text-center text-sm text-muted-foreground">{t`Nothing needs you right now.`}</p>}
+    {count > 0 && <section data-needs-you-level="now">
+      <ul className="divide-y divide-border">
+        {decisions.map(item => renderItem(item, "decision"))}
+        {extra.map(item => renderItem(item, "fallback"))}
+        {reviews.map(({ bot, count }) => <li key={bot.id}>
+          <button type="button" className={`${rowClass} w-full`} onClick={() => openChat(`/app/${encodeURIComponent(bot.id)}`)}>
+            <BotAvatar color={bot.color} identity={bot.id} size={32} />
+            <span className="flex min-w-0 flex-1 flex-col items-start gap-2">
+              <span className="grid min-w-0 flex-1 [overflow-wrap:anywhere]">
+                <span className="truncate font-semibold text-foreground" dir="auto">{bot.name}</span>
+                {count > 1 ? t`${count} conversations wait for you` : t`A conversation waits for you`}
+              </span>
+              <span data-activity-action className={actionClass}>{t`Review`}</span>
+            </span>
+          </button>
+        </li>)}
+      </ul>
+    </section>}
+    {hasUpdates && <section data-needs-you-level="today">
+      <ul className="divide-y divide-border">
+        {groups.map(group => <li key={group.key} className="flex gap-3 py-2">
+          <BotAvatar color={group.color} identity={group.botId} size={30} />
+          <div className="min-w-0 flex-1">
+            <div className="flex min-w-0 flex-wrap items-center gap-x-2">
+              <h3 dir="auto" className="min-w-0 truncate text-sm font-semibold">{group.name}</h3>
+            </div>
+            <ul>
+              {group.rows.map(renderUpdate)}
+              {group.failure && <li><button type="button" data-needs-you="error" data-needs-you-bot={group.botId}
+                className={`${rowClass} w-full`} onClick={() => openChat(needsYouPath(group.failure!))}>
+                {t`A turn stopped with an error`}{group.failure.count > 1 && <span className="text-xs text-muted-foreground">×{group.failure.count}</span>}
+              </button></li>}
+            </ul>
+          </div>
+        </li>)}
+      </ul>
+      {feed.rosterFailures.length > 1 && dismissRunErrors && <Button variant="ghost" size="sm"
+        onClick={() => dismissRunErrors(feed.rosterFailures.flatMap(entry => entry.runIds ?? []))}>{t`Hide these alerts`}</Button>}
+      {alerts.length > 0 && <NeedsYouGroup groups={[]} activityEntries={alerts} mobile={mobile}
+        openSpaceChat={(_, path) => openChat(path)} openMicoPc={openMicoPc} openModels={openModels} dismissRunErrors={dismissRunErrors} />}
+    </section>}
+    {cursor && <Button variant="ghost" className="min-h-11" disabled={loadingMore} onClick={() => void loadMore()}>{t`Show more`}</Button>}
+    {data?.actions && data.held.length > 0 &&
+      <Disclosure data-testid="needs-you-overview-held" className="border-t border-border pt-3" summaryClassName="min-h-11"
+        summary={<span className="text-sm font-semibold">{t`Held back`} <span className="text-xs font-normal text-muted-foreground tabular-nums">{data.held.length}</span></span>}>
+        <p className="my-1 text-xs text-muted-foreground">
+          {t`Kinds of items you said twice were not useful from that Mico. Approvals and questions are never held back.`}
+        </p>
+        <ul className="divide-y divide-border">{data.held.map(item => renderItem(item, "held"))}</ul>
+      </Disclosure>}
+    {partial && <footer data-testid="needs-you-overview-incomplete" className="border-t border-border py-4 text-xs text-muted-foreground">
+      {t`This list is incomplete: some items only appear in each Mico's chat.`}
+    </footer>}
+  </div>;
 }

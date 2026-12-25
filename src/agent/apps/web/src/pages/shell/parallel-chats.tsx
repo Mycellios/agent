@@ -4,7 +4,7 @@ import { BotAvatar, Button } from "@mycellios/ui-web";
 import { Columns2, ExternalLink, Maximize2, MessageSquare, Minimize2, Plus, Search, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { SideConversationView } from "../../components/SideConversationView";
-import { emptySplit, openParallelChat, parallelKey, PARALLEL_EVENT, removeChat, showChat, toggleParallelChats, type ParallelTarget } from "../../lib/parallel-chats";
+import { emptySplit, parallelKey, PARALLEL_EVENT, removeChat, showChat, toggleParallelChats, type ParallelTarget } from "../../lib/parallel-chats";
 import { createSpaceRpc } from "../../lib/rpc";
 import { isClosedConversation, type ConversationRow } from "../../lib/thread-tabs";
 import { DirectChat } from "./direct-chat";
@@ -158,27 +158,4 @@ export function ParallelChats(props: Props) {
       </>}
     </aside>}
   </>;
-}
-
-export function ParallelTasks({ botId, rows }: {botId:string; rows:readonly ConversationRow[]}) {
-  const {i18n}=useLingui();
-  const es=i18n.locale.startsWith("es");
-  const tasks = rows.filter(row => !isClosedConversation(row) &&
-    (row.kind === "delegation" || row.startedBy === "agent" || row.startedBy === "delegation"));
-  const summary = tasks.filter(row => row.state === "running" || row.state === "queued" || row.state === "waiting").slice(0, 3);
-  const completed = tasks.filter(row => row.state === "idle" && row.outcome === "completed")
-    .sort((a, b) => (b.updatedAt ?? b.createdAt ?? "").localeCompare(a.updatedAt ?? a.createdAt ?? ""));
-  // Keep the latest result accessible even when all three active slots are occupied.
-  summary.push(...completed.slice(0, Math.max(1, 3 - summary.length)));
-  if (!summary.length) return null;
-  return <div className="my-2 divide-y border-y">{summary.map(row => {
-    const done = row.state === "idle";
-    const label = done ? (es ? "Completado" : "Completed")
-      : row.state === "waiting" ? (es ? "Te necesita" : "Needs you") : (es ? "En curso" : "Working");
-    return <Button key={row.threadId} variant="ghost" className="w-full justify-start gap-2 rounded-none text-sm" onClick={() => openParallelChat(botId, row.threadId)}>
-      <span className={done ? "size-2 rounded-full bg-emerald-500" : "size-2 rounded-full bg-amber-400"}/>
-      <span className="min-w-0 flex-1 truncate text-start">{row.title}</span>
-      <span className="text-xs text-muted-foreground">{label}</span><Columns2 size={14}/>
-    </Button>;
-  })}</div>;
 }

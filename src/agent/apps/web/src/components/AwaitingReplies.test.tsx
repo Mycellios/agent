@@ -74,7 +74,7 @@ const settled: AwaitingRepliesData = {
   work: [],
 };
 
-function render(lists: AwaitingRepliesData[], mobileQueue?: { preview: string; messages: ReactNode }) {
+function render(lists: AwaitingRepliesData[], mobileQueue?: { preview: string; messages: ReactNode }, conversations?: ComponentProps<typeof AwaitingReplies>["conversations"]) {
   const host = document.createElement("div");
   document.body.append(host);
   const root = createRoot(host);
@@ -105,6 +105,7 @@ function render(lists: AwaitingRepliesData[], mobileQueue?: { preview: string; m
             bots={bots}
             refreshKey={refreshKey}
             mobileQueue={mobileQueue}
+            conversations={conversations}
           />
         </MemoryRouter>,
       ),
@@ -143,7 +144,8 @@ describe("Waiting for replies", () => {
     const list = view.host.querySelector("[data-testid=awaiting-replies]")!;
     expect(list.getAttribute("aria-label")).toBe("Waiting for replies");
     const trigger = button(list, "Waiting for replies")!;
-    expect(trigger.getAttribute("aria-expanded")).toBe("true");
+    expect(trigger.getAttribute("aria-expanded")).toBe("false");
+    await act(async () => trigger.click());
     const popup = list;
     expect(popup.textContent).toContain("1 of 4 replies in");
     const rows = [...popup.querySelectorAll("[data-recipient]")];
@@ -203,6 +205,7 @@ describe("Waiting for replies", () => {
     await view.draw();
     await flush();
     const popup = view.host;
+    await act(async () => button(popup, "Waiting for replies")!.click());
     await act(async () =>
       button(popup.querySelector("[data-recipient=writer]")!, "Stop Writer")!.click(),
     );
@@ -287,7 +290,7 @@ describe("Waiting for replies", () => {
     const view = render([open, failed]);
     await view.draw("run-1:running");
     await flush();
-    expect(button(view.host, "Waiting for replies")?.getAttribute("aria-expanded")).toBe("true");
+    await act(async () => button(view.host, "Waiting for replies")!.click());
     await view.draw();
     await flush();
     const list = view.host.querySelector("[data-testid=awaiting-replies]")!;
@@ -418,6 +421,7 @@ describe("Waiting for replies", () => {
     await view.draw();
     await flush();
     const popup = view.host;
+    await act(async () => button(popup, "Waiting for replies")!.click());
     await act(async () =>
       button(popup.querySelector("[data-recipient=scout]")!, "Stop Scout")!.click(),
     );
@@ -453,6 +457,36 @@ describe("Waiting for replies", () => {
       ],
     },
   ];
+
+  it("keeps recent results reachable when there are no outstanding requests", async () => {
+    const view = render([], undefined, [
+      { threadId: "done", title: "Report", kind: "delegation", state: "idle", outcome: "completed" },
+    ]);
+    await view.draw();
+    await flush();
+    const trigger = button(view.host, "Tasks")!;
+    expect(trigger.getAttribute("aria-expanded")).toBe("false");
+    expect(button(view.host, "Hide this list")).toBeUndefined();
+    await act(async () => trigger.click());
+    expect(view.host.textContent).toContain("ReportCompleted");
+  });
+
+  it("folds completed and delegated work together without repeating a linked conversation", async () => {
+    const view = render([{ requests: [], work: [delegated({ botId: "mico", state: "needs_you" })] }], undefined, [
+      { threadId: "thread-mac", title: "Duplicate", kind: "delegation", state: "waiting" },
+      { threadId: "done", title: "Report", kind: "delegation", state: "idle", outcome: "completed" },
+    ]);
+    await view.draw();
+    await flush();
+    const trigger = button(view.host, "Tasks")!;
+    expect(trigger.getAttribute("aria-expanded")).toBe("false");
+    expect(view.host.querySelectorAll("button")).toHaveLength(1);
+    await act(async () => trigger.click());
+    expect(view.host.textContent).not.toContain("Duplicate");
+    expect(view.host.textContent).toContain("ReportCompleted");
+    expect(button(view.host, "Stop MAC")).toBeDefined();
+    expect(view.host.querySelector("[data-testid=awaiting-work-open]")).not.toBeNull();
+  });
 
   it("never calls queued delegated work working, and keeps the reply count away from it", async () => {
     const view = render([{ requests: answered, work: [delegated({ state: "queued" })] }]);
@@ -535,7 +569,7 @@ describe("Waiting for replies", () => {
     expect(card.textContent).not.toContain("shell");
   });
 
-  it("opens by itself when delegated work has not started after 10 minutes, and can cancel it", async () => {
+  it("keeps stalled work folded until opened and allows cancellation", async () => {
     const queued = { requests: [], work: [delegated({ state: "queued", delegatedAt: minutesAgo(8) })] };
     const stalled = {
       requests: [],
@@ -549,7 +583,8 @@ describe("Waiting for replies", () => {
     expect(trigger.getAttribute("aria-expanded")).toBe("false");
     await view.draw("run-1:waiting");
     await flush();
-    expect(trigger.getAttribute("aria-expanded")).toBe("true");
+    expect(trigger.getAttribute("aria-expanded")).toBe("false");
+    await act(async () => trigger.click());
     expect(trigger.textContent).toContain("MAC hasn't started after 10 minutes");
     const row = list.querySelector("[data-awaiting-work=task-mac]")!;
     expect(row.getAttribute("data-attention")).toBe("true");

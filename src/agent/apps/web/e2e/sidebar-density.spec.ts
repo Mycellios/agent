@@ -13,7 +13,7 @@ test.beforeEach(useManualRoster);
 
 const DENSITY_KEY = "mycellios.botsSidebarDensity";
 
-test("compact bot sidebar hides previews and preserves roster status accessibly", async ({
+test("compact bot sidebar keeps previews and preserves roster status accessibly", async ({
   page,
 }, testInfo) => {
   const stamp = Date.now();
@@ -43,9 +43,8 @@ test("compact bot sidebar hides previews and preserves roster status accessibly"
   await expect(sidebar).toHaveAttribute("data-bots-sidebar-density", "comfortable");
   await expect(selectedRow).toHaveAttribute("aria-current", "page");
   await expect(previewRow).toContainText(preview);
-  await expect(previewRow).toContainText("Field notes");
   await expect(previewRow.locator("[data-roster-bot-name]")).toHaveText("Compact Sample");
-  await expect(previewRow.locator("[data-roster-preview]")).toHaveClass(/line-clamp-2/);
+  await expect(previewRow.locator("[data-roster-preview]")).toHaveClass(/text-muted-foreground/);
   await expect(previewRow).toHaveAttribute("data-roster-unread", "true");
   await expect(previewRow).toHaveAccessibleName(/Compact Sample.*unread/i);
   // The unread dot is the one blue in the sidebar, not ink.
@@ -53,11 +52,7 @@ test("compact bot sidebar hides previews and preserves roster status accessibly"
     "background-color",
     "rgb(11, 109, 211)",
   );
-  // Times are tertiary text; a hovered row takes the light hover fill, lighter than selection.
-  await expect(previewRow.locator("[data-roster-time]")).toHaveCSS(
-    "color",
-    "rgba(28, 28, 28, 0.56)",
-  );
+  await expect(previewRow.locator("[data-roster-time]")).toHaveCount(0);
   await previewRow.hover();
   await expect(previewRow).toHaveCSS("background-color", "rgba(28, 28, 28, 0.06)");
   await expect(selectedRow).toHaveCSS("background-color", "rgba(28, 28, 28, 0.08)");
@@ -88,21 +83,20 @@ test("compact bot sidebar hides previews and preserves roster status accessibly"
   await settings.getByRole("button", { name: "Close user settings" }).click();
 
   await expect(sidebar).toHaveAttribute("data-bots-sidebar-density", "compact");
-  await expect(previewRow).not.toContainText(preview);
+  await expect(previewRow.locator("[data-roster-preview]")).toHaveText(preview);
   await expect(previewRow).not.toContainText("Field notes");
-  await expect(previewRow.locator("[data-roster-preview]")).toHaveCount(0);
   await expect(previewRow).toHaveAttribute("data-roster-unread", "true");
   await expect(previewRow).toHaveAccessibleName(/Compact Sample.*unread/i);
   const compactHeight = await previewRow.evaluate(
     (element) => element.getBoundingClientRect().height,
   );
-  expect(compactHeight).toBeLessThan(comfortableHeight);
-  expect(compactHeight).toBeGreaterThanOrEqual(44);
+  expect(compactHeight).toBeLessThanOrEqual(comfortableHeight);
+  expect(compactHeight).toBeGreaterThanOrEqual(36);
   await captureScreenshot(page, testInfo, "sidebar-density-compact-unread");
 
   await page.reload();
   await expect(sidebar).toHaveAttribute("data-bots-sidebar-density", "compact");
-  await expect(previewRow).not.toContainText(preview);
+  await expect(previewRow.locator("[data-roster-preview]")).toHaveText(preview);
   await expect(previewRow).toHaveAttribute("data-roster-unread", "true");
 
   await previewRow.focus();
@@ -116,18 +110,10 @@ test("compact bot sidebar hides previews and preserves roster status accessibly"
   try {
     await composer.fill("keep working until I stop you");
     await composer.press("Enter");
-    await expect(previewRow.locator('[data-roster-status="running"]')).toHaveText("Working…", {
-      timeout: 30_000,
-    });
+    await expect(previewRow).toHaveAccessibleDescription("Working…", { timeout: 30_000 });
+    await expect(previewRow.locator('[data-roster-status="running"]')).toBeVisible();
     await expect(previewRow.locator('[data-working="true"]')).toBeVisible();
-    await expect(previewRow.locator('[data-roster-status="running"]')).toHaveClass(
-      /text-status-working/,
-    );
-    await expect(previewRow.locator('[data-roster-status="running"]')).toHaveCSS(
-      "font-weight",
-      "600",
-    );
-    await expect(previewRow).not.toContainText("keep working until I stop you");
+    await expect(previewRow.locator("[data-roster-preview]")).toHaveText("keep working until I stop you");
     await captureScreenshot(page, testInfo, "sidebar-density-compact-working");
   } finally {
     await rpc(page, "threads/stop", { botId: previewBot.id }).catch(() => undefined);
@@ -137,13 +123,13 @@ test("compact bot sidebar hides previews and preserves roster status accessibly"
   await composer.press("Enter");
   await expect(page.getByTestId("composer-error")).toBeVisible({ timeout: 30_000 });
   await expect(previewRow).toHaveAttribute("data-roster-error", "true");
-  await expect(previewRow.locator('[data-roster-status="error"]')).toContainText("Error");
+  await expect(previewRow).toHaveAccessibleDescription("Error");
   await captureScreenshot(page, testInfo, "sidebar-density-compact-error");
 
   await selectedRow.click();
   await expect(page).toHaveURL(new RegExp(`/app/${selectedBotId}$`));
   await expect(previewRow).toHaveAttribute("data-roster-error", "true");
-  await expect(previewRow.locator('[data-roster-status="error"]')).toContainText("Error");
+  await expect(previewRow).toHaveAccessibleDescription("Error");
 
   await previewRow.click();
   const composerError = page.getByTestId("composer-error");

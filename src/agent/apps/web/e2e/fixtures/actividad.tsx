@@ -133,7 +133,7 @@ localStorage.setItem("mycellios:space-id",spaceId);
 applyResolvedAppearance(failures.length ? "dark" : "light");
 setQueryUser(userId);
 void bootstrapI18n("es").then(()=>createRoot(document.getElementById("root")!).render(
-  <I18nProvider i18n={i18n}><MemoryRouter initialEntries={["/app/mico?view=activity"]}>
+  <I18nProvider i18n={i18n}><MemoryRouter initialEntries={["/app/mico"]}>
     <QueryClientProvider client={queryClient}><QueryUserProvider value={userId}>
       <DesktopUpdatesProvider><TooltipProvider><Routes>
         <Route path="/app/:botId?" element={<ShellPage/>}/>
