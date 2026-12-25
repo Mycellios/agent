@@ -53,7 +53,7 @@ const VISIBLE_MICOS = 4;
 const MOBILE_VISIBLE_FAVORITES = 8;
 export function SidebarRoster({
   sidebarGroups,
-  projects, directChats, parallelEnabled = false,
+  projects, chatFolders, creatingFolder, directChats, parallelEnabled = false,
   onTogglePin,
   collapsedSidebarSections,
   bootstrapMe,
@@ -96,6 +96,8 @@ export function SidebarRoster({
 }: {
   parallelEnabled?: boolean;
   projects: ReactNode;
+  chatFolders?: ReactNode;
+  creatingFolder?: boolean;
   directChats?: ReactNode;
   onTogglePin: (botId: string, pinned: boolean) => void;
   sidebarGroups: ReturnType<
@@ -797,6 +799,7 @@ export function SidebarRoster({
                   revision={favorite.chat.conversations?.revision} activeThreadId={activeThreadId}
                   onOpen={threadId => conversationsOf(favorite.chat.spaceId, favorite.chat.id, threadId)} />
               )}
+              {micos && group.spaceId === activeSpaceId && !mini && (!filtering || creatingFolder) && chatFolders}
             </CollapsibleContent>
           </Collapsible>
         );
@@ -825,6 +828,7 @@ export function SidebarRoster({
             }}><MoreHorizontal size={14} aria-hidden="true" /></Button>
         </div>
       ) : null}
+      {bareMicosSpace && chatFolders}
       {!mini && projects}
       {!mini && !filtering && (chats.length > 0 || directChats) && (
         <section className="mt-2 min-w-0 shrink-0">

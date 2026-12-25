@@ -84,7 +84,7 @@ test("project conversations keep the workspace visible while their own history l
     taskKey: `project-task:${randomUUID()}`,
     title: "Project acceptance",
   });
-  const projects = page.getByRole("region", { name: "Chat folders", exact: true });
+  const projects = page.getByTestId("bots-sidebar");
   const roster = page.getByTestId("bots-sidebar");
   const transcript = page.getByTestId("transcript");
   const projectChat = projects.getByRole("button", { name: "Project acceptance", exact: true });
@@ -114,7 +114,6 @@ test("project conversations keep the workspace visible while their own history l
     await expect.poll(() => historyReads).toBe(1);
     page.on("request", request => { if (request.isNavigationRequest() && request.frame() === page.mainFrame()) documentNavigations += 1; });
     await page.route("**/rpc/bootstrap", route => { bootstrapReads += 1; return route.continue(); });
-    await page.getByTestId("bots-sidebar").locator("summary").filter({ hasText: "Account and projects" }).click();
     await projects.getByRole("button", { name: "Example app", exact: true }).click();
     await projectChat.click();
     await expect(page).toHaveURL(new RegExp(`[?&]task=${threadId}(?:&|$)`));
@@ -164,7 +163,7 @@ test("a project chat shows its own preloaded messages on its first opening", asy
     if (historyReads > 1) await held;
     await route.fulfill({ response, json: { ...payload, json: { ...payload.json, messages: [message] } } });
   });
-  const project = page.getByRole("region", { name: "Chat folders", exact: true });
+  const project = page.getByTestId("bots-sidebar");
   const transcript = page.getByTestId("transcript");
   try {
     await page.reload();
@@ -172,7 +171,6 @@ test("a project chat shows its own preloaded messages on its first opening", asy
     await expect.poll(() => oldestReads).toBe(1);
     expect(historyReads).toBe(1);
     await expect(transcript.getByText(text, { exact: true })).toHaveCount(0);
-    await page.getByTestId("bots-sidebar").locator("summary").filter({ hasText: "Account and projects" }).click();
     await project.getByRole("button", { name: "Preloaded project", exact: true }).click();
     const row = project.getByRole("button", { name: "First project chat", exact: true });
     const started = Date.now();

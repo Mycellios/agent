@@ -82,6 +82,56 @@ it("keeps the Chat folders heading and its menu when there are no folders", asyn
   }
 });
 
+it("renders no empty embedded row and still shows creation and loading errors", async () => {
+  const host = document.createElement("div");
+  const root = createRoot(host);
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const onCreating = vi.fn();
+  function render(creating: boolean, failed: boolean) {
+    return act(() => root.render(<SidebarProjects embedded projects={[]} rpc={{} as RpcClient} bots={[]}
+      creating={creating} onCreating={onCreating} onRefresh={() => undefined} onSelect={() => undefined} failed={failed} />));
+  }
+  try {
+    await render(false, false);
+    expect(host.childNodes).toHaveLength(0);
+    await render(false, true);
+    expect(host.querySelector('[role="alert"]')?.textContent).toContain("Chat folders are unavailable");
+    await render(true, false);
+    expect(host.querySelector('input[aria-label="Folder name"]')).toBeTruthy();
+    const cancel = Array.from(host.querySelectorAll("button")).find(button => button.textContent === "Cancel")!;
+    await act(() => cancel.click());
+    expect(onCreating).toHaveBeenCalledWith(false);
+  } finally {
+    await act(() => root.unmount());
+    vi.unstubAllGlobals();
+  }
+});
+
+it("keeps embedded folder actions and threads accessible after the standalone section was folded", async () => {
+  const host = document.createElement("div");
+  const root = createRoot(host);
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const key = "mycellios.sidebar-sections.v1";
+  const previous = localStorage.getItem(key);
+  const select = vi.fn();
+  try {
+    localStorage.setItem(key, JSON.stringify({ projects: true }));
+    await act(() => root.render(<SidebarProjects embedded projects={[project("Studio", 1)]} activeThread="Studio 1"
+      rpc={{} as RpcClient} bots={[]} creating={false} onCreating={() => undefined} onRefresh={() => undefined}
+      onSelect={select} failed={false} />));
+    expect(host.querySelector('section, [data-testid="sidebar-projects-toggle"]')).toBeNull();
+    expect(host.querySelector('button[aria-label="Chat folder options"]')).toBeTruthy();
+    expect(host.querySelector('button[aria-label="New conversation in Studio"]')).toBeTruthy();
+    await act(() => host.querySelector<HTMLButtonElement>('button[title="Studio 1"]')!.click());
+    expect(select).toHaveBeenCalledWith("Studio", "Studio 1");
+  } finally {
+    await act(() => root.unmount());
+    if (previous === null) localStorage.removeItem(key);
+    else localStorage.setItem(key, previous);
+    vi.unstubAllGlobals();
+  }
+});
+
 it("plans every other conversation in small projects, including rows past five", () => {
   const targets = projectHistoryPreloads(
     [project("First", 3), project("Second", 6)], undefined, undefined, "Second 5", "Second 3",

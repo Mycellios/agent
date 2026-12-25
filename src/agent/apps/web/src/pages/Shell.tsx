@@ -102,6 +102,9 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
   GroupAvatar,
   InputGroup,
   InputGroupAddon,
@@ -122,6 +125,8 @@ import {
   Bell,
   Code2,
   FolderPlus,
+  UserRound,
+  MessageSquarePlus,
   Globe,
   Menu,
   Monitor,
@@ -530,7 +535,7 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
   const [meetingKey, setMeetingKey] = useState<string | null>(null);
   const [sideQuestionTargets, setSideQuestionTargets] = useState<Record<string, SideQuestionTarget>>({});
   useEffect(() => setSideQuestionTargets({}), [userId]);
-  const [creatingFolder, setCreatingFolder] = useState(false);
+  const [folderCreationSpace, setFolderCreationSpace] = useState<string | null>(null);
   const [createMenuOpen, setCreateMenuOpen] = useState(false);
   // A revisited space, or the shell reopened from another page, starts from what it showed
   // last time while its fresh bootstrap loads.
@@ -976,6 +981,7 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
     callsEnabledRef.current = bootstrapMe?.phoneCallsEnabled === true;
   }, [bootstrapMe?.phoneCallsEnabled]);
   const currentSpaceId = shellSpaceId ?? bootstrapMe?.spaceId ?? null;
+  const creatingFolder = !!currentSpaceId && currentSpaceId === folderCreationSpace;
   const projectCollection = useProjects(rpc, userId ?? null, currentSpaceId);
   const directList = useQuery({
     queryKey: directListKey(userId ?? "", currentSpaceId ?? ""),
@@ -4628,7 +4634,7 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
     !computerScreenError &&
     showComputerRecoveryHint;
 
-  const { label: userName, initial: initials } = accountDisplay(session.data?.user ?? {}, t`You`);
+  const { label: name, initial: initials } = accountDisplay(session.data?.user ?? {}, t`You`);
 
   const botMenuContent = contextChat ? (
     <BotContextMenu
@@ -5169,14 +5175,55 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
       )}
     </InputGroup>
   );
+  const personalSpace = sidebarSpaces.find(space => space.isDefault);
+  const accountActions = (close?: () => void) => {
+    if (!personalSpace || guestMode) return null;
+    const label = t`Account`;
+    const dismiss = () => { close?.(); setMenuOpen(false); };
+    return <>
+      {personalSpace.id !== currentSpaceId && (
+        <Button variant="ghost" data-testid="return-to-account" data-destination={personalSpace.id}
+          className="h-9 w-full justify-start gap-2.5 font-normal"
+          onClick={() => {
+            dismiss();
+            const bot = personalSpace.bots[0];
+            const group = personalSpace.groups[0];
+            openRosterChat(personalSpace.id, bot ? `/app/${bot.id}` : group ? `/app/g/${group.id}` : "/app");
+          }}>
+          <UserRound aria-hidden />{label}
+        </Button>
+      )}
+      <Button variant="ghost" data-testid="personal-space-settings"
+        className="h-9 w-full justify-start gap-2.5 font-normal"
+        onClick={() => { dismiss(); openSpaceSettings(personalSpace.id); }}>
+        <Settings aria-hidden />{t`Settings for ${label}`}
+      </Button>
+    </>;
+  };
+  const profileMenu = !guestMode && personalSpace ? (
+    <Popover open={menuOpen} onOpenChange={setMenuOpen}>
+      <PopoverTrigger className="app-no-drag rk-rail-button" data-testid="profile-menu-trigger"
+        title={t`Profile`} aria-label={t`Account menu for ${name}`}>
+        <UserRound size={19} strokeWidth={1.6} aria-hidden />
+      </PopoverTrigger>
+      <PopoverContent side="inline-end" align="end" className="app-no-drag w-56 gap-0 p-1">
+        <Button variant="ghost" className="h-9 w-full justify-start font-medium"
+          onClick={() => { setMenuOpen(false); openSettings("profile"); }}>
+          <span className="truncate">{name}</span>
+        </Button>
+        {accountActions()}
+      </PopoverContent>
+    </Popover>
+  ) : undefined;
   const sidebarFooter = (close?: () => void, rail = false) => (
     <SidebarFooter
+      accountActions={accountActions(close)}
       onWhatsNew={() => { close?.(); setReleaseNotesOpen(true); }}
       showUpdates={false}
       mini={miniSidebar}
       rail={rail}
       logos={footerLogos}
-      name={userName}
+      name={name}
       initials={initials}
       image={session.data?.user.image}
       email={session.data?.user.email}
@@ -5258,7 +5305,7 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
         <p className="mt-1 truncate text-sm text-muted-foreground">{spaces.find(space => space.id === currentSpaceId)?.name}</p></div>
       <Button variant="ghost" size="icon-lg" className="-me-2 -mt-1 size-11 shrink-0" aria-label={t`Close navigation`} onClick={() => mobileNavigation.close()}><X aria-hidden /></Button>
     </div> : undefined}
-    footer={mobile ? sidebarFooter(() => mobileNavigation.close()) : undefined}
+    footer={mobile ? sidebarFooter(() => mobileNavigation.close()) : !isMobileSidebar ? profileMenu : undefined}
     invite={!mobile && userId ? <InviteFriends key={userId} userId={userId} className="rk-rail-button" /> : undefined}
     onNavigate={mobile ? () => mobileNavigation.close() : undefined}
     apps={appsOpen} library={libraryView} memory={memoryView} onMemory={() => showMemory()} onApps={openApps} integrations={marketplaceView && activeMarketplaceTab === "apps"} onMarketIntegrations={() => showMarketplace("apps")} networkStats={networkView} onNetworkStats={showNetworkStats}
@@ -5524,8 +5571,17 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
                     className="w-full justify-start aria-[current=page]:bg-sidebar-accent" onClick={() => openDirect(row.id)}>
                     <MessageSquare size={15}/><span className="truncate">{row.title}</span>
                   </Button></ParallelRow>) : null}
-                projects={!activityMode && <>
-                  {!miniSidebar && !activityMode && !showSpaceSearch && currentSpaceId ? (
+                creatingFolder={creatingFolder}
+                chatFolders={!miniSidebar && !activityMode && <SidebarProjects embedded parallelEnabled={parallelEnabled} key={JSON.stringify([userId, currentSpaceId])} projects={projectCollection.projects} rpc={rpc} bots={bots}
+                    directRows={directRows} directId={directId} directProject={directProject}
+                    onDirect={directAllowed ? openDirect : undefined}
+                    historyPreferenceKey={userId && currentSpaceId ? projectHistoryPreferenceKey(userId, currentSpaceId) : undefined}
+                    activeThread={taskScope?.taskThreadId} creating={creatingFolder} onCreating={value => setFolderCreationSpace(value ? currentSpaceId : null)} onRefresh={() => { projectCollection.refresh(); void directList.refetch(); }} failed={projectCollection.error}
+                    onWarm={readingFirstHistory ? undefined : warmProjectConversation}
+                    onSelect={(botId, threadId) => {
+                      if (currentSpaceId) openSpaceChat(currentSpaceId, `/app/${encodeURIComponent(botId)}?task=${encodeURIComponent(threadId)}`);
+                    }} />}
+                projects={!activityMode && !showSpaceSearch && currentSpaceId ? (
                     <AccountProjects
                       spaces={sidebarSpaces}
                       currentId={currentSpaceId}
@@ -5533,20 +5589,8 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
                       onOpen={openRosterChat}
                       onShared={id => openSettings("space-channels", id)}
                       onSettings={openSpaceSettings}
-                      onFiles={() => showLibrary()}
-                      onMemory={() => showMemory()}
                     />
-                  ) : null}
-                  {!miniSidebar && !activityMode ? <SidebarProjects parallelEnabled={parallelEnabled} key={JSON.stringify([userId, currentSpaceId])} projects={projectCollection.projects} rpc={rpc} bots={bots}
-                    directRows={directRows} directId={directId} directProject={directProject}
-                    onDirect={directAllowed ? openDirect : undefined}
-                    historyPreferenceKey={userId && currentSpaceId ? projectHistoryPreferenceKey(userId, currentSpaceId) : undefined}
-                    activeThread={taskScope?.taskThreadId} creating={creatingFolder} onCreating={setCreatingFolder} onRefresh={() => { projectCollection.refresh(); void directList.refetch(); }} failed={projectCollection.error}
-                    onWarm={readingFirstHistory ? undefined : warmProjectConversation}
-                    onSelect={(botId, threadId) => {
-                      if (currentSpaceId) openSpaceChat(currentSpaceId, `/app/${encodeURIComponent(botId)}?task=${encodeURIComponent(threadId)}`);
-                    }} /> : null}
-                </>}
+                ) : null}
                 mini={miniSidebar}
                 mobile={isMobileSidebar}
                 activeSpaceId={currentSpaceId}
@@ -6317,6 +6361,7 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
               }
             />
             <DropdownMenuContent
+              finalFocus={false}
               aria-label={spaceMenu.folderOnly ? t`New folder` : t`Project actions`}
               align="start"
               sideOffset={0}
@@ -6334,6 +6379,17 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
                   {t`New folder`}
                 </DropdownMenuItem>
               ) : null}
+              {spaceMenu.newFolder && spaceMenu.id === currentSpaceId && (
+                <DropdownMenuItem data-testid="create-new-chat-folder" onClick={() => {
+                  const key = spaceMenuAnchor.current?.closest("[data-sidebar-group]")?.getAttribute("data-sidebar-group");
+                  if (key && collapsedSidebarSections.has(key)) toggleSidebarSection(key);
+                  spaceMenuAnchor.current = null;
+                  setSpaceMenu(null);
+                  setFolderCreationSpace(currentSpaceId);
+                }}>
+                  <MessageSquarePlus />{t`New chat folder`}
+                </DropdownMenuItem>
+              )}
               {spaceMenuTarget ? (
                 <DropdownMenuItem
                   onClick={() => {

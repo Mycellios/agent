@@ -124,3 +124,31 @@ test("mobile favorites keep visible names without hover", async ({ page }) => {
   await expect(sidebar.getByTestId("favorite-strip")).toHaveCount(0);
   await expect(sidebar.locator('[data-roster-bot-id="jarvis"]')).toContainText("Jarvis");
 });
+
+test("personal space has no project block and chat folders start from Micos", async ({ page }, testInfo) => {
+  await page.goto("/e2e/fixtures/actividad.html?personalOnly");
+  const sidebar = page.getByTestId("bots-sidebar");
+  await sidebar.waitFor({ state: "visible", timeout: 90_000 });
+  await expect(sidebar.locator("[data-destination]")).toHaveCount(0);
+  await expect(sidebar.getByText("Proyectos", { exact: true })).toHaveCount(0);
+  await expect(sidebar.getByTestId("sidebar-projects-toggle")).toHaveCount(0);
+  await sidebar.screenshot({ path: testInfo.outputPath("personal.png") });
+  await page.getByTestId("profile-menu-trigger").click();
+  await expect(page.getByTestId("personal-space-settings")).toHaveText("Ajustes de Cuenta");
+  await page.keyboard.press("Escape");
+  await sidebar.getByRole("button", {name:"Acciones para Micos"}).click();
+  await page.getByTestId("create-new-chat-folder").click();
+  await expect(sidebar.getByRole("textbox", {name: "Nombre de la carpeta"})).toBeFocused();
+});
+
+test("profile menu returns from a project to personal Micos", async ({ page }) => {
+  await page.goto("/e2e/fixtures/actividad.html");
+  const sidebar = page.getByTestId("bots-sidebar");
+  await sidebar.waitFor({ state: "visible", timeout: 90_000 });
+  await expect(sidebar.locator('[data-destination="local-demo"]')).toHaveCount(0);
+  await sidebar.getByText("Marketing", { exact: true }).click();
+  await expect(sidebar.locator('[data-roster-bot-id="hugo"]')).toBeVisible();
+  await page.getByTestId("profile-menu-trigger").click();
+  await page.getByTestId("return-to-account").click();
+  await expect(sidebar.locator('[data-roster-bot-id="jarvis"]')).toBeVisible();
+});

@@ -1,14 +1,14 @@
 import { useLingui } from "@lingui/react/macro";
 import type { Space, SharedSpace } from "@mycellios/contracts";
 import { Button } from "@mycellios/ui-web";
-import { Brain, ChevronDown, CircleUserRound, Files, Folder, FolderOpen, Settings, Users } from "lucide-react";
+import { ChevronDown, Folder, FolderOpen, Settings, Users } from "lucide-react";
 import { useState } from "react";
 import { selectedSpaceLabel } from "../../lib/space-label";
 
 type Destination = Pick<Space, "id" | "isDefault" | "name" | "bots" | "groups">;
 
 export function AccountProjects({
-  spaces, currentId, shared, onOpen, onSettings, onShared, onFiles, onMemory,
+  spaces, currentId, shared, onOpen, onSettings, onShared,
 }: {
   spaces: readonly Destination[];
   currentId: string | null;
@@ -16,8 +16,6 @@ export function AccountProjects({
   onOpen(id: string, path: string): void;
   onSettings(id: string): void;
   onShared(id: string): void;
-  onFiles(): void;
-  onMemory(): void;
 }) {
   const { t } = useLingui();
   const [collapsed, setCollapsed] = useState(false);
@@ -33,12 +31,12 @@ export function AccountProjects({
       <span className="sr-only">{pending ? t`Needs you` : t`New messages`}</span>
     </span>;
   }
-  const account = spaces.find(item => item.isDefault);
   const projects = spaces.filter(item => !item.isDefault);
-  const current = spaces.find(item => item.id === currentId);
+  if (!projects.length && !shared.length) return null;
+  const current = projects.find(item => item.id === currentId);
   const row = (item: Destination) => {
     const active = item.id === currentId;
-    const Icon = item.isDefault ? CircleUserRound : active ? FolderOpen : Folder;
+    const Icon = active ? FolderOpen : Folder;
     const label = selectedSpaceLabel(spaces, item.id);
     const first = item.bots[0];
     const group = item.groups[0];
@@ -52,10 +50,6 @@ export function AccountProjects({
           {!active && signal([item])}
           <span className="ms-auto text-xs font-normal tabular-nums text-muted-foreground">{item.bots.length}<span className="sr-only"> {item.bots.length === 1 ? t`Mico` : t`Micos`}</span></span>
         </Button>
-        {active && <>
-          <Button size="icon-sm" variant="ghost" aria-label={t`Files`} title={t`Files`} onClick={onFiles}><Files aria-hidden size={15} /></Button>
-          <Button size="icon-sm" variant="ghost" aria-label={t`Memory`} title={t`Memory`} onClick={onMemory}><Brain aria-hidden size={15} /></Button>
-        </>}
         <Button variant="ghost" size="icon-sm" className="shrink-0 text-muted-foreground max-md:size-11"
           data-testid={active ? "current-destination-settings" : undefined} aria-label={t`Settings for ${label}`} title={t`Settings for ${label}`} onClick={() => onSettings(item.id)}>
           <Settings size={15} aria-hidden />
@@ -64,7 +58,7 @@ export function AccountProjects({
     );
   };
   return (
-    <nav aria-label={t`Account and projects`} className="mt-2 min-w-0 shrink-0">
+    <nav aria-label={t`Projects`} className="mt-2 min-w-0 shrink-0">
       <div className="mt-1 flex items-center justify-between">
         <Button variant="text" size="sm" aria-expanded={!collapsed} onClick={() => setCollapsed(!collapsed)}
           className="min-w-0 flex-1 justify-start gap-1 px-2 text-xs font-medium text-muted-foreground max-md:h-11">
@@ -74,7 +68,6 @@ export function AccountProjects({
         </Button>
       </div>
       {collapsed ? current && row(current) : <>
-        {account && row(account)}
         {projects.map(row)}
         {shared.map(item => (
           <Button key={item.id} variant="ghost" data-testid="shared-space" className="h-9 w-full justify-start gap-2 px-2 max-md:h-11" onClick={() => onShared(item.id)}>

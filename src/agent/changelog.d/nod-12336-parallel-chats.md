@@ -4,8 +4,9 @@
 - Find Micos, projects and independent chats in a compact sidebar. Show all Micos to reach the rest of a large team.
 - Search, create chats and navigate from a single compact row on Windows, Linux and desktop web.
 - Open sidebar search without redrawing the chat and clear outdated matches when the query changes.
-- Start a chat from the + beside Search, or press Ctrl/Cmd+N in Desktop. The same menu creates Micos, groups and projects. Create folders from the Micos or Chat folders section menu.
+- Start a chat from the + beside Search, or press Ctrl/Cmd+N in Desktop. The same menu creates Micos, groups and projects. Create folders from the Micos menu.
 - Switch between All, Unread and Pending under Search on desktop. Open a pending decision beside your chat and answer without leaving your draft.
 - Questions, approvals, handoffs and errors appear together. Expand repeated errors to reach each conversation. Mark as done stays separate.
 - Expand a single row in the chat to see delegated work and recent results. Micos show their latest message and a compact status.
 - Find pinned chats at the top of Micos on desktop. Pinned Micos show a larger avatar and the same message preview as other Micos. Click the pin to unpin.
+- Chat folders now appear under Micos. Projects appears only when there are projects to open. Use the profile menu to return to your account or open its settings.

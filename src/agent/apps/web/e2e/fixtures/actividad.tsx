@@ -50,7 +50,7 @@ const current = {bots,groups:[],botSections:[]};
 const project = { ...current,id:"marketing",name:"Marketing",isDefault:false,hasContent:true,
   bots:[{...bots[7]!,id:"hugo",spaceId:"marketing",threadId:"hugo-main",name:"Hugo",unread:true,
     unreadCount:1,preview:"He preparado el calendario de publicaciones para enero."}] };
-const spaces = [{...current,id:spaceId,name:"Personal",isDefault:true,hasContent:true},project];
+const spaces = [{...current,id:spaceId,name:"Personal",isDefault:true,hasContent:true},...(location.search.includes("personalOnly") ? [] : [project])];
 if (location.search.includes("quiet")) for (const bot of bots) { bot.waitingQuestion = undefined; bot.status = "idle"; }
 const items = bots.filter(b=>b.waitingQuestion).map(b=>({key:b.id,kind:"question",level:"now",botId:b.id,
   botName:b.name,botColor:b.color,detail:b.preview,count:1,since:b.updatedAt,threadId:null}));

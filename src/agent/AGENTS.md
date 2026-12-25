@@ -1369,8 +1369,10 @@
   with kind filters, and each chat has an in-chat search (threads.searchMessages); both
   keep blind-index token matching for encrypted messages.
   The sidebar’s Create menu contains only New chat, New Mico, New group and New project.
-  Keep search and the roster outside it. Mico and chat folders are created from their
-  respective section menus. Ctrl/Cmd+N opens the same
+  Keep search and the roster outside it. Create Mico and chat folders from the Micos menu.
+  Show chat folders under Micos. List only real projects and shared spaces under
+  Projects, hiding the section when empty. Use the profile menu for account
+  settings and returning to the personal space. Ctrl/Cmd+N opens the same
   direct model conversation when the host delivers the shortcut. Store its title and history
   as encrypted DirectChat content scoped to the owner and Space. A project groups the
   conversation. Send only this chat's messages via a personal connection or the

@@ -57,12 +57,11 @@ test("direct conversations stay inside their project", async ({ page }) => {
   }));
   await signup(page, `folder-${Date.now()}@mycellios.test`, "password12", "Project Sample");
   await completeOnboarding(page);
-  await page.getByText("Account and projects", { exact: true }).first().click();
   await page.getByRole("button", { name: "New conversation in Sample folder" }).click();
   await page.getByRole("button", { name: "New chat without a Mico" }).click();
   await expect(page.getByRole("textbox", { name: "Write to start" })).toBeVisible();
   expect(new URL(page.url()).searchParams.get("project")).toBe(projectId);
-  const folders = page.getByRole("region", { name: "Chat folders" });
+  const folders = page.getByTestId("bots-sidebar");
   await expect(folders.getByText("Folder question", { exact: true })).toBeVisible();
   await expect(page.getByText("Folder question", { exact: true })).toHaveCount(1);
 });

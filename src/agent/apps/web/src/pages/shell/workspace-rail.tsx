@@ -395,6 +395,7 @@ function WorkspaceRailContent(props: WorkspaceRailProps) {
             <SettingsIcon size={20} strokeWidth={1.6} />
           </Button>
         </IconTooltip>
+        {props.footer}
         <ServerConnections rail />
       </div>
     </nav>
