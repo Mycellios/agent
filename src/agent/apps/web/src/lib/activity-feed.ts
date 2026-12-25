@@ -77,15 +77,19 @@ export function activityFeed(roster: ActivityRoster, items: readonly NeedsYouIte
   const missing = bots.filter(bot => (bot.conversations?.unread ?? 0) > (sideUnread.get(bot.id)?.size ?? 0));
   const failures = new Set(updates.filter(item => item.kind === "failed_work" || item.kind === "failed_routine")
     .map(item => threadKey(item.botId, item.threadId)));
+  // The roster knows the provider cause, the server knows which exact runs remain open.
+  const openFailures = new Set(updates.filter(item => item.kind === "failed_work" || item.kind === "failed_routine")
+    .map(item => item.key));
   const entries = needsYouEntries([{ bots: bots.map(bot => {
     const failure = bot.failedWork;
     // The roster has no per-user Done state. Never restore dismissed items from its aggregate.
-    const hasFailure = serverTracksDone || failures.has(threadKey(bot.id, failure?.latestThreadId ?? null));
+    const listedProvider = failure?.providerFailure && openFailures.has(`failed:${failure.latestRunId}`);
+    const hideRosterError = serverTracksDone ? !listedProvider : failures.has(threadKey(bot.id, failure?.latestThreadId ?? null));
     return { ...bot, status: "idle", conversations: null,
-      failedWork: hasFailure ? null : failure, runErrorId: hasFailure ? null : bot.runErrorId };
+      failedWork: hideRosterError ? null : failure, runErrorId: serverTracksDone || hideRosterError ? null : bot.runErrorId };
   }) }], homeAlerts, Date.now(), dismissedRunErrorIds);
   const alerts = entries.filter(entry => entry.action !== "error" || entry.providerGroup);
-  const rosterFailures = entries.flatMap(entry => entry.action === "error" && !entry.providerGroup
+  const rosterFailures = serverTracksDone ? [] : entries.flatMap(entry => entry.action === "error" && !entry.providerGroup
     ? entry.failures ?? [entry] : []);
   const reviews = fallback ? bots.flatMap(bot => {
     const count = (bot.conversations?.waiting ?? 0) - (sideWaiting.get(bot.id)?.size ?? 0);

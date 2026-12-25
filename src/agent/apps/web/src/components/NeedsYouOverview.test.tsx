@@ -16,7 +16,7 @@ vi.mock("@mycellios/ui-web", () => ({
     <details {...props}><summary>{summary}</summary>{children}</details>,
 }));
 import { ActivityButton, NeedsYouOverview, needsYouItemPath, needsYouUnavailable, useActivityFeed } from "./NeedsYouOverview";
-import type { ActivityRoster } from "../lib/activity-feed";
+import { activityFeed, type ActivityRoster } from "../lib/activity-feed";
 
 function Activity({ rpc, openChat, roster = { spaceId: "s", bots: [], groups: [], tasks: [] } }: {
   rpc: Parameters<typeof useActivityFeed>[0]; openChat: (path: string) => void; roster?: ActivityRoster;
@@ -436,6 +436,23 @@ describe("unified activity", () => {
     expect(openChat).toHaveBeenCalledWith("/app/bot1?respond=1&task=side+1");
     expect(update).not.toHaveBeenCalled();
     expect(openButton()?.textContent).toBe("Activity1");
+  });
+
+  it("keeps the provider shortcut for matching open runs and preserves offline PC alerts", () => {
+    const bots = ["a", "b"].map(id => ({ ...bot, id, failedWork: {
+      count: 1, latestRunId: id, latestThreadId: null, providerFailure: true as const,
+    } }));
+    const roster = { spaceId: "s", bots, groups: [], homeAlerts: [
+      { botId: "a", home: "pc", name: "PC", lastSeenAt: "2020-01-01T00:00:00Z" },
+    ] };
+    const failures = bots.map(({ id }) => item({ botId: id, key: "failed:" + id, kind: "failed_work" }));
+    const feed = activityFeed(roster, failures, false, true);
+    expect(feed.alerts).toContainEqual(expect.objectContaining({ providerGroup: true, count: 2 }));
+    expect(feed.alerts).toContainEqual(expect.objectContaining({ action: "move", home: "pc" }));
+    expect(feed.rosterFailures).toHaveLength(0);
+    const resolved = activityFeed(roster, failures.slice(1), false, true);
+    expect(resolved.alerts.map(entry => entry.action)).toEqual(["move"]);
+    expect(resolved.rosterFailures).toHaveLength(0);
   });
 
   it("does not resurrect resolved failures from the roster, including after partial refresh", async () => {
