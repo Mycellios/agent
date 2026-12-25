@@ -18,9 +18,11 @@ vi.mock("./computer-lifecycle.js", async (importOriginal) => ({
 
 afterEach(() => vi.unstubAllEnvs());
 
-type ThreadShape = { id: string; botId: string | null; taskBotId: string | null; startedBy: string | null; projectKey: string | null; taskKey: string | null };
+type ThreadShape = { id: string; botId: string | null; taskBotId: string | null; startedBy: string | null; projectKey: string | null; taskKey: string | null; groupId?: string; externalConversationId?: string };
 const MAIN: ThreadShape = { id: "main", botId: "bot-1", taskBotId: null, startedBy: null, projectKey: null, taskKey: null };
 const SIDE: ThreadShape = { id: "side", botId: null, taskBotId: "bot-1", startedBy: "user", projectKey: "mico:bot-1", taskKey: "mico-task:bot-1:side" };
+const GROUP: ThreadShape = { id: "group-thread", botId: null, taskBotId: null, startedBy: null, projectKey: null, taskKey: null, groupId: "group-1" };
+const EXTERNAL: ThreadShape = { id: "external-thread", botId: null, taskBotId: null, startedBy: null, projectKey: null, taskKey: null, externalConversationId: "external-1" };
 
 /** One native turn; returns whether the computer lease was taken before the engine started. */
 async function turn(thread: ThreadShape, engine: string, options: {
@@ -40,6 +42,7 @@ async function turn(thread: ThreadShape, engine: string, options: {
   projectPath?: string;
   /** Another run holds this Mico's computer, in that conversation and state. */
   holder?: { threadId: string; status: string; approved?: boolean };
+  trigger?: string;
 } = {}) {
   vi.stubEnv("MYCELLIOS_NATIVE_CONCURRENCY", options.flag ?? "");
   if (options.nextTool) vi.stubEnv("MEDIA_GENERATION_PROVIDER", "native");
@@ -55,7 +58,7 @@ async function turn(thread: ThreadShape, engine: string, options: {
   };
   const run = {
     id: "run-1", botId: "bot-1", threadId: thread.id, taskId: "task-1", spaceId: "space-1", userId: "user-1",
-    status: "queued", trigger: options.taskReturn ? "task_return" : "user", sourceMessageId: "source-1", clientNonce: null, leaseFence: 0,
+    status: "queued", trigger: options.trigger ?? (options.taskReturn ? "task_return" : "user"), sourceMessageId: "source-1", clientNonce: null, leaseFence: 0,
   };
   if (options.holder) Object.assign(run, { thread: { ...thread, memberUserId: null } });
   let fence = 0;
@@ -155,7 +158,12 @@ async function turn(thread: ThreadShape, engine: string, options: {
       updateMany: async () => ({ count: 1 }),
       update: async () => ({}),
     },
-    chatGroup: { findMany: vi.fn(async () => []) },
+    chatGroup: {
+      findMany: vi.fn(async () => []),
+      // A group with one folder shared on this PC.
+      findFirst: vi.fn(async () => ({ folders: [{ folderId: "folder-1", name: "Docs", label: "docs" }] })),
+      findUnique: vi.fn(async () => ({ name: "Team", purpose: null, leadBotId: null, members: [] })),
+    },
     bot: {
       findUniqueOrThrow: vi.fn(async () => bot),
       findMany: vi.fn(async () => []),
@@ -164,7 +172,7 @@ async function turn(thread: ThreadShape, engine: string, options: {
     attempt: { create: vi.fn(async () => ({ id: "attempt-1" })), update: vi.fn(), updateMany: vi.fn(async () => ({ count: 1 })) },
     thread: {
       update: vi.fn(async () => ({ nextMessageSeq: 1, nextEventSeq: savedEvents.length + 1 })),
-      findUniqueOrThrow: vi.fn(async () => ({ ...thread, groupId: null, externalConversationId: null, historyCompactionSummary: null,
+      findUniqueOrThrow: vi.fn(async () => ({ groupId: null, externalConversationId: null, ...thread, historyCompactionSummary: null,
         historyCompactedUpToSeq: null, nextMessageSeq: 3, contextStartSeq: 0 })),
       // The side conversation belongs to this Mico; nothing else matches.
       findFirst: vi.fn(async ({ where }: { where: { id?: string; taskBotId?: string } }) =>
@@ -193,6 +201,11 @@ async function turn(thread: ThreadShape, engine: string, options: {
   const renderAnimation = vi.fn();
   const finalizeRun = vi.fn(async () => ({ continuationRunId: null }));
   const pauseRunForTakeover = vi.fn(async () => ({ continuationRunId: null }));
+  const environment = vi.fn(async (_computer: unknown, _context: { groupFolders?: unknown }) => ({
+        platform: options.windowsPatch ? "win32" : "linux", shell: "/bin/bash", home: options.windowsPatch ? "C:/Users/test" : "/home/test", durableCommands: true,
+        projectPath: options.projectPath,
+        ...(options.animationCard ? { animationVideo: 1, animationHostId } : {}),
+  }));
   const executor = createRunExecutor({
     artifacts: options.nextTool || options.animationCard ? {} : undefined,
     deploymentModelKey: "fixture-model-key",
@@ -201,11 +214,7 @@ async function turn(thread: ThreadShape, engine: string, options: {
     runtime: { describe: () => ({ capabilities: { scripted: false } }), run: runtimeRun },
     sandbox: {
       describe: () => ({ capabilities: { graphical: false } }),
-      environment: async () => ({
-        platform: options.windowsPatch ? "win32" : "linux", shell: "/bin/bash", home: options.windowsPatch ? "C:/Users/test" : "/home/test", durableCommands: true,
-        projectPath: options.projectPath,
-        ...(options.animationCard ? { animationVideo: 1, animationHostId } : {}),
-      }),
+      environment,
       async *execute(_computer: unknown, _input: unknown, context: { screenLeaseId: string }) {
         executions.push(context.screenLeaseId);
         yield { type: "exit", code: 0 };
@@ -229,7 +238,7 @@ async function turn(thread: ThreadShape, engine: string, options: {
     secrets: [],
   } as unknown as Parameters<typeof createRunExecutor>[0]);
   await executor.continueRun(run.id, "worker-1");
-  return { run, savedEvents, finalizeRun, pauseRunForTakeover, createEffect, readFile, findArtifact, renderAnimation, runtimeRun, leasedBeforeTurn, leaseTaken, toolResult, offered, releasedDuringTurn, release, executions, nextResult, sideResult };
+  return { environment, run, savedEvents, finalizeRun, pauseRunForTakeover, createEffect, readFile, findArtifact, renderAnimation, runtimeRun, leasedBeforeTurn, leaseTaken, toolResult, offered, releasedDuringTurn, release, executions, nextResult, sideResult };
 }
 
 describe("computer lease of native turns", () => {
@@ -436,6 +445,44 @@ describe("main chat while another conversation waits for a takeover", () => {
     ["the engine is a generic ACP agent", "acp", takeover],
   ])("keeps waiting when %s", async (_case, engine, holder, flag) => {
     const result = await turn(MAIN, engine, { busy: true, holder, flag });
+    expect(result.runtimeRun).not.toHaveBeenCalled();
+    expect(result.run.status).toBe("queued");
+  });
+});
+
+describe("group and external chats while another conversation waits for a takeover", () => {
+  const takeover = { threadId: "ventas", status: "waiting_takeover" };
+  const chats = [
+    ["group", GROUP, "user"],
+    ["external", EXTERNAL, "messaging"],
+  ] as const;
+
+  it.each(chats.flatMap(([kind, thread, trigger]) => ["pi", "claude"].map((engine) => [kind, engine, thread, trigger] as const)))(
+    "answers a %s chat on %s without reserving the held computer or touching its files",
+    async (_kind, engine, thread, trigger) => {
+      const result = await turn(thread, engine, { busy: true, holder: takeover, trigger, tool: "read_file" });
+      expect(result.leasedBeforeTurn).toBe(0);
+      expect(result.toolResult).toMatchObject({ code: "COMPUTER_BUSY" });
+      expect(result.readFile).not.toHaveBeenCalled();
+      expect(result.executions).toHaveLength(0);
+      expect(result.release).not.toHaveBeenCalled();
+      expect(result.finalizeRun).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ outcome: "completed" }));
+    },
+  );
+
+  it("names the group's shared folders to the PC without reserving it", async () => {
+    const result = await turn(GROUP, "pi", { busy: true, holder: takeover, tool: "shell", command: "ls group/docs" });
+    expect(result.environment.mock.calls[0]?.[1]).toMatchObject({
+      groupFolders: { groupId: "group-1", folders: [{ folderId: "folder-1", label: "docs" }] },
+    });
+    expect(result.toolResult).toMatchObject({ code: "COMPUTER_BUSY" });
+    expect(result.executions).toHaveLength(0);
+  });
+
+  it.each(chats)("keeps waiting when the same %s chat holds the takeover", async (_kind, thread, trigger) => {
+    const result = await turn(thread, "pi", {
+      busy: true, trigger, holder: { threadId: thread.id, status: "waiting_takeover" },
+    });
     expect(result.runtimeRun).not.toHaveBeenCalled();
     expect(result.run.status).toBe("queued");
   });

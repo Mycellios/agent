@@ -12,7 +12,7 @@ import { getLogger, runCorrelatedJob } from "@mycellios/logging";
 import { RunExecutionHost } from "./run-execution.js";
 import { accountRunShare, contendingAccounts, fairDispatchOrder } from "./run-fair-share.js";
 import { projectTaskLeaseKey } from "./project-execution.js";
-import { turnsBesideTakeover } from "./takeover-resume.js";
+import { isUnlanedConversation, turnsBesideTakeover } from "./takeover-resume.js";
 import { readTurnModelSelection } from "./turn-model-selection.js";
 
 const RUN_READY_TOPIC = "runs:ready";
@@ -239,7 +239,7 @@ export class RunWorkerHost implements JobWorkerHost {
       },
       orderBy: [{ createdAt: "asc" }, { id: "asc" }],
       take: batchSize,
-      select: { id: true, createdAt: true, botId: true, threadId: true, userId: true, status: true, modelExecution: true, thread: { select: { projectKey: true, botId: true, taskBotId: true } }, bot: { select: { computerId: true, agentEngine: true } } },
+      select: { id: true, createdAt: true, botId: true, threadId: true, userId: true, status: true, modelExecution: true, thread: { select: { projectKey: true, botId: true, taskBotId: true, groupId: true, externalConversationId: true } }, bot: { select: { computerId: true, agentEngine: true } } },
     });
     // Leave resource waits queued. Reclaiming them on every scan changes their
     // age, hides stuck-work reminders, and produces false execution starts.
@@ -253,8 +253,8 @@ export class RunWorkerHost implements JobWorkerHost {
         })
       : [];
     // A side conversation of a Mico with lanes reserves the computer only when a tool needs it,
-    // so a lease another conversation holds never keeps it waiting here. The main chat of a Mico
-    // with lanes does the same only while that holder waits for a person's takeover.
+    // so a lease another conversation holds never keeps it waiting here. Its main, group and
+    // external chats do the same only while that holder waits for a person's takeover.
     const nativeConcurrency = nativeConcurrencyEnabled();
     const holder = (row: typeof rows[number]) => leases.find(
       (lease) =>
@@ -266,7 +266,7 @@ export class RunWorkerHost implements JobWorkerHost {
       row.thread.taskBotId === row.botId && !row.thread.projectKey?.startsWith("project:");
     const besideTakeover = await turnsBesideTakeover(this.prisma, rows.flatMap((row) => {
       const lease = holder(row);
-      return lease && row.thread?.botId === row.botId && turnRunsLanes(row, nativeConcurrency)
+      return lease && isUnlanedConversation(row.thread, row.botId) && turnRunsLanes(row, nativeConcurrency)
         ? [{ runId: row.id, botId: row.botId, threadId: row.threadId, holderRunId: lease.runId }]
         : [];
     }));

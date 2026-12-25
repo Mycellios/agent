@@ -646,6 +646,7 @@ import {
   TAKEOVER_RESUME_CHECKPOINTS,
   takeoverCheckpointOf,
   takeoverContinuePlan,
+  isUnlanedConversation,
   turnsBesideTakeover,
 } from "./takeover-resume.js";
 import { TASK_CATALOG_GUIDANCE, taskCatalogFromTool } from "./task-catalog.js";
@@ -4295,7 +4296,9 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
       const current = await deps.prisma.run.findUniqueOrThrow({
         where: { id: runId },
         include: {
-          thread: { select: { memberUserId: true, taskKey: true, botId: true, taskBotId: true } },
+          thread: { select: {
+            memberUserId: true, taskKey: true, botId: true, taskBotId: true, groupId: true, externalConversationId: true,
+          } },
           routine: { select: { isolatedBrowser: true, whenPcAway: true, whenLimitReached: true } },
         },
       });
@@ -4576,16 +4579,17 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
       // A member's conversation never holds the Mico's computer.
       // A side conversation of a Mico with lanes (Pi, or Codex, Claude Code and OpenCode while the
       // operator enables native concurrency) reserves the computer only before its first computer,
-      // file or command tool and never shares it with another run. The main chat of such a Mico does
-      // the same while another conversation holds it for a takeover. Every other turn reserves it here.
+      // file or command tool and never shares it with another run. The main, group and external chats of
+      // such a Mico do the same while another conversation holds it for a takeover. Every other turn
+      // reserves it here.
       // The evening check of open loops never uses a computer, so it never holds the Mico's.
       const privateLane = Boolean(memberUserId) || loopsTurn || (!isolatedProjectRun &&
         (enginePiFallback || micoRunsLanes({ agentEngine: turnModel?.agentEngine ?? leaseTarget.agentEngine })) &&
         Boolean(await (laneThreadPromise ?? deps.prisma.thread.findFirst({
         where: { id: run.threadId, taskBotId: run.botId, spaceId: run.spaceId, userId: run.userId }, select: { id: true },
       }))));
-      // The person is using the computer for another conversation: this main chat starts without it.
-      const takeoverHolder = !privateLane && !isolatedProjectRun && current.thread?.botId === run.botId &&
+      // The person is using the computer for another conversation: this chat starts without it.
+      const takeoverHolder = !privateLane && !isolatedProjectRun && isUnlanedConversation(current.thread, run.botId) &&
         (enginePiFallback || micoRunsLanes({ agentEngine: turnModel?.agentEngine ?? leaseTarget.agentEngine }))
         ? await deps.prisma.computerExecutionLease.findFirst({
             where: { computerId: assignedComputerId, botId: run.botId, runId: { not: runId }, expiresAt: { gt: new Date() } },

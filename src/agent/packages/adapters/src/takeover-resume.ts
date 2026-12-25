@@ -76,7 +76,23 @@ export function refreshTakeoverContinuePlan(
 }
 
 /**
- * Main-chat turns that may start without the computer while another conversation of the same
+ * Conversations without a side lane of their own: the Mico's main chat, a group chat and an
+ * external conversation. Each may run beside a takeover held for another conversation.
+ */
+export function isUnlanedConversation(
+  thread:
+    | { botId?: string | null; groupId?: string | null; externalConversationId?: string | null }
+    | null
+    | undefined,
+  botId: string,
+): boolean {
+  return Boolean(
+    thread && (thread.botId === botId || thread.groupId || thread.externalConversationId),
+  );
+}
+
+/**
+ * Turns of those conversations that may start without the computer while another conversation of the same
  * Mico holds it for a person's takeover: they reserve it before their first computer tool.
  * The dispatch scan and the executor share this rule, so a dispatched turn is never requeued
  * over that lease. A turn with an approved action keeps waiting: its replay may need the

@@ -552,11 +552,12 @@ describe("durable direct run wakeups", () => {
 
 describe("turns beside a waiting takeover", () => {
   it.each([
-    ["", ["pi:chat", "native:chat"]],
-    ["0", ["pi:chat"]],
-  ])("with native concurrency %j dispatches only safe main chats", async (flag, expected) => {
+    ["", ["pi:chat", "native:chat", "group:chat", "external:chat"]],
+    ["0", ["pi:chat", "group:chat", "external:chat"]],
+  ])("with native concurrency %j dispatches only safe chats of other conversations", async (flag, expected) => {
     vi.stubEnv("MYCELLIOS_NATIVE_CONCURRENCY", flag);
-    const row = (id: string, thread: { botId?: string; taskBotId?: string }, threadId = id, agentEngine = "pi",
+    const row = (id: string, thread: { botId?: string; groupId?: string; externalConversationId?: string },
+      threadId = id, agentEngine = "pi",
       modelExecution: unknown = null) => ({ id, botId: id.split(":")[0]!, userId: "user", threadId, modelExecution, thread,
       createdAt: new Date(), bot: { computerId: "computer", agentEngine } });
     const rows = [
@@ -568,10 +569,14 @@ describe("turns beside a waiting takeover", () => {
       row("approved:chat", { botId: "approved" }),
       row("native:chat", { botId: "native" }, "native:chat", "claude"),
       row("acp:chat", { botId: "acp" }, "acp:chat", "acp"),
-      row("group:chat", {}),
+      row("group:chat", { groupId: "group" }),
+      row("external:chat", { externalConversationId: "external" }),
+      row("samegroup:chat", { groupId: "same-group" }, "samegroup-held"),
+      row("other:chat", {}),
     ];
     const bots = rows.map((item) => item.botId);
-    const holderThread = (botId: string) => (botId === "same" ? "same-held" : "ventas");
+    const holderThread = (botId: string) =>
+      botId === "same" || botId === "samegroup" ? `${botId}-held` : "ventas";
     const holderReads = vi.fn(async () => bots.filter((botId) => botId !== "busy")
       .map((botId) => ({ id: `${botId}:holder`, botId, threadId: holderThread(botId) })));
     const effects = vi.fn(async () => [{ runId: "approved:chat" }]);
