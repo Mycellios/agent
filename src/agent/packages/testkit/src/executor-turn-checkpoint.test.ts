@@ -1344,11 +1344,13 @@ describe("server-side failover", () => {
     return { model, state, calls };
   }
 
-  it.each(["429", "503", "503 metered only", "other activity", "prior text", "measured usage"] as const)(
+  it.each(["429", "429 unpriced", "429 then 503", "503", "503 metered only", "other activity", "prior text", "measured usage"] as const)(
     "Desktop retry notices preserve safe failover (%s)", async scenario => {
       const model = await startModelEmulator({ steps: [] });
       const runtime = new PiAgentRuntime();
       const outage = scenario.startsWith("503");
+      const uncertain = outage || scenario === "429 unpriced" || scenario === "429 then 503";
+      const unpriced = outage || scenario === "429 unpriced" || scenario === "measured usage";
       const calls = vi.spyOn(runtime, "run").mockImplementation(async function* (request, context) {
         context?.onDesktopRunDispatched?.();
         if (request.nativeSignInBackup) {
@@ -1358,9 +1360,13 @@ describe("server-side failover", () => {
         if (scenario === "prior text") yield { type: "text", text: "Beginning" };
         yield { type: "usage", provider: request.model.provider, model: request.model.id, accounted: true,
           inputTokens: null, outputTokens: scenario === "measured usage" ? 10 : null,
-          costUsd: outage || scenario === "measured usage" ? null : 0,
-          usageSource: outage || scenario === "measured usage" ? "pi-normalized" : "provider-rejected" };
+          costUsd: unpriced ? null : 0,
+          usageSource: unpriced ? "pi-normalized" : "provider-rejected" };
         yield { type: "progress", activity: true, text: scenario === "other activity" ? "Running" : MODEL_RETRY_ACTIVITY };
+        // Pi returns the first transient error even when the last attempt failed differently.
+        if (scenario === "429 then 503") yield { type: "usage", provider: request.model.provider,
+          model: request.model.id, accounted: true, inputTokens: null, outputTokens: null,
+          costUsd: null, usageSource: "pi-normalized" };
         throw new ModelAccountError(outage ? "503 Service unavailable" : "429 Too many requests");
       });
       try {
@@ -1369,19 +1375,19 @@ describe("server-side failover", () => {
         state.run.trigger = "user";
         state.extraConnections.push({ ...state.credentialFixture, id: "backup-credential" });
         state.savedBackups.push({ provider: model.model.provider, modelId: "backup-model", position: 1, credentialId: "backup-credential", thinkingLevel: null });
-        if (scenario === "503") {
+        if (uncertain && scenario !== "503 metered only") {
           state.extraConnections.push({ ...state.credentialFixture, provider: "anthropic", id: "included", secretId: "fixture-included" });
           state.savedBackups.push({ provider: "anthropic", modelId: "claude-sonnet-4-6", position: 2, credentialId: "included", thinkingLevel: null });
         }
         await state.executor.continueRun(state.run.id, "first-worker");
-        if (scenario !== "429" && scenario !== "503") {
+        if (!scenario.startsWith("429") && scenario !== "503") {
           expect(state.run.status).toBe("failed");
           expect(calls).toHaveBeenCalledTimes(1);
           return;
         }
         expect(state.run.status).toBe("queued");
-        expect(state.run.modelExecution).toMatchObject({ credentialId: outage ? "included" : "backup-credential",
-          failover: { desktopBackup: true, ...(outage ? { pendingCharge: true } : {}) } });
+        expect(state.run.modelExecution).toMatchObject({ credentialId: uncertain ? "included" : "backup-credential",
+          failover: { desktopBackup: true, ...(uncertain ? { pendingCharge: true } : {}) } });
         await state.executor.continueRun(state.run.id, "second-worker");
         expect(state.run.status).toBe("completed");
         expect(calls).toHaveBeenCalledTimes(2);

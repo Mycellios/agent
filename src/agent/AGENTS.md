@@ -8,7 +8,7 @@
   server failover preserves the first receipt and uses the existing
   nativeSignInBackup segment once. Keep this decision across approval and
   lease changes. Allow only the exact Pi retry notice and zero-cost rejections.
-  Empty, unpriced Pi usage on outages requires pending-charge safeguards for this
+  Empty, unpriced Pi usage on limits or outages requires pending-charge safeguards for this
   switch. Check executor-turn-checkpoint, pi-usage and desktop-agent-runtime.
 
 - Codex OAuth uses the earlier of the saved and access-token expiry. On an explicit

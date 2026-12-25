@@ -11317,7 +11317,6 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
           let askFirst: { candidate: ModelRoleChoice; servedBy: string | null; costClass: RouteCostClass } | undefined;
           // An empty 5xx response does not establish a zero cost. Apply the existing
           // pending-charge policy, including its second check when the lease changes.
-          if (dispatchedOnDesktop && desktopChargeUncertain && input.reason !== "unavailable" && !input.pendingCharge) return false;
           const pendingCharge = input.pendingCharge || turnModel?.failover?.pendingCharge ||
             (dispatchedOnDesktop && desktopChargeUncertain);
           const tried = new Set(turnModel?.failover?.tried ?? []);
