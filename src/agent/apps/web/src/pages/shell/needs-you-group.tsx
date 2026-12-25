@@ -107,21 +107,19 @@ export function NeedsYouGroup({ activityEntries, groups, mobile = false, openSpa
       </div>;
       return <button key={entry.key} type="button" data-needs-you={entry.action} data-needs-you-bot={entry.botId}
         aria-label={`${actionLabel(entry)}: ${title(entry)}. ${describe(entry)}`}
-        className={`flex w-full items-start gap-2 rounded-lg px-2.5 text-start outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring ${mobile ? "min-h-12 py-1.5" : "min-h-10 py-1"}`}
+        className={`grid w-full grid-cols-[32px_minmax(0,1fr)] items-start gap-x-2 rounded-lg px-2 py-1.5 text-start outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring ${mobile ? "min-h-14" : "min-h-[52px]"}`}
         onClick={() => entry.providerGroup && openModels ? openModels()
           : entry.action === "move" && openMicoPc ? openMicoPc(entry.spaceId, entry.botId) : openSpaceChat(entry.spaceId, needsYouPath(entry))}>
         {entry.action === "move" || entry.providerGroup
-          ? <span aria-hidden="true" className="flex size-7 shrink-0 items-center justify-center rounded-full bg-muted text-muted-foreground">{entry.providerGroup ? <TriangleAlert size={14} strokeWidth={2} /> : <MonitorOff size={14} strokeWidth={2} />}</span>
+          ? <span aria-hidden="true" className="flex size-7 shrink-0 justify-self-center items-center justify-center rounded-full bg-muted text-muted-foreground">{entry.providerGroup ? <TriangleAlert size={14} strokeWidth={2} /> : <MonitorOff size={14} strokeWidth={2} />}</span>
           : <BotAvatar color={entry.color} identity={entry.botId} size={28} status={entry.status} />}
-        <span className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2">
-          <span className="flex min-w-0 items-baseline gap-1.5">
-            <span className="truncate text-body2 font-medium text-foreground" dir="auto">{title(entry)}</span>
-            {entry.since ? <time dateTime={entry.since} className="shrink-0 text-[10.5px] text-muted-foreground">{formatRelativeTime(entry.since)}</time> : null}
-          </span>
-          <span aria-hidden="true" className={`inline-flex items-center gap-1 rounded-full border border-border bg-background px-2 py-0.5 text-[10.5px] font-medium leading-4 text-foreground`}>
+        <span className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2">
+          <span className="truncate text-[13px] font-semibold leading-5 text-foreground" dir="auto">{title(entry)}</span>
+          {entry.since ? <time dateTime={entry.since} className="justify-self-end whitespace-nowrap text-[10.5px] text-muted-foreground">{formatRelativeTime(entry.since)}</time> : <span />}
+          <span data-needs-you-preview className="line-clamp-2 break-words text-xs leading-4 text-muted-foreground" dir="auto">{describe(entry)}</span>
+          <span aria-hidden="true" className="inline-flex h-[22px] items-center gap-1 self-end whitespace-nowrap rounded-full border border-border bg-background px-2 text-[11px] font-medium text-foreground">
             <ActionIcon size={12} strokeWidth={2} />{actionLabel(entry)}
           </span>
-          <span data-needs-you-preview className="col-span-2 line-clamp-2 break-words text-xs leading-4 text-muted-foreground" dir="auto">{describe(entry)}</span>
         </span>
       </button>;
     })}

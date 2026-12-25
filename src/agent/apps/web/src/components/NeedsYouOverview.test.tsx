@@ -316,7 +316,8 @@ describe("the person's own actions", () => {
     await act(async () => root.render(<Activity rpc={rpc as never} openChat={openChat} />));
     await act(async () => openButton()!.click());
     const summary = el.querySelector("summary")!;
-    expect(summary.textContent).toContain("Routine failed: Sync×2");
+    expect(summary.textContent).toContain("Routine failed: Sync");
+    expect(summary.textContent).toContain("×2");
     expect(summary.querySelector("button")).toBeNull();
     expect(el.querySelectorAll("[data-avatar]")).toHaveLength(1);
     expect(el.querySelectorAll("details [data-needs-you-item]")).toHaveLength(2);

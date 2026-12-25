@@ -363,69 +363,79 @@ export function DecisionList({ state, mobile = false, openChat, onSelect, openMi
   const partial = incomplete || !!cursor || feed.tasksMayBeTruncated || tasksError;
   const loading = (!data && !error) || tasksLoading;
   const hasUpdates = groups.length > 0 || alerts.length > 0;
-  const actionClass = "shrink-0 text-xs font-medium text-muted-foreground";
-  const rowClass = "flex min-h-11 min-w-0 flex-1 items-center gap-3 rounded-md py-2 text-start text-sm font-normal text-foreground/85 hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring";
-  const time = (since: string) => <time dateTime={since} className="shrink-0 whitespace-nowrap text-xs font-normal text-muted-foreground">
+  // One grid for every row, the chat list's: avatar, name over preview, and a right column with the time above the action.
+  const rowClass = `grid w-full min-w-0 grid-cols-[32px_minmax(0,1fr)_auto] gap-x-2 rounded-lg px-2 py-1.5 text-start font-normal hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring`;
+  const nameClass = `truncate font-semibold leading-5 text-foreground ${mobile ? "text-sm" : "text-[13px]"}`;
+  const previewClass = `leading-4 text-muted-foreground [overflow-wrap:anywhere] ${mobile ? "text-sm leading-5" : "text-xs"}`;
+  const pillClass = "inline-flex h-[22px] shrink-0 items-center whitespace-nowrap rounded-full border border-border bg-background px-2 text-[11px] font-medium text-foreground";
+  const time = (since: string) => <time dateTime={since} className="shrink-0 whitespace-nowrap text-[10.5px] font-normal leading-5 text-muted-foreground">
     {formatRelativeTime(since)}
   </time>;
-  const renderItem = (item: NeedsYouItem, mode: "decision" | "fallback" | "held" | "update" | "repeat") => {
+  const avatar = (botId: string, color: string) => <span aria-hidden="true" className="col-start-1 flex justify-center pt-0.5">
+    <BotAvatar color={color} identity={botId} size={mobile ? 28 : 26} />
+  </span>;
+  const renderItem = (item: NeedsYouItem, mode: "decision" | "fallback" | "held" | "update" | "repeat", lead = true) => {
     const text = describe(item);
     const busy = pending?.key === item.key;
     const decision = mode === "decision" || mode === "fallback";
     const label = !decision ? "" : item.kind === "question" ? t`Reply` : item.kind === "takeover" ? t`Take over` : t`Review`;
-    const thread = item.threadId ? visiblePreview(feed.titleFor(item)) || t`Conversations` : t`Main chat`;
-    const identity = decision || mode === "held";
+    const title = item.threadId ? visiblePreview(feed.titleFor(item)) : null;
+    const thread = item.threadId ? title || t`Conversations` : t`Main chat`;
+    const identity = mode !== "repeat" && (decision || mode === "held" || lead);
     const actionsLabel = t`Actions for ${text}`;
     const canAct = data?.actions && mode !== "fallback";
-    return <li key={item.key}>
-      <div className={mode === "held" ? "flex items-center gap-1" : "group/entry flex items-center gap-1"}>
-        <button type="button" data-needs-you-item={item.kind} data-needs-you-bot={item.botId}
-          aria-label={[label, item.botName, text, thread, formatRelativeTime(item.since)].filter(Boolean).join(" · ")}
-          data-sidebar-decision={decision ? item.botId : undefined}
-          className={rowClass}
-          onClick={() => decision ? onSelect(item.key) : openChat(needsYouItemPath(item))}>
-          {identity && <BotAvatar color={item.botColor} identity={item.botId} size={30} className="shrink-0 self-start" />}
-          {identity ? <span className="grid min-w-0 flex-1 gap-1">
-            <span className="flex items-baseline gap-2">
-              <span className="min-w-0 flex-1 truncate font-semibold text-foreground" dir="auto">{item.botName}</span>
-              {label && <span data-activity-action className={actionClass}>{label}</span>}
-            </span>
-            <span className="line-clamp-2 [overflow-wrap:anywhere]" dir="auto">{text}</span>
-          </span> : <>
-            <span className="grid min-w-0 flex-1 gap-0.5 [overflow-wrap:anywhere]">
-              {mode !== "repeat" && <span className="line-clamp-2" dir="auto">{text}</span>}
-              <span className={mode === "repeat" ? "break-words" : "text-xs text-muted-foreground"} dir="auto">{thread}</span>
-            </span>
-            {time(item.since)}
-          </>}
-        </button>
-        {canAct && <fieldset aria-label={`${actionsLabel} · ${item.botName} · ${thread}`} aria-busy={busy || undefined}
-          data-needs-you-actions={item.key} className="m-0 min-w-0 border-0 p-0">
-          {mode === "held"
-            ? <Button variant="ghost" size="sm" className="min-h-11 whitespace-normal" disabled={!!pending}
-              onClick={() => void act(item, "raise_anyway")}>{t`Raise anyway`}</Button>
-            : <Button variant="ghost" size="icon-sm" className={mobile ? "size-11 text-muted-foreground" : "size-11 text-muted-foreground [@media(hover:hover)]:opacity-0 group-hover/entry:opacity-100 group-focus-within/entry:opacity-100"} disabled={!!pending}
-              aria-label={t`Mark as done`} title={t`Mark as done`} onClick={() => void act(item, "done")}>
-              <Check aria-hidden />
-            </Button>}
-        </fieldset>}
-      </div>
-      {busy && <p role="status" className="text-xs text-muted-foreground">{t`Saving…`}</p>}
-      {actionError === item.key && !busy && <p role="alert" className="text-xs text-destructive">{t`Could not save this change. Try again.`}</p>}
+    const done = canAct && mode !== "held";
+    return <li key={item.key} className="group/entry relative">
+      <button type="button" data-needs-you-item={item.kind} data-needs-you-bot={item.botId}
+        aria-label={[label, item.botName, text, thread, formatRelativeTime(item.since)].filter(Boolean).join(" · ")}
+        data-sidebar-decision={decision ? item.botId : undefined}
+        className={`${rowClass} ${identity ? "min-h-[52px]" : "min-h-9"} ${done && mobile ? "pe-12" : ""}`}
+        onClick={() => decision ? onSelect(item.key) : openChat(needsYouItemPath(item))}>
+        {identity && avatar(item.botId, item.botColor)}
+        <span className="col-start-2 flex min-w-0 flex-col">
+          {identity && <span className={nameClass} dir="auto">{item.botName}</span>}
+          {mode === "repeat"
+            ? <span className={`${previewClass} break-words`} dir="auto">{thread}</span>
+            : <span className={`${previewClass} ${item.kind === "question" ? "line-clamp-2" : "line-clamp-1"}`} dir="auto">{title ? `${title} · ${text}` : text}</span>}
+        </span>
+        <span className="col-start-3 flex flex-col items-end justify-between gap-0.5">
+          <span className={done && !mobile ? "[@media(hover:hover)]:group-hover/entry:invisible group-focus-within/entry:invisible" : ""}>{time(item.since)}</span>
+          {label ? <span data-activity-action className={pillClass}>{label}</span> : null}
+          {mode === "held" && canAct ? <span aria-hidden="true" className="h-[22px]" /> : null}
+        </span>
+      </button>
+      {canAct && <fieldset aria-label={`${actionsLabel} · ${item.botName} · ${thread}`} aria-busy={busy || undefined}
+        data-needs-you-actions={item.key} className={`absolute end-1 m-0 min-w-0 border-0 p-0 ${mode === "held" ? "bottom-1" : "top-0"}`}>
+        {mode === "held"
+          ? <Button variant="outline" size="sm" className="h-[22px] rounded-full px-2 text-[11px]" disabled={!!pending}
+            onClick={() => void act(item, "raise_anyway")}>{t`Raise anyway`}</Button>
+          : <Button variant="ghost" size="icon-sm" className={mobile ? "size-11 text-muted-foreground" : "size-7 text-muted-foreground [@media(hover:hover)]:opacity-0 group-hover/entry:opacity-100 group-focus-within/entry:opacity-100"} disabled={!!pending}
+            aria-label={t`Mark as done`} title={t`Mark as done`} onClick={() => void act(item, "done")}>
+            <Check aria-hidden />
+          </Button>}
+      </fieldset>}
+      {busy && <p role="status" className="ps-12 text-xs text-muted-foreground">{t`Saving…`}</p>}
+      {actionError === item.key && !busy && <p role="alert" className="ps-12 text-xs text-destructive">{t`Could not save this change. Try again.`}</p>}
     </li>;
   };
 
-  const renderUpdate = (row: UpdateRow) => {
+  const renderUpdate = (row: UpdateRow, lead: boolean) => {
     const { item, repeats } = row;
-    if (!repeats.length) return renderItem(item, "update");
+    if (!repeats.length) return renderItem(item, "update", lead);
     return <li key={item.key}>
-      <Disclosure summaryClassName="relative min-h-11 w-full text-sm"
+      <Disclosure summaryClassName={`${rowClass} relative ${lead ? "min-h-[52px]" : "min-h-9"} [&>svg]:absolute [&>svg]:end-2 [&>svg]:bottom-2`}
         summary={<>
-          <span className="min-w-0 font-normal text-foreground/85 [overflow-wrap:anywhere]" dir="auto">{describe(item)}</span>
-          <span className="shrink-0 text-xs tabular-nums text-muted-foreground">×{repeats.length + 1}</span>
-          <span className="ms-auto shrink-0">{time(item.since)}</span>
+          {lead && avatar(item.botId, item.botColor)}
+          <span className="col-start-2 flex min-w-0 flex-col">
+            {lead && <span className={nameClass} dir="auto">{item.botName}</span>}
+            <span className={`${previewClass} line-clamp-1 font-normal`} dir="auto">{describe(item)}</span>
+          </span>
+          <span className="col-start-3 flex flex-col items-end justify-between gap-0.5">
+            {time(item.since)}
+            <span className="pe-5 text-[11px] font-normal tabular-nums text-muted-foreground">×{repeats.length + 1}</span>
+          </span>
         </>}>
-        <ul className="border-s border-border ps-3">{[item, ...repeats].map(entry => renderItem(entry, "repeat"))}</ul>
+        <ul className="ps-10">{[item, ...repeats].map(entry => renderItem(entry, "repeat"))}</ul>
       </Disclosure>
     </li>;
   };
@@ -439,39 +449,37 @@ export function DecisionList({ state, mobile = false, openChat, onSelect, openMi
     {!count && !hasUpdates && !partial && !loading && !error &&
       <p data-testid="needs-you-overview-empty" className="py-6 text-center text-sm text-muted-foreground">{t`Nothing needs you right now.`}</p>}
     {count > 0 && <section data-needs-you-level="now">
-      <ul className="divide-y divide-border">
+      <ul className="flex flex-col gap-0.5">
         {decisions.map(item => renderItem(item, "decision"))}
         {extra.map(item => renderItem(item, "fallback"))}
         {reviews.map(({ bot, count }) => <li key={bot.id}>
-          <button type="button" className={`${rowClass} w-full`} onClick={() => openChat(`/app/${encodeURIComponent(bot.id)}`)}>
-            <BotAvatar color={bot.color} identity={bot.id} size={32} />
-            <span className="flex min-w-0 flex-1 flex-col items-start gap-2">
-              <span className="grid min-w-0 flex-1 [overflow-wrap:anywhere]">
-                <span className="truncate font-semibold text-foreground" dir="auto">{bot.name}</span>
-                {count > 1 ? t`${count} conversations wait for you` : t`A conversation waits for you`}
-              </span>
-              <span data-activity-action className={actionClass}>{t`Review`}</span>
+          <button type="button" className={`${rowClass} min-h-[52px]`} onClick={() => openChat(`/app/${encodeURIComponent(bot.id)}`)}>
+            {avatar(bot.id, bot.color)}
+            <span className="col-start-2 flex min-w-0 flex-col">
+              <span className={nameClass} dir="auto">{bot.name}</span>
+              <span className={`${previewClass} line-clamp-1`}>{count > 1 ? t`${count} conversations wait for you` : t`A conversation waits for you`}</span>
             </span>
+            <span className="col-start-3 flex items-end"><span data-activity-action className={pillClass}>{t`Review`}</span></span>
           </button>
         </li>)}
       </ul>
     </section>}
-    {hasUpdates && <section data-needs-you-level="today">
-      <ul className="divide-y divide-border">
-        {groups.map(group => <li key={group.key} className="flex gap-3 py-2">
-          <BotAvatar color={group.color} identity={group.botId} size={30} />
-          <div className="min-w-0 flex-1">
-            <div className="flex min-w-0 flex-wrap items-center gap-x-2">
-              <h3 dir="auto" className="min-w-0 truncate text-sm font-semibold">{group.name}</h3>
-            </div>
-            <ul>
-              {group.rows.map(renderUpdate)}
-              {group.failure && <li><button type="button" data-needs-you="error" data-needs-you-bot={group.botId}
-                className={`${rowClass} w-full`} onClick={() => openChat(needsYouPath(group.failure!))}>
-                {t`A turn stopped with an error`}{group.failure.count > 1 && <span className="text-xs text-muted-foreground">×{group.failure.count}</span>}
-              </button></li>}
-            </ul>
-          </div>
+    {hasUpdates && <section data-needs-you-level="today" className={count > 0 ? "mt-2" : ""}>
+      <ul className="flex flex-col gap-0.5">
+        {groups.map(group => <li key={group.key}>
+          <h3 className="sr-only">{group.name}</h3>
+          <ul>
+            {group.rows.map((row, index) => renderUpdate(row, index === 0))}
+            {group.failure && <li><button type="button" data-needs-you="error" data-needs-you-bot={group.botId}
+              className={`${rowClass} ${group.rows.length ? "min-h-9" : "min-h-[52px]"}`} onClick={() => openChat(needsYouPath(group.failure!))}>
+              {!group.rows.length && avatar(group.botId, group.color)}
+              <span className="col-start-2 flex min-w-0 flex-col">
+                {!group.rows.length && <span className={nameClass} dir="auto">{group.name}</span>}
+                <span className={`${previewClass} line-clamp-1`}>{t`A turn stopped with an error`}</span>
+              </span>
+              <span className="col-start-3 flex items-end text-[11px] tabular-nums text-muted-foreground">{group.failure.count > 1 ? `×${group.failure.count}` : null}</span>
+            </button></li>}
+          </ul>
         </li>)}
       </ul>
       {feed.rosterFailures.length > 1 && dismissRunErrors && <Button variant="ghost" size="sm"
@@ -479,16 +487,16 @@ export function DecisionList({ state, mobile = false, openChat, onSelect, openMi
       {alerts.length > 0 && <NeedsYouGroup groups={[]} activityEntries={alerts} mobile={mobile}
         openSpaceChat={(_, path) => openChat(path)} openMicoPc={openMicoPc} openModels={openModels} dismissRunErrors={dismissRunErrors} />}
     </section>}
-    {cursor && <Button variant="ghost" className="min-h-11" disabled={loadingMore} onClick={() => void loadMore()}>{t`Show more`}</Button>}
+    {cursor && <Button variant="ghost" size="sm" className="ms-10 min-h-9 text-xs" disabled={loadingMore} onClick={() => void loadMore()}>{t`Show more`}</Button>}
     {data?.actions && data.held.length > 0 &&
       <Disclosure data-testid="needs-you-overview-held" className="border-t border-border pt-3" summaryClassName="min-h-11"
         summary={<span className="text-sm font-semibold">{t`Held back`} <span className="text-xs font-normal text-muted-foreground tabular-nums">{data.held.length}</span></span>}>
         <p className="my-1 text-xs text-muted-foreground">
           {t`Kinds of items you said twice were not useful from that Mico. Approvals and questions are never held back.`}
         </p>
-        <ul className="divide-y divide-border">{data.held.map(item => renderItem(item, "held"))}</ul>
+        <ul className="flex flex-col gap-0.5">{data.held.map(item => renderItem(item, "held"))}</ul>
       </Disclosure>}
-    {partial && <footer data-testid="needs-you-overview-incomplete" className="border-t border-border py-4 text-xs text-muted-foreground">
+    {partial && <footer data-testid="needs-you-overview-incomplete" className="px-2 py-3 text-center text-[11px] text-muted-foreground">
       {t`This list is incomplete: some items only appear in each Mico's chat.`}
     </footer>}
   </div>;
