@@ -4,10 +4,9 @@ import { Disclosure, ExpandedSettings } from "@mycellios/ui-web/components/ui/di
 import { ProactivitySettings } from "./settings/ProactivitySettings";
 import { DesktopCompanionsPanel } from "./settings/DesktopCompanionsPanel";
 import { AppBehaviorPanel } from "./settings/GeneralPreferences";
-import { desktopBridge, desktopHidesTitleBar } from "../lib/desktop";
+import { desktopHidesTitleBar } from "../lib/desktop";
 import { useLingui } from "@lingui/react/macro";
-import { spaceLabel } from "../lib/space-label";
-import type { Bot, BusyMessageMode, SpaceMemoryConfig } from "@mycellios/contracts";
+import type { Bot, BusyMessageMode, Group, SpaceMemoryConfig } from "@mycellios/contracts";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -23,10 +22,9 @@ import {
   DialogContent,
   DialogTitle,
   Input,
-  OptionSelect,
 } from "@mycellios/ui-web";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
+  Archive,
   Bell,
   PanelTop,
   Power,
@@ -49,8 +47,6 @@ import {
   ShieldCheck,
   Smartphone,
   UserRound,
-  Users,
-  Hash,
   MessagesSquare,
   Volume2,
   XIcon,
@@ -58,12 +54,9 @@ import {
 import type { ComponentType } from "react";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ApprovalRulesSettings } from "../components/ApprovalRulesSettings";
-import { LoadingSkeleton } from "../components/LoadingSkeleton";
 import { PcDevices } from "../components/PcDevices";
 import { useDeveloperMode } from "../lib/developer-mode";
-import { spaceQueries, useQueryUserId, writeSaved } from "../lib/query";
-import { SpaceRpcProvider } from "../lib/space-rpc";
-import { errorText } from "../lib/user-error";
+import { useQueryUserId } from "../lib/query";
 import {
   ComputerSettingsPanel,
   GeneralSettingsPanels,
@@ -75,9 +68,7 @@ import { McpServersOverlay } from "./McpServersOverlay";
 import { ModelSettingsOverlay } from "./ModelSettingsOverlay";
 import { SpaceSettingOverrides } from "./SpaceSettingOverrides";
 import { RunLogsSettingsPanel } from "./RunLogsSettingsPanel";
-import { SharedChannelsPanel } from "./SharedChannelsPanel";
-import { SpaceMembersPanel } from "./SpaceMembersPanel";
-import { SpaceSettingsPanel } from "./SpaceSettingsPanel";
+import { SpaceExportSection } from "./SpaceExportSection";
 import {
   MicosSettingsPanel,
   MobileSettingsPanel,
@@ -89,17 +80,12 @@ import { TransferSettingsPanel } from "./settings/TransferSettings";
 import { NotificationsPanel } from "./settings/NotificationsPanel";
 import { settingsKeywords, settingsMatch } from "./settings/navigation";
 import { UpdatesPanel } from "./settings/UpdatesPanel";
-import type { SettingsSpace } from "./shell/dialogs";
-import { spaceSettingsSections, type SettingsSection } from "./shell-overlay";
+import { ArchivedChats, type ArchivedChatsActions } from "./shell/archived-chats";
+import type { SettingsSection } from "./shell-overlay";
 import { VoiceSettingsOverlay } from "./VoiceSettingsOverlay";
 
 /** Front pages that open on the section list on phones. */
-const mobileListFirst: ReadonlySet<SettingsSection> = new Set(["general", "space"]);
-
-/** Account settings that also display data from a selected space. */
-const accountSectionsWithSpaceData: ReadonlySet<SettingsSection> = new Set([
-  "logs", "agents", "proactivity", "notifications", "agent-dock",
-]);
+const mobileListFirst: ReadonlySet<SettingsSection> = new Set(["general"]);
 
 type NavItem = {
   id: SettingsSection | "chat-apps";
@@ -120,14 +106,8 @@ export function SettingsOverlay({
   onWhatsNew,
   onOpenVoice,
   voiceTarget,
-  space,
-  spaces = [],
+  archived,
   currentSpaceId,
-  onSpaceChange,
-  onRenameSpace,
-  onDeleteSpace,
-  spaceMembersEnabled = false,
-  onLeaveSpace,
   email,
   name,
   usage,
@@ -156,18 +136,10 @@ export function SettingsOverlay({
   onWhatsNew?: () => void;
   onOpenVoice?: () => void;
   voiceTarget?: { id: string; name: string; providerReady?: boolean; transcribe?: boolean };
-  /** The space the per-space sections act on; it need not be the selected space. */
-  space?: SettingsSpace | null;
-  spaces?: { id: string; name: string; isDefault?: boolean }[];
-  /** The space the app is showing; its memory config comes from the shell. */
+  /** Archived Micos and groups; absent for a guest, who has none. */
+  archived?: { bots: Bot[]; groups: Group[] } & ArchivedChatsActions;
+  /** The personal Space the app shows. */
   currentSpaceId?: string | null;
-  onSpaceChange?: (spaceId: string) => void;
-  onRenameSpace?: (spaceId: string, name: string) => Promise<void>;
-  onDeleteSpace?: (spaceId: string) => Promise<void>;
-  /** The deployment lets owners invite people to Spaces other than Personal. */
-  spaceMembersEnabled?: boolean;
-  /** The viewer left a Space someone else owns. */
-  onLeaveSpace?: (spaceId: string) => void;
   email?: string | null;
   name: string;
   usage?: {
@@ -254,76 +226,18 @@ export function SettingsOverlay({
   const recoveryHoldTimer = useRef<number | undefined>(undefined);
   const showComputer = true;
   const showUpdates = true;
-  // A shared Space offers its channels and membership. Its settings stay with its owner.
-  const sharedSpace = Boolean(space?.role && space.role !== "owner");
-  const membersAvailable = spaceMembersEnabled && Boolean(space) && !space?.isDefault;
   // Keep unavailable device/developer sections out; Billing explains disabled payments in place.
-  const availableSection =
+  const section: SettingsSection =
     (requestedSection === "logs" && !developerMode) ||
     (requestedSection === "computer" && !showComputer) ||
-    (requestedSection === "updates" && !showUpdates)
+    (requestedSection === "updates" && !showUpdates) ||
+    (requestedSection === "archived-chats" && !archived)
       ? "general"
       : requestedSection === "usage" ? "profile" : requestedSection;
-  const section: SettingsSection = sharedSpace
-    ? availableSection === "space-members" || availableSection === "api-keys" ? availableSection : "space-channels"
-    : (availableSection === "space-members" || availableSection === "space-channels") && !membersAvailable
-      ? "space"
-      : availableSection;
   const [companionBusy, setCompanionBusy] = useState(false);
   const [behaviorBusy, setBehaviorBusy] = useState(false);
   const [computerBusy, setComputerBusy] = useState(false);
   const panelBusy = memoryBusy || voiceBusy || localVoiceBusy || notificationBusy || companionBusy || behaviorBusy || computerBusy || formState.busy;
-  const serverSettings = spaceSettingsSections.has(section);
-  const spaceScoped = serverSettings || accountSectionsWithSpaceData.has(section);
-  const overrideSetting =
-    section === "space-providers" ? "models" :
-    section === "space-voice" ? "voice" :
-    section === "space-approvals" ? "confirmations" : null;
-  const spaceId = spaceScoped ? (space?.id ?? null) : null;
-  // The shell only holds the selected space's memory config; another space's loads here.
-  const otherSpace = Boolean(spaceId && currentSpaceId && spaceId !== currentSpaceId);
-  // Cached per space, so a switch never shows the previous space's config.
-  const queryClient = useQueryClient();
-  const accountId = spaces.find(item => item.isDefault)?.id ?? null;
-  const accountServers = useQuery(spaceQueries(userId, accountId).mcp.servers.list.queryOptions({
-    enabled: section === "space-mcp" && Boolean(accountId && spaceId && accountId !== spaceId && !sharedSpace),
-  }));
-  const otherMemoryOptions = spaceQueries(userId, spaceId).memory.providerConfig.queryOptions({
-    enabled: section === "memory" && otherSpace,
-  });
-  const otherMemory = useQuery(otherMemoryOptions);
-  const otherBotsOptions = spaceQueries(userId, spaceId).bots.list.queryOptions({
-    enabled: otherSpace && (section === "agents" || section === "notifications" || section === "agent-dock" || (section === "api-keys" && !sharedSpace)),
-  });
-  const otherBots = useQuery(otherBotsOptions);
-  const shownBots = (otherSpace ? (otherBots.data ?? []) : bots).filter(
-    (bot) => !spaceId || bot.spaceId === spaceId,
-  );
-  const botsBlocked = otherSpace && (otherBots.isError || otherBots.data === undefined);
-  const botsReadState = otherBots.isError ? (
-    <div role="alert" className="space-y-3">
-      <p className="text-sm text-destructive">
-        {errorText(otherBots.error, t`Could not load Micos.`)}
-      </p>
-      <Button variant="outline" onClick={() => void otherBots.refetch()}>{t`Retry`}</Button>
-    </div>
-  ) : (
-    <LoadingSkeleton />
-  );
-  async function updateNotification(id: string, enabled: boolean) {
-    await onBotNotificationsChange?.(id, enabled);
-    if (otherSpace)
-      await writeSaved(queryClient, otherBotsOptions.queryKey, (current) =>
-        (current ?? []).map((bot) => (bot.id === id ? { ...bot, notifyOnFinish: enabled } : bot)),
-      );
-  }
-  const otherMemoryError =
-    otherMemory.isError && !otherMemory.isFetching && otherMemory.data === undefined
-      ? errorText(otherMemory.error)
-      : undefined;
-  const otherMemoryConfig = otherMemory.data;
-  const setOtherMemoryConfig = (config: SpaceMemoryConfig | null) =>
-    void writeSaved(queryClient, otherMemoryOptions.queryKey, () => config);
   const releaseComputerRecovery = useCallback(() => {
     window.clearTimeout(recoveryHoldTimer.current);
     recoveryHoldTimer.current = undefined;
@@ -350,23 +264,10 @@ export function SettingsOverlay({
     }
   }, [section, requestedSection, onUsageOpen]);
 
-  const settingsTitle = serverSettings && !space?.isDefault ? t`Project settings` : t`Account settings`;
+  const settingsTitle = t`Account settings`;
   // macOS draws the window buttons over the top-left of this full-window panel.
   const macWindowButtons = desktopHidesTitleBar();
-  const channelsNav: NavItem = { id: "space-channels", label: t`Channels`, icon: Hash };
-  const navItems: NavItem[] = sharedSpace ? [
-    channelsNav,
-    { id: "space-members", label: t`Members`, icon: Users },
-    { id: "api-keys", label: t`API keys`, icon: KeyRound, group: "account" },
-  ] : serverSettings ? [
-    { id: "space", label: t`General`, icon: Settings },
-    ...(membersAvailable ? [channelsNav, { id: "space-members" as const, label: t`Members`, icon: Users }] : []),
-    { id: "memory", label: t`Memory`, icon: Brain },
-    { id: "space-mcp", label: t`Connections`, keywords: "MCP", icon: Cpu },
-    { id: "space-providers", label: t`Providers`, icon: Cpu },
-    { id: "space-voice", label: t`Voice`, icon: Volume2 },
-    { id: "space-approvals", label: t`Approvals`, icon: ShieldCheck },
-  ] : [
+  const navItems: NavItem[] = [
     { id: "general", label: t`General`, icon: Settings },
     { id: "agents", label: t`Micos`, icon: BotIcon },
     { id: "proactivity", label: t`Proactivity`, icon: Bell },
@@ -378,8 +279,10 @@ export function SettingsOverlay({
     { id: "voice", label: t`Voice`, icon: Volume2 },
     { id: "confirmations", label: t`Approvals`, icon: ShieldCheck },
     { id: "space-mcp" as const, label: t`Connections`, keywords: "MCP", icon: Cpu },
+    { id: "memory", label: t`Memory`, icon: Brain },
     ...(developerMode ? [{ id: "logs" as const, label: t`Logs`, icon: ListChecks }] : []),
     { id: "profile", label: t`Profile`, icon: UserRound, group: "account" as const },
+    ...(archived ? [{ id: "archived-chats" as const, label: t`Archived chats`, icon: Archive, group: "account" as const }] : []),
     { id: "billing" as const, label: t`Billing`, icon: CreditCard, group: "account" as const },
     { id: "api-keys" as const, label: t`API keys`, icon: KeyRound, group: "account" as const },
     { id: "api-plan" as const, label: t`API subscription`, icon: Receipt, group: "account" as const },
@@ -397,7 +300,7 @@ export function SettingsOverlay({
     { id: "account" as const, label: t`Account` },
     { id: "computer" as const, label: t`This computer` },
   ];
-  const extraSections = new Set<NavItem["id"]>(serverSettings ? [] : ["models", "confirmations", "logs"]);
+  const extraSections = new Set<NavItem["id"]>(["models", "confirmations", "logs"]);
   const visibleItems = navItems.filter((item) =>
     settingsMatch({ ...item, keywords: settingsKeywords[item.id] }, search),
   );
@@ -501,7 +404,6 @@ export function SettingsOverlay({
         ref={panelRef}
         data-testid="user-settings"
         data-settings-section={section}
-        data-settings-scope={serverSettings ? "space" : "account"}
         data-window-buttons={macWindowButtons ? "darwin" : undefined}
         showCloseButton={false}
         initialFocus={() =>
@@ -608,26 +510,6 @@ export function SettingsOverlay({
                   <DialogTitle ref={sectionTitleRef} tabIndex={-1} className="truncate text-[17px] font-semibold text-foreground md:whitespace-normal md:text-heading2 md:font-medium">
                     {sectionTitle}
                   </DialogTitle>
-                  {!spaceScoped ? null : space && !sharedSpace && spaces.length > 1 && onSpaceChange ? (
-                    <OptionSelect
-                      className="w-56 max-w-full"
-                      data-testid="settings-space"
-                      aria-label={t`Account and projects`}
-                      options={spaces.map((option) => ({ value: option.id, label: option.isDefault ? t`Account` : spaceLabel(option.name) }))}
-                      value={space.id}
-                      disabled={panelBusy}
-                      onValueChange={(next) => {
-                        if (next !== space.id) leaveSettings(() => onSpaceChange(next));
-                      }}
-                    />
-                  ) : space && (serverSettings || spaces.length > 1) ? (
-                    <p
-                      data-testid="settings-space"
-                      className="break-words text-[13px] text-muted-foreground md:text-sm"
-                    >
-                      {space.isDefault ? t`Account` : spaceLabel(space.name)}
-                    </p>
-                  ) : null}
                 </div>
               </div>
               <DialogClose
@@ -639,9 +521,7 @@ export function SettingsOverlay({
               </DialogClose>
             </div>
 
-            <SpaceRpcProvider spaceId={spaceId}>
               <div
-                key={spaceId ?? "selected"}
                 data-testid="settings-scroll"
                 className={`rk-settings-page min-h-0 flex-1 ${
                   section === "memory"
@@ -661,9 +541,9 @@ export function SettingsOverlay({
                     key={section}
                     mode={section === "profile" ? "profile" : "general"}
                     accountId={userId ?? undefined}
-                    profileOverview={(edit, busy) => <SpaceRpcProvider key={JSON.stringify([userId,space?.id ?? currentSpaceId])} spaceId={space?.id ?? currentSpaceId}>
-                      <ProfileOverview name={name} accountId={userId ?? ""} bots={shownBots} timezone={timezone} onEdit={edit} disabled={busy} />
-                    </SpaceRpcProvider>}
+                    profileOverview={(edit, busy) => (
+                      <ProfileOverview key={userId} name={name} accountId={userId ?? ""} bots={bots} timezone={timezone} onEdit={edit} disabled={busy} />
+                    )}
                     onFormStateChange={setFormState}
                     email={email}
                     name={name}
@@ -677,15 +557,13 @@ export function SettingsOverlay({
                     }
                   />
                 ) : null}
-                {section === "agent-dock" && botsBlocked ? botsReadState : (section === "dynamic-island" || section === "agent-dock") && <DesktopCompanionsPanel
-                  key={section} kind={section === "agent-dock" ? "dock" : "island"} bots={shownBots} accountId={userId ?? undefined} spaces={spaces} currentSpaceId={currentSpaceId} onBusyChange={setCompanionBusy} />}
-                {section === "proactivity" && <ProactivitySettings key={spaceId} openList={followUps} onLeaveList={() => onSectionChange?.("proactivity")} />}
-                {section === "agents" && botsBlocked ? (
-                  botsReadState
-                ) : section === "agents" ? (
+                {(section === "dynamic-island" || section === "agent-dock") && <DesktopCompanionsPanel
+                  key={section} kind={section === "agent-dock" ? "dock" : "island"} bots={bots} accountId={userId ?? undefined} currentSpaceId={currentSpaceId} onBusyChange={setCompanionBusy} />}
+                {section === "proactivity" && <ProactivitySettings openList={followUps} onLeaveList={() => onSectionChange?.("proactivity")} />}
+                {section === "agents" ? (
                   <MicosSettingsPanel
                     onProactivity={() => leaveSettings(() => changeSection("proactivity"))}
-                    bots={shownBots}
+                    bots={bots}
                     onBusyChange={setCompanionBusy}
                     onDirtyChange={micosDirty}
                     onBusyMessageModeChange={onBusyMessageModeChange}
@@ -694,69 +572,35 @@ export function SettingsOverlay({
                     onModels={() => leaveSettings(() => changeSection("models"))}
                   />
                 ) : null}
-                {section === "notifications" && botsBlocked ? (
-                  botsReadState
-                ) : section === "notifications" ? (
+                {section === "notifications" ? (
                   <NotificationsPanel
                     key={userId ?? "anonymous"}
                     scope={userId ?? ""}
-                    bots={shownBots}
-                    onUpdate={onBotNotificationsChange ? updateNotification : undefined}
+                    bots={bots}
+                    onUpdate={onBotNotificationsChange}
                     onBusyChange={setNotificationBusy}
                   />
                 ) : null}
                 {section === "mobile" ? <MobileSettingsPanel accountId={userId ?? undefined} /> : null}
-                {section === "api-keys" ? <ApiKeysSettingsPanel key={userId ?? "signed-out"} accountId={userId ?? undefined} accountOnly={sharedSpace} bots={sharedSpace || botsBlocked ? [] : shownBots} /> : null}
+                {section === "api-keys" ? <ApiKeysSettingsPanel key={userId ?? "signed-out"} accountId={userId ?? undefined} bots={bots} /> : null}
                 {section === "api-plan" ? <ApiPlanSettingsPanel key={userId ?? "signed-out"} accountId={userId ?? undefined} /> : null}
                 {section === "api-usage" ? <ApiUsageSettingsPanel key={userId ?? "signed-out"} accountId={userId ?? undefined} /> : null}
-                {section === "transfer" ? <TransferSettingsPanel key={`${userId ?? "signed-out"}:${space?.id ?? ""}`} /> : null}
+                {section === "transfer" ? <TransferSettingsPanel key={userId ?? "signed-out"} /> : null}
                 {section === "app-behavior" ? <AppBehaviorPanel onBusyChange={setBehaviorBusy} /> : null}
-                {section === "space" && space ? (
-                  <SpaceSettingsPanel
-                    key={space.id}
-                    space={space}
-                    onRename={(name) => onRenameSpace?.(space.id, name) ?? Promise.resolve()}
-                    onDelete={() => onDeleteSpace?.(space.id) ?? Promise.resolve()}
-                  />
+                {section === "archived-chats" && archived ? <ArchivedChats {...archived} /> : null}
+                {section === "space-mcp" ? <McpServersOverlay embedded onClose={requestClose} /> : null}
+                {section === "confirmations" ? (
+                  <SpaceSettingOverrides setting="confirmations" onClose={requestClose} onFormStateChange={setFormState} onRequestLeave={leaveSettings}>
+                    <ApprovalRulesSettings scope="account" />
+                  </SpaceSettingOverrides>
                 ) : null}
-                {section === "space-channels" && space && userId ? (
-                  <SharedChannelsPanel key={`${userId}:${space.id}`} spaceId={space.id}
-                    userId={userId} owner={!sharedSpace} />
-                ) : null}
-                {section === "space-members" && space ? (
-                  <SpaceMembersPanel
-                    key={space.id}
-                    spaceName={space.name}
-                    onLeft={() => onLeaveSpace?.(space.id)}
-                  />
-                ) : null}
-                {overrideSetting && space ? (
-                  <SpaceSettingOverrides
-                    key={overrideSetting}
-                    setting={overrideSetting}
-                    onClose={requestClose}
-                    onBusyChange={setVoiceBusy}
-                    onFormStateChange={setFormState}
-                    onRequestLeave={leaveSettings}
-                  />
-                ) : null}
-                {section === "space-mcp" && space ? (
-                  <McpServersOverlay
-                    embedded
-                    account={space.isDefault === true}
-                    inherited={accountId && space.id !== accountId ? accountServers.data : undefined}
-                    onManageAccount={accountId && space.id !== accountId && onSpaceChange
-                      ? () => leaveSettings(() => onSpaceChange(accountId)) : undefined}
-                    onClose={requestClose}
-                  />
-                ) : null}
-                {section === "confirmations" ? <ApprovalRulesSettings scope="account" /> : null}
                 {section === "profile" ? (
                   <Disclosure summary={t`Usage and costs`} className="rk-settings-details mt-6">
-                    <SpaceRpcProvider key={JSON.stringify([userId,space?.id ?? currentSpaceId])} spaceId={space?.id ?? currentSpaceId}>
-                      <UsageSettingsPanel usage={usage} panelRef={usageRef} />
-                    </SpaceRpcProvider>
+                    <UsageSettingsPanel usage={usage} panelRef={usageRef} />
                   </Disclosure>
+                ) : null}
+                {section === "profile" && archived && currentSpaceId ? (
+                  <div className="mt-6"><SpaceExportSection spaceId={currentSpaceId} /></div>
                 ) : null}
                 {section === "logs" ? <RunLogsSettingsPanel /> : null}
                 {section === "computer" && showComputer ? (
@@ -769,9 +613,7 @@ export function SettingsOverlay({
                     }}
                     onRecoveryDismissed={releaseComputerRecovery}
                     onBusyChange={setComputerBusy}
-                  /><SpaceRpcProvider key={JSON.stringify([userId,space?.id ?? currentSpaceId])} spaceId={space?.id ?? currentSpaceId}>
-                    <PcDevices />
-                  </SpaceRpcProvider><div className="rk-settings-shortcuts"><Button variant="outline" size="sm" onClick={() => leaveSettings(() => changeSection("confirmations"))}>{t`Manage approvals`}</Button></div></div>
+                  /><PcDevices /><div className="rk-settings-shortcuts"><Button variant="outline" size="sm" onClick={() => leaveSettings(() => changeSection("confirmations"))}>{t`Manage approvals`}</Button></div></div>
                 ) : null}
                 {section === "billing" ? <div className="space-y-4"><BillingSettingsPanel enabled={billingEnabled} /><div className="rk-settings-shortcuts"><Button variant="outline" size="sm" onClick={() => leaveSettings(() => changeSection("usage"))}>{t`View usage`}</Button></div></div> : null}
                 {section === "updates" && showUpdates ? (
@@ -783,53 +625,49 @@ export function SettingsOverlay({
                   />
                 ) : null}
                 {section === "models" ? (
-                  <ModelSettingsOverlay
-                    embedded
-                    providersOnly
-                    scope="account"
-                    onClose={requestClose}
-                    onFormStateChange={setFormState}
-                    onRequestLeave={leaveSettings}
-                    onBackupSettings={() => leaveSettings(() => changeSection("agents"))}
-                  />
+                  <SpaceSettingOverrides setting="models" onClose={requestClose} onFormStateChange={setFormState} onRequestLeave={leaveSettings}>
+                    <ModelSettingsOverlay
+                      embedded
+                      providersOnly
+                      scope="account"
+                      onClose={requestClose}
+                      onFormStateChange={setFormState}
+                      onRequestLeave={leaveSettings}
+                      onBackupSettings={() => leaveSettings(() => changeSection("agents"))}
+                    />
+                  </SpaceSettingOverrides>
                 ) : null}
-                {section === "memory" && otherSpace && otherMemoryError ? (
-                  <div className="px-6 py-6 sm:px-8">
-                    <p className="mb-4 text-sm text-destructive">{otherMemoryError}</p>
-                    <Button variant="outline" onClick={() => void otherMemory.refetch()}>
-                      {t`Retry`}
-                    </Button>
-                  </div>
-                ) : section === "memory" ? (
+                {section === "memory" ? (
                   <MemorySettingsOverlay
                     embedded
                     onClose={requestClose}
-                    config={otherSpace ? otherMemoryConfig : memoryConfig}
-                    onConfigChange={otherSpace ? setOtherMemoryConfig : onMemoryConfigChange}
+                    config={memoryConfig}
+                    onConfigChange={onMemoryConfigChange}
                     onBusyChange={setMemoryBusy}
                     onFormStateChange={setFormState}
                   />
                 ) : null}
                 {section === "voice" ? (
                   <>
-                    <VoiceEntryPanel onBusyChange={setLocalVoiceBusy} accountId={userId ?? undefined} previewBotId={voiceTarget?.id ?? shownBots[0]?.id} voiceTarget={voiceTarget}
+                    <VoiceEntryPanel onBusyChange={setLocalVoiceBusy} accountId={userId ?? undefined} previewBotId={voiceTarget?.id ?? bots[0]?.id} voiceTarget={voiceTarget}
                       onModels={() => leaveSettings(() => changeSection("models"))}
-                      spaceId={space?.id ?? currentSpaceId}
+                      spaceId={currentSpaceId}
                       onOpen={onOpenVoice ? () => leaveSettings(onOpenVoice) : undefined} />
                     <Disclosure collapsibleInSettings summary={t`Connected voice services`} className="rk-settings-details"
                       summaryClassName="w-full py-3 text-sm font-medium">
-                    <VoiceSettingsOverlay
-                      onFormStateChange={setFormState}
-                      embedded
-                      scope="account"
-                      onClose={requestClose}
-                      onBusyChange={setVoiceBusy}
-                    />
+                    <SpaceSettingOverrides setting="voice" onClose={requestClose} onBusyChange={setVoiceBusy} onFormStateChange={setFormState} onRequestLeave={leaveSettings}>
+                      <VoiceSettingsOverlay
+                        onFormStateChange={setFormState}
+                        embedded
+                        scope="account"
+                        onClose={requestClose}
+                        onBusyChange={setVoiceBusy}
+                      />
+                    </SpaceSettingOverrides>
                     </Disclosure>
                   </>
                 ) : null}
               </div>
-            </SpaceRpcProvider>
           </div>
         </div>
         <AlertDialog

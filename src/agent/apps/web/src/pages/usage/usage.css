@@ -23,21 +23,6 @@
 .rk-usage-shell[data-task-desktop="true"] .rk-usage-header {
   height: 51px;
 }
-.rk-usage-space {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  width: 200px;
-  min-width: 0;
-  flex-shrink: 0;
-  font-size: 13px;
-  font-weight: 600;
-}
-.rk-usage-space > span {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
 .rk-usage-divider {
   width: 1px;
   height: 20px;
@@ -378,9 +363,6 @@
   .rk-usage-hero {
     font-size: min(48px, var(--rk-usage-hero-size, 56px));
   }
-  .rk-usage-space {
-    width: 150px;
-  }
   .rk-usage-filters {
     gap: 8px;
   }
@@ -396,12 +378,6 @@
   .rk-usage-shell[data-task-desktop="true"] .rk-usage-header {
     height: auto;
     padding-top: 8px;
-  }
-  .rk-usage-space {
-    width: auto;
-    max-width: 160px;
-    margin-inline-end: auto;
-    min-height: 32px;
   }
   [data-usage-forward],
   .rk-usage-divider {

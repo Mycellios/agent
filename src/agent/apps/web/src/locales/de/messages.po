@@ -114,10 +114,6 @@ msgstr "{0}s Bildschirm"
 msgid "{amount} / {period}"
 msgstr ""
 
-#: src/pages/shell/dialogs.tsx
-msgid "{botCount, plural, one {Delete {name} and its # bot?} other {Delete {name} and its # bots?}}"
-msgstr "{botCount, plural, one {{name} und seinen # Bot löschen?} other {{name} und seine # Bots löschen?}}"
-
 #: src/pages/shell/computer-view.tsx
 msgid "{botName}’s computer"
 msgstr "Computer von {botName}"
@@ -806,10 +802,6 @@ msgstr "um {timeSelect}"
 msgid "Attach"
 msgstr "Anhängen"
 
-#: src/pages/shell/composer.tsx
-msgid "Attach file"
-msgstr "Datei anhängen"
-
 #: src/pages/shell/chat-context.tsx
 #: src/pages/shell/chat-shared.ts
 msgid "Attachment"
@@ -1305,11 +1297,6 @@ msgstr "Code"
 msgctxt "email sign-in"
 msgid "Code"
 msgstr "Code"
-
-#. placeholder {0}: group.title
-#: src/pages/shell/sidebar-roster.tsx
-msgid "Collapse {0}"
-msgstr ""
 
 #: src/pages/shell/message-view.tsx
 msgid "Collapse {label}"
@@ -2146,14 +2133,6 @@ msgstr ""
 msgid "Customer support"
 msgstr ""
 
-#: src/pages/SpaceSettingOverrides.tsx
-msgid "Customize"
-msgstr "Anpassen"
-
-#: src/pages/SpaceSettingOverrides.tsx
-msgid "Customize {label}"
-msgstr "{label} anpassen"
-
 #: src/pages/shell/avatar-studio-popover.tsx
 msgid "Customize bot avatar"
 msgstr "Bot-Avatar anpassen"
@@ -2579,11 +2558,6 @@ msgstr "Executor-Token"
 #: src/pages/shell/message-cards.tsx
 msgid "Expand"
 msgstr "Erweitern"
-
-#. placeholder {0}: group.title
-#: src/pages/shell/sidebar-roster.tsx
-msgid "Expand {0}"
-msgstr ""
 
 #: src/pages/shell/message-view.tsx
 msgid "Expand {label}"
@@ -5601,14 +5575,6 @@ msgstr "Nutze Verbinden, um den Schlüssel zu prüfen."
 msgid "Use default guidance"
 msgstr ""
 
-#: src/pages/SpaceSettingOverrides.tsx
-msgid "Use defaults"
-msgstr "Standards verwenden"
-
-#: src/pages/SpaceSettingOverrides.tsx
-msgid "Use defaults for {label}"
-msgstr "Standards für {label} verwenden"
-
 #: src/components/ModelCredits.tsx
 msgid "Use my subscription or API key"
 msgstr ""
@@ -5854,10 +5820,6 @@ msgstr "Du hast die Kontrolle"
 msgid "Your Anthropic"
 msgstr "Dein Anthropic"
 
-#: src/pages/SpaceSettingOverrides.tsx
-msgid "Your defaults"
-msgstr "Deine Standards"
-
 #: src/pages/Auth.tsx
 msgid "Your email address"
 msgstr "Deine E-Mail-Adresse"
@@ -6021,10 +5983,6 @@ msgstr "Backup-Modelle"
 
 #: src/pages/MessagingSettingsOverlay.tsx
 msgid "Bot to link"
-msgstr ""
-
-#: src/pages/MessagingSettingsOverlay.tsx
-msgid "Channels"
 msgstr ""
 
 #: src/pages/MessagingSettingsOverlay.tsx
@@ -9288,3 +9246,21 @@ msgstr "Braucht deine Aufmerksamkeit"
 msgctxt "sidebar chats"
 msgid "Pending"
 msgstr "Offen"
+
+msgid "Archived chats"
+msgstr "Archivierte Chats"
+
+msgid "No archived chats."
+msgstr "Keine archivierten Chats."
+
+msgid "Restore {name}"
+msgstr "{name} wiederherstellen"
+
+msgid "Delete {name}"
+msgstr "{name} löschen"
+
+msgid "Expand {title}"
+msgstr "{title} aufklappen"
+
+msgid "Collapse {title}"
+msgstr "{title} zuklappen"

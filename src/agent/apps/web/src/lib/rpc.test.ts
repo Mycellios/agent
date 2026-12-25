@@ -2,13 +2,10 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { prioritizeChatHistory } from "./chat-read-priority";
 import { i18n } from "./i18n";
 import {
-  clearSpaceSelection,
   createSpaceRpc,
-  leaveUnavailableSpace,
   rpc,
   rpcForSpace,
   selectedSpaceId,
-  selectSpace,
   withSpaceHeaders,
 } from "./rpc.js";
 
@@ -81,21 +78,6 @@ describe("chat history priority", () => {
 });
 
 describe("signed-out responses", () => {
-  it("pins a floating chat to its Space without changing the main window's saved selection", async () => {
-    const remove = vi.fn(), write = vi.fn(), read = vi.fn(() => "main-space");
-    vi.stubGlobal("window", {
-      mycelliosDesktop: { chatWindow: { kind: "floating", spaceId: "chat-space" } },
-      localStorage: { getItem: read, setItem: write, removeItem: remove },
-    });
-    expect(selectedSpaceId()).toBe("chat-space");
-    expect(selectSpace("another-space")).toBe(false);
-    expect(selectSpace("chat-space")).toBe(true);
-    clearSpaceSelection();
-    await leaveUnavailableSpace("chat-space");
-    expect(write).not.toHaveBeenCalled();
-    expect(remove).not.toHaveBeenCalled();
-  });
-
   it("rechecks the session when the server answers 401, and only then", async () => {
     const fetch = vi.fn(async () =>
       Response.json({ json: { code: "UNAUTHORIZED", status: 401 } }, { status: 401 }),
@@ -113,119 +95,44 @@ describe("signed-out responses", () => {
   });
 });
 
-describe("unavailable space", () => {
-  function browser(selected: string, spaces: string[] | null) {
-    const items = new Map([["mycellios:space-id", selected]]);
-    const reload = vi.fn();
+describe("personal Space", () => {
+  it("ignores and removes a project saved by an earlier version", async () => {
+    const items = new Map([["mycellios:space-id", "old-project"]]);
     vi.stubGlobal("window", {
+      location: { origin: "https://example.test", pathname: "/app" },
       localStorage: {
         getItem: (key: string) => items.get(key) ?? null,
         setItem: (key: string, value: string) => items.set(key, value),
         removeItem: (key: string) => items.delete(key),
       },
-      location: { origin: "http://app.example", reload },
     });
-    const fetch = vi.fn(async (_request: Request, init?: RequestInit) => {
-      if (!spaces)
-        return Response.json({ json: { code: "UNAUTHORIZED", status: 401 } }, { status: 401 });
-      expect(new Headers(init?.headers).has("x-rakazo-space-id")).toBe(false);
-      return Response.json({
-        json: {
-          current: {
-            id: "home",
-            name: "Home",
-            bots: [],
-            groups: [],
-            externalConversations: [],
-            botSections: [],
-          },
-          spaces: spaces.map((id) => ({ id })),
-        },
-      });
-    });
+    const fetch = vi.fn(async (_input: Request, _init: RequestInit) => Response.json({ json: {} }));
     vi.stubGlobal("fetch", fetch);
-    return { items, reload };
-  }
-
-  it("drops a space the user is no longer in and reloads", async () => {
-    const { items, reload } = browser("space-gone", ["home"]);
-    await leaveUnavailableSpace("space-gone");
+    vi.resetModules();
+    const fresh = await import("./rpc.js");
     expect(items.has("mycellios:space-id")).toBe(false);
-    expect(reload).toHaveBeenCalledOnce();
+    // Another tab still running the earlier version can write it again.
+    items.set("mycellios:space-id", "old-project");
+    expect(fresh.selectedSpaceId()).toBeNull();
+    await fresh.rpc.me();
+    expect(new Headers(fetch.mock.calls[0]![1].headers).has("x-rakazo-space-id")).toBe(false);
   });
 
-  it("recovers from a 401 on the shell's space-bound client", async () => {
-    const { items, reload } = browser("space-gone", ["home"]);
-    const fetch = vi.mocked(globalThis.fetch);
-    const list = fetch.getMockImplementation()!;
-    fetch.mockImplementation(async (request, init) =>
-      new Headers(init?.headers).get("x-rakazo-space-id") === "space-gone"
-        ? Response.json({ json: { code: "UNAUTHORIZED", status: 401 } }, { status: 401 })
-        : list(request, init),
-    );
-    await expect(createSpaceRpc("space-gone").me()).rejects.toMatchObject({ status: 401 });
-    await vi.waitFor(() => expect(reload).toHaveBeenCalledOnce());
-    expect(items.has("mycellios:space-id")).toBe(false);
+  it("opens when the browser blocks storage", async () => {
+    vi.stubGlobal("window", { get localStorage(): Storage { throw new Error("blocked"); } });
+    vi.resetModules();
+    await expect(import("./rpc.js")).resolves.toMatchObject({ selectedSpaceId: expect.any(Function) });
   });
 
-  it("keeps a space the user still has, and keeps it when signed out", async () => {
-    for (const spaces of [["home", "space-a"], null]) {
-      const { items, reload } = browser("space-a", spaces);
-      await leaveUnavailableSpace("space-a");
-      expect(items.get("mycellios:space-id")).toBe("space-a");
-      expect(reload).not.toHaveBeenCalled();
-    }
-  });
-});
-
-describe("space selection storage", () => {
-  it("reports localStorage write failures without throwing", () => {
-    const localStorage = {
-      getItem: () => null,
-      setItem: () => {
-        throw new Error("quota exceeded");
-      },
-      removeItem: () => {
-        throw new Error("quota exceeded");
-      },
-    };
-    vi.stubGlobal("window", { localStorage });
-    vi.stubGlobal("localStorage", localStorage);
-
-    expect(selectSpace("space-support")).toBe(false);
-    expect(() => clearSpaceSelection()).not.toThrow();
-    expect(selectedSpaceId()).toBeNull();
-  });
-
-  it("treats an already-persisted selection as success when writes fail", () => {
-    const localStorage = {
-      getItem: (key: string) => (key === "mycellios:space-id" ? "space-support" : null),
-      setItem: () => {
-        throw new Error("quota exceeded");
-      },
-      removeItem: vi.fn(),
-    };
-    vi.stubGlobal("window", { localStorage });
-    vi.stubGlobal("localStorage", localStorage);
-
-    expect(selectSpace("space-support")).toBe(true);
-    expect(selectSpace("space-other")).toBe(false);
-  });
-
-  it("reports when a space selection was persisted", () => {
-    const setItem = vi.fn();
-    const localStorage = { getItem: () => null, setItem, removeItem: vi.fn() };
-    vi.stubGlobal("window", { localStorage });
-    vi.stubGlobal("localStorage", localStorage);
-
-    expect(selectSpace("space-support")).toBe(true);
-    expect(setItem).toHaveBeenCalledWith("mycellios:space-id", "space-support");
+  it("keeps a floating chat in the Space the desktop app opened it with", () => {
+    vi.stubGlobal("window", { mycelliosDesktop: { chatWindow: { kind: "floating", spaceId: "chat-space" } } });
+    expect(selectedSpaceId()).toBe("chat-space");
   });
 });
 
 describe("shell RPC space isolation", () => {
   it("sends private writes only after the server admits the exact thread", async () => {
-    vi.stubGlobal("window", { location: { origin: "https://example.test", pathname: "/app" }, localStorage: { getItem: () => "space-a" } });
+    vi.stubGlobal("window", { location: { origin: "https://example.test", pathname: "/app" } });
     const paths: string[] = [];
     let threadId = "main";
     const fetch = vi.fn(async (request: Request) => {
@@ -255,9 +162,8 @@ describe("shell RPC space isolation", () => {
     await expect(client.threads.markRead({ botId: "mico" })).rejects.toThrow("did not return this task");
     expect(paths.map(path => path.split("/").slice(-2).join("/"))).toEqual(["threads/head"]);
   });
-  it("pins the actual wire request to its task and Space after another view changes selection", async () => {
-    let selected = "space-a";
-    vi.stubGlobal("window", { location: { origin: "https://example.test", pathname: "/app" }, localStorage: { getItem: () => selected } });
+  it("pins the actual wire request to its task and Space after its caller reuses the scope", async () => {
+    vi.stubGlobal("window", { location: { origin: "https://example.test", pathname: "/app" } });
     const inputs: Record<string, unknown>[] = [];
     const fetch = vi.fn(async (request: Request, init: RequestInit) => {
       inputs.push((await request.clone().json()).json);
@@ -268,7 +174,6 @@ describe("shell RPC space isolation", () => {
     const scope = { botId: "mico", taskThreadId: "task-a" };
     const client = createSpaceRpc("space-a", scope);
     scope.taskThreadId = "task-b";
-    selected = "space-b";
     await client.threads.get({ botId: "mico" });
     expect(inputs).toEqual([{ botId: "mico", taskThreadId: "task-a" }]);
   });
@@ -292,20 +197,15 @@ describe("shell RPC space isolation", () => {
   );
 
   it.each(["space-a", null])(
-    "keeps async follow-up requests in the original space %s after selection changes",
+    "keeps every request of a client in its own space %s",
     async (originalSpace) => {
-      let selected = originalSpace;
-      vi.stubGlobal("window", {
-        location: { origin: "https://example.test", pathname: "/app" },
-        localStorage: { getItem: () => selected },
-      });
+      vi.stubGlobal("window", { location: { origin: "https://example.test", pathname: "/app" } });
       const fetch = vi.fn(async (_input: Request, _init: RequestInit) =>
         Response.json({ json: {} }),
       );
       vi.stubGlobal("fetch", fetch);
-      const shellRpc = createSpaceRpc(selectedSpaceId());
+      const shellRpc = createSpaceRpc(originalSpace);
       await shellRpc.me();
-      selected = "space-b";
       // For example, an upload continues after reading a file or awaiting another RPC.
       await shellRpc.artifacts.create({
         botId: "bot-a",
@@ -313,12 +213,8 @@ describe("shell RPC space isolation", () => {
         mimeType: "text/plain",
         contentBase64: "ZXhhbXBsZQ==",
       });
-      await rpc.me();
-      const headers = fetch.mock.calls.map((call) => {
-        const init = call[1];
-        return new Headers(init.headers).get("x-rakazo-space-id");
-      });
-      expect(headers).toEqual([originalSpace, originalSpace, "space-b"]);
+      const headers = fetch.mock.calls.map((call) => new Headers(call[1].headers).get("x-rakazo-space-id"));
+      expect(headers).toEqual([originalSpace, originalSpace]);
     },
   );
 
@@ -327,7 +223,6 @@ describe("shell RPC space isolation", () => {
     async (clientForSpace) => {
       vi.stubGlobal("window", {
         location: { origin: "https://example.test", pathname: "/app" },
-        localStorage: { getItem: () => "space-a" },
       });
       const fetch = vi.fn(async (_input: Request, _init: RequestInit) =>
         Response.json({ json: {} }),
@@ -346,18 +241,9 @@ describe("shell RPC space isolation", () => {
 });
 
 describe("space-bound clients", () => {
-  function stubSelection(selected: string) {
-    const localStorage = {
-      getItem: (key: string) => (key === "mycellios:space-id" ? selected : null),
-      setItem: vi.fn(),
-      removeItem: vi.fn(),
-    };
+  it("sends its own space while the shared client names none", async () => {
     const sent: Array<string | null> = [];
-    vi.stubGlobal("window", {
-      localStorage,
-      location: { origin: "http://test", pathname: "/app" },
-    });
-    vi.stubGlobal("localStorage", localStorage);
+    vi.stubGlobal("window", { location: { origin: "http://test", pathname: "/app" } });
     vi.stubGlobal(
       "fetch",
       vi.fn(async (request: Request, init?: RequestInit) => {
@@ -365,14 +251,9 @@ describe("space-bound clients", () => {
         return Response.json({ json: null });
       }),
     );
-    return sent;
-  }
-
-  it("sends its own space whichever space is selected", async () => {
-    const sent = stubSelection("space-selected");
     await rpcForSpace("space-other").usage.summary();
     await rpc.usage.summary();
-    expect(sent).toEqual(["space-other", "space-selected"]);
+    expect(sent).toEqual(["space-other", null]);
   });
 
   it("reuses one client per space", () => {

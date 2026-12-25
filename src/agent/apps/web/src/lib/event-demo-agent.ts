@@ -19,11 +19,8 @@ export function withEventAgentHeaders(input?: HeadersInit) {
 export const eventAgentFetch: typeof fetch = (input, init) => startupFetch(input, {
   ...init, headers: withEventAgentHeaders(init?.headers ?? (input instanceof Request ? input.headers : undefined)),
 });
-export function eventAgentSpace(next?: string | null): string | null {
-  const context = eventAgentContext();
-  if (!context) return null;
-  if (typeof next === "string") saveEventAgentContext({ ...context, spaceId: next });
-  return next ?? context.spaceId;
+export function eventAgentSpace(): string | null {
+  return eventAgentContext()?.spaceId ?? null;
 }
 
 export function leaveEventAgent() { sessionStorage.removeItem(key); }

@@ -30,13 +30,13 @@ function sectionFor(status: ConversationStatus | null): AdeSection {
 }
 
 export function adeRows(bots: readonly Bot[], lists: readonly (SideThread[] | undefined)[],
-  projects: readonly ProjectSummary[], mainTitle: string, untitled: string, spaceName?: string): AdeRow[] {
+  projects: readonly ProjectSummary[], mainTitle: string, untitled: string): AdeRow[] {
   const names = new Map(projects.map(project => [`project:${project.id}`, project.name]));
   const rows: AdeRow[] = [];
   const seen = new Set<string>();
   bots.forEach((bot, index) => {
     const status = mainStatus(bot);
-    rows.push({ bot, threadId: bot.threadId, main: true, title: mainTitle, project: spaceName, updatedAt: bot.updatedAt,
+    rows.push({ bot, threadId: bot.threadId, main: true, title: mainTitle, updatedAt: bot.updatedAt,
       status, section: sectionFor(status) });
     seen.add(bot.threadId);
     for (const thread of lists[index] ?? []) {
@@ -45,7 +45,7 @@ export function adeRows(bots: readonly Bot[], lists: readonly (SideThread[] | un
       const archived = isClosedConversation(thread) || thread.state === "closed";
       const mark = archived ? null : conversationStatus(thread);
       rows.push({ bot, threadId: thread.threadId, main: false, title: thread.title || untitled,
-        project: names.get(thread.projectKey) ?? spaceName, updatedAt: thread.updatedAt ?? thread.createdAt,
+        project: names.get(thread.projectKey), updatedAt: thread.updatedAt ?? thread.createdAt,
         status: mark, section: archived ? "archived" : sectionFor(mark) });
     }
   });

@@ -23,7 +23,6 @@ import { WebUpdateSlot } from "./web-update-slot";
 import { ReleaseNotes } from "./ReleaseNotes";
 
 type Props = {
-  accountActions?: React.ReactNode;
   onWhatsNew?: () => void;
   mini?: boolean;
   rail?: boolean;
@@ -51,7 +50,6 @@ export function sidebarMarkCount(availableWidth: number) {
 }
 
 export function SidebarFooter({
-  accountActions,
   onWhatsNew,
   mini = false,
   rail = false,
@@ -159,7 +157,6 @@ export function SidebarFooter({
                   <p className="truncate text-xs text-muted-foreground">{email}</p>
                 ) : null}
               </div>
-              {accountActions}
               {mini && !rail ? (
                 <Button
                   variant="ghost"

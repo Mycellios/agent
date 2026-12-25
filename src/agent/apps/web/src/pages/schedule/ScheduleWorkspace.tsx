@@ -1,13 +1,9 @@
 import { LoadingSkeleton } from "../../components/LoadingSkeleton";
 import { useLingui } from "@lingui/react/macro";
-import type { Bot, Routine, RoutineCalendar, RoutineCalendarEntry, Space } from "@mycellios/contracts";
+import type { Bot, Routine, RoutineCalendar, RoutineCalendarEntry } from "@mycellios/contracts";
 import {
   BotAvatar,
   Button,
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
 } from "@mycellios/ui-web";
 import {
   ArrowLeft,
@@ -15,7 +11,6 @@ import {
   Check,
   ChevronLeft,
   ChevronRight,
-  ChevronsUpDown,
   CirclePause,
   Clock3,
   LoaderCircle,
@@ -25,7 +20,6 @@ import { useEffect, useRef, useState } from "react";
 import { desktopDragClass } from "../../lib/desktop";
 import { localTimezone } from "../../lib/local-timezone";
 import type { RpcClient } from "../../lib/rpc";
-import { selectedSpaceLabel } from "../../lib/space-label";
 import { errorText } from "../../lib/user-error";
 import { routineDiagramSummary } from "../routines/routine-summary";
 import {
@@ -46,9 +40,7 @@ export function ScheduleWorkspace({
   client,
   scope,
   bots,
-  spaces,
   spaceId,
-  onSpace,
   onExit,
   onOpenRoutine,
   onShowBot,
@@ -57,9 +49,7 @@ export function ScheduleWorkspace({
   client: RpcClient;
   scope: string;
   bots: Bot[];
-  spaces: Space[];
   spaceId: string | null;
-  onSpace: (id: string, path: string) => void;
   onExit: () => void;
   onOpenRoutine: (routine: Routine) => void;
   onShowBot: (id: string) => void;
@@ -288,30 +278,6 @@ export function ScheduleWorkspace({
         className={`rk-schedule-header rk-window-buttons-clear ${desktopDragClass()}`}
         data-testid="conversation-header"
       >
-        <DropdownMenu>
-          <DropdownMenuTrigger
-            className="app-no-drag rk-schedule-space"
-            aria-label={t`Account and projects`}
-          >
-            <span>{selectedSpaceLabel(spaces, spaceId)}</span>
-            <ChevronsUpDown size={11} />
-          </DropdownMenuTrigger>
-          <DropdownMenuContent>
-            {spaces.map((space) => (
-              <DropdownMenuItem
-                key={space.id}
-                onClick={() =>
-                  onSpace(
-                    space.id,
-                    space.bots[0] ? `/app/${space.bots[0].id}?view=schedule` : "/onboarding",
-                  )
-                }
-              >
-                {selectedSpaceLabel(spaces, space.id)}
-              </DropdownMenuItem>
-            ))}
-          </DropdownMenuContent>
-        </DropdownMenu>
         <Button
           className="app-no-drag"
           variant="ghost"

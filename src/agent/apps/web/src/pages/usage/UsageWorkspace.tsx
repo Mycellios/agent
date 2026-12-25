@@ -1,26 +1,20 @@
 import { LoadingSkeleton } from "../../components/LoadingSkeleton";
 import { useLingui } from "@lingui/react/macro";
-import { type Bot, type Space, type UsageDashboard, type UsageDashboardTotals } from "@mycellios/contracts";
+import { type Bot, type UsageDashboard, type UsageDashboardTotals } from "@mycellios/contracts";
 import { NativeSelectOption, NativeSelect,
   BotAvatar,
   Button,
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
 } from "@mycellios/ui-web";
 import {
   ArrowLeft,
   ArrowRight,
   Bot as BotIcon,
-  ChevronsUpDown,
   RefreshCw,
   Terminal,
 } from "lucide-react";
 import type { CSSProperties } from "react";
 import { useEffect, useRef, useState } from "react";
 import { desktopDragClass } from "../../lib/desktop";
-import { selectedSpaceLabel } from "../../lib/space-label";
 import { localTimezone } from "../../lib/local-timezone";
 import type { RpcClient } from "../../lib/rpc";
 import { errorText } from "../../lib/user-error";
@@ -52,20 +46,14 @@ export function UsageWorkspace({
   client,
   scope,
   bots,
-  spaces,
-  spaceId,
   initialBotId,
-  onSpace,
   onExit,
   onPreferences,
 }: {
   client: RpcClient;
   scope: string;
   bots: Bot[];
-  spaces: Space[];
-  spaceId: string | null;
   initialBotId?: string;
-  onSpace: (id: string, path: string) => void;
   onExit: () => void;
   onPreferences: () => void;
 }) {
@@ -229,30 +217,6 @@ export function UsageWorkspace({
         className={`rk-usage-header rk-window-buttons-clear ${desktopDragClass()}`}
         data-testid="conversation-header"
       >
-        <DropdownMenu>
-          <DropdownMenuTrigger
-            className="app-no-drag rk-usage-space"
-            aria-label={t`Account and projects`}
-          >
-            <span>{selectedSpaceLabel(spaces, spaceId)}</span>
-            <ChevronsUpDown size={11} />
-          </DropdownMenuTrigger>
-          <DropdownMenuContent>
-            {spaces.map((space) => (
-              <DropdownMenuItem
-                key={space.id}
-                onClick={() =>
-                  onSpace(
-                    space.id,
-                    space.bots[0] ? `/app/${space.bots[0].id}?view=usage` : "/onboarding",
-                  )
-                }
-              >
-                {selectedSpaceLabel(spaces, space.id)}
-              </DropdownMenuItem>
-            ))}
-          </DropdownMenuContent>
-        </DropdownMenu>
         <Button
           className="app-no-drag"
           size="icon-sm"

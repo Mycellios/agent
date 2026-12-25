@@ -1,5 +1,5 @@
 import { useLingui } from "@lingui/react/macro";
-import { parseWorkflowFile, workflowBindingsNeeded, WORKFLOW_FILE_MAX_BYTES, type Bot, type Space, type WorkflowGraph, type WorkflowRestartRequest } from "@mycellios/contracts";
+import { parseWorkflowFile, workflowBindingsNeeded, WORKFLOW_FILE_MAX_BYTES, type Bot, type WorkflowGraph, type WorkflowRestartRequest } from "@mycellios/contracts";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -35,7 +35,6 @@ import { useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { desktopDragClass } from "../../lib/desktop";
 import type { RpcClient } from "../../lib/rpc";
-import { selectedSpaceLabel } from "../../lib/space-label";
 import { useWorkflows } from "./use-workflows";
 import { WorkflowCanvas } from "./WorkflowCanvas";
 import { WorkflowVersionHistory } from "./WorkflowVersionHistory";
@@ -48,18 +47,14 @@ export function WorkflowWorkspace({
   bots,
   onExit,
   onNavigation,
-  spaces,
   spaceId,
-  onSpace,
 }: {
   client: RpcClient;
   scope: string;
   bots: Bot[];
   onExit: () => void;
   onNavigation: () => void;
-  spaces: Space[];
   spaceId: string | null;
-  onSpace: (id: string, path: string) => void;
 }) {
   const { t, i18n } = useLingui();
   // A chat links here with ?workflow=<id>&execution=<id> to show the run it started.
@@ -204,38 +199,6 @@ export function WorkflowWorkspace({
         data-testid="conversation-header"
         className={`${desktopDragClass()} rk-workflow-header rk-window-buttons-clear flex h-[51px] min-w-0 shrink-0 items-center gap-2 border-b border-border px-3`}
       >
-        <div className="app-no-drag hidden w-60 shrink-0 md:block">
-          <DropdownMenu>
-            <DropdownMenuTrigger
-              className="flex max-w-full items-center gap-2 rounded px-2 py-1.5 text-sm font-medium hover:bg-accent"
-              aria-label={t`Account and projects`}
-            >
-              <span className="truncate">{selectedSpaceLabel(spaces, spaceId)}</span>
-              <ChevronDown size={13} className="shrink-0" />
-            </DropdownMenuTrigger>
-            <DropdownMenuContent>
-              {spaces.map((space) => (
-                <DropdownMenuItem
-                  key={space.id}
-                  onClick={() => {
-                    const first = space.bots[0];
-                    const group = space.groups[0];
-                    onSpace(
-                      space.id,
-                      first
-                        ? `/app/${first.id}?view=workflows`
-                        : group
-                          ? `/app/g/${group.id}?view=workflows`
-                          : "/onboarding",
-                    );
-                  }}
-                >
-                  {selectedSpaceLabel(spaces, space.id)}
-                </DropdownMenuItem>
-              ))}
-            </DropdownMenuContent>
-          </DropdownMenu>
-        </div>
         <Button
           className="app-no-drag md:hidden"
           variant="ghost"

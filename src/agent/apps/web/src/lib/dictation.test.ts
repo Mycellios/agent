@@ -205,18 +205,8 @@ describe("Dictation recorder fallback", () => {
   });
 
   it("keeps transcription in the space where recording started", async () => {
-    const store = new Map<string, string>([["mycellios:space-id", "space-support"]]);
-    const localStorage = {
-      getItem: (key: string) => store.get(key) ?? null,
-      setItem: (key: string, value: string) => {
-        store.set(key, value);
-      },
-      removeItem: (key: string) => {
-        store.delete(key);
-      },
-    };
-    vi.stubGlobal("window", { localStorage });
-    vi.stubGlobal("localStorage", localStorage);
+    const chatWindow = { kind: "floating", spaceId: "space-support" };
+    vi.stubGlobal("window", { mycelliosDesktop: { chatWindow } });
 
     const track = { stop: vi.fn() };
     vi.stubGlobal("navigator", {
@@ -248,7 +238,7 @@ describe("Dictation recorder fallback", () => {
     const onFinal = vi.fn();
     const dictation = new Dictation();
     await dictation.listen({ mode: "hold", transcribe: true, onFinal });
-    store.set("mycellios:space-id", "space-other");
+    chatWindow.spaceId = "space-other";
     dictation.submitHold();
     await vi.waitFor(() => expect(onFinal).toHaveBeenCalledWith("hello"));
 

@@ -11,6 +11,7 @@ import { DesktopUpdatesProvider } from "../../src/components/DesktopUpdates";
 import { ShellPage } from "../../src/pages/Shell";
 import "../../src/styles.css";
 
+// `projectLink` opens a link saved from a project and `archivedChats` opens that Settings section.
 // Exercise the real Shell and its navigation without an account or any external actions.
 const spaceId = "local-demo", userId = "demo-owner";
 const ago = (minutes: number) => new Date(Date.now() - minutes * 60000).toISOString();
@@ -57,7 +58,7 @@ const current = {bots,groups:[],botSections:[]};
 const project = { ...current,id:"marketing",name:"Marketing",isDefault:false,hasContent:true,
   bots:[{...bots[7]!,id:"hugo",spaceId:"marketing",threadId:"hugo-main",name:"Hugo",unread:true,
     unreadCount:1,preview:"He preparado el calendario de publicaciones para enero."}] };
-const spaces = [{...current,id:spaceId,name:"Personal",isDefault:true,hasContent:true},...(location.search.includes("personalOnly") ? [] : [project])];
+const spaces = [{...current,id:spaceId,name:"Personal",isDefault:true,hasContent:true},project];
 if (location.search.includes("quiet")) for (const bot of bots) { bot.waitingQuestion = undefined; bot.status = "idle"; }
 const items = bots.filter(b=>b.waitingQuestion).map(b=>({key:b.id,kind:"question",level:"now",botId:b.id,
   botName:b.name,botColor:b.color,detail:b.preview,count:1,since:b.updatedAt,threadId:null}));
@@ -145,11 +146,15 @@ window.fetch = async (resource, init) => {
 };
 localStorage.setItem("mycellios.chrome-extension-card.dismissed","true");
 localStorage.removeItem("mycellios.activity-mode");
-localStorage.setItem("mycellios:space-id",spaceId);
+// Left by an earlier version; the Shell must keep opening the personal Micos.
+localStorage.setItem("mycellios:space-id",project.id);
+const entry = location.search.includes("legacy") ? "/app/mico?view=activity"
+  : location.search.includes("projectLink") ? `/app/hugo?settings=space&space=${project.id}`
+  : location.search.includes("archivedChats") ? "/app/mico?settings=archived-chats" : "/app/mico";
 applyResolvedAppearance(failures.length ? "dark" : "light");
 setQueryUser(userId);
 void bootstrapI18n("es").then(()=>createRoot(document.getElementById("root")!).render(
-  <I18nProvider i18n={i18n}><MemoryRouter initialEntries={[location.search.includes("legacy") ? "/app/mico?view=activity" : "/app/mico"]}>
+  <I18nProvider i18n={i18n}><MemoryRouter initialEntries={[entry]}>
     <QueryClientProvider client={queryClient}><QueryUserProvider value={userId}>
       <DesktopUpdatesProvider><TooltipProvider><Routes>
         <Route path="/app/:botId?" element={<ShellPage/>}/>

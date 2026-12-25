@@ -71,8 +71,9 @@
   Keep their model lists distinct, show the native host reported for the Mico,
   and put the explanation of the two routes behind the information button.
 
-- In Agent navigation the default Space is Account and other Spaces are Projects.
-  Verify navigation with `node scripts/verify-account-projects-ui.mjs`.
+- The web app shows only the default (personal) Space. It never lists, creates, opens
+  or configures another Space; a saved selection or link to one falls back to the
+  personal Space. Verify `shell-navigate`, `rpc`, `shell-overlay` and `e2e/spaces.spec.ts`.
   Keep Space IDs as storage and authorization boundaries. Development projects
   appear as chat folders. Removing a chat folder archives its owner-scoped metadata. Existing conversations
   and their native workspaces remain addressable. Older APIs omit
@@ -1012,10 +1013,6 @@
 - The chat task menu shares its in-flight and recent overview poll across chats in
   the same account and Space. Preserve the periodic refresh and the per-thread
   notification filter. Check the query-scope tests when changing this path.
-- Space navigation skips a browser transition that cannot capture the old
-  screen. Preserve the single guarded commit, Space-scoped state reset and
-  late-callback regression in `lib/space-switch.test.ts`.
-
 - Production English messages with interpolated values must exist in
   `apps/web/src/locales/en/messages.po`; production macros omit development text.
   Verify compiled messages without a fallback in `i18n-catalog.test.ts`.
@@ -1062,7 +1059,8 @@
   PostgreSQL and the actual Mico connector. Never run its fixtures on production.
   Headscale transport evidence does not certify Tailscale SaaS browser consent.
 
-- The Micos list scrolls without a row limit. Restore archived Micos and groups from the profile menu.
+- The Micos list scrolls without a row limit. Restore or delete archived Micos and groups
+  in Settings → Archived chats.
 - All and Unread filter chats. Pending replaces the expanded desktop roster with
   the selected Space's questions, approvals, interventions and grouped failures.
   Open the selected decision on the right. Mobile, collapsed navigation and legacy
@@ -1073,13 +1071,12 @@
   exact thread and pending run when known.
   Opening a row never submits an answer or takes control automatically. Conversations order keeps pins first
   across folders within each Space. Manual order restores the folder tree.
-  Verify NeedsYouOverview, its catalog, auto-read, sidebar-chat-order and sidebar-header-spaces
+  Verify NeedsYouOverview, its catalog, auto-read and sidebar-chat-order
   tests. The local web fixture at `/e2e/fixtures/actividad.html` uses sample data.
 
-- The Account and Projects sidebar opens scoped settings independently of the current chat.
-  Bind each Space panel and its writes to the Space being edited, even when the
-  open conversation belongs to another Space. Preserve account model credentials
-  and per-Space inheritance for model, voice and approval preferences.
+- Settings edits the account and its personal Space. Model, voice and approval overrides
+  saved on that Space appear only while active, with an action to return to the account
+  defaults. Account data export lives in Settings → Profile.
 
 - Shared channels follow specs/space-members/spec.md behind MYCELLIOS_SPACE_MEMBERS_ENABLED.
   Keep their transcript behind explicit channel membership and every turn restricted, including
@@ -1109,7 +1106,7 @@
   but never writes, answers or marks them read; they stay out of the owner's counts and
   notifications. Unsharing, removal and leaving cancel the person's queued turns. Verify
   scripts/verify-space-members-db.ts and the space-members, executor-space-members,
-  model-credit-observer, SpaceMembersPanel, SpaceInvite and switcher tests.
+  model-credit-observer tests. The web app has no surface for shared Spaces.
   The chat provider/model selection owns execution: saved API/OAuth connections
   use Pi automatically; installed account providers are selected in the same
   model menu. Do not expose a second Agent engine switch in Mico settings or
@@ -1369,11 +1366,10 @@
   untrusted. Sidebar search also returns side-conversation messages (opening ?task=)
   with kind filters, and each chat has an in-chat search (threads.searchMessages); both
   keep blind-index token matching for encrypted messages.
-  The sidebar’s Create menu contains only New chat, New Mico, New group and New project.
+  The sidebar’s Create menu contains only New chat, New Mico and New group.
   Keep search and the roster outside it. Create Mico and chat folders from the Micos menu.
-  Show chat folders under Micos. List only real projects and shared spaces under
-  Projects, hiding the section when empty. Use the profile menu for account
-  settings and returning to the personal space. Ctrl/Cmd+N opens the same
+  Show chat folders under Micos. Account settings open from the Settings button;
+  the desktop rail has no profile menu. Ctrl/Cmd+N opens the same
   direct model conversation when the host delivers the shortcut. Store its title and history
   as encrypted DirectChat content scoped to the owner and Space. A project groups the
   conversation. Send only this chat's messages via a personal connection or the

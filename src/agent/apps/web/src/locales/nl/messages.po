@@ -114,10 +114,6 @@ msgstr "het scherm van {0}"
 msgid "{amount} / {period}"
 msgstr "{amount} / {period}"
 
-#: src/pages/shell/dialogs.tsx
-msgid "{botCount, plural, one {Delete {name} and its # bot?} other {Delete {name} and its # bots?}}"
-msgstr "{botCount, plural, one {{name} en de # bot verwijderen?} other {{name} en de # bots verwijderen?}}"
-
 #: src/pages/shell/computer-view.tsx
 msgid "{botName}’s computer"
 msgstr "de computer van {botName}"
@@ -806,10 +802,6 @@ msgstr "om {timeSelect}"
 msgid "Attach"
 msgstr "Bijvoegen"
 
-#: src/pages/shell/composer.tsx
-msgid "Attach file"
-msgstr "Bestand bijvoegen"
-
 #: src/pages/shell/chat-context.tsx
 #: src/pages/shell/chat-shared.ts
 msgid "Attachment"
@@ -1304,11 +1296,6 @@ msgstr "Code"
 msgctxt "email sign-in"
 msgid "Code"
 msgstr "Code"
-
-#. placeholder {0}: group.title
-#: src/pages/shell/sidebar-roster.tsx
-msgid "Collapse {0}"
-msgstr "{0} inklappen"
 
 #: src/pages/shell/message-view.tsx
 msgid "Collapse {label}"
@@ -2145,14 +2132,6 @@ msgstr "Aangepaste header"
 msgid "Customer support"
 msgstr "Klantenservice"
 
-#: src/pages/SpaceSettingOverrides.tsx
-msgid "Customize"
-msgstr "Aanpassen"
-
-#: src/pages/SpaceSettingOverrides.tsx
-msgid "Customize {label}"
-msgstr "{label} aanpassen"
-
 #: src/pages/shell/avatar-studio-popover.tsx
 msgid "Customize bot avatar"
 msgstr "Botavatar aanpassen"
@@ -2578,11 +2557,6 @@ msgstr "Executor-token"
 #: src/pages/shell/message-cards.tsx
 msgid "Expand"
 msgstr "Uitklappen"
-
-#. placeholder {0}: group.title
-#: src/pages/shell/sidebar-roster.tsx
-msgid "Expand {0}"
-msgstr "{0} uitklappen"
 
 #: src/pages/shell/message-view.tsx
 msgid "Expand {label}"
@@ -5600,14 +5574,6 @@ msgstr "Gebruik Verbinden om de sleutel te verifiëren."
 msgid "Use default guidance"
 msgstr "Standaardrichtlijnen gebruiken"
 
-#: src/pages/SpaceSettingOverrides.tsx
-msgid "Use defaults"
-msgstr "Standaardinstellingen gebruiken"
-
-#: src/pages/SpaceSettingOverrides.tsx
-msgid "Use defaults for {label}"
-msgstr "Standaardinstellingen gebruiken voor {label}"
-
 #: src/components/ModelCredits.tsx
 msgid "Use my subscription or API key"
 msgstr ""
@@ -5853,10 +5819,6 @@ msgstr "Jij hebt de controle"
 msgid "Your Anthropic"
 msgstr "Jouw Anthropic"
 
-#: src/pages/SpaceSettingOverrides.tsx
-msgid "Your defaults"
-msgstr "Jouw standaardinstellingen"
-
 #: src/pages/Auth.tsx
 msgid "Your email address"
 msgstr "Jouw e-mailadres"
@@ -6021,10 +5983,6 @@ msgstr "Back-upmodellen"
 #: src/pages/MessagingSettingsOverlay.tsx
 msgid "Bot to link"
 msgstr "Te koppelen bot"
-
-#: src/pages/MessagingSettingsOverlay.tsx
-msgid "Channels"
-msgstr "Kanalen"
 
 #: src/pages/MessagingSettingsOverlay.tsx
 msgid "Chat apps"
@@ -9287,3 +9245,21 @@ msgstr "Heeft je aandacht nodig"
 msgctxt "sidebar chats"
 msgid "Pending"
 msgstr "Open"
+
+msgid "Archived chats"
+msgstr "Gearchiveerde chats"
+
+msgid "No archived chats."
+msgstr "Geen gearchiveerde chats."
+
+msgid "Restore {name}"
+msgstr "{name} herstellen"
+
+msgid "Delete {name}"
+msgstr "{name} verwijderen"
+
+msgid "Expand {title}"
+msgstr "{title} uitklappen"
+
+msgid "Collapse {title}"
+msgstr "{title} inklappen"

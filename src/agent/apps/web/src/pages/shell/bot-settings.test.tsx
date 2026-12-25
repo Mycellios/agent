@@ -499,17 +499,6 @@ it("opens Advanced as a separate page and returns to the overview", async () => 
   expect(container.querySelector('[data-testid="bot-settings-tools"]')).toBeNull();
 });
 
-it("keeps cross-space communication off until explicitly enabled", async () => {
-  const onSave = vi.fn<(patch: SavePatch) => Promise<void>>(async () => undefined);
-  await renderSettings(onSave, bot, false);
-  await openSettingsPage("permissions");
-  const toggle = container.querySelector<HTMLButtonElement>('[id$="-cross-space"]');
-  expect(toggle?.getAttribute("aria-checked")).toBe("false");
-  await act(async () => toggle?.click());
-  await flush();
-  expect(onSave).toHaveBeenCalledWith({ crossSpaceCommunication: true });
-});
-
 it("preserves the native provider when an unrelated setting is saved", async () => {
   const onSave = vi.fn().mockResolvedValue(undefined);
   await renderSettings(onSave, { ...bot, agentEngine: "codex" });

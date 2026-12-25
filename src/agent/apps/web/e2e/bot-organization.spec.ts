@@ -407,8 +407,8 @@ test("group chats share every context-menu action", async ({ page }, testInfo) =
   await page.getByRole("menuitem", { name: "Archive", exact: true }).click();
   await expect(sidebar.getByRole("button", { name: /^Group menu copy/ })).toHaveCount(0);
   await expect(sidebar.getByText("Archived", { exact: true })).toHaveCount(0);
-  await page.getByTestId("profile-menu-trigger").click();
-  await expect(page.getByRole("button", { name: /^Archived/ })).toBeVisible();
+  const settings = await openUserSettings(page, "archived-chats");
+  await expect(settings.getByRole("button", { name: /^Restore Group menu copy/ })).toBeVisible();
   await page.keyboard.press("Escape");
 
   await page.setViewportSize({ width: 390, height: 844 });

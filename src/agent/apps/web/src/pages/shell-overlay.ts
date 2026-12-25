@@ -8,13 +8,8 @@ const SETTINGS_SECTIONS = [
   "agents",
   "proactivity",
   "mobile",
-  "space",
-  "space-providers",
-  "space-voice",
-  "space-approvals",
   "space-mcp",
-  "space-members",
-  "space-channels",
+  "archived-chats",
   "models",
   "memory",
   "voice",
@@ -32,20 +27,17 @@ const SETTINGS_SECTIONS = [
 
 export type SettingsSection = (typeof SETTINGS_SECTIONS)[number];
 
-export const spaceSettingsSections: ReadonlySet<SettingsSection> = new Set([
-  "space",
-  "space-providers",
-  "space-voice",
-  "space-approvals",
-  "space-mcp",
-  "space-members",
-  "space-channels",
-  "memory",
-]);
+/** Sections of the retired per-project settings, for links saved earlier. */
+const retiredSections: Partial<Record<string, SettingsSection>> = {
+  space: "profile",
+  "space-providers": "models",
+  "space-voice": "voice",
+  "space-approvals": "confirmations",
+};
 
 /** The shell overlay a URL opens; the URL is its only source of truth so links and reloads keep it. */
 export type ShellOverlay =
-  | { kind: "settings"; section: SettingsSection; spaceId: string | null; followUps?: true }
+  | { kind: "settings"; section: SettingsSection; followUps?: true }
   | { kind: "integrations" }
   | { kind: "mcp"; serverId?: string }
   | { kind: "messaging" }
@@ -54,6 +46,7 @@ export type ShellOverlay =
   | { kind: "private" }
   | null;
 
+// "space" named the project whose settings a link opened; it is only cleaned up now.
 const OVERLAY_KEYS = ["settings", "space", "followUps", "integrations", "mcp", "messaging", "apps", "private"] as const;
 
 function isSettingsSection(value: string): value is SettingsSection {
@@ -65,8 +58,7 @@ export function readShellOverlay(params: URLSearchParams): ShellOverlay {
   if (section !== null) {
     return {
       kind: "settings",
-      section: isSettingsSection(section) ? section : "general",
-      spaceId: params.get("space") || null,
+      section: isSettingsSection(section) ? section : retiredSections[section] ?? "general",
       ...(section === "proactivity" && params.get("followUps") === "list" ? { followUps: true as const } : {}),
     };
   }
@@ -87,7 +79,6 @@ export function withShellOverlay(params: URLSearchParams, overlay: ShellOverlay)
   for (const key of OVERLAY_KEYS) next.delete(key);
   if (overlay?.kind === "settings") {
     next.set("settings", overlay.section);
-    if (overlay.spaceId) next.set("space", overlay.spaceId);
     if (overlay.section === "proactivity" && overlay.followUps) next.set("followUps", "list");
   } else if (overlay?.kind === "mcp") {
     next.set("mcp", overlay.serverId ?? "");

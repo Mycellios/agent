@@ -2,7 +2,6 @@ import { Trans, useLingui } from "@lingui/react/macro";
 import { Button, Input, Label } from "@mycellios/ui-web";
 import { useState } from "react";
 import { authClient } from "../lib/auth";
-import { clearSpaceSelection } from "../lib/rpc";
 import { authErrorText } from "../lib/user-error";
 import { AuthFrame, submitClass } from "./Auth";
 
@@ -37,7 +36,6 @@ export function QaSignInPage() {
         setPending(false);
         return;
       }
-      clearSpaceSelection();
       // `$fetch` does not signal the session store like the named actions; the refetched
       // session moves the route on to the app.
       authClient.$store.notify("$sessionSignal");

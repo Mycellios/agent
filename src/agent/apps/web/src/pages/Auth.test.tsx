@@ -7,7 +7,6 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { authClient } from "../lib/auth";
 import type { AuthCapabilities } from "../lib/auth-capabilities";
 import { fetchAuthCapabilities } from "../lib/auth-capabilities";
-import { clearSpaceSelection } from "../lib/rpc";
 import { AuthPage } from "./Auth";
 
 vi.mock("@lingui/react/macro", () => ({
@@ -66,7 +65,6 @@ vi.mock("../lib/auth", () => ({
     emailOtp: { sendVerificationOtp: vi.fn() },
   },
 }));
-vi.mock("../lib/rpc", () => ({ clearSpaceSelection: vi.fn() }));
 const capabilities: AuthCapabilities = {
   passwordAuth: false,
   sso: { name: "Example", availability: "unavailable" },
@@ -314,7 +312,6 @@ it("signs in with an emailed code when the password is blank", async () => {
     name: undefined,
   });
   // The session refetch moves a signed-in user on; until then the form stays busy.
-  expect(clearSpaceSelection).toHaveBeenCalled();
   expect(button("Working…").disabled).toBe(true);
 });
 
@@ -349,7 +346,6 @@ it("names a new account and keeps the email when going back from the code", asyn
     name: "Ada",
   });
   // The session refetch moves a signed-in user on; until then the form stays busy.
-  expect(clearSpaceSelection).toHaveBeenCalled();
   expect(button("Working…").disabled).toBe(true);
 });
 

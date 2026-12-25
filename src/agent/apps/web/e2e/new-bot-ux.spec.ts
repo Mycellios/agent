@@ -3,12 +3,12 @@ import { captureScreenshot, completeOnboarding, createBotFromPicker, rpc, signup
 
 async function expectCreationActions(picker: Locator) {
   await expect(picker.locator('[data-testid^="create-new-"]')).toHaveText([
-    "New chat", "New Mico", "New group", "New project",
+    "New chat", "New Mico", "New group",
   ]);
   await expect(picker.locator('input, [data-testid^="picker-bot-"]')).toHaveCount(0);
 }
 
-test("create opens dialog, then empty chat; picker shows four creation actions; sidebar collapses", async ({
+test("create opens dialog, then empty chat; picker shows three creation actions; sidebar collapses", async ({
   page,
 }, testInfo) => {
   const stamp = Date.now();
@@ -243,15 +243,12 @@ test("creation menu stays compact with a long roster", async ({ page }, testInfo
   await page.getByTestId("create-menu-trigger").click();
   const picker = page.getByTestId("bot-create-picker");
   const group = picker.getByTestId("create-new-group");
-  const space = picker.getByTestId("create-new-space");
   await expectCreationActions(picker);
   await expect(group).toBeInViewport();
-  await expect(space).toBeInViewport();
   await captureScreenshot(page, testInfo, "create-menu-long-roster");
   await page.setViewportSize({ width: 900, height: 360 });
   await expect(picker.getByTestId("create-new-chat")).toBeInViewport({ ratio: 1 });
   await expect(group).toBeInViewport({ ratio: 1 });
-  await expect(space).toBeInViewport({ ratio: 1 });
   await captureScreenshot(page, testInfo, "create-menu-short-window");
   await group.click();
   await expect(page.getByTestId("side-panel")).toHaveAttribute("data-panel", "create-group");

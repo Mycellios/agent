@@ -114,10 +114,6 @@ msgstr ""
 msgid "{amount} / {period}"
 msgstr ""
 
-#: src/pages/shell/dialogs.tsx
-msgid "{botCount, plural, one {Delete {name} and its # bot?} other {Delete {name} and its # bots?}}"
-msgstr "{botCount, plural, other {删除 {name} 及其 # 个机器人？}}"
-
 #: src/pages/shell/computer-view.tsx
 msgid "{botName}’s computer"
 msgstr "{botName} 的电脑"
@@ -805,10 +801,6 @@ msgstr "{timeSelect}"
 msgid "Attach"
 msgstr "附加"
 
-#: src/pages/shell/composer.tsx
-msgid "Attach file"
-msgstr "附加文件"
-
 #: src/pages/shell/chat-context.tsx
 #: src/pages/shell/chat-shared.ts
 msgid "Attachment"
@@ -1304,11 +1296,6 @@ msgstr "代码"
 msgctxt "email sign-in"
 msgid "Code"
 msgstr "验证码"
-
-#. placeholder {0}: group.title
-#: src/pages/shell/sidebar-roster.tsx
-msgid "Collapse {0}"
-msgstr "折叠 {0}"
 
 #: src/pages/shell/message-view.tsx
 msgid "Collapse {label}"
@@ -2145,14 +2132,6 @@ msgstr ""
 msgid "Customer support"
 msgstr "客户支持"
 
-#: src/pages/SpaceSettingOverrides.tsx
-msgid "Customize"
-msgstr "自定义"
-
-#: src/pages/SpaceSettingOverrides.tsx
-msgid "Customize {label}"
-msgstr "自定义{label}"
-
 #: src/pages/shell/avatar-studio-popover.tsx
 msgid "Customize bot avatar"
 msgstr "自定义机器人头像"
@@ -2578,11 +2557,6 @@ msgstr "Executor 令牌"
 #: src/pages/shell/message-cards.tsx
 msgid "Expand"
 msgstr "展开"
-
-#. placeholder {0}: group.title
-#: src/pages/shell/sidebar-roster.tsx
-msgid "Expand {0}"
-msgstr "展开 {0}"
 
 #: src/pages/shell/message-view.tsx
 msgid "Expand {label}"
@@ -5600,14 +5574,6 @@ msgstr "请使用“连接”验证密钥。"
 msgid "Use default guidance"
 msgstr ""
 
-#: src/pages/SpaceSettingOverrides.tsx
-msgid "Use defaults"
-msgstr "使用默认设置"
-
-#: src/pages/SpaceSettingOverrides.tsx
-msgid "Use defaults for {label}"
-msgstr "{label}使用默认设置"
-
 #: src/components/ModelCredits.tsx
 msgid "Use my subscription or API key"
 msgstr ""
@@ -5853,10 +5819,6 @@ msgstr "你已接管"
 msgid "Your Anthropic"
 msgstr "你的 Anthropic"
 
-#: src/pages/SpaceSettingOverrides.tsx
-msgid "Your defaults"
-msgstr "你的默认设置"
-
 #: src/pages/Auth.tsx
 msgid "Your email address"
 msgstr "你的邮箱"
@@ -6021,10 +5983,6 @@ msgstr "备用模型"
 #: src/pages/MessagingSettingsOverlay.tsx
 msgid "Bot to link"
 msgstr "要关联的 Bot"
-
-#: src/pages/MessagingSettingsOverlay.tsx
-msgid "Channels"
-msgstr "频道"
 
 #: src/pages/MessagingSettingsOverlay.tsx
 msgid "Chat apps"
@@ -9287,3 +9245,21 @@ msgstr "需要你处理"
 msgctxt "sidebar chats"
 msgid "Pending"
 msgstr "待处理"
+
+msgid "Archived chats"
+msgstr "已归档的聊天"
+
+msgid "No archived chats."
+msgstr "没有已归档的聊天。"
+
+msgid "Restore {name}"
+msgstr "恢复 {name}"
+
+msgid "Delete {name}"
+msgstr "删除 {name}"
+
+msgid "Expand {title}"
+msgstr "展开 {title}"
+
+msgid "Collapse {title}"
+msgstr "折叠 {title}"

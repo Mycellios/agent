@@ -114,10 +114,6 @@ msgstr ""
 msgid "{amount} / {period}"
 msgstr ""
 
-#: src/pages/shell/dialogs.tsx
-msgid "{botCount, plural, one {Delete {name} and its # bot?} other {Delete {name} and its # bots?}}"
-msgstr "{botCount, plural, other {{name} ve # botu silinsin mi?}}"
-
 #: src/pages/shell/computer-view.tsx
 msgid "{botName}’s computer"
 msgstr "{botName} adlı botun bilgisayarı"
@@ -805,10 +801,6 @@ msgstr "saat {timeSelect}"
 msgid "Attach"
 msgstr "Ekle"
 
-#: src/pages/shell/composer.tsx
-msgid "Attach file"
-msgstr "Dosya ekle"
-
 #: src/pages/shell/chat-context.tsx
 #: src/pages/shell/chat-shared.ts
 msgid "Attachment"
@@ -1304,11 +1296,6 @@ msgstr "Kod"
 msgctxt "email sign-in"
 msgid "Code"
 msgstr "Kod"
-
-#. placeholder {0}: group.title
-#: src/pages/shell/sidebar-roster.tsx
-msgid "Collapse {0}"
-msgstr ""
 
 #: src/pages/shell/message-view.tsx
 msgid "Collapse {label}"
@@ -2145,14 +2132,6 @@ msgstr ""
 msgid "Customer support"
 msgstr ""
 
-#: src/pages/SpaceSettingOverrides.tsx
-msgid "Customize"
-msgstr "Özelleştir"
-
-#: src/pages/SpaceSettingOverrides.tsx
-msgid "Customize {label}"
-msgstr "{label}: özelleştir"
-
 #: src/pages/shell/avatar-studio-popover.tsx
 msgid "Customize bot avatar"
 msgstr "Bot avatarını özelleştir"
@@ -2578,11 +2557,6 @@ msgstr "Executor belirteci"
 #: src/pages/shell/message-cards.tsx
 msgid "Expand"
 msgstr "Genişlet"
-
-#. placeholder {0}: group.title
-#: src/pages/shell/sidebar-roster.tsx
-msgid "Expand {0}"
-msgstr ""
 
 #: src/pages/shell/message-view.tsx
 msgid "Expand {label}"
@@ -5600,14 +5574,6 @@ msgstr "Anahtarı doğrulamak için Bağlan'ı kullan."
 msgid "Use default guidance"
 msgstr ""
 
-#: src/pages/SpaceSettingOverrides.tsx
-msgid "Use defaults"
-msgstr "Varsayılanlarını kullan"
-
-#: src/pages/SpaceSettingOverrides.tsx
-msgid "Use defaults for {label}"
-msgstr "{label}: varsayılanlarını kullan"
-
 #: src/components/ModelCredits.tsx
 msgid "Use my subscription or API key"
 msgstr ""
@@ -5853,10 +5819,6 @@ msgstr "Kontrol sende"
 msgid "Your Anthropic"
 msgstr "Anthropic sağlayıcınız"
 
-#: src/pages/SpaceSettingOverrides.tsx
-msgid "Your defaults"
-msgstr "Varsayılanların"
-
 #: src/pages/Auth.tsx
 msgid "Your email address"
 msgstr "E-posta adresin"
@@ -6020,10 +5982,6 @@ msgstr "Yedek modeller"
 
 #: src/pages/MessagingSettingsOverlay.tsx
 msgid "Bot to link"
-msgstr ""
-
-#: src/pages/MessagingSettingsOverlay.tsx
-msgid "Channels"
 msgstr ""
 
 #: src/pages/MessagingSettingsOverlay.tsx
@@ -9089,3 +9047,21 @@ msgstr "İlgilenmeniz gerekiyor"
 msgctxt "sidebar chats"
 msgid "Pending"
 msgstr "Bekleyen"
+
+msgid "Archived chats"
+msgstr "Arşivlenmiş sohbetler"
+
+msgid "No archived chats."
+msgstr "Arşivlenmiş sohbet yok."
+
+msgid "Restore {name}"
+msgstr "{name} geri yükle"
+
+msgid "Delete {name}"
+msgstr "{name} sil"
+
+msgid "Expand {title}"
+msgstr "{title} genişlet"
+
+msgid "Collapse {title}"
+msgstr "{title} daralt"

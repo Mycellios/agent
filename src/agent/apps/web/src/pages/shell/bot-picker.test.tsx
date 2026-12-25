@@ -21,7 +21,7 @@ vi.mock("../../components/IconTooltip", () => ({ IconTooltip: ({ children }: { c
 
 afterEach(() => vi.unstubAllGlobals());
 
-it("offers only New chat, New Mico, New group and New project, without search", async () => {
+it("offers only New chat, New Mico and New group, without search", async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   const host = document.createElement("div");
   const root = createRoot(host);
@@ -29,9 +29,9 @@ it("offers only New chat, New Mico, New group and New project, without search", 
   const onNewChat = vi.fn();
   try {
     await act(async () => root.render(<BotCreatePicker onNewChat={onNewChat} onCreateBot={noop}
-      onCreateGroup={noop} onCreateSpace={noop} />));
+      onCreateGroup={noop} />));
     const ids = [...host.querySelectorAll<HTMLElement>('[data-testid^="create-"]')].map(node => node.dataset.testid);
-    expect(ids).toEqual(["create-new-chat", "create-new-bot", "create-new-group", "create-new-space"]);
+    expect(ids).toEqual(["create-new-chat", "create-new-bot", "create-new-group"]);
     expect(host.querySelector("input")).toBeNull();
     await act(async () => host.querySelector<HTMLButtonElement>('[data-testid="create-new-chat"]')!.click());
     expect(onNewChat).toHaveBeenCalledOnce();

@@ -81,8 +81,8 @@ function AdeGroup({ title, rows, active, search, onSelect, view, onChange }: {
   </section>;
 }
 
-export function AdeSidebar({ userId, spaceId, spaceName, bots, projects, activeBotId, activeThreadId, onOpen, onSelect }: {
-  userId: string; spaceId: string; spaceName?: string; bots: Bot[]; projects: ProjectSummary[];
+export function AdeSidebar({ userId, spaceId, bots, projects, activeBotId, activeThreadId, onOpen, onSelect }: {
+  userId: string; spaceId: string; bots: Bot[]; projects: ProjectSummary[];
   onSelect?: () => void; activeBotId?: string; activeThreadId?: string; onOpen: (spaceId: string, path: string) => void;
 }) {
   const { t } = useLingui();
@@ -106,7 +106,7 @@ export function AdeSidebar({ userId, spaceId, spaceName, bots, projects, activeB
       rpcForSpace(spaceId).development.list({ botId: bot.id }, { signal })),
     retry: false, refetchOnMount: true, refetchOnWindowFocus: true, staleTime: 15_000, gcTime: 60_000,
   })) });
-  const rows = adeRows(scoped, reads.map(read => read.isError ? undefined : read.data), projects, t`Main chat`, t`New conversation`, spaceName);
+  const rows = adeRows(scoped, reads.map(read => read.isError ? undefined : read.data), projects, t`Main chat`, t`New conversation`);
   const active = rows.find(row => row.bot.id === activeBotId && (activeThreadId ? row.threadId === activeThreadId : row.main));
   const term = query.trim().toLowerCase();
   const filtered = rows.filter(row => [row.title, row.project, row.bot.name].some(value => value?.toLowerCase().includes(term)));

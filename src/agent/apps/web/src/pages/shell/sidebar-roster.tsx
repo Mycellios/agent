@@ -47,23 +47,22 @@ import {
   unreadBadgeText,
 } from "../../lib/roster-status";
 import type { RosterDropAction, RosterDropTarget } from "./roster-drop";
-import { type sidebarGroupsForSpaces, splitRosterChats } from "./space-sidebar";
+import { type sidebarGroupsForSpace, splitRosterChats } from "./space-sidebar";
 
 export function SidebarRoster({
   sidebarGroups,
-  projects, chatFolders, creatingFolder, directChats, parallelEnabled = false,
+  chatFolders, creatingFolder, directChats, parallelEnabled = false,
   onTogglePin,
   collapsedSidebarSections,
   bootstrapMe,
   botSections,
-  spaces,
   rosterDropKey,
   setRosterDropKey,
   rosterDropAction,
   applyRosterDrop,
   openSpaceChat,
-  spaceMenuAnchor,
-  setSpaceMenu,
+  folderMenuAnchor,
+  setFolderMenu,
   setRenameSectionTarget,
   setDeleteSectionTarget,
   onCreateFolder,
@@ -93,25 +92,23 @@ export function SidebarRoster({
   onPreloadChats,
 }: {
   parallelEnabled?: boolean;
-  projects: ReactNode;
   chatFolders?: ReactNode;
   creatingFolder?: boolean;
   directChats?: ReactNode;
   onTogglePin: (botId: string, pinned: boolean) => void;
   sidebarGroups: ReturnType<
-    typeof sidebarGroupsForSpaces<Space["bots"][number], Space["groups"][number]>
+    typeof sidebarGroupsForSpace<Space["bots"][number], Space["groups"][number]>
   >;
   collapsedSidebarSections: ReadonlySet<string>;
   bootstrapMe: Pick<Me, "spaceId"> | null | undefined;
   botSections: BotSection[];
-  spaces: Space[];
   rosterDropKey: string | null;
   setRosterDropKey: (key: string | null) => void;
   rosterDropAction: (target: RosterDropTarget, sameList: boolean) => RosterDropAction | null;
   applyRosterDrop: (target: RosterDropTarget, sameList: boolean, botIds: string[]) => void;
   openSpaceChat: (spaceId: string, path: string) => void;
-  spaceMenuAnchor: RefObject<HTMLElement | null>;
-  setSpaceMenu: (menu: { id: string; position: { x: number; y: number }; newFolder?: boolean; folderOnly?: boolean }) => void;
+  folderMenuAnchor: RefObject<HTMLElement | null>;
+  setFolderMenu: (menu: { spaceId: string; position: { x: number; y: number } }) => void;
   setRenameSectionTarget: (target: { section: BotSection; spaceId: string }) => void;
   setDeleteSectionTarget: (target: { section: BotSection; spaceId: string }) => void;
   onCreateFolder: (parentId: string | null, spaceId: string) => void;
@@ -149,26 +146,18 @@ export function SidebarRoster({
   const { t } = useLingui();
   const micosLabel = t`Micos`;
   const { sidebarChatOrder } = useGeneralPreferences();
-  const folderTrees = useMemo(() => {
-    const trees = new Map(spaces.map(space => [space.id, sidebarFolderTree(space.botSections)] as const));
-    if (bootstrapMe?.spaceId) trees.set(bootstrapMe.spaceId, sidebarFolderTree(botSections));
-    return trees;
-  }, [spaces, botSections, bootstrapMe?.spaceId]);
+  const folders = useMemo(() => sidebarFolderTree(botSections), [botSections]);
   const sidebarFilter = useSidebarFilter();
   const openMicos = useOpenMicoConversations();
-  const allFolders = useMemo(() => [...folderTrees.values()].flat(), [folderTrees]);
   const filtering = !mini && sidebarFilterActive(sidebarFilter);
   const chatOrder = filtering && sidebarChatOrder === "inbox" ? "recent" : sidebarChatOrder;
   // Order the other rows independently so activity never reorders desktop pins.
   const desktop = !mini && !mobile;
-  const isFavorites = (group: (typeof sidebarGroups)[number]) => group.key === "pinned" || group.key.endsWith(":pinned");
+  const isFavorites = (group: (typeof sidebarGroups)[number]) => group.key === "pinned";
   const orderedChats = desktop || (chatOrder === "inbox" && !mini)
-    ? [...new Set(sidebarGroups.map(group => group.spaceId))].flatMap(spaceId => {
-        const own = sidebarGroups.filter(group => group.spaceId === spaceId);
-        return [...own.filter(isFavorites), ...orderSidebarChats(own.filter(group => !isFavorites(group)), chatOrder, t`Unread`)];
-      })
+    ? [...sidebarGroups.filter(isFavorites), ...orderSidebarChats(sidebarGroups.filter(group => !isFavorites(group)), chatOrder, t`Unread`)]
     : orderSidebarChats(sidebarGroups, chatOrder, t`Unread`);
-  const allGroups = filtering ? filterSidebarGroups(orderedChats, sidebarFilter, allFolders) : orderedChats;
+  const allGroups = filtering ? filterSidebarGroups(orderedChats, sidebarFilter, folders) : orderedChats;
   const orderedGroups = allGroups.filter(group => mini || filtering || !group.ancestorKeys.some(key => collapsedSidebarSections.has(key)));
   const conversationsOf = (spaceId: string, botId: string, threadId: string) => onOpenConversation?.(spaceId, botId, threadId);
   const preloadTargets = JSON.stringify(onPreloadChats && !filtering
@@ -192,77 +181,64 @@ export function SidebarRoster({
     if (delay) hoverIntent.current = setTimeout(warm, delay);
     else warm();
   };
-  // Inbox flattens the current Space. Split its group chats just like the loose manual rows.
+  // Inbox flattens the folders. Split its group chats just like the loose manual rows.
   const { team: sections, chats } = mini || filtering
     ? { team: orderedGroups, chats: [] }
     : splitRosterChats(orderedGroups.map(group => group.key.endsWith(":inbox")
       ? { ...group, key: "unassigned" } : group), t`Chats`);
   const chatsOpen = !collapsedSidebarSections.has("loose-chats");
-  // The Micos heading of each Space carries "New folder"; folders have their own context menu.
+  // The Micos heading carries "New folder"; folders have their own context menu.
   const isMicosGroup = (group: (typeof orderedGroups)[number]) =>
-    !group.sectionId && !group.emptySpaceId && /(^|:)(unassigned|actions|inbox)$/.test(group.key);
+    !group.sectionId && /(^|:)(unassigned|inbox)$/.test(group.key);
   // Preserve the empty drop target while moving a Mico between folders.
   const isHiddenGroup = (group: (typeof orderedGroups)[number]) =>
-    !draggedBotId && !group.canOpenSpaceSettings && group.key === "unassigned" && !group.bots.length;
+    !draggedBotId && !group.leading && group.key === "unassigned" && !group.bots.length;
   // Merge after splitting loose chats so pinned groups stay in their original position.
-  const pinsBySpace = new Map(sections.filter(isFavorites).map(group => [group.spaceId, group]));
-  const team = !desktop ? sections : sections.flatMap(group => {
-    const pins = pinsBySpace.get(group.spaceId);
-    if (!pins) return [group];
-    if (group !== pins) return isMicosGroup(group) ? [] : [group];
-    const regular = sections.find(item => item.spaceId === group.spaceId && isMicosGroup(item));
-    const scoped = group.key !== "pinned";
+  const pinnedGroup = sections.find(isFavorites);
+  const team = !desktop || !pinnedGroup ? sections : sections.flatMap(group => {
+    if (group !== pinnedGroup) return isMicosGroup(group) ? [] : [group];
+    const regular = sections.find(isMicosGroup);
     return [{
       ...group,
-      key: regular?.key ?? (scoped ? `space:${group.spaceId}:unassigned` : "unassigned"),
-      title: scoped && group.spaceId !== activeSpaceId ? group.spaceName : micosLabel,
-      subtitle: scoped && group.spaceId !== activeSpaceId ? micosLabel : undefined,
+      key: regular?.key ?? "unassigned",
+      title: micosLabel,
       bots: [...group.bots, ...(regular?.bots ?? [])],
     }];
   });
   // Filed Micos can leave no heading. Keep folder creation reachable.
   const bareMicosSpace = !mini && !filtering && sidebarGroups.length > 0 && activeSpaceId &&
-    !team.some(group => group.spaceId === activeSpaceId && isMicosGroup(group) && !isHiddenGroup(group))
+    !team.some(group => isMicosGroup(group) && !isHiddenGroup(group))
     ? activeSpaceId : null;
-  const openHeadingMenu = (anchor: HTMLElement, spaceId: string, position: { x: number; y: number }, micos: boolean, spaceActions: boolean) => {
-    spaceMenuAnchor.current = anchor;
-    setSpaceMenu({ id: spaceId, position, ...(micos ? { newFolder: true, folderOnly: !spaceActions } : {}) });
+  const openHeadingMenu = (anchor: HTMLElement, spaceId: string, position: { x: number; y: number }) => {
+    folderMenuAnchor.current = anchor;
+    setFolderMenu({ spaceId, position });
   };
   const renderGroup = (group: (typeof orderedGroups)[number], groupIndex: number) => {
         if (isHiddenGroup(group)) return null;
         const loose = group.key === "loose-chats";
         const tiles = !mini && isFavorites(group);
-        const pins = desktop && isMicosGroup(group) ? pinsBySpace.get(group.spaceId)?.bots : undefined;
+        const pins = desktop && isMicosGroup(group) ? pinnedGroup?.bots : undefined;
         const favorite = tiles ? group.bots.find(row => row.kind === "bot" && row.chat.id === active?.id && !inGroup) : undefined;
         // A filter shows its matches even inside closed folders.
         const collapsed = loose ? !chatsOpen : !filtering && Boolean(group.title) && collapsedSidebarSections.has(group.key);
-        const currentScope = !filtering && group.spaceId === activeSpaceId && !group.emptySpaceId;
-        const title = !currentScope ? group.title
+        const title = filtering ? group.title
           : tiles ? t`Favorites`
-          : group.key === "unassigned" && (chatOrder === "inbox" || !botSections.length) ? t`Micos`
-          : group.subtitle ?? (group.title === group.spaceName ? t`Micos` : group.title);
-        const subtitle = currentScope ? undefined : group.subtitle;
+          : group.key === "unassigned" && (chatOrder === "inbox" || !botSections.length) ? micosLabel
+          : group.title;
         const pinnedBotIds = pins?.flatMap(item => item.kind === "bot" ? [item.chat.id] : []) ?? [];
         const groupBotIds = group.bots.flatMap((item) =>
           item.kind === "bot" && !(desktop && item.chat.pinned) ? [item.chat.id] : [],
         );
         const micos = isMicosGroup(group);
-        const hasSpaceActions = group.canOpenSpaceSettings;
-        const hasMenu = hasSpaceActions || micos;
         const headerDropTarget: RosterDropTarget | null =
           sidebarChatOrder === "manual" && group.spaceId === bootstrapMe?.spaceId &&
-          !group.emptySpaceId &&
-          (group.sectionId || group.key.endsWith("unassigned"))
+          (group.sectionId || group.key === "unassigned")
             ? { kind: "section", sectionId: group.sectionId }
             : null;
         const headerDropKey = `header:${group.key}`;
         const section = group.sectionId
-          ? (group.spaceId === bootstrapMe?.spaceId
-              ? botSections
-              : (spaces.find((space) => space.id === group.spaceId)?.botSections ?? [])
-            ).find((item) => item.id === group.sectionId)
+          ? botSections.find((item) => item.id === group.sectionId)
           : undefined;
-        const folders = folderTrees.get(group.spaceId) ?? [];
         const folderDepth = folders.find(folder => folder.id === section?.id)?.depth ?? 0;
         const destinations = section ? [null, ...folders].filter(parent => {
           try { assertSidebarFolderParent(folders, section.id, parent?.id ?? null); return true; } catch { return false; }
@@ -279,13 +255,13 @@ export function SidebarRoster({
             data-sidebar-group={group.key}
             className={`flex min-w-0 shrink-0 flex-col gap-0.5 ${mini && groupIndex > 0 ? "mt-2 border-t border-sidebar-border pt-2" : ""}`}
           >
-            {!mini && !loose && (group.title || hasMenu) ? (
+            {!mini && !loose && (group.title || micos) ? (
               // biome-ignore lint/a11y/useSemanticElements: groups sidebar controls, not form fields; Move to remains the keyboard alternative.
               <div
                 role="group"
                 data-roster-drop={rosterDropKey === headerDropKey ? "true" : undefined}
                 className={`${
-                  group.title && hasMenu
+                  group.title && micos
                     ? "grid"
                     : `flex items-center${group.title ? "" : " justify-end"}`
                 } group/space-header sticky top-0 z-10 pb-0.5 ${section ? folderDepth > 0 ? "pt-0" : "pt-2" : "pt-3"} ${mobile ? "" : "rounded-lg"} ${rosterDropKey === headerDropKey ? "bg-sidebar-accent" : mobile ? "bg-background" : "bg-sidebar"}`}
@@ -305,55 +281,34 @@ export function SidebarRoster({
                 }}
               >
                 {group.title ? (
-                  // Prefer the section menu over the space menu when both apply;
-                  // the dedicated space-actions button still opens the space menu.
                   <ContextMenu disabled={!section}>
                     <ContextMenuTrigger
-                      render={
-                        group.emptySpaceId ? <button type="button" /> : <CollapsibleTrigger />
-                      }
-                      className={`flex min-w-0 items-center gap-2 rounded-lg px-2.5 ${mobile ? "min-h-10 justify-start text-[13px] font-semibold tracking-tight text-muted-foreground" : `justify-between py-1 text-xs ${section ? "font-medium text-foreground" : "font-normal text-muted-foreground"}`} ${hasMenu ? "col-start-1 row-start-1 w-full" : "flex-1"}`}
-                      onClick={() => {
-                        if (group.emptySpaceId) {
-                          openSpaceChat(group.emptySpaceId, "/app");
-                        }
-                      }}
+                      render={<CollapsibleTrigger />}
+                      className={`flex min-w-0 items-center gap-2 rounded-lg px-2.5 ${mobile ? "min-h-10 justify-start text-[13px] font-semibold tracking-tight text-muted-foreground" : `justify-between py-1 text-xs ${section ? "font-medium text-foreground" : "font-normal text-muted-foreground"}`} ${micos ? "col-start-1 row-start-1 w-full" : "flex-1"}`}
                       onContextMenu={
                         section
                           ? (event) => event.currentTarget.focus()
-                          : hasMenu
+                          : micos
                             ? (event) => {
                                 event.preventDefault();
-                                openHeadingMenu(event.currentTarget, group.spaceId,
-                                  { x: event.clientX, y: event.clientY }, micos, hasSpaceActions);
+                                openHeadingMenu(event.currentTarget, group.spaceId, { x: event.clientX, y: event.clientY });
                               }
                             : undefined
                       }
-                      aria-label={
-                        group.emptySpaceId
-                          ? t`Open ${headerName({ title, subtitle })}`
-                          : collapsed
-                            ? t`Expand ${headerName({ title, subtitle })}`
-                            : t`Collapse ${headerName({ title, subtitle })}`
-                      }
+                      aria-label={collapsed ? t`Expand ${title}` : t`Collapse ${title}`}
                     >
                       <span
-                        className={`flex min-w-0 items-center gap-1.5 truncate ${hasMenu ? "pe-7" : ""}`}
+                        className={`flex min-w-0 items-center gap-1.5 truncate ${micos ? "pe-7" : ""}`}
                       >
-                        {section && !group.emptySpaceId && <ChevronRight size={13} aria-hidden className={collapsed ? "" : "rotate-90"} />}
+                        {section && <ChevronRight size={13} aria-hidden className={collapsed ? "" : "rotate-90"} />}
                         <span className="truncate">{title}</span>
-                        {!section && !group.emptySpaceId && <span className="text-[11px] tabular-nums">{group.bots.length}</span>}
-                        {subtitle ? (
-                          <span className="ms-0.5 truncate text-muted-foreground">
-                            {subtitle}
-                          </span>
-                        ) : null}
+                        {!section && <span className="text-[11px] tabular-nums">{group.bots.length}</span>}
                       </span>
                       {section ? <span className="ms-auto flex shrink-0 items-center gap-1.5 text-muted-foreground">
                         {collapsed && unread > 0 ? <span className="text-[11px] tabular-nums">{unread}</span> : null}
                         {collapsed ? <Folder size={14} aria-hidden="true" /> : <FolderOpen size={14} aria-hidden="true" />}
-                      </span> : group.emptySpaceId ? null : (
-                        <ChevronRight size={14} aria-hidden className={`ms-auto shrink-0 ${hasMenu ? "me-7" : ""} ${collapsed ? "" : "rotate-90"}`} />
+                      </span> : (
+                        <ChevronRight size={14} aria-hidden className={`ms-auto shrink-0 ${micos ? "me-7" : ""} ${collapsed ? "" : "rotate-90"}`} />
                       )}
                     </ContextMenuTrigger>
                     {section ? (
@@ -394,7 +349,7 @@ export function SidebarRoster({
                     ) : null}
                   </ContextMenu>
                 ) : null}
-                {hasMenu ? (
+                {micos ? (
                   <Button
                     variant="ghost"
                     size="icon-sm"
@@ -403,10 +358,10 @@ export function SidebarRoster({
                         ? `col-start-1 row-start-1 justify-self-end self-center ${mobile ? "size-11" : hoverReveal}`
                         : undefined
                     }
-                    aria-label={group.canOpenSpaceSettings && !pins ? t`Actions for ${group.spaceName}` : t`Actions for ${headerName({ title, subtitle })}`}
+                    aria-label={t`Actions for ${title}`}
                     onClick={(event) => {
                       const rect = event.currentTarget.getBoundingClientRect();
-                      openHeadingMenu(event.currentTarget, group.spaceId, { x: rect.left, y: rect.bottom }, micos, hasSpaceActions);
+                      openHeadingMenu(event.currentTarget, group.spaceId, { x: rect.left, y: rect.bottom });
                     }}
                   >
                     <MoreHorizontal size={14} aria-hidden="true" />
@@ -773,7 +728,7 @@ export function SidebarRoster({
                   revision={favorite.chat.conversations?.revision} activeThreadId={activeThreadId}
                   onOpen={threadId => conversationsOf(favorite.chat.spaceId, favorite.chat.id, threadId)} />
               )}
-              {micos && group.spaceId === activeSpaceId && !mini && (!filtering || creatingFolder) && chatFolders}
+              {micos && !mini && (!filtering || creatingFolder) && chatFolders}
             </CollapsibleContent>
           </Collapsible>
         );
@@ -791,19 +746,18 @@ export function SidebarRoster({
         <div data-testid="sidebar-micos-heading" className="flex shrink-0 items-center justify-between gap-1 pt-3 ps-2.5 text-xs text-muted-foreground"
           onContextMenu={event => {
             event.preventDefault();
-            openHeadingMenu(event.currentTarget, bareMicosSpace, { x: event.clientX, y: event.clientY }, true, false);
+            openHeadingMenu(event.currentTarget, bareMicosSpace, { x: event.clientX, y: event.clientY });
           }}>
           <span>{t`Micos`}</span>
           <Button variant="ghost" size="icon-sm" className={mobile ? "size-11" : undefined}
             aria-label={t`Actions for ${micosLabel}`}
             onClick={event => {
               const rect = event.currentTarget.getBoundingClientRect();
-              openHeadingMenu(event.currentTarget, bareMicosSpace, { x: rect.left, y: rect.bottom }, true, false);
+              openHeadingMenu(event.currentTarget, bareMicosSpace, { x: rect.left, y: rect.bottom });
             }}><MoreHorizontal size={14} aria-hidden="true" /></Button>
         </div>
       ) : null}
       {bareMicosSpace && chatFolders}
-      {!mini && projects}
       {!mini && !filtering && (chats.length > 0 || directChats) && (
         <section className="mt-2 min-w-0 shrink-0">
           <div className="flex items-center">
@@ -811,12 +765,6 @@ export function SidebarRoster({
               className="min-w-0 flex-1 justify-between px-2 text-xs font-medium text-muted-foreground">
               {t`Chats`}<ChevronRight size={14} aria-hidden className={chatsOpen ? "rotate-90" : ""} />
             </Button>
-            {chats.map(group => group.canOpenSpaceSettings && <Button key={group.key} size="icon-sm" variant="ghost"
-              aria-label={t`Actions for ${group.spaceName}`} onClick={event => {
-                spaceMenuAnchor.current = event.currentTarget;
-                const rect = event.currentTarget.getBoundingClientRect();
-                setSpaceMenu({ id: group.spaceId, position: { x: rect.left, y: rect.bottom } });
-              }}><MoreHorizontal size={14} /></Button>)}
           </div>
           {chats.map(renderGroup)}
           {chatsOpen && directChats}
@@ -824,11 +772,6 @@ export function SidebarRoster({
       )}
     </>
   );
-}
-
-/** A space section header's name as one phrase, for accessible labels. */
-function headerName(group: { title?: string | null; subtitle?: string }): string {
-  return group.subtitle ? `${group.title}, ${group.subtitle}` : (group.title ?? "");
 }
 
 function formatRosterTime(isoDate?: string | null): string {

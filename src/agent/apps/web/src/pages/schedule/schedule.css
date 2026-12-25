@@ -23,21 +23,6 @@
 .rk-schedule-shell[data-task-desktop="true"] .rk-schedule-header {
   height: 51px;
 }
-.rk-schedule-space {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  width: 200px;
-  min-width: 0;
-  flex-shrink: 0;
-  font-size: 13px;
-  font-weight: 600;
-}
-.rk-schedule-space > span {
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
 .rk-schedule-divider {
   width: 1px;
   height: 20px;
@@ -432,11 +417,6 @@
     font-size: 12px;
     color: var(--muted-foreground);
     margin-bottom: 12px;
-  }
-  .rk-schedule-space {
-    width: auto;
-    max-width: 116px;
-    margin-inline-end: auto;
   }
   .rk-schedule-divider,
   [data-schedule-forward] {

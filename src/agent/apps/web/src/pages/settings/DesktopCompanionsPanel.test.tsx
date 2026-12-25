@@ -15,7 +15,7 @@ beforeEach(() => {
   mock.save.mockImplementation(async value => value);
 });
 afterEach(async () => { await act(async () => root.unmount()); host.remove(); vi.unstubAllGlobals(); });
-async function render() { await act(async () => root.render(<DesktopCompanionsPanel kind="island" bots={[]} accountId="owner" spaces={[{ id: "current", name: "Work" }]} />)); }
+async function render() { await act(async () => root.render(<DesktopCompanionsPanel kind="island" bots={[]} accountId="owner" currentSpaceId="current" />)); }
 function native() { mock.bridge = { companions: { state: async () => structuredClone(DEFAULT_DESKTOP_COMPANIONS), displays: async () => [], save: mock.save } }; }
 async function slide(value: string) {
   const slider = host.querySelector<HTMLInputElement>('input[aria-label="Width"]')!;
@@ -36,10 +36,18 @@ it("saves dimensions on release and preserves the previous value after a disk fa
   expect(host.querySelector<HTMLInputElement>('input[aria-label="Width"]')?.value).toBe("100");
   expect(host.querySelector('[role="alert"]')?.textContent).toContain("Could not save");
 });
-it("keeps current spaces selected when changing the policy for future spaces", async () => {
-  native(); await render(); const label = [...host.querySelectorAll("label")].find(e => e.textContent === "Include future projects")!;
-  await act(async () => host.querySelector<HTMLButtonElement>(`[id="${label.htmlFor}"]`)!.click());
-  expect(mock.save).toHaveBeenLastCalledWith(expect.objectContaining({ island: expect.objectContaining({ futureScopes: false, scopes: { '["owner","current"]': true } }) }));
+it("shows the island again for an account that had turned it off", async () => {
+  native(); mock.bridge.companions.state = async () => {
+    const value = structuredClone(DEFAULT_DESKTOP_COMPANIONS);
+    return { ...value, island: { ...value.island, shown: true, futureScopes: true, scopes: { '["owner","current"]': false } } };
+  };
+  await render();
+  const toggle = () => [...host.querySelectorAll(".rk-settings-row")].find(row => row.textContent?.includes("Show status at the top of the screen"))!
+    .querySelector<HTMLElement>('[role="switch"]')!;
+  expect(toggle().getAttribute("aria-checked")).toBe("false");
+  await act(async () => toggle().click());
+  expect(mock.save).toHaveBeenLastCalledWith(expect.objectContaining({ island: expect.objectContaining({ shown: true, scopes: { '["owner","current"]': true } }) }));
+  expect(toggle().getAttribute("aria-checked")).toBe("true");
 });
 
 it("offers a dock preview and commits size with keyboard release", async () => {

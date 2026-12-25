@@ -8,7 +8,7 @@ import { desktopBridge } from "../../lib/desktop";
 import { appPath } from "../../lib/app-path";
 import "./island-settings.css";
 
-export function DesktopCompanionsPanel({ kind, bots, onBusyChange, accountId, spaces = [], currentSpaceId }: { kind: "dock" | "island"; bots: Bot[]; onBusyChange?: (busy: boolean) => void; accountId?: string; spaces?: { id: string; name: string; isDefault?: boolean }[]; currentSpaceId?: string | null }) {
+export function DesktopCompanionsPanel({ kind, bots, onBusyChange, accountId, currentSpaceId }: { kind: "dock" | "island"; bots: Bot[]; onBusyChange?: (busy: boolean) => void; accountId?: string; currentSpaceId?: string | null }) {
   const { t } = useLingui(); const id = useId(); const bridge = desktopBridge()?.companions;
   const previewOnly = !bridge;
   const [value, setValue] = useState<DesktopCompanionPreferences | undefined>(() => previewOnly ? structuredClone(DEFAULT_DESKTOP_COMPANIONS) : undefined);
@@ -41,7 +41,10 @@ export function DesktopCompanionsPanel({ kind, bots, onBusyChange, accountId, sp
     try { setValue(await bridge.save(next)); window.dispatchEvent(new Event("mycellios:companion-preferences")); return true; } catch { setError(t`Could not save this preference.`); return false; } finally { lock.current = false; setBusy(false); }
   }
   if (!bridge && !previewOnly) return <p className="text-sm text-muted-foreground">{t`Restart the updated desktop app to manage computer settings here.`}</p>;
-  const shown = value?.[kind].shown === true;
+  // The island keeps a choice per account; turning it on also clears an earlier "off" for this one.
+  const islandScope = kind === "island" && value?.island.scopes && accountId ? JSON.stringify([accountId, currentSpaceId || null]) : null;
+  const shown = value?.[kind].shown === true &&
+    (islandScope === null || (value.island.scopes?.[islandScope] ?? value.island.futureScopes ?? true));
   const toggle = (key: string, title: string, description: string, checked: boolean, change: (v: boolean) => void, disabled = false) =>
     <SettingsRow label={<Label htmlFor={`${id}-${key}`}>{title}</Label>} description={description}
       control={<Switch id={`${id}-${key}`} checked={checked} disabled={busy || disabled} onCheckedChange={change} />} />;
@@ -53,7 +56,9 @@ export function DesktopCompanionsPanel({ kind, bots, onBusyChange, accountId, sp
       <SettingsGroup title={t`Behavior`}>
         {toggle("shown", kind === "dock" ? t`Show the Mico dock` : t`Show status at the top of the screen`,
           kind === "dock" ? t`Open a Mico from any application.` : t`Follow your Micos from a small window at the top of the screen.`, shown,
-          checked => void save({ ...value, [kind]: { ...value[kind], shown: checked } }))}
+          checked => void save(islandScope !== null && checked
+            ? { ...value, island: { ...value.island, shown: true, scopes: { ...value.island.scopes, [islandScope]: true } } }
+            : { ...value, [kind]: { ...value[kind], shown: checked } }))}
         {kind === "island" ? <>
           {toggle("idle", t`Show when idle`, t`Keep the island visible when no Mico is working.`, value.island.idle,
             idle => void save({ ...value, island: { ...value.island, idle } }), !shown)}
@@ -86,20 +91,6 @@ export function DesktopCompanionsPanel({ kind, bots, onBusyChange, accountId, sp
       </SettingsGroup>
       {kind === "dock" && <DockPreview bots={bots.filter(bot => !bot.archivedAt && value.dock.agents[bot.id] !== false).slice(0, 4)} edge={value.dock.edge} size={dockSizeDraft ?? value.dock.size ?? 100} />}
       {kind === "island" ? <>
-        {value.island.scopes && accountId && <SettingsGroup title={t`Projects`}>
-          <p className="px-4 py-3 text-xs text-muted-foreground">{t`Choose where the island appears. It only shows activity from the current selection.`}</p>
-          {(spaces.length ? spaces : [{ id: currentSpaceId ?? "", name: "Mycellios" }]).map(space => {
-            const scope = JSON.stringify([accountId, space.id || null]);
-            return <SettingsRow key={scope} label={<span className="flex items-center gap-3"><img src={appPath("/mycellios/app-icon-v2-192.png")} alt="" className="size-7 rounded-lg" />{space.isDefault ? t`Account` : space.name}</span>}
-              control={<Switch aria-label={`${t`Show island`}: ${space.isDefault ? t`Account` : space.name}`} disabled={busy} checked={value.island.scopes[scope] ?? value.island.futureScopes}
-                onCheckedChange={checked => void save({ ...value, island: { ...value.island, scopes: { ...value.island.scopes, [scope]: checked } } })} />} />;
-          })}
-          {toggle("future", t`Include future projects`, t`New projects follow this preference until you choose otherwise.`, value.island.futureScopes, checked => {
-            const scopes = { ...value.island.scopes };
-            for (const space of spaces.length ? spaces : [{ id: currentSpaceId ?? "" }]) { const key = JSON.stringify([accountId, space.id || null]); scopes[key] ??= value.island.futureScopes; }
-            void save({ ...value, island: { ...value.island, scopes, futureScopes: checked } });
-          })}
-        </SettingsGroup>}
         <SettingsGroup title={t`Size`}>
           <div className="island-previews" aria-label={t`Island size preview`}>
             {(["built-in", "external"] as const).map(screen => <figure key={screen}>

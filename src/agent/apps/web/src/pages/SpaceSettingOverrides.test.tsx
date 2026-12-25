@@ -7,12 +7,10 @@ import type { Root } from "react-dom/client";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
-const { spaceSettings, engines, rpcForSpace, panels } = vi.hoisted(() => {
+const { spaceSettings, rpcForSpace, panels } = vi.hoisted(() => {
   const spaceSettings = { overrides: vi.fn(), setOverride: vi.fn() };
-  const engines = { list: vi.fn(), installOpenCode: vi.fn() };
   return {
     spaceSettings,
-    engines,
     // The other namespaces are only refreshed after a change.
     rpcForSpace: vi.fn((_spaceId: string) => ({
       spaceSettings,
@@ -21,7 +19,6 @@ const { spaceSettings, engines, rpcForSpace, panels } = vi.hoisted(() => {
       voice: {},
       approvalRules: {},
       autoReview: {},
-      engines,
     })),
     panels: [] as string[],
   };
@@ -76,7 +73,9 @@ let container: HTMLDivElement;
 let root: Root;
 
 async function render(setting: SpaceSetting = "models") {
-  const children = <SpaceSettingOverrides setting={setting} onClose={() => undefined} onRequestLeave={(next) => next()} />;
+  const children = <SpaceSettingOverrides setting={setting} onClose={() => undefined} onRequestLeave={(next) => next()}>
+    <div data-testid="account-panel" />
+  </SpaceSettingOverrides>;
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   await act(async () => {
     root.render(
@@ -89,23 +88,14 @@ async function render(setting: SpaceSetting = "models") {
   });
 }
 
-function button(label: string) {
-  return container.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`);
-}
-
-async function click(label: string) {
-  const target = button(label);
-  if (!target) throw new Error(`Missing ${label}`);
-  await act(async () => target.click());
-}
+const panel = (name: string) => container.querySelector(`[data-testid="${name}-panel"]`);
+const restore = () => [...container.querySelectorAll("button")].find((item) => item.textContent === "Use account defaults");
 
 beforeEach(() => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   panels.length = 0;
   spaceSettings.overrides.mockReset();
   spaceSettings.setOverride.mockReset();
-  engines.list.mockReset().mockResolvedValue([{ id: "opencode", name: "OpenCode", available: true }]);
-  engines.installOpenCode.mockReset();
   container = document.createElement("div");
   document.body.append(container);
   root = createRoot(container);
@@ -117,77 +107,36 @@ afterEach(async () => {
   vi.unstubAllGlobals();
 });
 
-it("follows the account until a setting is customized, then edits the Space's own copy", async () => {
-  spaceSettings.overrides.mockResolvedValue([]);
-  spaceSettings.setOverride.mockImplementation(
-    async ({ setting, enabled }: { setting: string; enabled: boolean }) =>
-      enabled ? [setting] : [],
-  );
+it("shows the account's own panel when the personal Space customizes nothing", async () => {
+  spaceSettings.overrides.mockResolvedValue(["voice"]);
+  await render("models");
+  await vi.waitFor(() => expect(spaceSettings.overrides).toHaveBeenCalled());
+  expect(panel("account")).not.toBeNull();
+  expect(restore()).toBeUndefined();
+  expect(panels).toEqual([]);
+});
+
+it("edits the copy in effect and returns to the account defaults", async () => {
+  spaceSettings.overrides.mockResolvedValue(["voice"]);
+  spaceSettings.setOverride.mockResolvedValue([]);
   await render("voice");
-  await vi.waitFor(() => expect(button("Customize Voice")).not.toBeNull());
-  expect(button("Customize Voice")?.textContent).toBe("Customize");
-  expect(button("Customize Approvals")).toBeNull();
-  expect(container.textContent?.match(/Your defaults/g)).toHaveLength(1);
-  expect(panels).toEqual([]);
-  // The calls go to the space these settings are bound to, not the selected one.
-  expect(rpcForSpace).toHaveBeenCalledWith("space-a");
-
-  await click("Customize Voice");
-  expect(spaceSettings.setOverride).toHaveBeenLastCalledWith({ setting: "voice", enabled: true });
-  await vi.waitFor(() =>
-    expect(container.querySelector('[data-testid="voice-panel"]')).not.toBeNull(),
-  );
+  await vi.waitFor(() => expect(panel("voice")).not.toBeNull());
+  expect(panel("account")).toBeNull();
   expect(new Set(panels)).toEqual(new Set(["voice:space"]));
-  expect(button("Use defaults for Voice")?.textContent).toBe("Use defaults");
-  expect(container.textContent).not.toContain("Your defaults");
-
-  await click("Use defaults for Voice");
-  expect(spaceSettings.setOverride).toHaveBeenLastCalledWith({ setting: "voice", enabled: false });
-  await vi.waitFor(() => expect(container.querySelector('[data-testid="voice-panel"]')).toBeNull());
-  expect(button("Customize Voice")).not.toBeNull();
+  // The calls go to the space these settings are bound to.
+  expect(rpcForSpace).toHaveBeenCalledWith("space-a");
+  await act(async () => restore()!.click());
+  expect(spaceSettings.setOverride).toHaveBeenCalledExactlyOnceWith({ setting: "voice", enabled: false });
+  await vi.waitFor(() => expect(panel("account")).not.toBeNull());
+  expect(panel("voice")).toBeNull();
 });
 
-it("opens the panels a Space already customizes", async () => {
-  spaceSettings.overrides.mockResolvedValue(["models", "confirmations"]);
+it("keeps the customized settings when returning to the defaults fails", async () => {
+  spaceSettings.overrides.mockResolvedValue(["models"]);
+  spaceSettings.setOverride.mockRejectedValue(new Error("Could not save this"));
   await render();
-  await vi.waitFor(() =>
-    expect(container.querySelector('[data-testid="models-panel"]')).not.toBeNull(),
-  );
-  expect(container.querySelector('[data-testid="confirmations-panel"]')).toBeNull();
-  expect(container.querySelector('[data-testid="voice-panel"]')).toBeNull();
-  await vi.waitFor(() => expect(container.textContent).toContain("OpenCode"));
-  expect(new Set(panels)).toEqual(new Set(["models:space"]));
-});
-
-it("keeps the row as it was when customizing fails", async () => {
-  spaceSettings.overrides.mockResolvedValue([]);
-  spaceSettings.setOverride.mockRejectedValue(new Error("Space is unavailable"));
-  await render();
-  await vi.waitFor(() => expect(button("Customize Models")).not.toBeNull());
-  await click("Customize Models");
-  await vi.waitFor(() => expect(container.textContent).toContain("Space is unavailable"));
-  expect(button("Customize Models")).not.toBeNull();
-  expect(panels).toEqual([]);
-});
-
-it("downloads the built-in CLI for the edited space and shows the managed version", async () => {
-  spaceSettings.overrides.mockResolvedValue([]);
-  engines.list.mockResolvedValue([
-    { id: "opencode", name: "OpenCode", available: false, canInstall: true },
-  ]);
-  engines.installOpenCode.mockImplementation(async () => {
-    engines.list.mockResolvedValue([
-      { id: "opencode", name: "OpenCode", available: true, managedVersion: "1.19.5" },
-    ]);
-    return { installed: true };
-  });
-  await render();
-  const download = () => [...container.querySelectorAll("button")].find(
-    (item) => item.textContent === "Download",
-  );
-  await vi.waitFor(() => expect(download()).toBeDefined());
-  await act(async () => download()?.click());
-  await vi.waitFor(() => expect(container.textContent).toContain("Version 1.19.5 · Downloaded by Mycellios"));
-  expect(engines.installOpenCode).toHaveBeenCalledOnce();
-  expect(download()).toBeUndefined();
+  await vi.waitFor(() => expect(restore()).toBeDefined());
+  await act(async () => restore()!.click());
+  await vi.waitFor(() => expect(container.querySelector('[role="alert"]')?.textContent).toBe("Could not save this"));
+  expect(panel("models")).not.toBeNull();
 });

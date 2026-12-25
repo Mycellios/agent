@@ -4,7 +4,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createRoot } from "react-dom/client";
 import { useRef, useState } from "react";
 import { MemoryRouter } from "react-router-dom";
-import type { Bot, Routine, Space, Workflow, WorkflowExecution } from "@mycellios/contracts";
+import type { Bot, Routine, Workflow, WorkflowExecution } from "@mycellios/contracts";
 import { Button } from "@mycellios/ui-web";
 import { createSpaceRpc } from "../../src/lib/rpc";
 import { SpaceRpcProvider } from "../../src/lib/space-rpc";
@@ -26,7 +26,6 @@ i18n.load("en", {}); i18n.activate("en");
 document.documentElement.setAttribute("data-theme", "light");
 const stamp = new Date().toISOString(), spaceId = "fixture-space", scope = "fixture-owner/fixture-space";
 const bots = [{ id: "fixture-mico", name: "Fixture Mico", color: "#9B5CF6", status: "idle", spaceId }] as Bot[];
-const spaces = [{ id: spaceId, name: "Synthetic workspace", bots, groups: [] }] as unknown as Space[];
 let routine = { id: "fixture-routine", botId: bots[0]!.id, name: "Fixture reminder", prompt: "Synthetic reminder only", active: false,
   crons: ["0 9 * * 1-5"], timezone: "Europe/Madrid", watch: null, nextRunAt: null, lastRunAt: null, createdAt: stamp, updatedAt: stamp } as Routine;
 let flows: Workflow[] = [];
@@ -97,7 +96,7 @@ function Preview() {
     setBots: () => {}, refreshThread: async () => { throw new Error("No transcript in fixture"); },
     setPanel: panel => setRoutinePanel(panel === "routine"), messageProviders: [],
   });
-  const exit = () => setPage("tasks"), onSpace = () => {};
+  const exit = () => setPage("tasks");
   return <div className="flex h-dvh min-h-0 flex-col">
     <div className="shrink-0 bg-warning px-3 py-1 text-xs text-background">Synthetic UI fixture — no real account or execution</div>
     <div data-workspace-chrome="compact" className={`flex min-h-0 flex-1 ${["tasks", "schedule", "usage", "marketplace"].includes(page) ? `rk-task-shell rk-${page === "marketplace" ? "market" : page}-shell` : "bg-background text-foreground"}`}>
@@ -110,10 +109,10 @@ function Preview() {
         <nav className="flex shrink-0 flex-wrap gap-1 p-1 md:hidden" aria-label="Fixture pages">{["tasks", "routines", "workflows", "schedule", "usage", "marketplace"].map(name => <Button key={name} variant="ghost" size="sm" onClick={() => setPage(name)}>{name}</Button>)}</nav>
         {page === "marketplace" ? <MarketplaceWorkspace tab={tab} onTab={setTab} scope={scope} bots={bots} activeBotId={bots[0]!.id} onExit={exit} onMcp={exit} onCreated={() => {}} onShowBot={exit} onBotsChanged={async () => {}} onCreateBot={exit}/> :
         page === "routines" ? <RoutineWorkspace bot={bots[0]!} scope={scope} client={client} selectedId={routineId} onSelect={selectRoutine} onEdit={routineEditor.startRoutine} onPrepareMorningBriefing={routineEditor.prepareMorningBriefing} onAsk={exit} onExit={exit} onNavigation={exit} editorOpen={routinePanel} messages={[]}/> :
-        page === "workflows" ? <WorkflowWorkspace client={client} scope={scope} bots={bots} spaces={spaces} spaceId={spaceId} onSpace={onSpace} onExit={exit} onNavigation={exit}/> :
-        page === "schedule" ? <ScheduleWorkspace client={client} scope={scope} bots={bots} spaces={spaces} spaceId={spaceId} onSpace={onSpace} onExit={exit} onOpenRoutine={() => setPage("routines")} onShowBot={exit} onCreateRoutine={() => setPage("routines")}/> :
-        page === "usage" ? <UsageWorkspace client={client} scope={scope} bots={bots} spaces={spaces} spaceId={spaceId} onSpace={onSpace} onExit={exit} onPreferences={exit}/> :
-        <TasksWorkspace client={client} scope={scope} bots={bots} spaces={spaces} spaceId={spaceId} onSpace={onSpace} initialBotId={bots[0]!.id} selectedId={taskId} onSelect={selectTask} onExit={exit} agentsOpen={agentsOpen} onToggleAgents={() => setAgentsOpen(value => !value)}/>}
+        page === "workflows" ? <WorkflowWorkspace client={client} scope={scope} bots={bots} spaceId={spaceId} onExit={exit} onNavigation={exit}/> :
+        page === "schedule" ? <ScheduleWorkspace client={client} scope={scope} bots={bots} spaceId={spaceId} onExit={exit} onOpenRoutine={() => setPage("routines")} onShowBot={exit} onCreateRoutine={() => setPage("routines")}/> :
+        page === "usage" ? <UsageWorkspace client={client} scope={scope} bots={bots} onExit={exit} onPreferences={exit}/> :
+        <TasksWorkspace client={client} scope={scope} bots={bots} initialBotId={bots[0]!.id} selectedId={taskId} onSelect={selectTask} onExit={exit} agentsOpen={agentsOpen} onToggleAgents={() => setAgentsOpen(value => !value)}/>}
       </main>
       {page === "routines" && routinePanel && routineEditor.editorProps ? (
         <aside aria-label="Routine draft" className="w-96 max-w-full shrink-0 border-s border-border">

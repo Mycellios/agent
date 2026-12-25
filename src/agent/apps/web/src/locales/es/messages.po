@@ -162,10 +162,6 @@ msgstr "Pantalla de {0}"
 msgid "{amount} / {period}"
 msgstr ""
 
-#: src/pages/shell/dialogs.tsx
-msgid "{botCount, plural, one {Delete {name} and its # bot?} other {Delete {name} and its # bots?}}"
-msgstr "{botCount, plural, one {¿Eliminar {name} y su # Mico?} other {¿Eliminar {name} y sus # Micos?}}"
-
 #: src/pages/shell/computer-view.tsx
 msgid "{botName}’s computer"
 msgstr "Computadora de {botName}"
@@ -851,10 +847,6 @@ msgstr "a las {timeSelect}"
 msgid "Attach"
 msgstr "Adjuntar"
 
-#: src/pages/shell/composer.tsx
-msgid "Attach file"
-msgstr "Adjuntar archivo"
-
 #: src/pages/shell/chat-context.tsx
 #: src/pages/shell/chat-shared.ts
 msgid "Attachment"
@@ -1345,11 +1337,6 @@ msgstr "Código"
 msgctxt "email sign-in"
 msgid "Code"
 msgstr "Código"
-
-#. placeholder {0}: group.title
-#: src/pages/shell/sidebar-roster.tsx
-msgid "Collapse {0}"
-msgstr "Contraer {0}"
 
 #: src/pages/shell/message-view.tsx
 msgid "Collapse {label}"
@@ -2208,14 +2195,6 @@ msgstr "Cabecera personalizada"
 msgid "Customer support"
 msgstr "Atención al cliente"
 
-#: src/pages/SpaceSettingOverrides.tsx
-msgid "Customize"
-msgstr "Personalizar"
-
-#: src/pages/SpaceSettingOverrides.tsx
-msgid "Customize {label}"
-msgstr "Personalizar {label}"
-
 #: src/pages/shell/avatar-studio-popover.tsx
 msgid "Customize bot avatar"
 msgstr "Personalizar avatar del Mico"
@@ -2628,11 +2607,6 @@ msgstr "Token de Executor"
 #: src/pages/shell/message-cards.tsx
 msgid "Expand"
 msgstr "Expandir"
-
-#. placeholder {0}: group.title
-#: src/pages/shell/sidebar-roster.tsx
-msgid "Expand {0}"
-msgstr "Expandir {0}"
 
 #: src/pages/shell/message-view.tsx
 msgid "Expand {label}"
@@ -3319,10 +3293,6 @@ msgstr "Medio"
 #: src/lib/identity-display.ts
 msgid "Member"
 msgstr "Miembro"
-
-#: src/pages/SpaceMicosPanel.tsx
-msgid "Member conversations"
-msgstr "Conversaciones de miembros"
 
 #. placeholder {0}: selected.length
 #: src/pages/GroupPanel.tsx
@@ -5673,14 +5643,6 @@ msgstr "Usa Conectar para verificar la clave."
 msgid "Use default guidance"
 msgstr "Usar las instrucciones predeterminadas"
 
-#: src/pages/SpaceSettingOverrides.tsx
-msgid "Use defaults"
-msgstr "Usar predeterminados"
-
-#: src/pages/SpaceSettingOverrides.tsx
-msgid "Use defaults for {label}"
-msgstr "Usar predeterminados en {label}"
-
 #: src/components/ModelCredits.tsx
 msgid "Use my subscription or API key"
 msgstr ""
@@ -5925,10 +5887,6 @@ msgstr "Tienes el control"
 msgid "Your Anthropic"
 msgstr "Tu Anthropic"
 
-#: src/pages/SpaceSettingOverrides.tsx
-msgid "Your defaults"
-msgstr "Tus predeterminados"
-
 #: src/pages/Auth.tsx
 msgid "Your email address"
 msgstr "Tu dirección de correo"
@@ -6113,10 +6071,6 @@ msgstr "Modelos de respaldo"
 #: src/pages/MessagingSettingsOverlay.tsx
 msgid "Bot to link"
 msgstr "Mico a vincular"
-
-#: src/pages/MessagingSettingsOverlay.tsx
-msgid "Channels"
-msgstr "Canales"
 
 #: src/pages/MessagingSettingsOverlay.tsx
 msgid "Chat apps"
@@ -9943,9 +9897,6 @@ msgstr "Esta conexión no devolvió modelos en su catálogo."
 msgid "This model is already enabled on another connection. Use it from that connection."
 msgstr "Este modelo ya está habilitado en otra conexión. Selecciónalo desde allí."
 
-msgid "Available in each Mico’s Agent engine settings."
-msgstr "Disponible en los ajustes del motor de cada Mico."
-
 msgid "Uses OpenCode in an isolated profile without your local sign-in."
 msgstr "Usa OpenCode en un perfil aislado, sin usar la sesión de este equipo."
 
@@ -12192,10 +12143,6 @@ msgstr "Mostrar el estado en la parte superior de la pantalla"
 #: src/pages/settings/DesktopCompanionsPanel.tsx
 msgid "Choose where the island appears. It only shows activity from the selected space."
 msgstr "Elige dónde aparece la isla. Solo muestra la actividad del espacio seleccionado."
-
-#: src/pages/settings/DesktopCompanionsPanel.tsx
-msgid "Show island"
-msgstr "Mostrar isla"
 
 #: src/pages/settings/DesktopCompanionsPanel.tsx
 msgid "Show spaces added later"
@@ -15793,41 +15740,9 @@ msgstr "Abre Mycellios en ese PC para iniciar sesión en Claude Code."
 msgid "Could not reach the PC. Try again."
 msgstr "No se pudo contactar con el PC. Inténtalo de nuevo."
 
-#: src/pages/SettingsOverlay.tsx
-msgid "Members"
-msgstr "Miembros"
-
-#: src/pages/SpaceMembersPanel.tsx
-msgid "Admin"
-msgstr "Administrador"
-
-#: src/pages/SpaceMembersPanel.tsx
-msgid "Role"
-msgstr "Rol"
-
-#: src/pages/SpaceMembersPanel.tsx
-msgid "Invite"
-msgstr "Invitar"
-
-#: src/pages/SpaceMembersPanel.tsx
-msgid "Invite link"
-msgstr "Enlace de invitación"
-
-#: src/pages/SpaceMembersPanel.tsx
-msgid "Email not sent. Share the link instead."
-msgstr "No se envió el correo. Comparte el enlace."
-
-#: src/pages/SpaceMembersPanel.tsx
-msgid "Expires {date}"
-msgstr "Caduca el {date}"
-
 #: src/pages/SpaceMembersPanel.tsx
 msgid "Leave space"
 msgstr "Salir del espacio"
-
-#: src/pages/SpaceMembersPanel.tsx
-msgid "Leave {space}?"
-msgstr "¿Salir de {space}?"
 
 #: src/lib/user-error.ts
 #: src/pages/SpaceInvite.tsx
@@ -15835,20 +15750,8 @@ msgid "This invitation is no longer valid."
 msgstr "Esta invitación ya no es válida."
 
 #: src/pages/SpaceInvite.tsx
-msgid "Sign in to accept this invitation."
-msgstr "Inicia sesión para aceptar esta invitación."
-
-#: src/pages/SpaceInvite.tsx
 msgid "You are already in this space."
 msgstr "Ya estás en este espacio."
-
-#: src/pages/SpaceInvite.tsx
-msgid "Invited by {inviter}"
-msgstr "Te invitó {inviter}"
-
-#: src/pages/SpaceInvite.tsx
-msgid "Join"
-msgstr "Unirme"
 
 #: src/lib/user-error.ts
 msgid "This space is full."
@@ -15869,10 +15772,6 @@ msgstr "Verifica tu dirección de correo para aceptar esta invitación."
 #: src/lib/user-error.ts
 msgid "Too many email invitations today. Try again tomorrow."
 msgstr "Demasiadas invitaciones por correo hoy. Inténtalo mañana."
-
-#: src/pages/SpaceInvite.tsx
-msgid "{owner} can read your conversations with their Micos."
-msgstr "{owner} puede leer tus conversaciones con sus Micos."
 
 #: src/lib/user-error.ts
 msgid "Only the person who started this conversation can write in it."
@@ -16011,14 +15910,6 @@ msgid "Allow programs your Micos launch on This PC to use their AI. This applies
 msgstr "Permite que los programas que tus Micos abran en Este PC usen su IA. Solo se aplica en los espacios donde tú gestionas la facturación."
 
 #: src/pages/SpaceMicosPanel.tsx
-msgid "Shared Micos"
-msgstr "Micos compartidos"
-
-#: src/pages/SpaceMicosPanel.tsx
-msgid "Who can chat with this Mico"
-msgstr "Quién puede chatear con este Mico"
-
-#: src/pages/SpaceMicosPanel.tsx
 msgid "Everyone in this Space"
 msgstr "Todo el mundo en este Space"
 
@@ -16027,20 +15918,8 @@ msgid "Selected people"
 msgstr "Personas seleccionadas"
 
 #: src/pages/SpaceMicosPanel.tsx
-msgid "Daily Credits per person, paid by the Mico owner"
-msgstr "Créditos diarios por persona, a cargo del propietario del Mico"
-
-#: src/pages/SpaceMicosPanel.tsx
 msgid "Save sharing"
 msgstr "Guardar acceso"
-
-#: src/pages/SpaceMicosPanel.tsx
-msgid "No Micos have been shared with you."
-msgstr "Nadie ha compartido Micos contigo."
-
-#: src/pages/SpaceMicosPanel.tsx
-msgid "Close conversation"
-msgstr "Cerrar conversación"
 
 #: src/pages/shell/native-engine-install.tsx
 msgid "Update {name} to {version} on this PC? It downloads {size} from npm ({packageName}) and checks it before it runs. New {name} turns wait while it is checked."
@@ -16123,14 +16002,6 @@ msgid "Hide token"
 msgstr "Ocultar token"
 
 #: src/pages/SpaceMembersPanel.tsx
-msgid "Created an invitation"
-msgstr "Creó una invitación"
-
-#: src/pages/SpaceMembersPanel.tsx
-msgid "Revoked an invitation"
-msgstr "Revocó una invitación"
-
-#: src/pages/SpaceMembersPanel.tsx
 msgid "Joined the Space"
 msgstr "Se unió al Espacio"
 
@@ -16139,40 +16010,12 @@ msgid "Left the Space"
 msgstr "Salió del Espacio"
 
 #: src/pages/SpaceMembersPanel.tsx
-msgid "Removed a member"
-msgstr "Quitó a un miembro"
-
-#: src/pages/SpaceMembersPanel.tsx
-msgid "Changed a member's role"
-msgstr "Cambió el rol de un miembro"
-
-#: src/pages/SpaceMembersPanel.tsx
-msgid "Changed Mico sharing"
-msgstr "Cambió quién puede usar el Mico"
-
-#: src/pages/SpaceMembersPanel.tsx
 msgid "Space activity"
 msgstr "Actividad del Espacio"
 
 #: src/pages/SpaceMembersPanel.tsx
-msgid "Hide activity"
-msgstr "Ocultar actividad"
-
-#: src/pages/SpaceMembersPanel.tsx
-msgid "Show activity"
-msgstr "Mostrar actividad"
-
-#: src/pages/SpaceMembersPanel.tsx
 msgid "No Space activity yet."
 msgstr "Aún no hay actividad en el Espacio."
-
-#: src/pages/SpaceMembersPanel.tsx
-msgid "Load earlier activity"
-msgstr "Cargar actividad anterior"
-
-#: src/pages/shell/dialogs.tsx
-msgid "{otherMemberCount, plural, one {This removes access for # other member and cannot be undone.} other {This removes access for # other members and cannot be undone.}}"
-msgstr "{otherMemberCount, plural, one {Otro miembro perderá el acceso. Esta acción no se puede deshacer.} other {# miembros más perderán el acceso. Esta acción no se puede deshacer.}}"
 
 msgid "Prepare morning briefing"
 msgstr "Preparar resumen matinal"
@@ -18211,58 +18054,6 @@ msgstr "¿Usas AntSeed en este equipo? Abre AntSeed Desktop, deja la URL sugerid
 msgid "Using a remote gateway? Copy its API URL in AntSeed Desktop under Settings → Gateway, or from the top of its console. Use a key issued by that gateway."
 msgstr "¿Usas un gateway remoto? Copia su URL de API en Ajustes → Gateway de AntSeed Desktop o en la parte superior de su consola. Usa una clave creada en ese gateway."
 
-#: src/pages/SharedChannelsPanel.tsx
-msgid "Shared channels"
-msgstr "Canales compartidos"
-
-#: src/pages/SharedChannelsPanel.tsx
-msgid "New channel"
-msgstr "Nuevo canal"
-
-#: src/pages/SharedChannelsPanel.tsx
-msgid "Loading channels…"
-msgstr "Cargando canales…"
-
-#: src/pages/SharedChannelsPanel.tsx
-msgid "No shared channels yet."
-msgstr "Todavía no hay canales compartidos."
-
-#: src/pages/SharedChannelsPanel.tsx
-msgid "Channel name"
-msgstr "Nombre del canal"
-
-#: src/pages/SharedChannelsPanel.tsx
-msgid "In Members, invite someone and share a Mico with them first."
-msgstr "Desde Miembros, invita a alguien y comparte un Mico con esa persona."
-
-#: src/pages/SharedChannelsPanel.tsx
-msgid "Participants"
-msgstr "Participantes"
-
-#: src/pages/SharedChannelsPanel.tsx
-msgid "Create channel"
-msgstr "Crear canal"
-
-#: src/pages/SharedChannelsPanel.tsx
-msgid "Loading conversation…"
-msgstr "Cargando conversación…"
-
-#: src/pages/SharedChannelsPanel.tsx
-msgid "Leave channel"
-msgstr "Salir del canal"
-
-#: src/pages/SharedChannelsPanel.tsx
-msgid "The Mico is working…"
-msgstr "El Mico está trabajando…"
-
-#: src/pages/SharedChannelsPanel.tsx
-msgid "The Mico could not finish its last reply."
-msgstr "El Mico no pudo terminar su última respuesta."
-
-#: src/pages/SharedChannelsPanel.tsx
-msgid "Ask Mico"
-msgstr "Preguntar al Mico"
-
 #: src/pages/workflows/WorkflowCanvas.tsx
 msgid "Slack mention"
 msgstr "Mención en Slack"
@@ -18514,10 +18305,6 @@ msgstr "Opciones del proyecto"
 #: src/components/SidebarProjectActions.tsx
 msgid "Edit project"
 msgstr "Editar proyecto"
-
-#: src/components/SidebarProjectActions.tsx
-msgid "Delete project"
-msgstr "Eliminar proyecto"
 
 #: src/components/SidebarProjectActions.tsx
 msgid "The project will disappear from Projects. Its conversations and files will be kept."
@@ -21115,18 +20902,6 @@ msgstr "Conecta primero el servidor privado de Magnitude."
 msgid "Use distributed chat"
 msgstr "Usar chat distribuido"
 
-#: src/pages/TailscaleConnections.tsx
-msgid "A project administrator must enable this company network. Each member signs in with their own Tailscale account."
-msgstr "Un administrador del proyecto debe activar esta red de empresa. Cada miembro inicia sesión con su propia cuenta de Tailscale."
-
-#: src/pages/shell/AccountProjects.tsx
-msgid "Account and projects"
-msgstr "Cuenta y proyectos"
-
-#: src/pages/McpServersOverlay.tsx
-msgid "Account connections"
-msgstr "Conexiones de la cuenta"
-
 #: src/pages/SettingsOverlay.tsx
 msgid "Account settings"
 msgstr "Ajustes de la cuenta"
@@ -21147,10 +20922,6 @@ msgstr "Tras un minuto de silencio en un chat principal privado, los Micos puede
 msgid "All my Micos here"
 msgstr "Todos mis Micos de aquí"
 
-#: src/pages/shell/bot-panel.tsx
-msgid "Allow communication between projects"
-msgstr "Permitir la comunicación entre proyectos"
-
 #: src/pages/settings/MicoBehaviorSettings.tsx
 msgid "Allow programs your Micos launch on This PC to use their AI. This applies only where you manage billing."
 msgstr "Permite que los programas que tus Micos abren en este PC usen su IA. Solo se aplica donde gestionas la facturación."
@@ -21158,10 +20929,6 @@ msgstr "Permite que los programas que tus Micos abren en este PC usen su IA. Sol
 #: src/pages/McpServersOverlay.tsx
 msgid "Available to all your Micos here."
 msgstr "Disponible para todos tus Micos de aquí."
-
-#: src/pages/McpServersOverlay.tsx
-msgid "Available to your Micos in Account."
-msgstr "Disponible para los Micos de tu cuenta."
 
 #: src/components/SidebarProjects.tsx
 msgid "Chat folders"
@@ -21175,29 +20942,9 @@ msgstr "Las carpetas de chats no están disponibles. Vuelve a intentarlo."
 msgid "Choose the Mico to bring from this project export."
 msgstr "Elige el Mico que quieres importar de este proyecto."
 
-#: src/pages/settings/GeneralPreferences.tsx
-msgid "Computer controls require Mycellios Desktop. Reopening a project also works on the web."
-msgstr "Para controlar el ordenador necesitas Mycellios Desktop. También puedes volver a abrir un proyecto en la web."
-
-#: src/components/ServerConnectionSettings.tsx
-msgid "Connection names and colors stay on this device. Shared project settings and permissions are managed separately."
-msgstr "Los nombres y colores de las conexiones se guardan en este dispositivo. Los ajustes y permisos de los proyectos compartidos se gestionan por separado."
-
-#: src/pages/shell/dialogs.tsx
-msgid "Could not create project"
-msgstr "No se pudo crear el proyecto"
-
-#: src/pages/shell/dialogs.tsx
-msgid "Could not delete project"
-msgstr "No se pudo eliminar el proyecto"
-
 #: src/components/SidebarProjectActions.tsx
 msgid "Could not delete the folder. Try again."
 msgstr "No se pudo eliminar la carpeta. Vuelve a intentarlo."
-
-#: src/pages/SpaceSettingsPanel.tsx
-msgid "Could not rename project"
-msgstr "No se pudo cambiar el nombre del proyecto"
 
 #: src/components/SidebarProjects.tsx
 msgid "Could not save the folder. Try again."
@@ -21215,10 +20962,6 @@ msgstr "Crear proyecto"
 msgid "Create your first project"
 msgstr "Crea tu primer proyecto"
 
-#: src/pages/SpaceSettingOverrides.tsx
-msgid "Customize changes this setting only for this project. Use defaults makes it follow your account settings again."
-msgstr "Personalizar cambia este ajuste solo en este proyecto. Usar valores predeterminados vuelve a aplicar los ajustes de tu cuenta."
-
 #: src/pages/settings/MicoBehaviorSettings.tsx
 msgid "Daily limit for this selection"
 msgstr "Límite diario de esta selección"
@@ -21227,33 +20970,13 @@ msgstr "Límite diario de esta selección"
 msgid "Delete chat folder"
 msgstr "Eliminar carpeta de chats"
 
-#: src/pages/TailscaleConnections.tsx
-msgid "Disabled for this project"
-msgstr "Desactivado para este proyecto"
-
-#: src/pages/SpaceExportSection.tsx
-msgid "Download this project's Micos, skills, routines, workflows, memory notes and conversations as a file. Keys, sign-ins and connections are never included. To copy the project to another server, import its Micos there from this file."
-msgstr "Descarga en un archivo los Micos, habilidades, rutinas, flujos de trabajo, notas de memoria y conversaciones de este proyecto. Se excluyen las claves, las sesiones y las conexiones. Para copiar el proyecto a otro servidor, importa allí los Micos desde este archivo."
-
 #: src/components/SidebarProjectActions.tsx
 msgid "Edit chat folder"
 msgstr "Editar carpeta de chats"
 
-#: src/pages/TailscaleConnections.tsx
-msgid "Enabled for this project"
-msgstr "Activado para este proyecto"
-
 #: src/pages/marketplace/HostedWebShareDialog.tsx
 msgid "Everyone in this project"
 msgstr "Todos los miembros del proyecto"
-
-#: src/pages/SpaceExportSection.tsx
-msgid "Export project"
-msgstr "Exportar proyecto"
-
-#: src/pages/SpaceMembersPanel.tsx
-msgid "Exported the project"
-msgstr "Proyecto exportado"
 
 #: src/components/SidebarProjects.tsx
 msgid "Folder name"
@@ -21266,14 +20989,6 @@ msgstr "Historial completo de esta selección. El gas y los servicios externos s
 #: src/pages/settings/TransferSettings.tsx
 msgid "Import here"
 msgstr "Importar aquí"
-
-#: src/pages/McpServersOverlay.tsx
-msgid "Include all my projects"
-msgstr "Incluir todos mis proyectos"
-
-#: src/pages/settings/DesktopCompanionsPanel.tsx
-msgid "Include future projects"
-msgstr "Incluir proyectos futuros"
 
 #: src/pages/MemorySettingsOverlay.tsx
 msgid "Isolated keeps each agent's memory separate. Shared lets Micos here use shared facts."
@@ -21291,22 +21006,6 @@ msgstr "Usa la configuración actual de las notas generales."
 msgid "It works on a Mycellios server computer that it shares with your other Micos here. It cannot see your PC."
 msgstr "Trabaja en un ordenador del servidor de Mycellios que comparte con tus otros Micos de aquí. No puede ver tu PC."
 
-#: src/pages/SpaceMembersPanel.tsx
-msgid "Joined the project"
-msgstr "Te has unido al proyecto"
-
-#: src/pages/shell/dialogs.tsx
-msgid "Keep related Micos, conversations, files and memory together."
-msgstr "Reúne los Micos, las conversaciones, los archivos y la memoria de un mismo proyecto."
-
-#: src/pages/SpaceMembersPanel.tsx
-msgid "Leave project"
-msgstr "Salir del proyecto"
-
-#: src/pages/SpaceMembersPanel.tsx
-msgid "Left the project"
-msgstr "Has salido del proyecto"
-
 #: src/pages/shell/bot-panel.tsx
 msgid "Like the cloud, but it shares one computer with your other Micos here."
 msgstr "Como en la nube, pero comparte un ordenador con tus otros Micos de aquí."
@@ -21314,14 +21013,6 @@ msgstr "Como en la nube, pero comparte un ordenador con tus otros Micos de aquí
 #: src/pages/workflows/WorkflowOutputDestination.tsx
 msgid "Link a Telegram chat or approve a Slack or Telegram group here."
 msgstr "Vincula un chat de Telegram o aprueba un grupo de Slack o Telegram."
-
-#: src/pages/McpServersOverlay.tsx
-msgid "Manage in Account"
-msgstr "Gestionar en Cuenta"
-
-#: src/pages/McpServersOverlay.tsx
-msgid "My Micos in current and future projects can use these tools. A project connection with the same ID takes priority."
-msgstr "Los Micos de mis proyectos actuales y futuros podrán usar estas herramientas. Si el proyecto tiene una conexión con el mismo identificador, se usará la del proyecto."
 
 #: src/pages/settings/MicoBehaviorSettings.tsx
 msgid "New Micos and Micos using the default follow this value. Defaults apply to your account; Apply to all affects only the Micos shown here."
@@ -21335,17 +21026,9 @@ msgstr "Se crearán nuevos Micos sin sobrescribir los que ya tienes. Todo se cif
 msgid "New chat folder"
 msgstr "Nueva carpeta de chats"
 
-#: src/pages/settings/DesktopCompanionsPanel.tsx
-msgid "New projects follow this preference until you choose otherwise."
-msgstr "Los proyectos nuevos usarán esta preferencia hasta que la cambies."
-
 #: src/pages/settings/MicoBehaviorSettings.tsx
 msgid "No Micos here yet."
 msgstr "Aún no hay Micos aquí."
-
-#: src/pages/SpaceMembersPanel.tsx
-msgid "No project activity yet."
-msgstr "Aún no hay actividad en el proyecto."
 
 #: src/pages/marketplace/HostedWebShareDialog.tsx
 msgid "Nobody else is here yet."
@@ -21355,10 +21038,6 @@ msgstr "Aún no hay nadie más aquí."
 msgid "Open each unassigned step and choose a channel connected here."
 msgstr "Abre cada paso sin asignar y elige un canal conectado aquí."
 
-#: src/pages/model-settings/open-code-provider.tsx
-msgid "OpenCode is unavailable for this project."
-msgstr "OpenCode no está disponible para este proyecto."
-
 #: src/pages/shell/bot-panel.tsx
 msgid "Private and shared notes"
 msgstr "Notas privadas y compartidas"
@@ -21367,22 +21046,6 @@ msgstr "Notas privadas y compartidas"
 msgid "Project"
 msgstr "Proyecto"
 
-#: src/pages/Shell.tsx
-msgid "Project actions"
-msgstr "Acciones del proyecto"
-
-#: src/pages/SpaceMembersPanel.tsx
-msgid "Project activity"
-msgstr "Actividad del proyecto"
-
-#: src/pages/SettingsOverlay.tsx
-msgid "Project settings"
-msgstr "Ajustes del proyecto"
-
-#: src/pages/SpaceSettingsPanel.tsx
-msgid "Projects inherit your account settings. You can customize the model, voice and approvals for each project."
-msgstr "Los proyectos heredan los ajustes de tu cuenta. Puedes personalizar el modelo, la voz y las aprobaciones en cada proyecto."
-
 #: src/pages/settings/ProfileOverview.tsx
 msgid "Recorded activity here"
 msgstr "Actividad registrada aquí"
@@ -21390,30 +21053,6 @@ msgstr "Actividad registrada aquí"
 #: src/components/SidebarProjectActions.tsx
 msgid "Removing this folder keeps its conversations and files."
 msgstr "Si eliminas esta carpeta, conservarás sus conversaciones y archivos."
-
-#: src/pages/SpaceSettingsPanel.tsx
-msgid "Rename project"
-msgstr "Cambiar nombre del proyecto"
-
-#: src/pages/settings/GeneralPreferences.tsx
-msgid "Reopen the last project on startup"
-msgstr "Volver a abrir el último proyecto al iniciar"
-
-#: src/pages/settings/GeneralPreferences.tsx
-msgid "Return to your last conversation in Account or a project."
-msgstr "Vuelve a tu última conversación en Cuenta o en un proyecto."
-
-#: src/pages/shell/AccountProjects.tsx
-msgid "Settings for {label}"
-msgstr "Ajustes de {label}"
-
-#: src/pages/McpServersOverlay.tsx
-msgid "Share a connection from Account to use it in all your projects."
-msgstr "Comparte una conexión desde Cuenta para usarla en todos tus proyectos."
-
-#: src/pages/McpServersOverlay.tsx
-msgid "Shared from Account"
-msgstr "Compartida desde Cuenta"
 
 #: src/pages/marketplace/SkillsMarketplace.tsx
 msgid "Skills are shared here. Version pins apply to the selected Mico."
@@ -21427,10 +21066,6 @@ msgstr "Conversaciones de tareas de todos los Micos de esta vista. Se mantienen 
 msgid "The app keeps large files, such as videos and images, for your account. It never sees your account, your projects or other apps."
 msgstr "La aplicación guarda archivos grandes, como vídeos e imágenes, para tu cuenta. No tiene acceso a tu cuenta, a tus proyectos ni a otras aplicaciones."
 
-#: src/pages/McpServersOverlay.tsx
-msgid "The project connection takes priority."
-msgstr "Se usa la conexión propia del proyecto."
-
 #: src/pages/settings/TransferSettings.tsx
 msgid "They are added here with their conversations, memory and skills. You can delete them afterwards like any other Mico."
 msgstr "Se añaden aquí con sus conversaciones, memoria y habilidades. Puedes eliminarlos después como a cualquier otro Mico."
@@ -21443,17 +21078,9 @@ msgstr "Esta aplicación no está publicada o no puedes abrirla desde aquí."
 msgid "This file is not a project export with Micos."
 msgstr "Este archivo no contiene un proyecto exportado con Micos."
 
-#: src/pages/ModelSettingsOverlay.tsx
-msgid "This removes the connection from your account and all projects."
-msgstr "Se eliminará la conexión de tu cuenta y de todos tus proyectos."
-
 #: src/pages/shell/bot-panel.tsx
 msgid "Use default settings"
 msgstr "Usar ajustes predeterminados"
-
-#: src/pages/SpaceInvite.tsx
-msgid "You already belong to this project."
-msgstr "Ya formas parte de este proyecto."
 
 #: src/pages/KnowledgeSection.tsx
 msgid "Your Micos here can use these notes. Micos set to isolated memory do not read them."
@@ -21463,57 +21090,9 @@ msgstr "Los Micos de aquí pueden usar estas notas. Los que tienen la memoria ai
 msgid "Your account's recorded AI calls here, across devices. Tokens include cache usage."
 msgstr "Llamadas a la IA de tu cuenta registradas aquí desde todos tus dispositivos. Los tokens incluyen el uso de la caché."
 
-#: src/pages/settings/ComputerUseSettings.tsx
-msgid "Your own Micos on this PC can list and read your T3 Code threads, send them messages and start new ones. Only the account signed in now can use it; shared projects and messaging channels never can."
-msgstr "Tus Micos de este PC pueden listar y leer tus hilos de T3 Code, enviarles mensajes y crear otros nuevos. Solo puede hacerlo la cuenta con la sesión iniciada. Los proyectos compartidos y los canales de mensajería no tienen acceso."
-
 #: src/components/SidebarProjectActions.tsx
 msgid "Chat folder options"
 msgstr "Opciones de la carpeta de chats"
-
-#: src/pages/settings/DesktopCompanionsPanel.tsx
-msgid "Choose where the island appears. It only shows activity from the current selection."
-msgstr "Elige dónde aparece la isla. Solo muestra la actividad de la selección actual."
-
-#: src/pages/SpaceExportSection.tsx
-msgid "Could not export this project. Try again."
-msgstr "No se pudo exportar el proyecto. Vuelve a intentarlo."
-
-#: src/lib/user-error.ts
-msgid "This project is full."
-msgstr "Este proyecto está lleno."
-
-#: src/lib/user-error.ts
-msgid "Enter a project name between 1 and 60 characters."
-msgstr "Escribe un nombre de proyecto de entre 1 y 60 caracteres."
-
-#: src/lib/user-error.ts
-msgid "Only the project owner can delete it."
-msgstr "Solo el propietario del proyecto puede eliminarlo."
-
-#: src/lib/user-error.ts
-msgid "Only the project owner can rename it."
-msgstr "Solo el propietario del proyecto puede cambiarle el nombre."
-
-#: src/lib/user-error.ts
-msgid "Project not found."
-msgstr "No se ha encontrado el proyecto."
-
-#: src/lib/user-error.ts
-msgid "This project is already being deleted."
-msgstr "Ya se está eliminando este proyecto."
-
-#: src/lib/user-error.ts
-msgid "You cannot delete your account here."
-msgstr "Aquí no puedes eliminar tu cuenta."
-
-#: src/lib/user-error.ts
-msgid "You have reached the project limit."
-msgstr "Has alcanzado el límite de proyectos."
-
-#: src/pages/SpaceExportSection.tsx
-msgid "Download your account Micos with their conversations, memory, skills and routines. Projects, keys and connections are excluded."
-msgstr "Descarga los Micos de tu cuenta con sus conversaciones, memoria, habilidades y rutinas. Se excluyen los proyectos, las claves y las conexiones."
 
 #: src/pages/SpaceExportSection.tsx
 msgid "Export account Micos"
@@ -22351,3 +21930,71 @@ msgstr "No leídos"
 msgctxt "sidebar chats"
 msgid "Pending"
 msgstr "Pendientes"
+
+msgid "Connection names and colors stay on this device."
+msgstr "Los nombres y colores de las conexiones se guardan en este dispositivo."
+
+msgid "This removes the connection from your account."
+msgstr "Se eliminará la conexión de tu cuenta."
+
+msgid "Archived chats"
+msgstr "Chats archivados"
+
+msgid "Could not export your Micos. Try again."
+msgstr "No se pudieron exportar tus Micos. Vuelve a intentarlo."
+
+msgid "Download your account Micos with their conversations, memory, skills and routines. Keys and connections are excluded."
+msgstr "Descarga los Micos de tu cuenta con sus conversaciones, memoria, habilidades y rutinas. Se excluyen las claves y las conexiones."
+
+msgid "Customized settings"
+msgstr "Ajustes personalizados"
+
+msgid "Your Micos use these settings instead of your account defaults."
+msgstr "Tus Micos usan estos ajustes en lugar de los predeterminados de tu cuenta."
+
+msgid "Use account defaults"
+msgstr "Usar los de la cuenta"
+
+msgid "An administrator must enable this company network. Each member signs in with their own Tailscale account."
+msgstr "Un administrador debe activar esta red de empresa. Cada miembro inicia sesión con su propia cuenta de Tailscale."
+
+msgid "OpenCode is unavailable on this server."
+msgstr "OpenCode no está disponible en este servidor."
+
+msgid "Your own Micos on this PC can list and read your T3 Code threads, send them messages and start new ones. Only the account signed in now can use it; messaging channels never can."
+msgstr "Tus Micos de este PC pueden listar y leer tus hilos de T3 Code, enviarles mensajes y crear otros nuevos. Solo puede hacerlo la cuenta con la sesión iniciada. Los canales de mensajería no tienen acceso."
+
+msgid "Computer controls require Mycellios Desktop. Reopening your last conversation also works on the web."
+msgstr "Para controlar el ordenador necesitas Mycellios Desktop. También puedes volver a abrir tu última conversación en la web."
+
+msgid "Reopen the last conversation on startup"
+msgstr "Volver a abrir la última conversación al iniciar"
+
+msgid "Return to the conversation you had open."
+msgstr "Vuelve a la conversación que tenías abierta."
+
+msgid "Could not restore this chat. Try again."
+msgstr "No se pudo restaurar este chat. Vuelve a intentarlo."
+
+msgid "No archived chats."
+msgstr "No hay chats archivados."
+
+msgid "Restore {name}"
+msgstr "Restaurar {name}"
+
+msgid "Delete {name}"
+msgstr "Eliminar {name}"
+
+msgid "Expand {title}"
+msgstr "Expandir {title}"
+
+msgid "Collapse {title}"
+msgstr "Contraer {title}"
+
+#: src/pages/shell/ade-tools.tsx
+msgid "Preview unavailable"
+msgstr "Vista previa no disponible"
+
+#: src/pages/shell/ade-tools.tsx
+msgid "Symbolic links cannot be included"
+msgstr "No se pueden incluir enlaces simbólicos"

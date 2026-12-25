@@ -17,7 +17,6 @@ import { appPath } from "../lib/app-path";
 import { authClient } from "../lib/auth";
 import type { AuthCapabilities } from "../lib/auth-capabilities";
 import { fetchAuthCapabilities } from "../lib/auth-capabilities";
-import { clearSpaceSelection } from "../lib/rpc";
 import { signInDestination } from "../lib/sign-in-next";
 import { runSsoFlow } from "../lib/sso-flow";
 import { authErrorText, credentialIssueText } from "../lib/user-error";
@@ -186,7 +185,6 @@ export function AuthPage({ mode }: { mode: AuthMode }) {
   }
 
   function enterApp() {
-    clearSpaceSelection();
     // The routes move a signed-in user on once the session refetch lands. Navigating
     // first beats it, so the guards bounce through sign-in and the shell.
     entering.current = true;

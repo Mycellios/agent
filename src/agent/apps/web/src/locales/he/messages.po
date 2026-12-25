@@ -114,10 +114,6 @@ msgstr "המסך של {0}"
 msgid "{amount} / {period}"
 msgstr "{amount} / {period}"
 
-#: src/pages/shell/dialogs.tsx
-msgid "{botCount, plural, one {Delete {name} and its # bot?} other {Delete {name} and its # bots?}}"
-msgstr "{botCount, plural, one {למחוק את {name} ואת הבוט שלו?} other {למחוק את {name} ואת # הבוטים שלו?}}"
-
 #: src/pages/shell/computer-view.tsx
 msgid "{botName}’s computer"
 msgstr "המחשב של {botName}"
@@ -805,10 +801,6 @@ msgstr "בשעה {timeSelect}"
 msgid "Attach"
 msgstr "צירוף"
 
-#: src/pages/shell/composer.tsx
-msgid "Attach file"
-msgstr "צירוף קובץ"
-
 #: src/pages/shell/chat-context.tsx
 #: src/pages/shell/chat-shared.ts
 msgid "Attachment"
@@ -1303,11 +1295,6 @@ msgstr "קוד"
 msgctxt "email sign-in"
 msgid "Code"
 msgstr "קוד"
-
-#. placeholder {0}: group.title
-#: src/pages/shell/sidebar-roster.tsx
-msgid "Collapse {0}"
-msgstr "כיווץ {0}"
 
 #: src/pages/shell/message-view.tsx
 msgid "Collapse {label}"
@@ -2144,14 +2131,6 @@ msgstr "כותרת מותאמת אישית"
 msgid "Customer support"
 msgstr "תמיכת לקוחות"
 
-#: src/pages/SpaceSettingOverrides.tsx
-msgid "Customize"
-msgstr "התאמה אישית"
-
-#: src/pages/SpaceSettingOverrides.tsx
-msgid "Customize {label}"
-msgstr "התאמה אישית של {label}"
-
 #: src/pages/shell/avatar-studio-popover.tsx
 msgid "Customize bot avatar"
 msgstr "התאמת תמונת הבוט"
@@ -2577,11 +2556,6 @@ msgstr "טוקן Executor"
 #: src/pages/shell/message-cards.tsx
 msgid "Expand"
 msgstr "הרחבה"
-
-#. placeholder {0}: group.title
-#: src/pages/shell/sidebar-roster.tsx
-msgid "Expand {0}"
-msgstr "הרחבת {0}"
 
 #: src/pages/shell/message-view.tsx
 msgid "Expand {label}"
@@ -5599,14 +5573,6 @@ msgstr "יש ללחוץ על חיבור כדי לאמת את המפתח."
 msgid "Use default guidance"
 msgstr "שימוש בהנחיות ברירת המחדל"
 
-#: src/pages/SpaceSettingOverrides.tsx
-msgid "Use defaults"
-msgstr "שימוש בברירות המחדל"
-
-#: src/pages/SpaceSettingOverrides.tsx
-msgid "Use defaults for {label}"
-msgstr "שימוש בברירות המחדל עבור {label}"
-
 #: src/components/ModelCredits.tsx
 msgid "Use my subscription or API key"
 msgstr ""
@@ -5852,10 +5818,6 @@ msgstr "השליטה אצלך"
 msgid "Your Anthropic"
 msgstr "Anthropic"
 
-#: src/pages/SpaceSettingOverrides.tsx
-msgid "Your defaults"
-msgstr "ברירות המחדל שלך"
-
 #: src/pages/Auth.tsx
 msgid "Your email address"
 msgstr "כתובת האימייל"
@@ -6020,10 +5982,6 @@ msgstr "מודלי גיבוי"
 #: src/pages/MessagingSettingsOverlay.tsx
 msgid "Bot to link"
 msgstr "בוט לקישור"
-
-#: src/pages/MessagingSettingsOverlay.tsx
-msgid "Channels"
-msgstr "ערוצים"
 
 #: src/pages/MessagingSettingsOverlay.tsx
 msgid "Chat apps"
@@ -9088,3 +9046,21 @@ msgstr "דורש את תשומת הלב שלך"
 msgctxt "sidebar chats"
 msgid "Pending"
 msgstr "ממתינים"
+
+msgid "Archived chats"
+msgstr "צ'אטים בארכיון"
+
+msgid "No archived chats."
+msgstr "אין צ'אטים בארכיון."
+
+msgid "Restore {name}"
+msgstr "שחזור {name}"
+
+msgid "Delete {name}"
+msgstr "מחיקת {name}"
+
+msgid "Expand {title}"
+msgstr "הרחבת {title}"
+
+msgid "Collapse {title}"
+msgstr "כיווץ {title}"

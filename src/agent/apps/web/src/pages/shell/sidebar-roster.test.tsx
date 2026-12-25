@@ -6,7 +6,7 @@ import { expect, it, vi } from "vitest";
 import { GENERAL_PREFERENCES_KEY } from "../../lib/general-preferences";
 import { EMPTY_SIDEBAR_FILTER, readSidebarFilter, writeSidebarFilter } from "../../lib/sidebar-filter";
 import { PARALLEL_EVENT } from "../../lib/parallel-chats";
-import { sidebarGroupsForSpaces } from "./space-sidebar";
+import { sidebarGroupsForSpace } from "./space-sidebar";
 import { SidebarRoster } from "./sidebar-roster";
 
 vi.mock("@lingui/core/macro", () => ({
@@ -34,7 +34,7 @@ it("lists all Micos, separates loose chats and opens a parallel chat without nav
     groups: [{ ...row, id: "team", name: "Team chat", members: [] }],
   } as unknown as Space;
   const props = {
-    sidebarGroups: sidebarGroupsForSpaces([space], ""), spaces: [space], botSections: space.botSections,
+    sidebarGroups: sidebarGroupsForSpace(space, "", { pinned: "Pinned", unassigned: "Unassigned", micos: "Micos" }), botSections: space.botSections,
     parallelEnabled: true, activeSpaceId: "home", bootstrapMe: { spaceId: "home" }, active: { id: "5" }, openSpaceChat,
     collapsedSidebarSections: new Set<string>(), dismissedRunErrorIds: new Set<string>(),
     directChats: <button type="button">Direct chat</button>,
@@ -65,15 +65,15 @@ it("offers a new folder from the Micos heading, even when every Mico is pinned",
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   const host = document.createElement("div");
   const root = createRoot(host);
-  const setSpaceMenu = vi.fn();
+  const setFolderMenu = vi.fn();
   const onTogglePin = vi.fn();
   const space = {
     id: "home", name: "Home", botSections: [], groups: [],
     bots: [{ spaceId: "home", updatedAt: "2026-01-01", sectionId: null, pinned: true, id: "a", name: "Mico", status: "idle", color: "blue" }],
   } as unknown as Space;
   const props = {
-    sidebarGroups: sidebarGroupsForSpaces([space], ""), spaces: [space], botSections: [],
-    activeSpaceId: "home", bootstrapMe: { spaceId: "home" }, setSpaceMenu, onTogglePin, spaceMenuAnchor: { current: null },
+    sidebarGroups: sidebarGroupsForSpace(space, "", { pinned: "Pinned", unassigned: "Unassigned", micos: "Micos" }), botSections: [],
+    activeSpaceId: "home", bootstrapMe: { spaceId: "home" }, setFolderMenu, onTogglePin, folderMenuAnchor: { current: null },
     collapsedSidebarSections: new Set<string>(), dismissedRunErrorIds: new Set<string>(),
   } as unknown as ComponentProps<typeof SidebarRoster>;
   try {
@@ -82,7 +82,7 @@ it("offers a new folder from the Micos heading, even when every Mico is pinned",
     await act(() => host.querySelector<HTMLButtonElement>('button[aria-label="Unpin"]')!.click());
     expect(onTogglePin).toHaveBeenCalledWith("a", false);
     await act(() => host.querySelector<HTMLButtonElement>('button[aria-label="Actions for Micos"]')!.click());
-    expect(setSpaceMenu).toHaveBeenCalledWith(expect.objectContaining({ id: "home", newFolder: true }));
+    expect(setFolderMenu).toHaveBeenCalledWith(expect.objectContaining({ spaceId: "home" }));
   } finally {
     await act(() => root.unmount());
     vi.unstubAllGlobals();
@@ -104,7 +104,7 @@ it("shows a muted desktop folder preview and hides script envelopes with their p
     ],
   } as unknown as Space;
   const props = {
-    sidebarGroups: sidebarGroupsForSpaces([space], ""), spaces: [space], botSections: space.botSections,
+    sidebarGroups: sidebarGroupsForSpace(space, "", { pinned: "Pinned", unassigned: "Unassigned", micos: "Micos" }), botSections: space.botSections,
     activeSpaceId: "home", bootstrapMe: { spaceId: "home" }, botsSidebarDensity: "compact",
     collapsedSidebarSections: new Set<string>(), dismissedRunErrorIds: new Set<string>(),
   } as unknown as ComponentProps<typeof SidebarRoster>;
@@ -143,7 +143,7 @@ it("keeps previews and accessible status dots while filtering unread replies ind
     ],
   } as unknown as Space;
   const props = {
-    sidebarGroups: sidebarGroupsForSpaces([space], ""), spaces: [space], botSections: [],
+    sidebarGroups: sidebarGroupsForSpace(space, "", { pinned: "Pinned", unassigned: "Unassigned", micos: "Micos" }), botSections: [],
     activeSpaceId: "home", bootstrapMe: { spaceId: "home" }, botsSidebarDensity: "compact",
     collapsedSidebarSections: new Set<string>(), dismissedRunErrorIds: new Set<string>(),
   } as unknown as ComponentProps<typeof SidebarRoster>;

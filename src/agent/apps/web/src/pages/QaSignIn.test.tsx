@@ -4,7 +4,6 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { authClient } from "../lib/auth";
-import { clearSpaceSelection } from "../lib/rpc";
 import { QaSignInPage } from "./QaSignIn";
 
 vi.mock("@lingui/react/macro", () => ({
@@ -40,7 +39,6 @@ vi.mock("./Auth", () => ({
 vi.mock("../lib/auth", () => ({
   authClient: { $fetch: vi.fn(), $store: { notify: vi.fn() } },
 }));
-vi.mock("../lib/rpc", () => ({ clearSpaceSelection: vi.fn() }));
 
 let host: HTMLDivElement;
 let root: ReturnType<typeof createRoot>;
@@ -82,7 +80,6 @@ it("posts only to the release QA path and refreshes the session on success", asy
     method: "POST",
     body: { email: "qa@example.test", password: "p".repeat(64) },
   });
-  expect(clearSpaceSelection).toHaveBeenCalled();
   expect(authClient.$store.notify).toHaveBeenCalledWith("$sessionSignal");
   expect(host.querySelector("[role=alert]")).toBeNull();
 });

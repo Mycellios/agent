@@ -18,7 +18,7 @@ export const settingsKeywords: Record<string, string> = {
   "dynamic-island": "dynamic island idle display size width height isla dinamica reposo pantalla ancho alto tamaño",
   "agent-dock": "mico dock position screen agents results automatic hide edge strip floating chat window panel posicion pantalla resultados ocultar borde flotante ventana",
   profile:
-    "profile account name email password passkeys sso security delete usage cost tokens balance credits activity streak calendar statistics share models messages perfil cuenta nombre correo contraseña seguridad eliminar uso costes consumo creditos saldo actividad racha calendario estadisticas compartir modelos mensajes",
+    "profile account name email password passkeys sso security delete usage cost tokens balance credits activity streak calendar statistics share models messages export download data perfil cuenta nombre correo contraseña seguridad eliminar uso costes consumo creditos saldo actividad racha calendario estadisticas compartir modelos mensajes exportar descargar datos",
   notifications:
     "notifications alerts permission previews sound pause completion task click notificaciones avisos alertas permisos vista previa sonido pausa finalizacion tarea clic",
   "chat-apps":
@@ -29,14 +29,8 @@ export const settingsKeywords: Record<string, string> = {
   voice: "voice speech audio microphone transcription voz habla audio micrófono transcripción",
   confirmations:
     "approvals permissions rules tools safety aprobaciones confirmaciones permisos reglas herramientas",
-  space: "space members invite rename delete espacio miembros invitar nombre eliminar",
-  "space-providers": "providers models api keys proveedores modelos claves",
-  "space-voice": "voice speech audio voz habla transcripción",
-  "space-approvals": "permissions confirmations permisos reglas confirmaciones",
   "space-mcp": "mcp servers integrations tools servidores integraciones herramientas",
-  "space-channels": "shared channels collaboration team chat canales compartidos colaboración equipo",
-  "space-members":
-    "members people invite invitation link email role admin owner leave remove miembros personas invitar invitacion enlace correo rol administrador propietario salir quitar",
+  "archived-chats": "archived chats archive restore delete micos groups archivados archivo restaurar eliminar grupos",
   memory: "memory providers knowledge memoria conocimiento proveedores",
   usage: "usage cost tokens balance uso costes consumo créditos saldo",
   computer:

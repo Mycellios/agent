@@ -84,7 +84,6 @@ export function SidebarHeader({
   pendingFilter,
   onSearch,
   onNewChat,
-  onCreateProject,
   createMenuOpen,
   setCreateMenuOpen,
   activityMode,
@@ -103,7 +102,6 @@ export function SidebarHeader({
   pendingFilter?: PendingFilter;
   onSearch?: () => void;
   onNewChat: () => void;
-  onCreateProject?: () => void;
   createMenuOpen: boolean;
   setCreateMenuOpen: (open: boolean) => void;
   activityMode: boolean;
@@ -148,7 +146,6 @@ export function SidebarHeader({
                   setMobileSidebarOpen(false);
                   onNewChat();
                 }}
-                onCreateSpace={onCreateProject ? () => { setCreateMenuOpen(false); onCreateProject(); } : undefined}
                 onCreateBot={() => {
                   setCreateMenuOpen(false);
                   setMobileSidebarOpen(false);

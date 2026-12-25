@@ -22,6 +22,12 @@ export function desktopBridge(
   return host?.mycelliosDesktop ?? host?.rakazoDesktop;
 }
 
+/** The Space the desktop app opened a floating chat or Quick Ask window with. */
+export function pinnedWindowSpace(): string | null {
+  const desktop = desktopBridge();
+  return desktop?.chatWindow?.spaceId ?? desktop?.quickAsk?.spaceId ?? null;
+}
+
 /**
  * A Mico created in Desktop works on this PC, in its own folder, as the reference app's
  * agents do (behavior reference only). Binding still waits for the owner's

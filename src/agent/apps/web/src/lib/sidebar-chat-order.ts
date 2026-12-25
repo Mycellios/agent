@@ -17,9 +17,7 @@ export function orderSidebarChats<T extends { key: string; spaceId: string; bots
       if (!group.bots.length) continue;
       let list = bySpace.get(group.spaceId);
       if (!list) {
-        list = { ...group, key: `space:${group.spaceId}:inbox`, sectionId: null,
-          title: "spaceName" in group ? group.spaceName : undefined, subtitle: undefined,
-          ancestorKeys: [], bots: [] };
+        list = { ...group, key: `space:${group.spaceId}:inbox`, sectionId: null, ancestorKeys: [], bots: [] };
         bySpace.set(group.spaceId, list);
       }
       list.bots.push(...group.bots);
@@ -59,8 +57,8 @@ export function orderSidebarChats<T extends { key: string; spaceId: string; bots
     const pinnedSection = group.key === "pinned" || group.key.endsWith(":pinned");
     if (unread.length && !inserted.has(group.spaceId) && !pinnedSection) {
       inserted.add(group.spaceId);
-      result.push({ ...group, key: `space:${group.spaceId}:unread`, title: unreadLabel, subtitle: undefined,
-        sectionId: null, ancestorKeys: [], emptySpaceId: undefined, canOpenSpaceSettings: false, canRenameSpace: false, canDeleteSpace: false,
+      result.push({ ...group, key: `space:${group.spaceId}:unread`, title: unreadLabel,
+        sectionId: null, ancestorKeys: [], leading: false,
         bots: [...unread].sort((a, b) => activity(b) - activity(a)),
       });
     }

@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, type Page, test } from "@playwright/test";
 import { captureScreenshot, completeOnboarding, signup } from "./helpers";
 
 test("desktop sidebar search opens the global search from the top bar, expanded or collapsed", async ({
@@ -125,47 +125,49 @@ test("mobile favorites keep visible names without hover", async ({ page }) => {
   await expect(sidebar.locator('[data-roster-bot-id="jarvis"]')).toContainText("Jarvis");
 });
 
-test("personal space has no project block and chat folders start from Micos", async ({ page }, testInfo) => {
-  await page.goto("/e2e/fixtures/actividad.html?personalOnly");
+test("the sidebar has no projects or profile menu and chat folders start from Micos", async ({ page }, testInfo) => {
+  await page.goto("/e2e/fixtures/actividad.html");
   const sidebar = page.getByTestId("bots-sidebar");
   await sidebar.waitFor({ state: "visible", timeout: 90_000 });
-  await expect(sidebar.locator("[data-destination]")).toHaveCount(0);
-  await expect(sidebar.getByText("Proyectos", { exact: true })).toHaveCount(0);
-  await expect(sidebar.getByTestId("sidebar-projects-toggle")).toHaveCount(0);
+  await expect(sidebar.getByText(/Proyectos|Marketing$/)).toHaveCount(0);
   await expect(sidebar.getByText(/Las carpetas de chats no están disponibles/)).toHaveCount(0);
   await sidebar.screenshot({ path: testInfo.outputPath("personal.png") });
-  await page.getByTestId("profile-menu-trigger").click();
-  await expect(page.getByTestId("personal-space-settings")).toHaveText("Ajustes de Cuenta");
-  await page.keyboard.press("Escape");
+  await expect(page.getByTestId("profile-menu-trigger")).toHaveCount(0);
   await sidebar.getByRole("button", {name:"Acciones para Micos"}).click();
   await page.getByTestId("create-new-chat-folder").click();
   await expect(sidebar.getByRole("textbox", {name: "Nombre de la carpeta"})).toBeFocused();
 });
 
-test("profile menu returns from a project to personal Micos", async ({ page }) => {
-  await page.goto("/e2e/fixtures/actividad.html");
+test("a link to a project's Mico and settings opens the personal ones", async ({ page }) => {
+  await page.goto("/e2e/fixtures/actividad.html?projectLink");
+  await expect(page.getByTestId("user-settings")).toHaveAttribute("data-settings-section", "profile", { timeout: 90_000 });
+  await page.keyboard.press("Escape");
   const sidebar = page.getByTestId("bots-sidebar");
-  await sidebar.waitFor({ state: "visible", timeout: 90_000 });
-  await expect(sidebar.locator('[data-destination="local-demo"]')).toHaveCount(0);
-  await sidebar.getByText("Marketing", { exact: true }).click();
-  await expect(sidebar.locator('[data-roster-bot-id="hugo"]')).toBeVisible();
-  await page.getByTestId("profile-menu-trigger").click();
-  await page.getByTestId("return-to-account").click();
   await expect(sidebar.locator('[data-roster-bot-id="jarvis"]')).toBeVisible();
+  await expect(sidebar.locator('[data-roster-bot-id="hugo"]')).toHaveCount(0);
+  await expect(page.getByTestId("transcript")).toContainText("¿En qué te ayudo hoy?");
 });
 
-test("mobile profile menu offers personal settings", async ({ page }) => {
+test("the mobile account menu has no account settings or archive of its own", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto("/e2e/fixtures/actividad.html?personalOnly");
+  await page.goto("/e2e/fixtures/actividad.html?largeRoster");
   const sidebar = page.getByTestId("bots-sidebar");
   await page.getByRole("button", { name: "Abrir navegación" }).first().click();
   await sidebar.locator('[aria-haspopup="dialog"]').and(sidebar.getByRole("button", { name: "Más", exact: true })).click();
   await page.getByTestId("user-menu-trigger").click();
-  await expect(page.getByTestId("personal-space-settings")).toHaveText("Ajustes de Cuenta");
+  await expect(page.getByTestId("account-menu-header")).toBeVisible();
+  await expect(page.getByText(/^(Ajustes de Cuenta|Archivado)/)).toHaveCount(0);
 });
 
-test("scroll through all 70 Micos with pins first and archive in profile", async ({ page }, testInfo) => {
-  await page.goto("/e2e/fixtures/actividad.html?seven&largeRoster&personalOnly");
+const openArchived = async (page: Page) => {
+  await page.goto("/e2e/fixtures/actividad.html?largeRoster&archivedChats");
+  const archived = page.getByTestId("archived-chats");
+  await expect(archived.getByText("Anterior", { exact: true })).toBeVisible({ timeout: 90_000 });
+  return archived;
+};
+
+test("scroll through all 70 Micos with pins first", async ({ page }, testInfo) => {
+  await page.goto("/e2e/fixtures/actividad.html?seven&largeRoster");
   const sidebar = page.getByTestId("bots-sidebar");
   const rows = sidebar.locator("[data-roster-bot-id]");
   await expect(rows).toHaveCount(70, { timeout: 90_000 });
@@ -176,28 +178,20 @@ test("scroll through all 70 Micos with pins first and archive in profile", async
   await page.screenshot({ path: testInfo.outputPath("micos.png") });
   await rows.last().scrollIntoViewIfNeeded();
   await expect(rows.last()).toBeInViewport();
-  await page.getByTestId("profile-menu-trigger").click();
-  await page.getByRole("button", { name: /^Archivado/ }).click();
-  await expect(page.getByText("Anterior", { exact: true })).toBeVisible();
-  await page.screenshot({ path: testInfo.outputPath("archived.png") });
-  await expect(page.getByRole("button", { name: "Restaurar", exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "Eliminar Anterior" }).click();
-  await expect(page.getByTestId("personal-space-settings")).toHaveCount(0);
-  const dialog = page.getByRole("dialog").or(page.getByRole("alertdialog"));
-  await dialog.getByRole("button", { name: "Cancelar", exact: true }).click();
-  await expect(dialog).toHaveCount(0);
 });
 
-test("mobile opens the delete dialog for an archived Mico without the menu behind it", async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto("/e2e/fixtures/actividad.html?largeRoster&personalOnly");
-  const sidebar = page.getByTestId("bots-sidebar");
-  await page.getByRole("button", { name: "Abrir navegación" }).first().click();
-  await sidebar.locator('[aria-haspopup="dialog"]').and(sidebar.getByRole("button", { name: "Más", exact: true })).click();
-  await page.getByTestId("user-menu-trigger").click();
-  await page.getByRole("button", { name: /^Archivado/ }).click();
-  await page.getByRole("button", { name: "Eliminar Anterior" }).click();
-  await expect(page.getByTestId("personal-space-settings")).toHaveCount(0);
-  await page.getByRole("button", { name: "Cancelar", exact: true }).click();
-  await expect(page.getByRole("button", { name: "Cancelar", exact: true })).toHaveCount(0);
-});
+for (const viewport of [{ width: 1280, height: 800 }, { width: 390, height: 844 }]) {
+  test(`archived chats confirm a deletion above Settings at ${viewport.width}px`, async ({ page }, testInfo) => {
+    await page.setViewportSize(viewport);
+    const archived = await openArchived(page);
+    await expect(archived.getByRole("button", { name: "Restaurar Anterior", exact: true })).toBeVisible();
+    await page.screenshot({ path: testInfo.outputPath("archived.png"), animations: "disabled" });
+    await archived.getByRole("button", { name: "Eliminar Anterior", exact: true }).click();
+    const cancel = page.getByRole("button", { name: "Cancelar", exact: true });
+    await page.screenshot({ path: testInfo.outputPath("delete.png"), animations: "disabled" });
+    // A trial click fails if Settings covers the confirmation.
+    await cancel.click();
+    await expect(cancel).toHaveCount(0);
+    await expect(page.getByTestId("user-settings")).toHaveAttribute("data-settings-section", "archived-chats");
+  });
+}

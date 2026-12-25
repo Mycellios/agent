@@ -114,10 +114,6 @@ msgstr ""
 msgid "{amount} / {period}"
 msgstr ""
 
-#: src/pages/shell/dialogs.tsx
-msgid "{botCount, plural, one {Delete {name} and its # bot?} other {Delete {name} and its # bots?}}"
-msgstr "{botCount, plural, one {{name} और उसका # बॉट हटाएँ?} other {{name} और उसके # बॉट हटाएँ?}}"
-
 #: src/pages/shell/computer-view.tsx
 msgid "{botName}’s computer"
 msgstr "{botName} का कंप्यूटर"
@@ -806,10 +802,6 @@ msgstr "{timeSelect} बजे"
 msgid "Attach"
 msgstr "अटैच करें"
 
-#: src/pages/shell/composer.tsx
-msgid "Attach file"
-msgstr "फ़ाइल संलग्न करें"
-
 #: src/pages/shell/chat-context.tsx
 #: src/pages/shell/chat-shared.ts
 msgid "Attachment"
@@ -1305,11 +1297,6 @@ msgstr "कोड"
 msgctxt "email sign-in"
 msgid "Code"
 msgstr "कोड"
-
-#. placeholder {0}: group.title
-#: src/pages/shell/sidebar-roster.tsx
-msgid "Collapse {0}"
-msgstr ""
 
 #: src/pages/shell/message-view.tsx
 msgid "Collapse {label}"
@@ -2146,14 +2133,6 @@ msgstr ""
 msgid "Customer support"
 msgstr ""
 
-#: src/pages/SpaceSettingOverrides.tsx
-msgid "Customize"
-msgstr "अनुकूलित करें"
-
-#: src/pages/SpaceSettingOverrides.tsx
-msgid "Customize {label}"
-msgstr "{label} अनुकूलित करें"
-
 #: src/pages/shell/avatar-studio-popover.tsx
 msgid "Customize bot avatar"
 msgstr "बॉट अवतार अनुकूलित करें"
@@ -2579,11 +2558,6 @@ msgstr "Executor टोकन"
 #: src/pages/shell/message-cards.tsx
 msgid "Expand"
 msgstr "विस्तृत करें"
-
-#. placeholder {0}: group.title
-#: src/pages/shell/sidebar-roster.tsx
-msgid "Expand {0}"
-msgstr ""
 
 #: src/pages/shell/message-view.tsx
 msgid "Expand {label}"
@@ -5601,14 +5575,6 @@ msgstr "कुंजी जाँचने के लिए कनेक्ट �
 msgid "Use default guidance"
 msgstr ""
 
-#: src/pages/SpaceSettingOverrides.tsx
-msgid "Use defaults"
-msgstr "अपने डिफ़ॉल्ट इस्तेमाल करें"
-
-#: src/pages/SpaceSettingOverrides.tsx
-msgid "Use defaults for {label}"
-msgstr "{label} के लिए अपने डिफ़ॉल्ट इस्तेमाल करें"
-
 #: src/components/ModelCredits.tsx
 msgid "Use my subscription or API key"
 msgstr ""
@@ -5854,10 +5820,6 @@ msgstr "नियंत्रण आपके पास है"
 msgid "Your Anthropic"
 msgstr "आपका Anthropic"
 
-#: src/pages/SpaceSettingOverrides.tsx
-msgid "Your defaults"
-msgstr "आपके डिफ़ॉल्ट"
-
 #: src/pages/Auth.tsx
 msgid "Your email address"
 msgstr "आपका ईमेल पता"
@@ -6021,10 +5983,6 @@ msgstr "बैकअप मॉडल"
 
 #: src/pages/MessagingSettingsOverlay.tsx
 msgid "Bot to link"
-msgstr ""
-
-#: src/pages/MessagingSettingsOverlay.tsx
-msgid "Channels"
 msgstr ""
 
 #: src/pages/MessagingSettingsOverlay.tsx
@@ -9090,3 +9048,21 @@ msgstr "आपके ध्यान की ज़रूरत है"
 msgctxt "sidebar chats"
 msgid "Pending"
 msgstr "लंबित"
+
+msgid "Archived chats"
+msgstr "आर्काइव की गई चैट"
+
+msgid "No archived chats."
+msgstr "कोई आर्काइव की गई चैट नहीं है।"
+
+msgid "Restore {name}"
+msgstr "{name} पुनर्स्थापित करें"
+
+msgid "Delete {name}"
+msgstr "{name} डिलीट करें"
+
+msgid "Expand {title}"
+msgstr "{title} विस्तृत करें"
+
+msgid "Collapse {title}"
+msgstr "{title} संक्षिप्त करें"

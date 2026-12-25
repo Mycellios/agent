@@ -114,10 +114,6 @@ msgstr "{0}의 화면"
 msgid "{amount} / {period}"
 msgstr ""
 
-#: src/pages/shell/dialogs.tsx
-msgid "{botCount, plural, one {Delete {name} and its # bot?} other {Delete {name} and its # bots?}}"
-msgstr "{botCount, plural, other {{name}과(와) 봇 #개를 삭제할까요?}}"
-
 #: src/pages/shell/computer-view.tsx
 msgid "{botName}’s computer"
 msgstr "{botName}의 컴퓨터"
@@ -805,10 +801,6 @@ msgstr "{timeSelect}에"
 msgid "Attach"
 msgstr "첨부"
 
-#: src/pages/shell/composer.tsx
-msgid "Attach file"
-msgstr "파일 첨부"
-
 #: src/pages/shell/chat-context.tsx
 #: src/pages/shell/chat-shared.ts
 msgid "Attachment"
@@ -1304,11 +1296,6 @@ msgstr "코드"
 msgctxt "email sign-in"
 msgid "Code"
 msgstr "인증 코드"
-
-#. placeholder {0}: group.title
-#: src/pages/shell/sidebar-roster.tsx
-msgid "Collapse {0}"
-msgstr "{0} 접기"
 
 #: src/pages/shell/message-view.tsx
 msgid "Collapse {label}"
@@ -2145,14 +2132,6 @@ msgstr ""
 msgid "Customer support"
 msgstr "고객 지원"
 
-#: src/pages/SpaceSettingOverrides.tsx
-msgid "Customize"
-msgstr "맞춤설정"
-
-#: src/pages/SpaceSettingOverrides.tsx
-msgid "Customize {label}"
-msgstr "{label} 맞춤설정"
-
 #: src/pages/shell/avatar-studio-popover.tsx
 msgid "Customize bot avatar"
 msgstr "봇 아바타 맞춤설정"
@@ -2578,11 +2557,6 @@ msgstr "Executor 토큰"
 #: src/pages/shell/message-cards.tsx
 msgid "Expand"
 msgstr "펼치기"
-
-#. placeholder {0}: group.title
-#: src/pages/shell/sidebar-roster.tsx
-msgid "Expand {0}"
-msgstr "{0} 펼치기"
 
 #: src/pages/shell/message-view.tsx
 msgid "Expand {label}"
@@ -5600,14 +5574,6 @@ msgstr "키를 확인하려면 연결을 사용하세요."
 msgid "Use default guidance"
 msgstr ""
 
-#: src/pages/SpaceSettingOverrides.tsx
-msgid "Use defaults"
-msgstr "기본값 사용"
-
-#: src/pages/SpaceSettingOverrides.tsx
-msgid "Use defaults for {label}"
-msgstr "{label}에 기본값 사용"
-
 #: src/components/ModelCredits.tsx
 msgid "Use my subscription or API key"
 msgstr ""
@@ -5853,10 +5819,6 @@ msgstr "직접 조작 중"
 msgid "Your Anthropic"
 msgstr "사용 중인 Anthropic"
 
-#: src/pages/SpaceSettingOverrides.tsx
-msgid "Your defaults"
-msgstr "내 기본값"
-
 #: src/pages/Auth.tsx
 msgid "Your email address"
 msgstr "이메일 주소"
@@ -6021,10 +5983,6 @@ msgstr "백업 모델"
 #: src/pages/MessagingSettingsOverlay.tsx
 msgid "Bot to link"
 msgstr "연결할 Bot"
-
-#: src/pages/MessagingSettingsOverlay.tsx
-msgid "Channels"
-msgstr "채널"
 
 #: src/pages/MessagingSettingsOverlay.tsx
 msgid "Chat apps"
@@ -9089,3 +9047,21 @@ msgstr "확인이 필요합니다"
 msgctxt "sidebar chats"
 msgid "Pending"
 msgstr "대기"
+
+msgid "Archived chats"
+msgstr "보관된 채팅"
+
+msgid "No archived chats."
+msgstr "보관된 채팅이 없습니다."
+
+msgid "Restore {name}"
+msgstr "{name} 복원"
+
+msgid "Delete {name}"
+msgstr "{name} 삭제"
+
+msgid "Expand {title}"
+msgstr "{title} 펼치기"
+
+msgid "Collapse {title}"
+msgstr "{title} 접기"

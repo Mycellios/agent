@@ -15,7 +15,7 @@ import { type ConversationRow, writeConversationRows } from "../../src/lib/threa
 import { BotContextMenu } from "../../src/pages/BotContextMenu";
 import { SidebarRoster } from "../../src/pages/shell/sidebar-roster";
 import { SidebarViewMenu } from "../../src/pages/shell/sidebar-view-menu";
-import { sidebarGroupsForSpaces } from "../../src/pages/shell/space-sidebar";
+import { sidebarGroupsForSpace } from "../../src/pages/shell/space-sidebar";
 import "../../src/styles.css";
 
 // Only a loopback component fixture: synthetic rows and RPCs, no account, server or model.
@@ -101,7 +101,7 @@ function Preview() {
     ],
     groups: [],
   };
-  const groups = sidebarGroupsForSpaces([space], "", { pinned: "Pinned", unassigned: "Unassigned" });
+  const groups = sidebarGroupsForSpace(space, "", { pinned: "Pinned", unassigned: "Unassigned", micos: "Micos" });
   const mico = space.bots[0]!;
   const markAll = async () => { setUnread(false); };
   return <I18nProvider i18n={i18n}><div className="flex min-h-dvh flex-col bg-background text-foreground lg:h-dvh lg:flex-row">
@@ -111,8 +111,8 @@ function Preview() {
         <SidebarViewMenu folders={[]} hasUnread={unread} onMarkAllRead={markAll} />
       </div>
       <SidebarRoster sidebarGroups={groups} collapsedSidebarSections={new Set()} bootstrapMe={{ spaceId }} botSections={[]}
-        spaces={[space]} rosterDropKey={null} setRosterDropKey={() => undefined} rosterDropAction={() => null} applyRosterDrop={() => undefined}
-        openSpaceChat={(_, path) => setShown(path)} spaceMenuAnchor={anchor} setSpaceMenu={() => undefined}
+        rosterDropKey={null} setRosterDropKey={() => undefined} rosterDropAction={() => null} applyRosterDrop={() => undefined}
+        openSpaceChat={(_, path) => setShown(path)} folderMenuAnchor={anchor} setFolderMenu={() => undefined}
         setRenameSectionTarget={() => undefined} setDeleteSectionTarget={() => undefined} onCreateFolder={() => undefined}
         onMoveFolder={() => undefined} toggleSidebarSection={() => undefined} inGroup={false} active={{ id: "mico" }}
         activeGroup={undefined} botsSidebarDensity="comfortable" dismissedRunErrorIds={new Set()} displayedRunError={null}

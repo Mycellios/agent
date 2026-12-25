@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import type { Bot, InboxTask, Space } from "@mycellios/contracts";
+import type { Bot, InboxTask } from "@mycellios/contracts";
 import type { ReactNode } from "react";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
@@ -96,9 +96,6 @@ async function render(selectedId: string | null) {
         client={client}
         scope="owner/space"
         bots={bots}
-        spaces={[] as Space[]}
-        spaceId={null}
-        onSpace={() => {}}
         initialBotId="fixture"
         selectedId={selectedId}
         onSelect={select}

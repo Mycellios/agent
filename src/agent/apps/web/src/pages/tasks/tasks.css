@@ -37,22 +37,6 @@
   font-size: 13px;
   font-weight: 500;
 }
-.rk-tasks-space {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  width: 208px;
-  min-width: 0;
-  flex-shrink: 0;
-  text-align: start;
-  font-size: 13px;
-  font-weight: 600;
-}
-.rk-tasks-space span {
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
 .rk-tasks-header-divider {
   height: 20px;
   width: 1px;
@@ -531,11 +515,6 @@ span.rk-task-spinner {
 @media (max-width: 767px) {
   .rk-tasks-header {
     padding: 0 8px;
-  }
-  .rk-tasks-space {
-    width: auto;
-    max-width: 120px;
-    margin-inline-end: auto;
   }
   .rk-tasks-header > button[data-task-forward],
   .rk-tasks-header-divider {

@@ -14,9 +14,9 @@ describe("readShellOverlay", () => {
     expect(shellOverlaySearch(new URLSearchParams("?apps&m=message"))).toBe("?apps");
     expect(withShellOverlay(new URLSearchParams("?apps&m=message"), null).toString()).toBe("m=message");
   });
-  it("retains the follow-up tab only for Proactivity in the target Space", () => {
-    const params = new URLSearchParams("settings=proactivity&space=s&followUps=list");
-    expect(readShellOverlay(params)).toEqual({ kind:"settings", section:"proactivity", spaceId:"s", followUps:true });
+  it("retains the follow-up tab only for Proactivity", () => {
+    const params = new URLSearchParams("settings=proactivity&followUps=list");
+    expect(readShellOverlay(params)).toEqual({ kind:"settings", section:"proactivity", followUps:true });
     expect(shellOverlaySearch(params)).toBe("?" + params);
     expect(withShellOverlay(params, null).toString()).toBe("");
   });
@@ -26,23 +26,25 @@ describe("readShellOverlay", () => {
   });
 
   it("opens a settings section, falling back to general for bare or unknown values", () => {
-    expect(read("?settings=logs")).toEqual({ kind: "settings", section: "logs", spaceId: null });
-    expect(read("?settings=voice")).toEqual({ kind: "settings", section: "voice", spaceId: null });
-    expect(read("?settings=space&space=sp_1")).toEqual({
-      kind: "settings",
-      section: "space",
-      spaceId: "sp_1",
-    });
-    expect(read("?settings")).toEqual({ kind: "settings", section: "general", spaceId: null });
-    expect(read("?settings=nope")).toEqual({ kind: "settings", section: "general", spaceId: null });
+    expect(read("?settings=logs")).toEqual({ kind: "settings", section: "logs" });
+    expect(read("?settings=voice")).toEqual({ kind: "settings", section: "voice" });
+    expect(read("?settings=archived-chats")).toEqual({ kind: "settings", section: "archived-chats" });
+    expect(read("?settings")).toEqual({ kind: "settings", section: "general" });
+    expect(read("?settings=nope")).toEqual({ kind: "settings", section: "general" });
   });
 
-  it("binds settings to a space only alongside settings", () => {
-    expect(read("?settings=models&space=sp_1")).toEqual({
-      kind: "settings",
-      section: "models",
-      spaceId: "sp_1",
-    });
+  it("opens the account's version of a link to a project's settings", () => {
+    const section = (value: string) => read(`?settings=${value}&space=sp_1`);
+    for (const [retired, current] of [
+      ["space", "profile"],
+      ["space-providers", "models"],
+      ["space-voice", "voice"],
+      ["space-approvals", "confirmations"],
+      ["space-members", "general"],
+      ["space-channels", "general"],
+      ["models", "models"],
+    ])
+      expect(section(retired!)).toEqual({ kind: "settings", section: current });
     expect(read("?space=sp_1")).toBeNull();
   });
 
@@ -68,15 +70,10 @@ describe("withShellOverlay", () => {
     expect(write("?settings=models&space=sp_1", { kind: "messaging" })).toBe("?messaging");
   });
 
-  it("writes the settings section and space", () => {
-    const mcp = { kind: "settings", section: "space-mcp", spaceId: "sp_1" } as const;
+  it("writes the settings section and drops the project of an old link", () => {
+    const mcp = { kind: "settings", section: "space-mcp" } as const;
     expect(read(write("?m=msg_1", mcp))).toEqual(mcp);
-    expect(write("", { kind: "settings", section: "models", spaceId: "sp_1" })).toBe(
-      "?settings=models&space=sp_1",
-    );
-    expect(write("?space=sp_1", { kind: "settings", section: "usage", spaceId: null })).toBe(
-      "?settings=usage",
-    );
+    expect(write("?space=sp_1", { kind: "settings", section: "usage" })).toBe("?settings=usage");
   });
 
   it("closing removes only overlay params", () => {
@@ -85,7 +82,7 @@ describe("withShellOverlay", () => {
   });
 
   it("round-trips through readShellOverlay", () => {
-    const overlay = { kind: "settings", section: "billing", spaceId: "sp_2" } as const;
+    const overlay = { kind: "settings", section: "billing" } as const;
     expect(readShellOverlay(withShellOverlay(new URLSearchParams(), overlay))).toEqual(overlay);
   });
 });

@@ -1,5 +1,5 @@
 import { appBasePath } from "./app-path";
-import { desktopBridge } from "./desktop";
+import { desktopBridge, pinnedWindowSpace } from "./desktop";
 import { nativeComputerAdmission, nativeComputerFetch } from "./native-computer-execution";
 import { prepareNativeWorkspace } from "./native-computer-workspace";
 
@@ -11,7 +11,7 @@ if (computer?.connect && computer.connected && computer.projectAvailable) {
   const base = deploymentBase === "/" ? "" : deploymentBase;
   const send = window.fetch.bind(window);
   const admit = nativeComputerAdmission(computer, (botId) =>
-    prepareNativeWorkspace(send, window.location.origin, base, window.localStorage.getItem("mycellios:space-id"), botId),
+    prepareNativeWorkspace(send, window.location.origin, base, pinnedWindowSpace(), botId),
   );
   window.fetch = nativeComputerFetch(
     send,
