@@ -96,6 +96,8 @@ export type MemberMainModel = ModelRoleChoice & {
   automatic?: boolean;
   /** Ordered suggestions only. The executor still enforces backup permissions. */
   rankedConnections?: ModelRoleChoice[];
+  /** The saved main model when Automatic runs a subscription instead. */
+  configured?: ModelRoleChoice;
 };
 
 /** Rank only eligible subscription models. Without evidence keep the catalog recommendation.
@@ -208,9 +210,9 @@ export async function resolveMemberMainModel(
       if (included) {
         // Effort belongs to a model. Never carry it to a different automatic pick.
         if (primary?.thinkingLevel && backupChoiceKey(primary) === backupChoiceKey(included)) {
-          return { ...included, thinkingLevel: primary.thinkingLevel };
+          return { ...included, thinkingLevel: primary.thinkingLevel, configured: primary };
         }
-        return included;
+        return primary ? { ...included, configured: primary } : included;
       }
     }
   }
