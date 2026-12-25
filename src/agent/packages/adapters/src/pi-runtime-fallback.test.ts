@@ -2518,6 +2518,7 @@ describe("Pi runtime definitive rejections as providers word them", () => {
     `{"message":"The model \`primary\` does not exist or you do not have access to it.${extra}","type":"invalid_request_error","param":null,"code":"${code}"}`;
 
   it.each([
+    "You do not have enough Credits for this request. Add Credits or choose the free model.",
     '401 {"type":"error","error":{"type":"authentication_error","message":"invalid x-api-key"},"request_id":"req_011"}',
     "401 Incorrect API key provided: abc12***wxyz. You can find your API key at https://platform.openai.com/account/api-keys.",
     '401: {"message":"Incorrect API key provided: sk-proj-***wxyz. You can find your API key at https://platform.openai.com/account/api-keys.","type":"invalid_request_error","param":null,"code":"invalid_api_key"}',

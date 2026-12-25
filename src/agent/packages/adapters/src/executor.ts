@@ -110,6 +110,7 @@ import {
 import type { ActionApprovalRule, ToolCallStreak } from "@mycellios/core";
 import {
   appendTextSegment,
+  MODEL_RETRY_ACTIVITY,
   DELEGATED_DELIVERY_CHECK,
   BACKGROUND_RUN_TRIGGERS,
   appendToolCallSegment,
@@ -4669,6 +4670,10 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
       let desktopRunDispatched = false;
       // The first runtime event or tool call starts the turn; it may have effects from then on.
       let turnStarted = false;
+      // Pi may report a retry and indeterminate usage before a provider outage.
+      let desktopChargeUncertain = false;
+      // Keep turnStarted unchanged for quota waits and other recovery paths.
+      let desktopWorkStarted = false;
       let progressOnly = true;
       let savedSwitchCheckpoint = false;
       let runCompleted = false;
@@ -10853,6 +10858,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
         };
         const applyTool = async (...params: Parameters<typeof dispatchTool>) => {
           turnStarted = true;
+          desktopWorkStarted = true;
           progressOnly = false;
           if (params[0] !== QUICK_CHAT_REACTION_TOOL) reactionBlocked = true;
           if (desktopUpdateRequested) return pauseForRestart();
@@ -11300,9 +11306,19 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
          * skipped, and a route outside the person's own list is used only when it is already paid for.
          */
         const moveToBackup = async (input: { reason: "limit" | "unavailable"; failedFrom: string; skipHeld: boolean; mayAsk?: boolean; pendingCharge?: boolean }): Promise<boolean> => {
-          if (splitChat) return false;
+          if (splitChat || turnModel?.failover?.desktopBackup) return false;
+          // Desktop receipts survive a new lease. Only a refused, untouched primary can
+          // move to the one spare segment, including when payment approval intervenes.
+          const dispatchedOnDesktop = desktopRunDispatched && computerKind === "desktop";
+          if (dispatchedOnDesktop && (turnModel?.nativeQuotaBackup || current.limitResetAt)) return false;
+          if (dispatchedOnDesktop && (desktopWorkStarted || modelSwitches.length || checkpointAtClaim || takeoverResume ||
+              heldForTakeover || latestRestartCapture || storedTurnCheckpoint || effectOccurrences.length)) return false;
+          const segment = dispatchedOnDesktop ? { desktopBackup: true as const } : {};
           let askFirst: { candidate: ModelRoleChoice; servedBy: string | null; costClass: RouteCostClass } | undefined;
-          const pendingCharge = input.pendingCharge || turnModel?.failover?.pendingCharge;
+          // An empty 5xx response does not establish a zero cost. Apply the existing
+          // pending-charge policy, including its second check when the lease changes.
+          const pendingCharge = input.pendingCharge || turnModel?.failover?.pendingCharge ||
+            (dispatchedOnDesktop && desktopChargeUncertain);
           const tried = new Set(turnModel?.failover?.tried ?? []);
           tried.add(fallbackKey(runModelProvider, runModelId, credential?.id));
           tried.add(fallbackKey(activeModel["model.provider"], activeModel["model.id"], null));
@@ -11363,7 +11379,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
                   id: runId, status: "running", leaseOwner: workerId, leaseFence: fence,
                   task: { paused: false },
                   ...(messagingChannelRun ? { messagingMirroredAt: null } : {}),
-                  firstResponseAt: null, effects: { none: {} },
+                  ...(dispatchedOnDesktop ? { checkpoint: null } : {}), firstResponseAt: null, effects: { none: {} },
                 },
                 data: {
                   status: "queued", leaseOwner: null, leaseExpiresAt: null,
@@ -11374,7 +11390,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
                     provider: candidate.provider, modelId: candidate.modelId,
                     credentialId: servedBy ?? candidate.credentialId ?? null,
                     thinkingLevel: candidate.thinkingLevel ?? null,
-                    failover: { tried: [...tried, key].slice(-40), from: input.failedFrom, reason: input.reason, costClass, ...(pendingCharge ? { pendingCharge: true } : {}) },
+                    failover: { ...segment, tried: [...tried, key].slice(-40), from: input.failedFrom, reason: input.reason, costClass, ...(pendingCharge ? { pendingCharge: true } : {}) },
                   },
                 },
               });
@@ -11402,7 +11418,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
             const staged = await deps.prisma.run.updateMany({
               where: {
                 id: runId, status: "running", leaseOwner: workerId, leaseFence: fence,
-                task: { paused: false }, firstResponseAt: null, effects: { none: {} },
+                task: { paused: false }, ...(dispatchedOnDesktop ? { checkpoint: null } : {}), firstResponseAt: null, effects: { none: {} },
               },
               data: {
                 modelProvider: candidate.provider,
@@ -11412,7 +11428,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
                   provider: candidate.provider, modelId: candidate.modelId,
                   credentialId: servedBy ?? candidate.credentialId ?? null,
                   thinkingLevel: candidate.thinkingLevel ?? null,
-                  failover: { tried: [...tried, key].slice(-40), from: input.failedFrom, reason: input.reason, costClass, approval },
+                  failover: { ...segment, tried: [...tried, key].slice(-40), from: input.failedFrom, reason: input.reason, costClass, approval },
                 },
               },
             });
@@ -11739,7 +11755,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
               } : {}),
               // A routine run that waited for a usage limit (limitResetAt) starts on the PC again
               // as this same second segment, which older PCs know: the first start's receipt stays.
-              nativeSignInBackup: (turnModel?.nativeQuotaBackup || current.limitResetAt) && computerKind === "desktop"
+              nativeSignInBackup: (turnModel?.nativeQuotaBackup || turnModel?.failover?.desktopBackup || current.limitResetAt) && computerKind === "desktop"
                 ? true : undefined,
               resetNativeSession: Boolean(priorExecutedTurn && priorExecutedTurn.modelProvider !== runModelProvider),
               threadId: thread.id,
@@ -12250,6 +12266,19 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
           let takeoverBlocked = false;
           for await (const event of withRuntimeCleanup(runtimeEvents, runAbortController, stallWatch)) {
             turnStarted = true;
+            // Retry notices are not model output. Never clear a previous sign of real work.
+            if (event.type === "usage") {
+              if (event.usageSource === "pi-normalized" && event.costUsd === null &&
+                  event.inputTokens == null && event.outputTokens == null && event.totalTokens == null &&
+                  event.reasoningTokens == null && event.cacheReadTokens == null && event.cacheWriteTokens == null &&
+                  event.cacheWrite1hTokens == null && !event.agentId) {
+                desktopChargeUncertain = true;
+              } else if (event.usageSource !== "provider-rejected" || event.costUsd !== 0) {
+                desktopWorkStarted = true;
+              }
+            } else if (event.type !== "progress" || !event.activity || event.waiting || event.text !== MODEL_RETRY_ACTIVITY) {
+              desktopWorkStarted = true;
+            }
             if (event.type !== "progress" || !event.activity || event.waiting) progressOnly = false;
             if (desktopUpdateRequested) { await pauseForRestart(); return; }
             if (approvalPausePending || restartPausePending || pcPausePending) return;
