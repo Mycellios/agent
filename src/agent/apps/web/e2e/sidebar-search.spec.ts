@@ -9,13 +9,13 @@ test("desktop sidebar search opens the global search from the top bar, expanded 
   const sidebar = page.locator("aside").first();
   const header = sidebar.getByTestId("sidebar-topbar");
   const trigger = header.getByTestId("sidebar-search-trigger");
-  await expect(trigger).toBeVisible();
-  await expect(header.getByTestId("create-menu-trigger")).toBeVisible();
-  await expect(sidebar.getByTestId("sidebar-search-row")).toHaveCount(0);
+  const row = sidebar.getByTestId("sidebar-search-row");
+  await expect(row.getByTestId("create-menu-trigger")).toBeVisible();
+  await expect(sidebar.locator("[data-sidebar-new-chat]")).toHaveCount(0);
   await captureScreenshot(page, testInfo, "sidebar-search-visible");
 
   const palette = page.getByTestId("command-palette-search");
-  await trigger.click();
+  await row.getByTestId("sidebar-search").click();
   await expect(palette).toBeFocused();
   await palette.fill("Chief");
   await expect(page.getByTestId("search-section-micos")).toContainText("Chief");

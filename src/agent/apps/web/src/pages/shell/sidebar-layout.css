@@ -6,17 +6,6 @@
   border-radius: var(--radius-lg);
 }
 
-[data-testid="bots-sidebar"] [data-sidebar-new-chat] {
-  justify-content: flex-start;
-  background: var(--sidebar-accent);
-  color: var(--sidebar-foreground);
-  box-shadow: none;
-}
-
-[data-testid="bots-sidebar"] [data-sidebar-new-chat]:hover {
-  background: var(--accent);
-}
-
 @media (hover: hover) and (pointer: fine) {
   [data-parallel-open] {
     opacity: 0;

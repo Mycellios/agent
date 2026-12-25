@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isCommandPaletteHotkey, isCreateMenuHotkey } from "./command-palette-hotkey";
+import { isCommandPaletteHotkey, isNewChatHotkey } from "./command-palette-hotkey";
 
 function keyEvent(partial: Partial<KeyboardEvent> & Pick<KeyboardEvent, "key">): KeyboardEvent {
   return {
@@ -29,11 +29,11 @@ describe("isCommandPaletteHotkey", () => {
   });
 });
 
-describe("isCreateMenuHotkey", () => {
+describe("isNewChatHotkey", () => {
   it("matches Cmd/Ctrl-N only", () => {
-    expect(isCreateMenuHotkey(keyEvent({ key: "n", metaKey: true }))).toBe(true);
-    expect(isCreateMenuHotkey(keyEvent({ key: "N", ctrlKey: true }))).toBe(true);
-    expect(isCreateMenuHotkey(keyEvent({ key: "n", metaKey: true, shiftKey: true }))).toBe(false);
-    expect(isCreateMenuHotkey(keyEvent({ key: "k", metaKey: true }))).toBe(false);
+    expect(isNewChatHotkey(keyEvent({ key: "n", metaKey: true }))).toBe(true);
+    expect(isNewChatHotkey(keyEvent({ key: "N", ctrlKey: true }))).toBe(true);
+    expect(isNewChatHotkey(keyEvent({ key: "n", metaKey: true, shiftKey: true }))).toBe(false);
+    expect(isNewChatHotkey(keyEvent({ key: "k", metaKey: true }))).toBe(false);
   });
 });

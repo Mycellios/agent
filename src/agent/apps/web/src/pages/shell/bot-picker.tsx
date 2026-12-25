@@ -9,12 +9,14 @@ import {
   CommandList,
   CommandSeparator,
 } from "@mycellios/ui-web";
-import { Folder, FolderPlus, Info, Plus, Users } from "lucide-react";
+import { Folder, FolderPlus, Info, MessageSquarePlus, Plus, SquarePen, Users } from "lucide-react";
 import { useMemo, useState } from "react";
 import { IconTooltip } from "../../components/IconTooltip";
 
 export function BotCreatePicker({
   bots,
+  onNewChat,
+  onCreateChatFolder,
   onCreateBot,
   onShowBot,
   onCreateGroup,
@@ -22,6 +24,8 @@ export function BotCreatePicker({
   onCreateFolder,
 }: {
   bots: Bot[];
+  onNewChat: () => void;
+  onCreateChatFolder?: () => void;
   onCreateBot: () => void;
   onShowBot: (botId: string) => void;
   onCreateGroup: () => void;
@@ -41,6 +45,8 @@ export function BotCreatePicker({
     !needle ||
     "new bot".includes(needle) ||
     needle.split(/\s+/).every((part) => "new bot".includes(part));
+
+  const showNewChat = !needle || "new chat".includes(needle) || t`New chat`.toLowerCase().includes(needle);
 
   return (
     <div data-testid="bot-create-picker" className="w-[min(320px,calc(100vw-2rem))]">
@@ -65,6 +71,10 @@ export function BotCreatePicker({
             <Trans>No bots match</Trans>
           </CommandEmpty>
           <CommandGroup className="shrink-0">
+            {showNewChat ? <CommandItem value="new-chat" data-testid="create-new-chat" onSelect={onNewChat} className="gap-2">
+              <span className="flex size-[22px] shrink-0 items-center justify-center"><SquarePen size={16} strokeWidth={1.8} aria-hidden="true" /></span>
+              <Trans>New chat</Trans>
+            </CommandItem> : null}
             {showCreate ? (
               <CommandItem
                 value="create-new-bot"
@@ -78,10 +88,6 @@ export function BotCreatePicker({
                 <Trans>New bot</Trans>
               </CommandItem>
             ) : null}
-            {onCreateFolder ? <CommandItem value="create-folder" data-testid="create-new-folder" onSelect={onCreateFolder} className="gap-2">
-              <span className="flex size-[22px] shrink-0 items-center justify-center"><FolderPlus size={16} strokeWidth={1.8} aria-hidden="true" /></span>
-              <Trans>New folder</Trans>
-            </CommandItem> : null}
             <CommandItem
               value="create-group"
               data-testid="create-new-group"
@@ -109,6 +115,14 @@ export function BotCreatePicker({
                 testId="picker-info-space"
                 label={t`Keep related Micos, conversations, files and memory together.`}
               />
+            </CommandItem> : null}
+            {onCreateChatFolder ? <CommandItem value="create-chat-folder" data-testid="create-new-chat-folder" onSelect={onCreateChatFolder} className="gap-2">
+              <span className="flex size-[22px] shrink-0 items-center justify-center"><MessageSquarePlus size={16} strokeWidth={1.8} aria-hidden="true" /></span>
+              <Trans>New chat folder</Trans>
+            </CommandItem> : null}
+            {onCreateFolder ? <CommandItem value="create-folder" data-testid="create-new-folder" onSelect={onCreateFolder} className="gap-2">
+              <span className="flex size-[22px] shrink-0 items-center justify-center"><FolderPlus size={16} strokeWidth={1.8} aria-hidden="true" /></span>
+              <Trans>New folder</Trans>
             </CommandItem> : null}
           </CommandGroup>
           <CommandSeparator className="shrink-0" />

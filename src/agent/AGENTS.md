@@ -1363,7 +1363,8 @@
   untrusted. Sidebar search also returns side-conversation messages (opening ?task=)
   with kind filters, and each chat has an in-chat search (threads.searchMessages); both
   keep blind-index token matching for encrypted messages.
-  The sidebar's New chat opens a direct model conversation. Store its title and history
+  The sidebar’s single Create menu starts with New chat. Ctrl/Cmd+N opens the same
+  direct model conversation when the host delivers the shortcut. Store its title and history
   as encrypted DirectChat content scoped to the owner and Space. A project groups the
   conversation. Send only this chat's messages via a personal connection or the
   owner's verified Mycellios connection. Prefer a free model for new drafts.

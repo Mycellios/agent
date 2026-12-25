@@ -17,7 +17,7 @@ test("desktop status search and development tools preserve the chat and draft", 
   await search.press("Enter");
   const current = page.locator('[data-ade-thread][aria-current="page"]');
   await expect(current).toContainText(productBrand.companionName);
-  await expect(page.getByRole("button", { name: "New chat", exact: true }).first()).toBeVisible();
+  await expect(page.getByTestId("create-menu-trigger")).toBeVisible();
   await captureScreenshot(page, testInfo, "ade-sidebar");
   await page.keyboard.press("Escape");
   await expect(search).toBeFocused();

@@ -13,12 +13,13 @@ test("create opens dialog, then empty chat; picker lists bots; sidebar collapses
   const picker = page.getByTestId("bot-create-picker");
   await expect(page.getByTestId("create-menu-trigger")).toBeVisible();
   await page.keyboard.press("ControlOrMeta+n");
-  await expect(picker.getByPlaceholder("Search")).toBeFocused();
-  await page.keyboard.press("Escape");
+  await expect(page.getByRole("textbox", { name: "Write to start" })).toBeVisible();
   await expect(picker).toHaveCount(0);
+  await page.goBack();
 
   await page.getByTestId("create-menu-trigger").click();
   await expect(picker).toBeVisible();
+  await expect(picker.getByRole("option").first()).toHaveText("New chat");
   await expect(picker.getByPlaceholder("Search")).toBeVisible();
   await expect(picker.getByTestId("create-new-bot")).toBeVisible();
   await expect(picker.getByText("Mico", { exact: true })).toBeVisible();
@@ -26,9 +27,7 @@ test("create opens dialog, then empty chat; picker lists bots; sidebar collapses
 
   await picker.getByPlaceholder("Search").focus();
   await page.keyboard.press("ArrowDown");
-  await expect(picker.locator('[data-slot="command-item"][data-selected="true"]')).toContainText(
-    "New group chat",
-  );
+  await expect(picker.getByTestId("create-new-bot")).toHaveAttribute("data-selected", "true");
   await captureScreenshot(page, testInfo, "plus-picker-highlight");
 
   await picker.getByTestId("create-new-bot").click();

@@ -31,7 +31,7 @@ import { useSharedContent } from "./shell/use-shared-content";
 import { sharedDraftText } from "../lib/shared-content";
 import { Trans, useLingui } from "@lingui/react/macro";
 import { ParallelChats, SplitButton, ParallelTasks } from "./shell/parallel-chats";
-import { Archive, CalendarClock, LayoutGrid, Pin, MessageSquare, SquarePen, Minimize2, RotateCcw, Store, Users } from "lucide-react";
+import { Archive, CalendarClock, LayoutGrid, Pin, MessageSquare, Minimize2, RotateCcw, Store, Users } from "lucide-react";
 import { ArtifactsPage } from "./Artifacts";
 import { MemoryWorkspace } from "./MemoryWorkspace";
 import { MemoryRecallGate } from "../components/memory/MemoryRecall";
@@ -385,7 +385,7 @@ import {
 } from "./shell/dialogs";
 import type { RosterDropTarget } from "./shell/roster-drop";
 import { resolveRosterDrop } from "./shell/roster-drop";
-import { SidebarHeader, useCreateMenu } from "./shell/sidebar-header";
+import { SidebarHeader, useNewChatHotkey } from "./shell/sidebar-header";
 import { BotsSidebarLayout } from "./shell/sidebar-layout";
 import { SidebarRoster } from "./shell/sidebar-roster";
 import { commitSpaceRename, countUnreadChats, sidebarGroupsForSpaces } from "./shell/space-sidebar";
@@ -530,7 +530,7 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
   const [sideQuestionTargets, setSideQuestionTargets] = useState<Record<string, SideQuestionTarget>>({});
   useEffect(() => setSideQuestionTargets({}), [userId]);
   const [creatingFolder, setCreatingFolder] = useState(false);
-  const [createMenuOpen, setCreateMenuOpen] = useCreateMenu();
+  const [createMenuOpen, setCreateMenuOpen] = useState(false);
   // A revisited space, or the shell reopened from another page, starts from what it showed
   // last time while its fresh bootstrap loads.
   const [{ seed, startChat }] = useState(() => {
@@ -2570,6 +2570,15 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
     },
     [bootstrapMe?.spaceId, navigate, shellSpaceId, userId],
   );
+  function startNewChat() {
+    setOverlay(null);
+    setCreateMenuOpen(false);
+    if (directAllowed) return openDirect();
+    const target = !inGroup && active?.spaceId === currentSpaceId ? active : bots.find(bot => bot.spaceId === currentSpaceId);
+    if (target) openSpaceChat(target.spaceId, `/app/${encodeURIComponent(target.id)}?draft=1`);
+    else setCreateBotOpen(true);
+  }
+  useNewChatHotkey(initialBotsLoaded, startNewChat);
   const flushBotOrder = useCallback(async () => {
     if (savingBotOrderRef.current) return;
     savingBotOrderRef.current = true;
@@ -5386,6 +5395,13 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
           mobileMenu={isMobileSidebar ? mobileRosterMenu : undefined}
           onOpenNavigation={isMobileSidebar && !floatingChat ? () => mobileNavigation.open(null) : undefined}
           search={!isMobileSidebar ? sidebarSearch : undefined}
+          statusFilter={!guestMode && !isMobileSidebar && !activityMode && userId && currentSpaceId ?
+            <AdeSearch key={JSON.stringify([userId, currentSpaceId])} userId={userId} spaceId={currentSpaceId}
+              spaceName={sidebarSpaces.find(space => space.id === currentSpaceId)?.name}
+              bots={bots} projects={projectCollection.projects} onOpen={openSpaceChat}
+              activeBotId={newConversation || activityView || routineView || taskView || inGroup ? undefined : active?.id}
+              activeThreadId={taskScope?.taskThreadId} /> : undefined}
+          onNewChat={startNewChat}
           onCreateFolder={() => { const spaceId = currentSpaceId ?? bootstrapMe?.spaceId; if (spaceId) setNewSectionTarget({ kind: "folder", parentId: null, spaceId }); }}
           createMenuOpen={createMenuOpen}
           setCreateMenuOpen={setCreateMenuOpen}
@@ -5434,22 +5450,6 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
                   }}
                 />
               ) : null}
-              {!miniSidebar && !activityMode && (
-                <div className="my-1 flex shrink-0 items-center gap-1">
-                  <Button data-sidebar-new-chat className="min-w-0 flex-1 gap-2" onClick={() => {
-                    if (directAllowed) return openDirect();
-                    const target = !inGroup && active?.spaceId === currentSpaceId ? active : bots.find(bot => bot.spaceId === currentSpaceId);
-                    if (target) openSpaceChat(target.spaceId, `/app/${encodeURIComponent(target.id)}?draft=1`);
-                    else setCreateBotOpen(true);
-                  }}><SquarePen size={16} />{t`New chat`}</Button>
-                  {!guestMode && !isMobileSidebar && userId && currentSpaceId &&
-                    <AdeSearch key={JSON.stringify([userId, currentSpaceId])} userId={userId} spaceId={currentSpaceId}
-                      spaceName={sidebarSpaces.find(space => space.id === currentSpaceId)?.name}
-                      bots={bots} projects={projectCollection.projects} onOpen={openSpaceChat}
-                      activeBotId={newConversation || activityView || routineView || taskView || inGroup ? undefined : active?.id}
-                      activeThreadId={taskScope?.taskThreadId} />}
-                </div>
-              )}
               {!miniSidebar && !activityMode && !showSpaceSearch && activitySpace ?
                 <ActivityButton state={activity} mobile={isMobileSidebar} open={activityView} onOpen={showActivity} /> : null}
               <SidebarRoster
@@ -5473,7 +5473,6 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
                       onOpen={openRosterChat}
                       onShared={id => openSettings("space-channels", id)}
                       onSettings={openSpaceSettings}
-                      onCreate={() => setNewSpaceOpen(true)}
                       onFiles={() => showLibrary()}
                       onMemory={() => showMemory()}
                     />

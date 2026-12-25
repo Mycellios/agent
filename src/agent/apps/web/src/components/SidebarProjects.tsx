@@ -68,7 +68,6 @@ export function SidebarProjects({ parallelEnabled, projects, rpc, bots, activeTh
         <span><Trans>Chat folders</Trans></span>
         <ChevronDown aria-hidden="true" size={13} className={`shrink-0 transition-transform motion-reduce:transition-none ${sectionCollapsed ? "-rotate-90" : "opacity-0 group-hover/section:opacity-100 group-focus-visible/section:opacity-100"}`} />
       </button>
-      <Button variant="ghost" size="icon-sm" aria-label={t`New chat folder`} title={t`New chat folder`} onClick={() => onCreating(true)}><Plus size={14} /></Button>
     </div>
     {creating ? <form className="space-y-2 p-2" onSubmit={async event => {
       event.preventDefault(); if (saving.current || !name.trim()) return;

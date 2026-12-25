@@ -2,39 +2,45 @@ import { ServerConnections } from "../../components/ServerConnections";
 import { useLingui } from "@lingui/react/macro";
 import type { Bot } from "@mycellios/contracts";
 import { Button, Popover, PopoverContent, PopoverTrigger } from "@mycellios/ui-web";
-import { ArrowLeft, ArrowRight, Search, Bell, MessageSquarePlus, PanelLeft, PanelLeftOpen, Plus, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, Search, Bell, PanelLeft, PanelLeftOpen, Plus, X } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { IconTooltip } from "../../components/IconTooltip";
 import { desktopHidesTitleBar } from "../../lib/desktop";
 import type { Panel } from "../../lib/right-panel-state";
 import { BotCreatePicker } from "./bot-picker";
-import { isCreateMenuHotkey } from "./command-palette-hotkey";
+import { isNewChatHotkey } from "./command-palette-hotkey";
 
-/**
- * Whether the create menu is open, opened by Cmd/Ctrl-N. The shell holds it from its first render,
- * so the shortcut is not lost while the sidebar is still waiting for its first data.
- */
 /** Search and Create sit side by side in the top bar as quiet round buttons. */
 const TOP_ACTION = "size-9 bg-sidebar-accent/70 text-foreground/80 hover:bg-sidebar-accent hover:text-foreground";
 
-export function useCreateMenu() {
-  const [open, setOpen] = useState(false);
+/**
+ * Cmd/Ctrl-N starts a new chat. The shell listens from its first render; a press made before the
+ * first data arrives runs once `ready`, so the shortcut is not lost.
+ */
+export function useNewChatHotkey(ready: boolean, onNewChat: () => void) {
+  const [pending, setPending] = useState(false);
   useEffect(() => {
     function onKey(event: KeyboardEvent) {
-      if (!isCreateMenuHotkey(event)) return;
+      if (!isNewChatHotkey(event)) return;
       event.preventDefault();
-      setOpen(true);
+      setPending(true);
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, []);
-  return [open, setOpen] as const;
+  useEffect(() => {
+    if (!pending || !ready) return;
+    setPending(false);
+    onNewChat();
+  }, [pending, ready, onNewChat]);
 }
 
 export function SidebarHeader({
   mini = false,
   search,
+  statusFilter,
   onSearch,
+  onNewChat,
   onCreateProject,
   onCreateFolder,
   createMenuOpen,
@@ -54,7 +60,9 @@ export function SidebarHeader({
 }: {
   mini?: boolean;
   search?: ReactNode;
+  statusFilter?: ReactNode;
   onSearch?: () => void;
+  onNewChat: () => void;
   onCreateProject?: () => void;
   onCreateFolder?: () => void;
   createMenuOpen: boolean;
@@ -99,6 +107,12 @@ export function SidebarHeader({
             >
               <BotCreatePicker
                 bots={bots}
+                onNewChat={() => {
+                  setCreateMenuOpen(false);
+                  setMobileSidebarOpen(false);
+                  onNewChat();
+                }}
+                onCreateChatFolder={onCreateChatFolder ? () => { setCreateMenuOpen(false); onCreateChatFolder(); } : undefined}
                 onCreateSpace={onCreateProject ? () => { setCreateMenuOpen(false); onCreateProject(); } : undefined}
                 onCreateFolder={onCreateFolder ? () => { setCreateMenuOpen(false); setMobileSidebarOpen(false); onCreateFolder(); } : undefined}
                 onCreateBot={() => {
@@ -117,7 +131,6 @@ export function SidebarHeader({
                   setPanel("create-group");
                 }}
               />
-              {onCreateChatFolder ? <Button variant="ghost" className="w-full justify-start rounded-none" onClick={() => { setCreateMenuOpen(false); onCreateChatFolder(); }}><MessageSquarePlus size={16} />{t`New chat folder`}</Button> : null}
             </PopoverContent>
           ) : null}
         </Popover>
@@ -139,6 +152,7 @@ export function SidebarHeader({
           <IconTooltip label={t`Back`}><Button variant="ghost" size="icon-sm" className="app-no-drag size-7" aria-label={t`Back`} disabled={!history.canBack} onClick={history.back}><ArrowLeft size={15} /></Button></IconTooltip>
           <IconTooltip label={t`Forward`}><Button variant="ghost" size="icon-sm" className="app-no-drag size-7" aria-label={t`Forward`} disabled={!history.canForward} onClick={history.forward}><ArrowRight size={15} /></Button></IconTooltip>
         </div> : null}
+        {!mini && !mobile ? statusFilter : null}
         {onSearch && (mini || !search || activityMode) ? (
           <IconTooltip label={t`Search`}>
             <Button

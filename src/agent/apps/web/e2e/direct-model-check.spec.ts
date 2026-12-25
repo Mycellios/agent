@@ -1,14 +1,18 @@
 import { productBrand } from "@mycellios/contracts";
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import { completeOnboarding, signup } from "./helpers";
+
+async function newChat(page: Page) {
+  await page.getByTestId("create-menu-trigger").click();
+  await page.getByTestId("bot-create-picker").getByText("New chat", { exact: true }).click();
+}
 
 test("New chat leaves the Mico draft alone and sends only to a selected connection", async ({ page }) => {
   await signup(page, `direct-${Date.now()}@mycellios.test`, "password12", "Direct Sample");
   await completeOnboarding(page);
   const mico = page.getByRole("combobox", { name: `Message ${productBrand.companionName}` });
   await mico.fill("Private unsent Mico note");
-  const newChat = page.getByRole("button", { name: "New chat", exact: true }).first();
-  await newChat.click();
+  await newChat(page);
   const composer = page.getByRole("textbox", { name: "Write to start" });
   await expect(composer).toHaveValue("");
   await expect(mico).toHaveCount(0);
@@ -34,7 +38,7 @@ test("New chat leaves the Mico draft alone and sends only to a selected connecti
     return route.fulfill({ json: { json: reply } });
   });
   await page.route("**/rpc/development/directRead", route => route.fulfill({ json: { json: reply } }));
-  await newChat.click();
+  await newChat(page);
   await expect(page.getByText("Example model", { exact: true }).first()).toBeVisible();
   await composer.fill("Independent question");
   await composer.press("Enter");
@@ -66,7 +70,7 @@ test("direct conversations stay inside their project", async ({ page }) => {
 test("connecting a provider returns to the same direct draft", async ({ page }) => {
   await signup(page, `connect-${Date.now()}@mycellios.test`, "password12", "Connection Sample");
   await completeOnboarding(page);
-  await page.getByRole("button", { name: "New chat", exact: true }).first().click();
+  await newChat(page);
   const composer = page.getByRole("textbox", { name: "Write to start" });
   await composer.fill("Do not drop this draft");
   const directUrl = page.url();
@@ -101,7 +105,7 @@ test("a paid Mycellios model requires selection and an available balance", async
     return route.fulfill({ json: { json: reply } });
   });
   await page.route("**/rpc/development/directRead", route => route.fulfill({ json: { json: reply } }));
-  await page.getByRole("button", { name: "New chat", exact: true }).first().click();
+  await newChat(page);
   const picker = page.getByRole("combobox", { name: "Model", exact: true });
   const send = page.getByRole("button", { name: "Send", exact: true });
   const composer = page.getByRole("textbox", { name: "Write to start" });

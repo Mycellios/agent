@@ -14,11 +14,11 @@ export function AdeSearch(props: ComponentProps<typeof AdeSidebar>) {
   const [open, setOpen] = useState(false);
   const label = t`Conversations by status`;
   return <Popover open={open} onOpenChange={setOpen}>
-    <PopoverTrigger render={<Button variant="ghost" size="icon" />} aria-label={label} title={label}>
+    <PopoverTrigger render={<Button variant="ghost" size="icon-sm" className="app-no-drag size-7 text-muted-foreground" />} aria-label={label} title={label}>
       <ListFilter size={16} />
     </PopoverTrigger>
     <PopoverContent align="end" aria-label={label}
-      className="max-h-[min(70dvh,var(--available-height))] w-80 max-w-[calc(100vw-24px)] overflow-y-auto p-2">
+      className="app-no-drag max-h-[min(70dvh,var(--available-height))] w-80 max-w-[calc(100vw-24px)] overflow-y-auto p-2">
       {open && <AdeSidebar {...props} onSelect={() => setOpen(false)} />}
     </PopoverContent>
   </Popover>;

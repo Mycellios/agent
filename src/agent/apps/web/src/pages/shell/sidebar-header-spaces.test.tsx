@@ -50,7 +50,7 @@ async function show(props: Partial<ComponentProps<typeof AccountProjects>> = {})
   const noop = () => undefined;
   await act(async () => root.render(
     <AccountProjects spaces={[personal]} currentId={personal.id} shared={[]} onOpen={noop}
-      onCreate={noop} onShared={noop} onSettings={noop} onFiles={noop} onMemory={noop} {...props} />,
+      onShared={noop} onSettings={noop} onFiles={noop} onMemory={noop} {...props} />,
   ));
 }
 
@@ -65,14 +65,13 @@ it("lists shared projects by name and owner without switching to their private c
   expect(onOpen).not.toHaveBeenCalled();
 });
 
-it("offers the first project without leaking the old default name or inactive shared rows", async () => {
-  const onCreate = vi.fn();
-  await show({ onCreate });
+it("lists the account without leaking the old default name or inactive shared rows", async () => {
+  await show();
   expect(container.querySelector('[data-testid="shared-space"]')).toBeNull();
   expect(container.querySelector('[aria-current="page"]')?.textContent).toContain("Account");
   expect(container.textContent).not.toContain("Personal");
-  await act(async () => container.querySelector<HTMLButtonElement>('[aria-label="New project"]')!.click());
-  expect(onCreate).toHaveBeenCalledOnce();
+  // Projects are created from the sidebar's single create menu.
+  expect(container.querySelector('[aria-label="New project"]')).toBeNull();
 });
 
 it("keeps the active project visible when folded and navigates to the selected Mico", async () => {

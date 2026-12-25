@@ -4,3 +4,4 @@
 - Find Micos, projects and independent chats in a compact sidebar. Show all Micos to reach the rest of a large team.
 - Open recent completed tasks from the main chat alongside ongoing work.
 - Open sidebar search without redrawing the chat and clear outdated matches when the query changes.
+- Start a chat from the + beside Search, or press Ctrl/Cmd+N in Desktop. The same menu creates Micos, groups, projects and chat folders.

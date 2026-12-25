@@ -1,14 +1,14 @@
 import { useLingui } from "@lingui/react/macro";
 import type { Space, SharedSpace } from "@mycellios/contracts";
 import { Button } from "@mycellios/ui-web";
-import { Brain, ChevronDown, CircleUserRound, Files, Folder, FolderOpen, Plus, Settings, Users } from "lucide-react";
+import { Brain, ChevronDown, CircleUserRound, Files, Folder, FolderOpen, Settings, Users } from "lucide-react";
 import { useState } from "react";
 import { selectedSpaceLabel } from "../../lib/space-label";
 
 type Destination = Pick<Space, "id" | "isDefault" | "name" | "bots" | "groups">;
 
 export function AccountProjects({
-  spaces, currentId, shared, onOpen, onSettings, onShared, onCreate, onFiles, onMemory,
+  spaces, currentId, shared, onOpen, onSettings, onShared, onFiles, onMemory,
 }: {
   spaces: readonly Destination[];
   currentId: string | null;
@@ -16,7 +16,6 @@ export function AccountProjects({
   onOpen(id: string, path: string): void;
   onSettings(id: string): void;
   onShared(id: string): void;
-  onCreate(): void;
   onFiles(): void;
   onMemory(): void;
 }) {
@@ -73,7 +72,6 @@ export function AccountProjects({
           {collapsed && signal(projects.filter(project => project.id !== currentId))}
           <ChevronDown aria-hidden size={14} className={`ms-auto transition-transform motion-reduce:transition-none ${collapsed ? "-rotate-90" : ""}`} />
         </Button>
-        <Button variant="ghost" size="icon-sm" className="max-md:size-11" aria-label={t`New project`} title={t`New project`} onClick={onCreate}><Plus aria-hidden size={16} /></Button>
       </div>
       {collapsed ? current && row(current) : <>
         {account && row(account)}
