@@ -478,6 +478,8 @@ export type ConnectedModelResolution = {
   credentialId?: string | null;
   hostedProvider?: string;
   codexCatalog?: CodexLiveCatalog;
+  /** Automatic's own Mycellios route: a listed managed model needs no saved enablement. */
+  managedRoute?: boolean;
   /** Preview a connection save using the same runtime selection. */
   replacement?: { credentialId: string; secret: StoredModelSecret; defaultModel?: string | null };
 };
@@ -813,6 +815,10 @@ export async function validateConnectedModelChoice(
   if (savedChoice) return undefined;
   const secret = await loadModelSecret(prisma, secretStore, actor.userId, credential.secretId);
   if (secret?.kind === "openai_compatible" && secret.enabledModelIds === undefined)
+    return undefined;
+  // Automatic uses managed routes its Mycellios catalog lists, without saving them as enabled.
+  if (resolution.managedRoute && modelId.startsWith("mycellios/managed/") &&
+    secret?.kind === "openai_compatible" && isMycelliosBaseUrl(secret.baseUrl))
     return undefined;
   const enabled = secret && enabledOpenAiCompatibleModelIds(secret, credential.defaultModel);
   return enabled?.includes(modelId.trim()) ? undefined : "Unknown model for that provider";

@@ -443,4 +443,28 @@ describe("automatic account model", () => {
       expect(result?.modelId).toBe("chosen");
     }
   });
+
+  it("counts OpenCode Go as a subscription, behind sign-ins, and no other key", async () => {
+    const connection = (provider: string) => ({ ...credential(provider, null), id: provider, userPreferences: [] });
+    const pick = async (providers: string[]) => {
+      const roles = roleClient([stored]);
+      const prisma = {
+        ...roles,
+        user: { findUnique: async () => ({ automaticModel: true }) },
+        userModelCredential: {
+          findMany: async () => providers.map(connection),
+          findFirst: async ({ where }: { where: { id: string } }) => connection(where.id),
+        },
+        secret: { findFirst: async ({ where }: { where: { id: string } }) =>
+          ({ id: where.id, ciphertext: where.id === "secret-openai-codex" ? oauth : "a-key" }) },
+      } as unknown as PrismaClient;
+      return resolveMemberMainModel({ prisma, secretStore: { load: async (text: string) => text } }, scope);
+    };
+    expect(await pick(["openrouter", "opencode-go"])).toMatchObject({ provider: "opencode-go", rankedConnections: [] });
+    // Saved more recently, the plan billed through a key still yields to a sign-in.
+    const both = await pick(["opencode-go", "openai-codex"]);
+    expect(both).toMatchObject({ provider: "openai-codex" });
+    expect(both?.rankedConnections?.map((choice) => choice.provider)).toEqual(["opencode-go"]);
+    expect(await pick(["opencode", "openrouter"])).toMatchObject({ provider: "manual" });
+  });
 });

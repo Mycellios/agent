@@ -13,6 +13,10 @@ const TurnModelSelectionSchema = z.object({
   nativeQuotaBackup: z.literal(true).optional(),
   /** The turn already moved to this model before it produced anything (server-side failover). */
   failover: FailoverRecordSchema.optional(),
+  /** Automatic's own Mycellios route, which needs no saved enablement. */
+  managedRoute: z.literal(true).optional(),
+  /** Automatic chose a paid Mycellios model: every call is reserved against the daily limit. */
+  cappedCredits: z.literal(true).optional(),
   quotaResume: z.object({ checkpoint: z.boolean(), channelIdentityId: z.string().optional() }).optional(),
 });
 
