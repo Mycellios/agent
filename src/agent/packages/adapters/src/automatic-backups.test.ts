@@ -1,6 +1,6 @@
 import { MAX_MODEL_BACKUPS } from "@mycellios/contracts";
 import { describe, expect, it } from "vitest";
-import { automaticBackupChain } from "./automatic-backups.js";
+import { automaticBackupChain, automaticMycelliosRoutes } from "./automatic-backups.js";
 
 const defaults: Record<string, string> = { anthropic: "claude-default", openrouter: "router-default" };
 const defaultModel = (provider: string) => defaults[provider] ?? null;
@@ -75,5 +75,27 @@ describe("automatic backup chain", () => {
     });
     expect(chain).toHaveLength(MAX_MODEL_BACKUPS);
     expect(chain.every((choice) => choice.provider === "openrouter")).toBe(true);
+  });
+});
+
+describe("Automatic Mycellios routes", () => {
+  const muse = "mycellios/managed/vast/muse";
+  const paid = ["mycellios/managed/a", "mycellios/managed/b", "mycellios/managed/c", muse];
+  const routes = (credits: boolean, configured?: string) => automaticMycelliosRoutes({
+    prisma: {
+      userModelCredential: { findMany: async () => [{ id: "m", provider: "openai-compatible", secretId: "s" }] },
+      userModelPreference: { findMany: async () => [{ modelId: "mycellios/managed/a" }] },
+      secret: { findFirst: async () => ({ id: "s", ciphertext: "x" }) },
+    } as never,
+    secretStore: { load: async () => JSON.stringify({ kind: "openai_compatible", apiKey: "k", baseUrl: "https://mycellios.com/v1" }) },
+    catalog: async () => ({ free: true, paid }),
+  }, "user", credits, configured).then(result => result.routes.map(route => route.modelId));
+
+  it("tries the saved main model first among paid models", async () => {
+    expect(await routes(true, muse)).toEqual(["mycellios/managed/free", muse, "mycellios/managed/a", "mycellios/managed/b"]);
+    expect(await routes(true)).not.toContain(muse);
+  });
+  it("still spends no Credits without a daily limit", async () => {
+    expect(await routes(false, muse)).toEqual(["mycellios/managed/free"]);
   });
 });

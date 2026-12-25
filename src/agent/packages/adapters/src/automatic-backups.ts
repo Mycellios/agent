@@ -108,6 +108,8 @@ export async function automaticMycelliosRoutes(
   },
   userId: string,
   credits: boolean,
+  /** The saved main model: the first paid model tried when this connection offers it. */
+  configuredModelId?: string,
 ): Promise<AutomaticMycellios> {
   const connectionIds = new Set<string>();
   let routes: ModelRoleChoice[] = [];
@@ -137,7 +139,7 @@ export async function automaticMycelliosRoutes(
         select: { modelId: true },
       });
       // The person's own choices first, then the catalog's order.
-      const chosen = [...preference.map((item) => item.modelId), ...(secret.enabledModelIds ?? [])];
+      const chosen = [configuredModelId, ...preference.map((item) => item.modelId), ...(secret.enabledModelIds ?? [])];
       paid = [...new Set([...chosen.filter((id): id is string => !!id && listed.paid.includes(id)), ...listed.paid])]
         .filter((id) => id !== MANAGED_FREE_MODEL_ID)
         .slice(0, MAX_AUTOMATIC_CREDIT_MODELS);

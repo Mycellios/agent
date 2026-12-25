@@ -11316,7 +11316,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
           try {
             mycellios = await automaticMycelliosRoutes(
               { prisma: deps.prisma, secretStore: deps.secretStore, catalog: deps.managedAutomaticIds },
-              run.userId, pendingBudget);
+              run.userId, pendingBudget, main?.configured?.modelId);
             fallbackModels = automaticModeOrder(fallbackModels, new Set(main?.rankedConnections
               ? [main.credential?.id, ...main.rankedConnections.map((choice) => choice.credentialId)].filter((id): id is string => !!id)
               : []), mycellios);
