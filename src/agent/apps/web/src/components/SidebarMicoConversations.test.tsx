@@ -8,7 +8,7 @@ vi.mock("@lingui/react/macro", () => ({
   useLingui: () => ({ t: (strings: TemplateStringsArray, ...values: unknown[]) => String.raw(strings, ...values) }),
 }));
 vi.mock("@lingui/core/macro", () => ({ t: (strings: TemplateStringsArray, ...values: unknown[]) => String.raw(strings, ...values) }));
-import { HoverConversations, PendingMicoConversations, SidebarMicoConversations } from "./SidebarMicoConversations";
+import { HoverConversations, OpenMicoConversations, SidebarMicoConversations } from "./SidebarMicoConversations";
 import type { ConversationRow } from "../lib/thread-tabs";
 
 const roots: ReturnType<typeof createRoot>[] = [];
@@ -22,18 +22,17 @@ const rows: ConversationRow[] = [
 const listed = (host: ParentNode) => Array.from(host.querySelectorAll("[data-sidebar-conversation]")).map(row => row.getAttribute("data-sidebar-conversation"));
 
 describe("a Mico's conversations in the sidebar", () => {
-  it("lists only the live ones, then View all and Show less", async () => {
+  it("lists the open tabs and what waits, then View all and Show less", async () => {
     const host = document.createElement("div"); document.body.append(host);
     const root = createRoot(host); roots.push(root);
     const open = vi.fn(), toggle = vi.fn();
-    await act(() => root.render(<SidebarMicoConversations rows={rows} all={false} onToggleAll={toggle} activeThreadId="b" onOpen={open} />));
-    expect(listed(host)).toEqual(["b", "asks"]);
+    await act(() => root.render(<SidebarMicoConversations rows={rows} tabIds={["b"]} all={false} onToggleAll={toggle} activeThreadId="b" onOpen={open} />));
+    expect(listed(host)).toEqual(["asks", "b"]);
     expect(host.querySelector('[data-sidebar-conversation="b"]')?.getAttribute("aria-current")).toBe("page");
-    const more = Array.from(host.querySelectorAll("button")).find(button => button.textContent === "View all (6)")!;
-    await act(() => more.click());
+    await act(() => Array.from(host.querySelectorAll("button")).find(button => button.textContent === "View all (6)")!.click());
     expect(toggle).toHaveBeenCalled();
-    await act(() => root.render(<SidebarMicoConversations rows={rows} all onToggleAll={toggle} onOpen={open} />));
-    expect(listed(host)).toEqual(["asks", "a", "b", "c", "d", "e"]);
+    await act(() => root.render(<SidebarMicoConversations rows={rows} tabIds={["b"]} all onToggleAll={toggle} onOpen={open} />));
+    expect(listed(host)).toEqual(["asks", "b", "a", "c", "d", "e"]);
     expect(Array.from(host.querySelectorAll("button")).some(button => button.textContent === "Show less")).toBe(true);
     await act(() => host.querySelector<HTMLButtonElement>('[data-sidebar-conversation="asks"]')!.click());
     expect(open).toHaveBeenCalledWith("asks");
@@ -68,22 +67,14 @@ it("can open the main chat or draft a first topic before any conversations exist
   expect(open).not.toHaveBeenCalled();
 });
 
-it("lists what still asks something of the person: two, then the rest, each with Done", async () => {
+it("closes an open tab without opening it, never one that waits for the person", async () => {
   const host = document.createElement("div"); document.body.append(host);
   const root = createRoot(host); roots.push(root);
-  const done = vi.fn(), open = vi.fn();
-  const pending: ConversationRow[] = [
-    { threadId: "read", title: "Read", state: "idle", updatedAt: at(1) },
-    { threadId: "new", title: "New reply", state: "idle", unread: true, updatedAt: at(2) },
-    { threadId: "asks", title: "Asks", state: "waiting", updatedAt: at(50) },
-    { threadId: "old", title: "Old reply", state: "idle", unread: true, updatedAt: at(90) },
-    { threadId: "gone", title: "Archived", state: "closed", archived: true, unread: true, updatedAt: at(3) },
-  ];
-  await act(() => root.render(<PendingMicoConversations rows={pending} onOpen={open} onDone={done} />));
-  expect(listed(host)).toEqual(["asks", "new"]);
-  await act(() => Array.from(host.querySelectorAll("button")).find(button => button.textContent === "1 more")!.click());
-  expect(listed(host)).toEqual(["asks", "new", "old"]);
-  await act(() => host.querySelector<HTMLButtonElement>('[data-pending-done="new"]')!.click());
-  expect(done).toHaveBeenCalledWith("new");
+  const close = vi.fn(), open = vi.fn();
+  await act(() => root.render(<OpenMicoConversations rows={rows} tabIds={["a"]} onOpen={open} onClose={close} />));
+  expect(listed(host)).toEqual(["asks", "a"]);
+  expect(host.querySelector('[data-close-conversation="asks"]')).toBeNull();
+  await act(() => host.querySelector<HTMLButtonElement>('[data-close-conversation="a"]')!.click());
+  expect(close).toHaveBeenCalledWith("a");
   expect(open).not.toHaveBeenCalled();
 });

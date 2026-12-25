@@ -9081,3 +9081,7 @@ msgstr "{more}개 더"
 #: src/components/SidebarMicoConversations.tsx
 msgid "Conversation archived"
 msgstr "Conversation archived"
+
+#: src/components/SidebarMicoConversations.tsx
+msgid "Close tab"
+msgstr "Close tab"

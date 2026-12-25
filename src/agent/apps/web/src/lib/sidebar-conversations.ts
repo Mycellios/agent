@@ -5,45 +5,29 @@ import {
   useConversationRows, writeConversationRows,
 } from "./thread-tabs";
 
-/** Conversations a sidebar row shows before "Show more". */
-export const SIDEBAR_CONVERSATIONS = 3;
-
-const RECENT_FAILURE_MS = 24 * 60 * 60_000;
-
-/** The open one, then waiting for you, at work, unread and a failure of the last day; null is at rest. */
-function conversationRank(row: ConversationRow, activeThreadId: string | undefined, now: number): number | null {
-  if (row.threadId === activeThreadId) return 0;
-  const status = conversationStatus(row);
-  if (status === "waiting") return 1;
-  if (status === "working" || status === "queued") return 2;
-  if (row.unread) return 3;
-  return status === "failed" && now - Date.parse(row.updatedAt ?? "") < RECENT_FAILURE_MS ? 4 : null;
-}
+/** A settled tab this long unmoved folds behind "N more". */
+const OLD_CONVERSATION_MS = 24 * 60 * 60_000;
 
 /**
- * What an expanded Mico row lists: up to three conversations that are live, the ones that matter
- * most first. The rest stay behind "View all".
+ * What a Mico lists in the sidebar: the conversations the person keeps open in a tab, and any
+ * that waits for them. Messages from other Micos and automations never list by themselves.
+ * The ones waiting come first, then the most recent; a day-old settled tab folds until `all`.
  */
-export function sidebarConversationRows(rows: readonly ConversationRow[], all = false, activeThreadId?: string, now = Date.now()) {
-  const open = pickerConversations(rows).open;
-  const ranked = open.map(row => ({ row, rank: conversationRank(row, activeThreadId, now) }));
-  // A stable sort keeps the most recent first within each rank.
-  ranked.sort((a, b) => (a.rank ?? 5) - (b.rank ?? 5));
-  const live = ranked.filter(item => item.rank !== null).slice(0, SIDEBAR_CONVERSATIONS);
-  const shown = (all ? ranked : live).map(item => item.row);
-  return { shown, live: live.length, hidden: open.length - shown.length, total: open.length };
-}
-
-/** A conversation that still asks something of the person: it waits for them, or has an unread reply. */
-export function isPendingConversation(row: ConversationRow): boolean {
-  const status = conversationStatus(row);
-  return status === "waiting" || (row.unread === true && status !== null && status !== "working" && status !== "queued");
-}
-
-/** The pending open conversations: the ones waiting for the person first, then the most recent. */
-export function pendingConversations(rows: readonly ConversationRow[]): ConversationRow[] {
-  return pickerConversations(rows).open.filter(isPendingConversation)
+export function openConversations(rows: readonly ConversationRow[], tabIds: readonly string[], input: {
+  all?: boolean; activeThreadId?: string; now?: number;
+} = {}) {
+  const { all = false, activeThreadId, now = Date.now() } = input;
+  const tabs = new Set(tabIds);
+  const listed = pickerConversations(rows).open
+    .filter(row => tabs.has(row.threadId) || conversationStatus(row) === "waiting")
+    // A stable sort keeps the most recent first within each group.
     .sort((a, b) => Number(conversationStatus(b) === "waiting") - Number(conversationStatus(a) === "waiting"));
+  const shown = all ? listed : listed.filter(row => {
+    const status = conversationStatus(row);
+    return status === "waiting" || status === "working" || status === "queued" || row.threadId === activeThreadId
+      || now - Date.parse(row.updatedAt ?? row.createdAt ?? "") < OLD_CONVERSATION_MS;
+  });
+  return { shown, older: listed.length - shown.length };
 }
 
 /** The tabs' rows leave project sessions to their project; the sidebar does the same. */

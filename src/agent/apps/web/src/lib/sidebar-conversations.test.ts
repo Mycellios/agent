@@ -4,7 +4,7 @@ import { createRoot } from "react-dom/client";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { queryClient } from "./query";
 import {
-  micoConversationScope, setMicoConversationsOpen, sidebarConversationRows, sidebarListedRows, useOpenMicoConversations,
+  micoConversationScope, setMicoConversationsOpen, openConversations, sidebarListedRows, useOpenMicoConversations,
   useSidebarConversationRows,
 } from "./sidebar-conversations";
 import type { ConversationRow } from "./thread-tabs";
@@ -23,16 +23,16 @@ describe("conversations under a Mico in the sidebar", () => {
     row("deleting", { deleteAfter: at(-1) }),
   ];
 
-  it("lists the live ones: waiting, unread and a failure of the last day", () => {
+  it("lists the open tabs and what waits, folding day-old settled tabs", () => {
     const now = Date.parse(at(0));
-    const shown = sidebarConversationRows(rows, false, undefined, now);
-    expect(shown.shown.map(item => item.threadId)).toEqual(["asks", "reply", "failed"]);
-    expect(shown.hidden).toBe(4);
-    expect(shown.total).toBe(7);
-    expect(sidebarConversationRows(rows, false, "old", now).shown.map(item => item.threadId)).toEqual(["old", "asks", "reply"]);
-    // A day later the failure is just another old conversation.
-    expect(sidebarConversationRows(rows, false, undefined, now + 24 * 60 * 60_000).shown).toHaveLength(2);
-    expect(sidebarConversationRows(rows, true, undefined, now).shown).toHaveLength(7);
+    const ids = (value: { shown: ConversationRow[] }) => value.shown.map(item => item.threadId);
+    // Unread or failed conversations never list by themselves: only a tab or a question does.
+    expect(ids(openConversations(rows, [], { now }))).toEqual(["asks"]);
+    expect(ids(openConversations(rows, ["old", "new", "gone"], { now }))).toEqual(["asks", "new", "old"]);
+    const later = openConversations(rows, ["old", "new"], { now: now + 24 * 60 * 60_000 });
+    expect(ids(later)).toEqual(["asks"]);
+    expect(later.older).toBe(2);
+    expect(ids(openConversations(rows, ["old", "new"], { all: true, now: now + 24 * 60 * 60_000 }))).toEqual(["asks", "new", "old"]);
   });
 
   it("leaves project sessions to their project and shares the tabs' list key", () => {
