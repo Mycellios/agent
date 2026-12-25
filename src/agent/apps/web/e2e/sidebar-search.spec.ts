@@ -132,6 +132,7 @@ test("personal space has no project block and chat folders start from Micos", as
   await expect(sidebar.locator("[data-destination]")).toHaveCount(0);
   await expect(sidebar.getByText("Proyectos", { exact: true })).toHaveCount(0);
   await expect(sidebar.getByTestId("sidebar-projects-toggle")).toHaveCount(0);
+  await expect(sidebar.getByText(/Las carpetas de chats no están disponibles/)).toHaveCount(0);
   await sidebar.screenshot({ path: testInfo.outputPath("personal.png") });
   await page.getByTestId("profile-menu-trigger").click();
   await expect(page.getByTestId("personal-space-settings")).toHaveText("Ajustes de Cuenta");

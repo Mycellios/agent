@@ -128,6 +128,7 @@ window.fetch = async (resource, init) => {
       result={ok:true};break;
     case "taskInbox/available": result={enabled:true};break;
     case "taskInbox/list": result=inProject?[]:topics;break;
+    case "development/projects": result=[];break;
     case "development/list": result=topics.filter(t=>t.botId===input.botId);break;
     case "needsYou/list": result={available:true,actions:interventions || failures.length > 0,items:inProject?[]:[...pending,...failures],counts:{now:inProject?0:items.length,today:inProject?0:failures.length},nextCursor:null,truncated:failures.length > 0};break;
     case "models/planLimits": result={accounts:[],checkedAt:ago(0)};break;
