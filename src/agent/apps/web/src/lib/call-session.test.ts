@@ -757,26 +757,29 @@ describe("call session", () => {
     expect(getSnapshot()?.botId).toBe("call-bot");
   });
 
-  it("hangs up once the bot has answered a goodbye", async () => {
-    await answeredCall({ botId: "call-bot", botName: "Ada", transcribe: false });
-    getThread.mockResolvedValue(snapshot([botMessage("message-1", "Talk soon")]) as never);
-    await heard("that's all, bye");
+  it.each(["that's all, bye", "Gracias, cuelga.", "¡Hasta luego!"])(
+    "hangs up after the bot answers %j",
+    async (farewell) => {
+      await answeredCall({ botId: "call-bot", botName: "Ada", transcribe: false });
+      getThread.mockResolvedValue(snapshot([botMessage("message-1", "Talk soon")]) as never);
+      await heard(farewell);
 
-    expect(send).toHaveBeenCalledWith(
-      expect.objectContaining({ botId: "call-bot", text: "that's all, bye" }),
-    );
-    expect(speak).toHaveBeenCalledWith(
-      "Talk soon",
-      expect.objectContaining({ messageId: "message-1" }),
-    );
+      expect(send).toHaveBeenCalledWith(
+        expect.objectContaining({ botId: "call-bot", text: farewell }),
+      );
+      expect(speak).toHaveBeenCalledWith(
+        "Talk soon",
+        expect.objectContaining({ messageId: "message-1" }),
+      );
 
-    const speech = vi.mocked(speaker.subscribe).mock.calls.at(-1)?.[0];
-    speech?.({ status: "speaking", caption: "Talk soon" });
-    speech?.({ status: "idle" });
-    await vi.advanceTimersByTimeAsync(ECHO_GUARD_MS);
+      const speech = vi.mocked(speaker.subscribe).mock.calls.at(-1)?.[0];
+      speech?.({ status: "speaking", caption: "Talk soon" });
+      speech?.({ status: "idle" });
+      await vi.advanceTimersByTimeAsync(ECHO_GUARD_MS);
 
-    expect(getSnapshot()).toBeNull();
-  });
+      expect(getSnapshot()).toBeNull();
+    },
+  );
 
   it("speaks the farewell and hangs up when the bot ends the call itself", async () => {
     await answeredCall({ botId: "call-bot", botName: "Ada", transcribe: false });

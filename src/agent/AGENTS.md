@@ -2354,6 +2354,8 @@
   speech use a synthetic question about the capital of France and append
   `--direct`. This verifies
   the provider against fixture data, not an installed call transport.
+  Web and native turn-based calls recognize standalone Spanish and English
+  farewells on final transcripts. A farewell never authorizes another action.
   Native calls cancel pending recorder startup and their own speech on hang-up.
   Ignore replies from retired subscriptions and completions of superseded speech.
   Silence thread narration during any call. After a voice turn, wait for a typed

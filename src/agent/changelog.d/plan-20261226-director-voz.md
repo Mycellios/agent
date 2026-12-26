@@ -1,5 +1,6 @@
 ### Fixed
 
+- Mobile and web turn-based calls recognize Spanish farewells and wait for the spoken reply before hanging up.
 - Mobile calls stop their own speech on hang-up and ignore late microphone starts and replies from a previous call.
 - The mobile thread skips automatic narration of call replies, including late replies and typed follow-ups sharing the same run. A separate typed turn resumes narration.
 - Web calls wait for complete playback of a plain approval before accepting a spoken decision. Requests with additional details require on-screen review.

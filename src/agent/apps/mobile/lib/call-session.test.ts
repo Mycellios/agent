@@ -640,24 +640,27 @@ describe("mobile call session", () => {
     expect(fake.recordings).toHaveLength(1);
   });
 
-  it("hangs up once the bot has answered a goodbye", async () => {
-    const fake = fakes();
-    startCall({ botId: "bot-1", botName: "Ada" }, fake.deps);
-    await flush();
-    fake.say("that's all, bye");
-    await flush();
-    expect(fake.send).toHaveBeenCalledWith(
-      "bot-1",
-      "that's all, bye",
-      expect.stringMatching(/^call:/),
-    );
-    fake.replyWith("message-1", "Talk soon.");
-    expect(getSnapshot()?.phase).toBe("speaking");
-    fake.speeches[0]?.resolve();
-    await flush();
-    expect(getSnapshot()).toBeNull();
-    expect(fake.unwatch).toHaveBeenCalled();
-  });
+  it.each(["that's all, bye", "Gracias, cuelga.", "¡Hasta luego!"])(
+    "hangs up after the bot answers %j",
+    async (farewell) => {
+      const fake = fakes();
+      startCall({ botId: "bot-1", botName: "Ada" }, fake.deps);
+      await flush();
+      fake.say(farewell);
+      await flush();
+      expect(fake.send).toHaveBeenCalledWith(
+        "bot-1",
+        farewell,
+        expect.stringMatching(/^call:/),
+      );
+      fake.replyWith("message-1", "Talk soon.");
+      expect(getSnapshot()?.phase).toBe("speaking");
+      fake.speeches[0]?.resolve();
+      await flush();
+      expect(getSnapshot()).toBeNull();
+      expect(fake.unwatch).toHaveBeenCalled();
+    },
+  );
 
   it("speaks the farewell and hangs up when the bot ends the call itself", async () => {
     const fake = fakes();
