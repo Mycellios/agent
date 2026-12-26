@@ -245,6 +245,12 @@ describe("realtime call contract", () => {
   it("keeps the speech model as the voice, not the worker", () => {
     const text = realtimeCallInstructions({ micoName: "Ada" });
     expect(text).toContain("ask_mico");
+    for (const direct of [true, false]) {
+      const prompt = realtimeCallInstructions({ micoName: "Ada", direct });
+      expect(prompt).toContain("check results of earlier orders");
+      expect(prompt).toContain("explicit confirmation in a new turn");
+      expect(prompt).toContain("each needs separate approval");
+    }
     expect(text).toMatch(/Never invent results/);
     expect(text).toMatch(/only be given on screen/);
   });

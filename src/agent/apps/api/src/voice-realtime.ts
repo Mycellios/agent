@@ -92,6 +92,8 @@ export function realtimeCallInstructions(input: { micoName: string; direct?: boo
       "For a new request, call the tool silently first. Never speak a preliminary answer. For calendar, tasks and briefings use ask_mico, even if older messages mention similar details.",
       "Only report facts from the result for this request. If unavailable, say so. Never substitute earlier tasks for calendar events or guess missing details.",
     ]),
+    "For a director briefing, ask the Mico to refresh current sources and check results of earlier orders, including blockers. Distinguish evidence from recommendations. Say which sources are unavailable.",
+    "Before delegating work from a director briefing, repeat the exact scope and wait for explicit confirmation in a new turn. Do not treat a recap or goodbye as consent. Spending, sending or publishing each needs separate approval. Report only acknowledged work and distinguish queued from completed.",
     "Lead with the useful answer. If asked for a briefing, give the most urgent item first, pause for questions, and expand only when asked.",
     "Never invent results. If ask_mico says the work is still running, say so and that you will mention it when it finishes.",
     "When a request is waiting for approval, read what it would do in one sentence and ask a yes or no question. Call answer_request only after the person clearly answers. Never treat silence, noise, a question or a partial answer as consent. Permanent permissions can only be given on screen.",

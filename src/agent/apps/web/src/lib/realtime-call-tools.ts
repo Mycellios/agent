@@ -59,7 +59,10 @@ function clip(text: string) {
  * the person's own last words were a clear yes or no.
  */
 export class RealtimeCallTools {
-  private turns: string[] = [];
+  private latestItem = "";
+  private completedItems = new Set<string>();
+  private turnNumber = 0;
+  private words = "";
   private authorizedThrough = 0;
   private pendingTranscripts = new Set<string>();
   private handled = new Set<string>();
@@ -93,27 +96,41 @@ export class RealtimeCallTools {
 
   /** The provider committed audio whose transcript has not arrived yet. */
   transcriptPending(itemId: string) {
+    if (!itemId || this.completedItems.has(itemId) || this.pendingTranscripts.has(itemId)) return;
+    this.latestItem = itemId;
+    this.words = "";
+    // The relay can drop the transcript of an interrupted earlier turn.
+    for (const previous of this.pendingTranscripts) this.completedItems.add(previous);
+    this.pendingTranscripts.clear();
     this.pendingTranscripts.add(itemId);
   }
 
-  /** A finished transcript of the person; empty or failed ones only clear the pending mark. */
+  /** A late or failed transcript cannot restore an earlier approval. */
   transcriptDone(itemId: string, text?: string) {
-    this.pendingTranscripts.delete(itemId);
-    const words = text?.trim();
-    if (words) this.turns.push(words);
+    if (!itemId || this.completedItems.has(itemId)) return;
+    this.completedItems.add(itemId);
+    const pending = this.pendingTranscripts.delete(itemId);
+    if (pending && this.latestItem !== itemId) return;
+    this.latestItem = itemId;
+    this.turnNumber++;
+    this.words = text?.trim() ?? "";
   }
 
-  private async newTurn(): Promise<string | null> {
+  private async newTurn() {
     const deadline = this.now() + TRANSCRIPT_WAIT_MS;
     while (this.pendingTranscripts.size > 0 && this.now() < deadline && !this.closed) {
       await this.sleep(100);
     }
-    if (this.turns.length <= this.authorizedThrough) return null;
-    return this.turns[this.turns.length - 1] ?? null;
+    if (this.closed || this.pendingTranscripts.size || !this.words || this.turnNumber <= this.authorizedThrough) return null;
+    return { number: this.turnNumber, words: this.words };
   }
 
-  private spend() {
-    this.authorizedThrough = this.turns.length;
+  // Snapshot reads may overlap a correction, hangup or another tool using the same turn.
+  private spend(turn: number) {
+    if (this.closed || this.pendingTranscripts.size || turn !== this.turnNumber ||
+        turn <= this.authorizedThrough) return false;
+    this.authorizedThrough = turn;
+    return true;
   }
 
   /** Runs one function call from the provider and returns the text to hand back. */
@@ -150,7 +167,8 @@ export class RealtimeCallTools {
   private async askMico(request: string): Promise<string> {
     const text = request.trim();
     if (!text) return "NOT SENT: the request was empty.";
-    if (!(await this.newTurn())) {
+    const turn = await this.newTurn();
+    if (!turn) {
       return "NOT SENT (no_user_turn): the person has not asked for anything new since the last request. Wait for them.";
     }
     let before: Snapshot | null;
@@ -167,7 +185,7 @@ export class RealtimeCallTools {
       return `NOT SENT: an approval is waiting: "${clip(ask.block.text)}". Read it and ask for a yes or no, then use answer_request.`;
     }
     // From here the words authorize this send, whatever its outcome: never a second try.
-    this.spend();
+    if (!this.spend(turn.number)) return "NOT SENT: the turn changed or ended. Wait for fresh speech.";
     const known = new Set(before?.messages.map((message) => message.id));
     const clientNonce = callClientNonce(this.options.callId);
     const { botId } = this.options;
@@ -311,8 +329,8 @@ export class RealtimeCallTools {
   private async answerRequest(decision: unknown): Promise<string> {
     if (decision !== "allow" && decision !== "deny")
       return "NOT SENT: the decision must be allow or deny.";
-    const words = await this.newTurn();
-    if (!words)
+    const turn = await this.newTurn();
+    if (!turn)
       return "NOT SENT (no_user_turn): the person has not answered yet. Ask them for a yes or no.";
     let snapshot: Snapshot | null;
     try {
@@ -323,13 +341,13 @@ export class RealtimeCallTools {
     const ask = pendingAsk(snapshot);
     if (!ask || !isApprovalAskBlock(ask.block)) return "NOT SENT: no approval is waiting.";
     // The person's own words decide, never the model's reading of them.
-    const heard = spokenApprovalAction(words, ask.block.actions);
+    const heard = spokenApprovalAction(turn.words, ask.block.actions);
     if (heard !== decision) {
       return heard
         ? `NOT SENT: the person said ${heard === "allow" ? "yes" : "no"}, not ${decision === "allow" ? "yes" : "no"}.`
         : "NOT SENT: the person's last words were not a clear yes or no. Ask again; permanent permissions only on screen.";
     }
-    this.spend();
+    if (!this.spend(turn.number)) return "NOT SENT: the turn changed or ended. Wait for fresh speech.";
     try {
       await this.options.rpc.threads.answer({
         botId: this.options.botId,

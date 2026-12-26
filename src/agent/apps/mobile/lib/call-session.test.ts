@@ -123,6 +123,32 @@ function fakes(opts: { onDevice?: boolean } = {}) {
 afterEach(() => endCall());
 
 describe("mobile call session", () => {
+  it("keeps a hands-free conversation for ten simulated minutes without duplicate sends", async () => {
+    vi.useFakeTimers();
+    try {
+      const fake = fakes({ onDevice: true });
+      startCall({ botId: "bot-1", botName: "Ada", transcribe: false }, fake.deps);
+      await vi.advanceTimersByTimeAsync(0);
+      for (let index = 0; index < 20; index++) {
+        await vi.advanceTimersByTimeAsync(30_000);
+        expect(getSnapshot()?.phase).toBe("listening");
+        fake.hear("¿Qué queda pendiente del encargo número " + index + "?");
+        await vi.advanceTimersByTimeAsync(0);
+        expect(fake.send).toHaveBeenCalledTimes(index + 1);
+        fake.replyWith("reply-" + index, "Falta verificar la fuente " + index);
+        await vi.advanceTimersByTimeAsync(0);
+        fake.speeches[index]?.resolve();
+        await vi.advanceTimersByTimeAsync(0);
+      }
+      expect(fake.spoken).toHaveLength(20);
+      expect(fake.recordings).toHaveLength(0);
+      endCall();
+      expect(fake.closeCall).toHaveBeenCalledOnce();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("starts listening for the bot on the call", async () => {
     const fake = fakes();
     startCall({ botId: "bot-1", botName: "Ada" }, fake.deps);

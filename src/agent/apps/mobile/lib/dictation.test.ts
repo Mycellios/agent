@@ -62,6 +62,25 @@ afterEach(() => {
 });
 
 describe("mobile dictation", () => {
+  it("ignores a cancelled permission request arriving after a newer turn", async () => {
+    const onFinal = vi.fn();
+    await listen({ onFinal });
+    const old = new AbortController();
+    old.abort();
+    await listen({ onFinal: vi.fn(), signal: old.signal });
+    fake.hear("revisa el bloqueo", true);
+    vi.advanceTimersByTime(ENDPOINT_SILENCE_MS);
+    expect(onFinal).toHaveBeenCalledExactlyOnceWith("revisa el bloqueo");
+  });
+
+  it("never opens a microphone after hangup during recognizer loading", async () => {
+    const controller = new AbortController();
+    const pending = listen({ signal: controller.signal, onFinal: vi.fn() });
+    controller.abort();
+    await pending;
+    expect(fake.start).not.toHaveBeenCalled();
+  });
+
   it("ends the turn only after the silence window, not on the recognizer's own final", async () => {
     const onFinal = vi.fn();
     const interims: string[] = [];

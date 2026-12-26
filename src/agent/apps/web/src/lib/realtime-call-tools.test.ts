@@ -80,6 +80,50 @@ function setup(snapshots: ThreadSnapshot[]) {
 }
 
 describe("RealtimeCallTools", () => {
+  it("can hear a new request if the interrupted transcript never arrives", async () => {
+    const { tools, rpc } = setup([snapshot([])]);
+    tools.transcriptPending("old");
+    tools.transcriptPending("new");
+    tools.transcriptDone("new", "resume el día");
+    await tools.run("c", "ask_mico", '{"request":"resume el día"}');
+    expect(rpc.threads.send).toHaveBeenCalledOnce();
+  });
+
+  it("does not resurrect a yes after a failed, late or duplicated transcript", async () => {
+    const waiting = snapshot([approval()], { id: "run-1", status: "waiting_input" });
+    const { tools, rpc } = setup([waiting]);
+    tools.transcriptPending("a");
+    tools.transcriptPending("b");
+    tools.transcriptDone("b");
+    tools.transcriptDone("a", "Sí, hazlo.");
+    tools.transcriptDone("a", "Sí, hazlo.");
+    expect(await tools.run("c", "answer_request", '{"decision":"allow"}')).toMatch(/NOT SENT/);
+    expect(rpc.threads.answer).not.toHaveBeenCalled();
+  });
+
+  it("spends one spoken order once even if two tools read the same turn", async () => {
+    const { tools, rpc } = setup([snapshot([])]);
+    tools.transcriptDone("a", "prepara el resumen");
+    await Promise.all(["first", "second"].map((id) =>
+      tools.run(id, "ask_mico", '{"request":"prepara el resumen"}'),
+    ));
+    expect(rpc.threads.send).toHaveBeenCalledOnce();
+  });
+
+  it.each(["hangup", "correction", "pending"])("rejects a stale approval after %s", async (change) => {
+    const waiting = snapshot([approval()], { id: "run-1", status: "waiting_input" });
+    const { tools, rpc } = setup([waiting]);
+    tools.transcriptDone("a", "Sí, hazlo.");
+    rpc.threads.get.mockImplementationOnce(async () => {
+      if (change === "hangup") tools.close();
+      if (change === "correction") tools.transcriptDone("b", "No, espera.");
+      if (change === "pending") tools.transcriptPending("b");
+      return waiting;
+    });
+    expect(await tools.run("c", "answer_request", '{"decision":"allow"}')).toMatch(/NOT SENT/);
+    expect(rpc.threads.answer).not.toHaveBeenCalled();
+  });
+
   it("passes a request the person made and returns the Mico's reply", async () => {
     const { tools, rpc } = setup([
       snapshot([message("m1", "bot", "Hi")]),
