@@ -69,6 +69,8 @@ export interface AdapterContext {
   browserThreadId?: string;
   /** Server-owned fence of the run's ephemeral Docker browser; never read from tool args. */
   routineBrowserFence?: number;
+  /** Server-selected Boat display for one routine attempt. Never supplied by a tool. */
+  routineDesktopId?: string;
   /** Owned independent Mico task conversation. */
   projectSessionId?: string;
   /**

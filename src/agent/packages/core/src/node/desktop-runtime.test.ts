@@ -3,6 +3,7 @@ import { spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
   chmodSync,
+  existsSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
@@ -16,6 +17,7 @@ import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import {
   browserCloseProgram,
+  browserProfilePathForScreen,
   DEFAULT_DESKTOP_ENV,
   desktopControlCommand,
   desktopTerminalCommand,
@@ -114,6 +116,28 @@ function fixture() {
 }
 
 describe("shared Linux desktop lifecycle", () => {
+  it("recovers a routine profile after interrupted teardown without resetting a live lease", () => {
+    const { root, run } = fixture();
+    const temporary = { ...env, ephemeralProfile: true, browserProfilesDir: root };
+    const key = "routine:bot";
+    const profile = browserProfilePathForScreen(key, temporary);
+    const start = (lease: string) => managedDesktopCommand(key, lease, temporary, "token");
+    const stop = (lease: string) => releaseDesktopCommand(key, lease, temporary);
+    expect(run(start("first:1")).status).toBe(0);
+    mkdirSync(profile);
+    expect(run(start("first:1")).status).toBe(0);
+    expect(run(stop("first:1"), true).status).not.toBe(0);
+    expect(existsSync(profile)).toBe(true);
+    expect(run(start("next:2")).status).toBe(0);
+    expect(existsSync(profile)).toBe(false);
+    mkdirSync(profile);
+    expect(run(stop("first:1")).status).toBe(75);
+    expect(run(start("first:1")).status).toBe(75);
+    expect(existsSync(profile)).toBe(true);
+    expect(run(stop("next:2")).status).toBe(0);
+    expect(existsSync(profile)).toBe(false);
+  });
+
   it("defaults to a loopback gateway without environment options", () => {
     expect(ensureScreenCommand(0, "bot", "view")).toContain("127.0.0.1:6080 8>&-");
     expect(interactiveScreenCommand(true, "control")).toContain("127.0.0.1:6080 8>&-");
