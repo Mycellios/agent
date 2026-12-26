@@ -123,13 +123,16 @@ function Preview() {
   }
   return <SpaceRpcProvider spaceId="fixture" client={rpc}><main className="mx-auto flex h-dvh max-w-6xl flex-col bg-background p-4 text-foreground">
     <header className="mb-4 text-sm font-medium">Mycellios · Mico</header>
-    <div className={`flex min-w-0 items-center gap-1 ${narrow ? "w-[180px]" : ""}`} data-testid="tab-row">
+    {/* On phones the trigger is a full-width action in MobileChatActions. */}
+    <div className={phoneMenu
+      ? "w-72 max-w-full [&_[data-mobile-chat-action]]:min-h-11 [&_[data-mobile-chat-action]]:w-full [&_[data-mobile-chat-action]]:max-w-none [&_[data-mobile-chat-action]]:justify-start [&_[data-mobile-chat-action]]:gap-3 [&_[data-mobile-chat-action]]:px-3"
+      : `flex min-w-0 items-center gap-1 ${narrow ? "w-[180px]" : ""}`} data-testid="tab-row">
       <MicoTaskTabs key={draftOpen ? "draft" : threadId ?? "main"} botId="mico-fixture" scope={scope} taskThreadId={threadId}
         tabAvatar={!phoneMenu ? <BotAvatar color="purple" identity="mico-fixture" size={12} /> : undefined}
         newConversationOpen={draftOpen} inMenu={phoneMenu} confirmDelete={phone} messageCount={refresh} rpc={rpc}
         onSelect={target => { if (target === NEW_CONVERSATION_TAB) { setDraftOpen(true); select(undefined); } else { setDraftOpen(false); select(target); } }} />
-      {narrow ? null : <MicoWorkMenu botId="mico-fixture" runId="run-fixture" userId="fixture" onOpenTask={() => undefined} />}
-      {narrow ? null : <Button size="sm" variant="ghost" onClick={() => showFlows(true)}>Workflows</Button>}
+      {narrow || phoneMenu ? null : <MicoWorkMenu botId="mico-fixture" runId="run-fixture" userId="fixture" onOpenTask={() => undefined} />}
+      {narrow || phoneMenu ? null : <Button size="sm" variant="ghost" onClick={() => showFlows(true)}>Workflows</Button>}
     </div>
     <section className="flex-1 overflow-auto p-4">
       {shown?.startedBy === "agent" ? <MicoStartedBanner name="Existing Mico" /> : null}
