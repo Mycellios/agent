@@ -213,15 +213,19 @@ describe("password manager helpers", () => {
   });
 
   it("pins the Windows automation adapter even when WinGet is first", () => {
-    const adapter = "C:\\Users\\fixture\\AppData\\Local\\Nodecodex\\1PasswordAutomation\\op.exe";
-    const env = { USERPROFILE: "C:\\Users\\fixture", MIGRATION_OP_BINARY: adapter.toUpperCase(), Path: "C:\\WinGet" };
+    const adapter = "C:\\Users\\fixture\\AppData\\Local\\ExampleVendor\\1PasswordAutomation\\op.exe";
+    const env = { USERPROFILE: "C:\\Users\\fixture", MIGRATION_OP_BINARY: adapter, Path: "C:\\WinGet" };
     const exists = (file: string) => file === adapter || file === "C:\\WinGet\\op.exe";
     const find = () => findPasswordManagerCli("1password", { platform: "win32", env, exists });
     expect(find()).toBe(adapter);
     expect(findPasswordManagerCli("1password", { platform: "win32", env, exists: (file) => file !== adapter })).toBeUndefined();
-    for (const other of ["", "C:\\WinGet\\op.exe", adapter.replace("fixture", "other"), adapter + ".bak"]) {
+    env.MIGRATION_OP_BINARY = adapter.toUpperCase().replaceAll("\\", "/");
+    expect(findPasswordManagerCli("1password", { platform: "win32", env, exists: () => true })).toBe(adapter.toUpperCase());
+    for (const other of ["", "C:\\WinGet\\op.exe", adapter.replace("fixture", "other"), adapter + ".bak",
+      adapter.replace("ExampleVendor", ".."), adapter.replace("ExampleVendor", "nested\\folder"),
+      adapter.replace("1PasswordAutomation", "Other"), adapter.replace("ExampleVendor", "bad:stream")]) {
       env.MIGRATION_OP_BINARY = other;
-      expect(find()).toBeUndefined();
+      expect(findPasswordManagerCli("1password", { platform: "win32", env, exists: () => true })).toBeUndefined();
     }
   });
 
