@@ -649,7 +649,7 @@ it("drains a completed result instead of cancelling the relay before the PC ackn
 
 it("answers a turn's environment without reading the PC's CLI engines, which the picker still gets", async () => {
   const root = await realpath(await mkdtemp(path.join(tmpdir(), "mycellios-host-engines-")));
-  const nativeEngineState = vi.fn(async () => ({ engines: ["codex" as const], signedOut: [] }));
+  const nativeEngineState = vi.fn(async () => ({ engines: ["codex" as const], signedOut: [], desktopQuotaContinuation: true as const }));
   const nativeEngines = vi.fn(async () => ["codex" as const]);
   const agentRuntime = {
     describe: () => ({ id: "fixture", contractVersion: "1", adapterVersion: "1", capabilities: { streaming: true, tools: true, compaction: true, scripted: true } }),
@@ -665,7 +665,7 @@ it("answers a turn's environment without reading the PC's CLI engines, which the
     expect(environment).not.toHaveProperty("nativeEngines");
     expect(nativeEngineState).not.toHaveBeenCalled();
     expect(nativeEngines).not.toHaveBeenCalled();
-    expect(await client.nativeEngineState(scoped)).toMatchObject({ engines: ["codex"] });
+    expect(await client.nativeEngineState(scoped)).toMatchObject({ engines: ["codex"], desktopQuotaContinuation: true });
     expect(nativeEngineState).toHaveBeenCalledOnce();
   } finally {
     await server.close();

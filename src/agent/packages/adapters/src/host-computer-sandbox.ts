@@ -209,6 +209,7 @@ export class HostComputerSandbox implements SandboxProvider {
     if (!environment) return;
     return { engines: environment.nativeEngines ?? [], signedOut: environment.signedOutEngines ?? [],
       ...(environment.signedInEngines ? { signedIn: environment.signedInEngines } : {}),
+      ...(environment.desktopQuotaContinuation === true ? { desktopQuotaContinuation: true as const } : {}),
       ...(environment.nativeModels ? { models: environment.nativeModels } : {}),
       ...(environment.engineAccount === 1 ? {
         account: true,

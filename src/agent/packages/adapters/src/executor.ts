@@ -5213,9 +5213,12 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
           !restrictedRun && !managedRoutineRun && !serverLoop && !cloudComputer && !thread.groupId &&
           !thread.externalConversationId && run.userId === bot.userId &&
           bot.computer?.kind === "desktop" && bot.computer.scope !== "isolated"
-          ? startedEarly(async () => pcSessionRoutes(await deps.sandbox.nativeEngineState?.({
-              ...context, signal: AbortSignal.any([context.signal, AbortSignal.timeout(4_000)]),
-            }).catch(() => undefined)))
+          ? startedEarly(async () => {
+              const state = await deps.sandbox.nativeEngineState?.({
+                ...context, signal: AbortSignal.any([context.signal, AbortSignal.timeout(4_000)]),
+              });
+              return { routes: pcSessionRoutes(state), desktopQuotaContinuation: state?.desktopQuotaContinuation === true };
+            }).catch(() => undefined)
           : undefined;
         const allowSilentPeerMessage = botMessageAllowsSilence(
           peerMessage?.intent,
@@ -5549,7 +5552,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
         if (pcSessionsPromise && !main?.rankedConnections && !turnModel && !run.modelPinned && !hasModelOverride &&
             !nativeEngine && !memberRun && !deps.runtime.describe().capabilities.scripted &&
             !checkpointAtClaim && !takeoverResume && !heldForTakeover) {
-          const available = await pcSessionsPromise.catch(() => []);
+          const available = (await pcSessionsPromise)?.routes ?? [];
           const holds = available.length ? await listRouteHolds(deps.prisma, run.userId) : [];
           const pcFirst = available.find(choice => !activeRouteHold(holds, choice, Date.now()));
           const moved = pcFirst && await deps.prisma.run.updateMany({
@@ -11354,11 +11357,13 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
         // Automatic mode: subscriptions, then Mycellios Free, then Credits within the daily limit
         // (none without one). Keys billed per use still need the person's word.
         const automaticMode = automaticBackup && backupListKnown && automaticAccount;
+        // Read the current PC on each lease. A queued backup may outlive the Desktop that offered it.
+        const pcState = automaticMode ? await pcSessionsPromise : undefined;
         let mycellios: AutomaticMycellios = { connectionIds: new Set(), routes: [] };
         if (automaticMode) {
           // A sign-in that reached its limit rests like any other route.
           const holds = pcSessionsPromise ? await listRouteHolds(deps.prisma, run.userId) : [];
-          const pcSessions = ((await pcSessionsPromise?.catch(() => [])) ?? []).filter(choice =>
+          const pcSessions = (pcState?.routes ?? []).filter(choice =>
             !activeRouteHold(holds, choice, Date.now()));
           fallbackModels = [...pcSessions, ...fallbackModels];
           try {
@@ -11393,6 +11398,13 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
           return { costClass: routeCostClass(described), capped: false };
         };
         const isPcSession = (choice: { provider: string }) => !!pcSessionEngine(choice.provider);
+        const desktopQuotaEligible = automaticMode && pcState?.desktopQuotaContinuation === true && ownerStartedRun &&
+          capturesTurnModel(run.trigger) && !messagingChannelRun && !run.modelPinned &&
+          run.spaceId === bot.spaceId && computerKind === "desktop";
+        const finalDesktopQuota = turnModel?.failover?.desktopQuota === "pc";
+        // The final segment has exactly one destination. Pi must not switch again inside it,
+        // even if a hold on one of the first two routes expires before this lease starts.
+        if (finalDesktopQuota) fallbackModels = [];
         // The running model is not its own backup, unless another account serves it.
         fallbackModels = fallbackModels.filter(
           (candidate) =>
@@ -11411,15 +11423,26 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
          * the caller then ends this execution. Each route is tried once per run, routes at rest are
          * skipped, and a route outside the person's own list is used only when it is already paid for.
          */
-        const moveToBackup = async (input: { reason: "limit" | "unavailable"; failedFrom: string; skipHeld: boolean; mayAsk?: boolean; pendingCharge?: boolean; unsentRefusal?: boolean; resetAt?: number; pcLeft?: boolean }): Promise<boolean> => {
-          // A PC route left before it started there spent no Desktop segment, so it may move on.
-          if (splitChat || (turnModel?.failover?.desktopBackup && !input.pcLeft)) return false;
-          // Desktop receipts survive a new lease. Only a refused, untouched primary can
-          // move to the one spare segment, including when payment approval intervenes.
+        const moveToBackup = async (input: { reason: "limit" | "unavailable"; failedFrom: string; skipHeld: boolean; mayAsk?: boolean; pendingCharge?: boolean; unsentRefusal?: boolean; resetAt?: number; pcLeft?: boolean; quotaRefusal?: boolean }): Promise<boolean> => {
           const dispatchedOnDesktop = desktopRunDispatched && computerKind === "desktop";
+          if (splitChat || finalDesktopQuota) return false;
+          const quotaRefusal = dispatchedOnDesktop && desktopQuotaEligible && input.quotaRefusal &&
+            !desktopUnpricedCalls && !input.pendingCharge && !turnModel?.failover?.pendingCharge &&
+            !turnModel?.quotaResume && !turnModel?.failover?.approval && !(await receivedOutsideMessage());
+          const afterPcQuota = quotaRefusal && freshPcSession && turnModel?.failover?.desktopBackup &&
+            turnModel.failover.desktopQuota === "subscription" && turnModel.failover.reason === "limit" &&
+            turnModel.failover.costClass === "included" && pcSessionEngine(runModelProvider) === agentEngine;
+          // A PC that left before dispatch spent no segment. Otherwise the ordinary backup
+          // receipt is terminal except for this exact two-refusal sequence.
+          if (turnModel?.failover?.desktopBackup && !input.pcLeft && !afterPcQuota) return false;
           if (dispatchedOnDesktop && (turnModel?.nativeQuotaBackup || current.limitResetAt)) return false;
-          if (dispatchedOnDesktop && (desktopWorkStarted || modelSwitches.length || checkpointAtClaim || takeoverResume ||
+          // The one persisted switch notice is not work by the PC. Any further switch is.
+          if (dispatchedOnDesktop && (desktopWorkStarted || modelSwitches.length !== (afterPcQuota ? 1 : 0) || checkpointAtClaim || takeoverResume ||
               heldForTakeover || latestRestartCapture || storedTurnCheckpoint || effectOccurrences.length)) return false;
+          const subscriptionQuota = quotaRefusal && !turnModel?.failover && agentEngine === "pi" &&
+            credential && resolved.ownCredential && automaticSubscriptionRoute({
+              provider: runModelProvider, modelId: runModelId, authKind: resolved.oauth ? "oauth" : "api_key",
+            });
           const segment = dispatchedOnDesktop || turnModel?.failover?.desktopBackup ? { desktopBackup: true as const } : {};
           let askFirst: { candidate: ModelRoleChoice; servedBy: string | null; costClass: RouteCostClass } | undefined;
           // An empty 5xx response does not establish a zero cost. Apply the existing
@@ -11505,6 +11528,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
                     ...(isAutomaticMycellios(candidate) ? { managedRoute: true } : {}),
                     ...(cost.capped ? { cappedCredits: true } : {}),
                     failover: { ...segment, tried: [...tried, key].slice(-40), from: input.failedFrom, reason: input.reason, costClass,
+                      ...(afterPcQuota ? { desktopQuota: "pc" } : subscriptionQuota && pcEngine ? { desktopQuota: "subscription" } : {}),
                       ...(input.resetAt ?? turnModel?.failover?.resetAt ? { resetAt: input.resetAt ?? turnModel?.failover?.resetAt } : {}),
                       ...(pendingCharge ? { pendingCharge: true } : {}) },
                   },
@@ -11527,7 +11551,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
           }
           // Nothing free or chosen is left: ask the person before spending their money. The run
           // waits for the answer and then starts on this route (`failover.approval`).
-          if (askFirst && input.mayAsk && ownerStartedRun && capturesTurnModel(run.trigger) && !messagingChannelRun) {
+          if (askFirst && !afterPcQuota && input.mayAsk && ownerStartedRun && capturesTurnModel(run.trigger) && !messagingChannelRun) {
             const { candidate, servedBy, costClass } = askFirst;
             const key = fallbackKey(candidate.provider, candidate.modelId, candidate.credentialId);
             const approval = createHash("sha256").update(key).digest("hex");
@@ -11669,6 +11693,8 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
         let quotaWait: { resetAt: number; checkpoint: string } | undefined;
         const activeModel = { "model.provider": runModelProvider, "model.id": runModelId };
         const priorExecutedTurn = await priorExecutedTurnPromise;
+        // Capture a live refusal before withRuntimeCleanup aborts the stream unconditionally.
+        let desktopRefusal: Error | undefined;
 
         try {
           if (checkpointLoadError) throw checkpointLoadError;
@@ -11678,6 +11704,28 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
             pendingBudget && !!resolved.ownCredential && creditBackup(runModelProvider, runModelId, resolved);
           if (turnModel?.cappedCredits && !cappedBackup) {
             throw new ModelAccountError("Daily backup Credit limit reached.");
+          }
+          if (turnModel?.failover?.desktopQuota === "pc") {
+            if (automaticMode && pcSessionsPromise && pcState?.desktopQuotaContinuation !== true) {
+              throw new ModelAccountError("Desktop did not confirm support for the final backup. Reconnect or update Desktop to continue.");
+            }
+            // A hold can prevent a new start, but must not interrupt an approved or checkpointed turn.
+            const resuming = Boolean(turnCheckpoint || approvalContinuation || takeoverResume);
+            const choice = { provider: runModelProvider, modelId: runModelId, credentialId: credential?.id };
+            const cost = nativeEngine ? "included" : backupCost(turnModel, {
+              ownCredential: !!resolved.ownCredential, oauth: !!resolved.oauth,
+            }).costClass;
+            const listed = nativeEngine ? pcState?.routes.some(pc =>
+              pc.provider === runModelProvider && pc.modelId === runModelId) :
+              !turnModel.managedRoute || mycellios.routes.some(route => route.credentialId === credential?.id &&
+                route.provider === runModelProvider && route.modelId === runModelId);
+            if (!desktopQuotaEligible || !listed || !turnModel.failover.desktopBackup ||
+                turnModel.failover.pendingCharge || turnModel.failover.approval ||
+                cost !== turnModel.failover.costClass ||
+                (!resuming && activeRouteHold(await holdsNow(), turnModel, Date.now())) ||
+                (!cappedBackup && !movesWithoutChoice(choice, configuredBackups, cost, allowPaidBackup))) {
+              throw new ModelAccountError("The last authorized backup is no longer available for this turn.");
+            }
           }
           if (turnModel?.failover?.pendingCharge && !permitsPendingChargeBackup(cappedBackup ? "credits" : routeCostClass({
             provider: runModelProvider, modelId: runModelId, managed: !resolved.ownCredential,
@@ -11701,7 +11749,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
           }
           // The PC or its sign-in left after Automatic chose it: the next route takes the turn.
           if (freshPcSession && automaticMode) {
-            const available = (await pcSessionsPromise?.catch(() => [])) ?? [];
+            const available = pcState?.routes ?? [];
             if (!available.some(choice => choice.provider === runModelProvider) && await moveToBackup({
               reason: "unavailable", failedFrom: turnModel?.failover?.from ?? routeLabel(runModelProvider, runModelId),
               skipHeld: true, mayAsk: true, pcLeft: true,
@@ -11887,8 +11935,9 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
               } : {}),
               // A routine run that waited for a usage limit (limitResetAt) starts on the PC again
               // as this same second segment, which older PCs know: the first start's receipt stays.
-              nativeSignInBackup: (turnModel?.nativeQuotaBackup || turnModel?.failover?.desktopBackup || current.limitResetAt) && computerKind === "desktop"
-                ? true : undefined,
+              nativeSignInBackup: finalDesktopQuota ? "after-pc-quota"
+                : (turnModel?.nativeQuotaBackup || turnModel?.failover?.desktopBackup || current.limitResetAt) && computerKind === "desktop"
+                  ? true : undefined,
               resetNativeSession: Boolean(priorExecutedTurn && priorExecutedTurn.modelProvider !== runModelProvider),
               threadId: thread.id,
               runId,
@@ -12345,6 +12394,8 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
               yield* deps.runtime.run(runtimeRequest, context);
               return;
             } catch (error) {
+              if (desktopRunDispatched && !context.signal.aborted && error instanceof Error &&
+                  error.name !== "AbortError" && !isUncertainDesktopRun(error.message)) desktopRefusal = error;
               const resetAt = nativeQuotaResetAt(error, Date.now());
               const quotaRefusal = isNativeUsageLimit(error) && (mayOfferClaudeQuotaBackup ||
                 (agentEngine === "codex" && quotaBackupEligible && resetAt !== undefined));
@@ -12428,7 +12479,10 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
                   event.cacheWrite1hTokens == null && !event.agentId) {
                 desktopUnpricedCalls++;
               } else if (turnModel?.pcSession && event.usageSource === "native-cli") {
-                // The PC's CLI started its model; text and tools are what count as work.
+                // Only the empty native start marker is harmless before a confirmed quota refusal.
+                if (event.costUsd != null || event.inputTokens != null || event.outputTokens != null ||
+                    event.totalTokens != null || event.reasoningTokens != null || event.cacheReadTokens != null ||
+                    event.cacheWriteTokens != null || event.cacheWrite1hTokens != null || event.agentId) desktopWorkStarted = true;
               } else if (event.usageSource !== "provider-rejected" || event.costUsd !== 0) {
                 desktopWorkStarted = true;
               }
@@ -13466,6 +13520,8 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
                 leaseValid && !deps.shutdownSignal?.aborted && (!nativeEngine || !turnStarted || pcRoute) && !assembled.trim() &&
                 !run.checkpoint && !checkpointLoadError && !turnCheckpoint && !runningHelpers.size &&
                 await moveToBackup({ reason: failure.reason, pendingCharge: failure.pendingCharge, failedFrom: turnModel?.failover?.from ?? routeLabel(runModelProvider, runModelId), skipHeld: true, mayAsk: true, unsentRefusal: isUnsentManagedRefusal(failedModel, userRunError(error)),
+                  quotaRefusal: failure.cause === "usage" && failedOnPrimary && desktopRefusal === error &&
+                    (!nativeEngine || isNativeUsageLimit(error)),
                   ...(routineLimit && (switchedReset ?? failedResetAt) !== undefined ? { resetAt: switchedReset ?? failedResetAt } : {}) })) {
               return;
             }

@@ -35,6 +35,8 @@ export type NativeEngineState = {
   signedOut: NativeCodingEngine[];
   /** Installed engines whose CLI confirmed someone is signed in (older hosts omit it). */
   signedIn?: NativeCodingEngine[];
+  /** Desktop keeps a distinct receipt for the final backup after two quota refusals. */
+  desktopQuotaContinuation?: true;
   models?: NativeEngineModels;
   /** The host can sign its CLIs in and out for the person (older hosts omit it). */
   account?: boolean;
@@ -684,8 +686,8 @@ export interface AgentRunRequest {
   model: AgentRunModel;
   /** Ordered, user-selected models eligible after provider unavailability. */
   fallbackModels?: Array<Pick<AgentRunModel, "provider" | "id" | "connectionId">>;
-  /** A distinct Desktop segment after a native provider refused the fresh turn at sign-in. */
-  nativeSignInBackup?: true;
+  /** Fixed Desktop receipts for the ordinary backup and the final continuation after two quotas. */
+  nativeSignInBackup?: true | "after-pc-quota";
   /** Resolve one configured backup lazily so healthy primary turns do no extra auth work. */
   resolveFallbackModel?: (
     provider: string,

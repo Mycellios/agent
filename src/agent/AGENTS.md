@@ -7,7 +7,12 @@
   After a provider refusal on Desktop before any output or action,
   server failover preserves the first receipt and uses the existing
   nativeSignInBackup segment once. Keep this decision across approval and
-  lease changes. Allow only the exact Pi retry notice and zero-cost rejections.
+  lease changes. In Automatic mode only, confirmed subscription and PC quota
+  refusals before output, work or uncertain cost may use one final authorized
+  route on a Desktop advertising desktopQuotaContinuation. Preserve all earlier
+  receipts. A temporary route hold must not discard an existing checkpoint.
+  Check executor-turn-checkpoint and desktop-agent-engine across restarts.
+  Allow only the exact Pi retry notice and zero-cost rejections.
   Empty, unpriced Pi usage on limits or outages requires pending-charge safeguards for this
   switch. The one exception is a single unpriced call that ends in the managed gateway's exact
   "No request was submitted" refusal (isUnsentManagedRefusal). Check executor-turn-checkpoint, pi-usage and desktop-agent-runtime.

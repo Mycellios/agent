@@ -16,8 +16,10 @@ export const FailoverRecordSchema = z.object({
   pendingCharge: z.literal(true).optional(),
   /** When the subscription the run left resets; a routine waits for it if nothing else answers. */
   resetAt: z.number().int().positive().optional(),
-  /** The initial Desktop receipt is spent. Only the fixed backup segment remains. */
+  /** The initial Desktop receipt is spent. Never send this run on its initial segment again. */
   desktopBackup: z.literal(true).optional(),
+  /** Only a confirmed subscription refusal followed by a PC quota refusal earns the final segment. */
+  desktopQuota: z.enum(["subscription", "pc"]).optional(),
   /**
    * Set while the person is asked to pay for this route (sha256 of its key). The run waits for
    * their answer and starts on this route only once the approval is recorded on it.

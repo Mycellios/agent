@@ -321,7 +321,7 @@ function fixture(
     run.status = "waiting_takeover";
     return { continuationRunId: null };
   });
-  const writes = vi.fn(async () => ({ ok: true }));
+  const writes = vi.fn(async (_args: unknown) => ({ ok: true }));
   const reads = vi.fn(async (_computer: unknown, _path: string, _context?: AdapterContext) =>
     new TextEncoder().encode("unique-executor-evidence"),
   );
@@ -1867,11 +1867,11 @@ describe("Automatic mode falls back to subscriptions, then Mycellios Free, then 
 describe("Automatic mode uses the Claude and Codex sign-ins of the Mico's own PC", () => {
   const codexLimit = "You have hit your ChatGPT usage limit. Try again in ~3000 min.";
   const signedIn = (...engines: Array<"claude" | "codex">): NativeEngineState =>
-    ({ engines, signedOut: [], signedIn: engines });
+    ({ engines, signedOut: [], signedIn: engines, desktopQuotaContinuation: true });
 
   /** A This PC Mico whose pi turns run on that PC, with an image in the chat. */
   async function setup(answers: (request: { agentEngine?: string; model: { id: string; provider: string } }) => string | Error | undefined,
-    options: { subscriptions?: boolean; engines?: NativeEngineState } = {}) {
+    options: { subscriptions?: boolean; partial?: boolean; engines?: NativeEngineState } = {}) {
     const model = await startModelEmulator({ steps: [] });
     const runtime = new PiAgentRuntime();
     const segments: Array<string | undefined> = [];
@@ -1891,6 +1891,7 @@ describe("Automatic mode uses the Claude and Codex sign-ins of the Mico's own PC
             .then(() => undefined, () => { refusedSwitches.push(choice.provider); });
         }
       }
+      if (options.partial && request.agentEngine === "claude") yield { type: "text", text: "Started." };
       // A CLI on the PC reports that its model started before it fails.
       if (request.agentEngine !== "pi") {
         yield { type: "usage", provider: request.model.provider, model: request.model.id,
@@ -1922,6 +1923,122 @@ describe("Automatic mode uses the Claude and Codex sign-ins of the Mico's own PC
   const exhausted = (request: { agentEngine?: string; model: { id: string; provider: string } }) =>
     request.model.provider === "openai-codex" && request.agentEngine === "pi" ? codexLimit
     : request.model.provider === "opencode-go" ? "429 Too many requests" : undefined;
+
+  it.each(["codex", "claude"] as const)("recovers once after a subscription and PC quota refusal (%s)", async engine => {
+    const test = await setup(request => request.agentEngine === engine
+      ? nativeAgentProtocolError({ message: engine === "claude" ? "You've hit your limit" : codexLimit })
+      : exhausted(request), { engines: signedIn(engine) });
+    try {
+      // Without a Go connection, only the included subscription, PC and free route remain.
+      test.state.extraConnections.splice(1, 1);
+      await test.step();
+      await test.step();
+      expect(test.state.run.status).toBe("queued");
+      const persisted = JSON.stringify(test.state.run.modelExecution);
+      test.state.run.modelExecution = JSON.parse(persisted);
+      await test.state.executor.continueRun(test.state.run.id, "replacement-worker");
+      expect(test.state.run.status).toBe("completed");
+      await test.state.executor.continueRun(test.state.run.id, "duplicate-worker");
+      expect(test.used()).toEqual(["openai-codex", "native-" + engine, "mycellios/managed/free"]);
+      expect(new Set(test.segments).size).toBe(3);
+      expect(test.calls.mock.calls.map(([r]) => r.runId)).toEqual(Array(3).fill(test.state.run.id));
+      expect(test.state.effects).toEqual([]);
+      expect(test.state.pauseRunForInput).not.toHaveBeenCalled();
+    } finally { await test.model.close(); }
+  });
+
+  it.each(["codex", "claude"] as const)("ends after the next subscription also refuses (%s)", async engine => {
+    const test = await setup(request => request.agentEngine === engine
+      ? nativeAgentProtocolError({ message: engine === "claude" ? "You've hit your limit" : codexLimit })
+      : exhausted(request), { engines: signedIn(engine) });
+    try {
+      await test.step();
+      await test.step();
+      expect(test.state.run.status).toBe("queued");
+      await test.step();
+      expect(test.state.run.status).toBe("failed");
+      expect(test.used()).toEqual(["openai-codex", "native-" + engine, "opencode-go"]);
+      expect(test.calls.mock.calls[2]![0].fallbackModels ?? []).toEqual([]);
+      expect(test.state.effects).toEqual([]);
+    } finally { await test.model.close(); }
+  });
+
+  it.each(["legacy", "downgrade", "hold", "resume"] as const)(
+    "checks Desktop capability and route holds at the right boundary (%s)", async scenario => {
+      const test = await setup(request => request.agentEngine === "claude"
+        ? nativeAgentProtocolError({ message: "You've hit your limit" }) : exhausted(request));
+      try {
+        const { pc, run, effects, routeHolds } = test.state;
+        const legacy = { ...signedIn("claude") };
+        delete legacy.desktopQuotaContinuation;
+        test.state.extraConnections.splice(1, 1);
+        if (scenario === "legacy") pc.engines = legacy;
+        await test.step();
+        await test.step();
+        if (scenario !== "legacy") {
+          expect(run.status).toBe("queued");
+          if (scenario === "downgrade") pc.engines = legacy;
+          else {
+            const route = run.modelExecution as { provider: string; modelId: string };
+            routeHolds.push({ userId: run.userId, provider: route.provider, credentialId: "", modelId: route.modelId,
+              cause: "usage", until: new Date(Date.now() + 60_000), failures: 1, updatedAt: new Date() });
+            if (scenario === "resume") {
+              effects.push({ kind: "runtime_checkpoint", status: "runtime_checkpoint", spaceId: run.spaceId,
+                runId: run.id, idempotencyKey: JSON.stringify(["runtime_checkpoint", run.id]),
+                result: JSON.stringify({ version: 1, provider: route.provider, model: route.modelId, systemPrompt: "",
+                  restartInterrupted: true, pendingToolCallId: "", messages: [{ role: "toolResult", toolCallId: "original",
+                    content: [{ type: "text", text: "saved result" }] }] }) });
+            }
+          }
+          await test.step();
+        }
+        expect(run.status).toBe(scenario === "resume" ? "completed" : "failed");
+        expect(test.calls).toHaveBeenCalledTimes(scenario === "resume" ? 3 : 2);
+        if (scenario === "resume") expect(test.calls.mock.calls[2]![0].turnCheckpoint).toContain("saved result");
+      } finally { await test.model.close(); }
+    },
+  );
+
+  it("respects cancellation before the final authorized segment starts", async () => {
+    const test = await setup(request => request.agentEngine === "claude"
+      ? nativeAgentProtocolError({ message: "You've hit your limit" }) : exhausted(request));
+    try {
+      test.state.extraConnections.splice(1, 1);
+      await test.step();
+      await test.step();
+      expect(test.state.run.status).toBe("queued");
+      test.state.run.status = "cancelled";
+      await test.state.executor.continueRun(test.state.run.id, "replacement-worker");
+      expect(test.state.run.status).toBe("cancelled");
+      expect(test.used()).toEqual(["openai-codex", "native-claude"]);
+    } finally { await test.model.close(); }
+  });
+
+  it.each(["partial", "ambiguous", "pending", "revoked", "last refusal"] as const)(
+    "does not replay a refused PC segment (%s)", async scenario => {
+      const test = await setup(request => request.agentEngine === "claude"
+        ? nativeAgentProtocolError({ message: scenario === "ambiguous" ? "Connection closed" : "You've hit your limit" })
+        : codexLimit, { partial: scenario === "partial" });
+      try {
+        test.state.extraConnections.splice(1, 1);
+        await test.step();
+        if (scenario === "pending") {
+          const execution = test.state.run.modelExecution as { failover: { pendingCharge?: true } };
+          execution.failover.pendingCharge = true;
+        }
+        if (scenario === "revoked") test.state.extraConnections.splice(1);
+        await test.step();
+        if (scenario === "last refusal") {
+          expect(test.state.run.status).toBe("queued");
+          await test.step();
+        }
+        expect(test.used()).toEqual(["openai-codex", ...(scenario === "pending" ? [] : ["native-claude"]),
+          ...(scenario === "last refusal" ? ["mycellios/managed/free"] : [])]);
+        expect(test.state.run.status).toBe("failed");
+        expect(test.state.effects).toEqual([]);
+      } finally { await test.model.close(); }
+    },
+  );
 
   it("takes an exhausted subscription's turn to Claude on the Mico's PC, with its image", async () => {
     const test = await setup(exhausted);

@@ -200,6 +200,8 @@ export interface HostComputerEnvironment {
   signedOutEngines?: NativeCodingEngine[];
   /** Installed engines whose CLI confirmed a sign-in (older Desktops omit it). */
   signedInEngines?: NativeCodingEngine[];
+  /** Older Desktops reuse the ordinary backup receipt for any truthy backup marker. */
+  desktopQuotaContinuation?: true;
   /** Model catalogs of the signed-in CLIs on this PC (older Desktops omit it). */
   nativeModels?: NativeEngineModels;
   /** The PC signs its CLIs in and out through engineAccount (older Desktops omit it). */

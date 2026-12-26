@@ -140,7 +140,7 @@ it("installs a missing CLI into the PC user's store only under the PC's account 
     await expect(engine.nativeEngineInstall!({ engine: "claude" })).rejects.toThrow("unavailable");
     expect(fetch).not.toHaveBeenCalled();
     scope = "d".repeat(64);
-    expect(await engine.nativeEngineState!()).toMatchObject({ engines: [], install: true, installs: [],
+    expect(await engine.nativeEngineState!()).toMatchObject({ engines: [], desktopQuotaContinuation: true, install: true, installs: [],
       installable: (["codex", "claude", "opencode"] as const).map(id => ({ engine: id, source: "npm", version: nativeEngineLock.engines[id].version,
         package: nativeEngineLock.engines[id].targets["linux-x64"]!.package, bytes: nativeEngineLock.engines[id].targets["linux-x64"]!.bytes })) });
     await expect(engine.nativeEngineInstall!({ engine: "claude" })).resolves.toEqual({ status: "installing" });
@@ -164,4 +164,30 @@ it("installs a missing CLI into the PC user's store only under the PC's account 
     resetNativeEngineStore();
     resetLoginShellPath();
   }
+});
+
+it("keeps both refusals and the final quota recovery distinct across Desktop restarts", async () => {
+  const root = await mkdtemp(path.join(tmpdir(), "mc-quota-chain-"));
+  roots.push(root);
+  const scope = "f".repeat(64);
+  const calls: string[] = [];
+  const start = () => createDesktopAgentEngine(root, () => scope, () => ({
+    ...fixture(),
+    async *run(request) {
+      calls.push(request.runId);
+      if (request.nativeSignInBackup !== "after-pc-quota") throw Error("quota fixture");
+      yield { type: "done" };
+    },
+  }));
+  const attempts = [input, { ...input, nativeSignInBackup: true },
+    { ...input, nativeSignInBackup: "after-pc-quota" }] satisfies AgentRunRequest[];
+  const execute = async (request: AgentRunRequest) => {
+    for await (const _ of start().run(request)) { /* consume the segment */ }
+  };
+  for (const request of attempts.slice(0, 2)) await expect(execute(request)).rejects.toThrow("quota fixture");
+  await execute(attempts[2]!);
+  for (const request of attempts) await expect(execute(request)).rejects.toThrow(/interrupted|already finished/);
+  expect(calls).toHaveLength(3);
+  expect(new Set(calls).size).toBe(1);
+  expect(await readdir(path.join(root, "agent-executor", scope, "receipts"))).toHaveLength(3);
 });
