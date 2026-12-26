@@ -6,8 +6,8 @@ import koffi from "koffi";
  * Windows half of the command sandbox (specs/agent-command-sandbox/spec.md).
  *
  * The command wrapper already waits, inside its kill-on-close Job Object, until Desktop sends
- * the command over a private pipe. Before sending it, Desktop lowers the wrapper's token to the
- * Low mandatory integrity level, so the command and every descendant inherit that token.
+ * the command over a private pipe. Desktop waits for the wrapper to initialize before lowering its
+ * token to Low mandatory integrity and sending the command, so all descendants inherit that token.
  * Windows then refuses their writes to anything with the default (Medium) label: the user's
  * profile, documents, registry and other processes. The folders a command may write carry an
  * inheritable Low label ("ACL-based allowlist"). Reads and network access are not restricted.

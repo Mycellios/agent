@@ -40,7 +40,7 @@ import {
   placeholderObservation,
 } from "./computer-support.js";
 import type { NativeProcessTree } from "./desktop-process-tree.js";
-import { NativeCommandOutputError, spawnOwnedCommand } from "./desktop-process-tree.js";
+import { NativeCommandOutputError, NativeCommandStartupError, spawnOwnedCommand } from "./desktop-process-tree.js";
 import { isAllowedDesktopPath, normalizeDesktopWorkspacePath } from "./desktop-sandbox-paths.js";
 import {
   createExclusiveChildViaDirectoryFdWin32,
@@ -1276,6 +1276,10 @@ async function* streamLocalCommand(
   });
   child.on("error", (error) => {
     if (settled) return;
+    if (error instanceof NativeCommandStartupError) {
+      finish(1, error.message);
+      return;
+    }
     if (error instanceof NativeCommandOutputError) {
       outputError = error;
       tree.kill();
