@@ -63,3 +63,16 @@ export function backgroundActivityGroups(
   close();
   return byMember;
 }
+
+/**
+ * The items the other groupings see: a folded row ends their runs and never joins them, so a
+ * routine or exchange line can't start inside the fold and take a failure or request with it.
+ */
+export function outsideBackground(
+  items: readonly ThreadItem<ThreadMessage>[],
+  folded: ReadonlyMap<string, BackgroundActivityGroup>,
+): ThreadItem<ThreadMessage>[] {
+  return items.map((item) => item.kind === "message" && folded.has(item.message.id)
+    ? { kind: "message", message: { ...item.message, blocks: [] } }
+    : item);
+}

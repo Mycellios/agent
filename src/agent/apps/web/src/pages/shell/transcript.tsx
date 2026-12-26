@@ -1,6 +1,6 @@
 import { PeerExchangeSummary } from "../../components/ai/PeerExchangeSummary";
 import { BackgroundActivitySummary } from "../../components/ai/BackgroundActivitySummary";
-import { backgroundActivityGroups } from "../../lib/background-activity-groups";
+import { backgroundActivityGroups, outsideBackground } from "../../lib/background-activity-groups";
 import { joinMessageBubbles } from "../../lib/message-bubble-group";
 import { endedWithoutReply } from "../../lib/ended-without-reply";
 import { peerExchanges } from "../../lib/peer-exchange-groups";
@@ -363,18 +363,19 @@ export const Transcript = memo(function Transcript({
     return items;
   }, [visibleMessages, liveCall]);
   const unreadDividerId = unreadDividerMessageId(shownMessages, unreadAfterSeq, olderCursor);
-  const exchangeOf = useMemo(() => peerExchanges(
-    threadItems,
-    natural ? message => isStandaloneTurnActivity(message) && messageHasVisibleBlocks(message.blocks, showToolActivity) : undefined,
-    unreadDividerId,
-  ), [natural, showToolActivity, threadItems, unreadDividerId]);
-  // Routine runs that worked in their own conversation: one line per stretch of one routine.
-  const routineGroupOf = useMemo(() => routineRunGroups(threadItems), [threadItems]);
   // Consecutive routine successes and peer updates fold behind one line.
   const backgroundGroupOf = useMemo(
     () => backgroundActivityGroups(threadItems, (message) => message.id === unreadDividerId || separatorIds.has(message.id)),
     [threadItems, unreadDividerId, separatorIds],
   );
+  const unfoldedItems = useMemo(() => outsideBackground(threadItems, backgroundGroupOf), [threadItems, backgroundGroupOf]);
+  const exchangeOf = useMemo(() => peerExchanges(
+    unfoldedItems,
+    natural ? message => isStandaloneTurnActivity(message) && messageHasVisibleBlocks(message.blocks, showToolActivity) : undefined,
+    unreadDividerId,
+  ), [natural, showToolActivity, unfoldedItems, unreadDividerId]);
+  // Routine runs that worked in their own conversation: one line per stretch of one routine.
+  const routineGroupOf = useMemo(() => routineRunGroups(unfoldedItems), [unfoldedItems]);
   const [renderedItems, setRenderedItems] = useState(INITIAL_TRANSCRIPT_ITEMS);
   const hasMessageAnchor = Boolean(scrollRequest) || unreadAfterSeq != null;
   let firstItem = 0;
@@ -649,7 +650,7 @@ export const Transcript = memo(function Transcript({
       { duration: 1200 },
     );
     onScrollRequestHandled();
-  }, [messages, scrollRequest, scrollRef, natural, endJumpScroll, onScrollRequestHandled]);
+  }, [messages, scrollRequest, scrollRef, natural, endJumpScroll, onScrollRequestHandled, openBackground, openExchanges]);
 
   // Follow actual geometry changes, including keyboard resize and late media,
   // instead of forcing a layout on every streaming commit.
@@ -925,7 +926,7 @@ export const Transcript = memo(function Transcript({
               onToggle={() => toggleBackground(backgroundGroup.key)}
             />
           ) : null;
-          const routineGroup = backgroundOpen ? undefined : routineGroupOf.get(message.id);
+          const routineGroup = routineGroupOf.get(message.id);
           if (routineGroup) {
             if (routineGroup.key !== message.id) return null;
             const holdsUnread = routineGroup.memberIds.some((id) => id === unreadDividerId);
@@ -944,7 +945,7 @@ export const Transcript = memo(function Transcript({
               </Fragment>
             );
           }
-          const exchange = backgroundOpen ? undefined : exchangeOf.get(message.id);
+          const exchange = exchangeOf.get(message.id);
           const exchangeOpen = exchange ? openExchanges.has(exchange.key) : false;
           const exchangeSummary = backgroundSummary ?? (exchange && exchange.key === message.id ? (
             <PeerExchangeSummary

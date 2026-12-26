@@ -1,7 +1,9 @@
 import type { ThreadMessage } from "@mycellios/contracts";
 import type { ThreadItem } from "@mycellios/core";
 import { expect, it } from "vitest";
-import { backgroundActivityGroups, isBackgroundActivity } from "./background-activity-groups";
+import { backgroundActivityGroups, isBackgroundActivity, outsideBackground } from "./background-activity-groups";
+import { peerExchanges } from "./peer-exchange-groups";
+import { routineRunGroups } from "./routine-run-groups";
 
 const at = new Date(0).toISOString();
 const msg = (id: string, blocks: ThreadMessage["blocks"], role: ThreadMessage["role"] = "bot"): ThreadItem<ThreadMessage> => ({
@@ -47,4 +49,12 @@ it("breaks a run at an unread or day boundary", () => {
   expect(splitAtB.has("a")).toBe(false);
   expect(splitAtB.get("b")?.memberIds).toEqual(["b", "c"]);
   expect(backgroundActivityGroups(items, (message) => message.id === "c").get("a")?.memberIds).toEqual(["a", "b"]);
+});
+
+it("keeps a failure or a request out of the lines that the fold replaces", () => {
+  const runs = [routine("a"), routine("b"), routine("c", "failed")];
+  const routines = routineRunGroups(outsideBackground(runs, backgroundActivityGroups(runs)));
+  expect(routines.get("c")?.memberIds).toEqual(["c"]);
+  const peers = [peerUpdate("a"), peerUpdate("b"), peerUpdate("c", "request")];
+  expect(peerExchanges(outsideBackground(peers, backgroundActivityGroups(peers))).has("c")).toBe(false);
 });
