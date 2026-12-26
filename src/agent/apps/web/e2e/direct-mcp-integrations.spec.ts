@@ -24,6 +24,7 @@ test("shows directly registered MCP servers in Integrations without catalog conn
     await rpc(page, "mcp/servers/create", {
       slug: name.toLowerCase(),
       name,
+      allMicos: name === "GitHub",
       transport: "streamable_http",
       endpoint: `https://${name.toLowerCase()}.example.test/mcp`,
       secret: "fake-mcp-credential",
@@ -55,5 +56,25 @@ test("shows directly registered MCP servers in Integrations without catalog conn
   );
   await servers.getByRole("button", { name: "Manage MCP servers", exact: true }).click();
   await expect(page.getByRole("heading", { name: "MCP servers", exact: true })).toBeVisible();
-  await expect(page.getByRole("dialog").getByText("GitHub", { exact: true })).toBeVisible();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByText("GitHub", { exact: true })).toBeVisible();
+  const shared = dialog.getByRole("switch", { name: "All Micos by default · GitHub" });
+  const mico = dialog.getByRole("group", { name: "GitHub", exact: true }).getByRole("button").first();
+  await expect(shared).toBeChecked();
+  await expect(mico).toHaveAttribute("aria-pressed", "true");
+  await mico.click();
+  await expect(mico).toHaveAttribute("aria-pressed", "false");
+  await expect(shared).toBeChecked();
+  await captureScreenshot(page, testInfo, "mcp-exception-mobile");
+
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await mico.scrollIntoViewIfNeeded();
+  await mico.hover();
+  await mico.focus();
+  await expect(mico).toBeFocused();
+  await captureScreenshot(page, testInfo, "mcp-exception-desktop");
+  await mico.press("Space");
+  await expect(mico).toHaveAttribute("aria-pressed", "true");
+  await expect(shared).toBeChecked();
 });

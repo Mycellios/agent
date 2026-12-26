@@ -1939,6 +1939,10 @@ export const appContract = {
       test: oc.input(z.object({ id: Id })).output(McpServerSchema),
     },
     assignments: {
+      setAccess: oc.input(z.object({
+        botId: Id, serverId: Id, allow: z.boolean(), shared: z.boolean(),
+        expected: BotMcpServerSchema.pick({ id: true, updatedAt: true }).nullable(),
+      })).output(z.array(BotMcpServerSchema)),
       list: oc.input(botId).output(z.array(BotMcpServerSchema)),
       all: oc.output(z.array(BotMcpServerSchema)),
       approve: oc

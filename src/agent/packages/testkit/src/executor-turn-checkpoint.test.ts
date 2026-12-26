@@ -1,4 +1,5 @@
 import type { PrismaClient as AdmissionPrismaClient } from "@mycellios/db";
+import type { NativeEngineState } from "@mycellios/adapter-kit";
 import { desktopAgentSegmentId } from "../../adapters/src/desktop-agent-segment.js";
 import { ComputerUpdatingError } from "../../adapters/src/computer-errors.js";
 import { ModelAccountError, type AdapterContext, type AgentRunModel } from "@mycellios/adapter-kit";
@@ -57,6 +58,11 @@ function fixture(
     micoPreferences: {} as { automaticBackup?: boolean },
   };
   const ownerDefaults: { automaticBackup?: boolean; pendingBackupDailyMicros?: number } = {};
+  // Automatic model mode (the account's User.automaticModel).
+  const account: { automatic?: boolean } = {};
+  // The Mico's own PC: what it reports about its CLI sign-ins, and an image in the chat.
+  const quotaProbes: boolean[] = [];
+  const pc: { computerKind?: "desktop"; engines?: NativeEngineState; image?: boolean } = {};
   const credential = {
     id: "fixture-credential",
     provider: model.provider,
@@ -86,7 +92,14 @@ function fixture(
   };
   const prisma = new Proxy(
     {
-      user: { findUniqueOrThrow: async () => ({ micoDefaults: ownerDefaults }) },
+      user: {
+        findUniqueOrThrow: async () => ({ micoDefaults: ownerDefaults, automaticModel: account.automatic }),
+        get findUnique() {
+          return account.automatic
+            ? async () => ({ micoDefaults: ownerDefaults, automaticModel: true })
+            : undefined;
+        },
+      },
       $contentEncryption: () =>
         encryptedCheckpoint
           ? {
@@ -111,8 +124,18 @@ function fixture(
           },
         ],
       },
+      artifact: {
+        ...empty,
+        findMany: async () => pc.image ? [{ id: "fixture-image", storageKey: "fixture-image", name: "shot.png", size: 4 }] : [],
+      },
       message: {
         ...empty,
+        findMany: async () => pc.image ? [{
+          id: "fixture-source", threadId: run.threadId, seq: 1, role: "user", runId: run.id,
+          replyToMessageId: null, replyQuote: null, replyTo: null, createdAt: new Date(0),
+          blocks: [{ kind: "text", text: "what is in this screenshot?" },
+            { kind: "image", artifactId: "fixture-image", mimeType: "image/png", name: "shot.png" }],
+        }] : [],
         findUnique: async () => channel.id
           ? { role: "user", blocks: [{ kind: "channel_message", channelId: channel.id }] } : null,
         create: async ({ data }: { data: object }) => ({ id: "fixture-message", ...data }),
@@ -159,7 +182,7 @@ function fixture(
           computer: {
             id: "fixture-computer",
             scope: "dedicated",
-            kind: "fake",
+            kind: pc.computerKind ?? "fake",
             homeKey: "fixture-home",
           },
         }),
@@ -299,21 +322,31 @@ function fixture(
     run.status = "waiting_takeover";
     return { continuationRunId: null };
   });
-  const writes = vi.fn(async () => ({ ok: true }));
+  const writes = vi.fn(async (_args: unknown) => ({ ok: true }));
   const reads = vi.fn(async (_computer: unknown, _path: string, _context?: AdapterContext) =>
     new TextEncoder().encode("unique-executor-evidence"),
   );
   const enqueue = vi.fn(async (_job: { name: string; availableAt?: Date }) => undefined);
+  const shutdown = new AbortController();
   const executor = createRunExecutor({
+    shutdownSignal: shutdown.signal,
     prisma,
     runtime,
     mcpAllowPrivateEndpoint: true,
     deploymentModelKey: "fixture-key",
     mycelliosModelLimits: async () => undefined,
     managedBackupIds: async () => ["mycellios/managed/antseed/alternative"],
+    managedAutomaticIds: async () => ({ free: true, paid: ["mycellios/managed/antseed/deepseek"] }),
     secretStore: {
       load: async (_ciphertext: string, id: string) =>
-        id === "fixture-included" ? JSON.stringify({
+        id === "fixture-go" ? "go-key" : id === "fixture-mycellios" ? JSON.stringify({
+          kind: "openai_compatible",
+          apiKey: "local",
+          baseUrl: "https://www.mycellios.com/v1",
+          headers: { "x-mycellios-funding": "contribution-credits" },
+          // Neither automatic route was saved as enabled.
+          enabledModelIds: ["mycellios/another-model"],
+        }) : id === "fixture-included" ? JSON.stringify({
           kind: "oauth",
           credential: { type: "oauth", access: "fixture-access", refresh: "fixture-refresh", expires: Date.now() + 3600_000 },
         }) : JSON.stringify({
@@ -346,11 +379,16 @@ function fixture(
     sandbox: {
       ...(desktop ? { provisionKind: async () => "desktop" } : {}),
       describe: () => ({ id: "fake", capabilities: { graphical: true } }),
+      nativeEngineState: async (context: { resumeQuotaCheckpoint?: true }) => {
+        quotaProbes.push(context.resumeQuotaCheckpoint === true);
+        return pc.engines;
+      },
       readFile: reads,
       writeFile: writes,
       async *exportWorkspace() {},
       releaseScreen: async () => undefined,
     },
+    artifacts: { get: async () => new Uint8Array([1, 2, 3, 4]) },
     home: { commit: async () => "fixture-revision" },
     memory: { read: async () => ({ documents: [] }) },
     memoryProviders: { resolve: async () => null },
@@ -368,6 +406,10 @@ function fixture(
   } as unknown as Parameters<typeof createRunExecutor>[0]);
   return {
     executor,
+    shutdown,
+    quotaProbes,
+    account,
+    pc,
     credentialFixture: credential,
     botSettings,
     ownerDefaults,
@@ -1395,6 +1437,45 @@ describe("server-side failover", () => {
     },
   );
 
+  it.each([
+    ["spending limit", "mycellios/managed/vast/muse", "Mycellios reached its spending limit. No request was submitted.", 1, true],
+    ["unavailable", "mycellios/managed/vast/muse", "The model provider is temporarily unavailable. No request was submitted.", 1, true],
+    ["an earlier unpriced attempt", "mycellios/managed/vast/muse", "Mycellios reached its spending limit. No request was submitted.", 2, false],
+    ["another provider", "other-model", "Mycellios reached its spending limit. No request was submitted.", 1, false],
+    ["a longer message", "mycellios/managed/vast/muse", "503 Mycellios reached its spending limit. No request was submitted. Charge pending.", 1, false],
+  ] as const)("Desktop uses a metered backup only after a proven unsent refusal (%s)", async (_label, modelId, refusal, attempts, moves) => {
+    const model = await startModelEmulator({ steps: [] });
+    const runtime = new PiAgentRuntime();
+    const calls = vi.spyOn(runtime, "run").mockImplementation(async function* (request, context) {
+      context?.onDesktopRunDispatched?.();
+      if (request.nativeSignInBackup) {
+        yield { type: "done", text: "Recovered." };
+        return;
+      }
+      for (let attempt = 0; attempt < attempts; attempt++)
+        yield { type: "usage", provider: request.model.provider, model: request.model.id, accounted: true,
+          inputTokens: null, outputTokens: null, costUsd: null, usageSource: "pi-normalized" };
+      throw new ModelAccountError(refusal);
+    });
+    try {
+      const state = fixture(model.model, false, "read_file", false, runtime, false, true);
+      state.ownerDefaults.automaticBackup = true;
+      state.run.trigger = "user";
+      state.botSettings.modelId = modelId;
+      state.extraConnections.push({ ...state.credentialFixture, id: "backup-credential" });
+      state.savedBackups.push({ provider: model.model.provider, modelId: "backup-model", position: 1, credentialId: "backup-credential", thinkingLevel: null });
+      await state.executor.continueRun(state.run.id, "first-worker");
+      expect(state.run.status).toBe(moves ? "queued" : "failed");
+      expect(calls).toHaveBeenCalledTimes(1);
+      if (!moves) return;
+      expect(state.run.modelExecution).toMatchObject({ modelId: "backup-model", failover: { desktopBackup: true } });
+      expect(state.run.modelExecution).not.toHaveProperty("failover.pendingCharge");
+      await state.executor.continueRun(state.run.id, "second-worker");
+      expect(state.run.status).toBe("completed");
+      expect(calls).toHaveBeenCalledTimes(2);
+    } finally { await model.close(); }
+  });
+
   it.each(["pi", "pi after output", "pi charged", "claude", "muse", "second refusal", "before dispatch", "after output"] as const)(
     "keeps the Desktop receipt separate across server failover (%s)", async scenario => {
       const model = await startModelEmulator({ steps: [] });
@@ -1657,5 +1738,452 @@ describe("server-side failover", () => {
     } finally {
       await model.close();
     }
+  });
+});
+
+describe("Automatic mode falls back to subscriptions, then Mycellios Free, then Credits", () => {
+  const codexLimit = "You have hit your ChatGPT usage limit. Try again in ~3000 min.";
+
+  async function setup(answers: (modelId: string, provider: string) => string | undefined, dailyMicros = 500_000) {
+    const model = await startModelEmulator({ steps: [] });
+    const runtime = new PiAgentRuntime();
+    const calls = vi.spyOn(runtime, "run").mockImplementation(async function* (request) {
+      const refusal = answers(request.model.id, request.model.provider);
+      if (refusal) throw new ModelAccountError(refusal);
+      yield { type: "done", text: `Answered on ${request.model.id}.` };
+    });
+    const state = fixture(model.model, false, "read_file", false, runtime);
+    state.account.automatic = true;
+    Object.assign(state.run, { routine: { whenLimitReached: "wait" } });
+    // The Mico follows the account: it has no model of its own.
+    Object.assign(state.botSettings, { modelProvider: null, modelId: null });
+    state.ownerDefaults.pendingBackupDailyMicros = dailyMicros;
+    // Codex and Go are subscriptions; OpenRouter is a key billed per use.
+    state.extraConnections.push(
+      { ...state.credentialFixture, id: "codex", provider: "openai-codex", defaultModel: "", secretId: "fixture-included" },
+      { ...state.credentialFixture, id: "go", provider: "opencode-go", defaultModel: "", secretId: "fixture-go" },
+      { ...state.credentialFixture, id: "mycellios", defaultModel: "", secretId: "fixture-mycellios" },
+      { ...state.credentialFixture, id: "metered", provider: "openrouter", defaultModel: "", secretId: "fixture-go" },
+    );
+    const used = () => calls.mock.calls.map(([request]) => request.model.id.startsWith("mycellios/")
+      ? request.model.id : request.model.provider);
+    const step = async () => {
+      state.run.status = "queued";
+      await state.executor.continueRun(state.run.id, "worker");
+    };
+    return { model, state, calls, used, step };
+  }
+  const limited = (_modelId: string, provider: string) =>
+    provider === "openai-codex" ? codexLimit : provider === "opencode-go" ? "429 Too many requests" : undefined;
+
+  it("tries the other subscription, the free route and then a capped Credit model, never the metered key", async () => {
+    const free = "mycellios/managed/free";
+    const paid = "mycellios/managed/antseed/deepseek";
+    const test = await setup((modelId, provider) => modelId === paid ? undefined
+      : modelId === free ? "This free model is busy right now. Try again in a few minutes or choose another model."
+      : limited(modelId, provider) ?? "unexpected route");
+    try {
+      test.state.run.trigger = "user";
+      for (let turn = 0; turn < 4; turn++) await test.step();
+      expect(test.used()).toEqual(["openai-codex", "opencode-go", free, paid]);
+      expect(test.state.run.status).toBe("completed");
+      expect(test.state.pauseRunForInput).not.toHaveBeenCalled();
+      expect(test.state.run.modelExecution).toMatchObject({ cappedCredits: true, failover: { costClass: "credits" } });
+      expect(test.calls.mock.calls.at(-1)![0].model.reservePendingBackup).toBeTypeOf("function");
+      expect(test.calls.mock.calls[2]![0].model.reservePendingBackup).toBeUndefined();
+    } finally { await test.model.close(); }
+  });
+
+  it("never spends Credits without a daily limit, and asks before the metered key", async () => {
+    const test = await setup((modelId, provider) => modelId === "mycellios/managed/free"
+      ? "You have used today's free Mycellios messages. They renew at 00:00 UTC, or choose another model."
+      : limited(modelId, provider), 0);
+    try {
+      test.state.run.trigger = "user";
+      for (let turn = 0; turn < 3; turn++) await test.step();
+      expect(test.used()).toEqual(["openai-codex", "opencode-go", "mycellios/managed/free"]);
+      expect(test.state.run.status).toBe("waiting_input");
+      expect(test.state.run.modelExecution).toMatchObject({ failover: { costClass: "metered" } });
+    } finally { await test.model.close(); }
+  });
+
+  it("stops before a chosen Credit model once the daily limit is removed", async () => {
+    const test = await setup((modelId, provider) => modelId === "mycellios/managed/free"
+      ? "503 Service unavailable" : limited(modelId, provider));
+    try {
+      test.state.run.trigger = "user";
+      for (let turn = 0; turn < 3; turn++) await test.step();
+      expect(test.state.run.modelExecution).toMatchObject({ cappedCredits: true });
+      test.state.ownerDefaults.pendingBackupDailyMicros = 0;
+      await test.step();
+      // No call was made on Credits; the only route left asks first.
+      expect(test.calls).toHaveBeenCalledTimes(3);
+      expect(test.state.run.status).toBe("waiting_input");
+      expect(test.state.run.modelExecution).toMatchObject({ failover: { costClass: "metered" } });
+    } finally { await test.model.close(); }
+  });
+
+  it("moves a routine to the next route instead of waiting for the reset", async () => {
+    const test = await setup((_modelId, provider) => provider === "openai-codex" ? codexLimit : undefined);
+    try {
+      await test.step();
+      expect(test.state.run).not.toHaveProperty("limitResetAt");
+      expect(test.state.run.modelExecution).toMatchObject({ provider: "opencode-go", failover: { costClass: "included" } });
+      await test.step();
+      expect(test.state.run.status).toBe("completed");
+    } finally { await test.model.close(); }
+  });
+
+  it("makes a routine wait for the reset only when no route answers", async () => {
+    const test = await setup((modelId, provider) => limited(modelId, provider) ?? "503 Service unavailable", 0);
+    try {
+      // Without a key billed per use to ask about.
+      test.state.extraConnections.pop();
+      for (let turn = 0; turn < 3; turn++) await test.step();
+      expect(test.used()).toEqual(["openai-codex", "opencode-go", "mycellios/managed/free"]);
+      expect(test.state.run.status).toBe("queued");
+      expect((test.state.run as { limitResetAt?: Date }).limitResetAt!.getTime()).toBeGreaterThan(Date.now() + 2 * 24 * 3600_000);
+      // It resolves its model again when it wakes.
+      expect(test.state.run.modelExecution).not.toMatchObject({ provider: expect.anything() });
+    } finally { await test.model.close(); }
+  });
+
+  it("waits for the reset when the backup picked during the turn does not answer either", async () => {
+    const test = await setup(() => undefined, 0);
+    const resetAt = Date.now() + 3 * 24 * 3600_000;
+    try {
+      test.calls.mockImplementation(async function* (request) {
+        if (request.model.provider === "openai-codex") {
+          const choice = request.fallbackModels!.find((entry) => entry.provider === "opencode-go")!;
+          await request.resolveFallbackModel!(choice.provider, choice.id, choice.connectionId);
+          await request.onModelChange!(choice.provider, choice.id, choice.connectionId,
+            JSON.stringify({ version: 1, restartInterrupted: true, provider: "openai-codex", model: request.model.id,
+              systemPrompt: "fixture", pendingToolCallId: "", historyMessageIds: [],
+              messages: [{ role: "user", content: "fixture", timestamp: 1 }] }), resetAt);
+        }
+        throw new ModelAccountError("503 Service unavailable");
+      });
+      test.state.extraConnections.splice(2);
+      await test.step();
+      expect(test.state.run.status).toBe("queued");
+      expect((test.state.run as { limitResetAt?: Date }).limitResetAt).toEqual(new Date(resetAt));
+      expect(test.state.effects).toEqual([]);
+    } finally { await test.model.close(); }
+  });
+});
+
+describe("Automatic mode uses the Claude and Codex sign-ins of the Mico's own PC", () => {
+  const codexLimit = "You have hit your ChatGPT usage limit. Try again in ~3000 min.";
+  const signedIn = (...engines: Array<"claude" | "codex">): NativeEngineState =>
+    ({ engines, signedOut: [], signedIn: engines, desktopQuotaContinuation: true });
+
+  /** A This PC Mico whose pi turns run on that PC, with an image in the chat. */
+  async function setup(answers: (request: { agentEngine?: string; model: { id: string; provider: string } }) => string | Error | undefined,
+    options: { subscriptions?: boolean; partial?: boolean; engines?: NativeEngineState } = {}) {
+    const model = await startModelEmulator({ steps: [] });
+    const runtime = new PiAgentRuntime();
+    const segments: Array<string | undefined> = [];
+    const refusedSwitches: string[] = [];
+    const calls = vi.spyOn(runtime, "run").mockImplementation(async function* (request, context) {
+      segments.push(desktopAgentSegmentId(request));
+      context?.onDesktopRunDispatched?.();
+      const answer = answers(request);
+      if (answer === undefined) {
+        yield { type: "done", text: `Answered on ${request.model.provider}.` };
+        return;
+      }
+      // What Pi does before giving up: it asks for each of its own backups in order.
+      if (request.agentEngine === "pi") {
+        for (const choice of request.fallbackModels ?? []) {
+          await request.resolveFallbackModel!(choice.provider, choice.id, choice.connectionId)
+            .then(() => undefined, () => { refusedSwitches.push(choice.provider); });
+        }
+      }
+      if (options.partial && request.agentEngine === "claude") yield { type: "text", text: "Started." };
+      // A CLI on the PC reports that its model started before it fails.
+      if (request.agentEngine !== "pi") {
+        yield { type: "usage", provider: request.model.provider, model: request.model.id,
+          inputTokens: null, outputTokens: null, costUsd: null, usageSource: "native-cli" };
+      }
+      throw typeof answer === "string" ? new ModelAccountError(answer) : answer;
+    });
+    const state = fixture(model.model, false, "read_file", false, runtime, false, true);
+    state.account.automatic = true;
+    state.pc.computerKind = "desktop";
+    state.pc.engines = options.engines ?? signedIn("claude");
+    state.pc.image = true;
+    Object.assign(state.run, { trigger: "user", sourceMessageId: "fixture-source" });
+    Object.assign(state.botSettings, { modelProvider: null, modelId: null });
+    state.ownerDefaults.pendingBackupDailyMicros = 0;
+    if (options.subscriptions !== false) state.extraConnections.push(
+      { ...state.credentialFixture, id: "codex", provider: "openai-codex", defaultModel: "", secretId: "fixture-included" },
+      { ...state.credentialFixture, id: "go", provider: "opencode-go", defaultModel: "", secretId: "fixture-go" },
+    );
+    state.extraConnections.push({ ...state.credentialFixture, id: "mycellios", defaultModel: "", secretId: "fixture-mycellios" });
+    const used = () => calls.mock.calls.map(([request]) => request.agentEngine !== "pi"
+      ? request.model.provider : request.model.id.startsWith("mycellios/") ? request.model.id : request.model.provider);
+    const step = async () => {
+      state.run.status = "queued";
+      await state.executor.continueRun(state.run.id, "worker");
+    };
+    return { model, state, calls, used, step, segments, refusedSwitches };
+  }
+  const exhausted = (request: { agentEngine?: string; model: { id: string; provider: string } }) =>
+    request.model.provider === "openai-codex" && request.agentEngine === "pi" ? codexLimit
+    : request.model.provider === "opencode-go" ? "429 Too many requests" : undefined;
+
+  it.each(["codex", "claude"] as const)("recovers once after a subscription and PC quota refusal (%s)", async engine => {
+    const test = await setup(request => request.agentEngine === engine
+      ? nativeAgentProtocolError({ message: engine === "claude" ? "You've hit your limit" : codexLimit })
+      : exhausted(request), { engines: signedIn(engine) });
+    try {
+      // Without a Go connection, only the included subscription, PC and free route remain.
+      test.state.extraConnections.splice(1, 1);
+      await test.step();
+      await test.step();
+      expect(test.state.run.status).toBe("queued");
+      const persisted = JSON.stringify(test.state.run.modelExecution);
+      test.state.run.modelExecution = JSON.parse(persisted);
+      await test.state.executor.continueRun(test.state.run.id, "replacement-worker");
+      expect(test.state.run.status).toBe("completed");
+      await test.state.executor.continueRun(test.state.run.id, "duplicate-worker");
+      expect(test.used()).toEqual(["openai-codex", "native-" + engine, "mycellios/managed/free"]);
+      expect(new Set(test.segments).size).toBe(3);
+      expect(test.calls.mock.calls.map(([r]) => r.runId)).toEqual(Array(3).fill(test.state.run.id));
+      expect(test.state.effects).toEqual([]);
+      expect(test.state.pauseRunForInput).not.toHaveBeenCalled();
+    } finally { await test.model.close(); }
+  });
+
+  it.each(["codex", "claude"] as const)("ends after the next subscription also refuses (%s)", async engine => {
+    const test = await setup(request => request.agentEngine === engine
+      ? nativeAgentProtocolError({ message: engine === "claude" ? "You've hit your limit" : codexLimit })
+      : exhausted(request), { engines: signedIn(engine) });
+    try {
+      await test.step();
+      await test.step();
+      expect(test.state.run.status).toBe("queued");
+      await test.step();
+      expect(test.state.run.status).toBe("failed");
+      expect(test.used()).toEqual(["openai-codex", "native-" + engine, "opencode-go"]);
+      expect(test.calls.mock.calls[2]![0].fallbackModels ?? []).toEqual([]);
+      expect(test.state.effects).toEqual([]);
+    } finally { await test.model.close(); }
+  });
+
+  it.each(["legacy", "downgrade", "hold", "resume", "transient", "offline", "cancel while offline", "downgrade while offline",
+    "relay changed", "body disconnected", "worker shutdown", "denied"] as const)(
+    "checks Desktop capability and route holds at the right boundary (%s)", async scenario => {
+      const test = await setup(request => request.agentEngine === "claude"
+        ? nativeAgentProtocolError({ message: "You've hit your limit" }) : exhausted(request));
+      try {
+        const { pc, run, effects, routeHolds } = test.state;
+        const disconnected = scenario === "offline" || scenario === "cancel while offline" || scenario === "downgrade while offline";
+        const interrupted = scenario === "relay changed" || scenario === "body disconnected" || scenario === "worker shutdown";
+        const succeeds = scenario === "resume" || scenario === "transient" || scenario === "offline";
+        let checks = 0;
+        const legacy = { ...signedIn("claude") };
+        delete legacy.desktopQuotaContinuation;
+        test.state.extraConnections.splice(1, 1);
+        if (scenario === "legacy") pc.engines = legacy;
+        await test.step();
+        await test.step();
+        if (scenario !== "legacy") {
+          expect(run.status).toBe("queued");
+          if (scenario === "downgrade") pc.engines = legacy;
+          else {
+            const route = run.modelExecution as { provider: string; modelId: string };
+            routeHolds.push({ userId: run.userId, provider: route.provider, credentialId: "", modelId: route.modelId,
+              cause: "usage", until: new Date(Date.now() + 60_000), failures: 1, updatedAt: new Date() });
+            if (succeeds || disconnected || interrupted || scenario === "denied") {
+              if (scenario !== "resume") {
+                Object.defineProperty(pc, "engines", { configurable: true, get() {
+                  checks++;
+                  if (scenario === "worker shutdown") test.state.shutdown.abort();
+                  if (scenario === "relay changed") throw new Error("The PC connection changed during this run. Check existing results before starting a new request.");
+                  if (scenario === "body disconnected") throw new TypeError("terminated");
+                  if (scenario === "denied") throw new Error("Local computer access is unavailable: the Desktop session or computer permission was refused. Check Mycellios Desktop.");
+                  if (checks === 1 || disconnected) throw new Error("Desktop temporarily unavailable");
+                  return signedIn("claude");
+                } });
+              }
+              effects.push({ kind: "runtime_checkpoint", status: "runtime_checkpoint", spaceId: run.spaceId,
+                runId: run.id, idempotencyKey: JSON.stringify(["runtime_checkpoint", run.id]),
+                result: JSON.stringify({ version: 1, provider: route.provider, model: route.modelId, systemPrompt: "",
+                  restartInterrupted: true, pendingToolCallId: "", messages: [{ role: "toolResult", toolCallId: "original",
+                    content: [{ type: "text", text: "saved result" }] }] }) });
+            }
+          }
+          await test.step();
+        }
+        if (scenario === "relay changed") {
+          expect(test.state.quotaProbes.slice(-2)).toEqual([false, true]);
+          expect(test.state.quotaProbes.slice(0, -2)).not.toContain(true);
+        }
+        if (interrupted) {
+          expect(run.status).toBe("queued");
+          expect(effects.find(e => e.kind === "runtime_checkpoint")?.result).toContain("saved result");
+          expect(test.calls).toHaveBeenCalledTimes(2);
+          expect(test.state.enqueue).toHaveBeenCalledWith(expect.objectContaining({ name: "run.continue", availableAt: expect.any(Date) }));
+          return;
+        }
+        if (scenario === "denied") expect(checks).toBe(1);
+        if (disconnected) {
+          const savedId = run.id;
+          for (let outage = 0; outage < 4; outage++) {
+            expect(run.status).toBe("queued");
+            expect(test.calls).toHaveBeenCalledTimes(2);
+            expect(effects.filter(e => e.kind === "runtime_checkpoint")).toHaveLength(1);
+            expect(effects.find(e => e.kind === "runtime_checkpoint")?.result).toContain("saved result");
+            const delayed = test.state.enqueue.mock.calls.filter(([job]) => job.name === "run.continue" && job.availableAt);
+            expect(delayed.length).toBeGreaterThanOrEqual(outage + 1);
+            if (outage === 3) {
+              if (scenario === "cancel while offline") run.status = "cancelled";
+              Object.defineProperty(pc, "engines", {
+                value: scenario === "downgrade while offline" ? legacy : signedIn("claude"),
+              });
+            }
+            await test.state.executor.continueRun(savedId, "replacement-" + outage);
+          }
+          expect(run.id).toBe(savedId);
+          expect(checks).toBe(8);
+        }
+        expect(run.status).toBe(scenario === "cancel while offline" ? "cancelled" : succeeds ? "completed" : "failed");
+        expect(test.calls).toHaveBeenCalledTimes(succeeds ? 3 : 2);
+        if (scenario === "transient") expect(checks).toBe(2);
+        if (succeeds) expect(test.calls.mock.calls[2]![0].turnCheckpoint).toContain("saved result");
+      } finally { await test.model.close(); }
+    },
+  );
+
+  it("respects cancellation before the final authorized segment starts", async () => {
+    const test = await setup(request => request.agentEngine === "claude"
+      ? nativeAgentProtocolError({ message: "You've hit your limit" }) : exhausted(request));
+    try {
+      test.state.extraConnections.splice(1, 1);
+      await test.step();
+      await test.step();
+      expect(test.state.run.status).toBe("queued");
+      test.state.run.status = "cancelled";
+      await test.state.executor.continueRun(test.state.run.id, "replacement-worker");
+      expect(test.state.run.status).toBe("cancelled");
+      expect(test.used()).toEqual(["openai-codex", "native-claude"]);
+    } finally { await test.model.close(); }
+  });
+
+  it.each(["partial", "ambiguous", "pending", "revoked", "last refusal"] as const)(
+    "does not replay a refused PC segment (%s)", async scenario => {
+      const test = await setup(request => request.agentEngine === "claude"
+        ? nativeAgentProtocolError({ message: scenario === "ambiguous" ? "Connection closed" : "You've hit your limit" })
+        : codexLimit, { partial: scenario === "partial" });
+      try {
+        test.state.extraConnections.splice(1, 1);
+        await test.step();
+        if (scenario === "pending") {
+          const execution = test.state.run.modelExecution as { failover: { pendingCharge?: true } };
+          execution.failover.pendingCharge = true;
+        }
+        if (scenario === "revoked") test.state.extraConnections.splice(1);
+        await test.step();
+        if (scenario === "last refusal") {
+          expect(test.state.run.status).toBe("queued");
+          await test.step();
+        }
+        expect(test.used()).toEqual(["openai-codex", ...(scenario === "pending" ? [] : ["native-claude"]),
+          ...(scenario === "last refusal" ? ["mycellios/managed/free"] : [])]);
+        expect(test.state.run.status).toBe("failed");
+        expect(test.state.effects).toEqual([]);
+      } finally { await test.model.close(); }
+    },
+  );
+
+  it("takes an exhausted subscription's turn to Claude on the Mico's PC, with its image", async () => {
+    const test = await setup(exhausted);
+    try {
+      await test.step();
+      await test.step();
+      expect(test.used()).toEqual(["openai-codex", "native-claude"]);
+      expect(test.state.run.status, JSON.stringify(test.state.finalizeRun.mock.calls)).toBe("completed");
+      // Pi never switched by itself before the PC had its turn, and never received the PC route.
+      expect(test.refusedSwitches).not.toHaveLength(0);
+      expect(test.calls.mock.calls[0]![0].fallbackModels!.map((choice) => choice.provider)).not.toContain("native-claude");
+      expect(test.calls.mock.calls[1]![0].agentEngine).toBe("claude");
+      expect(test.calls.mock.calls[1]![0].currentTurnImages).toHaveLength(1);
+      // The PC's start was spent by Pi, so Claude takes the one spare start there.
+      expect(test.segments).toEqual([undefined, desktopAgentSegmentId({ nativeSignInBackup: true })]);
+      expect(test.state.run.modelExecution).toMatchObject({ agentEngine: "claude", pcSession: true, failover: { costClass: "included" } });
+      expect(test.state.pauseRunForInput).not.toHaveBeenCalled();
+      expect(test.state.finalizeRun.mock.calls.at(-1)![0].blocks.at(-1))
+        .toMatchObject({ kind: "model_switch", toModel: "Claude Code (PC)" });
+    } finally { await test.model.close(); }
+  });
+
+  it.each([
+    ["offline", undefined],
+    ["signed out", { engines: ["claude"], signedOut: ["claude"], signedIn: [] } as NativeEngineState],
+  ] as const)("falls through to the next route while the PC is %s", async (_name, engines) => {
+    const test = await setup(exhausted);
+    test.state.pc.engines = engines as NativeEngineState | undefined;
+    try {
+      await test.step();
+      expect(test.used()).toEqual(["openai-codex"]);
+      // Without a PC route Pi switches by itself, as before.
+      expect(test.refusedSwitches).not.toContain("opencode-go");
+      expect(test.calls.mock.calls[0]![0].fallbackModels!.map((choice) => choice.provider)).toContain("opencode-go");
+      expect(test.state.run.modelExecution).toMatchObject({ agentEngine: "pi", provider: "opencode-go" });
+    } finally { await test.model.close(); }
+  });
+
+  it("moves on when the PC leaves after it was chosen, without starting there", async () => {
+    const test = await setup(exhausted);
+    try {
+      await test.step();
+      expect(test.state.run.modelExecution).toMatchObject({ agentEngine: "claude", pcSession: true });
+      test.state.pc.engines = undefined;
+      await test.step();
+      expect(test.calls).toHaveBeenCalledTimes(1);
+      expect(test.state.run.status).toBe("queued");
+      expect(test.state.run.modelExecution).toMatchObject({ agentEngine: "pi", provider: "opencode-go", failover: { desktopBackup: true } });
+    } finally { await test.model.close(); }
+  });
+
+  it("goes to Mycellios Free when the PC's own limit is reached before it did anything", async () => {
+    const test = await setup((request) => request.agentEngine === "claude" ? nativeAgentProtocolError({ message: "You've hit your limit" })
+      : request.model.id === "mycellios/managed/free" ? undefined : codexLimit, { subscriptions: false });
+    try {
+      // No subscription on the account: the PC goes first, before Mycellios.
+      await test.step();
+      expect(test.calls).not.toHaveBeenCalled();
+      expect(test.state.run.modelExecution).toMatchObject({ agentEngine: "claude", pcSession: true });
+      await test.step();
+      await test.step();
+      expect(test.used()).toEqual(["native-claude", "mycellios/managed/free"]);
+      expect(test.state.run.status, JSON.stringify(test.state.finalizeRun.mock.calls)).toBe("completed");
+      expect(test.state.routeHolds).toEqual([expect.objectContaining({ provider: "native-claude", cause: "usage" })]);
+    } finally { await test.model.close(); }
+  });
+
+  it("leaves a PC whose CLI fails to sign in without resting it", async () => {
+    const test = await setup((request) => request.agentEngine === "claude"
+      ? new Error("Install and sign in to claude on the computer running this server first.")
+      : request.model.id === "mycellios/managed/free" ? undefined : codexLimit, { subscriptions: false });
+    try {
+      await test.step();
+      await test.step();
+      await test.step();
+      expect(test.used()).toEqual(["native-claude", "mycellios/managed/free"]);
+      expect(test.state.run.status).toBe("completed");
+      expect(test.state.routeHolds).toEqual([]);
+    } finally { await test.model.close(); }
+  });
+
+  it("does not use the PC outside Automatic", async () => {
+    const test = await setup(exhausted);
+    test.state.account.automatic = false;
+    try {
+      await test.step();
+      expect(test.used()).not.toContain("native-claude");
+      expect(test.state.run.modelExecution).not.toMatchObject({ pcSession: true });
+    } finally { await test.model.close(); }
   });
 });

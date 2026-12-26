@@ -1195,6 +1195,27 @@ describe("BoatSandboxProvider", () => {
     expect(body.locked).toBe(false);
   });
 
+  it("uses a fresh temporary profile per routine attempt and tears it down even if warm", async () => {
+    const command = vi.spyOn(FakeBoatApi.prototype, "command");
+    const { provider, computer } = await boat();
+    const profiles = new Set<string>();
+    for (const fence of [1, 2]) {
+      command.mockClear();
+      const routine = { ...context, isolatedWorkspace: true, routineDesktopId: "routine:bot-a", screenLeaseId: `run:${fence}` };
+      await provider.observe(computer, routine);
+      await provider.act(computer, { actions: [{ kind: "pointer", type: "click", x: 10, y: 20 }], observe: false }, routine);
+      await provider.releaseScreen(computer, { ...routine, keepScreenWarm: true });
+      const commands = command.mock.calls.map(([r]) => "commandRequest" in r ? r.commandRequest.command : "");
+      const profile = commands.join("\n").match(/\/tmp\/chromium-bot-[a-f0-9]{32}/)?.[0];
+      expect(profile).toBeDefined();
+      profiles.add(profile!);
+      expect(commands.find(c => c.includes("export CHROME_USER_DATA_DIR="))).toContain(profile);
+      expect(commands.at(-1)).toContain("rm -rf --");
+      expect(commands.at(-1)).toContain(profile);
+    }
+    expect(profiles.size).toBe(1);
+  });
+
   it("captures independent desktops and exposes protected ports", async () => {
     const command = vi.spyOn(FakeBoatApi.prototype, "command");
     const { provider, computer } = await boat();

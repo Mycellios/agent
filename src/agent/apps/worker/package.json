@@ -16,7 +16,8 @@
     "@mycellios/core": "*",
     "@mycellios/db": "*",
     "@mycellios/logging": "*",
-    "@mycellios/memory": "*"
+    "@mycellios/memory": "*",
+    "pg": "8.23.1"
   },
   "devDependencies": {
     "typescript": "7.0.2",

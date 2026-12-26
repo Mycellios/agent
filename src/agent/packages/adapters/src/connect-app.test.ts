@@ -210,8 +210,13 @@ describe("apps no provider lists go through Composio", () => {
       },
     ]);
   });
+  it("does not offer an excluded shared Composio connection or an approval card", async () => {
+    const denied = fixture([], [{ ...composio, allMicos: true, assignments: [{ allowAllTools: false, allowedTools: [] }] }]);
+    expect(await denied.call("discord")).toMatchObject({ status: "access_disabled" });
+    expect(stored).toHaveLength(0);
+  });
   it("posts nothing when this Mico already has Composio", async () => {
-    const assigned = fixture([], [{ ...composio, assignments: [{ id: "a" }] }]);
+    const assigned = fixture([], [{ ...composio, assignments: [{ allowAllTools: true, allowedTools: [] }] }]);
     expect(await assigned.call("discord")).toMatchObject({ status: "composio_connected" });
     const shared = fixture([], [{ ...composio, allMicos: true }]);
     expect(await shared.call("discord")).toMatchObject({ status: "composio_connected" });

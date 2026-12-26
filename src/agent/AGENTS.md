@@ -7,9 +7,19 @@
   After a provider refusal on Desktop before any output or action,
   server failover preserves the first receipt and uses the existing
   nativeSignInBackup segment once. Keep this decision across approval and
-  lease changes. Allow only the exact Pi retry notice and zero-cost rejections.
+  lease changes. In Automatic mode only, confirmed subscription and PC quota
+  refusals before output, work or uncertain cost may use one final authorized
+  route on a Desktop advertising desktopQuotaContinuation. Preserve all earlier
+  receipts. A temporary route hold must not discard an existing checkpoint.
+  Before dispatch, preserve that final route and its saved tool results across
+  repeated PC outages. Recheck eligibility on reconnect and respect cancellation.
+  Only a saved quota probe can follow a restart on the same authorized PC,
+  session and project. Keep the relay segment receipts across that change.
+  Check executor-turn-checkpoint and desktop-agent-engine across restarts.
+  Allow only the exact Pi retry notice and zero-cost rejections.
   Empty, unpriced Pi usage on limits or outages requires pending-charge safeguards for this
-  switch. Check executor-turn-checkpoint, pi-usage and desktop-agent-runtime.
+  switch. The one exception is a single unpriced call that ends in the managed gateway's exact
+  "No request was submitted" refusal (isUnsentManagedRefusal). Check executor-turn-checkpoint, pi-usage and desktop-agent-runtime.
 
 - Codex OAuth uses the earlier of the saved and access-token expiry. On an explicit
   expiry before output, renew under the connection lock and retry the same call
@@ -1041,7 +1051,11 @@
   even when disabled. Keep secrets in the source tenant.
   Within one Account or Project, `McpServer.allMicos` lets every
   Mico of the owner use the enabled server with all its tools, without a `BotMcpServer`
-  row; an assignment of a Mico still wins and can limit its tools. New servers from the
+  row. An explicit assignment takes priority. With allowAllTools false and
+  an empty allowlist, skip discovery and execution for that Mico, including
+  cached routes. Use mcp.assignments.setAccess with the current grant identity and
+  timestamp to change one server. Legacy list writes cannot remove exclusions.
+  Removing an exception restores shared access in that Space only. New servers from the
   MCP form start shared, existing ones and marketplace apps start private. Never share a
   memory connection or a private-network server, and keep `mcp.servers.share` a flag-only
   write (no revision bump). Check `mcp-connector` and the MCP router and overlay tests.
@@ -1328,6 +1342,9 @@
   tab for its exact waiting run and takes control under the existing lease. Never
   silently open another tab when that target is gone. Update the API, supervisor
   and computer image together. Verify the supervisor, helper, and browser handoff tests.
+  On isolated Boat computers, private owner routines can observe and act on a
+  separate display per Mico. Reset its temporary profile on each new lease, keep it outside backups,
+  release it even on cancellation and never offer interactive takeover.
   A routine can opt into a headless browser only in its own conversation on a managed
   isolated Docker computer. Fresh routine runs that would use This PC or a shared
   computer pin a private server workspace under the run lease and use a server Pi
@@ -2062,7 +2079,8 @@
   governs the same runs when their own model hits a usage limit with a reset within 7 days,
   before any reply, effect, checkpoint or helper: the run goes back to the queue under its
   lease fence with limitResetAt and wakeAt one minute after the reset; `wait` starts it again
-  once as a fresh turn (Desktop on the nativeSignInBackup segment, no backup model there),
+  once as a fresh turn (Desktop on the nativeSignInBackup segment, no backup model there;
+  Automatic mode tries its eligible backups first, see AI models above),
   folding later times into it (missedReason usage_limit); `skip` cancels it with
   USAGE_LIMIT_SKIPPED_MESSAGE, no chat line or push. Test/Run fail as before. History marks
   `waitingForLimitUntil` and `skippedUsageLimit`; pause/delete cancels the wait. Stuck work
@@ -2383,7 +2401,10 @@
   ordinary thread RPCs and the call's client nonce. A send needs new transcribed words
   since the previous send, runs once per provider call id and is never retried when
   uncertain; answer_request is only allow/deny and must match spokenApprovalAction on the
-  person's own last words. A failed WebRTC start continues on the turn-based call.
+  person's own last words. Web voice approval requires a plain request, an exact
+  playback transcript, completed audio and a 750 ms guard before speech starts.
+  Qwen must signal audio_complete and drain the local queue. Use on-screen
+  review for additional card details. A failed WebRTC start continues on the turn-based call.
   For Qwen in VoiceConversation, offer a manual live retry and switch to standard
   voice only on request. Separate operator rejection (4014), provider funding (4015) and user Credits (4002).
   With toolFirst, automatic WebRTC responses require a tool and use text only.
@@ -2395,8 +2416,23 @@
   speech use a synthetic question about the capital of France and append
   `--direct`. This verifies
   the provider against fixture data, not an installed call transport.
+  Web and native turn-based calls recognize standalone Spanish and English
+  farewells on final transcripts. A farewell never authorizes another action.
+  In turn-based calls, Spanish single-word interruptions require a final transcript
+  and are ignored if heard in recent playback. Check barge-in and echo tests.
+  Native calls cancel pending recorder startup and their own speech on hang-up.
+  Ignore replies from retired subscriptions and completions of superseded speech.
+  Silence thread narration during any call. After a voice turn, wait for a typed
+  turn on a separate run before resuming narration. A shared run can mix private
+  call content and typed requests, even when the reply follows the call marker.
+  Only the current recorder may reset the device recording mode.
+  Live hang-up releases audio immediately. Track send, followUp and answer by call ID
+  so the caller-side endCall RPC follows outstanding writes. Never retry uncertain
+  work or treat hang-up as consent. Check call-session and threads.endCall regressions.
   Direct voice turns subscribe from the pre-send cursor. Events wake a scoped
-  read of saved replies, never speech from unconfirmed drafts. Live calls return
+  read of saved replies, never speech from unconfirmed drafts. Never announce a cancellation, pending input or missing result
+  as success. Exclude progress and subagent drafts when recalling prior turns.
+  Live calls return
   a still-working notice after a 900 ms wait and watch for completion.
   Keep the paid live switch explicit and visible in the main Voice settings.
   Verify voice-wallet, voice-qwen (including isolated PostgreSQL), voice-realtime, realtime-call(-tools), call-session and voice-scenarios tests;
@@ -2499,6 +2535,8 @@
   Its private PostgreSQL cluster requires UTF8 and a stored Unicode round trip.
   Windows command pipes use overlapped I/O with early error guards. Output loss
   records an unknown outcome, not success or permission to replay the command.
+  A sandboxed Windows wrapper signals readiness on a separate pipe. Send the
+  command only after lowering integrity succeeds. Refuse on startup failure.
   Verify desktop-sandbox-command, desktop-process-tree and native-command-journal.
 
 
@@ -2551,6 +2589,13 @@
   processes per PC (NativeProcessSlots, default 6) and a turn above it waits visibly. The
   Desktop relay's unchanged lanes still deliver at most 2 agent runs per Mico and 4 per API
   instance; further admitted turns wait unclaimed there, as Pi tasks do.
+  For engines with concurrent lanes, main, group and external chats can start
+  without the computer while another thread holds it for human takeover. Keep the reservation
+  exclusive and defer computer access until a tool requires it. Same-thread waits
+  and approved actions awaiting replay must not use this exception. Keep an
+  approved local video queued until the computer is free unless its attachment
+  already exists. A video quote alone does not require that reservation. Check
+  run-wakeup and executor-native-concurrency tests.
   Private Pi and native tasks reserve the existing computer lease
   before computer/file/command tools, never share it between runs, so screen and browser
   tools stay serialized. On dedicated desktops a confirmed foreground inspection
@@ -2919,7 +2964,12 @@
   and refuse MSYS shells on Windows rather than running them unrestricted; Windows cannot
   block the network, so refuse network-denied commands there. password_search/password_use
   stay This PC, owner-turn and opt-in only, ask a native prompt per use and keep values on
-  the PC as redacted env of journaled commands. Bitwarden unlocks only in Desktop's native
+  the PC as redacted env of journaled commands. Managed IA checks use only adapter metadata
+  in those same authorized turns. On managed Windows, pin MIGRATION_OP_BINARY to the current
+  profile's explicitly configured automation adapter under AppData/Local. Never infer
+  the vendor directory from PATH or fall back to another executable. Keep name variants advisory.
+  The default IA list may omit state. Reject explicit non-ACTIVE states and check
+  all destination-scoped saved names before offering a new credential. Bitwarden unlocks only in Desktop's native
   prompt (session in main memory, at most 30 minutes, locked on the same events); 1Password gets
   guidance and its app URL, never typed credentials. Verify command-sandbox,
   desktop-command-sandbox (real escape tests), password-manager and password-manager-host tests.
@@ -3218,7 +3268,23 @@
   Automatic ranks included subscriptions by task using only the private Engine
   snapshot (MYCELLIOS_MODEL_RANKINGS_PATH), connection holds and recent failures.
   Never send chat data to a ranking service, guess a model alias, or change
-  Credit permissions based on scores. Check automatic-ranking, automatic-backups,
+  Credit permissions based on scores. In Automatic, OpenCode Go (a flat plan billed
+  through a key) is also a subscription, behind sign-ins on a tie; OpenCode Zen and every
+  other key stay metered. Backups go: subscriptions, then exact-zero Mycellios Free on the
+  owned Mycellios connection, then up to three managed Credit models, only while
+  pendingBackupDailyMicros allows backups (also with paid backups on). Each such call is
+  quoted and reserved against that limit, including in-turn switches and later leases
+  (modelExecution.cappedCredits). Metered keys are never used without saved paid consent.
+  A routine or a chat turn waits for a usage reset only when no route answers.
+  Automatic also covers the Claude Code and Codex sign-ins of a This PC Mico's own computer
+  (`pc-session.ts`), only for its owner's private turns (not isolated, group, external,
+  member, channel or built-in routine turns) and only when that PC confirms within 4 s that the
+  CLI is signed in. They count as subscriptions: first among the backups (a Desktop-run turn has
+  one spare start), and the main model when the account has no subscription of its own. The turn
+  moves to them, or past them, only before any text, tool or effect; Pi's in-turn backups never
+  receive them, and they are marked `pcSession` on the run. A usage or rate limit rests them like
+  any route; a PC that is gone or signed out does not. Never read another person's device. Check
+  automatic-ranking, automatic-backups, executor-turn-checkpoint,
   model-roles, mico-settings,
   ModelRoleSettings, ModelSettingsOverlay and chat-header-model tests.
 - Provider forms manage connections and keys; model selection belongs to the role
@@ -4127,6 +4193,9 @@
   existing manual recovery path. Verify executor-turn-checkpoint tests.
 
 - Only the relay's own answer (200, or 404 unavailable) says whether a PC is available.
+  During a server handoff, a pre-dispatch probe that reports ComputerUpdatingError(false)
+  must release the owned run lease and schedule a delayed retry without consuming the
+  setup failure budget. Preserve resume checkpoints and never replay dispatched work.
   A probe that times out, loses its connection or finds the relay busy (409, 429, 5xx)
   throws DesktopUnreachableError: never "offline", never a move to a server workspace.
   Before the turn starts or reaches the PC it is a counted setup failure (same requeue,
@@ -4157,6 +4226,11 @@
   unattended work. Keep explicit action blocks, account/Space ownership, native
   computer consent and credential scope enforced. Outside content remains data,
   not authorization for unrelated work. Reload the saved choice before each tool.
+
+- Worker RRHH_CAPTURE_DIR is opt-in. Use a trusted private absolute directory,
+  RRHH_READONLY_URL and a preselected personal run per scripts/rrhh/README.md.
+  Never retry a native approval pause on capture failure. Verify with
+  node --test scripts/rrhh/review.test.mjs.
 
 - Server bundles use scripts/tsconfig.server-build.json to resolve executable
   dependency exports independently of typecheck-only aliases. Preserve automatic
@@ -4671,3 +4745,9 @@
   node --test apps/desktop/scripts/linux-installer.test.mjs and focused
   Turbo GPU tests. Qualify activation, restart, recovery and removal on
   physical hardware before enabling distribution.
+
+- Private weekly HR review lives in scripts/rrhh. Keep account and Space filters,
+  read-only access and the offline rehearsal separate from native authorization.
+  The team-review command checks advisory inputs only. Verify their origin separately.
+  Check node --import tsx --test scripts/rrhh/*.test.mjs from src/agent.
+  This includes synthetic PGlite queries and the native approval card.

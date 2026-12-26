@@ -375,6 +375,30 @@ export function sameSecretDestination(
   );
 }
 
+// A spelling match never proves the account. Only suggest checking an existing handle.
+export async function hasBotSecretVariant(
+  prisma: PrismaClient,
+  scope: BotSecretScope,
+  destination: BotSecretDestination,
+) {
+  if (destination.auth.type === "command" || !/[-_]/.test(destination.name)) return false;
+  const rows = await prisma.botSecret.findMany({
+    where: { ...scopeFields(scope), origin: destination.origin },
+    select: metadata,
+    orderBy: { name: "asc" },
+  });
+  const variant = (name: string) => name.replaceAll("-", "_");
+  return rows.some((row) => {
+    if (!BotSecretName.safeParse(row.name).success || variant(row.name) !== variant(destination.name))
+      return false;
+    const auth = BotSecretAuth.safeParse(row.auth);
+    return auth.success && sameSecretDestination(
+      { name: destination.name, origin: row.origin, auth: auth.data },
+      destination,
+    );
+  });
+}
+
 export async function findBotSecret(prisma: PrismaClient, scope: BotSecretScope, name: string) {
   const row = await prisma.botSecret.findFirst({
     where: { ...scopeFields(scope), name },

@@ -4,6 +4,7 @@ import type { DeploymentModelDefaults, MemberMainModel } from "./model-roles.js"
 import {
   deploymentModelRole,
   effectiveModelRole,
+  isAutomaticModelAccount,
   resolveMemberMainModel,
   selectConfiguredModel,
 } from "./model-roles.js";
@@ -414,6 +415,7 @@ describe("automatic account model", () => {
       expect(result).toMatchObject({ provider: "openai-codex", credentialId: "openai-codex", automatic: true });
       expect(result?.modelId).toBeTruthy();
     }
+    expect((await resolve(true))?.configured).toMatchObject({ modelId: "chosen", credentialId: "manual" });
   });
   it("preserves effort for the same automatic model only", async () => {
     const automatic = await resolve(true);
@@ -442,5 +444,42 @@ describe("automatic account model", () => {
     for (const result of [await resolve(), await resolve(false), await resolve(true, [stored], true)]) {
       expect(result?.modelId).toBe("chosen");
     }
+  });
+
+  it("counts OpenCode Go as a subscription, behind sign-ins, and no other key", async () => {
+    const connection = (provider: string) => ({ ...credential(provider, null), id: provider, userPreferences: [] });
+    const pick = async (providers: string[]) => {
+      const roles = roleClient([stored]);
+      const prisma = {
+        ...roles,
+        user: { findUnique: async () => ({ automaticModel: true }) },
+        userModelCredential: {
+          findMany: async () => providers.map(connection),
+          findFirst: async ({ where }: { where: { id: string } }) => connection(where.id),
+        },
+        secret: { findFirst: async ({ where }: { where: { id: string } }) =>
+          ({ id: where.id, ciphertext: where.id === "secret-openai-codex" ? oauth : "a-key" }) },
+      } as unknown as PrismaClient;
+      return resolveMemberMainModel({ prisma, secretStore: { load: async (text: string) => text } }, scope);
+    };
+    expect(await pick(["openrouter", "opencode-go"])).toMatchObject({ provider: "opencode-go", rankedConnections: [] });
+    // Saved more recently, the plan billed through a key still yields to a sign-in.
+    const both = await pick(["opencode-go", "openai-codex"]);
+    expect(both).toMatchObject({ provider: "openai-codex" });
+    expect(both?.rankedConnections?.map((choice) => choice.provider)).toEqual(["opencode-go"]);
+    expect(await pick(["opencode", "openrouter"])).toMatchObject({ provider: "manual" });
+  });
+});
+
+describe("automatic mode of an account with no main model to resolve", () => {
+  const account = (automaticModel: boolean | null, rows: RoleRow[] = []) => isAutomaticModelAccount(
+    Object.assign(roleClient(rows), { user: { findUnique: async () => ({ automaticModel }) } }), scope);
+  const backup = { role: "main", position: 1, provider: "openai", modelId: "m", thinkingLevel: null };
+
+  it("follows the saved switch, and is on while nothing is saved", async () => {
+    expect(await account(true, [backup])).toBe(true);
+    expect(await account(false)).toBe(false);
+    expect(await account(null)).toBe(true);
+    expect(await account(null, [backup])).toBe(false);
   });
 });

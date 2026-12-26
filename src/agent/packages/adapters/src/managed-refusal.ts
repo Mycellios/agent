@@ -21,6 +21,17 @@ export function managedRefusalText(code: unknown): string | undefined {
   return typeof code === "string" && Object.hasOwn(SENTENCES, code) ? SENTENCES[code] : undefined;
 }
 
+// The managed gateway sends these exact sentences only when it can prove nothing was submitted or charged.
+const UNSENT_REFUSALS = new Set([
+  "Mycellios reached its spending limit. No request was submitted.",
+  "The model provider is temporarily unavailable. No request was submitted.",
+]);
+
+/** Whether a managed Mycellios model refused a call before anything was sent, so it cannot have a charge. */
+export function isUnsentManagedRefusal(modelId: string, message: string): boolean {
+  return modelId.startsWith("mycellios/managed/") && UNSENT_REFUSALS.has(message.trim());
+}
+
 /** The code our stream error frame carries, if any. */
 export function managedRefusalCode(frame: unknown): unknown {
   const error = frame && typeof frame === "object" && "error" in frame ? frame.error : undefined;

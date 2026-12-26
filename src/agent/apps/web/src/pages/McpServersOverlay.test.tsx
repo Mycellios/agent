@@ -11,7 +11,8 @@ import { McpServersOverlay } from "./McpServersOverlay";
 const mocks = vi.hoisted(() => ({ list: vi.fn(), test: vi.fn(), update: vi.fn(), share: vi.fn() }));
 const access = vi.hoisted(() => ({
   all: vi.fn(),
-  replace: vi.fn(),
+  list: vi.fn(),
+  setAccess: vi.fn(),
   approve: vi.fn(),
   bots: vi.fn(),
 }));
@@ -19,7 +20,7 @@ const boundTest = vi.hoisted(() => vi.fn());
 const api = vi.hoisted(() => ({
   mcp: {
     servers: mocks,
-    assignments: { all: access.all, replace: access.replace, approve: access.approve },
+    assignments: { all: access.all, list: access.list, setAccess: access.setAccess, approve: access.approve },
   },
   bots: { list: access.bots },
 }));
@@ -75,11 +76,13 @@ vi.mock("@mycellios/ui-web", async () => {
         children,
         onClick,
         disabled,
+        "aria-pressed": pressed,
       }: {
         children: ReactNode;
         onClick: () => void;
         disabled: boolean;
-      }) => createElement("button", { onClick, disabled }, children),
+        "aria-pressed"?: boolean;
+      }) => createElement("button", { onClick, disabled, "aria-pressed": pressed }, children),
     ],
     [
       "Switch",
@@ -112,8 +115,10 @@ let client: QueryClient;
 beforeEach(() => {
   client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   access.all.mockReset().mockResolvedValue([]);
-  access.replace.mockReset().mockResolvedValue([]);
-  access.approve.mockReset().mockResolvedValue({});
+  access.list.mockReset().mockResolvedValue([]);
+  access.setAccess.mockReset().mockResolvedValue([]);
+  access.approve.mockReset().mockImplementation(async (input: { botId: string; serverId: string }) =>
+    ({ ...input, allowAllTools: true, allowedTools: [] }));
   mocks.share.mockReset();
   access.bots.mockReset().mockResolvedValue([]);
 });
@@ -399,7 +404,8 @@ it.each([
       expect(button.disabled).toBe(true);
       await act(async () => button.click());
     }
-    expect(access.replace).not.toHaveBeenCalled();
+    expect(access.setAccess).not.toHaveBeenCalled();
+    expect(access.approve).not.toHaveBeenCalled();
     if (state === "failed") {
       await vi.waitFor(() => expect(host.textContent).toContain("Could not load MCP servers"));
     }
@@ -408,7 +414,7 @@ it.each([
   }
 });
 
-it("lets agent access change once assignments have loaded", async () => {
+it("grants a private server without rewriting the Mico's other assignments", async () => {
   mocks.list.mockReset().mockResolvedValue([server("docs")]);
   access.bots.mockResolvedValue([{ id: "bot_1", name: "Ada" }]);
   access.all.mockResolvedValue([
@@ -424,14 +430,9 @@ it("lets agent access change once assignments have loaded", async () => {
       )[0];
     await vi.waitFor(() => expect(cardButton()?.disabled).toBe(false));
     await act(async () => cardButton()!.click());
-    // The bot keeps the assignment it already had.
-    expect(access.replace).toHaveBeenCalledWith({
-      botId: "bot_1",
-      assignments: [
-        { botId: "bot_1", serverId: "other", allowAllTools: true, allowedTools: [] },
-        { serverId: "docs", allowAllTools: true, allowedTools: [] },
-      ],
-    });
+    expect(access.list).toHaveBeenCalledWith({ botId: "bot_1" });
+    expect(access.approve).toHaveBeenCalledWith({ botId: "bot_1", serverId: "docs" });
+    expect(access.setAccess).not.toHaveBeenCalled();
   } finally {
     await act(async () => root.unmount());
   }
@@ -460,17 +461,90 @@ it("says when reopening could not refresh, while still showing the cached server
 const sharedServer = (allMicos: boolean) =>
   ({ ...server("srv_shared"), name: "Posts", allMicos }) as McpServer;
 
-it("shows a shared server as available to every Mico, without per-Mico choices", async () => {
+const micoButton = (host: HTMLElement, name: string) =>
+  [...host.querySelectorAll<HTMLButtonElement>("button[aria-pressed]")].find(button => button.textContent?.startsWith(name));
+
+it("excludes and restores one Mico on a shared server while preserving fresh grants and restrictions", async () => {
   mocks.list.mockReset().mockResolvedValue([sharedServer(true)]);
-  access.bots.mockResolvedValue([{ id: "bot-a", name: "Nereo" }]);
+  access.bots.mockResolvedValue([{ id: "a", name: "Agenda" }, { id: "b", name: "Notes" }]);
+  const other = { serverId: "other", allowAllTools: false, allowedTools: ["read"] };
+  const denied = { serverId: "srv_shared", allowAllTools: false, allowedTools: [] };
+  // The second connector was granted after the page opened.
+  access.list.mockResolvedValueOnce([{ ...other, botId: "a" }])
+    .mockResolvedValueOnce([{ ...other, botId: "a" }, { ...denied, botId: "a" }]);
+  access.setAccess.mockResolvedValueOnce([{ ...other, botId: "a" }, { ...denied, botId: "a" }])
+    .mockResolvedValueOnce([{ ...other, botId: "a" }]);
   const host = document.createElement("div");
   const root = createRoot(host);
   try {
     await act(async () => root.render(overlay()));
-    await vi.waitFor(() => expect(host.textContent).toContain("Available to all your Micos here."));
-    expect(host.textContent).not.toContain("Nereo");
-    const toggle = [...host.querySelectorAll('[role="switch"]')].at(-1);
-    expect(toggle?.getAttribute("aria-checked")).toBe("true");
+    const agenda = () => micoButton(host, "Agenda")!;
+    const notes = () => micoButton(host, "Notes")!;
+    const shared = () => host.querySelector('[aria-label="All Micos by default · Posts"]')!;
+    await vi.waitFor(() => expect(agenda()?.disabled).toBe(false));
+    expect(agenda().getAttribute("aria-pressed")).toBe("true");
+    expect(notes().getAttribute("aria-pressed")).toBe("true");
+    await act(async () => { agenda().click(); notes().click(); });
+    expect(access.list).toHaveBeenCalledTimes(1);
+    expect(access.list).toHaveBeenCalledWith({ botId: "a" });
+    expect(access.setAccess).toHaveBeenCalledTimes(1);
+    expect(access.setAccess).toHaveBeenCalledWith({ botId: "a", serverId: "srv_shared", shared: true, allow: false, expected: null });
+    await vi.waitFor(() => expect(agenda().getAttribute("aria-pressed")).toBe("false"));
+    expect(notes().getAttribute("aria-pressed")).toBe("true");
+    expect(shared().getAttribute("aria-checked")).toBe("true");
+    await vi.waitFor(() => expect(agenda().disabled).toBe(false));
+    await act(async () => agenda().click());
+    expect(access.setAccess).toHaveBeenLastCalledWith({ botId: "a", serverId: "srv_shared", shared: true, allow: true, expected: expect.any(Object) });
+    await vi.waitFor(() => expect(agenda().getAttribute("aria-pressed")).toBe("true"));
+    expect(notes().getAttribute("aria-pressed")).toBe("true");
+    expect(mocks.share).not.toHaveBeenCalled();
+    expect(access.approve).not.toHaveBeenCalled();
+  } finally {
+    await act(async () => root.unmount());
+  }
+});
+
+it("keeps a tool allowlist that changed after the person saw an exclusion", async () => {
+  mocks.list.mockReset().mockResolvedValue([sharedServer(true)]);
+  access.bots.mockResolvedValue([{ id: "a", name: "Agenda" }]);
+  const target = { botId: "a", serverId: "srv_shared", allowAllTools: false };
+  access.all.mockResolvedValue([{ ...target, allowedTools: [] }]);
+  access.list.mockResolvedValue([{ ...target, allowedTools: ["read"] }]);
+  const host = document.createElement("div");
+  const root = createRoot(host);
+  try {
+    await act(async () => root.render(overlay()));
+    const agenda = () => micoButton(host, "Agenda")!;
+    await vi.waitFor(() => expect(agenda()?.disabled).toBe(false));
+    expect(agenda().getAttribute("aria-pressed")).toBe("false");
+    await act(async () => agenda().click());
+    await vi.waitFor(() => expect(agenda().textContent).toContain("Selected tools only"));
+    expect(agenda().getAttribute("aria-pressed")).toBe("true");
+    expect(agenda().disabled).toBe(false);
+    expect(host.querySelector('[role="alert"]')).toBeTruthy();
+    expect(access.setAccess).not.toHaveBeenCalled();
+    expect(access.approve).not.toHaveBeenCalled();
+    expect(mocks.share).not.toHaveBeenCalled();
+  } finally {
+    await act(async () => root.unmount());
+  }
+});
+
+it("refuses to reinterpret an exception as a private grant when sharing changed elsewhere", async () => {
+  mocks.list.mockReset().mockResolvedValueOnce([sharedServer(true)]).mockResolvedValue([sharedServer(false)]);
+  access.bots.mockResolvedValue([{ id: "a", name: "Agenda" }]);
+  access.all.mockResolvedValue([{ botId: "a", serverId: "srv_shared", allowAllTools: false, allowedTools: [] }]);
+  const host = document.createElement("div");
+  const root = createRoot(host);
+  try {
+    await act(async () => root.render(overlay()));
+    const agenda = () => micoButton(host, "Agenda")!;
+    await vi.waitFor(() => expect(agenda()?.disabled).toBe(false));
+    await act(async () => agenda().click());
+    await vi.waitFor(() => expect(host.querySelector('[role="alert"]')).toBeTruthy());
+    expect(agenda().getAttribute("aria-pressed")).toBe("false");
+    expect(access.setAccess).not.toHaveBeenCalled();
+    expect(access.approve).not.toHaveBeenCalled();
   } finally {
     await act(async () => root.unmount());
   }
@@ -500,12 +574,19 @@ it("shares a server with every Mico from its switch", async () => {
 
 it("keeps every Mico's access when sharing is turned off", async () => {
   mocks.list.mockReset().mockResolvedValue([sharedServer(true)]);
-  mocks.share.mockResolvedValue(sharedServer(false));
   access.bots.mockResolvedValue([
     { id: "bot-a", name: "Nereo" },
     { id: "bot-b", name: "Mico" },
+    { id: "bot-c", name: "Agenda" },
   ]);
-  access.all.mockResolvedValue([{ id: "a1", botId: "bot-a", serverId: "srv_shared" }]);
+  const limited = { botId: "bot-a", serverId: "srv_shared", allowAllTools: false, allowedTools: ["read"] };
+  const denied = { botId: "bot-c", serverId: "srv_shared", allowAllTools: false, allowedTools: [] };
+  access.all.mockResolvedValueOnce([limited]).mockResolvedValue([limited, denied]);
+  mocks.share.mockImplementation(async () => {
+    mocks.list.mockResolvedValue([sharedServer(false)]);
+    access.all.mockResolvedValue([limited, denied, { botId: "bot-b", serverId: "srv_shared", allowAllTools: true, allowedTools: [] }]);
+    return sharedServer(false);
+  });
   const host = document.createElement("div");
   const root = createRoot(host);
   try {
@@ -520,6 +601,11 @@ it("keeps every Mico's access when sharing is turned off", async () => {
     expect(access.approve).toHaveBeenCalledTimes(1);
     expect(access.approve).toHaveBeenCalledWith({ botId: "bot-b", serverId: "srv_shared" });
     expect(mocks.share).toHaveBeenCalledWith({ id: "srv_shared", allMicos: false });
+    await vi.waitFor(() => expect(toggle?.getAttribute("aria-checked")).toBe("false"));
+    expect(micoButton(host, "Nereo")?.disabled).toBe(false);
+    expect(micoButton(host, "Mico")?.getAttribute("aria-pressed")).toBe("true");
+    expect(micoButton(host, "Agenda")?.getAttribute("aria-pressed")).toBe("false");
+    expect(access.setAccess).not.toHaveBeenCalled();
   } finally {
     await act(async () => root.unmount());
   }

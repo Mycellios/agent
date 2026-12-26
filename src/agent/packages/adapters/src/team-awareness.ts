@@ -91,7 +91,9 @@ export async function listAgents(
           _count: { _all: true },
         }),
         deps.prisma.botMcpServer.findMany({
-          where: { ...scope, server: { enabled: true } },
+          where: { ...scope, server: { enabled: true },
+            OR: [{ allowAllTools: true }, { allowedTools: { not: [] } }],
+          },
           select: {
             botId: true,
             server: { select: { name: true, healthStatus: true, healthMessage: true } },

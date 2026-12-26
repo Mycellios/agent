@@ -200,13 +200,35 @@ it("expires a silent PC at its last heartbeat even when the server keeps assigni
   broker.result(owner, binding.deviceId, operation!.id, 0, Buffer.from('{"done":true}\n').toString("base64"), true);
   expect(await recovered.text()).toContain('"done":true');
 });
+it("preserves the run binding through a restart and allows a fresh probe after expiry", async () => {
+  let now = Date.now();
+  broker = new DesktopRelayBroker(() => now);
+  broker.register(owner, binding);
+  broker.connectAccountBot(owner, "bot");
+  const request = { method: "environment", botId: "bot", runId: "saved" } as const;
+  const pending = broker.dispatch(request, context());
+  const next = { ...binding, generation: "replacement" };
+  broker.register(owner, next);
+  const reason = await pending.text();
+  broker.connectAccountBot(owner, "bot");
+  expect(() => broker.dispatch(request, context())).toThrow("previous project");
+  expect(broker.poll(owner, "device").operations).toHaveLength(0);
+  now += 24 * 60 * 60_000 + 1;
+  broker.register(owner, next);
+  broker.connectAccountBot(owner, "bot");
+  const resumed = broker.dispatch(request, context());
+  expect(broker.poll(owner, "device").operations.map(op => op.request)).toEqual([request]);
+  broker.revoke(owner, "device");
+  expect(await resumed.text()).toContain("revoked");
+  expect(reason).toContain("Desktop disconnected");
+});
 it("rotates a restarted native account without replaying an interrupted run",async()=>{
  broker=new DesktopRelayBroker();broker.register(owner,binding);broker.connectAccountBot(owner,"bot");
  const response=broker.dispatch({method:"environment",botId:"bot",runId:"old-run"},context());
  expect(broker.poll(owner,"device").operations).toHaveLength(1);
  const next={...owner,sessionId:"new-session"};
  broker.register(next,{...binding,generation:"next-generation"});
- expect(await response.text()).toContain("revoked");broker.connectAccountBot(next,"bot");
+ expect(await response.text()).toContain("Desktop disconnected");broker.connectAccountBot(next,"bot");
  expect(broker.poll(next,"device").operations).toEqual([]);
  expect(()=>broker.dispatch({method:"environment",botId:"bot",runId:"old-run"},context())).toThrow("previous project");
  expect(broker.poll(owner,"device").bindings).toEqual([]);
@@ -858,3 +880,49 @@ describe("PC presence", () => {
     expect(expired).not.toHaveBeenCalled();
   });
 });
+it.each(["restart", "API then Desktop", "revoked after API restart", "session", "device", "project", "revoked", "unpaired", "execution disabled"] as const)(
+  "only resumes the saved turn on the same authorized Desktop (%s)", async scenario => {
+    broker = new DesktopRelayBroker();
+    const pc = { ...binding, agentExecution: 1 as const };
+    broker.register(owner, pc);
+    broker.connectAccountBot(owner, "bot");
+    const run = { botId: "bot", runId: "saved", projectSessionId: "project" };
+    const start = { ...run, method: "agentRun", sessionId: crypto.randomUUID(), request: {} } as const;
+    const operationId = crypto.randomUUID();
+    const restored = scenario === "API then Desktop" || scenario === "revoked after API restart";
+    const result = restored
+      ? broker.resume({ ...run, operationId, sessionId: start.sessionId, fromSeq: 0 }, context())
+      : broker.dispatch(start, context());
+    const id = restored ? operationId : broker.poll(owner, pc.deviceId).operations[0]!.id;
+    await broker.result(owner, pc.deviceId, id, 0, Buffer.from('{"done":true}\n').toString("base64"), true, restored);
+    await result.text();
+    if (scenario === "revoked" || scenario === "revoked after API restart") broker.revoke(owner, pc.deviceId);
+    else {
+      broker.release(owner, pc.deviceId);
+      if (scenario === "unpaired") broker.revokeDevice(owner.userId, desktopDeviceKey(pc.deviceId));
+    }
+    const next = scenario === "session" ? { ...owner, sessionId: "other" } : owner;
+    const deviceId = scenario === "device" ? "other" : pc.deviceId;
+    broker.register(next, { deviceId, generation: "restarted",
+      ...(scenario === "execution disabled" ? {} : { agentExecution: 1 as const }) });
+    broker.connectAccountBot(next, "bot");
+    const probe = { ...run, method: "environment", resumeQuotaCheckpoint: true,
+      projectSessionId: scenario === "project" ? "other" : run.projectSessionId } as const;
+    if (scenario !== "restart" && scenario !== "API then Desktop") {
+      expect(() => broker.dispatch(probe, context())).toThrow();
+      expect(broker.poll(next, deviceId).operations).toHaveLength(0);
+      return;
+    }
+    expect(() => broker.dispatch({ ...run, method: "environment" }, context())).toThrow("previous project");
+    const response = broker.dispatch(probe, context());
+    const [read] = broker.poll(next, deviceId).operations;
+    expect(read!.request).toMatchObject({ method: "environment" });
+    broker.result(next, deviceId, read!.id, 0, Buffer.from('{"done":true}\n').toString("base64"), true);
+    await response.text();
+    expect(() => broker.dispatch(start, context())).toThrow("already dispatched");
+    const resumed = broker.dispatch({ ...start, segmentId: "final", sessionId: crypto.randomUUID() }, context());
+    expect(broker.poll(next, deviceId).operations).toHaveLength(1);
+    broker.release(next, deviceId);
+    await resumed.text();
+  },
+);

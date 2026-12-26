@@ -1,4 +1,4 @@
-import { canonicalPiProviderId, isDeviceModelProvider, ThinkingLevelSchema, routeCostClass } from "@mycellios/contracts";
+import { canonicalPiProviderId, isDeviceModelProvider, ThinkingLevelSchema, automaticSubscriptionRoute } from "@mycellios/contracts";
 import type { AgentRunRequest, SecretStore } from "@mycellios/adapter-kit";
 import type {
   ModelRole,
@@ -96,10 +96,13 @@ export type MemberMainModel = ModelRoleChoice & {
   automatic?: boolean;
   /** Ordered suggestions only. The executor still enforces backup permissions. */
   rankedConnections?: ModelRoleChoice[];
+  /** The saved main model when Automatic runs a subscription instead. */
+  configured?: ModelRoleChoice;
 };
 
 /** Rank only eligible subscription models. Without evidence keep the catalog recommendation.
- * Never promote an API key or a Credit-funded connection to primary automatically.
+ * Never promote a pay-per-use key or a Credit-funded connection to primary automatically.
+ * On a tie, sign-ins go before a plan billed through a key (OpenCode Go).
  */
 async function automaticSubscription(
   deps: { prisma: PrismaClient; secretStore: Pick<SecretStore, "load">; codexCatalog?: CodexLiveCatalog },
@@ -108,7 +111,7 @@ async function automaticSubscription(
 ): Promise<MemberMainModel | null> {
   const ranking = request.specialty ? (await readRankings())?.[request.specialty] ?? [] : [];
   let unavailableSubscription = false;
-  const candidates: (Candidate & { choice: MemberMainModel })[] = [];
+  const candidates: (Candidate & { choice: MemberMainModel; keyed: boolean })[] = [];
   const connections = await deps.prisma.userModelCredential.findMany({
     where: { userId },
     orderBy: [{ updatedAt: "desc" }, { createdAt: "desc" }, { id: "desc" }],
@@ -125,7 +128,7 @@ async function automaticSubscription(
     } catch {
       continue;
     }
-    if (routeCostClass({ provider, authKind }) !== "included") continue;
+    if (!automaticSubscriptionRoute({ provider, authKind })) continue;
     const preference = userPreferences[0];
     const credential = { ...row, defaultModel: preference?.modelId ?? null, thinkingLevel: preference?.thinkingLevel ?? null };
     const canonical = canonicalPiProviderId(provider);
@@ -166,10 +169,12 @@ async function automaticSubscription(
       const choice = { provider, modelId, credentialId: id, automatic: true, credential,
         ...(effort.success ? { thinkingLevel: effort.data } : {}) };
       candidates.push({ provider, modelId, credentialId: id, credentialUpdatedAt: row.updatedAt,
-        recommended: modelId === recommended, images: entry.images, choice });
+        recommended: modelId === recommended, images: entry.images, choice, keyed: authKind !== "oauth" });
     }
   }
   const holds = candidates.length > 1 ? await listRouteHolds(deps.prisma, userId) : [];
+  // The sort below is stable, so this order only decides ties.
+  candidates.sort((a, b) => Number(a.keyed) - Number(b.keyed));
   const ranked = orderSubscriptions(candidates, ranking, holds, Date.now(), request.images);
   const first = ranked[0];
   // A transient catalog mismatch must never reactivate a suspended pay-per-use primary.
@@ -183,6 +188,19 @@ async function automaticSubscription(
     rankedConnections.push({ provider: choice.provider, modelId: choice.modelId, credentialId, thinkingLevel: choice.thinkingLevel });
   }
   return { ...first.choice, rankedConnections };
+}
+
+/** Automatic model mode, also for an account that leaves no main model to resolve. */
+export async function isAutomaticModelAccount(
+  prisma: PrismaClient, scope: { userId: string; spaceId: string },
+): Promise<boolean> {
+  const target = await modelRoleTarget(prisma, scope);
+  if (target.scope !== "account") return false;
+  const owner = await prisma.user?.findUnique?.({ where: { id: scope.userId }, select: { automaticModel: true } });
+  if (!owner) return false;
+  if (owner.automaticModel != null) return owner.automaticModel;
+  const { primary, backups } = await getModelRole(prisma, target, "main");
+  return !primary && !backups.length;
 }
 
 /** The member's main model and the connection that serves it, resolved as validation does. */
@@ -205,9 +223,9 @@ export async function resolveMemberMainModel(
       if (included) {
         // Effort belongs to a model. Never carry it to a different automatic pick.
         if (primary?.thinkingLevel && backupChoiceKey(primary) === backupChoiceKey(included)) {
-          return { ...included, thinkingLevel: primary.thinkingLevel };
+          return { ...included, thinkingLevel: primary.thinkingLevel, configured: primary };
         }
-        return included;
+        return primary ? { ...included, configured: primary } : included;
       }
     }
   }

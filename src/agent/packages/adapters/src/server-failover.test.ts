@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vitest";
+import { isRetryableProviderUnavailable, isTransientModelError } from "@mycellios/adapter-kit";
+import { managedRefusalText } from "./managed-refusal.js";
 import { nativeAgentProtocolError, withNativeQuotaReset } from "./native-agent-errors.js";
 import { failoverCandidates, failoverRouteKey, isBackupApprovalMessage, movesWithoutChoice, permitsPendingChargeBackup, serverFailoverCause, serverFailoverReason } from "./server-failover.js";
 
@@ -6,6 +8,15 @@ describe("serverFailoverReason", () => {
   it("recognizes a managed Credits refusal even when the gateway stripped the HTTP status", () => {
     expect(serverFailoverCause("You do not have enough Credits for this request. Add Credits or choose the free model."))
       .toEqual({ cause: "billing", reason: "limit" });
+  });
+
+  it("moves on from a spent or busy Mycellios free allowance, resting only that model", () => {
+    for (const code of ["managed_free_daily_limit_reached", "managed_free_tier_exhausted"]) {
+      expect(serverFailoverCause(managedRefusalText(code)!)).toEqual({ cause: "rate", reason: "limit" });
+      expect(isRetryableProviderUnavailable(new Error(managedRefusalText(code)))).toBe(true);
+    }
+    // Repeating the call cannot renew the daily allowance.
+    expect(isTransientModelError(new Error(managedRefusalText("managed_free_daily_limit_reached")))).toBe(false);
   });
 
   it("fails over on provider limits, balance, outages and rejected keys", () => {

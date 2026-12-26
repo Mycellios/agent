@@ -240,6 +240,24 @@ describePostgres("merged Needs you list (PostgreSQL)", () => {
     expect(third.items.filter((item) => item.kind === "question" || item.kind === "approval")).toHaveLength(NEEDS_YOU_WAITING_LIMIT);
   });
 
+  it("never lets one Mico's failed deliveries hide another Mico that stopped", async () => {
+    const me = await provision();
+    const other = await system.bot.create({ data: { userId: me.userId, spaceId: me.spaceId, name: "Stopped", color: "green" } });
+    const failures = [];
+    for (let index = 0; index < 60; index += 1) {
+      failures.push(await run(me, (await thread(me, { taskBotId: me.botId })).id, { status: "failed", trigger: "webhook",
+        createdAt: ago((90 - index) * MINUTE), updatedAt: ago((90 - index) * MINUTE) }));
+    }
+    const stopped = await run({ ...me, botId: other.id }, (await thread(me, { taskBotId: other.id })).id, { status: "failed", trigger: "webhook",
+      error: "The native agent account has reached its usage limit. Check its plan or wait for the allowance to reset." });
+    const listed = await list(me);
+    expect(listed.truncated).toBe(false);
+    expect(listed.items.map((item) => [item.key, item.count, item.cause])).toEqual([
+      [`failed:${failures.at(-1)!.id}`, 60, undefined],
+      [`failed:${stopped.id}`, 1, "usage_limit"],
+    ]);
+  });
+
   it("keeps both ends of a long wait: 300 old questions never hide a recent approval, nor 300 new ones an old approval", async () => {
     const question = [{ kind: "ask", text: "Which date works?", status: "pending" }];
     let seq = 10;

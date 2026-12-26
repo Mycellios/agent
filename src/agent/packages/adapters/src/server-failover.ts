@@ -14,8 +14,12 @@ export const FailoverRecordSchema = z.object({
   reason: z.enum(["limit", "unavailable"]),
   costClass: z.enum(["included", "metered", "credits"]),
   pendingCharge: z.literal(true).optional(),
-  /** The initial Desktop receipt is spent. Only the fixed backup segment remains. */
+  /** When the subscription the run left resets; a routine waits for it if nothing else answers. */
+  resetAt: z.number().int().positive().optional(),
+  /** The initial Desktop receipt is spent. Never send this run on its initial segment again. */
   desktopBackup: z.literal(true).optional(),
+  /** Only a confirmed subscription refusal followed by a PC quota refusal earns the final segment. */
+  desktopQuota: z.enum(["subscription", "pc"]).optional(),
   /**
    * Set while the person is asked to pay for this route (sha256 of its key). The run waits for
    * their answer and starts on this route only once the approval is recorded on it.
@@ -40,6 +44,11 @@ export function serverFailoverCause(
   // The managed gateway replaces the HTTP 402 with this exact pre-submission refusal.
   if (message.trim() === managedRefusalText("insufficient_contribution_credits")) {
     return { cause: "billing", reason: "limit" };
+  }
+  // A spent or busy free allowance rests only that model: paid models on the same connection stay.
+  if (message.trim() === managedRefusalText("managed_free_daily_limit_reached") ||
+      message.trim() === managedRefusalText("managed_free_tier_exhausted")) {
+    return { cause: "rate", reason: "limit" };
   }
   const failure = normalizeRunError(message, undefined, "en-US", now);
   if (failure.kind === "pending-charge") {

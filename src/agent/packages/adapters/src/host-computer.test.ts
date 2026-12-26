@@ -21,7 +21,7 @@ import {
 import { win32NtRelativeAvailable } from "./desktop-sandbox-win32-path.js";
 import { resolveBotWorkspacePath } from "./computer-support.js";
 import { LocalAgentHomeStore } from "./home.js";
-import { hostComputerDeadlineMs } from "./host-computer-protocol.js";
+import { hostComputerDeadlineMs, hostComputerRequest } from "./host-computer-protocol.js";
 import { HostComputerSandbox } from "./host-computer-sandbox.js";
 import { startHostComputerServer } from "./host-computer-server.js";
 import { isBashShell, nativeShellCommandArgv } from "./native-shell.js";
@@ -649,7 +649,7 @@ it("drains a completed result instead of cancelling the relay before the PC ackn
 
 it("answers a turn's environment without reading the PC's CLI engines, which the picker still gets", async () => {
   const root = await realpath(await mkdtemp(path.join(tmpdir(), "mycellios-host-engines-")));
-  const nativeEngineState = vi.fn(async () => ({ engines: ["codex" as const], signedOut: [] }));
+  const nativeEngineState = vi.fn(async () => ({ engines: ["codex" as const], signedOut: [], desktopQuotaContinuation: true as const }));
   const nativeEngines = vi.fn(async () => ["codex" as const]);
   const agentRuntime = {
     describe: () => ({ id: "fixture", contractVersion: "1", adapterVersion: "1", capabilities: { streaming: true, tools: true, compaction: true, scripted: true } }),
@@ -665,7 +665,7 @@ it("answers a turn's environment without reading the PC's CLI engines, which the
     expect(environment).not.toHaveProperty("nativeEngines");
     expect(nativeEngineState).not.toHaveBeenCalled();
     expect(nativeEngines).not.toHaveBeenCalled();
-    expect(await client.nativeEngineState(scoped)).toMatchObject({ engines: ["codex"] });
+    expect(await client.nativeEngineState(scoped)).toMatchObject({ engines: ["codex"], desktopQuotaContinuation: true });
     expect(nativeEngineState).toHaveBeenCalledOnce();
   } finally {
     await server.close();
@@ -766,4 +766,18 @@ it("installs a missing CLI only with local consent and passes on only a checked 
     await server.close();
     await rm(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 50 });
   }
+});
+
+
+it("sends the checkpoint hint only on an explicit run status probe", async () => {
+  const requests: unknown[] = [];
+  const client = new HostComputerSandbox("", "", async input => {
+    requests.push(hostComputerRequest.parse(input));
+    return new Response('{"value":{"nativeEngines":[]}}\n{"done":true}\n');
+  });
+  const scoped = { ...context, botId: "bot", runId: "saved" };
+  await client.nativeEngineState(scoped);
+  await client.nativeEngineState({ ...scoped, resumeQuotaCheckpoint: true });
+  expect(requests[0]).not.toHaveProperty("resumeQuotaCheckpoint");
+  expect(requests[1]).toMatchObject({ method: "environment", runId: "saved", resumeQuotaCheckpoint: true });
 });

@@ -85,11 +85,6 @@ export function stopVoicePlayback(): void {
   activeControl?.stop();
 }
 
-/** Cuts the reply off mid-sentence, for a caller who talked over it. */
-export function stopSpeaking(): void {
-  stopVoicePlayback();
-}
-
 let playsInBackground = false;
 
 /**
@@ -153,8 +148,20 @@ async function advanceSpeechQueue(epoch: number): Promise<boolean> {
   return spoken;
 }
 
-export async function speakText(text: string, opts: SpeechOptions = {}): Promise<boolean> {
-  return speakPrepared(text, opts, beginSpeech());
+export async function speakText(
+  text: string, opts: SpeechOptions = {}, signal?: AbortSignal,
+): Promise<boolean> {
+  if (signal?.aborted) return false;
+  const epoch = beginSpeech();
+  const stop = () => {
+    if (isCurrentSpeech(epoch)) stopVoicePlayback();
+  };
+  signal?.addEventListener("abort", stop, { once: true });
+  try {
+    return await speakPrepared(text, opts, epoch);
+  } finally {
+    signal?.removeEventListener("abort", stop);
+  }
 }
 
 async function speakPrepared(text: string, opts: SpeechOptions, epoch: number): Promise<boolean> {

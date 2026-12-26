@@ -268,7 +268,10 @@ describe("Composio connected from its chat card", () => {
           endpoint: "https://connect.composio.dev/mcp",
           spaceId: "space",
           userId: "user",
-          OR: [{ allMicos: true }, { assignments: { some: { botId: "bot" } } }],
+          OR: [
+            { allMicos: true, assignments: { none: { botId: "bot" } } },
+            { assignments: { some: { botId: "bot", OR: [{ allowAllTools: true }, { allowedTools: { not: [] } }] } } },
+          ],
         }),
       }),
     );

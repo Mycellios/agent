@@ -64,7 +64,9 @@ export const NeedsYouItem = z.object({
    * approvals, takeovers, failures and raised looks, whose content stays in the chat.
    */
   detail: z.string().max(NEEDS_YOU_DETAIL_MAX).nullable(),
-  /** How many things the item stands for (forgotten items of one Mico); 1 otherwise. */
+  /** Why a failed item stopped, when the person can act on it: a usage limit or a lost sign-in. */
+  cause: z.enum(["usage_limit", "sign_in"]).optional(),
+  /** How many things the item stands for (forgotten items or failed incoming tasks of one Mico); 1 otherwise. */
   count: z.number().int().positive(),
   /** Since when it waits (ISO time). */
   since: z.string(),

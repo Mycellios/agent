@@ -21,6 +21,12 @@ run("node_modules/vitest/vitest.mjs", "run", "--maxWorkers=1",
   "packages/contracts/src/auth.test.ts", "packages/contracts/src/credit-units.test.ts",
   "apps/web/src/lib/direct-channel.test.ts", "apps/desktop/src/private-micos/credits.test.ts",
   "apps/web/src/hosted-login/first-party.test.ts", "apps/web/src/lib/release-notes.test.ts",
+  "packages/adapters/src/password-manager.test.ts", "packages/adapters/src/password-manager-host.test.ts",
+  "packages/adapters/src/bot-secrets.test.ts", "packages/adapters/src/bot-secrets-command.test.ts",
+  "packages/adapters/src/executor-secret-origin.test.ts", "packages/adapters/src/executor-readonly-approval.test.ts",
+  "packages/adapters/src/run-secret.test.ts",
   "packages/adapters/src/model-credit-pricing.test.ts", "packages/adapters/src/model-credit-observer.test.ts");
 run("--test", ...["desktop-release", "linux-installer", "prepare-desktop-version", "release-continuity",
   "release-notes", "windows-signing", "windows-signed-helpers"].map(name => "apps/desktop/scripts/" + name + ".test.mjs"));
+run("--import", "tsx", "--test", "scripts/rrhh/card.test.mjs", "scripts/rrhh/postgres.test.mjs",
+  "scripts/rrhh/recibo.test.mjs", "scripts/rrhh/review.test.mjs", "scripts/rrhh/team.test.mjs");

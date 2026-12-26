@@ -16,6 +16,34 @@ describe("call barge-in", () => {
     },
   );
 
+  it.each(["¡Espera!", "ALTO", "pausa", "detente", "cuelga", "Adiós", "adios"])(
+    "cuts playback only for the final Spanish interruption %j",
+    (text) => {
+      expect(isInterimCallBargeIn(text)).toBe(false);
+      expect(isCallBargeIn(text)).toBe(true);
+    },
+  );
+
+  it.each(["vale", "sí", "gracias", "confirmo", "¡Para!", "¿Cuelga?", "¿Para?"])(
+    "keeps playing through %j",
+    (text) => expect(isCallBargeIn(text)).toBe(false),
+  );
+
+  it("ignores Spanish commands heard in the speaker output", () => {
+    spokenMemory.remember("Espera para continuar. Si dices cuelga, me despido. Adiós.");
+    for (const text of ["espera", "para", "cuelga", "adios"]) {
+      expect(isCallBargeIn(text)).toBe(false);
+    }
+    expect(isCallBargeIn("pausa")).toBe(true);
+  });
+
+  it("guards the current reply even when playback lasts longer than the echo window", () => {
+    spokenMemory.remember("Al terminar di cuelga.", Date.now() - 20_000);
+    expect(isCallBargeIn("cuelga")).toBe(false);
+    spokenMemory.remember("Otra respuesta.");
+    expect(isCallBargeIn("cuelga")).toBe(true);
+  });
+
   it("lets a sentence cut a reply short", () => {
     expect(isCallBargeIn("wait, what about the deploy")).toBe(true);
     expect(isInterimCallBargeIn("what about the deploy")).toBe(true);

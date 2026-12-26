@@ -235,6 +235,27 @@ describe("hosted voice playback controls", () => {
     expect(() => resumeVoicePlayback()).not.toThrow();
   });
 
+  it("stops the private call reply on hang-up", async () => {
+    const call = new AbortController();
+    const first = speakText("Private", { botId: "bot-1" }, call.signal);
+    await waitFor(() => ControllableAudio.instances[0]?.paused === false);
+    call.abort();
+    await first;
+    expect(getVoicePlaybackState().status).toBe("idle");
+  });
+
+  it("does not stop a newer playback when an old call ends", async () => {
+    const call = new AbortController();
+    const first = speakText("Private", { botId: "bot-1" }, call.signal);
+    await waitFor(() => ControllableAudio.instances[0]?.paused === false);
+    const other = speakText("Other", { botId: "bot-2" });
+    await waitFor(() => ControllableAudio.instances[1]?.paused === false);
+    call.abort();
+    expect(getVoicePlaybackState()).toMatchObject({ status: "playing", botId: "bot-2" });
+    stopVoicePlayback();
+    await Promise.all([first, other]);
+  });
+
   it("carries who is speaking through pause and resume, and not to another bot", async () => {
     const speaker = { name: "Ada", color: "#123456" };
     const spoken = speakText("Read this", { botId: "bot-1", speaker });

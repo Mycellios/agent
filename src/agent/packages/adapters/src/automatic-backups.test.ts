@@ -1,6 +1,7 @@
 import { MAX_MODEL_BACKUPS } from "@mycellios/contracts";
 import { describe, expect, it } from "vitest";
-import { automaticBackupChain } from "./automatic-backups.js";
+import { automaticBackupChain, automaticModeOrder, automaticMycelliosRoutes } from "./automatic-backups.js";
+import { pcSessionRoutes } from "./pc-session.js";
 
 const defaults: Record<string, string> = { anthropic: "claude-default", openrouter: "router-default" };
 const defaultModel = (provider: string) => defaults[provider] ?? null;
@@ -75,5 +76,48 @@ describe("automatic backup chain", () => {
     });
     expect(chain).toHaveLength(MAX_MODEL_BACKUPS);
     expect(chain.every((choice) => choice.provider === "openrouter")).toBe(true);
+  });
+});
+
+describe("Automatic Mycellios routes", () => {
+  const muse = "mycellios/managed/vast/muse";
+  const paid = ["mycellios/managed/a", "mycellios/managed/b", "mycellios/managed/c", muse];
+  const routes = (credits: boolean, configured?: string) => automaticMycelliosRoutes({
+    prisma: {
+      userModelCredential: { findMany: async () => [{ id: "m", provider: "openai-compatible", secretId: "s" }] },
+      userModelPreference: { findMany: async () => [{ modelId: "mycellios/managed/a" }] },
+      secret: { findFirst: async () => ({ id: "s", ciphertext: "x" }) },
+    } as never,
+    secretStore: { load: async () => JSON.stringify({ kind: "openai_compatible", apiKey: "k", baseUrl: "https://mycellios.com/v1" }) },
+    catalog: async () => ({ free: true, paid }),
+  }, "user", credits, configured).then(result => result.routes.map(route => route.modelId));
+
+  it("tries the saved main model first among paid models", async () => {
+    expect(await routes(true, muse)).toEqual(["mycellios/managed/free", muse, "mycellios/managed/a", "mycellios/managed/b"]);
+    expect(await routes(true)).not.toContain(muse);
+  });
+  it("still spends no Credits without a daily limit", async () => {
+    expect(await routes(false, muse)).toEqual(["mycellios/managed/free"]);
+  });
+});
+
+describe("the sign-ins of the Mico's PC", () => {
+  it("offers only the CLIs that PC confirmed as signed in, Claude Code first", () => {
+    const state = { engines: ["opencode", "codex", "claude"], signedIn: ["codex", "claude"], signedOut: [] } as const;
+    expect(pcSessionRoutes({ ...state, engines: [...state.engines], signedIn: [...state.signedIn], signedOut: [] }))
+      .toEqual([{ provider: "native-claude", modelId: "default" }, { provider: "native-codex", modelId: "default" }]);
+    expect(pcSessionRoutes({ engines: ["claude"], signedIn: ["claude"], signedOut: ["claude"] })).toEqual([]);
+    // An older Desktop that does not say who is signed in offers nothing.
+    expect(pcSessionRoutes({ engines: ["claude", "codex"], signedOut: [] })).toEqual([]);
+    expect(pcSessionRoutes(undefined)).toEqual([]);
+  });
+
+  it("go first among the backups, before other subscriptions, Mycellios and keys billed per use", () => {
+    const sub = { provider: "opencode-go", modelId: "m", credentialId: "go" };
+    const key = { provider: "openrouter", modelId: "m", credentialId: "router" };
+    const free = { provider: "openai-compatible", modelId: "mycellios/managed/free", credentialId: "mycellios" };
+    const pc = { provider: "native-claude", modelId: "default" };
+    expect(automaticModeOrder([key, sub], new Set(["go"]), { connectionIds: new Set(["mycellios"]), routes: [free] }, [pc]))
+      .toEqual([pc, sub, free, key]);
   });
 });

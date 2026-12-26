@@ -37,7 +37,7 @@ import * as dictation from "./dictation";
 import { getActiveUiLocale, t } from "./i18n";
 import { reportMobileError } from "./monitoring";
 import { errorText, voiceAccountErrorText } from "./user-error";
-import { speakText, stopSpeaking } from "./voice";
+import { speakText } from "./voice";
 
 export type CallPhase = "listening" | "thinking" | "speaking";
 export type CallExchange = { role: "user" | "bot"; text: string };
@@ -142,6 +142,7 @@ let micOpen = false;
 let opening = false;
 /** The caller cut the reply off: the speaker going idle must not reopen the microphone. */
 let bargedIn = false;
+let speechVersion = 0;
 /** Counting down a phrase heard over the reply, before it counts as cutting in. */
 let interimTimer: ReturnType<typeof setTimeout> | null = null;
 /** Takes over a turn that asks for another bot: the bot to hand over to, or nothing. */
@@ -216,7 +217,10 @@ export function startCall(
     heard: "",
     exchanges: [],
   };
-  unwatch = deps.watch(call.botId, onReply, onCallEnded);
+  const session = deps;
+  unwatch = deps.watch(call.botId, (...args) => {
+    if (state && session === deps) onReply(...args);
+  }, onCallEnded);
   emit();
   void openCall(callId, call.greeting);
   return callId;
@@ -257,6 +261,7 @@ export function endCall(): void {
         .then(() => closeServerCall(botId, closingCallId))
         .catch(() => undefined);
   }
+  if (state) deps.stopSpeaking();
   if (state) deps.waitSound("release");
   turn?.abort();
   turn = null;
@@ -447,12 +452,14 @@ async function handleTranscript(raw: string): Promise<void> {
     const sendRequest = deps.send(botId, text, callClientNonce(turnCallId));
     releasePendingSend = trackPendingCallSend(turnCallId, sendRequest);
     const runId = await sendRequest;
-    if (state?.botId === botId && callId === turnCallId) {
+    if (state?.botId === botId && callId === turnCallId && turnSeq === cueTurn) {
       callRunId = runId ?? null;
       if (hangUpAfterReply) farewellSent = true;
     }
   } catch (error) {
     if (state?.botId !== botId || callId !== turnCallId) return;
+    // A late transport error belongs to its turn. Consent still applies to the call.
+    if (turnSeq !== cueTurn && !(error instanceof AiConsentBlocked)) return;
     if (error instanceof AiConsentBlocked) {
       // Bot already closed server-side: do not clear its hang-up into a muted stuck call.
       if (botEndedCall) {
@@ -473,7 +480,16 @@ async function handleTranscript(raw: string): Promise<void> {
   }
 }
 
+// A send can fail after its reply has already arrived through the live feed.
+// Invalidate the playback completion before changing the microphone state.
+function cancelReply(): void {
+  if (state?.phase !== "speaking") return;
+  speechVersion += 1;
+  deps.stopSpeaking();
+}
+
 function failTurn(error: unknown): void {
+  cancelReply();
   reportMobileError(error, "voice.turn");
   failures += 1;
   if (failures >= MAX_TURN_FAILURES) {
@@ -486,6 +502,7 @@ function failTurn(error: unknown): void {
 
 /** A denied disclosure is not a transient call failure: wait for an explicit retry. */
 function blockForConsent(error: AiConsentBlocked): void {
+  cancelReply();
   consentBlocked = true;
   turn?.abort();
   turn = null;
@@ -544,6 +561,7 @@ function onReply(messageId: string, text: string, runId?: string): void {
 async function switchCall(target: CallSwitch, heard: string): Promise<void> {
   if (!state || switching) return;
   switching = true;
+  speechVersion += 1;
   const { botId } = state;
   const switchingCallId = callId;
   const notice = t("OK, switching to {name}.", { name: target.name });
@@ -578,6 +596,9 @@ async function switchCall(target: CallSwitch, heard: string): Promise<void> {
 function speakAndListen(text: string): void {
   if (!state) return;
   const { botId } = state;
+  // A newer reply can replace the greeting or interrupt a previous answer.
+  // Only its completion may reopen the recorder or finish the farewell.
+  const version = ++speechVersion;
   const speakingCallId = callId;
   let blockedByConsent = false;
   bargedIn = false;
@@ -601,7 +622,7 @@ function speakAndListen(text: string): void {
   void deps
     .speak(botId, text)
     .catch((error: unknown) => {
-      if (state?.botId !== botId || callId !== speakingCallId) return;
+      if (state?.botId !== botId || callId !== speakingCallId || version !== speechVersion) return;
       if (error instanceof AiConsentBlocked) {
         blockedByConsent = true;
         // Hang-up already committed server-side or via a sent goodbye.
@@ -615,7 +636,7 @@ function speakAndListen(text: string): void {
       set({ caption: errorText(error, t("Could not speak that.")) });
     })
     .finally(() => {
-      if (state?.botId !== botId || callId !== speakingCallId) return;
+      if (state?.botId !== botId || callId !== speakingCallId || version !== speechVersion) return;
       if (blockedByConsent) return;
       // The caller cut in: the microphone is already theirs and their turn is on its way.
       if (bargedIn) return;
@@ -640,14 +661,23 @@ function onCallEnded(ended: CallEnded): void {
 }
 
 function productionDeps(deviceOnly = false, deviceSpeech?: { language: string; voice?: string }): CallDeps {
+  let speech: AbortController | undefined;
   return {
     dictate: (handlers, signal) => dictateTurn(handlers, signal, deviceSpeech?.language),
     record: recordClip,
     transcribe: transcribeClip,
     send: sendHeard,
     endCall: closeCall,
-    speak: (botId, text) => speakReply(botId, text, deviceOnly, deviceSpeech?.voice),
-    stopSpeaking,
+    speak: async (botId, text) => {
+      const current = new AbortController();
+      speech = current;
+      try {
+        await speakReply(botId, text, deviceOnly, deviceSpeech?.voice, current.signal);
+      } finally {
+        if (speech === current) speech = undefined;
+      }
+    },
+    stopSpeaking: () => speech?.abort(),
     cue: playCallCue,
     waitSound: (action) => {
       if (action === "start") void startWaitSound().catch(() => undefined);
@@ -666,20 +696,31 @@ async function dictateTurn(handlers: DictationHandlers, signal: AbortSignal, lan
   return true;
 }
 
+// The audio mode is device-wide even though each recorder is independent.
+let recordingOwner: AbortSignal | undefined;
+
 /** Records one hands-free turn: wait for speech, stop once the speaker goes quiet. */
 async function recordClip(signal: AbortSignal): Promise<CallClip | null> {
   const { AudioModule, RecordingPresets, setAudioModeAsync } = await import("expo-audio");
+  if (signal.aborted) return null;
   const permission = await AudioModule.requestRecordingPermissionsAsync();
+  if (signal.aborted) return null;
   if (!permission.granted) throw new Error(t("Allow microphone access to call a bot."));
+  recordingOwner = signal;
   let recorder: AudioRecorder | undefined;
   let heardSpeech = false;
   try {
     await setAudioModeAsync({ allowsRecording: true, playsInSilentMode: true });
+    if (signal.aborted) return null;
     recorder = new AudioModule.AudioRecorder({
       ...RecordingPresets.HIGH_QUALITY,
       isMeteringEnabled: true,
     });
     await recorder.prepareToRecordAsync();
+    if (signal.aborted) {
+      deleteQuietly(recorder.uri);
+      return null;
+    }
     recorder.record();
     let quietMs = 0;
     for (let elapsed = 0; elapsed < MAX_CLIP_MS && !signal.aborted; elapsed += METER_POLL_MS) {
@@ -701,13 +742,18 @@ async function recordClip(signal: AbortSignal): Promise<CallClip | null> {
       deleteQuietly(uri);
       return null;
     }
-    const file = new File(uri);
-    const base64 = await file.base64();
-    deleteQuietly(uri);
-    return { base64, mimeType: "audio/m4a" };
+    try {
+      const base64 = await new File(uri).base64();
+      return signal.aborted ? null : { base64, mimeType: "audio/m4a" };
+    } finally {
+      deleteQuietly(uri);
+    }
   } finally {
     recorder?.release();
-    await setAudioModeAsync({ allowsRecording: false, playsInSilentMode: true });
+    if (recordingOwner === signal) {
+      recordingOwner = undefined;
+      await setAudioModeAsync({ allowsRecording: false, playsInSilentMode: true });
+    }
   }
 }
 
@@ -754,8 +800,10 @@ async function closeCall(botId: string, id: string): Promise<void> {
   await rpc("threads/endCall", { botId, callId: id });
 }
 
-async function speakReply(botId: string, text: string, deviceOnly: boolean, deviceVoice?: string): Promise<void> {
-  if (!(await speakText(text, { botId, deviceOnly, deviceVoice }))) {
+async function speakReply(
+  botId: string, text: string, deviceOnly: boolean, deviceVoice: string | undefined, signal: AbortSignal,
+): Promise<void> {
+  if (!(await speakText(text, { botId, deviceOnly, deviceVoice }, signal)) && !signal.aborted) {
     throw new Error(deviceOnly ? t("Could not speak that.") : t("Add a voice provider in Voice settings."));
   }
 }
@@ -793,6 +841,7 @@ function watchReplies(
           { botId },
           cursor,
           (event) => {
+            if (controller.signal.aborted) return;
             if (typeof event.seq === "number") cursor = event.seq;
             if (event.type === "thread.call.ended") {
               onEnded({

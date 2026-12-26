@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { MAX_MODEL_CONTEXT_WINDOW, MAX_MODEL_MAX_TOKENS } from "@mycellios/contracts";
+import { MANAGED_FREE_MODEL_ID, MAX_MODEL_CONTEXT_WINDOW, MAX_MODEL_MAX_TOKENS } from "@mycellios/contracts";
 import { readBoundedJsonResponse } from "@mycellios/core";
 import { createOpenAiCompatibleFetch } from "./pi-openai-compatible-provider.js";
 
@@ -100,6 +100,21 @@ export async function managedBackupIds(baseUrl: string, apiKey: string, current:
   if (!catalog.backupIds.length) catalog = await readMycelliosCatalog(baseUrl, apiKey, options, true);
   const active = catalog.limits.get(current);
   return catalog.backupIds.filter(id => id !== current && catalog.limits.get(id) !== active);
+}
+
+/**
+ * The managed routes Automatic may fall back to: whether the exact-zero free route is listed,
+ * and the paid ids. An unreadable catalog offers only the free route, which cannot charge.
+ */
+export async function managedAutomaticIds(baseUrl: string, apiKey: string,
+  options: { fetch?: typeof fetch } = {}): Promise<{ free: boolean; paid: string[] }> {
+  try {
+    let catalog = await readMycelliosCatalog(baseUrl, apiKey, options);
+    if (!catalog.backupIds.length) catalog = await readMycelliosCatalog(baseUrl, apiKey, options, true);
+    return { free: catalog.ids.has(MANAGED_FREE_MODEL_ID), paid: catalog.backupIds };
+  } catch {
+    return { free: true, paid: [] };
+  }
 }
 
 function readMycelliosCatalog(

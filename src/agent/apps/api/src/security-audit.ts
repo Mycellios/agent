@@ -74,6 +74,11 @@ export const AUDITED_PROCEDURES: Record<string, AuditedProcedure> = {
     type: "deployment.settings.changed",
     fields: ["signupsEnabled", "computerHost"],
   },
+  "mcp.assignments.setAccess": {
+    type: "approval.policy.changed",
+    kind: "mcp",
+    fields: ["botId", "serverId", "allow"],
+  },
   "mcp.assignments.approve": {
     type: "approval.decided",
     kind: "mcp",

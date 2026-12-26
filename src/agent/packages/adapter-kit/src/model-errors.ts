@@ -111,6 +111,8 @@ export function isRetryableProviderUnavailable(error: unknown): boolean {
   }
   // The ChatGPT subscription (Codex) runtime reports an exhausted usage window without a status.
   if (/you have hit your chatgpt usage limit/.test(text)) return true;
+  // The Mycellios free allowance (managed-refusal.ts): another model can still answer.
+  if (/used today's free mycellios messages|this free model is busy right now/.test(text)) return true;
   if (
     [400, 401, 403].some((status) => statuses.has(status)) ||
     /\b(?:http(?:\s+status(?:\s+code)?)?|status(?:\s+code)?|error\s+code)\s*[:=]?\s*(?:400|401|403)\b/.test(
@@ -172,6 +174,8 @@ export function isTransientModelError(error: unknown): boolean {
   const { text, statuses } = errorFacts(error);
   // Payment required never clears during a retry.
   if (statuses.has(402)) return false;
+  // The daily free allowance renews at midnight, so repeating the call cannot help.
+  if (text.includes("free mycellios messages")) return false;
   // Short rate windows can reset during a retry; subscription and billing limits cannot.
   const shortWindow =
     /\bper[- ](?:second|minute)\b|\b(?:rpm|tpm)\b|retry[- ]after[: ]+\d+(?:\.\d+)?\s*(?:seconds?|secs?|s)\b/.test(

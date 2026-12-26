@@ -1,6 +1,6 @@
 import type { JobPublisher } from "@mycellios/adapter-kit";
 import { runContinueJob } from "@mycellios/adapter-kit";
-import type { PrismaClient, ThreadEvents } from "@mycellios/db";
+import { clearRunTurnCheckpoints, Prisma, RUN_TURN_CHECKPOINT_KIND, type PrismaClient, type ThreadEvents } from "@mycellios/db";
 import { getLogger } from "@mycellios/logging";
 import { MAX_QUOTA_WINDOW_MS, quotaWakeAt } from "./provider-quota-wake.js";
 import { skipRoutineRunAtLimit } from "./stuck-work.js";
@@ -48,6 +48,10 @@ export async function settleRoutineAtLimit(
     attemptId: string;
     lease: { workerId: string; fence: number };
     now?: Date;
+    /** Automatic: forget a backup the run moved to, so it resolves its model again. */
+    resetModel?: boolean;
+    /** The only saved effect is the transcript of an in-turn switch, discarded here. */
+    switchCheckpoint?: boolean;
   },
 ): Promise<"waiting" | "skipped" | undefined> {
   const now = input.now ?? new Date();
@@ -65,7 +69,8 @@ export async function settleRoutineAtLimit(
         task: { paused: false },
         // Starting again later repeats nothing the person saw or the turn changed.
         firstResponseAt: null,
-        effects: { none: {} },
+        effects: { none: input.switchCheckpoint
+          ? { NOT: { kind: RUN_TURN_CHECKPOINT_KIND, status: RUN_TURN_CHECKPOINT_KIND } } : {} },
         ...(input.choice === "wait" ? { limitResetAt: null } : {}),
       },
       data: {
@@ -74,9 +79,11 @@ export async function settleRoutineAtLimit(
         leaseOwner: null,
         leaseExpiresAt: null,
         limitResetAt: new Date(resetAt),
+        ...(input.resetModel ? { modelExecution: Prisma.DbNull } : {}),
       },
     });
     if (updated.count !== 1) return false;
+    if (input.switchCheckpoint) await clearRunTurnCheckpoints(tx, [run.id]);
     await tx.attempt.update({
       where: { id: input.attemptId },
       data: { status: "interrupted", finishedAt: now },

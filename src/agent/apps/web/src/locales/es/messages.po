@@ -14515,6 +14515,18 @@ msgid "A turn failed"
 msgstr "Un turno falló"
 
 #: src/components/NeedsYouOverview.tsx
+msgid "Stopped: its AI reached a usage limit"
+msgstr "Parado: su IA ha llegado al límite de uso"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "Stopped: its AI account needs you to sign in again"
+msgstr "Parado: tienes que volver a conectar su cuenta de IA"
+
+#: src/components/NeedsYouOverview.tsx
+msgid "{count} turns stopped with an error"
+msgstr "{count} turnos se detuvieron con un error"
+
+#: src/components/NeedsYouOverview.tsx
 msgid "A turn stopped with an error"
 msgstr "Un turno se detuvo con un error"
 
@@ -20652,14 +20664,20 @@ msgstr "Todos los Micos pueden usar este servidor. Desactívalo para elegir cuá
 msgid "Every Mico can use it, all of its tools."
 msgstr "Todos los Micos pueden usarlo, con todas sus herramientas."
 
-msgid "Every Mico can use it. Turn it off to choose which ones."
-msgstr "Todos los Micos pueden usarlo. Desactívalo para elegir cuáles."
+#: src/pages/McpServersOverlay.tsx
+#: src/pages/marketplace/BuiltinMicoAccess.tsx
+msgid "All Micos by default"
+msgstr "Todos los Micos por defecto"
 
-msgid "All Micos can use {accountName}"
-msgstr "Todos los Micos pueden usar {accountName}"
+#: src/pages/McpServersOverlay.tsx
+#: src/pages/marketplace/BuiltinMicoAccess.tsx
+msgid "Exceptions apply only to the listed Micos. They do not affect other projects or new Micos."
+msgstr "Las excepciones solo afectan a los Micos de la lista. No se aplican a otros proyectos ni a Micos nuevos."
 
-msgid "All Micos can use {name}"
-msgstr "Todos los Micos pueden usar {name}"
+#: src/pages/McpServersOverlay.tsx
+#: src/pages/marketplace/BuiltinMicoAccess.tsx
+msgid "Selected tools only. Turning access back on grants all tools."
+msgstr "Solo algunas herramientas. Al reactivar el acceso se permiten todas."
 
 #: src/pages/PluginsOverlay.tsx
 msgid "To use {composioHint}, connect your Composio account. Sign in once and your Micos can use it."
@@ -20837,8 +20855,8 @@ msgid "Use Credits for backups"
 msgstr "Usar créditos de respaldo"
 
 #: src/pages/ModelRoleSettings.tsx
-msgid "If the first charge is unconfirmed, a Mico can use Credits to try another model. Both requests may be charged. All Micos share the daily limit. Each attempt counts at its maximum cost until 00:00 UTC."
-msgstr "Si aún no se ha confirmado el primer cobro, el Mico puede usar créditos para probar otro modelo. Podrían cobrarse ambas solicitudes. Todos los Micos comparten el límite diario. Cada intento cuenta por su coste máximo hasta las 00:00 UTC."
+msgid "In Automatic, a Mico can use paid Mycellios models when your subscriptions and Mycellios Free cannot answer. It can also try another model if the first charge is unconfirmed; both requests may be charged. All Micos share the daily limit. Each attempt counts at its maximum cost until 00:00 UTC."
+msgstr "En Automático, un Mico puede usar modelos de pago de Mycellios cuando tus suscripciones y Mycellios Free no pueden responder. También puede probar otro modelo si no se ha confirmado el primer cobro; podrían cobrarse ambas solicitudes. Todos los Micos comparten el límite diario. Cada intento cuenta por su coste máximo hasta las 00:00 UTC."
 
 #: src/pages/ModelRoleSettings.tsx
 msgid "Do not use Credits"
@@ -20914,10 +20932,6 @@ msgstr "Todos mis Micos de aquí"
 #: src/pages/settings/MicoBehaviorSettings.tsx
 msgid "Allow programs your Micos launch on This PC to use their AI. This applies only where you manage billing."
 msgstr "Permite que los programas que tus Micos abren en este PC usen su IA. Solo se aplica donde gestionas la facturación."
-
-#: src/pages/McpServersOverlay.tsx
-msgid "Available to all your Micos here."
-msgstr "Disponible para todos tus Micos de aquí."
 
 #: src/components/SidebarProjects.tsx
 msgid "Chat folders"

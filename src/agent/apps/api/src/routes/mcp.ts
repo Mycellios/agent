@@ -633,6 +633,9 @@ export function mcpRoutes(ctx: RouterContext) {
                 },
                 update: {},
               });
+              // A stale approval card must not mark an excluded server connected.
+              if (!assignment.allowAllTools && !mcpAssignmentDto(assignment).allowedTools.length)
+                throw new IsolationError();
               const runId =
                 input.threadId && decision.resolved
                   ? await queueMcpConnectedRun(tx, context.actor, {
@@ -665,6 +668,38 @@ export function mcpRoutes(ctx: RouterContext) {
           });
           return { ok: true as const };
         }),
+        setAccess: authed.mcp.assignments.setAccess.handler(async ({ context, input }) => {
+          const { spaceId, userId } = context.actor;
+          const { botId, serverId, allow, shared, expected } = input;
+          const scope = { spaceId, userId };
+          const where = { ...scope, botId, serverId };
+          const { rows, seqs } = await deps.prisma.$transaction(async tx => {
+            const bot = await tx.bot.findFirst({ where: { ...scope, id: botId }, select: { id: true } });
+            const server = await tx.mcpServer.findFirst({
+              where: { ...scope, id: serverId, memoryConnection: null, allMicos: shared,
+                ...(allow ? { enabled: true } : {}), ...(shared ? { networkId: null } : {}) },
+              select: { id: true },
+            });
+            if (!bot || !server) throw new IsolationError();
+            const current = await tx.botMcpServer.findFirst({ where });
+            if (current ? current.id !== expected?.id || current.updatedAt.toISOString() !== expected.updatedAt : expected !== null)
+              throw new IsolationError();
+            // A binary switch can revoke a limited grant, never widen it in place.
+            if (allow && current && (current.allowAllTools || mcpAssignmentDto(current).allowedTools.length))
+              throw new IsolationError();
+            if (current) await tx.botMcpServer.deleteMany({ where: { ...where, id: current.id } });
+            if (allow !== shared) {
+              await tx.botMcpServer.create({ data: { ...where, allowAllTools: allow, allowedTools: [] } });
+            }
+            const seqs = !allow ? await revertConnectedMcpApprovals(
+              onboardingDeps, context.actor, { botId, serverId, status: "pending" }, tx,
+            ) : [];
+            const rows = await tx.botMcpServer.findMany({ where: { ...scope, botId }, orderBy: { createdAt: "asc" } });
+            return { rows, seqs };
+          }, { isolationLevel: "Serializable" });
+          for (const event of seqs) await deps.events.notify(event.threadId, event.seq);
+          return rows.map(mcpAssignmentDto);
+        }),
         replace: authed.mcp.assignments.replace.handler(async ({ context, input }) => {
           const { rows, seqs } = await deps.prisma.$transaction(async (tx) => {
             const bot = await tx.bot.findFirst({
@@ -692,8 +727,15 @@ export function mcpRoutes(ctx: RouterContext) {
                 spaceId: context.actor.spaceId,
                 userId: context.actor.userId,
               },
-              select: { serverId: true },
+              select: { serverId: true, allowAllTools: true, allowedTools: true },
             });
+            // Older clients submit whole lists, possibly from before an exclusion.
+            // Only the versioned, single-connector operation may clear a denial.
+            for (const grant of previous) {
+              if (grant.allowAllTools || (Array.isArray(grant.allowedTools) && grant.allowedTools.length)) continue;
+              const next = input.assignments.find(item => item.serverId === grant.serverId);
+              if (!next || next.allowAllTools || next.allowedTools.length) throw new IsolationError();
+            }
             const nextIds = new Set(input.assignments.map((assignment) => assignment.serverId));
             const removed = previous
               .map((row) => row.serverId)
@@ -737,7 +779,7 @@ export function mcpRoutes(ctx: RouterContext) {
               orderBy: { createdAt: "asc" },
             });
             return { rows, seqs };
-          });
+          }, { isolationLevel: "Serializable" });
           for (const event of seqs) await deps.events.notify(event.threadId, event.seq);
           return rows.map(mcpAssignmentDto);
         }),

@@ -518,6 +518,10 @@ export class McpConnector implements ConnectorProvider {
     const serverMarks: string[] = [];
     const authorizedAssignments = [];
     for (const assignment of assignments) {
+      // Keep the override in the shared-server exclusion list above, but do
+      // not open a connection, refresh credentials or list tools for this Mico.
+      if (!assignment.allowAllTools &&
+          (!Array.isArray(assignment.allowedTools) || assignment.allowedTools.length === 0)) continue;
       if (assignment.server.networkId) {
         try {
           if (!this.options.tailnets) continue;
@@ -780,6 +784,11 @@ export class McpConnector implements ConnectorProvider {
         include: { server: true },
       })) ?? (await this.sharedConnectors(context, { serverId: call.route.resourceId }))[0];
     const source = assignment ? connectorSource(assignment, context) : context;
+    if (assignment && !assignment.allowAllTools &&
+        (!Array.isArray(assignment.allowedTools) || assignment.allowedTools.length === 0)) {
+      yield { type: "error", message: "MCP tool is not assigned to this bot" };
+      return;
+    }
     if (assignment && call.route.toolName === UNAVAILABLE_TOOL) {
       const reason =
         this.unavailable.get(this.sessionKey(assignment.server, source)) ??

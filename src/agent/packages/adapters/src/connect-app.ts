@@ -133,11 +133,14 @@ async function composioFallback(
       transport: true,
       endpoint: true,
       allMicos: true,
-      assignments: { where: { botId: target.botId }, select: { id: true } },
+      assignments: { where: { botId: target.botId }, select: { allowAllTools: true, allowedTools: true } },
     },
     orderBy: [{ createdAt: "asc" }, { id: "asc" }],
   });
-  if (servers.some((server) => server.allMicos || server.assignments.length > 0)) {
+  if (servers.some(server => {
+    const grant = server.assignments[0];
+    return grant ? grant.allowAllTools || (Array.isArray(grant.allowedTools) && grant.allowedTools.length > 0) : server.allMicos;
+  })) {
     return {
       result: {
         status: "composio_connected",
@@ -145,7 +148,8 @@ async function composioFallback(
       },
     };
   }
-  const idle = servers[0];
+  const idle = servers.find(server => server.assignments.length === 0);
+  if (!idle && servers.length) return { result: { status: "access_disabled", message: "Access to this connector is disabled for this Mico." } };
   if (idle) {
     return {
       block: {

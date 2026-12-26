@@ -1934,6 +1934,32 @@ describe("MCP connector shared with every Mico", () => {
     await connector.close();
   });
 
+  it("never contacts an excluded shared server, even with a previously known route", async () => {
+    const transport = vi.fn(mcpFetch({ failNext: false, initializations: 0, tools }));
+    vi.stubGlobal("fetch", transport);
+    const blocked = { ...ASSIGNMENT, botId: "bot-9", server: SHARED, allowAllTools: false, allowedTools: [] };
+    const findMany = vi.fn().mockResolvedValue([]);
+    const connector = connectorFor({
+      mcpServer: { findMany },
+      botMcpServer: {
+        findMany: vi.fn().mockResolvedValue([blocked]),
+        findFirst: vi.fn().mockResolvedValue(blocked),
+      },
+    });
+    expect(await connector.discoverTools(context)).toEqual([]);
+    expect(findMany).toHaveBeenCalledWith(
+      expect.objectContaining({ where: expect.objectContaining({ id: { notIn: ["server-1"] } }) }),
+    );
+    const events = [];
+    for await (const event of connector.execute({
+      tool: "mcp__demo__read", args: {}, executionId: "e-blocked",
+      route: { connectorId: "mcp", resourceId: "server-1", toolName: "read" },
+    } as never, context)) events.push(event);
+    expect(events).toMatchObject([{ type: "error", message: "MCP tool is not assigned to this bot" }]);
+    expect(transport).not.toHaveBeenCalled();
+    await connector.close();
+  });
+
   it("offers nothing when no connector is shared or assigned", async () => {
     const connector = connectorFor({
       mcpServer: { findMany: vi.fn().mockResolvedValue([]) },

@@ -63,9 +63,16 @@ export class LinuxDesktop {
     return result.stdout;
   }
 
-  private async ensure(computer: ComputerRef, context: AdapterContext) {
+  private async display(computer: ComputerRef, context: AdapterContext) {
     const env = await this.host.environment(computer);
-    const key = screenSessionKey(context);
+    if (!context.routineDesktopId) return { env, key: screenSessionKey(context) };
+    if (computer.kind !== "boat" || !context.isolatedWorkspace || !context.screenLeaseId) throw new ComputerScreenUnavailableError();
+    // Boat backs up the Mico's browser profiles. Keep routine data outside that tree.
+    return { env: { ...env, browserProfilesDir: "/tmp", ephemeralProfile: true }, key: context.routineDesktopId };
+  }
+
+  private async ensure(computer: ComputerRef, context: AdapterContext) {
+    const { env, key } = await this.display(computer, context);
     const output = await this.run(
       computer,
       managedDesktopCommand(key, context.screenLeaseId, env, randomUUID()),
@@ -204,9 +211,8 @@ export class LinuxDesktop {
   }
 
   async releaseScreen(computer: ComputerRef, context: AdapterContext) {
-    const env = await this.host.environment(computer);
-    const key = screenSessionKey(context);
-    if (context.keepScreenWarm && !context.cancelRunWork && !context.signal.aborted) {
+    const { env, key } = await this.display(computer, context);
+    if (!context.routineDesktopId && context.keepScreenWarm && !context.cancelRunWork && !context.signal.aborted) {
       // Revoke the run's control and keep the display and browser for this bot's next run.
       // A stale fence (75) is already someone else's screen. If revocation is uncertain,
       // fall through to full teardown rather than retaining control.
