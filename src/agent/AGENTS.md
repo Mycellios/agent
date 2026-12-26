@@ -1342,9 +1342,10 @@
   open conversations waiting for the person, and gives owned rows a touch menu
   with the same actions and a delete confirmation. Verify the mobile fixture in
   `scripts/verify-mico-tasks-ui.mjs --mobile-menu-only`.
-  Size the visible tab subset to the measured available width, always keeping
-  the active conversation readable. Overflow stays in the picker; never close
-  or delete history to make it fit. Keep New conversation first in that picker.
+  On desktop keep the main chat fixed and scroll the open conversations
+  horizontally, revealing the active tab. Keep New conversation first in the
+  + menu with conversation history. Verify with the same script using
+  --navigation-only. Never close or delete history to make tabs fit.
   development.list returns each thread's server-derived kind plus its lifecycle from
   the thread itself (archivedAt, deleteAfter, a run-derived state running/queued/
   waiting/idle/closed, outcome, lastError, titleSource, startedBy, updatedAt, unread):
@@ -1413,9 +1414,8 @@
   closes (its open view leaves for the tab on the left) and returns on restore. A
   conversation the Mico started (startedBy agent) joins the end of the tabs in the
   background without navigating, shows "{Mico} opened this conversation" and can be
-  renamed and deleted like the person's own. Below 200 px the row is a title
-  switcher while a side conversation is open (on the main chat only the chevron);
-  below 48 px only the picker button. Side threads use the placeholder
+  renamed and deleted like the person's own. In narrow headers the conversation strip
+  scrolls while the + menu remains available. Side threads use the placeholder
   "Message {Mico} in this conversation", show the thread's lastError card until the
   next turn and load older messages by themselves near the top. A "thread" mention
   (same owner, Space and Mico only) stores a thread_link block shown as "Open
@@ -1508,10 +1508,8 @@
   `node --import tsx scripts/verify-thread-lifecycle-db.ts` (migration backfill, archive,
   delete/undo/purge, lock races), verify-task-conversations(-route)-db.ts and
   `node scripts/verify-mico-tasks-ui.mjs`.
-  The wide header follows the reference app: the Mico's name is the main chat's
-  tab (from another conversation it opens the main chat; in the main chat it
-  opens the Mico's settings), then the conversation tabs, New conversation (+)
-  and a chevron for all conversations. On the right only the model, pins and
+  The wide header starts with the fixed Home tab for the main chat,
+  followed by the conversation tabs and a single + menu. On the right only the model, pins and
   Chat tools; Tasks lives in the rail and chat search opens with Ctrl/Cmd+F. The picker marks open
   tabs independently of routine and unread status. Closing a tab keeps its
   history. Keep Create Mico separate from these actions.

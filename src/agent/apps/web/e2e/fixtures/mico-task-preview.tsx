@@ -11,7 +11,7 @@ import { SpaceRpcProvider } from "../../src/lib/space-rpc";
 import { readComposerDraft, writeComposerDraft } from "../../src/lib/composer-draft";
 import { sendFirstMessage } from "../../src/lib/new-conversation";
 import { adoptNewConversation, forgetNewConversationRequest, NEW_CONVERSATION_TAB, newConversationRequest, updateConversationTabs } from "../../src/lib/thread-tabs";
-import { Button, Toaster } from "@mycellios/ui-web";
+import { BotAvatar, Button, Toaster } from "@mycellios/ui-web";
 import type { Workflow, WorkflowExecution } from "@mycellios/contracts";
 import type { RpcClient } from "../../src/lib/rpc";
 import "../../src/styles.css";
@@ -125,6 +125,7 @@ function Preview() {
     <header className="mb-4 text-sm font-medium">Mycellios · Mico</header>
     <div className={`flex min-w-0 items-center gap-1 ${narrow ? "w-[180px]" : ""}`} data-testid="tab-row">
       <MicoTaskTabs key={draftOpen ? "draft" : threadId ?? "main"} botId="mico-fixture" scope={scope} taskThreadId={threadId}
+        tabAvatar={!phoneMenu ? <BotAvatar color="purple" identity="mico-fixture" size={12} /> : undefined}
         newConversationOpen={draftOpen} inMenu={phoneMenu} confirmDelete={phone} messageCount={refresh} rpc={rpc}
         onSelect={target => { if (target === NEW_CONVERSATION_TAB) { setDraftOpen(true); select(undefined); } else { setDraftOpen(false); select(target); } }} />
       {narrow ? null : <MicoWorkMenu botId="mico-fixture" runId="run-fixture" userId="fixture" onOpenTask={() => undefined} />}

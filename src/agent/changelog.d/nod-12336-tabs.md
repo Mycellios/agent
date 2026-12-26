@@ -1,3 +1,3 @@
 ### Changed
 
-- The chat header shows the Mico avatar on conversation tabs and underlines the active tab.
+- The main chat stays fixed while conversation tabs scroll horizontally. The + menu opens new conversations and lists existing ones.

@@ -1,6 +1,6 @@
 import { Trans, useLingui } from "@lingui/react/macro";
 import { Button, ContextMenu, ContextMenuTrigger, Input, Popover, PopoverContent, PopoverTrigger, toast } from "@mycellios/ui-web";
-import { Archive, ChevronDown, ChevronRight, MessageCircle, MessageCirclePlus, Plus, X } from "lucide-react";
+import { Archive, ChevronLeft, ChevronRight, MessageCircle, MessageCirclePlus, Plus, X } from "lucide-react";
 import { isRetryableError } from "@mycellios/core";
 import { type KeyboardEvent as ReactKeyboardEvent, type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { visibleTitle } from "../lib/activity-feed";
@@ -33,22 +33,10 @@ const LIST_LIMIT = 1000;
 const RENAME_FOCUS_GUARD_MS = 400;
 /** The navigation of the tab row on screen per Mico, for actions that end after a remount (Undo). */
 const mountedSelectors = new Map<string, (target?: string) => void>();
-/** Below these widths the tab row turns into a switcher, then into the picker button alone. */
-// The row holds only the tabs, + and the chevron: the Mico's name before it is the main chat.
-const DESKTOP_CONTROLS_WIDTH = 72;
-const TAB_WIDTH = 160;
-export const COMPACT_TABS_WIDTH = 200;
-export const MINIMAL_TABS_WIDTH = 48;
+const ARROW_THRESHOLD = 260;
 
-/** Keep readable tabs; the picker retains every conversation, including closed tabs. */
-export function fitConversationTabs<T extends { threadId: string }>(tabs: T[], activeId: string | undefined, width: number): T[] {
-  const capacity = Math.max(1, Math.floor((width - DESKTOP_CONTROLS_WIDTH) / TAB_WIDTH));
-  if (tabs.length <= capacity) return tabs;
-  const recent = tabs.slice(-capacity);
-  const active = tabs.find(tab => tab.threadId === activeId);
-  if (active && !recent.includes(active)) recent[0] = active;
-  const ids = new Set(recent.map(tab => tab.threadId));
-  return tabs.filter(tab => ids.has(tab.threadId));
+function revealTab(tab?: HTMLElement | null) {
+  tab?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
 }
 
 /** A text field holding text keeps Alt+Shift+arrows for selecting by paragraph. */
@@ -100,7 +88,11 @@ export function MicoTaskTabs({
   const tabButtons = useRef(new Map<string, HTMLButtonElement>());
   const addButton = useRef<HTMLButtonElement>(null);
   const nav = useRef<HTMLElement>(null);
-  const [availableWidth, setAvailableWidth] = useState(() => queryClient.getQueryData<number>(["conversation-tabs", scope, "width"]) ?? 0);
+  const strip = useRef<HTMLDivElement>(null);
+  const [arrows, setArrows] = useState(false);
+  const [canScrollStart, setCanScrollStart] = useState(false);
+  const [canScrollEnd, setCanScrollEnd] = useState(false);
+  const [offscreenReply, setOffscreenReply] = useState(false);
   const [threadPickerOpen, setThreadPickerOpen] = useState(false);
   const [archivedOpen, setArchivedOpen] = useState(false);
   const [renameTarget, setRenameTarget] = useState<TaskTab | null>(null);
@@ -138,19 +130,6 @@ export function MicoTaskTabs({
     mountedSelectors.set(scope, navigate);
     return () => { if (mountedSelectors.get(scope) === navigate) mountedSelectors.delete(scope); };
   }, [scope, inMenu]);
-  useLayoutEffect(() => {
-    if (inMenu || !nav.current || typeof ResizeObserver === "undefined") return;
-    const measure = (width: number) => {
-      setAvailableWidth(width);
-      queryClient.setQueryData(["conversation-tabs", scope, "width"], width);
-    };
-    measure(nav.current.getBoundingClientRect().width);
-    const observer = new ResizeObserver(([entry]) => {
-      if (entry) measure(entry.contentRect.width);
-    });
-    observer.observe(nav.current);
-    return () => observer.disconnect();
-  }, [inMenu]);
   useEffect(() => {
     if (renameTarget) { renameInput.current?.focus(); renameInput.current?.select(); }
   }, [renameTarget]);
@@ -212,7 +191,6 @@ export function MicoTaskTabs({
     const tab = tabs.find(row => row.threadId === threadId);
     return tab ? [tab] : threadId === taskThreadId ? [{ threadId, title: "" }] : [];
   });
-  const displayedTabs = fitConversationTabs(visibleTabs, current, availableWidth);
   const picker = useMemo(() => pickerConversations(tabs), [tabs]);
   const warmTabs = JSON.stringify(inMenu && !threadPickerOpen ? [] : conversationWarmTargets(
     tabState, current, tabs.length ? picker.open : undefined,
@@ -237,20 +215,87 @@ export function MicoTaskTabs({
     document.addEventListener("visibilitychange", warm);
     return () => document.removeEventListener("visibilitychange", warm);
   }, [botId, onWarm, warmTabs]);
-  const displayedIds = new Set(displayedTabs.map(tab => tab.threadId));
-  const listed = tabs.filter(row => !row.deleteAfter);
   const unread = picker.open.filter(row => row.unread);
   const read = inMenu ? picker.open.filter(row => !row.unread) : [];
-  const compact = !inMenu && availableWidth > 0 && availableWidth < COMPACT_TABS_WIDTH;
-  const minimal = compact && availableWidth < MINIMAL_TABS_WIDTH;
-  const hiddenReplies = unread.some(row => row.threadId !== current && (inMenu || compact || !displayedIds.has(row.threadId)));
-  const showPicker = inMenu || loadFailed || listed.length > 0;
+  const hiddenReplies = (!inMenu && visibleTabs.length > 0 && offscreenReply) ||
+    unread.some(row => row.threadId !== current && (inMenu || !tabIds.includes(row.threadId)));
   const titleOf = (tab: TaskTab) => tab.threadId === NEW_CONVERSATION_TAB ? t`New conversation` : visibleTitle(tab.title) || t`New conversation`;
-  const currentTitle = current ? titleOf(visibleTabs.find(tab => tab.threadId === current) ?? { threadId: current, title: "" }) : t`Main chat`;
 
-  useEffect(() => {
-    if (current) tabButtons.current.get(current)?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
-  }, [current, tabs.length]);
+  // A manual scroll must stay put through polling. Reveal again on navigation, reordering or resize.
+  const tabOrder = JSON.stringify(visibleTabs.map(tab => tab.threadId));
+  useLayoutEffect(() => {
+    const viewport = strip.current;
+    const row = nav.current;
+    if (!viewport || !row) return;
+    const measure = () => {
+      // Compare against the space without arrows, so the controls cannot sustain their own overflow.
+      const fullWidth = row.clientWidth - (addButton.current?.offsetWidth ?? 0);
+      setArrows(row.clientWidth >= ARROW_THRESHOLD && viewport.scrollWidth > fullWidth);
+      const editing = viewport.querySelector<HTMLElement>("[data-thread-tab]:has(input)");
+      revealTab(editing ?? viewport.querySelector<HTMLElement>("[data-thread-tab][data-active]"));
+    };
+    measure();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(row);
+    observer.observe(viewport);
+    return () => observer.disconnect();
+  }, [inMenu, tabOrder, current, arrows, renameTarget]);
+
+  useLayoutEffect(() => {
+    const viewport = strip.current;
+    if (!viewport) return;
+    const sync = () => {
+      const offset = Math.abs(viewport.scrollLeft); // Negative in RTL.
+      setCanScrollStart(offset > 1);
+      setCanScrollEnd(offset < viewport.scrollWidth - viewport.clientWidth - 1);
+      const bounds = viewport.getBoundingClientRect();
+      const marks = viewport.querySelectorAll("[data-thread-tab]:not([data-active]) [data-thread-status=unread] > span");
+      setOffscreenReply(bounds.width > 0 && Array.from(marks).some(mark => {
+        const rect = mark.getBoundingClientRect();
+        return rect.right <= bounds.left || rect.left >= bounds.right;
+      }));
+    };
+    // Leave trackpad swipes, shift-wheel and zoom to the browser.
+    const wheel = (event: WheelEvent) => {
+      if (event.ctrlKey || event.metaKey || event.shiftKey || event.deltaX || !event.deltaY ||
+        viewport.scrollWidth <= viewport.clientWidth) return;
+      const unit = event.deltaMode === WheelEvent.DOM_DELTA_LINE ? 16
+        : event.deltaMode === WheelEvent.DOM_DELTA_PAGE ? viewport.clientWidth : 1;
+      const before = viewport.scrollLeft;
+      viewport.scrollLeft += event.deltaY * unit * (getComputedStyle(viewport).direction === "rtl" ? -1 : 1);
+      if (before !== viewport.scrollLeft) event.preventDefault();
+    };
+    sync();
+    viewport.addEventListener("scroll", sync);
+    viewport.addEventListener("wheel", wheel, { passive: false });
+    const observer = typeof ResizeObserver === "undefined" ? undefined : new ResizeObserver(sync);
+    observer?.observe(viewport);
+    return () => {
+      viewport.removeEventListener("scroll", sync);
+      viewport.removeEventListener("wheel", wheel);
+      observer?.disconnect();
+    };
+  }, [inMenu, tabOrder, current, tabs, arrows, renameTarget]);
+
+  function scrollArrow(edge: "start" | "end") {
+    const start = edge === "start";
+    const label = start ? t`Previous page` : t`Next page`;
+    return <Button size="icon-xs" variant="ghost" data-tab-scroll={edge}
+      className="app-no-drag mx-0.5 h-[26px] w-5 rounded-md text-muted-foreground focus-visible:bg-accent"
+      aria-label={label} title={label} disabled={start ? !canScrollStart : !canScrollEnd}
+      onClick={() => {
+        const viewport = strip.current;
+        if (!viewport) return;
+        const rtl = getComputedStyle(viewport).direction === "rtl";
+        viewport.scrollBy({
+          left: (start !== rtl ? -1 : 1) * Math.max(120, viewport.clientWidth * 0.75),
+          behavior: window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth",
+        });
+      }}>
+      {start ? <ChevronLeft className="size-3.5 rtl:rotate-180" aria-hidden /> : <ChevronRight className="size-3.5 rtl:rotate-180" aria-hidden />}
+    </Button>;
+  }
 
   // Global shortcuts belong to the tab row in the header, never to the copy in a menu.
   const stepRef = useRef<(delta: number) => void>(() => undefined);
@@ -430,7 +475,7 @@ export function MicoTaskTabs({
     cancellingRename.current = false;
     renameStartedAt.current = fromMenu ? performance.now() : Number.NEGATIVE_INFINITY;
     setName(tab.title); setRenameError(""); setRenameTarget(tab);
-    setThreadPickerOpen(inPicker || !displayedTabs.some(row => row.threadId === tab.threadId));
+    setThreadPickerOpen(inPicker || !visibleTabs.some(row => row.threadId === tab.threadId));
   }
 
   async function rename() {
@@ -498,9 +543,9 @@ export function MicoTaskTabs({
       update(state => moveTab(state, tab.threadId, delta));
       if (wasFocused) requestAnimationFrame(() => {
         // Moving a focused node may blur it. Never take focus back from a later action.
-        if (document.activeElement === document.body) {
-          tabButtons.current.get(tab.threadId)?.focus({ preventScroll: true });
-        }
+        const button = tabButtons.current.get(tab.threadId);
+        if (document.activeElement === document.body) button?.focus({ preventScroll: true });
+        if (button && document.activeElement === button) revealTab(button.parentElement);
       });
     }
   }
@@ -537,10 +582,11 @@ export function MicoTaskTabs({
         }}
         onDrop={event => { event.preventDefault(); dropOn(tab.threadId, dropMark?.id === tab.threadId ? dropMark.after : false); }}
         onDragEnd={() => { setDragged(null); setDropMark(null); }}
-        className="app-no-drag group/task-tab relative flex h-8 min-w-0 max-w-64 flex-auto items-center overflow-hidden border-b-2 border-transparent data-[active]:border-foreground text-muted-foreground hover:bg-muted/60 hover:text-foreground data-[active]:bg-muted data-[active]:text-foreground data-[drop=before]:shadow-[inset_2px_0_0_var(--primary)] data-[drop=after]:shadow-[inset_-2px_0_0_var(--primary)]">
+        onFocus={event => { if (event.target.matches(":focus-visible")) revealTab(event.currentTarget); }}
+        className="group/task-tab relative flex min-w-[88px] max-w-max flex-1 items-center data-[drop=before]:shadow-[inset_2px_0_0_var(--primary)] data-[drop=after]:shadow-[inset_-2px_0_0_var(--primary)]">
         {editing ? titleEditor() : <Button ref={node => { if (node) tabButtons.current.set(tab.threadId, node); else tabButtons.current.delete(tab.threadId); }}
           size="sm" variant="ghost"
-          className={`h-full min-w-0 flex-1 shrink justify-start gap-1.5 overflow-hidden rounded-none bg-transparent px-2 font-normal hover:bg-transparent ${draft ? "italic" : ""}`}
+          className="h-full min-w-0 flex-1 shrink justify-start gap-1 overflow-hidden rounded-md border-0 bg-transparent ps-2 pe-1 text-xs font-normal hover:bg-transparent"
           aria-current={active ? "page" : undefined} title={title}
           aria-keyshortcuts={`Delete${renamable(tab) ? " F2" : ""} Alt+Shift+ArrowLeft Alt+Shift+ArrowRight`}
           onPointerEnter={() => warmThread(tab.threadId)} onPointerDown={() => warmThread(tab.threadId)} onFocus={() => warmThread(tab.threadId)}
@@ -549,15 +595,15 @@ export function MicoTaskTabs({
           onMouseDown={event => { if (event.button === 1) event.preventDefault(); }}
           onAuxClick={event => { if (event.button === 1) { event.preventDefault(); closeTabAction(tab.threadId); } }}
           onKeyDown={event => onTabKeyDown(event, tab)}>
-          {!draft && tabAvatar ? <span className="shrink-0" aria-hidden="true">{tabAvatar}</span> : null}
+          {!draft && tabAvatar ? <span className="inline-flex shrink-0 opacity-70 group-data-[active]/task-tab:opacity-100" aria-hidden="true">{tabAvatar}</span> : null}
           {status ? <ThreadStatusMark status={status} className="[&[data-thread-status=unread]>span]:bg-warning" />
             : draft ? <MessageCirclePlus size={14} aria-hidden="true" />
             : !tabAvatar ? <MessageCircle size={14} aria-hidden="true" /> : null}
           <span className="min-w-0 truncate" dir="auto">{title}</span>
         </Button>}
-        <Button size="icon-sm" variant="ghost" className="me-1 size-5 shrink-0 text-muted-foreground opacity-0 hover:bg-background hover:text-foreground focus-visible:opacity-100 group-hover/task-tab:opacity-100 [@media(hover:none)]:opacity-100"
+        <Button size="icon-sm" variant="ghost" data-tab-close-button="" className="me-2 size-4 shrink-0 rounded-sm border-0 text-muted-foreground opacity-0 hover:bg-muted hover:text-foreground focus-visible:bg-muted group-data-[active]/task-tab:opacity-100 group-hover/task-tab:opacity-100 group-focus-within/task-tab:opacity-100 [@media(hover:none)]:opacity-100"
           aria-label={t`Close tab`} onClick={() => closeTabAction(tab.threadId, true)}>
-          <X size={13} aria-hidden="true" />
+          <X className="size-3" aria-hidden="true" />
         </Button>
       </ContextMenuTrigger>
       <ThreadMenu label={t`Actions for ${title}`}
@@ -611,28 +657,23 @@ export function MicoTaskTabs({
     </ContextMenu>;
   }
 
-  const allConversationsLabel = t`All conversations`;
+  const menuLabel = t`New conversation and history`;
   const pickerLabel = inMenu
     ? (hiddenReplies ? t`Conversations, new replies` : t`Conversations`)
-    : (hiddenReplies ? t`All conversations, new replies` : allConversationsLabel);
+    : (hiddenReplies ? `${menuLabel} · ${t`New replies`}` : menuLabel);
   const replyDot = hiddenReplies ? <span aria-hidden="true" data-testid="conversations-new-replies" className={`absolute end-0.5 top-0.5 size-1.5 rounded-full ${inMenu ? "bg-primary" : "bg-warning"}`} /> : null;
 
-  // The switcher names only a side conversation: on the main chat the Mico's name is already its tab.
-  const switcher = compact && !minimal && Boolean(current);
-  const pickerElement = showPicker || minimal || (compact && current) ? <Popover open={threadPickerOpen} onOpenChange={setThreadPickerOpen}>
-      <PopoverTrigger render={switcher
-        ? <Button size="sm" variant="ghost" aria-label={`${currentTitle} · ${pickerLabel}`} title={currentTitle} className="relative h-7 min-w-0 flex-1 justify-between gap-1 px-2 font-normal" />
-        : minimal || inMenu
-          ? <Button size="icon-sm" variant="ghost" aria-label={pickerLabel} title={pickerLabel} className="relative" data-mobile-chat-action={inMenu || undefined} />
-          : <Button size="icon-sm" variant="ghost" aria-label={pickerLabel} title={pickerLabel} className="relative size-7 shrink-0 text-muted-foreground hover:text-foreground" />}>
-        {inMenu ? <><MessageCircle aria-hidden /><Trans>Conversations</Trans></>
-          : switcher ? <><span className="min-w-0 truncate" dir="auto">{currentTitle}</span><ChevronDown size={15} aria-hidden="true" className="shrink-0" /></>
-          : <ChevronDown size={15} aria-hidden="true" className="shrink-0" />}
+  const pickerElement = <Popover open={threadPickerOpen} onOpenChange={setThreadPickerOpen}>
+      <PopoverTrigger render={inMenu
+        ? <Button size="icon-sm" variant="ghost" aria-label={pickerLabel} title={pickerLabel} className="relative" data-mobile-chat-action />
+        : <Button ref={addButton} size="icon-sm" variant="ghost" data-tab-create-menu="" aria-label={pickerLabel} title={pickerLabel}
+            className="app-no-drag relative size-[26px] shrink-0 rounded-md text-muted-foreground hover:text-foreground focus-visible:bg-accent" />}>
+        {inMenu ? <><MessageCircle aria-hidden /><Trans>Conversations</Trans></> : <Plus className="size-3.5" aria-hidden />}
         {replyDot}
       </PopoverTrigger>
       <PopoverContent align={inMenu ? "end" : "start"} className="max-h-[60dvh] w-80 max-w-[calc(100vw-2rem)] gap-0 overflow-y-auto p-1 [&_button]:font-normal">
         <div className={picker.open.length || picker.archived.length || inMenu ? "mb-1 border-b border-border pb-1" : ""}>
-          <Button size="sm" variant="ghost" className={`w-full justify-start gap-2 ${inMenu ? "min-h-11" : ""}`} onClick={openDraft}>
+          <Button size="sm" variant="ghost" className={`w-full justify-start gap-2 ${inMenu ? "min-h-11" : ""}`} aria-keyshortcuts={inMenu ? undefined : "Control+Shift+O Meta+Shift+O"} onClick={openDraft}>
             <MessageCirclePlus size={15} aria-hidden="true" /><Trans>New conversation</Trans>
           </Button>
         </div>
@@ -670,21 +711,18 @@ export function MicoTaskTabs({
         {loadFailed ? <Button size="sm" variant="ghost" onClick={() => setRevision(value => value + 1)}><Trans>Retry</Trans></Button> : null}
         {error && threadPickerOpen ? <p role="alert" className="px-2.5 py-1 text-xs text-destructive">{error}</p> : null}
       </PopoverContent>
-    </Popover> : null;
-  const addElement = !inMenu && !minimal ? <Button ref={addButton} size="icon-sm" variant="ghost" className="size-7 shrink-0 text-muted-foreground hover:text-foreground"
-    aria-label={t`New conversation`} title={t`New conversation`} aria-keyshortcuts="Control+Shift+O Meta+Shift+O"
-    onClick={openDraft}><Plus size={16} aria-hidden="true" /></Button> : null;
+    </Popover>;
 
-  return <nav ref={nav} aria-label={t`Conversations`} data-tabs-layout={inMenu ? "menu" : minimal ? "minimal" : compact ? "compact" : "tabs"}
-    className={inMenu ? "min-w-0" : "flex min-w-0 flex-1 items-center gap-1"}>
-    {/* As in the reference app: the Mico's name in the header is the main chat's tab, then the
-        conversation tabs, New conversation and the list of all conversations. */}
-    {!inMenu && !compact ? <>
-      {displayedTabs.length ? <div className="flex min-w-0 items-center overflow-hidden">
-        {displayedTabs.map(tabItem)}
-      </div> : null}
-      {addElement}{pickerElement}
-    </> : <>{addElement}{pickerElement}</>}
+  return <nav ref={nav} aria-label={t`Conversations`} data-tabs-layout={inMenu ? "menu" : "tabs"}
+    className={inMenu ? "min-w-0" : "flex h-8 min-w-[26px] flex-1 items-center"}>
+    {!inMenu && visibleTabs.length > 0 ? <>
+      {arrows ? scrollArrow("start") : null}
+      <div ref={strip} data-tab-strip-scroller="" className="app-no-drag flex h-full w-max min-w-0 items-center gap-1.5 overflow-x-auto overflow-y-hidden overscroll-x-contain px-1.5 [scrollbar-width:none]">
+        {visibleTabs.map(tabItem)}
+      </div>
+      {arrows ? scrollArrow("end") : null}
+    </> : null}
+    {pickerElement}
     {error && !threadPickerOpen ? <p role="alert" className="text-xs text-destructive">{error}</p> : null}
     {renameError ? <p role="alert" className="max-w-52 text-xs text-destructive">{renameError}</p> : null}
     <DeleteConversationDialog open={Boolean(deleteTarget)} title={deleteTarget ? titleOf(deleteTarget) : ""}

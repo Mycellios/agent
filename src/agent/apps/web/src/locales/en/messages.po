@@ -21742,3 +21742,11 @@ msgstr "No file chosen"
 #: src/pages/McpServersOverlay.tsx
 msgid "e.g. Mobbin"
 msgstr "e.g. Mobbin"
+
+#: src/pages/Shell.tsx
+msgid "Home"
+msgstr "Home"
+
+#: src/components/MicoTaskTabs.tsx
+msgid "New conversation and history"
+msgstr "New conversation and history"

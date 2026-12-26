@@ -264,13 +264,13 @@ import { SpaceRpcProvider, useSpaceRpc } from "../lib/space-rpc";
 import { ResponseStyleContext, useSavedResponseStyle } from "../lib/response-style";
 import { ConversationOpenerContext } from "../lib/conversation-opener";
 import type { TaskThreadScope } from "../lib/task-thread-scope";
-import { MicoTaskTabs } from "../components/MicoTaskTabs";
+import { MainTabMenu, MicoTaskTabs } from "../components/MicoTaskTabs";
 import { warmRememberedConversation } from "../lib/conversation-preload";
 import { ConversationFailureCard, MicoStartedBanner, NewConversationIntro } from "../components/NewConversationIntro";
 import { BranchOriginDivider } from "../components/BranchOriginDivider";
 import { type BranchOriginBlock, branchConversation, branchSource } from "../lib/conversation-branch";
 import {
-  adoptNewConversation, forgetNewConversationRequest, isClosedConversation, NEW_CONVERSATION_TAB,
+  adoptNewConversation, closeOtherTabs, forgetNewConversationRequest, isClosedConversation, NEW_CONVERSATION_TAB,
   newConversationRequest, openTab, updateConversationTabs, useConversationRows, useConversationTabs, writeConversationRows,
 } from "../lib/thread-tabs";
 import { openMovedConversation } from "../lib/moved-conversation";
@@ -4797,11 +4797,12 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
   };
   // Branching is a desktop and web action: not on phones, in groups, projects or floating chats.
   const branchingOffered = Boolean(active && !inGroup && !activeProject && !newConversation && !isMobileSidebar && !floatingChat);
+  const desktopChatTabs = Boolean(active && !inGroup && !activeProject && !isMobileSidebar && !firstMicoSetup);
   const renderTaskTabs = (close?: () => void, inMenu = isMobileSidebar) => (
     <>
     {active && !inGroup && !activeProject ? <MicoTaskTabs
       inMenu={inMenu}
-      tabAvatar={!inMenu ? <BotAvatar color={active.color} identity={active.id} size={16} /> : undefined}
+      tabAvatar={!inMenu ? <BotAvatar color={active.color} identity={active.id} size={12} /> : undefined}
       key={JSON.stringify([userId, shellSpaceId, active.id])}
       scope={JSON.stringify([userId, shellSpaceId, active.id])}
       botId={active.id} taskThreadId={taskScope?.taskThreadId} newConversationOpen={newConversation} rpc={rpc}
@@ -5417,8 +5418,11 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
         /> : null}</RoutinesAvailability> : <>
         {/* The header floats so the transcript scrolls under its buttons. */}
         <div className="relative flex min-h-0 flex-1 flex-col">
-          <div data-testid="conversation-header" className={`${desktopDragClass()} rk-conversation-header rk-window-buttons-clear @container relative z-10 flex h-[51px] shrink-0 items-center gap-2 border-b border-border px-3 max-md:h-16 max-md:border-b-0 max-md:bg-background max-md:px-4 [&_button]:pointer-events-auto`}>
-            <div className={floatingChat ? "hidden" : "flex items-center"}>
+          <div data-testid="conversation-header" data-chat-tab-bar={desktopChatTabs || undefined}
+            className={`${desktopDragClass()} rk-conversation-header rk-window-buttons-clear @container relative z-10 flex shrink-0 items-center [&_button]:pointer-events-auto ${desktopChatTabs
+              ? "h-8! gap-0 px-1.5"
+              : "h-[51px] gap-2 border-b border-border px-3 max-md:h-16 max-md:border-b-0 max-md:bg-background max-md:px-4"}`}>
+            <div className={floatingChat || desktopChatTabs ? "hidden" : "flex items-center"}>
               <Button
                 variant="floating"
                 size="icon-lg"
@@ -5430,23 +5434,34 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
                 {active || activeGroup ? <ArrowLeft className="size-6" /> : <Menu strokeWidth={1.7} className="size-6" />}
               </Button>
             </div>
-            {firstMicoSetup ? <span className="text-sm font-medium"><Trans>New bot</Trans></span> : <Button
-              variant={active && !inGroup && !activeProject && !isMobileSidebar ? "ghost" : "floating"}
+            {firstMicoSetup ? <span className="text-sm font-medium"><Trans>New bot</Trans></span> : desktopChatTabs && active ? (
+              <div data-pinned-home-slot="" className="relative flex min-w-10 basis-[116px]">
+                <MainTabMenu enabled={conversationTabState.ids.length > 0} label={t`Main chat`} onCloseAll={() => {
+                  if (conversationScope) updateConversationTabs(conversationScope, state => closeOtherTabs(state, null));
+                  if (taskScope || newConversation) selectConversation();
+                }}>
+                  <Button variant="ghost" data-testid="bot-settings-trigger" data-main-chat-tab=""
+                    aria-label={taskScope || newConversation ? t`Main chat` : undefined}
+                    aria-current={!taskScope && !newConversation ? "page" : undefined}
+                    title={`${active.name} · ${taskScope || newConversation ? t`Main chat` : t`Settings`}`}
+                    onClick={() => taskScope || newConversation ? selectConversation() : setPanel("settings")}
+                    className="app-no-drag w-full min-w-0 justify-start gap-1 border-0 px-2 text-xs font-semibold">
+                    <BotAvatar color={active.color} identity={active.id} size={12} status={active.status} />
+                    <span className="truncate"><Trans>Home</Trans></span>
+                  </Button>
+                </MainTabMenu>
+              </div>
+            ) : <Button
+              variant="floating"
               data-testid="bot-settings-trigger"
-              // As in the reference app, the Mico's name is the main chat's tab: from another
-              // conversation it opens the main chat, and in the main chat it opens the Mico's settings.
-              data-main-chat-tab={active && !inGroup && !activeProject && !isMobileSidebar ? "" : undefined}
-              aria-current={active && !inGroup && !activeProject && !isMobileSidebar && !taskScope && !newConversation ? "page" : undefined}
               aria-label={(taskScope || newConversation) && !activeProject && !inGroup ? t`Main chat` : undefined}
-              title={active && !inGroup && !activeProject && !isMobileSidebar
-                ? (taskScope || newConversation ? t`Main chat` : t`Settings`) : undefined}
               onClick={() => {
                 if ((taskScope || newConversation) && active && !activeProject && !inGroup) {
                   selectConversation();
                 } else setPanel(inGroup ? "group-settings" : "settings");
               }}
               className={active && !inGroup && !activeProject
-                ? "app-no-drag h-8 min-w-0 max-w-[32%] shrink-0 gap-1.5 rounded-none px-2 md:border-b-2 md:border-transparent md:aria-[current=page]:border-foreground md:aria-[current=page]:bg-muted max-md:absolute max-md:left-1/2 max-md:h-12 max-md:max-w-[min(14rem,calc(100%-11rem))] max-md:-translate-x-1/2 max-md:rounded-full max-md:ps-2 max-md:pe-4"
+                ? "app-no-drag h-8 min-w-0 max-w-[32%] shrink-0 gap-1.5 px-2 max-md:absolute max-md:left-1/2 max-md:h-12 max-md:max-w-[min(14rem,calc(100%-11rem))] max-md:-translate-x-1/2 max-md:rounded-full max-md:ps-2 max-md:pe-4"
                 : "app-no-drag h-8 min-w-0 max-w-[40%] gap-2 rounded-md px-1.5 max-md:absolute max-md:left-1/2 max-md:h-12 max-md:max-w-[min(14rem,calc(100%-11rem))] max-md:-translate-x-1/2 max-md:rounded-full max-md:ps-2 max-md:pe-4"}
             >
               {inGroup ? (
@@ -5470,12 +5485,12 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
                 </span>
               </span>
             </Button>}
+            {!isMobileSidebar ? renderTaskTabs() : null}
             {active && !inGroup && !newConversation ? <DeveloperContextLink
               key={`debug-link:${userId}:${currentSpaceId}:${active.id}:${activeSnapshot?.threadId}`}
               botId={active.id} spaceId={currentSpaceId} threadId={activeSnapshot?.threadId}
               taskThreadId={taskScope?.taskThreadId} runId={activeSnapshot?.run?.id}
             /> : null}
-            {!isMobileSidebar ? renderTaskTabs() : null}
             <DevelopmentIdentity />
             <div className="app-no-drag ms-auto flex shrink-0 items-center gap-1">
               {renderHeaderActions()}

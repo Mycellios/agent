@@ -9102,3 +9102,11 @@ msgstr "Show the result from {name}"
 #: src/components/TaskReportCard.tsx
 msgid "Hide the result from {name}"
 msgstr "Hide the result from {name}"
+
+#: src/pages/Shell.tsx
+msgid "Home"
+msgstr "Accueil"
+
+#: src/components/MicoTaskTabs.tsx
+msgid "New conversation and history"
+msgstr "Nouvelle conversation et historique"

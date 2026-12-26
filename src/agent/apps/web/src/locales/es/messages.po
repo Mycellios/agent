@@ -22095,3 +22095,11 @@ msgstr "Ningún archivo elegido"
 #: src/pages/McpServersOverlay.tsx
 msgid "e.g. Mobbin"
 msgstr "p. ej., Mobbin"
+
+#: src/pages/Shell.tsx
+msgid "Home"
+msgstr "Inicio"
+
+#: src/components/MicoTaskTabs.tsx
+msgid "New conversation and history"
+msgstr "Nueva conversación e historial"

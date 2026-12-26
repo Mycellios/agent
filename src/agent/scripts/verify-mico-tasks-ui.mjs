@@ -99,52 +99,83 @@ async function verifyConversationNavigation(browser, url) {
     await page.goto(`${url}?locale=es`);
     await page.evaluate(() => document.documentElement.setAttribute("data-theme", "light"));
     const picker = page.locator('[data-slot="popover-content"]');
-    const switcher = page.getByRole("button", { name: /Todas las conversaciones/ });
+    const switcher = page.getByRole("button", { name: /Nueva conversación e historial/ });
     const mainTab = page.locator("[data-main-chat-tab]");
     const routineTab = page.locator('[data-thread-tab="task-routine"]');
     const routineRow = picker.getByRole("button", { name: /Daily digest/ });
     await switcher.waitFor();
-    // As in the reference app, the list of all conversations is a chevron after New conversation.
-    assert.equal((await switcher.textContent()).trim(), "");
-    const shortTab = await page.locator('[data-thread-tab="task-one"]').boundingBox();
-    const longTab = await page.locator('[data-thread-tab="task-two"]').boundingBox();
-    assert.ok(shortTab && longTab && longTab.width > shortTab.width, "tabs give more width to longer titles");
-    // The main chat's tab is the Mico's name in the shell header, outside this component.
+    assert.equal(await switcher.locator("svg.lucide-plus").count(), 1);
+    for (const id of ["task-one", "task-two"]) {
+      const box = await page.locator(`[data-thread-tab="${id}"]`).boundingBox();
+      assert.ok(box && box.width >= 88 && box.width <= 220 && box.height === 26, JSON.stringify(box));
+    }
+    // The fixed Home tab belongs to the shell header, outside this component.
     assert.equal(await mainTab.count(), 0);
     assert.equal(await routineTab.count(), 0);
     await switcher.click();
-    await picker.getByRole("button", { name: /Review API/ }).getByText("Pestaña abierta").waitFor();
-    assert.equal(await routineRow.locator("[data-open-tab]").count(), 0);
+    assert.equal(await picker.locator("button").first().textContent(), "Nueva conversación");
+    await picker.getByRole("button", { name: /Review API/ }).waitFor();
     await page.screenshot({ path: path.join(output, "conversation-navigation-desktop.png"), animations: "disabled" });
     await routineRow.click();
     await routineTab.locator('button[aria-current="page"]').waitFor();
     await switcher.click();
-    await routineRow.getByText("Pestaña abierta").waitFor();
+    await routineRow.and(page.locator('[aria-current="page"]')).waitFor();
     await page.keyboard.press("Escape");
     await picker.waitFor({ state: "hidden" });
     await routineTab.hover();
     await routineTab.locator("button[aria-label]").click();
     await routineTab.waitFor({ state: "detached" });
     await switcher.click();
-    await picker.getByRole("button", { name: "Chat principal", exact: true }).click();
-    await switcher.click();
-    await routineRow.waitFor();
-    assert.equal(await routineRow.locator("[data-open-tab]").count(), 0);
     await routineRow.click();
     await page.getByRole("button", { name: "Narrow header", exact: true }).click();
     await page.setViewportSize({ width: 520, height: 680 });
-    await page.locator('nav[data-tabs-layout="compact"]').waitFor();
-    assert.equal(await switcher.textContent(), "Daily digest");
-    assert.match(await switcher.getAttribute("aria-label"), /^Daily digest · Todas las conversaciones/);
+    await routineTab.waitFor();
+    assert.equal(await page.locator("[data-thread-tab]").count(), 3);
+    const review = page.locator('[data-thread-tab="task-one"]');
+    const visible = tab => tab.evaluate(el => {
+      const bounds = el.getBoundingClientRect();
+      const strip = el.closest("nav").getBoundingClientRect();
+      return bounds.left >= strip.left - 1 && bounds.right <= strip.right + 1;
+    });
+    await page.waitForFunction(() => {
+      const tab = document.querySelector('[data-thread-tab="task-routine"]');
+      return tab && tab.getBoundingClientRect().right <= tab.closest("nav").getBoundingClientRect().right + 1;
+    });
+    assert.ok(await visible(routineTab));
+    assert.equal(await visible(review), false);
+    await review.locator("button").first().focus();
+    await page.keyboard.press("Enter");
+    await review.locator('button[aria-current="page"]').waitFor();
+    assert.ok(await visible(review));
+    await page.evaluate(() => document.documentElement.setAttribute("data-theme", "dark"));
+    await page.screenshot({ path: path.join(output, "conversation-navigation-narrow.png"), animations: "disabled" });
     await switcher.focus();
     await page.keyboard.press("Enter");
     await picker.waitFor();
-    await page.screenshot({ path: path.join(output, "conversation-navigation-compact.png"), animations: "disabled" });
-    await picker.getByRole("button", { name: "Chat principal", exact: true }).click();
-    assert.equal(await switcher.textContent(), "Chat principal");
+    await picker.getByRole("button", { name: "Nueva conversación", exact: true }).click();
+    await page.locator('[data-thread-tab="new-conversation"]').waitFor();
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
+    // Twelve tabs at the narrow desktop split used by the reference strip.
+    await page.setViewportSize({ width: 620, height: 680 });
+    await page.evaluate(() => {
+      const rows = Array.from({ length: 12 }, (_, i) => ({
+        threadId: "side-" + i, title: "Conversation " + i, kind: "conversation", state: "idle",
+      }));
+      sessionStorage.setItem("mico-fixture-rows", JSON.stringify(rows));
+      localStorage.setItem("mycellios:open-task-tabs:fixture", JSON.stringify(rows.map(row => row.threadId)));
+    });
+    await page.reload();
+    await page.locator('[data-thread-tab="side-11"]').waitFor();
+    assert.equal(await page.locator("[data-thread-tab]").count(), 12);
+    const strip = page.locator("[data-tab-strip-scroller]");
+    await page.locator('[data-tab-scroll="end"]').click();
+    await page.waitForFunction(() => document.querySelector("[data-tab-strip-scroller]")?.scrollLeft > 0);
+    await page.locator('[data-tab-scroll="start"]').click();
+    await page.waitForFunction(() => document.querySelector("[data-tab-strip-scroller]")?.scrollLeft === 0);
+    assert.ok(await strip.evaluate(el => el.scrollWidth > el.clientWidth));
+    await page.screenshot({ path: path.join(output, "conversation-navigation-overflow.png"), animations: "disabled" });
     assert.deepEqual(errors, []);
-    console.log(`Conversation navigation passed in Spanish, at wide and compact widths. Screenshots: ${output}`);
+    console.log(`Conversation navigation passed in Spanish, at wide and narrow widths. Screenshots: ${output}`);
   } finally {
     await page.close();
   }
@@ -157,9 +188,9 @@ async function verifyConversationSurfaces(browser, url) {
   const reviewTab = () => page.locator('[data-thread-tab="task-one"] button:not([aria-label])');
   await reviewTab().waitFor({ timeout: 90_000 });
   const picker = () => page.locator('[data-slot="popover-content"]');
-  const chevron = () => page.getByRole("button", { name: /All conversations/ });
+  const createMenu = () => page.getByRole("button", { name: /New conversation and history/ });
   const openPicker = async () => {
-    await chevron().click();
+    await createMenu().click();
     await picker().waitFor();
   };
   const active = () => page.getByTestId("active-task").textContent();
@@ -174,7 +205,7 @@ async function verifyConversationSurfaces(browser, url) {
     await page.setViewportSize({ width, height });
     await page.evaluate(theme => document.documentElement.setAttribute("data-theme", theme), theme);
     await noOverflow();
-    assert.equal(await page.locator('button[aria-label="New conversation"]').isVisible(), true);
+    assert.equal(await createMenu().isVisible(), true);
     await page.screenshot({ path: path.join(output, `${name}.png`), animations: "disabled" });
     await openPicker();
     await noOverflow();
@@ -219,9 +250,10 @@ async function verifyConversationSurfaces(browser, url) {
   await page.keyboard.press("Escape");
   await picker().waitFor({ state: "hidden" });
 
-  // + opens a draft tab; nothing is created until the first message, and the draft survives a reload.
+  // The + menu opens a draft tab; nothing is created until the first message, and the draft survives a reload.
   const before = await storedTabs();
-  await page.locator('button[aria-label="New conversation"]').click();
+  await openPicker();
+  await picker().getByRole("button", { name: "New conversation", exact: true }).click();
   assert.equal(await active(), "Draft");
   await tab("new-conversation").waitFor();
   const message = page.getByRole("textbox", { name: "Start a new conversation with Existing Mico" });
@@ -279,9 +311,9 @@ async function verifyConversationSurfaces(browser, url) {
   await page.keyboard.press("Alt+Shift+ArrowUp");
   await page.waitForFunction(() => document.querySelector('[data-testid="active-task"]')?.textContent !== "Draft");
 
-  // Below 200 px the row becomes a switcher with the current title.
+  // Narrow desktop strips retain their open tabs.
   await page.getByRole("button", { name: "Narrow header", exact: true }).click();
-  await page.waitForFunction(() => document.querySelector("nav[data-tabs-layout]")?.getAttribute("data-tabs-layout") === "compact");
+  await page.locator("[data-thread-tab]").first().waitFor();
   await page.screenshot({ path: path.join(output, "compact.png"), animations: "disabled" });
   await page.getByRole("button", { name: "Narrow header", exact: true }).click();
 
@@ -289,7 +321,7 @@ async function verifyConversationSurfaces(browser, url) {
   await page.setViewportSize({ width: 620, height: 844 });
   await page.reload();
   // A phone shows one readable tab; the others stay in the picker.
-  await chevron().waitFor({ timeout: 60_000 });
+  await createMenu().waitFor({ timeout: 60_000 });
   await openPicker();
   await picker().locator("button:not([aria-label])").filter({ hasText: "Old budget" }).click();
   await page.waitForFunction(() => document.querySelector('[data-testid="active-task"]')?.textContent === "task-archived");
@@ -409,7 +441,7 @@ async function verifyConversationSurfaces(browser, url) {
     "draft tab creates nothing until the first message and keeps its text across a reload", "first message creates the conversation in the draft's place",
     "tab menu with close, rename, archive and delete; delete disabled while working", "archive closes the tab",
     "delete hides the tab with Undo that restores its place", "Mico-started conversation opens as a background tab",
-    "Delete key, Ctrl+Shift+O and Alt+Shift+Up", "compact switcher below 440 px", "phone delete asks first",
+    "Delete key, Ctrl+Shift+O and Alt+Shift+Up", "scrollable narrow tab strip", "phone delete asks first",
     "return to main chat", "change Mico concurrency", "save and execute visual workflow", "stop workflow",
     "Conversations pane lists open conversations with state, time and Waiting for you", "a conversation opens beside the chat and its tab menu closes it with neighbour fallback",
     "Open in the chat moves a beside conversation into the chat", "Open waits card shows each wait, its request, cancels one and never claims a woken wait",
