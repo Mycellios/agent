@@ -144,6 +144,25 @@ async function exported(store: LocalAgentHomeStore, homeKey: string) {
 }
 
 describe("ObjectAgentHomeStore", () => {
+  it("cancels a download without installing a partial home or holding its write lock", async () => {
+    const { store, otherHost } = await setup();
+    await store.commit("bot-1", await staged({ ".hidden": "saved" }), context);
+    const target = await otherHost();
+    const controller = new AbortController();
+    const reason = new Error("startup cancelled");
+    await expect(
+      target.hydrate("bot-1", {
+        ...context,
+        signal: controller.signal,
+        onComputerStartupProgress: (event) => {
+          if (event.step === "hydrate" && event.bytes > 0) controller.abort(reason);
+        },
+      }),
+    ).rejects.toBe(reason);
+    await expect(readdir(target.pathFor("bot-1"))).rejects.toMatchObject({ code: "ENOENT" });
+    await expect(exported(target, "bot-1")).resolves.toEqual({ ".hidden": "saved" });
+  });
+
   it("stores each revision as one encrypted object under an opaque key", async () => {
     const { store, storage, rows } = await setup(["bot-named-ada"]);
     const revision = await store.commit(

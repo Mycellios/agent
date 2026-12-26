@@ -1345,6 +1345,12 @@
   On isolated Boat computers, private owner routines can observe and act on a
   separate display per Mico. Reset its temporary profile on each new lease, keep it outside backups,
   release it even on cancellation and never offer interactive takeover.
+  Boat startup has a six-minute inactivity limit and a thirty-minute total limit.
+  Count completed setup steps, downloaded home bytes and verified restore batches.
+  Lease renewals do not count. Keep rollback independent of the cancelled signal,
+  preserve the previous owner and reject late activation. Restore all portable
+  files in bounded, verified batches outside the checkpoint directory. Log only
+  phases and totals. Check boat-sandbox, computer-lifecycle and home tests.
   A routine can opt into a headless browser only in its own conversation on a managed
   isolated Docker computer. Fresh routine runs that would use This PC or a shared
   computer pin a private server workspace under the run lease and use a server Pi

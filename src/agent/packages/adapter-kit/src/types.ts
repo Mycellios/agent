@@ -109,6 +109,13 @@ export interface AdapterContext {
   /** When releasing a screen after cancel, also stop orphaned browser work on that screen. */
   cancelRunWork?: boolean;
   signal: AbortSignal;
+  /** Local boot milestones and cumulative bytes read or files confirmed by the destination. */
+  onComputerStartupProgress?: (
+    progress:
+      | { step: "recovery" | "ready" | "configured" }
+      | { step: "hydrate"; bytes: number }
+      | { step: "restore"; files: number; bytes: number },
+  ) => void;
   /** Native-only planned restart notification; never part of a wire request. */
   onComputerUpdate?: (dispatched?: boolean) => void;
   /** Native-only: the turn reached the PC, so it can no longer be replayed. Never on the wire. */

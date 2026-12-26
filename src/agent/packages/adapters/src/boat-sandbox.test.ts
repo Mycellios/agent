@@ -1,3 +1,7 @@
+import { execFileSync } from "node:child_process";
+import { mkdir, mkdtemp, readFile, rm, stat, symlink, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import type * as TimersPromises from "node:timers/promises";
 import type { FileUrlResponse, SandboxStateEnum } from "@boatdev/sdk";
 import { ResponseError } from "@boatdev/sdk";
@@ -17,6 +21,7 @@ import {
 } from "./boat-sandbox.js";
 import type { BoatRecovery } from "./boat-sandbox.test-support.js";
 import { BOAT_ARTIFACT_MAX_BYTES, boatError, FakeBoatApi } from "./boat-sandbox.test-support.js";
+import { boatRestoreBatches, boatRestoreCommand } from "./boat-workspace.js";
 import { PREPARE_LINUX_DESKTOP } from "./linux-desktop.js";
 import { isSandboxGoneError } from "./sandbox-errors.js";
 
@@ -792,6 +797,59 @@ describe("BoatSandboxProvider", () => {
     expect(init?.signal).toBe(context.signal);
   });
 
+  it("restores bounded batches, including caches, hidden and empty files, with verified progress", async () => {
+    const inline = vi.spyOn(FakeBoatApi.prototype, "writeFile");
+    const command = vi.spyOn(FakeBoatApi.prototype, "command");
+    const { api, provider, computer } = await boat();
+    const progress = vi.fn();
+    const files = Array.from({ length: 515 }, (_, index) => ({
+      path: `.cache/ñ/it's $literal\n${index}`,
+      content: index % 3 === 0 ? Buffer.alloc(0) : Buffer.from([0, 255, index]),
+      executable: index % 2 === 0,
+    }));
+    await provider.importWorkspace(
+      computer,
+      (async function* () {
+        yield* files;
+      })(),
+      {
+        ...context,
+        onComputerStartupProgress: progress,
+      },
+    );
+    expect(inline).toHaveBeenCalledTimes(3);
+    expect(progress).toHaveBeenCalledTimes(3);
+    expect(progress).toHaveBeenLastCalledWith({
+      step: "restore",
+      files: files.length,
+      bytes: files.reduce((sum, f) => sum + f.content.length, 0),
+    });
+    expect(JSON.stringify(command.mock.calls)).not.toContain("$literal");
+    const restored = api.files(computer.id);
+    expect(restored.size).toBe(files.length);
+    for (const file of files) {
+      const entry = restored.get(`/home/user/rakazo-home/${file.path}`)!;
+      expect(Buffer.from(entry.content)).toEqual(file.content);
+      expect(entry.executable).toBe(file.executable);
+    }
+  });
+
+  it.each(["/absolute", "../escape", "a/../b", "a\\..\\b", "", "a\0b"])(
+    "rejects unsafe restore entries before transferring their batch (%j)",
+    async (path) => {
+      const inline = vi.spyOn(FakeBoatApi.prototype, "writeFile");
+      const { provider, computer } = await boat();
+      async function* files() {
+        yield { path: "safe", content: Buffer.from("keep") };
+        yield { path, content: Buffer.alloc(0) };
+      }
+      await expect(provider.importWorkspace(computer, files(), context)).rejects.toThrow(
+        /workspace/i,
+      );
+      expect(inline).not.toHaveBeenCalled();
+    },
+  );
+
   it("restores mixed workspace files through inline writes and private binary uploads", async () => {
     const create = vi.spyOn(FakeBoatApi.prototype, "create");
     const resume = vi.spyOn(FakeBoatApi.prototype, "resume");
@@ -799,16 +857,19 @@ describe("BoatSandboxProvider", () => {
     const upload = vi.spyOn(FakeBoatApi.prototype, "createUploadUrl");
     const { api, provider, computer } = await boat();
     create.mockClear();
-    const exact = Buffer.alloc(5 * 1024 * 1024, 0xab);
-    const large = Buffer.alloc(exact.length + 1, 0xff);
+    // Together these fill the byte budget before metadata. The second packet
+    // exceeds the inline limit once its manifest is included.
+    const small = Buffer.alloc(3 * 1024 * 1024, 0xab);
+    const exact = Buffer.alloc(5 * 1024 * 1024, 0xcd);
+    const large = Buffer.alloc(8 * 1024 * 1024 + 1, 0xff);
     large[0] = 0;
     const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation(async (url, init) => {
       api.completeUpload(String(url), new Uint8Array(init?.body as Buffer));
       return new Response(null, { status: 204 });
     });
     async function* files() {
-      yield { path: "exact.bin", content: exact };
-      yield { path: ".browser-profiles/chrome/Default/History", content: large };
+      yield { path: "small.bin", content: small };
+      yield { path: ".browser-profiles/chrome/Default/History", content: exact };
       yield { path: "bin/a tool", content: large, executable: true };
     }
 
@@ -820,8 +881,8 @@ describe("BoatSandboxProvider", () => {
     expect(create).not.toHaveBeenCalled();
     expect(resume).not.toHaveBeenCalled();
     for (const [path, expected, executable] of [
-      ["exact.bin", exact, false],
-      [".browser-profiles/chrome/Default/History", large, false],
+      ["small.bin", small, false],
+      [".browser-profiles/chrome/Default/History", exact, false],
       ["bin/a tool", large, true],
     ] as const) {
       const restored = api.files(computer.id).get(`/home/user/rakazo-home/${path}`);
@@ -834,6 +895,102 @@ describe("BoatSandboxProvider", () => {
       expect(init?.signal).toBeInstanceOf(AbortSignal);
     }
   });
+
+  it.runIf(process.platform === "linux")(
+    "runs the desktop unpacker and refuses corruption and linked parents",
+    async () => {
+      const dir = await mkdtemp(path.join(tmpdir(), "boat-batch-"));
+      try {
+        const root = path.join(dir, "workspace");
+        const packet = path.join(dir, "restore-batch");
+        await mkdir(root);
+        const name = ".hidden/ünicode $a 'b'\n";
+        const content = Buffer.from([0, 255, 10, 124]);
+        async function* files() {
+          yield { path: name, content, executable: true };
+          yield { path: "empty", content: Buffer.alloc(0) };
+        }
+        const batches = [];
+        for await (const batch of boatRestoreBatches(files(), context.signal)) batches.push(batch);
+        const data = batches[0]!.data;
+        const command = parse(boatRestoreCommand(root, packet, data));
+        expect(command.slice(0, 3)).toEqual(["python3", "-I", "-c"]);
+        const run = () =>
+          execFileSync("python3", command.slice(1) as string[], {
+            encoding: "utf8",
+            stdio: "pipe",
+            timeout: 5000,
+          });
+        await writeFile(packet, data);
+        expect(run().trim()).toEqual("2 4");
+        expect(await readFile(path.join(root, name))).toEqual(content);
+        expect((await stat(path.join(root, name))).mode & 0o777).toBe(0o700);
+        expect((await stat(path.join(root, "empty"))).mode & 0o777).toBe(0o600);
+        await expect(stat(packet)).rejects.toMatchObject({ code: "ENOENT" });
+        await writeFile(packet, data.subarray(0, -1));
+        expect(run).toThrow();
+        await rm(path.join(root, ".hidden"), { recursive: true });
+        await symlink(dir, path.join(root, ".hidden"));
+        await writeFile(packet, data);
+        expect(run).toThrow();
+        await expect(stat(path.join(dir, path.basename(name)))).rejects.toMatchObject({
+          code: "ENOENT",
+        });
+      } finally {
+        await rm(dir, { recursive: true, force: true });
+      }
+    },
+  );
+
+  it.each(["write", "corruption", "cancel", "receipt"])(
+    "never counts or retries an unconfirmed restore batch (%s)",
+    async (failure) => {
+      const controller = new AbortController();
+      const write = FakeBoatApi.prototype.writeFile;
+      const command = FakeBoatApi.prototype.command;
+      const inline = vi
+        .spyOn(FakeBoatApi.prototype, "writeFile")
+        .mockImplementation(async function (this: FakeBoatApi, request) {
+          const result = await write.call(this, request);
+          if (failure === "cancel") controller.abort(new Error("cancelled"));
+          if (failure === "write") return { ...result, size: 0 };
+          if (failure === "corruption")
+            this.files(request.sandboxId).get(result.path)!.content[0] = 0;
+          return result;
+        });
+      vi.spyOn(FakeBoatApi.prototype, "command").mockImplementation(async function (
+        this: FakeBoatApi,
+        request,
+      ) {
+        const result = await command.call(this, request);
+        if (
+          failure === "receipt" &&
+          result.type === "command.finished" &&
+          result.stdout === "256 256\n"
+        )
+          return { ...result, stdout: "255 256\n", stderr: "private-name" };
+        return result;
+      });
+      const { api, provider, computer } = await boat();
+      const onComputerStartupProgress = vi.fn();
+      async function* files() {
+        for (let i = 0; i < 258; i++)
+          yield { path: `private-name-${i}`, content: Buffer.from("x") };
+      }
+      await expect(
+        provider.importWorkspace(computer, files(), {
+          ...context,
+          signal: controller.signal,
+          onComputerStartupProgress,
+        }),
+      ).rejects.toThrow(failure === "cancel" ? "cancelled" : /could not be verified$/);
+      expect(inline).toHaveBeenCalledOnce();
+      expect(onComputerStartupProgress).not.toHaveBeenCalled();
+      expect([...api.files(computer.id).keys()].some((name) => name.includes("/restore-"))).toBe(
+        false,
+      );
+    },
+  );
 
   it.each([
     { url: "not a URL" },

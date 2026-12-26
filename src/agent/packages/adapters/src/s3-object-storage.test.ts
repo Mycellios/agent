@@ -97,6 +97,12 @@ function fakeS3() {
       );
     }
     if (req.method === "GET") {
+      if (key === "cancel/slow") {
+        res.writeHead(200, { "Content-Length": 2 });
+        res.write("a");
+        res.setTimeout(3_000, () => res.end("b"));
+        return;
+      }
       const object = objects.get(key);
       if (!object)
         return send(404, "<Error><Code>NoSuchKey</Code><Message>missing</Message></Error>");
@@ -134,6 +140,16 @@ function storage(prefix = "") {
 let run = 0;
 describe("S3ObjectStorage", () => {
   objectStorageConformance(async () => storage(`run-${++run}/`));
+
+  it("aborts a stalled home download after the response headers arrived", async () => {
+    const controller = new AbortController();
+    const stream = storage("cancel/").get("slow", controller.signal);
+    const first = await stream.next();
+    expect(first.done).toBe(false);
+    const pending = stream.next();
+    controller.abort();
+    await expect(pending).rejects.toThrow();
+  });
 
   it("keeps every object under the configured prefix", async () => {
     await storage("deployment-a/").put(

@@ -98,7 +98,7 @@ export class ObjectAgentHomeStore extends LocalAgentHomeStore {
     context: AdapterContext,
     options?: { directory?: string; skipHidden?: boolean; include?: (path: string) => boolean },
   ): AsyncGenerator<PortableFile> {
-    await this.hydrate(botId);
+    await this.hydrate(botId, context);
     yield* super.exportHome(botId, context, options);
   }
 
@@ -170,17 +170,19 @@ export class ObjectAgentHomeStore extends LocalAgentHomeStore {
    * keeps its local copy, so homes from before object storage keep working until they are
    * migrated or next saved.
    */
-  async hydrate(botId: string): Promise<void> {
+  async hydrate(botId: string, context?: AdapterContext): Promise<void> {
     await this.withBotWrite(botId, async () => {
+      context?.signal.throwIfAborted();
       const stored = await this.records.load(botId);
       if (!stored?.revision) return;
       // A removed cache directory leaves its marker behind; only a present copy counts.
       if ((await this.localRevision(botId)) === stored.revision && (await this.hasCache(botId)))
         return;
       const revision = stored.revision;
-      await this.replaceHome(botId, (staging) =>
-        unpackHome(this.download(stored, revision), staging, this.limits),
-      );
+      await this.replaceHome(botId, async (staging) => {
+        await unpackHome(this.download(stored, revision, context), staging, this.limits);
+        context?.signal.throwIfAborted();
+      });
       await super.writeRevision(botId, revision);
     });
   }
@@ -240,16 +242,23 @@ export class ObjectAgentHomeStore extends LocalAgentHomeStore {
   }
 
   /** Decrypted archive bytes of one revision; any tampering fails authentication. */
-  private download(stored: StoredHome, revision: string): AsyncIterable<Uint8Array> {
-    return openArtifact(
+  private async *download(stored: StoredHome, revision: string, context?: AdapterContext) {
+    const source = openArtifact(
       async (keyId) => {
         if (keyId !== stored.key.id)
           throw new ContentDecryptionError("Stored home belongs to another home");
         return stored.key;
       },
       sealedId(stored.storageId, revision),
-      this.storage.get(objectKey(stored.storageId, revision)),
+      this.storage.get(objectKey(stored.storageId, revision), context?.signal),
     );
+    let bytes = 0;
+    for await (const chunk of source) {
+      context?.signal.throwIfAborted();
+      bytes += chunk.byteLength;
+      context?.onComputerStartupProgress?.({ step: "hydrate", bytes });
+      yield chunk;
+    }
   }
 
   /**

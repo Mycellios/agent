@@ -105,14 +105,16 @@ export class LocalAgentHomeStore implements AgentHomeStore {
 
   async *exportHome(
     botId: string,
-    _context: AdapterContext,
+    context: AdapterContext,
     {
       directory = "",
       skipHidden = false,
       include,
     }: { directory?: string; skipHidden?: boolean; include?: (path: string) => boolean } = {},
   ): AsyncIterable<PortableFile> {
+    context.signal.throwIfAborted();
     await this.waitForBotWrite(botId);
+    context.signal.throwIfAborted();
     await this.recoverInterruptedCommit(botId);
     const dir = this.botDir(botId);
     // Resolve the configured store first so a linked home cannot redefine containment.
@@ -123,7 +125,7 @@ export class LocalAgentHomeStore implements AgentHomeStore {
     const expected = safeJoin(home, directory);
     const root = await resolveExportPath(expected);
     if (root !== expected) return;
-    yield* walkFiles(root, root, skipHidden, "", new Set(), include);
+    yield* walkFiles(root, root, skipHidden, context.signal, "", new Set(), include);
   }
 
   async readFile(
@@ -442,7 +444,12 @@ async function traversalTarget(root: string, candidate: string) {
   return resolved;
 }
 
-async function readTraversalFile(root: string, full: string, skipHidden = false) {
+async function readTraversalFile(
+  root: string,
+  full: string,
+  skipHidden = false,
+  signal?: AbortSignal,
+) {
   const handle = await open(
     full,
     constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0),
@@ -456,7 +463,7 @@ async function readTraversalFile(root: string, full: string, skipHidden = false)
     const opened = await fileHandlePath(handle.fd);
     assertContained(root, opened);
     if (skipHidden && isHiddenTopEntry(root, opened)) throw new Error("Home entry is hidden");
-    return { content: await handle.readFile(), mode: info.mode };
+    return { content: await handle.readFile({ signal }), mode: info.mode };
   } finally {
     await handle.close();
   }
@@ -491,6 +498,7 @@ async function* walkFiles(
   root: string,
   current: string,
   skipHidden: boolean,
+  signal: AbortSignal,
   outputPath = "",
   visited = new Set<string>(),
   include?: (path: string) => boolean,
@@ -500,16 +508,17 @@ async function* walkFiles(
   visited.add(resolvedCurrent);
   const entries = await readdir(resolvedCurrent, { withFileTypes: true });
   for (const entry of entries) {
+    signal.throwIfAborted();
     const portablePath = path.posix.join(outputPath, entry.name);
     if (skipHidden && portablePath.startsWith(".")) continue;
     const full = await exportTarget(root, path.join(resolvedCurrent, entry.name), skipHidden);
     if (!full) continue;
     const info = await stat(full);
     if (info.isDirectory()) {
-      yield* walkFiles(root, full, skipHidden, portablePath, visited, include);
+      yield* walkFiles(root, full, skipHidden, signal, portablePath, visited, include);
     } else if (info.isFile()) {
       if (include && !include(portablePath)) continue;
-      const { content, mode } = await readTraversalFile(root, full, skipHidden);
+      const { content, mode } = await readTraversalFile(root, full, skipHidden, signal);
       yield {
         path: portablePath,
         content: new Uint8Array(content),

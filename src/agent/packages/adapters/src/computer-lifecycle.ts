@@ -27,6 +27,8 @@ import {
   revokeScreenControl,
 } from "./computer-control.js";
 import { toComputerRef } from "./computer-support.js";
+import { ComputerStartup } from "./computer-startup.js";
+import { withAbort } from "./web-ssrf.js";
 import { freeSpaceComputerSlot, isSpaceComputerLimitError } from "./computer-idle.js";
 import {
   checkpointComputerWorkspace,
@@ -208,11 +210,29 @@ export async function provisionComputer(
   const homePath = resolveAgentHomePath(deps.home, existing.homeKey, deps.dataDir ?? "./data");
   await mkdir(homePath, { recursive: true });
 
+  // During the first migration the stored kind may still be Docker. Bind the
+  // guard to the configured provider and keep explicitly local work on its PC.
+  const startup =
+    existing.kind !== "desktop" &&
+    !context.desktopWorkspace &&
+    deps.sandbox.describe?.().id === "boat"
+      ? new ComputerStartup(context)
+      : undefined;
+  const boot = startup?.context ?? context;
+  const wait = <T>(work: Promise<T>) => (startup ? startup.wait(work) : work);
+
   // Re-provisioning a live computer enters booting and revokes its screen URLs.
   // A provider-confirmed live reference needs setup, not a new lifecycle claim.
   if (existing.state === "running" && existing.providerRef && deps.sandbox.isRunning) {
     const ref = toComputerRef(existing);
-    if (await deps.sandbox.isRunning(ref, context)) {
+    let running: boolean;
+    try {
+      startup?.enter("probe");
+      running = await wait(deps.sandbox.isRunning(ref, boot));
+    } finally {
+      startup?.dispose();
+    }
+    if (running) {
       context.signal.throwIfAborted();
       const runningSince = existing.runningSince ?? new Date();
       const retained = await deps.prisma.computer.updateMany({
@@ -230,14 +250,22 @@ export async function provisionComputer(
       });
       if (retained.count !== 1) throw new ComputerBusyError();
       await recordComputerRunStart(deps.prisma, existing, runningSince);
-      await deps.sandbox.prepare(ref, context);
-      await ensureComputerWorkspaceLayout(
-        deps.sandbox,
-        ref,
-        parseComputerMode(existing.scope),
-        context.botId,
-        context,
-      );
+      try {
+        startup?.enter("prepare");
+        await wait(deps.sandbox.prepare(ref, boot));
+        startup?.enter("layout");
+        await wait(
+          ensureComputerWorkspaceLayout(
+            deps.sandbox,
+            ref,
+            parseComputerMode(existing.scope),
+            boot.botId,
+            boot,
+          ),
+        );
+      } finally {
+        startup?.dispose();
+      }
       log.info("computer.provisioned", {
         provider: ref.kind,
         operation: "reuse",
@@ -345,6 +373,7 @@ export async function provisionComputer(
   // worker that observed the same stamp could also claim and provision.
   const observedStamp = reclaimStamp ?? suspendStamp ?? existing.updatedAt;
   const claimStamp = new Date(Math.max(Date.now(), observedStamp.getTime() + 1));
+  startup?.context.signal.throwIfAborted();
   const claimed = await deps.prisma.computer.updateMany({
     where: {
       id: computerId,
@@ -356,12 +385,16 @@ export async function provisionComputer(
   });
   if (claimed.count !== 1) throw new ComputerBusyError();
   let provisioned: ComputerRef | undefined;
+  let allocation: Promise<ComputerRef> | undefined;
   try {
     // Docker mounts the cached directory, so it must hold the stored revision before boot.
-    if (!reconnecting && deps.home instanceof ObjectAgentHomeStore)
-      await deps.home.hydrate(existing.homeKey);
-    await onProgress?.("recreating");
-    const ref = await getLogger().withContext(
+    if (!reconnecting && deps.home instanceof ObjectAgentHomeStore) {
+      startup?.enter("hydrate");
+      await wait(deps.home.hydrate(existing.homeKey, startup?.context));
+    }
+    startup?.enter("provision");
+    if (onProgress) await wait(onProgress("recreating"));
+    allocation = getLogger().withContext(
       { "computer.id": computerId, "run.id": context.runId, previousState: existing.state },
       async () => {
         const provision = () =>
@@ -377,7 +410,7 @@ export async function provisionComputer(
                   ? undefined
                   : (existing.homeRevisionAt ?? undefined),
             },
-            context,
+            boot,
           );
         try {
           return await provision();
@@ -385,13 +418,17 @@ export async function provisionComputer(
           // A full Space waits for nobody: an idle computer of the Space sleeps and frees
           // its slot. Busy computers keep it, and the original refusal is reported.
           if (!isSpaceComputerLimitError(error)) throw error;
+          startup?.context.signal.throwIfAborted();
           if (!(await freeSpaceComputerSlot(deps, existing.spaceId, computerId))) throw error;
+          startup?.context.signal.throwIfAborted();
           return provision();
         }
       },
     );
+    const ref = await wait(allocation);
     provisioned = ref;
-    await deps.sandbox.prepare(ref, context);
+    startup?.enter("prepare");
+    await wait(deps.sandbox.prepare(ref, boot));
     const replacement =
       ref.fresh === true ||
       !existing.providerRef ||
@@ -400,24 +437,33 @@ export async function provisionComputer(
     // A PC workspace belongs to that PC: the server copy only seeds a workspace the
     // PC has just created, and never overwrites files already on the PC.
     if (replacement && (ref.kind !== "desktop" || ref.fresh === true)) {
-      await onProgress?.("restoring");
-      await restoreComputerWorkspace(deps.home, deps.sandbox, existing.homeKey, ref, context);
+      startup?.enter("restore");
+      if (onProgress) await wait(onProgress("restoring"));
+      await wait(restoreComputerWorkspace(deps.home, deps.sandbox, existing.homeKey, ref, boot));
     }
-    await onProgress?.("reconnecting");
-    await ensureComputerWorkspaceLayout(
-      deps.sandbox,
-      ref,
-      parseComputerMode(existing.scope),
-      context.botId,
-      context,
+    startup?.enter("layout");
+    if (onProgress) await wait(onProgress("reconnecting"));
+    await wait(
+      ensureComputerWorkspaceLayout(
+        deps.sandbox,
+        ref,
+        parseComputerMode(existing.scope),
+        boot.botId,
+        boot,
+      ),
     );
     // Bots deleted while this computer was not running could not remove their folders then.
     // Skip only plain reconnects; a provider may start or replace the computer during one.
     if (existing.scope === "team" && (!reconnecting || replacement || ref.started === true)) {
-      await removeDeletedBotWorkspaces(deps, ref, existing.spaceId, context).catch((error) => {
-        getLogger().error("team bot folder cleanup", error);
-      });
+      await wait(
+        removeDeletedBotWorkspaces(deps, ref, existing.spaceId, boot).catch((error) => {
+          getLogger().error("team bot folder cleanup", error);
+        }),
+      );
     }
+    // Never race a DB commit against a timer: after this point the claim fence decides.
+    startup?.dispose();
+    startup?.context.signal.throwIfAborted();
     const activeControl = hasActiveComputerControl(existing);
     // A reconnect to a computer that stayed up continues its stretch; any start begins one.
     const continued =
@@ -470,10 +516,24 @@ export async function provisionComputer(
     });
     return ref;
   } catch (error) {
+    startup?.dispose();
     log.warn("computer.provision_failed", {
       provider: existing.kind,
       durationMs: Math.round(performance.now() - started),
     });
+    if (startup && !provisioned && allocation && boot.signal.aborted) {
+      // A provider that ignored abort may still return its newly allocated machine.
+      // It never acquired the DB row. Leave any reconnected computer to its owner.
+      void allocation.then(
+        async (late) => {
+          if (late.kind !== "boat" || !late.fresh) return;
+          if (await rollbackProvisionedComputer(deps.sandbox, late, context, error)) {
+            log.warn("computer.late_rollback_failed", { provider: late.kind });
+          }
+        },
+        () => undefined,
+      );
+    }
     // A failed reconnect never owns an existing workspace, even if setup failed.
     const rollbackError =
       provisioned && (!reconnecting || provisioned.fresh === true)
@@ -534,18 +594,37 @@ async function rollbackProvisionedComputer(
   context: AdapterContext,
   cause: unknown,
 ): Promise<unknown | undefined> {
+  // A cancelled startup must not cancel its own cleanup. Bound each operation
+  // independently so a stalled display release cannot prevent VM deletion.
+  const cleanup = async (work: (ctx: AdapterContext) => Promise<void>, timeoutMs = 65_000) => {
+    if (computer.kind !== "boat") return work(context);
+    const deadline = new AbortController();
+    const timer = setTimeout(
+      () => deadline.abort(new Error("Computer cleanup timed out")),
+      timeoutMs,
+    );
+    try {
+      await withAbort(
+        work({ ...context, signal: deadline.signal, keepScreenWarm: false }),
+        deadline.signal,
+      );
+    } finally {
+      clearTimeout(timer);
+    }
+  };
   try {
-    await sandbox.releaseScreen?.(computer, context).catch(() => undefined);
+    if (sandbox.releaseScreen)
+      await cleanup((ctx) => sandbox.releaseScreen!(computer, ctx), 10_000).catch(() => undefined);
     if (computer.fresh) {
-      await sandbox.destroy(computer, context);
+      await cleanup((ctx) => sandbox.destroy(computer, ctx));
     } else if (cause instanceof ComputerBusyError) {
       try {
-        await sandbox.stop(computer, context);
+        await cleanup((ctx) => sandbox.stop(computer, ctx));
       } catch {
-        await sandbox.destroy(computer, context);
+        await cleanup((ctx) => sandbox.destroy(computer, ctx));
       }
     } else {
-      await sandbox.stop(computer, context);
+      await cleanup((ctx) => sandbox.stop(computer, ctx));
     }
     return undefined;
   } catch (error) {

@@ -34,11 +34,9 @@ import {
 import { boundedSandboxCommandTimeoutMs } from "@mycellios/core";
 import { getLogger } from "@mycellios/logging";
 import { BoatApiError, boatResponseError, callerSignal, wrapBoatCall } from "./boat-errors.js";
+import { boatRestoreBatches, boatRestoreCommand } from "./boat-workspace.js";
 import { normalizeWorkspacePath, shellQuote, workspacePath } from "./computer-support.js";
-import {
-  PORTABLE_TRANSFER_BATCH_BYTES,
-  shouldSkipPortableWorkspaceFile,
-} from "./computer-workspace.js";
+import { shouldSkipPortableWorkspaceFile } from "./computer-workspace.js";
 import { LinuxDesktop, PREPARE_LINUX_DESKTOP, VERIFY_LINUX_DESKTOP } from "./linux-desktop.js";
 import { sandboxCommandArgv } from "./sandbox-command-environment.js";
 import { isSandboxGoneError } from "./sandbox-errors.js";
@@ -204,13 +202,20 @@ export class BoatSandboxProvider implements SandboxProvider {
     },
     context: AdapterContext,
   ): Promise<ComputerRef> {
+    context.signal.throwIfAborted();
     const reconnecting = request.providerRef && request.providerKind === "boat";
     const key = reconnecting ? request.providerRef! : `new:${request.botId}`;
     const pending = this.pendingProvisions.get(key);
     if (pending) return pending;
     let provision!: Promise<ComputerRef>;
-    provision = this.provisionOnce(request, context).finally(() => {
+    const forget = () => {
       if (this.pendingProvisions.get(key) === provision) this.pendingProvisions.delete(key);
+    };
+    // A retry must never inherit a delayed allocation being rolled back by its first owner.
+    context.signal.addEventListener("abort", forget, { once: true });
+    provision = this.provisionOnce(request, context).finally(() => {
+      context.signal.removeEventListener("abort", forget);
+      forget();
     });
     this.pendingProvisions.set(key, provision);
     return provision;
@@ -229,6 +234,7 @@ export class BoatSandboxProvider implements SandboxProvider {
       try {
         const started = await this.ensureRunnable(request.providerRef, context.signal, {
           savedAt: request.savedAt,
+          onProgress: context.onComputerStartupProgress,
         });
         return { ...this.ref(request.providerRef, request.botId, false), started };
       } catch (error) {
@@ -237,8 +243,9 @@ export class BoatSandboxProvider implements SandboxProvider {
       }
     }
 
-    const create = (from?: string) =>
-      this.client.create(
+    const create = (from?: string) => {
+      context.signal.throwIfAborted();
+      return this.client.create(
         {
           createSandboxRequest: {
             ttlSeconds: BOAT_TTL_SECONDS,
@@ -252,11 +259,13 @@ export class BoatSandboxProvider implements SandboxProvider {
         },
         { signal: context.signal },
       );
+    };
     const from = await this.computerSnapshot(context.signal);
     let created: Awaited<ReturnType<typeof create>>;
     try {
       created = await create(from);
     } catch (error) {
+      context.signal.throwIfAborted();
       if (!from || !(error instanceof BoatApiError) || error.code !== "snapshot_not_found") {
         throw error;
       }
@@ -339,6 +348,7 @@ export class BoatSandboxProvider implements SandboxProvider {
       this.baseSnapshotRetryAt = Date.now() + BOAT_SNAPSHOT_LOOKUP_RETRY_MS;
       return undefined;
     }
+    signal.throwIfAborted();
     if (snapshot?.status === "ready") {
       this.baseSnapshot = "ready";
       return BOAT_COMPUTER_SNAPSHOT;
@@ -403,13 +413,19 @@ export class BoatSandboxProvider implements SandboxProvider {
   }
 
   async prepare(computer: ComputerRef, context: AdapterContext): Promise<void> {
+    context.signal.throwIfAborted();
     const id = this.id(computer);
     if (this.prepared.has(id)) return;
     const pending = this.preparations.get(id);
     if (pending) return pending;
     let preparation!: Promise<void>;
+    const forget = () => {
+      if (this.preparations.get(id) === preparation) this.preparations.delete(id);
+    };
+    context.signal.addEventListener("abort", forget, { once: true });
     preparation = (async () => {
       await this.ensureRunnable(id, context.signal);
+      context.onComputerStartupProgress?.({ step: "ready" });
       const result = await this.runCommand(
         id,
         configureBoatWorkspaceCommand(),
@@ -417,9 +433,10 @@ export class BoatSandboxProvider implements SandboxProvider {
         60_000,
         context.signal,
       );
-      if (result.exitCode !== 0) {
+      if (result.exitCode !== 0 || result.timedOut) {
         throw new Error(result.stderr || result.stdout || "could not prepare Boat workspace");
       }
+      context.onComputerStartupProgress?.({ step: "configured" });
       const runtime = await this.runCommand(
         id,
         PREPARE_LINUX_DESKTOP,
@@ -431,12 +448,14 @@ export class BoatSandboxProvider implements SandboxProvider {
         throw new Error("could not prepare computer desktop tools", {
           cause: new Error(commandFailure(runtime)),
         });
+      context.signal.throwIfAborted();
       if (this.preparations.get(id) !== preparation) {
         throw new Error("Boat workspace preparation was invalidated during teardown");
       }
       this.prepared.add(id);
     })().finally(() => {
-      if (this.preparations.get(id) === preparation) this.preparations.delete(id);
+      context.signal.removeEventListener("abort", forget);
+      forget();
     });
     this.preparations.set(id, preparation);
     return preparation;
@@ -586,7 +605,19 @@ export class BoatSandboxProvider implements SandboxProvider {
   }
 
   async writeFile(computer: ComputerRef, file: PortableFile, context: AdapterContext) {
-    await this.writeFiles(this.id(computer), [file], context);
+    const id = this.id(computer);
+    const target = workspacePath(BOAT_WORKSPACE, file.path);
+    await this.writeRemoteFile(id, target, file.content, context.signal);
+    const result = await this.runCommand(
+      id,
+      `chmod ${file.executable ? "700" : "600"} ${shellQuote(target)}`,
+      undefined,
+      60_000,
+      context.signal,
+    );
+    if (result.exitCode !== 0 || result.timedOut) {
+      throw new Error(result.stderr || result.stdout || "could not set Boat file permissions");
+    }
   }
 
   async *exportWorkspace(
@@ -620,27 +651,48 @@ export class BoatSandboxProvider implements SandboxProvider {
     context: AdapterContext,
   ): Promise<void> {
     const id = this.id(computer);
+    const { signal } = context;
+    signal.throwIfAborted();
     await this.desktops.stopBrowsers(computer, context);
-    let batch: PortableFile[] = [];
-    let batchBytes = 0;
-    const flush = async () => {
-      if (!batch.length) return;
-      await this.writeFiles(id, batch, context);
-      batch = [];
-      batchBytes = 0;
-    };
-    for await (const file of files) {
-      if (context.signal.aborted) throw context.signal.reason ?? new Error("import aborted");
-      if (
-        batch.length >= 8 ||
-        batchBytes + file.content.byteLength > PORTABLE_TRANSFER_BATCH_BYTES
-      ) {
-        await flush();
+    signal.throwIfAborted();
+    let restored = 0;
+    let bytes = 0;
+    // The private staging directory is outside the workspace and never checkpointed.
+    for await (const batch of boatRestoreBatches(files, signal)) {
+      const packet = `${BOAT_COMMAND_ENV}/restore-${randomUUID()}`;
+      try {
+        await this.writeRemoteFile(id, packet, batch.data, signal);
+        signal.throwIfAborted();
+        const result = await this.runCommand(
+          id,
+          boatRestoreCommand(BOAT_WORKSPACE, packet, batch.data),
+          undefined,
+          60_000,
+          signal,
+        );
+        signal.throwIfAborted();
+        if (
+          result.exitCode !== 0 ||
+          result.timedOut ||
+          result.stdout.trim() !== `${batch.files} ${batch.bytes}`
+        ) {
+          throw new Error("Boat workspace batch could not be verified");
+        }
+      } catch (error) {
+        // The reader unlinks its packet on open. Cover a failed upload or command launch too.
+        const cleanup = AbortSignal.timeout(10_000);
+        await withAbort(
+          this.rawCommand(id, `rm -f -- ${shellQuote(packet)}`, 10, cleanup),
+          cleanup,
+        ).catch(() => undefined);
+        signal.throwIfAborted();
+        throw error;
       }
-      batch.push(file);
-      batchBytes += file.content.byteLength;
+      restored += batch.files;
+      bytes += batch.bytes;
+      context.onComputerStartupProgress?.({ step: "restore", files: restored, bytes });
+      signal.throwIfAborted();
     }
-    await flush();
     // Browser profiles are imported without opening a shared browser.
   }
 
@@ -700,7 +752,7 @@ export class BoatSandboxProvider implements SandboxProvider {
   private async ensureRunnable(
     id: string,
     signal?: AbortSignal,
-    reconnect?: { savedAt?: Date },
+    reconnect?: { savedAt?: Date; onProgress?: AdapterContext["onComputerStartupProgress"] },
   ): Promise<boolean> {
     let deadline = Date.now() + BOAT_READY_TIMEOUT_MS;
     let started = false;
@@ -712,6 +764,7 @@ export class BoatSandboxProvider implements SandboxProvider {
         throw signal.reason ?? new Error("Boat preparation aborted");
       }
       const { sandbox } = await this.client.get({ sandboxId: id }, { signal });
+      signal?.throwIfAborted();
       if (RUNNABLE_STATES.has(sandbox.state)) {
         if (recovering) logRecovery(forced ? "resumed" : "answered");
         return started;
@@ -747,6 +800,7 @@ export class BoatSandboxProvider implements SandboxProvider {
         // Read just now and still not answering, so the stop cannot cut off live work.
         logRecovery("force_stop");
         await this.client.stop({ sandboxId: id, stopRequest: { force: true } }, { signal });
+        reconnect.onProgress?.({ step: "recovery" });
         forced = true;
         started = false;
         deadline = Date.now() + BOAT_READY_TIMEOUT_MS;
@@ -768,6 +822,7 @@ export class BoatSandboxProvider implements SandboxProvider {
     signal: AbortSignal | undefined,
     call: () => Promise<Result>,
   ): Promise<Result> {
+    signal?.throwIfAborted();
     try {
       return await call();
     } catch (error) {
@@ -775,6 +830,7 @@ export class BoatSandboxProvider implements SandboxProvider {
         throw error;
       }
       await this.ensureRunnable(id, signal);
+      signal?.throwIfAborted();
       return call();
     }
   }
@@ -864,63 +920,55 @@ export class BoatSandboxProvider implements SandboxProvider {
     );
   }
 
-  private async writeFiles(
+  private async writeRemoteFile(
     id: string,
-    files: readonly PortableFile[],
-    context: AdapterContext,
+    filePath: string,
+    content: Uint8Array,
+    caller: AbortSignal,
   ): Promise<void> {
-    if (!files.length) return;
-    await Promise.all(
-      files.map((file) =>
-        file.content.byteLength > BOAT_INLINE_FILE_MAX_BYTES
-          ? this.uploadFile(id, file, context)
-          : this.whenRunnable(id, context.signal, () =>
-              this.client.writeFile(
-                {
-                  sandboxId: id,
-                  fileWriteRequest: {
-                    path: workspacePath(BOAT_WORKSPACE, file.path),
-                    content: Buffer.from(file.content).toString("base64"),
-                    encoding: "base64",
-                  },
-                },
-                { signal: context.signal },
-              ),
-            ),
-      ),
-    );
-    const executable = files.map(
-      (file) =>
-        `${file.executable ? "700" : "600"} ${shellQuote(workspacePath(BOAT_WORKSPACE, file.path))}`,
-    );
-    const result = await this.runCommand(
-      id,
-      executable.map((entry) => `chmod ${entry}`).join(" && "),
-      undefined,
-      60_000,
-      context.signal,
-    );
-    if (result.exitCode !== 0) {
-      throw new Error(result.stderr || result.stdout || "could not set Boat file permissions");
+    caller.throwIfAborted();
+    const body =
+      content.buffer instanceof ArrayBuffer
+        ? Buffer.from(content.buffer, content.byteOffset, content.byteLength)
+        : Buffer.from(content);
+    if (body.byteLength <= BOAT_INLINE_FILE_MAX_BYTES) {
+      const result = await this.whenRunnable(id, caller, () =>
+        this.client.writeFile(
+          {
+            sandboxId: id,
+            fileWriteRequest: {
+              path: filePath,
+              content: body.toString("base64"),
+              encoding: "base64",
+            },
+          },
+          { signal: caller },
+        ),
+      );
+      if (
+        !result.ok ||
+        !result.success ||
+        result.path !== filePath ||
+        result.size !== body.byteLength
+      ) {
+        throw new Error("Boat file write could not be verified");
+      }
+      return;
     }
-  }
-
-  private async uploadFile(id: string, file: PortableFile, context: AdapterContext): Promise<void> {
-    context.signal.throwIfAborted();
-    const filePath = workspacePath(BOAT_WORKSPACE, file.path);
-    const signed = await this.whenRunnable(id, context.signal, () =>
+    const signed = await this.whenRunnable(id, caller, () =>
       this.client.createUploadUrl(
         { sandboxId: id, fileUrlRequest: { path: filePath } },
-        { signal: context.signal },
+        { signal: caller },
       ),
     );
+    caller.throwIfAborted();
     const url = signedFileUrl(signed, "upload", filePath);
-    const signal = AbortSignal.any([context.signal, AbortSignal.timeout(BOAT_TRANSFER_TIMEOUT_MS)]);
+    const signal = AbortSignal.any([caller, AbortSignal.timeout(BOAT_TRANSFER_TIMEOUT_MS)]);
     let response: Response;
     try {
       response = await fetch(url, {
         method: "PUT",
-        body: Buffer.from(file.content),
+        body,
         headers: { "Content-Type": "application/octet-stream" },
         credentials: "omit",
         redirect: "error",
@@ -1142,13 +1190,21 @@ export class BoatSandboxProvider implements SandboxProvider {
     );
   }
 
-  private async rawCommand(id: string, command: string, timeoutSeconds: number) {
-    const response = await this.client.command({
-      sandboxId: id,
-      commandRequest: { command, timeoutSeconds },
-    });
+  private async rawCommand(
+    id: string,
+    command: string,
+    timeoutSeconds: number,
+    signal?: AbortSignal,
+  ) {
+    const response = await this.client.command(
+      {
+        sandboxId: id,
+        commandRequest: { command, timeoutSeconds },
+      },
+      signal ? { signal } : undefined,
+    );
     if (!isFinishedCommand(response)) {
-      return this.pollCommand(id, response.processId, timeoutSeconds * 1_000 + 5_000);
+      return this.pollCommand(id, response.processId, timeoutSeconds * 1_000 + 5_000, signal);
     }
     return commandResponse(response);
   }

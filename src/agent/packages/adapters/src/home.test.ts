@@ -80,6 +80,22 @@ async function exported(store: LocalAgentHomeStore, directory = "") {
 }
 
 describe("LocalAgentHomeStore path containment", () => {
+  it("stops opening workspace files after a cancelled export", async () => {
+    const { store, home } = await fixture();
+    await writeFile(path.join(home, "one"), "a");
+    await writeFile(path.join(home, "two"), "b");
+    const controller = new AbortController();
+    const source = store
+      .exportHome("bot-1", { ...context, signal: controller.signal })
+      [Symbol.asyncIterator]();
+    expect((await source.next()).done).toBe(false);
+    const reason = new Error("restore cancelled");
+    controller.abort(reason);
+    hooks.beforeOpen = vi.fn();
+    await expect(source.next()).rejects.toBe(reason);
+    expect(hooks.beforeOpen).not.toHaveBeenCalled();
+  });
+
   it("keeps revision metadata external without reserving a workspace file name", async () => {
     const { root, store } = await fixture();
     const source = path.join(root, "checkpoint-source");
