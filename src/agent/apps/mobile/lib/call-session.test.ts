@@ -36,7 +36,7 @@ vi.mock("expo-audio", () => ({
 }));
 vi.mock("./monitoring", () => ({ reportMobileError: vi.fn() }));
 vi.mock("expo-file-system", () => ({ File: class {}, Paths: {} }));
-vi.mock("./voice", () => ({ speakText: vi.fn(), stopSpeaking: vi.fn() }));
+vi.mock("./voice", () => ({ speakText: vi.fn() }));
 vi.mock("./call-sounds", () => ({ playCallCue: vi.fn() }));
 vi.mock("./api", () => ({
   applyMobileThreadEvent: vi.fn(),
@@ -164,6 +164,49 @@ describe("mobile call session", () => {
       expect(fake.send).not.toHaveBeenCalled();
     },
   );
+
+  it.each([new Error("send failed"), new AiConsentBlocked("denied")])(
+    "silences the reply before recovering from a late send error %s", async error => {
+      const fake = fakes();
+      const request = deferred<string>();
+      fake.send.mockReturnValueOnce(request.promise);
+      startCall({ botId: "bot-1", botName: "Ada" }, fake.deps);
+      await flush();
+      fake.say("Give me the report");
+      await flush();
+      fake.replyWith("m1", "Private");
+      expect(fake.spoken).toEqual(["Private"]);
+      request.reject(error);
+      await flush();
+      expect(fake.stopSpeaking).toHaveBeenCalledOnce();
+      expect(fake.recordings).toHaveLength(error instanceof AiConsentBlocked ? 1 : 2);
+      endCall();
+      await flush();
+      expect(getSnapshot()).toBeNull();
+    },
+  );
+
+  it("does not disable recording for the next call when the first prepares late", async () => {
+    const gate = deferred<void>();
+    const nextGate = deferred<void>();
+    const fake = fakes();
+    const { record: _record, ...overrides } = fake.deps;
+    vi.clearAllMocks();
+    audio.prepare.mockReturnValueOnce(gate.promise).mockReturnValueOnce(nextGate.promise);
+    startCall({ botId: "bot-1", botName: "Ada" }, overrides);
+    await vi.waitFor(() => expect(audio.prepare).toHaveBeenCalledOnce());
+    endCall();
+    startCall({ botId: "bot-1", botName: "Ada" }, overrides);
+    await vi.waitFor(() => expect(audio.prepare).toHaveBeenCalledTimes(2));
+    gate.resolve();
+    await flush();
+    const modes = audio.mode.mock.calls.slice();
+    endCall();
+    nextGate.resolve();
+    await flush();
+    expect(modes).toHaveLength(2);
+    expect(audio.mode).toHaveBeenLastCalledWith({ allowsRecording: false, playsInSilentMode: true });
+  });
 
   it("stops the spoken answer immediately when the caller hangs up", async () => {
     const fake = fakes();

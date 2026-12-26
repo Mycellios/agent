@@ -2356,6 +2356,8 @@
   the provider against fixture data, not an installed call transport.
   Native calls cancel pending recorder startup and their own speech on hang-up.
   Ignore replies from retired subscriptions and completions of superseded speech.
+  Suppress automatic thread narration for call groups, including delayed snapshots.
+  Only the current recorder may reset the device recording mode.
   Live hang-up releases audio immediately. Track send, followUp and answer by call ID
   so the caller-side endCall RPC follows outstanding writes. Never retry uncertain
   work or treat hang-up as consent. Check call-session and threads.endCall regressions.

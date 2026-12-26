@@ -21,6 +21,22 @@ describe("nextAutoSpeakAction", () => {
     messages: [textMessage("msg-1", "Earlier."), textMessage("msg-2", "Hello from the bot.")],
   };
 
+  it("marks replies seen during calls even when the thread is not focused", () => {
+    const during = { ...base, onCall: true, focused: false };
+    expect(nextAutoSpeakAction(during)).toEqual({ action: "seed", messageId: "msg-2" });
+    expect(nextAutoSpeakAction({ ...base, lastSpokenMessageId: "msg-2" })).toEqual({ action: "wait" });
+  });
+
+  it("does not replay a late voice reply grouped by run after hang-up", () => {
+    const messages = [
+      { ...textMessage("m1", "Question"), role: "user", callId: "call", runId: "run" },
+      { ...textMessage("m2", "Private"), runId: "run" },
+    ];
+    expect(nextAutoSpeakAction({ ...base, messages })).toEqual({ action: "seed", messageId: "m2" });
+    expect(nextAutoSpeakAction({ ...base, messages: [...messages, textMessage("m3", "Normal")] }))
+      .toEqual({ action: "speak", messageId: "m3", text: "Normal" });
+  });
+
   it("seeds the latest reply when opening a bot so history is not spoken", () => {
     expect(
       nextAutoSpeakAction({

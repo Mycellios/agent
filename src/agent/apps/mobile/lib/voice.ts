@@ -85,11 +85,6 @@ export function stopVoicePlayback(): void {
   activeControl?.stop();
 }
 
-/** Cuts the reply off mid-sentence, for a caller who talked over it. */
-export function stopSpeaking(): void {
-  stopVoicePlayback();
-}
-
 let playsInBackground = false;
 
 /**

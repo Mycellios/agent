@@ -261,7 +261,7 @@ export function endCall(): void {
         .then(() => closeServerCall(botId, closingCallId))
         .catch(() => undefined);
   }
-  if (state?.phase === "speaking") deps.stopSpeaking();
+  if (state) deps.stopSpeaking();
   if (state) deps.waitSound("release");
   turn?.abort();
   turn = null;
@@ -478,7 +478,16 @@ async function handleTranscript(raw: string): Promise<void> {
   }
 }
 
+// A send can fail after its reply has already arrived through the live feed.
+// Invalidate the playback completion before changing the microphone state.
+function cancelReply(): void {
+  if (state?.phase !== "speaking") return;
+  speechVersion += 1;
+  deps.stopSpeaking();
+}
+
 function failTurn(error: unknown): void {
+  cancelReply();
   reportMobileError(error, "voice.turn");
   failures += 1;
   if (failures >= MAX_TURN_FAILURES) {
@@ -491,6 +500,7 @@ function failTurn(error: unknown): void {
 
 /** A denied disclosure is not a transient call failure: wait for an explicit retry. */
 function blockForConsent(error: AiConsentBlocked): void {
+  cancelReply();
   consentBlocked = true;
   turn?.abort();
   turn = null;
@@ -684,6 +694,9 @@ async function dictateTurn(handlers: DictationHandlers, signal: AbortSignal, lan
   return true;
 }
 
+// The audio mode is device-wide even though each recorder is independent.
+let recordingOwner: AbortSignal | undefined;
+
 /** Records one hands-free turn: wait for speech, stop once the speaker goes quiet. */
 async function recordClip(signal: AbortSignal): Promise<CallClip | null> {
   const { AudioModule, RecordingPresets, setAudioModeAsync } = await import("expo-audio");
@@ -691,6 +704,7 @@ async function recordClip(signal: AbortSignal): Promise<CallClip | null> {
   const permission = await AudioModule.requestRecordingPermissionsAsync();
   if (signal.aborted) return null;
   if (!permission.granted) throw new Error(t("Allow microphone access to call a bot."));
+  recordingOwner = signal;
   let recorder: AudioRecorder | undefined;
   let heardSpeech = false;
   try {
@@ -734,7 +748,10 @@ async function recordClip(signal: AbortSignal): Promise<CallClip | null> {
     }
   } finally {
     recorder?.release();
-    await setAudioModeAsync({ allowsRecording: false, playsInSilentMode: true });
+    if (recordingOwner === signal) {
+      recordingOwner = undefined;
+      await setAudioModeAsync({ allowsRecording: false, playsInSilentMode: true });
+    }
   }
 }
 
