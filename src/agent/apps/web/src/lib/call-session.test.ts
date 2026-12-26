@@ -291,6 +291,54 @@ describe("call session", () => {
       expect(getSnapshot()?.caption).toContain("Continuing with standard voice.");
     });
 
+    it.each(["send", "followUp", "answer"] as const)(
+      "closes the live microphone immediately but waits for %s before filing the wrap-up",
+      async (method) => {
+        preferences.realtimeCalls = true;
+        const line = controller();
+        connectRealtime.mockResolvedValue(line);
+        await answeredCall({ botId: "call-bot", botName: "Ada", transcribe: false });
+        await flushMicrotasks();
+        const options = connectRealtime.mock.calls[0]![0];
+        const pending = deferred<unknown>();
+        vi.mocked(rpc.threads[method]).mockReturnValueOnce(pending.promise as never);
+        const request = options.rpc.threads[method]({
+          botId: "call-bot", text: "parte", clientNonce: "nonce",
+          runId: "run", messageId: "message", answer: "deny",
+        });
+        endCall();
+        expect(line.close).toHaveBeenCalledOnce();
+        expect(endCallRpc).not.toHaveBeenCalled();
+        pending.resolve({ ok: true });
+        await request;
+        await flushMicrotasks();
+        expect(endCallRpc).toHaveBeenCalledOnce();
+        expect(endCallRpc).toHaveBeenCalledWith(expect.objectContaining({ callId: options.callId }));
+      },
+    );
+
+    it("files only the old call after an uncertain write, without retrying it", async () => {
+      preferences.realtimeCalls = true;
+      connectRealtime.mockResolvedValue(controller());
+      await answeredCall({ botId: "call-bot", botName: "Ada", transcribe: false });
+      await flushMicrotasks();
+      const first = connectRealtime.mock.calls[0]![0];
+      const pending = deferred<unknown>();
+      send.mockReturnValueOnce(pending.promise as never);
+      const request = first.rpc.threads.send({ botId: "call-bot", text: "parte", clientNonce: "nonce" });
+      endCall();
+      await answeredCall({ botId: "call-bot", botName: "Ada", transcribe: false });
+      await flushMicrotasks();
+      expect(endCallRpc).not.toHaveBeenCalled();
+      pending.resolve(Promise.reject(new Error("disconnected")));
+      await expect(request).rejects.toThrow("disconnected");
+      await flushMicrotasks();
+      expect(send).toHaveBeenCalledOnce();
+      expect(endCallRpc).toHaveBeenCalledOnce();
+      expect(endCallRpc).toHaveBeenCalledWith(expect.objectContaining({ callId: first.callId }));
+      expect(getSnapshot()?.botId).toBe("call-bot");
+    });
+
     it("hangs up when the realtime line ends", async () => {
       preferences.realtimeCalls = true;
       connectRealtime.mockResolvedValue(controller());

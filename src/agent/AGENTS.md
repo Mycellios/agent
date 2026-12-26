@@ -2351,6 +2351,9 @@
   speech use a synthetic question about the capital of France and append
   `--direct`. This verifies
   the provider against fixture data, not an installed call transport.
+  Live hang-up releases audio immediately. Track send, followUp and answer by call ID
+  so the caller-side endCall RPC follows outstanding writes. Never retry uncertain
+  work or treat hang-up as consent. Check call-session and threads.endCall regressions.
   Direct voice turns subscribe from the pre-send cursor. Events wake a scoped
   read of saved replies, never speech from unconfirmed drafts. Live calls return
   a still-working notice after a 900 ms wait and watch for completion.

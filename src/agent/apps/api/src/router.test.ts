@@ -8245,6 +8245,10 @@ describe("threads.endCall", () => {
       messageId: "message-1",
     });
     expect(events[0]?.payload).toMatchObject({ callId: "call-1", messageId: "message-1" });
+    const prompt = tx.task.create.mock.calls[0]?.[0]?.data?.prompt;
+    expect(prompt).toContain("Hanging up is not consent");
+    expect(prompt).toContain("Never repeat work already running or retry an uncertain action");
+    expect(prompt).toContain("separate explicit approval");
     expect(tx.run.create).toHaveBeenCalledWith(
       expect.objectContaining({
         data: expect.objectContaining({ trigger: "call_end", taskId: "task-1" }),
