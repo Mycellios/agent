@@ -4,6 +4,7 @@ import { z } from "zod";
 import {
   type CliRunner,
   findPasswordManagerCli,
+  windowsAutomationAdapter,
   PasswordManagerError,
   type PasswordManagerItem,
   type PasswordManagerKind,
@@ -160,11 +161,13 @@ export class PasswordManagerHost {
 
   // Never switch the existing CLI identity or search a personal vault automatically.
   managedVault(file = this.#cli("1password")) {
-    const expected = process.platform === "win32"
-      ? path.join(homedir(), "AppData/Local/Nodecodex/1PasswordAutomation/op.exe")
-      : path.join(homedir(), ".local/bin/op");
-    return !this.options.command && file === expected && (process.platform === "win32" ||
-      (process.platform === "linux" && process.env.MIGRATION_OP_BINARY === expected));
+    if (this.options.command || !file) return false;
+    if (process.platform === "win32") {
+      const expected = windowsAutomationAdapter(homedir(), process.env.MIGRATION_OP_BINARY);
+      return !!expected && file.replaceAll("/", "\\").toLowerCase() === expected.toLowerCase();
+    }
+    const expected = path.join(homedir(), ".local/bin/op");
+    return process.platform === "linux" && file === expected && process.env.MIGRATION_OP_BINARY === expected;
   }
 
   #cli(kind: PasswordManagerKind) {

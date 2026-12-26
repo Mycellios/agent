@@ -156,6 +156,18 @@ const CLI_NAMES: Record<PasswordManagerKind, string[]> = {
   bitwarden: ["bw"],
 };
 
+// Only the trusted host configuration supplies the installation directory.
+// Accept a single vendor segment under this profile and the exact adapter suffix.
+export function windowsAutomationAdapter(home: string | undefined, configured: string | undefined) {
+  if (!home || !/^[a-z]:[\\/]/i.test(home) || !configured) return undefined;
+  const file = configured.replaceAll("/", "\\");
+  const prefix = path.win32.join(home, "AppData", "Local") + "\\";
+  if (!file.toLowerCase().startsWith(prefix.toLowerCase())) return undefined;
+  if (!/^[a-z0-9][a-z0-9_-]*\\1PasswordAutomation\\op\.exe$/i.test(file.slice(prefix.length)))
+    return undefined;
+  return file;
+}
+
 /**
  * Finds an installed CLI on PATH. Windows needs a real executable: npm's `bw.cmd` script
  * cannot run without a shell, so only the standalone `bw.exe` qualifies.
@@ -169,12 +181,8 @@ export function findPasswordManagerCli(
   const exists = options.exists ?? existsSync;
   const operations = platform === "win32" ? path.win32 : path.posix;
   if (kind === "1password" && platform === "win32" && env.MIGRATION_OP_BINARY !== undefined) {
-    const home = env.USERPROFILE;
-    if (!home || !/^[a-z]:[\\/]/i.test(home)) return undefined;
-    const adapter = path.win32.join(home, "AppData/Local/Nodecodex/1PasswordAutomation/op.exe");
-    // A managed installation must never fall through to a different identity on PATH.
-    if (env.MIGRATION_OP_BINARY.replaceAll("/", "\\").toLowerCase() !== adapter.toLowerCase()) return undefined;
-    return exists(adapter) ? adapter : undefined;
+    const adapter = windowsAutomationAdapter(env.USERPROFILE, env.MIGRATION_OP_BINARY);
+    return adapter && exists(adapter) ? adapter : undefined;
   }
   const pathValue = Object.entries(env).find(([name]) => name.toUpperCase() === "PATH")?.[1] ?? "";
   for (const directory of pathValue.split(platform === "win32" ? ";" : ":")) {

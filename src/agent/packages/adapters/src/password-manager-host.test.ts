@@ -375,7 +375,7 @@ describe("password manager tools on the host computer", () => {
 
 it("checks managed IA metadata without registering a use or prompting", async () => {
   const file = process.platform === "win32"
-    ? path.join(homedir(), "AppData/Local/Nodecodex/1PasswordAutomation/op.exe")
+    ? path.join(homedir(), "AppData/Local/ExampleVendor/1PasswordAutomation/op.exe")
     : path.join(homedir(), ".local/bin/op");
   vi.stubEnv("MIGRATION_OP_BINARY", file);
   try {
