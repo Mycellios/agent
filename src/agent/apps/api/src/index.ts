@@ -31,7 +31,11 @@ try {
       websocket: { server: createNoServerWebSocketServer() },
     },
     () => {
-      logger.info("api listening", { "http.host": env.apiHost, "http.port": env.port });
+      logger.info("api listening", {
+        "http.host": env.apiHost,
+        "http.port": env.port,
+        "sandbox.boat.enabled": env.sandboxProvider === "boat",
+      });
     },
   );
   const stopEventLoopReport = startEventLoopDelayReport(logger);
