@@ -1522,7 +1522,8 @@
 - In the expanded desktop sidebar, show pinned chats once at the top of Micos
   with a visible name and pin control. Preserve filtering and compact rows.
   Keep the main chat and new-topic actions alongside the
-  expanded Mico's conversations. Project threads stay under their project.
+  expanded Mico's conversations. Keep Main chat first above the indented open
+  tabs even when the full list is collapsed. Project threads stay under their project.
   Keep folder membership intact when pinning and unpinning. Check
   space-sidebar.test.ts and SidebarMicoConversations.test.tsx.
 - Keep a single desktop sidebar. Conversation status search opens on demand,

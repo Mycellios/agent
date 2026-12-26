@@ -107,15 +107,33 @@ export function MicoDelegations({ rows, onOpen, onControl }: {
 }) {
   const { t } = useLingui();
   if (!rows.length) return null;
-  return <fieldset data-testid="sidebar-mico-delegations" aria-label={t`Delegated work`} className="m-0 -mt-1 mb-2 flex min-w-0 flex-col border-0 p-0">
+  return <fieldset data-testid="sidebar-mico-delegations" aria-label={t`Delegated work`} className="m-0 -mt-1 mb-2 flex min-w-0 flex-col border-0 p-0 ps-4">
     {rows.map(row => <DelegationLine key={row.taskId} row={row} onOpen={() => onOpen(row.threadId)} onControl={onControl} />)}
   </fieldset>;
 }
 
+function MainChatLine({ active, onMain, onNew }: {
+  active: boolean;
+  onMain: () => void;
+  onNew?: () => void;
+}) {
+  const { t } = useLingui();
+  return <div className="group/main relative min-w-0">
+    <Button size="sm" variant="ghost" aria-current={active ? "page" : undefined} className="aria-[current=page]:bg-sidebar-accent h-[30px] min-h-[30px] w-full justify-start gap-3 rounded-[10px] py-0 pe-9 ps-2 text-[13px] font-normal text-foreground/65" onClick={onMain}>
+      <span className="flex w-9 shrink-0 justify-center"><House size={16} className="text-muted-foreground" aria-hidden="true" /></span><span className="min-w-0 truncate">{t`Main chat`}</span>
+    </Button>
+    {onNew && <Button size="icon-xs" variant="ghost" aria-label={t`New topic`} title={t`New topic`}
+      className="absolute end-0.5 top-1/2 size-6 -translate-y-1/2 text-muted-foreground opacity-0 group-hover/main:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100"
+      onClick={onNew}><Plus size={14} aria-hidden="true" /></Button>}
+  </div>;
+}
+
 /** A Mico's open tabs and what waits for the person, under its row without expanding it. */
-export function OpenMicoConversations({ rows, tabIds, activeThreadId, onOpen, onClose }: {
+export function OpenMicoConversations({ rows, tabIds, onMain, mainActive = false, activeThreadId, onOpen, onClose }: {
   rows: readonly ConversationRow[];
   tabIds: readonly string[];
+  onMain?: () => void;
+  mainActive?: boolean;
   activeThreadId?: string;
   onOpen: (threadId: string) => void;
   onClose?: (threadId: string) => void;
@@ -124,7 +142,8 @@ export function OpenMicoConversations({ rows, tabIds, activeThreadId, onOpen, on
   const [all, setAll] = useState(false);
   const { shown, older } = openConversations(rows, tabIds, { all, activeThreadId });
   if (!shown.length && !older) return null;
-  return <fieldset data-testid="sidebar-mico-open" aria-label={t`Conversations`} className="m-0 -mt-1 mb-2 flex min-w-0 flex-col border-0 p-0">
+  return <fieldset data-testid="sidebar-mico-open" aria-label={t`Conversations`} className="m-0 -mt-1 mb-2 flex min-w-0 flex-col border-0 p-0 ps-4">
+    {onMain && <MainChatLine active={mainActive} onMain={onMain} />}
     {shown.map(row => <OpenLine key={row.threadId} row={row} active={row.threadId === activeThreadId} onOpen={onOpen} onClose={onClose} />)}
     {(older > 0 || all) && <Button size="xs" variant="ghost" className="h-7 self-start pe-2 ps-14 text-[13px] font-normal text-muted-foreground"
       aria-expanded={all} onClick={() => setAll(value => !value)}>
@@ -137,9 +156,10 @@ export function OpenMicoConversations({ rows, tabIds, activeThreadId, onOpen, on
  * The conversations under an expanded Mico row: the main chat (with "New topic" on it), the open
  * tabs and what waits for the person, with "View all" for the rest.
  */
-export function SidebarMicoConversations({ rows, tabIds = [], all, onToggleAll, activeThreadId, onOpen, onMain, onNew, onClose, loading = false }: {
+export function SidebarMicoConversations({ rows, tabIds = [], all, onToggleAll, activeThreadId, onOpen, onMain, mainActive = false, onNew, onClose, loading = false }: {
   rows: readonly ConversationRow[];
   tabIds?: readonly string[];
+  mainActive?: boolean;
   all: boolean;
   onToggleAll: () => void;
   activeThreadId?: string;
@@ -156,15 +176,8 @@ export function SidebarMicoConversations({ rows, tabIds = [], all, onToggleAll, 
   const listed = openConversations(rows, tabIds, { all: true }).shown;
   const shown = all ? [...listed, ...open.filter(row => !listed.includes(row))] : listed;
   return <fieldset data-testid="sidebar-mico-conversations" aria-label={t`Conversations`}
-    className="m-0 -mt-1 mb-2 flex min-w-0 flex-col border-0 p-0">
-    {onMain && <div className="group/main relative min-w-0">
-      <Button size="sm" variant="ghost" className="h-[30px] min-h-[30px] w-full justify-start gap-3 rounded-[10px] py-0 pe-9 ps-2 text-[13px] font-normal text-foreground/65" onClick={onMain}>
-        <span className="flex w-9 shrink-0 justify-center"><House size={16} className="text-muted-foreground" aria-hidden="true" /></span>{t`Main chat`}
-      </Button>
-      {onNew && <Button size="icon-xs" variant="ghost" aria-label={t`New topic`} title={t`New topic`}
-        className="absolute end-0.5 top-1/2 size-6 -translate-y-1/2 text-muted-foreground opacity-0 group-hover/main:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100"
-        onClick={onNew}><Plus size={14} aria-hidden="true" /></Button>}
-    </div>}
+    className="m-0 -mt-1 mb-2 flex min-w-0 flex-col border-0 p-0 ps-4">
+    {onMain && <MainChatLine active={mainActive} onMain={onMain} onNew={onNew} />}
     {shown.map(row => <OpenLine key={row.threadId} row={row} active={row.threadId === activeThreadId} onOpen={onOpen}
       onClose={tabs.has(row.threadId) ? onClose : undefined} />)}
     {!total && (loading || !onNew) ? <p className="py-1 pe-2 ps-14 text-[13px] text-muted-foreground">{loading ? t`Loading…` : t`No conversations yet`}</p> : null}
