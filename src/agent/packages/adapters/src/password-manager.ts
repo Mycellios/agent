@@ -156,6 +156,18 @@ const CLI_NAMES: Record<PasswordManagerKind, string[]> = {
   bitwarden: ["bw"],
 };
 
+// Only the trusted host configuration supplies the installation directory.
+// Accept a single vendor segment under this profile and the exact adapter suffix.
+export function windowsAutomationAdapter(home: string | undefined, configured: string | undefined) {
+  if (!home || !/^[a-z]:[\\/]/i.test(home) || !configured) return undefined;
+  const file = configured.replaceAll("/", "\\");
+  const prefix = path.win32.join(home, "AppData", "Local") + "\\";
+  if (!file.toLowerCase().startsWith(prefix.toLowerCase())) return undefined;
+  if (!/^[a-z0-9][a-z0-9_-]*\\1PasswordAutomation\\op\.exe$/i.test(file.slice(prefix.length)))
+    return undefined;
+  return file;
+}
+
 /**
  * Finds an installed CLI on PATH. Windows needs a real executable: npm's `bw.cmd` script
  * cannot run without a shell, so only the standalone `bw.exe` qualifies.
@@ -168,6 +180,10 @@ export function findPasswordManagerCli(
   const env = options.env ?? process.env;
   const exists = options.exists ?? existsSync;
   const operations = platform === "win32" ? path.win32 : path.posix;
+  if (kind === "1password" && platform === "win32" && env.MIGRATION_OP_BINARY !== undefined) {
+    const adapter = windowsAutomationAdapter(env.USERPROFILE, env.MIGRATION_OP_BINARY);
+    return adapter && exists(adapter) ? adapter : undefined;
+  }
   const pathValue = Object.entries(env).find(([name]) => name.toUpperCase() === "PATH")?.[1] ?? "";
   for (const directory of pathValue.split(platform === "win32" ? ";" : ":")) {
     if (!directory || !operations.isAbsolute(directory)) continue;
@@ -296,6 +312,21 @@ export class PasswordManagerSource {
     this.#session = undefined;
     this.#sessionUntil = 0;
     if (opened && this.options.kind === "bitwarden") void this.cli(["lock"], {}, 4096).catch(() => undefined);
+  }
+
+  async hasManagedCandidate(name: string): Promise<boolean> {
+    if (this.options.kind !== "1password") throw new PasswordManagerError("invalid", "Unsupported manager.");
+    const result = await this.cli(["item", "list", "--vault", "IA", "--format", "json"], {}, 8 * 1024 * 1024);
+    const items = result.code === 0 ? parseJson(result.stdout) : undefined;
+    if (!Array.isArray(items)) throw new PasswordManagerError("failed", "Managed vault unavailable.");
+    const key = (value: string) => value.toLowerCase().replace(/[\p{Zs}\p{Pd}_]/gu, "_");
+    return items.some((value) => {
+      const item = record(value);
+      if (record(item.vault).name !== "IA" || typeof item.title !== "string" ||
+          !ONEPASSWORD_ID.test(boundedText(item.id)) || (item.state !== undefined && item.state !== "ACTIVE"))
+        throw new PasswordManagerError("failed", "Unconfirmed managed metadata.");
+      return key(item.title) === key(name) && ["LOGIN", "PASSWORD", "API_CREDENTIAL"].includes(String(item.category));
+    });
   }
 
   /** Item titles and field labels matching the query; values are dropped as soon as they are parsed. */

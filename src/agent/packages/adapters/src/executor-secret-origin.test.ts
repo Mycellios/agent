@@ -70,7 +70,7 @@ function recordingPrisma(models: Record<string, Record<string, unknown>>, calls:
   return prisma;
 }
 
-async function requestSecretWith(origin: string) {
+async function requestSecretWith(origin: string, saved: unknown[] = []) {
   const run = {
     id: "run-1",
     botId: "bot-1",
@@ -98,6 +98,7 @@ async function requestSecretWith(origin: string) {
   });
   const prisma = recordingPrisma(
     {
+      botSecret: { findMany: async ({ take }: { take?: number }) => saved.slice(0, take) },
       user: { findUniqueOrThrow: async () => ({ micoDefaults: {} }) },
       run: {
         findUnique: async () => run,
@@ -233,3 +234,16 @@ vi.mock("@mycellios/db", async (load) => ({
   claimMicoRun: vi.fn(async (prisma: AdmissionPrismaClient, _run: unknown, where: unknown, data: unknown) =>
     prisma.run.updateMany({ where, data } as Parameters<AdmissionPrismaClient["run"]["updateMany"]>[0])),
 }));
+
+it("checks saved variants in the same Mico without choosing an account", async () => {
+  const variant = { name: "site-login", origin: "https://www.example.test", auth: { type: "login" } };
+  const result = await requestSecretWith(PAGE_URL, [
+    ...Array.from({ length: 101 }, (_, i) => ({ ...variant, name: "other_" + i })), variant,
+  ]);
+  expect(result.everything).toContain('"orderBy":{"name":"asc"}');
+  expect(result.toolResults).toMatchObject([{ error: expect.stringContaining("spelling variant") }]);
+  expect(result.everything).toContain('"where":{"userId":"user-1","spaceId":"space-1","botId":"bot-1","origin":"https://www.example.test"},"select":{"name":true,"origin":true,"auth":true}');
+  for (const row of [{ ...variant, origin: "https://other.test" }, { ...variant, auth: { type: "bearer" } }]) {
+    expect((await requestSecretWith(PAGE_URL, [row])).toolResults).toMatchObject([{ details: { secret: "paused" } }]);
+  }
+});

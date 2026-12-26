@@ -666,7 +666,10 @@ export async function startHostComputerServer(options: {
           projectSessionId: input.projectSessionId,
           ...(input.projectSessionId ? { taskIsolation: "worktree-v1" } : {}),
           ...(appControlOffered(input.projectSessionId) ? { appControl: true } : {}),
-          ...(passwordManagerOffered(input) ? { passwordManager: 1 as const } : {}),
+          ...(passwordManagerOffered(input) ? {
+            passwordManager: 1 as const,
+            ...(passwords?.managedVault() ? { managedVault: 1 as const } : {}),
+          } : {}),
           ...(options.renderAnimation && !input.groupId && !input.projectSessionId ? { animationVideo: 1 as const, animationHostId } : {}),
           ...(t3CodeOffered() ? { t3Code: 1 as const } : {}),
           ...(input.groupId && !input.projectSessionId ? { groupFolders: groupGrants(input) } : {}),
