@@ -99,7 +99,7 @@ it.each(["m2", "m4"])("highlights the mounted message for a jump to %s inside a 
     blocks: [{ kind: "bot_message_received", fromBotId: name.toLowerCase(), fromBotName: name, intent: "status", text: `${name} is done` }],
   });
   const work: ThreadMessage = { ...message(3), blocks: [{ kind: "steps", steps: [{ label: "Checked", count: 1 }], durationMs: 1000 }] };
-  const transcript = foldPeerReplies([message(1, "user"), peer(2, "DevOps"), work, peer(4, "Analyst"), message(5)]);
+  const transcript = foldPeerReplies([message(1, "user"), peer(2, "DevOps"), work, peer(4, "Analyst"), message(5)], { includePeerReceipts: true });
   vi.stubGlobal("CSS", { escape: (id: string) => id });
   const animate = vi.fn();
   const { scrollTo: originalScroll, animate: originalAnimate } = Element.prototype;
