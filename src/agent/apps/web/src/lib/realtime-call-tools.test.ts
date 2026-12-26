@@ -188,6 +188,43 @@ describe("RealtimeCallTools", () => {
     expect(rpc.threads.send).toHaveBeenCalledOnce();
   });
 
+  it.each([
+    ["cancelled", "CANCELLED:"],
+    ["waiting_takeover", "WAITING:"],
+    ["waiting_input", "WAITING:"],
+    ["completed", "UNAVAILABLE:"],
+  ])("reports %s without inventing a result", async (status, prefix) => {
+    const { tools } = setup([snapshot([]), snapshot([], { id: "one", status })]);
+    tools.transcriptDone("item", "¿Cómo va el encargo?");
+    expect(await tools.run("c", "ask_mico", '{"request":"comprueba el encargo"}')).toMatch(
+      new RegExp("^" + prefix),
+    );
+  });
+
+  it("does not announce a pending approval as finished", async () => {
+    const { tools, notify } = setup([
+      snapshot([]),
+      snapshot([], { id: "run-1", status: "running" }),
+      snapshot([approval()], { id: "run-1", status: "waiting_input" }),
+    ]);
+    tools.transcriptDone("item", "Comprueba el borrador");
+    await tools.run("c", "ask_mico", '{"request":"comprueba el borrador"}');
+    await vi.waitFor(() => expect(notify).toHaveBeenCalledOnce());
+    expect(notify.mock.calls[0]?.[0]).toContain("WAITING FOR APPROVAL");
+    expect(notify.mock.calls[0]?.[0]).not.toContain("finished");
+  });
+
+  it("excludes draft and subagent messages when recalling a previous call", async () => {
+    const { tools } = setup([snapshot([
+      message("saved", "bot", "Confirmado con recibo"),
+      message("progress:1", "bot", "Borrador"),
+      message("subagent:1", "bot", "Trabajo interno"),
+    ])]);
+    const result = await tools.run("read", "read_conversation", "{}");
+    expect(result).toContain("Confirmado con recibo");
+    expect(result).not.toMatch(/Borrador|Trabajo interno/);
+  });
+
   it("hands back a receipt for slow work and mentions the result later", async () => {
     const running = snapshot([message("m1", "bot", "Hi")], { id: "run-2", status: "running" });
     const done = snapshot(

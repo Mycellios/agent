@@ -1,5 +1,6 @@
 ### Fixed
 
+- Live calls distinguish cancelled, pending and unavailable results, and skip internal drafts when recalling prior conversations.
 - Live voice releases the microphone at hang-up and waits for outstanding requests before filing the call summary.
 - Live calls discard duplicate orders and stale approvals if the caller interrupts or hangs up while a request is being checked.
 - Hanging up while the phone prepares dictation prevents the microphone from starting late. A cancelled turn can no longer interrupt a new one.

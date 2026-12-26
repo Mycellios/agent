@@ -2355,7 +2355,9 @@
   so the caller-side endCall RPC follows outstanding writes. Never retry uncertain
   work or treat hang-up as consent. Check call-session and threads.endCall regressions.
   Direct voice turns subscribe from the pre-send cursor. Events wake a scoped
-  read of saved replies, never speech from unconfirmed drafts. Live calls return
+  read of saved replies, never speech from unconfirmed drafts. Never announce a cancellation, pending input or missing result
+  as success. Exclude progress and subagent drafts when recalling prior turns.
+  Live calls return
   a still-working notice after a 900 ms wait and watch for completion.
   Keep the paid live switch explicit and visible in the main Voice settings.
   Verify voice-wallet, voice-qwen (including isolated PostgreSQL), voice-realtime, realtime-call(-tools), call-session and voice-scenarios tests;

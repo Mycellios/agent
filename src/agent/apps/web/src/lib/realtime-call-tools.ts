@@ -48,6 +48,10 @@ function pendingAsk(snapshot: Snapshot | null) {
   return null;
 }
 
+function savedMessage(id: string) {
+  return !id.startsWith("progress:") && !id.startsWith("subagent:");
+}
+
 function clip(text: string) {
   return text.length > MAX_SPOKEN_REPLY ? `${text.slice(0, MAX_SPOKEN_REPLY)}…` : text;
 }
@@ -256,7 +260,7 @@ export class RealtimeCallTools {
     if (!settled) return null;
     const replies = snapshot.messages.filter(
       (message) => message.role === "bot" && !known.has(message.id) && (!runId || message.runId === runId) &&
-        !message.id.startsWith("progress:") && !message.id.startsWith("subagent:"),
+        savedMessage(message.id),
     );
     if (runId && !run && !replies.length) return null;
     const text = replies
@@ -273,7 +277,14 @@ export class RealtimeCallTools {
     if (ask)
       return `REPLY: ${clip(text)}\nQUESTION FOR THE PERSON: "${clip(ask.block.text)}". Their next request answers it.`;
     if (run?.status === "failed") return `FAILED: ${clip(text) || "the request did not finish."}`;
-    return `REPLY: ${clip(text) || "done, with nothing to say."}`;
+    if (run?.status === "cancelled") return "CANCELLED: the request was cancelled. Do not retry it.";
+    if (run?.status === "waiting_takeover") return "WAITING: the person needs to take over on screen.";
+    if (run?.status === "waiting_input") return "WAITING: input is needed. Check the conversation.";
+    if (!text.trim()) {
+      if (!run) return null;
+      return "UNAVAILABLE: no saved result. Do not claim success or repeat the request.";
+    }
+    return `REPLY: ${clip(text)}`;
   }
 
   private async watchInBackground(known: ReadonlySet<string>, feed = this.replyFeed(), runId?: string) {
@@ -286,7 +297,7 @@ export class RealtimeCallTools {
       if (outcome) {
         feed.close();
         this.options.notify(
-          `NOTICE: ${this.options.micoName} finished the earlier request. ${outcome}`,
+          `NOTICE: ${this.options.micoName} has an update on the earlier request. ${outcome}`,
         );
         return;
       }
@@ -302,7 +313,7 @@ export class RealtimeCallTools {
       return "ERROR: the conversation could not be read.";
     }
     const lines = (snapshot?.messages ?? [])
-      .filter((message) => message.role === "bot" || message.role === "user")
+      .filter((message) => message.role === "user" || (message.role === "bot" && savedMessage(message.id)))
       .slice(-8)
       .map((message) => {
         const text = speechFromBlocks(message.blocks).replace(/\s+/g, " ").trim();
@@ -360,7 +371,9 @@ export class RealtimeCallTools {
       return "UNCERTAIN: the answer may not have been saved. Do not answer again; tell the person to check the screen.";
     }
     if (decision === "deny") return "ANSWERED: denied.";
-    void this.watchInBackground(new Set(snapshot?.messages.map((message) => message.id)));
+    void this.watchInBackground(
+      new Set(snapshot?.messages.map((message) => message.id)), undefined, ask.message.runId ?? undefined,
+    );
     return `ANSWERED: allowed once. ${this.options.micoName} continues; the result will arrive as a notice.`;
   }
 }
