@@ -23,3 +23,30 @@ it.skipIf(process.platform !== "win32")("owns independent trees when host and ru
   owned[0]!.tree.kill(); owned[0]!.tree.close();
   expect(owned[1]!.tree.alive()).toBe(true);
 }, 30000);
+
+it.skipIf(process.platform !== "win32")("withholds the Windows command when lowering integrity fails", async () => {
+  const integrity = await import("./command-sandbox-win32.js");
+  const { NativeCommandStartupError, spawnOwnedCommand } = await import("./desktop-process-tree.js");
+  const lower = vi.spyOn(integrity, "lowerProcessIntegrity").mockImplementation(() => {
+    throw new Error("fixture failure");
+  });
+  try {
+    const command = spawnOwnedCommand(
+      [process.execPath, "-e", "process.stdout.write('command ran')"],
+      process.cwd(),
+      { SystemRoot: process.env.SystemRoot, TEMP: process.env.TEMP },
+      { lowIntegrity: true },
+    );
+    owned.push(command);
+    const errors: Error[] = [];
+    let stdout = "";
+    command.child.on("error", (error) => errors.push(error));
+    command.child.stdout.on("data", (chunk: Buffer) => { stdout += chunk.toString("utf8"); });
+    await new Promise<void>((resolve) => command.child.once("close", () => resolve()));
+    expect(lower).toHaveBeenCalledOnce();
+    expect(errors).toContainEqual(expect.any(NativeCommandStartupError));
+    expect(stdout).toBe("");
+  } finally {
+    lower.mockRestore();
+  }
+});

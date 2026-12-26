@@ -17,6 +17,13 @@ export class NativeCommandOutputError extends Error {
   }
 }
 
+export class NativeCommandStartupError extends Error {
+  constructor() {
+    super("The command sandbox could not restrict this command; it did not run.");
+    this.name = "NativeCommandStartupError";
+  }
+}
+
 let windowsApi: ReturnType<typeof loadWindowsApi> | undefined;
 function loadWindowsApi() {
   const library = koffi.load("kernel32.dll");
@@ -124,13 +131,19 @@ process.stdin.on('end', () => {
 });
 `;
 
+const WINDOWS_SANDBOX_READY_TIMEOUT_MS = 10_000;
+const WINDOWS_SANDBOX_READY_MARKER = "R";
+const WINDOWS_SANDBOX_WRAPPER = WINDOWS_COMMAND_WRAPPER + `
+new (require('node:net').Socket)({ fd: 3, readable: false, writable: true }).end('${WINDOWS_SANDBOX_READY_MARKER}');
+`;
+
 export function spawnOwnedCommand(
   argv: string[],
   cwd: string,
   env: NodeJS.ProcessEnv,
   /**
-   * Windows command sandbox: lower the waiting wrapper to Low integrity inside its Job before
-   * it receives the command, so the command and its descendants inherit the restricted token.
+   * Wait for the Windows wrapper to initialize inside its Job, then lower its integrity
+   * before sending anything over stdin.
    */
   options: { lowIntegrity?: boolean } = {},
 ): {
@@ -138,9 +151,12 @@ export function spawnOwnedCommand(
   tree: NativeProcessTree;
 } {
   const windows = process.platform === "win32";
+  const waitForReady = options.lowIntegrity === true;
+  if (waitForReady && !windows) throw new NativeCommandStartupError();
+  const wrapper = waitForReady ? WINDOWS_SANDBOX_WRAPPER : WINDOWS_COMMAND_WRAPPER;
   const child = spawn(
     windows ? process.execPath : argv[0]!,
-    windows ? ["-e", WINDOWS_COMMAND_WRAPPER] : argv.slice(1),
+    windows ? ["-e", wrapper] : argv.slice(1),
     {
       cwd,
       env: windows ? { ...env, ELECTRON_RUN_AS_NODE: "1" } : env,
@@ -148,9 +164,9 @@ export function spawnOwnedCommand(
       shell: false,
       windowsHide: true,
       // Electron on Windows needs asynchronous handles for concurrent shell reads.
-      stdio: "overlapped",
+      stdio: waitForReady ? ["overlapped", "overlapped", "overlapped", "overlapped"] : "overlapped",
     },
-  );
+  ) as ChildProcessWithoutNullStreams;
   // Install stream guards before ownership/setup or any asynchronous consumer can run.
   // A pipe error must not reach Electron's blocking uncaught-exception dialog.
   child.on("error", () => undefined);
@@ -189,19 +205,47 @@ export function spawnOwnedCommand(
     child.kill("SIGKILL");
     throw error;
   }
-  if (options.lowIntegrity) {
-    try {
-      if (!windows || !pid) throw new Error("The Windows command sandbox needs Windows");
-      lowerProcessIntegrity(pid);
-    } catch (error) {
-      // Fail closed: the command never reaches an unrestricted wrapper.
-      child.on("error", () => undefined);
+  if (waitForReady) {
+    const ready = child.stdio[3];
+    if (!pid || !ready || !("read" in ready)) {
       tree.kill();
       tree.close();
-      child.kill("SIGKILL");
-      throw error;
+      child.kill();
+      throw new NativeCommandStartupError();
     }
-  }
-  if (windows) child.stdin.end(JSON.stringify({ argv, env }));
+    let pending = true;
+    const stopWaiting = () => {
+      if (!pending) return;
+      pending = false;
+      clearTimeout(deadline);
+      ready.destroy();
+    };
+    const fail = () => {
+      if (!pending) return;
+      stopWaiting();
+      if (child.exitCode !== null || child.signalCode !== null) return;
+      tree.kill();
+      child.emit("error", new NativeCommandStartupError());
+    };
+    const deadline = setTimeout(fail, WINDOWS_SANDBOX_READY_TIMEOUT_MS);
+    deadline.unref();
+    child.once("exit", stopWaiting);
+    ready.on("error", fail);
+    ready.once("close", fail);
+    ready.once("data", (chunk: Buffer) => {
+      if (!pending) return;
+      if (chunk.toString("utf8") !== WINDOWS_SANDBOX_READY_MARKER ||
+          child.exitCode !== null || child.signalCode !== null) return fail();
+      try {
+        lowerProcessIntegrity(pid);
+      } catch {
+        fail();
+        return;
+      }
+      stopWaiting();
+      child.stdin.end(JSON.stringify({ argv, env }));
+    });
+  } else if (windows) child.stdin.end(JSON.stringify({ argv, env }));
+
   return { child, tree };
 }
