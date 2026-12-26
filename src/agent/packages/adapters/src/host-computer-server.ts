@@ -645,6 +645,7 @@ export async function startHostComputerServer(options: {
           ...(wantsEngines ? { nativeEngines: engineState?.engines ?? await options.agentRuntime?.nativeEngines?.() } : {}),
           ...(engineState?.signedOut.length ? { signedOutEngines: engineState.signedOut } : {}),
           ...(engineState?.signedIn?.length ? { signedInEngines: engineState.signedIn } : {}),
+          ...(engineState?.desktopQuotaContinuation === true ? { desktopQuotaContinuation: true as const } : {}),
           ...(engineState?.models && Object.keys(engineState.models).length ? { nativeModels: engineState.models } : {}),
           ...(engineState?.account && options.agentRuntime?.nativeEngineAccount ? {
             engineAccount: 1 as const,
