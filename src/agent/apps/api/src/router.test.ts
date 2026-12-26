@@ -1256,7 +1256,7 @@ describe("MCP per-Mico exceptions", () => {
     } as unknown as PrismaClient;
     const deps = { prisma, env: { defaultProvider: "fake", defaultModel: "fake-model",
       webOrigin: "http://127.0.0.1:5173", screenProxySecret: "fake-test-secret", sandboxProvider: "fake" },
-      dataDir: "/tmp/rakazo-router-test" } as unknown as RouterDeps;
+      dataDir: "/tmp/mcp-access-test" } as unknown as RouterDeps;
     const client = createRouterClient(createRouter(deps), { context: { actor } as never });
     return { api: client.mcp.assignments, grant, server, threads, prisma };
   }
