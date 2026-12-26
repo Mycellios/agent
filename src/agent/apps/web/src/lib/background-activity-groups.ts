@@ -1,0 +1,65 @@
+import type { ThreadMessage } from "@mycellios/contracts";
+import type { ThreadItem } from "@mycellios/core";
+import { isPeerReceiptBlocks } from "@mycellios/core";
+import { routineRunBlock } from "./routine-run-groups";
+
+/** A run of consecutive background rows folded behind one line. */
+export interface BackgroundActivityGroup {
+  /** The first member's id: the line is drawn there. */
+  key: string;
+  memberIds: string[];
+}
+
+const PEER_UPDATE_INTENTS = new Set(["fyi", "result", "status"]);
+
+/**
+ * Background is what needs nothing from the person: a routine run that ended
+ * without failure, or a peer update that asks for nothing. Failures, paused
+ * runs, peer requests and questions, and anything else, break a run.
+ */
+export function isBackgroundActivity(message: ThreadMessage): boolean {
+  const routine = routineRunBlock(message);
+  if (routine) return routine.status === "reported" || routine.status === "quiet";
+  if (!isPeerReceiptBlocks(message.blocks)) return false;
+  return message.blocks.every(
+    (block) =>
+      (block.kind === "bot_message_sent" || block.kind === "bot_message_received") &&
+      block.intent !== undefined &&
+      PEER_UPDATE_INTENTS.has(block.intent),
+  );
+}
+
+/**
+ * Groups runs of two or more consecutive background messages. Unread and day
+ * boundaries break a run so those markers stay where the reader expects them.
+ */
+export function backgroundActivityGroups(
+  items: readonly ThreadItem<ThreadMessage>[],
+  isBoundary?: (message: ThreadMessage) => boolean,
+): Map<string, BackgroundActivityGroup> {
+  const byMember = new Map<string, BackgroundActivityGroup>();
+  let run: string[] = [];
+  const close = () => {
+    if (run.length >= 2) {
+      const group: BackgroundActivityGroup = { key: run[0]!, memberIds: [...run] };
+      for (const id of run) byMember.set(id, group);
+    }
+    run = [];
+  };
+  for (const item of items) {
+    if (item.kind !== "message") {
+      close();
+      continue;
+    }
+    if (run.length && isBoundary?.(item.message)) {
+      close();
+    }
+    if (isBackgroundActivity(item.message)) {
+      run.push(item.message.id);
+    } else {
+      close();
+    }
+  }
+  close();
+  return byMember;
+}

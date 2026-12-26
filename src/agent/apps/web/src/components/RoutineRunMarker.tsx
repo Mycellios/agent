@@ -79,7 +79,7 @@ export function RoutineRunMarker({
   if (!open && revealMessageId && runs.some(run => run.id === revealMessageId)) setOpen(true);
   const time = (at: string) =>
     new Date(at).toLocaleTimeString(locale || "en", { hour: "numeric", minute: "2-digit" });
-  const rowClass = "flex min-h-6 w-fit max-w-full items-center gap-1.5 py-0.5 text-[12px]";
+  const rowClass = "flex min-h-11 w-fit max-w-full items-center gap-2 py-1.5 text-sm";
   if (runs.length === 1) {
     return (
       <div

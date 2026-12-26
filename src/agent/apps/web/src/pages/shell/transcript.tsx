@@ -1,4 +1,6 @@
 import { PeerExchangeSummary } from "../../components/ai/PeerExchangeSummary";
+import { BackgroundActivitySummary } from "../../components/ai/BackgroundActivitySummary";
+import { backgroundActivityGroups } from "../../lib/background-activity-groups";
 import { joinMessageBubbles } from "../../lib/message-bubble-group";
 import { endedWithoutReply } from "../../lib/ended-without-reply";
 import { peerExchanges } from "../../lib/peer-exchange-groups";
@@ -368,6 +370,11 @@ export const Transcript = memo(function Transcript({
   ), [natural, showToolActivity, threadItems, unreadDividerId]);
   // Routine runs that worked in their own conversation: one line per stretch of one routine.
   const routineGroupOf = useMemo(() => routineRunGroups(threadItems), [threadItems]);
+  // Consecutive routine successes and peer updates fold behind one line.
+  const backgroundGroupOf = useMemo(
+    () => backgroundActivityGroups(threadItems, (message) => message.id === unreadDividerId || separatorIds.has(message.id)),
+    [threadItems, unreadDividerId, separatorIds],
+  );
   const [renderedItems, setRenderedItems] = useState(INITIAL_TRANSCRIPT_ITEMS);
   const hasMessageAnchor = Boolean(scrollRequest) || unreadAfterSeq != null;
   let firstItem = 0;
@@ -379,7 +386,7 @@ export const Transcript = memo(function Transcript({
     if (lastVisibleIndex >= 0) firstItem = Math.min(firstItem, lastVisibleIndex);
     const start = threadItems[firstItem];
     if (start?.kind === "message") {
-      const groupStart = routineGroupOf.get(start.message.id)?.key ?? exchangeOf.get(start.message.id)?.key;
+      const groupStart = backgroundGroupOf.get(start.message.id)?.key ?? routineGroupOf.get(start.message.id)?.key ?? exchangeOf.get(start.message.id)?.key;
       if (groupStart) firstItem = threadItems.findIndex(item => item.kind === "message" && item.message.id === groupStart);
     }
   }
@@ -423,6 +430,22 @@ export const Transcript = memo(function Transcript({
     if (!key) return;
     setOpenExchanges((open) => (open.has(key) ? open : new Set(open).add(key)));
   }, [scrollRequest, exchangeOf]);
+  const [openBackground, setOpenBackground] = useState<ReadonlySet<string>>(() => new Set());
+  const toggleBackground = useCallback((key: string) => {
+    following.current = false;
+    autoScrolling.current = false;
+    setOpenBackground((open) => {
+      const next = new Set(open);
+      if (!next.delete(key)) next.add(key);
+      return next;
+    });
+  }, []);
+  // A jump, search highlight or quote to a folded background row opens it first.
+  useLayoutEffect(() => {
+    const key = scrollRequest && backgroundGroupOf.get(scrollRequest.messageId)?.key;
+    if (!key) return;
+    setOpenBackground((open) => (open.has(key) ? open : new Set(open).add(key)));
+  }, [scrollRequest, backgroundGroupOf]);
   const showResponseCost = useSyncExternalStore(
     subscribeResponseCost,
     getResponseCostVisible,
@@ -874,7 +897,35 @@ export const Transcript = memo(function Transcript({
             message.id.startsWith("progress:") &&
             (message.id === `progress:${activeRun.id}` || message.runId === activeRun.id));
           if (!messageHasVisibleBlocks(message.blocks, messageToolActivity)) return null;
-          const routineGroup = routineGroupOf.get(message.id);
+          const backgroundGroup = backgroundGroupOf.get(message.id);
+          const backgroundOpen = backgroundGroup ? openBackground.has(backgroundGroup.key) : false;
+          if (backgroundGroup && !backgroundOpen) {
+            if (backgroundGroup.key !== message.id) return null;
+            const holdsUnread = backgroundGroup.memberIds.some((id) => id === unreadDividerId);
+            return (
+              <Fragment key={message.id}>
+                {compactMessageActions && separatorIds.has(message.id) ? (
+                  <TimeSeparator createdAt={message.createdAt} locale={i18n.locale || "en"} />
+                ) : null}
+                {holdsUnread ? <UnreadDivider afterSeparator={separatorIds.has(message.id)} /> : null}
+                <div data-message-id={message.id} data-message-role={message.role} className="relative py-0.5">
+                  <BackgroundActivitySummary
+                    count={backgroundGroup.memberIds.length}
+                    open={false}
+                    onToggle={() => toggleBackground(backgroundGroup.key)}
+                  />
+                </div>
+              </Fragment>
+            );
+          }
+          const backgroundSummary = backgroundGroup && backgroundOpen && backgroundGroup.key === message.id ? (
+            <BackgroundActivitySummary
+              count={backgroundGroup.memberIds.length}
+              open
+              onToggle={() => toggleBackground(backgroundGroup.key)}
+            />
+          ) : null;
+          const routineGroup = backgroundOpen ? undefined : routineGroupOf.get(message.id);
           if (routineGroup) {
             if (routineGroup.key !== message.id) return null;
             const holdsUnread = routineGroup.memberIds.some((id) => id === unreadDividerId);
@@ -893,9 +944,9 @@ export const Transcript = memo(function Transcript({
               </Fragment>
             );
           }
-          const exchange = exchangeOf.get(message.id);
+          const exchange = backgroundOpen ? undefined : exchangeOf.get(message.id);
           const exchangeOpen = exchange ? openExchanges.has(exchange.key) : false;
-          const exchangeSummary = exchange && exchange.key === message.id ? (
+          const exchangeSummary = backgroundSummary ?? (exchange && exchange.key === message.id ? (
             <PeerExchangeSummary
               count={exchange.receiptCount}
               peers={exchange.peers}
@@ -905,7 +956,7 @@ export const Transcript = memo(function Transcript({
               open={exchangeOpen}
               onToggle={() => toggleExchange(exchange.key)}
             />
-          ) : null;
+          ) : null);
           if (exchange && !exchangeOpen) {
             if (!exchangeSummary) return null;
             const holdsUnread = exchange.memberIds.some((id) => id === unreadDividerId);
@@ -926,7 +977,11 @@ export const Transcript = memo(function Transcript({
           const joinsPrevious = joinMessageBubbles(before?.kind === "message" ? before.message : undefined, message, separatorIds.has(message.id) || message.id === unreadDividerId);
           const joinsNext = joinMessageBubbles(message, after?.kind === "message" ? after.message : undefined, Boolean(after?.kind === "message" && (separatorIds.has(after.message.id) || after.message.id === unreadDividerId)));
           const peerReceipt = isPeerReceiptBlocks(message.blocks);
-          const deleteMessage = message.role === "user" && message.runId && !peerReceipt &&
+          // Mirrors message-view's fromPerson: only text/files/images the person
+          // wrote go right; peer, task and routine rows stay left.
+          const personWritten = message.role === "user" && message.blocks.length > 0 &&
+            message.blocks.every((block) => block.kind === "text" || block.kind === "file" || block.kind === "image" || block.kind === "thread_link");
+          const deleteMessage = personWritten && message.runId && !peerReceipt &&
             !message.blocks.some(block => block.kind === "task_brief" || block.kind === "channel_message")
             ? onDeleteMessage : undefined;
           const messageReactions = reactionView.reactions.get(message.id);
@@ -964,7 +1019,7 @@ export const Transcript = memo(function Transcript({
                   className={
                     peerReceipt
                       ? undefined
-                      : `relative flex ${message.role === "user" ? "justify-end" : "justify-start"}`
+                      : `relative flex ${personWritten ? "justify-end" : "justify-start"}`
                   }
                 >
                   <div
@@ -1056,7 +1111,7 @@ export const Transcript = memo(function Transcript({
                     data-testid="message-reactions"
                     className={cn(
                       "mt-1 flex flex-wrap gap-1",
-                      message.role === "user" && "justify-end",
+                      personWritten && "justify-end",
                     )}
                   >
                     {[...messageReactions].map(([emoji, count]) => (

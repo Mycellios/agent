@@ -191,6 +191,7 @@ export function AskCard({
   if (answered && !secretInput && !approvalActions && !block.instructionUpdate) {
     return (
       <AnsweredQuestion
+        questionText={block.text}
         answer={showAnswer ? (displayedAnswer ? selectedAskActionLabel(displayedAnswer, askActions) : t`Answered`) : undefined}
         question={
           <>

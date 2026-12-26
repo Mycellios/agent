@@ -6471,9 +6471,6 @@ msgstr "Viewing another model. The default above stays active until you save or 
 msgid "Your answer"
 msgstr "Your answer"
 
-msgid "View question"
-msgstr "View question"
-
 #: src/components/MycelliosCredits.tsx
 msgid "Promotional grant, separate from earned credits"
 msgstr "Promotional grant, separate from earned credits"
@@ -13764,14 +13761,6 @@ msgstr "Delegated"
 #: src/components/MicoTaskTabs.tsx
 msgid "Other"
 msgstr "Other"
-
-#: src/components/TaskReportCard.tsx
-msgid "Show the update from {name}"
-msgstr "Show the update from {name}"
-
-#: src/components/TaskReportCard.tsx
-msgid "Hide the update from {name}"
-msgstr "Hide the update from {name}"
 
 #: src/pages/shell/message-view.tsx
 msgid "From {author}"
@@ -21661,3 +21650,27 @@ msgstr "{more} more"
 #: src/components/SidebarMicoConversations.tsx
 msgid "Conversation archived"
 msgstr "Conversation archived"
+
+#: src/components/ai/BackgroundActivitySummary.tsx
+msgid "Background activity"
+msgstr "Background activity"
+
+#: src/components/AnsweredQuestion.tsx
+msgid "Answered question"
+msgstr "Answered question"
+
+#: src/components/AnsweredQuestion.tsx
+msgid "Answered question · {excerpt}"
+msgstr "Answered question · {excerpt}"
+
+#: src/components/TaskReportCard.tsx
+msgid "Result from {name} · {title}"
+msgstr "Result from {name} · {title}"
+
+#: src/components/TaskReportCard.tsx
+msgid "Show the result from {name}"
+msgstr "Show the result from {name}"
+
+#: src/components/TaskReportCard.tsx
+msgid "Hide the result from {name}"
+msgstr "Hide the result from {name}"

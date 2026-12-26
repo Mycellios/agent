@@ -106,7 +106,7 @@ export function QuestionnaireCard({ block, canAnswer, showAnswer = true, onAnswe
   if (answered) {
     const answer = block.status === "answered" ? block.answer : accepted;
     const selected = block.actions?.find(action => action.id === answer)?.label;
-    return <AnsweredQuestion answer={showAnswer ? (answer === SKIPPED ? t`Skipped` : selected ?? answer ?? t`Answered`) : undefined}
+    return <AnsweredQuestion questionText={questions[0]?.question} answer={showAnswer ? (answer === SKIPPED ? t`Skipped` : selected ?? answer ?? t`Answered`) : undefined}
       question={questions.map((question, index) => <div key={question.id} className={index ? "mt-2" : undefined}><ChatMarkdown>{question.question}</ChatMarkdown></div>)} />;
   }
   return <div className="w-full min-w-0 max-w-md">

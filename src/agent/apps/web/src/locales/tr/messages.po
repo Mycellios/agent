@@ -6527,14 +6527,6 @@ msgstr "Devredildi"
 msgid "Other"
 msgstr "Diğer"
 
-#: src/components/TaskReportCard.tsx
-msgid "Show the update from {name}"
-msgstr "{name} tarafından gelen güncellemeyi göster"
-
-#: src/components/TaskReportCard.tsx
-msgid "Hide the update from {name}"
-msgstr "{name} tarafından gelen güncellemeyi gizle"
-
 #: src/pages/shell/message-view.tsx
 msgid "From {author}"
 msgstr "{author} tarafından"
@@ -9085,3 +9077,27 @@ msgstr "Conversation archived"
 #: src/components/SidebarMicoConversations.tsx
 msgid "Close tab"
 msgstr "Close tab"
+
+#: src/components/ai/BackgroundActivitySummary.tsx
+msgid "Background activity"
+msgstr "Background activity"
+
+#: src/components/AnsweredQuestion.tsx
+msgid "Answered question"
+msgstr "Answered question"
+
+#: src/components/AnsweredQuestion.tsx
+msgid "Answered question · {excerpt}"
+msgstr "Answered question · {excerpt}"
+
+#: src/components/TaskReportCard.tsx
+msgid "Result from {name} · {title}"
+msgstr "Result from {name} · {title}"
+
+#: src/components/TaskReportCard.tsx
+msgid "Show the result from {name}"
+msgstr "Show the result from {name}"
+
+#: src/components/TaskReportCard.tsx
+msgid "Hide the result from {name}"
+msgstr "Hide the result from {name}"

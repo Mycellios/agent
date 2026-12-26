@@ -131,7 +131,7 @@ it("keeps the question disclosure and shows a composer answer only in its own me
   };
   const answersShownAsMessages = composerAnswers([question, reply]).get(question.id);
   renderMessage(question.blocks, missingBot, undefined, { answersShownAsMessages });
-  expect(container.querySelector("summary")?.textContent).toBe("View question");
+  expect(container.querySelector('[data-testid="answered-question-row"]')?.textContent).toContain("Answered question · Which hours?");
   expect(container.textContent).toContain("Which hours?");
   expect(container.textContent).not.toContain("10 and 19");
 
@@ -394,7 +394,7 @@ it("folds a task report in the main chat behind an update marker that opens its 
     ],
   });
   const toggle = container.querySelector<HTMLButtonElement>('[data-testid="task-report-toggle"]')!;
-  expect(toggle.textContent).toContain("Update from Mico");
+  expect(toggle.textContent).toContain("Result from Mico · Forum thread");
   expect(toggle.getAttribute("aria-expanded")).toBe("false");
   expect(container.textContent).not.toContain("The draft is ready.");
   expect(container.querySelector('[data-testid="message-user-bubble"]')).toBeNull();
@@ -465,10 +465,20 @@ it("labels teammate messages by what they ask and keeps their text folded until 
   renderMessage([{ kind: "bot_message_received", fromBotId: "a", fromBotName: "Analyst", text: "Moved to Friday", intent: "fyi" }], existingBot, undefined, { role: "user" });
   expect(label()).toBe("Update from Analyst");
   expect(container.textContent).not.toContain("Moved to Friday");
-  const toggle = container.querySelector<HTMLButtonElement>('[data-testid="peer-replies-toggle"]')!;
-  expect(toggle.getAttribute("aria-label")).toBe("Expand Update from Analyst");
+  const toggle = container.querySelector<HTMLButtonElement>('[data-testid="peer-receipt-chip"]')!;
+  expect(toggle.getAttribute("aria-label")).toBe("Update from Analyst");
+  expect(toggle.getAttribute("aria-expanded")).toBe("false");
   act(() => toggle.click());
+  expect(toggle.getAttribute("aria-expanded")).toBe("true");
   expect(container.querySelector('[data-testid="peer-message-body"]')?.textContent).toBe("Moved to Friday");
+  expect(container.querySelector('[data-testid="peer-open-conversation"]')?.textContent).toBe("Open conversation");
+});
+
+it("keeps a peer update on the left when stored as a user-role message", () => {
+  renderMessage([{ kind: "bot_message_received", fromBotId: "a", fromBotName: "Analyst", text: "Moved to Friday", intent: "fyi" }], existingBot, undefined, { role: "user" });
+  const chip = container.querySelector('[data-testid="peer-receipt-chip"]')!;
+  expect(chip.closest(".flex-col")?.className).not.toContain("items-end");
+  expect(container.querySelector('[data-testid="message-user-bubble"]')).toBeNull();
 });
 
 const menuItem = (text: string) =>

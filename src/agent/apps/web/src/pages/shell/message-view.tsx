@@ -7,7 +7,7 @@ import { BotAvatar, Button, cn, resolvePersonaColorDef } from "@mycellios/ui-web
 import { ArrowRightLeft, UserRound } from "lucide-react";
 import { memo, useCallback, useEffect, useMemo, useState, type ComponentProps, type ReactNode } from "react";
 import { ArtifactFileCard } from "../../components/ArtifactFileCard";
-import { AskCard, isPersonAnsweredAsk } from "../../components/AskCard";
+import { AskCard } from "../../components/AskCard";
 import { CollaborationMarker } from "../../components/ai/CollaborationMarker";
 import { CloudAgentCard } from "../../components/CloudAgentCard";
 import {
@@ -379,10 +379,13 @@ export const MessageView = memo(function MessageView({
       </>
     );
   }
-  // Task briefs and reports come from the Mico, not the person, so they stay on its side.
+  // Only text, files and images the person wrote go on their side. Peer updates,
+  // task briefs and reports, routine runs and asks all come from a Mico, so
+  // they stay on the left even when stored as user-role messages.
   const fromPerson =
     message.role === "user" &&
-    !blocks.some((block) => block.kind === "task_report" || block.kind === "task_brief");
+    blocks.length > 0 &&
+    blocks.every((block) => block.kind === "text" || block.kind === "file" || block.kind === "image" || block.kind === "thread_link");
   return (
     <>
       {messageContext}
@@ -446,15 +449,13 @@ export const MessageView = memo(function MessageView({
                 color={peerBot(peerBotId)?.color ?? FALLBACK_BOT_COLOR}
                 identity={peerBotId}
                 label={label}
-                onClick={() => onOpenPeerMessages({ peerBotId, peerBotName: firstPeer })}
+                onOpenConversation={() => onOpenPeerMessages({ peerBotId, peerBotName: firstPeer })}
+                openConversationLabel={t`Open conversation`}
                 body={block.text}
-                toggleLabels={{ expand: t`Expand ${label}`, collapse: t`Collapse ${label}` }}
                 replies={
                   !sent && peerReplies
                     ? {
                         expanded: peerReplies === "expanded",
-                        label:
-                          peerReplies === "expanded" ? t`Collapse ${label}` : t`Expand ${label}`,
                         onToggle: () => onTogglePeerReplies(message.id),
                       }
                     : undefined
@@ -671,7 +672,7 @@ export const MessageView = memo(function MessageView({
             return (
               <div
                 key={i}
-                className={`flex ${message.role === "user" ? "justify-end" : "justify-start"}`}
+                className={`flex ${fromPerson ? "justify-end" : "justify-start"}`}
               >
                 <ArtifactFileCard
                   target={artifactTarget}
@@ -685,7 +686,7 @@ export const MessageView = memo(function MessageView({
           }
           if (block.kind === "thread_link") {
             return (
-              <div key={i} className={`flex ${message.role === "user" ? "justify-end" : "justify-start"}`}>
+              <div key={i} className={`flex ${fromPerson ? "justify-end" : "justify-start"}`}>
                 <ThreadLinkChip botId={block.botId} threadId={block.threadId} title={block.title} />
               </div>
             );
@@ -752,7 +753,7 @@ export const MessageView = memo(function MessageView({
               <div
                 key={i}
                 // The person's answer sits on their side of the transcript.
-                className={cn("relative w-full min-w-0 max-w-xl", isPersonAnsweredAsk(block) && "self-end")}
+                className="relative w-full min-w-0 max-w-xl"
               >
                 <AskCard
                   messageId={message.id}

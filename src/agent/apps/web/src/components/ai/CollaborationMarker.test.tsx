@@ -3,87 +3,63 @@ import { describe, expect, it } from "vitest";
 import { ActiveBotGlyph, CollaborationMarker } from "./CollaborationMarker";
 
 describe("collaboration transcript markers", () => {
-  it("shows a left-aligned peer event with its avatar and full label", () => {
+  it("shows one left activity row with chevron, avatar and full label", () => {
     const html = renderToString(
       <CollaborationMarker
         ariaLabel="Message from Research"
         color="#14B8A6"
         identity="research"
         label="Message from Research"
-        onClick={() => undefined}
+        onOpenConversation={() => undefined}
+        openConversationLabel="Open conversation"
       />,
     );
 
     expect(html).toContain('data-testid="peer-receipt-chip"');
     expect(html).toContain('aria-label="Message from Research"');
-    expect(html).toContain('class="flex max-w-full justify-start"');
-    expect(html).toContain('class="inline-flex max-w-full');
-    expect(html).toContain('class="truncate"');
+    expect(html).toContain('aria-expanded="false"');
+    expect(html).toContain('class="flex min-h-11');
     expect(html).toContain('data-mico-avatar="plush"');
     expect(html).toContain("Message from Research");
+    expect(html).not.toContain("Open conversation");
     expect(html).not.toContain("{peer}");
   });
 
-  it("adds a collapsed toggle only when the marker has folded replies", () => {
-    const marker = (replies?: { expanded: boolean; label: string; onToggle: () => void }) =>
-      renderToString(
-        <CollaborationMarker
-          ariaLabel="Message from Research"
-          color="#14B8A6"
-          identity="research"
-          label="Message from Research"
-          onClick={() => undefined}
-          replies={replies}
-        />,
-      );
-
-    expect(marker()).not.toContain("aria-expanded");
-    const collapsed = marker({
-      expanded: false,
-      label: "Expand Message from Research",
-      onToggle: () => undefined,
-    });
-    expect(collapsed).toContain('data-testid="peer-replies-toggle"');
-    expect(collapsed).toContain('data-slot="button"');
-    expect(collapsed).toContain('aria-expanded="false"');
-    expect(collapsed).toContain('aria-label="Expand Message from Research"');
-    expect(
-      marker({
-        expanded: true,
-        label: "Collapse Message from Research",
-        onToggle: () => undefined,
-      }),
-    ).toContain('aria-expanded="true"');
-  });
-
-  it("keeps the message text folded until its own toggle opens it", () => {
+  it("expands in place to show the body and the open-conversation action inside", () => {
     const html = renderToString(
       <CollaborationMarker
         ariaLabel="Update from Research"
         color="#14B8A6"
         identity="research"
         label="Update from Research"
-        onClick={() => undefined}
+        onOpenConversation={() => undefined}
+        openConversationLabel="Open conversation"
         body="The release moved to Friday"
-        toggleLabels={{ expand: "Expand Update from Research", collapse: "Collapse Update from Research" }}
+        replies={{ expanded: true, onToggle: () => undefined }}
       />,
     );
-    expect(html).toContain('aria-expanded="false"');
-    expect(html).toContain('aria-label="Expand Update from Research"');
-    expect(html).not.toContain("The release moved to Friday");
-    const open = renderToString(
+    expect(html).toContain('aria-expanded="true"');
+    expect(html).toContain('data-testid="peer-message-body"');
+    expect(html).toContain("The release moved to Friday");
+    expect(html).toContain('data-testid="peer-open-conversation"');
+    expect(html).toContain("Open conversation");
+  });
+
+  it("keeps the message text folded until the row is opened", () => {
+    const html = renderToString(
       <CollaborationMarker
         ariaLabel="Update from Research"
         color="#14B8A6"
         identity="research"
         label="Update from Research"
-        onClick={() => undefined}
+        onOpenConversation={() => undefined}
+        openConversationLabel="Open conversation"
         body="The release moved to Friday"
-        replies={{ expanded: true, label: "Collapse Update from Research", onToggle: () => undefined }}
       />,
     );
-    expect(open).toContain('data-testid="peer-message-body"');
-    expect(open).toContain("The release moved to Friday");
+    expect(html).toContain('aria-expanded="false"');
+    expect(html).not.toContain("The release moved to Friday");
+    expect(html).not.toContain('data-testid="peer-open-conversation"');
   });
 
   it("animates the active bot glyph from its run status", () => {
@@ -96,6 +72,6 @@ describe("collaboration transcript markers", () => {
 
     expect(html).toContain('role="status"');
     expect(html).toContain('data-working="true"');
-    expect(html).toContain("data-mycelium-lid");
+    expect(html).toContain('data-mycelium-lid');
   });
 });

@@ -219,7 +219,8 @@ it("keeps an accepted question choice answered until the block updates", async (
   expect(onAnswer).toHaveBeenCalledWith("paris", undefined);
   expect(container.textContent).toContain("Paris");
   expect(container.querySelector("input")).toBeNull();
-  expect(container.querySelector("button")).toBeNull();
+  // Only the answered-question row remains; its options are gone.
+  expect([...container.querySelectorAll("button")].map((button) => button.getAttribute("data-testid"))).toEqual(["answered-question-row"]);
   expect(container.querySelector(".text-destructive")).toBeNull();
 
   await render({ ...block, status: "answered", answer: "london" });
@@ -329,13 +330,15 @@ it("collapses answered questions into a neutral reply without rewriting their te
   const card = container.querySelector('[data-testid="answered-question-card"]')!;
   expect(card.textContent).not.toContain("Your answer");
   expect(card.querySelector("p")?.textContent).toBe("Find a flight to Japan");
-  expect(card.querySelector("details")?.open).toBe(false);
-  expect(card.querySelector("details")?.textContent).toContain("What does the user want to do?");
+  expect(card.querySelector('[data-testid="answered-question-row"]')?.getAttribute("aria-expanded")).toBe("false");
+  expect(card.querySelector('[data-testid="answered-question-row"]')?.textContent).toContain("Answered question · What does the user want to do?");
   expect(card.querySelector(".text-success")).toBeNull();
-  expect(card.querySelector("input, textarea, button")).toBeNull();
-  // The answer reads as the person's own reply, never as something the Mico said.
+  expect(card.querySelector("input, textarea")).toBeNull();
+  // The answer reads as the person's own reply, never as something the Mico said,
+  // while the question row stays on the left.
   expect(card.querySelector("p")?.className).toContain("bg-chat-user");
-  expect(card.className).toContain("items-end");
+  expect(card.querySelector("p")?.parentElement?.className).toContain("justify-end");
+  expect(card.className).not.toContain("items-end");
 });
 
 it("places only answered ordinary questions on the person's side", () => {
