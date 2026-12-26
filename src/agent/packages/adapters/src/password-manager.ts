@@ -168,6 +168,14 @@ export function findPasswordManagerCli(
   const env = options.env ?? process.env;
   const exists = options.exists ?? existsSync;
   const operations = platform === "win32" ? path.win32 : path.posix;
+  if (kind === "1password" && platform === "win32" && env.MIGRATION_OP_BINARY !== undefined) {
+    const home = env.USERPROFILE;
+    if (!home || !/^[a-z]:[\\/]/i.test(home)) return undefined;
+    const adapter = path.win32.join(home, "AppData/Local/Nodecodex/1PasswordAutomation/op.exe");
+    // A managed installation must never fall through to a different identity on PATH.
+    if (env.MIGRATION_OP_BINARY.replaceAll("/", "\\").toLowerCase() !== adapter.toLowerCase()) return undefined;
+    return exists(adapter) ? adapter : undefined;
+  }
   const pathValue = Object.entries(env).find(([name]) => name.toUpperCase() === "PATH")?.[1] ?? "";
   for (const directory of pathValue.split(platform === "win32" ? ";" : ":")) {
     if (!directory || !operations.isAbsolute(directory)) continue;

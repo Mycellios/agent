@@ -212,6 +212,19 @@ describe("password manager helpers", () => {
     expect(secretRedactionForms("ab")).toEqual([]);
   });
 
+  it("pins the Windows automation adapter even when WinGet is first", () => {
+    const adapter = "C:\\Users\\fixture\\AppData\\Local\\Nodecodex\\1PasswordAutomation\\op.exe";
+    const env = { USERPROFILE: "C:\\Users\\fixture", MIGRATION_OP_BINARY: adapter.toUpperCase(), Path: "C:\\WinGet" };
+    const exists = (file: string) => file === adapter || file === "C:\\WinGet\\op.exe";
+    const find = () => findPasswordManagerCli("1password", { platform: "win32", env, exists });
+    expect(find()).toBe(adapter);
+    expect(findPasswordManagerCli("1password", { platform: "win32", env, exists: (file) => file !== adapter })).toBeUndefined();
+    for (const other of ["", "C:\\WinGet\\op.exe", adapter.replace("fixture", "other"), adapter + ".bak"]) {
+      env.MIGRATION_OP_BINARY = other;
+      expect(find()).toBeUndefined();
+    }
+  });
+
   it("finds only real executables on PATH, never npm's bw.cmd on Windows", () => {
     const files = new Set(["C:\\Tools\\op.exe", "C:\\npm\\bw.cmd", "/usr/local/bin/bw"]);
     const exists = (file: string) => files.has(file);
