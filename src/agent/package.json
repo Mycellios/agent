@@ -52,6 +52,7 @@
   },
   "devDependencies": {
     "@biomejs/biome": "2.5.15",
+    "@electric-sql/pglite": "0.4.3",
     "@types/node": "24.19.2",
     "cross-env": "10.1.0",
     "esbuild": "0.28.2",

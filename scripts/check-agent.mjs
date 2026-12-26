@@ -28,3 +28,5 @@ run("node_modules/vitest/vitest.mjs", "run", "--maxWorkers=1",
   "packages/adapters/src/model-credit-pricing.test.ts", "packages/adapters/src/model-credit-observer.test.ts");
 run("--test", ...["desktop-release", "linux-installer", "prepare-desktop-version", "release-continuity",
   "release-notes", "windows-signing", "windows-signed-helpers"].map(name => "apps/desktop/scripts/" + name + ".test.mjs"));
+run("--import", "tsx", "--test", "scripts/rrhh/card.test.mjs", "scripts/rrhh/postgres.test.mjs",
+  "scripts/rrhh/recibo.test.mjs", "scripts/rrhh/review.test.mjs", "scripts/rrhh/team.test.mjs");
