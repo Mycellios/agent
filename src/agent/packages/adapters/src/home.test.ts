@@ -80,6 +80,20 @@ async function exported(store: LocalAgentHomeStore, directory = "") {
 }
 
 describe("LocalAgentHomeStore path containment", () => {
+  it.runIf(process.platform === "linux")(
+    "rejects invalid UTF-8 names instead of exporting another file twice",
+    async () => {
+      const { store, home } = await fixture();
+      await writeFile(path.join(home, "\ufffd"), "valid");
+      await writeFile(Buffer.concat([Buffer.from(`${home}/`), Buffer.of(0xff)]), "invalid");
+      await expect(exported(store)).rejects.toThrow(/UTF-8/i);
+
+      await store.writeFile("saved", "notes.txt", "previous", context);
+      await expect(store.commit("saved", home, context)).rejects.toThrow(/UTF-8/i);
+      await expect(store.readFile("saved", "notes.txt", context)).resolves.toBe("previous");
+    },
+  );
+
   it("stops opening workspace files after a cancelled export", async () => {
     const { store, home } = await fixture();
     await writeFile(path.join(home, "one"), "a");

@@ -36,7 +36,11 @@ import { getLogger } from "@mycellios/logging";
 import { BoatApiError, boatResponseError, callerSignal, wrapBoatCall } from "./boat-errors.js";
 import { boatRestoreBatches, boatRestoreCommand } from "./boat-workspace.js";
 import { normalizeWorkspacePath, shellQuote, workspacePath } from "./computer-support.js";
-import { shouldSkipPortableWorkspaceFile } from "./computer-workspace.js";
+import {
+  checkedPosixWorkspacePath,
+  shouldSkipPortableWorkspaceFile,
+} from "./computer-workspace.js";
+import { decodeHomePath } from "./home.js";
 import { LinuxDesktop, PREPARE_LINUX_DESKTOP, VERIFY_LINUX_DESKTOP } from "./linux-desktop.js";
 import { sandboxCommandArgv } from "./sandbox-command-environment.js";
 import { isSandboxGoneError } from "./sandbox-errors.js";
@@ -587,7 +591,7 @@ export class BoatSandboxProvider implements SandboxProvider {
     if (result.exitCode !== 0) {
       throw new Error(result.stderr || result.stdout || "could not list Boat workspace");
     }
-    return parseBoatFileEntries(result.stdout);
+    return parseBoatFileEntries(result.stdout, normalizeWorkspacePath);
   }
 
   async readFile(
@@ -633,7 +637,7 @@ export class BoatSandboxProvider implements SandboxProvider {
           path: entry.path,
           content: await this.readRemoteFile(
             id,
-            workspacePath(BOAT_WORKSPACE, entry.path),
+            path.posix.join(BOAT_WORKSPACE, entry.path),
             context.signal,
             undefined,
             entry.size,
@@ -996,7 +1000,7 @@ export class BoatSandboxProvider implements SandboxProvider {
     if (result.exitCode !== 0) {
       throw new Error(result.stderr || result.stdout || "could not enumerate Boat workspace");
     }
-    return parseBoatFileEntries(result.stdout).filter(
+    return parseBoatFileEntries(result.stdout, checkedPosixWorkspacePath).filter(
       (entry) => entry.kind === "file" && !shouldSkipPortableWorkspaceFile(entry.path),
     );
   }
@@ -1495,16 +1499,23 @@ function listBoatWorkspaceFilesCommand(): string {
   ].join("\n");
 }
 
-function parseBoatFileEntries(output: string): ComputerFileEntry[] {
+function parseBoatFileEntries(
+  output: string,
+  relativePath: (name: string) => string,
+): ComputerFileEntry[] {
   return output
     .split("\n")
     .filter(Boolean)
     .flatMap((line): ComputerFileEntry[] => {
       const [encoded, kind, size, executable] = line.split("\t");
-      if (!encoded || (kind !== "file" && kind !== "dir")) return [];
-      const absolute = Buffer.from(encoded, "base64").toString("utf8");
+      if (!encoded || (kind !== "file" && kind !== "dir"))
+        throw new Error("Invalid Boat workspace entry");
+      const bytes = Buffer.from(encoded, "base64");
+      if (bytes.toString("base64") !== encoded)
+        throw new Error("Invalid Boat workspace path encoding");
+      const absolute = decodeHomePath(bytes);
       if (!absolute.startsWith(`${BOAT_WORKSPACE}/`)) return [];
-      const child = normalizeWorkspacePath(absolute.slice(BOAT_WORKSPACE.length + 1));
+      const child = relativePath(absolute.slice(BOAT_WORKSPACE.length + 1));
       return [
         {
           path: child,

@@ -22,6 +22,8 @@ import {
 import type { BoatRecovery } from "./boat-sandbox.test-support.js";
 import { BOAT_ARTIFACT_MAX_BYTES, boatError, FakeBoatApi } from "./boat-sandbox.test-support.js";
 import { boatRestoreBatches, boatRestoreCommand } from "./boat-workspace.js";
+import { checkpointComputerWorkspace, restoreComputerWorkspace } from "./computer-workspace.js";
+import { LocalAgentHomeStore } from "./home.js";
 import { PREPARE_LINUX_DESKTOP } from "./linux-desktop.js";
 import { isSandboxGoneError } from "./sandbox-errors.js";
 
@@ -834,21 +836,92 @@ describe("BoatSandboxProvider", () => {
     }
   });
 
-  it.each(["/absolute", "../escape", "a/../b", "a\\..\\b", "", "a\0b"])(
-    "rejects unsafe restore entries before transferring their batch (%j)",
-    async (path) => {
-      const inline = vi.spyOn(FakeBoatApi.prototype, "writeFile");
-      const { provider, computer } = await boat();
-      async function* files() {
-        yield { path: "safe", content: Buffer.from("keep") };
-        yield { path, content: Buffer.alloc(0) };
+  const linuxNames = [
+    ".config/systemd/user/a\\x2db.service",
+    ".config/systemd/user/a/x2db.service",
+    "C:/notes.txt",
+    "a\\..\\b",
+    "\\notes.txt",
+    "\ufeffnotes.txt",
+    "notes.txt",
+  ];
+
+  it.runIf(process.platform === "linux")(
+    "keeps distinct Linux names and contents through a Boat checkpoint and restore",
+    async () => {
+      const root = await mkdtemp(path.join(tmpdir(), "boat-home-"));
+      try {
+        const home = new LocalAgentHomeStore(root);
+        const { api, computer, provider } = await boat();
+        const files = api.files(computer.id);
+        for (const [index, name] of linuxNames.entries()) {
+          files.set(`/home/user/rakazo-home/${name}`, {
+            content: Uint8Array.of(index),
+            executable: index % 2 === 0,
+          });
+        }
+        await checkpointComputerWorkspace(home, provider, "saved", computer, context);
+        const replacement = await boat();
+        await restoreComputerWorkspace(
+          home,
+          replacement.provider,
+          "saved",
+          replacement.computer,
+          context,
+        );
+        expect(replacement.api.files(replacement.computer.id)).toEqual(files);
+      } finally {
+        await rm(root, { recursive: true, force: true });
       }
-      await expect(provider.importWorkspace(computer, files(), context)).rejects.toThrow(
-        /workspace/i,
-      );
-      expect(inline).not.toHaveBeenCalled();
     },
   );
+
+  it("rejects invalid UTF-8 before downloading a different file under a replacement name", async () => {
+    const read = vi.spyOn(FakeBoatApi.prototype, "artifactRaw");
+    const command = FakeBoatApi.prototype.command;
+    const raw = Buffer.concat([Buffer.from("/home/user/rakazo-home/"), Buffer.of(0xff)]);
+    vi.spyOn(FakeBoatApi.prototype, "command").mockImplementation(async function (
+      this: FakeBoatApi,
+      request,
+    ) {
+      const result = await command.call(this, request);
+      if (result.type === "command.finished" && request.commandRequest.command.includes("-type f"))
+        return { ...result, stdout: `${raw.toString("base64")}\tfile\t0\t0\n` };
+      return result;
+    });
+    const { provider, computer } = await boat();
+    const files = provider.exportWorkspace(computer, context);
+    await expect(files[Symbol.asyncIterator]().next()).rejects.toThrow(/workspace/i);
+    expect(read).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    "/absolute",
+    "../escape",
+    "a/../b",
+    "a/./b",
+    "a//b",
+    "a/",
+    "a\\b/..",
+    "C:/../notes.txt",
+    ".",
+    "..",
+    "",
+    "a\0b",
+    "a\ud800b",
+    "é".repeat(128),
+  ])("rejects unsafe restore entries before transferring their batch (%j)", async (path) => {
+    const inline = vi.spyOn(FakeBoatApi.prototype, "writeFile");
+    const { provider, computer } = await boat();
+    async function* files() {
+      yield { path: "safe", content: Buffer.from("keep") };
+      yield { path, content: Buffer.alloc(0) };
+    }
+    await expect(provider.importWorkspace(computer, files(), context)).rejects.toThrow(
+      /workspace/i,
+    );
+    expect(inline).not.toHaveBeenCalled();
+  });
 
   it("restores mixed workspace files through inline writes and private binary uploads", async () => {
     const create = vi.spyOn(FakeBoatApi.prototype, "create");
@@ -897,7 +970,7 @@ describe("BoatSandboxProvider", () => {
   });
 
   it.runIf(process.platform === "linux")(
-    "runs the desktop unpacker and refuses corruption and linked parents",
+    "runs the desktop unpacker with literal Linux names and refuses corruption and linked parents",
     async () => {
       const dir = await mkdtemp(path.join(tmpdir(), "boat-batch-"));
       try {
@@ -909,6 +982,8 @@ describe("BoatSandboxProvider", () => {
         async function* files() {
           yield { path: name, content, executable: true };
           yield { path: "empty", content: Buffer.alloc(0) };
+          for (const [index, path] of linuxNames.entries())
+            yield { path, content: Buffer.of(index) };
         }
         const batches = [];
         for await (const batch of boatRestoreBatches(files(), context.signal)) batches.push(batch);
@@ -922,7 +997,10 @@ describe("BoatSandboxProvider", () => {
             timeout: 5000,
           });
         await writeFile(packet, data);
-        expect(run().trim()).toEqual("2 4");
+        expect(run().trim()).toBe(`${2 + linuxNames.length} ${content.length + linuxNames.length}`);
+        for (const [index, pathName] of linuxNames.entries()) {
+          expect(await readFile(path.join(root, pathName))).toEqual(Buffer.of(index));
+        }
         expect(await readFile(path.join(root, name))).toEqual(content);
         expect((await stat(path.join(root, name))).mode & 0o777).toBe(0o700);
         expect((await stat(path.join(root, "empty"))).mode & 0o777).toBe(0o600);
@@ -1358,15 +1436,26 @@ describe("BoatSandboxProvider", () => {
     const profiles = new Set<string>();
     for (const fence of [1, 2]) {
       command.mockClear();
-      const routine = { ...context, isolatedWorkspace: true, routineDesktopId: "routine:bot-a", screenLeaseId: `run:${fence}` };
+      const routine = {
+        ...context,
+        isolatedWorkspace: true,
+        routineDesktopId: "routine:bot-a",
+        screenLeaseId: `run:${fence}`,
+      };
       await provider.observe(computer, routine);
-      await provider.act(computer, { actions: [{ kind: "pointer", type: "click", x: 10, y: 20 }], observe: false }, routine);
+      await provider.act(
+        computer,
+        { actions: [{ kind: "pointer", type: "click", x: 10, y: 20 }], observe: false },
+        routine,
+      );
       await provider.releaseScreen(computer, { ...routine, keepScreenWarm: true });
-      const commands = command.mock.calls.map(([r]) => "commandRequest" in r ? r.commandRequest.command : "");
+      const commands = command.mock.calls.map(([r]) =>
+        "commandRequest" in r ? r.commandRequest.command : "",
+      );
       const profile = commands.join("\n").match(/\/tmp\/chromium-bot-[a-f0-9]{32}/)?.[0];
       expect(profile).toBeDefined();
       profiles.add(profile!);
-      expect(commands.find(c => c.includes("export CHROME_USER_DATA_DIR="))).toContain(profile);
+      expect(commands.find((c) => c.includes("export CHROME_USER_DATA_DIR="))).toContain(profile);
       expect(commands.at(-1)).toContain("rm -rf --");
       expect(commands.at(-1)).toContain(profile);
     }

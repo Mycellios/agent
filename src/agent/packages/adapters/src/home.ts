@@ -1,3 +1,4 @@
+import { isUtf8 } from "node:buffer";
 import { randomUUID } from "node:crypto";
 import { constants } from "node:fs";
 import {
@@ -469,6 +470,12 @@ async function readTraversalFile(
   }
 }
 
+/** File names have no byte order mark. Preserve U+FEFF and never substitute U+FFFD. */
+export function decodeHomePath(bytes: Buffer): string {
+  if (!isUtf8(bytes)) throw new Error("Invalid UTF-8 in workspace path");
+  return bytes.toString("utf8");
+}
+
 async function copyDir(
   src: string,
   dest: string,
@@ -480,11 +487,12 @@ async function copyDir(
   if (!current || visited.has(current)) return;
   await mkdir(dest, { recursive: true });
   visited.add(current);
-  const entries = await readdir(current, { withFileTypes: true }).catch(() => []);
+  const entries = await readdir(current, { encoding: "buffer" }).catch(() => []);
   for (const entry of entries) {
-    const from = await traversalTarget(root, path.join(current, entry.name)).catch(() => null);
+    const name = decodeHomePath(entry);
+    const from = await traversalTarget(root, path.join(current, name)).catch(() => null);
     if (!from) continue;
-    const to = path.join(dest, entry.name);
+    const to = path.join(dest, name);
     const info = await stat(from);
     if (info.isDirectory()) await copyDir(from, to, root, visited);
     else if (info.isFile()) {
@@ -506,12 +514,13 @@ async function* walkFiles(
   const resolvedCurrent = await exportTarget(root, current, skipHidden);
   if (!resolvedCurrent || visited.has(resolvedCurrent)) return;
   visited.add(resolvedCurrent);
-  const entries = await readdir(resolvedCurrent, { withFileTypes: true });
+  const entries = await readdir(resolvedCurrent, { encoding: "buffer" });
   for (const entry of entries) {
     signal.throwIfAborted();
-    const portablePath = path.posix.join(outputPath, entry.name);
+    const name = decodeHomePath(entry);
+    const portablePath = path.posix.join(outputPath, name);
     if (skipHidden && portablePath.startsWith(".")) continue;
-    const full = await exportTarget(root, path.join(resolvedCurrent, entry.name), skipHidden);
+    const full = await exportTarget(root, path.join(resolvedCurrent, name), skipHidden);
     if (!full) continue;
     const info = await stat(full);
     if (info.isDirectory()) {

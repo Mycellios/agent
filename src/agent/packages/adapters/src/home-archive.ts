@@ -3,7 +3,7 @@ import type { FileHandle } from "node:fs/promises";
 import { lstat, mkdir, open, readdir, realpath } from "node:fs/promises";
 import path from "node:path";
 import { fileHandlePath } from "./file-handle-path.js";
-import { isContained } from "./home.js";
+import { decodeHomePath, isContained } from "./home.js";
 
 /**
  * A home as one byte stream, so a revision is a single stored object however many files it
@@ -86,10 +86,12 @@ async function* packDirectory(
   counts: { bytes: number; entries: number },
   limits: HomeArchiveLimits,
 ): AsyncGenerator<Buffer> {
-  const entries = await readdir(directory).catch(skipVanished([] as string[]));
-  for (const name of entries.sort()) {
+  const entries = await readdir(directory, { encoding: "buffer" }).catch(
+    skipVanished([] as Buffer[]),
+  );
+  for (const name of entries.map(decodeHomePath).sort()) {
     const relative = prefix ? `${prefix}/${name}` : name;
-    if (!isArchivePath(relative)) continue;
+    if (!isHomeArchivePath(relative)) continue;
     const resolved = await realpath(path.join(directory, name)).catch(skipVanished(undefined));
     if (!resolved || !isContained(root, resolved) || resolved === root) continue;
     const info = await lstat(resolved).catch(skipVanished(undefined));
@@ -189,8 +191,8 @@ function countEntry(
     throw new HomeArchiveError(`Home is larger than ${limits.maxBytes} bytes`);
 }
 
-/** A relative path made only of ordinary segments. */
-function isArchivePath(relative: string) {
+/** Stored homes and Linux restore batches use literal names separated only by "/". */
+export function isHomeArchivePath(relative: string) {
   const bytes = Buffer.byteLength(relative, "utf8");
   if (bytes === 0 || bytes > MAX_PATH_BYTES || relative.includes("\0")) return false;
   return relative
@@ -267,7 +269,6 @@ async function readArchive(
     throw new HomeArchiveError("Not a home archive");
   const counts = { bytes: 0, entries: 0 };
   const seen = new Set<string>();
-  const decoder = new TextDecoder("utf-8", { fatal: true });
   for (;;) {
     const kind = (await reader.read(1))[0];
     if (kind === END) break;
@@ -276,11 +277,12 @@ async function readArchive(
     const length = (await reader.read(2)).readUInt16BE(0);
     let relative: string;
     try {
-      relative = decoder.decode(await reader.read(length));
+      relative = decodeHomePath(await reader.read(length));
     } catch {
       throw new HomeArchiveError("Home archive has a path that is not UTF-8");
     }
-    if (!isArchivePath(relative)) throw new HomeArchiveError("Home archive path is not allowed");
+    if (!isHomeArchivePath(relative))
+      throw new HomeArchiveError("Home archive path is not allowed");
     if (seen.has(relative)) throw new HomeArchiveError("Home archive repeats an entry");
     seen.add(relative);
     if (kind === DIRECTORY) {

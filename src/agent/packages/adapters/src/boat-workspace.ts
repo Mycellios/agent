@@ -1,8 +1,7 @@
 import { createHash } from "node:crypto";
-import path from "node:path";
 import type { PortableFile } from "@mycellios/adapter-kit";
-import { normalizeWorkspacePath, shellQuote } from "./computer-support.js";
-import { PORTABLE_TRANSFER_BATCH_BYTES } from "./computer-workspace.js";
+import { shellQuote } from "./computer-support.js";
+import { checkedPosixWorkspacePath, PORTABLE_TRANSFER_BATCH_BYTES } from "./computer-workspace.js";
 
 const MAX_BATCH_FILES = 256;
 
@@ -24,17 +23,7 @@ export async function* boatRestoreBatches(files: AsyncIterable<PortableFile>, si
   }
   for await (const file of files) {
     signal.throwIfAborted();
-    const name = file.path;
-    if (
-      !name ||
-      name.includes("\0") ||
-      Buffer.byteLength(name) > 4096 ||
-      Buffer.from(name).toString("utf8") !== name ||
-      path.win32.isAbsolute(name) ||
-      normalizeWorkspacePath(name) !== name
-    ) {
-      throw new Error("Path escapes the computer workspace");
-    }
+    const name = checkedPosixWorkspacePath(file.path);
     const entry = JSON.stringify([name, file.content.byteLength, Boolean(file.executable)]);
     const length = Buffer.byteLength(entry) + file.content.byteLength;
     if (entries.length && size + 1 + length > PORTABLE_TRANSFER_BATCH_BYTES) yield flush();

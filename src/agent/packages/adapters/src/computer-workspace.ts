@@ -14,11 +14,25 @@ import { parseScreenLeaseId } from "@mycellios/core";
 import { browserProfilePathForScreen } from "@mycellios/core/node/desktop-runtime";
 import type { PrismaClient } from "@mycellios/db";
 import { getLogger } from "@mycellios/logging";
-import { isWorkspaceTransferExcluded } from "./workspace-transfer.js";
 import { normalizeWorkspacePath, teamBotWorkspaceDirectory } from "./computer-support.js";
+import { normalizeDesktopWorkspacePath } from "./desktop-sandbox-paths.js";
 import { LocalAgentHomeStore } from "./home.js";
+import { isHomeArchivePath } from "./home-archive.js";
+import { isWorkspaceTransferExcluded } from "./workspace-transfer.js";
 
 export const PORTABLE_TRANSFER_BATCH_BYTES = 8 * 1024 * 1024;
+
+/** Linux snapshots keep backslashes and drive-like prefixes as ordinary file names. */
+export function checkedPosixWorkspacePath(name: string): string {
+  if (
+    typeof name !== "string" ||
+    !isHomeArchivePath(name) ||
+    Buffer.from(name).toString("utf8") !== name
+  ) {
+    throw new Error("Path escapes the computer workspace");
+  }
+  return name;
+}
 
 const skippedBrowserProfileDirectories = new Set([
   "Cache",
@@ -340,13 +354,15 @@ export async function checkpointComputerWorkspace(
   const staging = await mkdtemp(path.join(tmpdir(), "mycellios-workspace-"));
   try {
     for await (const file of sandbox.exportWorkspace(computer, context)) {
-      await writePortableFile(staging, file);
+      await writePortableFile(staging, file, computer.kind);
     }
     // A PC never sends paths excluded from transfers (repositories, dependencies,
     // secrets, archives). Keep the saved copy's own versions instead of losing them.
     if (computer.kind === "desktop") {
-      for await (const file of home.exportHome(homeKey, context, { include: isWorkspaceTransferExcluded }))
-        await writePortableFile(staging, file);
+      for await (const file of home.exportHome(homeKey, context, {
+        include: isWorkspaceTransferExcluded,
+      }))
+        await writePortableFile(staging, file, computer.kind);
     }
     for (const folder of (await excludedFolders?.()) ?? []) {
       await rm(path.join(staging, folder), { recursive: true, force: true });
@@ -424,8 +440,16 @@ export async function checkpointAndRecordComputerWorkspace(
   return revision;
 }
 
-async function writePortableFile(root: string, file: PortableFile) {
-  const relative = normalizeWorkspacePath(file.path);
+async function writePortableFile(root: string, file: PortableFile, kind: ComputerRef["kind"]) {
+  const relative =
+    kind === "boat" ? checkedPosixWorkspacePath(file.path) : normalizeWorkspacePath(file.path);
+  if (
+    kind === "boat" &&
+    process.platform === "win32" &&
+    normalizeDesktopWorkspacePath(relative) !== relative
+  ) {
+    throw new Error("Cannot stage a Linux workspace path on Windows without changing its name");
+  }
   if (!relative) throw new Error("Workspace snapshots cannot contain an empty file path");
   const target = path.resolve(root, relative);
   const resolvedRoot = path.resolve(root);

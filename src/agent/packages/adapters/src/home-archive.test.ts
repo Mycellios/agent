@@ -73,6 +73,7 @@ describe("home archive", () => {
     await mkdir(path.join(source, "empty"));
     await writeFile(path.join(source, ".browser-profiles/default/Cookies"), "session");
     await writeFile(path.join(source, "notes.txt"), "hello");
+    await writeFile(path.join(source, "\ufeffnotes.txt"), "distinct name starting with U+FEFF");
     await writeFile(path.join(source, "run.sh"), "#!/bin/sh\n");
     await chmod(path.join(source, "run.sh"), 0o755);
     const dest = path.join(await tempDir(), "home");
@@ -103,6 +104,15 @@ describe("home archive", () => {
     expect(await tree(dest)).toEqual({ "real.txt": "inside", "inside-link": "inside" });
     expect(bytes.includes(Buffer.from("host secret"))).toBe(false);
   });
+
+  it.runIf(process.platform === "linux")(
+    "rejects invalid UTF-8 names instead of omitting a file from the saved home",
+    async () => {
+      const source = await tempDir();
+      await writeFile(Buffer.concat([Buffer.from(`${source}/`), Buffer.of(0xff)]), "invalid");
+      await expect(collect(packHome(source))).rejects.toThrow(/UTF-8/i);
+    },
+  );
 
   it.skipIf(process.getuid?.() === 0)(
     "fails instead of leaving out a file it cannot read",
