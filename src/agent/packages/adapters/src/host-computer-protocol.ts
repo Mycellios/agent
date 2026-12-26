@@ -227,6 +227,7 @@ export interface HostComputerEnvironment {
    * use still needs a native prompt. Older Desktops omit it and never get passwordManager.
    */
   passwordManager?: 1;
+  managedVault?: 1;
   /**
    * The owner turned on T3 Code for their Micos on this PC (specs/agent-t3-code-threads/spec.md).
    * Older hosts omit it and never get t3Code.

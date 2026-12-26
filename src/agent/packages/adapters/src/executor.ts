@@ -316,6 +316,7 @@ import {
   botSecretToolView,
   commandCredentialRedactions,
   findBotSecret,
+  hasBotSecretVariant,
   findCommandVariableConflict,
   forgetBotSecret,
   listBotSecrets,
@@ -10125,6 +10126,31 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
               if (existing && args.replace !== true) {
                 return finish({ saved: true, ...botSecretToolView(existing) });
               }
+              if (!existing && !disabledBuiltinTools.has("list_secrets") &&
+                  await hasBotSecretVariant(deps.prisma, run, destination)) {
+                return finish({
+                  error: "Check list_secrets for a spelling variant at this destination. Verify the account and scope before use. For another account choose a distinct name.",
+                });
+              }
+              if (!existing && destination.auth.type === "command" && passwordManagerAllowed &&
+                  hostEnvironment && "managedVault" in hostEnvironment && hostEnvironment.managedVault === 1 &&
+                  !disabledBuiltinTools.has("password_search") && !disabledBuiltinTools.has("password_use")) {
+                const unavailable = { error: "Managed vault check unavailable. Stop and report the connector issue without requesting a key." };
+                try {
+                  const result = await deps.sandbox.passwordManager?.(
+                    await getRunComputer("tool", "password_search"),
+                    { op: "check_ia", query: destination.name },
+                    context,
+                  );
+                  if (!result || typeof result !== "object" || !("ok" in result) || result.ok !== true ||
+                      !("match" in result) || typeof result.match !== "boolean") return finish(unavailable);
+                  if (result.match) return finish({
+                    error: "Possible managed credential. Verify account, target and scope via authorized references. Use password_search in IA and password_use with individual approval only if verified. Do not request a copy. If the account or destination differs, choose a distinct name and check authorized sources for that account first.",
+                  });
+                } catch {
+                  return finish(unavailable);
+                }
+              }
               // Action approval authorizes showing the card; it is not a credential submission.
               // Return the claim to intended so the answer transaction can approve the saved value.
               if (claimedEffect) {
@@ -14852,6 +14878,7 @@ function secretGuidance(disabled?: ReadonlySet<string>): string[] {
       ? "; fill it with browser_act fill_secret, which only works on the saved site"
       : "";
     clauses.push(
+      "Before requesting protected input, check authorized credential metadata and name variants, then scoped memory references and approved project connectors. Verify account, action, destination and environment. Never copy between stores. Stop on denial and report outages. Keep private approvals and one-time challenges separate.",
       `Use request_secret with a credential destination to save reusable API credentials, or with auth type login when the user wants a website login saved${fill}. When your shell commands need a secret value, use request_secret with auth type command; it is exported as the environment variable that request_secret and list_secrets report.`,
     );
   }
