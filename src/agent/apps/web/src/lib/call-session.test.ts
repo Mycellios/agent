@@ -215,6 +215,16 @@ describe("call session", () => {
       },
     );
 
+    it("does not deny an approval when the caller says para during playback", async () => {
+      await waitingApproval();
+      const speech = vi.mocked(speaker.subscribe).mock.calls.at(-1)?.[0];
+      speech?.({ status: "speaking", caption: "Send the email to Ana?" });
+      await heard("¡Para!");
+      expect(answer).not.toHaveBeenCalled();
+      expect(send).not.toHaveBeenCalled();
+      expect(getSnapshot()?.phase).toBe("speaking");
+    });
+
     it("denies it on a clear no", async () => {
       await waitingApproval();
       await heard("No, mejor no.");
@@ -553,6 +563,20 @@ describe("call session", () => {
     expect(speaker.stop).toHaveBeenCalled();
     expect(send).toHaveBeenCalledWith(expect.objectContaining({ text: "stop" }));
   });
+
+  it.each(["Espera", "¡Pausa!", "Cuelga", "Adiós"])(
+    "interrupts a spoken answer once on the Spanish command %j",
+    async (text) => {
+      await answeredCall({ botId: "call-bot", botName: "Ada", transcribe: false });
+      await speakingReply("Hay dos notas pendientes.");
+      send.mockClear();
+      vi.mocked(speaker.stop).mockClear();
+      await heard(text);
+      expect(speaker.stop).toHaveBeenCalled();
+      expect(send).toHaveBeenCalledOnce();
+      expect(send).toHaveBeenCalledWith(expect.objectContaining({ text }));
+    },
+  );
 
   it("keeps playing through a one-word backchannel", async () => {
     await answeredCall({ botId: "call-bot", botName: "Ada", transcribe: false });

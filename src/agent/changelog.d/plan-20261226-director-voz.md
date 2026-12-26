@@ -1,5 +1,6 @@
 ### Fixed
 
+- Spanish speakers can interrupt a turn-based voice reply with a short command such as “espera” or “cuelga”.
 - Mobile and web turn-based calls recognize Spanish farewells and wait for the spoken reply before hanging up.
 - Mobile calls stop their own speech on hang-up and ignore late microphone starts and replies from a previous call.
 - The mobile thread skips automatic narration of call replies, including late replies and typed follow-ups sharing the same run. A separate typed turn resumes narration.

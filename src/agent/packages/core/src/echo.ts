@@ -70,16 +70,20 @@ const ECHO_MEMORY_MAX = 16;
  * already taken that slot.
  */
 export class SpokenMemory {
+  // Only consulted during playback. A long answer can outlive the echo window.
+  private latestReply = "";
   private entries: { text: string; at: number }[] = [];
 
   remember(text: string, now = Date.now()): void {
     const trimmed = text.trim();
     if (!trimmed) return;
+    this.latestReply = trimmed;
     this.entries.push({ text: trimmed, at: now });
     this.prune(now);
   }
 
   clear(): void {
+    this.latestReply = "";
     this.entries = [];
   }
 
@@ -92,6 +96,17 @@ export class SpokenMemory {
   isEcho(heard: string, threshold?: number, now = Date.now()): boolean {
     this.prune(now);
     return isEchoOfSpeech(heard, this.entries.map((entry) => entry.text).join(". "), threshold);
+  }
+
+  /** A single command can also be a fragment of a spoken sentence. */
+  hasPlaybackWord(word: string, now = Date.now()): boolean {
+    this.prune(now);
+    const key = (value: string) => value.normalize("NFC").toLowerCase().replace(/ó/g, "o");
+    const target = key(word);
+    const contains = (text: string) => words(key(text)).includes(target);
+    return contains(this.latestReply) || this.entries.some(
+      ({ text }) => text !== this.latestReply && contains(text),
+    );
   }
 
   private prune(now: number): void {

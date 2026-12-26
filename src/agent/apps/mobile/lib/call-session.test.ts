@@ -1284,6 +1284,32 @@ describe("mobile call session on a timer", () => {
 
   const tick = (ms = 0) => vi.advanceTimersByTimeAsync(ms);
 
+  it.each(["Espera", "Cuelga", "¡Adiós!"])(
+    "handles %j once while the director speaks, only after final dictation",
+    async (text) => {
+      const fake = fakes({ onDevice: true });
+      startCall({ botId: "bot-1", botName: "Ada", transcribe: false }, fake.deps);
+      await tick();
+      fake.hear("Dame el resumen");
+      await tick();
+      fake.replyWith("message-1", "Hay dos notas pendientes.");
+      await tick();
+      fake.interim(text);
+      await tick(INTERIM_BARGE_IN_MS);
+      expect(fake.stopSpeaking).not.toHaveBeenCalled();
+      fake.hear(text);
+      await tick();
+      expect(fake.stopSpeaking).toHaveBeenCalledOnce();
+      expect(fake.send).toHaveBeenCalledTimes(2);
+      expect(fake.send).toHaveBeenLastCalledWith("bot-1", text, expect.stringMatching(/^call:/));
+      fake.replyWith("message-2", "De acuerdo.");
+      fake.speeches[1]!.resolve();
+      await tick();
+      if (text === "Espera") expect(getSnapshot()?.phase).toBe("listening");
+      else expect(fake.closeCall).toHaveBeenCalledOnce();
+    },
+  );
+
   it("cuts the reply short when the caller talks over it, and still sends that turn", async () => {
     const fake = fakes({ onDevice: true });
     startCall({ botId: "bot-1", botName: "Ada", transcribe: false }, fake.deps);

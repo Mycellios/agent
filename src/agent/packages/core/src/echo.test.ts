@@ -95,3 +95,15 @@ describe("SpokenMemory", () => {
     expect(memory.isEcho("hey I am here and here", undefined, 100)).toBe(false);
   });
 });
+
+it("expires isolated spoken words without matching substrings", () => {
+  const memory = new SpokenMemory();
+  memory.remember("Preparado. ¡Adiós!", 0);
+  expect(memory.hasPlaybackWord("para", 1)).toBe(false);
+  expect(memory.hasPlaybackWord("adios", 1)).toBe(true);
+  expect(memory.hasPlaybackWord("adiós", 15_001)).toBe(true);
+  memory.remember("Otra respuesta", 15_002);
+  expect(memory.hasPlaybackWord("adiós", 15_003)).toBe(false);
+  memory.clear();
+  expect(memory.hasPlaybackWord("otra", 15_004)).toBe(false);
+});

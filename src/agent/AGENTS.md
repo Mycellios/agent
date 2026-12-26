@@ -2356,6 +2356,8 @@
   the provider against fixture data, not an installed call transport.
   Web and native turn-based calls recognize standalone Spanish and English
   farewells on final transcripts. A farewell never authorizes another action.
+  In turn-based calls, Spanish single-word interruptions require a final transcript
+  and are ignored if heard in recent playback. Check barge-in and echo tests.
   Native calls cancel pending recorder startup and their own speech on hang-up.
   Ignore replies from retired subscriptions and completions of superseded speech.
   Silence thread narration during any call. After a voice turn, wait for a typed
