@@ -1051,7 +1051,11 @@
   even when disabled. Keep secrets in the source tenant.
   Within one Account or Project, `McpServer.allMicos` lets every
   Mico of the owner use the enabled server with all its tools, without a `BotMcpServer`
-  row; an assignment of a Mico still wins and can limit its tools. New servers from the
+  row. An explicit assignment takes priority. With allowAllTools false and
+  an empty allowlist, skip discovery and execution for that Mico, including
+  cached routes. Use mcp.assignments.setAccess with the current grant identity and
+  timestamp to change one server. Legacy list writes cannot remove exclusions.
+  Removing an exception restores shared access in that Space only. New servers from the
   MCP form start shared, existing ones and marketplace apps start private. Never share a
   memory connection or a private-network server, and keep `mcp.servers.share` a flag-only
   write (no revision bump). Check `mcp-connector` and the MCP router and overlay tests.

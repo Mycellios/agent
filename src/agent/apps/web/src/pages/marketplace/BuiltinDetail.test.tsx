@@ -225,7 +225,7 @@ function access(overrides: Partial<MicoAccessModel> = {}): MicoAccessModel {
   const allowed = new Set(["bot-1:srv-composio-connect"]);
   return {
     micos: [{ id: "bot-1", name: "Ada" }, { id: "bot-2", name: "Bruno" }],
-    isAllowed: (botId, serverId) => allowed.has(`${botId}:${serverId}`),
+    accessFor: (botId, serverId) => allowed.has(`${botId}:${serverId}`) ? "full" : "none",
     isShared: () => false, setShared: vi.fn(),
     ready: true, error: null, busyKey: null, setAllowed: vi.fn(), ...overrides,
   };
@@ -233,17 +233,35 @@ function access(overrides: Partial<MicoAccessModel> = {}): MicoAccessModel {
 const switchOf = (botId: string, serverId: string) => host.querySelector(`[data-testid="mico-access-switch-${botId}-${serverId}"]`) as HTMLElement;
 const isDisabled = (element: HTMLElement) => element.hasAttribute("disabled") || element.getAttribute("aria-disabled") === "true" || element.hasAttribute("data-disabled");
 
-it("shares the connector with every Mico from one switch and locks the individual ones", () => {
+it("can change one Mico's access while sharing stays on", () => {
   const model = access();
   mount("composio-connect", server("composio-connect", { oauthStatus: "connected" }), { access: model });
   const all = host.querySelector('[data-testid="mico-access-all-srv-composio-connect"]') as HTMLElement;
   act(() => all.click());
   expect(model.setShared).toHaveBeenCalledWith("srv-composio-connect", true);
   remount();
-  const shared = access({ isShared: () => true, isAllowed: () => true });
-  mount("composio-connect", server("composio-connect", { oauthStatus: "connected" }), { access: shared });
-  expect(isDisabled(switchOf("bot-2", "srv-composio-connect"))).toBe(true);
+  const shared = access({ isShared: () => true, accessFor: botId => botId === "bot-2" ? "full" : "none" });
+  mount("composio-connect", server("composio-connect", { oauthStatus: "connected", allMicos: true }), { access: shared });
+  expect(byId("mico-access-all-srv-composio-connect")!.getAttribute("aria-checked")).toBe("true");
+  expect(isDisabled(switchOf("bot-2", "srv-composio-connect"))).toBe(false);
   expect(switchOf("bot-2", "srv-composio-connect").getAttribute("aria-checked")).toBe("true");
+  expect(switchOf("bot-1", "srv-composio-connect").getAttribute("aria-checked")).toBe("false");
+  act(() => switchOf("bot-2", "srv-composio-connect").click());
+  expect(shared.setAllowed).toHaveBeenCalledWith("bot-2", "srv-composio-connect", false);
+  act(() => switchOf("bot-1", "srv-composio-connect").click());
+  expect(shared.setAllowed).toHaveBeenLastCalledWith("bot-1", "srv-composio-connect", true);
+  expect(shared.setShared).not.toHaveBeenCalled();
+});
+
+it("lets the owner revoke a limited grant", () => {
+  const model = access({ isShared: () => true, accessFor: () => "limited" });
+  mount("linear", server("linear", { oauthStatus: "connected", allMicos: true }), { access: model });
+  const limited = switchOf("bot-1", "srv-linear");
+  expect(limited.getAttribute("aria-checked")).toBe("true");
+  expect(limited.getAttribute("aria-label")).toContain("Selected tools only");
+  expect(isDisabled(limited)).toBe(false);
+  act(() => limited.click());
+  expect(model.setAllowed).toHaveBeenCalledWith("bot-1", "srv-linear", false);
 });
 
 it("lists the Micos with their access and changes it one Mico at a time", () => {

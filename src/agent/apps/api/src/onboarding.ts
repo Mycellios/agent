@@ -440,7 +440,10 @@ async function markComposioConnected(
       endpoint: COMPOSIO_CONNECT_ENDPOINT,
       enabled: true,
       memoryConnection: null,
-      OR: [{ allMicos: true }, { assignments: { some: { botId: input.botId } } }],
+      OR: [
+        { allMicos: true, assignments: { none: { botId: input.botId } } },
+        { assignments: { some: { botId: input.botId, OR: [{ allowAllTools: true }, { allowedTools: { not: [] } }] } } },
+      ],
     },
     select: { id: true },
     orderBy: [{ createdAt: "asc" }, { id: "asc" }],

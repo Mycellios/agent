@@ -1231,6 +1231,74 @@ describe("thread stream authorization", () => {
   });
 });
 
+describe("MCP per-Mico exceptions", () => {
+  const actor = { spaceId: "space", userId: "owner", email: "owner@example.test", isDeploymentOwner: true } satisfies Actor;
+  const scope = { spaceId: actor.spaceId, userId: actor.userId };
+  const target = { botId: "mico", serverId: "server" };
+  const limited = { ...target, id: "grant", createdAt: new Date(), updatedAt: new Date(), allowAllTools: false, allowedTools: ["read"] };
+  const expected = { id: limited.id, updatedAt: limited.updatedAt.toISOString() };
+  function setup() {
+    const grant = {
+      findFirst: vi.fn().mockResolvedValue(limited),
+      findMany: vi.fn().mockResolvedValue([]),
+      deleteMany: vi.fn(),
+      create: vi.fn(),
+      upsert: vi.fn().mockResolvedValue({ ...limited, allowedTools: [] }),
+    };
+    const server = vi.fn().mockResolvedValue({ id: target.serverId });
+    const threads = vi.fn().mockResolvedValue([]);
+    const prisma = {
+      bot: { findFirst: vi.fn().mockResolvedValue({ id: target.botId }) },
+      mcpServer: { findFirst: server, findMany: vi.fn().mockResolvedValue([]) },
+      botMcpServer: grant,
+      thread: { findMany: threads },
+      $transaction: vi.fn(async (run: (tx: unknown) => Promise<unknown>) => run(prisma)),
+    } as unknown as PrismaClient;
+    const deps = { prisma, env: { defaultProvider: "fake", defaultModel: "fake-model",
+      webOrigin: "http://127.0.0.1:5173", screenProxySecret: "fake-test-secret", sandboxProvider: "fake" },
+      dataDir: "/tmp/rakazo-router-test" } as unknown as RouterDeps;
+    const client = createRouterClient(createRouter(deps), { context: { actor } as never });
+    return { api: client.mcp.assignments, grant, server, threads, prisma };
+  }
+  it("revokes only the selected limited grant under a serializable transaction", async () => {
+    const { api, grant, prisma } = setup();
+    await api.setAccess({ ...target, allow: false, shared: true, expected });
+    expect(prisma.$transaction).toHaveBeenCalledWith(expect.any(Function), { isolationLevel: "Serializable" });
+    expect(grant.deleteMany).toHaveBeenCalledWith({ where: { ...scope, ...target, id: limited.id } });
+    expect(grant.create).toHaveBeenCalledWith({ data: { ...scope, ...target, allowAllTools: false, allowedTools: [] } });
+  });
+  it("restores inheritance without resetting approval cards", async () => {
+    const { api, grant, threads } = setup();
+    grant.findFirst.mockResolvedValue({ ...limited, allowedTools: [] });
+    await api.setAccess({ ...target, allow: true, shared: true, expected });
+    expect(grant.deleteMany).toHaveBeenCalledTimes(1);
+    expect(grant.create).not.toHaveBeenCalled();
+    expect(threads).not.toHaveBeenCalled();
+  });
+  it("refuses stale writes, widening a partial grant and cross-space changes", async () => {
+    const { api, grant, server } = setup();
+    await expect(api.setAccess({ ...target, allow: false, shared: true, expected: null })).rejects.toThrow();
+    await expect(api.setAccess({ ...target, allow: true, shared: true, expected })).rejects.toThrow();
+    server.mockResolvedValue(null);
+    await expect(api.setAccess({ ...target, allow: false, shared: true, expected })).rejects.toThrow();
+    expect(server).toHaveBeenCalledWith(expect.objectContaining({ where: expect.objectContaining({ ...scope, id: target.serverId, allMicos: true }) }));
+    expect(grant.deleteMany).not.toHaveBeenCalled();
+    expect(grant.create).not.toHaveBeenCalled();
+  });
+  it("rejects legacy replacements missing a newer exclusion", async () => {
+    const { api, grant } = setup();
+    grant.findMany.mockResolvedValue([{ ...limited, allowedTools: [] }]);
+    await expect(api.replace({ botId: target.botId, assignments: [] })).rejects.toThrow();
+    expect(grant.findMany).toHaveBeenCalledOnce();
+    expect(grant.deleteMany).not.toHaveBeenCalled();
+  });
+  it("refuses approval over an existing exclusion", async () => {
+    const { api, grant } = setup();
+    await expect(api.approve(target)).rejects.toThrow();
+    expect(grant.upsert).toHaveBeenCalledOnce();
+  });
+});
+
 describe("MCP server deletion", () => {
   it("does not fail when a concurrent credential rotation already removed the old secret", async () => {
     const deleteServer = vi.fn().mockResolvedValue({ id: "server-1" });
