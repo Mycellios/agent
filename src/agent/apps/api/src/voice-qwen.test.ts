@@ -32,7 +32,7 @@ function fixture(voice?: "default" | "brisa" | "albor", omni = false) {
 afterEach(() => vi.useRealTimers());
 
 describe("Qwen voice", () => {
-  it.each(["completed", "cancelled"])("signals final audio only on completed output (%s)", status => {
+  it.each(["completed", "cancelled", "incomplete", "failed", "tool"])("signals final audio only on completed output (%s)", status => {
     const { call, peer, emit, cost } = fixture();
     emit("input_audio_buffer.speech_started");
     emit("input_audio_buffer.committed", { item_id: "turn" });
@@ -40,9 +40,15 @@ describe("Qwen voice", () => {
     const marker = JSON.stringify({ type: "audio_complete" });
     expect(peer.send).not.toHaveBeenCalledWith(marker);
     emit("response.output_audio.delta", { delta: "AQI=" });
-    emit("response.done", { response: { status } });
+    const response = status === "tool" ? { status: "completed", output: [
+      { type: "function_call", name: "ask_mico", call_id: "ask", arguments: "{}" },
+    ] } : { status };
+    emit("response.done", { response });
     if (status === "completed") expect(peer.send).toHaveBeenLastCalledWith(marker);
-    else expect(peer.send).not.toHaveBeenCalledWith(marker);
+    else {
+      expect(peer.send).not.toHaveBeenCalledWith(marker);
+      expect(peer.send).toHaveBeenCalledWith(JSON.stringify({ type: "audio_discarded" }));
+    }
     cost(0.001);
     call.close();
   });

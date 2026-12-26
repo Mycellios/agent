@@ -307,6 +307,9 @@ export class QwenCall {
             if (this.interrupted || this.mode === "idle") break;
             const tools = response?.output?.filter((item: { type: string }) => item.type === "function_call") ?? [];
             const tool = tools[0];
+            // A preamble before a tool or an unfinished answer cannot authorize speech.
+            if (tool || response?.status !== "completed" || !this.spoken)
+              this.emit({ type: "audio_discarded" });
             if (response?.status === "completed" && tool) {
               if (this.mode !== "direct" || tools.length !== 1 || !tool.call_id ||
                   !REALTIME_CALL_TOOLS.some(t => t.name === tool.name)) return this.close(1011);

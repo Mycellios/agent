@@ -107,7 +107,7 @@ function mockAudio() {
   return { sockets, track, hooks, mic, sources };
 }
 
-it.each(["complete", "interrupted", "partial", "late transcript", "late onset", "gap", "manual"])(
+it.each(["complete", "interrupted", "partial", "late transcript", "late onset", "gap", "manual", "prelude", "failed", "drained", 749, 750, 15000, 15001])(
   "requires the last Qwen playback frame and full prompt before a decision (%s)", async mode => {
     vi.useFakeTimers();
     const { sockets, hooks, sources } = mockAudio();
@@ -129,24 +129,41 @@ it.each(["complete", "interrupted", "partial", "late transcript", "late onset", 
       const emit = (event: object) => sockets[0]!.onmessage({ data: JSON.stringify(event) });
       emit({ type: "ready" });
       const controller = await starting;
+      const frame = () => sockets[0]!.onmessage({ data: new ArrayBuffer(1920) });
+      if (mode === "prelude" || mode === "failed") {
+        frame();
+        emit({ type: "bot", text: "Un momento" });
+        const previous = sources.shift()!;
+        if (mode === "prelude") previous.onended!();
+        emit({ type: "audio_discarded" });
+        if (mode === "failed") previous.onended!();
+      }
       emit({ type: "tool", name: "read_conversation", id: "read", args: "{}" });
       await vi.advanceTimersByTimeAsync(0);
-      for (let i = 0; i < 2; i++) sockets[0]!.onmessage({ data: new ArrayBuffer(1920) });
+      frame();
+      if (mode === "drained") {
+        sources[0]!.onended!();
+        await vi.advanceTimersByTimeAsync(1000);
+      }
+      frame();
       if (mode !== "late transcript") emit({ type: "bot", text: mode === "partial" ? "¿Enviar?" : text });
-      if (mode !== "gap") emit({ type: "audio_complete" });
-      sources[0]!.onended!();
+      if (mode !== "gap" && mode !== "drained") emit({ type: "audio_complete" });
+      if (mode !== "drained") sources[0]!.onended!();
       if (mode !== "interrupted") sources[1]!.onended!();
+      if (mode === "drained") emit({ type: "audio_complete" });
       if (mode === "manual") controller.interrupt();
-      await vi.advanceTimersByTimeAsync(mode === "late onset" ? 200 : 1000);
+      await vi.advanceTimersByTimeAsync(typeof mode === "number" ? mode : mode === "late onset" ? 200 : 1000);
       emit({ type: "listening" });
       if (mode === "late transcript") emit({ type: "bot", text });
       emit({ type: "committed", id: "reply" });
-      emit({ type: "user", id: "reply", text: "No" });
-      emit({ type: "tool", name: "answer_request", id: "answer", args: '{"decision":"deny"}' });
+      emit({ type: "user", id: "reply", text: "Sí" });
+      emit({ type: "audio_discarded" });
+      emit({ type: "tool", name: "answer_request", id: "answer", args: '{"decision":"allow"}' });
       await vi.advanceTimersByTimeAsync(0);
       controller.close();
       expect(sockets[0]!.send).toHaveBeenCalledTimes(mode === "manual" ? 3 : 2);
-      expect(answer).toHaveBeenCalledTimes(mode === "complete" ? 1 : 0);
+      const accepted = ["complete", "drained", "prelude", "failed", 750, 15000].includes(mode);
+      expect(answer).toHaveBeenCalledTimes(accepted ? 1 : 0);
     } finally {
       vi.unstubAllGlobals();
       vi.useRealTimers();

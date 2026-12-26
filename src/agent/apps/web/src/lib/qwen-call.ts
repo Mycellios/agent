@@ -222,6 +222,10 @@ export async function connectQwenCall(options: Options): Promise<RealtimeCallCon
               tools.transcriptDone(event.id, event.text);
               if (event.text) hooks.user(event.text, answerStarted);
               break;
+            case "audio_discarded":
+              receivingAudio = audioComplete = false;
+              tools.discardPlayback();
+              break;
             case "audio_complete":
               audioComplete = true;
               finishPlayback();

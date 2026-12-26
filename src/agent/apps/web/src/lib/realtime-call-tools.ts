@@ -123,6 +123,11 @@ export class RealtimeCallTools {
     else this.playback = undefined;
   }
 
+  // Discard only model audio. The tool may itself be answering a prior prompt.
+  discardPlayback() {
+    this.playback = undefined;
+  }
+
   playbackEnded() {
     if (this.playback?.state === "spoken") {
       this.playbackFinishedAt = this.now();
