@@ -89,6 +89,7 @@ export function createDesktopAgentEngine(profile: string, accessScope: () => str
       engines,
       signedOut: signedOutEngines(available),
       signedIn: signedInEngines(available),
+      desktopQuotaContinuation: true,
       models: nativeEngineModels(available),
       account: true,
       // Older servers read only `account` and offer Codex and Claude Code.
