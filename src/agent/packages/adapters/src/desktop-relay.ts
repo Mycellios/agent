@@ -231,7 +231,7 @@ export class DesktopRelayBroker {
       if (prior.userId !== owner.userId || prior.spaceId !== owner.spaceId || prior.deviceId !== input.deviceId) continue;
       if (sameOwner(prior, owner) && prior.generation === input.generation) continue;
       if (this.polling.has(this.pollKey(prior, input.deviceId))) continue;
-      this.revoke(prior, input.deviceId);
+      this.disconnectDevice(prior, input.deviceId, prior.generation !== input.generation);
     }
     const id = this.accountKey(owner, input.deviceId);
     const current = this.accounts.get(id);
@@ -476,6 +476,9 @@ export class DesktopRelayBroker {
     return true;
   }
   revoke(owner: DesktopExecutorOwner, deviceId: string) {
+    this.disconnectDevice(owner, deviceId, false);
+  }
+  private disconnectDevice(owner: DesktopExecutorOwner, deviceId: string, rotating: boolean) {
     const accountKey=this.accountKey(owner, deviceId);
     const account=this.accounts.get(accountKey);
     if(account && sameOwner(account,owner))this.accounts.delete(accountKey);
@@ -483,7 +486,12 @@ export class DesktopRelayBroker {
     this.wake(owner, deviceId);
     for (const [id, binding] of this.bindings) if (sameOwner(owner, binding) && binding.deviceId === deviceId) {
       this.bindings.delete(id);
-      for (const op of this.operations.values()) if (op.binding === binding) this.fail(op, "Local computer access was revoked.");
+      for (const op of this.operations.values()) if (op.binding === binding) {
+        // Only a read-only status probe can wait for the original run binding after a restart.
+        // Revocations and dispatched actions retain their existing terminal behavior.
+        const probe = rotating && op.runId && op.method === "environment";
+        this.fail(op, probe ? "Desktop disconnected. Check results before retrying." : "Local computer access was revoked.");
+      }
     }
   }
   /**

@@ -11,6 +11,8 @@
   refusals before output, work or uncertain cost may use one final authorized
   route on a Desktop advertising desktopQuotaContinuation. Preserve all earlier
   receipts. A temporary route hold must not discard an existing checkpoint.
+  Before dispatch, preserve that final route and its saved tool results across
+  repeated PC outages. Recheck eligibility on reconnect and respect cancellation.
   Check executor-turn-checkpoint and desktop-agent-engine across restarts.
   Allow only the exact Pi retry notice and zero-cost rejections.
   Empty, unpriced Pi usage on limits or outages requires pending-charge safeguards for this

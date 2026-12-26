@@ -113,6 +113,7 @@ import {
   appendTextSegment,
   MODEL_RETRY_ACTIVITY,
   DELEGATED_DELIVERY_CHECK,
+  DESKTOP_HOME_OFFLINE_ERROR,
   BACKGROUND_RUN_TRIGGERS,
   appendToolCallSegment,
   applyJudgeDecision,
@@ -5217,12 +5218,12 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
             signal.throwIfAborted();
           } catch (error) {
             // The read's own deadline can cancel the transport with AbortError.
-            const cancelled = !signal.aborted && error instanceof Error && error.name === "AbortError";
-            return { routes: [], desktopQuotaContinuation: false, retryable: !cancelled && !context.signal.aborted };
+            const retryable = !context.signal.aborted && (signal.aborted || retryableDesktopProbe(error));
+            return { routes: [], desktopQuotaContinuation: false, retryable };
           }
           return { routes: pcSessionRoutes(state), desktopQuotaContinuation: state?.desktopQuotaContinuation === true, retryable: false };
         }).catch(() => undefined);
-        const pcSessionsPromise = automaticAccount && (agentEngine === "pi" || turnModel?.pcSession) &&
+        let pcSessionsPromise = automaticAccount && (agentEngine === "pi" || turnModel?.pcSession) &&
           !restrictedRun && !managedRoutineRun && !serverLoop && !cloudComputer && !thread.groupId &&
           !thread.externalConversationId && run.userId === bot.userId &&
           bot.computer?.kind === "desktop" && bot.computer.scope !== "isolated"
@@ -5700,14 +5701,56 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
           },
           () => runAbortController?.abort(),
         );
+        const sourceMessage = await sourceMessagePromise;
+        // Calls carry no schema flag: the sending client encodes them in the clientNonce.
+        const sourceClientNonce = sourceMessage?.clientNonce ?? null;
+        // A follow-up can be queued by a bot (group handoffs); only the user's own counts. A
+        // member's words are never the owner's: their turn starts as outside content.
+        const ownerStartedRun = !memberRun && isOwnerStartedRun(run.trigger, sourceMessage?.role === "user");
+        const micoOwner = await micoOwnerPromise;
+        // Account/Space default inherited by every Mico, unless the Mico overrides it.
+        const automaticBackup = !restrictedRun && !thread.groupId && !thread.externalConversationId &&
+          effectiveMicoSettings(micoOwner.micoDefaults, bot.micoPreferences).automaticBackup === true;
+
+        // The PC can disappear before provisionKind answers, even on a later lease. Only a
+        // saved final segment can wait through an outage without spending setup attempts.
+        const finalDesktopQuota = turnModel?.failover?.desktopQuota === "pc";
+        const desktopQuotaTurn = ownerStartedRun && capturesTurnModel(run.trigger) &&
+          !messagingChannelRun && !run.modelPinned && run.spaceId === bot.spaceId;
+        const quotaCheckpoint = finalDesktopQuota && turnModel?.failover?.desktopBackup &&
+          !turnModel.failover.pendingCharge && !turnModel.failover.approval && desktopQuotaTurn &&
+          automaticBackup && pcSessionsPromise && !awayPc
+          ? startedEarly(() => loadRunTurnCheckpoint(deps.prisma, run)) : undefined;
+        let confirmedResume = false;
+        // Keep a failed checkpoint read for the normal fail-closed path below.
+        if (pcSessionsPromise && await quotaCheckpoint?.catch(() => undefined)) {
+          let state = await pcSessionsPromise;
+          if (state?.retryable && leaseValid && !context.signal.aborted && !desktopUpdateRequested) {
+            pcSessionsPromise = readPcSessions();
+            state = await pcSessionsPromise;
+          }
+          if (!leaseValid) return;
+          if (deps.shutdownSignal?.aborted && !desktopRunDispatched) throw new ComputerBusyError();
+          if (context.signal.aborted) return;
+          // The busy-computer path releases the fenced lease, settles the attempt and backs off.
+          // A denial or an older Desktop's explicit answer still goes through normal rejection.
+          if (state?.retryable && !desktopRunDispatched) throw new ComputerBusyError();
+          if (!state?.desktopQuotaContinuation && !desktopUpdateRequested) {
+            await failRunBeforeModel(DESKTOP_QUOTA_UNCONFIRMED);
+            return;
+          }
+          confirmedResume = state?.desktopQuotaContinuation === true;
+        }
         // A relay that gives no answer only holds back a Mico whose computer is the PC. A member's
         // turn never uses the computer, so it does not ask.
         const provisionKind = await provisionKindPromise.catch((error: unknown) => {
+          if (error instanceof DesktopUnreachableError && confirmedResume) throw new ComputerBusyError();
           if (error instanceof DesktopUnreachableError && storedComputer.kind !== "desktop") return undefined;
           throw error;
         });
         markPrepared("computer");
         const computerKind = provisionKind ?? storedComputer.kind;
+        if (confirmedResume && computerKind !== "desktop") throw new ComputerBusyError();
         // The PC's answer (shell, home, consents) is a relay round trip. Ask now, while the rest
         // of the turn is prepared, instead of waiting for it in line. A group turn asks later,
         // once its shared folders are known, since they travel with the request.
@@ -5863,12 +5906,6 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
               ));
           }
         }
-        const sourceMessage = await sourceMessagePromise;
-        // Calls carry no schema flag: the sending client encodes them in the clientNonce.
-        const sourceClientNonce = sourceMessage?.clientNonce ?? null;
-        // A follow-up can be queued by a bot (group handoffs); only the user's own counts. A
-        // member's words are never the owner's: their turn starts as outside content.
-        const ownerStartedRun = !memberRun && isOwnerStartedRun(run.trigger, sourceMessage?.role === "user");
         // Phase 5: a turn the owner started themselves (no webhook, routine, introduction or other
         // unattended turn) in their own private chat with this Mico (never a group, outside chat,
         // member or shared conversation, an archived one or one waiting to be deleted).
@@ -6138,7 +6175,6 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
         if (!computerAvailable) {
           for (const name of COMPUTER_REQUIRED_TOOL_NAMES) disabledBuiltinTools.add(name);
         }
-        const micoOwner = await micoOwnerPromise;
         const ownerDefaults = readMicoDefaults(micoOwner.micoDefaults);
         let desktopToolGrant: AgentRunRequest["desktopToolGrant"];
         if (
@@ -6400,7 +6436,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
         let turnCheckpoint: string | undefined;
         let checkpointLoadError: Error | undefined;
         try {
-          turnCheckpoint = await loadRunTurnCheckpoint(deps.prisma, run);
+          turnCheckpoint = await (quotaCheckpoint ?? loadRunTurnCheckpoint(deps.prisma, run));
         } catch (error) {
           checkpointLoadError =
             error instanceof Error ? error : new Error("Unsupported turn checkpoint");
@@ -11325,9 +11361,6 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
           return;
         }
 
-        // Account/Space default inherited by every Mico, unless the Mico overrides it.
-        const automaticBackup = !restrictedRun && !thread.groupId && !thread.externalConversationId &&
-          effectiveMicoSettings(micoOwner.micoDefaults, bot.micoPreferences).automaticBackup === true;
         const pendingBudget = automaticBackup && !scripted && !memberRun && !run.userId.startsWith("ed_") &&
           readMicoOverrides(bot.micoPreferences).paidBackup !== false && (ownerDefaults.pendingBackupDailyMicros ?? 0) > 0;
         let fallbackModels: ModelRoleChoice[] = [];
@@ -11365,16 +11398,8 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
         // Automatic mode: subscriptions, then Mycellios Free, then Credits within the daily limit
         // (none without one). Keys billed per use still need the person's word.
         const automaticMode = automaticBackup && backupListKnown && automaticAccount;
-        const finalDesktopQuota = turnModel?.failover?.desktopQuota === "pc";
-        const desktopQuotaScope = automaticMode && ownerStartedRun && capturesTurnModel(run.trigger) &&
-          !messagingChannelRun && !run.modelPinned && run.spaceId === bot.spaceId && computerKind === "desktop";
-        // Read the current PC on each lease. A queued backup may outlive the Desktop that offered it.
-        let pcState = automaticMode ? await pcSessionsPromise : undefined;
-        // Only a failed probe gets a second read on checkpoint resume. A legacy Desktop's answer is final.
-        if (finalDesktopQuota && turnCheckpoint && desktopQuotaScope && pcSessionsPromise && pcState?.retryable &&
-            leaseValid && !context.signal.aborted && !desktopUpdateRequested && !awayPc) {
-          pcState = await readPcSessions();
-        }
+        const desktopQuotaScope = automaticMode && desktopQuotaTurn && computerKind === "desktop";
+        const pcState = automaticMode ? await pcSessionsPromise : undefined;
         let mycellios: AutomaticMycellios = { connectionIds: new Set(), routes: [] };
         if (automaticMode) {
           // A sign-in that reached its limit rests like any other route.
@@ -11720,7 +11745,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
           }
           if (turnModel?.failover?.desktopQuota === "pc") {
             if (automaticMode && pcSessionsPromise && pcState?.desktopQuotaContinuation !== true) {
-              throw new ModelAccountError("Desktop did not confirm support for the final backup. Reconnect or update Desktop to continue.");
+              throw new ModelAccountError(DESKTOP_QUOTA_UNCONFIRMED);
             }
             // A hold can prevent a new start, but must not interrupt an approved or checkpointed turn.
             const resuming = Boolean(turnCheckpoint || approvalContinuation || takeoverResume);
@@ -11733,6 +11758,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
               !turnModel.managedRoute || mycellios.routes.some(route => route.credentialId === credential?.id &&
                 route.provider === runModelProvider && route.modelId === runModelId);
             if (!desktopQuotaEligible || !listed || !turnModel.failover.desktopBackup ||
+                (storedTurnCheckpoint && !turnCheckpoint) ||
                 turnModel.failover.pendingCharge || turnModel.failover.approval ||
                 cost !== turnModel.failover.costClass ||
                 (!resuming && activeRouteHold(await holdsNow(), turnModel, Date.now())) ||
@@ -13375,6 +13401,13 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
               (desktopFailure.code === "native_transport_interrupted" || desktopFailure.code === "relay_restarted")) {
             await pauseForRestart();
             return;
+          }
+          // Desktop can also leave between the capability read and the runtime's admission check.
+          if (confirmedResume && turnCheckpoint && !turnStarted && !desktopRunDispatched && leaseValid &&
+              (caughtError instanceof DesktopUnreachableError || (caughtError instanceof Error &&
+                (caughtError.message === DESKTOP_HOME_OFFLINE_ERROR ||
+                  caughtError.message === "This task is bound to your Desktop. Reconnect the PC to resume it.")))) {
+            throw new ComputerBusyError();
           }
           // A Desktop check that got no answer before the turn started or reached the PC is
           // a setup failure: retry it with the others instead of failing the message. A relay
@@ -15554,6 +15587,34 @@ async function requeueComputerRun(
     ...runContinueJob(runId),
     availableAt: new Date(Date.now() + computerRetryDelay(fence)),
   });
+}
+
+const DESKTOP_QUOTA_UNCONFIRMED =
+  "Desktop did not confirm support for the final backup. Reconnect or update Desktop to continue.";
+
+/** Only transport failures of the read-only environment probe may wait for reconnection. */
+function retryableDesktopProbe(error: unknown): boolean {
+  if (error instanceof DesktopUnreachableError) return true;
+  if (!(error instanceof Error) || error.name === "AbortError") return false;
+  if (error.name === "TimeoutError" || error.message === "fetch failed") return true;
+  if (error instanceof TypeError && error.message === "terminated") return true;
+  // The relay can still own the previous connection after Desktop restarts. Wait for
+  // its permission on this same run. Never change the run id or retry a dispatch.
+  if (error.message === "The PC connection changed during this run. Check existing results before starting a new request." ||
+      error.message === "This run belongs to a previous project connection. Start a new request.") return true;
+  // HostComputerSandbox and the relay also report plain errors, including access refusals.
+  return [
+    "Desktop temporarily unavailable",
+    "Desktop disconnected",
+    "Desktop response disconnected",
+    "Desktop relay restarted",
+    "Desktop command timed out",
+    "Local computer disconnected",
+    "The paired PC is disconnected",
+    "The PC request queue is full",
+    "The PC request timed out before dispatch",
+    "The PC bridge could not accept this operation",
+  ].some(prefix => error.message === prefix || error.message.startsWith(prefix + "."));
 }
 
 /** A Desktop check that got no answer, or met a server update before anything was sent. */

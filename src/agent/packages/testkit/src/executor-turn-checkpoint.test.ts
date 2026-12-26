@@ -326,7 +326,9 @@ function fixture(
     new TextEncoder().encode("unique-executor-evidence"),
   );
   const enqueue = vi.fn(async (_job: { name: string; availableAt?: Date }) => undefined);
+  const shutdown = new AbortController();
   const executor = createRunExecutor({
+    shutdownSignal: shutdown.signal,
     prisma,
     runtime,
     mcpAllowPrivateEndpoint: true,
@@ -400,6 +402,7 @@ function fixture(
   } as unknown as Parameters<typeof createRunExecutor>[0]);
   return {
     executor,
+    shutdown,
     account,
     pc,
     credentialFixture: credential,
@@ -1963,13 +1966,16 @@ describe("Automatic mode uses the Claude and Codex sign-ins of the Mico's own PC
     } finally { await test.model.close(); }
   });
 
-  it.each(["legacy", "downgrade", "hold", "resume", "transient", "offline"] as const)(
+  it.each(["legacy", "downgrade", "hold", "resume", "transient", "offline", "cancel while offline", "downgrade while offline",
+    "relay changed", "body disconnected", "worker shutdown", "denied"] as const)(
     "checks Desktop capability and route holds at the right boundary (%s)", async scenario => {
       const test = await setup(request => request.agentEngine === "claude"
         ? nativeAgentProtocolError({ message: "You've hit your limit" }) : exhausted(request));
       try {
         const { pc, run, effects, routeHolds } = test.state;
-        const succeeds = scenario === "resume" || scenario === "transient";
+        const disconnected = scenario === "offline" || scenario === "cancel while offline" || scenario === "downgrade while offline";
+        const interrupted = scenario === "relay changed" || scenario === "body disconnected" || scenario === "worker shutdown";
+        const succeeds = scenario === "resume" || scenario === "transient" || scenario === "offline";
         let checks = 0;
         const legacy = { ...signedIn("claude") };
         delete legacy.desktopQuotaContinuation;
@@ -1984,11 +1990,15 @@ describe("Automatic mode uses the Claude and Codex sign-ins of the Mico's own PC
             const route = run.modelExecution as { provider: string; modelId: string };
             routeHolds.push({ userId: run.userId, provider: route.provider, credentialId: "", modelId: route.modelId,
               cause: "usage", until: new Date(Date.now() + 60_000), failures: 1, updatedAt: new Date() });
-            if (succeeds || scenario === "offline") {
+            if (succeeds || disconnected || interrupted || scenario === "denied") {
               if (scenario !== "resume") {
-                Object.defineProperty(pc, "engines", { get() {
+                Object.defineProperty(pc, "engines", { configurable: true, get() {
                   checks++;
-                  if (checks === 1 || scenario === "offline") throw new Error("Desktop temporarily unavailable");
+                  if (scenario === "worker shutdown") test.state.shutdown.abort();
+                  if (scenario === "relay changed") throw new Error("The PC connection changed during this run. Check existing results before starting a new request.");
+                  if (scenario === "body disconnected") throw new TypeError("terminated");
+                  if (scenario === "denied") throw new Error("Local computer access is unavailable: the Desktop session or computer permission was refused. Check Mycellios Desktop.");
+                  if (checks === 1 || disconnected) throw new Error("Desktop temporarily unavailable");
                   return signedIn("claude");
                 } });
               }
@@ -2001,9 +2011,37 @@ describe("Automatic mode uses the Claude and Codex sign-ins of the Mico's own PC
           }
           await test.step();
         }
-        expect(run.status).toBe(succeeds ? "completed" : "failed");
+        if (interrupted) {
+          expect(run.status).toBe("queued");
+          expect(effects.find(e => e.kind === "runtime_checkpoint")?.result).toContain("saved result");
+          expect(test.calls).toHaveBeenCalledTimes(2);
+          expect(test.state.enqueue).toHaveBeenCalledWith(expect.objectContaining({ name: "run.continue", availableAt: expect.any(Date) }));
+          return;
+        }
+        if (scenario === "denied") expect(checks).toBe(1);
+        if (disconnected) {
+          const savedId = run.id;
+          for (let outage = 0; outage < 4; outage++) {
+            expect(run.status).toBe("queued");
+            expect(test.calls).toHaveBeenCalledTimes(2);
+            expect(effects.filter(e => e.kind === "runtime_checkpoint")).toHaveLength(1);
+            expect(effects.find(e => e.kind === "runtime_checkpoint")?.result).toContain("saved result");
+            const delayed = test.state.enqueue.mock.calls.filter(([job]) => job.name === "run.continue" && job.availableAt);
+            expect(delayed.length).toBeGreaterThanOrEqual(outage + 1);
+            if (outage === 3) {
+              if (scenario === "cancel while offline") run.status = "cancelled";
+              Object.defineProperty(pc, "engines", {
+                value: scenario === "downgrade while offline" ? legacy : signedIn("claude"),
+              });
+            }
+            await test.state.executor.continueRun(savedId, "replacement-" + outage);
+          }
+          expect(run.id).toBe(savedId);
+          expect(checks).toBe(8);
+        }
+        expect(run.status).toBe(scenario === "cancel while offline" ? "cancelled" : succeeds ? "completed" : "failed");
         expect(test.calls).toHaveBeenCalledTimes(succeeds ? 3 : 2);
-        if (scenario === "transient" || scenario === "offline") expect(checks).toBe(2);
+        if (scenario === "transient") expect(checks).toBe(2);
         if (succeeds) expect(test.calls.mock.calls[2]![0].turnCheckpoint).toContain("saved result");
       } finally { await test.model.close(); }
     },

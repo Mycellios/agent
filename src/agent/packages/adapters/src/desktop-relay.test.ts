@@ -200,13 +200,35 @@ it("expires a silent PC at its last heartbeat even when the server keeps assigni
   broker.result(owner, binding.deviceId, operation!.id, 0, Buffer.from('{"done":true}\n').toString("base64"), true);
   expect(await recovered.text()).toContain('"done":true');
 });
+it("preserves the run binding through a restart and allows a fresh probe after expiry", async () => {
+  let now = Date.now();
+  broker = new DesktopRelayBroker(() => now);
+  broker.register(owner, binding);
+  broker.connectAccountBot(owner, "bot");
+  const request = { method: "environment", botId: "bot", runId: "saved" } as const;
+  const pending = broker.dispatch(request, context());
+  const next = { ...binding, generation: "replacement" };
+  broker.register(owner, next);
+  const reason = await pending.text();
+  broker.connectAccountBot(owner, "bot");
+  expect(() => broker.dispatch(request, context())).toThrow("previous project");
+  expect(broker.poll(owner, "device").operations).toHaveLength(0);
+  now += 24 * 60 * 60_000 + 1;
+  broker.register(owner, next);
+  broker.connectAccountBot(owner, "bot");
+  const resumed = broker.dispatch(request, context());
+  expect(broker.poll(owner, "device").operations.map(op => op.request)).toEqual([request]);
+  broker.revoke(owner, "device");
+  expect(await resumed.text()).toContain("revoked");
+  expect(reason).toContain("Desktop disconnected");
+});
 it("rotates a restarted native account without replaying an interrupted run",async()=>{
  broker=new DesktopRelayBroker();broker.register(owner,binding);broker.connectAccountBot(owner,"bot");
  const response=broker.dispatch({method:"environment",botId:"bot",runId:"old-run"},context());
  expect(broker.poll(owner,"device").operations).toHaveLength(1);
  const next={...owner,sessionId:"new-session"};
  broker.register(next,{...binding,generation:"next-generation"});
- expect(await response.text()).toContain("revoked");broker.connectAccountBot(next,"bot");
+ expect(await response.text()).toContain("Desktop disconnected");broker.connectAccountBot(next,"bot");
  expect(broker.poll(next,"device").operations).toEqual([]);
  expect(()=>broker.dispatch({method:"environment",botId:"bot",runId:"old-run"},context())).toThrow("previous project");
  expect(broker.poll(owner,"device").bindings).toEqual([]);
