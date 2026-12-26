@@ -23,6 +23,8 @@ export interface DesktopEnvironment {
   browserProfilesDir: string;
   displayStart: number;
   preservePrimaryDisplay?: boolean;
+  /** Temporary desktop: discard browser state on release and before a new lease. */
+  ephemeralProfile?: boolean;
   portStart?: number;
   bindHost?: string;
 }
@@ -805,6 +807,20 @@ export function managedDesktopCommand(
     ...acceptLeaseCommand(leaseId),
     'index=$(sed -n "1p" "$slot" 2>/dev/null || true)',
     'view_token=$(sed -n "3p" "$slot" 2>/dev/null || true)',
+    // Recover an interrupted teardown under the same lifecycle lock. The lease check
+    // above rejects stale workers before they can touch the current display.
+    ...(env.ephemeralProfile ? [
+      '[ -n "$incoming" ] || exit 75',
+      'if [ "$incoming" != "$current" ]; then',
+      '  if [ -n "$index" ]; then',
+      '    flock -u 9',
+      `    bash -eu -c ${shellQuote(renderStopExtraScreenCommand(undefined, screenId, env))} desktop "$index"`,
+      '    flock -w 120 9',
+      '  fi',
+      `  rm -rf -- ${shellQuote(browserProfilePathForScreen(screenId, env))}`,
+      `  view_token=${shellQuote(viewToken)}`,
+      'fi',
+    ] : []),
     'if [ -z "$index" ]; then',
     `  index=$(python3 -c ${shellQuote(`import pathlib, sys
 used = set()
@@ -852,6 +868,7 @@ export function releaseDesktopCommand(
     // set -e leaves that failure non-zero, and the slot is removed only while
     // the shared registry lock is held.
     'printf "RAKAZO_DESKTOP_RELEASED=%s\\n" "$index"',
+    ...(env.ephemeralProfile ? [`rm -rf -- ${shellQuote(browserProfilePathForScreen(screenId, env))}`] : []),
     'exec 9>"$dir/.lock"',
     "flock -w 120 9",
     'rm -f -- "$slot"',
