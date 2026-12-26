@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { legacyHeaderName } from "@mycellios/core/legacy-env";
 import { captureScreenshot, completeOnboarding, openUserSettings, rpc, signup } from "./helpers";
 
 test("links and saved selections of a project open the personal Micos instead", async ({ page }, testInfo) => {
@@ -7,7 +8,7 @@ test("links and saved selections of a project open the personal Micos instead", 
   const personal = await rpc<Array<{ id: string }>>(page, "bots/list", {});
   const project = await rpc<{ id: string }>(page, "spaces/create", { name: "Customer support" });
   const created = await page.request.post("/rpc/bots/create", {
-    headers: { "x-rakazo-space-id": project.id },
+    headers: { [legacyHeaderName("space-id")]: project.id },
     data: { json: { name: "Scout", title: "", description: "", notifyOnFinish: true, computerMode: "team" } },
   });
   expect(created.ok()).toBe(true);

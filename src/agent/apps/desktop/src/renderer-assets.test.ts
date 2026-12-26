@@ -6,6 +6,7 @@ import {
   CSP_REPORTING_ENDPOINTS,
   HTML_VIEWER_PATH,
 } from "@mycellios/contracts/content-security-policy";
+import { legacyEnvName } from "@mycellios/core/legacy-env";
 import { describe, expect, it } from "vitest";
 import {
   bundledRendererCandidates,
@@ -89,9 +90,11 @@ describe("bundled desktop renderer", () => {
       expect(await resolveDesktopRenderer({ ...input, targetUrl: "https://www.mycellios.com/dashboard" })).toBeNull();
       expect(await resolveDesktopRenderer({ ...input, targetUrl: "https://foreign.example/agent/app" })).toBeNull();
       expect(await resolveDesktopRenderer({ ...input, targetUrl: "http://127.0.0.1:3000/agent", managedLocalStack: true })).toBeNull();
-      const disabled = { MYCELLIOS_DEV_LOCAL_RENDERER: "1", RAKAZO_DISABLE_BUNDLED_RENDERER: "1" };
-      expect(await resolveDesktopRenderer({ ...input, env: disabled })).toBeNull();
-      expect(await resolveDesktopRenderer({ ...input, packaged: true, env: disabled })).toBeNull();
+      for (const name of ["MYCELLIOS_DISABLE_BUNDLED_RENDERER", legacyEnvName("DISABLE_BUNDLED_RENDERER")]) {
+        const env = { ...input.env, [name]: "1" };
+        expect(await resolveDesktopRenderer({ ...input, env })).toBeNull();
+        expect(await resolveDesktopRenderer({ ...input, packaged: true, env })).toBeNull();
+      }
       // Packaged behaviour ignores the opt-in and keeps its shipped fallback.
       expect(await resolveDesktopRenderer({ ...input, packaged: true, env: {}, nativeVersion: "0.3.10" }))
         .toEqual({ root: path.join(input.resources, "web", "first-party"), basePath: "/agent", local: false, firstParty: true });

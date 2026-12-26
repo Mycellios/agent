@@ -4173,10 +4173,6 @@ msgstr "Esperando a que termine el chat principal"
 msgid "Waiting for another conversation to finish"
 msgstr "Esperando a que termine otra conversación"
 
-#: src/pages/memory-providers/HonchoSettingsForm.tsx
-msgid "rakazo-shared and IDs starting with bot- are reserved for Mycellios."
-msgstr "rakazo-shared y los ID que empiezan por bot- están reservados para Mycellios."
-
 #: src/pages/shell/message-hover-actions.tsx
 msgid "React"
 msgstr "Reaccionar"
