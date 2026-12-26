@@ -398,7 +398,7 @@ it("checks managed IA metadata without registering a use or prompting", async ()
     expect(run).toHaveBeenCalledWith(file, ["item", "list", "--vault", "IA", "--format", "json"], expect.anything());
     for (const state of ["ACTIVE", "ARCHIVED", null]) {
       run.mockResolvedValueOnce({ code: 0, stdout: JSON.stringify([{
-        id: OP_ITEM, title: "Site Password", state, vault: { name: "IA" }, category: "PASSWORD",
+        id: OP_ITEM, title: "Site\u00a0Password", state, vault: { name: "IA" }, category: "PASSWORD",
       }]) });
       expect(await managed.handle(scope, request, signal)).toMatchObject(
         state === "ACTIVE" ? { ok: true, match: true } : { ok: false },

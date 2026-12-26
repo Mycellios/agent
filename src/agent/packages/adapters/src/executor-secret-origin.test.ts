@@ -98,7 +98,7 @@ async function requestSecretWith(origin: string, saved: unknown[] = []) {
   });
   const prisma = recordingPrisma(
     {
-      botSecret: { findMany: async () => saved },
+      botSecret: { findMany: async ({ take }: { take?: number }) => saved.slice(0, take) },
       user: { findUniqueOrThrow: async () => ({ micoDefaults: {} }) },
       run: {
         findUnique: async () => run,
