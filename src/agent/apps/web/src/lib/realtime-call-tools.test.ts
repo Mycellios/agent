@@ -51,6 +51,16 @@ const approval = (id = "ask-1") =>
     ],
   }) as unknown as ThreadMessage;
 
+async function hear(tools: RealtimeCallTools, call: string, id: string) {
+  const output = await tools.run(call, "read_conversation", "{}");
+  tools.delivered(output!);
+  tools.playbackStarted();
+  tools.playbackTranscript("Send the email to Ana?");
+  tools.playbackEnded();
+  tools.speechStarted(id);
+  tools.transcriptPending(id);
+}
+
 function setup(snapshots: ThreadSnapshot[]) {
   let index = 0;
   const rpc = {
@@ -113,7 +123,7 @@ describe("RealtimeCallTools", () => {
   it.each(["hangup", "correction", "pending"])("rejects a stale approval after %s", async (change) => {
     const waiting = snapshot([approval()], { id: "run-1", status: "waiting_input" });
     const { tools, rpc } = setup([waiting]);
-    await tools.run("read", "read_conversation", "{}");
+    await hear(tools, "read", "a");
     tools.transcriptDone("a", "Sí, hazlo.");
     rpc.threads.get.mockImplementationOnce(async () => {
       if (change === "hangup") tools.close();
@@ -273,7 +283,7 @@ describe("RealtimeCallTools", () => {
         const { tools, rpc } = setup([first, next]);
         if (scenario === "pending") tools.transcriptPending("yes");
         if (scenario === "early") tools.transcriptDone("yes", "Sí");
-        if (scenario !== "unseen") await tools.run("read", "read_conversation", "{}");
+        if (scenario !== "unseen") await hear(tools, "read", "yes");
         if (scenario === "interrupted") tools.transcriptDone("question", "¿Qué hora es?");
         tools.transcriptDone("yes", "Sí");
         expect(await tools.run("answer", "answer_request", '{"decision":"allow"}')).toMatch(/^NOT SENT/);
@@ -281,13 +291,22 @@ describe("RealtimeCallTools", () => {
       },
     );
 
+    it("does not discard a fresh answer on a duplicate read", async () => {
+      const { tools, rpc } = setup([waiting()]);
+      await hear(tools, "read", "yes");
+      tools.transcriptDone("yes", "Sí");
+      await tools.run("duplicate", "read_conversation", "{}");
+      await tools.run("answer", "answer_request", '{"decision":"allow"}');
+      expect(rpc.threads.answer).toHaveBeenCalledOnce();
+    });
+
     it("can decline the replacement after reading it and asking again", async () => {
       const replacement = snapshot([approval("ask-2")], { id: "run-1", status: "waiting_input" });
       const { tools, rpc } = setup([waiting(), replacement]);
-      await tools.run("read", "read_conversation", "{}");
+      await hear(tools, "read", "first");
       tools.transcriptDone("first", "Sí");
       expect(await tools.run("answer", "answer_request", '{"decision":"allow"}')).toMatch(/^NOT SENT/);
-      await tools.run("reread", "read_conversation", "{}");
+      await hear(tools, "reread", "second");
       tools.transcriptDone("second", "No");
       expect(await tools.run("deny", "answer_request", '{"decision":"deny"}')).toMatch(/^ANSWERED: denied/);
       expect(rpc.threads.answer).toHaveBeenCalledOnce();
@@ -296,7 +315,7 @@ describe("RealtimeCallTools", () => {
 
     it("allows once on the person's own clear yes", async () => {
       const { tools, rpc } = setup([waiting()]);
-      await tools.run("read", "read_conversation", "{}");
+      await hear(tools, "read", "item-1");
       tools.transcriptDone("item-1", "Sí, hazlo.");
       expect(await tools.run("c1", "answer_request", '{"decision":"allow"}')).toMatch(
         /^ANSWERED: allowed once/,
@@ -308,7 +327,7 @@ describe("RealtimeCallTools", () => {
 
     it("refuses when the model's decision is not what the person said", async () => {
       const { tools, rpc } = setup([waiting()]);
-      await tools.run("read", "read_conversation", "{}");
+      await hear(tools, "read", "item-1");
       tools.transcriptDone("item-1", "No, mejor no.");
       expect(await tools.run("c1", "answer_request", '{"decision":"allow"}')).toMatch(/said no/);
       expect(rpc.threads.answer).not.toHaveBeenCalled();
@@ -318,7 +337,7 @@ describe("RealtimeCallTools", () => {
       "refuses anything but a clear answer (%s)",
       async (said) => {
         const { tools, rpc } = setup([waiting()]);
-        await tools.run("read", "read_conversation", "{}");
+        await hear(tools, "read", "item-1");
         tools.transcriptDone("item-1", said);
         expect(await tools.run("c1", "answer_request", '{"decision":"allow"}')).toMatch(
           /^NOT SENT/,
@@ -329,7 +348,7 @@ describe("RealtimeCallTools", () => {
 
     it("never grants a permanent permission", async () => {
       const { tools, rpc } = setup([waiting()]);
-      await tools.run("read", "read_conversation", "{}");
+      await hear(tools, "read", "item-1");
       tools.transcriptDone("item-1", "yes");
       expect(await tools.run("c1", "answer_request", '{"decision":"always"}')).toMatch(
         /must be allow or deny/,

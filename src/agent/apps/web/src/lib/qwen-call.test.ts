@@ -18,31 +18,7 @@ it("uses the selected Qwen voice on the next call and keeps older defaults compa
 
 it("reattaches without opening another paid call, repeating the greeting or unmuting the mic", async () => {
   vi.useFakeTimers();
-  const track = { enabled: true, stop: vi.fn() };
-  const sockets: Socket[] = [];
-  class Socket {
-    static OPEN = 1;
-    readyState = 1;
-    send = vi.fn();
-    close = vi.fn();
-    onmessage!: (e: { data: string }) => void;
-    onclose!: (e: { code: number }) => void;
-    constructor(public url: URL) { sockets.push(this); }
-  }
-  const hooks = { phase: vi.fn(), user: vi.fn(), bot: vi.fn(), ended: vi.fn(), reconnecting: vi.fn() };
-  vi.stubGlobal("WebSocket", Socket);
-  vi.stubGlobal("AudioContext", class {
-    audioWorklet = { addModule: async () => {} };
-    resume = async () => {};
-    close = async () => {};
-    createGain() { return { connect: vi.fn(), gain: { value: 1 } }; }
-    createMediaStreamSource() { return { connect: vi.fn() }; }
-  });
-  const mic = {} as { onmessage(e: { data: ArrayBuffer }): void };
-  vi.stubGlobal("AudioWorkletNode", class { port = mic; disconnect() {} });
-  vi.stubGlobal("navigator", { mediaDevices: { getUserMedia: async () => ({
-    getTracks: () => [track], getAudioTracks: () => [track],
-  }) } });
+  const { sockets, track, hooks, mic } = mockAudio();
   try {
     const starting = connectQwenCall({ botId: "mico", micoName: "Mico", callId: "call", hooks, rpc: {} as never });
     await vi.advanceTimersByTimeAsync(0);
@@ -92,3 +68,85 @@ it("reattaches without opening another paid call, repeating the greeting or unmu
     vi.useRealTimers();
   }
 });
+
+
+function mockAudio() {
+  const track = { enabled: true, stop: vi.fn() };
+  const sources: { onended?: () => void }[] = [];
+  const sockets: Socket[] = [];
+  class Socket {
+    static OPEN = 1;
+    readyState = 1;
+    send = vi.fn();
+    close = vi.fn();
+    onmessage!: (e: { data: string | ArrayBuffer }) => void;
+    onclose!: (e: { code: number }) => void;
+    constructor(public url: URL) { sockets.push(this); }
+  }
+  const hooks = { phase: vi.fn(), user: vi.fn(), bot: vi.fn(), ended: vi.fn(), reconnecting: vi.fn() };
+  vi.stubGlobal("WebSocket", Socket);
+  vi.stubGlobal("AudioContext", class {
+    currentTime = 0;
+    createBuffer() { return { duration: 0.04, getChannelData: () => new Float32Array(960) }; }
+    createBufferSource() {
+      const source = { connect: vi.fn(), start: vi.fn(), stop: vi.fn(), onended: undefined };
+      sources.push(source);
+      return source;
+    }
+    audioWorklet = { addModule: async () => {} };
+    resume = async () => {};
+    close = async () => {};
+    createGain() { return { connect: vi.fn(), gain: { value: 1 } }; }
+    createMediaStreamSource() { return { connect: vi.fn() }; }
+  });
+  const mic = {} as { onmessage(e: { data: ArrayBuffer }): void };
+  vi.stubGlobal("AudioWorkletNode", class { port = mic; disconnect() {} });
+  vi.stubGlobal("navigator", { mediaDevices: { getUserMedia: async () => ({
+    getTracks: () => [track], getAudioTracks: () => [track],
+  }) } });
+  return { sockets, track, hooks, mic, sources };
+}
+
+it.each(["complete", "interrupted", "partial", "late transcript"])(
+  "requires the last Qwen playback frame and full prompt before a decision (%s)", async mode => {
+    vi.useFakeTimers();
+    const { sockets, hooks, sources } = mockAudio();
+    const text = "¿Enviar el correo a Ana?";
+    const answer = vi.fn(async () => ({}));
+    const get = vi.fn(async () => ({
+      run: { id: "r", status: "waiting_input" },
+      messages: [{ id: "ask", runId: "r", role: "bot", blocks: [{
+        kind: "ask", text, approvalEffectId: "effect", status: "pending",
+        actions: [{ id: "allow", label: "Allow once" }, { id: "deny", label: "Deny" }],
+      }] }],
+    }));
+    try {
+      const starting = connectQwenCall({
+        botId: "mico", micoName: "Mico", callId: "call", hooks, greeting: false,
+        rpc: { threads: { get, answer } } as never,
+      });
+      await vi.advanceTimersByTimeAsync(0);
+      const emit = (event: object) => sockets[0]!.onmessage({ data: JSON.stringify(event) });
+      emit({ type: "ready" });
+      const controller = await starting;
+      emit({ type: "tool", name: "read_conversation", id: "read", args: "{}" });
+      await vi.advanceTimersByTimeAsync(0);
+      for (let i = 0; i < 2; i++) sockets[0]!.onmessage({ data: new ArrayBuffer(1920) });
+      if (mode !== "late transcript") emit({ type: "bot", text: mode === "partial" ? "¿Enviar?" : text });
+      sources[0]!.onended!();
+      if (mode !== "interrupted") sources[1]!.onended!();
+      emit({ type: "listening" });
+      if (mode === "late transcript") emit({ type: "bot", text });
+      emit({ type: "committed", id: "reply" });
+      emit({ type: "user", id: "reply", text: "No" });
+      emit({ type: "tool", name: "answer_request", id: "answer", args: '{"decision":"deny"}' });
+      await vi.advanceTimersByTimeAsync(0);
+      controller.close();
+      expect(sockets[0]!.send).toHaveBeenCalledTimes(2);
+      expect(answer).toHaveBeenCalledTimes(mode === "complete" ? 1 : 0);
+    } finally {
+      vi.unstubAllGlobals();
+      vi.useRealTimers();
+    }
+  },
+);

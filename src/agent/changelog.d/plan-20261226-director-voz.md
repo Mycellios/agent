@@ -1,6 +1,6 @@
 ### Fixed
 
-- Web calls require a fresh spoken answer to the same approval request presented in the call.
+- Web calls wait for complete playback of a plain approval before accepting a spoken decision. Requests with additional details require on-screen review.
 - Live calls distinguish cancelled, pending and unavailable results, and skip internal drafts when recalling prior conversations.
 - Live voice releases the microphone at hang-up and waits for outstanding requests before filing the call summary.
 - Live calls discard duplicate orders and stale approvals if the caller interrupts or hangs up while a request is being checked.

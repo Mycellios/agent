@@ -68,7 +68,9 @@ export class RealtimeCallTools {
   private turnNumber = 0;
   private words = "";
   private authorizedThrough = 0;
-  private presentedApproval?: { key: string; answerTurn: number };
+  private prompt?: { key: string; text: string; output: string };
+  private playback?: { key: string; text: string; state: "sent" | "playing" | "spoken" | "finished" };
+  private response?: { key: string; itemId?: string; committed: boolean };
   private pendingTranscripts = new Set<string>();
   private handled = new Set<string>();
   private closed = false;
@@ -99,9 +101,51 @@ export class RealtimeCallTools {
     this.feeds.clear();
   }
 
+  // Generating a tool result does not mean it was sent, played or answered.
+  delivered(output: string) {
+    if (!this.prompt || !output.endsWith(this.prompt.output)) return;
+    this.playback = { key: this.prompt.key, text: this.prompt.text, state: "sent" };
+    this.prompt = undefined;
+  }
+
+  playbackStarted() {
+    if (this.playback?.state === "sent") this.playback.state = "playing";
+    else this.playback = undefined;
+  }
+
+  playbackTranscript(text: string) {
+    const normalize = (value: string) => value.normalize("NFC").trim().replace(/\s+/g, " ");
+    if (this.playback?.state === "playing" && normalize(text) === normalize(this.playback.text))
+      this.playback.state = "spoken";
+    else this.playback = undefined;
+  }
+
+  playbackEnded() {
+    if (this.playback?.state === "spoken") this.playback.state = "finished";
+    else this.playback = undefined;
+  }
+
+  interrupt() {
+    this.response = this.prompt = this.playback = undefined;
+  }
+
+  // Qwen assigns the speech item id on commit. WebRTC supplies it at onset.
+  speechStarted(itemId?: string) {
+    const played = this.playback;
+    this.interrupt();
+    if (played?.state === "finished" && !this.pendingTranscripts.size)
+      this.response = { key: played.key, itemId, committed: false };
+  }
+
   /** The provider committed audio whose transcript has not arrived yet. */
   transcriptPending(itemId: string) {
     if (!itemId || this.completedItems.has(itemId) || this.pendingTranscripts.has(itemId)) return;
+    if (this.response && !this.response.committed &&
+        (this.response.itemId === undefined || this.response.itemId === itemId)) {
+      this.response.itemId = itemId;
+      this.response.committed = true;
+    } else this.response = undefined;
+    this.prompt = this.playback = undefined;
     this.latestItem = itemId;
     this.words = "";
     // The relay can drop the transcript of an interrupted earlier turn.
@@ -117,6 +161,7 @@ export class RealtimeCallTools {
     const pending = this.pendingTranscripts.delete(itemId);
     if (pending && this.latestItem !== itemId) return;
     this.latestItem = itemId;
+    if (!pending || this.response?.itemId !== itemId) this.response = undefined;
     this.turnNumber++;
     this.words = text?.trim() ?? "";
   }
@@ -175,12 +220,19 @@ export class RealtimeCallTools {
 
   // Only the next utterance can answer the exact request returned to this call.
   private presentApproval(ask: NonNullable<ReturnType<typeof pendingAsk>>) {
-    this.presentedApproval = undefined;
-    if (!ask.block.text.trim() || ask.block.text.length > MAX_SPOKEN_REPLY || !savedMessage(ask.message.id))
+    this.prompt = undefined;
+    const plain = new Set(["kind", "text", "approvalEffectId", "status", "actions"]);
+    if (!ask.block.text.trim() || ask.block.text.length > MAX_SPOKEN_REPLY || !savedMessage(ask.message.id)
+        || Object.entries(ask.block).some(([name, value]) => value !== undefined && !plain.has(name))) {
+      this.interrupt();
       return "Review the full request on screen. Do not ask for voice approval.";
+    }
     if (this.pendingTranscripts.size) return "Wait for speech to finish and read_conversation again.";
-    this.presentedApproval = { key: this.approvalKey(ask), answerTurn: this.turnNumber + 1 };
-    return `"${ask.block.text}". Read it and ask for a yes or no.`;
+    const key = this.approvalKey(ask);
+    if (this.response?.key !== key) this.response = undefined;
+    const output = `"${ask.block.text}". Say only the exact quoted request verbatim, then wait for a yes or no.`;
+    this.prompt = { key, text: ask.block.text, output };
+    return output;
   }
 
   private async askMico(request: string): Promise<string> {
@@ -366,8 +418,8 @@ export class RealtimeCallTools {
     }
     const ask = pendingAsk(snapshot);
     if (!ask || !isApprovalAskBlock(ask.block)) return "NOT SENT: no approval is waiting.";
-    const presented = this.presentedApproval;
-    if (!presented || presented.answerTurn !== turn.number || presented.key !== this.approvalKey(ask)) {
+    const presented = this.response;
+    if (!presented?.committed || presented.itemId !== this.latestItem || presented.key !== this.approvalKey(ask)) {
       return "NOT SENT: read_conversation again and ask for a fresh answer to the current request.";
     }
     // The person's own words decide, never the model's reading of them.
@@ -375,11 +427,11 @@ export class RealtimeCallTools {
     if (heard !== decision) {
       return heard
         ? `NOT SENT: the person said ${heard === "allow" ? "yes" : "no"}, not ${decision === "allow" ? "yes" : "no"}.`
-        : "NOT SENT: the person's last words were not a clear yes or no. Ask again; permanent permissions only on screen.";
+        : "NOT SENT: the person's last words were not a clear yes or no. Use read_conversation and ask again; permanent permissions only on screen.";
     }
     if (!this.spend(turn.number)) return "NOT SENT: the turn changed or ended. Wait for fresh speech.";
     try {
-      this.presentedApproval = undefined;
+      this.interrupt();
       await this.options.rpc.threads.answer({
         botId: this.options.botId,
         runId: ask.message.runId ?? "",

@@ -250,6 +250,9 @@ describe("realtime call contract", () => {
       expect(prompt).toContain("check results of earlier orders");
       expect(prompt).toContain("explicit confirmation in a new turn");
       expect(prompt).toContain("each needs separate approval");
+      expect(prompt).toContain("exact quoted request verbatim");
+      expect(prompt).toContain("only after playback ends");
+      expect(prompt).toContain("on-screen review is required");
     }
     expect(text).toMatch(/Never invent results/);
     expect(text).toMatch(/only be given on screen/);

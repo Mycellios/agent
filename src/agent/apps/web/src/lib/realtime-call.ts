@@ -157,6 +157,7 @@ export async function connectRealtimeCall(options: {
     if (!turn.ready) {
       if (!notices.length) return;
       const text = notices.splice(0).join("\n");
+      if (channel.readyState === "open") tools.delivered(text);
       send({
         type: "conversation.item.create",
         item: { type: "message", role: "system", content: [{ type: "input_text", text }] },
@@ -208,6 +209,7 @@ export async function connectRealtimeCall(options: {
           output: owner === turn ? output : "Interrupted. Do not report or repeat this request.",
         },
       });
+      if (owner === turn && channel.readyState === "open") tools.delivered(output);
       if (name !== "end_call") owner.ready = true;
     } finally {
       owner.pending--;
@@ -225,6 +227,7 @@ export async function connectRealtimeCall(options: {
     const itemId = typeof event.item_id === "string" ? event.item_id : "";
     switch (event.type) {
       case "input_audio_buffer.speech_started":
+        tools.speechStarted(itemId);
         turn = { pending: 0, ready: false };
         personSpeaking = true;
         options.hooks.phase("listening");
@@ -252,16 +255,20 @@ export async function connectRealtimeCall(options: {
         options.hooks.phase("thinking");
         break;
       case "output_audio_buffer.started":
+        tools.playbackStarted();
         options.hooks.phase("speaking");
         break;
       case "output_audio_buffer.stopped":
       case "output_audio_buffer.cleared":
+        if (event.type === "output_audio_buffer.stopped") tools.playbackEnded();
+        else tools.interrupt();
         options.hooks.phase("listening");
         flushSpeech();
         break;
       case "response.output_audio_transcript.done":
       case "response.audio_transcript.done": {
         const transcript = typeof event.transcript === "string" ? event.transcript.trim() : "";
+        tools.playbackTranscript(transcript);
         if (transcript) options.hooks.bot(transcript);
         break;
       }
@@ -278,6 +285,7 @@ export async function connectRealtimeCall(options: {
         responseActive = false;
         const status = (event.response as { status?: string } | undefined)?.status;
         if (responseTurn === turn && status && status !== "completed") {
+          tools.interrupt();
           turn = { pending: 0, ready: false };
         }
         flushSpeech();
@@ -313,6 +321,7 @@ export async function connectRealtimeCall(options: {
       flushSpeech();
     },
     interrupt() {
+      tools.interrupt();
       turn = { pending: 0, ready: false };
       if (responseActive) send({ type: "response.cancel" });
       send({ type: "output_audio_buffer.clear" });
