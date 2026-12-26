@@ -17,6 +17,7 @@ import {
 } from "node:fs/promises";
 import path from "node:path";
 import type { AdapterContext, AgentHomeStore, PortableFile } from "@mycellios/adapter-kit";
+import { getLogger } from "@mycellios/logging";
 import { fileHandlePath } from "./file-handle-path.js";
 
 export class LocalAgentHomeStore implements AgentHomeStore {
@@ -55,8 +56,16 @@ export class LocalAgentHomeStore implements AgentHomeStore {
   }
 
   async commit(botId: string, src: string, _context: AdapterContext): Promise<string> {
+    // Swapping a filtered copy over its own source would delete non-portable entries.
+    if (path.resolve(src) === this.pathFor(botId)) return this.revise(botId);
     return this.withBotWrite(botId, async () => {
-      await this.replaceHome(botId, (staging) => copyDir(src, staging));
+      await this.replaceHome(botId, async (staging) => {
+        const source = await resolveHomePath(src);
+        const dest = await resolveExportPath(this.botDir(botId));
+        if (dest && isContained(dest, source))
+          throw new Error("Cannot replace a home from within itself");
+        await copyDir(src, staging, source);
+      });
       return this.writeRevision(botId);
     });
   }
@@ -180,14 +189,20 @@ export class LocalAgentHomeStore implements AgentHomeStore {
     const root = this.botDir(botId);
     const candidate = safeJoin(root, dirPath);
     const full = await ensureContainedDirectory(root, candidate);
-    const entries = await readdir(full, { withFileTypes: true });
+    const resolvedRoot = await resolveHomePath(root);
+    const names = new HomeEntryNames("list");
+    const entries = await readdir(full, { encoding: "buffer" });
     const listed = await Promise.all(
       entries.map(async (entry) => {
-        const child = await containedTarget(root, path.join(full, entry.name)).catch(() => null);
+        const name = names.decode(entry);
+        if (name === undefined) return null;
+        const child = await exportTarget(resolvedRoot, path.join(full, name), names).catch(
+          () => null,
+        );
         if (!child) return null;
         const info = await stat(child);
         return {
-          path: path.posix.join(dirPath.replace(/\\/g, "/"), entry.name),
+          path: path.posix.join(dirPath.replace(/\\/g, "/"), name),
           kind: info.isDirectory() ? ("dir" as const) : ("file" as const),
           size: info.size,
         };
@@ -337,17 +352,17 @@ async function ensureContainedDirectory(root: string, candidate: string) {
   const lexicalRoot = path.resolve(root);
   const lexicalCandidate = path.resolve(candidate);
   assertContained(lexicalRoot, lexicalCandidate);
-  const resolvedRoot = await realpath(root);
+  const resolvedRoot = await resolveHomePath(root);
   const relative = path.relative(lexicalRoot, lexicalCandidate);
   let current = resolvedRoot;
   for (const segment of relative.split(path.sep).filter(Boolean)) {
     const next = path.join(current, segment);
     try {
-      current = await realpath(next);
+      current = await resolveHomePath(next);
     } catch (error) {
       if (!isMissing(error)) throw error;
       await mkdir(next);
-      current = await realpath(next);
+      current = await resolveHomePath(next);
     }
     assertContained(resolvedRoot, current);
     if (!(await stat(current)).isDirectory()) throw new Error("Path component is not a directory");
@@ -356,7 +371,10 @@ async function ensureContainedDirectory(root: string, candidate: string) {
 }
 
 async function containedTarget(root: string, candidate: string) {
-  const [resolvedRoot, resolvedTarget] = await Promise.all([realpath(root), realpath(candidate)]);
+  const [resolvedRoot, resolvedTarget] = await Promise.all([
+    resolveHomePath(root),
+    resolveHomePath(candidate),
+  ]);
   assertContained(resolvedRoot, resolvedTarget);
   return resolvedTarget;
 }
@@ -396,8 +414,8 @@ async function removeContainedDirectory(root: string, parent: string, name: stri
     await unlink(target);
     return true;
   }
-  const resolvedRoot = await realpath(root);
-  const resolvedTarget = await realpath(target);
+  const resolvedRoot = await resolveHomePath(root);
+  const resolvedTarget = await resolveHomePath(target);
   const relative = path.relative(resolvedRoot, resolvedTarget);
   if (
     path.dirname(resolvedTarget) !== path.join(resolvedRoot, parent) ||
@@ -425,23 +443,23 @@ async function pathExists(target: string) {
   }
 }
 
-async function resolveExportPath(candidate: string) {
-  return realpath(candidate).catch((error: unknown) => {
+async function resolveExportPath(candidate: string, names?: HomeEntryNames) {
+  const resolved = names ? names.resolve(candidate) : resolveHomePath(candidate);
+  return resolved.catch((error: unknown) => {
     if (isMissing(error) || (error as NodeJS.ErrnoException).code === "ELOOP") return null;
     throw error;
   });
 }
 
-async function exportTarget(root: string, candidate: string, skipHidden: boolean) {
-  const resolved = await resolveExportPath(candidate);
+async function exportTarget(
+  root: string,
+  candidate: string,
+  names: HomeEntryNames,
+  skipHidden = false,
+) {
+  const resolved = await resolveExportPath(candidate, names);
   if (!resolved || !isContained(root, resolved)) return null;
   if (skipHidden && isHiddenTopEntry(root, resolved)) return null;
-  return resolved;
-}
-
-async function traversalTarget(root: string, candidate: string) {
-  const resolved = await realpath(candidate);
-  assertContained(root, resolved);
   return resolved;
 }
 
@@ -471,9 +489,36 @@ async function readTraversalFile(
 }
 
 /** File names have no byte order mark. Preserve U+FEFF and never substitute U+FFFD. */
-export function decodeHomePath(bytes: Buffer): string {
-  if (!isUtf8(bytes)) throw new Error("Invalid UTF-8 in workspace path");
-  return bytes.toString("utf8");
+export function decodeHomePath(bytes: Buffer): string | undefined {
+  return isUtf8(bytes) ? bytes.toString("utf8") : undefined;
+}
+
+/** A required path cannot be skipped or resolved to a different file. */
+export async function resolveHomePath(candidate: string) {
+  const resolved = decodeHomePath(await realpath(candidate, { encoding: "buffer" }));
+  if (resolved === undefined) throw new Error("Invalid UTF-8 in workspace path");
+  return resolved;
+}
+
+/** Share one warning across the entire directory walk, without exposing any path bytes. */
+export class HomeEntryNames {
+  private warned = false;
+
+  constructor(private readonly phase: "copy" | "list" | "export" | "archive" | "boat") {}
+
+  decode(bytes: Buffer) {
+    const name = decodeHomePath(bytes);
+    if (name === undefined && !this.warned) {
+      this.warned = true;
+      getLogger().warn("workspace.invalid_utf8_skipped", { phase: this.phase });
+    }
+    return name;
+  }
+
+  async resolve(candidate: string) {
+    // Even a valid symlink name can point to a non-UTF-8 target.
+    return this.decode(await realpath(candidate, { encoding: "buffer" }));
+  }
 }
 
 async function copyDir(
@@ -481,20 +526,22 @@ async function copyDir(
   dest: string,
   sourceRoot?: string,
   visited = new Set<string>(),
+  names = new HomeEntryNames("copy"),
 ) {
-  const root = sourceRoot ?? (await realpath(src));
-  const current = await traversalTarget(root, src).catch(() => null);
+  const root = sourceRoot ?? (await resolveHomePath(src));
+  const current = await exportTarget(root, src, names).catch(() => null);
   if (!current || visited.has(current)) return;
   await mkdir(dest, { recursive: true });
   visited.add(current);
   const entries = await readdir(current, { encoding: "buffer" }).catch(() => []);
   for (const entry of entries) {
-    const name = decodeHomePath(entry);
-    const from = await traversalTarget(root, path.join(current, name)).catch(() => null);
+    const name = names.decode(entry);
+    if (name === undefined) continue;
+    const from = await exportTarget(root, path.join(current, name), names).catch(() => null);
     if (!from) continue;
     const to = path.join(dest, name);
     const info = await stat(from);
-    if (info.isDirectory()) await copyDir(from, to, root, visited);
+    if (info.isDirectory()) await copyDir(from, to, root, visited, names);
     else if (info.isFile()) {
       const file = await readTraversalFile(root, from);
       await writeFile(to, file.content, { mode: file.mode & 0o777 });
@@ -510,21 +557,23 @@ async function* walkFiles(
   outputPath = "",
   visited = new Set<string>(),
   include?: (path: string) => boolean,
+  names = new HomeEntryNames("export"),
 ): AsyncGenerator<PortableFile> {
-  const resolvedCurrent = await exportTarget(root, current, skipHidden);
+  const resolvedCurrent = await exportTarget(root, current, names, skipHidden);
   if (!resolvedCurrent || visited.has(resolvedCurrent)) return;
   visited.add(resolvedCurrent);
   const entries = await readdir(resolvedCurrent, { encoding: "buffer" });
   for (const entry of entries) {
     signal.throwIfAborted();
-    const name = decodeHomePath(entry);
+    const name = names.decode(entry);
+    if (name === undefined) continue;
     const portablePath = path.posix.join(outputPath, name);
     if (skipHidden && portablePath.startsWith(".")) continue;
-    const full = await exportTarget(root, path.join(resolvedCurrent, name), skipHidden);
+    const full = await exportTarget(root, path.join(resolvedCurrent, name), names, skipHidden);
     if (!full) continue;
     const info = await stat(full);
     if (info.isDirectory()) {
-      yield* walkFiles(root, full, skipHidden, signal, portablePath, visited, include);
+      yield* walkFiles(root, full, skipHidden, signal, portablePath, visited, include, names);
     } else if (info.isFile()) {
       if (include && !include(portablePath)) continue;
       const { content, mode } = await readTraversalFile(root, full, skipHidden, signal);

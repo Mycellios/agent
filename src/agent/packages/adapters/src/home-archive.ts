@@ -1,9 +1,9 @@
 import { constants } from "node:fs";
 import type { FileHandle } from "node:fs/promises";
-import { lstat, mkdir, open, readdir, realpath } from "node:fs/promises";
+import { lstat, mkdir, open, readdir } from "node:fs/promises";
 import path from "node:path";
 import { fileHandlePath } from "./file-handle-path.js";
-import { decodeHomePath, isContained } from "./home.js";
+import { decodeHomePath, HomeEntryNames, isContained, resolveHomePath } from "./home.js";
 
 /**
  * A home as one byte stream, so a revision is a single stored object however many files it
@@ -56,7 +56,7 @@ export async function* packHome(
   root: string,
   limits: HomeArchiveLimits = DEFAULT_HOME_ARCHIVE_LIMITS,
 ): AsyncGenerator<Buffer> {
-  const resolvedRoot = await realpath(root);
+  const resolvedRoot = await resolveHomePath(root);
   const counts = { bytes: 0, entries: 0 };
   async function* entries() {
     yield MAGIC;
@@ -85,14 +85,16 @@ async function* packDirectory(
   visited: Set<string>,
   counts: { bytes: number; entries: number },
   limits: HomeArchiveLimits,
+  names = new HomeEntryNames("archive"),
 ): AsyncGenerator<Buffer> {
   const entries = await readdir(directory, { encoding: "buffer" }).catch(
     skipVanished([] as Buffer[]),
   );
-  for (const name of entries.map(decodeHomePath).sort()) {
+  for (const name of entries.map((entry) => names.decode(entry)).sort()) {
+    if (name === undefined) continue;
     const relative = prefix ? `${prefix}/${name}` : name;
     if (!isHomeArchivePath(relative)) continue;
-    const resolved = await realpath(path.join(directory, name)).catch(skipVanished(undefined));
+    const resolved = await names.resolve(path.join(directory, name)).catch(skipVanished(undefined));
     if (!resolved || !isContained(root, resolved) || resolved === root) continue;
     const info = await lstat(resolved).catch(skipVanished(undefined));
     if (info?.isDirectory()) {
@@ -106,6 +108,7 @@ async function* packDirectory(
         new Set([...visited, resolved]),
         counts,
         limits,
+        names,
       );
     } else if (info?.isFile()) {
       const handle = await openContained(root, resolved);
@@ -275,12 +278,9 @@ async function readArchive(
     if (kind !== DIRECTORY && kind !== FILE)
       throw new HomeArchiveError("Home archive has an unsupported entry");
     const length = (await reader.read(2)).readUInt16BE(0);
-    let relative: string;
-    try {
-      relative = decodeHomePath(await reader.read(length));
-    } catch {
+    const relative = decodeHomePath(await reader.read(length));
+    if (relative === undefined)
       throw new HomeArchiveError("Home archive has a path that is not UTF-8");
-    }
     if (!isHomeArchivePath(relative))
       throw new HomeArchiveError("Home archive path is not allowed");
     if (seen.has(relative)) throw new HomeArchiveError("Home archive repeats an entry");

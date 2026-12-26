@@ -12,12 +12,14 @@ import {
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { getLogger } from "@mycellios/logging";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { checkHomeArchive, HomeArchiveError, packHome, unpackHome } from "./home-archive.js";
 
 const dirs: string[] = [];
 
 afterEach(async () => {
+  vi.restoreAllMocks();
   await Promise.all(dirs.splice(0).map((dir) => rm(dir, { recursive: true, force: true })));
 });
 
@@ -106,11 +108,50 @@ describe("home archive", () => {
   });
 
   it.runIf(process.platform === "linux")(
-    "rejects invalid UTF-8 names instead of omitting a file from the saved home",
+    "packs valid siblings once and leaves invalid UTF-8 names untouched on disk",
     async () => {
       const source = await tempDir();
-      await writeFile(Buffer.concat([Buffer.from(`${source}/`), Buffer.of(0xff)]), "invalid");
-      await expect(collect(packHome(source))).rejects.toThrow(/UTF-8/i);
+      const raw = Buffer.concat([Buffer.from(path.join(source, "caf")), Buffer.of(0xe9)]);
+      await writeFile(raw, "private");
+      await symlink(raw, path.join(source, "link-to-raw"));
+      await writeFile(path.join(source, "caf\ufffd"), "valid");
+      await mkdir(path.join(source, "nested"));
+      await mkdir(Buffer.concat([Buffer.from(path.join(source, "nested/dir")), Buffer.of(0xfe)]));
+      await writeFile(path.join(source, "nested/notes.txt"), "notes");
+      const warn = vi.spyOn(getLogger(), "warn");
+      const bytes = await collect(packHome(source));
+      expect(await checkHomeArchive(once(bytes))).toEqual({ entries: 3, bytes: 10 });
+      const dest = await tempDir();
+      await unpackHome(once(bytes), dest);
+      expect(await tree(dest)).toEqual({
+        "caf\ufffd": "valid",
+        "nested/": "",
+        "nested/notes.txt": "notes",
+      });
+      expect(await readFile(raw, "utf8")).toBe("private");
+      expect(warn.mock.calls).toEqual([["workspace.invalid_utf8_skipped", { phase: "archive" }]]);
+    },
+  );
+
+  it("rejects invalid UTF-8 in an archive during both verification and restore", async () => {
+    const bytes = archive(Buffer.of(1, 0, 1, 0xe9), entry(2, "notes.txt", "notes"));
+    const dest = await tempDir();
+    await expect(checkHomeArchive(once(bytes))).rejects.toThrow(/not UTF-8/);
+    await expect(unpackHome(once(bytes), dest)).rejects.toThrow(/not UTF-8/);
+    expect(await readdir(dest)).toEqual([]);
+  });
+
+  it.runIf(process.platform === "linux")(
+    "never packs a replacement directory when the workspace root resolves outside UTF-8",
+    async () => {
+      const parent = await tempDir();
+      const raw = Buffer.concat([Buffer.from(path.join(parent, "caf")), Buffer.of(0xe9)]);
+      await mkdir(raw);
+      await mkdir(path.join(parent, "caf\ufffd"));
+      await writeFile(path.join(parent, "caf\ufffd/other.txt"), "unrelated");
+      const root = path.join(parent, "home");
+      await symlink(raw, root);
+      await expect(collect(packHome(root))).rejects.toThrow(/UTF-8/);
     },
   );
 

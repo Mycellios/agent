@@ -11,7 +11,7 @@ import {
   SandboxUnavailableError,
   SandboxUnresponsiveError,
 } from "@mycellios/adapter-kit";
-import { createLogger, createTestSink, installLogger } from "@mycellios/logging";
+import { createLogger, createTestSink, getLogger, installLogger } from "@mycellios/logging";
 import { parse } from "shell-quote";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
@@ -54,8 +54,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-async function boat() {
-  const api = new FakeBoatApi();
+async function boat(api = new FakeBoatApi()) {
   const provider = new BoatSandboxProvider({ apiKey: "test-key" }, api);
   const computer = await provider.provision({ botId: "bot-a", homePath: "/unused" }, context);
   return { api, provider, computer };
@@ -876,24 +875,58 @@ describe("BoatSandboxProvider", () => {
     },
   );
 
-  it("rejects invalid UTF-8 before downloading a different file under a replacement name", async () => {
-    const read = vi.spyOn(FakeBoatApi.prototype, "artifactRaw");
-    const command = FakeBoatApi.prototype.command;
-    const raw = Buffer.concat([Buffer.from("/home/user/rakazo-home/"), Buffer.of(0xff)]);
-    vi.spyOn(FakeBoatApi.prototype, "command").mockImplementation(async function (
-      this: FakeBoatApi,
-      request,
-    ) {
-      const result = await command.call(this, request);
-      if (result.type === "command.finished" && request.commandRequest.command.includes("-type f"))
-        return { ...result, stdout: `${raw.toString("base64")}\tfile\t0\t0\n` };
+  async function boatWithExtraEntries(encoded: string[]) {
+    const api = new FakeBoatApi();
+    const read = vi.spyOn(api, "artifactRaw");
+    const command = api.command.bind(api);
+    vi.spyOn(api, "command").mockImplementation(async (request) => {
+      const result = await command(request);
+      if (result.type === "command.finished" && request.commandRequest.command.includes("find ")) {
+        const extra = encoded.map((name) => `${name}\tfile\t1\t0\n`).join("");
+        return { ...result, stdout: extra + result.stdout };
+      }
       return result;
     });
-    const { provider, computer } = await boat();
-    const files = provider.exportWorkspace(computer, context);
-    await expect(files[Symbol.asyncIterator]().next()).rejects.toThrow(/workspace/i);
-    expect(read).not.toHaveBeenCalled();
+    return { ...(await boat(api)), read };
+  }
+
+  it("skips invalid UTF-8 in Boat listings and downloads each valid sibling once", async () => {
+    const root = "/home/user/rakazo-home/";
+    const { api, provider, computer, read } = await boatWithExtraEntries(
+      [0xe9, 0xff].map((byte) =>
+        Buffer.concat([Buffer.from(`${root}caf`), Buffer.of(byte)]).toString("base64"),
+      ),
+    );
+    const files = api.files(computer.id);
+    files.set(`${root}caf\ufffd`, { content: Buffer.from("valid"), executable: true });
+    files.set(`${root}notes.txt`, { content: Buffer.from("notes"), executable: false });
+    const warn = vi.spyOn(getLogger(), "warn");
+    const listed = await provider.listFiles(computer, "", context);
+    expect(listed.map((entry) => entry.path)).toEqual(["caf\ufffd", "notes.txt"]);
+    const exported = [];
+    for await (const file of provider.exportWorkspace(computer, context)) {
+      exported.push([file.path, Buffer.from(file.content).toString()]);
+    }
+    expect(exported).toEqual([
+      ["caf\ufffd", "valid"],
+      ["notes.txt", "notes"],
+    ]);
+    expect(read).toHaveBeenCalledTimes(2);
+    expect(warn.mock.calls).toEqual([
+      ["workspace.invalid_utf8_skipped", { phase: "boat" }],
+      ["workspace.invalid_utf8_skipped", { phase: "boat" }],
+    ]);
   });
+
+  it.each(["invalid!", Buffer.from("/home/user/rakazo-home/../escape").toString("base64")])(
+    "still rejects corrupt Boat listings and unsafe paths (%s)",
+    async (encoded) => {
+      const { provider, computer, read } = await boatWithExtraEntries([encoded]);
+      const files = provider.exportWorkspace(computer, context);
+      await expect(files[Symbol.asyncIterator]().next()).rejects.toThrow(/workspace/i);
+      expect(read).not.toHaveBeenCalled();
+    },
+  );
 
   it.each([
     "/absolute",

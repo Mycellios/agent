@@ -40,7 +40,7 @@ import {
   checkedPosixWorkspacePath,
   shouldSkipPortableWorkspaceFile,
 } from "./computer-workspace.js";
-import { decodeHomePath } from "./home.js";
+import { HomeEntryNames } from "./home.js";
 import { LinuxDesktop, PREPARE_LINUX_DESKTOP, VERIFY_LINUX_DESKTOP } from "./linux-desktop.js";
 import { sandboxCommandArgv } from "./sandbox-command-environment.js";
 import { isSandboxGoneError } from "./sandbox-errors.js";
@@ -1503,6 +1503,7 @@ function parseBoatFileEntries(
   output: string,
   relativePath: (name: string) => string,
 ): ComputerFileEntry[] {
+  const names = new HomeEntryNames("boat");
   return output
     .split("\n")
     .filter(Boolean)
@@ -1513,8 +1514,8 @@ function parseBoatFileEntries(
       const bytes = Buffer.from(encoded, "base64");
       if (bytes.toString("base64") !== encoded)
         throw new Error("Invalid Boat workspace path encoding");
-      const absolute = decodeHomePath(bytes);
-      if (!absolute.startsWith(`${BOAT_WORKSPACE}/`)) return [];
+      const absolute = names.decode(bytes);
+      if (!absolute?.startsWith(`${BOAT_WORKSPACE}/`)) return [];
       const child = relativePath(absolute.slice(BOAT_WORKSPACE.length + 1));
       return [
         {
