@@ -29,6 +29,8 @@ export function PeerExchangeSummary({
   return (
     <div data-testid="peer-exchange">
       <ActivityRow
+        compact
+        truncateLabel
         expanded={open}
         onToggle={onToggle}
         avatar={members.length ? (
@@ -37,7 +39,7 @@ export function PeerExchangeSummary({
         label={<>
           {names
             ? <Plural value={count} one={`# message with ${names}`} other={`# messages with ${names}`} />
-            : <Trans>Messages</Trans>}
+            : <><Trans>Messages</Trans> · {count}</>}
           {includesActivity ? <> · <Trans>Activity</Trans></> : null}
         </>}
       />

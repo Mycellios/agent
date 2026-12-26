@@ -37,13 +37,16 @@ const message: ThreadMessage = {
   replyToMessageId: "parent",
   replyPreview: { role: "bot", botId: "bot", text: "First line\nSecond line" },
 };
-it("renders an unselectable semantic separator", () => {
+it("labels a day without repeating the message time", () => {
+  const date = new Date(2026, 9, 6, 16, 5);
   act(() =>
     root.render(
-      <TimeSeparator createdAt={new Date(2026, 9, 6, 16, 5).toISOString()} locale="en-US" />,
+      <TimeSeparator createdAt={date.toISOString()} locale="en-US" />,
     ),
   );
-  expect(container.querySelector("h3")?.textContent).toContain("4:05 PM");
+  const label = container.querySelector("h3 time");
+  expect(label?.getAttribute("datetime")).toBe(date.toISOString());
+  expect(label?.textContent).not.toContain("4:05 PM");
   expect(container.querySelector("h3")?.className).toContain("select-none");
 });
 it("marks new messages with a visible New and a spoken New messages", () => {

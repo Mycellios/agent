@@ -57,6 +57,38 @@ function renderTranscript(props: Partial<ComponentProps<typeof Transcript>>) {
   return host;
 }
 
+it("labels local days once, without an hour, even after hours of inactivity", () => {
+  const at = (seq: number, day: number, hour: number) => ({
+    ...message(seq), createdAt: new Date(2026, 10, day, hour, 30).toISOString(),
+  });
+  const host = renderTranscript({
+    unreadAfterSeq: null,
+    transcript: foldPeerReplies([at(1, 22, 8), at(2, 22, 23), at(3, 23, 0)]),
+  });
+  const days = [...host.querySelectorAll('[data-testid="time-separator"]')];
+  expect(days.map(day => day.nextElementSibling?.getAttribute("data-message-id"))).toEqual(["m1", "m3"]);
+  for (const day of days) expect(day.textContent).not.toMatch(/\d:\d/);
+});
+
+it("prefers one named Mico exchange over generic activity and breaks at local midnight", () => {
+  const peer = (seq: number, name: string, day: number): ThreadMessage => ({
+    ...message(seq), createdAt: new Date(2026, 10, day, seq * 4).toISOString(),
+    blocks: [{ kind: "bot_message_received", fromBotId: name, fromBotName: name, intent: "status", text: "Done" }],
+  });
+  const host = renderTranscript({
+    unreadAfterSeq: null,
+    transcript: foldPeerReplies([peer(1, "Ops", 22), peer(2, "QA", 22), peer(3, "Docs", 23)],
+      { includePeerReceipts: true }),
+  });
+  const summary = host.querySelector<HTMLButtonElement>('[data-testid="peer-exchange"] button')!;
+  expect(summary.textContent).toContain("2 messages with Ops and QA");
+  expect(summary.getAttribute("aria-expanded")).toBe("false");
+  expect(host.querySelector('[data-testid="background-activity"]')).toBeNull();
+  expect(host.querySelector('[data-message-id="m3"]')?.textContent).toContain("Docs");
+  act(() => summary.click());
+  expect(host.querySelectorAll('[data-testid="peer-receipt-chip"]')).toHaveLength(3);
+});
+
 describe("background activity in the transcript", () => {
   const routine = (seq: number, status: "reported" | "failed"): ThreadMessage => ({
     ...message(seq), role: "system",
@@ -64,6 +96,30 @@ describe("background activity in the transcript", () => {
       taskId: "task", runId: `run-${seq}`, status }],
   });
   const transcript = foldPeerReplies([routine(1, "reported"), routine(2, "reported"), routine(3, "failed")]);
+
+  it("preserves every status and destination in a single named issue, including consecutive successes", () => {
+    const issue = (seq: number, status: "reported" | "failed" | "paused"): ThreadMessage => ({
+      ...message(seq), role: "system", createdAt: new Date(2026, 10, 22, seq * 3).toISOString(),
+      blocks: [{ kind: "routine_run", fromBotId: "bot-1", routineId: `check-${seq}`,
+        routineName: `AD-5472 · Check ${seq}`, taskId: `task-${seq}`, runId: `run-${seq}`, status }],
+    });
+    const host = renderTranscript({
+      unreadAfterSeq: null,
+      transcript: foldPeerReplies([issue(1, "reported"), issue(2, "reported"), issue(3, "failed"),
+        issue(4, "failed"), issue(5, "paused")]),
+    });
+    const toggle = host.querySelector<HTMLButtonElement>('[data-testid="routine-run-group-toggle"]')!;
+    expect(toggle.textContent).toBe("AD-5472 · 2 failures · 1 paused · 2 completed");
+    expect(host.querySelector('[data-testid="background-activity"]')).toBeNull();
+    expect(host.querySelector('[data-testid="routine-run-open"]')).toBeNull();
+    act(() => toggle.click());
+    const rows = [...host.querySelectorAll('[data-testid="routine-run-group-list"] li')];
+    expect(rows.map(row => row.getAttribute("data-outcome"))).toEqual(["reported", "reported", "failed", "failed", "paused"]);
+    for (const [index, row] of rows.entries()) {
+      expect(row.getAttribute("data-message-id")).toBe(`m${index + 1}`);
+      expect(row.querySelector("a")?.getAttribute("href")).toBe(`/app/bot-1?task=task-${index + 1}`);
+    }
+  });
 
   it("keeps a failed run visible while the successful runs are folded", () => {
     const host = renderTranscript({ transcript, unreadAfterSeq: null });

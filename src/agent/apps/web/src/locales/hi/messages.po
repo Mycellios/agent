@@ -9110,3 +9110,18 @@ msgstr "होम"
 #: src/components/MicoTaskTabs.tsx
 msgid "New conversation and history"
 msgstr "नई बातचीत और इतिहास"
+
+#: src/components/RoutineRunMarker.tsx
+msgid "{count, plural, one {# failure} other {# failures}}"
+msgstr "{count} विफल"
+
+#: src/components/RoutineRunMarker.tsx
+msgid "{count} completed"
+msgstr "{count} पूर्ण"
+
+#: src/components/RoutineRunMarker.tsx
+msgid "{count} paused"
+msgstr "{count} रुके हुए"
+
+msgid "Hover or press and hold a message to see its actions and time. Turn off to show them below each message."
+msgstr "कार्रवाइयाँ और समय देखने के लिए संदेश पर कर्सर ले जाएँ या उसे दबाकर रखें। इन्हें हर संदेश के नीचे दिखाने के लिए यह विकल्प बंद करें।"

@@ -18,7 +18,8 @@ describe("collaboration transcript markers", () => {
     expect(html).toContain('data-testid="peer-receipt-chip"');
     expect(html).toContain('aria-label="Message from Research"');
     expect(html).toContain('aria-expanded="false"');
-    expect(html).toContain('class="flex min-h-11');
+    expect(html).toContain("min-h-7");
+    expect(html).toContain("pointer-coarse:min-h-11");
     expect(html).toContain('data-mico-avatar="plush"');
     expect(html).toContain("Message from Research");
     expect(html).not.toContain("Open conversation");

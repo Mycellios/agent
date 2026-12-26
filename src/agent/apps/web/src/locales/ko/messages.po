@@ -9109,3 +9109,18 @@ msgstr "홈"
 #: src/components/MicoTaskTabs.tsx
 msgid "New conversation and history"
 msgstr "새 대화 및 기록"
+
+#: src/components/RoutineRunMarker.tsx
+msgid "{count, plural, one {# failure} other {# failures}}"
+msgstr "실패 {count}건"
+
+#: src/components/RoutineRunMarker.tsx
+msgid "{count} completed"
+msgstr "완료 {count}건"
+
+#: src/components/RoutineRunMarker.tsx
+msgid "{count} paused"
+msgstr "일시 중지 {count}건"
+
+msgid "Hover or press and hold a message to see its actions and time. Turn off to show them below each message."
+msgstr "메시지에 마우스를 올리거나 길게 누르면 작업과 시간이 표시됩니다. 끄면 각 메시지 아래에 표시됩니다."

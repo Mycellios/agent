@@ -550,14 +550,24 @@ html[data-theme-sweep]::view-transition-new(rk-theme-spore) {
 
 /* The chat can be narrow beside Browser even on a wide desktop. Keep actions inside it. */
 .rk-chat-canvas { container-type: inline-size; container-name: chat; }
-@container chat (max-width: 52rem) {
-  @media (hover: hover) and (pointer: fine) {
-    /* One 28px menu button and its 4px gap fit beside even a full-width bubble. */
-    [data-testid="message-bubble-frame"]:has(.rk-message-hover-rail) {
-      max-inline-size: min(92%, 42rem, calc(100% - 2rem));
+@media (hover: hover) and (pointer: fine) {
+  /* Reserve the note count before it loads so a private reply never reflows on arrival. */
+  .rk-transcript-stack [data-testid="message-bubble-frame"]:has(.rk-message-hover-rail) {
+    --rail-space: 10rem;
+    max-inline-size: min(92%, 42rem, calc(100% - var(--rail-space)));
+  }
+  .rk-transcript-stack [data-message-role="user"] [data-testid="message-bubble-frame"]:has(.rk-message-hover-rail) {
+    max-inline-size: min(84%, 39rem, calc(100% - var(--rail-space)));
+  }
+  .rk-transcript-stack [data-testid="message-bubble-frame"]:has(.rk-message-hover-rail [data-recallable]) {
+    --rail-space: 13rem;
+  }
+  @container chat (max-width: 52rem) {
+    .rk-transcript-stack [data-testid="message-bubble-frame"]:has(.rk-message-hover-rail) {
+      --rail-space: 6.5rem;
     }
-    [data-message-role="user"] [data-testid="message-bubble-frame"]:has(.rk-message-hover-rail) {
-      max-inline-size: min(84%, 39rem, calc(100% - 2rem));
+    .rk-transcript-stack [data-testid="message-bubble-frame"]:has(.rk-message-hover-rail [data-recallable]) {
+      --rail-space: 9.5rem;
     }
     .rk-message-hover-rail .rk-message-direct-action { display: none; }
   }
@@ -614,7 +624,8 @@ html[data-theme-sweep]::view-transition-new(rk-theme-spore) {
 @media(prefers-reduced-motion:reduce) { .rk-mico-edge-body { transition-duration:0s; } .rk-mico-edge-seat,.rk-mico-edge-handle svg { transition:none; } .rk-mico-edge-seat:hover { transform:none; } }
 
 /* Consecutive bubbles share a compact seam on their speaker's side. */
-.rk-transcript-stack > :is([data-message-id], [data-testid="pending-message"]) { margin-block-start: 10px; }
+.rk-transcript-stack > :is([data-message-id], [data-message-role], [data-testid="pending-message"]) { margin-block-start: 10px; }
+.rk-transcript-stack > [data-testid="time-separator"] + :is([data-message-id], [data-message-role]) { margin-block-start: 0; }
 .rk-transcript-stack > [data-message-id][data-joins-previous="true"] { margin-block-start: 3px; }
 .rk-transcript-stack :is([data-testid="message-bot-bubble"], [data-testid="message-user-bubble"]) {
   padding: 8px 12px;
@@ -627,9 +638,8 @@ html[data-theme-sweep]::view-transition-new(rk-theme-spore) {
 [data-message-role="user"][data-joins-next="true"] [data-testid="message-user-bubble"] { border-end-end-radius: 5px; }
 
 @media (width < 48rem) {
-  .rk-transcript-stack > [data-message-id] { margin-block-start: 8px; }
+  .rk-transcript-stack > :is([data-message-id], [data-message-role]) { margin-block-start: 8px; }
   .rk-transcript-stack > [data-message-id][data-joins-previous="true"] { margin-block-start: 2px; }
-  .rk-transcript-stack > [data-testid="time-separator"] + [data-message-id] { margin-block-start: 2px; }
   .rk-transcript-stack :is(.rk-message-bubble, [data-testid="message-user-bubble"], .rk-pending-message-bubble) {
     font-size: 1.125rem;
     line-height: 1.45;

@@ -9308,3 +9308,18 @@ msgstr "Главная"
 #: src/components/MicoTaskTabs.tsx
 msgid "New conversation and history"
 msgstr "Новый диалог и история"
+
+#: src/components/RoutineRunMarker.tsx
+msgid "{count, plural, one {# failure} other {# failures}}"
+msgstr "{count, plural, one {# сбой} few {# сбоя} many {# сбоев} other {# сбоя}}"
+
+#: src/components/RoutineRunMarker.tsx
+msgid "{count} completed"
+msgstr "Завершено: {count}"
+
+#: src/components/RoutineRunMarker.tsx
+msgid "{count} paused"
+msgstr "Приостановлено: {count}"
+
+msgid "Hover or press and hold a message to see its actions and time. Turn off to show them below each message."
+msgstr "Наведите курсор на сообщение или нажмите и удерживайте его, чтобы увидеть действия и время. Отключите настройку, чтобы видеть их под каждым сообщением."

@@ -1,5 +1,5 @@
-import { BotAvatar, GroupAvatar, type GroupAvatarMember } from "@mycellios/ui-web";
-import { useState } from "react";
+import { BotAvatar, Button, GroupAvatar, type GroupAvatarMember } from "@mycellios/ui-web";
+import { useState, type ReactNode } from "react";
 import { ActivityRow } from "./ActivityRow";
 
 /**
@@ -16,6 +16,7 @@ export function CollaborationMarker({
   onOpenConversation,
   openConversationLabel,
   body,
+  timestamp,
   replies,
 }: {
   ariaLabel: string;
@@ -27,6 +28,7 @@ export function CollaborationMarker({
   openConversationLabel?: string;
   /** The message text, shown only while the marker is open. */
   body?: string;
+  timestamp?: ReactNode;
   replies?: { expanded: boolean; onToggle: () => void };
 }) {
   const [open, setOpen] = useState(false);
@@ -34,6 +36,7 @@ export function CollaborationMarker({
   const toggle = replies ? replies.onToggle : () => setOpen((value) => !value);
   return (
     <ActivityRow
+      compact
       testId="peer-receipt-chip"
       ariaLabel={ariaLabel}
       label={label}
@@ -51,14 +54,18 @@ export function CollaborationMarker({
         </p>
       ) : null}
       {onOpenConversation ? (
-        <button
-          type="button"
-          data-testid="peer-open-conversation"
-          onClick={onOpenConversation}
-          className="mt-1 inline-flex min-h-11 items-center text-sm font-medium text-foreground underline-offset-4 hover:underline"
-        >
-          {openConversationLabel}
-        </button>
+        <div className="flex flex-wrap items-center gap-x-2">
+          <Button
+            variant="link"
+            type="button"
+            data-testid="peer-open-conversation"
+            onClick={onOpenConversation}
+            className="h-auto min-h-7 min-w-0 shrink px-0 text-start whitespace-normal text-foreground focus-visible:underline pointer-coarse:min-h-11"
+          >
+            {openConversationLabel}
+          </Button>
+          {timestamp}
+        </div>
       ) : null}
     </ActivityRow>
   );

@@ -16,6 +16,7 @@ import {
 } from "../../components/ImageGenerationCard";
 import { SubagentCard } from "../../components/SubagentCard";
 import { TaskReportCard } from "../../components/TaskReportCard";
+import { MessageTime } from "../../components/MessageHoverMetadata";
 import { RoutineRunMarker } from "../../components/RoutineRunMarker";
 import { SystemNoticeLine } from "../../components/SystemNoticeLine";
 import { RoutineWebhookCard } from "../../components/RoutineWebhookCard";
@@ -53,7 +54,6 @@ import {
   McpApprovalCard,
 } from "./message-cards";
 import { MessageHoverActions } from "./message-hover-actions";
-import { MemoryRecallChip } from "../../components/memory/MemoryRecall";
 
 export const MessageView = memo(function MessageView({
   artifactTarget,
@@ -253,11 +253,6 @@ export const MessageView = memo(function MessageView({
       branchDisabled={branchDisabled}
     />
   );
-  // How many notes the finished reply had in context; it renders nothing without a count.
-  const recallChip =
-    message.role === "bot" && !isLive && !message.progress && !message.id.includes(":") ? (
-      <MemoryRecallChip messageId={message.id} />
-    ) : null;
   let activity: ReactNode = null;
   if (turn && !activityInFooter) {
     const content = turnActivityContent(blocks, turn, showToolActivity, turnHistory);
@@ -310,7 +305,6 @@ export const MessageView = memo(function MessageView({
                 ))}
               </div>
             </div>
-            {recallChip}
             {hoverActions}
           </div>
         ) : null}
@@ -373,7 +367,6 @@ export const MessageView = memo(function MessageView({
 
             </div>
           </div>
-          {recallChip}
           {hoverActions}
         </div>
       </>
@@ -451,6 +444,7 @@ export const MessageView = memo(function MessageView({
                 label={label}
                 onOpenConversation={() => onOpenPeerMessages({ peerBotId, peerBotName: firstPeer })}
                 openConversationLabel={t`Open conversation`}
+                timestamp={<MessageTime createdAt={message.createdAt} locale={i18n.locale} />}
                 body={block.text}
                 replies={
                   !sent && peerReplies

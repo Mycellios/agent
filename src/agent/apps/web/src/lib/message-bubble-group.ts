@@ -1,5 +1,22 @@
 import type { ThreadMessage } from "@mycellios/contracts";
 
+/** Day boundaries follow the reader's calendar, including short and long DST days. */
+export function localDay(createdAt: string): number {
+  return new Date(createdAt).setHours(0, 0, 0, 0);
+}
+
+export function daySeparatorIds(messages: readonly ThreadMessage[]): Set<string> {
+  const ids = new Set<string>();
+  let previous: number | undefined;
+  for (const message of messages) {
+    const day = localDay(message.createdAt);
+    if (Number.isNaN(day)) continue;
+    if (day !== previous) ids.add(message.id);
+    previous = day;
+  }
+  return ids;
+}
+
 /** Join presentation only; never merge transcript records or their actions. */
 export function joinMessageBubbles(previous: ThreadMessage | undefined, current: ThreadMessage | undefined, boundary = false): boolean {
   if (!previous || !current || boundary || previous.threadId !== current.threadId || previous.role !== current.role) return false;

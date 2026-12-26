@@ -10565,8 +10565,8 @@ msgstr "Mostrar dock de Micos"
 msgid "Show when idle"
 msgstr "Mostrar en reposo"
 
-msgid "Shows React, Reply and More beside a message, with the time between messages. Turn off to show actions and time below every message."
-msgstr "Muestra Reaccionar, Responder y Más junto a los mensajes, y la hora entre ellos. Desactívalo para ver las acciones y la hora debajo de cada mensaje."
+msgid "Hover or press and hold a message to see its actions and time. Turn off to show them below each message."
+msgstr "Pasa el cursor sobre un mensaje o mantenlo pulsado para ver las acciones y la hora. Desactiva esta opción para verlas debajo de cada mensaje."
 
 msgid "Size"
 msgstr "Tamaño"
@@ -22103,3 +22103,15 @@ msgstr "Inicio"
 #: src/components/MicoTaskTabs.tsx
 msgid "New conversation and history"
 msgstr "Nueva conversación e historial"
+
+#: src/components/RoutineRunMarker.tsx
+msgid "{count, plural, one {# failure} other {# failures}}"
+msgstr "{count, plural, one {# fallo} other {# fallos}}"
+
+#: src/components/RoutineRunMarker.tsx
+msgid "{count} completed"
+msgstr "{count, plural, one {# completada} other {# completadas}}"
+
+#: src/components/RoutineRunMarker.tsx
+msgid "{count} paused"
+msgstr "{count} en pausa"

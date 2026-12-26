@@ -9307,3 +9307,18 @@ msgstr "首页"
 #: src/components/MicoTaskTabs.tsx
 msgid "New conversation and history"
 msgstr "新对话和历史记录"
+
+#: src/components/RoutineRunMarker.tsx
+msgid "{count, plural, one {# failure} other {# failures}}"
+msgstr "{count} 次失败"
+
+#: src/components/RoutineRunMarker.tsx
+msgid "{count} completed"
+msgstr "{count} 次完成"
+
+#: src/components/RoutineRunMarker.tsx
+msgid "{count} paused"
+msgstr "{count} 次暂停"
+
+msgid "Hover or press and hold a message to see its actions and time. Turn off to show them below each message."
+msgstr "将鼠标悬停在消息上或长按消息即可查看操作和时间。关闭后，操作和时间会显示在每条消息下方。"

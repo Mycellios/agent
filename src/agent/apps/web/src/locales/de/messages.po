@@ -9308,3 +9308,18 @@ msgstr "Startseite"
 #: src/components/MicoTaskTabs.tsx
 msgid "New conversation and history"
 msgstr "Neue Unterhaltung und Verlauf"
+
+#: src/components/RoutineRunMarker.tsx
+msgid "{count, plural, one {# failure} other {# failures}}"
+msgstr "{count} Fehler"
+
+#: src/components/RoutineRunMarker.tsx
+msgid "{count} completed"
+msgstr "{count} abgeschlossen"
+
+#: src/components/RoutineRunMarker.tsx
+msgid "{count} paused"
+msgstr "{count} pausiert"
+
+msgid "Hover or press and hold a message to see its actions and time. Turn off to show them below each message."
+msgstr "Bewege den Mauszeiger über eine Nachricht oder halte sie gedrückt, um Aktionen und Uhrzeit zu sehen. Deaktiviere diese Option, um beides unter jeder Nachricht anzuzeigen."

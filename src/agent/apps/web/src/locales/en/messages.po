@@ -12220,8 +12220,8 @@ msgstr "Short sounds for your own actions, such as a click."
 msgid "Show agent steps"
 msgstr "Show agent steps"
 
-msgid "Shows React, Reply and More beside a message, with the time between messages. Turn off to show actions and time below every message."
-msgstr "Shows React, Reply and More beside a message, with the time between messages. Turn off to show actions and time below every message."
+msgid "Hover or press and hold a message to see its actions and time. Turn off to show them below each message."
+msgstr "Hover or press and hold a message to see its actions and time. Turn off to show them below each message."
 
 msgid "Side questions"
 msgstr "Side questions"
@@ -21750,3 +21750,15 @@ msgstr "Home"
 #: src/components/MicoTaskTabs.tsx
 msgid "New conversation and history"
 msgstr "New conversation and history"
+
+#: src/components/RoutineRunMarker.tsx
+msgid "{count, plural, one {# failure} other {# failures}}"
+msgstr "{count, plural, one {# failure} other {# failures}}"
+
+#: src/components/RoutineRunMarker.tsx
+msgid "{count} completed"
+msgstr "{count} completed"
+
+#: src/components/RoutineRunMarker.tsx
+msgid "{count} paused"
+msgstr "{count} paused"

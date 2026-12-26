@@ -138,11 +138,8 @@ export function MemoryRecallGate({
   );
 }
 
-/**
- * A small line under a finished Mico reply: how many notes it had in context. It opens the
- * same list as "Memory in context". Nothing shows for replies without a recorded count.
- */
-export function MemoryRecallChip({ messageId }: { messageId: string }) {
+/** The number of notes available to this reply, alongside its other actions. */
+export function MemoryRecallChip({ messageId, onOpen }: { messageId: string; onOpen?: () => void }) {
   const { t } = useLingui();
   const recall = useMemoryRecall();
   const store = recall?.counts;
@@ -155,16 +152,25 @@ export function MemoryRecallChip({ messageId }: { messageId: string }) {
     store?.request(messageId);
   }, [store, messageId]);
   if (!recall || !count) return null;
+  const label = count === 1 ? t`1 note in context` : t`${count} notes in context`;
   return (
-    <button
+    <Button
+      variant="ghost"
+      size="xs"
       type="button"
       data-testid="memory-recall-chip"
-      className="mt-1 inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-xs text-muted-foreground hover:bg-accent hover:text-accent-foreground"
-      onClick={() => recall.show(messageId)}
+      title={label}
+      aria-label={label}
+      aria-haspopup="dialog"
+      className="h-7 gap-1 px-1 text-muted-foreground tabular-nums focus-visible:bg-accent pointer-coarse:size-11"
+      onClick={() => {
+        onOpen?.();
+        recall.show(messageId);
+      }}
     >
-      <Brain size={12} strokeWidth={1.8} aria-hidden />
-      {count === 1 ? t`1 note in context` : t`${count} notes in context`}
-    </button>
+      <Brain className="size-3.5" strokeWidth={1.8} aria-hidden />
+      {count}
+    </Button>
   );
 }
 

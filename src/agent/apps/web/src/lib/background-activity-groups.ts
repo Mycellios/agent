@@ -1,7 +1,8 @@
 import type { ThreadMessage } from "@mycellios/contracts";
 import type { ThreadItem } from "@mycellios/core";
 import { isPeerReceiptBlocks } from "@mycellios/core";
-import { routineRunBlock } from "./routine-run-groups";
+import type { PeerExchange } from "./peer-exchange-groups";
+import { routineReference, routineRunBlock } from "./routine-run-groups";
 
 /** A run of consecutive background rows folded behind one line. */
 export interface BackgroundActivityGroup {
@@ -19,7 +20,9 @@ const PEER_UPDATE_INTENTS = new Set(["fyi", "result", "status"]);
  */
 export function isBackgroundActivity(message: ThreadMessage): boolean {
   const routine = routineRunBlock(message);
-  if (routine) return routine.status === "reported" || routine.status === "quiet";
+  // Named issues keep their own summary even when successes precede a failure.
+  if (routine) return !routineReference(routine.routineName) &&
+    (routine.status === "reported" || routine.status === "quiet");
   if (!isPeerReceiptBlocks(message.blocks)) return false;
   return message.blocks.every(
     (block) =>
@@ -36,26 +39,32 @@ export function isBackgroundActivity(message: ThreadMessage): boolean {
 export function backgroundActivityGroups(
   items: readonly ThreadItem<ThreadMessage>[],
   isBoundary?: (message: ThreadMessage) => boolean,
+  exchanges?: ReadonlyMap<string, PeerExchange>,
 ): Map<string, BackgroundActivityGroup> {
   const byMember = new Map<string, BackgroundActivityGroup>();
   let run: string[] = [];
+  let previousRoutine: ReturnType<typeof routineRunBlock> = null;
   const close = () => {
     if (run.length >= 2) {
       const group: BackgroundActivityGroup = { key: run[0]!, memberIds: [...run] };
       for (const id of run) byMember.set(id, group);
     }
     run = [];
+    previousRoutine = null;
   };
   for (const item of items) {
-    if (item.kind !== "message") {
+    if (item.kind !== "message" || exchanges?.has(item.message.id)) {
       close();
       continue;
     }
-    if (run.length && isBoundary?.(item.message)) {
+    const routine = routineRunBlock(item.message);
+    if (run.length && (isBoundary?.(item.message) || (routine && previousRoutine &&
+        (routine.fromBotId !== previousRoutine.fromBotId || routine.routineId !== previousRoutine.routineId)))) {
       close();
     }
     if (isBackgroundActivity(item.message)) {
       run.push(item.message.id);
+      previousRoutine = routine;
     } else {
       close();
     }

@@ -6,9 +6,11 @@ import type { Root } from "react-dom/client";
 import { createRoot } from "react-dom/client";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { MemoryRecallContext } from "../../components/memory/MemoryRecall";
 import { composerAnswers } from "../../lib/composer-answers";
 import type { ResponseStyle } from "../../lib/response-style";
 import { ResponseStyleContext } from "../../lib/response-style";
+import { MessageHoverActions } from "./message-hover-actions";
 import { MessageView } from "./message-view";
 
 vi.mock("../../lib/rpc", () => ({
@@ -110,6 +112,32 @@ function renderMessage(
   if (mention) act(() => mention.click());
   return { mention, onShowBot };
 }
+
+it("keeps the timestamp and the accessible note count in the reply actions", () => {
+  const show = vi.fn();
+  const counts = { get: () => 6, request: vi.fn(), subscribe: () => () => {} };
+  const message: ThreadMessage = {
+    id: "reply", threadId: "thread", seq: 1, role: "bot", createdAt: "2026-11-22T08:00:00.000Z",
+    blocks: [{ kind: "text", text: "Done" }],
+  };
+  const render = (item: ThreadMessage) => act(() => {
+    root.render(
+      <MemoryRecallContext.Provider value={{ show, counts }}>
+        <MessageHoverActions message={item} side="end" onReply={vi.fn()} onReact={vi.fn()} onMarkUnread={vi.fn()} />
+      </MemoryRecallContext.Provider>,
+    );
+  });
+  render(message);
+  const rail = container.querySelector('[data-testid="message-hover-rail"]')!;
+  expect(rail.querySelector("time")?.dateTime).toBe(message.createdAt);
+  const chip = rail.querySelector<HTMLButtonElement>('[data-testid="memory-recall-chip"]')!;
+  expect(chip.textContent).toBe("6");
+  expect(chip.getAttribute("aria-label")).toBe("6 notes in context");
+  act(() => chip.click());
+  expect(show).toHaveBeenCalledWith("reply");
+  render({ ...message, progress: true });
+  expect(container.querySelector('[data-testid="memory-recall-chip"]')).toBeNull();
+});
 
 it("shows a compact notice after a pending charge without exposing model paths", () => {
   renderMessage([{ kind: "model_switch", fromModel: "mycellios/managed/antseed/flash",

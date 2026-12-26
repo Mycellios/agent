@@ -9307,3 +9307,18 @@ msgstr "Start"
 #: src/components/MicoTaskTabs.tsx
 msgid "New conversation and history"
 msgstr "Nieuw gesprek en geschiedenis"
+
+#: src/components/RoutineRunMarker.tsx
+msgid "{count, plural, one {# failure} other {# failures}}"
+msgstr "{count, plural, one {# fout} other {# fouten}}"
+
+#: src/components/RoutineRunMarker.tsx
+msgid "{count} completed"
+msgstr "{count} voltooid"
+
+#: src/components/RoutineRunMarker.tsx
+msgid "{count} paused"
+msgstr "{count} gepauzeerd"
+
+msgid "Hover or press and hold a message to see its actions and time. Turn off to show them below each message."
+msgstr "Beweeg de muis over een bericht of houd het ingedrukt om de acties en tijd te zien. Schakel dit uit om ze onder elk bericht te tonen."

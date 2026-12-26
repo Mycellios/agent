@@ -1,4 +1,3 @@
-import { useGeneralPreferences } from "../../lib/general-preferences";
 import { Trans, useLingui } from "@lingui/react/macro";
 import type { MessageReaction, ThreadMessage } from "@mycellios/contracts";
 import { canReactToThreadMessage, MESSAGE_REACTIONS } from "@mycellios/contracts";
@@ -24,9 +23,9 @@ import { Sheet, SheetClose, SheetContent, SheetTitle, SheetTrigger } from "@myce
 import { Brain, Repeat2, Copy, Hash, MessageSquareDot, MoreHorizontal, Pin, PinOff, Reply, Smile, Split, TextCursorInput, Trash2, Users, X } from "lucide-react";
 import { useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { MessagePinsContext } from "../../components/PinnedMessages";
-import { useMemoryRecall } from "../../components/memory/MemoryRecall";
+import { MemoryRecallChip, useMemoryRecall } from "../../components/memory/MemoryRecall";
 import { SEND_TO_GROUP_MENU_LIMIT, SendToGroupContext } from "../../components/SendToGroup";
-import { MessageHoverMetadata } from "../../components/MessageHoverMetadata";
+import { MessageHoverMetadata, MessageTime } from "../../components/MessageHoverMetadata";
 import { writeClipboardText } from "../../lib/copy-text";
 import { copyableMessageText } from "../../lib/message-text";
 
@@ -73,6 +72,18 @@ function SelectTextDialog({ text, onClose }: { text: string | null; onClose: () 
         </div>
       </DialogContent>
     </Dialog>
+  );
+}
+
+function MessageMetadata({ message, onOpen }: { message: ThreadMessage; onOpen?: () => void }) {
+  const { i18n } = useLingui();
+  return (
+    <div className="flex shrink-0 items-center gap-1 px-1">
+      <MessageTime createdAt={message.createdAt} locale={i18n.locale} />
+      {message.role === "bot" && !message.progress && !message.id.includes(":") ? (
+        <MemoryRecallChip messageId={message.id} onOpen={onOpen} />
+      ) : null}
+    </div>
   );
 }
 
@@ -159,7 +170,8 @@ export function MessageTouchActions({
       </div>
       <SheetContent side="bottom" showCloseButton={false} className="max-h-[80dvh] gap-2 overflow-y-auto overscroll-contain rounded-t-2xl px-5 pt-3 pb-[max(1.25rem,env(safe-area-inset-bottom))] motion-reduce:transition-none">
         <div className="flex min-h-12 items-center justify-between gap-2">
-          <SheetTitle>{t`Message actions`}</SheetTitle>
+          <SheetTitle className="min-w-0 wrap-anywhere">{t`Message actions`}</SheetTitle>
+          <MessageMetadata message={message} onOpen={() => setOpen(false)} />
           <SheetClose render={<Button variant="ghost" size="icon" className="size-12" aria-label={t`Close`} />}><X /></SheetClose>
         </div>
         {canReactToThreadMessage(message) ? (
@@ -213,12 +225,11 @@ export function MessageHoverActions({
   /** The conversation works on a turn: branching waits until it ends. */
   branchDisabled?: boolean;
 }) {
-  const { t, i18n } = useLingui();
+  const { t } = useLingui();
   const sendToGroup = useContext(SendToGroupContext);
   const pins=useContext(MessagePinsContext);
   const pinnable=Boolean(pins && !message.id.includes(":") && (message.role==="user"||message.role==="bot"));
   const pinned=pins?.ids.has(message.id)??false;
-  const { compactMessageActions } = useGeneralPreferences();
   const memoryRecall = useMemoryRecall();
   const recallable = Boolean(memoryRecall && message.role === "bot" && !message.id.includes(":") && !message.progress);
   const reactable = canReactToThreadMessage(message);
@@ -237,8 +248,8 @@ export function MessageHoverActions({
 
   return (
     <MessageHoverMetadata pinned={moreOpen || reactionsOpen} side={side}>
-      {!compactMessageActions && <time className="text-xs text-muted-foreground" dateTime={message.createdAt}>{new Date(message.createdAt).toLocaleTimeString(i18n.locale || "en", { hour: "2-digit", minute: "2-digit" })}</time>}
-      <div data-testid="message-hover-actions" className="flex items-center gap-0.5">
+      <MessageMetadata message={message} />
+      <div data-testid="message-hover-actions" data-recallable={recallable || undefined} className="flex items-center gap-0.5">
         {reactable ? (
           <Popover open={reactionsOpen} onOpenChange={setReactionsOpen}>
             <PopoverTrigger aria-label={t`React`} className={directButtonClass}>

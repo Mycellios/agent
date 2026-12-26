@@ -14,6 +14,7 @@ export function BackgroundActivitySummary({
   return (
     <div data-testid="background-activity">
       <ActivityRow
+        compact
         expanded={open}
         onToggle={onToggle}
         label={<><Trans>Background activity</Trans> · {count}</>}

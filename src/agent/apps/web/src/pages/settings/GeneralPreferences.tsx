@@ -100,7 +100,7 @@ export function ConversationExtras() {
         onValueChange={sidebarChatOrder => { try { setGeneralPreferences({ sidebarChatOrder: sidebarChatOrder as GeneralPreferences["sidebarChatOrder"] }); setError(""); } catch { setError(t`Could not save this preference.`); } }} />} />
 
     <SettingsRow label={<Label htmlFor={id}>{t`Compact message actions`}</Label>}
-      description={t`Shows React, Reply and More beside a message, with the time between messages. Turn off to show actions and time below every message.`}
+      description={t`Hover or press and hold a message to see its actions and time. Turn off to show them below each message.`}
       control={<Switch id={id} checked={value.compactMessageActions} onCheckedChange={compactMessageActions => {
         try { setGeneralPreferences({ compactMessageActions }); setError(""); } catch { setError(t`Could not save this preference.`); }
       }} />} />

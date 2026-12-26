@@ -2752,7 +2752,9 @@
   `routine-run:<run>`; never for older main-chat/group targets). Reported, failed and paused
   markers mark it unread; a quiet run (NO_RESPONSE, nothing posted) never does, nor becomes
   the preview or moves the Mico. Markers never enter model history; the web folds consecutive
-  markers of one routine into one line that surfaces a failure while folded.
+  markers from the same Mico and local day by routine or explicit shared issue
+  prefix (e.g. ABC-123 · title). Preserve unread boundaries, failures, pauses and
+  each run's own link. Chat date labels follow the reader's local calendar.
   testRun runs carry `routine-test:` and a person's
   Test/Run or chat mention is never quiet. `routine_report_failure` (≤500) is for routine runs
   only: the reply stays, the run fails with that reason, no retry. A scheduled run may use

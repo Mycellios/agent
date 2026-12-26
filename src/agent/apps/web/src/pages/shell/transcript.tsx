@@ -1,7 +1,7 @@
 import { PeerExchangeSummary } from "../../components/ai/PeerExchangeSummary";
 import { BackgroundActivitySummary } from "../../components/ai/BackgroundActivitySummary";
 import { backgroundActivityGroups, outsideBackground } from "../../lib/background-activity-groups";
-import { joinMessageBubbles } from "../../lib/message-bubble-group";
+import { daySeparatorIds, joinMessageBubbles } from "../../lib/message-bubble-group";
 import { endedWithoutReply } from "../../lib/ended-without-reply";
 import { peerExchanges } from "../../lib/peer-exchange-groups";
 import { earlierProgressNotes, isStandaloneTurnActivity, isTurnNarration, naturalTurnLayout, projectTurnActivity } from "../../lib/natural-turn";
@@ -28,7 +28,6 @@ import {
   projectMessageReactions,
   projectBotMentions,
   taskCostMessageId,
-  timeSeparatorIds,
   unreadDividerMessageId,
   voiceChatHoldsMessage,
 } from "@mycellios/core";
@@ -345,7 +344,7 @@ export const Transcript = memo(function Transcript({
     () => visibleMessages.filter(message => messageHasVisibleBlocks(message.blocks, showToolActivity)),
     [visibleMessages, showToolActivity],
   );
-  const separatorIds = useMemo(() => timeSeparatorIds(shownMessages), [shownMessages]);
+  const separatorIds = useMemo(() => daySeparatorIds(shownMessages), [shownMessages]);
   // The person's newest turn ended before it wrote anything: say so where the reply would be.
   const ended = !running && !workingElsewhere && !pendingMessages.length ? endedWithoutReply(lastRun, shownMessages) : undefined;
   const answersShownAsMessages = useMemo(() => composerAnswers(shownMessages), [shownMessages]);
@@ -364,19 +363,21 @@ export const Transcript = memo(function Transcript({
     return items;
   }, [visibleMessages, liveCall]);
   const unreadDividerId = unreadDividerMessageId(shownMessages, unreadAfterSeq, olderCursor);
-  // Consecutive routine successes and peer updates fold behind one line.
-  const backgroundGroupOf = useMemo(
-    () => backgroundActivityGroups(threadItems, (message) => message.id === unreadDividerId || separatorIds.has(message.id)),
-    [threadItems, unreadDividerId, separatorIds],
-  );
-  const unfoldedItems = useMemo(() => outsideBackground(threadItems, backgroundGroupOf), [threadItems, backgroundGroupOf]);
+  // Prefer the named participants to a generic background line for consecutive receipts.
   const exchangeOf = useMemo(() => peerExchanges(
-    unfoldedItems,
+    threadItems,
     natural ? message => isStandaloneTurnActivity(message) && messageHasVisibleBlocks(message.blocks, showToolActivity) : undefined,
     unreadDividerId,
-  ), [natural, showToolActivity, unfoldedItems, unreadDividerId]);
-  // Routine runs that worked in their own conversation: one line per stretch of one routine.
-  const routineGroupOf = useMemo(() => routineRunGroups(unfoldedItems), [unfoldedItems]);
+  ), [natural, showToolActivity, threadItems, unreadDividerId]);
+  const backgroundGroupOf = useMemo(
+    () => backgroundActivityGroups(threadItems,
+      message => message.id === unreadDividerId || separatorIds.has(message.id), exchangeOf),
+    [threadItems, unreadDividerId, separatorIds, exchangeOf],
+  );
+  const routineGroupOf = useMemo(
+    () => routineRunGroups(outsideBackground(threadItems, backgroundGroupOf), unreadDividerId),
+    [threadItems, backgroundGroupOf, unreadDividerId],
+  );
   const [renderedItems, setRenderedItems] = useState(INITIAL_TRANSCRIPT_ITEMS);
   const hasMessageAnchor = Boolean(scrollRequest) || unreadAfterSeq != null;
   let firstItem = 0;
@@ -894,9 +895,13 @@ export const Transcript = memo(function Transcript({
             );
           }
           const message = item.message;
-          if (message.blocks.some(block => block.kind === "context_reset")) return <NewChatDivider key={message.id} messageId={message.id}/>;
+          const separator = separatorIds.has(message.id)
+            ? <TimeSeparator createdAt={message.createdAt} locale={i18n.locale || "en"} /> : null;
+          if (message.blocks.some(block => block.kind === "context_reset")) {
+            return <Fragment key={message.id}>{separator}<NewChatDivider messageId={message.id} /></Fragment>;
+          }
           const branchOrigin = branchOriginBlock(message);
-          if (branchOrigin) return <Fragment key={message.id}>{renderBranchOrigin?.(message, branchOrigin) ??
+          if (branchOrigin) return <Fragment key={message.id}>{separator}{renderBranchOrigin?.(message, branchOrigin) ??
             <BranchOriginDivider messageId={message.id} source={branchOrigin.main ? { kind: "main" } : { kind: "conversation", title: branchOrigin.title }} />}</Fragment>;
           const messageToolActivity = showToolActivity && !(running && activeRun &&
             message.id.startsWith("progress:") &&
@@ -909,11 +914,9 @@ export const Transcript = memo(function Transcript({
             const holdsUnread = backgroundGroup.memberIds.some((id) => id === unreadDividerId);
             return (
               <Fragment key={message.id}>
-                {compactMessageActions && separatorIds.has(message.id) ? (
-                  <TimeSeparator createdAt={message.createdAt} locale={i18n.locale || "en"} />
-                ) : null}
+                {separator}
                 {holdsUnread ? <UnreadDivider afterSeparator={separatorIds.has(message.id)} /> : null}
-                <div data-message-id={message.id} data-message-role={message.role} className="relative py-0.5">
+                <div data-message-id={message.id} data-message-role={message.role} className="relative">
                   <BackgroundActivitySummary
                     count={backgroundGroup.memberIds.length}
                     open={false}
@@ -936,13 +939,11 @@ export const Transcript = memo(function Transcript({
             const holdsUnread = routineGroup.memberIds.some((id) => id === unreadDividerId);
             return (
               <Fragment key={message.id}>
-                {compactMessageActions && separatorIds.has(message.id) ? (
-                  <TimeSeparator createdAt={message.createdAt} locale={i18n.locale || "en"} />
-                ) : null}
+                {separator}
                 {holdsUnread ? <UnreadDivider afterSeparator={separatorIds.has(message.id)} /> : null}
                 <div data-message-id={routineGroup.runs.length === 1 ? message.id : undefined}
-                  data-message-role={message.role} className="relative py-0.5">
-                  <RoutineRunMarker runs={routineGroup.runs} locale={i18n.locale || "en"}
+                  data-message-role={message.role} className="relative">
+                  <RoutineRunMarker runs={routineGroup.runs} reference={routineGroup.reference} locale={i18n.locale || "en"}
                     revealMessageId={scrollRequest && routineGroupOf.get(scrollRequest.messageId) === routineGroup
                       ? scrollRequest.messageId : undefined} />
                 </div>
@@ -967,11 +968,9 @@ export const Transcript = memo(function Transcript({
             const holdsUnread = exchange.memberIds.some((id) => id === unreadDividerId);
             return (
               <Fragment key={message.id}>
-                {compactMessageActions && separatorIds.has(message.id) ? (
-                  <TimeSeparator createdAt={message.createdAt} locale={i18n.locale || "en"} />
-                ) : null}
+                {separator}
                 {holdsUnread ? <UnreadDivider afterSeparator={separatorIds.has(message.id)} /> : null}
-                <div data-message-id={message.id} data-message-role={message.role} className="relative py-0.5">
+                <div data-message-id={message.id} data-message-role={message.role} className="relative">
                   {exchangeSummary}
                 </div>
               </Fragment>
@@ -1009,9 +1008,7 @@ export const Transcript = memo(function Transcript({
               : content;
           return (
             <Fragment key={message.id}>
-              {compactMessageActions && separatorIds.has(message.id) ? (
-                <TimeSeparator createdAt={message.createdAt} locale={i18n.locale || "en"} />
-              ) : null}
+              {separator}
               {message.id === unreadDividerId ? (
                 <UnreadDivider afterSeparator={separatorIds.has(message.id)} />
               ) : null}
@@ -1021,7 +1018,7 @@ export const Transcript = memo(function Transcript({
                 data-message-role={message.role}
                 data-joins-previous={joinsPrevious || undefined}
                 data-joins-next={joinsNext || undefined}
-                className={peerReceipt ? "relative py-0.5" : "group/message relative hover:z-20"}
+                className={peerReceipt ? "relative" : "group/message relative hover:z-20"}
               >
                 <div
                   className={

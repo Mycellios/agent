@@ -1,3 +1,4 @@
+import { Button, cn } from "@mycellios/ui-web";
 import { ChevronRight } from "lucide-react";
 import type { ReactNode } from "react";
 
@@ -15,6 +16,7 @@ export function ActivityRow({
   onToggle,
   testId,
   truncateLabel = false,
+  compact = false,
   actions,
   children,
 }: {
@@ -25,6 +27,7 @@ export function ActivityRow({
   onToggle: () => void;
   testId?: string;
   truncateLabel?: boolean;
+  compact?: boolean;
   /** Message actions, anchored beside the row itself so they never cover other content. */
   actions?: ReactNode;
   children?: ReactNode;
@@ -32,13 +35,17 @@ export function ActivityRow({
   return (
     <div className="flex flex-col items-start">
       <div className="relative w-fit max-w-full">
-        <button
+        <Button
+          variant="text"
           type="button"
           data-testid={testId}
           aria-expanded={expanded}
           aria-label={ariaLabel}
           onClick={onToggle}
-          className="flex min-h-11 w-fit max-w-full cursor-pointer items-center gap-2 rounded-md px-1 py-1.5 text-start text-sm text-muted-foreground outline-none hover:text-foreground/75 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+          className={cn(
+            "flex h-auto w-fit max-w-full cursor-pointer gap-2 rounded-md px-1 text-start font-normal whitespace-normal focus-visible:bg-accent",
+            compact ? "min-h-7 pointer-coarse:min-h-11" : "min-h-11 py-1.5",
+          )}
         >
           <ChevronRight
             aria-hidden
@@ -50,11 +57,11 @@ export function ActivityRow({
           <span dir="auto" className={truncateLabel ? "min-w-0 truncate" : "min-w-0 wrap-anywhere"}>
             {label}
           </span>
-        </button>
+        </Button>
         {actions}
       </div>
       {expanded && children ? (
-        <div className="ms-9 mt-0.5 max-w-full">{children}</div>
+        <div className="ms-9 mt-0.5 max-w-[calc(100%-2.25rem)]">{children}</div>
       ) : null}
     </div>
   );
