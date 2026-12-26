@@ -2455,6 +2455,8 @@
   Its private PostgreSQL cluster requires UTF8 and a stored Unicode round trip.
   Windows command pipes use overlapped I/O with early error guards. Output loss
   records an unknown outcome, not success or permission to replay the command.
+  A sandboxed Windows wrapper signals readiness on a separate pipe. Send the
+  command only after lowering integrity succeeds. Refuse on startup failure.
   Verify desktop-sandbox-command, desktop-process-tree and native-command-journal.
 
 
