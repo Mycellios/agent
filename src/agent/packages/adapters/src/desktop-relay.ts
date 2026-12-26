@@ -111,7 +111,10 @@ export class DesktopRelayBroker {
   private accounts = new Map<string, DesktopExecutorOwner & {deviceId:string; generation:string; seen:number; agentExecution?:1; agentResume?:1; pairedAntseed?:1; pairedAntseedDeviceName?:string; nativeScreen?:1; workspaces?: ReadonlySet<string>; deviceName?: string; platform?: DesktopPlatform}>();
   private bindings = new Map<string, Binding>();
   private operations = new Map<string, Operation>();
-  private runs = new Map<string, { generation: string; until: number; agentSessions?: Record<string, string> }>();
+  private runs = new Map<string, {
+    generation: string; until: number; agentSessions?: Record<string, string>;
+    origin?: DesktopExecutorOwner & { deviceId: string; botId: string; projectSessionId?: string };
+  }>();
   private sweep: ReturnType<typeof setInterval>;
   private waiting = new Map<string, Set<() => void>>();
   private polling = new Set<string>();
@@ -476,6 +479,9 @@ export class DesktopRelayBroker {
     return true;
   }
   revoke(owner: DesktopExecutorOwner, deviceId: string) {
+    for (const run of this.runs.values()) {
+      if (run.origin?.deviceId === deviceId && sameOwner(owner, run.origin)) delete run.origin;
+    }
     this.disconnectDevice(owner, deviceId, false);
   }
   private disconnectDevice(owner: DesktopExecutorOwner, deviceId: string, rotating: boolean) {
@@ -500,6 +506,9 @@ export class DesktopRelayBroker {
    * `{ userId, spaceId }` scopes that had an online session for that device.
    */
   revokeDevice(userId: string, deviceKey: string): Array<{ userId: string; spaceId: string }> {
+    for (const run of this.runs.values()) {
+      if (run.origin?.userId === userId && desktopDeviceKey(run.origin.deviceId) === deviceKey) delete run.origin;
+    }
     const targets: Array<{ owner: DesktopExecutorOwner; deviceId: string }> = [];
     const seen = new Set<string>();
     const scopes = new Map<string, { userId: string; spaceId: string }>();
@@ -545,6 +554,9 @@ export class DesktopRelayBroker {
     return [...this.bindings.values()].filter(binding => sameOwner(owner, binding) && binding.deviceId === deviceId).map(binding => binding.botId);
   }
   revokeBot(owner: DesktopExecutorOwner, botId: string) {
+    for (const run of this.runs.values()) {
+      if (run.origin?.botId === botId && sameOwner(owner, run.origin)) delete run.origin;
+    }
     const binding = this.bindings.get(key(owner, botId));
     if (!binding || !sameOwner(owner, binding)) return;
     this.bindings.delete(key(owner, botId));
@@ -758,6 +770,10 @@ export class DesktopRelayBroker {
         JSON.stringify([account.userId, account.spaceId, account.deviceId]))).size,
     };
   }
+  private runOrigin(binding: Binding, projectSessionId?: string) {
+    return { userId: binding.userId, spaceId: binding.spaceId, sessionId: binding.sessionId,
+      deviceId: binding.deviceId, botId: binding.botId, projectSessionId };
+  }
   dispatch(input: HostComputerRequest, context: AdapterContext): Response {
     this.expire();
     if (this.handingOff() && !(input.runId && [...this.operations.values()].some(op =>
@@ -802,9 +818,23 @@ export class DesktopRelayBroker {
         throw new DesktopRelayError("desktop_connection_changed", "This Desktop run was already dispatched. Check existing results before retrying.");
       if (segment && Object.keys(previous?.agentSessions ?? {}).length >= 256)
         throw new DesktopRelayError("desktop_busy", "The PC request queue is full. Wait for current work to finish; this operation was not dispatched.", 429);
-      if (previous && previous.generation !== binding.generation) throw new DesktopRelayError("desktop_connection_changed", "This run belongs to a previous project connection. Start a new request.");
+      if (previous && previous.generation !== binding.generation) {
+        // A saved turn can follow its own Desktop through restart. Never clear its
+        // agentSessions: a delivered segment must stay fenced across generations.
+        const origin = previous.origin;
+        const reconnect = input.method === "environment" && input.resumeQuotaCheckpoint === true &&
+          input.engines !== false && !input.groupId && !input.groupFolders && origin &&
+          sameOwner(origin, binding) && origin.deviceId === binding.deviceId && origin.botId === input.botId &&
+          origin.projectSessionId === input.projectSessionId && this.agentAvailable(context, input.botId) &&
+          !open.some(op => op.runId === input.runId && op.binding.botId === input.botId &&
+            op.binding.userId === context.userId && op.binding.spaceId === context.spaceId);
+        if (!reconnect) throw new DesktopRelayError("desktop_connection_changed", "This run belongs to a previous project connection. Start a new request.");
+      }
       if (!previous && this.runs.size >= 4096) throw new DesktopRelayError("desktop_busy", "The PC request queue is full. Wait for current work to finish; this operation was not dispatched.", 429);
       this.runs.set(runKey, { ...previous, generation: binding.generation, until: this.now() + 24 * 60 * 60_000,
+        ...(!previous && !input.groupId && !input.groupFolders && this.agentAvailable(context, input.botId) ? {
+          origin: this.runOrigin(binding, input.projectSessionId),
+        } : {}),
         ...(input.method === "agentRun" ? { agentSessions: { ...previous?.agentSessions, [segment!]: input.sessionId } } : {}) });
     }
     // Resumable only when the worker asked and this PC said it can resend by sequence; the PC
@@ -924,6 +954,9 @@ export class DesktopRelayBroker {
     if (!previous && this.runs.size >= 4096) throw new DesktopRelayError("desktop_busy", "The PC request queue is full. Wait for current work to finish; this operation was not dispatched.", 429);
     // The segment stays fenced on this relay as it was on the one that started it.
     this.runs.set(runKey, { ...previous, generation: binding.generation, until: this.now() + 24 * 60 * 60_000,
+      // The relay may learn of the run through resume after an API restart.
+      // Never recreate an origin removed by an explicit revocation.
+      ...(!previous ? { origin: this.runOrigin(binding, input.projectSessionId) } : {}),
       agentSessions: { ...previous?.agentSessions, [segment]: input.sessionId } });
     const request: HostComputerRequest = { method: "agentRun", botId: input.botId, runId: input.runId, sessionId: input.sessionId,
       ...(input.segmentId ? { segmentId: input.segmentId } : {}), ...(input.projectSessionId ? { projectSessionId: input.projectSessionId } : {}),

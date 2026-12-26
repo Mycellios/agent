@@ -109,6 +109,7 @@ export const hostComputerRequest = z.discriminatedUnion("method", [
   z.object({
     ...base,
     method: z.literal("environment"),
+    resumeQuotaCheckpoint: z.literal(true).optional(),
     /**
      * false: the caller needs only the computer's shell, paths and consents, not its CLI
      * engines, whose sign-in and model reads take seconds. Older hosts ignore it.

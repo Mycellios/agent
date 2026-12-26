@@ -880,3 +880,49 @@ describe("PC presence", () => {
     expect(expired).not.toHaveBeenCalled();
   });
 });
+it.each(["restart", "API then Desktop", "revoked after API restart", "session", "device", "project", "revoked", "unpaired", "execution disabled"] as const)(
+  "only resumes the saved turn on the same authorized Desktop (%s)", async scenario => {
+    broker = new DesktopRelayBroker();
+    const pc = { ...binding, agentExecution: 1 as const };
+    broker.register(owner, pc);
+    broker.connectAccountBot(owner, "bot");
+    const run = { botId: "bot", runId: "saved", projectSessionId: "project" };
+    const start = { ...run, method: "agentRun", sessionId: crypto.randomUUID(), request: {} } as const;
+    const operationId = crypto.randomUUID();
+    const restored = scenario === "API then Desktop" || scenario === "revoked after API restart";
+    const result = restored
+      ? broker.resume({ ...run, operationId, sessionId: start.sessionId, fromSeq: 0 }, context())
+      : broker.dispatch(start, context());
+    const id = restored ? operationId : broker.poll(owner, pc.deviceId).operations[0]!.id;
+    await broker.result(owner, pc.deviceId, id, 0, Buffer.from('{"done":true}\n').toString("base64"), true, restored);
+    await result.text();
+    if (scenario === "revoked" || scenario === "revoked after API restart") broker.revoke(owner, pc.deviceId);
+    else {
+      broker.release(owner, pc.deviceId);
+      if (scenario === "unpaired") broker.revokeDevice(owner.userId, desktopDeviceKey(pc.deviceId));
+    }
+    const next = scenario === "session" ? { ...owner, sessionId: "other" } : owner;
+    const deviceId = scenario === "device" ? "other" : pc.deviceId;
+    broker.register(next, { deviceId, generation: "restarted",
+      ...(scenario === "execution disabled" ? {} : { agentExecution: 1 as const }) });
+    broker.connectAccountBot(next, "bot");
+    const probe = { ...run, method: "environment", resumeQuotaCheckpoint: true,
+      projectSessionId: scenario === "project" ? "other" : run.projectSessionId } as const;
+    if (scenario !== "restart" && scenario !== "API then Desktop") {
+      expect(() => broker.dispatch(probe, context())).toThrow();
+      expect(broker.poll(next, deviceId).operations).toHaveLength(0);
+      return;
+    }
+    expect(() => broker.dispatch({ ...run, method: "environment" }, context())).toThrow("previous project");
+    const response = broker.dispatch(probe, context());
+    const [read] = broker.poll(next, deviceId).operations;
+    expect(read!.request).toMatchObject({ method: "environment" });
+    broker.result(next, deviceId, read!.id, 0, Buffer.from('{"done":true}\n').toString("base64"), true);
+    await response.text();
+    expect(() => broker.dispatch(start, context())).toThrow("already dispatched");
+    const resumed = broker.dispatch({ ...start, segmentId: "final", sessionId: crypto.randomUUID() }, context());
+    expect(broker.poll(next, deviceId).operations).toHaveLength(1);
+    broker.release(next, deviceId);
+    await resumed.text();
+  },
+);

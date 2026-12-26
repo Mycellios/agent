@@ -61,6 +61,7 @@ function fixture(
   // Automatic model mode (the account's User.automaticModel).
   const account: { automatic?: boolean } = {};
   // The Mico's own PC: what it reports about its CLI sign-ins, and an image in the chat.
+  const quotaProbes: boolean[] = [];
   const pc: { computerKind?: "desktop"; engines?: NativeEngineState; image?: boolean } = {};
   const credential = {
     id: "fixture-credential",
@@ -378,7 +379,10 @@ function fixture(
     sandbox: {
       ...(desktop ? { provisionKind: async () => "desktop" } : {}),
       describe: () => ({ id: "fake", capabilities: { graphical: true } }),
-      nativeEngineState: async () => pc.engines,
+      nativeEngineState: async (context: { resumeQuotaCheckpoint?: true }) => {
+        quotaProbes.push(context.resumeQuotaCheckpoint === true);
+        return pc.engines;
+      },
       readFile: reads,
       writeFile: writes,
       async *exportWorkspace() {},
@@ -403,6 +407,7 @@ function fixture(
   return {
     executor,
     shutdown,
+    quotaProbes,
     account,
     pc,
     credentialFixture: credential,
@@ -2010,6 +2015,10 @@ describe("Automatic mode uses the Claude and Codex sign-ins of the Mico's own PC
             }
           }
           await test.step();
+        }
+        if (scenario === "relay changed") {
+          expect(test.state.quotaProbes.slice(-2)).toEqual([false, true]);
+          expect(test.state.quotaProbes.slice(0, -2)).not.toContain(true);
         }
         if (interrupted) {
           expect(run.status).toBe("queued");

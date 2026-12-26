@@ -5210,11 +5210,13 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
         // Automatic also covers the Claude Code and Codex sign-ins of this Mico's own PC, for the
         // owner's turns that already work with that PC. Asked beside the rest of setup.
         const automaticAccount = main ? main.automatic === true : await isAutomaticModelAccount(deps.prisma, run);
-        const readPcSessions = () => startedEarly(async () => {
+        const readPcSessions = (resume = false) => startedEarly(async () => {
           const signal = AbortSignal.any([context.signal, AbortSignal.timeout(4_000)]);
           let state;
           try {
-            state = await deps.sandbox.nativeEngineState?.({ ...context, signal });
+            state = await deps.sandbox.nativeEngineState?.({
+              ...context, signal, ...(resume ? { resumeQuotaCheckpoint: true as const } : {}),
+            });
             signal.throwIfAborted();
           } catch (error) {
             // The read's own deadline can cancel the transport with AbortError.
@@ -5726,7 +5728,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
         if (pcSessionsPromise && await quotaCheckpoint?.catch(() => undefined)) {
           let state = await pcSessionsPromise;
           if (state?.retryable && leaseValid && !context.signal.aborted && !desktopUpdateRequested) {
-            pcSessionsPromise = readPcSessions();
+            pcSessionsPromise = readPcSessions(true);
             state = await pcSessionsPromise;
           }
           if (!leaseValid) return;

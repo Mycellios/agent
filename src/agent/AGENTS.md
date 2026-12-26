@@ -13,6 +13,8 @@
   receipts. A temporary route hold must not discard an existing checkpoint.
   Before dispatch, preserve that final route and its saved tool results across
   repeated PC outages. Recheck eligibility on reconnect and respect cancellation.
+  Only a saved quota probe can follow a restart on the same authorized PC,
+  session and project. Keep the relay segment receipts across that change.
   Check executor-turn-checkpoint and desktop-agent-engine across restarts.
   Allow only the exact Pi retry notice and zero-cost rejections.
   Empty, unpriced Pi usage on limits or outages requires pending-charge safeguards for this

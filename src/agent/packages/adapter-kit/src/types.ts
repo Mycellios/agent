@@ -67,6 +67,8 @@ export interface AdapterContext {
   /** Display name of `botId`; names a new PC folder for that Mico, never authorizes anything. */
   botName?: string;
   runId?: string;
+  /** Server-only hint for the read-only probe of a saved final quota segment. */
+  resumeQuotaCheckpoint?: true;
   /** Server-selected conversation for page tools on a shared browser display. */
   browserThreadId?: string;
   /** Server-owned fence of the run's ephemeral Docker browser; never read from tool args. */

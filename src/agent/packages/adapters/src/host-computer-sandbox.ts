@@ -205,7 +205,10 @@ export class HostComputerSandbox implements SandboxProvider {
   }
   async nativeEngineState(context: AdapterContext) {
     if (!context.botId) return;
-    const environment = await this.one<HostComputerEnvironment>({ method: "environment", botId: context.botId }, context);
+    const environment = await this.one<HostComputerEnvironment>({
+      method: "environment", botId: context.botId,
+      ...(context.resumeQuotaCheckpoint && context.runId ? { resumeQuotaCheckpoint: true as const } : {}),
+    }, context);
     if (!environment) return;
     return { engines: environment.nativeEngines ?? [], signedOut: environment.signedOutEngines ?? [],
       ...(environment.signedInEngines ? { signedIn: environment.signedInEngines } : {}),

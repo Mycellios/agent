@@ -21,7 +21,7 @@ import {
 import { win32NtRelativeAvailable } from "./desktop-sandbox-win32-path.js";
 import { resolveBotWorkspacePath } from "./computer-support.js";
 import { LocalAgentHomeStore } from "./home.js";
-import { hostComputerDeadlineMs } from "./host-computer-protocol.js";
+import { hostComputerDeadlineMs, hostComputerRequest } from "./host-computer-protocol.js";
 import { HostComputerSandbox } from "./host-computer-sandbox.js";
 import { startHostComputerServer } from "./host-computer-server.js";
 import { isBashShell, nativeShellCommandArgv } from "./native-shell.js";
@@ -766,4 +766,18 @@ it("installs a missing CLI only with local consent and passes on only a checked 
     await server.close();
     await rm(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 50 });
   }
+});
+
+
+it("sends the checkpoint hint only on an explicit run status probe", async () => {
+  const requests: unknown[] = [];
+  const client = new HostComputerSandbox("", "", async input => {
+    requests.push(hostComputerRequest.parse(input));
+    return new Response('{"value":{"nativeEngines":[]}}\n{"done":true}\n');
+  });
+  const scoped = { ...context, botId: "bot", runId: "saved" };
+  await client.nativeEngineState(scoped);
+  await client.nativeEngineState({ ...scoped, resumeQuotaCheckpoint: true });
+  expect(requests[0]).not.toHaveProperty("resumeQuotaCheckpoint");
+  expect(requests[1]).toMatchObject({ method: "environment", runId: "saved", resumeQuotaCheckpoint: true });
 });
