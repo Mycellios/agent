@@ -44,13 +44,13 @@ const child = spawn(require('electron'), [desktop, '--lang=es'], {
   cwd: projectRoot,
   env: {
     ...env,
-    RAKAZO_WEB_URL: 'https://www.mycellios.com/agent',
-    RAKAZO_PERFORMANCE_USER_DATA: profile,
+    MYCELLIOS_WEB_URL: 'https://www.mycellios.com/agent',
+    MYCELLIOS_PERFORMANCE_USER_DATA: profile,
     MYCELLIOS_DEV_LOCAL_RENDERER: '1',
     MYCELLIOS_DEV_VITE_KEY: key,
     MYCELLIOS_DEV_BRANCH: 'Producción · datos reales',
     MYCELLIOS_DEV_HUE: '24',
-    RAKAZO_DISABLE_AUTO_UPDATE: '1',
+    MYCELLIOS_DISABLE_AUTO_UPDATE: '1',
   },
   stdio: ['ignore', 'inherit', 'inherit', 'ipc'],
 });

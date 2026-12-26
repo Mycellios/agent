@@ -1,4 +1,5 @@
 import path from "node:path";
+import { readEnv } from "@mycellios/core/legacy-env";
 import { lstat, readFile, realpath } from "node:fs/promises";
 import {
   CSP_REPORTING_ENDPOINTS,
@@ -16,7 +17,7 @@ const PASSTHROUGH_PATHS = ["/api", "/rpc", "/novnc", "/auth"];
 export async function resolveDesktopRenderer(
   input: Parameters<typeof resolvePackagedRenderer>[0] & { packaged: boolean; env: NodeJS.ProcessEnv },
 ) {
-  if (input.env.RAKAZO_DISABLE_BUNDLED_RENDERER === "1") return null;
+  if (readEnv("DISABLE_BUNDLED_RENDERER", input.env) === "1") return null;
   if (input.packaged) return resolvePackagedRenderer(input);
   if (input.env.MYCELLIOS_DEV_LOCAL_RENDERER !== "1") return null;
   const root = await localRendererOverride(input.userData, input.targetUrl, input.nativeVersion);

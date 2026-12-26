@@ -41,6 +41,7 @@ import { localResourcePaths } from "./local-resource-paths.js";
 import { nativeEnvironment } from "@mycellios/adapters/native-agent-process";
 import type { DesktopMicoFolder, DesktopReachability, DesktopSetup } from "@mycellios/contracts";
 import { videoStudioEnabled } from "@mycellios/contracts";
+import { readEnv } from "@mycellios/core/legacy-env";
 import type { Session } from "electron";
 import { app, BrowserWindow, clipboard, dialog, globalShortcut, ipcMain, Menu,nativeImage, net, Notification, powerMonitor, powerSaveBlocker, safeStorage, screen, session, shell, Tray, utilityProcess } from "electron";
 import { startDesktopDiagnostics, recordDesktopDiagnostic, desktopDiagnosticsText, desktopExceptionFields, type DesktopDiagnostics } from "./diagnostics.js";
@@ -154,7 +155,8 @@ import {
 process.setSourceMapsEnabled(true);
 installDesktopEarlyErrorReporting();
 
-const PERFORMANCE_USER_DATA = process.env.RAKAZO_PERFORMANCE_USER_DATA;
+const PERFORMANCE_USER_DATA = readEnv("PERFORMANCE_USER_DATA");
+const DISABLE_AUTO_UPDATE = readEnv("DISABLE_AUTO_UPDATE") === "1";
 const ISOLATED_DEV = Boolean(PERFORMANCE_USER_DATA && process.env.MYCELLIOS_DEV_STACK);
 app.setName(ISOLATED_DEV ? "Mycellios Dev" : "Mycellios");
 // An isolated development profile must be recognisable at a glance, so a dev
@@ -214,7 +216,7 @@ async function openSystemInstaller(file: string): Promise<void> {
 const updaterEnvironment = {
   packaged: app.isPackaged,
   version: app.getVersion(),
-  disabled: process.env.MYCELLIOS_AGENT_UPDATES_ENABLED !== "1" || process.env.RAKAZO_DISABLE_AUTO_UPDATE === "1",
+  disabled: process.env.MYCELLIOS_AGENT_UPDATES_ENABLED !== "1" || DISABLE_AUTO_UPDATE,
 };
 const automaticDesktopUpdater = new DesktopUpdateController(
   updaterEnvironment,
@@ -393,7 +395,7 @@ let windowsPolicy: WindowsUpdatePolicy = { mode: "blocked" };
 const manualDesktopUpdater = catalogPackage !== null && app.isPackaged
   ? new ManualUpdateController({
     version: app.getVersion(), directory: () => path.join(app.getPath("userData"), "updates", "manual"),
-    backgroundDownloads: process.env.RAKAZO_DISABLE_AUTO_UPDATE !== "1",
+    backgroundDownloads: !DISABLE_AUTO_UPDATE,
     autoDownload: () => updatePreferences?.preferences().autoDownload ?? true,
     packageKind: catalogPackage,
     verifyPublisher: catalogPackage === "windows-x64" ? file => verifyStagedPublisher(windowsPolicy, file) : undefined,
@@ -1022,7 +1024,7 @@ async function installBundledRenderer(
   managedLocalStack: boolean,
 ) {
   const viteKey = !app.isPackaged && ISOLATED_DEV && process.env.MYCELLIOS_DEV_LOCAL_RENDERER === "1" &&
-    process.env.RAKAZO_DISABLE_BUNDLED_RENDERER !== "1" && targetUrl === desktopEntryUrl(RAKAZO_CLOUD_URL)
+    readEnv("DISABLE_BUNDLED_RENDERER") !== "1" && targetUrl === desktopEntryUrl(RAKAZO_CLOUD_URL)
     ? process.env.MYCELLIOS_DEV_VITE_KEY : undefined;
   const renderer = viteKey ? {root:"",firstParty:true,local:true,basePath:"/agent"} : await resolveDesktopRenderer({userData:app.getPath("userData"),resources:process.resourcesPath,
     targetUrl,nativeVersion:app.getVersion(),managedLocalStack,packaged:app.isPackaged,env:process.env});
@@ -1813,7 +1815,7 @@ app.whenReady().then(async () => {
   const idleWindows = windowsPolicy.mode === "authenticode" && windowsPolicy.idleUpdates;
   updatePreferences = new UpdatePreferences({
     packaged: app.isPackaged,
-    allowed: process.env.RAKAZO_DISABLE_AUTO_UPDATE !== "1" && Boolean(manualDesktopUpdater || updaterSupport(updaterEnvironment).supported),
+    allowed: !DISABLE_AUTO_UPDATE && Boolean(manualDesktopUpdater || updaterSupport(updaterEnvironment).supported),
     // Signing and the physical upgrade qualification are independent gates.
     installSupported: idleWindows,
     autoInstallByDefault: idleWindows,
@@ -2149,13 +2151,14 @@ app.whenReady().then(async () => {
     });
   }
   currentSetup = await readSetup(userDataDir);
-  const knownTarget = normalizeServerUrl(process.env.RAKAZO_WEB_URL ?? currentSetup?.serverUrl ?? "");
+  const envUrl = readEnv("WEB_URL");
+  const knownTarget = normalizeServerUrl(envUrl ?? currentSetup?.serverUrl ?? "");
   if (knownTarget) await serverDirectory.remember({mode: currentSetup?.serverUrl === knownTarget ? currentSetup.mode : "existing", serverUrl: knownTarget}).catch(() => {});
   // Development builds get a new loopback port on each launch; forget the earlier ones.
   if (knownTarget && ISOLATED_DEV)
     await serverDirectory.forgetOtherLoopback(knownTarget).catch(() => {});
   const target = resolveStartupTarget({
-    envUrl: process.env.RAKAZO_WEB_URL,
+    envUrl,
     saved: currentSetup,
     forceSetup: process.env.RAKAZO_FORCE_SETUP === "1",
   });
