@@ -248,7 +248,7 @@ function activityGroups({ updates, rosterFailures }: Feed) {
     const group = groupFor(event.botId, event.botName, event.botColor);
     const row: UpdateRow = { item: event, repeats: [] };
     if (event.kind === "failed_work" || event.kind === "failed_routine") {
-      const key = JSON.stringify([event.botId, event.kind, event.detail]);
+      const key = JSON.stringify([event.botId, event.kind, event.detail, event.cause, event.count]);
       const first = failures.get(key);
       if (first) {
         first.repeats.push(event);

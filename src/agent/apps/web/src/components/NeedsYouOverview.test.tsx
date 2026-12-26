@@ -71,12 +71,13 @@ it("says why a Mico stopped, and how many incoming tasks failed", async () => {
     counts: { now: 5, today: 0 },
   }));
   await act(async () => openButton()!.click());
+  expect(el.querySelector("summary")).toBeNull();
   expect([...el.querySelectorAll("[data-needs-you-item]")].map((button) => button.getAttribute("aria-label"))).toEqual([
-    "Ana: Stopped: its AI reached a usage limit (5)",
-    "Ana: Stopped: its AI account needs you to sign in again",
-    "Ana: 60 turns stopped with an error",
-    "Ana: A turn stopped with an error",
-    "Ana: Routine failed: Daily · Stopped: its AI reached a usage limit",
+    "Ana · Stopped: its AI reached a usage limit (5) · Main chat · 1h ago",
+    "Ana · Stopped: its AI account needs you to sign in again · Conversations · 1h ago",
+    "Ana · 60 turns stopped with an error · Conversations · 1h ago",
+    "Ana · A turn stopped with an error · Conversations · 1h ago",
+    "Ana · Routine failed: Daily · Stopped: its AI reached a usage limit · Conversations · 1h ago",
   ]);
 });
 
