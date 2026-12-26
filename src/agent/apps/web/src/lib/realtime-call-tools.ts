@@ -68,6 +68,7 @@ export class RealtimeCallTools {
   private turnNumber = 0;
   private words = "";
   private authorizedThrough = 0;
+  private presentedApproval?: { key: string; answerTurn: number };
   private pendingTranscripts = new Set<string>();
   private handled = new Set<string>();
   private closed = false;
@@ -168,6 +169,20 @@ export class RealtimeCallTools {
     return this.options.rpc.threads.get({ botId: this.options.botId });
   }
 
+  private approvalKey(ask: NonNullable<ReturnType<typeof pendingAsk>>) {
+    return JSON.stringify([ask.message.runId, ask.message.id, ask.block]);
+  }
+
+  // Only the next utterance can answer the exact request returned to this call.
+  private presentApproval(ask: NonNullable<ReturnType<typeof pendingAsk>>) {
+    this.presentedApproval = undefined;
+    if (!ask.block.text.trim() || ask.block.text.length > MAX_SPOKEN_REPLY || !savedMessage(ask.message.id))
+      return "Review the full request on screen. Do not ask for voice approval.";
+    if (this.pendingTranscripts.size) return "Wait for speech to finish and read_conversation again.";
+    this.presentedApproval = { key: this.approvalKey(ask), answerTurn: this.turnNumber + 1 };
+    return `"${ask.block.text}". Read it and ask for a yes or no.`;
+  }
+
   private async askMico(request: string): Promise<string> {
     const text = request.trim();
     if (!text) return "NOT SENT: the request was empty.";
@@ -186,7 +201,7 @@ export class RealtimeCallTools {
       return "NOT SENT: the Mico is waiting for a code or credential. Ask the person to enter it on screen.";
     }
     if (ask && isApprovalAskBlock(ask.block)) {
-      return `NOT SENT: an approval is waiting: "${clip(ask.block.text)}". Read it and ask for a yes or no, then use answer_request.`;
+      return `NOT SENT: an approval is waiting: ${this.presentApproval(ask)}`;
     }
     // From here the words authorize this send, whatever its outcome: never a second try.
     if (!this.spend(turn.number)) return "NOT SENT: the turn changed or ended. Wait for fresh speech.";
@@ -272,7 +287,7 @@ export class RealtimeCallTools {
       return `REPLY: ${clip(text)}\nWAITING: a code or credential must be entered on screen.`;
     }
     if (ask && isApprovalAskBlock(ask.block)) {
-      return `REPLY: ${clip(text)}\nWAITING FOR APPROVAL: "${clip(ask.block.text)}". Read it and ask for a yes or no.`;
+      return `REPLY: ${clip(text)}\nWAITING FOR APPROVAL: ${this.presentApproval(ask)}`;
     }
     if (ask)
       return `REPLY: ${clip(text)}\nQUESTION FOR THE PERSON: "${clip(ask.block.text)}". Their next request answers it.`;
@@ -326,7 +341,7 @@ export class RealtimeCallTools {
     if (ask) {
       lines.push(
         isApprovalAskBlock(ask.block)
-          ? `WAITING FOR APPROVAL: "${clip(ask.block.text)}"`
+          ? `WAITING FOR APPROVAL: ${this.presentApproval(ask)}`
           : isSecretAskBlock(ask.block)
             ? "WAITING: a code or credential must be entered on screen."
             : `QUESTION FOR THE PERSON: "${clip(ask.block.text)}"`,
@@ -351,6 +366,10 @@ export class RealtimeCallTools {
     }
     const ask = pendingAsk(snapshot);
     if (!ask || !isApprovalAskBlock(ask.block)) return "NOT SENT: no approval is waiting.";
+    const presented = this.presentedApproval;
+    if (!presented || presented.answerTurn !== turn.number || presented.key !== this.approvalKey(ask)) {
+      return "NOT SENT: read_conversation again and ask for a fresh answer to the current request.";
+    }
     // The person's own words decide, never the model's reading of them.
     const heard = spokenApprovalAction(turn.words, ask.block.actions);
     if (heard !== decision) {
@@ -360,6 +379,7 @@ export class RealtimeCallTools {
     }
     if (!this.spend(turn.number)) return "NOT SENT: the turn changed or ended. Wait for fresh speech.";
     try {
+      this.presentedApproval = undefined;
       await this.options.rpc.threads.answer({
         botId: this.options.botId,
         runId: ask.message.runId ?? "",

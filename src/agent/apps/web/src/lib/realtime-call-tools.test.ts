@@ -113,6 +113,7 @@ describe("RealtimeCallTools", () => {
   it.each(["hangup", "correction", "pending"])("rejects a stale approval after %s", async (change) => {
     const waiting = snapshot([approval()], { id: "run-1", status: "waiting_input" });
     const { tools, rpc } = setup([waiting]);
+    await tools.run("read", "read_conversation", "{}");
     tools.transcriptDone("a", "Sí, hazlo.");
     rpc.threads.get.mockImplementationOnce(async () => {
       if (change === "hangup") tools.close();
@@ -259,8 +260,43 @@ describe("RealtimeCallTools", () => {
   describe("answer_request", () => {
     const waiting = () => snapshot([approval()], { id: "run-1", status: "waiting_input" });
 
+    it.each(["unseen", "pending", "early", "changed", "replaced", "interrupted", "truncated"])(
+      "does not answer an approval with unrelated speech (%s)",
+      async (scenario) => {
+        const first = waiting();
+        const next = waiting();
+        if (scenario === "changed") Object.assign(next.messages[0]!.blocks[0]!, { text: "Send to Bob?" });
+        if (scenario === "replaced") Object.assign(next.messages[0]!, { id: "ask-2" });
+        if (scenario === "truncated") {
+          for (const entry of [first, next]) Object.assign(entry.messages[0]!.blocks[0]!, { text: "a".repeat(3100) });
+        }
+        const { tools, rpc } = setup([first, next]);
+        if (scenario === "pending") tools.transcriptPending("yes");
+        if (scenario === "early") tools.transcriptDone("yes", "Sí");
+        if (scenario !== "unseen") await tools.run("read", "read_conversation", "{}");
+        if (scenario === "interrupted") tools.transcriptDone("question", "¿Qué hora es?");
+        tools.transcriptDone("yes", "Sí");
+        expect(await tools.run("answer", "answer_request", '{"decision":"allow"}')).toMatch(/^NOT SENT/);
+        expect(rpc.threads.answer).not.toHaveBeenCalled();
+      },
+    );
+
+    it("can decline the replacement after reading it and asking again", async () => {
+      const replacement = snapshot([approval("ask-2")], { id: "run-1", status: "waiting_input" });
+      const { tools, rpc } = setup([waiting(), replacement]);
+      await tools.run("read", "read_conversation", "{}");
+      tools.transcriptDone("first", "Sí");
+      expect(await tools.run("answer", "answer_request", '{"decision":"allow"}')).toMatch(/^NOT SENT/);
+      await tools.run("reread", "read_conversation", "{}");
+      tools.transcriptDone("second", "No");
+      expect(await tools.run("deny", "answer_request", '{"decision":"deny"}')).toMatch(/^ANSWERED: denied/);
+      expect(rpc.threads.answer).toHaveBeenCalledOnce();
+      expect(rpc.threads.answer).toHaveBeenCalledWith(expect.objectContaining({ messageId: "ask-2", answer: "deny" }));
+    });
+
     it("allows once on the person's own clear yes", async () => {
       const { tools, rpc } = setup([waiting()]);
+      await tools.run("read", "read_conversation", "{}");
       tools.transcriptDone("item-1", "Sí, hazlo.");
       expect(await tools.run("c1", "answer_request", '{"decision":"allow"}')).toMatch(
         /^ANSWERED: allowed once/,
@@ -272,6 +308,7 @@ describe("RealtimeCallTools", () => {
 
     it("refuses when the model's decision is not what the person said", async () => {
       const { tools, rpc } = setup([waiting()]);
+      await tools.run("read", "read_conversation", "{}");
       tools.transcriptDone("item-1", "No, mejor no.");
       expect(await tools.run("c1", "answer_request", '{"decision":"allow"}')).toMatch(/said no/);
       expect(rpc.threads.answer).not.toHaveBeenCalled();
@@ -281,6 +318,7 @@ describe("RealtimeCallTools", () => {
       "refuses anything but a clear answer (%s)",
       async (said) => {
         const { tools, rpc } = setup([waiting()]);
+        await tools.run("read", "read_conversation", "{}");
         tools.transcriptDone("item-1", said);
         expect(await tools.run("c1", "answer_request", '{"decision":"allow"}')).toMatch(
           /^NOT SENT/,
@@ -291,6 +329,7 @@ describe("RealtimeCallTools", () => {
 
     it("never grants a permanent permission", async () => {
       const { tools, rpc } = setup([waiting()]);
+      await tools.run("read", "read_conversation", "{}");
       tools.transcriptDone("item-1", "yes");
       expect(await tools.run("c1", "answer_request", '{"decision":"always"}')).toMatch(
         /must be allow or deny/,
