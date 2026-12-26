@@ -1,3 +1,4 @@
+import { withModelCapture } from "../../../scripts/rrhh/worker.mjs";
 import { reconcileLocalMemoryReviews } from "@mycellios/adapters";
 import { modelsDevCatalog, tailnetServiceFromEnv } from "@mycellios/adapters";
 import { createPcWaitReconciler, reconcileTaskReminders, reconcileThreadDeletions, sweepPcAwayNotices, WebPushService, webPushConfig, notificationChannels, liveActivityServiceFromEnv } from "@mycellios/adapters";
@@ -366,7 +367,7 @@ async function main() {
     notifications,
     liveActivities,
     jobs,
-    events,
+    events: withModelCapture(events, process.env.RRHH_CAPTURE_DIR, (code) => logger.warn(code)),
     onTicketChange: ticketChanges,
     ticketBoardEnabled,
     ...phoneCallSettings(process.env),
@@ -523,7 +524,10 @@ async function main() {
 
   // The timer is unref'd, so it never keeps a stopping worker alive.
   startEventLoopDelayReport(logger);
-  logger.info("worker ready", { degraded: secrets.describe().capabilities.degraded ?? false });
+  logger.info("worker ready", {
+    degraded: secrets.describe().capabilities.degraded ?? false,
+    "sandbox.boat.enabled": sandboxProvider === "boat",
+  });
 }
 
 // The worker only does cross-tenant work: job dispatch, reconcilers, leadership and

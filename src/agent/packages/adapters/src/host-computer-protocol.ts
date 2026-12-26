@@ -109,6 +109,7 @@ export const hostComputerRequest = z.discriminatedUnion("method", [
   z.object({
     ...base,
     method: z.literal("environment"),
+    resumeQuotaCheckpoint: z.literal(true).optional(),
     /**
      * false: the caller needs only the computer's shell, paths and consents, not its CLI
      * engines, whose sign-in and model reads take seconds. Older hosts ignore it.
@@ -200,6 +201,8 @@ export interface HostComputerEnvironment {
   signedOutEngines?: NativeCodingEngine[];
   /** Installed engines whose CLI confirmed a sign-in (older Desktops omit it). */
   signedInEngines?: NativeCodingEngine[];
+  /** Older Desktops reuse the ordinary backup receipt for any truthy backup marker. */
+  desktopQuotaContinuation?: true;
   /** Model catalogs of the signed-in CLIs on this PC (older Desktops omit it). */
   nativeModels?: NativeEngineModels;
   /** The PC signs its CLIs in and out through engineAccount (older Desktops omit it). */
@@ -227,6 +230,7 @@ export interface HostComputerEnvironment {
    * use still needs a native prompt. Older Desktops omit it and never get passwordManager.
    */
   passwordManager?: 1;
+  managedVault?: 1;
   /**
    * The owner turned on T3 Code for their Micos on this PC (specs/agent-t3-code-threads/spec.md).
    * Older hosts omit it and never get t3Code.
