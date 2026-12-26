@@ -24,12 +24,13 @@ i18n.activate("en");
 const at = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
 const userId = "fixture-user";
 const spaceId = "fixture-space";
+const mobileRoster = location.hash === "#mobile-roster";
 const rows: ConversationRow[] = [
   { threadId: "plan", title: "Plan the spring trip", kind: "conversation", state: "running", createdAt: at(300), updatedAt: at(1) },
   { threadId: "asks", title: "Choose a supplier", kind: "conversation", state: "waiting", createdAt: at(200), updatedAt: at(5) },
   { threadId: "offers", title: "Compare energy offers", kind: "conversation", state: "idle", unread: true, openWaits: 1, createdAt: at(150), updatedAt: at(12) },
   { threadId: "invoices", title: "Import invoices", kind: "conversation", state: "idle", outcome: "failed", createdAt: at(140), updatedAt: at(40) },
-  { threadId: "notes", title: "Meeting notes", kind: "conversation", state: "idle", createdAt: at(400), updatedAt: at(90) },
+  { threadId: "notes", title: location.hash ? "Meeting notes for a long conversation about the next release" : "Meeting notes", kind: "conversation", state: "idle", createdAt: at(400), updatedAt: at(location.hash ? 17 : 90) },
   { threadId: "budget", title: "Yearly budget", kind: "conversation", state: "idle", createdAt: at(500), updatedAt: at(300) },
   { threadId: "recipes", title: "Weekend recipes", kind: "conversation", state: "idle", createdAt: at(600), updatedAt: at(500) },
   { threadId: "travel", title: "Travel insurance", kind: "conversation", state: "idle", createdAt: at(700), updatedAt: at(800) },
@@ -111,7 +112,7 @@ function Preview() {
         <span className="flex-1 text-sm font-medium">Mycellios · Micos</span>
         <SidebarViewMenu folders={[]} hasUnread={unread} onMarkAllRead={markAll} />
       </div>
-      <SidebarRoster implicitPersonalSpaceId={implicitPersonalSpaceId} sidebarGroups={groups} collapsedSidebarSections={new Set()} bootstrapMe={{ spaceId }} botSections={[]}
+      <SidebarRoster mobile={mobileRoster} implicitPersonalSpaceId={implicitPersonalSpaceId} sidebarGroups={groups} collapsedSidebarSections={new Set()} bootstrapMe={{ spaceId }} botSections={[]}
         rosterDropKey={null} setRosterDropKey={() => undefined} rosterDropAction={() => null} applyRosterDrop={() => undefined}
         openSpaceChat={(_, path) => setShown(path)} folderMenuAnchor={anchor} setFolderMenu={() => undefined}
         setRenameSectionTarget={() => undefined} setDeleteSectionTarget={() => undefined} onCreateFolder={() => undefined}

@@ -1318,7 +1318,8 @@
 - Mico task conversations use MicoTaskTabs: one Mico keeps independent named
   conversations behind the compact + action and the Conversations picker.
   Keep sidebar rows and tabs on the same user, window Space and Mico key,
-  including the unpinned personal window. Verify with verify-mico-tasks-ui.mjs --sidebar-tabs-only.
+  including the unpinned personal window. Highlight only the visible active conversation
+  or its Mico when the conversation is hidden. Verify with verify-mico-tasks-ui.mjs --sidebar-tabs-only.
   Mico page-browser tools use a tab keyed by the server-owned conversation on
   Docker computers. A display lock serializes tab activation and CDP input.
   Preserve the browser's existing cookies and desktop permissions. Scoped calls

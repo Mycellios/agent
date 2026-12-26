@@ -38,6 +38,24 @@ describe("a Mico's conversations in the sidebar", () => {
     expect(open).toHaveBeenCalledWith("asks");
   });
 
+  it("keeps the age beside the title and distinguishes unread tabs from the current one", async () => {
+    const host = document.createElement("div");
+    const root = createRoot(host); roots.push(root);
+    const current = { threadId: "long", title: "Topic ".repeat(60).trim(), updatedAt: at(17) };
+    const unread = { threadId: "new", title: "New reply", updatedAt: at(5), unread: true };
+    await act(() => root.render(<OpenMicoConversations rows={[current, unread]} tabIds={["long", "new"]}
+      activeThreadId="long" onOpen={vi.fn()} onClose={vi.fn()} />));
+    const active = host.querySelector('[aria-current="page"]')!;
+    expect(active.getAttribute("title")).toBe(current.title);
+    expect(active.querySelector("time")?.textContent).toBe("17 min");
+    expect(active.querySelector("time")?.classList.contains("whitespace-nowrap")).toBe(true);
+    expect(active.classList.contains("font-semibold")).toBe(true);
+    const other = host.querySelector('[data-sidebar-conversation="new"]')!;
+    expect(other.hasAttribute("aria-current")).toBe(false);
+    expect(other.classList.contains("font-semibold")).toBe(true);
+    expect(other.querySelector('[data-thread-status="unread"]')).toBeTruthy();
+  });
+
   it("fills the hover card only with what is already loaded, else the roster's summary", () => {
     const withRows = renderToStaticMarkup(<HoverConversations rows={rows} onOpen={() => undefined} />);
     expect(withRows).toContain("Conversations: 6");

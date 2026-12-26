@@ -33,7 +33,7 @@ import { Check, ChevronRight, Columns2, Folder, FolderOpen, FolderPlus, MoreHori
 // Space header controls stay quiet until the header is hovered or a control has focus.
 const hoverReveal = "opacity-0 transition-opacity group-hover/space-header:opacity-100 group-focus-within/space-header:opacity-100";
 import type { Dispatch, ReactNode, RefObject, SetStateAction } from "react";
-import { Fragment, Suspense, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ROSTER_HOVER_INTENT_MS, type RosterHistoryTarget, rosterHistoryPreloads } from "../../lib/roster-history-preload";
 import { revealActiveRosterRow } from "../../lib/roster-active-scroll";
 import { IconTooltip } from "../../components/IconTooltip";
@@ -152,6 +152,10 @@ export function SidebarRoster({
   const folders = useMemo(() => sidebarFolderTree(botSections), [botSections]);
   const sidebarFilter = useSidebarFilter();
   const openMicos = useOpenMicoConversations();
+  // Only a mounted conversation takes the highlight from its Mico. This follows
+  // the actual list through loading, View all, closing a tab and Space changes.
+  const [conversationVisible, setConversationVisible] = useState(false);
+  const currentRef = useCallback((node: HTMLElement | null) => setConversationVisible(node !== null), []);
   const filtering = !mini && sidebarFilterActive(sidebarFilter);
   const chatOrder = filtering && sidebarChatOrder === "inbox" ? "recent" : sidebarChatOrder;
   // Order the other rows independently so activity never reorders desktop pins.
@@ -181,7 +185,7 @@ export function SidebarRoster({
   useEffect(() => {
     if (activeRowKey === "bot:" || activeRowKey === "group:") return;
     revealActiveRosterRow(document.querySelector('[data-testid="bots-sidebar"]'));
-  }, [activeRowKey, activePinned]);
+  }, [activeRowKey, activePinned, activeThreadId, conversationVisible]);
   const warmRow = (item: (typeof orderedGroups)[number]["bots"][number], delay = 0) => {
     clearTimeout(hoverIntent.current);
     if (!onWarmChat || item.kind !== "bot") return;
@@ -417,6 +421,7 @@ export function SidebarRoster({
                 const selected =
                   (item.kind === "bot" && !inGroup && active?.id === item.chat.id) ||
                   (item.kind === "group" && inGroup && activeGroup?.id === item.chat.id);
+                const current = selected && !conversationVisible;
                 // The script envelope and its entire payload are internal, including in hover cards.
                 const preview = visiblePreview(item.chat.preview);
                 const pinned = desktop && item.chat.pinned;
@@ -476,7 +481,7 @@ export function SidebarRoster({
                     <BotAvatar
                       color={item.chat.color}
                       identity={item.chat.id}
-                      size={desktopMico ? 36 : mini ? 46 : tiles ? 34 : botsSidebarDensity === "compact" ? 24 : 28}
+                      size={mini ? 46 : tiles ? 34 : 32}
                       status={item.chat.status}
                       unread={Boolean(item.chat.unread)}
                     />
@@ -547,10 +552,10 @@ export function SidebarRoster({
                     data-mico-avatar-hover=""
                     data-roster-bot-id={item.kind === "bot" ? item.chat.id : undefined}
                     data-roster-pinned={pinned ? "true" : undefined}
-                    data-roster-active={selected ? "true" : undefined}
+                    data-roster-active={current ? "true" : undefined}
                     data-roster-unread={item.chat.unread ? "true" : undefined}
                     data-roster-error={rowError ? "true" : undefined}
-                    aria-current={selected ? "page" : undefined}
+                    aria-current={current ? "page" : undefined}
                     aria-label={mini || tiles ? item.chat.name : undefined}
                     aria-describedby={description}
                     aria-keyshortcuts={
@@ -612,21 +617,21 @@ export function SidebarRoster({
                     className={`flex items-center ${
                       tiles ? "h-[74px] w-full min-w-0 flex-col justify-center gap-1 rounded-xl px-0.5 text-[11.5px]"
                         : mini ? "mx-auto size-12 justify-center rounded-xl"
-                        : `w-full rounded-[10px] ps-2 py-1 ${desktopMico ? "gap-3" : "gap-2"} ${!expandable ? "pe-2"
+                        : `w-full rounded-[10px] ps-2 py-1 ${expandable ? "gap-3" : "gap-2"} ${!expandable ? "pe-2"
                           : desktopMico
                             // Room for the row's buttons only while they show.
                             ? `${expanded ? "pe-9" : "pe-2"} ${parallel ? "group-hover/row:pe-20 group-focus-within/row:pe-20 pointer-coarse:pe-20" : "group-hover/row:pe-14 group-focus-within/row:pe-14 pointer-coarse:pe-14"}`
-                            : parallel ? "pe-20" : "pe-14"
-                        } ${mobile ? "min-h-11" : desktopMico ? "min-h-[52px]" : botsSidebarDensity === "compact" ? "min-h-9" : "min-h-[38px]"}`
-                    } text-start ${
+                            : "pe-[88px]"
+                        } ${expandable ? "min-h-12" : mobile ? "min-h-11" : botsSidebarDensity === "compact" ? "min-h-9" : "min-h-[38px]"}`
+                    } text-start transition-colors focus-visible:bg-accent motion-reduce:transition-none ${
                       item.kind === "bot" && sidebarChatOrder === "manual" ? "cursor-grab active:cursor-grabbing" : ""
                     } ${
-                      selected || rosterDropKey === rowDropKey
+                      current || rosterDropKey === rowDropKey
                         ? "bg-sidebar-accent"
                         : "group-hover/row:bg-accent"
                     }`}
                   >
-                    {desktopMico ? <span className="flex w-9 shrink-0 justify-center">{markedAvatar}</span> : markedAvatar}
+                    {markedAvatar}
                     {tiles ? <span dir="auto" title={item.chat.name} data-roster-bot-name={item.kind === "bot" ? "" : undefined}
                       className="w-full truncate text-center">{item.kind === "bot" ? item.chat.name.split(/\s+·\s+/, 1)[0] : item.chat.name}</span> : !mini ? (
                       <div className="min-w-0 flex-1">
@@ -635,7 +640,7 @@ export function SidebarRoster({
                             <span
                               dir="auto"
                               data-roster-bot-name={item.kind === "bot" ? "" : undefined}
-                              className={`min-w-0 truncate text-foreground ${mobile ? "text-sm" : desktopMico ? "text-[15px] leading-5" : "text-[13px]"} ${
+                              className={`min-w-0 truncate text-foreground ${mobile || desktopMico ? "text-sm leading-5" : "text-[13px]"} ${
                                 mobile || desktopMico || pinned || item.chat.unread ? "font-semibold" : "font-medium"
                               }`}
                             >
@@ -650,25 +655,22 @@ export function SidebarRoster({
                             ) : null}
                           </div>
                           <div className="flex shrink-0 items-center gap-1.5">
-                            {desktopMico && (rowError || signal === "working") ? (
-                              <span aria-hidden="true" title={statusLabel ?? undefined} data-roster-status={rowError ? "error" : item.chat.status}>
-                                {/* "Stopped" on the second line already says it; the icon only stands in when that line is taken. */}
-                                {rowError ? signal === "error" ? null : <TriangleAlert size={16} className="text-destructive" />
-                                  : <LoaderCircle size={16} className="animate-spin text-muted-foreground motion-reduce:animate-none" />}
+                            {desktopMico && needsYou && rowError ? (
+                              <TriangleAlert size={14} className="text-destructive" aria-label={t`Error`} />
+                            ) : desktopMico && signal === "working" ? (
+                              <span aria-hidden="true" title={statusLabel ?? undefined} data-roster-status={item.chat.status}>
+                                <LoaderCircle size={14} className="text-muted-foreground motion-safe:animate-spin" />
                               </span>
-                            ) : null}
-                            {desktopMico && needsYou && !rowError ? (
-                              <span aria-hidden="true" title={statusLabel ?? undefined} data-roster-status={item.chat.status} className="hidden" />
                             ) : null}
                             {item.kind === "group" && !compact ? (
                               <span
                                 data-roster-time
-                                className={`tabular-nums ${mobile ? "text-xs text-muted-foreground" : "text-[11px] text-muted-foreground"}`}
+                                className={`whitespace-nowrap tabular-nums ${mobile ? "text-xs text-muted-foreground" : "text-[11px] text-muted-foreground"}`}
                               >
                                 {formatRosterTime(item.chat.updatedAt)}
                               </span>
                             ) : null}
-                            {desktopMico && signal === "working" ? null : unreadText ? (
+                            {unreadText ? (
                               <span
                                 aria-hidden="true"
                                 data-roster-unread-dot
@@ -683,7 +685,7 @@ export function SidebarRoster({
                                 data-roster-unread-dot
                                 className="inline-block h-2 w-2 rounded-full bg-unread"
                               />
-                            ) : conversationUnread && !desktopMico ? (
+                            ) : conversationUnread ? (
                               <span
                                 aria-hidden="true"
                                 data-roster-conversation-unread
@@ -694,10 +696,11 @@ export function SidebarRoster({
                           </div>
                         </div>
                         {rowState && (desktopMico ? needsYou || signal === "error" : !compact) ? (
-                          // The dot on the avatar already names the state to assistive technology.
-                          <div aria-hidden="true" data-roster-state={signal}
-                            className={`flex min-w-0 items-center gap-1 ${rowState.tone} ${mobile ? "mt-0.5 text-sm" : desktopMico ? "text-[13px] leading-[17px]" : "text-xs"}`}>
-                            <rowState.Icon size={desktopMico ? 14 : 12} className={`shrink-0 ${signal === "working" ? "animate-spin motion-reduce:animate-none" : ""}`} />
+                          // The trigger already describes this state to assistive technology.
+                          <div aria-hidden="true" data-roster-state={signal} title={statusLabel ?? undefined}
+                            data-roster-status={desktopMico && item.kind === "bot" ? signal === "error" ? "error" : item.chat.status : undefined}
+                            className={`flex min-w-0 items-center gap-1 ${rowState.tone} ${mobile ? "mt-0.5 text-sm" : "text-xs leading-4"}`}>
+                            {!desktopMico && <rowState.Icon size={12} className={`shrink-0 ${signal === "working" ? "motion-safe:animate-spin" : ""}`} />}
                             <span className="truncate">{rowState.label}</span>
                           </div>
                         ) : rosterLine ? (
@@ -771,7 +774,7 @@ export function SidebarRoster({
                     )}
                     {expandable && item.chat.spaceId === bootstrapMe?.spaceId && (
                       <Button size="icon-xs" variant="ghost" aria-label={pinned ? t`Unpin` : t`Pin`} title={pinned ? t`Unpin` : t`Pin`}
-                        className={`absolute end-7 top-1/2 size-6 -translate-y-1/2 text-muted-foreground ${mobile ? "" : "opacity-0 group-hover/row:opacity-100 focus-visible:opacity-100"}`}
+                        className={`absolute top-1/2 -translate-y-1/2 text-muted-foreground ${mobile ? "end-11 size-11" : "end-7 size-6 opacity-0 group-hover/row:opacity-100 group-focus-within/row:opacity-100 pointer-coarse:opacity-100"}`}
                         onClick={() => onTogglePin(item.chat.id, !pinned)}>
                         {mobile ? <Star size={13} /> : <Pin size={13} fill={pinned ? "currentColor" : "none"} />}
                       </Button>
@@ -781,20 +784,20 @@ export function SidebarRoster({
                         aria-expanded={expanded}
                         aria-label={expanded ? t`Hide conversations of ${item.chat.name}` : t`Show conversations of ${item.chat.name}`}
                         title={expanded ? t`Hide conversations` : t`Show conversations`}
-                        className={`absolute end-0.5 top-1/2 size-7 -translate-y-1/2 rounded text-muted-foreground hover:bg-background hover:text-foreground ${mobile || expanded ? "" : "opacity-0 group-hover/row:opacity-100 group-focus-within/row:opacity-100 pointer-coarse:opacity-100"}`}
+                        className={`absolute end-0 top-1/2 -translate-y-1/2 rounded text-muted-foreground aria-expanded:bg-transparent hover:bg-background aria-expanded:hover:bg-background hover:text-foreground ${mobile ? "size-11" : "size-7"} ${mobile || expanded ? "" : "opacity-0 group-hover/row:opacity-100 group-focus-within/row:opacity-100 pointer-coarse:opacity-100"}`}
                         onClick={() => setMicoConversationsOpen(item.chat.id, !expanded)}
                       >
-                        <ChevronRight size={mobile ? 13 : 16} aria-hidden="true" className={`transition-transform rtl:-scale-x-100 ${expanded ? "rotate-90 rtl:-rotate-90" : ""}`} />
+                        <ChevronRight size={mobile ? 13 : 16} aria-hidden="true" className={`transition-transform motion-reduce:transition-none rtl:-scale-x-100 ${expanded ? "rotate-90 rtl:-rotate-90" : ""}`} />
                       </Button>
                     ) : null}
                   </div>
                   {expanded && item.kind === "bot" ? (
                     <ExpandedMicoConversations openSpaceChat={openSpaceChat} spaceId={item.chat.spaceId} botId={item.chat.id} scope={scope} clientFor={conversationClient}
-                      revision={item.chat.conversations?.revision} activeThreadId={selected ? activeThreadId : undefined}
+                      revision={item.chat.conversations?.revision} currentRef={currentRef} activeThreadId={selected ? activeThreadId : undefined}
                       onOpen={threadId => conversationsOf(item.chat.spaceId, item.chat.id, threadId)} />
                   ) : desktopMico && item.kind === "bot" ? (
                     <OpenRows waiting={listsWaiting} spaceId={item.chat.spaceId} botId={item.chat.id} scope={scope} clientFor={conversationClient}
-                      revision={item.chat.conversations?.revision} activeThreadId={selected ? activeThreadId : undefined}
+                      revision={item.chat.conversations?.revision} currentRef={currentRef} activeThreadId={selected ? activeThreadId : undefined}
                       onOpen={threadId => conversationsOf(item.chat.spaceId, item.chat.id, threadId)} />
                   ) : null}
                   {!mini && item.kind === "bot" ? <MicoDelegations onControl={delegations.control}
@@ -808,7 +811,7 @@ export function SidebarRoster({
               {favorite && favorite.kind === "bot" && openMicos.includes(favorite.chat.id) && (
                 <ExpandedMicoConversations key={favorite.chat.id} openSpaceChat={openSpaceChat}
                   spaceId={favorite.chat.spaceId} botId={favorite.chat.id} scope={scopeFor(favorite.chat)} clientFor={conversationClient}
-                  revision={favorite.chat.conversations?.revision} activeThreadId={activeThreadId}
+                  revision={favorite.chat.conversations?.revision} currentRef={currentRef} activeThreadId={activeThreadId}
                   onOpen={threadId => conversationsOf(favorite.chat.spaceId, favorite.chat.id, threadId)} />
               )}
               {micos && !mini && (!filtering || creatingFolder) && chatFolders}
@@ -913,7 +916,7 @@ function HoverConversationsFor({ scope, summary, onOpen }: {
 }
 
 /** A collapsed Mico's open tabs: read only when it has some, or something waits for the person. */
-function OpenRows({ waiting, spaceId, botId, scope, revision, activeThreadId, onOpen, clientFor }: {
+function OpenRows({ waiting, spaceId, botId, scope, revision, activeThreadId, currentRef, onOpen, clientFor }: {
   waiting: boolean;
   clientFor: (spaceId: string) => Pick<RpcClient, "development">;
   spaceId: string;
@@ -921,6 +924,7 @@ function OpenRows({ waiting, spaceId, botId, scope, revision, activeThreadId, on
   scope: string;
   revision?: string;
   activeThreadId?: string;
+  currentRef: (node: HTMLElement | null) => void;
   onOpen: (threadId: string) => void;
 }) {
   const client = useMemo(() => clientFor(spaceId), [clientFor, spaceId]);
@@ -928,12 +932,12 @@ function OpenRows({ waiting, spaceId, botId, scope, revision, activeThreadId, on
   const enabled = waiting || tabIds.some(id => id !== NEW_CONVERSATION_TAB);
   const { rows } = useSidebarConversationRows({ enabled, rpc: client, scope, botId, revision });
   if (!enabled) return null;
-  return <OpenMicoConversations rows={rows} tabIds={tabIds} activeThreadId={activeThreadId} onOpen={onOpen}
+  return <OpenMicoConversations rows={rows} tabIds={tabIds} activeThreadId={activeThreadId} currentRef={currentRef} onOpen={onOpen}
     onClose={threadId => updateConversationTabs(scope, state => closeTab(state, threadId))} />;
 }
 
 /** The list under an expanded Mico row, read again whenever the roster says its conversations moved. */
-function ExpandedMicoConversations({ openSpaceChat, spaceId, botId, scope, revision, activeThreadId, onOpen, clientFor }: {
+function ExpandedMicoConversations({ openSpaceChat, spaceId, botId, scope, revision, activeThreadId, currentRef, onOpen, clientFor }: {
   openSpaceChat: (spaceId: string, path: string) => void;
   clientFor: (spaceId: string) => Pick<RpcClient, "development">;
   spaceId: string;
@@ -941,6 +945,7 @@ function ExpandedMicoConversations({ openSpaceChat, spaceId, botId, scope, revis
   scope: string;
   revision?: string;
   activeThreadId?: string;
+  currentRef: (node: HTMLElement | null) => void;
   onOpen: (threadId: string) => void;
 }) {
   const [all, setAll] = useState(false);
@@ -951,5 +956,5 @@ function ExpandedMicoConversations({ openSpaceChat, spaceId, botId, scope, revis
     onClose={threadId => updateConversationTabs(scope, state => closeTab(state, threadId))} rows={rows} all={all} onToggleAll={() => setAll(value => !value)}
     onMain={() => openSpaceChat(spaceId, `/app/${encodeURIComponent(botId)}`)}
     onNew={() => openSpaceChat(spaceId, `/app/${encodeURIComponent(botId)}?draft=1`)}
-    activeThreadId={activeThreadId} onOpen={onOpen} loading={!loaded} />;
+    activeThreadId={activeThreadId} currentRef={currentRef} onOpen={onOpen} loading={!loaded} />;
 }

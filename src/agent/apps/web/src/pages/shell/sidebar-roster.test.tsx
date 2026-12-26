@@ -5,6 +5,7 @@ import { createRoot } from "react-dom/client";
 import { expect, it, vi } from "vitest";
 import { GENERAL_PREFERENCES_KEY } from "../../lib/general-preferences";
 import { EMPTY_SIDEBAR_FILTER, readSidebarFilter, writeSidebarFilter } from "../../lib/sidebar-filter";
+import { setMicoConversationsOpen } from "../../lib/sidebar-conversations";
 import { queryClient } from "../../lib/query";
 import { adoptNewConversation, conversationRowsKey, conversationTabsStorageKey, updateConversationTabs } from "../../lib/thread-tabs";
 import { PARALLEL_EVENT } from "../../lib/parallel-chats";
@@ -30,27 +31,56 @@ it("shows a new personal tab under a collapsed Mico only in its implicit Space",
     id: "home", name: "Home", botSections: [], groups: [],
     bots: [{ id: "jarvis", name: "Jarvis", spaceId: "home", status: "idle", color: "blue", sectionId: null, pinned: false }],
   } as unknown as Space;
-  const list = vi.fn().mockResolvedValue([{ threadId: "topic", title: "Test", updatedAt: new Date().toISOString() }]);
+  const list = vi.fn().mockResolvedValue([
+    { threadId: "topic", title: "Test", updatedAt: new Date().toISOString() },
+    { threadId: "other", title: "Other topic", updatedAt: new Date().toISOString() },
+  ]);
   const conversationClient = vi.fn((_spaceId: string) => ({ development: { list }, tasks: { overview: async () => [] } }));
   const props = {
     sidebarGroups: sidebarGroupsForSpace(space, "", { pinned: "Pinned", unassigned: "Unassigned", micos: "Micos" }),
-    botSections: [], activeSpaceId: "home", bootstrapMe: { spaceId: "home" }, userId: "owner", conversationClient,
+    botSections: [], activeSpaceId: "home", bootstrapMe: { spaceId: "home" }, userId: "owner", conversationClient, active: { id: "jarvis" }, activeThreadId: "topic",
     collapsedSidebarSections: new Set<string>(), dismissedRunErrorIds: new Set<string>(),
   } as unknown as ComponentProps<typeof SidebarRoster>;
   const topic = () => host.querySelector('[data-testid="sidebar-mico-open"] [data-sidebar-conversation="topic"]');
+  const selected = (selector: string) => {
+    const current = host.querySelectorAll('[aria-current="page"]');
+    expect(current).toHaveLength(1);
+    expect(current[0]?.matches(selector)).toBe(true);
+    expect(Array.from(host.querySelectorAll('[data-roster-active="true"]'))).toEqual([current[0]]);
+  };
+  const mico = '[data-roster-bot-id="jarvis"]';
   try {
     await act(() => root.render(<SidebarRoster {...props} implicitPersonalSpaceId="home" />));
+    selected(mico);
     expect(list).not.toHaveBeenCalled();
     await act(() => { updateConversationTabs(scope, state => adoptNewConversation(state, "topic")); });
-    expect(topic()?.textContent).toBe("Test");
+    expect(topic()?.querySelector("[dir=auto]")?.textContent).toBe("Test");
+    selected('[data-sidebar-conversation="topic"]');
+    expect(host.querySelector(mico)?.classList.contains("bg-sidebar-accent")).toBe(false);
     expect(list).toHaveBeenCalledWith({ botId: "jarvis" });
     expect(conversationClient.mock.calls.every(args => args[0] === "home")).toBe(true);
     for (const personal of [null, "other", "home"]) {
       await act(() => root.render(<SidebarRoster {...props} implicitPersonalSpaceId={personal} />));
       expect(Boolean(topic())).toBe(personal === "home");
+      selected(personal === "home" ? '[data-sidebar-conversation="topic"]' : mico);
     }
+    await act(() => setMicoConversationsOpen("jarvis", true));
+    selected('[data-sidebar-conversation="topic"]');
+    await act(() => root.render(<SidebarRoster {...props} implicitPersonalSpaceId="home" activeThreadId="other" />));
+    selected(mico);
+    const toggle = () => host.querySelector<HTMLButtonElement>('[data-testid="sidebar-mico-conversations"] [aria-expanded]')!.click();
+    await act(toggle);
+    selected('[data-sidebar-conversation="other"]');
+    await act(toggle);
+    selected(mico);
+    await act(() => setMicoConversationsOpen("jarvis", false));
+    await act(() => root.render(<SidebarRoster {...props} implicitPersonalSpaceId="home" />));
+    selected('[data-sidebar-conversation="topic"]');
+    await act(() => host.querySelector<HTMLButtonElement>('[data-close-conversation="topic"]')!.click());
+    selected(mico);
   } finally {
     await act(() => root.unmount());
+    setMicoConversationsOpen("jarvis", false);
     localStorage.removeItem(conversationTabsStorageKey(scope));
     queryClient.removeQueries({ queryKey: conversationRowsKey(scope), exact: true });
     vi.unstubAllGlobals();

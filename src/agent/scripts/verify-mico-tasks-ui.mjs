@@ -104,8 +104,25 @@ try {
       updateConversationTabs(JSON.stringify(["fixture-user", null, "mico"]), state => adoptNewConversation(state, "notes"));
     });
     await row.waitFor({ timeout: 5000 });
-    await row.click();
+    await row.focus();
+    await page.keyboard.press("Enter");
     assert.match(await page.getByTestId("opened").textContent(), /task=notes/);
+    await page.getByTestId("opened").click();
+    await row.and(page.locator('[aria-current="page"]')).waitFor({ timeout: 5000 });
+    assert.equal(await sidebar.locator("[aria-current=page]").count(), 1);
+    const time = row.locator("..").locator("time");
+    assert.match(await time.textContent(), /^1\d min$/);
+    assert.ok(await time.evaluate(node => {
+      const rect = node.getBoundingClientRect();
+      const title = node.parentElement.querySelector("[dir=auto]").getBoundingClientRect();
+      return rect.height <= 20 && rect.left >= title.right && rect.right <= node.parentElement.getBoundingClientRect().right;
+    }), "The time must fit on one line beside the title");
+    await sidebar.screenshot({ path: path.join(output, "active-sidebar.png"), animations: "disabled" });
+    const expand = sidebar.locator('[data-roster-expand="mico"]');
+    await expand.click();
+    await sidebar.getByTestId("sidebar-mico-conversations").waitFor();
+    assert.equal(await sidebar.locator("[aria-current=page]").count(), 1);
+    await expand.click();
     await page.reload();
     await row.waitFor({ timeout: 10000 });
     await row.hover();
@@ -113,7 +130,19 @@ try {
     await sidebar.locator('[data-close-conversation="notes"]').click();
     await row.waitFor({ state: "detached", timeout: 5000 });
     assert.deepEqual(errors, []);
-    console.log("Personal sidebar follows tab adoption, reload and close.");
+    const mobile = await browser.newPage({ viewport: { width: 360, height: 800 }, isMobile: true, hasTouch: true });
+    mobile.on("pageerror", error => errors.push(error.message));
+    await mobile.goto(new URL("/__surfaces_acceptance#mobile-roster", url).href);
+    const mobileSidebar = mobile.getByTestId("fixture-sidebar");
+    await mobileSidebar.locator('[data-roster-expand="mico"]').tap({ timeout: 15000 });
+    const waiting = mobileSidebar.locator('[data-sidebar-conversation="asks"]');
+    await waiting.tap({ timeout: 5000 });
+    assert.match(await mobile.getByTestId("opened").textContent(), /task=asks/);
+    assert.equal(await mobileSidebar.locator("[aria-current=page]").count(), 1);
+    assert.ok(await mobileSidebar.evaluate(node => node.scrollWidth <= node.clientWidth));
+    await mobileSidebar.screenshot({ path: path.join(output, "mobile-sidebar.png"), animations: "disabled" });
+    assert.deepEqual(errors, []);
+    console.log("Personal sidebar follows tab adoption, selection, reload and close on desktop and selection on mobile.");
   } else if (process.argv.includes("--sidebar-only")) {
     const page = await browser.newPage();
     const errors = [];
