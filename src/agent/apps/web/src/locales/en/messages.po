@@ -21674,3 +21674,71 @@ msgstr "Show the result from {name}"
 #: src/components/TaskReportCard.tsx
 msgid "Hide the result from {name}"
 msgstr "Hide the result from {name}"
+
+#: src/components/markdown-link-prompt.tsx
+msgid "Copy diagram source"
+msgstr "Copy diagram source"
+
+#: src/components/markdown-link-prompt.tsx
+msgid "Table"
+msgstr "Table"
+
+#: src/components/markdown-link-prompt.tsx
+msgid "Row"
+msgstr "Row"
+
+#: src/components/markdown-link-prompt.tsx
+msgid "No rows"
+msgstr "No rows"
+
+#: src/components/markdown-link-prompt.tsx
+msgid "Copy rows"
+msgstr "Copy rows"
+
+#: src/components/markdown-link-prompt.tsx
+msgid "Download CSV"
+msgstr "Download CSV"
+
+#: src/components/markdown-link-prompt.tsx
+msgid "Expand table"
+msgstr "Expand table"
+
+#: src/components/markdown-link-prompt.tsx
+msgid "Close table"
+msgstr "Close table"
+
+#: src/components/markdown-link-prompt.tsx
+msgid "{count, plural, one {# row} other {# rows}}"
+msgstr "{count, plural, one {# row} other {# rows}}"
+
+#: src/components/markdown-link-prompt.tsx
+msgid "{from}–{to} of {total} rows"
+msgstr "{from}–{to} of {total} rows"
+
+#: src/components/markdown-link-prompt.tsx
+msgid "Page {page} of {pages}"
+msgstr "Page {page} of {pages}"
+
+#: src/components/markdown-link-prompt.tsx
+msgid "Sort by {column}"
+msgstr "Sort by {column}"
+
+#: src/components/markdown-link-prompt.tsx
+msgid "Sorted by {column}, ascending"
+msgstr "Sorted by {column}, ascending"
+
+#: src/components/markdown-link-prompt.tsx
+msgid "Sorted by {column}, descending"
+msgstr "Sorted by {column}, descending"
+
+#: src/components/markdown-link-prompt.tsx
+msgid "Sort cleared"
+msgstr "Sort cleared"
+
+#: src/pages/settings/TransferSettings.tsx
+msgid "No file chosen"
+msgstr "No file chosen"
+
+#: src/pages/McpServersOverlay.tsx
+msgid "e.g. Mobbin"
+msgstr "e.g. Mobbin"

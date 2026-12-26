@@ -17,6 +17,7 @@ export function TaskReportCard({ block, color }: { block: TaskReportBlock; color
   const { t } = useLingui();
   const [expanded, setExpanded] = useState(false);
   const name = block.fromBotName;
+  const title = block.title;
   return (
     <ActivityRow
       testId="task-report-toggle"
@@ -25,14 +26,14 @@ export function TaskReportCard({ block, color }: { block: TaskReportBlock; color
       onToggle={() => setExpanded((value) => !value)}
       truncateLabel
       avatar={<BotAvatar color={color} identity={block.fromBotId} size={20} />}
-      label={t`Result from ${name} · ${block.title}`}
+      label={t`Result from ${name} · ${title}`}
     >
       <div
         data-testid="task-report-body"
         className="max-w-xl text-sm text-foreground"
       >
         <div dir="auto" className="mb-1 truncate font-medium text-muted-foreground">
-          {block.title}
+          {title}
         </div>
         <div dir="auto" className="wrap-anywhere">
           <ChatMarkdown>{block.text}</ChatMarkdown>

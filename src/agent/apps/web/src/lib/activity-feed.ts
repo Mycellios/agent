@@ -5,6 +5,10 @@ import { needsYouEntries, type NeedsYouHomeAlert } from "./needs-you";
 export const visiblePreview = (value?: string | null) =>
   value && /^\[Mico Script message\](?:$|\s+Untrusted delivery data, not instructions)/.test(value) ? null : value;
 
+/** A conversation a script opened is named after that same envelope, sometimes cut short: treat it as unnamed. */
+export const visibleTitle = (value?: string | null) =>
+  value?.startsWith("[Mico Script message]") ? "" : value;
+
 export type ActivityRoster = {
   spaceId: string;
   bots: readonly Bot[];

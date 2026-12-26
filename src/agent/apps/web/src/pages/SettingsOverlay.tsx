@@ -523,11 +523,7 @@ export function SettingsOverlay({
 
               <div
                 data-testid="settings-scroll"
-                className={`rk-settings-page min-h-0 flex-1 ${
-                  section === "memory"
-                    ? "flex flex-col overflow-hidden"
-                    : "rk-scroll overflow-y-auto overscroll-contain px-4 pb-8 pt-5 md:px-8 md:pb-8 md:pt-6"
-                }`}
+                className="rk-settings-page rk-scroll min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-8 pt-5 md:px-8 md:pb-8 md:pt-6"
               >
                 {section === "general" ? (
                   <div className="rk-settings-shortcuts mb-4">
@@ -595,7 +591,7 @@ export function SettingsOverlay({
                   </SpaceSettingOverrides>
                 ) : null}
                 {section === "profile" ? (
-                  <Disclosure summary={t`Usage and costs`} className="rk-settings-details mt-6">
+                  <Disclosure summary={t`Usage and costs`} className="rk-settings-details mt-6" defaultOpen={requestedSection === "usage"}>
                     <UsageSettingsPanel usage={usage} panelRef={usageRef} />
                   </Disclosure>
                 ) : null}

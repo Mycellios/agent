@@ -23,7 +23,6 @@ import {
   ArrowLeft,
   ChevronDown,
   Download,
-  Menu,
   Pause,
   Play,
   Plus,
@@ -46,14 +45,12 @@ export function WorkflowWorkspace({
   scope,
   bots,
   onExit,
-  onNavigation,
   spaceId,
 }: {
   client: RpcClient;
   scope: string;
   bots: Bot[];
   onExit: () => void;
-  onNavigation: () => void;
   spaceId: string | null;
 }) {
   const { t, i18n } = useLingui();
@@ -197,19 +194,10 @@ export function WorkflowWorkspace({
       />
       <header
         data-testid="conversation-header"
-        className={`${desktopDragClass()} rk-workflow-header rk-window-buttons-clear flex h-[51px] min-w-0 shrink-0 items-center gap-2 border-b border-border px-3`}
+        className={`${desktopDragClass()} rk-page-header rk-workflow-header rk-window-buttons-clear max-md:flex-wrap flex h-[51px] min-w-0 shrink-0 items-center gap-2 border-b border-border px-3`}
       >
         <Button
-          className="app-no-drag md:hidden"
-          variant="ghost"
-          size="icon-sm"
-          aria-label={t`Open navigation`}
-          onClick={onNavigation}
-        >
-          <Menu size={17} />
-        </Button>
-        <Button
-          className="app-no-drag"
+          className="app-no-drag max-md:-ms-3"
           variant="ghost"
           size="icon-sm"
           aria-label={t`Back to chat`}
@@ -222,7 +210,7 @@ export function WorkflowWorkspace({
             className="app-no-drag flex min-w-0 max-w-[40%] items-center gap-2 rounded-md px-2 py-1.5 text-sm hover:bg-accent"
             disabled={state.busy}
           >
-            <span className="truncate">{name}</span>
+            <span className="truncate max-md:text-base max-md:font-semibold">{name}</span>
             <ChevronDown size={13} className="shrink-0" />
           </DropdownMenuTrigger>
           <DropdownMenuContent>

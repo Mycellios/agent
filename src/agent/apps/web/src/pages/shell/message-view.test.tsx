@@ -144,6 +144,19 @@ it("keeps the question disclosure and shows a composer answer only in its own me
   expect(container.textContent).toContain("10 and 19");
 });
 
+it("keeps the actions of an answered question beside its row and those of an open one beside the card", () => {
+  const ask = { kind: "ask", text: "Which hours?" } as const;
+  renderMessage([{ ...ask, status: "answered", answer: "10 and 19" }], missingBot);
+  const row = container.querySelector('[data-testid="answered-question-row"]')!;
+  const rails = container.querySelectorAll('[data-testid="message-hover-rail"]');
+  expect(rails).toHaveLength(1);
+  expect(rails[0]!.parentElement).toBe(row.parentElement);
+
+  renderMessage([{ ...ask, status: "pending" }], missingBot, undefined, { id: "open" });
+  expect(container.querySelector('[data-testid="answered-question-row"]')).toBeNull();
+  expect(container.querySelectorAll('[data-testid="message-hover-rail"]')).toHaveLength(1);
+});
+
 it("names a new bot inline in the reply, in its color", () => {
   const { mention, onShowBot } = renderMessage(
     [{ kind: "text", text: "Planner is ready." }],

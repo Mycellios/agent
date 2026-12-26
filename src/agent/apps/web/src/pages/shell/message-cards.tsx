@@ -248,7 +248,7 @@ function ManagedAppConnectCard({
         )}
         <span className="min-w-0 flex-1">
           <span className="block text-[15px] font-medium text-foreground">{block.name}</span>
-          <span className="block truncate text-[13px] text-muted-foreground">
+          <span className="line-clamp-2 text-[13px] text-muted-foreground">
             {block.description}
           </span>
         </span>
@@ -318,9 +318,9 @@ function ChartCanvas({
   }, [spec, data, width, height, t]);
   if (error)
     return (
-      <div className="text-[13px] text-destructive">
-        <Trans>Chart failed to render: {error}</Trans>
-      </div>
+      <p className="text-[13px] text-muted-foreground" title={error}>
+        <Trans>Could not render chart</Trans>
+      </p>
     );
   return (
     <div className="text-foreground/75">

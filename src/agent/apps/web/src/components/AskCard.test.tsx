@@ -350,6 +350,25 @@ it("places only answered ordinary questions on the person's side", () => {
   expect(isPersonAnsweredAsk({ ...base, status: "answered", answer: "", input: "secret" } as AskBlock)).toBe(false);
 });
 
+it("hands the message actions to every answered ordinary question and to no other card", async () => {
+  const show = async (block: AskBlock) => {
+    await act(async () =>
+      root.render(
+        <AskCard block={block} canAnswer canDismiss actions={<i data-testid="actions" />}
+          onAnswer={async () => undefined} onDismiss={async () => undefined} />,
+      ),
+    );
+    return container.querySelectorAll('[data-testid="actions"]').length;
+  };
+  const base = { kind: "ask", text: "Which one?" } as AskBlock;
+  const choices = [{ id: "a", label: "A" }, { id: "b", label: "B" }];
+  expect(await show({ ...base, status: "answered", answer: "try again" })).toBe(1);
+  expect(await show({ ...base, status: "answered", answer: "a", actions: choices })).toBe(1);
+  // The transcript keeps the rail outside these cards, so they must not draw a second one.
+  expect(await show({ ...base, status: "pending" })).toBe(0);
+  expect(await show({ ...base, status: "pending", actions: choices })).toBe(0);
+});
+
 it("offers import on the unanswered first-run focus card only", async () => {
   const focus = {
     kind: "choice" as const,

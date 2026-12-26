@@ -108,8 +108,8 @@ function Preview() {
       <main className="flex min-h-0 min-w-0 flex-1 flex-col">
         <nav className="flex shrink-0 flex-wrap gap-1 p-1 md:hidden" aria-label="Fixture pages">{["tasks", "routines", "workflows", "schedule", "usage", "marketplace"].map(name => <Button key={name} variant="ghost" size="sm" onClick={() => setPage(name)}>{name}</Button>)}</nav>
         {page === "marketplace" ? <MarketplaceWorkspace tab={tab} onTab={setTab} scope={scope} bots={bots} activeBotId={bots[0]!.id} onExit={exit} onMcp={exit} onCreated={() => {}} onShowBot={exit} onBotsChanged={async () => {}} onCreateBot={exit}/> :
-        page === "routines" ? <RoutineWorkspace bot={bots[0]!} scope={scope} client={client} selectedId={routineId} onSelect={selectRoutine} onEdit={routineEditor.startRoutine} onPrepareMorningBriefing={routineEditor.prepareMorningBriefing} onAsk={exit} onExit={exit} onNavigation={exit} editorOpen={routinePanel} messages={[]}/> :
-        page === "workflows" ? <WorkflowWorkspace client={client} scope={scope} bots={bots} spaceId={spaceId} onExit={exit} onNavigation={exit}/> :
+        page === "routines" ? <RoutineWorkspace bot={bots[0]!} scope={scope} client={client} selectedId={routineId} onSelect={selectRoutine} onEdit={routineEditor.startRoutine} onPrepareMorningBriefing={routineEditor.prepareMorningBriefing} onAsk={exit} onExit={exit} editorOpen={routinePanel} messages={[]}/> :
+        page === "workflows" ? <WorkflowWorkspace client={client} scope={scope} bots={bots} spaceId={spaceId} onExit={exit}/> :
         page === "schedule" ? <ScheduleWorkspace client={client} scope={scope} bots={bots} spaceId={spaceId} onExit={exit} onOpenRoutine={() => setPage("routines")} onShowBot={exit} onCreateRoutine={() => setPage("routines")}/> :
         page === "usage" ? <UsageWorkspace client={client} scope={scope} bots={bots} onExit={exit} onPreferences={exit}/> :
         <TasksWorkspace client={client} scope={scope} bots={bots} initialBotId={bots[0]!.id} selectedId={taskId} onSelect={selectTask} onExit={exit} agentsOpen={agentsOpen} onToggleAgents={() => setAgentsOpen(value => !value)}/>}

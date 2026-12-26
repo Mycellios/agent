@@ -31,6 +31,7 @@ import {
 import { ORPCError } from "@orpc/client";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
+  ArrowLeft,
   ChevronRight,
   Download,
   Plus,
@@ -39,7 +40,6 @@ import {
   Check,
   List,
   Folder,
-  Menu,
   Network,
   Search,
   Upload,
@@ -466,7 +466,7 @@ export function MemoryWorkspace({
       className="flex h-full min-h-0 min-w-0 flex-1 flex-col bg-background text-foreground"
       data-testid="memory-workspace"
     >
-      <header className={`${desktopDragClass()} rk-window-buttons-clear px-4 py-3 md:px-6`}>
+      <header className={`${desktopDragClass()} rk-page-header rk-window-buttons-clear px-4 py-3 md:px-6`}>
         <div className="flex flex-wrap items-center gap-2">
           {onOpenNavigation && (
             <Button
@@ -474,9 +474,9 @@ export function MemoryWorkspace({
               size="icon"
               aria-label={t`Open navigation`}
               onClick={onOpenNavigation}
-              className="app-no-drag md:hidden"
+              className="app-no-drag max-md:-ms-3 md:hidden"
             >
-              <Menu />
+              <ArrowLeft aria-hidden />
             </Button>
           )}
           <div>

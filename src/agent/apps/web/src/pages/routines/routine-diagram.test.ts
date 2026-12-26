@@ -4,6 +4,14 @@ import { fitDiagram, MAX_SCALE, MIN_SCALE, nodePoint, ownedRoutines, readPositio
 
 afterEach(() => vi.unstubAllGlobals());
 describe("routine diagram geometry", () => {
+  it("opens a narrow canvas at the selected trigger and still allows an explicit overview", () => {
+    const points = [{ x: 80, y: 80 }, { x: 420, y: 80 }];
+    const view = fitDiagram(points, 360, 420, 1);
+    expect(view.scale).toBe(1);
+    expect(view.x + 80).toBe(16);
+    expect(fitDiagram(points, 360, 420).scale).toBeLessThan(1);
+  });
+
   it("fits real node bounds and keeps zoom anchored under the pointer", () => {
     const view = fitDiagram([{ x: 80, y: 80 }, { x: 420, y: 80 }], 700, 500);
     expect(view.scale).toBeLessThanOrEqual(1);

@@ -164,7 +164,7 @@ export function AgentsMarketplace({
             <Trans>Ready-to-use Micos with their own instructions and guides.</Trans>
           </p>
         </div>
-        <fieldset className="rk-market-segments" aria-label={t`Mico source`}>
+        <fieldset className="rk-segments" aria-label={t`Mico source`}>
           {[
             ["all", t`All entries`],
             ["catalog", t`Catalog`],

@@ -64,7 +64,7 @@
 .rk-settings-page .rk-level-picker-item {
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px;
   height: auto; min-height: 58px; padding: 8px 6px; border-radius: 9px; white-space: normal; line-height: 1.2; text-align: center;
-  font-size: 13px; font-weight: 500; color: var(--muted-foreground); background: transparent;
+  font-size: 13px; font-weight: 500; color: color-mix(in srgb, var(--foreground) 25%, var(--muted-foreground)); background: transparent;
 }
 .rk-settings-page .rk-level-picker-item svg { width: 18px; height: 18px; stroke-width: 1.75; }
 .rk-settings-page .rk-level-picker-item:hover:not(:disabled) { color: var(--foreground); background: transparent; }

@@ -178,27 +178,6 @@
   box-shadow: none;
   outline: 0;
 }
-.rk-market-segments {
-  display: flex;
-  flex-shrink: 0;
-  align-items: center;
-  gap: 2px;
-  padding: 2px;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  background: var(--accent);
-}
-.rk-market-segments button {
-  padding: 4px 10px;
-  height: 28px;
-  font-size: 13px;
-  font-weight: 400;
-}
-.rk-market-segments [aria-pressed="true"] {
-  background: var(--card);
-  color: var(--foreground);
-  box-shadow: 0 1px 3px var(--border);
-}
 .rk-market-group {
   border-top: 1px solid var(--border);
   padding-top: 18px;
@@ -252,10 +231,12 @@
   font-weight: 500;
 }
 .rk-market-row-copy span {
+  display: -webkit-box;
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
   font-size: 13px;
+  line-height: 1.35;
   color: var(--muted-foreground);
 }
 .rk-market-row-copy small {
@@ -322,10 +303,6 @@
   gap: 5px;
 }
 .rk-market-featured-card .rk-market-row-copy span {
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  white-space: normal;
   line-height: 1.5;
   min-height: 39px;
 }
@@ -414,9 +391,12 @@
   .rk-market-layout {
     flex-direction: column;
   }
-  .rk-market-nav {
+  .rk-market-menu-toggle { display: none; }
+  .rk-market-nav,
+  .rk-market-nav[hidden] {
+    display: block;
     width: 100%;
-    padding: 10px 14px;
+    padding: 6px 10px;
     border-inline-end: 0;
     border-bottom: 1px solid var(--border);
     overflow: visible;
@@ -425,14 +405,26 @@
     display: none;
   }
   .rk-market-nav nav {
-    flex-direction: row;
-    flex-wrap: wrap;
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
     gap: 4px;
   }
   .rk-market-nav :where(nav) button {
-    flex: 1;
+    flex-direction: column;
     justify-content: center;
+    gap: 4px;
+    height: auto;
+    min-height: 52px;
+    padding: 6px 2px;
+    font-size: 12px;
+    line-height: 16px;
   }
+  .rk-market-nav nav button > span { max-width: 100%; overflow-wrap: anywhere; white-space: normal; }
+  .rk-market-soon-badge { margin: 0; }
+  .rk-market-search > button,
+  .rk-market-search-field,
+  .rk-market-row > button:last-child,
+  .rk-market-apps .rk-market-rows button { min-height: 44px; }
   .rk-market-content {
     padding: 22px 16px;
   }

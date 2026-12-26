@@ -47,3 +47,21 @@ it("keeps the answer on the right and folds the question behind a left row", () 
   expect(row.getAttribute("aria-expanded")).toBe("true");
   expect(container.textContent).toContain("Which city?");
 });
+
+it("anchors the message actions beside the question, never beside the answer", () => {
+  act(() =>
+    root.render(
+      <AnsweredQuestion
+        answer={"One\nTwo\nThree\nFour"}
+        questionText="Which city?"
+        question={<span>Which city?</span>}
+        actions={<div data-testid="actions" />}
+      />,
+    ),
+  );
+  const row = container.querySelector('[data-testid="answered-question-row"]')!;
+  const actions = container.querySelector('[data-testid="actions"]')!;
+  expect(actions.parentElement).toBe(row.parentElement);
+  expect(actions.parentElement?.className).toContain("relative");
+  expect(container.querySelector("p")?.parentElement?.contains(actions)).toBe(false);
+});

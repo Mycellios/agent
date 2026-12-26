@@ -527,7 +527,7 @@ export function ModelRoleSettings({
                     <span className="min-w-0 flex-1">
                       <span className="flex items-center gap-1.5 @max-sm:flex-wrap @max-sm:gap-y-0">
                         <span className="truncate text-sm font-medium">{name}</span>
-                        {index === 0 && <span className="shrink-0 rounded-md bg-success/10 px-1.5 py-0.5 text-xs font-medium text-success @max-sm:py-0">{t`Default`}</span>}
+                        {index === 0 && <span className="shrink-0 rounded-md bg-success/10 px-1.5 py-0.5 text-xs font-medium text-success-text @max-sm:py-0">{t`Default`}</span>}
                       </span>
                       <span className="block truncate text-xs font-normal text-muted-foreground @max-sm:whitespace-normal @max-sm:wrap-anywhere">
                         {providerName(choice)} · <span data-testid={`model-role-cost-${costClass}`}>{costClassLabel(costClass)}</span>

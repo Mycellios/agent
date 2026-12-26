@@ -3,7 +3,7 @@ import { ChatMarkdown } from "@mycellios/chat-ui/web";
 import { encodeQuestionnaireAnswers, QUESTION_ANSWER_MAX_LENGTH, QUESTION_SKIPPED as SKIPPED, type AgentQuestion } from "@mycellios/contracts";
 import { Button, Input } from "@mycellios/ui-web";
 import { MessageCircleQuestion, ChevronLeft, ChevronRight, X } from "lucide-react";
-import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { AnsweredQuestion } from "./AnsweredQuestion";
 import type { AskBlock } from "./AskCard";
 import { QuestionOption } from "./QuestionOption";
@@ -17,8 +17,9 @@ export const ComposerQuestionContext = createContext<
 >(null);
 
 /** One question at a time; only the final submission resumes the existing paused run. */
-export function QuestionnaireCard({ block, canAnswer, showAnswer = true, onAnswer, messageId }: {
+export function QuestionnaireCard({ block, canAnswer, showAnswer = true, onAnswer, messageId, actions }: {
   block: AskBlock; canAnswer: boolean; showAnswer?: boolean; onAnswer: (text: string) => Promise<void>; messageId?: string;
+  actions?: ReactNode;
 }) {
   const { t } = useLingui();
   const questions: AgentQuestion[] = block.questions ?? [{ id: "question-1", question: block.text,
@@ -106,7 +107,7 @@ export function QuestionnaireCard({ block, canAnswer, showAnswer = true, onAnswe
   if (answered) {
     const answer = block.status === "answered" ? block.answer : accepted;
     const selected = block.actions?.find(action => action.id === answer)?.label;
-    return <AnsweredQuestion questionText={questions[0]?.question} answer={showAnswer ? (answer === SKIPPED ? t`Skipped` : selected ?? answer ?? t`Answered`) : undefined}
+    return <AnsweredQuestion actions={actions} questionText={questions[0]?.question} answer={showAnswer ? (answer === SKIPPED ? t`Skipped` : selected ?? answer ?? t`Answered`) : undefined}
       question={questions.map((question, index) => <div key={question.id} className={index ? "mt-2" : undefined}><ChatMarkdown>{question.question}</ChatMarkdown></div>)} />;
   }
   return <div className="w-full min-w-0 max-w-md">

@@ -40,6 +40,8 @@
   color: var(--muted-foreground);
 }
 .rk-schedule-content {
+  display: flex;
+  flex-direction: column;
   container-type: inline-size;
   flex: 1;
   min-width: 0;
@@ -75,26 +77,6 @@
 .rk-schedule-navigation > button {
   height: 32px;
   box-shadow: none;
-}
-.rk-schedule-tabs {
-  min-width: 0;
-  margin: 0;
-  display: flex;
-  padding: 2px;
-  background: var(--accent);
-  border: 1px solid var(--border);
-  border-radius: 9px;
-}
-.rk-schedule-tabs > button {
-  height: 28px;
-  padding: 0 13px;
-  border-radius: 6px;
-  font-size: 13px;
-  color: var(--muted-foreground);
-}
-.rk-schedule-tabs > button[aria-pressed="true"] {
-  background: var(--card);
-  color: var(--foreground);
 }
 .rk-schedule-body {
   display: grid;
@@ -161,7 +143,7 @@
   color: var(--foreground);
 }
 .rk-schedule-day[aria-current="date"] .rk-schedule-day-number {
-  color: var(--task-blue);
+  color: color-mix(in srgb, var(--task-blue) 72%, var(--foreground));
 }
 .rk-schedule-day > ul {
   display: grid;
@@ -221,8 +203,16 @@
 .rk-schedule-event[data-status="completed"] .rk-schedule-event-name {
   color: var(--muted-foreground);
 }
-.rk-schedule-event[data-status="paused"] {
+/* Paused runs step back with a dashed edge; fading the text would make the time unreadable. */
+.rk-schedule-event[data-status="paused"] .rk-schedule-event-name,
+.rk-schedule-entry[data-status="paused"] .rk-schedule-entry-main strong {
+  color: var(--muted-foreground);
+}
+.rk-schedule-event[data-status="paused"] .rk-schedule-avatar,
+.rk-schedule-entry[data-status="paused"] > button:last-child {
   opacity: 0.65;
+}
+.rk-schedule-event[data-status="paused"] {
   outline: 1px dashed var(--border);
   outline-offset: -1px;
   background: transparent;
@@ -262,9 +252,6 @@
   align-items: center;
   min-width: 0;
   gap: 4px;
-}
-.rk-schedule-entry[data-status="paused"] {
-  opacity: 0.65;
 }
 .rk-schedule-entry-main {
   display: flex;
@@ -377,6 +364,15 @@
 .dark .rk-schedule-day[aria-current="date"] {
   border-color: var(--task-blue);
 }
+@container (min-width: 921px) {
+  .rk-schedule-workspace[data-view="week"] .rk-schedule-body {
+    flex: 1 0 auto;
+    grid-template-rows: 1fr;
+    align-items: stretch;
+  }
+  .rk-schedule-workspace[data-view="week"] .rk-schedule-grid-wrap { display: grid; }
+  .rk-schedule-workspace[data-view="week"] .rk-schedule-upcoming { align-self: start; }
+}
 @container (max-width: 1160px) {
   .rk-schedule-body {
     grid-template-columns: minmax(0, 1fr);
@@ -406,6 +402,7 @@
   }
 }
 @media (max-width: 767px) {
+  .rk-schedule-navigation > button { min-width: 40px; height: 40px; }
   .rk-schedule-header {
     padding: 0 8px;
   }

@@ -7,7 +7,7 @@ import { BotAvatar, Button, cn, resolvePersonaColorDef } from "@mycellios/ui-web
 import { ArrowRightLeft, UserRound } from "lucide-react";
 import { memo, useCallback, useEffect, useMemo, useState, type ComponentProps, type ReactNode } from "react";
 import { ArtifactFileCard } from "../../components/ArtifactFileCard";
-import { AskCard } from "../../components/AskCard";
+import { AskCard, isPersonAnsweredAsk } from "../../components/AskCard";
 import { CollaborationMarker } from "../../components/ai/CollaborationMarker";
 import { CloudAgentCard } from "../../components/CloudAgentCard";
 import {
@@ -416,8 +416,8 @@ export const MessageView = memo(function MessageView({
                 key={i}
                 className="flex items-center justify-center gap-2 py-1 text-[13.5px] text-muted-foreground"
               >
-                <span>
-                  ↪ {to} ← {from}
+                <span className="shrink-0">
+                  {from} → {to}
                 </span>
                 <span>{block.text}</span>
               </div>
@@ -749,10 +749,13 @@ export const MessageView = memo(function MessageView({
             );
           }
           if (block.kind === "ask") {
+            const askActions = i === hoverAnchorIndex ? hoverActions : null;
+            // An answered question keeps its actions beside its own row. The answer crosses to
+            // the person's side, where a rail anchored to this box would cover its text.
+            const answered = isPersonAnsweredAsk(block);
             return (
               <div
                 key={i}
-                // Keep the question and its actions on the left. AnsweredQuestion aligns the reply separately.
                 className="relative w-full min-w-0 max-w-xl"
               >
                 <AskCard
@@ -765,8 +768,9 @@ export const MessageView = memo(function MessageView({
                   isRunUser={canDismiss}
                   onAnswer={(text, username) => onAnswer(message, text, username)}
                   onDismiss={() => onAnswer(message, "", undefined, true)}
+                  actions={answered ? askActions : undefined}
                 />
-                {i === hoverAnchorIndex ? hoverActions : null}
+                {answered ? null : askActions}
               </div>
             );
           }
@@ -792,13 +796,16 @@ export const MessageView = memo(function MessageView({
                   <span
                     className={
                       block.state === "Needs you"
-                        ? "rounded-full bg-warning/15 px-[11px] py-1 text-[13px] text-warning"
+                        ? "rounded-full bg-warning/15 px-[11px] py-1 text-[13px] text-warning-text"
                         : block.state === "Skipped"
                           ? "rounded-full bg-foreground/10 px-[11px] py-1 text-[13px] text-muted-foreground"
-                          : "rounded-full bg-success/15 px-[11px] py-1 text-[13px] text-success"
+                          : "rounded-full bg-success/15 px-[11px] py-1 text-[13px] text-success-text"
                     }
                   >
-                    {block.state}
+                    {block.state === "Needs you" ? <Trans>Needs you</Trans>
+                      : block.state === "Skipped" ? <Trans>Skipped</Trans>
+                      : block.state === "Done" ? <Trans>Done</Trans>
+                      : block.state}
                   </span>
                 </div>
                 <div className="my-2.5 text-[14.5px] leading-[1.5] text-foreground/75">

@@ -3,6 +3,7 @@ import { Button, ContextMenu, ContextMenuTrigger, Input, Popover, PopoverContent
 import { Archive, ChevronDown, ChevronRight, MessageCircle, MessageCirclePlus, Plus, X } from "lucide-react";
 import { isRetryableError } from "@mycellios/core";
 import { type KeyboardEvent as ReactKeyboardEvent, type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { visibleTitle } from "../lib/activity-feed";
 import type { RpcClient } from "../lib/rpc";
 import { queryClient } from "../lib/query";
 import { formatRelativeTime } from "../lib/relative-time";
@@ -243,7 +244,7 @@ export function MicoTaskTabs({
   const minimal = compact && availableWidth < MINIMAL_TABS_WIDTH;
   const hiddenReplies = unread.some(row => row.threadId !== current && (inMenu || compact || !displayedIds.has(row.threadId)));
   const showPicker = inMenu || loadFailed || listed.length > 0;
-  const titleOf = (tab: TaskTab) => tab.threadId === NEW_CONVERSATION_TAB ? t`New conversation` : tab.title || t`New conversation`;
+  const titleOf = (tab: TaskTab) => tab.threadId === NEW_CONVERSATION_TAB ? t`New conversation` : visibleTitle(tab.title) || t`New conversation`;
   const currentTitle = current ? titleOf(visibleTabs.find(tab => tab.threadId === current) ?? { threadId: current, title: "" }) : t`Main chat`;
 
   useEffect(() => {

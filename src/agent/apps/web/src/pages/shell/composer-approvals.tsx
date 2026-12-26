@@ -63,7 +63,7 @@ export function ComposerApprovals({ botId, taskThreadId, mode, onDone }: {
     <DropdownMenuSubTrigger className="min-h-8 gap-2">
       <ShieldCheck size={15} aria-hidden="true" />
       {t`Approvals`}
-      <span className="ms-auto max-w-24 truncate text-xs text-muted-foreground">{label}</span>
+      <span className="ms-auto min-w-0 truncate text-xs text-muted-foreground">{label}</span>
     </DropdownMenuSubTrigger>
     <DropdownMenuSubContent className="w-56">
       <DropdownMenuRadioGroup value={value} onValueChange={next => void choose(next)}>

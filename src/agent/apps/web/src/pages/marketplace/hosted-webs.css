@@ -715,7 +715,7 @@
   background: none;
 }
 .hw-cursor-chip > code {
-  font-size: 10px;
+  font-size: 11px;
   opacity: 0.85;
 }
 @media (prefers-reduced-motion: reduce) {

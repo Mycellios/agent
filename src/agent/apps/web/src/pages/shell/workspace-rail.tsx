@@ -204,7 +204,7 @@ function WorkspaceRailContent(props: WorkspaceRailProps) {
     return <nav className="rk-mobile-workspace-menu" aria-label={t`Workspace navigation`}>
       {props.header}
       <div className="rk-mobile-workspace-links">
-        <Button variant="ghost" aria-current={!props.activity && !pages.some(page => page.current) && !props.apps ? "page" : undefined} onClick={go(props.onChats)}><MicoIcon aria-hidden /><span>{t`Micos`}</span></Button>
+        <Button variant="ghost" aria-current={!props.activity && !props.networkStats && !pages.some(page => page.current) && !props.apps ? "page" : undefined} onClick={go(props.onChats)}><MicoIcon aria-hidden /><span>{t`Micos`}</span></Button>
         {pages.map(({ id, label, icon: Icon, action, current, unavailable }) =>
           <Button key={id} variant="ghost" disabled={unavailable} aria-current={current ? "page" : undefined} onClick={go(action)}>
             <Icon aria-hidden /><span>{label}</span>
@@ -239,7 +239,7 @@ function WorkspaceRailContent(props: WorkspaceRailProps) {
             className="app-no-drag rk-rail-button"
             aria-label={t`Micos`}
             data-guest-allowed
-            aria-current={(props.onApps && props.apps) || props.marketplace || pages.some((page) => page.current) ? undefined : "page"}
+            aria-current={(props.onApps && props.apps) || props.marketplace || props.networkStats || pages.some((page) => page.current) ? undefined : "page"}
             onClick={props.onChats}
           >
             <MicoIcon size={20} strokeWidth={1.6} aria-hidden="true" />

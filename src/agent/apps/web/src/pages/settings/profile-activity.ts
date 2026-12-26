@@ -38,6 +38,12 @@ export function profileActivity(report: UsageDashboard, today: string) {
 
 const escape = (text: string) => text.replace(/[&<>"']/g, character => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&apos;" }[character]!));
 /** Only a display name and the reviewed aggregate figures enter this local image. */
+/** Where each month's label goes above the calendar. A first month too short for its label is left out. */
+export function heatMonths(cells: ReturnType<typeof profileActivity>["cells"]) {
+  const first = cells.findIndex(Boolean);
+  const months = cells.flatMap((day, i) => day && (i === first || day.date.endsWith("-01")) ? [{ date: day.date, week: Math.floor(i / 7) + 1 }] : []);
+  return months.filter((month, i) => !months[i + 1] || months[i + 1]!.week - month.week > 2);
+}
 export function profileShareSvg(input: { name: string; title: string; subtitle: string; metrics: { label: string; value: string }[]; days: ReturnType<typeof profileActivity>["cells"]; partial: string }) {
   const name = input.name.includes("@") ? "Mycellios" : input.name;
   const max = Math.max(1, ...input.days.map(day => day?.tokens ?? 0));

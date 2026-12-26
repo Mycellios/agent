@@ -73,6 +73,9 @@
   --color-favicon-plate: var(--favicon-plate);
   --color-success: var(--success);
   --color-warning: var(--warning);
+  /* Words on a tint of their own colour need more contrast than an icon does. */
+  --color-success-text: color-mix(in srgb, var(--success) 78%, var(--foreground));
+  --color-warning-text: color-mix(in srgb, var(--warning) 78%, var(--foreground));
   --color-status-working: var(--status-working);
   --color-unread: var(--unread);
   --color-overlay: var(--overlay);

@@ -165,7 +165,7 @@ export function MessageTouchActions({
         {canReactToThreadMessage(message) ? (
           <div role="group" aria-label={t`Reactions`} className="flex flex-wrap gap-1">
             {MESSAGE_REACTIONS.map((emoji) => (
-              <SheetClose key={emoji} aria-label={emoji} className="grid size-11 place-items-center rounded-lg text-2xl hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring" onClick={() => void onReact(message, emoji)}>
+              <SheetClose key={emoji} aria-label={emoji} className="rk-emoji grid size-11 place-items-center rounded-lg text-2xl hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring" onClick={() => void onReact(message, emoji)}>
                 {emoji}
               </SheetClose>
             ))}
@@ -254,7 +254,7 @@ export function MessageHoverActions({
                   key={emoji}
                   type="button"
                   aria-label={emoji}
-                  className="grid h-11 w-11 place-items-center rounded-xl text-2xl hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring"
+                  className="rk-emoji grid h-11 w-11 place-items-center rounded-xl text-2xl hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring"
                   onClick={() => {
                     setReactionsOpen(false);
                     void onReact(message, emoji);
@@ -285,7 +285,7 @@ export function MessageHoverActions({
                 <DropdownMenuSubTrigger><Smile size={14} /><Trans>Reactions</Trans></DropdownMenuSubTrigger>
                 <DropdownMenuSubContent>
                   {MESSAGE_REACTIONS.map(emoji => (
-                    <DropdownMenuItem key={emoji} aria-label={emoji} onClick={() => {
+                    <DropdownMenuItem key={emoji} className="rk-emoji" aria-label={emoji} onClick={() => {
                       setMoreOpen(false);
                       void onReact(message, emoji);
                     }}>{emoji}</DropdownMenuItem>

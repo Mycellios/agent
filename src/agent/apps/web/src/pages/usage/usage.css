@@ -86,7 +86,6 @@
   display: grid;
   grid-template-columns: minmax(280px, 1.07fr) minmax(0, 2fr);
   gap: 48px;
-  min-height: 348px;
 }
 .rk-usage-summary {
   display: flex;
@@ -218,51 +217,32 @@
   margin-top: 40px;
 }
 .rk-usage-totals {
-  display: flex;
-  gap: 48px;
-  overflow-x: auto;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 20px 24px;
   margin: 16px 0 0;
   padding-bottom: 4px;
 }
 .rk-usage-totals > div {
-  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
 }
 .rk-usage-totals dt {
   color: var(--muted-foreground);
   font-size: 12px;
   line-height: 16px;
   margin-bottom: 6px;
-  white-space: nowrap;
 }
 .rk-usage-totals dd {
   margin: 0;
   font-size: 16px;
   line-height: 22px;
   font-variant-numeric: tabular-nums;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 .rk-usage-breakdown {
   margin-top: 48px;
-}
-.rk-usage-tabs {
-  display: flex;
-  min-width: 0;
-  margin: 0;
-  padding: 2px;
-  border: 1px solid var(--border);
-  border-radius: 9px;
-  background: var(--accent);
-}
-.rk-usage-tabs button {
-  height: 28px;
-  padding: 0 13px;
-  border-radius: 6px;
-  font-size: 13px;
-  color: var(--muted-foreground);
-}
-.rk-usage-tabs button[aria-pressed="true"] {
-  background: var(--card);
-  color: var(--foreground);
 }
 .rk-usage-table-wrap {
   min-height: 200px;
@@ -411,8 +391,8 @@
     gap: 20px 16px;
     overflow: visible;
   }
-  .rk-usage-totals dt {
-    white-space: normal;
+  .rk-usage-filters > label:not(:first-child) {
+    flex-shrink: 0;
   }
   .rk-usage-breakdown {
     margin-top: 32px;
@@ -428,4 +408,10 @@
 .rk-usage-shell .rk-workspace-rail > div:nth-child(2) {
   gap: 6px;
   padding-top: 4px;
+}
+
+.rk-usage-hero[data-empty] {
+  font-size: 24px;
+  font-weight: 400;
+  color: var(--muted-foreground);
 }

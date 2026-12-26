@@ -5,7 +5,7 @@ import type { ThreadMessage } from "@mycellios/contracts";
 import { BOT_INSTRUCTIONS_MAX_LENGTH, commandVariableName } from "@mycellios/contracts";
 import { isApprovalAskBlock, isSecretAskBlock, selectedAskActionLabel } from "@mycellios/core";
 import { Button, Input, Textarea } from "@mycellios/ui-web";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { AnsweredQuestion } from "./AnsweredQuestion";
 import { rpc } from "../lib/rpc";
 import { AppLaunchAskCard } from "./AppLaunchAskCard";
@@ -84,6 +84,7 @@ export function AskCard({
   showAnswer = true,
   isRunUser = true,
   messageId,
+  actions,
   onAnswer,
   onDismiss,
 }: {
@@ -94,6 +95,8 @@ export function AskCard({
   /** False when another member of a shared chat views the card: a location comes only from the person asked. */
   isRunUser?: boolean;
   messageId?: string;
+  /** Message actions for an ask the person answered; other cards keep them outside. */
+  actions?: ReactNode;
   onAnswer: (text: string, username?: string) => Promise<void>;
   /** Turns down a secret request without a value. */
   onDismiss: () => Promise<void>;
@@ -185,12 +188,13 @@ export function AskCard({
     return <PlanCard block={block} canAnswer={canAnswer} onAnswer={text => onAnswer(text, undefined)} />;
   }
   if (!secretInput && !block.approvalEffectId && !approvalActions && !block.instructionUpdate && (block.questions?.length || askActions?.length)) {
-    return <QuestionnaireCard key={JSON.stringify([block.text, block.questions, block.actions])} block={block} canAnswer={canAnswer} showAnswer={showAnswer} messageId={messageId} onAnswer={text => onAnswer(text, undefined)} />;
+    return <QuestionnaireCard key={JSON.stringify([block.text, block.questions, block.actions])} block={block} canAnswer={canAnswer} showAnswer={showAnswer} messageId={messageId} actions={actions} onAnswer={text => onAnswer(text, undefined)} />;
   }
 
   if (answered && !secretInput && !approvalActions && !block.instructionUpdate) {
     return (
       <AnsweredQuestion
+        actions={actions}
         questionText={block.text}
         answer={showAnswer ? (displayedAnswer ? selectedAskActionLabel(displayedAnswer, askActions) : t`Answered`) : undefined}
         question={

@@ -48,7 +48,7 @@ export function MicrophoneTest() {
 
   const busy = state === "waiting" || state === "listening";
   return <SettingsRow layout="inline" label={t`Microphone`} control={
-    <Button variant="outline" size="sm" className="min-h-11" onClick={() => void check()}>{busy ? t`Cancel` : t`Test`}</Button>
+    <Button variant="outline" size="sm" className="max-md:min-h-11" onClick={() => void check()}>{busy ? t`Cancel` : t`Test`}</Button>
   }>
     <p role="status" className="text-sm text-muted-foreground">
       {state === "ok" ? t`Sound detected` : state === "failed" ? t`Could not use the microphone. Check its permission and try again.`

@@ -25,11 +25,14 @@ export function AnsweredQuestion({
   answer,
   question,
   questionText,
+  actions,
 }: {
   answer?: string;
   question: ReactNode;
   /** Plain question text, for the row's first-line excerpt. */
   questionText?: string;
+  /** Message actions. They stay with the question: the answer sits on the other side. */
+  actions?: ReactNode;
 }) {
   const { t } = useLingui();
   const [open, setOpen] = useState(false);
@@ -51,6 +54,7 @@ export function AnsweredQuestion({
         expanded={open}
         onToggle={() => setOpen((value) => !value)}
         truncateLabel
+        actions={actions}
         label={excerpt ? t`Answered question · ${excerpt}` : t`Answered question`}
       >
         <div className="max-w-full text-sm text-foreground">{question}</div>

@@ -3,6 +3,7 @@ import { useState } from "react";
 import type { MicoConversationSummary } from "@mycellios/contracts";
 import { Button } from "@mycellios/ui-web";
 import { House, LoaderCircle, MessageCircle, MessageCircleQuestion, Pause, Play, Plus, Square, X } from "lucide-react";
+import { visibleTitle } from "../lib/activity-feed";
 import { formatShortRelativeTime } from "../lib/relative-time";
 import type { Delegation } from "../lib/running-delegations";
 import { openConversations } from "../lib/sidebar-conversations";
@@ -14,7 +15,7 @@ function ConversationLine({ row, active, compact = false, onOpen }: {
 }) {
   const { t } = useLingui();
   const status = conversationStatus(row);
-  const name = row.title || t`New conversation`;
+  const name = visibleTitle(row.title) || t`New conversation`;
   // A pasted address says nothing in a narrow list; the full title stays on hover.
   const title = name.replace(/https?:\/\/\S+/g, "").trim() || name;
   const mark = status ? <ThreadStatusMark status={status} /> : <MessageCircle size={compact ? 13 : 16} className="shrink-0 text-muted-foreground" aria-hidden="true" />;
@@ -36,7 +37,7 @@ function OpenLine({ row, active, onOpen, onClose }: {
   const waiting = status === "waiting";
   // A conversation that waits for the person stays until they answer.
   const close = waiting ? undefined : onClose;
-  const name = row.title || t`New conversation`;
+  const name = visibleTitle(row.title) || t`New conversation`;
   const title = name.replace(/https?:\/\/\S+/g, "").trim() || name;
   return <div className="group/open relative min-w-0">
     <Button size="sm" variant="ghost" data-sidebar-conversation={row.threadId}

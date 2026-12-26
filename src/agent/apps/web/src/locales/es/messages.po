@@ -79,13 +79,13 @@ msgstr "{0, plural, one {¿Cambiar # Mico al modelo predeterminado?} other {¿Ca
 #: src/pages/model-settings/connection-controls.tsx
 #: src/pages/Onboarding.tsx
 msgid "{0, plural, one {Waiting for sign-in — the code expires in about # minute.} other {Waiting for sign-in — the code expires in about # minutes.}}"
-msgstr ""
+msgstr "{0, plural, one {Esperando el inicio de sesión. El código caduca en # minuto.} other {Esperando el inicio de sesión. El código caduca en unos # minutos.}}"
 
 #. placeholder {0}: Math.ceil(oauth.expiresInSeconds / 60)
 #: src/pages/model-settings/connection-controls.tsx
 #: src/pages/Onboarding.tsx
 msgid "{0, plural, one {Waiting for sign-in — the link expires in about # minute.} other {Waiting for sign-in — the link expires in about # minutes.}}"
-msgstr ""
+msgstr "{0, plural, one {Esperando el inicio de sesión. El enlace caduca en # minuto.} other {Esperando el inicio de sesión. El enlace caduca en unos # minutos.}}"
 
 #. placeholder {0}: file.name
 #: src/pages/Shell.tsx
@@ -111,12 +111,12 @@ msgstr "Conexión {0}"
 #. placeholder {0}: bot.name
 #: src/pages/ExternalConversationSettings.tsx
 msgid "{0} default"
-msgstr ""
+msgstr "{0} por defecto"
 
 #. placeholder {0}: sender.name
 #: src/pages/ExternalConversationSettings.tsx
 msgid "{0} handling"
-msgstr ""
+msgstr "Gestión de {0}"
 
 #. placeholder {0}: bot.name
 #: src/components/call/IncomingCall.tsx
@@ -146,12 +146,12 @@ msgstr "{0} MB"
 #. placeholder {0}: sender.name
 #: src/pages/ExternalConversationSettings.tsx
 msgid "{0} rollup hours"
-msgstr ""
+msgstr "Horas del resumen de {0}"
 
 #. placeholder {0}: bot.name
 #: src/pages/ExternalConversationSettings.tsx
 msgid "{0} will still respond to direct mentions."
-msgstr ""
+msgstr "{0} seguirá respondiendo a las menciones directas."
 
 #. placeholder {0}: bot.name
 #: src/pages/shell/computer-panel.tsx
@@ -160,7 +160,7 @@ msgstr "Pantalla de {0}"
 
 #: src/lib/billing.ts
 msgid "{amount} / {period}"
-msgstr ""
+msgstr "{amount} / {period}"
 
 #: src/pages/shell/computer-view.tsx
 msgid "{botName}’s computer"
@@ -176,15 +176,15 @@ msgstr "{count} días"
 
 #: src/lib/billing.ts
 msgid "{count} months"
-msgstr ""
+msgstr "{count} meses"
 
 #: src/lib/billing.ts
 msgid "{count} weeks"
-msgstr ""
+msgstr "{count} semanas"
 
 #: src/lib/billing.ts
 msgid "{count} years"
-msgstr ""
+msgstr "{count} años"
 
 #: src/lib/relative-time.ts
 msgid "{days}d ago"
@@ -192,7 +192,7 @@ msgstr "hace {days} d"
 
 #: src/components/ToolActivityDisclosure.tsx
 msgid "{hidden, plural, one {+# earlier step} other {+# earlier steps}}"
-msgstr ""
+msgstr "{hidden, plural, one {+# paso anterior} other {+# pasos anteriores}}"
 
 #: src/lib/relative-time.ts
 msgid "{hours}h ago"
@@ -338,7 +338,7 @@ msgstr "Quedan {remaining}"
 
 #: src/pages/BillingSettingsPanel.tsx
 msgid "{seats, plural, one {# seat} other {# seats}}"
-msgstr ""
+msgstr "{seats, plural, one {# plaza} other {# plazas}}"
 
 #: src/components/ArtifactFileCard.tsx
 msgid "{size} B"
@@ -388,16 +388,16 @@ msgstr "@{0}"
 #. placeholder {0}: amount / 100
 #: src/components/ModelCredits.tsx
 msgid "${0} / month"
-msgstr ""
+msgstr "{0} $ al mes"
 
 #. placeholder {0}: amount / 100
 #: src/components/ModelCredits.tsx
 msgid "${0} in monthly model credits. No API key needed."
-msgstr ""
+msgstr "{0} $ al mes en créditos para modelos. No necesitas una clave de API."
 
 #: src/pages/shell/message-cards.tsx
 msgid "A bit of everything"
-msgstr ""
+msgstr "Un poco de todo"
 
 #: src/pages/RoutineEditor.tsx
 msgid "A command's output"
@@ -411,7 +411,7 @@ msgstr "Un Mico puede revisar lo que tiene permitido leer y escribirte solo cuan
 #: src/pages/model-settings/connection-controls.tsx
 #: src/pages/Onboarding.tsx
 msgid "A sign-in tab opened at <0>{0}</0>. Enter this code there — this window keeps waiting:"
-msgstr ""
+msgstr "Se ha abierto una pestaña en <0>{0}</0>. Introduce allí este código; esta ventana sigue esperando:"
 
 #: src/pages/model-settings/use-model-settings.ts
 msgid "A subscription credential is stored securely."
@@ -476,7 +476,7 @@ msgstr "Agregar"
 #. placeholder {0}: bot.name
 #: src/pages/GroupPanel.tsx
 msgid "Add {0} to the group"
-msgstr ""
+msgstr "Añadir a {0} al grupo"
 
 #: src/pages/RoutineEditor.tsx
 msgid "Add a command to run"
@@ -529,7 +529,7 @@ msgstr "Añadir credencial"
 
 #: src/components/ModelCredits.tsx
 msgid "Add credits"
-msgstr ""
+msgstr "Añadir créditos"
 
 #: src/pages/PluginsOverlay.tsx
 msgid "Add Executor"
@@ -587,7 +587,7 @@ msgstr "Añadir servidor"
 
 #: src/components/integrations/IntegrationSetup.tsx
 msgid "Add server URL"
-msgstr ""
+msgstr "Añadir la URL del servidor"
 
 #: src/pages/shell/agent-import.tsx
 msgid "Add to an existing bot"
@@ -664,7 +664,7 @@ msgstr "Permitir una vez"
 
 #: src/pages/memory-providers/SerenitySettingsForm.tsx
 msgid "Allow writing"
-msgstr ""
+msgstr "Permitir escritura"
 
 #: src/components/AskCard.tsx
 msgid "Allowed once"
@@ -887,11 +887,11 @@ msgstr "Auto"
 
 #: src/pages/ExternalConversationSettings.tsx
 msgid "Automated senders"
-msgstr ""
+msgstr "Remitentes automáticos"
 
 #: src/pages/ExternalConversationSettings.tsx
 msgid "Automated senders will appear after they post here."
-msgstr ""
+msgstr "Los remitentes automáticos aparecerán cuando escriban aquí."
 
 #: src/pages/RoutineEditor.tsx
 msgid "Available after the routine is saved"
@@ -899,7 +899,7 @@ msgstr "Disponible después de guardar la rutina"
 
 #: src/components/ModelCredits.tsx
 msgid "Available credits"
-msgstr ""
+msgstr "Créditos disponibles"
 
 #: src/pages/shell/bot-credentials.tsx
 msgid "Available to this bot's shell commands as {commandVariable}"
@@ -930,7 +930,7 @@ msgstr "Autenticación básica"
 
 #: src/pages/shell/bot-credentials.tsx
 msgid "Basic auth ({username})"
-msgstr ""
+msgstr "Autenticación básica ({username})"
 
 #: src/pages/memory-providers/SerenitySettingsForm.tsx
 #: src/pages/PluginsOverlay.tsx
@@ -991,7 +991,7 @@ msgstr "Modelo del Mico"
 
 #: src/components/SignupSurvey.tsx
 msgid "Both"
-msgstr ""
+msgstr "Ambos"
 
 #: src/pages/Artifacts.tsx
 msgid "Bots"
@@ -1007,11 +1007,11 @@ msgstr "Micos con su propia computadora y navegador"
 
 #: src/pages/memory-providers/SerenitySettingsForm.tsx
 msgid "Brain label"
-msgstr ""
+msgstr "Nombre de la memoria"
 
 #: src/pages/PluginsOverlay.tsx
 msgid "Browse MCP servers"
-msgstr ""
+msgstr "Explorar servidores MCP"
 
 #: src/pages/KnowledgeSection.tsx
 msgid "Built-in"
@@ -1134,7 +1134,7 @@ msgstr "Suscripción a ChatGPT"
 
 #: src/components/ModelCredits.tsx
 msgid "ChatGPT, Claude, or any model provider."
-msgstr ""
+msgstr "ChatGPT, Claude o cualquier proveedor de modelos."
 
 #: src/lib/identity-display.ts
 msgid "Chats"
@@ -1231,7 +1231,7 @@ msgstr "Elegir carpeta"
 
 #: src/components/ModelCredits.tsx
 msgid "Choose how to use Mycellios"
-msgstr ""
+msgstr "Elige cómo usar Mycellios"
 
 #: src/lib/localized-provider-hint.ts
 msgid "Claude subscription"
@@ -1253,7 +1253,7 @@ msgstr "Borrar conversación"
 
 #: src/pages/ActivityList.tsx
 msgid "Clear filter {label}"
-msgstr ""
+msgstr "Quitar el filtro {label}"
 
 #: src/pages/shell/dialogs.tsx
 msgid "Clearing…"
@@ -1421,7 +1421,7 @@ msgstr "Las computadoras están apagadas. Configura SANDBOX_PROVIDER=docker con 
 
 #: src/pages/PluginsOverlay.tsx
 msgid "Configure a plugin catalog on the server to connect apps."
-msgstr ""
+msgstr "Configura un catálogo de plugins en el servidor para conectar aplicaciones."
 
 #: src/pages/McpServersOverlay.tsx
 msgid "Configured servers"
@@ -1455,7 +1455,7 @@ msgstr "Conectar {selectedProviderName}"
 
 #: src/pages/MessagingSettingsOverlay.tsx
 msgid "Connect a chat app"
-msgstr ""
+msgstr "Conectar una app de mensajería"
 
 #: src/pages/Onboarding.tsx
 #: src/pages/shell/composer-error.tsx
@@ -1521,7 +1521,7 @@ msgstr "Conectar proveedor de memoria"
 
 #: src/components/ModelCredits.tsx
 msgid "Connect my own"
-msgstr ""
+msgstr "Conectar la mía"
 
 #: src/pages/McpServersOverlay.tsx
 msgid "Connect OAuth"
@@ -1600,11 +1600,11 @@ msgstr "Continuar"
 
 #: src/components/ComputerUpdateProgress.tsx
 msgid "Continue in Background"
-msgstr ""
+msgstr "Continuar en segundo plano"
 
 #: src/components/ModelCredits.tsx
 msgid "Continue to checkout"
-msgstr ""
+msgstr "Continuar al pago"
 
 #. placeholder {0}: reset.sso.name
 #: src/pages/Auth.tsx
@@ -1613,7 +1613,7 @@ msgstr "Continuar con {0}"
 
 #: src/components/ModelCredits.tsx
 msgid "Continue with credits"
-msgstr ""
+msgstr "Continuar con créditos"
 
 #: src/pages/MessagingSettingsOverlay.tsx
 msgid "Conversations"
@@ -1633,7 +1633,7 @@ msgstr "Copiar"
 
 #: src/components/ComputersUnavailableHint.tsx
 msgid "Copy .env example"
-msgstr ""
+msgstr "Copiar el ejemplo de .env"
 
 #: src/pages/shell/agent-import.tsx
 msgid "Copy prompt"
@@ -1677,7 +1677,7 @@ msgstr "No se pudo borrar la conversación"
 
 #: src/components/ComputerUpdateProgress.tsx
 msgid "Could not complete action"
-msgstr ""
+msgstr "No se pudo completar la acción"
 
 #: src/pages/McpOAuthCallback.tsx
 msgid "Could not complete OAuth"
@@ -1778,7 +1778,7 @@ msgstr "No se ha podido eliminar el espacio"
 
 #: src/pages/Artifacts.tsx
 msgid "Could not delete this artifact."
-msgstr ""
+msgstr "No se pudo eliminar este archivo."
 
 #: src/pages/MemorySettingsOverlay.tsx
 msgid "Could not disconnect memory provider"
@@ -1833,7 +1833,7 @@ msgstr "No se pudieron cargar las reglas de aprobación"
 
 #: src/pages/Artifacts.tsx
 msgid "Could not load artifacts."
-msgstr ""
+msgstr "No se pudieron cargar los archivos."
 
 #: src/pages/BillingSettingsPanel.tsx
 msgid "Could not load billing"
@@ -1875,7 +1875,7 @@ msgstr "No se pudo cargar la habilidad"
 
 #: src/pages/Artifacts.tsx
 msgid "Could not load this artifact."
-msgstr ""
+msgstr "No se pudo cargar este archivo."
 
 #: src/pages/PeerMessagesOverlay.tsx
 msgid "Could not load this chat."
@@ -1952,7 +1952,7 @@ msgstr "No se pudo renombrar el espacio"
 
 #: src/pages/shell/message-cards.tsx
 msgid "Could not render chart"
-msgstr "No se pudo renderizar el gráfico"
+msgstr "No se pudo mostrar el gráfico"
 
 #: src/pages/Auth.tsx
 msgid "Could not reset password"
@@ -2049,7 +2049,7 @@ msgstr "No se pudo enviar esta respuesta"
 
 #: src/pages/model-settings/space-bots-model.tsx
 msgid "Could not switch {failedNames}. Try again."
-msgstr ""
+msgstr "No se pudo cambiar {failedNames}. Inténtalo de nuevo."
 
 #: src/pages/Shell.tsx
 msgid "Could not take control"
@@ -2073,7 +2073,7 @@ msgstr "No se pudo actualizar el acceso del Mico"
 
 #: src/components/ModelCredits.tsx
 msgid "Could not update billing"
-msgstr ""
+msgstr "No se pudo actualizar la facturación"
 
 #: src/components/ComputerMaintenanceActions.tsx
 msgid "Could not update computer"
@@ -2093,7 +2093,7 @@ msgstr "No se pudo actualizar el alcance de memoria predeterminado"
 
 #: src/components/ComputersUnavailableHint.tsx
 msgid "Could not verify computer setup ({failureMessage}). Fix the connection, then check again."
-msgstr ""
+msgstr "No se pudo comprobar la configuración del ordenador ({failureMessage}). Corrige la conexión y vuelve a comprobarlo."
 
 #: src/pages/MessagingSettingsOverlay.tsx
 msgid "Couldn't load messaging settings"
@@ -2160,7 +2160,7 @@ msgstr "Credencial guardada"
 
 #: src/pages/shell/bot-credentials.tsx
 msgid "Credentials"
-msgstr ""
+msgstr "Credenciales"
 
 #: src/pages/PluginsOverlay.tsx
 msgid "Credentials are encrypted and never sent to the model."
@@ -2210,7 +2210,7 @@ msgstr "día"
 
 #: src/pages/shell/message-cards.tsx
 msgid "Day-to-day work"
-msgstr ""
+msgstr "Trabajo del día a día"
 
 #: src/pages/RoutineSchedule.tsx
 msgid "days"
@@ -2326,11 +2326,11 @@ msgstr "Descripción"
 
 #: src/components/DesktopUpdates.tsx
 msgid "Desktop app"
-msgstr ""
+msgstr "Aplicación de escritorio"
 
 #: src/components/DesktopUpdates.tsx
 msgid "Desktop update"
-msgstr ""
+msgstr "Actualización de la aplicación"
 
 #: src/pages/RoutineRunHistory.tsx
 #: src/pages/shell/composer-error.tsx
@@ -2358,11 +2358,11 @@ msgstr "Desconectar"
 
 #: src/pages/ModelSettingsOverlay.tsx
 msgid "Disconnect {disconnectName}?"
-msgstr ""
+msgstr "¿Desconectar {disconnectName}?"
 
 #: src/pages/VoiceSettingsOverlay.tsx
 msgid "Disconnect Self-hosted"
-msgstr ""
+msgstr "Desconectar el autoalojado"
 
 #: src/pages/model-settings/use-model-settings.ts
 msgid "Disconnected {disconnectName}."
@@ -2404,7 +2404,7 @@ msgstr "Docker"
 
 #: src/components/ComputersUnavailableHint.tsx
 msgid "Docker is configured but computers are not responding. Confirm the sandbox supervisor is running, then recreate the stack after changing .env."
-msgstr ""
+msgstr "Docker está configurado, pero los ordenadores no responden. Comprueba que el supervisor del entorno está en marcha y vuelve a crear los servicios después de cambiar .env."
 
 #: src/pages/HostComputerPrompt.tsx
 msgid "Docker limits access to your computer for added security. Using {hostLabel} lets bots work with your local files and tools."
@@ -2430,7 +2430,7 @@ msgstr "Listo"
 
 #: src/components/ModelCredits.tsx
 msgid "Downgrade at renewal"
-msgstr ""
+msgstr "Bajar de plan al renovar"
 
 #: src/pages/Artifacts.tsx
 #: src/pages/KnowledgeSection.tsx
@@ -2509,7 +2509,7 @@ msgstr "Cifrado y no se vuelve a mostrar"
 
 #: src/pages/BillingSettingsPanel.tsx
 msgid "Ends {day}"
-msgstr ""
+msgstr "Termina el {day}"
 
 #: src/pages/ExternalConversationSettings.tsx
 msgid "Engage when... Ignore..."
@@ -2735,12 +2735,12 @@ msgstr "Gratis"
 
 #: src/pages/ActivityList.tsx
 msgid "From"
-msgstr ""
+msgstr "Desde"
 
 #. placeholder {0}: filters.dateRange.from
 #: src/pages/ActivityList.tsx
 msgid "From {0}"
-msgstr ""
+msgstr "Desde {0}"
 
 #: src/pages/WindowChrome.tsx
 msgid "Fullscreen"
@@ -2799,7 +2799,7 @@ msgstr "Encabezado"
 
 #: src/pages/shell/bot-credentials.tsx
 msgid "Header \"{header}\""
-msgstr ""
+msgstr "Encabezado «{header}»"
 
 #: src/components/ModelHeadersEditor.tsx
 #: src/pages/McpServersOverlay.tsx
@@ -2857,11 +2857,11 @@ msgstr "horas"
 
 #: src/components/SignupSurvey.tsx
 msgid "How big is your team?"
-msgstr ""
+msgstr "¿Cuántas personas sois en el equipo?"
 
 #: src/components/SignupSurvey.tsx
 msgid "How did you hear about us?"
-msgstr ""
+msgstr "¿Cómo nos has conocido?"
 
 #: src/pages/RoutineSchedule.tsx
 msgid "How often"
@@ -2924,7 +2924,7 @@ msgstr "Inactivo"
 
 #: src/pages/shell/message-cards.tsx
 msgid "Inbox & email"
-msgstr ""
+msgstr "Bandeja de entrada y correo"
 
 #: src/pages/shell/agent-import.tsx
 msgid "Include API keys"
@@ -3016,7 +3016,7 @@ msgstr "Aislado"
 
 #: src/pages/Artifacts.tsx
 msgid "Isolated preview — no access to your account"
-msgstr ""
+msgstr "Vista previa aislada, sin acceso a tu cuenta"
 
 #: src/pages/Shell.tsx
 msgid "Its bots and groups are kept and leave the section."
@@ -3226,7 +3226,7 @@ msgstr "Gestionar {0}"
 #: src/components/ModelCredits.tsx
 #: src/pages/Paywall.tsx
 msgid "Manage billing"
-msgstr ""
+msgstr "Gestionar la facturación"
 
 #: src/pages/PluginsOverlay.tsx
 msgid "Manage MCP servers"
@@ -3278,7 +3278,7 @@ msgstr "Máximo de tokens de salida"
 
 #: src/pages/memory-providers/SerenitySettingsForm.tsx
 msgid "MCP endpoint"
-msgstr ""
+msgstr "Dirección del MCP"
 
 #: src/pages/McpServersOverlay.tsx
 #: src/pages/PluginsOverlay.tsx
@@ -3297,7 +3297,7 @@ msgstr "Miembro"
 #. placeholder {0}: selected.length
 #: src/pages/GroupPanel.tsx
 msgid "Members ({0})"
-msgstr ""
+msgstr "Miembros ({0})"
 
 #: src/pages/KnowledgeSection.tsx
 #: src/pages/MemorySettingsOverlay.tsx
@@ -3468,7 +3468,7 @@ msgstr "Créditos mensuales"
 
 #: src/components/ModelCredits.tsx
 msgid "Monthly credits expire at renewal. Top-ups do not expire."
-msgstr ""
+msgstr "Los créditos mensuales caducan al renovar. Las recargas no caducan."
 
 #: src/pages/shell/message-hover-actions.tsx
 msgid "More"
@@ -3621,7 +3621,7 @@ msgstr "Ninguna app coincide con tu búsqueda."
 
 #: src/pages/Artifacts.tsx
 msgid "No artifacts found."
-msgstr ""
+msgstr "No se encontraron archivos."
 
 #: src/pages/PluginsOverlay.tsx
 msgid "No auth"
@@ -3651,7 +3651,7 @@ msgstr "No hay un catálogo de apps administradas configurado en este despliegue
 
 #: src/pages/Artifacts.tsx
 msgid "No matching artifacts on this page."
-msgstr ""
+msgstr "Ningún archivo de esta página coincide."
 
 #: src/pages/model-settings/model-picker.tsx
 #: src/pages/shell/chat-model-picker.tsx
@@ -3660,7 +3660,7 @@ msgstr "No hay modelos coincidentes"
 
 #: src/pages/PluginsOverlay.tsx
 msgid "No MCP or API tool sources installed yet."
-msgstr ""
+msgstr "Aún no hay herramientas MCP ni de API instaladas."
 
 #: src/pages/McpServersOverlay.tsx
 msgid "No MCP servers yet."
@@ -3668,7 +3668,7 @@ msgstr "Aún no hay servidores MCP."
 
 #: src/pages/GroupPanel.tsx
 msgid "No members yet"
-msgstr ""
+msgstr "Aún no hay miembros"
 
 #: src/pages/PeerMessagesOverlay.tsx
 msgid "No messages with {peerBotName} yet."
@@ -3688,7 +3688,7 @@ msgstr "No se encontraron archivos de OpenClaw, Hermes ni un documento de agente
 
 #: src/components/integrations/IntegrationSetup.tsx
 msgid "No remote MCP servers found"
-msgstr ""
+msgstr "No se encontraron servidores MCP remotos"
 
 #: src/pages/PluginsOverlay.tsx
 #: src/pages/SpaceSearch.tsx
@@ -3697,7 +3697,7 @@ msgstr "Sin resultados"
 
 #: src/pages/ActivityList.tsx
 msgid "No runs match these filters."
-msgstr ""
+msgstr "Ninguna ejecución coincide con estos filtros."
 
 #: src/pages/RoutineRunHistory.tsx
 msgid "No runs yet"
@@ -3709,7 +3709,7 @@ msgstr "Aún no hay habilidades"
 
 #: src/pages/Board.tsx
 msgid "No tickets yet"
-msgstr ""
+msgstr "Aún no hay tickets"
 
 #: src/pages/RoutineEditor.tsx
 msgid "No trigger"
@@ -3823,7 +3823,7 @@ msgstr "Una vez al día (8:00)"
 
 #: src/components/ModelCredits.tsx
 msgid "One-time purchase. Credits do not expire."
-msgstr ""
+msgstr "Pago único. Los créditos no caducan."
 
 #: src/pages/RoutineEditor.tsx
 msgid "Open work nobody touched for a day"
@@ -3848,7 +3848,7 @@ msgstr "Abrir {name}"
 #: src/pages/model-settings/connection-controls.tsx
 #: src/pages/Onboarding.tsx
 msgid "Open <0>{0}</0> and enter this code:"
-msgstr ""
+msgstr "Abre <0>{0}</0> e introduce este código:"
 
 #: src/pages/Shell.tsx
 msgid "Open call"
@@ -3976,7 +3976,7 @@ msgstr "Contraseña"
 
 #: src/lib/user-error.ts
 msgid "Password must be {MAX_PASSWORD_LENGTH} characters or fewer"
-msgstr ""
+msgstr "La contraseña debe tener {MAX_PASSWORD_LENGTH} caracteres como máximo"
 
 #: src/pages/Auth.tsx
 msgid "Password recovery is not configured for this server"
@@ -4027,7 +4027,7 @@ msgstr "En pausa"
 
 #: src/pages/MessagingSettingsOverlay.tsx
 msgid "Pending"
-msgstr ""
+msgstr "Pendiente"
 
 #: src/pages/shell/bot-panel.tsx
 msgid "Permissions"
@@ -4052,7 +4052,7 @@ msgstr "Foto"
 
 #: src/pages/GroupPanel.tsx
 msgid "Pick {GROUP_MEMBER_MIN}–{GROUP_MEMBER_MAX}"
-msgstr ""
+msgstr "Elige de {GROUP_MEMBER_MIN} a {GROUP_MEMBER_MAX}"
 
 #: src/lib/model-connection-preflight.ts
 msgid "Pick a model from the catalog."
@@ -4105,7 +4105,7 @@ msgstr "Vista previa de {0}"
 
 #: src/pages/Artifacts.tsx
 msgid "Preview isn't available for this file type — download it to view it."
-msgstr ""
+msgstr "Este tipo de archivo no tiene vista previa. Descárgalo para verlo."
 
 #: src/pages/SettingsOverlay.tsx
 msgid "Previous settings sections"
@@ -4113,7 +4113,7 @@ msgstr "Secciones anteriores de ajustes"
 
 #: src/pages/Board.tsx
 msgid "Priority"
-msgstr ""
+msgstr "Prioridad"
 
 #: src/pages/shell/bot-panel.tsx
 msgid "Private"
@@ -4175,7 +4175,7 @@ msgstr "Esperando a que termine otra conversación"
 
 #: src/pages/memory-providers/HonchoSettingsForm.tsx
 msgid "rakazo-shared and IDs starting with bot- are reserved for Mycellios."
-msgstr ""
+msgstr "rakazo-shared y los ID que empiezan por bot- están reservados para Mycellios."
 
 #: src/pages/shell/message-hover-actions.tsx
 msgid "React"
@@ -4200,11 +4200,11 @@ msgstr "Esfuerzo de razonamiento"
 
 #: src/pages/memory-providers/SerenitySettingsForm.tsx
 msgid "Recall and write"
-msgstr ""
+msgstr "Consultar y escribir"
 
 #: src/pages/memory-providers/SerenitySettingsForm.tsx
 msgid "Recall only"
-msgstr ""
+msgstr "Solo consultar"
 
 #: src/pages/ActivityList.tsx
 msgid "Recent"
@@ -4212,7 +4212,7 @@ msgstr "Recientes"
 
 #: src/pages/VoiceSettingsOverlay.tsx
 msgid "Reconnect"
-msgstr ""
+msgstr "Volver a conectar"
 
 #: src/pages/McpServersOverlay.tsx
 msgid "Reconnect OAuth"
@@ -4248,7 +4248,7 @@ msgstr "¿Recuperar el ordenador?"
 #. placeholder {0}: update.name
 #: src/components/ComputerUpdateProgress.tsx
 msgid "Recovering {0}’s Computer"
-msgstr ""
+msgstr "Recuperando el ordenador de {0}"
 
 #: src/components/ComputerUpdateProgress.tsx
 msgid "Recovering Team Computer"
@@ -4264,7 +4264,7 @@ msgstr "La recuperación ha fallado"
 
 #: src/components/ComputerUpdateProgress.tsx
 msgid "Recovery is unavailable until the previous operation has stopped."
-msgstr ""
+msgstr "No se puede recuperar hasta que termine la operación anterior."
 
 #: src/components/ComputerMaintenanceActions.tsx
 #: src/components/ComputerUpdateProgress.tsx
@@ -4338,7 +4338,7 @@ msgstr "Quitar {0}"
 #. placeholder {0}: bot.name
 #: src/pages/GroupPanel.tsx
 msgid "Remove {0} from the group"
-msgstr ""
+msgstr "Quitar a {0} del grupo"
 
 #: src/pages/shell/bot-credentials.tsx
 msgid "Remove {secretName}? This bot will no longer be able to use it."
@@ -4407,7 +4407,7 @@ msgstr "Renombrar espacio"
 
 #: src/pages/BillingSettingsPanel.tsx
 msgid "Renews {day}"
-msgstr ""
+msgstr "Se renueva el {day}"
 
 #: src/pages/ScratchpadSection.tsx
 msgid "Reopen"
@@ -4441,7 +4441,7 @@ msgstr "Respuesta cancelada"
 #. placeholder {0}: replyNameRef.current
 #: src/pages/shell/composer.tsx
 msgid "Replying to {0}"
-msgstr ""
+msgstr "Respondiendo a {0}"
 
 #: src/lib/user-error.ts
 msgid "Request a new code"
@@ -4449,11 +4449,11 @@ msgstr "Solicita un código nuevo"
 
 #: src/pages/MessagingSettingsOverlay.tsx
 msgid "Requests"
-msgstr ""
+msgstr "Solicitudes"
 
 #: src/pages/shell/message-cards.tsx
 msgid "Research & writing"
-msgstr ""
+msgstr "Investigación y redacción"
 
 #: src/components/ComputerMaintenanceActions.tsx
 #: src/pages/shell/avatar-studio-popover.tsx
@@ -4462,7 +4462,7 @@ msgstr "Restablecer"
 
 #: src/pages/ActivityList.tsx
 msgid "Reset all"
-msgstr ""
+msgstr "Restablecer todo"
 
 #: src/components/ComputerMaintenanceActions.tsx
 msgid "Reset computer"
@@ -4576,7 +4576,7 @@ msgstr "Revocar"
 
 #: src/pages/ExternalConversationSettings.tsx
 msgid "Room guidance"
-msgstr ""
+msgstr "Indicaciones para la sala"
 
 #: src/pages/RoutineEditor.tsx
 msgid "Rotate key"
@@ -4647,11 +4647,11 @@ msgstr "Guardar"
 
 #: src/pages/shell/bot-credentials.tsx
 msgid "Save credential"
-msgstr ""
+msgstr "Guardar credencial"
 
 #: src/pages/shell/bot-credentials.tsx
 msgid "Save new value"
-msgstr ""
+msgstr "Guardar el nuevo valor"
 
 #: src/components/ComputerMaintenanceActions.tsx
 msgid "Save the workspace and install current software."
@@ -4681,7 +4681,7 @@ msgstr "Guardando tu espacio de trabajo"
 
 #: src/pages/ExternalConversationSettings.tsx
 msgid "Saving..."
-msgstr ""
+msgstr "Guardando…"
 
 #: src/components/AskCard.tsx
 #: src/components/teach/SkillDraftCard.tsx
@@ -4721,7 +4721,7 @@ msgstr "Buscar apps"
 
 #: src/pages/Artifacts.tsx
 msgid "Search artifacts…"
-msgstr ""
+msgstr "Buscar archivos…"
 
 #: src/pages/shell/command-palette.tsx
 msgid "Search bots and switch conversations"
@@ -4729,11 +4729,11 @@ msgstr "Busca Micos y cambia de conversación"
 
 #: src/pages/PluginsOverlay.tsx
 msgid "Search by domain"
-msgstr ""
+msgstr "Buscar por dominio"
 
 #: src/components/integrations/IntegrationSetup.tsx
 msgid "Search integrations.sh"
-msgstr ""
+msgstr "Buscar en integrations.sh"
 
 #: src/pages/model-settings/model-picker.tsx
 #: src/pages/shell/chat-model-picker.tsx
@@ -4747,7 +4747,7 @@ msgstr "Buscar ejecuciones"
 #. placeholder {0}: filters.query.trim()
 #: src/pages/ActivityList.tsx
 msgid "Search: {0}"
-msgstr ""
+msgstr "Búsqueda: {0}"
 
 #: src/pages/PluginsOverlay.tsx
 #: src/pages/SpaceSearch.tsx
@@ -4773,11 +4773,11 @@ msgstr "Enviar"
 
 #: src/pages/MessagingSettingsOverlay.tsx
 msgid "Send <0>{linkCode}</0> from {linkApp} within 10 minutes."
-msgstr ""
+msgstr "Envía <0>{linkCode}</0> desde {linkApp} antes de 10 minutos."
 
 #: src/pages/MessagingSettingsOverlay.tsx
 msgid "Send <0>{linkCode}</0> to <1>{linkAddress}</1> from {linkApp} within 10 minutes."
-msgstr ""
+msgstr "Envía <0>{linkCode}</0> a <1>{linkAddress}</1> desde {linkApp} antes de 10 minutos."
 
 #: src/components/AskCard.tsx
 msgid "Send answer"
@@ -4814,7 +4814,7 @@ msgstr "Alerta de Sentry"
 
 #: src/pages/memory-providers/SerenitySettingsForm.tsx
 msgid "Serenity endpoint is required."
-msgstr ""
+msgstr "La dirección de Serenity es obligatoria."
 
 #: src/pages/McpServersOverlay.tsx
 msgid "Server name"
@@ -4859,7 +4859,7 @@ msgstr "Forma"
 #. placeholder {0}: index + 1
 #: src/pages/shell/avatar-studio-popover.tsx
 msgid "Shape {0}"
-msgstr ""
+msgstr "Forma {0}"
 
 #: src/pages/MemorySettingsOverlay.tsx
 #: src/pages/shell/bot-panel.tsx
@@ -4872,7 +4872,7 @@ msgstr "Memoria compartida"
 
 #: src/pages/GroupPanel.tsx
 msgid "Show all"
-msgstr ""
+msgstr "Mostrar todos"
 
 #: src/pages/shell/sidebar-header.tsx
 msgid "Show bots"
@@ -4905,7 +4905,7 @@ msgstr "Mostrar contraseña"
 
 #: src/pages/GroupPanel.tsx
 msgid "Show selected"
-msgstr ""
+msgstr "Mostrar seleccionados"
 
 #: src/pages/Shell.tsx
 msgid "Show settings"
@@ -4962,7 +4962,7 @@ msgstr "Registrarse"
 
 #: src/pages/shell/bot-credentials.tsx
 msgid "Site"
-msgstr ""
+msgstr "Sitio"
 
 #. placeholder {0}: skill.name
 #: src/pages/shell/composer.tsx
@@ -5058,11 +5058,11 @@ msgstr "SSO no está disponible temporalmente. Inténtalo de nuevo."
 
 #: src/pages/shell/computer-overlay.tsx
 msgid "Start"
-msgstr ""
+msgstr "Empezar"
 
 #: src/pages/Paywall.tsx
 msgid "Start {trialDays}-day free trial"
-msgstr ""
+msgstr "Empezar la prueba gratis de {trialDays} días"
 
 #: src/components/teach/TeachComputerOverlay.tsx
 msgid "Start recording"
@@ -5082,7 +5082,7 @@ msgstr "Iniciando…"
 #: src/pages/ActivityList.tsx
 #: src/pages/Board.tsx
 msgid "Status"
-msgstr ""
+msgstr "Estado"
 
 #: src/components/teach/SkillDraftCard.tsx
 msgid "Steps"
@@ -5096,7 +5096,7 @@ msgstr "Detener"
 
 #: src/components/ComputerMaintenanceActions.tsx
 msgid "Stop computer"
-msgstr ""
+msgstr "Detener el ordenador"
 
 #: src/pages/shell/message-view.tsx
 msgid "Stop speaking"
@@ -5113,7 +5113,7 @@ msgstr "Detenido."
 
 #: src/components/ComputerMaintenanceActions.tsx
 msgid "Stopping…"
-msgstr ""
+msgstr "Deteniendo…"
 
 #: src/pages/McpServersOverlay.tsx
 msgid "Stored encrypted"
@@ -5135,7 +5135,7 @@ msgstr "Enviar"
 #: src/components/ModelCredits.tsx
 #: src/pages/Paywall.tsx
 msgid "Subscribe"
-msgstr ""
+msgstr "Suscribirse"
 
 #: src/pages/Paywall.tsx
 msgid "Subscription required"
@@ -5153,7 +5153,7 @@ msgstr "Admite razonamiento"
 
 #: src/pages/model-settings/space-bots-model.tsx
 msgid "Switch"
-msgstr ""
+msgstr "Cambiar"
 
 #: src/pages/shell/command-palette.tsx
 msgid "Switch bot"
@@ -5258,7 +5258,7 @@ msgstr "Estos archivos o la selección ya no coinciden. Vuelve a elegir los arch
 
 #: src/pages/shell/bot-credentials.tsx
 msgid "These saved settings can't be read. Remove it and add it again."
-msgstr ""
+msgstr "No se pueden leer estos ajustes guardados. Elimínalos y añádelos de nuevo."
 
 #: src/components/call/CallCard.tsx
 #: src/pages/model-settings/catalog-model-fields.tsx
@@ -5316,7 +5316,7 @@ msgstr "{provider} rechazó la petición porque supera el límite de tokens por 
 #. placeholder {0}: pendingDelete.versionCount
 #: src/pages/Artifacts.tsx
 msgid "This deletes all {0} versions of this artifact. This can't be undone."
-msgstr ""
+msgstr "Se eliminarán las {0} versiones de este archivo. No se puede deshacer."
 
 #: src/components/ArtifactFileCard.tsx
 msgid "This file is not valid UTF-8 text."
@@ -5361,7 +5361,7 @@ msgstr "Este proveedor aún no está conectado."
 
 #: src/pages/ModelSettingsOverlay.tsx
 msgid "This removes the connection from every space."
-msgstr ""
+msgstr "Se quitará la conexión de todos los espacios."
 
 #: src/pages/Auth.tsx
 msgid "This reset link is invalid or expired"
@@ -5406,12 +5406,12 @@ msgstr "Título"
 
 #: src/pages/ActivityList.tsx
 msgid "To"
-msgstr ""
+msgstr "Hasta"
 
 #. placeholder {0}: filters.dateRange.to
 #: src/pages/ActivityList.tsx
 msgid "To {0}"
-msgstr ""
+msgstr "Hasta {0}"
 
 #: src/lib/ticket-status.ts
 msgid "To do"
@@ -5485,7 +5485,7 @@ msgstr "Prueba"
 
 #: src/pages/BillingSettingsPanel.tsx
 msgid "Trial ends {day}"
-msgstr ""
+msgstr "La prueba termina el {day}"
 
 #: src/pages/ActivityList.tsx
 #: src/pages/Onboarding.tsx
@@ -5498,7 +5498,7 @@ msgstr "Vuelve a intentar la prueba."
 
 #: src/pages/shell/bot-credentials.tsx
 msgid "Type"
-msgstr ""
+msgstr "Tipo"
 
 #: src/components/teach/TeachRecordingChrome.tsx
 msgid "Type without recording"
@@ -5527,7 +5527,7 @@ msgstr "¿Deshacer la importación?"
 
 #: src/pages/PluginsOverlay.tsx
 msgid "Uninstall"
-msgstr ""
+msgstr "Desinstalar"
 
 #: src/pages/MessagingSettingsOverlay.tsx
 msgid "Unlink"
@@ -5580,7 +5580,7 @@ msgstr "Progreso de la actualización"
 
 #: src/pages/shell/bot-credentials.tsx
 msgid "Updated {updated}"
-msgstr ""
+msgstr "Actualizado {updated}"
 
 #: src/pages/SettingsOverlay.tsx
 msgid "Updates"
@@ -5589,7 +5589,7 @@ msgstr "Actualizaciones"
 #. placeholder {0}: update.name
 #: src/components/ComputerUpdateProgress.tsx
 msgid "Updating {0}’s Computer"
-msgstr ""
+msgstr "Actualizando el ordenador de {0}"
 
 #: src/components/ComputerUpdateProgress.tsx
 msgid "Updating Team Computer"
@@ -5601,7 +5601,7 @@ msgstr "Actualizando…"
 
 #: src/components/ModelCredits.tsx
 msgid "Upgrade now"
-msgstr ""
+msgstr "Mejorar el plan ahora"
 
 #: src/pages/shell/avatar-studio-popover.tsx
 msgid "Upload"
@@ -5620,7 +5620,7 @@ msgstr "Uso"
 #. placeholder {0}: deviceTimezone.replaceAll("_", " ")
 #: src/pages/AccountSettingsOverlay.tsx
 msgid "Use {0}"
-msgstr ""
+msgstr "Usar {0}"
 
 #: src/pages/HostComputerPrompt.tsx
 msgid "Use {hostLabel}"
@@ -5645,11 +5645,11 @@ msgstr "Usar las instrucciones predeterminadas"
 
 #: src/components/ModelCredits.tsx
 msgid "Use my subscription or API key"
-msgstr ""
+msgstr "Usar mi suscripción o clave de API"
 
 #: src/components/teach/TeachRecordingChrome.tsx
 msgid "Use Protected input for passwords."
-msgstr ""
+msgstr "Usa la entrada protegida para las contraseñas."
 
 #: src/components/ModelCredits.tsx
 msgid "Use Mycellios credits"
@@ -5657,15 +5657,15 @@ msgstr "Usar créditos de Mycellios"
 
 #: src/pages/model-settings/space-bots-model.tsx
 msgid "Use space default"
-msgstr ""
+msgstr "Usar el valor del espacio"
 
 #: src/pages/memory-providers/HonchoSettingsForm.tsx
 msgid "Use up to 512 letters, digits, _ or -."
-msgstr ""
+msgstr "Usa hasta 512 letras, números, _ o -."
 
 #: src/pages/memory-providers/HonchoSettingsForm.tsx
 msgid "User peer"
-msgstr ""
+msgstr "Identidad del usuario"
 
 #: src/components/AskCard.tsx
 #: src/pages/shell/bot-credentials.tsx
@@ -5686,7 +5686,7 @@ msgstr "Usa las credenciales de {hostCredentialSource} propias de este servidor 
 
 #: src/components/ModelCredits.tsx
 msgid "Using your API key"
-msgstr ""
+msgstr "Usando tu clave de API"
 
 #: src/pages/McpServersOverlay.tsx
 #: src/pages/shell/bot-credentials.tsx
@@ -5758,11 +5758,11 @@ msgstr "¿Qué hay de sus memorias?"
 
 #: src/components/SignupSurvey.tsx
 msgid "What do you most want Mycellios to help with?"
-msgstr ""
+msgstr "¿En qué quieres que te ayude sobre todo Mycellios?"
 
 #: src/pages/shell/message-cards.tsx
 msgid "What do you want me on first?"
-msgstr ""
+msgstr "¿Con qué empiezo?"
 
 #: src/components/teach/TeachComputerOverlay.tsx
 msgid "What result will you demonstrate?"
@@ -5848,7 +5848,7 @@ msgstr "Se interrumpieron las actualizaciones en vivo. La tarea no se canceló."
 
 #: src/pages/memory-providers/HonchoSettingsForm.tsx
 msgid "Workspace"
-msgstr ""
+msgstr "Espacio de trabajo"
 
 #: src/lib/billing.ts
 msgid "year"
@@ -5920,7 +5920,7 @@ msgstr "Tu OpenRouter"
 
 #: src/components/ModelCredits.tsx
 msgid "Your subscription or API key"
-msgstr ""
+msgstr "Tu suscripción o clave de API"
 
 #: src/pages/Welcome.tsx
 msgid "Your team of always-on agents<0/>that you can give real work to."
@@ -5945,11 +5945,11 @@ msgstr "Quedan {remaining} · el Mico observa, no actúa"
 
 #: src/components/ToolActivityDisclosure.tsx
 msgid "{stepCount, plural, one {Done · # tool} other {Done · # tools}}"
-msgstr ""
+msgstr "{stepCount, plural, one {Listo · # herramienta} other {Listo · # herramientas}}"
 
 #: src/components/ToolActivityDisclosure.tsx
 msgid "{stepCount, plural, one {Working… · # tool} other {Working… · # tools}}"
-msgstr ""
+msgstr "{stepCount, plural, one {Trabajando… · # herramienta} other {Trabajando… · # herramientas}}"
 
 #: src/pages/Welcome.tsx
 msgid "Uncensored, distributed AI agents."
@@ -5957,11 +5957,11 @@ msgstr "Agentes de IA sin censura y distribuidos."
 
 #: src/pages/shell/bot-picker.tsx
 msgid "About groups"
-msgstr ""
+msgstr "Acerca de los grupos"
 
 #: src/pages/shell/bot-picker.tsx
 msgid "About spaces"
-msgstr ""
+msgstr "Acerca de los espacios"
 
 #: src/pages/ModelSettingsOverlay.tsx
 msgid "Active model"
@@ -6016,7 +6016,7 @@ msgstr "Permitir acciones de compra sin preguntar"
 
 #: src/pages/memory-providers/HonchoSettingsForm.tsx
 msgid "An existing Honcho peer to read from. Mycellios never writes to it."
-msgstr ""
+msgstr "Una identidad de Honcho existente de la que leer. Mycellios nunca escribe en ella."
 
 #: src/pages/model-settings/connection-controls.tsx
 #: src/pages/Onboarding.tsx
@@ -6082,7 +6082,7 @@ msgstr "Elige un Mico…"
 
 #: src/components/ModelCredits.tsx
 msgid "Choose your model connection"
-msgstr ""
+msgstr "Elige cómo conectar los modelos"
 
 #: src/pages/ModelSettingsOverlay.tsx
 msgid "Configured by deployment"
@@ -6090,7 +6090,7 @@ msgstr "Configurado por el despliegue"
 
 #: src/pages/SettingsOverlay.tsx
 msgid "Confirmations"
-msgstr ""
+msgstr "Confirmaciones"
 
 #: src/pages/shell/message-cards.tsx
 msgid "Connected. Its tools are available from your next message."
@@ -6128,7 +6128,7 @@ msgstr "Crear nuevo espacio"
 
 #: src/pages/Auth.tsx
 msgid "Create your Mycellios account"
-msgstr ""
+msgstr "Crea tu cuenta de Mycellios"
 
 #: src/pages/ModelSettingsOverlay.tsx
 msgid "Deployment default"
@@ -6137,7 +6137,7 @@ msgstr "Predeterminado del despliegue"
 #. placeholder {0}: selected.providerName ?? selected.provider
 #: src/pages/model-settings/use-model-settings.ts
 msgid "Disconnected {0}."
-msgstr ""
+msgstr "{0} desconectado."
 
 #: src/pages/shell/task-cost-footer.tsx
 msgid "Estimated AI cost"
@@ -6156,7 +6156,7 @@ msgstr "Marcar acciones inesperadas"
 #: src/pages/model-settings/compatible-model-fields.tsx
 #: src/pages/Onboarding.tsx
 msgid "Gateway URL"
-msgstr ""
+msgstr "URL de la pasarela"
 
 #: src/pages/Welcome.tsx
 msgid "Get started"
@@ -6168,11 +6168,11 @@ msgstr "Grupos"
 
 #: src/components/ModelCredits.tsx
 msgid "Hosted credits (USD)"
-msgstr ""
+msgstr "Créditos incluidos (USD)"
 
 #: src/components/SignupSurvey.tsx
 msgid "How will you use Mycellios?"
-msgstr ""
+msgstr "¿Cómo vas a usar Mycellios?"
 
 #: src/pages/shell/task-cost-footer.tsx
 msgid "Includes all model calls for this task. Gas and external services are separate."
@@ -6196,7 +6196,7 @@ msgstr "Conoce a tus Micos: asistentes para pensar, crear y resolver tareas."
 
 #: src/pages/Onboarding.tsx
 msgid "Model requests use your Mycellios credits."
-msgstr ""
+msgstr "Las peticiones a los modelos usan tus créditos de Mycellios."
 
 #: src/pages/model-settings/use-model-settings.ts
 msgid "Model updated."
@@ -6237,7 +6237,7 @@ msgstr "No se encontraron proveedores."
 
 #: src/pages/MessagingSettingsOverlay.tsx
 msgid "No team conversations yet."
-msgstr ""
+msgstr "Aún no hay conversaciones de equipo."
 
 #: src/pages/ModelBackupsSettings.tsx
 msgid "Not connected"
@@ -6256,7 +6256,7 @@ msgstr "Solo se pueden eliminar los espacios vacíos. Elimina primero sus Micos 
 #: src/pages/model-settings/connection-controls.tsx
 #: src/pages/Onboarding.tsx
 msgid "Open <0>{0}</0> to finish signing in."
-msgstr ""
+msgstr "Abre <0>{0}</0> para terminar de iniciar sesión."
 
 #: src/pages/Onboarding.tsx
 msgid "Opening chat…"
@@ -6272,7 +6272,7 @@ msgstr "Pega la dirección del servidor de modelos. Se añadirá /v1 si hace fal
 
 #: src/pages/shell/quote-selection-button.tsx
 msgid "Quote"
-msgstr ""
+msgstr "Citar"
 
 #: src/pages/ModelBackupsSettings.tsx
 msgid "Remove {full}"
@@ -6280,7 +6280,7 @@ msgstr "Quitar {full}"
 
 #: src/pages/McpOAuthCallback.tsx
 msgid "Return to Mycellios"
-msgstr ""
+msgstr "Volver a Mycellios"
 
 #: src/components/ApprovalRulesSettings.tsx
 msgid "Run actions without asking"
@@ -6308,7 +6308,7 @@ msgstr "Documentos compartidos"
 
 #: src/pages/Auth.tsx
 msgid "Sign in to Mycellios"
-msgstr ""
+msgstr "Inicia sesión en Mycellios"
 
 #: src/pages/ModelBackupsSettings.tsx
 msgid "Space changed. Reopen Models to load its backup list."
@@ -6328,19 +6328,19 @@ msgstr "Empieza con una pregunta, una idea o algo que quieras hacer."
 
 #: src/pages/MessagingSettingsOverlay.tsx
 msgid "Team conversations"
-msgstr ""
+msgstr "Conversaciones de equipo"
 
 #: src/pages/memory-providers/HonchoSettingsForm.tsx
 msgid "The shared peer and IDs starting with bot- are reserved for the agent."
-msgstr ""
+msgstr "La identidad compartida y los ID que empiezan por bot- están reservados para el Mico."
 
 #: src/pages/ModelSettingsOverlay.tsx
 msgid "Thinking: {activeThinkingLabel}"
-msgstr ""
+msgstr "Razonamiento: {activeThinkingLabel}"
 
 #: src/pages/model-settings/connection-controls.tsx
 msgid "This subscription sign-in is not available yet. Use a deployment credential or choose another provider."
-msgstr ""
+msgstr "Este inicio de sesión por suscripción aún no está disponible. Usa una credencial del servidor o elige otro proveedor."
 
 #: src/pages/ModelBackupsSettings.tsx
 msgid "Tried in order if the active model fails."
@@ -6352,7 +6352,7 @@ msgstr "No disponible"
 
 #: src/pages/Onboarding.tsx
 msgid "Use another provider"
-msgstr ""
+msgstr "Usar otro proveedor"
 
 #: src/pages/Auth.tsx
 msgid "Use email code"
@@ -6360,15 +6360,15 @@ msgstr "Usar código por correo"
 
 #: src/pages/Onboarding.tsx
 msgid "Use hosted credits"
-msgstr ""
+msgstr "Usar los créditos incluidos"
 
 #: src/components/ModelCredits.tsx
 msgid "Use hosted credits (USD)"
-msgstr ""
+msgstr "Usar los créditos incluidos (USD)"
 
 #: src/pages/Onboarding.tsx
 msgid "Use Mycellios account"
-msgstr ""
+msgstr "Usar la cuenta de Mycellios"
 
 #: src/pages/Auth.tsx
 msgid "Use password"
@@ -6388,7 +6388,7 @@ msgstr "Usar tu propia clave"
 
 #: src/components/SignupSurvey.tsx
 msgid "Welcome to Mycellios"
-msgstr ""
+msgstr "Te damos la bienvenida a Mycellios"
 
 #: src/pages/shell/transcript.tsx
 msgid "The last run failed before saving a message."
@@ -6400,7 +6400,7 @@ msgstr "¿En qué trabajamos?"
 
 #: src/components/SignupSurvey.tsx
 msgid "What would you like help with?"
-msgstr ""
+msgstr "¿En qué quieres que te ayudemos?"
 
 msgid "Set up your assistant"
 msgstr "Prepara tu asistente"
@@ -7396,7 +7396,7 @@ msgstr "Esta conversación es demasiado larga para el modelo. Volver a intentarl
 
 #: src/pages/Welcome.tsx
 msgid "Meet Mico. Your space to think, create, and get things done."
-msgstr ""
+msgstr "Conoce a Mico. Tu espacio para pensar, crear y sacar el trabajo adelante."
 
 msgid "Test Micos"
 msgstr "Micos de prueba"
@@ -22027,3 +22027,71 @@ msgstr "Mostrar el resultado de {name}"
 #: src/components/TaskReportCard.tsx
 msgid "Hide the result from {name}"
 msgstr "Ocultar el resultado de {name}"
+
+#: src/components/markdown-link-prompt.tsx
+msgid "Copy diagram source"
+msgstr "Copiar el código del diagrama"
+
+#: src/components/markdown-link-prompt.tsx
+msgid "Table"
+msgstr "Tabla"
+
+#: src/components/markdown-link-prompt.tsx
+msgid "Row"
+msgstr "Fila"
+
+#: src/components/markdown-link-prompt.tsx
+msgid "No rows"
+msgstr "Sin filas"
+
+#: src/components/markdown-link-prompt.tsx
+msgid "Copy rows"
+msgstr "Copiar las filas"
+
+#: src/components/markdown-link-prompt.tsx
+msgid "Download CSV"
+msgstr "Descargar CSV"
+
+#: src/components/markdown-link-prompt.tsx
+msgid "Expand table"
+msgstr "Ampliar la tabla"
+
+#: src/components/markdown-link-prompt.tsx
+msgid "Close table"
+msgstr "Cerrar la tabla"
+
+#: src/components/markdown-link-prompt.tsx
+msgid "{count, plural, one {# row} other {# rows}}"
+msgstr "{count, plural, one {# fila} other {# filas}}"
+
+#: src/components/markdown-link-prompt.tsx
+msgid "{from}–{to} of {total} rows"
+msgstr "{from}–{to} de {total} filas"
+
+#: src/components/markdown-link-prompt.tsx
+msgid "Page {page} of {pages}"
+msgstr "Página {page} de {pages}"
+
+#: src/components/markdown-link-prompt.tsx
+msgid "Sort by {column}"
+msgstr "Ordenar por {column}"
+
+#: src/components/markdown-link-prompt.tsx
+msgid "Sorted by {column}, ascending"
+msgstr "Ordenado por {column}, ascendente"
+
+#: src/components/markdown-link-prompt.tsx
+msgid "Sorted by {column}, descending"
+msgstr "Ordenado por {column}, descendente"
+
+#: src/components/markdown-link-prompt.tsx
+msgid "Sort cleared"
+msgstr "Orden original"
+
+#: src/pages/settings/TransferSettings.tsx
+msgid "No file chosen"
+msgstr "Ningún archivo elegido"
+
+#: src/pages/McpServersOverlay.tsx
+msgid "e.g. Mobbin"
+msgstr "p. ej., Mobbin"

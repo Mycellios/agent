@@ -188,12 +188,12 @@ export function TasksWorkspace({
     <section className="rk-tasks-workspace" data-testid="tasks-workspace" aria-label={t`Tasks`}>
       <header
         data-testid="conversation-header"
-        className={`rk-tasks-header rk-window-buttons-clear ${desktopDragClass()}`}
+        className={`rk-page-header rk-tasks-header rk-window-buttons-clear ${desktopDragClass()}`}
       >
         <Button
           variant="ghost"
           size="icon-sm"
-          className="app-no-drag"
+          className="app-no-drag max-md:-ms-3"
           aria-label={t`Back to chat`}
           onClick={onExit}
         >
@@ -213,7 +213,7 @@ export function TasksWorkspace({
         <Button
           variant="ghost"
           size="icon-sm"
-          className="app-no-drag"
+          className="app-no-drag max-md:hidden"
           aria-label={agentsOpen ? t`Hide Micos` : t`Show Micos`}
           aria-expanded={agentsOpen}
           onClick={onToggleAgents}

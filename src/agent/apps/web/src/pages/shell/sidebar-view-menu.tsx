@@ -114,7 +114,7 @@ export function SidebarViewMenu({ folders, onMarkAllRead, hasUnread, mobile = fa
       {active ? <span aria-hidden="true" data-sidebar-filter-on className="absolute end-1 top-1 size-1.5 rounded-full bg-primary" /> : null}
     </PopoverTrigger>
     <PopoverContent align="end" aria-label={t`Filter and sort chats`}
-      className={`app-no-drag max-h-[min(70dvh,var(--available-height))] max-w-[calc(100vw-24px)] gap-0 overflow-y-auto p-1 ${listing ? "w-72" : "w-60"}`}>
+      className="app-no-drag max-h-[min(70dvh,var(--available-height))] w-72 max-w-[calc(100vw-24px)] gap-0 overflow-y-auto p-1">
       {view !== "menu" ? <button type="button" onClick={() => setView("menu")} aria-label={t`Back`}
         className="mb-1 flex h-8 w-full shrink-0 items-center gap-1.5 rounded-md px-1.5 text-start text-sm font-medium outline-none hover:bg-muted focus-visible:bg-muted">
         <ChevronLeft size={15} aria-hidden="true" className="text-muted-foreground rtl:rotate-180" />{titles[view]}

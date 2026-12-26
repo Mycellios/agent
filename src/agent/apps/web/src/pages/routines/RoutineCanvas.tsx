@@ -38,7 +38,7 @@ export function RoutineCanvas(props: Props) {
   const selected = props.routines.find(routine => routine.id === props.selectedId) ?? props.routines[0];
   const fit = (all = false) => {
     const points = routinesRef.current.flatMap((routine, index) => !all && routine.id !== selected?.id ? [] : [nodePoint(positionsRef.current, routine.id, "trigger", index), nodePoint(positionsRef.current, routine.id, "agent", index)]);
-    setView(fitDiagram(points, root.current?.clientWidth ?? 0, root.current?.clientHeight ?? 0));
+    setView(fitDiagram(points, root.current?.clientWidth ?? 0, root.current?.clientHeight ?? 0, all ? undefined : 1));
   };
   useLayoutEffect(() => {
     const element = root.current;
@@ -118,13 +118,13 @@ export function RoutineCanvas(props: Props) {
         return <section key={key} data-testid={`routine-node-${kind}`} data-routine-id={routine.id} data-selected={routine.id === selected?.id || undefined} role="group" tabIndex={0} aria-label={kind === "trigger" ? routine.name : `${props.bot.name}: ${routine.name}`} className="rk-routine-node" style={{ left: point.x, top: point.y, width: NODE_WIDTH, minHeight: NODE_HEIGHT }} onFocus={() => props.onSelect(routine.id)} onClick={() => props.onSelect(routine.id)} onPointerDown={event => start(event, key, point)} onPointerMove={move} onPointerUp={end} onPointerCancel={end} onKeyDown={event => keyMove(event, key, point, routine.id)}>
           <header className="flex items-center gap-2 border-b border-border px-3 py-2.5">
             {kind === "trigger" ? <Clock3 size={20} className="shrink-0 text-muted-foreground" /> : <BotAvatar identity={props.bot.id} color={props.bot.color} size={26} status={props.bot.status} />}
-            <div className="min-w-0 flex-1"><span className="block truncate text-[10px] text-muted-foreground">{kind === "trigger" ? routine.active ? t`Active` : t`Paused` : routine.modelId ?? props.bot.modelId ?? t`General model`}</span><strong className="block truncate text-xs font-medium">{kind === "trigger" ? routine.name : props.bot.name}</strong></div>
+            <div className="min-w-0 flex-1"><span className="block truncate text-[11px] text-muted-foreground">{kind === "trigger" ? routine.active ? t`Active` : t`Paused` : routine.modelId ?? props.bot.modelId ?? t`General model`}</span><strong className="block truncate text-xs font-medium">{kind === "trigger" ? routine.name : props.bot.name}</strong></div>
           </header>
           <div className="flex min-h-32 flex-col gap-2 p-3 text-xs">
             <p className="line-clamp-2 text-muted-foreground">{kind === "trigger" ? `${routineDiagramSummary(routine, i18n.locale)} · ${routine.timezone}` : routine.prompt}</p>
             <p className="line-clamp-3 whitespace-pre-wrap break-words">{kind === "trigger" ? routine.prompt : props.output(routine.id) || t`Results will appear here after the first run.`}</p>
             <div className="mt-auto flex items-center justify-between gap-2 pt-1">
-              {kind === "trigger" ? <><Button variant="ghost" size="xs" onClick={() => props.onEdit(routine)}>{t`Edit`}</Button><Button variant="secondary" size="xs" disabled={!props.canRun(routine.id)} onClick={() => props.onRun(routine)}>{t`Run`}</Button></> : props.status(routine.id)}
+              {kind === "trigger" ? <><Button variant="ghost" size="xs" className="max-md:min-h-10" onClick={() => props.onEdit(routine)}>{t`Edit`}</Button><Button variant="secondary" size="xs" className="max-md:min-h-10" disabled={!props.canRun(routine.id)} onClick={() => props.onRun(routine)}>{t`Run`}</Button></> : props.status(routine.id)}
             </div>
           </div>
           <span aria-hidden="true" className={`rk-routine-port ${kind === "trigger" ? "-right-1" : "-left-1"}`} />
@@ -132,11 +132,11 @@ export function RoutineCanvas(props: Props) {
       }))}
     </div>
     <div className="absolute bottom-4 end-4 flex flex-col gap-1">
-      <IconTooltip label={t`Zoom in`}><Button variant="outline" size="icon-sm" aria-label={t`Zoom in`} onClick={() => zoom(1.2)}><Plus size={16} /></Button></IconTooltip>
-      <IconTooltip label={t`Zoom out`}><Button variant="outline" size="icon-sm" aria-label={t`Zoom out`} onClick={() => zoom(1 / 1.2)}><Minus size={16} /></Button></IconTooltip>
-      <IconTooltip label={t`Fit diagram`}><Button variant="outline" size="icon-sm" aria-label={t`Fit diagram`} onClick={() => fit(true)}><Maximize size={15} /></Button></IconTooltip>
-      <span className="text-center text-[10px] text-muted-foreground">{Math.round(view.scale * 100)}%</span>
+      <IconTooltip label={t`Zoom in`}><Button variant="outline" size="icon-sm" className="max-md:size-10" aria-label={t`Zoom in`} onClick={() => zoom(1.2)}><Plus size={16} /></Button></IconTooltip>
+      <IconTooltip label={t`Zoom out`}><Button variant="outline" size="icon-sm" className="max-md:size-10" aria-label={t`Zoom out`} onClick={() => zoom(1 / 1.2)}><Minus size={16} /></Button></IconTooltip>
+      <IconTooltip label={t`Fit diagram`}><Button variant="outline" size="icon-sm" className="max-md:size-10" aria-label={t`Fit diagram`} onClick={() => fit(true)}><Maximize size={15} /></Button></IconTooltip>
+      <span className="text-center text-[11px] tabular-nums text-muted-foreground">{Math.round(view.scale * 100)}%</span>
     </div>
-    {selected ? <Button variant="outline" size="sm" className="absolute bottom-4 start-4 max-w-[calc(100%-80px)] rounded-full bg-background text-xs font-normal" onClick={() => props.onAsk(selected)}>{t`Ask the agent to edit this routine`}</Button> : null}
+    {selected ? <Button variant="outline" size="sm" className="absolute bottom-4 start-4 max-md:min-h-10 max-md:whitespace-normal max-w-[calc(100%-80px)] rounded-full bg-background text-xs font-normal" onClick={() => props.onAsk(selected)}>{t`Ask the agent to edit this routine`}</Button> : null}
   </div>;
 }

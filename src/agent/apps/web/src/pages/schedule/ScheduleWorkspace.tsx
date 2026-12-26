@@ -275,11 +275,11 @@ export function ScheduleWorkspace({
       data-empty={!loading && !error && data?.routines.length === 0}
     >
       <header
-        className={`rk-schedule-header rk-window-buttons-clear ${desktopDragClass()}`}
+        className={`rk-page-header rk-schedule-header rk-window-buttons-clear ${desktopDragClass()}`}
         data-testid="conversation-header"
       >
         <Button
-          className="app-no-drag"
+          className="app-no-drag max-md:-ms-3"
           variant="ghost"
           size="icon-sm"
           aria-label={t`Back to chat`}
@@ -351,7 +351,7 @@ export function ScheduleWorkspace({
               {rangeText}
             </p>
           </div>
-          <fieldset className="rk-schedule-tabs" aria-label={t`Calendar view`}>
+          <fieldset className="rk-segments" aria-label={t`Calendar view`}>
             {(["day", "week", "month"] as const).map((mode) => (
               <button
                 type="button"

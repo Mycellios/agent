@@ -192,8 +192,8 @@ export function MemorySettingsOverlay({
         </div>
       ) : null}
 
-      <div className="rk-scroll min-h-0 flex-1 overflow-y-auto overscroll-contain px-6 pb-6 pt-6 sm:px-8 sm:pb-8">
-        <div className="min-w-0 max-w-xl space-y-5">
+      <div className={embedded ? undefined : "rk-scroll min-h-0 flex-1 overflow-y-auto overscroll-contain px-6 pb-6 pt-6 sm:px-8 sm:pb-8"}>
+        <div className={`min-w-0 space-y-5 ${embedded ? "" : "max-w-xl"}`}>
           {error ? <p className="text-[13px] text-destructive">{error}</p> : null}
 
           <SpaceMemorySection />
@@ -203,7 +203,7 @@ export function MemorySettingsOverlay({
           {config === undefined ? (
             <LoadingSkeleton label={t`Loading memory settings…`} layout="settings" />
           ) : config ? (
-            <section className="rounded-xl border border-border px-4 py-4">
+            <section data-slot="settings-group-content" className="rounded-xl border border-border px-4 py-4">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <h3 className="text-heading3 font-medium text-foreground">
                   {registration?.name ?? config.provider}
@@ -246,7 +246,7 @@ export function MemorySettingsOverlay({
               <Trans>Connect memory provider</Trans>
             </Button>
           ) : registration ? (
-            <section className="rounded-xl border border-border px-4 py-4">
+            <section data-slot="settings-group-content" className="rounded-xl border border-border px-4 py-4">
               <h3 className="text-heading3 font-medium text-foreground">
                 <SettingsLabel
                   name={t`Memory provider`}
@@ -299,7 +299,6 @@ export function MemorySettingsOverlay({
       <div
         data-testid="memory-settings"
         onInputCapture={() => setDirty(true)}
-        className="flex min-h-0 flex-1 flex-col overflow-hidden"
       >
         {body}
       </div>

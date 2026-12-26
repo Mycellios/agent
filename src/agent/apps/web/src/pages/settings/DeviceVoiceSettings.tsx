@@ -181,13 +181,13 @@ export function DeviceVoiceSettings({ accountId, previewBotId, spaceId, onModels
           <p className="text-sm">{t`Mycellios sends recordings of up to 30 seconds to the network and uses your credits. Spanish and English.`}</p>
           <p className="text-sm">{t`Preview uses your Mycellios credits.`}</p>
           <div className="flex flex-wrap gap-2">
-            <Button size="sm" className="min-h-11" onClick={() => {
+            <Button size="sm" className="max-md:min-h-11" onClick={() => {
               save({ networkSpeechAccount: accountId, networkTranscriptionAccount: accountId,
                 networkAntseedSpeechAccount: "", realtimeCalls: false,
                 dictationLanguage: language === "es" ? "es" : "en" });
               setConfirmNetwork(false);
             }}>{t`Use Mycellios credits`}</Button>
-            <Button size="sm" className="min-h-11" variant="ghost" onClick={() => setConfirmNetwork(false)}>{t`Cancel`}</Button>
+            <Button size="sm" className="max-md:min-h-11" variant="ghost" onClick={() => setConfirmNetwork(false)}>{t`Cancel`}</Button>
           </div>
         </div>}
       </SettingsRow>
@@ -220,16 +220,16 @@ export function DeviceVoiceSettings({ accountId, previewBotId, spaceId, onModels
         {conversationOutput === "device" ? <OptionSelect aria-label={t`Device voice`} value={listedVoices.some(v => v.voiceURI === value.deviceVoice) ? value.deviceVoice : "default"} className="min-w-0 max-w-full flex-1"
           options={[{ value: "default", label: t`Automatic` }, ...listedVoices.map(voice => ({ value: voice.voiceURI, label: `${voice.name} · ${voice.lang}` }))]}
           onValueChange={deviceVoice => save({ deviceVoice })} /> : <span className="max-w-32 truncate text-sm text-muted-foreground">{networkSelected ? "Kokoro" : conversationOutput === "local" ? "Supertonic 3" : t`Configured provider voice`}</span>}
-        <Button variant="outline" size="sm" className="min-h-11 shrink-0" disabled={!canPreview || confirmNetwork} onClick={() => { if (previewRunning.current) stopPreview(); else void previewVoice(); }}>{previewing ? t`Stop` : t`Listen`}</Button>
+        <Button variant="outline" size="sm" className="shrink-0 max-md:min-h-11" disabled={!canPreview || confirmNetwork} onClick={() => { if (previewRunning.current) stopPreview(); else void previewVoice(); }}>{previewing ? t`Stop` : t`Listen`}</Button>
       </div>} description={networkSelected ? t`Preview uses your Mycellios credits.` : conversationOutput === "provider" ? t`Reply text is sent to your connected voice provider, which may charge your account.` : undefined} />}
       </>}
       <MicrophoneTest key={JSON.stringify([accountId, spaceId])} />
       {onOpen && qwenLive && !confirmNetwork ? <div className="p-3">
-        <Button className="min-h-11 w-full" disabled={sampling || Boolean(operation)} onClick={onOpen}>
+        <Button className="w-full max-md:min-h-11" disabled={sampling || Boolean(operation)} onClick={onOpen}>
           {t`Start talking`}{voiceTarget?.name ? ` · ${voiceTarget.name}` : ""}
         </Button>
       </div> : onOpen ? <SettingsRow label={voiceTarget?.name ?? t`Talk with your Mico`}
-        control={<Button className="min-h-11 w-full sm:w-auto" disabled={sampling || previewing || confirmNetwork || Boolean(operation)} onClick={onOpen}>{t`Start talking`}</Button>} />
+        control={<Button className="w-full max-md:min-h-11 sm:w-auto" disabled={sampling || previewing || confirmNetwork || Boolean(operation)} onClick={onOpen}>{t`Start talking`}</Button>} />
         : <p className="px-4 py-3 text-sm text-muted-foreground">{t`Open a Mico chat to start a call.`}</p>}
     </SettingsGroup>
     <Disclosure collapsibleInSettings summary={t`Advanced settings`} className="rk-settings-details" summaryClassName="w-full py-3 text-sm font-medium">

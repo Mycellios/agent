@@ -48,8 +48,8 @@ export function SubagentCard({ block }: { block: SubagentBlock }) {
               failed
                 ? "bg-destructive/15 text-destructive"
                 : running
-                  ? "bg-warning/15 text-warning"
-                  : "bg-success/15 text-success"
+                  ? "bg-warning/15 text-warning-text"
+                  : "bg-success/15 text-success-text"
             }`}
           >
             {running ? (

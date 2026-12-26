@@ -142,8 +142,8 @@ export function ServerConnections({ rail = false }: { rail?: boolean }) {
       {loadError ? <div role="alert" className="px-3 py-2 text-xs text-destructive">{t`Could not load servers.`} <button type="button" className="underline" onClick={retry}>{t`Retry`}</button></div> : !data ? <p role="status" className="px-3 py-2 text-xs">{t`Loading…`}</p> : <>
         {current ? <div className="rk-server-row" data-current="">
           <span className="rk-server-mark" style={{ backgroundColor: serverColor(current) }}/>
-          <span className="min-w-0 flex-1 truncate text-sm font-medium">{serverDisplayName(current)}</span>
-          <span className="shrink-0 text-xs text-muted-foreground">{t`Connected`}</span>
+          <span className="min-w-0 flex-1 truncate text-sm font-medium" title={serverDisplayName(current)}>{serverDisplayName(current)}</span>
+          <Check size={14} className="shrink-0 text-muted-foreground" aria-hidden /><span className="sr-only">{t`Connected`}</span>
           {options(current)}
         </div> : null}
         {others.map(entry => <div key={entry.serverUrl} className="rk-server-row">

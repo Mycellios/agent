@@ -16,7 +16,7 @@ import {
   NativeSelect,
   NativeSelectOption,
 } from "@mycellios/ui-web";
-import { Download, Upload } from "lucide-react";
+import { Download, FileUp, Upload } from "lucide-react";
 import { type FormEvent, useEffect, useRef, useState } from "react";
 import { SettingsGroup, SettingsRow } from "../../components/SettingsRows";
 import { useSpaceRpc } from "../../lib/space-rpc";
@@ -70,6 +70,7 @@ export function TransferSettingsPanel() {
     done: TransferSummary | null;
   }>({ busy: false, error: null, done: null });
 
+  const fileInput = useRef<HTMLInputElement>(null);
   const [file, setFile] = useState<{ name: string; text: string } | null>(null);
   const [importPassphrase, setImportPassphrase] = useState("");
   const [preview, setPreview] = useState<TransferPreviewOutput | null>(null);
@@ -224,7 +225,7 @@ export function TransferSettingsPanel() {
       </p>
 
       <SettingsGroup title={t`Export`}>
-        <form className="space-y-3 px-1" onSubmit={(event) => void runExport(event)}>
+        <form className="divide-y divide-border" onSubmit={(event) => void runExport(event)}>
           <SettingsRow
             label={t`What to export`}
             control={
@@ -258,6 +259,7 @@ export function TransferSettingsPanel() {
             />
           ) : null}
           <SettingsRow
+            layout="inline"
             label={t`Include conversations`}
             description={t`The text of each chat and side conversation. Tool steps are left out.`}
             control={
@@ -297,64 +299,78 @@ export function TransferSettingsPanel() {
               </ul>
             </SettingsRow>
           ) : null}
-          <div className="grid gap-2 sm:grid-cols-2">
-            <Input
-              type="password"
-              autoComplete="new-password"
-              value={exportPassphrase}
-              onChange={(event) => setExportPassphrase(event.target.value)}
-              aria-label={t`Passphrase`}
-              placeholder={t`Passphrase (at least ${TRANSFER_PASSPHRASE_MIN_LENGTH} characters)`}
-            />
-            <Input
-              type="password"
-              autoComplete="new-password"
-              value={exportRepeat}
-              onChange={(event) => setExportRepeat(event.target.value)}
-              aria-label={t`Repeat passphrase`}
-              placeholder={t`Repeat passphrase`}
-              aria-invalid={passphraseMismatch || undefined}
-            />
+          <div className="space-y-3 py-4">
+            <div className="grid gap-2 sm:grid-cols-2">
+              <Input
+                type="password"
+                autoComplete="new-password"
+                value={exportPassphrase}
+                onChange={(event) => setExportPassphrase(event.target.value)}
+                aria-label={t`Passphrase`}
+                placeholder={t`Passphrase (at least ${TRANSFER_PASSPHRASE_MIN_LENGTH} characters)`}
+              />
+              <Input
+                type="password"
+                autoComplete="new-password"
+                value={exportRepeat}
+                onChange={(event) => setExportRepeat(event.target.value)}
+                aria-label={t`Repeat passphrase`}
+                placeholder={t`Repeat passphrase`}
+                aria-invalid={passphraseMismatch || undefined}
+              />
+            </div>
+            {passphraseMismatch ? (
+              <p className="text-sm text-destructive">{t`The passphrases do not match.`}</p>
+            ) : null}
+            <p className="text-xs text-muted-foreground">{t`Keep the passphrase safe. Without it, nobody (not even Mycellios) can open the file.`}</p>
+            <Button
+              type="submit"
+              size="sm"
+              disabled={
+                exportState.busy ||
+                passphraseShort ||
+                exportRepeat !== exportPassphrase ||
+                (scope === "mico" && !botId)
+              }
+            >
+              <Download aria-hidden size={14} />
+              {exportState.busy ? t`Exporting…` : t`Export file`}
+            </Button>
+            {exportState.error ? (
+              <p role="alert" className="text-sm text-destructive">
+                {exportState.error}
+              </p>
+            ) : null}
+            {exportState.done ? (
+              <p
+                role="status"
+                className="text-sm text-muted-foreground"
+              >{t`Saved: ${summaryLine(exportState.done)}.`}</p>
+            ) : null}
           </div>
-          {passphraseMismatch ? (
-            <p className="text-sm text-destructive">{t`The passphrases do not match.`}</p>
-          ) : null}
-          <p className="text-xs text-muted-foreground">{t`Keep the passphrase safe. Without it, nobody (not even Mycellios) can open the file.`}</p>
-          <Button
-            type="submit"
-            size="sm"
-            disabled={
-              exportState.busy ||
-              passphraseShort ||
-              exportRepeat !== exportPassphrase ||
-              (scope === "mico" && !botId)
-            }
-          >
-            <Download aria-hidden size={14} />
-            {exportState.busy ? t`Exporting…` : t`Export file`}
-          </Button>
-          {exportState.error ? (
-            <p role="alert" className="text-sm text-destructive">
-              {exportState.error}
-            </p>
-          ) : null}
-          {exportState.done ? (
-            <p
-              role="status"
-              className="text-sm text-muted-foreground"
-            >{t`Saved: ${summaryLine(exportState.done)}.`}</p>
-          ) : null}
         </form>
       </SettingsGroup>
 
       <SettingsGroup title={t`Import`}>
-        <form className="space-y-3 px-1" onSubmit={(event) => void runPreview(event)}>
-          <Input
-            type="file"
-            accept=".mycellios-transfer,application/json"
-            aria-label={t`Transfer file`}
-            onChange={(event) => void chooseFile(event.target.files?.[0])}
-          />
+        <form className="space-y-3 py-4" onSubmit={(event) => void runPreview(event)}>
+          <div className="flex min-w-0 items-center gap-3">
+            <Button type="button" size="sm" variant="outline" className="shrink-0" onClick={() => fileInput.current?.click()}>
+              <FileUp aria-hidden size={14} />
+              {t`Choose file`}
+            </Button>
+            <span className="min-w-0 truncate text-sm text-muted-foreground" title={file?.name}>
+              {file?.name ?? t`No file chosen`}
+            </span>
+            <input
+              ref={fileInput}
+              type="file"
+              tabIndex={-1}
+              accept=".mycellios-transfer,application/json"
+              aria-label={t`Transfer file`}
+              className="hidden"
+              onChange={(event) => void chooseFile(event.target.files?.[0])}
+            />
+          </div>
           <Input
             type="password"
             autoComplete="off"
@@ -382,7 +398,7 @@ export function TransferSettingsPanel() {
         {preview ? (
           <section
             role="status"
-            className="mt-3 space-y-2 rounded-xl border border-border bg-muted p-4 text-sm"
+            className="space-y-2 border-t border-border py-4 text-sm"
             aria-label={t`Transfer contents`}
           >
             <p className="font-medium">{t`From ${preview.source.server || "another server"} (${preview.source.spaceName}), exported ${preview.source.exportedAt.slice(0, 10)}`}</p>
@@ -412,12 +428,12 @@ export function TransferSettingsPanel() {
           </section>
         ) : null}
         {importState.error ? (
-          <p role="alert" className="mt-2 px-1 text-sm text-destructive">
+          <p role="alert" className="pb-4 text-sm text-destructive">
             {importState.error}
           </p>
         ) : null}
         {importState.done ? (
-          <p role="status" className="mt-2 px-1 text-sm text-muted-foreground">
+          <p role="status" className="pb-4 text-sm text-muted-foreground">
             {importState.done}
           </p>
         ) : null}

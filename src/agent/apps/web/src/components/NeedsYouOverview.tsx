@@ -309,12 +309,12 @@ export function DecisionPanel({ state, spaceId, openChat, onClose, selection, ..
   if (selection && !current) return null;
   const heading = t`Waiting on you`;
   return <aside id="pending-decisions" aria-label={heading} data-testid="decision-panel"
-    className="app-no-drag z-30 flex max-w-full h-full min-h-0 w-[clamp(320px,31vw,440px)] shrink-0 flex-col border-s border-border bg-background max-[1100px]:absolute max-[1100px]:end-0 max-[1100px]:inset-y-0">
+    className="app-no-drag z-30 flex max-w-full h-full min-h-0 w-[clamp(320px,31vw,440px)] shrink-0 flex-col border-s border-border bg-background max-md:w-full max-md:border-s-0 max-[1101px]:absolute max-[1101px]:end-0 max-[1101px]:inset-y-0">
     <header className="flex min-h-12 items-center gap-2 border-b border-border px-3">
-      {current && !selection && <Button variant="ghost" size="icon-sm" aria-label={t`Back`} onClick={() => select(null)}><ArrowLeft size={16} /></Button>}
+      {current && !selection && <Button variant="ghost" size="icon-sm" className="max-md:size-11" aria-label={t`Back`} onClick={() => select(null)}><ArrowLeft size={16} /></Button>}
       {current && <BotAvatar identity={current.botId} color={current.botColor} size={26} />}
       <h2 className="min-w-0 flex-1 truncate text-sm font-semibold" dir="auto">{current?.botName ?? heading}</h2>
-      <Button variant="ghost" size="icon-sm" aria-label={t`Close`} onClick={onClose}><X size={16} /></Button>
+      <Button variant="ghost" size="icon-sm" className="max-md:size-11" aria-label={t`Close`} onClick={onClose}><X size={16} /></Button>
     </header>
     <div className="min-h-0 flex-1 overflow-y-auto p-3">
       {current ? <PendingAnswer key={current.key} item={current} client={client}
@@ -368,7 +368,7 @@ export function DecisionList({ state, mobile = false, openChat, onSelect, openMi
   const nameClass = `truncate font-semibold leading-5 text-foreground ${mobile ? "text-sm" : "text-[13px]"}`;
   const previewClass = `leading-4 text-muted-foreground [overflow-wrap:anywhere] ${mobile ? "text-sm leading-5" : "text-xs"}`;
   const pillClass = "inline-flex h-[22px] shrink-0 items-center whitespace-nowrap rounded-full border border-border bg-background px-2 text-[11px] font-medium text-foreground";
-  const time = (since: string) => <time dateTime={since} className="shrink-0 whitespace-nowrap text-[10.5px] font-normal leading-5 text-muted-foreground">
+  const time = (since: string) => <time dateTime={since} className="shrink-0 whitespace-nowrap text-[11px] font-normal leading-5 text-muted-foreground">
     {formatRelativeTime(since)}
   </time>;
   const avatar = (botId: string, color: string) => <span aria-hidden="true" className="col-start-1 flex justify-center pt-0.5">
@@ -396,18 +396,18 @@ export function DecisionList({ state, mobile = false, openChat, onSelect, openMi
           {identity && <span className={nameClass} dir="auto">{item.botName}</span>}
           {mode === "repeat"
             ? <span className={`${previewClass} break-words`} dir="auto">{thread}</span>
-            : <span className={`${previewClass} ${item.kind === "question" ? "line-clamp-2" : "line-clamp-1"}`} dir="auto">{title ? `${title} · ${text}` : text}</span>}
+            : <span className={`${previewClass} line-clamp-2`} dir="auto">{title ? `${title} · ${text}` : text}</span>}
         </span>
         <span className="col-start-3 flex flex-col items-end justify-between gap-0.5">
           <span className={done && !mobile ? "[@media(hover:hover)]:group-hover/entry:invisible group-focus-within/entry:invisible" : ""}>{time(item.since)}</span>
           {label ? <span data-activity-action className={pillClass}>{label}</span> : null}
-          {mode === "held" && canAct ? <span aria-hidden="true" className="h-[22px]" /> : null}
         </span>
+        {mode === "held" && canAct ? <span aria-hidden="true" className={mobile ? "col-span-full h-10" : "col-span-full h-[22px]"} /> : null}
       </button>
       {canAct && <fieldset aria-label={`${actionsLabel} · ${item.botName} · ${thread}`} aria-busy={busy || undefined}
         data-needs-you-actions={item.key} className={`absolute end-1 m-0 min-w-0 border-0 p-0 ${mode === "held" ? "bottom-1" : "top-0"}`}>
         {mode === "held"
-          ? <Button variant="outline" size="sm" className="h-[22px] rounded-full px-2 text-[11px]" disabled={!!pending}
+          ? <Button variant="outline" size="sm" className={`rounded-full px-2 text-[11px] ${mobile ? "h-10" : "h-[22px]"}`} disabled={!!pending}
             onClick={() => void act(item, "raise_anyway")}>{t`Raise anyway`}</Button>
           : <Button variant="ghost" size="icon-sm" className={mobile ? "size-11 text-muted-foreground" : "size-7 text-muted-foreground [@media(hover:hover)]:opacity-0 group-hover/entry:opacity-100 group-focus-within/entry:opacity-100"} disabled={!!pending}
             aria-label={t`Mark as done`} title={t`Mark as done`} onClick={() => void act(item, "done")}>
@@ -428,7 +428,7 @@ export function DecisionList({ state, mobile = false, openChat, onSelect, openMi
           {lead && avatar(item.botId, item.botColor)}
           <span className="col-start-2 flex min-w-0 flex-col">
             {lead && <span className={nameClass} dir="auto">{item.botName}</span>}
-            <span className={`${previewClass} line-clamp-1 font-normal`} dir="auto">{describe(item)}</span>
+            <span className={`${previewClass} line-clamp-2 font-normal`} dir="auto">{describe(item)}</span>
           </span>
           <span className="col-start-3 flex flex-col items-end justify-between gap-0.5">
             {time(item.since)}
@@ -457,7 +457,7 @@ export function DecisionList({ state, mobile = false, openChat, onSelect, openMi
             {avatar(bot.id, bot.color)}
             <span className="col-start-2 flex min-w-0 flex-col">
               <span className={nameClass} dir="auto">{bot.name}</span>
-              <span className={`${previewClass} line-clamp-1`}>{count > 1 ? t`${count} conversations wait for you` : t`A conversation waits for you`}</span>
+              <span className={`${previewClass} line-clamp-2`}>{count > 1 ? t`${count} conversations wait for you` : t`A conversation waits for you`}</span>
             </span>
             <span className="col-start-3 flex items-end"><span data-activity-action className={pillClass}>{t`Review`}</span></span>
           </button>
@@ -475,7 +475,7 @@ export function DecisionList({ state, mobile = false, openChat, onSelect, openMi
               {!group.rows.length && avatar(group.botId, group.color)}
               <span className="col-start-2 flex min-w-0 flex-col">
                 {!group.rows.length && <span className={nameClass} dir="auto">{group.name}</span>}
-                <span className={`${previewClass} line-clamp-1`}>{t`A turn stopped with an error`}</span>
+                <span className={`${previewClass} line-clamp-2`}>{t`A turn stopped with an error`}</span>
               </span>
               <span className="col-start-3 flex items-end text-[11px] tabular-nums text-muted-foreground">{group.failure.count > 1 ? `×${group.failure.count}` : null}</span>
             </button></li>}

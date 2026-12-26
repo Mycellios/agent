@@ -63,7 +63,7 @@ function ConnectorIcon({ name, logo }: { name: string; logo?: string | null }) {
       alt=""
       loading="lazy"
       decoding="async"
-      className="h-9 w-9 shrink-0 rounded-xl bg-accent object-contain"
+      className="h-9 w-9 shrink-0 rounded-xl bg-accent object-contain dark:bg-favicon-plate"
     />
   ) : (
     <div className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-accent text-sm font-semibold text-foreground">
@@ -677,7 +677,7 @@ export function PluginsOverlay({
     const title = (
       <div className="min-w-0 flex-1 text-start">
         <div className="truncate text-[14px] font-medium text-foreground">{label}</div>
-        <div className="truncate text-[13px] text-muted-foreground">{appDescription(item.slug) || <CategoryName category={appCategory(item.slug)} />}</div>
+        <div className="line-clamp-2 text-[13px] leading-snug text-muted-foreground">{appDescription(item.slug) || <CategoryName category={appCategory(item.slug)} />}</div>
       </div>
     );
     return (
@@ -847,7 +847,7 @@ export function PluginsOverlay({
                 alt=""
                 loading="lazy"
                 decoding="async"
-                className="h-9 w-9 shrink-0 rounded-xl bg-accent object-contain"
+                className="h-9 w-9 shrink-0 rounded-xl bg-accent object-contain dark:bg-favicon-plate"
               />
             ) : (
               <div className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-accent text-sm font-semibold text-foreground">

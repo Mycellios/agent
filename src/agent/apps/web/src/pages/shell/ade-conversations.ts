@@ -1,4 +1,5 @@
 import type { Bot, ProjectSummary, SideThread } from "@mycellios/contracts";
+import { visibleTitle } from "../../lib/activity-feed";
 import { conversationStatus, isClosedConversation, type ConversationStatus } from "../../lib/thread-tabs";
 
 export const sections = ["waiting", "working", "recent", "archived"] as const;
@@ -44,7 +45,7 @@ export function adeRows(bots: readonly Bot[], lists: readonly (SideThread[] | un
       seen.add(thread.threadId);
       const archived = isClosedConversation(thread) || thread.state === "closed";
       const mark = archived ? null : conversationStatus(thread);
-      rows.push({ bot, threadId: thread.threadId, main: false, title: thread.title || untitled,
+      rows.push({ bot, threadId: thread.threadId, main: false, title: visibleTitle(thread.title) || untitled,
         project: names.get(thread.projectKey), updatedAt: thread.updatedAt ?? thread.createdAt,
         status: mark, section: archived ? "archived" : sectionFor(mark) });
     }

@@ -214,11 +214,11 @@ export function UsageWorkspace({
   return (
     <section className="rk-usage-workspace" data-testid="usage-workspace" aria-label={t`Usage`}>
       <header
-        className={`rk-usage-header rk-window-buttons-clear ${desktopDragClass()}`}
+        className={`rk-page-header rk-usage-header rk-window-buttons-clear ${desktopDragClass()}`}
         data-testid="conversation-header"
       >
         <Button
-          className="app-no-drag"
+          className="app-no-drag max-md:-ms-3"
           size="icon-sm"
           variant="ghost"
           aria-label={t`Back to chat`}
@@ -344,6 +344,7 @@ export function UsageWorkspace({
                   <p
                     className="rk-usage-hero"
                     data-testid="usage-hero"
+                    data-empty={(filter.metric === "cost" ? knownCost(totals) : knownTokens(totals)) === null || undefined}
                     style={
                       {
                         "--rk-usage-hero-size": `${Math.min(56, 520 / Math.max(1, (filter.metric === "cost" ? money(knownCost(totals)) : compact(knownTokens(totals))).length))}px`,
@@ -401,7 +402,7 @@ export function UsageWorkspace({
                     ))}
                 </div>
               </section>
-              <section className="rk-usage-trend" aria-label={t`Daily trend`}>
+              {report.byProvider.length > 0 && <section className="rk-usage-trend" aria-label={t`Daily trend`}>
                 <div className="rk-usage-section-heading">
                   <h2>{filter.metric === "cost" ? t`Daily cost` : t`Daily tokens`}</h2>
                   <button type="button" onClick={showDaily}>{t`View daily data`}</button>
@@ -413,7 +414,7 @@ export function UsageWorkspace({
                   preciseMoney={preciseMoney}
                   compact={compact}
                 />
-              </section>
+              </section>}
             </div>
             <section aria-label={t`Totals`} className="rk-usage-total-section">
               <h2>{t`Totals`}</h2>
@@ -438,7 +439,7 @@ export function UsageWorkspace({
             <section className="rk-usage-breakdown" aria-label={t`Usage breakdown`}>
               <div className="rk-usage-section-heading">
                 <h2>{t`Breakdown`}</h2>
-                <fieldset className="rk-usage-tabs" aria-label={t`Usage breakdown`}>
+                <fieldset className="rk-segments" aria-label={t`Usage breakdown`}>
                   {(["model", "agent", "day"] as const).map((mode) => (
                     <button
                       type="button"
@@ -451,7 +452,7 @@ export function UsageWorkspace({
                   ))}
                 </fieldset>
               </div>
-              <div className="rk-usage-table-wrap">
+              {rows.length > 0 && <div className="rk-usage-table-wrap">
                 <table ref={table} tabIndex={-1} data-testid="usage-breakdown-table">
                   <caption className="sr-only">
                     {breakdown === "day"
@@ -525,7 +526,7 @@ export function UsageWorkspace({
                     ))}
                   </tbody>
                 </table>
-              </div>
+              </div>}
               {!rows.length ? (
                 <p className="rk-usage-secondary">{t`No usage was recorded in this period.`}</p>
               ) : null}

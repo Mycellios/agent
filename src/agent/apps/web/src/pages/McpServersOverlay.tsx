@@ -492,7 +492,7 @@ export function McpServersOverlay({
                     id="mcp-name"
                     value={name}
                     onChange={(e) => setName(e.target.value)}
-                    placeholder="e.g. Mobbin"
+                    placeholder={t`e.g. Mobbin`}
                   />
                 </Field>
                 <Tabs
@@ -683,7 +683,7 @@ export function McpServersOverlay({
                         ) : null}
                       </Field>
                     ) : (
-                      <div className="grid grid-cols-[.7fr_1fr] gap-2">
+                      <div className="grid gap-2">
                         <Input
                           aria-label={t`Header name`}
                           value={headerName}

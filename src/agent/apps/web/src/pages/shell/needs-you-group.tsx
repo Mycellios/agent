@@ -115,7 +115,7 @@ export function NeedsYouGroup({ activityEntries, groups, mobile = false, openSpa
           : <BotAvatar color={entry.color} identity={entry.botId} size={28} status={entry.status} />}
         <span className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2">
           <span className="truncate text-[13px] font-semibold leading-5 text-foreground" dir="auto">{title(entry)}</span>
-          {entry.since ? <time dateTime={entry.since} className="justify-self-end whitespace-nowrap text-[10.5px] text-muted-foreground">{formatRelativeTime(entry.since)}</time> : <span />}
+          {entry.since ? <time dateTime={entry.since} className="justify-self-end whitespace-nowrap text-[11px] text-muted-foreground">{formatRelativeTime(entry.since)}</time> : <span />}
           <span data-needs-you-preview className="line-clamp-2 break-words text-xs leading-4 text-muted-foreground" dir="auto">{describe(entry)}</span>
           <span aria-hidden="true" className="inline-flex h-[22px] items-center gap-1 self-end whitespace-nowrap rounded-full border border-border bg-background px-2 text-[11px] font-medium text-foreground">
             <ActionIcon size={12} strokeWidth={2} />{actionLabel(entry)}

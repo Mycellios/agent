@@ -427,11 +427,11 @@ export const Transcript = memo(function Transcript({
     });
   }, []);
   // A jump to a folded member opens its row first; the scroll effect then finds the message.
+  const targetExchange = scrollRequest && exchangeOf.get(scrollRequest.messageId)?.key;
   useLayoutEffect(() => {
-    const key = scrollRequest && exchangeOf.get(scrollRequest.messageId)?.key;
-    if (!key) return;
-    setOpenExchanges((open) => (open.has(key) ? open : new Set(open).add(key)));
-  }, [scrollRequest, exchangeOf]);
+    if (!targetExchange) return;
+    setOpenExchanges((open) => (open.has(targetExchange) ? open : new Set(open).add(targetExchange)));
+  }, [scrollRequest, targetExchange]);
   const [openBackground, setOpenBackground] = useState<ReadonlySet<string>>(() => new Set());
   const toggleBackground = useCallback((key: string) => {
     following.current = false;
@@ -616,6 +616,7 @@ export const Transcript = memo(function Transcript({
     if (!scrollRequest || scrolledJump.current === scrollRequest.nonce) return;
     // The closed summary shares the first member's id until the real row mounts.
     if (targetBackground && !openBackground.has(targetBackground)) return;
+    if (targetExchange && !openExchanges.has(targetExchange)) return;
     const element = scrollRef.current;
     const row = element?.querySelector(
       `[data-message-id="${CSS.escape(scrollRequest.messageId)}"]`,
@@ -653,7 +654,7 @@ export const Transcript = memo(function Transcript({
       { duration: 1200 },
     );
     onScrollRequestHandled();
-  }, [messages, scrollRequest, scrollRef, natural, endJumpScroll, onScrollRequestHandled, targetBackground, openBackground, openExchanges]);
+  }, [messages, scrollRequest, scrollRef, natural, endJumpScroll, onScrollRequestHandled, targetBackground, openBackground, targetExchange, openExchanges]);
 
   // Follow actual geometry changes, including keyboard resize and late media,
   // instead of forcing a layout on every streaming commit.
@@ -1125,7 +1126,7 @@ export const Transcript = memo(function Transcript({
                     {[...messageReactions].map(([emoji, count]) => (
                       <span
                         key={emoji}
-                        className="rounded-full border border-border bg-muted px-2 py-0.5 text-xs"
+                        className="rk-emoji rounded-full border border-border bg-muted px-2 py-0.5 text-xs tabular-nums"
                       >
                         {emoji}
                         {count > 1 ? ` ${count}` : ""}

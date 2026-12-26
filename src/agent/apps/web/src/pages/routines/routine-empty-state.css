@@ -14,7 +14,7 @@
 .rk-routine-sample-heading > span { min-width: 0; }
 .rk-routine-sample-heading strong { display: block; margin-top: 2px; color: var(--foreground); font-size: 12px; font-weight: 500; overflow-wrap: anywhere; }
 .rk-routine-sample p { margin-top: 12px; }
-.rk-routine-sample-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 15px; font-size: 10px; }
+.rk-routine-sample-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 15px; font-size: 11px; }
 .rk-routine-sample-foot > svg { width: 12px; height: 12px; color: var(--primary); }
 .rk-routine-sample-days { display: flex; width: 100%; gap: 4px; }
 .rk-routine-sample-days i { width: 4px; height: 4px; border-radius: 50%; background: var(--primary); opacity: .6; }
@@ -50,10 +50,10 @@
   .rk-routine-sample { position: relative; inset: auto; flex: 1; width: auto; max-width: 150px; min-width: 0; padding: 10px; }
   .rk-routine-sample:not(.rk-routine-sample-result)::after { position: absolute; content: ""; top: 50%; inset-inline-start: 100%; width: 16px; border-top: 1px dashed var(--primary); opacity: .6; }
   .rk-routine-sample-heading { flex-direction: column; text-align: center; gap: 6px; }
-  .rk-routine-sample-heading > span { font-size: 9px; }
-  .rk-routine-sample-heading strong { font-size: 10px; }
+  .rk-routine-sample-heading > span { font-size: 11px; }
+  .rk-routine-sample-heading strong { font-size: 11px; }
   .rk-routine-sample p, .rk-routine-sample-foot, .rk-routine-sample-progress { display: none; }
-  .rk-routine-empty-footer { padding-top: 0; font-size: 10px; }
+  .rk-routine-empty-footer { padding-top: 0; }
 }
 @media (prefers-reduced-motion: reduce) {
   .rk-routine-empty * { animation: none !important; }

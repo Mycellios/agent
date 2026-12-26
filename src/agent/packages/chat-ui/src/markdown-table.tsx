@@ -12,6 +12,7 @@ import {
   useState,
 } from "react";
 import { CheckIcon, CopyIcon } from "./icons";
+import { MarkdownLabelsContext } from "./markdown-labels";
 import type { ExtractedTable, HastNode, TableAlign, TableSortDirection } from "./table-utils";
 import {
   columnSortLabel,
@@ -72,6 +73,7 @@ export const TableCard = memo(function TableCard({
 }) {
   const { columns, aligns, rows, schemaKey, dataSignature, numericColumns, minWidths, rowKeys } =
     table;
+  const labels = useContext(MarkdownLabelsContext);
   const [sort, setSort] = useState<SortState>(null);
   const [page, setPage] = useState(0);
   const [expanded, setExpanded] = useState(false);
@@ -127,12 +129,13 @@ export const TableCard = memo(function TableCard({
     const next = nextSort(sort, column);
     setSort(next);
     setPage(0);
+    const name = columnSortLabel(columns, column);
     announce(
-      next
-        ? `Sorted by ${columnSortLabel(columns, column)}, ${
-            next.direction === "asc" ? "ascending" : "descending"
-          }`
-        : "Sort cleared",
+      !next
+        ? labels.sortCleared
+        : next.direction === "asc"
+          ? labels.sortedAscending(name)
+          : labels.sortedDescending(name),
     );
   };
 
@@ -142,7 +145,7 @@ export const TableCard = memo(function TableCard({
       .writeText(tableToTsv(columns, sortedRows))
       .then(() => {
         setCopiedSignature(dataSignature);
-        announce("Copied");
+        announce(labels.copied);
         window.clearTimeout(copiedTimer.current);
         copiedTimer.current = window.setTimeout(() => setCopiedSignature(null), 1500);
       })
@@ -180,19 +183,22 @@ export const TableCard = memo(function TableCard({
   );
 
   const pager = showPagination ? (
-    <div className="rk-table-footer">
+    <>
       <span className="rk-table-range">
-        {safePage * TABLE_PAGE_SIZE + 1}–
-        {Math.min((safePage + 1) * TABLE_PAGE_SIZE, sortedRows.length)} of {sortedRows.length} rows
+        {labels.rowRange(
+          safePage * TABLE_PAGE_SIZE + 1,
+          Math.min((safePage + 1) * TABLE_PAGE_SIZE, sortedRows.length),
+          sortedRows.length,
+        )}
       </span>
       <button
         type="button"
         className="rk-table-tool"
-        aria-label="Previous page"
+        aria-label={labels.previousPage}
         disabled={safePage === 0}
         onClick={() => {
           setPage(safePage - 1);
-          announce(`Page ${safePage} of ${pageCount}`);
+          announce(labels.page(safePage, pageCount));
         }}
       >
         <ChevronLeftIcon />
@@ -200,31 +206,27 @@ export const TableCard = memo(function TableCard({
       <button
         type="button"
         className="rk-table-tool"
-        aria-label="Next page"
+        aria-label={labels.nextPage}
         disabled={safePage >= pageCount - 1}
         onClick={() => {
           setPage(safePage + 1);
-          announce(`Page ${safePage + 2} of ${pageCount}`);
+          announce(labels.page(safePage + 2, pageCount));
         }}
       >
         <ChevronRightIcon />
       </button>
-    </div>
+    </>
   ) : (
-    <div className="rk-table-footer">
-      <span className="rk-table-range">
-        {sortedRows.length} {sortedRows.length === 1 ? "row" : "rows"}
-      </span>
-    </div>
+    <span className="rk-table-range">{labels.rowCount(sortedRows.length)}</span>
   );
 
   const tools = (mode: "card" | "dialog") => (
-    <div className="rk-table-head">
+    <div className="rk-table-tools">
       <button
         type="button"
         className="rk-table-tool"
         onClick={copyRows}
-        aria-label={copied ? "Copied" : "Copy rows"}
+        aria-label={copied ? labels.copied : labels.copyRows}
       >
         {copied ? <CheckIcon /> : <CopyIcon />}
       </button>
@@ -232,7 +234,7 @@ export const TableCard = memo(function TableCard({
         type="button"
         className="rk-table-tool"
         onClick={downloadCsv}
-        aria-label="Download CSV"
+        aria-label={labels.downloadCsv}
       >
         <DownloadIcon />
       </button>
@@ -242,14 +244,14 @@ export const TableCard = memo(function TableCard({
           className="rk-table-tool"
           ref={expandButtonRef}
           onClick={() => setExpanded(true)}
-          aria-label="Expand table"
+          aria-label={labels.expandTable}
         >
           <ExpandIcon />
         </button>
       ) : (
         <DialogClose
           ref={closeButtonRef}
-          aria-label="Close table"
+          aria-label={labels.closeTable}
           render={<button type="button" className="rk-table-tool" />}
         >
           <CloseIcon />
@@ -269,13 +271,16 @@ export const TableCard = memo(function TableCard({
       <div className="rk-table-card rk-table-box" data-testid="table-card">
         {/* Keep the live region in the active view — dialog content is outside the card. */}
         {expanded ? null : status}
-        {tools("card")}
         {/* biome-ignore lint/a11y/noNoninteractiveTabindex: a scrollable region must
             be keyboard-focusable (WCAG 2.1.1 / axe scrollable-region-focusable). */}
-        <section className="rk-table-scroll" aria-label="Table" tabIndex={0}>
+        <section className="rk-table-scroll" aria-label={labels.table} tabIndex={0}>
           {tableView("card")}
         </section>
-        {pager}
+        {/* One strip under the rows: the count or pager, and the tools beside it. */}
+        <div className="rk-table-footer">
+          {pager}
+          {tools("card")}
+        </div>
       </div>
       <DialogContent
         showCloseButton={false}
@@ -283,15 +288,15 @@ export const TableCard = memo(function TableCard({
         finalFocus={expandButtonRef}
         className="rk-table-dialog rk-table-box rk-chat-markdown w-auto sm:max-w-none"
       >
-        <DialogTitle className="rk-table-dialog-title">Table</DialogTitle>
+        <DialogTitle className="rk-table-dialog-title">{labels.table}</DialogTitle>
         {expanded ? status : null}
-        {tools("dialog")}
+        <div className="rk-table-head">{tools("dialog")}</div>
         {/* biome-ignore lint/a11y/noNoninteractiveTabindex: a scrollable region must
             be keyboard-focusable (WCAG 2.1.1 / axe scrollable-region-focusable). */}
-        <section className="rk-table-scroll rk-table-dialog-scroll" aria-label="Table" tabIndex={0}>
+        <section className="rk-table-scroll rk-table-dialog-scroll" aria-label={labels.table} tabIndex={0}>
           {tableView("dialog")}
         </section>
-        {pager}
+        <div className="rk-table-footer">{pager}</div>
       </DialogContent>
     </Dialog>
   );
@@ -332,11 +337,12 @@ function TableView({
   // Sort labels need disambiguation: empty headers and duplicate names would
   // otherwise produce identical or blank "Sort by" announcements.
   const sortLabel = (index: number) => columnSortLabel(columns, index);
+  const labels = useContext(MarkdownLabelsContext);
   return (
-    <table className="rk-table" aria-label="Markdown table">
+    <table className="rk-table" aria-label={labels.table}>
       <thead>
         <tr>
-          <th className="rk-table-gutter" scope="col" aria-label="Row" />
+          <th className="rk-table-gutter" scope="col" aria-label={labels.row} />
           {columns.map((column, i) => (
             <SortableColumnHeader
               key={i}
@@ -353,7 +359,7 @@ function TableView({
         {rows.length === 0 ? (
           <tr>
             <td colSpan={columns.length + 1} className="rk-table-empty">
-              No rows
+              {labels.noRows}
             </td>
           </tr>
         ) : (
@@ -399,12 +405,13 @@ function SortableColumnHeader({
   onToggleSort: () => void;
 }) {
   const rich = !isPlainText(content);
+  const labels = useContext(MarkdownLabelsContext);
   const sortButton = (
     <button
       type="button"
       className={rich ? "rk-table-sort-trigger" : "rk-table-sort"}
       onClick={onToggleSort}
-      aria-label={`Sort by ${column}`}
+      aria-label={labels.sortBy(column)}
     >
       {rich ? null : <span className="rk-table-sort-label">{content}</span>}
       <SortIndicator direction={direction} />

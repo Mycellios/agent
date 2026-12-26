@@ -66,7 +66,7 @@ export function BuiltinDetail({ app, servers, busy, signingIn, access, onBack, o
             <ChevronLeft />
           </Button>
           {app.logo ? (
-            <img src={app.logo} alt="" loading="lazy" decoding="async" className="h-12 w-12 shrink-0 rounded-xl bg-accent object-contain" />
+            <img src={app.logo} alt="" loading="lazy" decoding="async" className="h-12 w-12 shrink-0 rounded-xl bg-accent object-contain dark:bg-favicon-plate" />
           ) : (
             <div className="grid h-12 w-12 shrink-0 place-items-center rounded-xl bg-accent text-base font-semibold text-foreground">{name[0]}</div>
           )}

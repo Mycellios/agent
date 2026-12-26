@@ -318,7 +318,7 @@ export function SidebarRoster({
                   <ContextMenu disabled={!section}>
                     <ContextMenuTrigger
                       render={<CollapsibleTrigger />}
-                      className={`flex min-w-0 items-center gap-2 rounded-lg px-2.5 ${mobile ? "min-h-10 justify-start text-[13px] font-semibold tracking-tight text-muted-foreground" : `justify-between py-1 ${desktop && micos ? "min-h-8 text-[13px]" : "text-xs"} ${section ? "font-medium text-foreground" : "font-normal text-muted-foreground"}`} ${micos ? "col-start-1 row-start-1 w-full" : "flex-1"}`}
+                      className={`flex min-w-0 items-center gap-2 rounded-lg px-2.5 ${mobile ? "min-h-10 justify-start text-[13px] font-semibold tracking-tight text-muted-foreground" : `justify-between py-1 ${desktop && micos ? "min-h-8 text-[13px]" : "text-xs"} ${section ? "font-medium text-foreground" : "font-normal text-muted-foreground"}`} ${micos ? "col-start-1 row-start-1 w-full transition-colors hover:text-foreground focus-visible:text-foreground" : "flex-1"}`}
                       onContextMenu={
                         section
                           ? (event) => event.currentTarget.focus()
@@ -342,7 +342,7 @@ export function SidebarRoster({
                         {collapsed && unread > 0 ? <span className="text-[11px] tabular-nums">{unread}</span> : null}
                         {collapsed ? <Folder size={14} aria-hidden="true" /> : <FolderOpen size={14} aria-hidden="true" />}
                       </span> : (
-                        <ChevronRight size={14} aria-hidden className={`ms-auto shrink-0 ${micos ? "me-7" : ""} ${collapsed ? "" : "rotate-90"}`} />
+                        <ChevronRight size={14} aria-hidden className={`ms-auto shrink-0 ${collapsed ? "" : "rotate-90"}`} />
                       )}
                     </ContextMenuTrigger>
                     {section ? (
@@ -389,7 +389,7 @@ export function SidebarRoster({
                     size="icon-sm"
                     className={
                       group.title
-                        ? `col-start-1 row-start-1 justify-self-end self-center ${mobile ? "size-11" : hoverReveal}`
+                        ? `col-start-1 row-start-1 me-7 justify-self-end self-center ${mobile ? "size-11" : hoverReveal}`
                         : undefined
                     }
                     aria-label={t`Actions for ${title}`}
@@ -658,7 +658,7 @@ export function SidebarRoster({
                             {item.kind === "group" && !compact ? (
                               <span
                                 data-roster-time
-                                className={`tabular-nums ${mobile ? "text-xs text-muted-foreground" : "text-[10.5px] text-faint-foreground/80"}`}
+                                className={`tabular-nums ${mobile ? "text-xs text-muted-foreground" : "text-[11px] text-muted-foreground"}`}
                               >
                                 {formatRosterTime(item.chat.updatedAt)}
                               </span>
@@ -839,9 +839,9 @@ export function SidebarRoster({
       {!mini && !filtering && (chats.length > 0 || directChats) && (
         <section className="mt-2 min-w-0 shrink-0">
           <div className="flex items-center">
-            <Button size="sm" variant="ghost" aria-expanded={chatsOpen} onClick={() => toggleSidebarSection("loose-chats")}
-              className="min-w-0 flex-1 justify-between px-2 text-xs font-medium text-muted-foreground">
-              {t`Chats`}<ChevronRight size={14} aria-hidden className={chatsOpen ? "rotate-90" : ""} />
+            <Button variant="text" aria-expanded={chatsOpen} onClick={() => toggleSidebarSection("loose-chats")}
+              className={`h-auto w-full min-w-0 justify-between gap-2 border-0 px-2.5 text-[13px] aria-expanded:text-muted-foreground hover:text-foreground aria-expanded:hover:text-foreground focus-visible:text-foreground aria-expanded:focus-visible:text-foreground ${mobile ? "min-h-10 font-semibold tracking-tight" : "min-h-8 font-normal"}`}>
+              {t`Chats`}<ChevronRight size={14} aria-hidden className={`size-3.5 ${chatsOpen ? "rotate-90" : ""}`} />
             </Button>
           </div>
           {chats.map(renderGroup)}

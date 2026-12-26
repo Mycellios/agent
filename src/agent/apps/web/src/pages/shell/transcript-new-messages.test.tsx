@@ -88,6 +88,29 @@ describe("background activity in the transcript", () => {
   });
 });
 
+it.each(["m2", "m4"])("highlights the mounted message for a jump to %s inside a Mico exchange, never its summary", (messageId) => {
+  const peer = (seq: number, name: string): ThreadMessage => ({
+    ...message(seq),
+    blocks: [{ kind: "bot_message_received", fromBotId: name.toLowerCase(), fromBotName: name, intent: "status", text: `${name} is done` }],
+  });
+  const work: ThreadMessage = { ...message(3), blocks: [{ kind: "steps", steps: [{ label: "Checked", count: 1 }], durationMs: 1000 }] };
+  const transcript = foldPeerReplies([message(1, "user"), peer(2, "DevOps"), work, peer(4, "Analyst"), message(5)]);
+  vi.stubGlobal("CSS", { escape: (id: string) => id });
+  const animate = vi.fn();
+  const { scrollTo: originalScroll, animate: originalAnimate } = Element.prototype;
+  Object.assign(Element.prototype, { scrollTo: noop, animate });
+  try {
+    const host = renderTranscript({ transcript, unreadAfterSeq: null, showToolActivity: true, scrollRequest: { messageId, nonce: 1 } });
+    const row = host.querySelector(`[data-message-id="${messageId}"]`);
+    expect(row?.textContent).toContain(messageId === "m2" ? "DevOps" : "Analyst");
+    expect(animate).toHaveBeenCalledOnce();
+    expect(animate.mock.contexts[0]).toBe(row);
+    expect(row?.querySelector('[data-testid="peer-exchange"]')).toBeNull();
+  } finally {
+    Object.assign(Element.prototype, { scrollTo: originalScroll, animate: originalAnimate });
+  }
+});
+
 describe("new messages in a long conversation", () => {
   it("paints recent rows first and mounts the older rows in batches", async () => {
     vi.useFakeTimers();
