@@ -4,6 +4,7 @@ import {
 } from "@mycellios/ui-web";
 import { ChevronDown, Columns2, Hourglass, MessageCircle, MessageCirclePlus, MessageSquareText, X } from "lucide-react";
 import { type ReactNode, useEffect, useRef } from "react";
+import { visibleTitle } from "../lib/activity-feed";
 import type { BesideConversations } from "../lib/conversation-pane";
 import { formatRelativeTime } from "../lib/relative-time";
 import { type ConversationRow, conversationStatus, NEW_CONVERSATION_TAB, pickerConversations } from "../lib/thread-tabs";
@@ -21,7 +22,7 @@ export function WaitingForYouBadge({ count, className = "", compact = false }: {
   const label = t`Waiting for you: ${count}`;
   // Beside tabs leave little room: the number stays, its words become the label.
   return <span data-testid="conversations-waiting" title={compact ? label : undefined}
-    className={`inline-flex shrink-0 items-center rounded-full bg-warning/15 px-2 py-0.5 text-[11px] font-medium text-warning ${className}`}>
+    className={`inline-flex shrink-0 items-center rounded-full bg-warning/15 px-2 py-0.5 text-[11px] font-medium text-warning-text ${className}`}>
     {compact ? <><span aria-hidden="true">{count}</span><span className="sr-only">{label}</span></> : label}
   </span>;
 }
@@ -56,7 +57,7 @@ export function ConversationsPane({
   const { t } = useLingui();
   const open = pickerConversations(rows).open;
   const waiting = waitingConversations(rows);
-  const titleOf = (row: Pick<ConversationRow, "title">) => row.title || t`New conversation`;
+  const titleOf = (row: Pick<ConversationRow, "title">) => visibleTitle(row.title) || t`New conversation`;
   const besideRows = beside.ids.flatMap(id => {
     const row = rows.find(item => item.threadId === id);
     return row ? [row] : [];

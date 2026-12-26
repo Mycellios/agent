@@ -8,7 +8,7 @@ import type { RpcClient } from "../../lib/rpc";
 import { localTimezone } from "../../lib/local-timezone";
 import { civilDate } from "../schedule/calendar-dates";
 import { providerColor, providerName } from "../usage/usage-chart";
-import { profileActivity, profileRange, profileShareSvg } from "./profile-activity";
+import { heatMonths, profileActivity, profileRange, profileShareSvg } from "./profile-activity";
 import "./profile.css";
 
 export function ProfileOverview({ name, accountId, bots, timezone, onEdit, disabled = false }: {
@@ -97,7 +97,7 @@ export function ProfileOverview({ name, accountId, bots, timezone, onEdit, disab
       <section className="rk-profile-section"><h3>{t`Activity here`}</h3><p className="rk-profile-caption">{t`${activeDays} active days in the past year`} · {zone}</p>
         <p className="rk-profile-caption">{t`Your account's recorded AI calls here, across devices. Tokens include cache usage.`}</p>
         {stats.partial && <p className="rk-profile-caption" role="status">{t`Some usage is missing. Token totals, rankings and costs show the recorded portion.`}</p>}
-        <div className="rk-profile-calendar"><div ref={heatScroll} className="rk-profile-heat-scroll"><div className="rk-profile-months" aria-hidden="true" style={{ "--weeks": stats.cells.length / 7 } as CSSProperties}>{stats.cells.map((day, i) => day && (day.date.endsWith("-01") || i === stats.cells.findIndex(Boolean)) ? <span key={day.date} style={{ gridColumn: Math.floor(i / 7) + 1 }}>{new Intl.DateTimeFormat(i18n.locale, { month: "short", timeZone: "UTC" }).format(civilDate(day.date))}</span> : null)}</div>
+        <div className="rk-profile-calendar"><div ref={heatScroll} className="rk-profile-heat-scroll"><div className="rk-profile-months" aria-hidden="true" style={{ "--weeks": stats.cells.length / 7 } as CSSProperties}>{heatMonths(stats.cells).map(month => <span key={month.date} style={{ gridColumn: month.week }}>{new Intl.DateTimeFormat(i18n.locale, { month: "short", timeZone: "UTC" }).format(civilDate(month.date))}</span>)}</div>
           <div className="rk-profile-heat" role="group" aria-label={t`Activity calendar`} style={{ "--weeks": stats.cells.length / 7 } as CSSProperties}>{stats.cells.map((day, i) => {
             const level = !day?.active ? 0 : day.tokens === 0 ? 1 : Math.min(4, Math.max(1, Math.ceil(day.tokens / Math.max(1, stats.peak?.tokens ?? 1) * 4)));
             const label = day ? `${date(day.date)} · ${number(day.tokens)} ${t`tokens`}${day.partial ? ` · ${t`Partial`}` : ""}` : "";

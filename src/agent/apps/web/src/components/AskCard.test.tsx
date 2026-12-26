@@ -219,7 +219,8 @@ it("keeps an accepted question choice answered until the block updates", async (
   expect(onAnswer).toHaveBeenCalledWith("paris", undefined);
   expect(container.textContent).toContain("Paris");
   expect(container.querySelector("input")).toBeNull();
-  expect(container.querySelector("button")).toBeNull();
+  // Only the answered-question row remains; its options are gone.
+  expect([...container.querySelectorAll("button")].map((button) => button.getAttribute("data-testid"))).toEqual(["answered-question-row"]);
   expect(container.querySelector(".text-destructive")).toBeNull();
 
   await render({ ...block, status: "answered", answer: "london" });
@@ -329,13 +330,15 @@ it("collapses answered questions into a neutral reply without rewriting their te
   const card = container.querySelector('[data-testid="answered-question-card"]')!;
   expect(card.textContent).not.toContain("Your answer");
   expect(card.querySelector("p")?.textContent).toBe("Find a flight to Japan");
-  expect(card.querySelector("details")?.open).toBe(false);
-  expect(card.querySelector("details")?.textContent).toContain("What does the user want to do?");
+  expect(card.querySelector('[data-testid="answered-question-row"]')?.getAttribute("aria-expanded")).toBe("false");
+  expect(card.querySelector('[data-testid="answered-question-row"]')?.textContent).toContain("Answered question · What does the user want to do?");
   expect(card.querySelector(".text-success")).toBeNull();
-  expect(card.querySelector("input, textarea, button")).toBeNull();
-  // The answer reads as the person's own reply, never as something the Mico said.
+  expect(card.querySelector("input, textarea")).toBeNull();
+  // The answer reads as the person's own reply, never as something the Mico said,
+  // while the question row stays on the left.
   expect(card.querySelector("p")?.className).toContain("bg-chat-user");
-  expect(card.className).toContain("items-end");
+  expect(card.querySelector("p")?.parentElement?.className).toContain("justify-end");
+  expect(card.className).not.toContain("items-end");
 });
 
 it("places only answered ordinary questions on the person's side", () => {
@@ -345,6 +348,25 @@ it("places only answered ordinary questions on the person's side", () => {
   expect(isPersonAnsweredAsk({ ...base, status: "answered", answer: "allow", approvalEffectId: "effect-1",
     actions: [{ id: "allow", label: "Allow" }, { id: "deny", label: "Deny" }] } as AskBlock)).toBe(false);
   expect(isPersonAnsweredAsk({ ...base, status: "answered", answer: "", input: "secret" } as AskBlock)).toBe(false);
+});
+
+it("hands the message actions to every answered ordinary question and to no other card", async () => {
+  const show = async (block: AskBlock) => {
+    await act(async () =>
+      root.render(
+        <AskCard block={block} canAnswer canDismiss actions={<i data-testid="actions" />}
+          onAnswer={async () => undefined} onDismiss={async () => undefined} />,
+      ),
+    );
+    return container.querySelectorAll('[data-testid="actions"]').length;
+  };
+  const base = { kind: "ask", text: "Which one?" } as AskBlock;
+  const choices = [{ id: "a", label: "A" }, { id: "b", label: "B" }];
+  expect(await show({ ...base, status: "answered", answer: "try again" })).toBe(1);
+  expect(await show({ ...base, status: "answered", answer: "a", actions: choices })).toBe(1);
+  // The transcript keeps the rail outside these cards, so they must not draw a second one.
+  expect(await show({ ...base, status: "pending" })).toBe(0);
+  expect(await show({ ...base, status: "pending", actions: choices })).toBe(0);
 });
 
 it("offers import on the unanswered first-run focus card only", async () => {

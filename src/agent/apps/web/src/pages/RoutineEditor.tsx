@@ -340,13 +340,13 @@ export function RoutineListRow({
       </button>
       {running ? (
         <>
-          <span className="shrink-0 text-[12.5px] text-warning">
+          <span className="shrink-0 text-[12.5px] text-warning-text">
             <Trans>Running</Trans>
           </span>
           <Button
             size="xs"
             onClick={onStop}
-            className="shrink-0 bg-warning/15 text-warning hover:bg-warning/25"
+            className="shrink-0 bg-warning/15 text-warning-text hover:bg-warning/25"
           >
             <Trans>Stop</Trans>
           </Button>

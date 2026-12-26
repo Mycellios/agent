@@ -87,7 +87,8 @@ test("delegated work stays working and stoppable with a newer queued run", async
     );
     await page.goto(`/app/${bot.id}`);
     const row = page.locator(`[data-roster-bot-id="${bot.id}"]`);
-    await expect(row.getByText("Working…", { exact: true })).toBeVisible();
+    await expect(row.locator('[data-roster-status="running"]')).toBeVisible();
+    await expect(row).toHaveAccessibleDescription(/Working…/);
     await expect(row).not.toContainText("Waiting in line…");
     const sidebarShot = testInfo.outputPath("working-bot-sidebar.png");
     await row.screenshot({ path: sidebarShot, animations: "disabled", caret: "hide" });

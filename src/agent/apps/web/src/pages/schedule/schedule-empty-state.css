@@ -33,7 +33,7 @@
 .rk-schedule-welcome-copy > p { margin: 22px 0 28px; color: var(--muted-foreground); font-size: clamp(13px,1.6cqi,17px); line-height: 1.75; text-wrap: balance; }
 .rk-schedule-welcome-copy > button { width: min(300px,100%); pointer-events: auto; }
 .rk-schedule-welcome-copy > span { margin-top: 13px; font-size: 11px; color: var(--muted-foreground); }
-.rk-schedule-welcome-footer { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 5px 16px; min-height: 52px; padding: 12px; color: var(--muted-foreground); font-size: 10px; }
+.rk-schedule-welcome-footer { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 5px 16px; min-height: 52px; padding: 12px; color: var(--muted-foreground); font-size: 12px; }
 .rk-schedule-welcome * { animation-play-state: paused; }
 .rk-schedule-welcome[data-animate="true"] * { animation-play-state: running; }
 @keyframes rk-schedule-arrive { 0%,100% { opacity: 0; transform: translateY(9px) scale(.98); } 12%,72% { opacity: 1; transform: none; } 88% { opacity: 0; transform: translateY(-4px); } }
@@ -43,8 +43,8 @@
 @container (max-width: 640px) {
   .rk-schedule-welcome { min-height: 620px; }
   .rk-schedule-welcome-stage { min-height: 570px; }
-  .rk-schedule-demo-weekdays > span { padding-inline: 5px; font-size: 9px; }
-  .rk-schedule-demo-grid > div { padding: 3px; font-size: 9px; }
+  .rk-schedule-demo-weekdays > span { padding-inline: 5px; font-size: 11px; }
+  .rk-schedule-demo-grid > div { padding: 3px; font-size: 11px; }
   .rk-schedule-demo-grid > div > span { width: 20px; height: 20px; }
   .rk-schedule-demo-run { width: 42%; max-width: 185px; }
   .rk-schedule-demo-briefing { inset-inline-start: 4%; top: 13%; }

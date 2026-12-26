@@ -5,11 +5,11 @@ import {createPreview,isPreviewUiPath,upstreamPath,localUrl,rewriteJson,cookieFo
 import {validateAuthorization,callbackForPreview,resolvedAuthorization,registerAuthorization,authorizationFresh} from './production-preview-login.mjs';
 
 test('development modules stay local without rerouting account endpoints or enabling remote targets',()=>{
- for(const path of ['/@vite/client','/@react-refresh','/@fs/C:/repo/file.ts','/@id/react','/src/main.tsx','/node_modules/.vite/deps/react.js','/theme.js','/html-viewer.html','/preview-bridge.js']) {
+ for(const path of ['/public/mycellios/mark.png?import','/public/mycellios/mico.png?import','/@vite/client','/@react-refresh','/@fs/C:/repo/file.ts','/@id/react','/src/main.tsx','/node_modules/.vite/deps/react.js','/theme.js','/html-viewer.html','/preview-bridge.js']) {
   assert.equal(isPreviewUiPath(path,true),true);
   assert.equal(isPreviewUiPath(path,false),false);
  }
- for(const path of ['/rpc/models','/api/auth/get-session','/oauth/consent','/auth/v1/token','/api/computers/screen']) assert.equal(isPreviewUiPath(path,true),false);
+ for(const path of ['/public/v1/auth-config','/public/mycellios/mark.png/other','/rpc/models','/api/auth/get-session','/oauth/consent','/auth/v1/token','/api/computers/screen']) assert.equal(isPreviewUiPath(path,true),false);
  // Public UI files (provider logos, app covers) come from the local UI, never the landing site.
  for(const path of ['/providers/openai-black.svg','/cadencia/cover.png','/licenses/geist.txt','/icon-192.png']) assert.equal(isPreviewUiPath(path),true);
  assert.throws(()=>createPreview({development:true,preview:'https://evil.test'}));
@@ -117,12 +117,18 @@ async function loginFixture(t,emailCodeEnabled=true) {
 test('OTP verifies a pasted code once and preserves the consent callback and state',async t=>{
  const {submit,requests,responses,logs,id,endpoint}=await loginFixture(t);
  const {html}=await submit();
- assert.ok(html.includes('href="'+site+'/oauth/consent" target="_blank" rel="noopener noreferrer"'));
- assert.match(html,/Escribe el código aquí/);
+ // Consent without an authorization_id only renders an error page; agent sign-in starts its own authorization.
+ assert.ok(html.includes('href="'+site+'/agent/sign-in" target="_blank" rel="noopener noreferrer"'));
+ assert.doesNotMatch(html,/href="[^"]*\/oauth\/consent"/);
+ assert.ok(!html.includes(id));
+ assert.match(html,/vuelve a Dev para introducirlo aquí/);
+ assert.match(html,/ventana privada/);
  assert.match(html,/>Código</);
  assert.match(html,/autocomplete="one-time-code"/);
  assert.doesNotMatch(html,/name="password"/);
- assert.match((await submit(undefined,'en')).html,/>Code</);
+ const english=(await submit(undefined,'en')).html;
+ assert.match(english,/>Code</);
+ assert.match(english,/return to Dev and enter it here.*private window/);
  responses.push(Response.json(session),Response.json({authorization_id:id,client:{id:'agent'},scope:'openid email profile',redirect_uri:callback}),Response.json({redirect_url:callback+query}));
  const results=await Promise.all([submit(otp),submit(otp)]);
  results.push(await submit(otp));

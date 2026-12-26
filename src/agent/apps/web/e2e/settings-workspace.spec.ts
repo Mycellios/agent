@@ -82,21 +82,6 @@ test("unified settings persist real local changes, guard drafts and keep every s
     await page.goto("/onboarding");
     await completeOnboarding(page);
     const botId = activeBotId(page);
-    const foreignSpace = await rpc<{ id: string }>(page, "spaces/create", {
-      name: "Other settings space",
-    });
-    const foreignCreate = await page.request.post("/rpc/bots/create", {
-      headers: { "x-rakazo-space-id": foreignSpace.id },
-      data: {
-        json: {
-          name: "Other settings Mico",
-          instructions: "Local fixture only.",
-          notifyOnFinish: true,
-        },
-      },
-    });
-    expect(foreignCreate.ok()).toBe(true);
-    const foreignBot = (await foreignCreate.json()).json as { id: string };
     await page.reload();
     await expect(page.getByRole("combobox", { name: /^Message/ })).toBeVisible();
     const composer = page.getByRole("combobox", { name: /^Message/ });
@@ -162,7 +147,7 @@ test("unified settings persist real local changes, guard drafts and keep every s
       .getByRole("textbox")
       .first()
       .fill("pending-memory-draft");
-    await page.getByTestId("settings-nav-space").click();
+    await page.getByTestId("settings-nav-profile").click();
     await page
       .getByRole("alertdialog")
       .getByRole("button", { name: "Discard changes", exact: true })
@@ -234,29 +219,6 @@ test("unified settings persist real local changes, guard drafts and keep every s
             .length,
       ),
     ).toBe(1);
-    const originalSpaceName = (await page.getByTestId("settings-space").textContent())!.trim();
-    await page.getByTestId("settings-space").click();
-    await page.getByRole("option", { name: "Other settings space", exact: true }).click();
-    const foreignNotice = settings.getByRole("switch", {
-      name: "Other settings Mico",
-      exact: true,
-    });
-    await expect(foreignNotice).toHaveAttribute("aria-checked", "true");
-    expect(activeBotId(page)).toBe(botId);
-    await foreignNotice.click();
-    await expect(foreignNotice).toHaveAttribute("aria-checked", "false");
-    const foreignRead = await page.request.post("/rpc/bots/list", {
-      headers: { "x-rakazo-space-id": foreignSpace.id },
-      data: { json: {} },
-    });
-    const foreignRows = (await foreignRead.json()).json as Array<{
-      id: string;
-      notifyOnFinish: boolean;
-    }>;
-    expect(foreignRows.find((row) => row.id === foreignBot.id)?.notifyOnFinish).toBe(false);
-    await page.getByTestId("settings-space").click();
-    await page.getByRole("option", { name: originalSpaceName, exact: true }).click();
-    await expect(settings.getByRole("switch").last()).toHaveAttribute("aria-checked", "false");
     await page.getByTestId("settings-nav-mobile").click();
     await settings.getByRole("button", { name: "How to install", exact: true }).click();
     const guide = page.getByRole("dialog").last();
@@ -274,14 +236,6 @@ test("unified settings persist real local changes, guard drafts and keep every s
     await settings.getByRole("button", { name: "Manage", exact: true }).first().click();
     await expect(page.getByTestId("user-settings")).not.toBeVisible();
     await expect(page.getByTestId("bot-settings")).toBeVisible();
-    await page.goto(`/app/${botId}?settings=agents`);
-    await expect(settings).toBeVisible({ timeout: 60_000 });
-    await page.getByTestId("settings-space").click();
-    await page.getByRole("option", { name: "Other settings space", exact: true }).click();
-    await expect(settings).toContainText("Other settings Mico");
-    await settings.getByRole("button", { name: "Manage", exact: true }).click();
-    await expect(page.getByTestId("bot-settings")).toBeVisible();
-    await expect.poll(() => activeBotId(page)).toBe(foreignBot.id);
     await page.goto(`/app/${botId}?settings=general`);
     await expect(settings).toBeVisible({ timeout: 60_000 });
     await page.getByTestId("ui-locale-select").click();

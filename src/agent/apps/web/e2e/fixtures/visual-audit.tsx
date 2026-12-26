@@ -146,20 +146,6 @@ function Fixture() {
             onClose={() => setOpen(false)}
             memoryConfig={null}
             onMemoryConfigChange={() => {}}
-            space={
-              {
-                id: "fixture-space",
-                name: p.has("long")
-                  ? "A very long team space name without any convenient short label"
-                  : "Personal",
-                canRename: true,
-                canDelete: true,
-                modelOverrides: false,
-                voiceOverrides: false,
-                approvalOverrides: false,
-              } as any
-            }
-            spaces={[{ id: "fixture-space", name: "Personal" }]}
             currentSpaceId="fixture-space"
             sandboxProvider="none"
           />

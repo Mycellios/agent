@@ -117,10 +117,6 @@ msgstr "{0}'s screen"
 msgid "{amount} / {period}"
 msgstr "{amount} / {period}"
 
-#: src/pages/shell/dialogs.tsx
-msgid "{botCount, plural, one {Delete {name} and its # bot?} other {Delete {name} and its # bots?}}"
-msgstr "{botCount, plural, one {Delete {name} and its # Mico?} other {Delete {name} and its # Micos?}}"
-
 #: src/pages/shell/computer-view.tsx
 msgid "{botName}’s computer"
 msgstr "{botName}’s computer"
@@ -806,10 +802,6 @@ msgstr "at {timeSelect}"
 msgid "Attach"
 msgstr "Attach"
 
-#: src/pages/shell/composer.tsx
-msgid "Attach file"
-msgstr "Attach file"
-
 #: src/pages/shell/chat-context.tsx
 #: src/pages/shell/chat-shared.ts
 msgid "Attachment"
@@ -1300,11 +1292,6 @@ msgstr "Code"
 msgctxt "email sign-in"
 msgid "Code"
 msgstr "Code"
-
-#. placeholder {0}: group.title
-#: src/pages/shell/sidebar-roster.tsx
-msgid "Collapse {0}"
-msgstr "Collapse {0}"
 
 #: src/pages/shell/message-view.tsx
 msgid "Collapse {label}"
@@ -2139,14 +2126,6 @@ msgstr "Custom header"
 msgid "Customer support"
 msgstr "Customer support"
 
-#: src/pages/SpaceSettingOverrides.tsx
-msgid "Customize"
-msgstr "Customize"
-
-#: src/pages/SpaceSettingOverrides.tsx
-msgid "Customize {label}"
-msgstr "Customize {label}"
-
 #: src/pages/shell/avatar-studio-popover.tsx
 msgid "Customize bot avatar"
 msgstr "Customize Mico avatar"
@@ -2564,11 +2543,6 @@ msgstr "Executor token"
 #: src/pages/shell/message-cards.tsx
 msgid "Expand"
 msgstr "Expand"
-
-#. placeholder {0}: group.title
-#: src/pages/shell/sidebar-roster.tsx
-msgid "Expand {0}"
-msgstr "Expand {0}"
 
 #: src/pages/shell/message-view.tsx
 msgid "Expand {label}"
@@ -3263,10 +3237,6 @@ msgstr "Medium"
 #: src/lib/identity-display.ts
 msgid "Member"
 msgstr "Member"
-
-#: src/pages/SpaceMicosPanel.tsx
-msgid "Member conversations"
-msgstr "Member conversations"
 
 #. placeholder {0}: selected.length
 #: src/pages/GroupPanel.tsx
@@ -5610,14 +5580,6 @@ msgstr "Use Connect to verify the key."
 msgid "Use default guidance"
 msgstr "Use default guidance"
 
-#: src/pages/SpaceSettingOverrides.tsx
-msgid "Use defaults"
-msgstr "Use defaults"
-
-#: src/pages/SpaceSettingOverrides.tsx
-msgid "Use defaults for {label}"
-msgstr "Use defaults for {label}"
-
 #: src/components/ModelCredits.tsx
 msgid "Use my subscription or API key"
 msgstr "Use my subscription or API key"
@@ -5862,10 +5824,6 @@ msgstr "You have control"
 msgid "Your Anthropic"
 msgstr "Your Anthropic"
 
-#: src/pages/SpaceSettingOverrides.tsx
-msgid "Your defaults"
-msgstr "Your defaults"
-
 #: src/pages/Auth.tsx
 msgid "Your email address"
 msgstr "Your email address"
@@ -6050,10 +6008,6 @@ msgstr "Backup models"
 #: src/pages/MessagingSettingsOverlay.tsx
 msgid "Bot to link"
 msgstr "Mico to link"
-
-#: src/pages/MessagingSettingsOverlay.tsx
-msgid "Channels"
-msgstr "Channels"
 
 #: src/pages/MessagingSettingsOverlay.tsx
 msgid "Chat apps"
@@ -6516,9 +6470,6 @@ msgstr "Viewing another model. The default above stays active until you save or 
 
 msgid "Your answer"
 msgstr "Your answer"
-
-msgid "View question"
-msgstr "View question"
 
 #: src/components/MycelliosCredits.tsx
 msgid "Promotional grant, separate from earned credits"
@@ -7898,10 +7849,6 @@ msgstr "Attachments and voice"
 #: pages/Artifacts.tsx
 msgid "Audio and video"
 msgstr "Audio and video"
-
-#: pages/SpaceSettingOverrides.tsx
-msgid "Available in each Mico’s Agent engine settings."
-msgstr "Available in each Mico’s Agent engine settings."
 
 #: pages/model-settings/open-code-provider.tsx
 msgid "Available on this server"
@@ -11488,10 +11435,6 @@ msgid "Choose where the island appears. It only shows activity from the selected
 msgstr "Choose where the island appears. It only shows activity from the selected space."
 
 #: src/pages/settings/DesktopCompanionsPanel.tsx
-msgid "Show island"
-msgstr "Show island"
-
-#: src/pages/settings/DesktopCompanionsPanel.tsx
 msgid "Show spaces added later"
 msgstr "Show spaces added later"
 
@@ -12277,8 +12220,8 @@ msgstr "Short sounds for your own actions, such as a click."
 msgid "Show agent steps"
 msgstr "Show agent steps"
 
-msgid "Shows React, Reply and More beside a message, with the time between messages. Turn off to show actions and time below every message."
-msgstr "Shows React, Reply and More beside a message, with the time between messages. Turn off to show actions and time below every message."
+msgid "Hover or press and hold a message to see its actions and time. Turn off to show them below each message."
+msgstr "Hover or press and hold a message to see its actions and time. Turn off to show them below each message."
 
 msgid "Side questions"
 msgstr "Side questions"
@@ -13532,8 +13475,12 @@ msgid "On this computer"
 msgstr "On this computer"
 
 #: src/pages/Onboarding.tsx
-msgid "No free models are available right now. Try again in a few minutes or use your AI subscription."
-msgstr "No free models are available right now. Try again in a few minutes or use your AI subscription."
+msgid "We couldn’t connect a free model. You can enter now and choose a model later."
+msgstr "We couldn’t connect a free model. You can enter now and choose a model later."
+
+#: src/pages/onboarding/FirstRunChoice.tsx
+msgid "Enter without a model"
+msgstr "Enter without a model"
 
 #: src/pages/Onboarding.tsx
 msgid "Could not create your team. Try again."
@@ -13814,14 +13761,6 @@ msgstr "Delegated"
 #: src/components/MicoTaskTabs.tsx
 msgid "Other"
 msgstr "Other"
-
-#: src/components/TaskReportCard.tsx
-msgid "Show the update from {name}"
-msgstr "Show the update from {name}"
-
-#: src/components/TaskReportCard.tsx
-msgid "Hide the update from {name}"
-msgstr "Hide the update from {name}"
 
 #: src/pages/shell/message-view.tsx
 msgid "From {author}"
@@ -15432,41 +15371,9 @@ msgstr "Open Mycellios on that PC to sign in to Claude Code."
 msgid "Could not reach the PC. Try again."
 msgstr "Could not reach the PC. Try again."
 
-#: src/pages/SettingsOverlay.tsx
-msgid "Members"
-msgstr "Members"
-
-#: src/pages/SpaceMembersPanel.tsx
-msgid "Admin"
-msgstr "Admin"
-
-#: src/pages/SpaceMembersPanel.tsx
-msgid "Role"
-msgstr "Role"
-
-#: src/pages/SpaceMembersPanel.tsx
-msgid "Invite"
-msgstr "Invite"
-
-#: src/pages/SpaceMembersPanel.tsx
-msgid "Invite link"
-msgstr "Invite link"
-
-#: src/pages/SpaceMembersPanel.tsx
-msgid "Email not sent. Share the link instead."
-msgstr "Email not sent. Share the link instead."
-
-#: src/pages/SpaceMembersPanel.tsx
-msgid "Expires {date}"
-msgstr "Expires {date}"
-
 #: src/pages/SpaceMembersPanel.tsx
 msgid "Leave space"
 msgstr "Leave space"
-
-#: src/pages/SpaceMembersPanel.tsx
-msgid "Leave {space}?"
-msgstr "Leave {space}?"
 
 #: src/lib/user-error.ts
 #: src/pages/SpaceInvite.tsx
@@ -15474,20 +15381,8 @@ msgid "This invitation is no longer valid."
 msgstr "This invitation is no longer valid."
 
 #: src/pages/SpaceInvite.tsx
-msgid "Sign in to accept this invitation."
-msgstr "Sign in to accept this invitation."
-
-#: src/pages/SpaceInvite.tsx
 msgid "You are already in this space."
 msgstr "You are already in this space."
-
-#: src/pages/SpaceInvite.tsx
-msgid "Invited by {inviter}"
-msgstr "Invited by {inviter}"
-
-#: src/pages/SpaceInvite.tsx
-msgid "Join"
-msgstr "Join"
 
 #: src/lib/user-error.ts
 msgid "This space is full."
@@ -15508,10 +15403,6 @@ msgstr "Verify your email address to accept this invitation."
 #: src/lib/user-error.ts
 msgid "Too many email invitations today. Try again tomorrow."
 msgstr "Too many email invitations today. Try again tomorrow."
-
-#: src/pages/SpaceInvite.tsx
-msgid "{owner} can read your conversations with their Micos."
-msgstr "{owner} can read your conversations with their Micos."
 
 #: src/lib/user-error.ts
 msgid "Only the person who started this conversation can write in it."
@@ -15650,14 +15541,6 @@ msgid "Allow programs your Micos launch on This PC to use their AI. This applies
 msgstr "Allow programs your Micos launch on This PC to use their AI. This applies only in spaces where you own billing."
 
 #: src/pages/SpaceMicosPanel.tsx
-msgid "Shared Micos"
-msgstr "Shared Micos"
-
-#: src/pages/SpaceMicosPanel.tsx
-msgid "Who can chat with this Mico"
-msgstr "Who can chat with this Mico"
-
-#: src/pages/SpaceMicosPanel.tsx
 msgid "Everyone in this Space"
 msgstr "Everyone in this Space"
 
@@ -15666,20 +15549,8 @@ msgid "Selected people"
 msgstr "Selected people"
 
 #: src/pages/SpaceMicosPanel.tsx
-msgid "Daily Credits per person, paid by the Mico owner"
-msgstr "Daily Credits per person, paid by the Mico owner"
-
-#: src/pages/SpaceMicosPanel.tsx
 msgid "Save sharing"
 msgstr "Save sharing"
-
-#: src/pages/SpaceMicosPanel.tsx
-msgid "No Micos have been shared with you."
-msgstr "No Micos have been shared with you."
-
-#: src/pages/SpaceMicosPanel.tsx
-msgid "Close conversation"
-msgstr "Close conversation"
 
 #: src/pages/shell/native-engine-install.tsx
 msgid "Update {name} to {version} on this PC? It downloads {size} from npm ({packageName}) and checks it before it runs. New {name} turns wait while it is checked."
@@ -15762,14 +15633,6 @@ msgid "Hide token"
 msgstr "Hide token"
 
 #: src/pages/SpaceMembersPanel.tsx
-msgid "Created an invitation"
-msgstr "Created an invitation"
-
-#: src/pages/SpaceMembersPanel.tsx
-msgid "Revoked an invitation"
-msgstr "Revoked an invitation"
-
-#: src/pages/SpaceMembersPanel.tsx
 msgid "Joined the Space"
 msgstr "Joined the Space"
 
@@ -15778,40 +15641,12 @@ msgid "Left the Space"
 msgstr "Left the Space"
 
 #: src/pages/SpaceMembersPanel.tsx
-msgid "Removed a member"
-msgstr "Removed a member"
-
-#: src/pages/SpaceMembersPanel.tsx
-msgid "Changed a member's role"
-msgstr "Changed a member's role"
-
-#: src/pages/SpaceMembersPanel.tsx
-msgid "Changed Mico sharing"
-msgstr "Changed Mico sharing"
-
-#: src/pages/SpaceMembersPanel.tsx
 msgid "Space activity"
 msgstr "Space activity"
 
 #: src/pages/SpaceMembersPanel.tsx
-msgid "Hide activity"
-msgstr "Hide activity"
-
-#: src/pages/SpaceMembersPanel.tsx
-msgid "Show activity"
-msgstr "Show activity"
-
-#: src/pages/SpaceMembersPanel.tsx
 msgid "No Space activity yet."
 msgstr "No Space activity yet."
-
-#: src/pages/SpaceMembersPanel.tsx
-msgid "Load earlier activity"
-msgstr "Load earlier activity"
-
-#: src/pages/shell/dialogs.tsx
-msgid "{otherMemberCount, plural, one {This removes access for # other member and cannot be undone.} other {This removes access for # other members and cannot be undone.}}"
-msgstr "{otherMemberCount, plural, one {This removes access for # other member and cannot be undone.} other {This removes access for # other members and cannot be undone.}}"
 
 msgid "Prepare morning briefing"
 msgstr "Prepare morning briefing"
@@ -17846,58 +17681,6 @@ msgstr "Gateway key"
 msgid "Connect AntSeed Desktop"
 msgstr "Connect AntSeed Desktop"
 
-#: src/pages/SharedChannelsPanel.tsx
-msgid "Shared channels"
-msgstr "Shared channels"
-
-#: src/pages/SharedChannelsPanel.tsx
-msgid "New channel"
-msgstr "New channel"
-
-#: src/pages/SharedChannelsPanel.tsx
-msgid "Loading channels…"
-msgstr "Loading channels…"
-
-#: src/pages/SharedChannelsPanel.tsx
-msgid "No shared channels yet."
-msgstr "No shared channels yet."
-
-#: src/pages/SharedChannelsPanel.tsx
-msgid "Channel name"
-msgstr "Channel name"
-
-#: src/pages/SharedChannelsPanel.tsx
-msgid "In Members, invite someone and share a Mico with them first."
-msgstr "In Members, invite someone and share a Mico with them first."
-
-#: src/pages/SharedChannelsPanel.tsx
-msgid "Participants"
-msgstr "Participants"
-
-#: src/pages/SharedChannelsPanel.tsx
-msgid "Create channel"
-msgstr "Create channel"
-
-#: src/pages/SharedChannelsPanel.tsx
-msgid "Loading conversation…"
-msgstr "Loading conversation…"
-
-#: src/pages/SharedChannelsPanel.tsx
-msgid "Leave channel"
-msgstr "Leave channel"
-
-#: src/pages/SharedChannelsPanel.tsx
-msgid "The Mico is working…"
-msgstr "The Mico is working…"
-
-#: src/pages/SharedChannelsPanel.tsx
-msgid "The Mico could not finish its last reply."
-msgstr "The Mico could not finish its last reply."
-
-#: src/pages/SharedChannelsPanel.tsx
-msgid "Ask Mico"
-msgstr "Ask Mico"
-
 #: src/pages/workflows/WorkflowCanvas.tsx
 msgid "Slack mention"
 msgstr "Slack mention"
@@ -18126,10 +17909,6 @@ msgstr "Project options"
 #: src/components/SidebarProjectActions.tsx
 msgid "Edit project"
 msgstr "Edit project"
-
-#: src/components/SidebarProjectActions.tsx
-msgid "Delete project"
-msgstr "Delete project"
 
 #: src/components/SidebarProjectActions.tsx
 msgid "The project will disappear from Projects. Its conversations and files will be kept."
@@ -20786,18 +20565,6 @@ msgstr "Connect the private Magnitude server first."
 msgid "Use distributed chat"
 msgstr "Use distributed chat"
 
-#: src/pages/TailscaleConnections.tsx
-msgid "A project administrator must enable this company network. Each member signs in with their own Tailscale account."
-msgstr "A project administrator must enable this company network. Each member signs in with their own Tailscale account."
-
-#: src/pages/shell/AccountProjects.tsx
-msgid "Account and projects"
-msgstr "Account and projects"
-
-#: src/pages/McpServersOverlay.tsx
-msgid "Account connections"
-msgstr "Account connections"
-
 #: src/pages/SettingsOverlay.tsx
 msgid "Account settings"
 msgstr "Account settings"
@@ -20818,10 +20585,6 @@ msgstr "After a minute of silence in a private main chat, Micos can review your 
 msgid "All my Micos here"
 msgstr "All my Micos here"
 
-#: src/pages/shell/bot-panel.tsx
-msgid "Allow communication between projects"
-msgstr "Allow communication between projects"
-
 #: src/pages/settings/MicoBehaviorSettings.tsx
 msgid "Allow programs your Micos launch on This PC to use their AI. This applies only where you manage billing."
 msgstr "Allow programs your Micos launch on This PC to use their AI. This applies only where you manage billing."
@@ -20838,29 +20601,9 @@ msgstr "Chat folders are unavailable. Try again."
 msgid "Choose the Mico to bring from this project export."
 msgstr "Choose the Mico to bring from this project export."
 
-#: src/pages/settings/GeneralPreferences.tsx
-msgid "Computer controls require Mycellios Desktop. Reopening a project also works on the web."
-msgstr "Computer controls require Mycellios Desktop. Reopening a project also works on the web."
-
-#: src/components/ServerConnectionSettings.tsx
-msgid "Connection names and colors stay on this device. Shared project settings and permissions are managed separately."
-msgstr "Connection names and colors stay on this device. Shared project settings and permissions are managed separately."
-
-#: src/pages/shell/dialogs.tsx
-msgid "Could not create project"
-msgstr "Could not create project"
-
-#: src/pages/shell/dialogs.tsx
-msgid "Could not delete project"
-msgstr "Could not delete project"
-
 #: src/components/SidebarProjectActions.tsx
 msgid "Could not delete the folder. Try again."
 msgstr "Could not delete the folder. Try again."
-
-#: src/pages/SpaceSettingsPanel.tsx
-msgid "Could not rename project"
-msgstr "Could not rename project"
 
 #: src/components/SidebarProjects.tsx
 msgid "Could not save the folder. Try again."
@@ -20878,10 +20621,6 @@ msgstr "Create project"
 msgid "Create your first project"
 msgstr "Create your first project"
 
-#: src/pages/SpaceSettingOverrides.tsx
-msgid "Customize changes this setting only for this project. Use defaults makes it follow your account settings again."
-msgstr "Customize changes this setting only for this project. Use defaults makes it follow your account settings again."
-
 #: src/pages/settings/MicoBehaviorSettings.tsx
 msgid "Daily limit for this selection"
 msgstr "Daily limit for this selection"
@@ -20890,33 +20629,13 @@ msgstr "Daily limit for this selection"
 msgid "Delete chat folder"
 msgstr "Delete chat folder"
 
-#: src/pages/TailscaleConnections.tsx
-msgid "Disabled for this project"
-msgstr "Disabled for this project"
-
-#: src/pages/SpaceExportSection.tsx
-msgid "Download this project's Micos, skills, routines, workflows, memory notes and conversations as a file. Keys, sign-ins and connections are never included. To copy the project to another server, import its Micos there from this file."
-msgstr "Download this project's Micos, skills, routines, workflows, memory notes and conversations as a file. Keys, sign-ins and connections are never included. To copy the project to another server, import its Micos there from this file."
-
 #: src/components/SidebarProjectActions.tsx
 msgid "Edit chat folder"
 msgstr "Edit chat folder"
 
-#: src/pages/TailscaleConnections.tsx
-msgid "Enabled for this project"
-msgstr "Enabled for this project"
-
 #: src/pages/marketplace/HostedWebShareDialog.tsx
 msgid "Everyone in this project"
 msgstr "Everyone in this project"
-
-#: src/pages/SpaceExportSection.tsx
-msgid "Export project"
-msgstr "Export project"
-
-#: src/pages/SpaceMembersPanel.tsx
-msgid "Exported the project"
-msgstr "Exported the project"
 
 #: src/components/SidebarProjects.tsx
 msgid "Folder name"
@@ -20929,14 +20648,6 @@ msgstr "Full history for this selection. Gas and external services are separate.
 #: src/pages/settings/TransferSettings.tsx
 msgid "Import here"
 msgstr "Import here"
-
-#: src/pages/McpServersOverlay.tsx
-msgid "Include all my projects"
-msgstr "Include all my projects"
-
-#: src/pages/settings/DesktopCompanionsPanel.tsx
-msgid "Include future projects"
-msgstr "Include future projects"
 
 #: src/pages/MemorySettingsOverlay.tsx
 msgid "Isolated keeps each agent's memory separate. Shared lets Micos here use shared facts."
@@ -20954,22 +20665,6 @@ msgstr "It follows the current setting for general notes."
 msgid "It works on a Mycellios server computer that it shares with your other Micos here. It cannot see your PC."
 msgstr "It works on a Mycellios server computer that it shares with your other Micos here. It cannot see your PC."
 
-#: src/pages/SpaceMembersPanel.tsx
-msgid "Joined the project"
-msgstr "Joined the project"
-
-#: src/pages/shell/dialogs.tsx
-msgid "Keep related Micos, conversations, files and memory together."
-msgstr "Keep related Micos, conversations, files and memory together."
-
-#: src/pages/SpaceMembersPanel.tsx
-msgid "Leave project"
-msgstr "Leave project"
-
-#: src/pages/SpaceMembersPanel.tsx
-msgid "Left the project"
-msgstr "Left the project"
-
 #: src/pages/shell/bot-panel.tsx
 msgid "Like the cloud, but it shares one computer with your other Micos here."
 msgstr "Like the cloud, but it shares one computer with your other Micos here."
@@ -20977,14 +20672,6 @@ msgstr "Like the cloud, but it shares one computer with your other Micos here."
 #: src/pages/workflows/WorkflowOutputDestination.tsx
 msgid "Link a Telegram chat or approve a Slack or Telegram group here."
 msgstr "Link a Telegram chat or approve a Slack or Telegram group here."
-
-#: src/pages/McpServersOverlay.tsx
-msgid "Manage in Account"
-msgstr "Manage in Account"
-
-#: src/pages/McpServersOverlay.tsx
-msgid "My Micos in current and future projects can use these tools. A project connection with the same ID takes priority."
-msgstr "My Micos in current and future projects can use these tools. A project connection with the same ID takes priority."
 
 #: src/pages/settings/MicoBehaviorSettings.tsx
 msgid "New Micos and Micos using the default follow this value. Defaults apply to your account; Apply to all affects only the Micos shown here."
@@ -20998,17 +20685,9 @@ msgstr "New Micos are created; nothing here is overwritten. Everything is encryp
 msgid "New chat folder"
 msgstr "New chat folder"
 
-#: src/pages/settings/DesktopCompanionsPanel.tsx
-msgid "New projects follow this preference until you choose otherwise."
-msgstr "New projects follow this preference until you choose otherwise."
-
 #: src/pages/settings/MicoBehaviorSettings.tsx
 msgid "No Micos here yet."
 msgstr "No Micos here yet."
-
-#: src/pages/SpaceMembersPanel.tsx
-msgid "No project activity yet."
-msgstr "No project activity yet."
 
 #: src/pages/marketplace/HostedWebShareDialog.tsx
 msgid "Nobody else is here yet."
@@ -21018,10 +20697,6 @@ msgstr "Nobody else is here yet."
 msgid "Open each unassigned step and choose a channel connected here."
 msgstr "Open each unassigned step and choose a channel connected here."
 
-#: src/pages/model-settings/open-code-provider.tsx
-msgid "OpenCode is unavailable for this project."
-msgstr "OpenCode is unavailable for this project."
-
 #: src/pages/shell/bot-panel.tsx
 msgid "Private and shared notes"
 msgstr "Private and shared notes"
@@ -21030,22 +20705,6 @@ msgstr "Private and shared notes"
 msgid "Project"
 msgstr "Project"
 
-#: src/pages/Shell.tsx
-msgid "Project actions"
-msgstr "Project actions"
-
-#: src/pages/SpaceMembersPanel.tsx
-msgid "Project activity"
-msgstr "Project activity"
-
-#: src/pages/SettingsOverlay.tsx
-msgid "Project settings"
-msgstr "Project settings"
-
-#: src/pages/SpaceSettingsPanel.tsx
-msgid "Projects inherit your account settings. You can customize the model, voice and approvals for each project."
-msgstr "Projects inherit your account settings. You can customize the model, voice and approvals for each project."
-
 #: src/pages/settings/ProfileOverview.tsx
 msgid "Recorded activity here"
 msgstr "Recorded activity here"
@@ -21053,30 +20712,6 @@ msgstr "Recorded activity here"
 #: src/components/SidebarProjectActions.tsx
 msgid "Removing this folder keeps its conversations and files."
 msgstr "Removing this folder keeps its conversations and files."
-
-#: src/pages/SpaceSettingsPanel.tsx
-msgid "Rename project"
-msgstr "Rename project"
-
-#: src/pages/settings/GeneralPreferences.tsx
-msgid "Reopen the last project on startup"
-msgstr "Reopen the last project on startup"
-
-#: src/pages/settings/GeneralPreferences.tsx
-msgid "Return to your last conversation in Account or a project."
-msgstr "Return to your last conversation in Account or a project."
-
-#: src/pages/shell/AccountProjects.tsx
-msgid "Settings for {label}"
-msgstr "Settings for {label}"
-
-#: src/pages/McpServersOverlay.tsx
-msgid "Share a connection from Account to use it in all your projects."
-msgstr "Share a connection from Account to use it in all your projects."
-
-#: src/pages/McpServersOverlay.tsx
-msgid "Shared from Account"
-msgstr "Shared from Account"
 
 #: src/pages/marketplace/SkillsMarketplace.tsx
 msgid "Skills are shared here. Version pins apply to the selected Mico."
@@ -21090,10 +20725,6 @@ msgstr "Task conversations from all your Micos in this view. They stay here unti
 msgid "The app keeps large files, such as videos and images, for your account. It never sees your account, your projects or other apps."
 msgstr "The app keeps large files, such as videos and images, for your account. It never sees your account, your projects or other apps."
 
-#: src/pages/McpServersOverlay.tsx
-msgid "The project connection takes priority."
-msgstr "The project connection takes priority."
-
 #: src/pages/settings/TransferSettings.tsx
 msgid "They are added here with their conversations, memory and skills. You can delete them afterwards like any other Mico."
 msgstr "They are added here with their conversations, memory and skills. You can delete them afterwards like any other Mico."
@@ -21106,17 +20737,9 @@ msgstr "This app is not published or you cannot open it from here."
 msgid "This file is not a project export with Micos."
 msgstr "This file is not a project export with Micos."
 
-#: src/pages/ModelSettingsOverlay.tsx
-msgid "This removes the connection from your account and all projects."
-msgstr "This removes the connection from your account and all projects."
-
 #: src/pages/shell/bot-panel.tsx
 msgid "Use default settings"
 msgstr "Use default settings"
-
-#: src/pages/SpaceInvite.tsx
-msgid "You already belong to this project."
-msgstr "You already belong to this project."
 
 #: src/pages/KnowledgeSection.tsx
 msgid "Your Micos here can use these notes. Micos set to isolated memory do not read them."
@@ -21126,57 +20749,9 @@ msgstr "Your Micos here can use these notes. Micos set to isolated memory do not
 msgid "Your account's recorded AI calls here, across devices. Tokens include cache usage."
 msgstr "Your account's recorded AI calls here, across devices. Tokens include cache usage."
 
-#: src/pages/settings/ComputerUseSettings.tsx
-msgid "Your own Micos on this PC can list and read your T3 Code threads, send them messages and start new ones. Only the account signed in now can use it; shared projects and messaging channels never can."
-msgstr "Your own Micos on this PC can list and read your T3 Code threads, send them messages and start new ones. Only the account signed in now can use it; shared projects and messaging channels never can."
-
 #: src/components/SidebarProjectActions.tsx
 msgid "Chat folder options"
 msgstr "Chat folder options"
-
-#: src/pages/settings/DesktopCompanionsPanel.tsx
-msgid "Choose where the island appears. It only shows activity from the current selection."
-msgstr "Choose where the island appears. It only shows activity from the current selection."
-
-#: src/pages/SpaceExportSection.tsx
-msgid "Could not export this project. Try again."
-msgstr "Could not export this project. Try again."
-
-#: src/lib/user-error.ts
-msgid "This project is full."
-msgstr "This project is full."
-
-#: src/lib/user-error.ts
-msgid "Enter a project name between 1 and 60 characters."
-msgstr "Enter a project name between 1 and 60 characters."
-
-#: src/lib/user-error.ts
-msgid "Only the project owner can delete it."
-msgstr "Only the project owner can delete it."
-
-#: src/lib/user-error.ts
-msgid "Only the project owner can rename it."
-msgstr "Only the project owner can rename it."
-
-#: src/lib/user-error.ts
-msgid "Project not found."
-msgstr "Project not found."
-
-#: src/lib/user-error.ts
-msgid "This project is already being deleted."
-msgstr "This project is already being deleted."
-
-#: src/lib/user-error.ts
-msgid "You cannot delete your account here."
-msgstr "You cannot delete your account here."
-
-#: src/lib/user-error.ts
-msgid "You have reached the project limit."
-msgstr "You have reached the project limit."
-
-#: src/pages/SpaceExportSection.tsx
-msgid "Download your account Micos with their conversations, memory, skills and routines. Projects, keys and connections are excluded."
-msgstr "Download your account Micos with their conversations, memory, skills and routines. Projects, keys and connections are excluded."
 
 #: src/pages/SpaceExportSection.tsx
 msgid "Export account Micos"
@@ -21760,6 +21335,173 @@ msgstr "Watch again for seven days"
 msgid "Watched pull requests"
 msgstr "Watched pull requests"
 
+msgid "Waiting for you"
+msgstr "Waiting for you"
+
+msgid "Archived conversations"
+msgstr "Archived conversations"
+
+msgid "Could not load all conversations."
+msgstr "Could not load all conversations."
+
+msgid "Connect this project in Desktop first."
+msgstr "Connect this project in Desktop first."
+
+msgid "Changes"
+msgstr "Changes"
+
+msgid "Select a Mico to start."
+msgstr "Select a Mico to start."
+
+msgid "Open this conversation in Mycellios Desktop and allow access to this computer to work on local files."
+msgstr "Open this conversation in Mycellios Desktop and allow access to this computer to work on local files."
+
+msgid "Choose a repository and a base branch to start a project conversation."
+msgstr "Choose a repository and a base branch to start a project conversation."
+
+msgid "New project conversation"
+msgstr "New project conversation"
+
+msgid "Choosing a folder assigns this Mico to this computer. New worktrees start from committed files only."
+msgstr "Choosing a folder assigns this Mico to this computer. New worktrees start from committed files only."
+
+msgid "Choose a Git repository with at least one commit."
+msgstr "Choose a Git repository with at least one commit."
+
+msgid "Change"
+msgstr "Change"
+
+msgid "Base branch"
+msgstr "Base branch"
+
+msgid "Choose branch"
+msgstr "Choose branch"
+
+msgid "Tools width"
+msgstr "Tools width"
+
+msgid "Project files"
+msgstr "Project files"
+
+msgid "Branch, changes and commits"
+msgstr "Branch, changes and commits"
+
+msgid "Open worktree"
+msgstr "Open worktree"
+
+msgid "Refresh files"
+msgstr "Refresh files"
+
+msgid "Refresh changes"
+msgstr "Refresh changes"
+
+msgid "Working tree clean"
+msgstr "Working tree clean"
+
+msgid "Commit message"
+msgstr "Commit message"
+
+msgid "Commit tracked changes"
+msgstr "Commit tracked changes"
+
+msgid "Open pull request on GitHub"
+msgstr "Open pull request on GitHub"
+
+msgid "Recent commits"
+msgstr "Recent commits"
+
+msgid "Terminal height"
+msgstr "Terminal height"
+
+msgid "Terminal"
+msgstr "Terminal"
+
+msgid "Open the worktree first."
+msgstr "Open the worktree first."
+
+msgid "Start terminal"
+msgstr "Start terminal"
+
+msgid "Conversations by status"
+msgstr "Conversations by status"
+
+msgid "Development tools"
+msgstr "Development tools"
+
+msgid "To use another computer, open Desktop there. Repository access is local."
+msgstr "To use another computer, open Desktop there. Repository access is local."
+
+msgid "Choose repository"
+msgstr "Choose repository"
+
+msgid "Change repository"
+msgstr "Change repository"
+
+msgid "The last known origin branch matches this commit. GitHub may have changed."
+msgstr "The last known origin branch matches this commit. GitHub may have changed."
+
+msgid "The last known origin branch is missing or differs. Fetch origin in your repository and refresh. If needed, publish this branch from that repository."
+msgstr "The last known origin branch is missing or differs. Fetch origin in your repository and refresh. If needed, publish this branch from that repository."
+
+msgid "Linux only. Ctrl+C interrupts a command. The session closes after 15 minutes without input."
+msgstr "Linux only. Ctrl+C interrupts a command. The session closes after 15 minutes without input."
+
+msgid "Include new files"
+msgstr "Include new files"
+
+msgid "Review staged changes in your repository before committing here."
+msgstr "Review staged changes in your repository before committing here."
+
+msgid "Only the first 1 MiB is shown. The commit includes the full changes."
+msgstr "Only the first 1 MiB is shown. The commit includes the full changes."
+
+msgid "Commit tracked changes and selected files"
+msgstr "Commit tracked changes and selected files"
+
+msgid "Favorites"
+msgstr "Favorites"
+
+msgid "New topic"
+msgstr "New topic"
+
+msgid "Chats without a project"
+msgstr "Chats without a project"
+
+msgid "Write to start"
+msgstr "Write to start"
+
+msgid "Connect provider"
+msgstr "Connect provider"
+
+msgid "New chat without a Mico"
+msgstr "New chat without a Mico"
+
+msgid "Conversation limit reached. Start a new chat."
+msgstr "Conversation limit reached. Start a new chat."
+
+msgid "Could not send the message. Check your connection and try again."
+msgstr "Could not send the message. Check your connection and try again."
+
+#: src/pages/shell/direct-chat.tsx
+msgid "The reply could not be confirmed. Check your Credits before sending again."
+msgstr "The reply could not be confirmed. Check your Credits before sending again."
+
+#: src/pages/shell/direct-chat.tsx
+msgid "No Credits available. Choose a free model or a personal provider."
+msgstr "No Credits available. Choose a free model or a personal provider."
+
+#: src/pages/shell/direct-chat.tsx
+msgid "Mycellios is checking this request. The reply is pending. Do not resend it."
+msgstr "Mycellios is checking this request. The reply is pending. Do not resend it."
+
+#: src/pages/shell/direct-chat.tsx
+msgid "Mycellios models are unavailable. Retry or choose a personal connection."
+msgstr "Mycellios models are unavailable. Retry or choose a personal connection."
+
+#: src/pages/shell/direct-chat.tsx
+msgid "Personal models are unavailable. Retry or choose a Mycellios model."
+msgstr "Personal models are unavailable. Retry or choose a Mycellios model."
+
 #: src/pages/settings/ApiKeyCreateForm.tsx
 msgid "Models and all my Micos"
 msgstr "Models and all my Micos"
@@ -21823,3 +21565,214 @@ msgstr "Free AI is unavailable. We’ll download what you need."
 #: src/pages/shell/free-setup.tsx
 msgid "We’ll download what you need."
 msgstr "We’ll download what you need."
+
+msgid "Waiting on you"
+msgstr "Waiting on you"
+
+msgctxt "sidebar chats"
+msgid "All"
+msgstr "All"
+
+msgctxt "sidebar chats"
+msgid "Unread"
+msgstr "Unread"
+
+msgctxt "sidebar chats"
+msgid "Pending"
+msgstr "Pending"
+
+msgid "Connection names and colors stay on this device."
+msgstr "Connection names and colors stay on this device."
+
+msgid "This removes the connection from your account."
+msgstr "This removes the connection from your account."
+
+msgid "Archived chats"
+msgstr "Archived chats"
+
+msgid "Could not export your Micos. Try again."
+msgstr "Could not export your Micos. Try again."
+
+msgid "Download your account Micos with their conversations, memory, skills and routines. Keys and connections are excluded."
+msgstr "Download your account Micos with their conversations, memory, skills and routines. Keys and connections are excluded."
+
+msgid "Customized settings"
+msgstr "Customized settings"
+
+msgid "Your Micos use these settings instead of your account defaults."
+msgstr "Your Micos use these settings instead of your account defaults."
+
+msgid "Use account defaults"
+msgstr "Use account defaults"
+
+msgid "An administrator must enable this company network. Each member signs in with their own Tailscale account."
+msgstr "An administrator must enable this company network. Each member signs in with their own Tailscale account."
+
+msgid "OpenCode is unavailable on this server."
+msgstr "OpenCode is unavailable on this server."
+
+msgid "Your own Micos on this PC can list and read your T3 Code threads, send them messages and start new ones. Only the account signed in now can use it; messaging channels never can."
+msgstr "Your own Micos on this PC can list and read your T3 Code threads, send them messages and start new ones. Only the account signed in now can use it; messaging channels never can."
+
+msgid "Computer controls require Mycellios Desktop. Reopening your last conversation also works on the web."
+msgstr "Computer controls require Mycellios Desktop. Reopening your last conversation also works on the web."
+
+msgid "Reopen the last conversation on startup"
+msgstr "Reopen the last conversation on startup"
+
+msgid "Return to the conversation you had open."
+msgstr "Return to the conversation you had open."
+
+msgid "Could not restore this chat. Try again."
+msgstr "Could not restore this chat. Try again."
+
+msgid "No archived chats."
+msgstr "No archived chats."
+
+msgid "Restore {name}"
+msgstr "Restore {name}"
+
+msgid "Delete {name}"
+msgstr "Delete {name}"
+
+msgid "Expand {title}"
+msgstr "Expand {title}"
+
+msgid "Collapse {title}"
+msgstr "Collapse {title}"
+
+#: src/pages/shell/ade-tools.tsx
+msgid "Preview unavailable"
+msgstr "Preview unavailable"
+
+#: src/pages/shell/ade-tools.tsx
+msgid "Symbolic links cannot be included"
+msgstr "Symbolic links cannot be included"
+
+#: src/pages/shell/sidebar-roster.tsx
+msgid "{waitingCount} need you"
+msgstr "{waitingCount} need you"
+
+#: src/components/SidebarMicoConversations.tsx
+msgid "View all ({total})"
+msgstr "View all ({total})"
+
+#: src/components/SidebarMicoConversations.tsx
+msgid "{more} more"
+msgstr "{more} more"
+
+#: src/components/SidebarMicoConversations.tsx
+msgid "Conversation archived"
+msgstr "Conversation archived"
+
+#: src/components/ai/BackgroundActivitySummary.tsx
+msgid "Background activity"
+msgstr "Background activity"
+
+#: src/components/AnsweredQuestion.tsx
+msgid "Answered question"
+msgstr "Answered question"
+
+#: src/components/AnsweredQuestion.tsx
+msgid "Answered question · {excerpt}"
+msgstr "Answered question · {excerpt}"
+
+#: src/components/TaskReportCard.tsx
+msgid "Result from {name} · {title}"
+msgstr "Result from {name} · {title}"
+
+#: src/components/TaskReportCard.tsx
+msgid "Show the result from {name}"
+msgstr "Show the result from {name}"
+
+#: src/components/TaskReportCard.tsx
+msgid "Hide the result from {name}"
+msgstr "Hide the result from {name}"
+
+#: src/components/markdown-link-prompt.tsx
+msgid "Copy diagram source"
+msgstr "Copy diagram source"
+
+#: src/components/markdown-link-prompt.tsx
+msgid "Table"
+msgstr "Table"
+
+#: src/components/markdown-link-prompt.tsx
+msgid "Row"
+msgstr "Row"
+
+#: src/components/markdown-link-prompt.tsx
+msgid "No rows"
+msgstr "No rows"
+
+#: src/components/markdown-link-prompt.tsx
+msgid "Copy rows"
+msgstr "Copy rows"
+
+#: src/components/markdown-link-prompt.tsx
+msgid "Download CSV"
+msgstr "Download CSV"
+
+#: src/components/markdown-link-prompt.tsx
+msgid "Expand table"
+msgstr "Expand table"
+
+#: src/components/markdown-link-prompt.tsx
+msgid "Close table"
+msgstr "Close table"
+
+#: src/components/markdown-link-prompt.tsx
+msgid "{count, plural, one {# row} other {# rows}}"
+msgstr "{count, plural, one {# row} other {# rows}}"
+
+#: src/components/markdown-link-prompt.tsx
+msgid "{from}–{to} of {total} rows"
+msgstr "{from}–{to} of {total} rows"
+
+#: src/components/markdown-link-prompt.tsx
+msgid "Page {page} of {pages}"
+msgstr "Page {page} of {pages}"
+
+#: src/components/markdown-link-prompt.tsx
+msgid "Sort by {column}"
+msgstr "Sort by {column}"
+
+#: src/components/markdown-link-prompt.tsx
+msgid "Sorted by {column}, ascending"
+msgstr "Sorted by {column}, ascending"
+
+#: src/components/markdown-link-prompt.tsx
+msgid "Sorted by {column}, descending"
+msgstr "Sorted by {column}, descending"
+
+#: src/components/markdown-link-prompt.tsx
+msgid "Sort cleared"
+msgstr "Sort cleared"
+
+#: src/pages/settings/TransferSettings.tsx
+msgid "No file chosen"
+msgstr "No file chosen"
+
+#: src/pages/McpServersOverlay.tsx
+msgid "e.g. Mobbin"
+msgstr "e.g. Mobbin"
+
+#: src/pages/Shell.tsx
+msgid "Home"
+msgstr "Home"
+
+#: src/components/MicoTaskTabs.tsx
+msgid "New conversation and history"
+msgstr "New conversation and history"
+
+#: src/components/RoutineRunMarker.tsx
+msgid "{count, plural, one {# failure} other {# failures}}"
+msgstr "{count, plural, one {# failure} other {# failures}}"
+
+#: src/components/RoutineRunMarker.tsx
+msgid "{count} completed"
+msgstr "{count} completed"
+
+#: src/components/RoutineRunMarker.tsx
+msgid "{count} paused"
+msgstr "{count} paused"

@@ -29,29 +29,15 @@
   padding: 0 12px;
   background: var(--sidebar);
 }
-.rk-task-shell[data-task-desktop="true"] .rk-tasks-header {
-  height: 51px;
+@media (min-width: 768px) {
+  .rk-task-shell[data-task-desktop="true"] .rk-tasks-header {
+    height: 51px;
+  }
 }
 .rk-tasks-header h2 {
   margin: 0 0 0 5px;
   font-size: 13px;
   font-weight: 500;
-}
-.rk-tasks-space {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  width: 208px;
-  min-width: 0;
-  flex-shrink: 0;
-  text-align: start;
-  font-size: 13px;
-  font-weight: 600;
-}
-.rk-tasks-space span {
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
 }
 .rk-tasks-header-divider {
   height: 20px;
@@ -233,7 +219,6 @@
   position: relative;
   height: 270px;
   margin-top: 18px;
-  opacity: 0.38;
   pointer-events: none;
   user-select: none;
 }
@@ -296,7 +281,7 @@
 }
 .rk-task-row .rk-task-status-attention,
 .rk-task-row[data-tone="attention"] > svg:first-child {
-  color: var(--warning);
+  color: color-mix(in srgb, var(--warning) 65%, var(--foreground));
 }
 .rk-task-row .rk-task-status-danger,
 .rk-task-row .rk-task-status-attention {
@@ -529,14 +514,6 @@ span.rk-task-spinner {
   }
 }
 @media (max-width: 767px) {
-  .rk-tasks-header {
-    padding: 0 8px;
-  }
-  .rk-tasks-space {
-    width: auto;
-    max-width: 120px;
-    margin-inline-end: auto;
-  }
   .rk-tasks-header > button[data-task-forward],
   .rk-tasks-header-divider {
     display: none;
@@ -568,12 +545,9 @@ span.rk-task-spinner {
   }
   .rk-task-detail {
     position: absolute;
-    inset: 40px 0 0;
+    inset: 56px 0 0;
     z-index: 25;
     border: 0;
-  }
-  .rk-task-shell[data-task-desktop="true"] .rk-task-detail {
-    inset-block-start: 51px;
   }
   .rk-task-resizer {
     display: none;

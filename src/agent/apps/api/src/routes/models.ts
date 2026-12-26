@@ -66,7 +66,7 @@ import {
 import { assertCompatibleDefaultChange } from "../model-pins.js";
 import { withSerializableRetry } from "../serializable-retry.js";
 import type { RouterContext } from "./context.js";
-import { readMycelliosChatModels } from "../mycellios-model-catalog.js";
+import { devFreeKey, readMycelliosChatModels } from "../mycellios-model-catalog.js";
 import { ownedMycelliosConnection } from "../mycellios-owned-connection.js";
 import { createMycelliosAccountCache, createMycelliosModelsCache } from "../mycellios-account-cache.js";
 
@@ -172,6 +172,7 @@ export function modelsRoutes(ctx: RouterContext) {
         ctx.mycelliosProvider.connect(context.actor, context.requestHeaders, context.signal),
       ),
       mycelliosVideoEdit:authed.models.mycelliosVideoEdit.handler(async({context,input})=>{
+        if (process.env.MYCELLIOS_LOCAL_ACCOUNT_ENABLED === "1") throw new ORPCError("FORBIDDEN");
         if(process.env.MYCELLIOS_MANAGED_APPS_ENABLED!=="true")throw new ORPCError("PRECONDITION_FAILED",{message:"El editor con monedero está en preparación. No se ha enviado ni cobrado nada."});
         const owned=await ownedMycellios(context.actor);
         const token=owned?.saved.apiKey??(deps.env.mycelliosSso&&context.requestHeaders?await deps.auth.oidcAccessToken(context.requestHeaders,context.actor.userId):null);
@@ -190,6 +191,7 @@ export function modelsRoutes(ctx: RouterContext) {
         return await readBoundedJsonResponse(response,2_000_000,signal);
       }),
       mycelliosMedia: authed.models.mycelliosMedia.handler(async ({context,input})=>{
+        if (process.env.MYCELLIOS_LOCAL_ACCOUNT_ENABLED === "1") throw new ORPCError("FORBIDDEN");
         if(process.env.MYCELLIOS_MANAGED_APPS_ENABLED!=="true"&&process.env.MYCELLIOS_MEDIA_STUDIO_ENABLED!=="true")throw new ORPCError("PRECONDITION_FAILED",{message:"Estas apps están en preparación. No se ha gastado ningún crédito."});
         if(input.action!=="models"&&input.expectedUserId!==context.actor.userId)throw new ORPCError("FORBIDDEN",{message:"La cuenta ha cambiado. Vuelve a abrir la app antes de continuar."});
         const owned=await ownedMycellios(context.actor);
@@ -216,14 +218,18 @@ export function modelsRoutes(ctx: RouterContext) {
           : null);
         if (!token) throw new ORPCError("UNAUTHORIZED");
         try {
+          if (process.env.MYCELLIOS_LOCAL_ACCOUNT_ENABLED === "1" && !devFreeKey(token))
+            throw new ORPCError("SERVICE_UNAVAILABLE");
           // One shared read per owner and minute; it keeps its own deadlines, not the caller's signal.
           return await readModelsCached(
             { userId: context.actor.userId, baseUrl: productBrand.apiBaseUrl, apiKey: token, credentialId: owned?.credential.id },
             async () => {
-              const account = await readMycelliosAccount({ baseUrl: productBrand.apiBaseUrl, apiKey: token }, {
-                fetch: deps.modelConnectionFetch, signal: AbortSignal.timeout(15_000),
-              });
-              if (!account?.contributionFundingSupported) throw new Error("Credit funding is unavailable");
+              if (!devFreeKey(token)) {
+                const account = await readMycelliosAccount({ baseUrl: productBrand.apiBaseUrl, apiKey: token }, {
+                  fetch: deps.modelConnectionFetch, signal: AbortSignal.timeout(15_000),
+                });
+                if (!account?.contributionFundingSupported) throw new Error("Credit funding is unavailable");
+              }
               return readMycelliosChatModels(token, { fetch: deps.modelConnectionFetch, credentialId: owned?.credential.id });
             },
             { signal: context.signal },
@@ -244,6 +250,7 @@ export function modelsRoutes(ctx: RouterContext) {
         try {
           // Existing owned connections keep working independently of SSO refresh.
           const owned = await ownedMycellios(context.actor);
+          if (devFreeKey(owned?.saved.apiKey) || process.env.MYCELLIOS_LOCAL_ACCOUNT_ENABLED === "1") return null;
           if (owned) return await readOwned(owned.saved, owned.credential.id);
           // The signed-in account has a balance even before connecting a model.
           // Never display another provider's or another account's key balance as this user's Credits.

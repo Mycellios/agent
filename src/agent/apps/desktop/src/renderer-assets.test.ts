@@ -15,6 +15,7 @@ import {
   immutableRendererAsset,
   isRendererAssetMiss,
   localRendererOverride,
+  resolveDesktopRenderer,
 } from "./renderer-assets.js";
 
 const root = path.resolve("/tmp/rakazo-renderer");
@@ -64,6 +65,39 @@ describe("bundled desktop renderer", () => {
       await rmdir(bundle);await rmdir(path.join(profile,"local-web"));await rmdir(profile);
     }
   });
+  it("lets an unpackaged run use only the opted-in local UI on the official origin", async () => {
+    const profile = await mkdtemp(path.join(os.tmpdir(), "mc-ui-dev-"));
+    const directory = "local-web/" + "b".repeat(64);
+    const bundle = path.join(profile, directory);
+    const target = "https://www.mycellios.com/agent/app";
+    const input = {
+      userData: profile, resources: path.join(profile, "resources"), targetUrl: target,
+      nativeVersion: "0.3.9", managedLocalStack: false, packaged: false,
+      env: { MYCELLIOS_DEV_LOCAL_RENDERER: "1" } as NodeJS.ProcessEnv,
+    };
+    try {
+      // No preference: never the shipped resources.
+      expect(await resolveDesktopRenderer(input)).toBeNull();
+      await mkdir(bundle, { recursive: true });
+      await writeFile(path.join(bundle, "index.html"), '<script src="/agent/assets/index.js"></script>');
+      await writeFile(path.join(profile, "local-renderer.json"),
+        JSON.stringify({ schema: "mycellios-local-renderer/1", directory, nativeVersion: "0.3.9" }));
+      expect(await resolveDesktopRenderer(input)).toEqual({ root: bundle, basePath: "/agent", local: true, firstParty: true });
+      expect(await resolveDesktopRenderer({ ...input, env: {} })).toBeNull();
+      expect(await resolveDesktopRenderer({ ...input, env: { MYCELLIOS_DEV_LOCAL_RENDERER: "true" } })).toBeNull();
+      expect(await resolveDesktopRenderer({ ...input, nativeVersion: "0.3.10" })).toBeNull();
+      expect(await resolveDesktopRenderer({ ...input, targetUrl: "https://www.mycellios.com/dashboard" })).toBeNull();
+      expect(await resolveDesktopRenderer({ ...input, targetUrl: "https://foreign.example/agent/app" })).toBeNull();
+      expect(await resolveDesktopRenderer({ ...input, targetUrl: "http://127.0.0.1:3000/agent", managedLocalStack: true })).toBeNull();
+      const disabled = { MYCELLIOS_DEV_LOCAL_RENDERER: "1", RAKAZO_DISABLE_BUNDLED_RENDERER: "1" };
+      expect(await resolveDesktopRenderer({ ...input, env: disabled })).toBeNull();
+      expect(await resolveDesktopRenderer({ ...input, packaged: true, env: disabled })).toBeNull();
+      // Packaged behaviour ignores the opt-in and keeps its shipped fallback.
+      expect(await resolveDesktopRenderer({ ...input, packaged: true, env: {}, nativeVersion: "0.3.10" }))
+        .toEqual({ root: path.join(input.resources, "web", "first-party"), basePath: "/agent", local: false, firstParty: true });
+    } finally { await rm(profile, { recursive: true, force: true }); }
+  });
+
   it("serves static assets and falls back to index.html for app routes", () => {
     expect(bundledRendererCandidates(root, `${origin}/assets/app-123.js`, origin, false)).toEqual([
       path.join(root, "assets/app-123.js"),

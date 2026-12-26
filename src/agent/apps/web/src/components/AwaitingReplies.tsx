@@ -14,6 +14,8 @@ import { ChevronDown, ChevronUp, Clock, Square, X } from "lucide-react";
 import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { delegatedWorkState, workAgo, workElapsed, workReasonLabel, workStepLabel } from "../lib/delegated-work";
+import { ParallelTasks, recentTasks } from "./ParallelTasks";
+import type { ConversationRow } from "../lib/thread-tabs";
 import type { RpcClient } from "../lib/rpc";
 
 /** While something is still owed, how often the list checks for answers given elsewhere. */
@@ -43,6 +45,7 @@ export function AwaitingReplies({
   bots,
   refreshKey,
   mobileQueue,
+  conversations = [],
 }: {
   rpc: AwaitingClient;
   botId: string;
@@ -51,15 +54,12 @@ export function AwaitingReplies({
   /** Changes when the chat's turn or messages move, so the list is read again. */
   refreshKey?: string;
   mobileQueue?: MobileReplyQueue;
+  conversations?: readonly ConversationRow[];
 }) {
   const { t } = useLingui();
   const mobile = useIsMobile();
   const progressId = useId();
-  const [disclosure, setDisclosure] = useState<{
-    botId: string;
-    attention: string;
-    open: boolean;
-  }>();
+  const [expanded, setExpanded] = useState(false);
   const [data, setData] = useState<AwaitingRepliesData>(EMPTY);
   /** When the list was last read: relative times move with each read. */
   const [now, setNow] = useState(() => Date.now());
@@ -107,7 +107,9 @@ export function AwaitingReplies({
   }, [rpc, botId, refreshKey, reload]);
 
   const requests = data.requests.filter((request) => !hidden.has(request.requestId));
-  const hasActivity = requests.length > 0 || data.work.length > 0;
+  const linked = new Set(data.work.filter(item => item.botId === botId).map(item => item.threadId));
+  const parallel = recentTasks(conversations.filter(row => !linked.has(row.threadId)));
+  const hasActivity = requests.length > 0 || data.work.length > 0 || parallel.length > 0;
   if (!hasActivity && !mobileQueue) return null;
 
   async function act(key: string, action: () => Promise<unknown>) {
@@ -141,10 +143,11 @@ export function AwaitingReplies({
         return next;
       });
       setError(true);
+      setExpanded(true);
     }
   }
 
-  const settled = hasActivity && !data.work.length && requests.every((request) => request.settled);
+  const settled = requests.length > 0 && !data.work.length && requests.every((request) => request.settled);
   const recipients = requests.flatMap((request) => request.recipients);
   const total = recipients.length;
   const done = recipients.filter((recipient) => recipient.state === "replied").length;
@@ -162,10 +165,6 @@ export function AwaitingReplies({
   const work = data.work.map((item) => ({ item, state: delegatedWorkState(item) }));
   const workIn = (state: AwaitingWorkState) => work.find((entry) => entry.state === state)?.item;
   const stalled = work.filter((entry) => entry.item.notStarted && entry.state === "queued").map((entry) => entry.item);
-  const needsAttention = stalled.length > 0 || Boolean(workIn("needs_you")) || Boolean(workIn("stopped"))
-    || active?.state === "needs_you" || endedWithFailures || error;
-  const attention = JSON.stringify([needsAttention, stalled.map((item) => item.taskId)]);
-  const open = disclosure?.botId === botId && disclosure.attention === attention ? disclosure.open : needsAttention;
   type Lead = { from: "request" | "work"; mark: MarkState; text: string; when?: string | null };
   const leadOf = (): Lead | null => {
     if (settled) return null;
@@ -232,16 +231,21 @@ export function AwaitingReplies({
   };
   const lead = leadOf();
   const showingWork = lead?.from === "work";
-  const label = showingWork ? t`Delegated work`
+  const label = parallel.length ? t`Tasks` : showingWork ? t`Delegated work`
     : allAnswered ? t`Replies in`
     : requestsFinished || settled ? t`Requests finished`
     : t`Waiting for replies`;
-  const summary = lead?.text ?? label;
+  const summary = parallel.length ? label : lead?.text ?? label;
   // The mobile trigger keeps everything on one line.
-  const headline = lead?.when ? `${summary} · ${lead.when}` : summary;
+  const headline = !parallel.length && lead?.when ? `${summary} · ${lead.when}` : summary;
   // A filling ring while replies come in, a check once all answered, a cross when some failed.
   // Delegated work shows its own state: the reply count says nothing about it.
-  const glyph = lead?.from === "work" ? <StateMark state={lead.mark} />
+  const parallelMark = parallel.some(row => row.state === "waiting") ? "needs_you"
+    : parallel.some(row => row.state === "running") ? "working"
+    : parallel.some(row => row.state === "queued") ? "asked" : "replied";
+  const glyph = parallel.length && !lead && !endedWithFailures
+    ? <StateMark state={parallelMark} />
+    : lead?.from === "work" ? <StateMark state={lead.mark} />
     : endedWithFailures ? <StateMark state="failed" />
     : allAnswered ? <StateMark state="replied" />
     : requestsFinished || settled ? <StateMark state="stopped" />
@@ -249,7 +253,7 @@ export function AwaitingReplies({
   const progress = showingWork ? null
     : endedWithFailures ? t`${done} answered · ${failed} failed`
     : total > 1 ? t`${done} of ${total} replies in` : null;
-  const count = total === 0 || showingWork ? null
+  const count = parallel.length ? parallel.length + data.work.length + requests.length : total === 0 || showingWork ? null
     : endedWithFailures ? t`${done}/${total} · ${failed} failed` : t`${done}/${total}`;
   const dismiss = () => void hide(requests.map((request) => request.requestId));
   const requestRows = (finished: boolean) => requests
@@ -296,6 +300,7 @@ export function AwaitingReplies({
       {requestRows(false)}
       {workRows(false)}
       {requestRows(true)}
+      {parallel.length ? <ParallelTasks botId={botId} rows={parallel} /> : null}
       {error ? (
         <p
           role="alert"
@@ -360,8 +365,8 @@ export function AwaitingReplies({
       className="pointer-events-auto mx-auto mb-2 w-full min-w-0 max-w-[42rem]"
     >
       <Collapsible
-        open={open}
-        onOpenChange={(next) => setDisclosure({ botId, attention, open: next })}
+        open={expanded}
+        onOpenChange={setExpanded}
         className="rounded-xl border border-border bg-background"
       >
         <div className="flex min-w-0 items-center gap-1 pe-1">
@@ -374,7 +379,7 @@ export function AwaitingReplies({
             {glyph}
             <span className="min-w-0 flex-1 truncate" dir="auto">
               {summary}
-              {lead?.when ? <span className="text-muted-foreground"> · {lead.when}</span> : null}
+              {!parallel.length && lead?.when ? <span className="text-muted-foreground"> · {lead.when}</span> : null}
             </span>
             {count ? (
               <span className="shrink-0 text-sm tabular-nums text-muted-foreground" aria-hidden="true">{count}</span>
@@ -385,7 +390,7 @@ export function AwaitingReplies({
               aria-hidden="true"
             />
           </CollapsibleTrigger>
-          {settled ? (
+          {settled && !parallel.length ? (
             <Button size="icon-sm" variant="ghost" aria-label={t`Hide this list`} onClick={dismiss}>
               <X aria-hidden="true" />
             </Button>
@@ -394,6 +399,7 @@ export function AwaitingReplies({
         <CollapsibleContent>
           <div className="max-h-[min(14rem,32dvh)] overflow-y-auto overscroll-contain px-1 pb-1">
             {activity}
+            {settled && parallel.length > 0 ? <Button variant="ghost" onClick={dismiss}>{t`Hide this list`}</Button> : null}
           </div>
         </CollapsibleContent>
       </Collapsible>

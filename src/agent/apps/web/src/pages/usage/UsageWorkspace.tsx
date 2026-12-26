@@ -1,26 +1,20 @@
 import { LoadingSkeleton } from "../../components/LoadingSkeleton";
 import { useLingui } from "@lingui/react/macro";
-import { type Bot, type Space, type UsageDashboard, type UsageDashboardTotals } from "@mycellios/contracts";
+import { type Bot, type UsageDashboard, type UsageDashboardTotals } from "@mycellios/contracts";
 import { NativeSelectOption, NativeSelect,
   BotAvatar,
   Button,
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
 } from "@mycellios/ui-web";
 import {
   ArrowLeft,
   ArrowRight,
   Bot as BotIcon,
-  ChevronsUpDown,
   RefreshCw,
   Terminal,
 } from "lucide-react";
 import type { CSSProperties } from "react";
 import { useEffect, useRef, useState } from "react";
 import { desktopDragClass } from "../../lib/desktop";
-import { selectedSpaceLabel } from "../../lib/space-label";
 import { localTimezone } from "../../lib/local-timezone";
 import type { RpcClient } from "../../lib/rpc";
 import { errorText } from "../../lib/user-error";
@@ -52,20 +46,14 @@ export function UsageWorkspace({
   client,
   scope,
   bots,
-  spaces,
-  spaceId,
   initialBotId,
-  onSpace,
   onExit,
   onPreferences,
 }: {
   client: RpcClient;
   scope: string;
   bots: Bot[];
-  spaces: Space[];
-  spaceId: string | null;
   initialBotId?: string;
-  onSpace: (id: string, path: string) => void;
   onExit: () => void;
   onPreferences: () => void;
 }) {
@@ -226,35 +214,11 @@ export function UsageWorkspace({
   return (
     <section className="rk-usage-workspace" data-testid="usage-workspace" aria-label={t`Usage`}>
       <header
-        className={`rk-usage-header rk-window-buttons-clear ${desktopDragClass()}`}
+        className={`rk-page-header rk-usage-header rk-window-buttons-clear ${desktopDragClass()}`}
         data-testid="conversation-header"
       >
-        <DropdownMenu>
-          <DropdownMenuTrigger
-            className="app-no-drag rk-usage-space"
-            aria-label={t`Account and projects`}
-          >
-            <span>{selectedSpaceLabel(spaces, spaceId)}</span>
-            <ChevronsUpDown size={11} />
-          </DropdownMenuTrigger>
-          <DropdownMenuContent>
-            {spaces.map((space) => (
-              <DropdownMenuItem
-                key={space.id}
-                onClick={() =>
-                  onSpace(
-                    space.id,
-                    space.bots[0] ? `/app/${space.bots[0].id}?view=usage` : "/onboarding",
-                  )
-                }
-              >
-                {selectedSpaceLabel(spaces, space.id)}
-              </DropdownMenuItem>
-            ))}
-          </DropdownMenuContent>
-        </DropdownMenu>
         <Button
-          className="app-no-drag"
+          className="app-no-drag max-md:-ms-3"
           size="icon-sm"
           variant="ghost"
           aria-label={t`Back to chat`}
@@ -380,6 +344,7 @@ export function UsageWorkspace({
                   <p
                     className="rk-usage-hero"
                     data-testid="usage-hero"
+                    data-empty={(filter.metric === "cost" ? knownCost(totals) : knownTokens(totals)) === null || undefined}
                     style={
                       {
                         "--rk-usage-hero-size": `${Math.min(56, 520 / Math.max(1, (filter.metric === "cost" ? money(knownCost(totals)) : compact(knownTokens(totals))).length))}px`,
@@ -437,7 +402,7 @@ export function UsageWorkspace({
                     ))}
                 </div>
               </section>
-              <section className="rk-usage-trend" aria-label={t`Daily trend`}>
+              {report.byProvider.length > 0 && <section className="rk-usage-trend" aria-label={t`Daily trend`}>
                 <div className="rk-usage-section-heading">
                   <h2>{filter.metric === "cost" ? t`Daily cost` : t`Daily tokens`}</h2>
                   <button type="button" onClick={showDaily}>{t`View daily data`}</button>
@@ -449,7 +414,7 @@ export function UsageWorkspace({
                   preciseMoney={preciseMoney}
                   compact={compact}
                 />
-              </section>
+              </section>}
             </div>
             <section aria-label={t`Totals`} className="rk-usage-total-section">
               <h2>{t`Totals`}</h2>
@@ -474,7 +439,7 @@ export function UsageWorkspace({
             <section className="rk-usage-breakdown" aria-label={t`Usage breakdown`}>
               <div className="rk-usage-section-heading">
                 <h2>{t`Breakdown`}</h2>
-                <fieldset className="rk-usage-tabs" aria-label={t`Usage breakdown`}>
+                <fieldset className="rk-segments" aria-label={t`Usage breakdown`}>
                   {(["model", "agent", "day"] as const).map((mode) => (
                     <button
                       type="button"
@@ -487,7 +452,7 @@ export function UsageWorkspace({
                   ))}
                 </fieldset>
               </div>
-              <div className="rk-usage-table-wrap">
+              {rows.length > 0 && <div className="rk-usage-table-wrap">
                 <table ref={table} tabIndex={-1} data-testid="usage-breakdown-table">
                   <caption className="sr-only">
                     {breakdown === "day"
@@ -561,7 +526,7 @@ export function UsageWorkspace({
                     ))}
                   </tbody>
                 </table>
-              </div>
+              </div>}
               {!rows.length ? (
                 <p className="rk-usage-secondary">{t`No usage was recorded in this period.`}</p>
               ) : null}

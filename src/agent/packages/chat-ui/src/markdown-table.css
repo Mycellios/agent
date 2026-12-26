@@ -5,8 +5,14 @@
 .rk-table-head {
   display: flex;
   justify-content: flex-end;
+  padding: 0.45em 0.7em;
+  border-bottom: 1px solid var(--border);
+}
+
+.rk-table-tools {
+  display: flex;
+  flex-shrink: 0;
   gap: 0.15em;
-  padding: 0.3em 0.45em;
 }
 
 .rk-table-tool {
@@ -50,9 +56,8 @@
 }
 
 .rk-table td {
-  font-family: var(--font-mono);
-  font-size: 0.92em;
   color: var(--foreground);
+  font-variant-numeric: tabular-nums;
 }
 
 .rk-table thead th {
@@ -117,9 +122,10 @@ button.rk-table-sort {
   align-items: center;
   justify-content: flex-end;
   gap: 0.4em;
+  min-height: 2.6em;
   border-top: 1px solid var(--border);
-  padding: 0.2em 0.5em;
-  font-size: 0.8em;
+  padding: 0.25em 0.6em;
+  font-size: 0.85em;
   color: var(--muted-foreground);
 }
 
@@ -183,24 +189,10 @@ button.rk-table-sort {
   overflow: hidden;
 }
 
-/* Inline card: reserved static strip so tools never overlay sortable headers.
-   Tools fade in on hover/focus; the dialog head stays always-visible. */
-.rk-table-card > .rk-table-head {
-  position: static;
-  padding: 0.3em 0.45em;
-  border: 0;
-  border-bottom: 1px solid var(--border);
-  border-radius: 0;
-  background: transparent;
-}
-
-.rk-table-card > .rk-table-head .rk-table-tool {
+/* Inline card: the tools share the footer with the row count, so they never cover a sortable
+   header. They fade in on hover/focus; the dialog's stay always visible. */
+.rk-table-card .rk-table-tools {
   opacity: 0;
-}
-
-.rk-table-dialog .rk-table-head {
-  padding: 0.45em 0.7em;
-  border-bottom: 1px solid var(--border);
 }
 
 .rk-table-box .rk-table {
@@ -213,7 +205,7 @@ button.rk-table-sort {
   overflow: visible;
   margin: 0;
   border-collapse: collapse;
-  font-size: 0.85em;
+  font-size: 0.9em;
 }
 
 .rk-table-box .rk-table th,
@@ -225,8 +217,8 @@ button.rk-table-sort {
   overflow-wrap: normal;
 }
 
-.rk-table-card:hover > .rk-table-head .rk-table-tool,
-.rk-table-card:focus-within > .rk-table-head .rk-table-tool {
+.rk-table-card:hover .rk-table-tools,
+.rk-table-card:focus-within .rk-table-tools {
   opacity: 1;
 }
 
@@ -242,7 +234,7 @@ button.rk-table-sort {
     min-height: 44px;
   }
 
-  .rk-table-card > .rk-table-head .rk-table-tool {
+  .rk-table-card .rk-table-tools {
     opacity: 1;
   }
 }

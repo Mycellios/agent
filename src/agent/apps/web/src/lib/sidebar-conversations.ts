@@ -5,29 +5,39 @@ import {
   useConversationRows, writeConversationRows,
 } from "./thread-tabs";
 
-/** Recent conversations a sidebar row shows below the ones that need a look, before "Show more". */
-export const SIDEBAR_RECENT_CONVERSATIONS = 3;
+/** A settled tab this long unmoved folds behind "N more". */
+const OLD_CONVERSATION_MS = 24 * 60 * 60_000;
 
 /**
- * What an expanded Mico row lists: every open conversation that needs a look (working, waiting,
- * failed or with an unread reply) and the most recent of the others; the rest stay behind
- * "Show N more" until `all`.
+ * What a Mico lists in the sidebar: the conversations the person keeps open in a tab, and any
+ * that waits for them. Messages from other Micos and automations never list by themselves.
+ * The ones waiting come first, then the most recent; a day-old settled tab folds until `all`.
  */
-export function sidebarConversationRows(rows: readonly ConversationRow[], all = false) {
-  const open = pickerConversations(rows).open;
-  const needLook = open.filter(row => conversationStatus(row) !== null);
-  const others = open.filter(row => conversationStatus(row) === null);
-  const recent = all ? others : others.slice(0, SIDEBAR_RECENT_CONVERSATIONS);
-  return { needLook, recent, hidden: others.length - recent.length, total: open.length };
+export function openConversations(rows: readonly ConversationRow[], tabIds: readonly string[], input: {
+  all?: boolean; activeThreadId?: string; now?: number;
+} = {}) {
+  const { all = false, activeThreadId, now = Date.now() } = input;
+  const tabs = new Set(tabIds);
+  const listed = pickerConversations(rows).open
+    .filter(row => tabs.has(row.threadId) || conversationStatus(row) === "waiting")
+    // A stable sort keeps the most recent first within each group.
+    .sort((a, b) => Number(conversationStatus(b) === "waiting") - Number(conversationStatus(a) === "waiting"));
+  const shown = all ? listed : listed.filter(row => {
+    const status = conversationStatus(row);
+    return status === "waiting" || status === "working" || status === "queued" || row.threadId === activeThreadId
+      || now - Date.parse(row.updatedAt ?? row.createdAt ?? "") < OLD_CONVERSATION_MS;
+  });
+  return { shown, older: listed.length - shown.length };
 }
 
 /** The tabs' rows leave project sessions to their project; the sidebar does the same. */
 export const sidebarListedRows = (rows: readonly { projectKey?: string }[]) =>
   rows.filter(row => !row.projectKey?.startsWith("project:"));
 
-/** The same key the Mico's tabs use, so the list is shared. */
-export const micoConversationScope = (userId: string | undefined, spaceId: string, botId: string) =>
-  JSON.stringify([userId, spaceId, botId]);
+/** Only the implicit personal Space keeps the null key used by existing tabs. */
+export const micoConversationScope = (
+  userId: string | undefined, spaceId: string, botId: string, implicitPersonalSpaceId?: string | null,
+) => JSON.stringify([userId, spaceId === implicitPersonalSpaceId ? null : spaceId, botId]);
 
 /**
  * The conversation list of one Mico for a sidebar row that is expanded: read once and again

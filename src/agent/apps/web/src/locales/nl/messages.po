@@ -114,10 +114,6 @@ msgstr "het scherm van {0}"
 msgid "{amount} / {period}"
 msgstr "{amount} / {period}"
 
-#: src/pages/shell/dialogs.tsx
-msgid "{botCount, plural, one {Delete {name} and its # bot?} other {Delete {name} and its # bots?}}"
-msgstr "{botCount, plural, one {{name} en de # bot verwijderen?} other {{name} en de # bots verwijderen?}}"
-
 #: src/pages/shell/computer-view.tsx
 msgid "{botName}’s computer"
 msgstr "de computer van {botName}"
@@ -806,10 +802,6 @@ msgstr "om {timeSelect}"
 msgid "Attach"
 msgstr "Bijvoegen"
 
-#: src/pages/shell/composer.tsx
-msgid "Attach file"
-msgstr "Bestand bijvoegen"
-
 #: src/pages/shell/chat-context.tsx
 #: src/pages/shell/chat-shared.ts
 msgid "Attachment"
@@ -1304,11 +1296,6 @@ msgstr "Code"
 msgctxt "email sign-in"
 msgid "Code"
 msgstr "Code"
-
-#. placeholder {0}: group.title
-#: src/pages/shell/sidebar-roster.tsx
-msgid "Collapse {0}"
-msgstr "{0} inklappen"
 
 #: src/pages/shell/message-view.tsx
 msgid "Collapse {label}"
@@ -2145,14 +2132,6 @@ msgstr "Aangepaste header"
 msgid "Customer support"
 msgstr "Klantenservice"
 
-#: src/pages/SpaceSettingOverrides.tsx
-msgid "Customize"
-msgstr "Aanpassen"
-
-#: src/pages/SpaceSettingOverrides.tsx
-msgid "Customize {label}"
-msgstr "{label} aanpassen"
-
 #: src/pages/shell/avatar-studio-popover.tsx
 msgid "Customize bot avatar"
 msgstr "Botavatar aanpassen"
@@ -2578,11 +2557,6 @@ msgstr "Executor-token"
 #: src/pages/shell/message-cards.tsx
 msgid "Expand"
 msgstr "Uitklappen"
-
-#. placeholder {0}: group.title
-#: src/pages/shell/sidebar-roster.tsx
-msgid "Expand {0}"
-msgstr "{0} uitklappen"
 
 #: src/pages/shell/message-view.tsx
 msgid "Expand {label}"
@@ -5600,14 +5574,6 @@ msgstr "Gebruik Verbinden om de sleutel te verifiëren."
 msgid "Use default guidance"
 msgstr "Standaardrichtlijnen gebruiken"
 
-#: src/pages/SpaceSettingOverrides.tsx
-msgid "Use defaults"
-msgstr "Standaardinstellingen gebruiken"
-
-#: src/pages/SpaceSettingOverrides.tsx
-msgid "Use defaults for {label}"
-msgstr "Standaardinstellingen gebruiken voor {label}"
-
 #: src/components/ModelCredits.tsx
 msgid "Use my subscription or API key"
 msgstr ""
@@ -5853,10 +5819,6 @@ msgstr "Jij hebt de controle"
 msgid "Your Anthropic"
 msgstr "Jouw Anthropic"
 
-#: src/pages/SpaceSettingOverrides.tsx
-msgid "Your defaults"
-msgstr "Jouw standaardinstellingen"
-
 #: src/pages/Auth.tsx
 msgid "Your email address"
 msgstr "Jouw e-mailadres"
@@ -6021,10 +5983,6 @@ msgstr "Back-upmodellen"
 #: src/pages/MessagingSettingsOverlay.tsx
 msgid "Bot to link"
 msgstr "Te koppelen bot"
-
-#: src/pages/MessagingSettingsOverlay.tsx
-msgid "Channels"
-msgstr "Kanalen"
 
 #: src/pages/MessagingSettingsOverlay.tsx
 msgid "Chat apps"
@@ -6568,14 +6526,6 @@ msgstr "Gedelegeerd"
 #: src/components/MicoTaskTabs.tsx
 msgid "Other"
 msgstr "Overig"
-
-#: src/components/TaskReportCard.tsx
-msgid "Show the update from {name}"
-msgstr "Update van {name} tonen"
-
-#: src/components/TaskReportCard.tsx
-msgid "Hide the update from {name}"
-msgstr "Update van {name} verbergen"
 
 #: src/pages/shell/message-view.tsx
 msgid "From {author}"
@@ -8903,6 +8853,21 @@ msgstr ""
 msgid "All Micos can use {name}"
 msgstr ""
 
+#: src/pages/McpServersOverlay.tsx
+#: src/pages/marketplace/BuiltinMicoAccess.tsx
+msgid "All Micos by default"
+msgstr "Standaard alle Micos"
+
+#: src/pages/McpServersOverlay.tsx
+#: src/pages/marketplace/BuiltinMicoAccess.tsx
+msgid "Exceptions apply only to the listed Micos. They do not affect other projects or new Micos."
+msgstr "Uitzonderingen gelden alleen voor de Micos in de lijst. Ze hebben geen invloed op andere projecten of nieuwe Micos."
+
+#: src/pages/McpServersOverlay.tsx
+#: src/pages/marketplace/BuiltinMicoAccess.tsx
+msgid "Selected tools only. Turning access back on grants all tools."
+msgstr "Alleen geselecteerde tools. Als je de toegang weer inschakelt, zijn alle tools beschikbaar."
+
 #: src/pages/PluginsOverlay.tsx
 msgid "To use {composioHint}, connect your Composio account. Sign in once and your Micos can use it."
 msgstr "Om {composioHint} te gebruiken, verbind je Composio-account. Meld je één keer aan en je Micos kunnen het gebruiken."
@@ -9283,3 +9248,104 @@ msgstr "Opnieuw zeven dagen volgen"
 
 msgid "Watched pull requests"
 msgstr "Gevolgde pullrequests"
+
+msgid "Favorites"
+msgstr "Favorieten"
+
+msgid "New topic"
+msgstr "Nieuw onderwerp"
+
+msgid "Chats without a project"
+msgstr "Chats zonder project"
+
+msgid "Waiting on you"
+msgstr "Heeft je aandacht nodig"
+
+msgctxt "sidebar chats"
+msgid "Pending"
+msgstr "Open"
+
+msgid "Archived chats"
+msgstr "Gearchiveerde chats"
+
+msgid "No archived chats."
+msgstr "Geen gearchiveerde chats."
+
+msgid "Restore {name}"
+msgstr "{name} herstellen"
+
+msgid "Delete {name}"
+msgstr "{name} verwijderen"
+
+msgid "Expand {title}"
+msgstr "{title} uitklappen"
+
+msgid "Collapse {title}"
+msgstr "{title} inklappen"
+
+#: src/pages/shell/sidebar-roster.tsx
+msgid "{waitingCount} need you"
+msgstr "{waitingCount} hebben je nodig"
+
+#: src/components/SidebarMicoConversations.tsx
+msgid "View all ({total})"
+msgstr "Alles bekijken ({total})"
+
+#: src/components/SidebarMicoConversations.tsx
+msgid "{more} more"
+msgstr "nog {more}"
+
+#: src/components/SidebarMicoConversations.tsx
+msgid "Conversation archived"
+msgstr "Conversation archived"
+
+#: src/components/SidebarMicoConversations.tsx
+msgid "Close tab"
+msgstr "Close tab"
+
+#: src/components/ai/BackgroundActivitySummary.tsx
+msgid "Background activity"
+msgstr "Background activity"
+
+#: src/components/AnsweredQuestion.tsx
+msgid "Answered question"
+msgstr "Answered question"
+
+#: src/components/AnsweredQuestion.tsx
+msgid "Answered question · {excerpt}"
+msgstr "Answered question · {excerpt}"
+
+#: src/components/TaskReportCard.tsx
+msgid "Result from {name} · {title}"
+msgstr "Result from {name} · {title}"
+
+#: src/components/TaskReportCard.tsx
+msgid "Show the result from {name}"
+msgstr "Show the result from {name}"
+
+#: src/components/TaskReportCard.tsx
+msgid "Hide the result from {name}"
+msgstr "Hide the result from {name}"
+
+#: src/pages/Shell.tsx
+msgid "Home"
+msgstr "Start"
+
+#: src/components/MicoTaskTabs.tsx
+msgid "New conversation and history"
+msgstr "Nieuw gesprek en geschiedenis"
+
+#: src/components/RoutineRunMarker.tsx
+msgid "{count, plural, one {# failure} other {# failures}}"
+msgstr "{count, plural, one {# fout} other {# fouten}}"
+
+#: src/components/RoutineRunMarker.tsx
+msgid "{count} completed"
+msgstr "{count} voltooid"
+
+#: src/components/RoutineRunMarker.tsx
+msgid "{count} paused"
+msgstr "{count} gepauzeerd"
+
+msgid "Hover or press and hold a message to see its actions and time. Turn off to show them below each message."
+msgstr "Beweeg de muis over een bericht of houd het ingedrukt om de acties en tijd te zien. Schakel dit uit om ze onder elk bericht te tonen."

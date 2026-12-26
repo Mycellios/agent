@@ -3,7 +3,6 @@ import {
   captureScreenshot,
   completeOnboarding,
   openIntegrations,
-  openNewSpace,
   signup,
 } from "./helpers";
 
@@ -125,44 +124,6 @@ for (const overlay of ["settings", "integrations"] as const) {
     await captureScreenshot(page, testInfo, `preload-recovered-${overlay}`);
   });
 }
-
-test("preload recovery keeps Settings bound to another space", async ({ page }, testInfo) => {
-  await signup(page, `preload-space-${Date.now()}@mycellios.test`, "password12", "Preload Recovery");
-  await completeOnboarding(page);
-  const personalUrl = page.url();
-  await openNewSpace(page);
-  const dialog = page.getByRole("dialog", { name: "New project" });
-  await dialog.getByLabel("Name").fill("Support");
-  await dialog.getByRole("button", { name: "Create project", exact: true }).click();
-  await completeOnboarding(page);
-  await page.waitForURL((url) => url.pathname.startsWith("/app/") && url.href !== personalUrl);
-  const originalUrl = page.url();
-  const selected = await page.evaluate(() => localStorage.getItem("mycellios:space-id"));
-  await page.route(
-    /\/pages\/SettingsOverlay\.tsx/,
-    async (route) => {
-      await route.fulfill({ status: 404 });
-      await page
-        .evaluate(() => window.dispatchEvent(new Event("vite:preloadError", { cancelable: true })))
-        .catch(() => undefined);
-    },
-    { times: 1 },
-  );
-  const reloaded = page.waitForEvent("load");
-  await page.getByRole("button", { name: "Settings for Account" }).click();
-  await reloaded;
-  const settings = page.getByTestId("user-settings");
-  // A space's Settings opens its own Space section.
-  await expect(settings).toHaveAttribute("data-settings-section", "space");
-  await expect(page).toHaveURL(
-    (url) =>
-      url.pathname === new URL(originalUrl).pathname &&
-      url.searchParams.get("settings") === "space" &&
-      url.searchParams.has("space"),
-  );
-  expect(await page.evaluate(() => localStorage.getItem("mycellios:space-id"))).toBe(selected);
-  await captureScreenshot(page, testInfo, "preload-recovered-space-settings");
-});
 
 test("a failed integrations load offers Retry instead of an empty catalog", async ({
   page,

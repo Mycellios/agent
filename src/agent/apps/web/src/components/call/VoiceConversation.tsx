@@ -109,7 +109,7 @@ export function VoiceConversation({ hidden = false, closing = false, rpc, accoun
   const wantsLive = useRef(!group && getGeneralPreferences().realtimeCalls);
   useEffect(() => {
     // The pill hangs from the top of the chat column, centred on it, like a drop from the header.
-    const main = document.querySelector<HTMLElement>("main[data-space-switch=main]");
+    const main = document.querySelector<HTMLElement>("main[data-shell-main]");
     if (!main) return;
     const place = () => {
       const box = main.getBoundingClientRect();

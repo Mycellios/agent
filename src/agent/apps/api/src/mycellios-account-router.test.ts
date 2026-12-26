@@ -30,7 +30,7 @@ function fixture(mycelliosSso = false) {
     lifetimeMicrounits: 42,
     settledJobs: 1,
   };
-  const transport = vi.fn(async () => Response.json(account));
+  const transport = vi.fn(async (_url: RequestInfo | URL) => Response.json(account));
   const deps = {
     prisma: {
       spaceModelPreference: { findFirst: preference },
@@ -481,4 +481,35 @@ it.each([[401,"UNAUTHORIZED"],[403,"FORBIDDEN"],[404,"PRECONDITION_FAILED"],[501
  const f=fixture(true);f.transport.mockResolvedValue(new Response("private worker proof fixture-session-token",{status}));
  await expect(f.signedInClient.models.browserContributionLink({workerId:"32cb4b44-cd2e-45d5-966e-b876f4c4dba0",token:"w".repeat(32),expectedUserId:f.actor.userId})).rejects.toMatchObject({code,message:"Could not link browser earnings to your Mycellios account."});
  expect(f.transport).toHaveBeenCalledOnce();
+});
+
+it("renews the linked Dev account on direct catalog refresh without a bootstrap", async () => {
+  vi.stubEnv("MYCELLIOS_LOCAL_ACCOUNT_ENABLED", "1");
+  try {
+    const f = fixture(true);
+    f.connected();
+    f.secret.mockResolvedValue({ ciphertext: "encrypted-fixture" });
+    f.load.mockResolvedValue(serializeModelSecret({ kind: "openai_compatible", baseUrl: "https://www.mycellios.com/v1",
+      apiKey: "myc_dev_expired", headers: { "x-mycellios-funding": "contribution-credits" } }));
+    f.transport.mockImplementation(async (url: RequestInfo | URL) =>
+      new Response(null, { status: String(url).endsWith("/models") ? 401 : 503 }));
+    await expect(f.signedInClient.development.directModels({})).rejects.toMatchObject({ code: "SERVICE_UNAVAILABLE" });
+    expect(f.accountToken).toHaveBeenCalledOnce();
+    expect(f.transport.mock.calls.some(([url]) => String(url).endsWith("/api-keys"))).toBe(true);
+  } finally { vi.unstubAllEnvs(); }
+});
+
+it("keeps the credential id for renewal without exposing a legacy key in Dev", async () => {
+  const f = fixture(true);
+  f.connected();
+  f.secret.mockResolvedValue({ ciphertext: "fixture" });
+  vi.stubEnv("MYCELLIOS_LOCAL_ACCOUNT_ENABLED", "1");
+  try {
+    const { ownedMycelliosConnection } = await import("./mycellios-owned-connection.js");
+    const result = await ownedMycelliosConnection(f.deps, f.actor.userId);
+    expect(result?.credential.id).toBe("fixture-credential");
+    expect(result?.saved.apiKey).toBeUndefined();
+  } finally {
+    vi.unstubAllEnvs();
+  }
 });

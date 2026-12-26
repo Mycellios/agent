@@ -103,8 +103,8 @@ export function PinnedMessagesButton({ state, onJump, mico, mobile }: {
     <PopoverContent anchor={mobile?.anchor} finalFocus={mobile?.anchor} align="end" className="max-h-[65dvh] w-96 max-w-[calc(100vw-2rem)] gap-0 overflow-y-auto p-1">
       <h3 className="px-3 py-2 text-sm font-medium"><Trans>Pinned messages</Trans></h3>
       {mico?<fieldset aria-label={t`Show pins from`} className="mx-2 mb-1 flex min-w-0 gap-1 rounded-md border-0 bg-muted/60 p-0.5 text-xs">
-        <Button size="sm" variant={view==="here"?"secondary":"ghost"} aria-pressed={view==="here"} className="h-7 flex-1 px-2 text-xs" onClick={()=>setView("here")}><Trans>This conversation</Trans></Button>
-        <Button size="sm" variant={view==="all"?"secondary":"ghost"} aria-pressed={view==="all"} className="h-7 min-w-0 flex-1 truncate px-2 text-xs" onClick={()=>setView("all")}>{t`All of ${name}'s conversations`}</Button>
+        <Button size="sm" variant={view==="here"?"secondary":"ghost"} aria-pressed={view==="here"} className="h-7 shrink-0 px-2 text-xs" onClick={()=>setView("here")}><Trans>This conversation</Trans></Button>
+        <Button size="sm" variant={view==="all"?"secondary":"ghost"} aria-pressed={view==="all"} title={t`All of ${name}'s conversations`} className="h-7 min-w-0 flex-1 px-2 text-xs" onClick={()=>setView("all")}><span className="truncate">{t`All of ${name}'s conversations`}</span></Button>
       </fieldset>:null}
       {all?(micoPins.query.isPending?<LoadingSkeleton rows={2} className="px-3 py-3" />
       :micoPins.query.isError?<div role="alert" className="space-y-2 px-3 py-3 text-sm"><p><Trans>Could not load pinned messages.</Trans></p><Button size="sm" variant="ghost" onClick={()=>void micoPins.query.refetch()}><Trans>Retry</Trans></Button></div>

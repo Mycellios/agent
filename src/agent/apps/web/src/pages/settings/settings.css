@@ -1,10 +1,13 @@
 .rk-settings-page { --settings-measure: 760px; }
 .rk-settings-page > * { max-width: var(--settings-measure); margin-inline: auto; width: 100%; }
 .rk-settings-page [data-slot="settings-group-content"] { border: 0; background: var(--muted); padding-inline: 16px; }
-.rk-settings-page [data-slot="settings-group-content"] > .rk-settings-row { padding-inline: 0; }
+.rk-settings-page [data-slot="settings-group-content"] > .rk-settings-row,
+.rk-settings-page [data-slot="settings-group-content"] > form > .rk-settings-row { padding-inline: 0; }
 .rk-settings-page .rk-settings-row > div:first-child { flex-wrap: nowrap; align-items: center; gap: 24px; }
 .rk-settings-page .rk-settings-row > div:first-child > div:first-child { flex: 1; min-width: 0; font-weight: 500; }
-.rk-settings-page .rk-settings-row > div:first-child > div:last-child:not(:first-child) { flex: 0 0 auto; max-width: 220px; }
+.rk-settings-page .rk-settings-row > div:first-child > div:last-child:not(:first-child) { flex: 0 0 auto; max-width: 260px; }
+/* A row of choices needs its whole width: capping it would push the last choice off the card. */
+.rk-settings-page .rk-settings-row > div:first-child > div:last-child:not(:first-child):has([data-slot="toggle-group"]) { max-width: 100%; }
 .rk-settings-page [data-slot="label"] { color: var(--foreground); font-weight: 500; line-height: 1.35; }
 .rk-settings-page .rk-settings-description { font-weight: 400; }
 .rk-settings-value { display: inline-flex; min-height: 32px; min-width: 112px; align-items: center; justify-content: center; border: 1px solid var(--border); border-radius: 8px; padding: 4px 12px; font-size: 13px; }

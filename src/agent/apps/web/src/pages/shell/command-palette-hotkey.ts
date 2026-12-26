@@ -9,6 +9,6 @@ export function isCommandPaletteHotkey(event: KeyboardEvent) {
 }
 
 /** Browsers reserve Cmd/Ctrl-N for a new window, so this only reaches the desktop app. */
-export function isCreateMenuHotkey(event: KeyboardEvent) {
+export function isNewChatHotkey(event: KeyboardEvent) {
   return isCommandChord(event, "n");
 }

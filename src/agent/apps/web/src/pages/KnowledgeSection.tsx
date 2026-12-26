@@ -61,6 +61,7 @@ export function KnowledgeSection({
 export function SpaceMemorySection() {
   return (
     <section
+      data-slot="settings-group-content"
       className="rounded-xl border border-border px-4 py-4"
       data-testid="space-memory-documents"
     >

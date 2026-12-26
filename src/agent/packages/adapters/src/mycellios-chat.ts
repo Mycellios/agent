@@ -335,7 +335,9 @@ export function createMycelliosChatFetch(
       }
       if (!headers.has("idempotency-key")) headers.set("idempotency-key", "managed-" + createHash("sha256")
         .update(JSON.stringify([options.requestNamespace ?? "", managed])).digest("hex"));
-      if (options.reservePendingBackup) {
+      if (body.model === "mycellios/managed/free") {
+        headers.set("x-mycellios-max-credit-microunits", "0");
+      } else if (options.reservePendingBackup) {
         const quoteHeaders = new Headers(headers);
         quoteHeaders.delete("idempotency-key");
         const signal = AbortSignal.any([AbortSignal.timeout(15_000), ...(init?.signal ? [init.signal] : [])]);

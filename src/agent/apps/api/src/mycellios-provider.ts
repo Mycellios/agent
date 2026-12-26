@@ -3,6 +3,7 @@ import type { CodexLiveCatalog } from "@mycellios/adapters";
 import { serializeModelSecret } from "@mycellios/adapters";
 import type { Actor } from "@mycellios/contracts";
 import { OPENAI_COMPATIBLE_PROVIDER_ID } from "@mycellios/contracts";
+import { devFreeKey, DevKeyExpired, readMycelliosChatModels } from "./mycellios-model-catalog.js";
 import { persistModelCredential } from "./model-credentials.js";
 import { ownedMycelliosConnection } from "./mycellios-owned-connection.js";
 import { MycelliosConnectionUnavailable, provisionMycelliosConnection } from "./mycellios-sso-connection.js";
@@ -20,7 +21,19 @@ export function createMycelliosProvider(deps: RouterDeps, codexCatalog: CodexLiv
     }
     const setup = (async () => {
       const existing = await ownedMycelliosConnection(deps, actor.userId);
-      let token = existing?.saved.apiKey;
+      let saved = existing?.saved;
+      // Retain the connection id but never send a legacy full-access key from Dev.
+      if (process.env.MYCELLIOS_LOCAL_ACCOUNT_ENABLED === "1" && !devFreeKey(saved?.apiKey))
+        saved = undefined;
+      if (saved?.apiKey && devFreeKey(saved.apiKey)) {
+        try {
+          await readMycelliosChatModels(saved.apiKey, { fetch: deps.modelConnectionFetch, signal });
+        } catch (error) {
+          if (!(error instanceof DevKeyExpired)) throw new ORPCError("SERVICE_UNAVAILABLE");
+          saved = undefined;
+        }
+      }
+      let token = saved?.apiKey;
       if (!token) {
         if (!deps.env.mycelliosSso || !headers)
           throw new ORPCError("FORBIDDEN", { message: "Sign in with Mycellios to connect this account." });
@@ -30,7 +43,7 @@ export function createMycelliosProvider(deps: RouterDeps, codexCatalog: CodexLiv
       const provisioned = await provisionMycelliosConnection(token, {
         freeOnly,
         modelId: existing?.credential.userPreferences?.[0]?.modelId ?? deps.env.defaultModel,
-        existing: existing?.saved, fetch: deps.modelConnectionFetch, signal,
+        existing: saved, fetch: deps.modelConnectionFetch, signal,
       }).catch((error: unknown) => {
         if (error instanceof MycelliosConnectionUnavailable)
           throw new ORPCError("SERVICE_UNAVAILABLE", { message: error.message });
@@ -44,9 +57,10 @@ export function createMycelliosProvider(deps: RouterDeps, codexCatalog: CodexLiv
             ...provisioned.connection,
             maxTokens: existing?.saved.maxTokens ?? deps.env.defaultModelMaxTokens,
             contextWindow: existing?.saved.contextWindow ?? deps.env.defaultModelContextWindow,
-            enabledModelIds: [...new Set([...(existing?.saved.enabledModelIds ?? []), provisioned.modelId])],
+            enabledModelIds: [...new Set([...(devFreeKey(provisioned.connection.apiKey) ? [] : existing?.saved.enabledModelIds ?? []), provisioned.modelId])],
           }),
           label: "Mycellios", modelId: provisioned.modelId,
+          ...(devFreeKey(provisioned.connection.apiKey) ? { makeDefault: false } : {}),
           keepExistingDefault: true, scope: "account", signal,
         }, codexCatalog);
       } catch (error) {
@@ -58,5 +72,22 @@ export function createMycelliosProvider(deps: RouterDeps, codexCatalog: CodexLiv
     try { return await setup; }
     finally { if (pending.get(actor.userId)?.setup === setup) pending.delete(actor.userId); }
   }
-  return { connect };
+  async function renewDev(actor: Actor, headers?: Headers, signal?: AbortSignal) {
+    if (process.env.MYCELLIOS_LOCAL_ACCOUNT_ENABLED !== "1" || !deps.env.mycelliosSso || !headers) return;
+    const existing = await ownedMycelliosConnection(deps, actor.userId);
+    if (!existing) return;
+    if (existing.saved.apiKey) {
+      try {
+        await readMycelliosChatModels(existing.saved.apiKey, { fetch: deps.modelConnectionFetch, signal });
+        return;
+      } catch (error) {
+        if (!(error instanceof DevKeyExpired)) return;
+      }
+    }
+    // Only renew an existing local connection. Never provision on account reads.
+    // Local discovery only accepts the restricted Dev key, never the SSO session.
+    // Provisioning checks the key prefix and the catalog admits only exact-zero Free.
+    await connect(actor, headers, signal);
+  }
+  return { connect, renewDev };
 }

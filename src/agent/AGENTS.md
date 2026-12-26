@@ -81,8 +81,9 @@
   Keep their model lists distinct, show the native host reported for the Mico,
   and put the explanation of the two routes behind the information button.
 
-- In Agent navigation the default Space is Account and other Spaces are Projects.
-  Verify navigation with `node scripts/verify-account-projects-ui.mjs`.
+- The web app shows only the default (personal) Space. It never lists, creates, opens
+  or configures another Space; a saved selection or link to one falls back to the
+  personal Space. Verify `shell-navigate`, `rpc`, `shell-overlay` and `e2e/spaces.spec.ts`.
   Keep Space IDs as storage and authorization boundaries. Development projects
   appear as chat folders. Removing a chat folder archives its owner-scoped metadata. Existing conversations
   and their native workspaces remain addressable. Older APIs omit
@@ -833,10 +834,13 @@
   its latest note. Durable progress messages skip filler and repeats
   (isRedundantProgressNote) and carry `progress: true` (from the user-progress
   nonce) so natural style draws them as action-free notes. Classic keeps the earlier
-  transcript. Consecutive Mico-to-Mico receipts fold into one "N messages with …"
-  row (peer-exchange-groups). Natural style can include interleaved historical
-  activity after the first receipt. Answers, alerts and unread boundaries end the
-  group, and jumps open the row first. Pi and
+  transcript. Consecutive routine successes and informational Mico updates fold
+  under "Background activity" (background-activity-groups). Keep failures, paused
+  runs and requests out of that fold. Other consecutive Mico receipts can share
+  one "N messages with …" row (peer-exchange-groups). Natural style can include
+  interleaved historical activity after the first receipt. Answers, alerts and unread
+  boundaries end the group. Expand the group before targeting the actual message
+  on a jump, including the first member. Pi and
   native runtimes both repeat the turn-style reminder. update_work_plan becomes a
   `plan` block leading the final message (PlanDisclosure: folded "{done} of {total}
   tasks done"). showPlan is on unless saved off. With no saved planAutoStartSeconds
@@ -1022,10 +1026,6 @@
 - The chat task menu shares its in-flight and recent overview poll across chats in
   the same account and Space. Preserve the periodic refresh and the per-thread
   notification filter. Check the query-scope tests when changing this path.
-- Space navigation skips a browser transition that cannot capture the old
-  screen. Preserve the single guarded commit, Space-scoped state reset and
-  late-callback regression in `lib/space-switch.test.ts`.
-
 - Production English messages with interpolated values must exist in
   `apps/web/src/locales/en/messages.po`; production macros omit development text.
   Verify compiled messages without a fallback in `i18n-catalog.test.ts`.
@@ -1076,18 +1076,24 @@
   PostgreSQL and the actual Mico connector. Never run its fixtures on production.
   Headscale transport evidence does not certify Tailscale SaaS browser consent.
 
-- Activity (`?view=activity`) combines pending decisions and unread conversations
-  for the selected Space. Only decisions count toward its badge. Opening the list
-  must not mark the underlying chat read. Mico rows open the main chat, while
-  Activity links target the exact thread. Conversations order keeps pins first
+- The Micos list scrolls without a row limit. Restore or delete archived Micos and groups
+  in Settings → Archived chats.
+- All and Unread filter chats. Pending replaces the expanded desktop roster with
+  the selected Space's questions, approvals, interventions and grouped failures.
+  Open the selected decision on the right. Mobile, collapsed navigation and legacy
+  `?view=activity` links keep the list in that panel.
+  Bind replies to the selected Space, Mico, thread, run and message, preserving the
+  central draft. Run history stays separate. Group active and completed delegations
+  behind one disclosure. Mico rows open the main chat. Pending rows target the
+  exact thread and pending run when known.
+  Opening a row never submits an answer or takes control automatically. Conversations order keeps pins first
   across folders within each Space. Manual order restores the folder tree.
-  Verify NeedsYouOverview, its catalog, auto-read, sidebar-chat-order and sidebar-header-spaces
+  Verify NeedsYouOverview, its catalog, auto-read and sidebar-chat-order
   tests. The local web fixture at `/e2e/fixtures/actividad.html` uses sample data.
 
-- The Account and Projects sidebar opens scoped settings independently of the current chat.
-  Bind each Space panel and its writes to the Space being edited, even when the
-  open conversation belongs to another Space. Preserve account model credentials
-  and per-Space inheritance for model, voice and approval preferences.
+- Settings edits the account and its personal Space. Model, voice and approval overrides
+  saved on that Space appear only while active, with an action to return to the account
+  defaults. Account data export lives in Settings → Profile.
 
 - Shared channels follow specs/space-members/spec.md behind MYCELLIOS_SPACE_MEMBERS_ENABLED.
   Keep their transcript behind explicit channel membership and every turn restricted, including
@@ -1117,7 +1123,7 @@
   but never writes, answers or marks them read; they stay out of the owner's counts and
   notifications. Unsharing, removal and leaving cancel the person's queued turns. Verify
   scripts/verify-space-members-db.ts and the space-members, executor-space-members,
-  model-credit-observer, SpaceMembersPanel, SpaceInvite and switcher tests.
+  model-credit-observer tests. The web app has no surface for shared Spaces.
   The chat provider/model selection owns execution: saved API/OAuth connections
   use Pi automatically; installed account providers are selected in the same
   model menu. Do not expose a second Agent engine switch in Mico settings or
@@ -1325,6 +1331,9 @@
 
 - Mico task conversations use MicoTaskTabs: one Mico keeps independent named
   conversations behind the compact + action and the Conversations picker.
+  Keep sidebar rows and tabs on the same user, window Space and Mico key,
+  including the unpinned personal window. Highlight only the visible active conversation
+  or its Mico when the conversation is hidden. Verify with verify-mico-tasks-ui.mjs --sidebar-tabs-only.
   Mico page-browser tools use a tab keyed by the server-owned conversation on
   Docker computers. A display lock serializes tab activation and CDP input.
   Preserve the browser's existing cookies and desktop permissions. Scoped calls
@@ -1353,9 +1362,10 @@
   open conversations waiting for the person, and gives owned rows a touch menu
   with the same actions and a delete confirmation. Verify the mobile fixture in
   `scripts/verify-mico-tasks-ui.mjs --mobile-menu-only`.
-  Size the visible tab subset to the measured available width, always keeping
-  the active conversation readable. Overflow stays in the picker; never close
-  or delete history to make it fit. Keep New conversation first in that picker.
+  On desktop keep the main chat fixed and scroll the open conversations
+  horizontally, revealing the active tab. Keep New conversation first in the
+  + menu with conversation history. Verify with the same script using
+  --navigation-only. Never close or delete history to make tabs fit.
   development.list returns each thread's server-derived kind plus its lifecycle from
   the thread itself (archivedAt, deleteAfter, a run-derived state running/queued/
   waiting/idle/closed, outcome, lastError, titleSource, startedBy, updatedAt, unread):
@@ -1380,11 +1390,20 @@
   untrusted. Sidebar search also returns side-conversation messages (opening ?task=)
   with kind filters, and each chat has an in-chat search (threads.searchMessages); both
   keep blind-index token matching for encrypted messages.
-  Direct chat clients can send text without a Mico. Scope encrypted titles and
-  history to the owner and Space. Require an explicit paid selection, check the
-  live account catalog and quote, and never change the payer on a retry. Test
-  direct-chat and content-encryption on an isolated PostgreSQL database.
-  The + (also Ctrl/Cmd+Shift+O, the picker and the Mico's sidebar menu) opens a draft
+  The sidebar’s Create menu contains only New chat, New Mico and New group.
+  Keep search and the roster outside it. Create Mico and chat folders from the Micos menu.
+  Show chat folders under Micos. Account settings open from the Settings button;
+  the desktop rail has no profile menu. Ctrl/Cmd+N opens the same
+  direct model conversation when the host delivers the shortcut. Store its title and history
+  as encrypted DirectChat content scoped to the owner and Space. A project groups the
+  conversation. Send only this chat's messages via a personal connection or the
+  owner's verified Mycellios connection. Prefer a free model for new drafts.
+  Paid models require an explicit selection.
+  Keep the managed catalog and wallet authoritative. Never attach a Mico, its
+  memory, tools or an implicit paid fallback.
+  Require a live quote and keep the payer on retries. Test direct-chat and
+  content-encryption on an isolated PostgreSQL database.
+  Starting a topic from a Mico’s menu opens a draft
   tab (`?draft=1`, no thread): its composer keeps unsent text per Mico under
   `bot:<id>:new-conversation`, and its first message creates the conversation with the
   draft's stored request key (a retry reuses it) and sends through a new immutable
@@ -1415,9 +1434,8 @@
   closes (its open view leaves for the tab on the left) and returns on restore. A
   conversation the Mico started (startedBy agent) joins the end of the tabs in the
   background without navigating, shows "{Mico} opened this conversation" and can be
-  renamed and deleted like the person's own. Below 200 px the row is a title
-  switcher while a side conversation is open (on the main chat only the chevron);
-  below 48 px only the picker button. Side threads use the placeholder
+  renamed and deleted like the person's own. In narrow headers the conversation strip
+  scrolls while the + menu remains available. Side threads use the placeholder
   "Message {Mico} in this conversation", show the thread's lastError card until the
   next turn and load older messages by themselves near the top. A "thread" mention
   (same owner, Space and Mico only) stores a thread_link block shown as "Open
@@ -1499,7 +1517,7 @@
   24 conversations and seven days at most, deleted on sign-out. Shown only while
   that conversation's history read is pending, without actions or navigation
   delay. Verify conversation-history-store, preload, sign-out, MicoTaskTabs,
-  MirroredRequests, bootstrap and transcript-new-messages tests.
+  PendingAnswer, bootstrap and transcript-new-messages tests.
   Read messages, active runs, and the event cursor in one Repeatable Read snapshot
   without taking a thread row lock. Verify the navigation and lock regressions in
   conversation-tab-history.spec.ts and working-bot.postgres.test.ts.
@@ -1510,10 +1528,8 @@
   `node --import tsx scripts/verify-thread-lifecycle-db.ts` (migration backfill, archive,
   delete/undo/purge, lock races), verify-task-conversations(-route)-db.ts and
   `node scripts/verify-mico-tasks-ui.mjs`.
-  The wide header follows the reference app: the Mico's name is the main chat's
-  tab (from another conversation it opens the main chat; in the main chat it
-  opens the Mico's settings), then the conversation tabs, New conversation (+)
-  and a chevron for all conversations. On the right only the model, pins and
+  The wide header starts with the fixed Home tab for the main chat,
+  followed by the conversation tabs and a single + menu. On the right only the model, pins and
   Chat tools; Tasks lives in the rail and chat search opens with Ctrl/Cmd+F. The picker marks open
   tabs independently of routine and unread status. Closing a tab keeps its
   history. Keep Create Mico separate from these actions.
@@ -1521,17 +1537,47 @@
   expose that endpoint from an independent task or label it New conversation.
   Verify the task navigation and NewChatControl regression tests.
 
+- In the expanded desktop sidebar, show pinned chats once at the top of Micos
+  with a visible name and pin control. Preserve filtering and compact rows.
+  Keep the main chat and new-topic actions alongside the
+  expanded Mico's conversations. Project threads stay under their project.
+  Keep folder membership intact when pinning and unpinning. Check
+  space-sidebar.test.ts and SidebarMicoConversations.test.tsx.
+- Keep a single desktop sidebar. Conversation status search opens on demand,
+  and development tools open on the right from the active Mico chat.
+  Status search reads development.list with two concurrent reads, scoped by account, Space,
+  Mico and roster revision. Keep project rows out of the regular tab cache and
+  skip pending deletions. Verify ade-sidebar.test.tsx and ade-sidebar.spec.ts.
+  ADE tools use the native project conversation grant and owner revalidation for
+  each IPC request. Keep file paths worktree-relative, commits review-bound and
+  the interactive shell inside Linux bubblewrap with util-linux script, without
+  network or host home access. Reattach only through the validated native task.
+  Stop on host disable, failed ownership checks or 15 minutes without input.
+  Repository selection and worktree admission use local Desktop IPC only.
+  GitHub comparisons require the cached origin ref to match HEAD. Never push
+  automatically. Reserve 320px each for chat, tools and browser or switch tabs.
+  Reject Git links, nested repositories and filters applied to paths in the base,
+  index or worktree. Allow unused global filters. List untracked symlinks without
+  following or staging them. Read new text previews only on selection. Bind the 1 MiB
+  preview to the full diff, require explicit additions and a clean index, and
+  recheck access before committing. Linux shells also require util-linux prlimit.
+  Set MYCELLIOS_TEST_ADE_BWRAP=1 for the isolated ade-terminal tests on Linux.
+  Check ade-tools, ade-worktree, project-conversations-ipc and project-workspaces.
+- Desktop Split view in Shell keeps up to two visible conversations and a tab for each additional
+  selection. Bind each right-hand chat to its own Space and optional task with createSpaceRpc.
+  Never send through the coordinator client. Keep direct chats on DirectChat and preserve draft keys.
+  Only visible panes poll and mark read. Check parallel-chats, SideConversationView, sidebar-roster,
+  sidebar-header, SidebarProjects, direct-chat and conversation-pane tests.
 - Side conversations stay visible from the main chat and the sidebar
   (specs/conversation-surfaces/spec.md; the reference product is a behavior reference only).
   The side panel's Conversations pane (from Chat tools) lists the open conversations and the
   draft by activity with ThreadStatusMark and time, "Waiting for you: N" (state waiting), and
   opens one in the chat or beside it as a pane tab (Open in the chat, Close; closing shows the
   right, then left neighbour, else the list; phones have no beside view). A beside view and a
-  mirrored request each use their own immutable client bound to that thread, read first, and
-  mark read only once its messages loaded. development.requests lists pending asks and takeovers
-  of the Mico's open conversations (owner/Space/Mico-checked, decrypted through the client); the
-  main chat shows them as compact cards that answer questions, approvals and plans only through
-  threads.answer with that taskThreadId; credentials and takeovers link to the conversation.
+  pending answer each use an immutable client bound to that thread. The right panel
+  reads the exact conversation before sending a reply through threads.answer.
+  Credentials and takeovers open their conversation. Keep other threads' requests
+  out of the main transcript.
   The roster carries unreadCount (main-chat replies after the read cursor and the person's last
   message, no progress notes, capped at 100, shown 99+) and a conversations summary (open,
   unread, waiting, working, revision) from one metadata query per list; a failed read keeps the
@@ -1542,7 +1588,7 @@
   as Read uses threads.markAllRead({botId}) (main chat and open conversations, never archived or
   deleting); Mark as Unread makes the newest reply unread; the view menu's Mark all as read calls
   markAllRead per Space. "Needs you" sits above the roster only while something waits and leaves
-  rows in their folders. Show the combined Now/Today count inside the overview only.
+  rows in their folders. Keep the pending count independent of unread messages.
   Grouped errors expand to the affected Micos and their original chats. Only the
   explicit hide action dismisses their sidebar alerts. Its rows show the roster's waitingSince and, for an ordinary question
   only (currentMicoScriptQuestion), waitingQuestion; other cards keep their text in the chat.
@@ -1551,7 +1597,7 @@
   expire after 24 h. The device filter (Micos, groups, unread, working, folders) and Recent
   activity sort are opt-in: never change the default order or grouping. The transcript shows
   "N new messages" with Jump and Mark as read while the New divider is out of sight. Verify
-  ConversationsPane, SideConversationView, MirroredRequests, SidebarMicoConversations,
+  ConversationsPane, SideConversationView, PendingAnswer, SidebarMicoConversations,
   BotContextMenu, transcript-new-messages, sidebar-filter, conversation-pane, needs-you,
   sidebar-conversations, roster-status, sidebar-chat-order, thread-read(-routes) and db
   conversation-surfaces tests, `node --import tsx scripts/verify-conversation-surfaces-db.ts`
@@ -1600,7 +1646,7 @@
   tasks or delegated work; only the failure that ends recovery reaches the teammate. "Waiting for replies"
   (tasks.awaitingReplies) reuses the person's Stop and the revisioned work controls
   (Continue = resume). Desktop keeps a bounded disclosure above the composer.
-  Open it initially only for work that needs attention, and put actionable work
+  Start it collapsed, and put actionable work
   before ordinary activity and completed replies. Narrow main chats use one bottom sheet for replies and queued
   messages, with a compact trigger. Use recipient states for the reply heading and
   use the server's settlement flag for dismissal. When delegated work leads the
@@ -2751,7 +2797,9 @@
   `routine-run:<run>`; never for older main-chat/group targets). Reported, failed and paused
   markers mark it unread; a quiet run (NO_RESPONSE, nothing posted) never does, nor becomes
   the preview or moves the Mico. Markers never enter model history; the web folds consecutive
-  markers of one routine into one line that surfaces a failure while folded.
+  markers from the same Mico and local day by routine or explicit shared issue
+  prefix (e.g. ABC-123 · title). Preserve unread boundaries, failures, pauses and
+  each run's own link. Chat date labels follow the reader's local calendar.
   testRun runs carry `routine-test:` and a person's
   Test/Run or chat mention is never quiet. `routine_report_failure` (≤500) is for routine runs
   only: the reply stays, the run fails with that reason, no retry. A scheduled run may use
@@ -3284,6 +3332,12 @@
   dismisses them. Open automatically in the ready main workspace when visible;
   defer for active calls, recording or visible dialogs. The old observed build
   and guarded update marker migrate profiles without guessing a previous version.
+
+- For Desktop Dev with a real account, run `node scripts/desktop-production-dev.mjs <isolated-profile>`
+  with a built Desktop main process. The isolated launcher uses Vite HMR on 127.0.0.1:5194
+  under /agent/. Keep cookies, API, OAuth and Turnstile off Vite. UI edits in this checkout
+  refresh live. Rebuild and restart for Electron main or preload changes. Verify dev-ui-request,
+  renderer-assets and renderer-interception tests and a live CSS edit.
 
 - The loopback production preview proxies the fixed authenticated Agent API; it
   never starts development workers against production data. Keep first-party
@@ -3937,7 +3991,8 @@
 - Narrow workspace navigation fills the viewport and keeps search at the bottom.
   Keep account tools behind the overflow and folder expansion scoped to the
   mobile layout. Verify mobile-sidebar-swipe.spec.ts.
-  On desktop, keep search visible below the expanded sidebar header. The search
+  On Windows, Linux and desktop web, keep history, search, creation and collapse in one
+  40px row aligned with the chat header. Keep the 51px macOS traffic-light clearance. The search
   icon in the collapsed sidebar expands it and focuses the same field.
   The desktop rail footer follows the reference app, top to bottom: usage, Hifa Store,
   Help, Settings and the server menu last. It has no account avatar or app
@@ -4391,7 +4446,14 @@
   Dev OAuth client from Windows DPAPI, never inherited production credentials.
   Its registered loopback callback on 5188 forwards only the exact OAuth GET to
   local auth; preserve issuer, nonce, PKCE and explicit account-link checks.
-  Keep project-preview data and password sessions during this opt-in upgrade.
+  Dedicated Dev model access accepts only temporary myc_dev_ credentials and
+  the exact zero-price mycellios/managed/free route. Never authorize the Dev
+  OAuth client as a general payer. A rejected temporary key can be renewed
+  through the linked session without fetching the wallet.
+  Block paid media, video editing and checkout in Dev even with legacy keys.
+  With the dedicated Dev client enabled, new sign-ins use the shared Mycellios
+  account flow exclusively. Keep project-preview data and existing sessions.
+  Never expose a password form as a fallback on an identity service outage.
   Verify `node --test scripts/project-local-env.test.mjs scripts/project-local-sso.test.mjs`.
   Browser earnings bind the live worker proof through the linked SSO session and
   canonical coordinator; never forward an OAuth token to browser compute or accept
@@ -4492,7 +4554,7 @@
   Keep existing plain-text answers and dedicated authorization flows compatible.
   API and native runtimes share the same bounded parser. Persist/redact the whole
   questionnaire and resume only via the existing scoped, fenced answer operation
-  (a side conversation's card mirrored into the main chat answers through that same operation).
+  (the pending panel answers through that same operation).
   Skip supplies no authorization. Credentials and protected actions keep their
   dedicated cards. Verify questionnaire, AskCard, Pi/native pause and continuation tests.
 - `ask_location` follows the reference app's location request (behavior reference only, our

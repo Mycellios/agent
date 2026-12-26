@@ -1,52 +1,73 @@
 import { ServerConnections } from "../../components/ServerConnections";
 import { useLingui } from "@lingui/react/macro";
-import type { Bot } from "@mycellios/contracts";
 import { Button, Popover, PopoverContent, PopoverTrigger } from "@mycellios/ui-web";
-import { ArrowLeft, ArrowRight, Search, Bell, MessageSquarePlus, PanelLeftOpen, Plus, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, Search, Bell, PanelLeft, PanelLeftOpen, Plus, X } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { IconTooltip } from "../../components/IconTooltip";
 import { desktopHidesTitleBar } from "../../lib/desktop";
+import { useSidebarFilter, writeSidebarFilter } from "../../lib/sidebar-filter";
 import type { Panel } from "../../lib/right-panel-state";
 import { BotCreatePicker } from "./bot-picker";
-import { isCreateMenuHotkey } from "./command-palette-hotkey";
+import { isNewChatHotkey } from "./command-palette-hotkey";
 
-/**
- * Whether the create menu is open, opened by Cmd/Ctrl-N. The shell holds it from its first render,
- * so the shortcut is not lost while the sidebar is still waiting for its first data.
- */
 /** Search and Create sit side by side in the top bar as quiet round buttons. */
 const TOP_ACTION = "size-9 bg-sidebar-accent/70 text-foreground/80 hover:bg-sidebar-accent hover:text-foreground";
 
-export function useCreateMenu() {
-  const [open, setOpen] = useState(false);
+/**
+ * Cmd/Ctrl-N starts a new chat. The shell listens from its first render; a press made before the
+ * first data arrives runs once `ready`, so the shortcut is not lost.
+ */
+export function useNewChatHotkey(ready: boolean, onNewChat: () => void) {
+  const [pending, setPending] = useState(false);
   useEffect(() => {
     function onKey(event: KeyboardEvent) {
-      if (!isCreateMenuHotkey(event)) return;
+      if (!isNewChatHotkey(event)) return;
       event.preventDefault();
-      setOpen(true);
+      setPending(true);
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, []);
-  return [open, setOpen] as const;
+  useEffect(() => {
+    if (!pending || !ready) return;
+    setPending(false);
+    onNewChat();
+  }, [pending, ready, onNewChat]);
+}
+
+const filterButtonClass = "relative h-9 rounded-none border-0 px-0 text-[13px] font-medium text-muted-foreground hover:bg-transparent aria-pressed:text-foreground after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 aria-pressed:after:bg-current";
+
+function SidebarChatFilters({ statusFilter }: { statusFilter: ReactNode }) {
+  const { t } = useLingui();
+  const filter = useSidebarFilter();
+  const unreadOnly = filter.states.length === 1 && filter.states[0] === "unread";
+  return (
+    <div data-testid="sidebar-chat-filters" className="mx-2.5 flex shrink-0 items-center gap-4 border-b border-border ps-2">
+      {[false, true].map(unread => (
+        <Button key={String(unread)} variant="ghost" size="sm" aria-pressed={unreadOnly === unread}
+          className={filterButtonClass}
+          onClick={() => writeSidebarFilter({ ...filter, states: unread ? ["unread"] : [] })}>
+          {unread ? t({ message: "Unread", context: "sidebar chats" }) : t({ message: "All", context: "sidebar chats" })}
+        </Button>
+      ))}
+      <div className="ms-auto flex shrink-0">{statusFilter}</div>
+    </div>
+  );
 }
 
 export function SidebarHeader({
   mini = false,
   search,
+  statusFilter,
   onSearch,
-  onCreateProject,
-  onCreateFolder,
+  onNewChat,
   createMenuOpen,
   setCreateMenuOpen,
   activityMode,
   toggleActivityMode,
   setBotsSidebarCollapsedPref,
-  bots,
   setMobileSidebarOpen,
   setPanel,
-  navigate,
-  onCreateChatFolder,
   setCreateBotOpen,
   history,
   mobileMenu,
@@ -54,19 +75,16 @@ export function SidebarHeader({
 }: {
   mini?: boolean;
   search?: ReactNode;
+  statusFilter?: ReactNode;
   onSearch?: () => void;
-  onCreateProject?: () => void;
-  onCreateFolder?: () => void;
+  onNewChat: () => void;
   createMenuOpen: boolean;
   setCreateMenuOpen: (open: boolean) => void;
   activityMode: boolean;
   toggleActivityMode: () => void;
   setBotsSidebarCollapsedPref: (collapsed: boolean) => void;
-  bots: Bot[];
   setMobileSidebarOpen: (open: boolean) => void;
   setPanel: (panel: Panel) => void;
-  navigate: (path: string) => void;
-  onCreateChatFolder?: () => void;
   setCreateBotOpen: (open: boolean) => void;
   history: { canBack: boolean; canForward: boolean; back: () => void; forward: () => void };
   onRoutines?: () => void;
@@ -80,15 +98,16 @@ export function SidebarHeader({
   const { t } = useLingui();
   const hiddenTitleBar = desktopHidesTitleBar();
   const mobile = mobileMenu != null;
+  const compact = !mobile && !mini && !hiddenTitleBar && Boolean(search);
   const createMenu = (
         <Popover open={createMenuOpen} onOpenChange={setCreateMenuOpen}>
           <IconTooltip label={t`Create`}>
             <PopoverTrigger
-              className={`app-no-drag flex items-center justify-center rounded-full outline-none hover:text-foreground/75 focus-visible:ring-2 focus-visible:ring-ring ${mobile ? "size-11 bg-muted/90 text-foreground/75 backdrop-blur hover:bg-accent" : mini ? "rk-create-button" : TOP_ACTION}`}
+              className={`app-no-drag flex items-center justify-center rounded-full outline-none hover:text-foreground/75 focus-visible:ring-2 focus-visible:ring-ring ${mobile ? "size-11 bg-muted/90 text-foreground/75 backdrop-blur hover:bg-accent" : mini ? "rk-create-button" : compact ? "size-7 shrink-0 text-muted-foreground hover:bg-sidebar-accent" : TOP_ACTION}`}
               aria-label={t`Create`}
               data-testid="create-menu-trigger"
             >
-              <Plus size={mobile ? 22 : mini ? 17 : 19} strokeWidth={mobile ? 1.8 : mini ? 2.2 : 1.9} aria-hidden="true" />
+              <Plus size={mobile ? 22 : mini || compact ? 17 : 19} strokeWidth={mobile ? 1.8 : mini ? 2.2 : 1.9} aria-hidden="true" />
             </PopoverTrigger>
           </IconTooltip>
           {/* Unmount with the state change so the panel it opens never coexists with the menu. */}
@@ -98,18 +117,15 @@ export function SidebarHeader({
               className="app-no-drag w-auto gap-0 overflow-hidden p-0 data-closed:animate-none"
             >
               <BotCreatePicker
-                bots={bots}
-                onCreateSpace={onCreateProject ? () => { setCreateMenuOpen(false); onCreateProject(); } : undefined}
-                onCreateFolder={onCreateFolder ? () => { setCreateMenuOpen(false); setMobileSidebarOpen(false); onCreateFolder(); } : undefined}
+                onNewChat={() => {
+                  setCreateMenuOpen(false);
+                  setMobileSidebarOpen(false);
+                  onNewChat();
+                }}
                 onCreateBot={() => {
                   setCreateMenuOpen(false);
                   setMobileSidebarOpen(false);
                   setCreateBotOpen(true);
-                }}
-                onShowBot={(id) => {
-                  setCreateMenuOpen(false);
-                  setMobileSidebarOpen(false);
-                  navigate(`/app/${id}`);
                 }}
                 onCreateGroup={() => {
                   setCreateMenuOpen(false);
@@ -117,7 +133,6 @@ export function SidebarHeader({
                   setPanel("create-group");
                 }}
               />
-              {onCreateChatFolder ? <Button variant="ghost" className="w-full justify-start rounded-none" onClick={() => { setCreateMenuOpen(false); onCreateChatFolder(); }}><MessageSquarePlus size={16} />{t`New chat folder`}</Button> : null}
             </PopoverContent>
           ) : null}
         </Popover>
@@ -126,7 +141,7 @@ export function SidebarHeader({
     <>
     <div
       data-testid="sidebar-topbar"
-      className={mobile
+      className={compact ? "rk-sidebar-topbar rk-sidebar-compact flex shrink-0 items-center px-2" : mobile
         // On macOS the window buttons sit in this corner; the sheet may render outside the shell,
         // so it clears them itself (7px inset + 59px group + 12px) and drags the window.
         ? `flex shrink-0 flex-wrap items-center gap-2 px-4 pb-1 pt-2 ${hiddenTitleBar ? "app-drag ps-[78px]" : ""}`
@@ -134,12 +149,13 @@ export function SidebarHeader({
     >
       {mobile ? <Button variant="floating" size="icon-lg" className="size-11 shrink-0 rounded-full" aria-label={onOpenNavigation ? t`Workspace navigation` : t`Close navigation`} onClick={onOpenNavigation ?? (() => setMobileSidebarOpen(false))}><PanelLeftOpen size={22} /></Button> : null}
       {mobile ? <div className="order-last min-w-0 basis-full"><ServerConnections /></div> : null}
-      <div className={`relative flex shrink-0 items-center ${mobile ? "gap-2" : "gap-0.5"} ${mini ? "flex-col" : mobile ? "ms-auto" : "col-span-2 w-full"}`}>
-        {!mini ? <div className="me-auto hidden items-center md:flex" data-guest-allowed>
+      <div className={compact ? "flex min-w-0 flex-1 items-center gap-1" : `relative flex shrink-0 items-center ${mobile ? "gap-2" : "gap-0.5"} ${mini ? "flex-col" : mobile ? "ms-auto" : "col-span-2 w-full justify-end"}`}>
+        {!mini ? <div className={compact ? "flex shrink-0 items-center gap-1" : "hidden items-center md:flex"} data-guest-allowed>
           <IconTooltip label={t`Back`}><Button variant="ghost" size="icon-sm" className="app-no-drag size-7" aria-label={t`Back`} disabled={!history.canBack} onClick={history.back}><ArrowLeft size={15} /></Button></IconTooltip>
           <IconTooltip label={t`Forward`}><Button variant="ghost" size="icon-sm" className="app-no-drag size-7" aria-label={t`Forward`} disabled={!history.canForward} onClick={history.forward}><ArrowRight size={15} /></Button></IconTooltip>
         </div> : null}
-        {onSearch ? (
+        {compact ? <div data-testid="sidebar-search-row" className="flex min-w-0 flex-1 items-center gap-1">{search}{createMenu}</div> : null}
+        {!compact && onSearch && (mini || !search || activityMode) ? (
           <IconTooltip label={t`Search`}>
             <Button
               variant="ghost"
@@ -153,7 +169,7 @@ export function SidebarHeader({
             </Button>
           </IconTooltip>
         ) : null}
-        {!mobile ? <IconTooltip label={t`Run history`}>
+        {!mobile && !compact ? <IconTooltip label={t`Run history`}>
           <Button
             variant="ghost"
             size="icon-sm"
@@ -176,11 +192,16 @@ export function SidebarHeader({
           </Button>
         </IconTooltip> : null}
         {mini || mobile || !search ? createMenu : null}
+        {!mobile && <Button variant="ghost" size="icon-sm" className="app-no-drag size-7 text-muted-foreground"
+          aria-label={mini ? t`Open navigation` : t`Close navigation`} onClick={() => setBotsSidebarCollapsedPref(!mini)}>
+          <PanelLeft size={16} aria-hidden />
+        </Button>}
         {mobileMenu}
         {mobile && onOpenNavigation ? <Button variant="floating" size="icon-lg" className="size-11 rounded-full" data-guest-allowed aria-label={t`Close navigation`} onClick={() => setMobileSidebarOpen(false)}><X aria-hidden /></Button> : null}
       </div>
     </div>
-    {search && !mini && !mobile ? <div data-testid="sidebar-search-row" className="mx-2.5 my-2.5 flex shrink-0 items-center gap-1.5">{search}{createMenu}</div> : null}
+    {search && !mini && !mobile && !compact ? <div data-testid="sidebar-search-row" className="mx-2.5 mb-1 mt-1 flex shrink-0 items-center gap-1.5">{search}{createMenu}</div> : null}
+    {!mini && !mobile && !activityMode && statusFilter ? <SidebarChatFilters statusFilter={statusFilter} /> : null}
     </>
   );
 }

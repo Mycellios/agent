@@ -26,6 +26,7 @@ import {
 } from "@mycellios/ui-web";
 import { skipToken, useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
+  ArrowLeft,
   ChevronLeft,
   Download,
   Filter,
@@ -33,7 +34,6 @@ import {
   List,
   Lock,
   Maximize2,
-  Menu,
   Minimize2,
   Search,
   Trash2,
@@ -264,19 +264,19 @@ export function ArtifactsPage({ onOpenNavigation, workspaceBots }: {
 
   return (
     <div className="flex h-full min-h-0 min-w-0 flex-1 flex-col bg-background text-foreground" data-testid="file-library" data-qa="file-library">
-      <header className={`${desktopDragClass()} rk-window-buttons-clear px-4 py-4 md:px-8 md:pt-7`}>
+      <header className={`${desktopDragClass()} rk-page-header rk-window-buttons-clear px-4 py-4 md:px-8 md:pt-7`}>
         <div className="flex flex-wrap items-center justify-between gap-x-5 gap-y-3">
           <div className="flex min-w-0 items-center gap-2">
             {embedded ? (
-              <Button type="button" variant="ghost" size="icon" aria-label={t`Open navigation`} onClick={onOpenNavigation} className="app-no-drag md:hidden">
-                <Menu aria-hidden />
+              <Button type="button" variant="ghost" size="icon" aria-label={t`Open navigation`} onClick={onOpenNavigation} className="app-no-drag max-md:-ms-3 md:hidden">
+                <ArrowLeft aria-hidden />
               </Button>
             ) : (
               <>
                 {desktopBridge() ? <WindowChrome /> : null}
                 <Link
                   to="/app"
-                  className="app-no-drag flex shrink-0 items-center gap-0.5 rounded-lg py-1 pe-1.5 text-[13px] font-medium text-muted-foreground hover:bg-accent hover:text-accent-foreground"
+                  className="app-no-drag flex shrink-0 items-center gap-0.5 rounded-lg py-1 pe-1.5 text-[13px] font-medium text-muted-foreground hover:bg-accent hover:text-accent-foreground max-md:min-h-11"
                 >
                   <ChevronLeft size={16} strokeWidth={1.9} aria-hidden="true" />
                   <Trans>Micos</Trans>
@@ -284,8 +284,8 @@ export function ArtifactsPage({ onOpenNavigation, workspaceBots }: {
               </>
             )}
             {artifactId ? (
-              <Link to={libraryFileHref(searchParams)} className="app-no-drag inline-flex items-center gap-1 rounded-lg px-2 py-1 text-sm font-medium text-muted-foreground hover:bg-accent hover:text-foreground">
-                <ChevronLeft size={16} aria-hidden />
+              <Link to={libraryFileHref(searchParams)} className="app-no-drag inline-flex items-center gap-1 rounded-lg px-2 py-1 text-sm font-medium text-muted-foreground hover:bg-accent hover:text-foreground max-md:min-h-11 max-md:text-base max-md:font-semibold">
+                <ChevronLeft size={16} aria-hidden className="max-md:hidden" />
                 <Trans>Library</Trans>
               </Link>
             ) : <h1 className="text-heading2 font-semibold"><Trans>Library</Trans></h1>}
@@ -331,7 +331,7 @@ export function ArtifactsPage({ onOpenNavigation, workspaceBots }: {
                   </ToggleGroupItem>
                 </IconTooltip>
               </ToggleGroup>
-              <div className="relative min-w-36 flex-1 sm:w-64">
+              <div className="relative min-w-36 flex-1 max-sm:basis-full sm:w-64">
                 <Search
                   size={14}
                   strokeWidth={1.9}
@@ -524,7 +524,7 @@ function BrowsingPane({
   return (
     <div className="rk-scroll min-h-0 flex-1 overflow-y-auto px-4 pb-5 md:px-8">
       {viewMode === "grid" ? (
-        <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,220px),1fr))] gap-3">
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-[repeat(auto-fill,minmax(min(100%,220px),1fr))]">
           {items.map((item) => (
             <ArtifactCard
               key={item.id}
@@ -860,7 +860,7 @@ function ArtifactRow({
           </span>
           <span className="min-w-0 flex-1 truncate text-[13.5px] font-medium">{artifact.name}</span>
           {artifact.versionCount > 1 ? (
-            <span className="shrink-0 rounded-md bg-muted px-1.5 py-0.5 text-[10.5px] font-semibold text-muted-foreground">
+            <span className="shrink-0 rounded-md bg-muted px-1.5 py-0.5 text-[11px] font-semibold text-muted-foreground">
               {`v${artifact.version}`}
             </span>
           ) : null}

@@ -30,7 +30,7 @@ export function ProviderDetail({ integration, name, description, status, connect
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
             <h3 ref={heading} tabIndex={-1} className="text-heading3 font-medium">{name}</h3>
-            <span role="status" className={`rounded-full px-2 py-0.5 text-xs ${connected ? "bg-success/10 text-success" : "bg-muted text-muted-foreground"}`}>{status}</span>
+            <span role="status" className={`rounded-full px-2 py-0.5 text-xs ${connected ? "bg-success/10 text-success-text" : "bg-muted text-muted-foreground"}`}>{status}</span>
           </div>
           <p className="mt-1 text-sm text-muted-foreground">{description}</p>
         </div>

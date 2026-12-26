@@ -44,7 +44,15 @@ describe("desktop local computer consent", () => {
     computer.activate(true);
     expect(computer.isEnabled()).toBe(true);
     expect(computer.executionScope()).toBe(scope);
-    await computer.revoke();expect(computer.executionScope()).toBeUndefined();
+    let stops = 0;
+    computer.onDisabled(() => stops++);
+    computer.activate(false);
+    expect(stops).toBe(1);
+    computer.activate(true);
+    const revoke = computer.revoke();
+    expect(stops).toBe(2);
+    await revoke;
+    expect(computer.executionScope()).toBeUndefined();
   });
 
   it("keeps T3 Code for the account that turned it on, never for another account on this PC", async () => {

@@ -1,85 +1,73 @@
 import { BotAvatar, Button, GroupAvatar, type GroupAvatarMember } from "@mycellios/ui-web";
-import { ChevronDown } from "lucide-react";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
+import { ActivityRow } from "./ActivityRow";
 
 /**
- * Lightweight peer event: a one-line marker ("Messaged …", "Update from …") that starts
- * collapsed. Its toggle shows the exchanged text (`body`) and, through `replies`, the peer
- * run's folded replies; without `replies` the marker keeps its own open state.
+ * Lightweight peer event: one activity row ("Messaged …", "Update from …").
+ * Clicking the whole row expands in place to the exchanged text (`body`) and,
+ * through `replies`, the peer run's folded replies; the open-conversation
+ * action lives inside the expanded content.
  */
 export function CollaborationMarker({
   ariaLabel,
   color,
   identity,
   label,
-  onClick,
+  onOpenConversation,
+  openConversationLabel,
   body,
-  toggleLabels,
+  timestamp,
   replies,
 }: {
   ariaLabel: string;
   color: string;
   identity: string;
   label: string;
-  onClick: () => void;
+  /** Opens the peer conversation; shown only while the row is expanded. */
+  onOpenConversation?: () => void;
+  openConversationLabel?: string;
   /** The message text, shown only while the marker is open. */
   body?: string;
-  /** Accessible names of the toggle when the marker keeps its own state. */
-  toggleLabels?: { expand: string; collapse: string };
-  replies?: { expanded: boolean; label: string; onToggle: () => void };
+  timestamp?: ReactNode;
+  replies?: { expanded: boolean; onToggle: () => void };
 }) {
   const [open, setOpen] = useState(false);
-  const hasToggle = Boolean(replies || (body && toggleLabels));
   const expanded = replies ? replies.expanded : open;
-  const toggleLabel = replies?.label ?? (expanded ? toggleLabels?.collapse : toggleLabels?.expand) ?? "";
+  const toggle = replies ? replies.onToggle : () => setOpen((value) => !value);
   return (
-    <div className="flex flex-col items-start">
-      <div className="flex max-w-full justify-start">
-        <button
-          type="button"
-          data-testid="peer-receipt-chip"
-          aria-label={ariaLabel}
-          onClick={onClick}
-          className="inline-flex max-w-full items-center gap-1.5 rounded-full px-2.5 py-1 text-[13px] text-muted-foreground transition-colors hover:bg-accent hover:text-foreground/75"
-        >
-          <BotAvatar color={color} identity={identity} size={16} />
-          <span dir="auto" className="truncate">
-            {label}
-          </span>
-        </button>
-        {hasToggle ? (
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            data-testid="peer-replies-toggle"
-            aria-expanded={expanded}
-            aria-label={toggleLabel}
-            onClick={replies ? replies.onToggle : () => setOpen((value) => !value)}
-            className="rounded-full text-muted-foreground"
-          >
-            <ChevronDown
-              size={14}
-              strokeWidth={1.8}
-              className={
-                expanded
-                  ? "size-3.5 transition-transform"
-                  : "size-3.5 -rotate-90 transition-transform"
-              }
-              aria-hidden="true"
-            />
-          </Button>
-        ) : null}
-      </div>
-      {expanded && body ? (
+    <ActivityRow
+      compact
+      testId="peer-receipt-chip"
+      ariaLabel={ariaLabel}
+      label={label}
+      expanded={expanded}
+      onToggle={toggle}
+      avatar={<BotAvatar color={color} identity={identity} size={20} />}
+    >
+      {body ? (
         <p
           data-testid="peer-message-body"
           dir="auto"
-          className="ms-9 mt-0.5 max-w-[42rem] whitespace-pre-wrap break-words border-s border-border ps-3 text-[13px] text-muted-foreground"
+          className="max-w-[42rem] whitespace-pre-wrap break-words text-sm text-muted-foreground"
         >
           {body}
         </p>
       ) : null}
-    </div>
+      {onOpenConversation ? (
+        <div className="flex flex-wrap items-center gap-x-2">
+          <Button
+            variant="link"
+            type="button"
+            data-testid="peer-open-conversation"
+            onClick={onOpenConversation}
+            className="h-auto min-h-7 min-w-0 shrink px-0 text-start whitespace-normal text-foreground focus-visible:underline pointer-coarse:min-h-11"
+          >
+            {openConversationLabel}
+          </Button>
+          {timestamp}
+        </div>
+      ) : null}
+    </ActivityRow>
   );
 }
 

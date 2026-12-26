@@ -7,27 +7,14 @@ import { downloadArtifactBytes } from "../lib/artifact-open";
 import { useSpaceRpc } from "../lib/space-rpc";
 import { errorText } from "../lib/user-error";
 
-/** A file name that works on every OS: the Space's name in plain characters and the date. */
-export function spaceArchiveFileName(spaceName: string, exportedAt: string): string {
-  const name =
-    spaceName
-      .normalize("NFKD")
-      .replace(/\p{M}+/gu, "")
-      .replace(/[^\p{L}\p{N}]+/gu, "-")
-      .replace(/^-+|-+$/g, "")
-      .toLowerCase()
-      .slice(0, 40) || "project";
-  return `mycellios-project-${name}-${exportedAt.slice(0, 10)}.json`;
-}
-
 /**
- * Owner-only export of the Space being edited (specs/agent-space-export). The server checks the
- * role again; this only downloads what it returns, and says when something was left out.
+ * Export of the account's Micos and their data (specs/agent-space-export). It downloads what the
+ * server returns, and says when something was left out.
  */
-export function SpaceExportSection({ spaceId, spaceName, account }: { spaceId: string; spaceName: string; account?: boolean }) {
+export function SpaceExportSection({ spaceId }: { spaceId: string }) {
   const { t } = useLingui();
   const rpc = useSpaceRpc();
-  const exportLabel = account ? t`Export account Micos` : t`Export project`;
+  const exportLabel = t`Export account Micos`;
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<SpaceArchive | null>(null);
@@ -40,13 +27,13 @@ export function SpaceExportSection({ spaceId, spaceName, account }: { spaceId: s
     try {
       const archive = await rpc.spaces.export({ spaceId });
       downloadArtifactBytes(
-        account ? `mycellios-account-${archive.exportedAt.slice(0, 10)}.json` : spaceArchiveFileName(spaceName, archive.exportedAt),
+        `mycellios-account-${archive.exportedAt.slice(0, 10)}.json`,
         "application/json",
         new TextEncoder().encode(JSON.stringify(archive)),
       );
       setResult(archive);
     } catch (err) {
-      setError(errorText(err, t`Could not export this project. Try again.`));
+      setError(errorText(err, t`Could not export your Micos. Try again.`));
     } finally {
       setPending(false);
     }
@@ -60,11 +47,7 @@ export function SpaceExportSection({ spaceId, spaceName, account }: { spaceId: s
             {exportLabel}
           </p>
           <p className="max-w-prose text-[12.5px] leading-relaxed text-muted-foreground">
-            {account ? <Trans>Download your account Micos with their conversations, memory, skills and routines. Projects, keys and connections are excluded.</Trans> : <Trans>
-              Download this project's Micos, skills, routines, workflows, memory notes and
-              conversations as a file. Keys, sign-ins and connections are never included. To copy
-              the project to another server, import its Micos there from this file.
-            </Trans>}
+            <Trans>Download your account Micos with their conversations, memory, skills and routines. Keys and connections are excluded.</Trans>
           </p>
           <Button
             variant="outline"

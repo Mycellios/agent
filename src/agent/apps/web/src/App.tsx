@@ -69,9 +69,6 @@ const BoardPage = lazyComponent(() => import("./pages/Board").then((module) => m
 const HostedAppRunPage = lazyComponent(() =>
   import("./pages/marketplace/HostedAppRun").then((module) => module.HostedAppRunPage),
 );
-const SpaceInvitePage = lazyComponent(() =>
-  import("./pages/SpaceInvite").then((module) => module.SpaceInvitePage),
-);
 
 function SsoCallbackPage() {
   useEffect(() => {
@@ -232,7 +229,8 @@ function SessionApp() {
             />
             <Route path="/reset-password" element={<PasswordResetPage />} />
             <Route path="/quick-ask" element={<QuickAskPage />} />
-            <Route path="/join" element={<SpaceInvitePage signedIn={Boolean(user)} />} />
+            {/* Project invitations sent by earlier versions. */}
+            <Route path="/join" element={<Navigate to="/app" replace />} />
             <Route
               path="/mcp/oauth/callback"
               element={user ? <McpOAuthCallbackPage /> : <Navigate to="/sign-in" replace />}

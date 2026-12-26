@@ -55,7 +55,7 @@ test("conversation tabs render a slow first history read and reopen from cache",
     await route.fulfill({ response, json: { ...payload, json: { ...payload.json, messages: [message] } } });
   });
 
-  await page.getByRole("button", { name: "All conversations", exact: true }).click();
+  await page.getByRole("button", { name: "New conversation and history", exact: true }).click();
   await page.getByRole("button", { name: title, exact: true }).click();
   await expect(page.getByRole("status", { name: "Loading…" })).toBeVisible();
   await expect(page.getByText("What shall we work on?")).toHaveCount(0);
@@ -84,7 +84,7 @@ test("project conversations keep the workspace visible while their own history l
     taskKey: `project-task:${randomUUID()}`,
     title: "Project acceptance",
   });
-  const projects = page.getByRole("region", { name: "Projects", exact: true });
+  const projects = page.getByTestId("bots-sidebar");
   const roster = page.getByTestId("bots-sidebar");
   const transcript = page.getByTestId("transcript");
   const projectChat = projects.getByRole("button", { name: "Project acceptance", exact: true });
@@ -163,7 +163,7 @@ test("a project chat shows its own preloaded messages on its first opening", asy
     if (historyReads > 1) await held;
     await route.fulfill({ response, json: { ...payload, json: { ...payload.json, messages: [message] } } });
   });
-  const project = page.getByRole("region", { name: "Projects", exact: true });
+  const project = page.getByTestId("bots-sidebar");
   const transcript = page.getByTestId("transcript");
   try {
     await page.reload();
@@ -233,11 +233,12 @@ test("Answer opens the exact task and uses its preloaded question", async ({ pag
       ...payload.json, current: { ...payload.json.current, bots },
     } } });
   });
-  await page.getByTestId("needs-you-overview-open").click();
+  await page.getByTestId("sidebar-decisions").click();
   const answer = page.locator(`[data-needs-you-item="question"][data-needs-you-bot="${botId}"]`);
   await expect(answer).toBeVisible();
   await expect.poll(() => historyReads).toBe(1);
   await answer.click();
+  await page.getByRole("button", { name: "Open in the chat" }).click();
   await expect(page).toHaveURL(new RegExp(`[?&]task=${threadId}(?:&|$)`));
   await expect(page.getByTestId("transcript").getByText(text, { exact: true })).toBeVisible({ timeout: 1_500 });
   expect(aroundReads).toBe(0);

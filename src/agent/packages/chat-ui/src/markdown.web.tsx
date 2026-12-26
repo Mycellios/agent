@@ -8,6 +8,7 @@ import "./markdown.web.css";
 import "./markdown-table.css";
 import { droppedTableHtmlText } from "@mycellios/contracts";
 import { CheckIcon, CopyIcon, GlobeIcon, ImageIcon } from "./icons";
+import { MarkdownLabelsContext } from "./markdown-labels";
 import type { ChatMarkdownProps } from "./markdown";
 import {
   closeUnterminatedFence,
@@ -49,6 +50,7 @@ function preserveSkippedTableText() {
 function CopyButton({ read, label }: { read: () => string; label: string }) {
   const resetTimerRef = useRef<number | undefined>(undefined);
   const [copied, setCopied] = useState(false);
+  const { copied: copiedLabel } = useContext(MarkdownLabelsContext);
 
   const handleCopy = useCallback(() => {
     if (!navigator.clipboard) return;
@@ -67,7 +69,7 @@ function CopyButton({ read, label }: { read: () => string; label: string }) {
       type="button"
       className="rk-chat-markdown-copy"
       onClick={handleCopy}
-      aria-label={copied ? "Copied" : label}
+      aria-label={copied ? copiedLabel : label}
     >
       {copied ? <CheckIcon /> : <CopyIcon />}
     </button>
@@ -79,13 +81,14 @@ function CodeBlock({
   ...props
 }: React.ComponentPropsWithoutRef<"pre"> & { copyable: boolean }) {
   const preRef = useRef<HTMLPreElement>(null);
+  const { copyCode } = useContext(MarkdownLabelsContext);
   // The parser ends a fence's code with a newline the author didn't write.
   const readCode = useCallback(() => (preRef.current?.textContent ?? "").replace(/\n$/, ""), []);
 
   return (
     <div className="rk-chat-markdown-pre-wrap">
       <pre {...props} ref={preRef} />
-      {copyable ? <CopyButton read={readCode} label="Copy code" /> : null}
+      {copyable ? <CopyButton read={readCode} label={copyCode} /> : null}
     </div>
   );
 }
@@ -117,6 +120,7 @@ function mermaidFenceSource(node: MarkdownHast | undefined): string | undefined 
 
 function MermaidDiagram({ source, fallback }: { source: string; fallback: ReactNode }) {
   const svg = useMermaidSvg(source);
+  const { copyDiagram } = useContext(MarkdownLabelsContext);
   const readSource = useCallback(() => source, [source]);
   const image = svg ? mermaidSvgImage(svg) : undefined;
   // Rendering, or source Mermaid cannot draw: the code block keeps the content readable.
@@ -133,7 +137,7 @@ function MermaidDiagram({ source, fallback }: { source: string; fallback: ReactN
           style={{ "--rk-diagram-width": `${image.width}px` } as CSSProperties}
         />
       </figure>
-      <CopyButton read={readSource} label="Copy diagram source" />
+      <CopyButton read={readSource} label={copyDiagram} />
     </div>
   );
 }
@@ -498,4 +502,6 @@ export {
   withBlockMentions,
 } from "./markdown";
 
+export type { MarkdownLabels } from "./markdown-labels";
+export { MarkdownLabelsContext } from "./markdown-labels";
 export { MarkdownLinkPromptProvider } from "./markdown-link-prompt";

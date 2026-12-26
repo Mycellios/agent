@@ -69,7 +69,7 @@ const TEXT={
     lang:'en',title:'Sign in',email:'Your email address',password:'Password',retry:'Try again',back:'Back',
     note:'Local preview: this is your real account. Changes affect your real data.',
     request:'Request a code on Mycellios',code:'Code',send:'Send code',enter:'Sign in',existing:'I already have a code',
-    help:'Enter the code here. If already signed in to Mycellios, open the link in a private window.',
+    help:'Request a new code on the Mycellios page, then return to Dev and enter it here. If already signed in to Mycellios, open the link in a private window.',
     invalid:'Check your email address and code. If the code has expired, request another one.',
     credentials:'Check your email address and password.',limited:'Too many attempts. Try again in a minute.',
     retryConnection:'Your identity was verified. Retry the connection below.',
@@ -80,7 +80,7 @@ const TEXT={
     lang:'es',title:'Iniciar sesión',email:'Tu dirección de correo',password:'Contraseña',retry:'Reintentar',back:'Volver',
     note:'Vista previa local: esta es tu cuenta real. Los cambios afectan a tus datos reales.',
     request:'Pedir código en Mycellios',code:'Código',send:'Enviar código',enter:'Entrar',existing:'Ya tengo un código',
-    help:'Escribe el código aquí. Si ya tienes sesión en Mycellios, abre el enlace en una ventana privada.',
+    help:'Pide un código nuevo en la página de Mycellios y vuelve a Dev para introducirlo aquí. Si ya tienes sesión en Mycellios, abre el enlace en una ventana privada.',
     invalid:'Revisa el correo y el código. Si el código ha caducado, pide otro.',
     credentials:'Revisa el correo y la contraseña.',limited:'Demasiados intentos. Inténtalo en un minuto.',
     retryConnection:'Tu identidad se ha verificado. Reintenta la conexión aquí.',
@@ -149,7 +149,7 @@ function credentialsForm(t,step,email) {
   if(step==='retry')return `<button type="submit">${t.retry}</button>`;
   if(step==='password')return emailField(t)+`<label><span class="login-label">${t.password}</span><input name="password" type="password" autocomplete="current-password" placeholder="${t.password}" required></label><button type="submit">${t.title}</button>`;
   const fallback=step==='fallback';
-  return `${fallback?`<a class="login-button login-secondary" href="${site}/oauth/consent" target="_blank" rel="noopener noreferrer">${t.request}</a>
+  return `${fallback?`<a class="login-button login-secondary" href="${site}/agent/sign-in" target="_blank" rel="noopener noreferrer">${t.request}</a>
     <p class="login-description" id="instructions">${t.help}</p><input type="hidden" name="fallback" value="1">`:''}
     ${emailField(t,email)}
     <label class="login-code-field"><span>${t.code}</span>

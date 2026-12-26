@@ -1,6 +1,6 @@
 import type { ThreadMessage } from "@mycellios/contracts";
 import type { ThreadItem } from "@mycellios/core";
-import { isPeerReceiptBlocks } from "@mycellios/core";
+import { localDay } from "./message-bubble-group";
 
 /** Consecutive messages between Micos and their surrounding recorded activity. */
 export interface PeerExchange {
@@ -56,8 +56,13 @@ export function peerExchanges(
       continue;
     }
     const { message } = item;
-    if (message.id === unreadMessageId) close();
-    if (isPeerReceiptBlocks(message.blocks)) {
+    const first = run[0];
+    if (message.id === unreadMessageId || (first && localDay(first.createdAt) !== localDay(message.createdAt))) {
+      close();
+    }
+    // A receipt next to an answer or an alert must never hide that content.
+    if (message.blocks.length && message.blocks.every(block =>
+      block.kind === "bot_message_sent" || block.kind === "bot_message_received")) {
       run.push(message);
       receiptCount++;
     } else if (run.length && isActivity?.(message)) {

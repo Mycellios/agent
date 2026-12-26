@@ -114,10 +114,6 @@ msgstr ""
 msgid "{amount} / {period}"
 msgstr ""
 
-#: src/pages/shell/dialogs.tsx
-msgid "{botCount, plural, one {Delete {name} and its # bot?} other {Delete {name} and its # bots?}}"
-msgstr "{botCount, plural, other {删除 {name} 及其 # 个机器人？}}"
-
 #: src/pages/shell/computer-view.tsx
 msgid "{botName}’s computer"
 msgstr "{botName} 的电脑"
@@ -805,10 +801,6 @@ msgstr "{timeSelect}"
 msgid "Attach"
 msgstr "附加"
 
-#: src/pages/shell/composer.tsx
-msgid "Attach file"
-msgstr "附加文件"
-
 #: src/pages/shell/chat-context.tsx
 #: src/pages/shell/chat-shared.ts
 msgid "Attachment"
@@ -1304,11 +1296,6 @@ msgstr "代码"
 msgctxt "email sign-in"
 msgid "Code"
 msgstr "验证码"
-
-#. placeholder {0}: group.title
-#: src/pages/shell/sidebar-roster.tsx
-msgid "Collapse {0}"
-msgstr "折叠 {0}"
 
 #: src/pages/shell/message-view.tsx
 msgid "Collapse {label}"
@@ -2145,14 +2132,6 @@ msgstr ""
 msgid "Customer support"
 msgstr "客户支持"
 
-#: src/pages/SpaceSettingOverrides.tsx
-msgid "Customize"
-msgstr "自定义"
-
-#: src/pages/SpaceSettingOverrides.tsx
-msgid "Customize {label}"
-msgstr "自定义{label}"
-
 #: src/pages/shell/avatar-studio-popover.tsx
 msgid "Customize bot avatar"
 msgstr "自定义机器人头像"
@@ -2578,11 +2557,6 @@ msgstr "Executor 令牌"
 #: src/pages/shell/message-cards.tsx
 msgid "Expand"
 msgstr "展开"
-
-#. placeholder {0}: group.title
-#: src/pages/shell/sidebar-roster.tsx
-msgid "Expand {0}"
-msgstr "展开 {0}"
 
 #: src/pages/shell/message-view.tsx
 msgid "Expand {label}"
@@ -5600,14 +5574,6 @@ msgstr "请使用“连接”验证密钥。"
 msgid "Use default guidance"
 msgstr ""
 
-#: src/pages/SpaceSettingOverrides.tsx
-msgid "Use defaults"
-msgstr "使用默认设置"
-
-#: src/pages/SpaceSettingOverrides.tsx
-msgid "Use defaults for {label}"
-msgstr "{label}使用默认设置"
-
 #: src/components/ModelCredits.tsx
 msgid "Use my subscription or API key"
 msgstr ""
@@ -5853,10 +5819,6 @@ msgstr "你已接管"
 msgid "Your Anthropic"
 msgstr "你的 Anthropic"
 
-#: src/pages/SpaceSettingOverrides.tsx
-msgid "Your defaults"
-msgstr "你的默认设置"
-
 #: src/pages/Auth.tsx
 msgid "Your email address"
 msgstr "你的邮箱"
@@ -6021,10 +5983,6 @@ msgstr "备用模型"
 #: src/pages/MessagingSettingsOverlay.tsx
 msgid "Bot to link"
 msgstr "要关联的 Bot"
-
-#: src/pages/MessagingSettingsOverlay.tsx
-msgid "Channels"
-msgstr "频道"
 
 #: src/pages/MessagingSettingsOverlay.tsx
 msgid "Chat apps"
@@ -6568,14 +6526,6 @@ msgstr "委派"
 #: src/components/MicoTaskTabs.tsx
 msgid "Other"
 msgstr "其他"
-
-#: src/components/TaskReportCard.tsx
-msgid "Show the update from {name}"
-msgstr "显示来自 {name} 的更新"
-
-#: src/components/TaskReportCard.tsx
-msgid "Hide the update from {name}"
-msgstr "隐藏来自 {name} 的更新"
 
 #: src/pages/shell/message-view.tsx
 msgid "From {author}"
@@ -8903,6 +8853,21 @@ msgstr ""
 msgid "All Micos can use {name}"
 msgstr ""
 
+#: src/pages/McpServersOverlay.tsx
+#: src/pages/marketplace/BuiltinMicoAccess.tsx
+msgid "All Micos by default"
+msgstr "默认允许所有 Micos 使用"
+
+#: src/pages/McpServersOverlay.tsx
+#: src/pages/marketplace/BuiltinMicoAccess.tsx
+msgid "Exceptions apply only to the listed Micos. They do not affect other projects or new Micos."
+msgstr "例外设置仅适用于列表中的 Micos，不会影响其他项目或新增的 Micos。"
+
+#: src/pages/McpServersOverlay.tsx
+#: src/pages/marketplace/BuiltinMicoAccess.tsx
+msgid "Selected tools only. Turning access back on grants all tools."
+msgstr "仅限所选工具。重新开启访问权限后，即可使用所有工具。"
+
 #: src/pages/PluginsOverlay.tsx
 msgid "To use {composioHint}, connect your Composio account. Sign in once and your Micos can use it."
 msgstr "要使用 {composioHint}，请连接你的 Composio 账户。登录一次，你的 Mico 就能使用它。"
@@ -9283,3 +9248,104 @@ msgstr "重新跟踪七天"
 
 msgid "Watched pull requests"
 msgstr "跟踪的拉取请求"
+
+msgid "Favorites"
+msgstr "收藏"
+
+msgid "New topic"
+msgstr "新话题"
+
+msgid "Chats without a project"
+msgstr "无项目的聊天"
+
+msgid "Waiting on you"
+msgstr "需要你处理"
+
+msgctxt "sidebar chats"
+msgid "Pending"
+msgstr "待处理"
+
+msgid "Archived chats"
+msgstr "已归档的聊天"
+
+msgid "No archived chats."
+msgstr "没有已归档的聊天。"
+
+msgid "Restore {name}"
+msgstr "恢复 {name}"
+
+msgid "Delete {name}"
+msgstr "删除 {name}"
+
+msgid "Expand {title}"
+msgstr "展开 {title}"
+
+msgid "Collapse {title}"
+msgstr "折叠 {title}"
+
+#: src/pages/shell/sidebar-roster.tsx
+msgid "{waitingCount} need you"
+msgstr "{waitingCount} need you"
+
+#: src/components/SidebarMicoConversations.tsx
+msgid "View all ({total})"
+msgstr "View all ({total})"
+
+#: src/components/SidebarMicoConversations.tsx
+msgid "{more} more"
+msgstr "{more} more"
+
+#: src/components/SidebarMicoConversations.tsx
+msgid "Conversation archived"
+msgstr "Conversation archived"
+
+#: src/components/SidebarMicoConversations.tsx
+msgid "Close tab"
+msgstr "Close tab"
+
+#: src/components/ai/BackgroundActivitySummary.tsx
+msgid "Background activity"
+msgstr "Background activity"
+
+#: src/components/AnsweredQuestion.tsx
+msgid "Answered question"
+msgstr "Answered question"
+
+#: src/components/AnsweredQuestion.tsx
+msgid "Answered question · {excerpt}"
+msgstr "Answered question · {excerpt}"
+
+#: src/components/TaskReportCard.tsx
+msgid "Result from {name} · {title}"
+msgstr "Result from {name} · {title}"
+
+#: src/components/TaskReportCard.tsx
+msgid "Show the result from {name}"
+msgstr "Show the result from {name}"
+
+#: src/components/TaskReportCard.tsx
+msgid "Hide the result from {name}"
+msgstr "Hide the result from {name}"
+
+#: src/pages/Shell.tsx
+msgid "Home"
+msgstr "首页"
+
+#: src/components/MicoTaskTabs.tsx
+msgid "New conversation and history"
+msgstr "新对话和历史记录"
+
+#: src/components/RoutineRunMarker.tsx
+msgid "{count, plural, one {# failure} other {# failures}}"
+msgstr "{count} 次失败"
+
+#: src/components/RoutineRunMarker.tsx
+msgid "{count} completed"
+msgstr "{count} 次完成"
+
+#: src/components/RoutineRunMarker.tsx
+msgid "{count} paused"
+msgstr "{count} 次暂停"
+
+msgid "Hover or press and hold a message to see its actions and time. Turn off to show them below each message."
+msgstr "将鼠标悬停在消息上或长按消息即可查看操作和时间。关闭后，操作和时间会显示在每条消息下方。"

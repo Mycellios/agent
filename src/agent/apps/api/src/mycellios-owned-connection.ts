@@ -1,3 +1,4 @@
+import { devFreeKey } from "./mycellios-model-catalog.js";
 import type { SecretStore } from "@mycellios/adapter-kit";
 import { parseModelSecret } from "@mycellios/adapters";
 import { isMycelliosBaseUrl, OPENAI_COMPATIBLE_PROVIDER_ID } from "@mycellios/contracts";
@@ -20,6 +21,10 @@ export async function ownedMycelliosConnection(
     if (!secret) continue;
     const saved = parseModelSecret(await secrets.load(secret.ciphertext, credential.secretId));
     if (saved.kind === "openai_compatible" && isMycelliosBaseUrl(saved.baseUrl)) {
+      if (process.env.MYCELLIOS_LOCAL_ACCOUNT_ENABLED === "1" && !devFreeKey(saved.apiKey)) {
+        delete saved.headers;
+        delete saved.apiKey;
+      }
       return { credential, saved };
     }
   }

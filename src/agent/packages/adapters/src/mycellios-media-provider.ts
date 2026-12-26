@@ -504,6 +504,7 @@ export function mycelliosDemoVideoEnabled(env: NodeJS.ProcessEnv = process.env):
 
 /** Credit-funded Mico media is opt-in with the same switch as the authenticated media proxy. */
 export function mycelliosCreditMediaEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
+  if (env.MYCELLIOS_LOCAL_ACCOUNT_ENABLED === "1") return false;
   return (
     env.MYCELLIOS_MEDIA_STUDIO_ENABLED === "true" || env.MYCELLIOS_MANAGED_APPS_ENABLED === "true"
   );
@@ -515,6 +516,7 @@ export async function ownedMycelliosApiKey(
   userId: string,
   matches: (apiKey: string) => boolean = () => true,
 ): Promise<string | null> {
+  if (process.env.MYCELLIOS_LOCAL_ACCOUNT_ENABLED === "1") return null;
   const credentials = await deps.prisma.userModelCredential.findMany({
     where: { userId, provider: OPENAI_COMPATIBLE_PROVIDER_ID },
     orderBy: newestModelCredentialOrder,

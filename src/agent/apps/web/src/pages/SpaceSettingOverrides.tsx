@@ -1,4 +1,3 @@
-import { LoadingSkeleton } from "../components/LoadingSkeleton";
 import { useLingui } from "@lingui/react/macro";
 import type { SpaceSetting } from "@mycellios/contracts";
 import { Button } from "@mycellios/ui-web";
@@ -13,20 +12,22 @@ import { useSpaceRpc } from "../lib/space-rpc";
 import { errorText } from "../lib/user-error";
 import { ModelSettingsOverlay } from "./ModelSettingsOverlay";
 import { VoiceSettingsOverlay } from "./VoiceSettingsOverlay";
-import { useProviderRuntimes } from "./model-settings/provider-runtime";
 
 /**
- * Account settings the bound Space follows until the member customizes them here. A customized
- * setting shows the same panel as the account's section, editing the Space's own copy.
+ * An account setting, unless the personal Space kept its own copy of it from when Spaces could
+ * customize them. That copy is the one in effect, so it is edited here until the person drops it.
  */
 export function SpaceSettingOverrides({
   setting,
+  children,
   onClose,
   onBusyChange,
   onFormStateChange,
   onRequestLeave,
 }: {
   setting: SpaceSetting;
+  /** The account's own panel for this setting. */
+  children: ReactNode;
   onClose: () => void;
   onBusyChange?: (busy: boolean) => void;
   onFormStateChange?: (state: { busy: boolean; dirty: boolean }) => void;
@@ -37,52 +38,15 @@ export function SpaceSettingOverrides({
   const queries = useSpaceQueries();
   const queryClient = useQueryClient();
   const overrides = useQuery(queries.spaceSettings.overrides.queryOptions());
-  const { engines, installing: installingOpenCode, installFailed: installError, installOpenCode } =
-    useProviderRuntimes(setting === "models");
-  const openCode = engines.data?.find((engine) => engine.id === "opencode");
-  const [pending, setPending] = useState<SpaceSetting | null>(null);
-  const [actionError, setActionError] = useState<string | null>(null);
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
-  const settings: { id: SpaceSetting; label: string; panel: () => ReactNode }[] = [
-    {
-      id: "models",
-      label: t`Models`,
-      panel: () => (
-        <ModelSettingsOverlay
-          embedded
-          scope="space"
-          onClose={onClose}
-          onFormStateChange={onFormStateChange}
-          onRequestLeave={onRequestLeave}
-        />
-      ),
-    },
-    {
-      id: "voice",
-      label: t`Voice`,
-      panel: () => (
-        <VoiceSettingsOverlay
-          embedded
-          scope="space"
-          onClose={onClose}
-          onBusyChange={onBusyChange}
-          onFormStateChange={onFormStateChange}
-        />
-      ),
-    },
-    {
-      id: "confirmations",
-      label: t`Approvals`,
-      panel: () => <ApprovalRulesSettings scope="space" />,
-    },
-  ];
-
-  async function setOverride(setting: SpaceSetting, enabled: boolean) {
+  async function restoreAccountDefaults() {
     if (pending) return;
-    setPending(setting);
-    setActionError(null);
+    setPending(true);
+    setError(null);
     try {
-      const next = await rpc.spaceSettings.setOverride({ setting, enabled });
+      const next = await rpc.spaceSettings.setOverride({ setting, enabled: false });
       await writeSaved(queryClient, queries.spaceSettings.overrides.queryKey(), () => next);
       // Reads that omit a scope get whichever copy applies, so they change with the override.
       const affected: Record<SpaceSetting, QueryKey[]> = {
@@ -91,101 +55,44 @@ export function SpaceSettingOverrides({
         confirmations: [queries.approvalRules.key(), queries.autoReview.key()],
       };
       for (const queryKey of affected[setting]) void queryClient.invalidateQueries({ queryKey });
-    } catch (err) {
-      setActionError(errorText(err));
+    } catch (reason) {
+      setError(errorText(reason));
     } finally {
-      setPending(null);
+      setPending(false);
     }
   }
 
-  if (overrides.data === undefined) {
+  // Which copy is in effect is unknown until this answers, so neither is offered for editing.
+  if (!overrides.data) {
     return overrides.isError ? (
-      <div role="alert" className="text-[12.5px] text-destructive">
-        {errorText(overrides.error)}
-        <Button variant="ghost" size="sm" onClick={() => void overrides.refetch()}>
-          {t`Retry`}
-        </Button>
+      <div className="space-y-2">
+        <p role="alert" className="text-[12.5px] text-destructive">{errorText(overrides.error)}</p>
+        <Button variant="outline" size="sm" onClick={() => void overrides.refetch()}>{t`Retry`}</Button>
       </div>
-    ) : <LoadingSkeleton layout="settings" />;
+    ) : null;
   }
-  const customized = overrides.data;
-
+  if (!overrides.data.includes(setting)) return children;
   return (
-    <div className="space-y-3">
-      {setting === "models" ? (
-        <SettingsGroup>
-          <SettingsRow
-            label={
-              <>
-                <p>OpenCode</p>
-                {openCode?.managedVersion ? (
-                  <p className="text-[13px] text-muted-foreground">
-                    {t`Version ${openCode.managedVersion} · Downloaded by Mycellios`}
-                  </p>
-                ) : null}
-                <p className="text-[13px] text-muted-foreground">
-                  {openCode?.available
-                    ? t`Available in each Mico’s Agent engine settings.`
-                    : engines.isPending
-                      ? t`Loading…`
-                      : openCode?.canInstall
-                        ? t`Download OpenCode to use it on this server.`
-                        : t`OpenCode is unavailable for this project.`}
-                </p>
-              </>
-            }
-            control={openCode?.canInstall ? (
-              <Button variant="outline" size="sm" disabled={installingOpenCode} onClick={() => void installOpenCode()}>
-                {installingOpenCode ? t`Downloading…` : t`Download`}
-              </Button>
-            ) : null}
-          />
-          {installError ? (
-            <p role="alert" className="px-4 pb-3 text-sm text-destructive">
-              {t`Could not install OpenCode. Try again.`}
-            </p>
-          ) : null}
-        </SettingsGroup>
-      ) : null}
-      <SettingsGroup data-testid="space-setting-overrides">
-        {settings.filter(({ id }) => id === setting).map(({ id, label, panel }) => {
-          const custom = customized.includes(id);
-          return (
-            <div key={id} data-testid={`space-setting-${id}`}>
-              <SettingsRow
-                help={{ label, description: t`Customize changes this setting only for this project. Use defaults makes it follow your account settings again.` }}
-                label={
-                  <>
-                    <p>{label}</p>
-                    {custom ? null : (
-                      <p className="text-[13px] text-muted-foreground">{t`Your defaults`}</p>
-                    )}
-                  </>
-                }
-                control={
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    className="rounded-full"
-                    aria-label={custom ? t`Use defaults for ${label}` : t`Customize ${label}`}
-                    disabled={pending !== null}
-                    onClick={() => onRequestLeave(() => void setOverride(id, !custom))}
-                  >
-                    {custom ? t`Use defaults` : t`Customize`}
-                  </Button>
-                }
-              >
-                {custom ? <div className="pt-3">{panel()}</div> : null}
-              </SettingsRow>
-            </div>
-          );
-        })}
+    <div className="space-y-4" data-testid={`space-setting-${setting}`}>
+      <SettingsGroup>
+        <SettingsRow
+          label={t`Customized settings`}
+          description={t`Your Micos use these settings instead of your account defaults.`}
+          control={
+            <Button variant="outline" size="sm" disabled={pending} onClick={() => onRequestLeave(() => void restoreAccountDefaults())}>
+              {t`Use account defaults`}
+            </Button>
+          }
+        />
       </SettingsGroup>
-      {actionError ? (
-        <p role="alert" className="text-[12.5px] text-destructive">
-          {actionError}
-        </p>
-      ) : null}
+      {error ? <p role="alert" className="text-[12.5px] text-destructive">{error}</p> : null}
+      {setting === "models" ? (
+        <ModelSettingsOverlay embedded scope="space" onClose={onClose} onFormStateChange={onFormStateChange} onRequestLeave={onRequestLeave} />
+      ) : setting === "voice" ? (
+        <VoiceSettingsOverlay embedded scope="space" onClose={onClose} onBusyChange={onBusyChange} onFormStateChange={onFormStateChange} />
+      ) : (
+        <ApprovalRulesSettings scope="space" />
+      )}
     </div>
   );
 }

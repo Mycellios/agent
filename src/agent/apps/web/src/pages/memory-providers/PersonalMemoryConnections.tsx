@@ -181,7 +181,7 @@ export function PersonalMemoryConnections({
   const canAdd = name.trim().length > 0 && endpoint.trim().length > 0;
 
   return (
-    <section className="rounded-xl border border-border px-4 py-4" data-testid="personal-memory">
+    <section data-slot="settings-group-content" className="rounded-xl border border-border px-4 py-4" data-testid="personal-memory">
       <h3 className="text-heading3 font-medium text-foreground">
         <SettingsLabel
           name={t`Personal memory`}

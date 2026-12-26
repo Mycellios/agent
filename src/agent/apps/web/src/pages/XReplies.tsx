@@ -72,7 +72,7 @@ function ScopedXReplies({ onUseOwnComposio }: { onUseOwnComposio?: () => void })
   const next = !mico ? "mico" : chip.ready ? null : "extension";
   return (
     <section className="mb-6 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl border border-border p-4" aria-label="X" data-testid="x-replies">
-      <div className="min-w-0 flex-1">
+      <div className="min-w-0 flex-1 basis-64">
         <div className="flex items-center gap-2">
           <h2 className="text-sm font-medium">X</h2>
           <Badge variant={chip.ready ? "default" : "secondary"} data-testid="x-replies-status">{chip.label}</Badge>
@@ -82,17 +82,17 @@ function ScopedXReplies({ onUseOwnComposio }: { onUseOwnComposio?: () => void })
         </p>
         {error ? <p role="alert" className="mt-1 text-sm text-destructive">{error}</p> : null}
         {onUseOwnComposio ? (
-          <button type="button" className="mt-1 text-xs text-muted-foreground underline underline-offset-4 hover:text-foreground" onClick={onUseOwnComposio}>
+          <button type="button" className="mt-1 text-start max-md:min-h-11 text-xs text-muted-foreground underline underline-offset-4 hover:text-foreground" onClick={onUseOwnComposio}>
             <Trans>Other apps: connect your own Composio</Trans>
           </button>
         ) : null}
       </div>
       {next === "mico" ? (
-        <Button size="sm" data-step="mico" disabled={busy || bots.isPending} onClick={() => void addMico()}>
+        <Button size="sm" className="max-md:min-h-11" data-step="mico" disabled={busy || bots.isPending} onClick={() => void addMico()}>
           {busy ? t`Adding…` : t`Add X Mico`}
         </Button>
       ) : next === "extension" ? (
-        <Button size="sm" data-step="extension" onClick={() => window.open(CHROME_EXTENSION_URL, "_blank", "noopener,noreferrer")}>
+        <Button size="sm" className="max-md:min-h-11" data-step="extension" onClick={() => window.open(CHROME_EXTENSION_URL, "_blank", "noopener,noreferrer")}>
           <Trans>Allow x.com in the extension</Trans>
         </Button>
       ) : null}

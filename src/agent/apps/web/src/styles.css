@@ -3,6 +3,96 @@
 @import "./typography.css";
 @import "./pages/shell/navigation-motion.css";
 
+/* Conversation header. Home sits outside the scrolling strip, alongside the first tab. */
+:is([data-main-chat-tab], [data-thread-tab]) {
+  --tab-fill: 14%;
+  --tab-hover: 5%;
+  height: 26px;
+  border-radius: 8px;
+  color: var(--muted-foreground);
+  transition: color 150ms, background-color 150ms;
+}
+[data-theme="dark"] :is([data-main-chat-tab], [data-thread-tab]) {
+  --tab-fill: 20%;
+  --tab-hover: 6%;
+}
+:is([data-main-chat-tab], [data-thread-tab]):is(:hover, :has(:focus-visible), :focus-visible) {
+  background-color: color-mix(in srgb, var(--foreground) var(--tab-hover), var(--background));
+  color: var(--foreground);
+}
+[data-main-chat-tab][aria-current="page"], [data-thread-tab][data-active] {
+  background-color: color-mix(in srgb, var(--foreground) var(--tab-fill), var(--background));
+  color: var(--foreground);
+}
+[data-main-chat-tab][aria-current="page"]:focus-visible,
+[data-thread-tab][data-active]:has(:focus-visible) {
+  background-color: color-mix(in srgb, var(--foreground) calc(var(--tab-fill) + var(--tab-hover)), var(--background));
+}
+/* Yield Home's label before squeezing out the current conversation in split view. */
+[data-pinned-home-slot] { container-type: inline-size; flex-shrink: 10; }
+[data-chat-tab-bar] > [data-tabs-layout="tabs"]:has([data-tab-strip-scroller]) { flex-basis: 126px; }
+@container (max-width: 54px) {
+  [data-main-chat-tab] { justify-content: center; }
+  [data-main-chat-tab] > span:last-child { position: absolute; clip-path: inset(50%); }
+}
+[data-tabs-layout="tabs"] > [data-tab-create-menu]:first-child { margin-inline-start: clamp(0px, 100% - 26px, 6px); }
+[data-tab-strip-scroller] { scroll-padding-inline: 6px; }
+[data-tab-strip-scroller]::-webkit-scrollbar { display: none; }
+/* The 16px close control and 8px end inset complete the 220px maximum. */
+[data-thread-tab] > button:first-child { max-width: 196px; }
+[data-thread-tab]:has(> input) { flex: 0 0 220px; max-width: 220px; }
+[data-thread-tab] > input { height: 26px; font-size: 12px; }
+[data-thread-tab]:not([data-active], :hover, :focus-within):has(+ [data-thread-tab]:not([data-active], :hover, :focus-within))::after,
+[data-pinned-home-slot]:not(:hover, :focus-within):has([data-main-chat-tab]:not([aria-current])):has(+ nav > [data-tab-strip-scroller]:first-child > [data-thread-tab]:first-child:not([data-active], :hover, :focus-within))::after {
+  content: "";
+  position: absolute;
+  inset-block: 6px;
+  inset-inline-end: -3.5px;
+  width: 1px;
+  background: var(--border);
+  pointer-events: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-main-chat-tab], [data-thread-tab], [data-tabs-layout="tabs"] button { transition: none; }
+}
+
+/* Shared calendar, usage and marketplace selection. */
+.rk-segments {
+  display: flex;
+  min-width: 0;
+  width: fit-content;
+  max-width: 100%;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--foreground) 7%, transparent);
+}
+.rk-segments > button {
+  min-height: 28px;
+  padding: 0 13px;
+  border-radius: 9px;
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--muted-foreground);
+  transition: background-color 150ms, color 150ms;
+}
+.rk-segments > button:is(:hover, :focus-visible) { color: var(--foreground); }
+.rk-segments > button[aria-pressed="true"] {
+  color: var(--foreground);
+  background: var(--background);
+  box-shadow: 0 1px 2px rgb(0 0 0 / .12);
+}
+[data-theme="dark"] .rk-segments > button[aria-pressed="true"] {
+  background: color-mix(in srgb, var(--foreground) 14%, var(--muted));
+  box-shadow: 0 1px 2px rgb(0 0 0 / .35);
+}
+@media (max-width: 767px) {
+  .rk-segments > button { min-height: 40px; padding-inline: 9px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .rk-segments > button { transition: none; }
+}
+
 /* Feedback never gates content or waits for a typewriter effect. */
 [data-chat-flight] {
   position: fixed;
@@ -109,6 +199,8 @@
   .rk-sidebar-search [data-slot="input-group-addon"]:first-child svg { transition: none; }
 }
 
+/* Reactions stay in colour even where the interface font carries its own outline emoji. */
+.rk-emoji { font-family: "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", var(--font-sans); }
 /* The composer overlays the transcript: tint an opaque surface, not the messages below. */
 [data-testid="composer-error"] {
   background-color: color-mix(in srgb, var(--destructive) 10%, var(--background));
@@ -156,44 +248,6 @@ body {
 [data-ios-standalone] :is([data-slot="dialog-overlay"], [data-slot="alert-dialog-overlay"], [data-slot="sheet-overlay"]) {
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
-}
-
-/* Switching spaces in place (lib/space-switch.ts): the sidebar holds still while the
-   conversation crossfades, instead of the whole screen redrawing. */
-.rk-space-switching [data-space-switch="sidebar"] {
-  view-transition-name: rk-space-sidebar;
-}
-.rk-space-switching [data-space-switch="main"] {
-  view-transition-name: rk-space-main;
-}
-::view-transition-group(root),
-::view-transition-group(rk-space-sidebar),
-::view-transition-group(rk-space-main) {
-  animation-duration: 0s;
-}
-::view-transition-old(root),
-::view-transition-new(root),
-::view-transition-old(rk-space-sidebar),
-::view-transition-new(rk-space-sidebar) {
-  animation-duration: 120ms;
-  animation-timing-function: ease;
-}
-::view-transition-old(rk-space-main) {
-  animation: rk-space-out 120ms ease both;
-}
-::view-transition-new(rk-space-main) {
-  animation: rk-space-in 220ms cubic-bezier(0.22, 0.61, 0.36, 1) 60ms both;
-}
-@keyframes rk-space-out {
-  to {
-    opacity: 0;
-  }
-}
-@keyframes rk-space-in {
-  from {
-    opacity: 0;
-    transform: translateY(6px);
-  }
 }
 
 /* Reveal the new palette from the same edge as the Mycellios spore. */
@@ -330,35 +384,26 @@ html[data-theme-sweep]::view-transition-new(rk-theme-spore) {
 /* Shared web/Desktop workspace: page rail, chat list and compact title row. */
 .rk-workspace-rail { display: none; }
 .rk-sidebar-topbar { min-height: 51px; border-bottom: 1px solid var(--border); }
-/* Rail pages: squircle buttons; the current page glows in mycelium green with a bar that grows
-   from the rail edge. */
+/* Rail pages: large, bright icons on squircle buttons; hover and the current page sit on a
+   neutral fill, the current one stronger. */
 .rk-rail-button {
-  --rk-rail-accent: var(--working-dot);
   position: relative; display: inline-flex; align-items: center; justify-content: center;
-  width: 36px; height: 36px; border-radius: 11px; flex-shrink: 0;
-  color: var(--muted-foreground); outline: none;
-  transition: color 160ms ease, background-color 160ms ease;
+  width: 38px; height: 38px; border-radius: 11px; flex-shrink: 0;
+  color: color-mix(in srgb, var(--foreground) 80%, transparent); outline: none;
+  transition: color 120ms ease, background-color 120ms ease;
 }
-.rk-rail-button > svg { transition: transform 200ms cubic-bezier(0.34, 1.56, 0.64, 1); }
-.rk-rail-button::before {
-  content: ""; position: absolute; inset-inline-start: -8px; top: 50%;
-  width: 3px; height: 18px; margin-top: -9px; border-radius: 0 3px 3px 0;
-  background: var(--rk-rail-accent); transform: scaleY(0); transition: transform 240ms cubic-bezier(0.34, 1.56, 0.64, 1);
-}
-.rk-rail-button:hover { background: var(--sidebar-accent); color: var(--foreground); }
-.rk-rail-button:hover > svg { transform: translateY(-1px); }
+.rk-rail-button > svg { width: 22px; height: 22px; stroke-width: 1.8; }
+.rk-rail-button:hover { background: color-mix(in srgb, var(--foreground) 10%, transparent); color: var(--foreground); }
 .rk-rail-button[aria-current="page"] {
-  background: color-mix(in srgb, var(--rk-rail-accent) 16%, transparent); color: var(--rk-rail-accent);
+  background: color-mix(in srgb, var(--foreground) 15%, transparent); color: var(--foreground);
 }
-.rk-rail-button[aria-current="page"]::before { transform: scaleY(1); }
-.rk-rail-divider { width: 18px; height: 1px; margin: 3px 0; flex-shrink: 0; background: var(--border); }
+.rk-rail-divider { width: 20px; height: 1px; margin: 4px 0; flex-shrink: 0; background: var(--border); }
 @media (prefers-reduced-motion: reduce) {
-  .rk-rail-button, .rk-rail-button > svg, .rk-rail-button::before { transition: none; }
-  .rk-rail-button:hover > svg { transform: none; }
+  .rk-rail-button { transition: none; }
 }
 .rk-rail-button:focus-visible { box-shadow: 0 0 0 2px var(--ring); }
-.rk-rail-pages { min-height: 0; overflow-y: auto; scrollbar-width: thin; }
-.rk-workspace-rail > div:last-child { flex-shrink: 0; }
+.rk-rail-pages { min-height: 0; overflow-y: auto; scrollbar-width: thin; gap: 8px; padding-top: 10px; }
+.rk-workspace-rail > div:last-child { flex-shrink: 0; gap: 6px; }
 .rk-rail-more-menu {
   width: 264px;
   max-width: calc(100vw - 16px);
@@ -423,6 +468,14 @@ html[data-theme-sweep]::view-transition-new(rk-theme-spore) {
   /* macOS draws its window buttons over the top of the rail (MAC_WINDOW_BUTTON_INSET in
      apps/desktop/src/window-options.ts), so the rail is wide enough to hold them, as in the reference app. */
   [data-window-buttons="darwin"] { --rk-rail-width: 72px; }
+}
+@media (max-width: 767px) {
+  header.rk-page-header { height: auto; min-height: 56px; padding: 6px 16px; gap: 4px; }
+  header.rk-page-header :is(h1, h2, .rk-market-title) {
+    font-size: 16px; line-height: 24px; font-weight: 600; letter-spacing: 0; color: var(--foreground);
+  }
+  header.rk-page-header :is(button, select, input) { min-width: 44px; min-height: 44px; }
+  header.rk-page-header .rk-market-title { padding: 0; border: 0; }
 }
 /* Below 768px the rail is hidden, so a top row that starts at the window edge clears the macOS
    window buttons itself (7px inset + 59px group + 12px). */
@@ -497,14 +550,24 @@ html[data-theme-sweep]::view-transition-new(rk-theme-spore) {
 
 /* The chat can be narrow beside Browser even on a wide desktop. Keep actions inside it. */
 .rk-chat-canvas { container-type: inline-size; container-name: chat; }
-@container chat (max-width: 52rem) {
-  @media (hover: hover) and (pointer: fine) {
-    /* One 28px menu button and its 4px gap fit beside even a full-width bubble. */
-    [data-testid="message-bubble-frame"]:has(.rk-message-hover-rail) {
-      max-inline-size: min(92%, 42rem, calc(100% - 2rem));
+@media (hover: hover) and (pointer: fine) {
+  /* Reserve the note count before it loads so a private reply never reflows on arrival. */
+  .rk-transcript-stack [data-testid="message-bubble-frame"]:has(.rk-message-hover-rail) {
+    --rail-space: 10rem;
+    max-inline-size: min(92%, 42rem, calc(100% - var(--rail-space)));
+  }
+  .rk-transcript-stack [data-message-role="user"] [data-testid="message-bubble-frame"]:has(.rk-message-hover-rail) {
+    max-inline-size: min(84%, 39rem, calc(100% - var(--rail-space)));
+  }
+  .rk-transcript-stack [data-testid="message-bubble-frame"]:has(.rk-message-hover-rail [data-recallable]) {
+    --rail-space: 13rem;
+  }
+  @container chat (max-width: 52rem) {
+    .rk-transcript-stack [data-testid="message-bubble-frame"]:has(.rk-message-hover-rail) {
+      --rail-space: 6.5rem;
     }
-    [data-message-role="user"] [data-testid="message-bubble-frame"]:has(.rk-message-hover-rail) {
-      max-inline-size: min(84%, 39rem, calc(100% - 2rem));
+    .rk-transcript-stack [data-testid="message-bubble-frame"]:has(.rk-message-hover-rail [data-recallable]) {
+      --rail-space: 9.5rem;
     }
     .rk-message-hover-rail .rk-message-direct-action { display: none; }
   }
@@ -529,25 +592,40 @@ html[data-theme-sweep]::view-transition-new(rk-theme-spore) {
 }
 
 /* Mico dock: a continuous lip at the window edge, not another sidebar. */
-.rk-mico-edge-dock { position:fixed;right:0;z-index:35;width:60px;transform:translateY(-50%);pointer-events:none;color:var(--foreground);--mico-edge-fill:var(--sidebar); }
+.rk-mico-edge-dock { position:fixed;right:0;z-index:35;width:60px;transform:translateY(-50%);pointer-events:none;color:var(--foreground);--mico-edge-fill:var(--sidebar);--mico-edge-unread:light-dark(var(--unread),color-mix(in srgb,var(--unread) 60%,white)); }
+.rk-mico-edge-tab { position:absolute;right:0;top:calc(50% - 32px);width:12px;height:64px;border-radius:8px 0 0 8px;background:var(--mico-edge-fill);pointer-events:auto;cursor:pointer; }
+.rk-mico-edge-tab::after { content:"";position:absolute;inset:0;margin:auto;width:3px;height:24px;border-radius:3px;background:var(--muted-foreground); }
+.rk-mico-edge-tab[data-unread]::after { width:8px;height:8px;border-radius:50%;background:var(--mico-edge-unread); }
+.rk-mico-edge-body { position:absolute;inset:0;transform:translateX(100%);transition:transform 180ms cubic-bezier(.16,1,.3,1) 240ms; }
+.rk-mico-edge-dock:is(:has(:focus-visible),[data-dragging],[data-held]) > .rk-mico-edge-body { transform:none;transition-delay:80ms; }
+@media (hover:hover) {
+  .rk-mico-edge-dock:hover > .rk-mico-edge-body { transform:none;transition-delay:80ms; }
+}
+.rk-mico-edge-shape path { pointer-events:auto; }
 .rk-mico-edge-shape { position:absolute;inset:0;width:100%;height:100%;fill:var(--mico-edge-fill);pointer-events:none; }
 .rk-mico-edge-seats { position:absolute;inset:25px 0 25px 12px;display:flex;flex-direction:column;align-items:center;gap:4px;pointer-events:auto; }
 .rk-mico-edge-list { display:flex;min-height:0;flex-direction:column;gap:2px;overflow-y:auto;scrollbar-width:none; }
 .rk-mico-edge-list::-webkit-scrollbar { display:none; }
 .rk-mico-edge-seat { position:relative;display:grid;place-items:center;width:44px;height:44px;flex-shrink:0;border:0;border-radius:14px;background:transparent;cursor:pointer;transition:transform 180ms cubic-bezier(.16,1,.3,1),background-color 140ms; }
 .rk-mico-edge-seat:hover { transform:translateX(-2px) rotate(-4deg);background:var(--accent); }
-.rk-mico-edge-seat:focus-visible { outline:2px solid var(--ring);outline-offset:-2px; }
-.rk-mico-edge-unread { position:absolute;right:4px;top:3px;width:6px;height:6px;border-radius:50%;background:var(--foreground);border:1px solid var(--mico-edge-fill); }
+.rk-mico-edge-seat:focus-visible,.rk-mico-edge-handle:focus-visible,.rk-mico-edge-add:focus-visible { background:var(--accent); }
+.rk-mico-edge-unread { position:absolute;right:4px;top:3px;width:8px;height:8px;border-radius:50%;background:var(--mico-edge-unread);border:1px solid var(--mico-edge-fill); }
 .rk-mico-edge-add { width:36px;height:30px;min-height:30px;flex-shrink:0;border-radius:12px;color:var(--muted-foreground); }
 .rk-mico-edge-handle { position:absolute;top:calc(100% - 11px);right:0;width:46px;height:29px;padding:0;border:0;background:transparent;pointer-events:auto;cursor:grab;touch-action:none;border-radius:12px; }
 .rk-mico-edge-handle svg { width:42px;height:22px;fill:none;stroke:var(--mico-edge-fill);stroke-width:4;stroke-linecap:round;transition:stroke-width 160ms; }
 .rk-mico-edge-handle:hover svg { stroke-width:5.5; }
 .rk-mico-edge-dock[data-dragging] .rk-mico-edge-handle { cursor:grabbing; }
+@media (pointer:coarse) {
+  .rk-mico-edge-tab::before { content:"";position:absolute;inset:0 0 0 -32px; }
+  .rk-mico-edge-add { position:relative; }
+  .rk-mico-edge-add::after,.rk-mico-edge-handle::after { content:"";position:absolute;inset:-7px -4px; }
+}
 @media(max-width:767px) { .rk-mico-edge-dock { display:none; } }
-@media(prefers-reduced-motion:reduce) { .rk-mico-edge-seat,.rk-mico-edge-handle svg { transition:none; } .rk-mico-edge-seat:hover { transform:none; } }
+@media(prefers-reduced-motion:reduce) { .rk-mico-edge-body { transition-duration:0s; } .rk-mico-edge-seat,.rk-mico-edge-handle svg { transition:none; } .rk-mico-edge-seat:hover { transform:none; } }
 
 /* Consecutive bubbles share a compact seam on their speaker's side. */
-.rk-transcript-stack > :is([data-message-id], [data-testid="pending-message"]) { margin-block-start: 10px; }
+.rk-transcript-stack > :is([data-message-id], [data-message-role], [data-testid="pending-message"]) { margin-block-start: 10px; }
+.rk-transcript-stack > [data-testid="time-separator"] + :is([data-message-id], [data-message-role]) { margin-block-start: 0; }
 .rk-transcript-stack > [data-message-id][data-joins-previous="true"] { margin-block-start: 3px; }
 .rk-transcript-stack :is([data-testid="message-bot-bubble"], [data-testid="message-user-bubble"]) {
   padding: 8px 12px;
@@ -560,9 +638,8 @@ html[data-theme-sweep]::view-transition-new(rk-theme-spore) {
 [data-message-role="user"][data-joins-next="true"] [data-testid="message-user-bubble"] { border-end-end-radius: 5px; }
 
 @media (width < 48rem) {
-  .rk-transcript-stack > [data-message-id] { margin-block-start: 8px; }
+  .rk-transcript-stack > :is([data-message-id], [data-message-role]) { margin-block-start: 8px; }
   .rk-transcript-stack > [data-message-id][data-joins-previous="true"] { margin-block-start: 2px; }
-  .rk-transcript-stack > [data-testid="time-separator"] + [data-message-id] { margin-block-start: 2px; }
   .rk-transcript-stack :is(.rk-message-bubble, [data-testid="message-user-bubble"], .rk-pending-message-bubble) {
     font-size: 1.125rem;
     line-height: 1.45;
@@ -597,7 +674,3 @@ html[data-theme-sweep]::view-transition-new(rk-theme-spore) {
 [data-guest-shell] [data-guest-allowed] :is([data-guest-locked], [data-guest-locked] *):is(button, a[href], [role=button], [role=menuitem], [role=tab], [role=switch], [role=combobox], input, select) {
   opacity: 0.4;
 }
-
-/* Seasonal composer snow (ComposerSnow): flat fills only. */
-.rk-composer-snow { --rk-snow-flake: #9cbde8; --rk-snow-cap: #dce9f9; --rk-snow-edge: #bcd4f3; --rk-snow-rim: #a6c5ee; --rk-frost: #7fa8de; --rk-frost-haze: #e6effb; --rk-frost-strength: 1; }
-[data-theme="dark"] .rk-composer-snow { --rk-snow-flake: #c9d9ef; --rk-snow-cap: #d5e2f3; --rk-snow-edge: #a9c0de; --rk-snow-rim: #8eaad0; --rk-frost: #a9c2e4; --rk-frost-haze: #3a4556; --rk-frost-strength: 0.75; }

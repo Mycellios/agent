@@ -536,7 +536,7 @@ export function ModelSettingsOverlay({
               <Trans>Disconnect {disconnectName}?</Trans>
             </AlertDialogTitle>
             <AlertDialogDescription>
-              <Trans>This removes the connection from your account and all projects.</Trans>
+              <Trans>This removes the connection from your account.</Trans>
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

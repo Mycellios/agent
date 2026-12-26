@@ -1,3 +1,4 @@
+import { devUiPath, loadDevAsset } from "./dev-ui-request.js";
 import {registerMeeting} from "./meeting.js";
 import { ServerDirectory } from "./server-directory.js";
 import { registerServerDirectoryIpc } from "./server-directory-ipc.js";
@@ -108,7 +109,7 @@ import {
   bundledRendererHeaders,
   forwardedRendererRequestInit,
   isRendererAssetMiss,
-  resolvePackagedRenderer,
+  resolveDesktopRenderer,
 } from "./renderer-assets.js";
 import { forwardDocument, isDocumentRequest } from "./renderer-navigation.js";
 import { revealSecondInstanceWindow, secondInstanceWindow } from "./second-instance.js";
@@ -140,7 +141,7 @@ import { nativePreviewContext, nativeProjectSpace } from "./project-session.js";
 import { createConversationHistoryStore, parseConversationScope } from "./conversation-history-store.js";
 import { installProjectConversations } from "./project-conversations-ipc.js";
 import { assertProjectGrant, attachedRepositoryId } from "./project-grant.js";
-import { isGitProjectRoot } from "./project-workspaces.js";
+import { isGitProjectRoot, projectBranches } from "./project-workspaces.js";
 import {DevelopmentLauncher, developmentChat} from "./development-launcher.js";
 import { developmentCheckout } from "./development-checkout.js";
 import {developmentSourceCandidates} from "./development-environment.js";
@@ -1020,9 +1021,11 @@ async function installBundledRenderer(
   partition: string | null,
   managedLocalStack: boolean,
 ) {
-  if (!app.isPackaged || process.env.RAKAZO_DISABLE_BUNDLED_RENDERER === "1") return;
-  const renderer = await resolvePackagedRenderer({userData:app.getPath("userData"),resources:process.resourcesPath,
-    targetUrl,nativeVersion:app.getVersion(),managedLocalStack});
+  const viteKey = !app.isPackaged && ISOLATED_DEV && process.env.MYCELLIOS_DEV_LOCAL_RENDERER === "1" &&
+    process.env.RAKAZO_DISABLE_BUNDLED_RENDERER !== "1" && targetUrl === desktopEntryUrl(RAKAZO_CLOUD_URL)
+    ? process.env.MYCELLIOS_DEV_VITE_KEY : undefined;
+  const renderer = viteKey ? {root:"",firstParty:true,local:true,basePath:"/agent"} : await resolveDesktopRenderer({userData:app.getPath("userData"),resources:process.resourcesPath,
+    targetUrl,nativeVersion:app.getVersion(),managedLocalStack,packaged:app.isPackaged,env:process.env});
   if (!renderer) return;
   const {root,firstParty} = renderer;
   const localRoot = renderer.local ? root : null;
@@ -1039,6 +1042,12 @@ async function installBundledRenderer(
         return forwardDocument(request, targetSession, new Headers(init.headers ?? request.headers), net.request);
       return targetSession.fetch(request, init);
     };
+    if (viteKey) {
+      const route = devUiPath(request);
+      if (!route) return forward();
+      // Only a fresh asset request crosses to loopback. Never send the user's headers or cookies.
+      return loadDevAsset(route, request.method, viteKey);
+    }
     // Self-hosted servers keep their own UI; official API/auth traffic stays on the network.
     if (!localRoot && !firstParty && currentSetup?.mode !== "new") {
       return forward();
@@ -1074,7 +1083,7 @@ async function installBundledRenderer(
   rendererInterceptions.set(targetSession, interception);
   configuredRendererPartitions.add(installationKey);
   markOnce("rk:main:bundled-renderer-ready");
-  if (!firstParty || localRoot) return;
+  if (!firstParty || localRoot || viteKey) return;
 
   return () => {
     // Keep this partition configured for the rest of the process. Its original
@@ -2965,7 +2974,7 @@ app.whenReady().then(async () => {
     if (event.senderFrame?.url !== url || await micoFolderScope(event, botId) !== scope)
       throw new Error("The folder account changed.");
     if (isCloudComputerRequest(event)) assertProjectGrant(hostComputer.project(botId), folder);
-    const project = { ...await hostComputer.selectProject(botId, folder), repositoryId };
+    const project = { ...await hostComputer.selectProject(botId, folder), repositoryId, branches: repositoryId ? await projectBranches(folder) : undefined };
     attachedFolders.set(botId, { scope, folder: project });
     return project;
   });

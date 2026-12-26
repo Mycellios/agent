@@ -1,7 +1,7 @@
 import { Plural, Trans } from "@lingui/react/macro";
 import { GroupAvatar } from "@mycellios/ui-web";
-import { ChevronRight } from "lucide-react";
 import type { PeerExchange } from "../../lib/peer-exchange-groups";
+import { ActivityRow } from "./ActivityRow";
 
 /** One folded row for a run of messages between Micos; the rows show when it opens. */
 export function PeerExchangeSummary({
@@ -27,27 +27,22 @@ export function PeerExchangeSummary({
     return bot ? [{ botId: peer.id, name: peer.name, color: bot.color }] : [];
   });
   return (
-    <div className="flex justify-start py-0.5" data-testid="peer-exchange">
-      <button
-        type="button"
-        aria-expanded={open}
-        onClick={onToggle}
-        className="flex min-h-11 w-fit max-w-full cursor-pointer items-center gap-1.5 rounded-md px-1 pe-1.5 text-start text-xs text-muted-foreground outline-none hover:text-foreground/75 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background md:min-h-7"
-      >
-        <ChevronRight
-          aria-hidden
-          size={14}
-          strokeWidth={1.8}
-          className={`transition-transform duration-150 motion-reduce:transition-none ${open ? "rotate-90" : ""}`}
-        />
-        {members.length ? <span aria-hidden="true"><GroupAvatar members={members.slice(0, 3)} size={20} /></span> : null}
-        <span className="min-w-0 wrap-anywhere" dir="auto">
+    <div data-testid="peer-exchange">
+      <ActivityRow
+        compact
+        truncateLabel
+        expanded={open}
+        onToggle={onToggle}
+        avatar={members.length ? (
+          <span aria-hidden="true" className="shrink-0"><GroupAvatar members={members.slice(0, 3)} size={20} /></span>
+        ) : undefined}
+        label={<>
           {names
             ? <Plural value={count} one={`# message with ${names}`} other={`# messages with ${names}`} />
-            : <Trans>Messages</Trans>}
+            : <><Trans>Messages</Trans> · {count}</>}
           {includesActivity ? <> · <Trans>Activity</Trans></> : null}
-        </span>
-      </button>
+        </>}
+      />
     </div>
   );
 }

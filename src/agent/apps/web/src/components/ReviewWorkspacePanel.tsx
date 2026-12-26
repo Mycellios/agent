@@ -38,7 +38,7 @@ import { ReviewPdfViewer } from "./ReviewPdfViewer";
 import { SandboxedHtmlViewer } from "./SandboxedHtmlViewer";
 import { ProjectRunControls, type ProjectPreparationStatus } from "./ProjectRunControls";
 
-export function ReviewWorkspacePanel({ agentName, agentAvatar, onReturnToChat, botId, taskThreadId, prepareProject, inspectPreparation, cancelPreparation, workspaceNavigation }: { workspaceNavigation?: ReactNode; agentName?: string; agentAvatar?: ReactNode; onReturnToChat?: () => void; botId?: string; taskThreadId?: string; prepareProject?: (prompt: string, id: string) => Promise<string | undefined>; inspectPreparation?: (runId: string) => Promise<ProjectPreparationStatus>; cancelPreparation?: (runId: string) => Promise<unknown> } = {}) {
+export function ReviewWorkspacePanel({ reservedExtra, agentName, agentAvatar, onReturnToChat, botId, taskThreadId, prepareProject, inspectPreparation, cancelPreparation, workspaceNavigation }: { reservedExtra?: number; workspaceNavigation?: ReactNode; agentName?: string; agentAvatar?: ReactNode; onReturnToChat?: () => void; botId?: string; taskThreadId?: string; prepareProject?: (prompt: string, id: string) => Promise<string | undefined>; inspectPreparation?: (runId: string) => Promise<ProjectPreparationStatus>; cancelPreparation?: (runId: string) => Promise<unknown> } = {}) {
   const review = useReviewWorkspace();
   const { t } = useLingui();
   const mobile = useIsMobile();
@@ -115,7 +115,7 @@ export function ReviewWorkspacePanel({ agentName, agentAvatar, onReturnToChat, b
     }
   }
   return (
-    <ResizableSidePanel open={review.open} panel="review">
+    <ResizableSidePanel open={review.open} panel="review" reservedExtra={reservedExtra}>
       {review.open && (
         <section aria-label={t`Preview workspace`} className="flex h-full min-h-0 min-w-0 flex-col"
           onKeyDown={event => {

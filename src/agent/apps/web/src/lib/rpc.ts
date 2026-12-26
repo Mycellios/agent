@@ -1,10 +1,8 @@
-import { desktopBridge } from "./desktop";
+import { pinnedWindowSpace } from "./desktop";
 import { eventAgentContext, eventAgentSpace, withEventAgentHeaders } from "./event-demo-agent";
 import { startupFetch } from "./startup-fetch";
 import { runWithChatReadPriority } from "./chat-read-priority";
-import { getGeneralPreferences } from "./general-preferences";
 import { guestModeActive } from "./guest-mode";
-import { shouldRestoreSavedSpace } from "./startup-space";
 import { createORPCClient, RECURSIVE_CLIENT_UNWRAP_KEYS } from "@orpc/client";
 import { RPCLink } from "@orpc/client/fetch";
 import type { ContractRouterClient } from "@orpc/contract";
@@ -22,64 +20,26 @@ import { reportClientError } from "./monitoring";
 import { taskThreadInput, taskThreadResult, type TaskThreadScope } from "./task-thread-scope";
 import { assertNoPrivateMicoReference } from "./private-micos";
 
-const SPACE_STORAGE_KEY = "mycellios:space-id";
-// Read once: changing this preference never changes the active Space.
-let restoreSavedSpace = shouldRestoreSavedSpace(getGeneralPreferences().restoreLastWorkspace,
-  typeof window === "undefined" ? "" : window.location?.pathname ?? "");
+// Earlier versions saved the project a person had open. The app only opens the personal Space now,
+// which the server picks when no Space is named, so a saved one must never scope a request.
+try {
+  if (typeof window !== "undefined") window.localStorage?.removeItem("mycellios:space-id");
+} catch {
+  // Storage can be unavailable; the saved value is never read.
+}
 
 type RpcClientContext = { spaceId?: string | null; responseLocale?: string };
 
-/** Floating chats and Quick Ask stay in the Space they opened with and never change the saved one. */
-function pinnedSpaceWindow(): boolean {
-  const desktop = desktopBridge();
-  return Boolean(desktop?.chatWindow || desktop?.quickAsk);
-}
-
-function pinnedWindowSpace(): string | undefined {
-  const desktop = desktopBridge();
-  return desktop?.chatWindow?.spaceId ?? desktop?.quickAsk?.spaceId;
-}
-
+/**
+ * The Space requests name, or null for the account's personal Space (the server's default).
+ * Floating chats and Quick Ask stay in the Space the desktop app opened them with.
+ */
 export function selectedSpaceId(): string | null {
   if (eventAgentContext()) return eventAgentSpace();
-  const floatingSpace = pinnedWindowSpace();
-  if (floatingSpace) return floatingSpace;
-  if (typeof window === "undefined" || !restoreSavedSpace) return null;
-  try {
-    return window.localStorage.getItem(SPACE_STORAGE_KEY);
-  } catch {
-    return null;
-  }
+  return pinnedWindowSpace();
 }
 
-export function selectSpace(id: string): boolean {
-  if (eventAgentContext()) { eventAgentSpace(id); return true; }
-  if (pinnedSpaceWindow()) return id === pinnedWindowSpace();
-  restoreSavedSpace = true;
-  try {
-    window.localStorage.setItem(SPACE_STORAGE_KEY, id);
-    return true;
-  } catch {
-    try {
-      // Write failed but the desired selection is already durable — treat as success.
-      return window.localStorage.getItem(SPACE_STORAGE_KEY) === id;
-    } catch {
-      return false;
-    }
-  }
-}
-
-export function clearSpaceSelection(): void {
-  if (eventAgentContext()) return;
-  if (pinnedSpaceWindow()) return;
-  try {
-    window.localStorage.removeItem(SPACE_STORAGE_KEY);
-  } catch {
-    // Ignore storage failures on sign-out / reset paths.
-  }
-}
-
-/** Adds `x-rakazo-space-id` when a space is selected. */
+/** Adds `x-rakazo-space-id` when a request names a space. */
 export function withSpaceHeaders(
   init?: HeadersInit,
   spaceId: string | null = selectedSpaceId(),
@@ -132,8 +92,6 @@ const link = new RPCLink<RpcClientContext>({
     });
     // Server exceptions are reported by the API; do not report every HTTP failure twice.
     recheckSessionOnUnauthorized(response.status);
-    if (response.status === 401 && spaceId && spaceId === selectedSpaceId())
-      void leaveUnavailableSpace(spaceId);
     for (const listener of responseListeners) listener(response);
     return response;
   },
@@ -146,30 +104,6 @@ const link = new RPCLink<RpcClientContext>({
  */
 export function recheckSessionOnUnauthorized(status: number): void {
   if (status === 401) authClient.$store.notify("$sessionSignal");
-}
-
-let leavingSpace: Promise<void> | null = null;
-
-/**
- * The server answers 401 when the selected space is no longer one of the user's, for instance
- * after they are removed from it, and every request would keep failing. Ask without a space which
- * spaces the user has; if the selected one is not among them, reload into their default space.
- */
-export function leaveUnavailableSpace(spaceId: string): Promise<void> {
-  if (pinnedSpaceWindow()) return Promise.resolve();
-  leavingSpace ??= (async () => {
-    try {
-      const { spaces } = await rpc.spaces.list(undefined, { context: { spaceId: null } });
-      if (spaces.some((space) => space.id === spaceId) || selectedSpaceId() !== spaceId) return;
-      clearSpaceSelection();
-      window.location.reload();
-    } catch {
-      // Signed out or unreachable: leave the selection for the next request to try again.
-    } finally {
-      leavingSpace = null;
-    }
-  })();
-  return leavingSpace;
 }
 
 export type RpcClient = ContractRouterClient<AppContract, RpcClientContext>;

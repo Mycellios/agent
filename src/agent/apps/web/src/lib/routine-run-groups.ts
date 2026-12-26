@@ -1,28 +1,32 @@
 import type { MessageBlock, ThreadMessage } from "@mycellios/contracts";
 import type { ThreadItem } from "@mycellios/core";
+import { localDay } from "./message-bubble-group";
 
 export type RoutineRunBlock = Extract<MessageBlock, { kind: "routine_run" }>;
 
-/** Consecutive markers of one routine's runs, shown in the main chat as one line. */
+/** Consecutive runs of one routine or one explicitly named issue, shown in the main chat as one line. */
 export interface RoutineRunGroup {
   /** The first member's id: the line is drawn there and keeps its place as runs are added. */
   key: string;
   memberIds: string[];
+  reference?: string;
   runs: Array<{ id: string; createdAt: string; block: RoutineRunBlock }>;
 }
 
 export function routineRunBlock(message: Pick<ThreadMessage, "blocks">): RoutineRunBlock | null {
-  for (const block of message.blocks) if (block.kind === "routine_run") return block;
-  return null;
+  const [block] = message.blocks;
+  return message.blocks.length === 1 && block?.kind === "routine_run" ? block : null;
 }
 
-/**
- * Groups each run of consecutive routine run markers of the same routine, a single marker
- * included, so the main chat shows one line per stretch instead of one per run. Any other row
- * between two markers starts a new group. The result maps every member id to its group.
- */
+/** Only an explicit issue prefix and title can join different routine ids. */
+export function routineReference(name: string): string | undefined {
+  return /^([A-Z][A-Z0-9]+-[0-9]+)\s*·\s*\S/u.exec(name.trim())?.[1];
+}
+
+/** Map each member to its line, retaining individual runs for links and search. */
 export function routineRunGroups(
   items: readonly ThreadItem<ThreadMessage>[],
+  unreadMessageId?: string | null,
 ): Map<string, RoutineRunGroup> {
   const byMember = new Map<string, RoutineRunGroup>();
   let current: RoutineRunGroup | null = null;
@@ -37,13 +41,18 @@ export function routineRunGroups(
       continue;
     }
     const run = { id: item.message.id, createdAt: item.message.createdAt, block };
-    if (current && current.runs[0]?.block.routineId === block.routineId) {
+    const reference = routineReference(block.routineName);
+    const first = current?.runs[0];
+    if (current && first && run.id !== unreadMessageId &&
+        first.block.fromBotId === block.fromBotId &&
+        localDay(first.createdAt) === localDay(run.createdAt) &&
+        current.reference === reference && (reference || first.block.routineId === block.routineId)) {
       current.memberIds.push(run.id);
       current.runs.push(run);
       continue;
     }
     close();
-    current = { key: run.id, memberIds: [run.id], runs: [run] };
+    current = { key: run.id, reference, memberIds: [run.id], runs: [run] };
   }
   close();
   return byMember;

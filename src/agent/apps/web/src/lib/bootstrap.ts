@@ -29,10 +29,7 @@ export function subscribeTicketBoardEnabled(listener: () => void) {
 
 let primedBootstrap: {
   botId?: string;
-  spaceId?: string;
   promise: Promise<AppBootstrap>;
-  /** What this space showed last time, painted while the fresh bootstrap loads. */
-  seed?: AppBootstrap;
 } | null = null;
 
 const initialRoute = appRoute(window.location.pathname);
@@ -68,70 +65,27 @@ if (initialTarget) {
 /** The speculative first-load bootstrap, left in place for the shell to take. */
 export function peekInitialBootstrap(): Promise<AppBootstrap> | undefined {
   if (guestModeActive()) return undefined;
-  // Only the speculative first load may be shared with the subscription gate.
-  return primedBootstrap?.spaceId === undefined ? primedBootstrap?.promise : undefined;
-}
-
-function primedFor(botId: string | undefined) {
-  // The speculative request went to the Agent API before anyone knew the visitor was a guest; the
-  // guest shell reads its own data layer instead, so a guest never takes it.
-  if (guestModeActive()) return null;
-  const primed = primedBootstrap;
-  return primed &&
-    primed.botId === botId &&
-    (primed.spaceId === undefined || primed.spaceId === selectedSpaceId())
-    ? primed
-    : null;
-}
-
-/** The cached bootstrap a revisited space opens with, if the switch had one. */
-export function peekBootstrapSeed(botId?: string): AppBootstrap | undefined {
-  return primedFor(botId)?.seed;
+  return primedBootstrap?.promise;
 }
 
 export function takeInitialBootstrap(botId?: string) {
-  const primed = primedFor(botId);
+  // The speculative request went to the Agent API before anyone knew the visitor was a guest; the
+  // guest shell reads its own data layer instead, so a guest never takes it.
+  const primed = !guestModeActive() && primedBootstrap?.botId === botId ? primedBootstrap : null;
   primedBootstrap = null;
   if (primed) {
-    if (primed.seed) applyCapabilities(primed.seed);
-    return (
-      primed.spaceId === undefined ? primed.promise : primed.promise.then(applyCapabilities)
-    ).then(
+    return primed.promise.then(
       (value) => displayIdentityResult(["bootstrap"], value, identityLabels()) as AppBootstrap,
     );
   }
   return requestBootstrap(botId);
 }
 
-/**
- * Loads another space's bootstrap without selecting that space, and leaves it
- * for the shell to take once the space is selected. Rejects on failure so the
- * caller can fall back to a full reload. A `seed` from an earlier visit lets the
- * shell paint at once while this request refreshes it.
- */
-export function primeSpaceBootstrap(
-  spaceId: string,
-  botId?: string,
-  seed?: AppBootstrap,
-): Promise<AppBootstrap> {
-  const promise = requestBootstrap(botId, spaceId);
-  void promise.catch(() => undefined);
-  primedBootstrap = { botId, spaceId, promise, seed };
-  return promise;
-}
-
-/** Drops a primed bootstrap nobody will take, so a later shell cannot take another space's. */
-export function discardPrimedBootstrap(promise: Promise<AppBootstrap>): void {
-  if (primedBootstrap?.promise === promise) primedBootstrap = null;
-}
-
-function requestBootstrap(botId?: string, spaceId?: string) {
+function requestBootstrap(botId?: string) {
   markOnce("rk:renderer:bootstrap-request-start");
-  const input = { history: "recent" as const, ...(botId ? { botId } : {}) };
-  const request = spaceId ? rpc.bootstrap(input, { context: { spaceId } }) : rpc.bootstrap(input);
-  return request.then((bootstrap) => {
+  return rpc.bootstrap({ history: "recent" as const, ...(botId ? { botId } : {}) }).then((bootstrap) => {
     markOnce("rk:renderer:bootstrap-response");
-    return spaceId === undefined ? applyCapabilities(bootstrap) : bootstrap;
+    return applyCapabilities(bootstrap);
   });
 }
 

@@ -1,6 +1,5 @@
 import type { RenderAwaitingReplies } from "../../components/AwaitingReplies";
 import { useGeneralPreferences } from "../../lib/general-preferences";
-import { ComposerSnow } from "../../components/composer/ComposerSnow";
 import { isAndroidHost } from "../../lib/android-host";
 import { useSpaceRpc, useBoundTaskThreadScope } from "../../lib/space-rpc";
 import { useLingui } from "@lingui/react/macro";
@@ -758,7 +757,7 @@ export const Composer = memo(function Composer({
         </div>
       ) : null}
       {attachmentNotice ? (
-        <div className="mb-3 rounded-[14px] border border-warning/40 bg-warning/10 px-4 py-2 text-[13px] text-warning">
+        <div className="mb-3 rounded-[14px] border border-warning/40 bg-warning/10 px-4 py-2 text-[13px] text-warning-text">
           {attachmentNotice}
         </div>
       ) : null}
@@ -902,7 +901,6 @@ export const Composer = memo(function Composer({
           className="hidden"
           onChange={(event) => pickAttachments(event.target.files)}
         />
-        <ComposerSnow />
         {voice.state && mobileVoice ? (
           <Button type="button" variant="ghost" size="icon" className="col-start-1 row-start-2 size-11 rounded-full text-muted-foreground"
             aria-label={t`Discard recording`} onClick={voice.cancel}><Trash2 size={17} aria-hidden /></Button>
@@ -918,7 +916,7 @@ export const Composer = memo(function Composer({
         >
           <Plus size={16} strokeWidth={2} className="max-md:size-6" />
         </DropdownMenuTrigger>
-        <DropdownMenuContent side="top" align="start" sideOffset={8} className={`${busyMessages ? "w-56" : "w-48"} max-w-[calc(100vw-2rem)] p-1.5`} aria-label={t`Add to message`}>
+        <DropdownMenuContent side="top" align="start" sideOffset={8} className="w-68 max-w-[calc(100vw-2rem)] p-1.5" aria-label={t`Add to message`}>
           <DropdownMenuItem className="min-h-8 gap-2" onClick={() => {
             setAddMenuOpen(false);
             const input = fileInputRef.current;

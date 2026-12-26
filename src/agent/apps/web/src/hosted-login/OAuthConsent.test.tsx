@@ -333,6 +333,9 @@ it("keeps a failed sign-in load on the same transition with retry", async () => 
     "Could not load sign-in",
   );
   expect(host.textContent).not.toContain("private server detail");
+  expect(host.querySelector(".brand-launch-mark img")?.getAttribute("src")).toBe(
+    host.querySelector(".brand-launch-wordmark img")?.getAttribute("src"),
+  );
   const retry = [...host.querySelectorAll("button")].find((button) => button.textContent === "Retry");
   await act(async () => retry!.click());
   expect(loadAuthConfig).toHaveBeenCalledTimes(2);
@@ -385,6 +388,15 @@ it("keeps the saved session when the authority cannot be reached", async () => {
   vi.mocked(getOAuthAuthorization).mockResolvedValue(pending);
   await click("Retry");
   expect(host.querySelector("h1")?.textContent).toBe("Authorize access");
+});
+
+it("restarts a bare consent link without submitting the saved session", async () => {
+  window.history.replaceState({}, "", "/oauth/consent");
+  vi.mocked(restoreAuthSession).mockResolvedValue(session);
+  await act(async () => root.render(<OAuthConsent />));
+  expect(getOAuthAuthorization).not.toHaveBeenCalled();
+  expect(restartExpiredAuthorization).toHaveBeenCalledTimes(1);
+  expect(host.querySelector("[role='alert']")).toBeNull();
 });
 
 it("starts a fresh sign-in by itself when the authorization has expired", async () => {

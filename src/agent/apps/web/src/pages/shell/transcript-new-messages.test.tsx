@@ -4,11 +4,17 @@ import type { ThreadMessage } from "@mycellios/contracts";
 import { foldPeerReplies } from "@mycellios/core";
 import { act, createRef, type ComponentProps, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
+import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("@lingui/react/macro", () => {
   const t = (parts: TemplateStringsArray, ...values: unknown[]) =>
     parts.reduce((text, part, index) => `${text}${index > 0 ? values[index - 1] : ""}${part}`, "");
-  return { useLingui: () => ({ t, i18n: { locale: "en" } }), Trans: ({ children }: { children: ReactNode }) => children };
+  return {
+    useLingui: () => ({ t, i18n: { locale: "en" } }),
+    Trans: ({ children }: { children: ReactNode }) => children,
+    Plural: ({ value, one, other }: { value: number; one: string; other: string }) =>
+      (value === 1 ? one : other).replace("#", String(value)),
+  };
 });
 import { Transcript } from "./transcript";
 
@@ -47,9 +53,140 @@ function renderTranscript(props: Partial<ComponentProps<typeof Transcript>>) {
     peerBot: () => undefined, onRefresh: resolved, onBotChanged: resolved, onAddRoutine: noop, voiceReady: false,
     speakingMessageId: null, onSpeak: noop, onOpenComputer: noop, ...props,
   } as ComponentProps<typeof Transcript>;
-  act(() => root!.render(<Transcript {...all} />));
+  act(() => root!.render(<MemoryRouter><Transcript {...all} /></MemoryRouter>));
   return host;
 }
+
+it("labels local days once, without an hour, even after hours of inactivity", () => {
+  const at = (seq: number, day: number, hour: number) => ({
+    ...message(seq), createdAt: new Date(2026, 10, day, hour, 30).toISOString(),
+  });
+  const host = renderTranscript({
+    unreadAfterSeq: null,
+    transcript: foldPeerReplies([at(1, 22, 8), at(2, 22, 23), at(3, 23, 0)]),
+  });
+  const days = [...host.querySelectorAll('[data-testid="time-separator"]')];
+  expect(days.map(day => day.nextElementSibling?.getAttribute("data-message-id"))).toEqual(["m1", "m3"]);
+  for (const day of days) expect(day.textContent).not.toMatch(/\d:\d/);
+});
+
+it("labels the next day before the first message after a call spanning midnight", () => {
+  const host = renderTranscript({
+    unreadAfterSeq: null,
+    transcript: foldPeerReplies([
+      { ...message(1, "user"), callId: "call", createdAt: new Date(2026, 10, 22, 23, 55).toISOString() },
+      { ...message(2), callId: "call", createdAt: new Date(2026, 10, 23, 0, 5).toISOString() },
+      { ...message(3), createdAt: new Date(2026, 10, 23, 9, 0).toISOString() },
+    ]),
+  });
+  expect(host.querySelectorAll("[data-voice-chat-row]")).toHaveLength(1);
+  const days = host.querySelectorAll('[data-testid="time-separator"]');
+  expect(days).toHaveLength(2);
+  expect(days[0]?.closest("[data-voice-chat-row]")).not.toBeNull();
+  expect(days[1]?.nextElementSibling?.getAttribute("data-message-id")).toBe("m3");
+});
+
+it("prefers one named Mico exchange over generic activity and breaks at local midnight", () => {
+  const peer = (seq: number, name: string, day: number): ThreadMessage => ({
+    ...message(seq), createdAt: new Date(2026, 10, day, seq * 4).toISOString(),
+    blocks: [{ kind: "bot_message_received", fromBotId: name, fromBotName: name, intent: "status", text: "Done" }],
+  });
+  const host = renderTranscript({
+    unreadAfterSeq: null,
+    transcript: foldPeerReplies([peer(1, "Ops", 22), peer(2, "QA", 22), peer(3, "Docs", 23)],
+      { includePeerReceipts: true }),
+  });
+  const summary = host.querySelector<HTMLButtonElement>('[data-testid="peer-exchange"] button')!;
+  expect(summary.textContent).toContain("2 messages with Ops and QA");
+  expect(summary.getAttribute("aria-expanded")).toBe("false");
+  expect(host.querySelector('[data-testid="background-activity"]')).toBeNull();
+  expect(host.querySelector('[data-message-id="m3"]')?.textContent).toContain("Docs");
+  act(() => summary.click());
+  expect(host.querySelectorAll('[data-testid="peer-receipt-chip"]')).toHaveLength(3);
+});
+
+describe("background activity in the transcript", () => {
+  const routine = (seq: number, status: "reported" | "failed"): ThreadMessage => ({
+    ...message(seq), role: "system",
+    blocks: [{ kind: "routine_run", fromBotId: "bot-1", routineId: "check", routineName: "Check",
+      taskId: "task", runId: `run-${seq}`, status }],
+  });
+  const transcript = foldPeerReplies([routine(1, "reported"), routine(2, "reported"), routine(3, "failed")]);
+
+  it("preserves every status and destination in a single named issue, including consecutive successes", () => {
+    const issue = (seq: number, status: "reported" | "failed" | "paused"): ThreadMessage => ({
+      ...message(seq), role: "system", createdAt: new Date(2026, 10, 22, seq * 3).toISOString(),
+      blocks: [{ kind: "routine_run", fromBotId: "bot-1", routineId: `check-${seq}`,
+        routineName: `AD-5472 · Check ${seq}`, taskId: `task-${seq}`, runId: `run-${seq}`, status }],
+    });
+    const host = renderTranscript({
+      unreadAfterSeq: null,
+      transcript: foldPeerReplies([issue(1, "reported"), issue(2, "reported"), issue(3, "failed"),
+        issue(4, "failed"), issue(5, "paused")]),
+    });
+    const toggle = host.querySelector<HTMLButtonElement>('[data-testid="routine-run-group-toggle"]')!;
+    expect(toggle.textContent).toBe("AD-5472 · 2 failures · 1 paused · 2 completed");
+    expect(host.querySelector('[data-testid="background-activity"]')).toBeNull();
+    expect(host.querySelector('[data-testid="routine-run-open"]')).toBeNull();
+    act(() => toggle.click());
+    const rows = [...host.querySelectorAll('[data-testid="routine-run-group-list"] li')];
+    expect(rows.map(row => row.getAttribute("data-outcome"))).toEqual(["reported", "reported", "failed", "failed", "paused"]);
+    for (const [index, row] of rows.entries()) {
+      expect(row.getAttribute("data-message-id")).toBe(`m${index + 1}`);
+      expect(row.querySelector("a")?.getAttribute("href")).toBe(`/app/bot-1?task=task-${index + 1}`);
+    }
+  });
+
+  it("keeps a failed run visible while the successful runs are folded", () => {
+    const host = renderTranscript({ transcript, unreadAfterSeq: null });
+    expect(host.querySelector('[data-testid="background-activity"] button')?.getAttribute("aria-expanded")).toBe("false");
+    expect(host.querySelector('[data-outcome="reported"]')).toBeNull();
+    expect(host.querySelector('[data-message-id="m3"] [data-outcome="failed"]')?.textContent).toContain("Check failed");
+  });
+
+  it.each(["m1", "m2"])("highlights the mounted run for a jump to %s, never its summary", (messageId) => {
+    vi.stubGlobal("CSS", { escape: (id: string) => id });
+    const handled = vi.fn();
+    const animate = vi.fn();
+    const { scrollTo: originalScroll, animate: originalAnimate } = Element.prototype;
+    Object.assign(Element.prototype, { scrollTo: noop, animate });
+    try {
+      const host = renderTranscript({
+        transcript, unreadAfterSeq: null, scrollRequest: { messageId, nonce: 1 }, onScrollRequestHandled: handled,
+      });
+      const row = host.querySelector(`[data-message-id="${messageId}"]`);
+      expect(row?.querySelector('[data-outcome="reported"]')).toBeTruthy();
+      expect(handled).toHaveBeenCalledOnce();
+      expect(animate).toHaveBeenCalledOnce();
+      expect(animate.mock.contexts[0]).toBe(row);
+    } finally {
+      Object.assign(Element.prototype, { scrollTo: originalScroll, animate: originalAnimate });
+    }
+  });
+});
+
+it.each(["m2", "m4"])("highlights the mounted message for a jump to %s inside a Mico exchange, never its summary", (messageId) => {
+  const peer = (seq: number, name: string): ThreadMessage => ({
+    ...message(seq),
+    blocks: [{ kind: "bot_message_received", fromBotId: name.toLowerCase(), fromBotName: name, intent: "status", text: `${name} is done` }],
+  });
+  const work: ThreadMessage = { ...message(3), blocks: [{ kind: "steps", steps: [{ label: "Checked", count: 1 }], durationMs: 1000 }] };
+  const transcript = foldPeerReplies([message(1, "user"), peer(2, "DevOps"), work, peer(4, "Analyst"), message(5)], { includePeerReceipts: true });
+  vi.stubGlobal("CSS", { escape: (id: string) => id });
+  const animate = vi.fn();
+  const { scrollTo: originalScroll, animate: originalAnimate } = Element.prototype;
+  Object.assign(Element.prototype, { scrollTo: noop, animate });
+  try {
+    const host = renderTranscript({ transcript, unreadAfterSeq: null, showToolActivity: true, scrollRequest: { messageId, nonce: 1 } });
+    const row = host.querySelector(`[data-message-id="${messageId}"]`);
+    expect(row?.textContent).toContain(messageId === "m2" ? "DevOps" : "Analyst");
+    expect(animate).toHaveBeenCalledOnce();
+    expect(animate.mock.contexts[0]).toBe(row);
+    expect(row?.querySelector('[data-testid="peer-exchange"]')).toBeNull();
+  } finally {
+    Object.assign(Element.prototype, { scrollTo: originalScroll, animate: originalAnimate });
+  }
+});
 
 describe("new messages in a long conversation", () => {
   it("paints recent rows first and mounts the older rows in batches", async () => {

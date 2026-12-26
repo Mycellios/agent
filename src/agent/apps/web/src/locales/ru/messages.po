@@ -114,10 +114,6 @@ msgstr "Экран {0}"
 msgid "{amount} / {period}"
 msgstr ""
 
-#: src/pages/shell/dialogs.tsx
-msgid "{botCount, plural, one {Delete {name} and its # bot?} other {Delete {name} and its # bots?}}"
-msgstr "{botCount, plural, one {Удалить {name} и # бота?} few {Удалить {name} и # бота?} many {Удалить {name} и # ботов?} other {Удалить {name} и # бота?}}"
-
 #: src/pages/shell/computer-view.tsx
 msgid "{botName}’s computer"
 msgstr "Компьютер {botName}"
@@ -806,10 +802,6 @@ msgstr "в {timeSelect}"
 msgid "Attach"
 msgstr "Прикрепить"
 
-#: src/pages/shell/composer.tsx
-msgid "Attach file"
-msgstr "Прикрепить файл"
-
 #: src/pages/shell/chat-context.tsx
 #: src/pages/shell/chat-shared.ts
 msgid "Attachment"
@@ -1305,11 +1297,6 @@ msgstr "Код"
 msgctxt "email sign-in"
 msgid "Code"
 msgstr "Код"
-
-#. placeholder {0}: group.title
-#: src/pages/shell/sidebar-roster.tsx
-msgid "Collapse {0}"
-msgstr "Свернуть {0}"
 
 #: src/pages/shell/message-view.tsx
 msgid "Collapse {label}"
@@ -2146,14 +2133,6 @@ msgstr ""
 msgid "Customer support"
 msgstr "Поддержка клиентов"
 
-#: src/pages/SpaceSettingOverrides.tsx
-msgid "Customize"
-msgstr "Настроить"
-
-#: src/pages/SpaceSettingOverrides.tsx
-msgid "Customize {label}"
-msgstr "Настроить: {label}"
-
 #: src/pages/shell/avatar-studio-popover.tsx
 msgid "Customize bot avatar"
 msgstr "Настроить аватар бота"
@@ -2579,11 +2558,6 @@ msgstr "Токен Executor"
 #: src/pages/shell/message-cards.tsx
 msgid "Expand"
 msgstr "Развернуть"
-
-#. placeholder {0}: group.title
-#: src/pages/shell/sidebar-roster.tsx
-msgid "Expand {0}"
-msgstr "Развернуть {0}"
 
 #: src/pages/shell/message-view.tsx
 msgid "Expand {label}"
@@ -5601,14 +5575,6 @@ msgstr "Используйте «Подключить», чтобы провер
 msgid "Use default guidance"
 msgstr "Использовать рекомендации по умолчанию"
 
-#: src/pages/SpaceSettingOverrides.tsx
-msgid "Use defaults"
-msgstr "Использовать ваши настройки"
-
-#: src/pages/SpaceSettingOverrides.tsx
-msgid "Use defaults for {label}"
-msgstr "Использовать ваши настройки: {label}"
-
 #: src/components/ModelCredits.tsx
 msgid "Use my subscription or API key"
 msgstr ""
@@ -5854,10 +5820,6 @@ msgstr "Вы управляете"
 msgid "Your Anthropic"
 msgstr "Ваш Anthropic"
 
-#: src/pages/SpaceSettingOverrides.tsx
-msgid "Your defaults"
-msgstr "Ваши настройки по умолчанию"
-
 #: src/pages/Auth.tsx
 msgid "Your email address"
 msgstr "Ваш адрес электронной почты"
@@ -6022,10 +5984,6 @@ msgstr "Резервные модели"
 #: src/pages/MessagingSettingsOverlay.tsx
 msgid "Bot to link"
 msgstr "Бот для ссылки"
-
-#: src/pages/MessagingSettingsOverlay.tsx
-msgid "Channels"
-msgstr "Каналы"
 
 #: src/pages/MessagingSettingsOverlay.tsx
 msgid "Chat apps"
@@ -6569,14 +6527,6 @@ msgstr "Делегировано"
 #: src/components/MicoTaskTabs.tsx
 msgid "Other"
 msgstr "Другое"
-
-#: src/components/TaskReportCard.tsx
-msgid "Show the update from {name}"
-msgstr "Показать обновление от {name}"
-
-#: src/components/TaskReportCard.tsx
-msgid "Hide the update from {name}"
-msgstr "Скрыть обновление от {name}"
 
 #: src/pages/shell/message-view.tsx
 msgid "From {author}"
@@ -8904,6 +8854,21 @@ msgstr ""
 msgid "All Micos can use {name}"
 msgstr ""
 
+#: src/pages/McpServersOverlay.tsx
+#: src/pages/marketplace/BuiltinMicoAccess.tsx
+msgid "All Micos by default"
+msgstr "По умолчанию все Micos"
+
+#: src/pages/McpServersOverlay.tsx
+#: src/pages/marketplace/BuiltinMicoAccess.tsx
+msgid "Exceptions apply only to the listed Micos. They do not affect other projects or new Micos."
+msgstr "Исключения действуют только для Micos из списка. Они не влияют на другие проекты и новых Micos."
+
+#: src/pages/McpServersOverlay.tsx
+#: src/pages/marketplace/BuiltinMicoAccess.tsx
+msgid "Selected tools only. Turning access back on grants all tools."
+msgstr "Только выбранные инструменты. Если снова включить доступ, станут доступны все инструменты."
+
 #: src/pages/PluginsOverlay.tsx
 msgid "To use {composioHint}, connect your Composio account. Sign in once and your Micos can use it."
 msgstr "Чтобы использовать {composioHint}, подключите свой аккаунт Composio. Войдите один раз, и ваши Mico смогут им пользоваться."
@@ -9284,3 +9249,104 @@ msgstr "Снова следить семь дней"
 
 msgid "Watched pull requests"
 msgstr "Отслеживаемые запросы на слияние"
+
+msgid "Favorites"
+msgstr "Избранное"
+
+msgid "New topic"
+msgstr "Новая тема"
+
+msgid "Chats without a project"
+msgstr "Чаты без проекта"
+
+msgid "Waiting on you"
+msgstr "Требуют вашего внимания"
+
+msgctxt "sidebar chats"
+msgid "Pending"
+msgstr "Ожидают"
+
+msgid "Archived chats"
+msgstr "Архивные чаты"
+
+msgid "No archived chats."
+msgstr "Нет архивных чатов."
+
+msgid "Restore {name}"
+msgstr "Восстановить {name}"
+
+msgid "Delete {name}"
+msgstr "Удалить {name}"
+
+msgid "Expand {title}"
+msgstr "Развернуть {title}"
+
+msgid "Collapse {title}"
+msgstr "Свернуть {title}"
+
+#: src/pages/shell/sidebar-roster.tsx
+msgid "{waitingCount} need you"
+msgstr "{waitingCount} need you"
+
+#: src/components/SidebarMicoConversations.tsx
+msgid "View all ({total})"
+msgstr "View all ({total})"
+
+#: src/components/SidebarMicoConversations.tsx
+msgid "{more} more"
+msgstr "{more} more"
+
+#: src/components/SidebarMicoConversations.tsx
+msgid "Conversation archived"
+msgstr "Conversation archived"
+
+#: src/components/SidebarMicoConversations.tsx
+msgid "Close tab"
+msgstr "Close tab"
+
+#: src/components/ai/BackgroundActivitySummary.tsx
+msgid "Background activity"
+msgstr "Background activity"
+
+#: src/components/AnsweredQuestion.tsx
+msgid "Answered question"
+msgstr "Answered question"
+
+#: src/components/AnsweredQuestion.tsx
+msgid "Answered question · {excerpt}"
+msgstr "Answered question · {excerpt}"
+
+#: src/components/TaskReportCard.tsx
+msgid "Result from {name} · {title}"
+msgstr "Result from {name} · {title}"
+
+#: src/components/TaskReportCard.tsx
+msgid "Show the result from {name}"
+msgstr "Show the result from {name}"
+
+#: src/components/TaskReportCard.tsx
+msgid "Hide the result from {name}"
+msgstr "Hide the result from {name}"
+
+#: src/pages/Shell.tsx
+msgid "Home"
+msgstr "Главная"
+
+#: src/components/MicoTaskTabs.tsx
+msgid "New conversation and history"
+msgstr "Новый диалог и история"
+
+#: src/components/RoutineRunMarker.tsx
+msgid "{count, plural, one {# failure} other {# failures}}"
+msgstr "{count, plural, one {# сбой} few {# сбоя} many {# сбоев} other {# сбоя}}"
+
+#: src/components/RoutineRunMarker.tsx
+msgid "{count} completed"
+msgstr "Завершено: {count}"
+
+#: src/components/RoutineRunMarker.tsx
+msgid "{count} paused"
+msgstr "Приостановлено: {count}"
+
+msgid "Hover or press and hold a message to see its actions and time. Turn off to show them below each message."
+msgstr "Наведите курсор на сообщение или нажмите и удерживайте его, чтобы увидеть действия и время. Отключите настройку, чтобы видеть их под каждым сообщением."

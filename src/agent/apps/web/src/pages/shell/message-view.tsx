@@ -16,6 +16,7 @@ import {
 } from "../../components/ImageGenerationCard";
 import { SubagentCard } from "../../components/SubagentCard";
 import { TaskReportCard } from "../../components/TaskReportCard";
+import { MessageTime } from "../../components/MessageHoverMetadata";
 import { RoutineRunMarker } from "../../components/RoutineRunMarker";
 import { SystemNoticeLine } from "../../components/SystemNoticeLine";
 import { RoutineWebhookCard } from "../../components/RoutineWebhookCard";
@@ -53,7 +54,6 @@ import {
   McpApprovalCard,
 } from "./message-cards";
 import { MessageHoverActions } from "./message-hover-actions";
-import { MemoryRecallChip } from "../../components/memory/MemoryRecall";
 
 export const MessageView = memo(function MessageView({
   artifactTarget,
@@ -253,11 +253,6 @@ export const MessageView = memo(function MessageView({
       branchDisabled={branchDisabled}
     />
   );
-  // How many notes the finished reply had in context; it renders nothing without a count.
-  const recallChip =
-    message.role === "bot" && !isLive && !message.progress && !message.id.includes(":") ? (
-      <MemoryRecallChip messageId={message.id} />
-    ) : null;
   let activity: ReactNode = null;
   if (turn && !activityInFooter) {
     const content = turnActivityContent(blocks, turn, showToolActivity, turnHistory);
@@ -310,7 +305,6 @@ export const MessageView = memo(function MessageView({
                 ))}
               </div>
             </div>
-            {recallChip}
             {hoverActions}
           </div>
         ) : null}
@@ -373,16 +367,18 @@ export const MessageView = memo(function MessageView({
 
             </div>
           </div>
-          {recallChip}
           {hoverActions}
         </div>
       </>
     );
   }
-  // Task briefs and reports come from the Mico, not the person, so they stay on its side.
+  // Only text, files and images the person wrote go on their side. Peer updates,
+  // task briefs and reports, routine runs and asks all come from a Mico, so
+  // they stay on the left even when stored as user-role messages.
   const fromPerson =
     message.role === "user" &&
-    !blocks.some((block) => block.kind === "task_report" || block.kind === "task_brief");
+    blocks.length > 0 &&
+    blocks.every((block) => block.kind === "text" || block.kind === "file" || block.kind === "image" || block.kind === "thread_link" || block.kind === "channel_message");
   return (
     <>
       {messageContext}
@@ -413,8 +409,8 @@ export const MessageView = memo(function MessageView({
                 key={i}
                 className="flex items-center justify-center gap-2 py-1 text-[13.5px] text-muted-foreground"
               >
-                <span>
-                  ↪ {to} ← {from}
+                <span className="shrink-0">
+                  {from} → {to}
                 </span>
                 <span>{block.text}</span>
               </div>
@@ -446,15 +442,14 @@ export const MessageView = memo(function MessageView({
                 color={peerBot(peerBotId)?.color ?? FALLBACK_BOT_COLOR}
                 identity={peerBotId}
                 label={label}
-                onClick={() => onOpenPeerMessages({ peerBotId, peerBotName: firstPeer })}
+                onOpenConversation={() => onOpenPeerMessages({ peerBotId, peerBotName: firstPeer })}
+                openConversationLabel={t`Open conversation`}
+                timestamp={<MessageTime createdAt={message.createdAt} locale={i18n.locale} />}
                 body={block.text}
-                toggleLabels={{ expand: t`Expand ${label}`, collapse: t`Collapse ${label}` }}
                 replies={
                   !sent && peerReplies
                     ? {
                         expanded: peerReplies === "expanded",
-                        label:
-                          peerReplies === "expanded" ? t`Collapse ${label}` : t`Expand ${label}`,
                         onToggle: () => onTogglePeerReplies(message.id),
                       }
                     : undefined
@@ -671,7 +666,7 @@ export const MessageView = memo(function MessageView({
             return (
               <div
                 key={i}
-                className={`flex ${message.role === "user" ? "justify-end" : "justify-start"}`}
+                className={`flex ${fromPerson ? "justify-end" : "justify-start"}`}
               >
                 <ArtifactFileCard
                   target={artifactTarget}
@@ -685,7 +680,7 @@ export const MessageView = memo(function MessageView({
           }
           if (block.kind === "thread_link") {
             return (
-              <div key={i} className={`flex ${message.role === "user" ? "justify-end" : "justify-start"}`}>
+              <div key={i} className={`flex ${fromPerson ? "justify-end" : "justify-start"}`}>
                 <ThreadLinkChip botId={block.botId} threadId={block.threadId} title={block.title} />
               </div>
             );
@@ -748,11 +743,14 @@ export const MessageView = memo(function MessageView({
             );
           }
           if (block.kind === "ask") {
+            const askActions = i === hoverAnchorIndex ? hoverActions : null;
+            // An answered question keeps its actions beside its own row. The answer crosses to
+            // the person's side, where a rail anchored to this box would cover its text.
+            const answered = isPersonAnsweredAsk(block);
             return (
               <div
                 key={i}
-                // The person's answer sits on their side of the transcript.
-                className={cn("relative w-full min-w-0 max-w-xl", isPersonAnsweredAsk(block) && "self-end")}
+                className="relative w-full min-w-0 max-w-xl"
               >
                 <AskCard
                   messageId={message.id}
@@ -764,8 +762,9 @@ export const MessageView = memo(function MessageView({
                   isRunUser={canDismiss}
                   onAnswer={(text, username) => onAnswer(message, text, username)}
                   onDismiss={() => onAnswer(message, "", undefined, true)}
+                  actions={answered ? askActions : undefined}
                 />
-                {i === hoverAnchorIndex ? hoverActions : null}
+                {answered ? null : askActions}
               </div>
             );
           }
@@ -791,13 +790,16 @@ export const MessageView = memo(function MessageView({
                   <span
                     className={
                       block.state === "Needs you"
-                        ? "rounded-full bg-warning/15 px-[11px] py-1 text-[13px] text-warning"
+                        ? "rounded-full bg-warning/15 px-[11px] py-1 text-[13px] text-warning-text"
                         : block.state === "Skipped"
                           ? "rounded-full bg-foreground/10 px-[11px] py-1 text-[13px] text-muted-foreground"
-                          : "rounded-full bg-success/15 px-[11px] py-1 text-[13px] text-success"
+                          : "rounded-full bg-success/15 px-[11px] py-1 text-[13px] text-success-text"
                     }
                   >
-                    {block.state}
+                    {block.state === "Needs you" ? <Trans>Needs you</Trans>
+                      : block.state === "Skipped" ? <Trans>Skipped</Trans>
+                      : block.state === "Done" ? <Trans>Done</Trans>
+                      : block.state}
                   </span>
                 </div>
                 <div className="my-2.5 text-[14.5px] leading-[1.5] text-foreground/75">

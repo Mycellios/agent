@@ -6,9 +6,11 @@ import type { Root } from "react-dom/client";
 import { createRoot } from "react-dom/client";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { MemoryRecallContext } from "../../components/memory/MemoryRecall";
 import { composerAnswers } from "../../lib/composer-answers";
 import type { ResponseStyle } from "../../lib/response-style";
 import { ResponseStyleContext } from "../../lib/response-style";
+import { MessageHoverActions } from "./message-hover-actions";
 import { MessageView } from "./message-view";
 
 vi.mock("../../lib/rpc", () => ({
@@ -111,6 +113,32 @@ function renderMessage(
   return { mention, onShowBot };
 }
 
+it("keeps the timestamp and the accessible note count in the reply actions", () => {
+  const show = vi.fn();
+  const counts = { get: () => 6, request: vi.fn(), subscribe: () => () => {} };
+  const message: ThreadMessage = {
+    id: "reply", threadId: "thread", seq: 1, role: "bot", createdAt: "2026-11-22T08:00:00.000Z",
+    blocks: [{ kind: "text", text: "Done" }],
+  };
+  const render = (item: ThreadMessage) => act(() => {
+    root.render(
+      <MemoryRecallContext.Provider value={{ show, counts }}>
+        <MessageHoverActions message={item} side="end" onReply={vi.fn()} onReact={vi.fn()} onMarkUnread={vi.fn()} />
+      </MemoryRecallContext.Provider>,
+    );
+  });
+  render(message);
+  const rail = container.querySelector('[data-testid="message-hover-rail"]')!;
+  expect(rail.querySelector("time")?.dateTime).toBe(message.createdAt);
+  const chip = rail.querySelector<HTMLButtonElement>('[data-testid="memory-recall-chip"]')!;
+  expect(chip.textContent).toBe("6");
+  expect(chip.getAttribute("aria-label")).toBe("6 notes in context");
+  act(() => chip.click());
+  expect(show).toHaveBeenCalledWith("reply");
+  render({ ...message, progress: true });
+  expect(container.querySelector('[data-testid="memory-recall-chip"]')).toBeNull();
+});
+
 it("shows a compact notice after a pending charge without exposing model paths", () => {
   renderMessage([{ kind: "model_switch", fromModel: "mycellios/managed/antseed/flash",
     toModel: "anthropic/sonnet", reason: "unavailable", costClass: "included", pendingCharge: true }], missingBot);
@@ -131,7 +159,7 @@ it("keeps the question disclosure and shows a composer answer only in its own me
   };
   const answersShownAsMessages = composerAnswers([question, reply]).get(question.id);
   renderMessage(question.blocks, missingBot, undefined, { answersShownAsMessages });
-  expect(container.querySelector("summary")?.textContent).toBe("View question");
+  expect(container.querySelector('[data-testid="answered-question-row"]')?.textContent).toContain("Answered question · Which hours?");
   expect(container.textContent).toContain("Which hours?");
   expect(container.textContent).not.toContain("10 and 19");
 
@@ -142,6 +170,19 @@ it("keeps the question disclosure and shows a composer answer only in its own me
   expect(composerAnswers([linkedQuestion]).has(question.id)).toBe(false);
   renderMessage(question.blocks, missingBot);
   expect(container.textContent).toContain("10 and 19");
+});
+
+it("keeps the actions of an answered question beside its row and those of an open one beside the card", () => {
+  const ask = { kind: "ask", text: "Which hours?" } as const;
+  renderMessage([{ ...ask, status: "answered", answer: "10 and 19" }], missingBot);
+  const row = container.querySelector('[data-testid="answered-question-row"]')!;
+  const rails = container.querySelectorAll('[data-testid="message-hover-rail"]');
+  expect(rails).toHaveLength(1);
+  expect(rails[0]!.parentElement).toBe(row.parentElement);
+
+  renderMessage([{ ...ask, status: "pending" }], missingBot, undefined, { id: "open" });
+  expect(container.querySelector('[data-testid="answered-question-row"]')).toBeNull();
+  expect(container.querySelectorAll('[data-testid="message-hover-rail"]')).toHaveLength(1);
 });
 
 it("names a new bot inline in the reply, in its color", () => {
@@ -394,7 +435,7 @@ it("folds a task report in the main chat behind an update marker that opens its 
     ],
   });
   const toggle = container.querySelector<HTMLButtonElement>('[data-testid="task-report-toggle"]')!;
-  expect(toggle.textContent).toContain("Update from Mico");
+  expect(toggle.textContent).toContain("Result from Mico · Forum thread");
   expect(toggle.getAttribute("aria-expanded")).toBe("false");
   expect(container.textContent).not.toContain("The draft is ready.");
   expect(container.querySelector('[data-testid="message-user-bubble"]')).toBeNull();
@@ -465,10 +506,20 @@ it("labels teammate messages by what they ask and keeps their text folded until 
   renderMessage([{ kind: "bot_message_received", fromBotId: "a", fromBotName: "Analyst", text: "Moved to Friday", intent: "fyi" }], existingBot, undefined, { role: "user" });
   expect(label()).toBe("Update from Analyst");
   expect(container.textContent).not.toContain("Moved to Friday");
-  const toggle = container.querySelector<HTMLButtonElement>('[data-testid="peer-replies-toggle"]')!;
-  expect(toggle.getAttribute("aria-label")).toBe("Expand Update from Analyst");
+  const toggle = container.querySelector<HTMLButtonElement>('[data-testid="peer-receipt-chip"]')!;
+  expect(toggle.getAttribute("aria-label")).toBe("Update from Analyst");
+  expect(toggle.getAttribute("aria-expanded")).toBe("false");
   act(() => toggle.click());
+  expect(toggle.getAttribute("aria-expanded")).toBe("true");
   expect(container.querySelector('[data-testid="peer-message-body"]')?.textContent).toBe("Moved to Friday");
+  expect(container.querySelector('[data-testid="peer-open-conversation"]')?.textContent).toBe("Open conversation");
+});
+
+it("keeps a peer update on the left when stored as a user-role message", () => {
+  renderMessage([{ kind: "bot_message_received", fromBotId: "a", fromBotName: "Analyst", text: "Moved to Friday", intent: "fyi" }], existingBot, undefined, { role: "user" });
+  const chip = container.querySelector('[data-testid="peer-receipt-chip"]')!;
+  expect(chip.closest(".flex-col")?.className).not.toContain("items-end");
+  expect(container.querySelector('[data-testid="message-user-bubble"]')).toBeNull();
 });
 
 const menuItem = (text: string) =>

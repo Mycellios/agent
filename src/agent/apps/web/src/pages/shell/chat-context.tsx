@@ -1,6 +1,6 @@
 import { useLingui } from "@lingui/react/macro";
 import type { ReplyPreview, ThreadMessage } from "@mycellios/contracts";
-import { formatTimeSeparator, isPeerReceiptBlocks, replyLabel } from "@mycellios/core";
+import { isPeerReceiptBlocks, replyLabel } from "@mycellios/core";
 import { cn } from "@mycellios/ui-web";
 import { X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
@@ -60,12 +60,22 @@ function ReplyThumbnail({
 
 export function TimeSeparator({ createdAt, locale }: { createdAt: string; locale: string }) {
   const { t } = useLingui();
+  const date = new Date(createdAt);
+  const today = new Date();
+  const yesterday = new Date(today);
+  yesterday.setDate(today.getDate() - 1);
+  const label = date.toDateString() === today.toDateString() ? t`Today`
+    : date.toDateString() === yesterday.toDateString() ? t`Yesterday`
+    : date.toLocaleDateString(locale, {
+        weekday: "short", month: "short", day: "numeric",
+        ...(date.getFullYear() !== today.getFullYear() ? { year: "numeric" } : {}),
+      });
   return (
     <h3
       data-testid="time-separator"
-      className="my-1.5 select-none text-center text-xs font-normal text-muted-foreground md:my-3"
+      className="my-2 select-none text-center text-xs font-normal text-muted-foreground"
     >
-      {formatTimeSeparator(createdAt, locale, { today: t`Today`, yesterday: t`Yesterday` })}
+      <time dateTime={createdAt}>{label}</time>
     </h3>
   );
 }

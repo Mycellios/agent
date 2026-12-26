@@ -1,3 +1,4 @@
+import "./sidebar-layout.css";
 import { useLingui } from "@lingui/react/macro";
 import { SidebarProvider } from "@mycellios/ui-web";
 import type { ComponentProps, CSSProperties } from "react";

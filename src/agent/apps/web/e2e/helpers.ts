@@ -191,11 +191,6 @@ export async function openNewGroup(page: Page) {
   await page.getByTestId("create-new-group").click();
 }
 
-export async function openNewSpace(page: Page) {
-  await page.getByTestId("create-menu-trigger").click();
-  await page.getByTestId("create-new-space").click();
-}
-
 /** Open the create dialog from the + picker, name the bot, and wait for the new chat. */
 export async function createBotFromPicker(
   page: Page,
@@ -210,7 +205,7 @@ export async function createBotFromPicker(
   await expect(page.getByTestId("side-panel")).toHaveAttribute("data-panel", "closed");
 }
 
-/** Open Settings, optionally selecting a section in the account or space menu. */
+/** Open Settings, optionally selecting a section. */
 export async function openUserSettings(
   page: Page,
   section?:
@@ -221,24 +216,12 @@ export async function openUserSettings(
     | "usage"
     | "computer"
     | "billing"
-    | "updates",
+    | "updates"
+    | "archived-chats",
 ) {
-  const scope = section === "memory" ? "space" : "account";
-  const current = page.getByTestId("user-settings");
-  if ((await current.count()) && (await current.getAttribute("data-settings-scope")) !== scope) {
-    await current.getByRole("button", { name: /^Close .*settings$/ }).click();
-    const discard = page.getByRole("alertdialog").getByRole("button", { name: "Discard changes" });
-    if (await discard.isVisible()) await discard.click();
-    await expect(current).toHaveCount(0);
-  }
   // A reload keeps settings open because the URL holds them; closing clears the URL at once.
-  if (!new URL(page.url()).searchParams.has("settings")) {
-    if (scope === "space") {
-      await page.getByTestId("current-destination-settings").click();
-    } else {
-      await page.getByTestId("workspace-rail").getByRole("button", { name: "Settings", exact: true }).click();
-    }
-  }
+  if (!new URL(page.url()).searchParams.has("settings"))
+    await page.getByTestId("workspace-rail").getByRole("button", { name: "Settings", exact: true }).click();
   const settings = page.getByTestId("user-settings");
   await expect(settings).toBeVisible();
   if (section && section !== "general") {
@@ -262,7 +245,7 @@ export async function openMobileFooter(page: Page) {
   const footer = page.getByTestId("sidebar-footer");
   if (await footer.isVisible()) return footer;
   // The closed navigation is aria-hidden, so its More button only resolves once it is open.
-  const more = page.getByTestId("bots-sidebar").getByRole("button", { name: "More", exact: true });
+  const more = page.getByTestId("bots-sidebar").getByRole("button", { name: "More", exact: true }).and(page.locator('[aria-haspopup="dialog"]'));
   if (!(await more.isVisible())) {
     await page.getByRole("button", { name: "Open navigation", exact: true }).click();
   }

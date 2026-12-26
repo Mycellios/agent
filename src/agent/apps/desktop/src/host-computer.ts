@@ -120,6 +120,8 @@ export async function prepareHostComputer(
   let accountGrantAllowed = /^[a-f0-9]{64}$/.test(storedConsent ?? "");
   let active = false;
   let consentIntent = 0;
+  const disabled = new Set<() => void>();
+  const notifyDisabled = () => disabled.forEach(listener => listener());
   let consentWrites: Promise<void> = Promise.resolve();
   // A separate opt-in, bound to the current host consent: revoking PC access also ends it.
   let appControlOn = allowed && (await readPrivateFile(appControlConsentFile, 128)) === token;
@@ -179,6 +181,7 @@ export async function prepareHostComputer(
     /** Private per-profile key for group folder ids, so they stay stable across sessions. */
     groupFolderSecret: () => groupFolderSecret,
     isEnabled: server.isEnabled,
+    onDisabled(listener: () => void) { disabled.add(listener); },
     executionScope: () => server.isEnabled() && /^[a-f0-9]{64}$/.test(rememberedAccount ?? "") ? rememberedAccount! : undefined,
     hasActiveWork: server.hasActiveWork,
     prepareUpdate: server.prepareUpdate,
@@ -189,6 +192,7 @@ export async function prepareHostComputer(
     activate(value: boolean) {
       active = value;
       const admit = active && allowed;
+      if (!admit) notifyDisabled();
       // A failed presence check must not abort a run whose command already finished.
       server.setEnabled(admit, admit || !server.hasActiveWork());
     },
@@ -196,7 +200,7 @@ export async function prepareHostComputer(
       if (scope !== undefined && !/^[a-f0-9]{64}$/.test(scope)) throw new Error("Invalid computer consent scope");
       const intent = ++consentIntent;
       // Another account's folder grants (ordinary and group) never carry over to this one.
-      if (scope !== undefined && rememberedAccount && rememberedAccount !== scope) server.clearProjects();
+      if (scope !== undefined && rememberedAccount && rememberedAccount !== scope) { notifyDisabled(); server.clearProjects(); }
       await persistConsent(token, scope);
       if (intent === consentIntent) {
         if (scope !== undefined) rememberedAccount = scope;
@@ -209,6 +213,7 @@ export async function prepareHostComputer(
     async revoke() {
       // Revoke first, even if persisting the choice fails.
       ++consentIntent;
+      notifyDisabled();
       allowed = false;
       accountGrantAllowed = false;
       rememberedAccount = null;
@@ -270,6 +275,6 @@ export async function prepareHostComputer(
       await write;
       return server.commandSandbox();
     },
-    close: server.close,
+    close() { notifyDisabled(); return server.close(); },
   };
 }

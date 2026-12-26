@@ -114,11 +114,11 @@ export function ComputerOverlay({
             {/* Status keeps its own width so it never wraps into or over the actions. */}
             {!recordingSkill && hasControl ? (
               computer?.takeoverRequested ? (
-                <span className="shrink-0 whitespace-nowrap rounded-full bg-warning/15 px-[11px] py-1 text-[13px] text-warning">
+                <span className="shrink-0 whitespace-nowrap rounded-full bg-warning/15 px-[11px] py-1 text-[13px] text-warning-text">
                   <Trans>Needs you</Trans>
                 </span>
               ) : !localComputer ? (
-                <span className="shrink-0 whitespace-nowrap rounded-full bg-success/15 px-[11px] py-1 text-[13px] text-success">
+                <span className="shrink-0 whitespace-nowrap rounded-full bg-success/15 px-[11px] py-1 text-[13px] text-success-text">
                   <Trans>You have control</Trans>
                 </span>
               ) : null

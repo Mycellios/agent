@@ -5,7 +5,7 @@ import type { Bot, Routine, RoutineRun, ThreadMessage } from "@mycellios/contrac
 import { isOneShotRoutineCrons } from "@mycellios/core";
 import { BotAvatar, Button, NativeSelect, NativeSelectOption } from "@mycellios/ui-web";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, CalendarClock, Menu, PanelRight, Pause, Pencil, Play, Plus } from "lucide-react";
+import { ArrowLeft, CalendarClock, PanelRight, Pause, Pencil, Play, Plus } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { desktopDragClass } from "../../lib/desktop";
@@ -24,7 +24,7 @@ import { ownedRoutines, routineCanRun } from "./routine-diagram";
 import { useRoutineActions } from "./use-routine-actions";
 
 const EMPTY_ROUTINES: Routine[] = [];
-export function RoutineWorkspace({ bot, scope, client, selectedId, onSelect, onEdit, onPrepareMorningBriefing, onAsk, onExit, onNavigation, editorOpen, messages }: {
+export function RoutineWorkspace({ bot, scope, client, selectedId, onSelect, onEdit, onPrepareMorningBriefing, onAsk, onExit, editorOpen, messages }: {
   bot: Bot;
   scope: string;
   client: RpcClient;
@@ -34,7 +34,6 @@ export function RoutineWorkspace({ bot, scope, client, selectedId, onSelect, onE
   onPrepareMorningBriefing: () => void;
   onAsk: (routine: Routine) => void;
   onExit: () => void;
-  onNavigation: () => void;
   editorOpen: boolean;
   messages: ThreadMessage[];
 }) {
@@ -104,9 +103,8 @@ export function RoutineWorkspace({ bot, scope, client, selectedId, onSelect, onE
   const selectedState = selected ? actions.state(selected.id) : null;
   const next = selected?.nextRunAt;
   return <section className="flex min-h-0 min-w-0 flex-1 flex-col" data-testid="routine-workspace" aria-label={t`Routines`}>
-    <header data-testid="conversation-header" className={`${desktopDragClass()} flex h-[51px] shrink-0 items-center gap-2 border-b border-border px-3`}>
-      <Button variant="ghost" size="icon-sm" className="app-no-drag md:hidden" aria-label={t`Open navigation`} onClick={onNavigation}><Menu size={17} /></Button>
-      <Button variant="ghost" size="icon-sm" className="app-no-drag" aria-label={t`Back to chat`} onClick={onExit}><ArrowLeft size={16} /></Button>
+    <header data-testid="conversation-header" className={`rk-page-header ${desktopDragClass()} flex h-[51px] shrink-0 items-center gap-2 border-b border-border px-3`}>
+      <Button variant="ghost" size="icon-sm" className="app-no-drag max-md:-ms-3" aria-label={t`Back to chat`} onClick={onExit}><ArrowLeft size={16} /></Button>
       <BotAvatar identity={bot.id} color={bot.color} size={21} status={bot.status} /><span className="min-w-0 truncate text-sm font-medium">{bot.name}</span><span className="hidden text-sm text-muted-foreground sm:inline">/ {t`Routines`}</span>
       <div className="app-no-drag ms-auto flex shrink-0 items-center gap-1">
         {selected ? <Button variant="ghost" size="icon-sm" aria-label={t`Prepare morning briefing`} title={t`Prepare morning briefing`} onClick={onPrepareMorningBriefing}><CalendarClock size={16} aria-hidden /></Button> : null}
@@ -115,11 +113,11 @@ export function RoutineWorkspace({ bot, scope, client, selectedId, onSelect, onE
         {selected ? <Button variant="ghost" size="icon-sm" aria-label={t`Routine details`} aria-expanded={detailsOpen && !editorOpen} onClick={() => setDetailsOpen(value => !value)}><PanelRight size={16} /></Button> : null}
       </div>
     </header>
-    {list.error ? <div role="alert" className="flex items-center gap-3 border-b border-border p-3 text-sm text-destructive">{errorText(list.error)}<Button size="xs" variant="outline" onClick={() => void list.refetch()}>{t`Retry`}</Button></div> : null}
+    {list.error ? <div role="alert" className="flex items-center gap-3 border-b border-border p-3 text-sm text-destructive">{errorText(list.error)}<Button size="xs" className="max-md:min-h-10" variant="outline" onClick={() => void list.refetch()}>{t`Retry`}</Button></div> : null}
     {selectedState?.error ? <p role="alert" className="border-b border-border px-4 py-2 text-xs text-destructive">{selectedState.error}</p> : null}
     {list.isPending ? <LoadingSkeleton className="min-h-0 flex-1 p-4" /> : !selected ? (list.error ? <div className="grid flex-1 place-items-center p-6"><p className="text-sm text-muted-foreground">{t`Routines unavailable`}</p></div> : <RoutineEmptyState bot={bot} onCreate={() => onEdit()} onPrepareMorningBriefing={onPrepareMorningBriefing} />) : <>
       <div className="app-no-drag flex shrink-0 items-center gap-2 border-b border-border px-3 py-2">
-        <NativeSelect aria-label={t`Select routine`} value={selected.id} onChange={event => onSelect(event.target.value)} className="max-w-full text-xs">
+        <NativeSelect aria-label={t`Select routine`} value={selected.id} onChange={event => onSelect(event.target.value)} className="max-w-full text-xs max-md:h-10">
           {routines.map(routine => <NativeSelectOption key={routine.id} value={routine.id}>{routine.name}</NativeSelectOption>)}
         </NativeSelect>
         <span className="hidden min-w-0 truncate text-xs text-muted-foreground lg:block">{routineDiagramSummary(selected, i18n.locale)}</span>
@@ -141,7 +139,7 @@ export function RoutineWorkspace({ bot, scope, client, selectedId, onSelect, onE
               <p>{routineDiagramSummary(selected, i18n.locale)}</p><p className="mt-1 text-muted-foreground">{selected.timezone}</p>
               {next ? <p className="mt-2 text-muted-foreground">{t`Next run`}: {date(next, selected.timezone)}</p> : null}
               {isOneShotRoutineCrons(selected.crons) && selected.lastRunAt ? <p className="mt-2 text-muted-foreground">{t`One-time schedule`}</p> : null}
-              <div className="mt-3 flex gap-1"><Button size="xs" variant="outline" onClick={() => onEdit(selected)}><Pencil size={12} />{t`Edit`}</Button><Button size="xs" variant="ghost" disabled={selectedState?.busy} onClick={() => void actions.toggle(selected)}>{selected.active ? <Pause size={12} /> : <Play size={12} />}{selected.active ? t`Pause routine` : t`Resume routine`}</Button></div>
+              <div className="mt-3 flex gap-1"><Button size="xs" className="max-md:min-h-10" variant="outline" onClick={() => onEdit(selected)}><Pencil size={12} />{t`Edit`}</Button><Button size="xs" className="max-md:min-h-10" variant="ghost" disabled={selectedState?.busy} onClick={() => void actions.toggle(selected)}>{selected.active ? <Pause size={12} /> : <Play size={12} />}{selected.active ? t`Pause routine` : t`Resume routine`}</Button></div>
             </div>
             {waiting ? <p role="status" className="mt-3 text-muted-foreground">{t`Queued`}</p> : null}
             <RoutineRunHistory key={selected.id} routineId={selected.id} client={client} refreshToken={refreshToken} pollInterval={5_000} onState={historyChanged} />

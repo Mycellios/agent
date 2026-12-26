@@ -10,7 +10,7 @@ vi.mock("@lingui/react/macro", () => ({
 }));
 const toast = vi.hoisted(() => Object.assign(vi.fn(), { error: vi.fn() }));
 vi.mock("@mycellios/ui-web", async (original) => ({ ...await original<typeof import("@mycellios/ui-web")>(), toast }));
-import { fitConversationTabs, MainTabMenu, MicoTaskTabs } from "./MicoTaskTabs";
+import { MainTabMenu, MicoTaskTabs } from "./MicoTaskTabs";
 import { queryClient } from "../lib/query";
 import { NEW_CONVERSATION_TAB, readConversationTabs, updateConversationTabs } from "../lib/thread-tabs";
 import { openBranchTab } from "../lib/conversation-branch";
@@ -90,14 +90,17 @@ describe("Mico task navigation", () => {
     expect(select).toHaveBeenCalledWith("third");
   });
 
-  it("opens a draft tab with + and creates nothing until the first message", async () => {
+  it("opens a draft tab from the + menu and creates nothing until the first message", async () => {
     const { host, root } = mount();
     const select = vi.fn(), open = vi.fn();
     const rpc = { development: { list: vi.fn().mockResolvedValue([]), open } } as unknown as RpcClient;
     await act(() => root.render(<MicoTaskTabs botId="infra" scope="infra" rpc={rpc} onSelect={select} />));
     expect(host.textContent).not.toContain("General");
-    expect(button("New conversation", host).textContent).toBe("");
-    await act(() => button("New conversation", host).click());
+    await act(() => button("New conversation and history", host).click());
+    expect(select).not.toHaveBeenCalled();
+    const create = picker().querySelector("button")!;
+    expect(create.textContent).toBe("New conversation");
+    await act(() => create.click());
     expect(open).not.toHaveBeenCalled();
     expect(select).toHaveBeenCalledWith(NEW_CONVERSATION_TAB);
     expect(readConversationTabs("infra").ids).toEqual([NEW_CONVERSATION_TAB]);
@@ -111,15 +114,15 @@ describe("Mico task navigation", () => {
     expect(select).toHaveBeenLastCalledWith(undefined);
   });
 
-  it("shows only + while the Mico has no conversations, and the picker once it has one", async () => {
+  it("keeps one menu trigger before and after the first conversation", async () => {
     const { host, root } = mount();
     const list = vi.fn().mockResolvedValueOnce([]).mockResolvedValue([{ threadId: "a", title: "Plan" }]);
     const rpc = { development: { list } } as unknown as RpcClient;
     await act(() => root.render(<MicoTaskTabs botId="mico" scope="empty" rpc={rpc} onSelect={vi.fn()} />));
-    expect(button("All conversations", host)).toBeNull();
-    expect(button("New conversation", host)).not.toBeNull();
+    expect(button("New conversation and history", host)).not.toBeNull();
+    expect(host.querySelectorAll("nav button")).toHaveLength(1);
     await act(() => root.render(<MicoTaskTabs botId="mico" scope="empty" rpc={rpc} onSelect={vi.fn()} messageCount={1} />));
-    expect(button("All conversations", host)).not.toBeNull();
+    expect(button("New conversation and history", host)).not.toBeNull();
   });
 
   it("offers New conversation first in the phone menu even without any history", async () => {
@@ -152,9 +155,9 @@ describe("Mico task navigation", () => {
     const restore = vi.fn(async () => { oldArchived = false; return { ok: true, restored: "archive" }; });
     const rpc = { development: { list, restore } } as unknown as RpcClient;
     await act(() => root.render(<MicoTaskTabs botId="mico" scope="kinds" rpc={rpc} onSelect={select} />));
-    await act(() => button("All conversations", host).click());
+    await act(() => button("New conversation and history", host).click());
     const rows = () => Array.from(picker().querySelectorAll<HTMLButtonElement>("button:not([aria-label])")).map(item => item.textContent);
-    // As in the reference app: New conversation, one list by activity (the Mico's name is the main
+    // As in the reference app: New conversation, one list by activity (Home is the main
     // chat, so the list repeats no Main chat row) and archived conversations folded at the end.
     expect(rows()).toEqual(["New conversation", "Plan", "Daily digestRoutine", "Publish stepWorkflow",
       "Check pricesDelegated", "Legacy", "Compare offers", "Archived2"]);
@@ -170,7 +173,7 @@ describe("Mico task navigation", () => {
     expect(select).toHaveBeenLastCalledWith("old");
     expect(readConversationTabs("kinds").ids).toContain("old");
     // Conversations the person or their Mico started take a title, from the row's context menu.
-    await act(() => button("All conversations", host).click());
+    await act(() => button("New conversation and history", host).click());
     await openMenu(Array.from(picker().querySelectorAll("button")).find(item => item.textContent === "Plan")!);
     expect(menuItem("Rename conversation")).toBeDefined();
   });
@@ -190,9 +193,9 @@ describe("Mico task navigation", () => {
     await act(() => root.render(<MicoTaskTabs botId="mico" scope="marks" rpc={rpc} onSelect={vi.fn()} />));
     expect(host.querySelector('[data-thread-tab="run"] [data-thread-status]')!.getAttribute("data-thread-status")).toBe("working");
     expect(host.querySelector('[data-thread-tab="wait"] [data-thread-status]')!.getAttribute("data-thread-status")).toBe("waiting");
-    const chevron = button("All conversations, new replies", host);
-    expect(chevron.querySelector('[data-testid="conversations-new-replies"]')).not.toBeNull();
-    await act(() => chevron.click());
+    const createMenu = button("New conversation and history · New replies", host);
+    expect(createMenu.querySelector('[data-testid="conversations-new-replies"]')).not.toBeNull();
+    await act(() => createMenu.click());
     const rows = Array.from(picker().querySelectorAll("[data-thread-status]")).map(mark => mark.getAttribute("data-thread-status"));
     expect(rows).toEqual(["unread", "waiting", "working", "queued", "failed"]);
     expect(picker().querySelectorAll("time[data-thread-time]")).toHaveLength(5);
@@ -277,7 +280,7 @@ describe("Mico task navigation", () => {
     title = "Preparar presupuesto";
     await act(() => render(1));
     expect(host.querySelector('button[title="Preparar presupuesto"]')).not.toBeNull();
-    await act(() => button("All conversations", host).click());
+    await act(() => button("New conversation and history", host).click());
     // The list's rows rename from their context menu, as tabs do.
     await openMenu(Array.from(picker().querySelectorAll("button")).find(item => item.textContent === "Preparar presupuesto")!);
     await act(() => menuItem("Rename conversation").click());
@@ -303,7 +306,7 @@ describe("Mico task navigation", () => {
     expect(list).toHaveBeenCalledWith({ botId: "mico" });
     const task = host.querySelector<HTMLButtonElement>('button[aria-current="page"]')!;
     expect(task.textContent).toBe("Independent work");
-    // The main chat's tab is the Mico's name in the shell header, as in the reference app.
+    // The shell owns the fixed Home tab.
     expect(host.querySelector("[data-main-chat-tab]")).toBeNull();
     await act(() => task.click());
     expect(host.querySelector('input[aria-label="Conversation title"]')).not.toBeNull();
@@ -313,7 +316,7 @@ describe("Mico task navigation", () => {
     await act(() => render());
     expect(host.querySelector('button[aria-current="page"]')).toBeNull();
     expect(host.querySelector('button[title="Independent work"]')).toBeNull();
-    await act(() => button("All conversations", host).click());
+    await act(() => button("New conversation and history", host).click());
     const reopen = Array.from(document.querySelectorAll("button")).find(item => item.textContent === "Independent work")!;
     await act(() => reopen.click());
     expect(select).toHaveBeenLastCalledWith("task-1");
@@ -328,7 +331,7 @@ describe("Mico task navigation", () => {
     await act(() => root.render(<MicoTaskTabs key="a" scope="test-a" botId="a" rpc={rpc} onSelect={vi.fn()} />));
     await act(() => root.render(<MicoTaskTabs key="b" scope="test-b" botId="b" rpc={rpc} onSelect={vi.fn()} />));
     await act(() => finish([{ threadId: "a-task", title: "Stale Mico A work" }]));
-    await act(() => button("All conversations", host).click());
+    await act(() => button("New conversation and history", host).click());
     expect(document.body.textContent).toContain("Mico B work");
     expect(document.body.textContent).not.toContain("Stale Mico A work");
   });
@@ -345,7 +348,7 @@ describe("Mico task navigation", () => {
     await act(() => render("b", "b"));
     expect(JSON.parse(localStorage.getItem("mycellios:open-task-tabs:persist")!).ids).toEqual(["a", "b"]);
     // History is present before this new task's first list request resolves.
-    await act(() => button("All conversations", host).click());
+    await act(() => button("New conversation and history", host).click());
     expect(document.body.textContent).toContain("Existing title");
     await act(() => resolveList([{ threadId: "a", title: "Existing title" }, { threadId: "b", title: "" }]));
   });
@@ -577,42 +580,37 @@ describe("tab keyboard, mouse and menu", () => {
     expect(close).toHaveBeenCalledOnce();
   });
 
-  it("turns into a switcher with the current title below 200 px and into the picker button below 48 px", async () => {
-    const compact = await setup("compact", "b");
-    expect(compact.host.querySelector("nav")!.getAttribute("data-tabs-layout")).toBe("tabs");
-    queryClient.setQueryData(["conversation-tabs", "narrow", "width"], 160);
+  it("keeps open tabs in order on a narrow desktop and selects an offscreen conversation", async () => {
+    const scope = "narrow";
+    queryClient.setQueryData(["conversation-tabs", scope, "width"], 160);
+    updateConversationTabs(scope, state => ({ ...state, ids: ["a", "b", "c"] }));
     const { host, root } = mount();
     const rpc = { development: { list: vi.fn().mockResolvedValue(rows) } } as unknown as RpcClient;
-    await act(() => root.render(<MicoTaskTabs botId="mico" scope="narrow" taskThreadId="b" rpc={rpc} onSelect={vi.fn()} />));
-    expect(host.querySelector("nav")!.getAttribute("data-tabs-layout")).toBe("compact");
-    expect(button("Beta · All conversations", host).textContent).toBe("Beta");
-    expect(button("New conversation", host)).not.toBeNull();
-    // On the main chat the Mico's name is already the tab: the switcher shows only its chevron.
-    queryClient.setQueryData(["conversation-tabs", "narrow-main", "width"], 160);
-    const main = mount();
-    await act(() => main.root.render(<MicoTaskTabs botId="mico" scope="narrow-main" rpc={rpc} onSelect={vi.fn()} />));
-    expect(main.host.querySelector("nav")!.getAttribute("data-tabs-layout")).toBe("compact");
-    expect(button("All conversations", main.host).textContent).toBe("");
-    expect(main.host.textContent).not.toContain("Main chat");
-    queryClient.setQueryData(["conversation-tabs", "tiny", "width"], 40);
-    const tiny = mount();
-    await act(() => tiny.root.render(<MicoTaskTabs botId="mico" scope="tiny" taskThreadId="b" rpc={rpc} onSelect={vi.fn()} />));
-    expect(tiny.host.querySelector("nav")!.getAttribute("data-tabs-layout")).toBe("minimal");
-    expect(button("New conversation", tiny.host)).toBeNull();
-    expect(button("All conversations", tiny.host)).not.toBeNull();
+    const select = vi.fn();
+    await act(() => root.render(<MicoTaskTabs botId="mico" scope={scope} taskThreadId="b" rpc={rpc} onSelect={select} />));
+    expect(Array.from(host.querySelectorAll("[data-thread-tab]"), el => el.getAttribute("data-thread-tab"))).toEqual(["a", "b", "c"]);
+    expect(tabButton(host, "b").getAttribute("aria-current")).toBe("page");
+    await act(() => tabButton(host, "c").click());
+    expect(select).toHaveBeenCalledWith("c");
+    expect(button("New conversation and history", host)).not.toBeNull();
+    expect(button("New conversation", host)).toBeNull();
   });
 });
 
-describe("readable conversation tabs", () => {
-  const tabs = Array.from({ length: 8 }, (_, index) => ({ threadId: String(index), title: `Conversation ${index}` }));
-  it("keeps the active conversation visible when many tabs are open", () => {
-    expect(fitConversationTabs(tabs, "1", 740).map(tab => tab.threadId)).toEqual(["1", "5", "6", "7"]);
-    expect(fitConversationTabs(tabs, "1", 280).map(tab => tab.threadId)).toEqual(["1"]);
-  });
-  it("shows recent tabs on the main chat and restores more only when space allows", () => {
-    expect(fitConversationTabs(tabs, undefined, 740).map(tab => tab.threadId)).toEqual(["4", "5", "6", "7"]);
-    expect(fitConversationTabs(tabs, "1", 2000)).toEqual(tabs);
-    expect(fitConversationTabs([], undefined, 0)).toEqual([]);
-    expect(fitConversationTabs(tabs, "1", 0).map(tab => tab.threadId)).toEqual(["1"]);
-  });
+it("identifies side chats with the Mico avatar and only signals hidden replies on the picker", async () => {
+  const { host, root } = mount();
+  const scope = "header-avatar";
+  updateConversationTabs(scope, state => ({ ...state, ids: ["sales"] }));
+  queryClient.setQueryData(["conversation-tabs", scope, "width"], 480);
+  const list = vi.fn().mockResolvedValue([
+    { threadId: "sales", title: "Sales", state: "idle", unread: true, updatedAt: "2026-11-22T10:00:00.000Z" },
+  ]);
+  const rpc = { development: { list } } as unknown as RpcClient;
+  await act(() => root.render(<MicoTaskTabs botId="mico" scope={scope} rpc={rpc} onSelect={vi.fn()}
+    tabAvatar={<span data-avatar="" />} />));
+  const tab = host.querySelector('[data-thread-tab="sales"]')!;
+  expect(tab.querySelector("[data-avatar]")?.parentElement?.getAttribute("aria-hidden")).toBe("true");
+  expect(tab.querySelectorAll('[data-thread-status="unread"]')).toHaveLength(1);
+  expect(button("New conversation and history", host)).not.toBeNull();
+  expect(host.querySelector('[data-testid="conversations-new-replies"]')).toBeNull();
 });

@@ -3,27 +3,11 @@ import { isNetworkVoiceErrorCode, isVoiceAccountErrorCode } from "@mycellios/con
 import type { CredentialField } from "@mycellios/core";
 import { authErrorMessage, MAX_PASSWORD_LENGTH, userErrorMessage } from "@mycellios/core";
 
-/** Space membership refusals a person can meet (specs/space-members), in their language. */
-const SPACE_MEMBER_ERRORS: Record<string, () => string> = {
-  "Space limit reached": () => t`You have reached the project limit.`,
-  "Space name must be readable and between 1 and 60 characters": () => t`Enter a project name between 1 and 60 characters.`,
+/** Refusals that name the server's Space, in the person's language. */
+const SPACE_ERRORS: Record<string, () => string> = {
   "Only the Space's owner can export it.": () => t`Only the owner can export this data.`,
   "Only the Space's owner gets a morning brief.": () => t`Only the owner gets a morning brief.`,
-  "Space not found": () => t`Project not found.`,
-  "The default space cannot be deleted": () => t`You cannot delete your account here.`,
-  "The last remaining space cannot be deleted": () => t`You cannot delete your account here.`,
-  "Only the space owner can delete it": () => t`Only the project owner can delete it.`,
-  "Only the space owner can rename it": () => t`Only the project owner can rename it.`,
-  "Space deletion is already in progress": () => t`This project is already being deleted.`,
-  "This space is full.": () => t`This project is full.`,
-  "Already in this space.": () => t`You already belong to this project.`,
-  "This invitation is no longer valid.": () => t`This invitation is no longer valid.`,
-  "This invitation is for another email address.": () =>
-    t`This invitation is for another email address.`,
-  "Verify your email address to accept this invitation.": () =>
-    t`Verify your email address to accept this invitation.`,
-  "Too many email invitations today. Try again tomorrow.": () =>
-    t`Too many email invitations today. Try again tomorrow.`,
+  "Space not found": () => t`Something went wrong. Try again.`,
   "Only the person who started this conversation can write in it.": () =>
     t`Only the person who started this conversation can write in it.`,
 };
@@ -45,7 +29,7 @@ const MANAGED_REFUSAL_ERRORS: Record<string, () => string> = {
 /** Text for a failure: human messages pass through; network and implementation detail become copy. */
 export function errorText(error: unknown, fallback = t`Something went wrong. Try again.`): string {
   const message = error instanceof Error ? error.message : undefined;
-  if (message && Object.hasOwn(SPACE_MEMBER_ERRORS, message)) return SPACE_MEMBER_ERRORS[message]!();
+  if (message && Object.hasOwn(SPACE_ERRORS, message)) return SPACE_ERRORS[message]!();
   if (message && Object.hasOwn(MANAGED_REFUSAL_ERRORS, message))
     return MANAGED_REFUSAL_ERRORS[message]!();
   if (message === "You can pin up to 100 messages per conversation.") return t`You can pin up to 100 messages per conversation.`;

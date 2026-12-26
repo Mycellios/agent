@@ -43,7 +43,7 @@ function fixture(sso = true) {
   } as unknown as RouterDeps;
   return { provider: createMycelliosProvider(deps, {} as CodexLiveCatalog), deps, rows, token, transport, persist };
 }
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => { vi.unstubAllEnvs(); vi.restoreAllMocks(); });
 
 describe("built-in Mycellios account provider", () => {
   it.each(["empty", "personal", "backups"] as const)("persists the system default only for an empty account (%s)", async selection => {
@@ -102,6 +102,13 @@ describe("built-in Mycellios account provider", () => {
     await expect(f.provider.connect(actor, new Headers())).rejects.toMatchObject({ code: "FORBIDDEN" });
     expect(f.transport).not.toHaveBeenCalled(); expect(f.token).not.toHaveBeenCalled(); expect(f.persist).not.toHaveBeenCalled();
   });
+  it("does not share a pending Credits connection with a free-only request", async () => {
+    const f = fixture();
+    const explicit = f.provider.connect(actor, new Headers());
+    await expect(f.provider.connect(actor, new Headers(), undefined, true)).rejects.toMatchObject({ code: "CONFLICT" });
+    await explicit;
+    expect(f.persist).toHaveBeenCalledOnce();
+  });
   it("coalesces concurrent account setup across different Spaces", async () => {
     const f = fixture();
     await Promise.all([f.provider.connect(actor, new Headers()), f.provider.connect({ ...actor, spaceId: "other-space" }, new Headers())]);
@@ -135,4 +142,32 @@ describe("built-in Mycellios account provider", () => {
     }, undefined)).rejects.toMatchObject({ code: "FORBIDDEN" });
     expect(f.transport).not.toHaveBeenCalled(); expect(f.persist).not.toHaveBeenCalled();
   });
+});
+
+it.each(["myc_dev_expired-credential", "legacy-full-key"])("replaces %s through the signed-in owner without consulting Credits", async old => {
+  vi.stubEnv("MYCELLIOS_LOCAL_ACCOUNT_ENABLED", "1");
+  const f = fixture();
+  f.rows.mockResolvedValue([{ id: "fixture-connection", secretId: "fixture-secret" }]);
+
+  const fresh = "myc_dev_fresh-credential";
+  vi.mocked(f.deps.secrets.load).mockResolvedValue(serializeModelSecret({
+    kind: "openai_compatible", baseUrl: "https://www.mycellios.com/v1", apiKey: old,
+    headers: { "x-mycellios-funding": "contribution-credits" },
+  }));
+  f.transport.mockImplementation(async (input, init) => {
+    const bearer = new Headers(init?.headers).get("authorization");
+    if (String(input).endsWith("/api-keys") && bearer === "Bearer synthetic-linked-session")
+      return Response.json({ id: "renewed", secret: fresh });
+    expect(String(input)).toBe("https://www.mycellios.com/v1/models");
+    if (bearer === "Bearer " + old) return new Response(null, { status: 401 });
+    expect(bearer).toBe("Bearer " + fresh);
+    return Response.json({ data: [{ id: "mycellios/managed/free", modality: "text", processing: "external",
+      creditEligible: true, pricing: { input: "0", output: "0", currency: "credits", unit: "token", serviceFeeBasisPoints: 400 } }] });
+  });
+  await f.provider.renewDev(actor, new Headers());
+  expect(f.token).toHaveBeenCalledOnce();
+  expect(f.persist.mock.calls[0]?.[2]).toMatchObject({
+    credentialId: "fixture-connection", makeDefault: false, modelId: "mycellios/managed/free",
+  });
+  expect(f.transport.mock.calls.some(([url]) => String(url).includes("economy"))).toBe(false);
 });

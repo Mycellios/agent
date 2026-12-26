@@ -2,9 +2,11 @@ import type { Locator, Page, TestInfo } from "@playwright/test";
 import { expect, test } from "@playwright/test";
 import { activeBotId, captureScreenshot, completeOnboarding, rpc, signup } from "./helpers";
 
-/** Consecutive messages between Micos fold into one row; open every folded row in the transcript. */
+/** Reveal grouped messages without opening the individual receipts or their replies. */
 async function openPeerExchanges(transcript: Locator) {
-  const closed = transcript.locator('[data-testid="peer-exchange"] button[aria-expanded="false"]');
+  const closed = transcript.locator(
+    ':is([data-testid="peer-exchange"], [data-testid="background-activity"]) > div > button[aria-expanded="false"]',
+  );
   while (await closed.count()) await closed.first().click();
 }
 
@@ -70,7 +72,7 @@ test("shows peer chips in transcript and opens view-only peer chat", async ({ pa
   await expect(chip).toHaveAccessibleName(/Messaged Researcher|Message from Researcher/);
   await expect(chip.locator(".rakazo-bot-avatar")).toBeVisible();
   await expect(chip).not.toContainText("{peer}");
-  // User bubble still contains the phrase; peer body must not appear outside the chip.
+  // The collapsed receipt shows just its label. The body appears only after expansion.
   await expect(chip).not.toContainText("peer-exchange-alpha");
   // Only the user's ask and Chief's own relay of Researcher's result carry the phrase.
   await expect(transcript.getByText(/^Here's what Researcher found: /)).toBeVisible({
@@ -101,7 +103,9 @@ test("shows peer chips in transcript and opens view-only peer chat", async ({ pa
 
   await chip.focus();
   await expect(chip).toBeFocused();
+  // The row expands in place; the conversation opens from inside it.
   await chip.press("Enter");
+  await transcript.getByTestId("peer-open-conversation").first().click();
   const view = page.getByTestId("peer-conversation-view");
   await expect(view).toBeVisible();
   await expect(view.getByRole("heading", { name: /Chief\s*Researcher/ })).toBeVisible();
@@ -153,7 +157,7 @@ async function openFoldedPeerReply(page: Page, name: string, testInfo: TestInfo)
   await chiefComposer.press("Enter");
 
   // Researcher's result wakes Chief, which relays it to the user as an ordinary reply. Its
-  // marker merges into the "Messaged Researcher" receipt, which already opens the exchange.
+  // marker merges into the "Messaged Researcher" receipt, which expands in place.
   const transcript = page.getByTestId("transcript");
   await expect(transcript.getByText(relayText)).toBeVisible({ timeout: 60_000 });
   await expect(transcript.getByText("messaging that bot now.")).toBeVisible();
@@ -190,25 +194,24 @@ test("folds a peer run's reply under its marker and keeps its ask inline", async
     testInfo,
   );
 
-  const toggle = transcript.getByRole("button", { name: "Expand Message from Chief" });
+  const toggle = transcript.getByRole("button", { name: "Message from Chief", exact: true });
   await expect(toggle).toHaveAttribute("aria-expanded", "false");
   await captureScreenshot(page, testInfo, "peer-replies-folded");
   await toggle.click();
   await expect(reply).toBeVisible();
-  // The toggle only folds; the label alone opens the peer chat.
+  // Opening the row reveals the reply. The conversation has its own action inside.
   await expect(page.getByTestId("peer-conversation-view")).toHaveCount(0);
-  const collapse = transcript.getByRole("button", { name: "Collapse Message from Chief" });
-  await expect(collapse).toHaveAttribute("aria-expanded", "true");
+  await expect(toggle).toHaveAttribute("aria-expanded", "true");
   await captureScreenshot(page, testInfo, "peer-replies-expanded");
-  await collapse.focus();
-  await collapse.press("Enter");
+  await toggle.focus();
+  await toggle.press("Enter");
   await expect(reply).toHaveCount(0);
   await toggle.press(" ");
   await expect(reply).toBeVisible();
 
   // A search hit on a folded reply expands its marker and scrolls to it.
   await expect(page.getByRole("button", { name: "Send" })).toBeVisible({ timeout: 60_000 });
-  await collapse.click();
+  await toggle.click();
   await expect(reply).toHaveCount(0);
   await page.getByTestId("sidebar-search-trigger").click();
   const search = page.getByTestId("command-palette-search");
@@ -219,11 +222,11 @@ test("folds a peer run's reply under its marker and keeps its ask inline", async
     .filter({ hasText: new RegExp(`Researcher\\s*${foldedReplyText} and come back with a result`) })
     .first()
     .click();
-  await expect(collapse).toHaveAttribute("aria-expanded", "true");
+  await expect(toggle).toHaveAttribute("aria-expanded", "true");
   await expect(reply).toBeInViewport();
   await captureScreenshot(page, testInfo, "peer-reply-search-jump");
   await expect(search).toHaveCount(0);
-  await collapse.click();
+  await toggle.click();
   await expect(reply).toHaveCount(0);
 
   // A keyboard-expanded marker stays in view. Short enough that the expanded reply is taller
@@ -234,9 +237,9 @@ test("folds a peer run's reply under its marker and keeps its ask inline", async
   await toggle.focus();
   await page.keyboard.press("Enter");
   await expect(reply).toBeAttached();
-  await expect(collapse).toHaveAttribute("aria-expanded", "true");
-  await expect(collapse).toBeFocused();
-  await expect(collapse).toBeInViewport();
+  await expect(toggle).toHaveAttribute("aria-expanded", "true");
+  await expect(toggle).toBeFocused();
+  await expect(toggle).toBeInViewport();
   await captureScreenshot(page, testInfo, "peer-replies-keyboard-expanded");
   if (viewport) await page.setViewportSize(viewport);
 
@@ -253,7 +256,7 @@ test("folds a peer run's reply under its marker and keeps its ask inline", async
   await page.getByRole("button", { name: "👍", exact: true }).click();
   await expect(replyRow.getByTestId("message-reactions")).toHaveText("👍");
   // Folded: no stray reaction bubble. Expanded again: the count is back on the reply.
-  await collapse.click();
+  await toggle.click();
   await expect(replyRow).toHaveCount(0);
   await expect(transcript.getByText("👍", { exact: true })).toHaveCount(0);
   await captureScreenshot(page, testInfo, "peer-reply-reaction-folded");
@@ -274,10 +277,10 @@ test("folds a peer run's reply under its marker and keeps its ask inline", async
     .filter({ hasText: "peer-fold-quote" })
     .getByTestId("reply-parent-preview");
   await expect(quote).toBeVisible({ timeout: 20_000 });
-  await collapse.click();
+  await toggle.click();
   await expect(replyRow).toHaveCount(0);
   await quote.click();
-  await expect(collapse).toHaveAttribute("aria-expanded", "true");
+  await expect(toggle).toHaveAttribute("aria-expanded", "true");
   await expect(replyRow).toBeInViewport();
   await captureScreenshot(page, testInfo, "peer-reply-quote-jump");
 
@@ -308,7 +311,7 @@ test("folds a peer run's reply under its marker and keeps its ask inline", async
     researcherTranscript.getByTestId("message-user-bubble").filter({ hasText: /^Paris$/ }),
   ).toBeVisible({ timeout: 30_000 });
   await expect(
-    researcherTranscript.getByRole("button", { name: "Expand Message from Chief" }),
+    researcherTranscript.getByRole("button", { name: "Message from Chief", exact: true, expanded: false }),
   ).toHaveCount(2);
   await captureScreenshot(page, testInfo, "peer-run-answer-inline");
 });

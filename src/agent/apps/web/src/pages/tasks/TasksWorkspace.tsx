@@ -1,22 +1,17 @@
 import { LoadingSkeleton } from "../../components/LoadingSkeleton";
 import { useLingui } from "@lingui/react/macro";
-import type { Bot, InboxTask, Space } from "@mycellios/contracts";
+import type { Bot, InboxTask } from "@mycellios/contracts";
 import { ATTACHMENT_MAX_BYTES } from "@mycellios/contracts";
 import { automaticThreadTitle, inferAttachmentMimeType } from "@mycellios/core";
 import { botColors } from "@mycellios/ui-tokens";
 import {
   BotAvatar,
   Button,
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
   Input,
 } from "@mycellios/ui-web";
 import {
   ArrowLeft,
   ArrowRight,
-  ChevronDown,
   CircleAlert,
   CircleCheck,
   CircleDashed,
@@ -34,7 +29,6 @@ import { useEffect, useRef, useState } from "react";
 import { desktopDragClass } from "../../lib/desktop";
 import { readFileAsBase64 } from "../../lib/pending-attachments";
 import type { RpcClient } from "../../lib/rpc";
-import { selectedSpaceLabel } from "../../lib/space-label";
 import { errorText } from "../../lib/user-error";
 import { TaskAgentSelect, TaskComposer } from "./TaskComposer";
 import { TaskDetail } from "./TaskDetail";
@@ -81,9 +75,6 @@ export function TasksWorkspace({
   client,
   scope,
   bots,
-  spaces,
-  spaceId,
-  onSpace,
   initialBotId,
   selectedId,
   onSelect,
@@ -96,9 +87,6 @@ export function TasksWorkspace({
   client: RpcClient;
   scope: string;
   bots: Bot[];
-  spaces: Space[];
-  spaceId: string | null;
-  onSpace: (id: string, path: string) => void;
   initialBotId: string;
   selectedId: string | null;
   onSelect: (id: string | null) => void;
@@ -200,34 +188,12 @@ export function TasksWorkspace({
     <section className="rk-tasks-workspace" data-testid="tasks-workspace" aria-label={t`Tasks`}>
       <header
         data-testid="conversation-header"
-        className={`rk-tasks-header rk-window-buttons-clear ${desktopDragClass()}`}
+        className={`rk-page-header rk-tasks-header rk-window-buttons-clear ${desktopDragClass()}`}
       >
-        <DropdownMenu>
-          <DropdownMenuTrigger
-            aria-label={t`Account and projects`}
-            className="app-no-drag rk-tasks-space"
-          >
-            <span>{selectedSpaceLabel(spaces, spaceId)}</span>
-            <ChevronDown size={11} />
-          </DropdownMenuTrigger>
-          <DropdownMenuContent>
-            {spaces.map((space) => (
-              <DropdownMenuItem
-                key={space.id}
-                onClick={() => {
-                  const first = space.bots[0];
-                  onSpace(space.id, first ? `/app/${first.id}?view=tasks` : "/onboarding");
-                }}
-              >
-                {selectedSpaceLabel(spaces, space.id)}
-              </DropdownMenuItem>
-            ))}
-          </DropdownMenuContent>
-        </DropdownMenu>
         <Button
           variant="ghost"
           size="icon-sm"
-          className="app-no-drag"
+          className="app-no-drag max-md:-ms-3"
           aria-label={t`Back to chat`}
           onClick={onExit}
         >
@@ -247,7 +213,7 @@ export function TasksWorkspace({
         <Button
           variant="ghost"
           size="icon-sm"
-          className="app-no-drag"
+          className="app-no-drag max-md:hidden"
           aria-label={agentsOpen ? t`Hide Micos` : t`Show Micos`}
           aria-expanded={agentsOpen}
           onClick={onToggleAgents}

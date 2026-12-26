@@ -1,6 +1,6 @@
 import type { Locator, Page } from "@playwright/test";
 import { expect, test } from "@playwright/test";
-import { captureScreenshot, completeOnboarding, openNewSpace, signup } from "./helpers";
+import { captureScreenshot, completeOnboarding, openNewBot, signup } from "./helpers";
 
 function isPresented(error: Locator) {
   return error.evaluate((element) => {
@@ -84,7 +84,7 @@ test("a covered run error is not remembered until it is presented", async ({ pag
   await sendButton.evaluate((button) => (button as HTMLButtonElement).click());
 
   const error = page.getByTestId("composer-error");
-  await expect(error).toContainText("The model provider returned an error.", { timeout: 30_000 });
+  await expect(error).toContainText("Scripted run failure", { timeout: 30_000 });
   expect(await isPresented(error)).toBe(false);
   await captureScreenshot(page, testInfo, "run-error-covered-by-mobile-navigation");
   await page.reload();
@@ -103,7 +103,7 @@ test("a covered run error is not remembered until it is presented", async ({ pag
   if (!nextSendButton) throw new Error("Send button not found");
   await page.getByRole("button", { name: "Open navigation" }).click();
   await nextSendButton.evaluate((button) => (button as HTMLButtonElement).click());
-  await expect(error).toContainText("The model provider returned an error.", { timeout: 30_000 });
+  await expect(error).toContainText("Scripted run failure", { timeout: 30_000 });
 
   await page.getByRole("button", { name: "Close navigation" }).click();
   await expect.poll(() => isPresented(error)).toBe(true);
@@ -122,16 +122,15 @@ test("a covered run error is not remembered until it is presented", async ({ pag
   await page.getByPlaceholder(/^Message /).fill("fail this run");
   const modalSendButton = await page.getByRole("button", { name: "Send" }).elementHandle();
   if (!modalSendButton) throw new Error("Send button not found");
-  await openNewSpace(page);
-  const newSpaceDialog = page.getByRole("dialog", { name: "New project" });
-  await expect(newSpaceDialog).toBeVisible();
+  await openNewBot(page);
+  const createDialog = page.getByTestId("create-bot-dialog");
   await modalSendButton.evaluate((button) => (button as HTMLButtonElement).click());
-  await expect(error).toContainText("The model provider returned an error.", { timeout: 30_000 });
+  await expect(error).toContainText("Scripted run failure", { timeout: 30_000 });
   expect(await isPresented(error)).toBe(false);
   await expect.poll(() => seenRunErrorCount(page)).toBe(recordedErrorCount + 1);
 
-  await newSpaceDialog.getByRole("button", { name: "Cancel" }).click();
-  await expect(newSpaceDialog).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(createDialog).toHaveCount(0);
   await expect.poll(() => isPresented(error)).toBe(true);
   await expect.poll(() => seenRunErrorCount(page)).toBe(recordedErrorCount + 2);
   await page.reload();

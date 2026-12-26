@@ -24,9 +24,10 @@ const POLL_MS = 2_500;
  * a box to answer, through a client bound to that conversation alone (read first, like a tab).
  * It marks the conversation read once its messages are on screen, never on hover.
  */
-export function SideConversationView({ botId, threadId, title, micoName, client, onOpenInChat, onClose, onRead }: {
+export function SideConversationView({ botId, threadId, title, micoName, client, onOpenInChat, onClose, onRead, embedded = false }: {
   botId: string;
-  threadId: string;
+  threadId?: string;
+  embedded?: boolean;
   title: string;
   micoName: string;
   /** Bound to this conversation; never the main chat's client. */
@@ -36,7 +37,8 @@ export function SideConversationView({ botId, threadId, title, micoName, client,
   onRead?: () => void;
 }) {
   const { t } = useLingui();
-  const draftKey = `bot:${botId}:task:${threadId}`;
+  const name = micoName;
+  const draftKey = threadId ? `bot:${botId}:task:${threadId}` : `bot:${botId}`;
   const [snapshot, setSnapshot] = useState<ThreadSnapshot | null>(null);
   const [loadError, setLoadError] = useState("");
   const [draft, setDraft] = useState(() => readComposerDraft(draftKey));
@@ -67,11 +69,11 @@ export function SideConversationView({ botId, threadId, title, micoName, client,
         // The head is the admission read; a full read follows only when something moved.
         const head = await client.threads.head({ botId });
         if (!live) return;
-        if (head.threadId !== threadId) throw new Error(t`The server did not return this conversation.`);
+        if (threadId && head.threadId !== threadId) throw new Error(t`The server did not return this conversation.`);
         if (cursor === null || head.cursor !== cursor) {
           const next = await client.threads.get({ botId });
           if (!live) return;
-          if (next.threadId !== threadId) throw new Error(t`The server did not return this conversation.`);
+          if (next.threadId !== head.threadId || (next.botId != null && next.botId !== botId)) throw new Error(t`The server did not return this conversation.`);
           cursor = next.cursor;
           setSnapshot(next);
         }
@@ -115,7 +117,7 @@ export function SideConversationView({ botId, threadId, title, micoName, client,
 
   async function send() {
     const text = draft.trim();
-    if (!text || sendingRef.current) return;
+    if (!snapshot || loadError || !text || sendingRef.current) return;
     const request = nonce ?? crypto.randomUUID();
     sendingRef.current = true;
     const submission = beginComposerDraftSubmission(draftKey, draft);
@@ -136,8 +138,8 @@ export function SideConversationView({ botId, threadId, title, micoName, client,
     }
   }
 
-  return <div className="flex min-h-0 flex-1 flex-col" data-side-conversation={threadId}>
-    <div className="flex shrink-0 items-center gap-1 border-b border-border px-3 py-1.5">
+  return <div className="flex min-h-0 flex-1 flex-col" data-side-conversation={threadId ?? "main"}>
+    {!embedded && <div className="flex shrink-0 items-center gap-1 border-b border-border px-3 py-1.5">
       <p className="min-w-0 flex-1 truncate text-sm font-medium" dir="auto" title={title}>{title}</p>
       <Button size="sm" variant="ghost" className="h-7 shrink-0 gap-1.5 px-2 font-normal" onClick={onOpenInChat}>
         <MessageCircle size={14} aria-hidden="true" />{t`Open in the chat`}
@@ -145,7 +147,7 @@ export function SideConversationView({ botId, threadId, title, micoName, client,
       <Button size="icon-sm" variant="ghost" className="shrink-0" aria-label={t`Close`} onClick={onClose}>
         <X size={14} aria-hidden="true" />
       </Button>
-    </div>
+    </div>}
     <div ref={scroller} className="rk-scroll flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto px-3 py-3" data-testid="side-conversation-messages">
       {!snapshot && !loadError ? <Spinner className="m-auto" aria-label={t`Loading…`} /> : null}
       {snapshot?.messages.map(message => {
@@ -172,14 +174,14 @@ export function SideConversationView({ botId, threadId, title, micoName, client,
     <form className="shrink-0 border-t border-border p-2" onSubmit={event => { event.preventDefault(); void send(); }}>
       {sendError ? <p role="alert" className="mb-1 text-xs text-destructive">{sendError}</p> : null}
       <div className="flex items-end gap-1.5">
-        <Textarea value={draft} rows={2} aria-label={t`Message ${micoName} in this conversation`}
-          placeholder={t`Message ${micoName} in this conversation`}
+        <Textarea value={draft} rows={embedded ? 1 : 2} aria-label={t`Message ${micoName} in this conversation`}
+          placeholder={embedded ? t`Message ${name}` : t`Message ${micoName} in this conversation`}
           className="max-h-40 min-h-10 flex-1 resize-none text-sm"
           onChange={event => { setDraft(event.target.value); writeComposerDraft(draftKey, event.target.value); setNonce(null); }}
           onKeyDown={event => {
             if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); void send(); }
           }} />
-        <Button type="submit" size="icon-sm" aria-label={t`Send`} disabled={!draft.trim() || sending}>
+        <Button type="submit" size="icon-sm" aria-label={t`Send`} disabled={!snapshot || !!loadError || !draft.trim() || sending}>
           {sending ? <Spinner aria-hidden="true" /> : <ArrowUp size={15} aria-hidden="true" />}
         </Button>
       </div>

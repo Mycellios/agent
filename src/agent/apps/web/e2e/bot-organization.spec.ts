@@ -344,7 +344,7 @@ test("group chats share every context-menu action", async ({ page }, testInfo) =
   });
   await page.reload();
 
-  const sidebar = page.locator("aside").first();
+  const sidebar = page.getByTestId("bots-sidebar");
   const group = sidebar.getByRole("button", { name: /^Group menu/ });
   await group.click({ button: "right" });
   for (const action of [
@@ -367,7 +367,7 @@ test("group chats share every context-menu action", async ({ page }, testInfo) =
 
   await group.click({ button: "right" });
   await page.getByRole("menuitem", { name: "Pin", exact: true }).click();
-  await expect(sidebar.locator('[data-sidebar-group="pinned"]')).toContainText("Group menu");
+  await expect(sidebar.locator('[data-roster-pinned="true"]')).toContainText("Group menu");
 
   await group.click({ button: "right" });
   await page.getByRole("menuitem", { name: "Unpin", exact: true }).click();
@@ -375,9 +375,9 @@ test("group chats share every context-menu action", async ({ page }, testInfo) =
   await page.getByRole("menuitem", { name: "Move to", exact: true }).hover();
   await page
     .getByRole("menu", { name: "Move to", exact: true })
-    .getByRole("menuitem", { name: "New section", exact: true })
+    .getByRole("menuitem", { name: "New folder", exact: true })
     .click();
-  const sectionDialog = page.getByRole("dialog", { name: "New section" });
+  const sectionDialog = page.getByRole("dialog", { name: "New folder" });
   await sectionDialog.getByLabel("Name").fill("Teams");
   await sectionDialog.getByRole("button", { name: "Create" }).click();
   await expect(sidebar.locator('[data-sidebar-group^="section:"]')).toContainText("Group menu");
@@ -406,7 +406,10 @@ test("group chats share every context-menu action", async ({ page }, testInfo) =
   await copy.click({ button: "right" });
   await page.getByRole("menuitem", { name: "Archive", exact: true }).click();
   await expect(sidebar.getByRole("button", { name: /^Group menu copy/ })).toHaveCount(0);
-  await expect(sidebar.getByText("Archived", { exact: true })).toBeVisible();
+  await expect(sidebar.getByText("Archived", { exact: true })).toHaveCount(0);
+  const settings = await openUserSettings(page, "archived-chats");
+  await expect(settings.getByRole("button", { name: /^Restore Group menu copy/ })).toBeVisible();
+  await page.keyboard.press("Escape");
 
   await page.setViewportSize({ width: 390, height: 844 });
   await page.getByRole("button", { name: "Open navigation" }).click();
@@ -417,7 +420,7 @@ test("group chats share every context-menu action", async ({ page }, testInfo) =
 
   await group.click({ button: "right" });
   await page.getByRole("menuitem", { name: "Edit Profile", exact: true }).click();
-  await expect(page.getByTestId("side-panel")).toHaveAttribute("data-panel", "group-settings");
+  await expect(page.locator('[data-testid="side-panel"][data-panel-open="true"]')).toHaveAttribute("data-panel", "group-settings");
 });
 
 test("built-in sidebar headings follow the language without renaming custom sections", async ({

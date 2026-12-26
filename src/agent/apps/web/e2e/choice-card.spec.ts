@@ -101,9 +101,9 @@ test("renders tappable choice buttons and submits the offered action id", async 
   await page.setViewportSize({ width: 1280, height: 720 });
   await seoul.click();
 
-  await expect(page.getByText("Answered: Seoul", { exact: true })).toBeVisible({
-    timeout: 30_000,
-  });
+  const answered = page.getByTestId("answered-question-card");
+  await expect(answered.getByText("Seoul", { exact: true })).toBeVisible({ timeout: 30_000 });
+  await expect(answered.getByTestId("answered-question-row")).toBeVisible();
   await expect(page.getByRole("button", { name: "Seoul", exact: true })).toHaveCount(0);
 
   await expect
@@ -167,7 +167,9 @@ test("a typed reply answers the latest question and resumes its run", async ({
   await composer.fill("Paris");
   await page.keyboard.press("Enter");
 
-  await expect(page.getByText("Answered: Paris", { exact: true })).toBeVisible({ timeout: 30_000 });
+  // The typed reply stays in its own message; the question keeps only its row.
+  await expect(page.getByTestId("answered-question-row")).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByTestId("message-user-bubble").getByText("Paris", { exact: true })).toBeVisible();
   await expect(seoul).toHaveCount(0);
   await expect
     .poll(async () => {

@@ -160,6 +160,7 @@ const desktopBridge = {
     },
   },
   computer: {
+    ade: request => ipcRenderer.invoke("desktop.computer.ade", request),
     prepareTask: request => ipcRenderer.invoke("desktop.computer.prepareTask", request),
     managesHostChoice: true,
     requestAccess: () => ipcRenderer.invoke("desktop.computer.requestAccess"),

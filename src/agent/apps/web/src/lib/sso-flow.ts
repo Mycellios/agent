@@ -46,7 +46,11 @@ export async function runSsoFlow(
   callbackURLs: readonly string[],
   navigation: "popup" | "same-window" = "popup",
 ): Promise<SsoResult> {
-  if (!desktopBridge() || navigation === "same-window") return begin(false, (url) => appPath(url));
+  // Desktop keeps its main window on the app origin. The dedicated Dev
+  // client uses the hosted identity origin, so keep its callback in Electron.
+  const localAccount = window.location?.origin === "http://127.0.0.1:5192";
+  if (!desktopBridge() || (navigation === "same-window" && !localAccount))
+    return begin(false, (url) => appPath(url));
   const nonce = crypto.randomUUID();
   const callbacks = callbackURLs.map((url) => new URL(url, window.location.href));
   const callbackURL = (url: string) => {

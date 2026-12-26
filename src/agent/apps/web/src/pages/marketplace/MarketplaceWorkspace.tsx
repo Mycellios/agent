@@ -69,19 +69,19 @@ export function MarketplaceWorkspace(props: {
   return (
     <section className="rk-marketplace" data-testid="marketplace-workspace">
       <header
-        className={`rk-market-topbar rk-window-buttons-clear ${desktopDragClass()}`}
+        className={`rk-page-header rk-market-topbar rk-window-buttons-clear ${desktopDragClass()}`}
         data-testid="conversation-header"
       >
         <Button
           variant="ghost"
           size="sm"
-          className="app-no-drag rk-market-back"
+          className="app-no-drag max-md:-ms-3 rk-market-back"
           aria-label={t`Back to chat`}
           title={t`Back to chat`}
           onClick={props.onExit}
         >
           <ArrowLeft size={16} aria-hidden="true" />
-          <span className="max-[380px]:hidden">{t`Back to chat`}</span>
+          <span className="max-md:hidden">{t`Back to chat`}</span>
         </Button>
         <span className="rk-market-title">Marketplace</span>
         <Button

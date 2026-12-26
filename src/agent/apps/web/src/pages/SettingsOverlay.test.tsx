@@ -59,34 +59,7 @@ vi.mock("@mycellios/ui-web", () => ({
     return mounted ? <div {...props}>{children}</div> : null;
   },
   DialogTitle: (props: React.ComponentProps<"h2">) => <h2 {...props} />,
-  OptionSelect: ({
-    options,
-    value,
-    onValueChange,
-    "data-testid": testId,
-  }: {
-    options: readonly { value: string; label: string }[];
-    value: string;
-    onValueChange: (value: string) => void;
-    "data-testid"?: string;
-  }) => (
-    <div>
-      <button type="button" data-testid={testId}>
-        {options.find((option) => option.value === value)?.label}
-      </button>
-      {options.map((option) => (
-        <button
-          key={option.value}
-          type="button"
-          role="option"
-          aria-selected={option.value === value}
-          onClick={() => onValueChange(option.value)}
-        >
-          {option.label}
-        </button>
-      ))}
-    </div>
-  ),
+  OptionSelect: () => null,
 }));
 
 vi.mock("./AccountSettingsOverlay", () => ({
@@ -102,62 +75,29 @@ vi.mock("./settings/MicoBehaviorSettings", () => ({ MicoBehaviorSettings: () => 
 vi.mock("./RunLogsSettingsPanel", () => ({
   RunLogsSettingsPanel: () => <p>Execution log panel</p>,
 }));
-const { memoryConfigs, memoryConfigChange, providerConfig, updaterStatus } = vi.hoisted(() => ({
-  memoryConfigs: [] as unknown[],
-  memoryConfigChange: { current: (_config: unknown) => {} },
-  providerConfig: vi.fn(async (_spaceId: string): Promise<unknown> => null),
-  updaterStatus: vi.fn(async (): Promise<unknown> => ({ installKind: "compose" })),
-}));
-const spaceBots = vi.hoisted(() => vi.fn(async (_spaceId: string): Promise<unknown[]> => []));
-vi.mock("../lib/rpc", () => ({
-  rpc: { updater: { status: updaterStatus } },
-  createSpaceRpc: () => ({
+const updaterStatus = vi.hoisted(() => vi.fn(async (): Promise<unknown> => ({ installKind: "compose" })));
+vi.mock("../lib/rpc", () => {
+  const client = {
     mcp: { servers: { list: async () => [] } },
-    memory: { providerConfig: () => providerConfig("") },
-    bots: { list: () => spaceBots("") },
-  }),
-  selectedSpaceId: () => null,
-  rpcForSpace: (spaceId: string) => ({
-    mcp: { servers: { list: async () => [] } },
-    memory: { providerConfig: () => providerConfig(spaceId) },
-    bots: { list: () => spaceBots(spaceId) },
-  }),
-}));
+    spaceSettings: { overrides: async () => [] },
+    updater: { status: updaterStatus },
+  };
+  return { rpc: client, createSpaceRpc: () => client, rpcForSpace: () => client, selectedSpaceId: () => null };
+});
 vi.mock("./settings/ApiKeysSettings", () => ({ ApiKeysSettingsPanel: () => <p>Account keys panel</p> }));
 vi.mock("./BillingSettingsPanel", () => ({ BillingSettingsPanel: () => null }));
 vi.mock("./SkillLibrarySettings", () => ({ SkillLibrarySettings: () => null }));
 vi.mock("./MemorySettingsOverlay", () => ({
-  MemorySettingsOverlay: ({
-    config,
-    onConfigChange,
-  }: {
-    config: unknown;
-    onConfigChange: (config: unknown) => void;
-  }) => {
-    memoryConfigs.push(config);
-    memoryConfigChange.current = onConfigChange;
-    return null;
-  },
-}));
-vi.mock("./SharedChannelsPanel", () => ({ SharedChannelsPanel: () => <div data-testid="shared-channels-panel" /> }));
-vi.mock("./SpaceMembersPanel", () => ({
-  SpaceMembersPanel: ({ spaceName, onLeft }: { spaceName: string; onLeft?: () => void }) => (
-    <button type="button" data-testid="space-members-panel" onClick={() => onLeft?.()}>
-      {spaceName}
-    </button>
+  MemorySettingsOverlay: ({ config }: { config: { provider: string } | null }) => (
+    <p data-testid="memory-panel">{config?.provider}</p>
   ),
 }));
-vi.mock("./SpaceSettingsPanel", () => ({
-  SpaceSettingsPanel: ({
-    space,
-    onDelete,
-  }: {
-    space: { name: string };
-    onDelete: () => Promise<void>;
-  }) => (
-    <button type="button" data-testid="space-settings" onClick={() => void onDelete()}>
-      {space.name}
-    </button>
+vi.mock("./SpaceExportSection", () => ({
+  SpaceExportSection: ({ spaceId }: { spaceId: string }) => <p data-testid="space-export">{spaceId}</p>,
+}));
+vi.mock("./shell/archived-chats", () => ({
+  ArchivedChats: ({ bots, groups }: { bots: unknown[]; groups: unknown[] }) => (
+    <p data-testid="archived-chats">{bots.length + groups.length}</p>
   ),
 }));
 const { scopes, recordScope } = vi.hoisted(() => {
@@ -252,26 +192,6 @@ it("reveals the active section after the settings portal mounts", async () => {
   }
 });
 
-it("opens execution logs from settings with the current space visible", async () => {
-  const view = await render({ section: "logs", space: acme, spaces });
-  try {
-    expect(view.container.textContent).toContain("Execution log panel");
-    expect(
-      view.container
-        .querySelector('[data-testid="settings-nav-logs"]')
-        ?.getAttribute("aria-current"),
-    ).toBe("page");
-    expect(view.container.querySelector('[data-testid="settings-space"]')?.textContent).toContain(
-      "Acme",
-    );
-  } finally {
-    await view.cleanup();
-  }
-});
-
-const acme = { id: "space-a", name: "Acme" };
-const spaces = [acme, { id: "space-b", name: "Beta" }];
-
 async function render(props: Partial<React.ComponentProps<typeof SettingsOverlay>>) {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   const container = document.createElement("div");
@@ -310,57 +230,46 @@ async function render(props: Partial<React.ComponentProps<typeof SettingsOverlay
   };
 }
 
-it("names the space a space-scoped section acts on and switches it in place", async () => {
-  const onSpaceChange = vi.fn();
-  const { container, cleanup } = await render({
-    space: acme,
-    spaces,
-    onSpaceChange,
-    section: "memory",
+const navIds = (container: HTMLElement) =>
+  [...container.querySelectorAll('[data-testid^="settings-nav-"]')].map((item) =>
+    item.getAttribute("data-testid")!.slice("settings-nav-".length),
+  );
+const shownSection = (container: HTMLElement) =>
+  container.querySelector('[data-testid="user-settings"]')?.getAttribute("data-settings-section");
+const archived = {
+  bots: [{ id: "old", name: "Old Mico" }], groups: [],
+  restoreBot: vi.fn(), restoreGroup: vi.fn(), deleteBot: vi.fn(), deleteGroup: vi.fn(),
+} as unknown as NonNullable<React.ComponentProps<typeof SettingsOverlay>["archived"]>;
+
+it("shows one set of account settings, with memory and connections and nothing about projects", async () => {
+  const { container, rerender, cleanup } = await render({
+    archived, currentSpaceId: "home", memoryConfig: { provider: "mem0" } as never, section: "memory",
   });
   try {
-    const trigger = container.querySelector<HTMLButtonElement>('[data-testid="settings-space"]');
-    if (!trigger) throw new Error("Missing space switcher");
-    expect(trigger.textContent).toBe("Acme");
-
-    await act(async () => trigger.click());
-    const options = [...container.querySelectorAll<HTMLButtonElement>('[role="option"]')];
-    expect(options.map((option) => option.textContent)).toEqual(["Acme", "Beta"]);
-
-    await act(async () => options[1]?.click());
-
-    await vi.waitFor(() => expect(onSpaceChange).toHaveBeenCalledWith("space-b"));
+    expect(container.querySelector('[data-testid="memory-panel"]')?.textContent).toBe("mem0");
+    const nav = navIds(container);
+    expect(nav).toEqual(expect.arrayContaining(["general", "memory", "space-mcp", "models", "voice", "confirmations"]));
+    expect(nav.filter((id) => /^space/.test(id))).toEqual(["space-mcp"]);
+    expect(nav.slice(nav.indexOf("profile"), nav.indexOf("billing"))).toEqual(["profile", "archived-chats"]);
+    await rerender({ archived, currentSpaceId: "home", section: "general" });
+    expect(navIds(container)).toEqual(nav);
+    expect(container.textContent).not.toMatch(/project/i);
   } finally {
     await cleanup();
   }
 });
 
-it("opens the Space section for the space it acts on, with the space picker", async () => {
-  const onDeleteSpace = vi.fn(async () => undefined);
-  const { container, cleanup } = await render({
-    space: { ...acme, canDelete: true },
-    spaces,
-    onSpaceChange: vi.fn(),
-    onDeleteSpace,
-    section: "space",
-  });
+it("keeps archived chats and the account export out of a guest's settings", async () => {
+  const { container, rerender, cleanup } = await render({ archived, currentSpaceId: "home", section: "archived-chats" });
   try {
-    const nav = [...container.querySelectorAll('[data-testid^="settings-nav-"]')].map((item) =>
-      item.getAttribute("data-testid"),
-    );
-    expect(nav).toEqual([
-      "settings-nav-space",
-      "settings-nav-memory",
-      "settings-nav-space-mcp",
-      "settings-nav-space-providers",
-      "settings-nav-space-voice",
-      "settings-nav-space-approvals",
-    ]);
-    expect(container.querySelector('[data-testid="settings-space"]')?.textContent).toBe("Acme");
-    const panel = container.querySelector<HTMLButtonElement>('[data-testid="space-settings"]');
-    expect(panel?.textContent).toBe("Acme");
-    await act(async () => panel?.click());
-    expect(onDeleteSpace).toHaveBeenCalledWith("space-a");
+    expect(container.querySelector('[data-testid="archived-chats"]')?.textContent).toBe("1");
+    await rerender({ archived, currentSpaceId: "home", section: "profile" });
+    expect(container.querySelector('[data-testid="space-export"]')?.textContent).toBe("home");
+    await rerender({ currentSpaceId: "home", section: "profile" });
+    expect(container.querySelector('[data-testid="space-export"]')).toBeNull();
+    await rerender({ currentSpaceId: "home", section: "archived-chats" });
+    expect(navIds(container)).not.toContain("archived-chats");
+    expect(shownSection(container)).toBe("general");
   } finally {
     await cleanup();
   }
@@ -456,42 +365,13 @@ it("keeps a linked billing section visible before payments are enabled", async (
   }
 });
 
-it("shows the space name without a switcher when there is only one space", async () => {
-  const { container, cleanup } = await render({
-    space: acme,
-    spaces: [acme],
-    onSpaceChange: vi.fn(),
-    section: "space",
-  });
-  try {
-    expect(container.querySelector('p[data-testid="settings-space"]')?.textContent).toBe("Acme");
-  } finally {
-    await cleanup();
-  }
-});
-
-it("shows no space picker on sections that are not per space", async () => {
-  const { container, cleanup } = await render({
-    space: acme,
-    spaces,
-    onSpaceChange: vi.fn(),
-    section: "general",
-  });
-  try {
-    expect(container.querySelector('[data-testid="settings-space"]')).toBeNull();
-  } finally {
-    await cleanup();
-  }
-});
-
-it("edits the account's models, voice, and confirmations with no space picker", async () => {
+it("edits the account's models, voice, and confirmations", async () => {
   scopes.length = 0;
-  const props = { space: acme, spaces, onSpaceChange: vi.fn() };
-  const { container, rerender, cleanup } = await render({ ...props, section: "models" });
+  const { container, rerender, cleanup } = await render({ section: "models" });
   try {
     for (const section of ["models", "voice", "confirmations"] as const) {
-      await rerender({ ...props, section });
-      expect(container.querySelector('[data-testid="settings-space"]')).toBeNull();
+      await rerender({ section });
+      expect(shownSection(container)).toBe(section);
     }
     expect(new Set(scopes)).toEqual(
       new Set(["models:account", "voice:account", "confirmations:account"]),
@@ -501,141 +381,8 @@ it("edits the account's models, voice, and confirmations with no space picker", 
   }
 });
 
-it("never hands one space's memory config to another space's panel", async () => {
-  const shared = { provider: "mem0", defaultMemoryScope: "shared" };
-  providerConfig.mockImplementation(async (spaceId) => (spaceId === "space-b" ? shared : null));
-  const gamma = { id: "space-c", name: "Gamma" };
-  const props = {
-    space: spaces[1],
-    spaces: [...spaces, gamma],
-    currentSpaceId: "space-a",
-    onSpaceChange: vi.fn(),
-    section: "memory" as const,
-  };
-  const { rerender, cleanup } = await render(props);
-  try {
-    await vi.waitFor(() => expect(memoryConfigs.at(-1)).toBe(shared));
-    memoryConfigs.length = 0;
-    // The parent answers onSpaceChange by passing the new space back in.
-    await rerender({ ...props, space: gamma });
-    await vi.waitFor(() => expect(memoryConfigs.at(-1)).toBeNull());
-    expect(memoryConfigs).not.toContain(shared);
-  } finally {
-    await cleanup();
-  }
-});
-
-it("withholds memory connection controls after a failed load and retries the edited space", async () => {
-  memoryConfigs.length = 0;
-  providerConfig.mockReset();
-  providerConfig.mockRejectedValueOnce(new Error("Memory service unavailable"));
-  let resolveRetry: (config: unknown) => void = () => undefined;
-  providerConfig.mockImplementationOnce(
-    () =>
-      new Promise((resolve) => {
-        resolveRetry = resolve;
-      }),
-  );
-  const onMemoryConfigChange = vi.fn();
-  const { container, cleanup } = await render({
-    space: spaces[1],
-    currentSpaceId: "space-a",
-    section: "memory",
-    onMemoryConfigChange,
-  });
-  try {
-    await vi.waitFor(() => expect(container.textContent).toContain("Memory service unavailable"));
-    expect(memoryConfigs).not.toContain(null);
-    const rendersBeforeRetry = memoryConfigs.length;
-    const retry = [...container.querySelectorAll("button")].find(
-      (button) => button.textContent === "Retry",
-    );
-    expect(retry).toBeDefined();
-    await act(async () => retry?.click());
-    await vi.waitFor(() =>
-      expect(container.textContent).not.toContain("Memory service unavailable"),
-    );
-    expect(memoryConfigs.length).toBeGreaterThan(rendersBeforeRetry);
-    expect(memoryConfigs.at(-1)).toBeUndefined();
-    expect(providerConfig.mock.calls.map(([spaceId]) => spaceId)).toEqual(["space-b", "space-b"]);
-    const config = { provider: "mem0", defaultMemoryScope: "shared" };
-    await act(async () => resolveRetry(config));
-    await vi.waitFor(() => expect(memoryConfigs.at(-1)).toBe(config));
-    expect(container.textContent).not.toContain("Retry");
-    expect(onMemoryConfigChange).not.toHaveBeenCalled();
-  } finally {
-    await cleanup();
-  }
-});
-
-it("keeps another space's saved memory config when an older read lands after it", async () => {
-  memoryConfigs.length = 0;
-  let resolveRead: (config: unknown) => void = () => undefined;
-  providerConfig.mockReset().mockImplementationOnce(
-    () =>
-      new Promise((resolve) => {
-        resolveRead = resolve;
-      }),
-  );
-  const { cleanup } = await render({
-    space: spaces[1],
-    currentSpaceId: "space-a",
-    section: "memory",
-  });
-  try {
-    await vi.waitFor(() => expect(providerConfig).toHaveBeenCalledTimes(1));
-    const saved = { provider: "mem0", defaultMemoryScope: "shared" };
-    await act(async () => memoryConfigChange.current(saved));
-    await vi.waitFor(() => expect(memoryConfigs.at(-1)).toBe(saved));
-    await act(async () => resolveRead(null));
-    // Query updates reach components on a timer; let any late write land.
-    await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
-    expect(memoryConfigs.at(-1)).toBe(saved);
-  } finally {
-    await cleanup();
-  }
-});
-
 const updatesNav = (container: HTMLElement) =>
   container.querySelector('[data-testid="settings-nav-updates"]');
-
-it("loads the edited Space's Micos rather than showing an empty current-Space roster", async () => {
-  spaceBots
-    .mockReset()
-    .mockResolvedValue([
-      { id: "foreign-mico", spaceId: "space-b", name: "Other Space Mico", notifyOnFinish: true },
-    ]);
-  const view = await render({ space: spaces[1], currentSpaceId: "space-a", section: "agents" });
-  try {
-    await vi.waitFor(() => expect(view.container.textContent).toContain("Other Space Mico"));
-    expect(spaceBots).toHaveBeenCalledWith("space-b");
-    expect(view.container.textContent).not.toContain("No Micos here yet.");
-  } finally {
-    await view.cleanup();
-  }
-});
-
-it("does not report an empty roster when another Space's Mico read fails, and retries that Space", async () => {
-  spaceBots
-    .mockReset()
-    .mockRejectedValueOnce(new Error("Mico list unavailable"))
-    .mockResolvedValue([
-      { id: "retried-mico", spaceId: "space-b", name: "Recovered Mico", notifyOnFinish: true },
-    ]);
-  const view = await render({ space: spaces[1], currentSpaceId: "space-a", section: "agents" });
-  try {
-    await vi.waitFor(() => expect(view.container.querySelector('[role="alert"]')).not.toBeNull());
-    expect(view.container.textContent).not.toContain("No Micos here yet.");
-    const retry = [...view.container.querySelectorAll("button")].find(
-      (button) => button.textContent === "Retry",
-    );
-    await act(async () => retry!.click());
-    await vi.waitFor(() => expect(view.container.textContent).toContain("Recovered Mico"));
-    expect(spaceBots.mock.calls.map(([id]) => id)).toEqual(["space-b", "space-b"]);
-  } finally {
-    await view.cleanup();
-  }
-});
 
 it("offers client updates in web without requesting server deployment authority", async () => {
   const { container, cleanup } = await render({});
@@ -676,63 +423,6 @@ it("opens model connections from Micos without leaving the settings flow", async
   } finally { await view.cleanup(); }
 });
 
-const navIds = (container: HTMLElement) =>
-  [...container.querySelectorAll("[data-testid^=\"settings-nav-\"]")].map((item) =>
-    item.getAttribute("data-testid"),
-  );
-
-it("adds Channels and Members to a Space other than Personal only while the deployment enables them", async () => {
-  const view = await render({ space: acme, spaces, section: "space", spaceMembersEnabled: true });
-  try {
-    expect(navIds(view.container).slice(0, 3)).toEqual([
-      "settings-nav-space",
-      "settings-nav-space-channels",
-      "settings-nav-space-members",
-    ]);
-    await view.rerender({ space: { ...acme, isDefault: true }, spaces, section: "space-members", spaceMembersEnabled: true });
-    expect(navIds(view.container)).not.toContain("settings-nav-space-members");
-    expect(navIds(view.container)).not.toContain("settings-nav-space-channels");
-    expect(view.container.querySelector("[data-testid=\"space-members-panel\"]")).toBeNull();
-    await view.rerender({ space: acme, spaces, section: "space-members" });
-    expect(navIds(view.container)).not.toContain("settings-nav-space-members");
-    expect(navIds(view.container)).not.toContain("settings-nav-space-channels");
-    expect(
-      view.container.querySelector("[data-testid=\"user-settings\"]")?.getAttribute("data-settings-section"),
-    ).toBe("space");
-  } finally {
-    await view.cleanup();
-  }
-});
-
-it("opens channels and members of a Space someone else owns, without the Space picker", async () => {
-  const onLeaveSpace = vi.fn();
-  const view = await render({
-    space: { id: "space-shared", name: "Launch", role: "member" },
-    spaces,
-    onSpaceChange: vi.fn(),
-    section: "memory",
-    spaceMembersEnabled: true,
-    onLeaveSpace,
-  });
-  try {
-    expect(navIds(view.container)).toEqual(["settings-nav-space-channels", "settings-nav-space-members", "settings-nav-api-keys"]);
-    expect(view.container.querySelector('[data-testid="user-settings"]')?.getAttribute("data-settings-section"))
-      .toBe("space-channels");
-    await view.rerender({ space: { id: "space-shared", name: "Launch", role: "member" }, spaces,
-      section: "space-members", spaceMembersEnabled: true, onLeaveSpace });
-    const panel = view.container.querySelector<HTMLButtonElement>("[data-testid=\"space-members-panel\"]");
-    expect(panel?.textContent).toBe("Launch");
-    expect(view.container.querySelector("[data-testid=\"settings-space\"]")?.tagName).toBe("P");
-    await act(async () => panel?.click());
-    expect(onLeaveSpace).toHaveBeenCalledWith("space-shared");
-    await view.rerender({ space: { id: "space-shared", name: "Launch", role: "member" }, spaces,
-      section: "api-keys", spaceMembersEnabled: true });
-    expect(view.container.textContent).toContain("Account keys panel");
-  } finally {
-    await view.cleanup();
-  }
-});
-
 it("starts talking before opening either advanced voice section", async () => {
   const onOpenVoice = vi.fn();
   const { container, cleanup } = await render({ section: "voice", onOpenVoice });
@@ -753,7 +443,7 @@ it("starts talking before opening either advanced voice section", async () => {
   }
 });
 
-it("opens API keys from General without selecting a Space or loading Micos", async () => {
+it("opens API keys from General directly", async () => {
   const onSectionChange = vi.fn();
   const view = await render({ section: "general", onSectionChange });
   try {
@@ -762,6 +452,5 @@ it("opens API keys from General without selecting a Space or loading Micos", asy
     await act(async () => button!.click());
     expect(onSectionChange).toHaveBeenCalledWith("api-keys");
     expect(view.container.textContent).toContain("Account keys panel");
-    expect(view.container.querySelector('[data-testid="settings-space"]')).toBeNull();
   } finally { await view.cleanup(); }
 });

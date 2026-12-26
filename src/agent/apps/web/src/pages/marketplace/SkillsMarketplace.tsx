@@ -197,7 +197,7 @@ export function SkillsMarketplace({ bots }: { bots: Bot[] }) {
             <Trans>Instructions that teach a Mico a task or a tool.</Trans>
           </p>
         </div>
-        <fieldset className="rk-market-segments" aria-label={t`Skill source`}>
+        <fieldset className="rk-segments" aria-label={t`Skill source`}>
           {[
             ["all", t`All entries`],
             ["catalog", t`Catalog`],

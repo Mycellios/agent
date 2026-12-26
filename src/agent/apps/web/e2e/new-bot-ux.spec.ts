@@ -1,7 +1,14 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Locator } from "@playwright/test";
 import { captureScreenshot, completeOnboarding, createBotFromPicker, rpc, signup } from "./helpers";
 
-test("create opens dialog, then empty chat; picker lists bots; sidebar collapses", async ({
+async function expectCreationActions(picker: Locator) {
+  await expect(picker.locator('[data-testid^="create-new-"]')).toHaveText([
+    "New chat", "New Mico", "New group",
+  ]);
+  await expect(picker.locator('input, [data-testid^="picker-bot-"]')).toHaveCount(0);
+}
+
+test("create opens dialog, then empty chat; picker shows three creation actions; sidebar collapses", async ({
   page,
 }, testInfo) => {
   const stamp = Date.now();
@@ -13,23 +20,14 @@ test("create opens dialog, then empty chat; picker lists bots; sidebar collapses
   const picker = page.getByTestId("bot-create-picker");
   await expect(page.getByTestId("create-menu-trigger")).toBeVisible();
   await page.keyboard.press("ControlOrMeta+n");
-  await expect(picker.getByPlaceholder("Search")).toBeFocused();
-  await page.keyboard.press("Escape");
+  await expect(page.getByRole("textbox", { name: "Write to start" })).toBeVisible();
   await expect(picker).toHaveCount(0);
+  await page.goBack();
 
   await page.getByTestId("create-menu-trigger").click();
   await expect(picker).toBeVisible();
-  await expect(picker.getByPlaceholder("Search")).toBeVisible();
-  await expect(picker.getByTestId("create-new-bot")).toBeVisible();
-  await expect(picker.getByText("Mico", { exact: true })).toBeVisible();
-  await captureScreenshot(page, testInfo, "plus-picker-bots");
-
-  await picker.getByPlaceholder("Search").focus();
-  await page.keyboard.press("ArrowDown");
-  await expect(picker.locator('[data-slot="command-item"][data-selected="true"]')).toContainText(
-    "New group chat",
-  );
-  await captureScreenshot(page, testInfo, "plus-picker-highlight");
+  await expectCreationActions(picker);
+  await captureScreenshot(page, testInfo, "plus-picker-actions");
 
   await picker.getByTestId("create-new-bot").click();
   const createDialog = page.getByTestId("create-bot-dialog");
@@ -98,18 +96,7 @@ test("create opens dialog, then empty chat; picker lists bots; sidebar collapses
   await page.getByTestId("create-menu-trigger").click();
   await expect(picker).toBeVisible();
 
-  const spaceInfo = picker.getByTestId("picker-info-space");
-  await expect.poll(() => spaceInfo.evaluate((el) => getComputedStyle(el).opacity)).toBe("0");
-  await picker.getByTestId("create-new-space").hover();
-  await expect.poll(() => spaceInfo.evaluate((el) => getComputedStyle(el).opacity)).toBe("1");
-  await spaceInfo.hover();
-  const spaceTooltip = page
-    .locator('[data-slot="tooltip-content"]')
-    .filter({ hasText: "Keep related Micos, conversations, files and memory together." });
-  await expect(spaceTooltip).toBeVisible();
-  await captureScreenshot(page, testInfo, "picker-space-info-tooltip");
-  await page.mouse.move(0, 0);
-  await expect(spaceTooltip).toHaveCount(0);
+  await expectCreationActions(picker);
   await page.keyboard.press("Escape");
   await expect(picker).toHaveCount(0);
 
@@ -137,7 +124,7 @@ test("a stale roster refresh started before creation keeps the new bot selected"
 }, testInfo) => {
   await signup(page, `stale-create-${Date.now()}@mycellios.test`, "password12", "Stale Create");
   await completeOnboarding(page);
-  await expect(page.getByPlaceholder("Message Mico")).toBeVisible();
+  await expect(page.getByPlaceholder(/^Message (Coordinator|Mico)$/)).toBeVisible();
 
   let markReady!: () => void;
   let releaseList!: () => void;
@@ -238,7 +225,7 @@ test("later bot waits before showing the focus card; sending cancels it", async 
   await expect(page.getByText("What do you want me on first?", { exact: true })).toHaveCount(0);
 });
 
-test("creation actions stay visible above a long bot list", async ({ page }, testInfo) => {
+test("creation menu stays compact with a long roster", async ({ page }, testInfo) => {
   await signup(page, `create-menu-${Date.now()}@mycellios.test`, "password12", "Create menu");
   await completeOnboarding(page);
   await page.goto("/app");
@@ -256,22 +243,12 @@ test("creation actions stay visible above a long bot list", async ({ page }, tes
   await page.getByTestId("create-menu-trigger").click();
   const picker = page.getByTestId("bot-create-picker");
   const group = picker.getByTestId("create-new-group");
-  const space = picker.getByTestId("create-new-space");
-  const firstBot = picker.locator('[data-testid^="picker-bot-"]').first();
-  await expect(picker.locator('[data-testid^="picker-bot-"]')).toHaveCount(13);
-  const groupBox = await group.boundingBox();
-  const botBox = await firstBot.boundingBox();
-  expect(groupBox!.y).toBeLessThan(botBox!.y);
-  await picker.locator('[data-testid^="picker-bot-"]').last().scrollIntoViewIfNeeded();
+  await expectCreationActions(picker);
   await expect(group).toBeInViewport();
-  await expect(space).toBeInViewport();
   await captureScreenshot(page, testInfo, "create-menu-long-roster");
   await page.setViewportSize({ width: 900, height: 360 });
-  const lastBot = picker.locator('[data-testid^="picker-bot-"]').last();
-  await lastBot.scrollIntoViewIfNeeded();
-  await expect(lastBot).toBeInViewport({ ratio: 1 });
+  await expect(picker.getByTestId("create-new-chat")).toBeInViewport({ ratio: 1 });
   await expect(group).toBeInViewport({ ratio: 1 });
-  await expect(space).toBeInViewport({ ratio: 1 });
   await captureScreenshot(page, testInfo, "create-menu-short-window");
   await group.click();
   await expect(page.getByTestId("side-panel")).toHaveAttribute("data-panel", "create-group");

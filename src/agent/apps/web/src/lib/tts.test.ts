@@ -9,19 +9,9 @@ afterEach(() => {
 });
 
 function stubSelectedSpace(id: string) {
-  const store = new Map<string, string>([["mycellios:space-id", id]]);
-  const localStorage = {
-    getItem: (key: string) => store.get(key) ?? null,
-    setItem: (key: string, value: string) => {
-      store.set(key, value);
-    },
-    removeItem: (key: string) => {
-      store.delete(key);
-    },
-  };
-  vi.stubGlobal("window", { localStorage });
-  vi.stubGlobal("localStorage", localStorage);
-  return (next: string) => store.set("mycellios:space-id", next);
+  const chatWindow = { kind: "floating", spaceId: id };
+  vi.stubGlobal("window", { mycelliosDesktop: { chatWindow } });
+  return (next: string) => { chatWindow.spaceId = next; };
 }
 
 describe("Speaker", () => {

@@ -24,7 +24,7 @@ export function CloudAgentCard({
               block.status === "failed"
                 ? "text-destructive"
                 : block.status === "finished"
-                  ? "text-success"
+                  ? "text-success-text"
                   : "text-muted-foreground"
             }
           >
