@@ -8853,6 +8853,21 @@ msgstr ""
 msgid "All Micos can use {name}"
 msgstr ""
 
+#: src/pages/McpServersOverlay.tsx
+#: src/pages/marketplace/BuiltinMicoAccess.tsx
+msgid "All Micos by default"
+msgstr "默认允许所有 Micos 使用"
+
+#: src/pages/McpServersOverlay.tsx
+#: src/pages/marketplace/BuiltinMicoAccess.tsx
+msgid "Exceptions apply only to the listed Micos. They do not affect other projects or new Micos."
+msgstr "例外设置仅适用于列表中的 Micos，不会影响其他项目或新增的 Micos。"
+
+#: src/pages/McpServersOverlay.tsx
+#: src/pages/marketplace/BuiltinMicoAccess.tsx
+msgid "Selected tools only. Turning access back on grants all tools."
+msgstr "仅限所选工具。重新开启访问权限后，即可使用所有工具。"
+
 #: src/pages/PluginsOverlay.tsx
 msgid "To use {composioHint}, connect your Composio account. Sign in once and your Micos can use it."
 msgstr "要使用 {composioHint}，请连接你的 Composio 账户。登录一次，你的 Mico 就能使用它。"
