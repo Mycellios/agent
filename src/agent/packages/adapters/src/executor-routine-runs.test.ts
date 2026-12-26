@@ -26,6 +26,7 @@ type ThreadShape = {
   taskKey: string | null;
 };
 
+
 const MAIN: ThreadShape = {
   id: "main",
   botId: "bot-1",
@@ -197,10 +198,10 @@ async function turn(
     deploymentSettings: {
       findUnique: vi.fn(async () => ({
         defaultModelProvider: "openrouter",
-        defaultModelId: "fixture-model",
+        defaultModelId: options.boat ? "openai/gpt-4o" : "fixture-model",
       })),
     },
-    taughtSkill: { findMany: vi.fn(async () => []) },
+    taughtSkill: { findFirst: vi.fn(async () => null), findMany: vi.fn(async () => []) },
     agentSecret: { findMany: vi.fn(async () => []) },
     botSecret: { findMany: vi.fn(async () => []) },
     agentSkill: { findMany: vi.fn(async () => []) },
@@ -242,7 +243,7 @@ async function turn(
     deploymentModelKey: "fixture-model-key",
     contextStrategy: "retrieval",
     prisma,
-    runtime: { describe: () => ({ capabilities: { scripted: !!options.boat } }), run: runtimeRun },
+    runtime: { describe: () => ({ capabilities: { scripted: false } }), run: runtimeRun },
     sandbox: {
       describe: () => ({ id: options.boat ? "boat" : "desktop", capabilities: { graphical: !!options.boat } }),
       observe, act, releaseScreen,
@@ -288,20 +289,20 @@ describe("routine runs in their own conversation", () => {
   );
 
   it("acts on a private display and closes it after a successful scheduled run", async () => {
-    const { act, releaseScreen } = await turn(ROUTINE, {
+    const { act, releaseScreen, results } = await turn(ROUTINE, {
       trigger: "routine", boat: true,
       calls: [{ name: "computer_act", args: { actions: [{ kind: "click", x: 10, y: 20 }], observe: false } }],
     });
     const display = expect.objectContaining({ routineDesktopId: "routine:bot-1", botId: "bot-1" });
-    expect(act).toHaveBeenCalledWith(expect.anything(), expect.anything(), display);
+    expect(act, JSON.stringify(results)).toHaveBeenCalledWith(expect.anything(), expect.anything(), display);
     expect(releaseScreen).toHaveBeenCalledWith(expect.anything(), display);
   });
 
   it("releases the same fenced routine display after a failed capture", async () => {
-    const { observe, releaseScreen } = await turn(ROUTINE, {
+    const { observe, releaseScreen, results } = await turn(ROUTINE, {
       trigger: "routine", boat: true, calls: [{ name: "computer_observe", args: {} }],
     });
-    expect(observe).toHaveBeenCalledWith(expect.objectContaining({ kind: "boat" }),
+    expect(observe, JSON.stringify(results)).toHaveBeenCalledWith(expect.objectContaining({ kind: "boat" }),
       expect.objectContaining({ routineDesktopId: "routine:bot-1", screenLeaseId: expect.stringMatching(/^run-1:/), botId: "bot-1" }));
     const [, display] = observe.mock.calls[0] as unknown as [unknown, { routineDesktopId: string }];
     expect(releaseScreen).toHaveBeenCalledWith(expect.anything(),
