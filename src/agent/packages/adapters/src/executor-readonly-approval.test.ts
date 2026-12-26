@@ -342,7 +342,7 @@ function fixture({
   let outsideSteering = false;
   let offeredTools: string[] = [];
   const appControl = vi.fn(async () => ({ ok: true, confirmed: true, data: {} }));
-  const passwordManager = vi.fn(async () => ({ ok: true, env: "SITE_PASSWORD" }));
+  const passwordManager = vi.fn(async (): Promise<unknown> => ({ ok: true, env: "SITE_PASSWORD" }));
   const t3Code = vi.fn(async () => ({ ok: true, threads: [] }));
   const chromeTabsClient = {
     available: vi.fn(async () => ({
@@ -509,7 +509,7 @@ function fixture({
     chatGroup: { findMany: vi.fn(async () => []), findUnique: vi.fn(async () => null) },
     botSection: { findMany: vi.fn(async () => []) },
     agentSecret: { findMany: vi.fn(async () => []) },
-    botSecret: { findMany: vi.fn(async () => []) },
+    botSecret: { findFirst: vi.fn(async () => null), findMany: vi.fn(async () => []) },
     agentSkill: { findMany: vi.fn(async () => []) },
     scratchpadItem: { findMany: vi.fn(async () => []) },
     spaceSettingOverride: {
@@ -665,7 +665,7 @@ function fixture({
       ...(pcAppControl === undefined
         ? {}
         : {
-            environment: async () => ({ platform: "win32", home: "C:/Users/test", shell: "powershell.exe", ...(pcAppControl ? { appControl: true } : {}), ...(pcPasswords ? { passwordManager: 1 } : {}), ...(pcT3 ? { t3Code: 1 } : {}) }),
+            environment: async () => ({ platform: "win32", home: "C:/Users/test", shell: "powershell.exe", ...(pcAppControl ? { appControl: true } : {}), ...(pcPasswords ? { passwordManager: 1, managedVault: 1 } : {}), ...(pcT3 ? { t3Code: 1 } : {}) }),
             appControl,
             passwordManager,
             t3Code,
@@ -4378,4 +4378,16 @@ it("debounces a private main-chat follow-up independently of ordinary memory", a
     .find(entry => entry.replaceKey === "follow-up:review:thread-1");
   expect(job?.availableAt.getTime()).toBeGreaterThanOrEqual(before + 60_000);
   expect(job).toMatchObject({ payload: { threadId: "thread-1", followUp: "review" } });
+});
+
+it.each([true, false])("checks managed command metadata before protected input (ready %s)", async (ready) => {
+  const f = fixture({ name: "request_secret", builtin: true, pcAppControl: false, pcPasswords: true });
+  f.passwordManager.mockResolvedValue({ ok: ready, match: true, extra: "fake-private-canary" });
+  f.setCalls([{ name: "request_secret", args: { label: "Site", credential: {
+    name: "site_password", auth: { type: "command" },
+  } }, executionId: "call-managed" }]);
+  await f.run();
+  expect(f.passwordManager).toHaveBeenCalledWith(expect.anything(), { op: "check_ia", query: "site_password" }, expect.anything());
+  expect(JSON.stringify(f.results)).toContain(ready ? "Possible managed credential" : "Managed vault check unavailable");
+  expect(JSON.stringify(f.results)).not.toContain("fake-private-canary");
 });

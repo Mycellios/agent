@@ -1,3 +1,5 @@
+import { homedir } from "node:os";
+import path from "node:path";
 import { z } from "zod";
 import {
   type CliRunner,
@@ -48,6 +50,7 @@ export const passwordEnvName = z
 
 const manager = z.enum(PASSWORD_MANAGER_KINDS);
 export const passwordManagerRequest = z.discriminatedUnion("op", [
+  z.object({ op: z.literal("check_ia"), query: z.string().regex(/^[a-z][a-z0-9_-]{0,63}$/) }),
   z.object({ op: z.literal("search"), query: z.string().trim().min(1).max(128), manager: manager.optional() }),
   z.object({
     op: z.literal("use"),
@@ -155,6 +158,15 @@ export class PasswordManagerHost {
     return PASSWORD_MANAGER_KINDS.filter((kind) => Boolean(this.#cli(kind)));
   }
 
+  // Never switch the existing CLI identity or search a personal vault automatically.
+  managedVault(file = this.#cli("1password")) {
+    const expected = process.platform === "win32"
+      ? path.join(homedir(), "AppData/Local/Nodecodex/1PasswordAutomation/op.exe")
+      : path.join(homedir(), ".local/bin/op");
+    return !this.options.command && file === expected && (process.platform === "win32" ||
+      (process.platform === "linux" && process.env.MIGRATION_OP_BINARY === expected));
+  }
+
   #cli(kind: PasswordManagerKind) {
     return (this.options.find ?? ((value) => findPasswordManagerCli(value)))(kind);
   }
@@ -201,6 +213,21 @@ export class PasswordManagerHost {
   ): Promise<PasswordToolResult> {
     if (!scope.runId) return { ok: false, code: "invalid", error: "Passwords can only be used inside a Mico's turn." };
     try {
+      if (request.op === "check_ia") {
+        if (!this.managedVault() || signal.aborted)
+          return { ok: false, code: "unavailable", error: "Managed vault unavailable." };
+        const file = this.#cli("1password");
+        if (!file || !this.managedVault(file))
+          return { ok: false, code: "unavailable", error: "Managed vault unavailable." };
+        const source = new PasswordManagerSource({
+          kind: "1password", command: { file }, approve: async () => false,
+          ...(this.options.run ? { run: this.options.run } : {}),
+        });
+        const match = await source.hasManagedCandidate(request.query);
+        if (signal.aborted || !this.managedVault())
+          return { ok: false, code: "unavailable", error: "Managed vault unavailable." };
+        return { ok: true, match };
+      }
       return request.op === "search"
         ? await this.#search({ botId: scope.botId, runId: scope.runId, botName: scope.botName }, request, signal)
         : await this.#use({ botId: scope.botId, runId: scope.runId, botName: scope.botName }, request, signal);

@@ -298,6 +298,21 @@ export class PasswordManagerSource {
     if (opened && this.options.kind === "bitwarden") void this.cli(["lock"], {}, 4096).catch(() => undefined);
   }
 
+  async hasManagedCandidate(name: string): Promise<boolean> {
+    if (this.options.kind !== "1password") throw new PasswordManagerError("invalid", "Unsupported manager.");
+    const result = await this.cli(["item", "list", "--vault", "IA", "--format", "json"], {}, 8 * 1024 * 1024);
+    const items = result.code === 0 ? parseJson(result.stdout) : undefined;
+    if (!Array.isArray(items)) throw new PasswordManagerError("failed", "Managed vault unavailable.");
+    const key = (value: string) => value.toLowerCase().replace(/[ _-]/g, "_");
+    return items.some((value) => {
+      const item = record(value);
+      if (record(item.vault).name !== "IA" || typeof item.title !== "string" ||
+          !ONEPASSWORD_ID.test(boundedText(item.id)) || item.state !== "ACTIVE")
+        throw new PasswordManagerError("failed", "Unconfirmed managed metadata.");
+      return key(item.title) === key(name) && ["LOGIN", "PASSWORD", "API_CREDENTIAL"].includes(String(item.category));
+    });
+  }
+
   /** Item titles and field labels matching the query; values are dropped as soon as they are parsed. */
   async search(query: string, limit = 20): Promise<PasswordManagerItem[]> {
     const needle = query.trim().toLowerCase().slice(0, 128);
