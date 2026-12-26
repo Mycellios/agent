@@ -14,6 +14,26 @@ import { ENDPOINT_SILENCE_MS, setSpeechRecognizer, stop as stopDictation } from 
 import { activateUiLocale, getActiveUiLocale } from "./i18n";
 import type { UiLocale } from "./ui-locale";
 
+const audio = vi.hoisted(() => ({
+  permission: vi.fn(async () => ({ granted: true })),
+  mode: vi.fn(async () => undefined as void),
+  prepare: vi.fn(async () => undefined as void),
+  record: vi.fn(),
+  release: vi.fn(),
+}));
+vi.mock("expo-audio", () => ({
+  AudioModule: {
+    requestRecordingPermissionsAsync: audio.permission,
+    AudioRecorder: class {
+      prepareToRecordAsync = audio.prepare;
+      record = audio.record;
+      stop = async () => undefined;
+      release = audio.release;
+    },
+  },
+  RecordingPresets: { HIGH_QUALITY: {} },
+  setAudioModeAsync: audio.mode,
+}));
 vi.mock("./monitoring", () => ({ reportMobileError: vi.fn() }));
 vi.mock("expo-file-system", () => ({ File: class {}, Paths: {} }));
 vi.mock("./voice", () => ({ speakText: vi.fn(), stopSpeaking: vi.fn() }));
@@ -123,6 +143,65 @@ function fakes(opts: { onDevice?: boolean } = {}) {
 afterEach(() => endCall());
 
 describe("mobile call session", () => {
+  it.each(["permission", "mode", "prepare"] as const)(
+    "never starts the fallback microphone after hang-up during %s", async stage => {
+      const gate = deferred<void>();
+      const fake = fakes();
+      const { record: _record, ...overrides } = fake.deps;
+      vi.clearAllMocks();
+      if (stage === "permission") audio.permission.mockImplementationOnce(async () => {
+        await gate.promise;
+        return { granted: true };
+      });
+      else audio[stage].mockReturnValueOnce(gate.promise);
+      startCall({ botId: "bot-1", botName: "Ada" }, overrides);
+      await vi.waitFor(() => expect(audio[stage]).toHaveBeenCalledOnce());
+      endCall();
+      gate.resolve();
+      await flush();
+      expect(audio.record).not.toHaveBeenCalled();
+      expect(audio.release).toHaveBeenCalledTimes(stage === "prepare" ? 1 : 0);
+      expect(fake.send).not.toHaveBeenCalled();
+    },
+  );
+
+  it("stops the spoken answer immediately when the caller hangs up", async () => {
+    const fake = fakes();
+    startCall({ botId: "bot-1", botName: "Ada", greeting: "Parte privado" }, fake.deps);
+    await flush();
+    expect(fake.spoken).toEqual(["Parte privado"]);
+    endCall();
+    expect(fake.stopSpeaking).toHaveBeenCalledOnce();
+    await flush();
+    expect(fake.recordings).toHaveLength(0);
+  });
+
+  it("keeps the microphone closed until the latest reply finishes", async () => {
+    const fake = fakes();
+    startCall({ botId: "bot-1", botName: "Ada", greeting: "Inicio" }, fake.deps);
+    await flush();
+    fake.replyWith("new", "Segundo mensaje");
+    fake.speeches[0]!.resolve();
+    await flush();
+    expect(getSnapshot()?.phase).toBe("speaking");
+    expect(fake.recordings).toHaveLength(0);
+    fake.speeches[1]!.resolve();
+    await flush();
+    expect(fake.recordings).toHaveLength(1);
+  });
+
+  it("drops a late reply from a closed call to the same bot", async () => {
+    const old = fakes();
+    const next = fakes();
+    startCall({ botId: "bot-1", botName: "Ada" }, old.deps);
+    await flush();
+    startCall({ botId: "bot-1", botName: "Ada" }, next.deps);
+    await flush();
+    old.replyWith("old", "Parte de la llamada anterior");
+    expect(next.spoken).toHaveLength(0);
+    expect(getSnapshot()?.phase).toBe("listening");
+  });
+
   it("keeps a hands-free conversation for ten simulated minutes without duplicate sends", async () => {
     vi.useFakeTimers();
     try {

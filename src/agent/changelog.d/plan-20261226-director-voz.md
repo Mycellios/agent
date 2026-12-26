@@ -1,5 +1,6 @@
 ### Fixed
 
+- Mobile calls stop their own speech on hang-up and ignore late microphone starts and replies from a previous call.
 - Web calls wait for complete playback of a plain approval before accepting a spoken decision. Requests with additional details require on-screen review.
 - Live calls distinguish cancelled, pending and unavailable results, and skip internal drafts when recalling prior conversations.
 - Live voice releases the microphone at hang-up and waits for outstanding requests before filing the call summary.
