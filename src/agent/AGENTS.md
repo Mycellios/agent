@@ -1320,6 +1320,9 @@
   tab for its exact waiting run and takes control under the existing lease. Never
   silently open another tab when that target is gone. Update the API, supervisor
   and computer image together. Verify the supervisor, helper, and browser handoff tests.
+  On isolated Boat computers, private owner routines can observe and act on a
+  separate display per Mico. Reset its temporary profile on each new lease, keep it outside backups,
+  release it even on cancellation and never offer interactive takeover.
   A routine can opt into a headless browser only in its own conversation on a managed
   isolated Docker computer. Fresh routine runs that would use This PC or a shared
   computer pin a private server workspace under the run lease and use a server Pi

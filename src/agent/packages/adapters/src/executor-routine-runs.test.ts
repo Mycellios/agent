@@ -13,7 +13,8 @@ import { ROUTINE_RUN_SCHEDULE_UPDATE_ERROR } from "./schedule-tools.js";
 vi.mock("./computer-lifecycle.js", async (importOriginal) => ({
   ...(await importOriginal<typeof ComputerLifecycleModule>()),
   acquireComputerExecutionLease: async () => null,
-  provisionComputer: async () => ({ id: "computer-1", kind: "desktop" }),
+  provisionComputer: async (_deps: unknown, _id: string, context: { isolatedWorkspace?: boolean }) =>
+    ({ id: "computer-1", kind: context.isolatedWorkspace ? "boat" : "desktop" }),
 }));
 
 type ThreadShape = {
@@ -64,6 +65,7 @@ async function turn(
   thread: ThreadShape,
   options: {
     trigger?: string;
+    boat?: boolean;
     calls?: Array<{ name: string; args: Record<string, unknown> }>;
     taskReport?: { runId: string; threadId: string; seq: number };
     clientNonce?: string | null;
@@ -135,6 +137,7 @@ async function turn(
     bot: {
       findUniqueOrThrow: vi.fn(async () => ({
         id: run.botId,
+        userId: run.userId,
         name: "Assistant",
         title: "Assistant",
         description: "Test assistant",
@@ -144,7 +147,7 @@ async function turn(
         computerId: "computer-1",
         computerSwitching: false,
         memoryScope: null,
-        computer: { id: "computer-1", scope: "dedicated" },
+        computer: { id: "computer-1", scope: options.boat ? "isolated" : "dedicated", kind: options.boat ? "boat" : "desktop" },
       })),
       findMany: vi.fn(async () => []),
       findFirst: vi.fn(async () => ({ taskConcurrency: 4, agentEngine: "pi" })),
@@ -158,6 +161,7 @@ async function turn(
       update: vi.fn(async () => ({ nextMessageSeq: 1, nextEventSeq: savedEvents.length + 1 })),
       findUniqueOrThrow: vi.fn(async () => ({
         ...thread,
+        userId: run.userId,
         groupId: null,
         externalConversationId: null,
         historyCompactionSummary: null,
@@ -223,7 +227,7 @@ async function turn(
       updateManyAndReturn: vi.fn(async () => [{ fence: 1 }]),
       updateMany: vi.fn(async () => ({ count: 1 })),
     },
-    $queryRaw: vi.fn(async () => [{ id: "row-1", scope: "dedicated" }]),
+    $queryRaw: vi.fn(async () => [{ id: "row-1", scope: options.boat ? "isolated" : "dedicated", kind: options.boat ? "boat" : "desktop" }]),
     $transaction: vi.fn(async (fn: (tx: unknown) => Promise<unknown>) => fn(prisma)),
   });
   const finalizeRun = vi.fn(async () => ({
@@ -231,13 +235,17 @@ async function turn(
     ...(options.taskReport ? { taskReport: options.taskReport } : {}),
   }));
   const enqueue = vi.fn(async () => undefined);
+  const observe = vi.fn(async () => { throw new Error("capture interrupted"); });
+  const act = vi.fn(async () => ({ completed: 1 }));
+  const releaseScreen = vi.fn(async () => undefined);
   const executor = createRunExecutor({
     deploymentModelKey: "fixture-model-key",
     contextStrategy: "retrieval",
     prisma,
-    runtime: { describe: () => ({ capabilities: { scripted: false } }), run: runtimeRun },
+    runtime: { describe: () => ({ capabilities: { scripted: !!options.boat } }), run: runtimeRun },
     sandbox: {
-      describe: () => ({ capabilities: { graphical: false } }),
+      describe: () => ({ id: options.boat ? "boat" : "desktop", capabilities: { graphical: !!options.boat } }),
+      observe, act, releaseScreen,
       writeFile: vi.fn(async () => undefined),
       async *exportWorkspace() {
         yield* [];
@@ -260,10 +268,55 @@ async function turn(
   await executor.continueRun(run.id, "worker-1");
   expect(runtimeRun).toHaveBeenCalled();
   const toolNames = (offered?.tools ?? []).map((tool) => tool.name);
-  return { offered: offered!, toolNames, results, enqueue, finalizeRun, prisma };
+  return { observe, act, releaseScreen, offered: offered!, toolNames, results, enqueue, finalizeRun, prisma };
 }
 
 describe("routine runs in their own conversation", () => {
+  it.each([[ROUTINE, "routine"], [MAIN, "webhook"]] as const)(
+    "offers only temporary Boat screen controls for %o via %s", async (thread, trigger) => {
+      const { toolNames, offered, prisma } = await turn(thread, {
+        trigger, boat: true, routine: { ...routineRow, threadId: thread.id },
+      });
+      expect(toolNames).toEqual(expect.arrayContaining(["computer_observe", "computer_act"]));
+      for (const name of ["request_takeover", "open_path", "launch_app"]) expect(toolNames).not.toContain(name);
+      expect(offered.instructions).toContain("temporary Boat display");
+      expect(prisma.routine.findFirst).toHaveBeenCalledWith({
+        where: { id: routineRow.id, threadId: thread.id, botId: "bot-1", userId: "user-1", spaceId: "space-1" },
+        select: { id: true },
+      });
+    },
+  );
+
+  it("acts on a private display and closes it after a successful scheduled run", async () => {
+    const { act, releaseScreen } = await turn(ROUTINE, {
+      trigger: "routine", boat: true,
+      calls: [{ name: "computer_act", args: { actions: [{ kind: "click", x: 10, y: 20 }], observe: false } }],
+    });
+    const display = expect.objectContaining({ routineDesktopId: "routine:bot-1", botId: "bot-1" });
+    expect(act).toHaveBeenCalledWith(expect.anything(), expect.anything(), display);
+    expect(releaseScreen).toHaveBeenCalledWith(expect.anything(), display);
+  });
+
+  it("releases the same fenced routine display after a failed capture", async () => {
+    const { observe, releaseScreen } = await turn(ROUTINE, {
+      trigger: "routine", boat: true, calls: [{ name: "computer_observe", args: {} }],
+    });
+    expect(observe).toHaveBeenCalledWith(expect.objectContaining({ kind: "boat" }),
+      expect.objectContaining({ routineDesktopId: "routine:bot-1", screenLeaseId: expect.stringMatching(/^run-1:/), botId: "bot-1" }));
+    const [, display] = observe.mock.calls[0] as unknown as [unknown, { routineDesktopId: string }];
+    expect(releaseScreen).toHaveBeenCalledWith(expect.anything(),
+      expect.objectContaining({ routineDesktopId: display.routineDesktopId, signal: expect.any(AbortSignal) }));
+  });
+
+  it("denies screen actions for an unbound routine even when Boat supports vision", async () => {
+    const { toolNames, results } = await turn(MAIN, {
+      trigger: "routine", boat: true, routine: null, calls: [{ name: "computer_observe", args: {} }],
+    });
+    expect(toolNames).not.toContain("computer_act");
+    expect(toolNames).not.toContain("computer_observe");
+    expect(results[0]).toHaveProperty("error");
+  });
+
   it("offers routine_report_failure to a routine run and ends it failed with the reason, keeping the reply", async () => {
     const reason = "The supplier site asked for a new login, so no price was checked.";
     const { toolNames, offered, results, finalizeRun } = await turn(ROUTINE, {
