@@ -824,10 +824,13 @@
   its latest note. Durable progress messages skip filler and repeats
   (isRedundantProgressNote) and carry `progress: true` (from the user-progress
   nonce) so natural style draws them as action-free notes. Classic keeps the earlier
-  transcript. Consecutive Mico-to-Mico receipts fold into one "N messages with …"
-  row (peer-exchange-groups). Natural style can include interleaved historical
-  activity after the first receipt. Answers, alerts and unread boundaries end the
-  group, and jumps open the row first. Pi and
+  transcript. Consecutive routine successes and informational Mico updates fold
+  under "Background activity" (background-activity-groups). Keep failures, paused
+  runs and requests out of that fold. Other consecutive Mico receipts can share
+  one "N messages with …" row (peer-exchange-groups). Natural style can include
+  interleaved historical activity after the first receipt. Answers, alerts and unread
+  boundaries end the group. Expand the group before targeting the actual message
+  on a jump, including the first member. Pi and
   native runtimes both repeat the turn-style reminder. update_work_plan becomes a
   `plan` block leading the final message (PlanDisclosure: folded "{done} of {total}
   tasks done"). showPlan is on unless saved off. With no saved planAutoStartSeconds

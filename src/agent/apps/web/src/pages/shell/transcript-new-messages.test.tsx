@@ -4,6 +4,7 @@ import type { ThreadMessage } from "@mycellios/contracts";
 import { foldPeerReplies } from "@mycellios/core";
 import { act, createRef, type ComponentProps, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
+import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("@lingui/react/macro", () => {
   const t = (parts: TemplateStringsArray, ...values: unknown[]) =>
@@ -47,9 +48,45 @@ function renderTranscript(props: Partial<ComponentProps<typeof Transcript>>) {
     peerBot: () => undefined, onRefresh: resolved, onBotChanged: resolved, onAddRoutine: noop, voiceReady: false,
     speakingMessageId: null, onSpeak: noop, onOpenComputer: noop, ...props,
   } as ComponentProps<typeof Transcript>;
-  act(() => root!.render(<Transcript {...all} />));
+  act(() => root!.render(<MemoryRouter><Transcript {...all} /></MemoryRouter>));
   return host;
 }
+
+describe("background activity in the transcript", () => {
+  const routine = (seq: number, status: "reported" | "failed"): ThreadMessage => ({
+    ...message(seq), role: "system",
+    blocks: [{ kind: "routine_run", fromBotId: "bot-1", routineId: "check", routineName: "Check",
+      taskId: "task", runId: `run-${seq}`, status }],
+  });
+  const transcript = foldPeerReplies([routine(1, "reported"), routine(2, "reported"), routine(3, "failed")]);
+
+  it("keeps a failed run visible while the successful runs are folded", () => {
+    const host = renderTranscript({ transcript, unreadAfterSeq: null });
+    expect(host.querySelector('[data-testid="background-activity"] button')?.getAttribute("aria-expanded")).toBe("false");
+    expect(host.querySelector('[data-outcome="reported"]')).toBeNull();
+    expect(host.querySelector('[data-message-id="m3"] [data-outcome="failed"]')?.textContent).toContain("Check failed");
+  });
+
+  it.each(["m1", "m2"])("highlights the mounted run for a jump to %s, never its summary", (messageId) => {
+    vi.stubGlobal("CSS", { escape: (id: string) => id });
+    const handled = vi.fn();
+    const animate = vi.fn();
+    const { scrollTo: originalScroll, animate: originalAnimate } = Element.prototype;
+    Object.assign(Element.prototype, { scrollTo: noop, animate });
+    try {
+      const host = renderTranscript({
+        transcript, unreadAfterSeq: null, scrollRequest: { messageId, nonce: 1 }, onScrollRequestHandled: handled,
+      });
+      const row = host.querySelector(`[data-message-id="${messageId}"]`);
+      expect(row?.querySelector('[data-outcome="reported"]')).toBeTruthy();
+      expect(handled).toHaveBeenCalledOnce();
+      expect(animate).toHaveBeenCalledOnce();
+      expect(animate.mock.contexts[0]).toBe(row);
+    } finally {
+      Object.assign(Element.prototype, { scrollTo: originalScroll, animate: originalAnimate });
+    }
+  });
+});
 
 describe("new messages in a long conversation", () => {
   it("paints recent rows first and mounts the older rows in batches", async () => {

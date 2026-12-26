@@ -9,6 +9,7 @@ import { useResponseStyle } from "../../lib/response-style";
 import { hasTurnActivity, turnActivityContent, TurnActivityDetails } from "../../components/TurnActivity";
 import { composerAnswers } from "../../lib/composer-answers";
 import { routineRunGroups } from "../../lib/routine-run-groups";
+import { isPersonAnsweredAsk } from "../../components/AskCard";
 import { RoutineRunMarker } from "../../components/RoutineRunMarker";
 import { useGeneralPreferences } from "../../lib/general-preferences";
 import { NewChatDivider } from "../../components/composer/NewChatDivider";
@@ -442,11 +443,11 @@ export const Transcript = memo(function Transcript({
     });
   }, []);
   // A jump, search highlight or quote to a folded background row opens it first.
+  const targetBackground = scrollRequest && backgroundGroupOf.get(scrollRequest.messageId)?.key;
   useLayoutEffect(() => {
-    const key = scrollRequest && backgroundGroupOf.get(scrollRequest.messageId)?.key;
-    if (!key) return;
-    setOpenBackground((open) => (open.has(key) ? open : new Set(open).add(key)));
-  }, [scrollRequest, backgroundGroupOf]);
+    if (!targetBackground) return;
+    setOpenBackground((open) => (open.has(targetBackground) ? open : new Set(open).add(targetBackground)));
+  }, [scrollRequest, targetBackground]);
   const showResponseCost = useSyncExternalStore(
     subscribeResponseCost,
     getResponseCostVisible,
@@ -613,6 +614,8 @@ export const Transcript = memo(function Transcript({
   // suppression, with the timeout as fallback when no scroll happens.
   useLayoutEffect(() => {
     if (!scrollRequest || scrolledJump.current === scrollRequest.nonce) return;
+    // The closed summary shares the first member's id until the real row mounts.
+    if (targetBackground && !openBackground.has(targetBackground)) return;
     const element = scrollRef.current;
     const row = element?.querySelector(
       `[data-message-id="${CSS.escape(scrollRequest.messageId)}"]`,
@@ -650,7 +653,7 @@ export const Transcript = memo(function Transcript({
       { duration: 1200 },
     );
     onScrollRequestHandled();
-  }, [messages, scrollRequest, scrollRef, natural, endJumpScroll, onScrollRequestHandled, openBackground, openExchanges]);
+  }, [messages, scrollRequest, scrollRef, natural, endJumpScroll, onScrollRequestHandled, targetBackground, openBackground, openExchanges]);
 
   // Follow actual geometry changes, including keyboard resize and late media,
   // instead of forcing a layout on every streaming commit.
@@ -982,6 +985,9 @@ export const Transcript = memo(function Transcript({
           // wrote go right; peer, task and routine rows stay left.
           const personWritten = message.role === "user" && message.blocks.length > 0 &&
             message.blocks.every((block) => block.kind === "text" || block.kind === "file" || block.kind === "image" || block.kind === "thread_link" || block.kind === "channel_message");
+          // Only the answer spans the transcript. Keep the question, other blocks and hover rail bounded.
+          const hasPersonalAnswer = message.blocks.some((block, index) =>
+            block.kind === "ask" && isPersonAnsweredAsk(block) && !answersShownAsMessages.get(message.id)?.has(index));
           const deleteMessage = personWritten && message.runId && !peerReceipt &&
             !message.blocks.some(block => block.kind === "task_brief" || block.kind === "channel_message")
             ? onDeleteMessage : undefined;
@@ -1020,7 +1026,8 @@ export const Transcript = memo(function Transcript({
                   className={
                     peerReceipt
                       ? undefined
-                      : `relative flex ${personWritten ? "justify-end" : "justify-start"}`
+                      : cn("relative flex", personWritten ? "justify-end" : "justify-start",
+                          hasPersonalAnswer && "@container [--answer-row-width:100cqi]")
                   }
                 >
                   <div

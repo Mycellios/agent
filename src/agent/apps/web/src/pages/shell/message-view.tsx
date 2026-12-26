@@ -752,7 +752,7 @@ export const MessageView = memo(function MessageView({
             return (
               <div
                 key={i}
-                // The person's answer sits on their side of the transcript.
+                // Keep the question and its actions on the left. AnsweredQuestion aligns the reply separately.
                 className="relative w-full min-w-0 max-w-xl"
               >
                 <AskCard

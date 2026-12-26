@@ -37,9 +37,9 @@ export function AnsweredQuestion({
   return (
     <div data-testid="answered-question-card" className="flex w-full min-w-0 flex-col gap-1">
       {answer !== undefined ? (
-        <div className="flex justify-end">
+        <div className="flex w-[var(--answer-row-width,100%)] justify-end">
           <p
-            className="max-w-full whitespace-pre-wrap wrap-anywhere rounded-[20px] bg-chat-user px-3.5 py-2.5 text-body1 text-chat-user-foreground"
+            className="max-w-[min(84%,36rem)] whitespace-pre-wrap wrap-anywhere rounded-[20px] bg-chat-user px-3.5 py-2.5 text-body1 text-chat-user-foreground"
             dir="auto"
           >
             {answer}
