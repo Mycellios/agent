@@ -887,7 +887,7 @@ function Thread({ sessionEpoch, userId }: { sessionEpoch: number; userId: string
     const decision = nextAutoSpeakAction({
       botId: currentBot.id,
       autoSpeak: currentBot.autoSpeak,
-      onCall: onCall || getCallSnapshot()?.botId === currentBot.id,
+      activeCallBotId: getCallSnapshot()?.botId ?? call?.botId,
       focused: AppState.currentState === "active" && navigation.isFocused(),
       snapshotReady: snap?.botId === currentBot.id && !showingSaved,
       lastSpokenBotId: autoSpokenBotId.current,
@@ -913,7 +913,7 @@ function Thread({ sessionEpoch, userId }: { sessionEpoch: number; userId: string
   }, [
     botId,
     inGroup,
-    onCall,
+    call?.botId,
     currentBot,
     navigation,
     showingSaved,

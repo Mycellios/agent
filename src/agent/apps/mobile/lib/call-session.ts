@@ -452,12 +452,14 @@ async function handleTranscript(raw: string): Promise<void> {
     const sendRequest = deps.send(botId, text, callClientNonce(turnCallId));
     releasePendingSend = trackPendingCallSend(turnCallId, sendRequest);
     const runId = await sendRequest;
-    if (state?.botId === botId && callId === turnCallId) {
+    if (state?.botId === botId && callId === turnCallId && turnSeq === cueTurn) {
       callRunId = runId ?? null;
       if (hangUpAfterReply) farewellSent = true;
     }
   } catch (error) {
     if (state?.botId !== botId || callId !== turnCallId) return;
+    // A late transport error belongs to its turn. Consent still applies to the call.
+    if (turnSeq !== cueTurn && !(error instanceof AiConsentBlocked)) return;
     if (error instanceof AiConsentBlocked) {
       // Bot already closed server-side: do not clear its hang-up into a muted stuck call.
       if (botEndedCall) {

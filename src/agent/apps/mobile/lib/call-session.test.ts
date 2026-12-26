@@ -186,6 +186,31 @@ describe("mobile call session", () => {
     },
   );
 
+  it.each([new Error("offline"), new AiConsentBlocked("denied")])(
+    "ignores a stale send error unless consent was denied: %s", async error => {
+      const fake = fakes({ onDevice: true });
+      const first = deferred<string>();
+      fake.send.mockReturnValueOnce(first.promise).mockResolvedValueOnce("run-2");
+      startCall({ botId: "bot-1", botName: "Ada" }, fake.deps);
+      await flush();
+      fake.hear("status please");
+      await flush();
+      fake.replyWith("one", "First reply", "run-1");
+      await flush();
+      fake.hear("actually hang on a second");
+      await flush();
+      expect(fake.send).toHaveBeenCalledTimes(2);
+      fake.replyWith("two", "Second reply", "run-2");
+      await flush();
+      expect(fake.spoken.at(-1)).toBe("Second reply");
+      first.reject(error);
+      await flush();
+      const blocked = error instanceof AiConsentBlocked;
+      expect(fake.stopSpeaking).toHaveBeenCalledTimes(blocked ? 2 : 1);
+      expect(getSnapshot()).toMatchObject({ phase: blocked ? "listening" : "speaking", muted: blocked });
+    },
+  );
+
   it("does not disable recording for the next call when the first prepares late", async () => {
     const gate = deferred<void>();
     const nextGate = deferred<void>();
