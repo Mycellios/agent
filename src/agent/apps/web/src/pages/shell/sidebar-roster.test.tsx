@@ -5,6 +5,8 @@ import { createRoot } from "react-dom/client";
 import { expect, it, vi } from "vitest";
 import { GENERAL_PREFERENCES_KEY } from "../../lib/general-preferences";
 import { EMPTY_SIDEBAR_FILTER, readSidebarFilter, writeSidebarFilter } from "../../lib/sidebar-filter";
+import { queryClient } from "../../lib/query";
+import { adoptNewConversation, conversationRowsKey, conversationTabsStorageKey, updateConversationTabs } from "../../lib/thread-tabs";
 import { PARALLEL_EVENT } from "../../lib/parallel-chats";
 import { sidebarGroupsForSpace } from "./space-sidebar";
 import { SidebarRoster } from "./sidebar-roster";
@@ -18,6 +20,42 @@ vi.mock("@lingui/react/macro", () => ({
 vi.mock("../../components/RosterMessagePreview", () => ({
   RosterMessagePreview: ({ children }: { children: ReactNode }) => children,
 }));
+
+it("shows a new personal tab under a collapsed Mico only in its implicit Space", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const host = document.createElement("div");
+  const root = createRoot(host);
+  const scope = JSON.stringify(["owner", null, "jarvis"]);
+  const space = {
+    id: "home", name: "Home", botSections: [], groups: [],
+    bots: [{ id: "jarvis", name: "Jarvis", spaceId: "home", status: "idle", color: "blue", sectionId: null, pinned: false }],
+  } as unknown as Space;
+  const list = vi.fn().mockResolvedValue([{ threadId: "topic", title: "Test", updatedAt: new Date().toISOString() }]);
+  const conversationClient = vi.fn((_spaceId: string) => ({ development: { list }, tasks: { overview: async () => [] } }));
+  const props = {
+    sidebarGroups: sidebarGroupsForSpace(space, "", { pinned: "Pinned", unassigned: "Unassigned", micos: "Micos" }),
+    botSections: [], activeSpaceId: "home", bootstrapMe: { spaceId: "home" }, userId: "owner", conversationClient,
+    collapsedSidebarSections: new Set<string>(), dismissedRunErrorIds: new Set<string>(),
+  } as unknown as ComponentProps<typeof SidebarRoster>;
+  const topic = () => host.querySelector('[data-testid="sidebar-mico-open"] [data-sidebar-conversation="topic"]');
+  try {
+    await act(() => root.render(<SidebarRoster {...props} implicitPersonalSpaceId="home" />));
+    expect(list).not.toHaveBeenCalled();
+    await act(() => { updateConversationTabs(scope, state => adoptNewConversation(state, "topic")); });
+    expect(topic()?.textContent).toBe("Test");
+    expect(list).toHaveBeenCalledWith({ botId: "jarvis" });
+    expect(conversationClient.mock.calls.every(args => args[0] === "home")).toBe(true);
+    for (const personal of [null, "other", "home"]) {
+      await act(() => root.render(<SidebarRoster {...props} implicitPersonalSpaceId={personal} />));
+      expect(Boolean(topic())).toBe(personal === "home");
+    }
+  } finally {
+    await act(() => root.unmount());
+    localStorage.removeItem(conversationTabsStorageKey(scope));
+    queryClient.removeQueries({ queryKey: conversationRowsKey(scope), exact: true });
+    vi.unstubAllGlobals();
+  }
+});
 
 it("lists all Micos, separates loose chats and opens a parallel chat without navigating", async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);

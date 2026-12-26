@@ -80,6 +80,40 @@ try {
   if (process.argv.includes("--mobile-menu-only")) {
     await verifyMobileMenu(browser, url);
     console.log("Mobile conversation menu passed with synthetic RPCs.");
+  } else if (process.argv.includes("--sidebar-tabs-only")) {
+    const page = await browser.newPage({ viewport: { width: 1247, height: 900 } });
+    const errors = [];
+    page.on("pageerror", error => errors.push(error.message));
+    await page.goto(new URL("/__surfaces_acceptance", url).href);
+    const sidebar = page.getByTestId("fixture-sidebar");
+    await sidebar.waitFor({ timeout: 90_000 });
+    const row = sidebar.locator('[data-sidebar-conversation="notes"]');
+    assert.equal(await row.count(), 0);
+    // A tab in the personal window must not leak into the explicitly scoped window.
+    await page.evaluate(async () => {
+      const { updateConversationTabs, adoptNewConversation } = await import("/src/lib/thread-tabs.ts");
+      updateConversationTabs(JSON.stringify(["fixture-user", null, "mico"]), state => adoptNewConversation(state, "budget"));
+    });
+    assert.equal(await sidebar.locator('[data-sidebar-conversation="budget"]').count(), 0);
+    await page.goto(new URL("/__surfaces_acceptance#personal", url).href);
+    await page.reload();
+    await sidebar.locator('[data-sidebar-conversation="budget"]').waitFor({ timeout: 10000 });
+    // The main window has no pinned Space. Simulate its first successful send.
+    await page.evaluate(async () => {
+      const { updateConversationTabs, adoptNewConversation } = await import("/src/lib/thread-tabs.ts");
+      updateConversationTabs(JSON.stringify(["fixture-user", null, "mico"]), state => adoptNewConversation(state, "notes"));
+    });
+    await row.waitFor({ timeout: 5000 });
+    await row.click();
+    assert.match(await page.getByTestId("opened").textContent(), /task=notes/);
+    await page.reload();
+    await row.waitFor({ timeout: 10000 });
+    await row.hover();
+    await page.screenshot({ path: path.join(output, "personal-sidebar.png"), animations: "disabled" });
+    await sidebar.locator('[data-close-conversation="notes"]').click();
+    await row.waitFor({ state: "detached", timeout: 5000 });
+    assert.deepEqual(errors, []);
+    console.log("Personal sidebar follows tab adoption, reload and close.");
   } else if (process.argv.includes("--sidebar-only")) {
     const page = await browser.newPage();
     const errors = [];

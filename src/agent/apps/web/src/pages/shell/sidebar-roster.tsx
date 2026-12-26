@@ -86,6 +86,7 @@ export function SidebarRoster({
   mobile = false,
   activeSpaceId,
   userId,
+  implicitPersonalSpaceId,
   activeThreadId,
   onOpenConversation,
   conversationClient = rpcForSpace,
@@ -133,6 +134,7 @@ export function SidebarRoster({
   activeSpaceId?: string | null;
   /** Keys the conversation lists shared with each Mico's tabs. */
   userId?: string;
+  implicitPersonalSpaceId?: string | null;
   /** The conversation open in the chat, marked in its Mico's expanded list. */
   activeThreadId?: string;
   /** Opens one of a Mico's conversations in the chat. */
@@ -160,6 +162,8 @@ export function SidebarRoster({
     : orderSidebarChats(sidebarGroups, chatOrder, t`Unread`);
   const allGroups = filtering ? filterSidebarGroups(orderedChats, sidebarFilter, folders) : orderedChats;
   const orderedGroups = allGroups.filter(group => mini || filtering || !group.ancestorKeys.some(key => collapsedSidebarSections.has(key)));
+  const scopeFor = (chat: { spaceId: string; id: string }) =>
+    micoConversationScope(userId, chat.spaceId, chat.id, implicitPersonalSpaceId);
   const conversationsOf = (spaceId: string, botId: string, threadId: string) => onOpenConversation?.(spaceId, botId, threadId);
   const preloadTargets = JSON.stringify(onPreloadChats && !filtering
     ? rosterHistoryPreloads(orderedGroups, activeSpaceId, inGroup ? undefined : active?.id) : []);
@@ -416,6 +420,7 @@ export function SidebarRoster({
                 // The script envelope and its entire payload are internal, including in hover cards.
                 const preview = visiblePreview(item.chat.preview);
                 const pinned = desktop && item.chat.pinned;
+                const scope = scopeFor(item.chat);
                 const desktopMico = desktop && item.kind === "bot";
                 const compact = !filtering || botsSidebarDensity === "compact";
                 const pcWaitingLabel = item.kind === "bot" ? rosterPcWaitingLabel(item.chat) : null;
@@ -706,7 +711,7 @@ export function SidebarRoster({
                   </ContextMenuTrigger>
                 );
                 const conversationCard = item.kind === "bot" && conversationCount > 0 && !mobile ? (
-                  <HoverConversationsFor scope={micoConversationScope(userId, item.chat.spaceId, item.chat.id)}
+                  <HoverConversationsFor scope={scope}
                     summary={item.chat.conversations}
                     onOpen={threadId => conversationsOf(item.chat.spaceId, item.chat.id, threadId)} />
                 ) : undefined;
@@ -784,11 +789,11 @@ export function SidebarRoster({
                     ) : null}
                   </div>
                   {expanded && item.kind === "bot" ? (
-                    <ExpandedMicoConversations openSpaceChat={openSpaceChat} spaceId={item.chat.spaceId} botId={item.chat.id} userId={userId} clientFor={conversationClient}
+                    <ExpandedMicoConversations openSpaceChat={openSpaceChat} spaceId={item.chat.spaceId} botId={item.chat.id} scope={scope} clientFor={conversationClient}
                       revision={item.chat.conversations?.revision} activeThreadId={selected ? activeThreadId : undefined}
                       onOpen={threadId => conversationsOf(item.chat.spaceId, item.chat.id, threadId)} />
                   ) : desktopMico && item.kind === "bot" ? (
-                    <OpenRows waiting={listsWaiting} spaceId={item.chat.spaceId} botId={item.chat.id} userId={userId} clientFor={conversationClient}
+                    <OpenRows waiting={listsWaiting} spaceId={item.chat.spaceId} botId={item.chat.id} scope={scope} clientFor={conversationClient}
                       revision={item.chat.conversations?.revision} activeThreadId={selected ? activeThreadId : undefined}
                       onOpen={threadId => conversationsOf(item.chat.spaceId, item.chat.id, threadId)} />
                   ) : null}
@@ -802,7 +807,7 @@ export function SidebarRoster({
               </div>
               {favorite && favorite.kind === "bot" && openMicos.includes(favorite.chat.id) && (
                 <ExpandedMicoConversations key={favorite.chat.id} openSpaceChat={openSpaceChat}
-                  spaceId={favorite.chat.spaceId} botId={favorite.chat.id} userId={userId} clientFor={conversationClient}
+                  spaceId={favorite.chat.spaceId} botId={favorite.chat.id} scope={scopeFor(favorite.chat)} clientFor={conversationClient}
                   revision={favorite.chat.conversations?.revision} activeThreadId={activeThreadId}
                   onOpen={threadId => conversationsOf(favorite.chat.spaceId, favorite.chat.id, threadId)} />
               )}
@@ -908,17 +913,16 @@ function HoverConversationsFor({ scope, summary, onOpen }: {
 }
 
 /** A collapsed Mico's open tabs: read only when it has some, or something waits for the person. */
-function OpenRows({ waiting, spaceId, botId, userId, revision, activeThreadId, onOpen, clientFor }: {
+function OpenRows({ waiting, spaceId, botId, scope, revision, activeThreadId, onOpen, clientFor }: {
   waiting: boolean;
   clientFor: (spaceId: string) => Pick<RpcClient, "development">;
   spaceId: string;
   botId: string;
-  userId?: string;
+  scope: string;
   revision?: string;
   activeThreadId?: string;
   onOpen: (threadId: string) => void;
 }) {
-  const scope = micoConversationScope(userId, spaceId, botId);
   const client = useMemo(() => clientFor(spaceId), [clientFor, spaceId]);
   const tabIds = useConversationTabs(scope).ids;
   const enabled = waiting || tabIds.some(id => id !== NEW_CONVERSATION_TAB);
@@ -929,18 +933,17 @@ function OpenRows({ waiting, spaceId, botId, userId, revision, activeThreadId, o
 }
 
 /** The list under an expanded Mico row, read again whenever the roster says its conversations moved. */
-function ExpandedMicoConversations({ openSpaceChat, spaceId, botId, userId, revision, activeThreadId, onOpen, clientFor }: {
+function ExpandedMicoConversations({ openSpaceChat, spaceId, botId, scope, revision, activeThreadId, onOpen, clientFor }: {
   openSpaceChat: (spaceId: string, path: string) => void;
   clientFor: (spaceId: string) => Pick<RpcClient, "development">;
   spaceId: string;
   botId: string;
-  userId?: string;
+  scope: string;
   revision?: string;
   activeThreadId?: string;
   onOpen: (threadId: string) => void;
 }) {
   const [all, setAll] = useState(false);
-  const scope = micoConversationScope(userId, spaceId, botId);
   const client = useMemo(() => clientFor(spaceId), [clientFor, spaceId]);
   const { rows, loaded } = useSidebarConversationRows({ enabled: true, rpc: client, scope, botId, revision });
   const tabIds = useConversationTabs(scope).ids;

@@ -933,6 +933,9 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
     callsEnabledRef.current = bootstrapMe?.phoneCallsEnabled === true;
   }, [bootstrapMe?.phoneCallsEnabled]);
   const currentSpaceId = shellSpaceId ?? bootstrapMe?.spaceId ?? spaces.find(space => space.isDefault)?.id ?? null;
+  const currentAccountSpaceId = currentSpaceId && spaces.some(space => space.id === currentSpaceId && space.isDefault)
+    ? currentSpaceId : null;
+  const implicitPersonalSpaceId = shellSpaceId === null ? currentAccountSpaceId : null;
   const creatingFolder = !!currentSpaceId && currentSpaceId === folderCreationSpace;
   const projectCollection = useProjects(rpc, userId ?? null, currentSpaceId);
   const directList = useQuery({
@@ -1297,8 +1300,8 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
       ...candidate, unread: false, unreadCount: undefined,
       conversations: candidate.conversations ? { ...candidate.conversations, unread: 0 } : candidate.conversations,
     } : candidate));
-    writeConversationRows(micoConversationScope(userId, bot.spaceId, bot.id), rows => rows.map(row => row.unread ? { ...row, unread: false } : row));
-  }, [readInOrder, userId]);
+    writeConversationRows(micoConversationScope(userId, bot.spaceId, bot.id, implicitPersonalSpaceId), rows => rows.map(row => row.unread ? { ...row, unread: false } : row));
+  }, [readInOrder, userId, implicitPersonalSpaceId]);
   /** A Mico's Mark as unread in the sidebar: the newest reply of its main chat reads as new again. */
   const markMicoUnread = useCallback(async (bot: Pick<Bot, "id" | "spaceId">) => {
     manuallyUnread.current.add(bot.id);
@@ -2694,8 +2697,6 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
   // Desktop keeps the recent text of side conversations opened in the account's default Space
   // (never a shared Space, where membership can end) to paint them while their history loads.
   const desktopHistorySaved = useRef<string | undefined>(undefined);
-  const currentAccountSpaceId = currentSpaceId && spaces.some(space => space.id === currentSpaceId && space.isDefault)
-    ? currentSpaceId : null;
   const desktopHistoryScope = useMemo(() => userId && bootstrapMe?.userId === userId && currentAccountSpaceId &&
     taskScope && !guestMode && desktopBridge()?.conversationHistory
     ? { userId, spaceId: currentAccountSpaceId, botId: taskScope.botId, threadId: taskScope.taskThreadId } : null,
@@ -3074,7 +3075,8 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
     }
     return options;
   }, [bots.length, composerConnections.data]);
-  const conversationScope = active && !inGroup ? JSON.stringify([userId, shellSpaceId, active.id]) : undefined;
+  const conversationScope = active && !inGroup
+    ? micoConversationScope(userId, active.spaceId, active.id, implicitPersonalSpaceId) : undefined;
   const conversationRows = useConversationRows(conversationScope);
   const conversationTabState = useConversationTabs(conversationScope ?? "");
   const besideConversations = useBeside(conversationScope);
@@ -4800,11 +4802,11 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
   const desktopChatTabs = Boolean(active && !inGroup && !activeProject && !isMobileSidebar && !firstMicoSetup);
   const renderTaskTabs = (close?: () => void, inMenu = isMobileSidebar) => (
     <>
-    {active && !inGroup && !activeProject ? <MicoTaskTabs
+    {active && conversationScope && !activeProject ? <MicoTaskTabs
       inMenu={inMenu}
       tabAvatar={!inMenu ? <BotAvatar color={active.color} identity={active.id} size={12} /> : undefined}
-      key={JSON.stringify([userId, shellSpaceId, active.id])}
-      scope={JSON.stringify([userId, shellSpaceId, active.id])}
+      key={conversationScope}
+      scope={conversationScope}
       botId={active.id} taskThreadId={taskScope?.taskThreadId} newConversationOpen={newConversation} rpc={rpc}
       confirmDelete={isMobileSidebar}
       messageCount={activeSnapshot?.messages.length ?? 0}
@@ -5353,6 +5355,7 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
                 activeSnapshot={activeSnapshot}
                 botMenuContent={botMenuContent}
                 userId={userId}
+                implicitPersonalSpaceId={implicitPersonalSpaceId}
                 activeThreadId={taskScope?.taskThreadId}
                 onOpenConversation={(spaceId, botId, threadId) => openSpaceChat(spaceId,
                   `/app/${encodeURIComponent(botId)}?task=${encodeURIComponent(threadId)}`)}

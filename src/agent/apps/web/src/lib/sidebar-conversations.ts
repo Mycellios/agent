@@ -34,9 +34,10 @@ export function openConversations(rows: readonly ConversationRow[], tabIds: read
 export const sidebarListedRows = (rows: readonly { projectKey?: string }[]) =>
   rows.filter(row => !row.projectKey?.startsWith("project:"));
 
-/** The same key the Mico's tabs use, so the list is shared. */
-export const micoConversationScope = (userId: string | undefined, spaceId: string, botId: string) =>
-  JSON.stringify([userId, spaceId, botId]);
+/** Only the implicit personal Space keeps the null key used by existing tabs. */
+export const micoConversationScope = (
+  userId: string | undefined, spaceId: string, botId: string, implicitPersonalSpaceId?: string | null,
+) => JSON.stringify([userId, spaceId === implicitPersonalSpaceId ? null : spaceId, botId]);
 
 /**
  * The conversation list of one Mico for a sidebar row that is expanded: read once and again

@@ -34,9 +34,10 @@ const rows: ConversationRow[] = [
   { threadId: "recipes", title: "Weekend recipes", kind: "conversation", state: "idle", createdAt: at(600), updatedAt: at(500) },
   { threadId: "travel", title: "Travel insurance", kind: "conversation", state: "idle", createdAt: at(700), updatedAt: at(800) },
 ];
-const scope = micoConversationScope(userId, spaceId, "mico");
+const implicitPersonalSpaceId = location.hash === "#personal" ? spaceId : null;
+const scope = micoConversationScope(userId, spaceId, "mico", implicitPersonalSpaceId);
 writeConversationRows(scope, () => rows);
-writeConversationRows(micoConversationScope(userId, spaceId, "writer"), () => [
+writeConversationRows(micoConversationScope(userId, spaceId, "writer", implicitPersonalSpaceId), () => [
   { threadId: "draft-post", title: "Draft the forum post", state: "idle", unread: true, updatedAt: at(8) },
 ]);
 
@@ -110,7 +111,7 @@ function Preview() {
         <span className="flex-1 text-sm font-medium">Mycellios · Micos</span>
         <SidebarViewMenu folders={[]} hasUnread={unread} onMarkAllRead={markAll} />
       </div>
-      <SidebarRoster sidebarGroups={groups} collapsedSidebarSections={new Set()} bootstrapMe={{ spaceId }} botSections={[]}
+      <SidebarRoster implicitPersonalSpaceId={implicitPersonalSpaceId} sidebarGroups={groups} collapsedSidebarSections={new Set()} bootstrapMe={{ spaceId }} botSections={[]}
         rosterDropKey={null} setRosterDropKey={() => undefined} rosterDropAction={() => null} applyRosterDrop={() => undefined}
         openSpaceChat={(_, path) => setShown(path)} folderMenuAnchor={anchor} setFolderMenu={() => undefined}
         setRenameSectionTarget={() => undefined} setDeleteSectionTarget={() => undefined} onCreateFolder={() => undefined}
