@@ -101,7 +101,9 @@ test("shows peer chips in transcript and opens view-only peer chat", async ({ pa
 
   await chip.focus();
   await expect(chip).toBeFocused();
+  // The row expands in place; the conversation opens from inside it.
   await chip.press("Enter");
+  await transcript.getByTestId("peer-open-conversation").first().click();
   const view = page.getByTestId("peer-conversation-view");
   await expect(view).toBeVisible();
   await expect(view.getByRole("heading", { name: /Chief\s*Researcher/ })).toBeVisible();

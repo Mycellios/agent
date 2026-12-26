@@ -981,7 +981,7 @@ export const Transcript = memo(function Transcript({
           // Mirrors message-view's fromPerson: only text/files/images the person
           // wrote go right; peer, task and routine rows stay left.
           const personWritten = message.role === "user" && message.blocks.length > 0 &&
-            message.blocks.every((block) => block.kind === "text" || block.kind === "file" || block.kind === "image" || block.kind === "thread_link");
+            message.blocks.every((block) => block.kind === "text" || block.kind === "file" || block.kind === "image" || block.kind === "thread_link" || block.kind === "channel_message");
           const deleteMessage = personWritten && message.runId && !peerReceipt &&
             !message.blocks.some(block => block.kind === "task_brief" || block.kind === "channel_message")
             ? onDeleteMessage : undefined;

@@ -385,7 +385,7 @@ export const MessageView = memo(function MessageView({
   const fromPerson =
     message.role === "user" &&
     blocks.length > 0 &&
-    blocks.every((block) => block.kind === "text" || block.kind === "file" || block.kind === "image" || block.kind === "thread_link");
+    blocks.every((block) => block.kind === "text" || block.kind === "file" || block.kind === "image" || block.kind === "thread_link" || block.kind === "channel_message");
   return (
     <>
       {messageContext}
