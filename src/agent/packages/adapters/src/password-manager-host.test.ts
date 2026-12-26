@@ -381,16 +381,29 @@ it("checks managed IA metadata without registering a use or prompting", async ()
   try {
     const approve = vi.fn(async () => true);
     const run = vi.fn(async () => ({ code: 0, stdout: JSON.stringify([{
-      id: OP_ITEM, title: "Site Password", state: "ACTIVE", vault: { name: "IA" }, category: "PASSWORD",
+      id: OP_ITEM, title: "Site‑Password", vault: { name: "IA" }, category: "PASSWORD",
     }]) }));
     const managed = new PasswordManagerHost({ find: () => file, approve, run });
     const request = { op: "check_ia", query: "site-password" } as const;
     const personal = new PasswordManagerHost({ find: () => "/other/op", approve, run });
     expect(await personal.handle(scope, request, signal)).toMatchObject({ ok: false });
     expect(run).not.toHaveBeenCalled();
-    if (process.platform !== "win32" && process.platform !== "linux") return;
+    if (process.platform !== "win32" && process.platform !== "linux") {
+      expect(await managed.handle(scope, request, signal)).toMatchObject({ ok: false, code: "unavailable" });
+      expect(run).not.toHaveBeenCalled();
+      expect(approve).not.toHaveBeenCalled();
+      return;
+    }
     expect(await managed.handle(scope, request, signal)).toEqual({ ok: true, match: true });
     expect(run).toHaveBeenCalledWith(file, ["item", "list", "--vault", "IA", "--format", "json"], expect.anything());
+    for (const state of ["ACTIVE", "ARCHIVED", null]) {
+      run.mockResolvedValueOnce({ code: 0, stdout: JSON.stringify([{
+        id: OP_ITEM, title: "Site Password", state, vault: { name: "IA" }, category: "PASSWORD",
+      }]) });
+      expect(await managed.handle(scope, request, signal)).toMatchObject(
+        state === "ACTIVE" ? { ok: true, match: true } : { ok: false },
+      );
+    }
     expect(await managed.handle(scope, use, signal)).toMatchObject({ ok: false });
     expect(approve).not.toHaveBeenCalled();
     run.mockResolvedValueOnce({ code: 1, stdout: SECRET });

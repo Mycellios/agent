@@ -10117,7 +10117,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
                   if (!result || typeof result !== "object" || !("ok" in result) || result.ok !== true ||
                       !("match" in result) || typeof result.match !== "boolean") return finish(unavailable);
                   if (result.match) return finish({
-                    error: "Possible managed credential. Verify account, target and scope via authorized references. Use password_search in IA and password_use with individual approval only if verified. Do not request a copy.",
+                    error: "Possible managed credential. Verify account, target and scope via authorized references. Use password_search in IA and password_use with individual approval only if verified. Do not request a copy. If the account or destination differs, choose a distinct name and check authorized sources for that account first.",
                   });
                 } catch {
                   return finish(unavailable);

@@ -385,7 +385,7 @@ export async function hasBotSecretVariant(
   const rows = await prisma.botSecret.findMany({
     where: { ...scopeFields(scope), origin: destination.origin },
     select: metadata,
-    take: 100,
+    orderBy: { name: "asc" },
   });
   const variant = (name: string) => name.replaceAll("-", "_");
   return rows.some((row) => {

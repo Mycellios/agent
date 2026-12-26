@@ -311,11 +311,11 @@ export class PasswordManagerSource {
     const result = await this.cli(["item", "list", "--vault", "IA", "--format", "json"], {}, 8 * 1024 * 1024);
     const items = result.code === 0 ? parseJson(result.stdout) : undefined;
     if (!Array.isArray(items)) throw new PasswordManagerError("failed", "Managed vault unavailable.");
-    const key = (value: string) => value.toLowerCase().replace(/[ _-]/g, "_");
+    const key = (value: string) => value.toLowerCase().replace(/[\p{Zs}\p{Pd}_]/gu, "_");
     return items.some((value) => {
       const item = record(value);
       if (record(item.vault).name !== "IA" || typeof item.title !== "string" ||
-          !ONEPASSWORD_ID.test(boundedText(item.id)) || item.state !== "ACTIVE")
+          !ONEPASSWORD_ID.test(boundedText(item.id)) || (item.state !== undefined && item.state !== "ACTIVE"))
         throw new PasswordManagerError("failed", "Unconfirmed managed metadata.");
       return key(item.title) === key(name) && ["LOGIN", "PASSWORD", "API_CREDENTIAL"].includes(String(item.category));
     });
