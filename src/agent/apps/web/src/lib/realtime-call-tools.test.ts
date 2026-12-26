@@ -51,12 +51,13 @@ const approval = (id = "ask-1") =>
     ],
   }) as unknown as ThreadMessage;
 
-async function hear(tools: RealtimeCallTools, call: string, id: string) {
+async function hear(tools: ReturnType<typeof setup>["tools"], call: string, id: string) {
   const output = await tools.run(call, "read_conversation", "{}");
   tools.delivered(output!);
   tools.playbackStarted();
   tools.playbackTranscript("Send the email to Ana?");
   tools.playbackEnded();
+  tools.advance(1000);
   tools.speechStarted(id);
   tools.transcriptPending(id);
 }
@@ -86,7 +87,7 @@ function setup(snapshots: ThreadSnapshot[]) {
       clock += ms;
     },
   });
-  return { tools, rpc, notify, hangUp };
+  return { tools: Object.assign(tools, { advance(ms: number) { clock += ms; } }), rpc, notify, hangUp };
 }
 
 describe("RealtimeCallTools", () => {
@@ -290,6 +291,22 @@ describe("RealtimeCallTools", () => {
         expect(rpc.threads.answer).not.toHaveBeenCalled();
       },
     );
+
+    it.each(["queued", "expired", "second transcript"])("rejects a prompt that was %s", async mode => {
+      const { tools, rpc } = setup([waiting()]);
+      const output = await tools.run("read", "read_conversation", "{}");
+      if (mode !== "queued") tools.delivered(output!);
+      tools.playbackStarted();
+      tools.playbackTranscript("Send the email to Ana?");
+      if (mode === "second transcript") tools.playbackTranscript("Anything else?");
+      tools.playbackEnded();
+      tools.advance(mode === "expired" ? 16000 : 1000);
+      tools.speechStarted("yes");
+      tools.transcriptPending("yes");
+      tools.transcriptDone("yes", "Sí");
+      expect(await tools.run("answer", "answer_request", '{"decision":"allow"}')).toMatch(/^NOT SENT/);
+      expect(rpc.threads.answer).not.toHaveBeenCalled();
+    });
 
     it("does not discard a fresh answer on a duplicate read", async () => {
       const { tools, rpc } = setup([waiting()]);

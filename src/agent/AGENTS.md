@@ -2340,7 +2340,8 @@
   since the previous send, runs once per provider call id and is never retried when
   uncertain; answer_request is only allow/deny and must match spokenApprovalAction on the
   person's own last words. Web voice approval requires a plain request, an exact
-  playback transcript and completed audio before speech starts. Use on-screen
+  playback transcript, completed audio and a 750 ms guard before speech starts.
+  Qwen must signal audio_complete and drain the local queue. Use on-screen
   review for additional card details. A failed WebRTC start continues on the turn-based call.
   For Qwen in VoiceConversation, offer a manual live retry and switch to standard
   voice only on request. Separate operator rejection (4014), provider funding (4015) and user Credits (4002).

@@ -320,6 +320,9 @@ export class QwenCall {
               }, tool.name === "end_call" ? 4000 : 1500);
               break;
             }
+            // A transcript can precede the last PCM packet. Only a completed
+            // response lets the client consider an empty playback queue final.
+            if (this.spoken && response?.status === "completed") this.emit({ type: "audio_complete" });
             if (!this.greeting && this.spoken && response?.status === "completed")
               this.transcript.final(this.spoken.id, "bot", this.spoken.text);
             this.spoken = undefined;

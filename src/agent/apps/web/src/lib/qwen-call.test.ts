@@ -107,7 +107,7 @@ function mockAudio() {
   return { sockets, track, hooks, mic, sources };
 }
 
-it.each(["complete", "interrupted", "partial", "late transcript"])(
+it.each(["complete", "interrupted", "partial", "late transcript", "late onset", "gap", "manual"])(
   "requires the last Qwen playback frame and full prompt before a decision (%s)", async mode => {
     vi.useFakeTimers();
     const { sockets, hooks, sources } = mockAudio();
@@ -133,8 +133,11 @@ it.each(["complete", "interrupted", "partial", "late transcript"])(
       await vi.advanceTimersByTimeAsync(0);
       for (let i = 0; i < 2; i++) sockets[0]!.onmessage({ data: new ArrayBuffer(1920) });
       if (mode !== "late transcript") emit({ type: "bot", text: mode === "partial" ? "¿Enviar?" : text });
+      if (mode !== "gap") emit({ type: "audio_complete" });
       sources[0]!.onended!();
       if (mode !== "interrupted") sources[1]!.onended!();
+      if (mode === "manual") controller.interrupt();
+      await vi.advanceTimersByTimeAsync(mode === "late onset" ? 200 : 1000);
       emit({ type: "listening" });
       if (mode === "late transcript") emit({ type: "bot", text });
       emit({ type: "committed", id: "reply" });
@@ -142,7 +145,7 @@ it.each(["complete", "interrupted", "partial", "late transcript"])(
       emit({ type: "tool", name: "answer_request", id: "answer", args: '{"decision":"deny"}' });
       await vi.advanceTimersByTimeAsync(0);
       controller.close();
-      expect(sockets[0]!.send).toHaveBeenCalledTimes(2);
+      expect(sockets[0]!.send).toHaveBeenCalledTimes(mode === "manual" ? 3 : 2);
       expect(answer).toHaveBeenCalledTimes(mode === "complete" ? 1 : 0);
     } finally {
       vi.unstubAllGlobals();

@@ -1,5 +1,5 @@
 import type { ThreadSnapshot } from "@mycellios/contracts";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   connectRealtimeCall,
   type RealtimeEnvironment,
@@ -97,8 +97,10 @@ async function connected() {
 }
 
 describe("connectRealtimeCall", () => {
-  it.each(["complete", "early", "cleared", "missing", "partial", "detail", "media", "mismatch"])(
+  afterEach(() => vi.useRealTimers());
+  it.each(["complete", "early", "cleared", "missing", "partial", "detail", "media", "mismatch", "late onset", "manual"])(
     "binds a yes to completed playback of the whole approval (%s)", async (scenario) => {
+      vi.useFakeTimers();
       const { channel, calls, controller } = await connected();
       const text = "¿Enviar el correo a Ana?";
       const extra = scenario === "detail" ? { detail: "También a Juan" }
@@ -125,6 +127,8 @@ describe("connectRealtimeCall", () => {
       const start = () => channel.emit({ type: "input_audio_buffer.speech_started", item_id: "yes" });
       if (scenario === "early") start();
       channel.emit({ type: scenario === "cleared" ? "output_audio_buffer.cleared" : "output_audio_buffer.stopped" });
+      if (scenario === "manual") controller.interrupt();
+      await vi.advanceTimersByTimeAsync(scenario === "late onset" ? 200 : 1000);
       if (scenario !== "early" && scenario !== "missing") start();
       const item_id = scenario === "mismatch" ? "different" : "yes";
       channel.emit({ type: "input_audio_buffer.committed", item_id });

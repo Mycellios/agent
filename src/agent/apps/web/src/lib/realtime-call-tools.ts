@@ -31,6 +31,8 @@ const MAX_SPOKEN_REPLY = 3_000;
 export const ASK_REPLY_WAIT_MS = 900;
 /** A send whose authorizing words are still being transcribed waits this long for them. */
 export const TRANSCRIPT_WAIT_MS = 2_500;
+// Leave room for delayed voice onset detection and output buffering.
+const APPROVAL_GUARD_MS = 750;
 const POLL_MS = 1_500;
 const BACKGROUND_POLL_MS = 2_000;
 const BACKGROUND_LIMIT_MS = 10 * 60_000;
@@ -70,6 +72,7 @@ export class RealtimeCallTools {
   private authorizedThrough = 0;
   private prompt?: { key: string; text: string; output: string };
   private playback?: { key: string; text: string; state: "sent" | "playing" | "spoken" | "finished" };
+  private playbackFinishedAt = 0;
   private response?: { key: string; itemId?: string; committed: boolean };
   private pendingTranscripts = new Set<string>();
   private handled = new Set<string>();
@@ -121,8 +124,10 @@ export class RealtimeCallTools {
   }
 
   playbackEnded() {
-    if (this.playback?.state === "spoken") this.playback.state = "finished";
-    else this.playback = undefined;
+    if (this.playback?.state === "spoken") {
+      this.playbackFinishedAt = this.now();
+      this.playback.state = "finished";
+    } else this.playback = undefined;
   }
 
   interrupt() {
@@ -133,7 +138,9 @@ export class RealtimeCallTools {
   speechStarted(itemId?: string) {
     const played = this.playback;
     this.interrupt();
-    if (played?.state === "finished" && !this.pendingTranscripts.size)
+    const elapsed = this.now() - this.playbackFinishedAt;
+    if (played?.state === "finished" && !this.pendingTranscripts.size &&
+        elapsed >= APPROVAL_GUARD_MS && elapsed <= 15_000)
       this.response = { key: played.key, itemId, committed: false };
   }
 
@@ -420,7 +427,7 @@ export class RealtimeCallTools {
     if (!ask || !isApprovalAskBlock(ask.block)) return "NOT SENT: no approval is waiting.";
     const presented = this.response;
     if (!presented?.committed || presented.itemId !== this.latestItem || presented.key !== this.approvalKey(ask)) {
-      return "NOT SENT: read_conversation again and ask for a fresh answer to the current request.";
+      return "NOT SENT: read_conversation again and ask for a fresh answer after a short pause, or use the screen.";
     }
     // The person's own words decide, never the model's reading of them.
     const heard = spokenApprovalAction(turn.words, ask.block.actions);

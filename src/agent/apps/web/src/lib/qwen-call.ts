@@ -50,7 +50,7 @@ export async function connectQwenCall(options: Options): Promise<RealtimeCallCon
     if (!closed && socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify(event));
   };
   const stopAudio = () => {
-    receivingAudio = transcriptReceived = false;
+    receivingAudio = audioComplete = false;
     for (const source of playing) source.stop();
     playing.clear();
     next = 0;
@@ -86,11 +86,11 @@ export async function connectQwenCall(options: Options): Promise<RealtimeCallCon
     send({ type: "notice", text });
   };
   let receivingAudio = false;
-  let transcriptReceived = false;
+  let audioComplete = false;
   const finishPlayback = () => {
-    if (receivingAudio && transcriptReceived && !playing.size) {
+    if (receivingAudio && audioComplete && !playing.size) {
       tools.playbackEnded();
-      receivingAudio = transcriptReceived = false;
+      receivingAudio = audioComplete = false;
     }
   };
   const tools = new RealtimeCallTools({ ...options, notify, hangUp: () => close("hang_up") });
@@ -174,7 +174,10 @@ export async function connectQwenCall(options: Options): Promise<RealtimeCallCon
             source.connect(volume);
             answerStarted = true;
             if (!playing.size) hooks.phase("speaking");
-            if (!receivingAudio) tools.playbackStarted();
+            if (!receivingAudio) {
+              tools.playbackStarted();
+              audioComplete = false;
+            }
             receivingAudio = true;
             playing.add(source);
             source.onended = () => {
@@ -219,10 +222,12 @@ export async function connectQwenCall(options: Options): Promise<RealtimeCallCon
               tools.transcriptDone(event.id, event.text);
               if (event.text) hooks.user(event.text, answerStarted);
               break;
+            case "audio_complete":
+              audioComplete = true;
+              finishPlayback();
+              break;
             case "bot":
               tools.playbackTranscript(event.text);
-              transcriptReceived = true;
-              finishPlayback();
               answerStarted = true;
               hooks.bot(event.text);
               break;
