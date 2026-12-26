@@ -89,4 +89,3 @@ it("places the shared unread filter and status search below the single desktop c
     writeSidebarFilter(previous);
   }
 });
-
