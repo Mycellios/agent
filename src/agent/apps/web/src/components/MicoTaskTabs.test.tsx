@@ -616,3 +616,21 @@ describe("readable conversation tabs", () => {
     expect(fitConversationTabs(tabs, "1", 0).map(tab => tab.threadId)).toEqual(["1"]);
   });
 });
+
+it("identifies side chats with the Mico avatar and only signals hidden replies on the picker", async () => {
+  const { host, root } = mount();
+  const scope = "header-avatar";
+  updateConversationTabs(scope, state => ({ ...state, ids: ["sales"] }));
+  queryClient.setQueryData(["conversation-tabs", scope, "width"], 480);
+  const list = vi.fn().mockResolvedValue([
+    { threadId: "sales", title: "Sales", state: "idle", unread: true, updatedAt: "2026-11-22T10:00:00.000Z" },
+  ]);
+  const rpc = { development: { list } } as unknown as RpcClient;
+  await act(() => root.render(<MicoTaskTabs botId="mico" scope={scope} rpc={rpc} onSelect={vi.fn()}
+    tabAvatar={<span data-avatar="" />} />));
+  const tab = host.querySelector('[data-thread-tab="sales"]')!;
+  expect(tab.querySelector("[data-avatar]")?.parentElement?.getAttribute("aria-hidden")).toBe("true");
+  expect(tab.querySelectorAll('[data-thread-status="unread"]')).toHaveLength(1);
+  expect(button("All conversations", host)).not.toBeNull();
+  expect(host.querySelector('[data-testid="conversations-new-replies"]')).toBeNull();
+});

@@ -60,10 +60,11 @@ function editableWithText(target: EventTarget | null) {
 
 /** Conversations belong to the existing Mico; a tab never creates another model or agent. */
 export function MicoTaskTabs({
-  botId, taskThreadId, newConversationOpen = false, rpc, onSelect, onWarm, scope, inMenu = false, messageCount = 0,
+  botId, tabAvatar, taskThreadId, newConversationOpen = false, rpc, onSelect, onWarm, scope, inMenu = false, messageCount = 0,
   confirmDelete = false, refreshKey, onConversationsChanged,
 }: {
   botId: string;
+  tabAvatar?: ReactNode;
   taskThreadId?: string;
   /** The draft tab is shown: the next message starts a conversation. */
   newConversationOpen?: boolean;
@@ -536,10 +537,10 @@ export function MicoTaskTabs({
         }}
         onDrop={event => { event.preventDefault(); dropOn(tab.threadId, dropMark?.id === tab.threadId ? dropMark.after : false); }}
         onDragEnd={() => { setDragged(null); setDropMark(null); }}
-        className="app-no-drag group/task-tab relative flex h-7 min-w-0 max-w-64 flex-auto items-center overflow-hidden rounded-md text-muted-foreground hover:bg-muted/60 hover:text-foreground data-[active]:bg-foreground/10 data-[active]:text-foreground data-[drop=before]:shadow-[inset_2px_0_0_var(--primary)] data-[drop=after]:shadow-[inset_-2px_0_0_var(--primary)]">
+        className="app-no-drag group/task-tab relative flex h-8 min-w-0 max-w-64 flex-auto items-center overflow-hidden border-b-2 border-transparent data-[active]:border-foreground text-muted-foreground hover:bg-muted/60 hover:text-foreground data-[active]:bg-muted data-[active]:text-foreground data-[drop=before]:shadow-[inset_2px_0_0_var(--primary)] data-[drop=after]:shadow-[inset_-2px_0_0_var(--primary)]">
         {editing ? titleEditor() : <Button ref={node => { if (node) tabButtons.current.set(tab.threadId, node); else tabButtons.current.delete(tab.threadId); }}
           size="sm" variant="ghost"
-          className={`h-full min-w-0 flex-1 shrink justify-start gap-1.5 overflow-hidden bg-transparent px-2 font-normal hover:bg-transparent ${draft ? "italic" : ""}`}
+          className={`h-full min-w-0 flex-1 shrink justify-start gap-1.5 overflow-hidden rounded-none bg-transparent px-2 font-normal hover:bg-transparent ${draft ? "italic" : ""}`}
           aria-current={active ? "page" : undefined} title={title}
           aria-keyshortcuts={`Delete${renamable(tab) ? " F2" : ""} Alt+Shift+ArrowLeft Alt+Shift+ArrowRight`}
           onPointerEnter={() => warmThread(tab.threadId)} onPointerDown={() => warmThread(tab.threadId)} onFocus={() => warmThread(tab.threadId)}
@@ -548,7 +549,10 @@ export function MicoTaskTabs({
           onMouseDown={event => { if (event.button === 1) event.preventDefault(); }}
           onAuxClick={event => { if (event.button === 1) { event.preventDefault(); closeTabAction(tab.threadId); } }}
           onKeyDown={event => onTabKeyDown(event, tab)}>
-          {status ? <ThreadStatusMark status={status} /> : draft ? <MessageCirclePlus size={14} aria-hidden="true" /> : <MessageCircle size={14} aria-hidden="true" />}
+          {!draft && tabAvatar ? <span className="shrink-0" aria-hidden="true">{tabAvatar}</span> : null}
+          {status ? <ThreadStatusMark status={status} className="[&[data-thread-status=unread]>span]:bg-warning" />
+            : draft ? <MessageCirclePlus size={14} aria-hidden="true" />
+            : !tabAvatar ? <MessageCircle size={14} aria-hidden="true" /> : null}
           <span className="min-w-0 truncate" dir="auto">{title}</span>
         </Button>}
         <Button size="icon-sm" variant="ghost" className="me-1 size-5 shrink-0 text-muted-foreground opacity-0 hover:bg-background hover:text-foreground focus-visible:opacity-100 group-hover/task-tab:opacity-100 [@media(hover:none)]:opacity-100"
@@ -611,7 +615,7 @@ export function MicoTaskTabs({
   const pickerLabel = inMenu
     ? (hiddenReplies ? t`Conversations, new replies` : t`Conversations`)
     : (hiddenReplies ? t`All conversations, new replies` : allConversationsLabel);
-  const replyDot = hiddenReplies ? <span aria-hidden="true" data-testid="conversations-new-replies" className="absolute end-0.5 top-0.5 size-1.5 rounded-full bg-primary" /> : null;
+  const replyDot = hiddenReplies ? <span aria-hidden="true" data-testid="conversations-new-replies" className={`absolute end-0.5 top-0.5 size-1.5 rounded-full ${inMenu ? "bg-primary" : "bg-warning"}`} /> : null;
 
   // The switcher names only a side conversation: on the main chat the Mico's name is already its tab.
   const switcher = compact && !minimal && Boolean(current);
@@ -676,7 +680,7 @@ export function MicoTaskTabs({
     {/* As in the reference app: the Mico's name in the header is the main chat's tab, then the
         conversation tabs, New conversation and the list of all conversations. */}
     {!inMenu && !compact ? <>
-      {displayedTabs.length ? <div className="flex min-w-0 items-center gap-1 overflow-hidden">
+      {displayedTabs.length ? <div className="flex min-w-0 items-center overflow-hidden">
         {displayedTabs.map(tabItem)}
       </div> : null}
       {addElement}{pickerElement}

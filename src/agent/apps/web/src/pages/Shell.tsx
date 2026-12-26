@@ -4801,6 +4801,7 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
     <>
     {active && !inGroup && !activeProject ? <MicoTaskTabs
       inMenu={inMenu}
+      tabAvatar={!inMenu ? <BotAvatar color={active.color} identity={active.id} size={16} /> : undefined}
       key={JSON.stringify([userId, shellSpaceId, active.id])}
       scope={JSON.stringify([userId, shellSpaceId, active.id])}
       botId={active.id} taskThreadId={taskScope?.taskThreadId} newConversationOpen={newConversation} rpc={rpc}
@@ -5445,7 +5446,7 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
                 } else setPanel(inGroup ? "group-settings" : "settings");
               }}
               className={active && !inGroup && !activeProject
-                ? "app-no-drag h-7 min-w-0 max-w-[32%] shrink-0 gap-1.5 rounded-md px-2 aria-[current=page]:bg-muted max-md:absolute max-md:left-1/2 max-md:h-12 max-md:max-w-[min(14rem,calc(100%-11rem))] max-md:-translate-x-1/2 max-md:rounded-full max-md:ps-2 max-md:pe-4"
+                ? "app-no-drag h-8 min-w-0 max-w-[32%] shrink-0 gap-1.5 rounded-none px-2 md:border-b-2 md:border-transparent md:aria-[current=page]:border-foreground md:aria-[current=page]:bg-muted max-md:absolute max-md:left-1/2 max-md:h-12 max-md:max-w-[min(14rem,calc(100%-11rem))] max-md:-translate-x-1/2 max-md:rounded-full max-md:ps-2 max-md:pe-4"
                 : "app-no-drag h-8 min-w-0 max-w-[40%] gap-2 rounded-md px-1.5 max-md:absolute max-md:left-1/2 max-md:h-12 max-md:max-w-[min(14rem,calc(100%-11rem))] max-md:-translate-x-1/2 max-md:rounded-full max-md:ps-2 max-md:pe-4"}
             >
               {inGroup ? (
