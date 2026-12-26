@@ -696,7 +696,16 @@ async function startRealtime(botId: string, botName: string, ringingCallId: stri
       callId: ringingCallId,
       language: transcriptionLanguage(),
       spaceId: selectedSpaceId(),
-      rpc,
+      // Closing the line must not let the server file a wrap-up before the last write.
+      rpc: {
+        threads: {
+          get: (input) => rpc.threads.get(input),
+          subscribe: (input, options) => rpc.threads.subscribe(input, options),
+          send: (input) => trackLiveWrite(ringingCallId, rpc.threads.send(input)),
+          followUp: (input) => trackLiveWrite(ringingCallId, rpc.threads.followUp(input)),
+          answer: (input) => trackLiveWrite(ringingCallId, rpc.threads.answer(input)),
+        },
+      },
       hooks: {
         phase: (phase) => {
           if (callId === ringingCallId) set({ phase });
@@ -756,6 +765,11 @@ function latestAskId(snapshot: ThreadSnapshot | null): string | null {
     }
   }
   return null;
+}
+
+function trackLiveWrite(id: string, request: Promise<unknown>): Promise<unknown> {
+  const release = trackPendingCallSend(id, request);
+  return request.finally(release);
 }
 
 function trackPendingCallSend(callId: string, request: Promise<unknown>): () => void {

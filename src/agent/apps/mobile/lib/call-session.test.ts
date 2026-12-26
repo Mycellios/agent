@@ -14,9 +14,29 @@ import { ENDPOINT_SILENCE_MS, setSpeechRecognizer, stop as stopDictation } from 
 import { activateUiLocale, getActiveUiLocale } from "./i18n";
 import type { UiLocale } from "./ui-locale";
 
+const audio = vi.hoisted(() => ({
+  permission: vi.fn(async () => ({ granted: true })),
+  mode: vi.fn(async () => undefined as void),
+  prepare: vi.fn(async () => undefined as void),
+  record: vi.fn(),
+  release: vi.fn(),
+}));
+vi.mock("expo-audio", () => ({
+  AudioModule: {
+    requestRecordingPermissionsAsync: audio.permission,
+    AudioRecorder: class {
+      prepareToRecordAsync = audio.prepare;
+      record = audio.record;
+      stop = async () => undefined;
+      release = audio.release;
+    },
+  },
+  RecordingPresets: { HIGH_QUALITY: {} },
+  setAudioModeAsync: audio.mode,
+}));
 vi.mock("./monitoring", () => ({ reportMobileError: vi.fn() }));
 vi.mock("expo-file-system", () => ({ File: class {}, Paths: {} }));
-vi.mock("./voice", () => ({ speakText: vi.fn(), stopSpeaking: vi.fn() }));
+vi.mock("./voice", () => ({ speakText: vi.fn() }));
 vi.mock("./call-sounds", () => ({ playCallCue: vi.fn() }));
 vi.mock("./api", () => ({
   applyMobileThreadEvent: vi.fn(),
@@ -123,6 +143,159 @@ function fakes(opts: { onDevice?: boolean } = {}) {
 afterEach(() => endCall());
 
 describe("mobile call session", () => {
+  it.each(["permission", "mode", "prepare"] as const)(
+    "never starts the fallback microphone after hang-up during %s", async stage => {
+      const gate = deferred<void>();
+      const fake = fakes();
+      const { record: _record, ...overrides } = fake.deps;
+      vi.clearAllMocks();
+      if (stage === "permission") audio.permission.mockImplementationOnce(async () => {
+        await gate.promise;
+        return { granted: true };
+      });
+      else audio[stage].mockReturnValueOnce(gate.promise);
+      startCall({ botId: "bot-1", botName: "Ada" }, overrides);
+      await vi.waitFor(() => expect(audio[stage]).toHaveBeenCalledOnce());
+      endCall();
+      gate.resolve();
+      await flush();
+      expect(audio.record).not.toHaveBeenCalled();
+      expect(audio.release).toHaveBeenCalledTimes(stage === "prepare" ? 1 : 0);
+      expect(fake.send).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each([new Error("send failed"), new AiConsentBlocked("denied")])(
+    "silences the reply before recovering from a late send error %s", async error => {
+      const fake = fakes();
+      const request = deferred<string>();
+      fake.send.mockReturnValueOnce(request.promise);
+      startCall({ botId: "bot-1", botName: "Ada" }, fake.deps);
+      await flush();
+      fake.say("Give me the report");
+      await flush();
+      fake.replyWith("m1", "Private");
+      expect(fake.spoken).toEqual(["Private"]);
+      request.reject(error);
+      await flush();
+      expect(fake.stopSpeaking).toHaveBeenCalledOnce();
+      expect(fake.recordings).toHaveLength(error instanceof AiConsentBlocked ? 1 : 2);
+      endCall();
+      await flush();
+      expect(getSnapshot()).toBeNull();
+    },
+  );
+
+  it.each([new Error("offline"), new AiConsentBlocked("denied")])(
+    "ignores a stale send error unless consent was denied: %s", async error => {
+      const fake = fakes({ onDevice: true });
+      const first = deferred<string>();
+      fake.send.mockReturnValueOnce(first.promise).mockResolvedValueOnce("run-2");
+      startCall({ botId: "bot-1", botName: "Ada" }, fake.deps);
+      await flush();
+      fake.hear("status please");
+      await flush();
+      fake.replyWith("one", "First reply", "run-1");
+      await flush();
+      fake.hear("actually hang on a second");
+      await flush();
+      expect(fake.send).toHaveBeenCalledTimes(2);
+      fake.replyWith("two", "Second reply", "run-2");
+      await flush();
+      expect(fake.spoken.at(-1)).toBe("Second reply");
+      first.reject(error);
+      await flush();
+      const blocked = error instanceof AiConsentBlocked;
+      expect(fake.stopSpeaking).toHaveBeenCalledTimes(blocked ? 2 : 1);
+      expect(getSnapshot()).toMatchObject({ phase: blocked ? "listening" : "speaking", muted: blocked });
+    },
+  );
+
+  it("does not disable recording for the next call when the first prepares late", async () => {
+    const gate = deferred<void>();
+    const nextGate = deferred<void>();
+    const fake = fakes();
+    const { record: _record, ...overrides } = fake.deps;
+    vi.clearAllMocks();
+    audio.prepare.mockReturnValueOnce(gate.promise).mockReturnValueOnce(nextGate.promise);
+    startCall({ botId: "bot-1", botName: "Ada" }, overrides);
+    await vi.waitFor(() => expect(audio.prepare).toHaveBeenCalledOnce());
+    endCall();
+    startCall({ botId: "bot-1", botName: "Ada" }, overrides);
+    await vi.waitFor(() => expect(audio.prepare).toHaveBeenCalledTimes(2));
+    gate.resolve();
+    await flush();
+    const modes = audio.mode.mock.calls.slice();
+    endCall();
+    nextGate.resolve();
+    await flush();
+    expect(modes).toHaveLength(2);
+    expect(audio.mode).toHaveBeenLastCalledWith({ allowsRecording: false, playsInSilentMode: true });
+  });
+
+  it("stops the spoken answer immediately when the caller hangs up", async () => {
+    const fake = fakes();
+    startCall({ botId: "bot-1", botName: "Ada", greeting: "Parte privado" }, fake.deps);
+    await flush();
+    expect(fake.spoken).toEqual(["Parte privado"]);
+    endCall();
+    expect(fake.stopSpeaking).toHaveBeenCalledOnce();
+    await flush();
+    expect(fake.recordings).toHaveLength(0);
+  });
+
+  it("keeps the microphone closed until the latest reply finishes", async () => {
+    const fake = fakes();
+    startCall({ botId: "bot-1", botName: "Ada", greeting: "Inicio" }, fake.deps);
+    await flush();
+    fake.replyWith("new", "Segundo mensaje");
+    fake.speeches[0]!.resolve();
+    await flush();
+    expect(getSnapshot()?.phase).toBe("speaking");
+    expect(fake.recordings).toHaveLength(0);
+    fake.speeches[1]!.resolve();
+    await flush();
+    expect(fake.recordings).toHaveLength(1);
+  });
+
+  it("drops a late reply from a closed call to the same bot", async () => {
+    const old = fakes();
+    const next = fakes();
+    startCall({ botId: "bot-1", botName: "Ada" }, old.deps);
+    await flush();
+    startCall({ botId: "bot-1", botName: "Ada" }, next.deps);
+    await flush();
+    old.replyWith("old", "Parte de la llamada anterior");
+    expect(next.spoken).toHaveLength(0);
+    expect(getSnapshot()?.phase).toBe("listening");
+  });
+
+  it("keeps a hands-free conversation for ten simulated minutes without duplicate sends", async () => {
+    vi.useFakeTimers();
+    try {
+      const fake = fakes({ onDevice: true });
+      startCall({ botId: "bot-1", botName: "Ada", transcribe: false }, fake.deps);
+      await vi.advanceTimersByTimeAsync(0);
+      for (let index = 0; index < 20; index++) {
+        await vi.advanceTimersByTimeAsync(30_000);
+        expect(getSnapshot()?.phase).toBe("listening");
+        fake.hear("¿Qué queda pendiente del encargo número " + index + "?");
+        await vi.advanceTimersByTimeAsync(0);
+        expect(fake.send).toHaveBeenCalledTimes(index + 1);
+        fake.replyWith("reply-" + index, "Falta verificar la fuente " + index);
+        await vi.advanceTimersByTimeAsync(0);
+        fake.speeches[index]?.resolve();
+        await vi.advanceTimersByTimeAsync(0);
+      }
+      expect(fake.spoken).toHaveLength(20);
+      expect(fake.recordings).toHaveLength(0);
+      endCall();
+      expect(fake.closeCall).toHaveBeenCalledOnce();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("starts listening for the bot on the call", async () => {
     const fake = fakes();
     startCall({ botId: "bot-1", botName: "Ada" }, fake.deps);
@@ -467,24 +640,27 @@ describe("mobile call session", () => {
     expect(fake.recordings).toHaveLength(1);
   });
 
-  it("hangs up once the bot has answered a goodbye", async () => {
-    const fake = fakes();
-    startCall({ botId: "bot-1", botName: "Ada" }, fake.deps);
-    await flush();
-    fake.say("that's all, bye");
-    await flush();
-    expect(fake.send).toHaveBeenCalledWith(
-      "bot-1",
-      "that's all, bye",
-      expect.stringMatching(/^call:/),
-    );
-    fake.replyWith("message-1", "Talk soon.");
-    expect(getSnapshot()?.phase).toBe("speaking");
-    fake.speeches[0]?.resolve();
-    await flush();
-    expect(getSnapshot()).toBeNull();
-    expect(fake.unwatch).toHaveBeenCalled();
-  });
+  it.each(["that's all, bye", "Gracias, cuelga.", "¡Hasta luego!"])(
+    "hangs up after the bot answers %j",
+    async (farewell) => {
+      const fake = fakes();
+      startCall({ botId: "bot-1", botName: "Ada" }, fake.deps);
+      await flush();
+      fake.say(farewell);
+      await flush();
+      expect(fake.send).toHaveBeenCalledWith(
+        "bot-1",
+        farewell,
+        expect.stringMatching(/^call:/),
+      );
+      fake.replyWith("message-1", "Talk soon.");
+      expect(getSnapshot()?.phase).toBe("speaking");
+      fake.speeches[0]?.resolve();
+      await flush();
+      expect(getSnapshot()).toBeNull();
+      expect(fake.unwatch).toHaveBeenCalled();
+    },
+  );
 
   it("speaks the farewell and hangs up when the bot ends the call itself", async () => {
     const fake = fakes();
@@ -1107,6 +1283,32 @@ describe("mobile call session on a timer", () => {
   });
 
   const tick = (ms = 0) => vi.advanceTimersByTimeAsync(ms);
+
+  it.each(["Espera", "Cuelga", "¡Adiós!"])(
+    "handles %j once while the director speaks, only after final dictation",
+    async (text) => {
+      const fake = fakes({ onDevice: true });
+      startCall({ botId: "bot-1", botName: "Ada", transcribe: false }, fake.deps);
+      await tick();
+      fake.hear("Dame el resumen");
+      await tick();
+      fake.replyWith("message-1", "Hay dos notas pendientes.");
+      await tick();
+      fake.interim(text);
+      await tick(INTERIM_BARGE_IN_MS);
+      expect(fake.stopSpeaking).not.toHaveBeenCalled();
+      fake.hear(text);
+      await tick();
+      expect(fake.stopSpeaking).toHaveBeenCalledOnce();
+      expect(fake.send).toHaveBeenCalledTimes(2);
+      expect(fake.send).toHaveBeenLastCalledWith("bot-1", text, expect.stringMatching(/^call:/));
+      fake.replyWith("message-2", "De acuerdo.");
+      fake.speeches[1]!.resolve();
+      await tick();
+      if (text === "Espera") expect(getSnapshot()?.phase).toBe("listening");
+      else expect(fake.closeCall).toHaveBeenCalledOnce();
+    },
+  );
 
   it("cuts the reply short when the caller talks over it, and still sends that turn", async () => {
     const fake = fakes({ onDevice: true });

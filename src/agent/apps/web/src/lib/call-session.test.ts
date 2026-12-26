@@ -215,6 +215,16 @@ describe("call session", () => {
       },
     );
 
+    it("does not deny an approval when the caller says para during playback", async () => {
+      await waitingApproval();
+      const speech = vi.mocked(speaker.subscribe).mock.calls.at(-1)?.[0];
+      speech?.({ status: "speaking", caption: "Send the email to Ana?" });
+      await heard("¡Para!");
+      expect(answer).not.toHaveBeenCalled();
+      expect(send).not.toHaveBeenCalled();
+      expect(getSnapshot()?.phase).toBe("speaking");
+    });
+
     it("denies it on a clear no", async () => {
       await waitingApproval();
       await heard("No, mejor no.");
@@ -289,6 +299,54 @@ describe("call session", () => {
       expect(listen).toHaveBeenCalled();
       expect(getSnapshot()?.caption).toContain("not enabled");
       expect(getSnapshot()?.caption).toContain("Continuing with standard voice.");
+    });
+
+    it.each(["send", "followUp", "answer"] as const)(
+      "closes the live microphone immediately but waits for %s before filing the wrap-up",
+      async (method) => {
+        preferences.realtimeCalls = true;
+        const line = controller();
+        connectRealtime.mockResolvedValue(line);
+        await answeredCall({ botId: "call-bot", botName: "Ada", transcribe: false });
+        await flushMicrotasks();
+        const options = connectRealtime.mock.calls[0]![0];
+        const pending = deferred<unknown>();
+        vi.mocked(rpc.threads[method]).mockReturnValueOnce(pending.promise as never);
+        const request = options.rpc.threads[method]({
+          botId: "call-bot", text: "parte", clientNonce: "nonce",
+          runId: "run", messageId: "message", answer: "deny",
+        });
+        endCall();
+        expect(line.close).toHaveBeenCalledOnce();
+        expect(endCallRpc).not.toHaveBeenCalled();
+        pending.resolve({ ok: true });
+        await request;
+        await flushMicrotasks();
+        expect(endCallRpc).toHaveBeenCalledOnce();
+        expect(endCallRpc).toHaveBeenCalledWith(expect.objectContaining({ callId: options.callId }));
+      },
+    );
+
+    it("files only the old call after an uncertain write, without retrying it", async () => {
+      preferences.realtimeCalls = true;
+      connectRealtime.mockResolvedValue(controller());
+      await answeredCall({ botId: "call-bot", botName: "Ada", transcribe: false });
+      await flushMicrotasks();
+      const first = connectRealtime.mock.calls[0]![0];
+      const pending = deferred<unknown>();
+      send.mockReturnValueOnce(pending.promise as never);
+      const request = first.rpc.threads.send({ botId: "call-bot", text: "parte", clientNonce: "nonce" });
+      endCall();
+      await answeredCall({ botId: "call-bot", botName: "Ada", transcribe: false });
+      await flushMicrotasks();
+      expect(endCallRpc).not.toHaveBeenCalled();
+      pending.resolve(Promise.reject(new Error("disconnected")));
+      await expect(request).rejects.toThrow("disconnected");
+      await flushMicrotasks();
+      expect(send).toHaveBeenCalledOnce();
+      expect(endCallRpc).toHaveBeenCalledOnce();
+      expect(endCallRpc).toHaveBeenCalledWith(expect.objectContaining({ callId: first.callId }));
+      expect(getSnapshot()?.botId).toBe("call-bot");
     });
 
     it("hangs up when the realtime line ends", async () => {
@@ -506,6 +564,20 @@ describe("call session", () => {
     expect(send).toHaveBeenCalledWith(expect.objectContaining({ text: "stop" }));
   });
 
+  it.each(["Espera", "¡Pausa!", "Cuelga", "Adiós"])(
+    "interrupts a spoken answer once on the Spanish command %j",
+    async (text) => {
+      await answeredCall({ botId: "call-bot", botName: "Ada", transcribe: false });
+      await speakingReply("Hay dos notas pendientes.");
+      send.mockClear();
+      vi.mocked(speaker.stop).mockClear();
+      await heard(text);
+      expect(speaker.stop).toHaveBeenCalled();
+      expect(send).toHaveBeenCalledOnce();
+      expect(send).toHaveBeenCalledWith(expect.objectContaining({ text }));
+    },
+  );
+
   it("keeps playing through a one-word backchannel", async () => {
     await answeredCall({ botId: "call-bot", botName: "Ada", transcribe: false });
     await speakingReply("Booked for Friday");
@@ -709,26 +781,29 @@ describe("call session", () => {
     expect(getSnapshot()?.botId).toBe("call-bot");
   });
 
-  it("hangs up once the bot has answered a goodbye", async () => {
-    await answeredCall({ botId: "call-bot", botName: "Ada", transcribe: false });
-    getThread.mockResolvedValue(snapshot([botMessage("message-1", "Talk soon")]) as never);
-    await heard("that's all, bye");
+  it.each(["that's all, bye", "Gracias, cuelga.", "¡Hasta luego!"])(
+    "hangs up after the bot answers %j",
+    async (farewell) => {
+      await answeredCall({ botId: "call-bot", botName: "Ada", transcribe: false });
+      getThread.mockResolvedValue(snapshot([botMessage("message-1", "Talk soon")]) as never);
+      await heard(farewell);
 
-    expect(send).toHaveBeenCalledWith(
-      expect.objectContaining({ botId: "call-bot", text: "that's all, bye" }),
-    );
-    expect(speak).toHaveBeenCalledWith(
-      "Talk soon",
-      expect.objectContaining({ messageId: "message-1" }),
-    );
+      expect(send).toHaveBeenCalledWith(
+        expect.objectContaining({ botId: "call-bot", text: farewell }),
+      );
+      expect(speak).toHaveBeenCalledWith(
+        "Talk soon",
+        expect.objectContaining({ messageId: "message-1" }),
+      );
 
-    const speech = vi.mocked(speaker.subscribe).mock.calls.at(-1)?.[0];
-    speech?.({ status: "speaking", caption: "Talk soon" });
-    speech?.({ status: "idle" });
-    await vi.advanceTimersByTimeAsync(ECHO_GUARD_MS);
+      const speech = vi.mocked(speaker.subscribe).mock.calls.at(-1)?.[0];
+      speech?.({ status: "speaking", caption: "Talk soon" });
+      speech?.({ status: "idle" });
+      await vi.advanceTimersByTimeAsync(ECHO_GUARD_MS);
 
-    expect(getSnapshot()).toBeNull();
-  });
+      expect(getSnapshot()).toBeNull();
+    },
+  );
 
   it("speaks the farewell and hangs up when the bot ends the call itself", async () => {
     await answeredCall({ botId: "call-bot", botName: "Ada", transcribe: false });

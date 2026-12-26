@@ -307,6 +307,9 @@ export class QwenCall {
             if (this.interrupted || this.mode === "idle") break;
             const tools = response?.output?.filter((item: { type: string }) => item.type === "function_call") ?? [];
             const tool = tools[0];
+            // A preamble before a tool or an unfinished answer cannot authorize speech.
+            if (tool || response?.status !== "completed" || !this.spoken)
+              this.emit({ type: "audio_discarded" });
             if (response?.status === "completed" && tool) {
               if (this.mode !== "direct" || tools.length !== 1 || !tool.call_id ||
                   !REALTIME_CALL_TOOLS.some(t => t.name === tool.name)) return this.close(1011);
@@ -320,6 +323,9 @@ export class QwenCall {
               }, tool.name === "end_call" ? 4000 : 1500);
               break;
             }
+            // A transcript can precede the last PCM packet. Only a completed
+            // response lets the client consider an empty playback queue final.
+            if (this.spoken && response?.status === "completed") this.emit({ type: "audio_complete" });
             if (!this.greeting && this.spoken && response?.status === "completed")
               this.transcript.final(this.spoken.id, "bot", this.spoken.text);
             this.spoken = undefined;

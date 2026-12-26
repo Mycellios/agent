@@ -197,7 +197,7 @@ import { nextAutoSpeakAction } from "../lib/auto-speak";
 import { confirmDeleteBot, restoreArchivedBot } from "../lib/bot-lifecycle";
 import { retainUnchangedBotRoster } from "../lib/bot-roster";
 import { findSwitchTarget, ringOnArrival, takeRingOnArrival } from "../lib/bot-switch";
-import { setCallProviderTranscribe, startCall, useCallSession } from "../lib/call-session";
+import { getSnapshot as getCallSnapshot, setCallProviderTranscribe, startCall, useCallSession } from "../lib/call-session";
 import { chatSettingsRoute } from "../lib/chat-settings-route";
 import { loadCallSpeech } from "../lib/call-speech";
 import { loadDeviceVoiceEnabled } from "../lib/device-voice";
@@ -887,6 +887,7 @@ function Thread({ sessionEpoch, userId }: { sessionEpoch: number; userId: string
     const decision = nextAutoSpeakAction({
       botId: currentBot.id,
       autoSpeak: currentBot.autoSpeak,
+      activeCallBotId: getCallSnapshot()?.botId ?? call?.botId,
       focused: AppState.currentState === "active" && navigation.isFocused(),
       snapshotReady: snap?.botId === currentBot.id && !showingSaved,
       lastSpokenBotId: autoSpokenBotId.current,
@@ -912,6 +913,7 @@ function Thread({ sessionEpoch, userId }: { sessionEpoch: number; userId: string
   }, [
     botId,
     inGroup,
+    call?.botId,
     currentBot,
     navigation,
     showingSaved,

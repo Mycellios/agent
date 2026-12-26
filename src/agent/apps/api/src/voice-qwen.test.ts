@@ -32,6 +32,27 @@ function fixture(voice?: "default" | "brisa" | "albor", omni = false) {
 afterEach(() => vi.useRealTimers());
 
 describe("Qwen voice", () => {
+  it.each(["completed", "cancelled", "incomplete", "failed", "tool"])("signals final audio only on completed output (%s)", status => {
+    const { call, peer, emit, cost } = fixture();
+    emit("input_audio_buffer.speech_started");
+    emit("input_audio_buffer.committed", { item_id: "turn" });
+    emit("response.output_audio_transcript.done", { item_id: "reply", transcript: "¿Continuar?" });
+    const marker = JSON.stringify({ type: "audio_complete" });
+    expect(peer.send).not.toHaveBeenCalledWith(marker);
+    emit("response.output_audio.delta", { delta: "AQI=" });
+    const response = status === "tool" ? { status: "completed", output: [
+      { type: "function_call", name: "ask_mico", call_id: "ask", arguments: "{}" },
+    ] } : { status };
+    emit("response.done", { response });
+    if (status === "completed") expect(peer.send).toHaveBeenLastCalledWith(marker);
+    else {
+      expect(peer.send).not.toHaveBeenCalledWith(marker);
+      expect(peer.send).toHaveBeenCalledWith(JSON.stringify({ type: "audio_discarded" }));
+    }
+    cost(0.001);
+    call.close();
+  });
+
   it.each([
     ["brisa", "qwen-audio-3.1-tts-flash-brisa_es_mx"],
     ["albor", "qwen-audio-3.1-tts-flash-albor_es"],

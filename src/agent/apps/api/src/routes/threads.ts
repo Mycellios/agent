@@ -82,7 +82,7 @@ export function callMarkerClientNonce(callId: string): string {
 }
 
 const HANG_UP_PROMPT =
-  "The voice call just ended because the user hung up. First call end_call with a short title for the call (leave farewell empty). Then, if anything the user asked for during the call is still unfinished, complete it now as a normal chat reply with full formatting. If nothing is pending, reply with one short sentence.";
+  "The voice call just ended because the user hung up. First call end_call with a short title for the call (leave farewell empty). Hanging up is not consent. Continue only confirmed, unfinished work within its original scope. Check existing tasks and receipts first. Never repeat work already running or retry an uncertain action. Spending, sending or publishing still requires separate explicit approval. Report results with evidence or state what remains pending in a normal chat reply. If nothing is pending, reply with one short sentence.";
 
 export function threadsRoutes(ctx: RouterContext) {
   const { deps, authed, callsEnabled } = ctx;

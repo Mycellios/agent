@@ -111,12 +111,13 @@ export async function listen(opts: {
   signal?: AbortSignal;
   lang?: string;
 }): Promise<void> {
+  // The permission prompt for an older turn can resolve after a new call has started.
+  if (opts.signal?.aborted) return;
   stop();
   const mine = token;
-  if (opts.signal?.aborted) return;
   const recognizer = await load();
   // A hang-up or a newer session landed while the native module was loading.
-  if (token !== mine) return;
+  if (token !== mine || opts.signal?.aborted) return;
   const session: Session = {
     recognizer,
     lang: opts.lang || "en-US",

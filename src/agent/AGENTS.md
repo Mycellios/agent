@@ -2351,7 +2351,10 @@
   ordinary thread RPCs and the call's client nonce. A send needs new transcribed words
   since the previous send, runs once per provider call id and is never retried when
   uncertain; answer_request is only allow/deny and must match spokenApprovalAction on the
-  person's own last words. A failed WebRTC start continues on the turn-based call.
+  person's own last words. Web voice approval requires a plain request, an exact
+  playback transcript, completed audio and a 750 ms guard before speech starts.
+  Qwen must signal audio_complete and drain the local queue. Use on-screen
+  review for additional card details. A failed WebRTC start continues on the turn-based call.
   For Qwen in VoiceConversation, offer a manual live retry and switch to standard
   voice only on request. Separate operator rejection (4014), provider funding (4015) and user Credits (4002).
   With toolFirst, automatic WebRTC responses require a tool and use text only.
@@ -2363,8 +2366,23 @@
   speech use a synthetic question about the capital of France and append
   `--direct`. This verifies
   the provider against fixture data, not an installed call transport.
+  Web and native turn-based calls recognize standalone Spanish and English
+  farewells on final transcripts. A farewell never authorizes another action.
+  In turn-based calls, Spanish single-word interruptions require a final transcript
+  and are ignored if heard in recent playback. Check barge-in and echo tests.
+  Native calls cancel pending recorder startup and their own speech on hang-up.
+  Ignore replies from retired subscriptions and completions of superseded speech.
+  Silence thread narration during any call. After a voice turn, wait for a typed
+  turn on a separate run before resuming narration. A shared run can mix private
+  call content and typed requests, even when the reply follows the call marker.
+  Only the current recorder may reset the device recording mode.
+  Live hang-up releases audio immediately. Track send, followUp and answer by call ID
+  so the caller-side endCall RPC follows outstanding writes. Never retry uncertain
+  work or treat hang-up as consent. Check call-session and threads.endCall regressions.
   Direct voice turns subscribe from the pre-send cursor. Events wake a scoped
-  read of saved replies, never speech from unconfirmed drafts. Live calls return
+  read of saved replies, never speech from unconfirmed drafts. Never announce a cancellation, pending input or missing result
+  as success. Exclude progress and subagent drafts when recalling prior turns.
+  Live calls return
   a still-working notice after a 900 ms wait and watch for completion.
   Keep the paid live switch explicit and visible in the main Voice settings.
   Verify voice-wallet, voice-qwen (including isolated PostgreSQL), voice-realtime, realtime-call(-tools), call-session and voice-scenarios tests;

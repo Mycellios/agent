@@ -1,5 +1,5 @@
 import type { ThreadSnapshot } from "@mycellios/contracts";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   connectRealtimeCall,
   type RealtimeEnvironment,
@@ -97,6 +97,50 @@ async function connected() {
 }
 
 describe("connectRealtimeCall", () => {
+  afterEach(() => vi.useRealTimers());
+  it.each(["complete", "early", "cleared", "missing", "partial", "detail", "media", "mismatch", "late onset", "manual"])(
+    "binds a yes to completed playback of the whole approval (%s)", async (scenario) => {
+      vi.useFakeTimers();
+      const { channel, calls, controller } = await connected();
+      const text = "¿Enviar el correo a Ana?";
+      const extra = scenario === "detail" ? { detail: "También a Juan" }
+        : scenario === "media" ? { media: { credits: 2 } } : {};
+      calls.threads.get.mockResolvedValue({
+        ...emptyThread, run: { id: "r", status: "waiting_input" },
+        messages: [{ id: "ask", runId: "r", role: "bot", blocks: [{
+          kind: "ask", text, approvalEffectId: "effect", status: "pending", ...extra,
+          actions: [{ id: "allow", label: "Allow once" }, { id: "deny", label: "Deny" }],
+        }] }],
+      } as unknown as ThreadSnapshot);
+      const tool = (name: string) => channel.emit({
+        type: "response.output_item.done",
+        item: { type: "function_call", call_id: name, name, arguments: '{"decision":"allow"}' },
+      });
+      channel.emit({ type: "response.created" });
+      tool("read_conversation");
+      channel.emit({ type: "response.done" });
+      const results = () => channel.sent.filter(e => e.type === "conversation.item.create");
+      await vi.waitFor(() => expect(results()).toHaveLength(1));
+      channel.emit({ type: "response.created" });
+      channel.emit({ type: "output_audio_buffer.started" });
+      channel.emit({ type: "response.output_audio_transcript.done", transcript: scenario === "partial" ? "¿Enviar?" : text });
+      const start = () => channel.emit({ type: "input_audio_buffer.speech_started", item_id: "yes" });
+      if (scenario === "early") start();
+      channel.emit({ type: scenario === "cleared" ? "output_audio_buffer.cleared" : "output_audio_buffer.stopped" });
+      if (scenario === "manual") controller.interrupt();
+      await vi.advanceTimersByTimeAsync(scenario === "late onset" ? 200 : 1000);
+      if (scenario !== "early" && scenario !== "missing") start();
+      const item_id = scenario === "mismatch" ? "different" : "yes";
+      channel.emit({ type: "input_audio_buffer.committed", item_id });
+      channel.emit({ type: "conversation.item.input_audio_transcription.completed", item_id, transcript: "Vale" });
+      channel.emit({ type: "response.created" });
+      tool("answer_request");
+      await vi.waitFor(() => expect(results()).toHaveLength(2));
+      controller.close();
+      expect(calls.threads.answer).toHaveBeenCalledTimes(scenario === "complete" ? 1 : 0);
+    },
+  );
+
   it("negotiates through the server, then lets the Mico answer the phone", async () => {
     const { fetchMock, peer, channel } = await connected();
     expect(fetchMock).toHaveBeenCalledWith(
