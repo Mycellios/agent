@@ -523,7 +523,10 @@ async function main() {
 
   // The timer is unref'd, so it never keeps a stopping worker alive.
   startEventLoopDelayReport(logger);
-  logger.info("worker ready", { degraded: secrets.describe().capabilities.degraded ?? false });
+  logger.info("worker ready", {
+    degraded: secrets.describe().capabilities.degraded ?? false,
+    "sandbox.boat.enabled": sandboxProvider === "boat",
+  });
 }
 
 // The worker only does cross-tenant work: job dispatch, reconcilers, leadership and
