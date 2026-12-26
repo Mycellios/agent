@@ -1,5 +1,5 @@
 import { mkdtemp, realpath, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { BITWARDEN_SESSION_TTL_MS, type CliRunner, PasswordManagerSource } from "./password-manager.js";
@@ -371,4 +371,46 @@ describe("password manager tools on the host computer", () => {
     const after = await call({ method: "execute", command: { commandId: "run-1:cmd-2", argv: [process.execPath, "-e", "process.stdout.write('len=' + (process.env.SITE_PASSWORD || '').length)"], env: nodeEnv } });
     expect(after.values.filter((event) => event.type === "stdout").map((event) => event.data).join("")).toBe("len=0");
   });
+});
+
+it("checks managed IA metadata without registering a use or prompting", async () => {
+  const file = process.platform === "win32"
+    ? path.join(homedir(), "AppData/Local/Nodecodex/1PasswordAutomation/op.exe")
+    : path.join(homedir(), ".local/bin/op");
+  vi.stubEnv("MIGRATION_OP_BINARY", file);
+  try {
+    const approve = vi.fn(async () => true);
+    const run = vi.fn(async () => ({ code: 0, stdout: JSON.stringify([{
+      id: OP_ITEM, title: "Site‑Password", vault: { name: "IA" }, category: "PASSWORD",
+    }]) }));
+    const managed = new PasswordManagerHost({ find: () => file, approve, run });
+    const request = { op: "check_ia", query: "site-password" } as const;
+    const personal = new PasswordManagerHost({ find: () => "/other/op", approve, run });
+    expect(await personal.handle(scope, request, signal)).toMatchObject({ ok: false });
+    expect(run).not.toHaveBeenCalled();
+    if (process.platform !== "win32" && process.platform !== "linux") {
+      expect(await managed.handle(scope, request, signal)).toMatchObject({ ok: false, code: "unavailable" });
+      expect(run).not.toHaveBeenCalled();
+      expect(approve).not.toHaveBeenCalled();
+      return;
+    }
+    expect(await managed.handle(scope, request, signal)).toEqual({ ok: true, match: true });
+    expect(run).toHaveBeenCalledWith(file, ["item", "list", "--vault", "IA", "--format", "json"], expect.anything());
+    for (const state of ["ACTIVE", "ARCHIVED", null]) {
+      run.mockResolvedValueOnce({ code: 0, stdout: JSON.stringify([{
+        id: OP_ITEM, title: "Site\u00a0Password", state, vault: { name: "IA" }, category: "PASSWORD",
+      }]) });
+      expect(await managed.handle(scope, request, signal)).toMatchObject(
+        state === "ACTIVE" ? { ok: true, match: true } : { ok: false },
+      );
+    }
+    expect(await managed.handle(scope, use, signal)).toMatchObject({ ok: false });
+    expect(approve).not.toHaveBeenCalled();
+    run.mockResolvedValueOnce({ code: 1, stdout: SECRET });
+    const failed = await managed.handle(scope, request, signal);
+    expect(failed).toMatchObject({ ok: false });
+    expect(JSON.stringify(failed)).not.toContain(SECRET);
+  } finally {
+    vi.unstubAllEnvs();
+  }
 });

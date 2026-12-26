@@ -2880,7 +2880,11 @@
   and refuse MSYS shells on Windows rather than running them unrestricted; Windows cannot
   block the network, so refuse network-denied commands there. password_search/password_use
   stay This PC, owner-turn and opt-in only, ask a native prompt per use and keep values on
-  the PC as redacted env of journaled commands. Bitwarden unlocks only in Desktop's native
+  the PC as redacted env of journaled commands. Managed IA checks use only adapter metadata
+  in those same authorized turns. On managed Windows, pin MIGRATION_OP_BINARY to the current
+  profile's Nodecodex automation adapter and never fall back to PATH. Keep name variants advisory.
+  The default IA list may omit state. Reject explicit non-ACTIVE states and check
+  all destination-scoped saved names before offering a new credential. Bitwarden unlocks only in Desktop's native
   prompt (session in main memory, at most 30 minutes, locked on the same events); 1Password gets
   guidance and its app URL, never typed credentials. Verify command-sandbox,
   desktop-command-sandbox (real escape tests), password-manager and password-manager-host tests.
