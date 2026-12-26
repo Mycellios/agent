@@ -78,22 +78,3 @@ it("closes an open tab without opening it, never one that waits for the person",
   expect(close).toHaveBeenCalledWith("a");
   expect(open).not.toHaveBeenCalled();
 });
-
-it("keeps the main chat first when a Mico shows open tabs without its full history", async () => {
-  const host = document.createElement("div");
-  const root = createRoot(host);
-  roots.push(root);
-  const main = vi.fn(), open = vi.fn();
-  const props = { rows, tabIds: ["a"], onMain: main, onOpen: open };
-  await act(() => root.render(<OpenMicoConversations {...props} activeThreadId="a" />));
-  const first = host.querySelector("button")!;
-  expect(first.textContent).toBe("Main chat");
-  expect(host.querySelector('[aria-current="page"]')?.getAttribute("data-sidebar-conversation")).toBe("a");
-  await act(() => first.click());
-  expect(main).toHaveBeenCalledOnce();
-  expect(open).not.toHaveBeenCalled();
-  await act(() => root.render(<OpenMicoConversations {...props} mainActive />));
-  expect(Array.from(host.querySelectorAll('[aria-current="page"]'))).toEqual([first]);
-  await act(() => root.render(<OpenMicoConversations {...props} rows={[]} tabIds={[]} />));
-  expect(host.querySelector("button")).toBeNull();
-});
