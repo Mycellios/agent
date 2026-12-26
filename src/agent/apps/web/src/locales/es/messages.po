@@ -20884,14 +20884,20 @@ msgstr "Todos los Micos pueden usar este servidor. Desactívalo para elegir cuá
 msgid "Every Mico can use it, all of its tools."
 msgstr "Todos los Micos pueden usarlo, con todas sus herramientas."
 
-msgid "Every Mico can use it. Turn it off to choose which ones."
-msgstr "Todos los Micos pueden usarlo. Desactívalo para elegir cuáles."
+#: src/pages/McpServersOverlay.tsx
+#: src/pages/marketplace/BuiltinMicoAccess.tsx
+msgid "All Micos by default"
+msgstr "Todos los Micos por defecto"
 
-msgid "All Micos can use {accountName}"
-msgstr "Todos los Micos pueden usar {accountName}"
+#: src/pages/McpServersOverlay.tsx
+#: src/pages/marketplace/BuiltinMicoAccess.tsx
+msgid "Exceptions apply only to the listed Micos. They do not affect other projects or new Micos."
+msgstr "Las excepciones solo afectan a los Micos de la lista. No se aplican a otros proyectos ni a Micos nuevos."
 
-msgid "All Micos can use {name}"
-msgstr "Todos los Micos pueden usar {name}"
+#: src/pages/McpServersOverlay.tsx
+#: src/pages/marketplace/BuiltinMicoAccess.tsx
+msgid "Selected tools only. Turning access back on grants all tools."
+msgstr "Solo algunas herramientas. Al reactivar el acceso se permiten todas."
 
 #: src/pages/PluginsOverlay.tsx
 msgid "To use {composioHint}, connect your Composio account. Sign in once and your Micos can use it."
@@ -21162,14 +21168,6 @@ msgstr "Permitir la comunicación entre proyectos"
 #: src/pages/settings/MicoBehaviorSettings.tsx
 msgid "Allow programs your Micos launch on This PC to use their AI. This applies only where you manage billing."
 msgstr "Permite que los programas que tus Micos abren en este PC usen su IA. Solo se aplica donde gestionas la facturación."
-
-#: src/pages/McpServersOverlay.tsx
-msgid "Available to all your Micos here."
-msgstr "Disponible para todos tus Micos de aquí."
-
-#: src/pages/McpServersOverlay.tsx
-msgid "Available to your Micos in Account."
-msgstr "Disponible para los Micos de tu cuenta."
 
 #: src/components/SidebarProjects.tsx
 msgid "Chat folders"

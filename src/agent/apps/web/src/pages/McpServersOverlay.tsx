@@ -1,6 +1,6 @@
 import { t } from "@lingui/core/macro";
 import { Trans, useLingui } from "@lingui/react/macro";
-import type { BotMcpServer, McpServer, McpTransport } from "@mycellios/contracts";
+import type { McpServer, McpTransport } from "@mycellios/contracts";
 import { deriveMcpSlug, isRetryableError } from "@mycellios/core";
 import {
   Badge,
@@ -31,13 +31,13 @@ import {
 import { Disclosure, ExpandedSettings } from "@mycellios/ui-web/components/ui/disclosure";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, LoaderCircle, X } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { McpServerHealthLine } from "../components/McpServerHealthLine";
 import { connectMcpOauth, MCP_OAUTH_CHANNEL, mcpOAuthRedirectUri } from "../lib/mcp-connect";
 import { grantNewMcpServerAccess } from "../lib/mcp-grant-access";
-import { setMcpServerShared } from "../lib/mcp-share";
 import { fetchFresh, useSpaceQueries, writeSaved } from "../lib/query";
 import { useSpaceRpc } from "../lib/space-rpc";
+import { useServerMicoAccess } from "../lib/use-mico-access";
 import { errorText } from "../lib/user-error";
 
 /** How often the list is re-read while a server installs its package or is being tested. */
@@ -136,36 +136,22 @@ export function McpServersOverlay({
       return testingIds.size > 0 || installing ? INSTALL_POLL_MS : false;
     },
   });
-  const botsOptions = queries.bots.list.queryOptions();
-  const botsQuery = useQuery(botsOptions);
-  const assignmentsOptions = queries.mcp.assignments.all.queryOptions();
-  const assignmentsQuery = useQuery(assignmentsOptions);
+  const access = useServerMicoAccess(serversQuery);
+  const bots = access.micos;
+  const assignmentsReady = access.ready && access.busyKey === null && sharingId === null;
   const servers = serversQuery.data ?? [];
   const shared = inherited.filter(server => server.enabled && server.accountWide && server.allMicos &&
     !server.networkId && server.transport !== "stdio");
-  const bots = useMemo(
-    () => (botsQuery.data ?? []).filter((bot) => !bot.archivedAt),
-    [botsQuery.data],
-  );
-  const botAssignments = useMemo(() => {
-    const assignments = assignmentsQuery.data ?? [];
-    return Object.fromEntries(
-      bots.map((bot) => [bot.id, assignments.filter((assignment) => assignment.botId === bot.id)]),
-    ) as Record<string, BotMcpServer[]>;
-  }, [bots, assignmentsQuery.data]);
-  // replace() overwrites a bot's whole list, so changes wait for a read of every assignment.
-  const assignmentsReady = assignmentsQuery.isSuccess && !assignmentsQuery.isFetching;
-  const loadFailed = serversQuery.isError || botsQuery.isError || assignmentsQuery.isError;
   // A private-network server is never shared: it needs its own assignment and network grant.
   const sharing = shareWithAll && !networkId;
-  const shownError = error ?? (loadFailed ? t`Could not load MCP servers` : null);
+  const shownError = error ?? access.error;
 
   /** Reads everything again with requests sent after a change. */
   async function refresh() {
     await Promise.all([
       fetchFresh(queryClient, serversOptions),
-      fetchFresh(queryClient, botsOptions),
-      fetchFresh(queryClient, assignmentsOptions),
+      fetchFresh(queryClient, queries.bots.list.queryOptions()),
+      fetchFresh(queryClient, queries.mcp.assignments.all.queryOptions()),
     ]);
   }
 
@@ -380,50 +366,8 @@ export function McpServersOverlay({
     }
   }
 
-  async function toggleAssignment(server: McpServer, botId: string) {
-    if (!assignmentsReady) return;
-    setError(null);
-    const current = botAssignments[botId] ?? [];
-    const assigned = current.some((entry) => entry.serverId === server.id);
-    const next = assigned
-      ? current.filter((entry) => entry.serverId !== server.id)
-      : [...current, { serverId: server.id, allowAllTools: true, allowedTools: [] }];
-    try {
-      const updated = await rpc.mcp.assignments.replace({
-        botId,
-        assignments: next,
-      });
-      await writeSaved(queryClient, assignmentsOptions.queryKey, (all) => [
-        ...(all ?? []).filter((entry) => entry.botId !== botId),
-        ...updated,
-      ]);
-    } catch (err) {
-      setError(errorText(err, t`Could not update agent access`));
-    }
-  }
-
-  async function shareServer(server: McpServer, allMicos: boolean) {
-    if (!assignmentsReady || sharingId) return;
-    setError(null);
-    setSharingId(server.id);
-    try {
-      const assigned = new Set(
-        Object.entries(botAssignments)
-          .filter(([, list]) => list.some((entry) => entry.serverId === server.id))
-          .map(([botId]) => botId),
-      );
-      const { failed } = await setMcpServerShared(rpc, server.id, allMicos, assigned, bots.map((bot) => bot.id));
-      await refresh();
-      if (failed.length > 0) setError(t`Could not update agent access`);
-    } catch (err) {
-      setError(errorText(err, t`Could not update agent access`));
-    } finally {
-      setSharingId(null);
-    }
-  }
-
   async function shareWithProjects(server: McpServer, accountWide: boolean) {
-    if (!account || !server.allMicos || sharingId) return;
+    if (!account || !server.allMicos || !assignmentsReady) return;
     setSharingId(server.id);
     setError(null);
     try {
@@ -935,23 +879,26 @@ export function McpServersOverlay({
                         ) : null}
                         <div className="mt-3 space-y-2">
                           {server.networkId ? null : (
-                          <label className="flex items-center justify-between gap-3 text-sm">
-                            <span>
-                              <Trans>All Micos</Trans>
-                              {server.allMicos ? (
-                                <span className="block text-xs text-muted-foreground">
-                                  {account ? t`Available to your Micos in Account.` : t`Available to all your Micos here.`}
-                                </span>
-                              ) : null}
-                            </span>
-                            <Switch
-                              size="sm"
-                              aria-label={t`All Micos`}
-                              checked={server.allMicos}
-                              disabled={!assignmentsReady || sharingId === server.id}
-                              onCheckedChange={(checked) => void shareServer(server, checked)}
-                            />
-                          </label>
+                            <label className="flex min-h-11 items-center justify-between gap-3 text-sm">
+                              <span className="min-w-0">
+                                <Trans>All Micos by default</Trans>
+                                {server.allMicos && bots.length > 0 ? (
+                                  <span className="block text-xs text-muted-foreground">
+                                    <Trans>Exceptions apply only to the listed Micos. They do not affect other projects or new Micos.</Trans>
+                                  </span>
+                                ) : null}
+                              </span>
+                              <Switch
+                                size="sm"
+                                aria-label={`${t`All Micos by default`} · ${server.name}`}
+                                checked={server.allMicos}
+                                disabled={!assignmentsReady || (!server.enabled && !server.allMicos) || saving}
+                                onCheckedChange={(checked) => {
+                                  setError(null);
+                                  access.setShared(server.id, checked);
+                                }}
+                              />
+                            </label>
                           )}
                           {account && server.allMicos && !server.networkId && server.transport !== "stdio" ? (
                             <label className="flex min-h-11 items-center justify-between gap-3 rounded-lg bg-muted/50 p-3 text-sm">
@@ -962,35 +909,42 @@ export function McpServersOverlay({
                                 </span>
                               </span>
                               <Switch size="sm" aria-label={t`Include all my projects`} checked={server.accountWide === true}
-                                disabled={sharingId !== null} onCheckedChange={checked => void shareWithProjects(server, checked)} />
+                                disabled={!assignmentsReady || saving} onCheckedChange={checked => void shareWithProjects(server, checked)} />
                             </label>
                           ) : null}
-                          {server.allMicos ? null : (
-                            <div className="flex flex-wrap items-center gap-1.5">
+                          {bots.length > 0 ? (
+                            <div role="group" aria-label={server.name} className="flex flex-wrap items-center gap-1.5">
                               <span className="text-[11px] text-muted-foreground">
                                 <Trans>Micos:</Trans>
                               </span>
                               {bots.map((bot) => {
-                                const assigned = (botAssignments[bot.id] ?? []).some(
-                                  (entry) => entry.serverId === server.id,
-                                );
+                                const permission = access.accessFor(bot.id, server.id);
+                                const allowed = permission !== "none";
                                 return (
                                   <Button
                                     key={bot.id}
                                     type="button"
-                                    variant={assigned ? "default" : "outline"}
+                                    variant={allowed ? "default" : "outline"}
                                     size="xs"
-                                    aria-pressed={assigned}
-                                    disabled={!assignmentsReady}
-                                    onClick={() => void toggleAssignment(server, bot.id)}
+                                    className="h-auto min-h-8 max-w-full whitespace-normal py-1"
+                                    aria-pressed={allowed}
+                                    aria-busy={access.busyKey === `${bot.id}:${server.id}`}
+                                    disabled={!assignmentsReady || (!server.enabled && !allowed) || saving}
+                                    onClick={() => {
+                                      setError(null);
+                                      access.setAllowed(bot.id, server.id, !allowed);
+                                    }}
                                   >
-                                    {assigned ? <Check aria-hidden="true" /> : null}
-                                    {bot.name}
+                                    {allowed ? <Check aria-hidden="true" /> : null}
+                                    <span className="min-w-0 break-words">
+                                      {bot.name}
+                                      {permission === "limited" ? <> · <Trans>Selected tools only. Turning access back on grants all tools.</Trans></> : null}
+                                    </span>
                                   </Button>
                                 );
                               })}
                             </div>
-                          )}
+                          ) : null}
                         </div>
                         <div className="mt-3 flex flex-wrap gap-2">
                           {server.transport !== "stdio" || server.oauthClientId ? (

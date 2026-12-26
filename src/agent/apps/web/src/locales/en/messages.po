@@ -20541,14 +20541,20 @@ msgstr "Every Mico can use this server. Turn it off to choose which ones."
 msgid "Every Mico can use it, all of its tools."
 msgstr "Every Mico can use it, all of its tools."
 
-msgid "Every Mico can use it. Turn it off to choose which ones."
-msgstr "Every Mico can use it. Turn it off to choose which ones."
+#: src/pages/McpServersOverlay.tsx
+#: src/pages/marketplace/BuiltinMicoAccess.tsx
+msgid "All Micos by default"
+msgstr "All Micos by default"
 
-msgid "All Micos can use {accountName}"
-msgstr "All Micos can use {accountName}"
+#: src/pages/McpServersOverlay.tsx
+#: src/pages/marketplace/BuiltinMicoAccess.tsx
+msgid "Exceptions apply only to the listed Micos. They do not affect other projects or new Micos."
+msgstr "Exceptions apply only to the listed Micos. They do not affect other projects or new Micos."
 
-msgid "All Micos can use {name}"
-msgstr "All Micos can use {name}"
+#: src/pages/McpServersOverlay.tsx
+#: src/pages/marketplace/BuiltinMicoAccess.tsx
+msgid "Selected tools only. Turning access back on grants all tools."
+msgstr "Selected tools only. Turning access back on grants all tools."
 
 #: src/pages/PluginsOverlay.tsx
 msgid "To use {composioHint}, connect your Composio account. Sign in once and your Micos can use it."
@@ -20819,14 +20825,6 @@ msgstr "Allow communication between projects"
 #: src/pages/settings/MicoBehaviorSettings.tsx
 msgid "Allow programs your Micos launch on This PC to use their AI. This applies only where you manage billing."
 msgstr "Allow programs your Micos launch on This PC to use their AI. This applies only where you manage billing."
-
-#: src/pages/McpServersOverlay.tsx
-msgid "Available to all your Micos here."
-msgstr "Available to all your Micos here."
-
-#: src/pages/McpServersOverlay.tsx
-msgid "Available to your Micos in Account."
-msgstr "Available to your Micos in Account."
 
 #: src/components/SidebarProjects.tsx
 msgid "Chat folders"

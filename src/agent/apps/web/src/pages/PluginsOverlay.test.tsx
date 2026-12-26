@@ -11,7 +11,7 @@ const api = vi.hoisted(() => ({
   capabilities: { list: vi.fn(), catalogSearch: vi.fn() },
   mcp: {
     servers: { list: vi.fn(), create: vi.fn(), update: vi.fn(), test: vi.fn(), remove: vi.fn() },
-    assignments: { all: vi.fn(), list: vi.fn(), approve: vi.fn(), replace: vi.fn() },
+    assignments: { all: vi.fn(), list: vi.fn(), approve: vi.fn(), setAccess: vi.fn() },
   },
   bots: { list: vi.fn() },
   onboarding: { appConnected: vi.fn() },
@@ -50,7 +50,7 @@ beforeEach(() => {
   api.mcp.assignments.all.mockReset().mockResolvedValue([]);
   api.mcp.assignments.list.mockReset().mockResolvedValue([]);
   api.mcp.assignments.approve.mockReset().mockImplementation(async (input: { botId: string; serverId: string }) => ({ id: "a", ...input, allowAllTools: true, allowedTools: [] }));
-  api.mcp.assignments.replace.mockReset().mockResolvedValue([]);
+  api.mcp.assignments.setAccess.mockReset().mockResolvedValue([]);
   api.bots.list.mockReset().mockResolvedValue([{ id: "bot-1", name: "Ada", archivedAt: null }, { id: "bot-2", name: "Bruno", archivedAt: null }]);
   connectMcpOauth.mockReset().mockResolvedValue("connected");
 });
@@ -202,14 +202,53 @@ it("lists the Micos on the app's page and changes their access through the exist
   expect(byId("mico-access-switch-bot-2-srv-composio")!.getAttribute("aria-checked")).toBe("false");
   await act(async () => byId("mico-access-switch-bot-2-srv-composio")!.click());
   expect(api.mcp.assignments.approve).toHaveBeenCalledWith({ botId: "bot-2", serverId: "srv-composio" });
-  // Taking access away rewrites that Mico's list from a fresh read, keeping its other servers.
+  // Revocation targets only this connector.
   api.mcp.assignments.list.mockResolvedValue([
     { id: "a", botId: "bot-1", serverId: "srv-composio", allowAllTools: true, allowedTools: [] },
     { id: "b", botId: "bot-1", serverId: "srv-other", allowAllTools: false, allowedTools: ["one"] },
   ]);
   await act(async () => byId("mico-access-switch-bot-1-srv-composio")!.click());
   expect(api.mcp.assignments.list).toHaveBeenCalledWith({ botId: "bot-1" });
-  expect(api.mcp.assignments.replace).toHaveBeenCalledWith({ botId: "bot-1", assignments: [{ serverId: "srv-other", allowAllTools: false, allowedTools: ["one"] }] });
+  expect(api.mcp.assignments.setAccess).toHaveBeenCalledWith({ botId: "bot-1", serverId: "srv-composio", shared: false, allow: false, expected: expect.any(Object) });
+});
+
+it("restores only the excluded account and leaves partial tools and other Micos alone", async () => {
+  api.mcp.servers.list.mockResolvedValue([{ ...connectedComposio, allMicos: true }, { ...secondComposio, allMicos: true }]);
+  const excluded = { botId: "bot-1", serverId: "srv-composio", allowAllTools: false, allowedTools: [] };
+  const limited = { botId: "bot-1", serverId: "srv-two", allowAllTools: false, allowedTools: ["read"] };
+  api.mcp.assignments.all.mockResolvedValue([excluded, limited]);
+  api.mcp.assignments.list.mockResolvedValue([excluded, limited]);
+  api.mcp.assignments.setAccess.mockResolvedValue([limited]);
+  await mount();
+  await openComposioPage();
+  const personal = () => byId("mico-access-switch-bot-1-srv-composio")!;
+  await vi.waitFor(() => expect(personal()?.getAttribute("aria-checked")).toBe("false"));
+  expect(byId("mico-access-switch-bot-2-srv-composio")!.getAttribute("aria-checked")).toBe("true");
+  expect(byId("mico-access-switch-bot-1-srv-two")!.getAttribute("aria-label")).toContain("Selected tools only");
+  await act(async () => personal().click());
+  expect(api.mcp.assignments.list).toHaveBeenCalledWith({ botId: "bot-1" });
+  expect(api.mcp.assignments.setAccess).toHaveBeenCalledTimes(1);
+  expect(api.mcp.assignments.setAccess).toHaveBeenCalledWith({
+    botId: "bot-1", serverId: "srv-composio", shared: true, allow: true, expected: expect.any(Object),
+  });
+  expect(api.mcp.assignments.approve).not.toHaveBeenCalled();
+  await vi.waitFor(() => expect(personal().getAttribute("aria-checked")).toBe("true"));
+  expect(byId("mico-access-all-srv-composio")!.getAttribute("aria-checked")).toBe("true");
+  expect(byId("mico-access-switch-bot-1-srv-two")!.getAttribute("aria-label")).toContain("Selected tools only");
+});
+
+it("does not fall back to cached assignments if the fresh read fails", async () => {
+  api.mcp.servers.list.mockResolvedValue([{ ...connectedComposio, allMicos: true }]);
+  api.mcp.assignments.list.mockRejectedValue(new Error("offline"));
+  await mount();
+  await openComposioPage();
+  const personal = () => byId("mico-access-switch-bot-1-srv-composio")!;
+  await vi.waitFor(() => expect(personal()?.getAttribute("aria-checked")).toBe("true"));
+  await act(async () => personal().click());
+  await vi.waitFor(() => expect(byId("builtin-mico-access")!.querySelector('[role="alert"]')).toBeTruthy());
+  expect(personal().getAttribute("aria-checked")).toBe("true");
+  expect(api.mcp.assignments.setAccess).not.toHaveBeenCalled();
+  expect(api.mcp.assignments.approve).not.toHaveBeenCalled();
 });
 
 it("shows an access error and leaves the switch as it was when saving fails", async () => {
