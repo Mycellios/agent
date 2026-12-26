@@ -344,7 +344,6 @@ export const Transcript = memo(function Transcript({
     () => visibleMessages.filter(message => messageHasVisibleBlocks(message.blocks, showToolActivity)),
     [visibleMessages, showToolActivity],
   );
-  const separatorIds = useMemo(() => daySeparatorIds(shownMessages), [shownMessages]);
   // The person's newest turn ended before it wrote anything: say so where the reply would be.
   const ended = !running && !workingElsewhere && !pendingMessages.length ? endedWithoutReply(lastRun, shownMessages) : undefined;
   const answersShownAsMessages = useMemo(() => composerAnswers(shownMessages), [shownMessages]);
@@ -362,6 +361,11 @@ export const Transcript = memo(function Transcript({
     }
     return items;
   }, [visibleMessages, liveCall]);
+  // A call occupies one row, even when its later turns cross midnight.
+  const separatorIds = useMemo(() => daySeparatorIds(threadItems.flatMap(item => {
+    if (item.kind === "voiceChat") return item.messages.slice(0, 1);
+    return messageHasVisibleBlocks(item.message.blocks, showToolActivity) ? [item.message] : [];
+  })), [threadItems, showToolActivity]);
   const unreadDividerId = unreadDividerMessageId(shownMessages, unreadAfterSeq, olderCursor);
   // Prefer the named participants to a generic background line for consecutive receipts.
   const exchangeOf = useMemo(() => peerExchanges(

@@ -70,6 +70,22 @@ it("labels local days once, without an hour, even after hours of inactivity", ()
   for (const day of days) expect(day.textContent).not.toMatch(/\d:\d/);
 });
 
+it("labels the next day before the first message after a call spanning midnight", () => {
+  const host = renderTranscript({
+    unreadAfterSeq: null,
+    transcript: foldPeerReplies([
+      { ...message(1, "user"), callId: "call", createdAt: new Date(2026, 10, 22, 23, 55).toISOString() },
+      { ...message(2), callId: "call", createdAt: new Date(2026, 10, 23, 0, 5).toISOString() },
+      { ...message(3), createdAt: new Date(2026, 10, 23, 9, 0).toISOString() },
+    ]),
+  });
+  expect(host.querySelectorAll("[data-voice-chat-row]")).toHaveLength(1);
+  const days = host.querySelectorAll('[data-testid="time-separator"]');
+  expect(days).toHaveLength(2);
+  expect(days[0]?.closest("[data-voice-chat-row]")).not.toBeNull();
+  expect(days[1]?.nextElementSibling?.getAttribute("data-message-id")).toBe("m3");
+});
+
 it("prefers one named Mico exchange over generic activity and breaks at local midnight", () => {
   const peer = (seq: number, name: string, day: number): ThreadMessage => ({
     ...message(seq), createdAt: new Date(2026, 10, day, seq * 4).toISOString(),

@@ -24,6 +24,14 @@ it("folds consecutive successful routine runs and peer updates", () => {
   expect(groups.has("e")).toBe(false);
 });
 
+it("folds consecutive successes from different routines without an issue prefix", () => {
+  const backup = msg("b", [{ kind: "routine_run", fromBotId: "mico", routineId: "r2",
+    routineName: "Backup", taskId: "backup", runId: "run-b", status: "reported" }], "system");
+  const groups = backgroundActivityGroups([routine("a"), backup]);
+  expect(groups.get("a")?.memberIds).toEqual(["a", "b"]);
+  expect(groups.get("b")).toBe(groups.get("a"));
+});
+
 it("leaves a single background row unfolded", () => {
   expect(backgroundActivityGroups([reply("a"), routine("b"), reply("c")]).size).toBe(0);
 });

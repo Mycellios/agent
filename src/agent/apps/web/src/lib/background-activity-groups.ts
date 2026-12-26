@@ -43,28 +43,21 @@ export function backgroundActivityGroups(
 ): Map<string, BackgroundActivityGroup> {
   const byMember = new Map<string, BackgroundActivityGroup>();
   let run: string[] = [];
-  let previousRoutine: ReturnType<typeof routineRunBlock> = null;
   const close = () => {
     if (run.length >= 2) {
       const group: BackgroundActivityGroup = { key: run[0]!, memberIds: [...run] };
       for (const id of run) byMember.set(id, group);
     }
     run = [];
-    previousRoutine = null;
   };
   for (const item of items) {
     if (item.kind !== "message" || exchanges?.has(item.message.id)) {
       close();
       continue;
     }
-    const routine = routineRunBlock(item.message);
-    if (run.length && (isBoundary?.(item.message) || (routine && previousRoutine &&
-        (routine.fromBotId !== previousRoutine.fromBotId || routine.routineId !== previousRoutine.routineId)))) {
-      close();
-    }
+    if (run.length && isBoundary?.(item.message)) close();
     if (isBackgroundActivity(item.message)) {
       run.push(item.message.id);
-      previousRoutine = routine;
     } else {
       close();
     }
