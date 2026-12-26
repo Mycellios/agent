@@ -5209,16 +5209,24 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
         // Automatic also covers the Claude Code and Codex sign-ins of this Mico's own PC, for the
         // owner's turns that already work with that PC. Asked beside the rest of setup.
         const automaticAccount = main ? main.automatic === true : await isAutomaticModelAccount(deps.prisma, run);
+        const readPcSessions = () => startedEarly(async () => {
+          const signal = AbortSignal.any([context.signal, AbortSignal.timeout(4_000)]);
+          let state;
+          try {
+            state = await deps.sandbox.nativeEngineState?.({ ...context, signal });
+            signal.throwIfAborted();
+          } catch (error) {
+            // The read's own deadline can cancel the transport with AbortError.
+            const cancelled = !signal.aborted && error instanceof Error && error.name === "AbortError";
+            return { routes: [], desktopQuotaContinuation: false, retryable: !cancelled && !context.signal.aborted };
+          }
+          return { routes: pcSessionRoutes(state), desktopQuotaContinuation: state?.desktopQuotaContinuation === true, retryable: false };
+        }).catch(() => undefined);
         const pcSessionsPromise = automaticAccount && (agentEngine === "pi" || turnModel?.pcSession) &&
           !restrictedRun && !managedRoutineRun && !serverLoop && !cloudComputer && !thread.groupId &&
           !thread.externalConversationId && run.userId === bot.userId &&
           bot.computer?.kind === "desktop" && bot.computer.scope !== "isolated"
-          ? startedEarly(async () => {
-              const state = await deps.sandbox.nativeEngineState?.({
-                ...context, signal: AbortSignal.any([context.signal, AbortSignal.timeout(4_000)]),
-              });
-              return { routes: pcSessionRoutes(state), desktopQuotaContinuation: state?.desktopQuotaContinuation === true };
-            }).catch(() => undefined)
+          ? readPcSessions()
           : undefined;
         const allowSilentPeerMessage = botMessageAllowsSilence(
           peerMessage?.intent,
@@ -11357,8 +11365,16 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
         // Automatic mode: subscriptions, then Mycellios Free, then Credits within the daily limit
         // (none without one). Keys billed per use still need the person's word.
         const automaticMode = automaticBackup && backupListKnown && automaticAccount;
+        const finalDesktopQuota = turnModel?.failover?.desktopQuota === "pc";
+        const desktopQuotaScope = automaticMode && ownerStartedRun && capturesTurnModel(run.trigger) &&
+          !messagingChannelRun && !run.modelPinned && run.spaceId === bot.spaceId && computerKind === "desktop";
         // Read the current PC on each lease. A queued backup may outlive the Desktop that offered it.
-        const pcState = automaticMode ? await pcSessionsPromise : undefined;
+        let pcState = automaticMode ? await pcSessionsPromise : undefined;
+        // Only a failed probe gets a second read on checkpoint resume. A legacy Desktop's answer is final.
+        if (finalDesktopQuota && turnCheckpoint && desktopQuotaScope && pcSessionsPromise && pcState?.retryable &&
+            leaseValid && !context.signal.aborted && !desktopUpdateRequested && !awayPc) {
+          pcState = await readPcSessions();
+        }
         let mycellios: AutomaticMycellios = { connectionIds: new Set(), routes: [] };
         if (automaticMode) {
           // A sign-in that reached its limit rests like any other route.
@@ -11398,10 +11414,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
           return { costClass: routeCostClass(described), capped: false };
         };
         const isPcSession = (choice: { provider: string }) => !!pcSessionEngine(choice.provider);
-        const desktopQuotaEligible = automaticMode && pcState?.desktopQuotaContinuation === true && ownerStartedRun &&
-          capturesTurnModel(run.trigger) && !messagingChannelRun && !run.modelPinned &&
-          run.spaceId === bot.spaceId && computerKind === "desktop";
-        const finalDesktopQuota = turnModel?.failover?.desktopQuota === "pc";
+        const desktopQuotaEligible = desktopQuotaScope && pcState?.desktopQuotaContinuation === true;
         // The final segment has exactly one destination. Pi must not switch again inside it,
         // even if a hold on one of the first two routes expires before this lease starts.
         if (finalDesktopQuota) fallbackModels = [];

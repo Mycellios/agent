@@ -1963,12 +1963,14 @@ describe("Automatic mode uses the Claude and Codex sign-ins of the Mico's own PC
     } finally { await test.model.close(); }
   });
 
-  it.each(["legacy", "downgrade", "hold", "resume"] as const)(
+  it.each(["legacy", "downgrade", "hold", "resume", "transient", "offline"] as const)(
     "checks Desktop capability and route holds at the right boundary (%s)", async scenario => {
       const test = await setup(request => request.agentEngine === "claude"
         ? nativeAgentProtocolError({ message: "You've hit your limit" }) : exhausted(request));
       try {
         const { pc, run, effects, routeHolds } = test.state;
+        const succeeds = scenario === "resume" || scenario === "transient";
+        let checks = 0;
         const legacy = { ...signedIn("claude") };
         delete legacy.desktopQuotaContinuation;
         test.state.extraConnections.splice(1, 1);
@@ -1982,7 +1984,14 @@ describe("Automatic mode uses the Claude and Codex sign-ins of the Mico's own PC
             const route = run.modelExecution as { provider: string; modelId: string };
             routeHolds.push({ userId: run.userId, provider: route.provider, credentialId: "", modelId: route.modelId,
               cause: "usage", until: new Date(Date.now() + 60_000), failures: 1, updatedAt: new Date() });
-            if (scenario === "resume") {
+            if (succeeds || scenario === "offline") {
+              if (scenario !== "resume") {
+                Object.defineProperty(pc, "engines", { get() {
+                  checks++;
+                  if (checks === 1 || scenario === "offline") throw new Error("Desktop temporarily unavailable");
+                  return signedIn("claude");
+                } });
+              }
               effects.push({ kind: "runtime_checkpoint", status: "runtime_checkpoint", spaceId: run.spaceId,
                 runId: run.id, idempotencyKey: JSON.stringify(["runtime_checkpoint", run.id]),
                 result: JSON.stringify({ version: 1, provider: route.provider, model: route.modelId, systemPrompt: "",
@@ -1992,9 +2001,10 @@ describe("Automatic mode uses the Claude and Codex sign-ins of the Mico's own PC
           }
           await test.step();
         }
-        expect(run.status).toBe(scenario === "resume" ? "completed" : "failed");
-        expect(test.calls).toHaveBeenCalledTimes(scenario === "resume" ? 3 : 2);
-        if (scenario === "resume") expect(test.calls.mock.calls[2]![0].turnCheckpoint).toContain("saved result");
+        expect(run.status).toBe(succeeds ? "completed" : "failed");
+        expect(test.calls).toHaveBeenCalledTimes(succeeds ? 3 : 2);
+        if (scenario === "transient" || scenario === "offline") expect(checks).toBe(2);
+        if (succeeds) expect(test.calls.mock.calls[2]![0].turnCheckpoint).toContain("saved result");
       } finally { await test.model.close(); }
     },
   );
