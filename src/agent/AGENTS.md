@@ -4821,6 +4821,8 @@ delivery. Keep the two-hour owner window, the 15-minute case window and the
 independent signature and owner gates separate. Never grant tools or mutate
 the bot profile. Keep the exact message aligned with Jarvis Frame's
 centinela-recovery proposal. Check executor-effect-scope and private-required-approval.
+Keep the Ataula grant distinct from commercial reviews. Require the five API
+members for rehearsal and add both web members for joint registration.
 
 ### Centinela private QA in PRE
 
