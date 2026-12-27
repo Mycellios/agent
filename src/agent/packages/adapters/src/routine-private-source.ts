@@ -74,12 +74,8 @@ async function currentSource(prisma: PrismaClient, scope: Scope) {
         spaceId,
         botId,
         threadId,
-        active: true,
         createdByTokenId: null,
         createdByTokenName: null,
-        webhookEnabled: false,
-        githubEnabled: false,
-        messageProvider: null,
         thread: {
           botId: null,
           channelMembers: { none: {} },
@@ -97,7 +93,15 @@ async function currentSource(prisma: PrismaClient, scope: Scope) {
       },
     },
     include: {
-      routine: { select: { watch: true } },
+      routine: {
+        select: {
+          watch: true,
+          active: true,
+          webhookEnabled: true,
+          githubEnabled: true,
+          messageProvider: true,
+        },
+      },
       server: {
         select: {
           id: true,
@@ -116,6 +120,17 @@ async function currentSource(prisma: PrismaClient, scope: Scope) {
   });
 }
 
+function scheduledOnly(source: NonNullable<Awaited<ReturnType<typeof currentSource>>>) {
+  const r = source.routine;
+  return (
+    r.active &&
+    r.watch === null &&
+    !r.webhookEnabled &&
+    !r.githubEnabled &&
+    r.messageProvider === null
+  );
+}
+
 // A short-lived session for this one read. No assignment, tool list or raw response enters the agent.
 export async function privateRoutineSummary(
   prisma: PrismaClient,
@@ -125,7 +140,8 @@ export async function privateRoutineSummary(
 ): Promise<string | undefined> {
   const wrap = (text: string) => `<routine_daily_summary>\n${text}\n</routine_daily_summary>`;
   const source = await currentSource(prisma, scope);
-  if (!source || source.routine.watch !== null || source.createdAt > scope.createdAt) return;
+  if (!source || source.createdAt > scope.createdAt) return;
+  if (!scheduledOnly(source)) return wrap(unavailable);
   const server = source.server;
   if (
     !server.enabled ||
@@ -150,12 +166,13 @@ export async function privateRoutineSummary(
       latest.server.revision === source.serverRevision &&
       latest.server.enabled &&
       latest.server.endpoint === server.endpoint &&
-      latest.server.secretId === server.secretId &&
+      // The broker rotates storage IDs on refresh. Reauthorization changes the revision.
+      !!latest.server.secretId &&
       latest.server.userId === scope.userId &&
       latest.server.spaceId === scope.spaceId &&
       !latest.server.networkId &&
       !latest.server.memoryConnection &&
-      latest.routine.watch === null
+      scheduledOnly(latest)
     );
   };
   const session = new McpSession({ name: "routine-daily-summary" });

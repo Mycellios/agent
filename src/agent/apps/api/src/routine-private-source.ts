@@ -163,7 +163,8 @@ export function routinePrivateSourceRoutes({ deps, authed, mcpOAuth }: RouterCon
             id: server.id,
             revision: server.revision,
             endpoint: server.endpoint,
-            secretId: server.secretId,
+            // OAuth refresh replaces the secret row without changing the grant revision.
+            secretId: { not: null },
           },
           select: { id: true },
         });
