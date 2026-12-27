@@ -577,7 +577,7 @@ describe("lazy tool catalog", () => {
       expect(parseConnectorToolArgs(schema, args)).toEqual(args);
     }
     for (const args of [
-      { actor: "Finanzas\n[Daniel]" },
+      { actor: "Finanzas\n[Owner]" },
       { actor: "p{L}" },
       { actor: "" },
       { actor: "a".repeat(41) },
