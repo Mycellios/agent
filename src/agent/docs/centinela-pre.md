@@ -50,3 +50,45 @@ El anfitrión de confianza debe disponer de acceso local al socket privado de Ja
 El recibo de apertura no incluye la clave del revisor. Al emitir la asignación posterior, cotejarla con el registro de la autoridad y la reserva original. Rechazar toda discrepancia. Si la rama principal y la base desplegada difieren, detener la preparación hasta resolver la procedencia de todo el intervalo. Nunca atribuir cambios previos al operador.
 
 La revisión posterior requiere una asignación firmada independiente y el historial completo. La prueba local usa un socket temporal y claves efímeras. Falta conectar el registro real, el canal del operador y el almacenamiento del controlador antes del ensayo.
+
+## Evidencia pública del Mico en PRE
+
+El controlador privado puede verificar una acreditación con
+`verifyPreMicoIdentity(host, evidence)` antes de entregar datos a la custodia.
+No existe una ruta pública ni una herramienta de modelo. No usar datos de la
+candidata para construir el anfitrión. Jarvis debe proporcionar por canal
+autenticado la reserva de propietario, espacio y Mico, el reto aleatorio de 32
+bytes en hexadecimal minúsculo y las fechas UTC ISO con milisegundos y Z.
+`createdAt` y `deadline` limitan la presentación del reto a 120 segundos.
+`identityLimit` acota por separado la validez de la identidad.
+
+El sobre estricto contiene `claim`, `issuerSignature` y `proof`. El emisor de
+identidades de Mycellios debe autenticar al Mico existente en su espacio y
+acreditar su clave pública individual. Firma con Ed25519 el JSON compacto UTF-8
+sin salto final de este arreglo de cadenas, cuyos campos tras el prefijo son
+exactamente los de `claim` en este orden.
+
+```text
+["qa-pre-mico-identity-v1",environment,userId,spaceId,reviewer,reviewerKey,challenge,issuedAt,expiresAt]
+```
+
+El servicio de claves de ese Mico demuestra posesión firmando el mismo arreglo
+con el prefijo `qa-pre-mico-possession-v1`. Ambas firmas usan base64 estándar.
+Las claves públicas son PEM SPKI canónico con LF final. Fijar desde fuentes
+independientes las claves del emisor, la autoridad, el operador y el supervisor.
+Ninguna se comparte con el Mico. La clave de recibos del supervisor no acredita
+al revisor. Las claves privadas nunca llegan al modelo.
+
+`lookup` consulta al emisor autenticado sin caché y devuelve únicamente
+environment, userId, spaceId, reviewer, reviewerKey, active y validUntil.
+Comprobar revocación incluso durante el consumo del reto. Usar un único
+directorio persistente privado de la cuenta del controlador en Linux, con
+creación exclusiva y sincronización de disco compartidas por todas las réplicas.
+No borrar reservas ni reintentar tras una entrega incierta. Volver a llamar a
+`assertActive()` antes de abrir, asignar y entregar el resultado. El destinatario
+debe verificar por su cuenta las firmas y consumir el reto en su propio registro.
+
+El emisor autenticado de Mycellios, la custodia de claves por Mico, el registro
+de revocación y la recepción autenticada del sobre en Jarvis son dependencias
+externas pendientes. Esta biblioteca solo verifica evidencia y no registra,
+activa ni renueva identidades.
