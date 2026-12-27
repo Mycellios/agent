@@ -1,16 +1,17 @@
 // Only the trusted PRE controller runs this client. Never expose the socket to a Mico.
-import { createPublicKey, verify } from "node:crypto";
+import { createPublicKey, hash, verify } from "node:crypto";
 import net, { type Socket } from "node:net";
 import { z } from "zod";
 
 const reviewer = "cmy4zjjjfpbqaqn1vlt4ehyxu";
-const repository = "nodecodex-org/ataula";
+// Pin the exact repository bytes used by the trusted PRE controller.
+const repositorySha256 = "8f423f0bb4668faa61063d1b7dbcf0b29aa7ccf05ed85d6bcd47e78e00c63952";
 const signature = z.string().regex(/^[A-Za-z0-9+/]{86}==$/);
 const request = z.strictObject({ requestId: z.uuid() });
 const binding = z.strictObject({
   requestId: z.uuid(),
   reviewer: z.literal(reviewer),
-  repository: z.literal(repository),
+  repository: z.string().refine((value) => hash("sha256", value) === repositorySha256),
   target: z.literal("nucleus:ataula:api"),
   environment: z.literal("PRE"),
   baseSha: z.string().regex(/^[a-f0-9]{40}$/),
@@ -135,7 +136,7 @@ export async function requestPreOpening(host: OpeningHost, input: unknown) {
         .tuple([
           z.literal("qa-pre-possession-v1"),
           z.uuid(),
-          z.literal(repository),
+          z.literal(scope.repository),
           z.literal(scope.baseSha),
           z.literal(scope.author),
           z.literal(scope.operatorKey),
@@ -158,7 +159,7 @@ export async function requestPreOpening(host: OpeningHost, input: unknown) {
     const bytes = JSON.stringify([
       "qa-pre-open-v1",
       session,
-      repository,
+      scope.repository,
       scope.baseSha,
       scope.author,
       scope.operatorKey,
