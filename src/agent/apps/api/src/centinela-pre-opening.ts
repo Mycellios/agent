@@ -33,6 +33,8 @@ export interface OpeningHost {
   // Authenticate the invoking Mico and consume its assigned pre-edit request atomically.
   claim(requestId: string, signal: AbortSignal): Promise<Binding>;
   active(scope: Binding, signal: AbortSignal): Promise<boolean>;
+  // Durably bind the session before releasing any proof, even if the receipt is lost.
+  bindSession(scope: Binding, session: string, signal: AbortSignal): Promise<boolean>;
   // Separate authenticated operator channel. The model never receives the challenge.
   prove(scope: Binding, challenge: string, signal: AbortSignal): Promise<string>;
   persist(scope: Binding, receipt: z.infer<typeof history>, signal: AbortSignal): Promise<boolean>;
@@ -141,6 +143,10 @@ export async function requestPreOpening(host: OpeningHost, input: unknown) {
         .parse(data);
       session = challenge[1];
       const bytes = JSON.stringify(challenge);
+      await check();
+      requireValid(
+        (await bounded(signal, () => host.bindSession(scope, challenge[1], signal))) === true,
+      );
       await check();
       const proof = signature.parse(await bounded(signal, () => host.prove(scope, bytes, signal)));
       requireValid(verify(null, Buffer.from(bytes), operator, Buffer.from(proof, "base64")));

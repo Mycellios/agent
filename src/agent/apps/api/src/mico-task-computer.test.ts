@@ -647,6 +647,11 @@ it.each([
   "wrong-session",
   "wrong-signature",
   "uncertain",
+  "expired",
+  "inactive",
+  "binding-failed",
+  "persist-failed",
+  "persist-stop",
   "stop",
 ])("PRE opening isolates the requester and operator (%s)", async (scenario) => {
   const directory = await mkdtemp(join(tmpdir(), "opening-"));
@@ -664,7 +669,7 @@ it.each([
     repository: "nodecodex-org/ataula",
     requestId,
     reviewer: "cmy4zjjjfpbqaqn1vlt4ehyxu",
-    expiresAt: Date.now() + 60000,
+    expiresAt: Date.now() + (scenario === "expired" ? -1 : 60000),
     baseSha: "a".repeat(40),
     author: scenario === "self" ? "Centinela" : "operator1",
     operatorKey: pem(operator),
@@ -735,8 +740,15 @@ it.each([
   });
   const abort = new AbortController();
   let claimed = false,
-    active = true;
-  const persist = vi.fn(async () => true);
+    active = scenario !== "inactive";
+  const bindSession = vi.fn(async () => scenario !== "binding-failed");
+  const persist = vi.fn(async () => {
+    if (scenario === "persist-stop") {
+      abort.abort();
+      return new Promise<boolean>(() => {});
+    }
+    return scenario !== "persist-failed";
+  });
   const prove = vi.fn(async (_scope: unknown, bytes: string) => {
     if (scenario === "revoked") active = false;
     if (scenario === "stop") {
@@ -754,6 +766,7 @@ it.each([
       return scope;
     },
     active: async () => active,
+    bindSession,
     prove,
     persist,
   };
@@ -771,12 +784,26 @@ it.each([
     );
   } else {
     await expect(run()).rejects.toThrow("PRE opening unavailable");
-    expect(persist).not.toHaveBeenCalled();
+    expect(persist).toHaveBeenCalledTimes(scenario.startsWith("persist-") ? 1 : 0);
   }
   if (
-    ["injected", "self", "same-key", "unregistered", "wrong-pin", "wrong-base"].includes(scenario)
+    [
+      "expired",
+      "inactive",
+      "binding-failed",
+      "injected",
+      "self",
+      "same-key",
+      "unregistered",
+      "wrong-pin",
+      "wrong-base",
+    ].includes(scenario)
   )
     expect(prove).not.toHaveBeenCalled();
+  if (prove.mock.calls.length) {
+    expect(bindSession).toHaveBeenCalledWith(scope, session, expect.any(AbortSignal));
+    expect(bindSession).toHaveBeenCalledBefore(prove);
+  }
   if (scenario === "injected") expect(claimed).toBe(false);
   if (["revoked", "stop", "wrong-proof"].includes(scenario))
     expect(commands).toEqual(["status", "open"]);

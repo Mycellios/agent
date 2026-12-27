@@ -43,7 +43,10 @@ El anfitrión de confianza debe disponer de acceso local al socket privado de Ja
 
 - `claim` debe autenticar propietario, espacio y Centinela, consumir una única solicitud asignada antes de editar y reservar de forma persistente la operación, incluso ante pérdida de respuesta. Devolver la base desplegada comprobada, el operador individual y las claves públicas registradas por el custodio. Usar un vencimiento en milisegundos Unix de hasta ocho minutos. La rama principal observada no acredita la base.
 - `active` debe confirmar la misma reserva vigente, sin revocación ni ediciones, en cada paso. Respetar Stop y el plazo total de nueve segundos en todas las capacidades. La autoridad comprueba su propio registro al abrir y al recibir la prueba.
+- `bindSession` debe asociar de forma persistente y exclusiva la solicitud con la sesión del reto antes de entregar la prueba. Si se pierde el recibo, conciliar por esa sesión con el custodio. Un vínculo fallido impide firmar.
 - `prove` entrega el reto exacto al operador registrado por un canal autenticado distinto del revisor. El operador debe comprobar la operación y su alcance antes de firmar. Solo vuelve la prueba Ed25519 en base64. Ninguna clave privada entra en Agent.
 - `persist` guarda el recibo verificado en el historial privado de la operación de forma atómica y exclusiva, comprobando de nuevo la vigencia. Ante un error, conciliar con el registro de la autoridad antes de continuar. No emitir otra apertura automáticamente.
+
+El recibo de apertura no incluye la clave del revisor. Al emitir la asignación posterior, cotejarla con el registro de la autoridad y la reserva original. Rechazar toda discrepancia. Si la rama principal y la base desplegada difieren, detener la preparación hasta resolver la procedencia de todo el intervalo. Nunca atribuir cambios previos al operador.
 
 La revisión posterior requiere una asignación firmada independiente y el historial completo. La prueba local usa un socket temporal y claves efímeras. Falta conectar el registro real, el canal del operador y el almacenamiento del controlador antes del ensayo.
