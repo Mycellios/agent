@@ -3,8 +3,9 @@ import { mkdtemp, rename, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { EncryptedSecretStore } from "@mycellios/adapters";
+import { createAuth } from "@mycellios/auth";
 import { expect, it, onTestFinished, vi } from "vitest";
-import { approvePreEnrollment } from "./centinela-pre-account.js";
+import { approvePreEnrollment, privatePreApprovalRouter } from "./centinela-pre-account.js";
 import { verifyPreMicoIdentity } from "./centinela-pre-identity.js";
 import { type PreIssuerHost, preMicoIssuer, preparePreEnrollment } from "./centinela-pre-issuer.js";
 
@@ -240,9 +241,8 @@ it("rejects approval for another account, record, action or time and withdrawal 
   await expect(preparePreEnrollment(admin, grant)).rejects.toThrow();
 });
 
-async function accountFixture() {
+async function accountFixture(origin = "https://pre.invalid") {
   const { admin, grant, receipt, grantData } = await enrollmentFixture();
-  const origin = "https://pre.invalid";
   const session = {
     user: { id: grant.userId, emailVerified: true },
     session: {
@@ -313,4 +313,76 @@ it("denies missing, wrong, expired and stale personal sessions", async () => {
     getSession.mockResolvedValueOnce(result as typeof session);
     await expect(approvePreEnrollment(host, grant, request())).rejects.toThrow();
   }
+});
+
+async function routerFixture() {
+  const fixture = await accountFixture("https://127.0.0.1:7443");
+  const { host } = fixture;
+  const context = {
+    baseURL: `${host.origin}/api/auth`,
+    isTrustedOrigin: (v: string) => v === host.origin,
+  };
+  const auth = { api: host.auth, $context: Promise.resolve(context) } as unknown as Parameters<
+    typeof privatePreApprovalRouter
+  >[0]["auth"];
+  const retain = vi.fn(async () => {});
+  return { ...fixture, context, accounts: { ...host, auth, retain }, retain };
+}
+
+it("mounts no login or public routes and retains the approved record only in the private process", async () => {
+  const { accounts, grant, request, retain, grantData, getSession } = await routerFixture();
+  const router = await privatePreApprovalRouter(accounts, grant);
+  expect(getSession).not.toHaveBeenCalled();
+  expect(retain).not.toHaveBeenCalled();
+  expect((await router.request(`${accounts.origin}/api/auth`)).status).toBe(404);
+  expect((await router.request(request().url)).status).toBe(404);
+  expect((await router.request(request({ "content-length": "600" }))).status).toBe(413);
+  expect(getSession).not.toHaveBeenCalled();
+  const response = await router.request(request());
+  expect(response.status).toBe(204);
+  expect(await response.text()).toBe("");
+  expect(retain).toHaveBeenCalledWith(
+    { data: grantData, digest: hash("sha256", grantData) },
+    expect.any(AbortSignal),
+  );
+  expect((await router.request(request())).status).toBe(403);
+  expect(retain).toHaveBeenCalledTimes(1);
+});
+
+it("refuses an unrelated account origin, Stop and uncertain retention without retry", async () => {
+  const { accounts, grant, request, retain, context } = await routerFixture();
+  await expect(
+    privatePreApprovalRouter({ ...accounts, origin: "https://other.invalid" }, grant),
+  ).rejects.toThrow();
+  const stop = new AbortController();
+  const router = await privatePreApprovalRouter({ ...accounts, stop: stop.signal }, grant);
+  context.baseURL = "https://other.invalid/api/auth";
+  await expect(privatePreApprovalRouter(accounts, grant)).rejects.toThrow();
+  expect((await router.request(request())).status).toBe(403);
+  context.baseURL = `${accounts.origin}/api/auth`;
+  retain.mockRejectedValueOnce(new Error("private"));
+  const response = await router.request(request());
+  expect(response.status).toBe(403);
+  expect(await response.text()).toBe("");
+  expect((await router.request(request())).status).toBe(403);
+  expect(retain).toHaveBeenCalledTimes(1);
+  stop.abort();
+  expect((await router.request(request())).status).toBe(403);
+});
+
+it("accepts an isolated Better Auth configuration without signing in or opening a port", async () => {
+  const { accounts, grant, retain } = await routerFixture();
+  const auth = createAuth({} as never, {
+    secret: randomBytes(32).toString("hex"),
+    baseURL: accounts.origin,
+    webOrigin: accounts.origin,
+    signupsEnabled: "false",
+    signupAllowlist: "",
+  });
+  const router = await privatePreApprovalRouter({ ...accounts, auth }, grant);
+  expect(
+    (await router.request(`${accounts.origin}/private/centinela-pre/enroll`, { method: "POST" }))
+      .status,
+  ).toBe(403);
+  expect(retain).not.toHaveBeenCalled();
 });

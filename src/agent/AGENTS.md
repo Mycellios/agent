@@ -4853,6 +4853,8 @@ Prepare enrollment only in the private administrator process with authenticated
 owner approval for the exact grant and independent issuer and reviewer key pins.
 Keep approvePreEnrollment private to the PRE account service. Require a fresh
 owner session and an explicit same-origin decision. Never forward session cookies.
+Use privatePreApprovalRouter only on the isolated PRE account origin. Keep
+retention separate from enrollment publication and out of Agent startup.
 Keep the loopback PRE transport unmounted. Use separate signing processes and
 check centinela-pre-transport.test.ts with ephemeral certificates only.
 Use mountPreIdentity only from a private Linux PRE supervisor with authenticated

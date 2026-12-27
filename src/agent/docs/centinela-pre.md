@@ -138,7 +138,17 @@ con longitud explícita. Limitar el cuerpo antes de leerlo. La consulta local
 de cuenta exige correo verificado y sesión de menos de 120 segundos, sin
 caché ni renovación. No registrar cookies ni reenviar la petición. El proceso
 privado conserva el resultado para el administrador, sin devolverlo al navegador.
-Faltan el montaje y la confirmación real del propietario.
+El responsable de cuentas puede construir `privatePreApprovalRouter` en su
+proceso aislado. La ruta solo admite HTTPS sobre 127.0.0.1 con puerto explícito
+entre 1024 y 65535 y Better Auth bajo `/api/auth` del mismo origen. Comprobar
+antes la procedencia de la instancia, la base y la separación de cookies y
+secretos de PRE. El origen local por sí solo no acredita ese aislamiento.
+La función no abre puertos ni monta el inicio de sesión. Usar una instancia
+por propuesta y cerrar mediante Stop al retirar la autorización. El anfitrión
+debe conservar el registro aprobado mediante `retain` de forma exclusiva y
+duradera, respetando Stop. No publicar desde ese callback. El 204 solo confirma
+la recepción privada. Conciliar cualquier resultado incierto antes de continuar.
+Faltan la instalación en el servicio de cuentas y la decisión del propietario.
 La aprobación de este registro no sustituye la de cada objeto Git en Frame.
 
 Fijar `grantDigest` (SHA-256 hexadecimal de los bytes exactos) en configuración
