@@ -154,3 +154,18 @@ paso. La respuesta de vigencia no lleva firma. Antes de usarla se requiere un
 canal privado autenticado en ambos sentidos y vinculado a la solicitud exacta.
 Mantenerlo separado del envío de turnos. No hay transporte instalado por esta
 biblioteca.
+
+El adaptador opcional de pruebas escucha solo en 127.0.0.1 con TLS 1.3,
+CA privada y huella SHA-256 del certificado cliente. Jarvis fija también
+la huella del servidor y comprueba la sesión y los ámbitos. El anfitrión
+vincula una única reserva al identificador de solicitud, aporta dos firmantes
+independientes y cierra el canal al detenerse. Solo se admiten POST de emisión
+y consulta de identidad, con un nonce nuevo en cada petición. Ante una respuesta
+incierta se abandona la reserva. Nunca se vuelve a emitir con el mismo reto.
+
+El ensayo de interoperabilidad usa QA_PRE_INTEROP_DIR, un directorio vacío
+privado del mismo usuario. El cliente espera ready.json, usa los certificados
+efímeros, comprueba ambas firmas y consulta con sesión nula y asignada. Escribe
+done al terminar y el responsable del ensayo elimina su directorio temporal.
+Cada proceso de firma genera su propia clave de prueba en memoria. Esto no
+acredita el alta real de Centinela ni sustituye la separación de permisos en PRE.

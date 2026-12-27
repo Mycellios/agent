@@ -8,6 +8,7 @@ import { type PrismaClient, runAsTenant } from "@mycellios/db";
 import { z } from "zod";
 import {
   type Claim,
+  checkSignature,
   claim,
   consume,
   identityBytes,
@@ -97,20 +98,41 @@ async function guarded<T>(signals: AbortSignal[], work: (signal: AbortSignal) =>
 
 // One instance per authenticated Jarvis reservation. Only public evidence leaves this boundary.
 export function preMicoIssuer(host: PreIssuerHost, trusted: z.input<typeof reservation>) {
-  const r = reservation.parse(trusted);
-  const { grantPath, grantDigest, ledger, prisma, stop } = host;
+  const { issuerKey } = trusted;
   const issuer = { ...host.issuer };
   const mico = { ...host.mico };
+  check(
+    issuer.store !== mico.store && issuer.ref !== mico.ref && issuer.recordId !== mico.recordId,
+  );
+  return splitPreIssuer(
+    {
+      ...host,
+      certify: (c, signal) =>
+        privateSignature(issuer, issuerKey, identityBytes("qa-pre-mico-identity-v1", c), signal),
+      prove: (c, _signature, signal) =>
+        privateSignature(
+          mico,
+          c.reviewerKey,
+          identityBytes("qa-pre-mico-possession-v1", c),
+          signal,
+        ),
+    },
+    trusted,
+  );
+}
+
+export interface SplitHost extends Omit<PreIssuerHost, "issuer" | "mico"> {
+  certify(c: Claim, signal: AbortSignal): Promise<string>;
+  prove(c: Claim, issuerSignature: string, signal: AbortSignal): Promise<string>;
+}
+
+export function splitPreIssuer(host: SplitHost, trusted: z.input<typeof reservation>) {
+  const r = reservation.parse(trusted);
+  const { grantPath, grantDigest, ledger, prisma, stop, certify, prove } = host;
   const start = Date.parse(r.createdAt);
   const deadline = Date.parse(r.deadline);
   const limit = Date.parse(r.identityLimit);
-  check(
-    start < deadline &&
-      deadline - start <= 120000 &&
-      issuer.store !== mico.store &&
-      issuer.ref !== mico.ref &&
-      issuer.recordId !== mico.recordId,
-  );
+  check(start < deadline && deadline - start <= 120000);
 
   function current(signal: AbortSignal, end: number) {
     stop.throwIfAborted();
@@ -182,19 +204,11 @@ export function preMicoIssuer(host: PreIssuerHost, trusted: z.input<typeof reser
         );
         await consume(ledger, r.challenge, stamp(c, version));
         check((await active(signal, deadline)).version === version);
-        const issuerSignature = await privateSignature(
-          issuer,
-          r.issuerKey,
-          identityBytes("qa-pre-mico-identity-v1", c),
-          signal,
-        );
+        const issuerSignature = await certify(c, signal);
+        checkSignature(r.issuerKey, "qa-pre-mico-identity-v1", c, issuerSignature);
         check((await active(signal, deadline)).version === version);
-        const proof = await privateSignature(
-          mico,
-          key,
-          identityBytes("qa-pre-mico-possession-v1", c),
-          signal,
-        );
+        const proof = await prove(c, issuerSignature, signal);
+        checkSignature(key, "qa-pre-mico-possession-v1", c, proof);
         check((await active(signal, deadline)).version === version);
         return Object.freeze({ claim: c, issuerSignature, proof });
       }),
