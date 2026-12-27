@@ -796,3 +796,38 @@ describe("MCP transport seam", () => {
     expect(inner).toHaveBeenCalledTimes(1);
   });
 });
+
+it("keeps direction proof on the individual MCP call, outside tool arguments", async () => {
+  const session = new McpSession();
+  const calls: Array<{ arguments: unknown; _meta?: Record<string, unknown> }> = [];
+  try {
+    await session.connectRemote({
+      url: "https://mcp.example.test/mcp",
+      network: {
+        ...TEST_NETWORK,
+        fetch: async (input, init) => {
+          const request = new Request(input, init);
+          if (request.method !== "POST") return new Response(null, { status: 405 });
+          const message = await request.json();
+          if (message.method === "initialize") {
+            return Response.json({ jsonrpc: "2.0", id: message.id, result: {
+              protocolVersion: "2025-11-25", capabilities: { tools: {} },
+              serverInfo: { name: "direction", version: "1" },
+            } });
+          }
+          if (message.method !== "tools/call") return new Response(null, { status: 202 });
+          calls.push(message.params);
+          return Response.json({ jsonrpc: "2.0", id: message.id, result: { content: [] } });
+        },
+      },
+    });
+    const proof = { nonce: "one-call" };
+    await session.callTool("jarvis_direction_read", { mine: true }, { directionProof: proof });
+    await session.callTool("jarvis_direction_read", {});
+    expect(calls[0]?.arguments).toEqual({ mine: true });
+    expect(calls[0]?._meta?.["mycellios.dev/direction"]).toEqual(proof);
+    expect(calls[1]?._meta?.["mycellios.dev/direction"]).toBeUndefined();
+  } finally {
+    await session.close();
+  }
+});
