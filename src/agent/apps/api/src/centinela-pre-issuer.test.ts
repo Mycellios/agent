@@ -6,6 +6,7 @@ import { EncryptedSecretStore } from "@mycellios/adapters";
 import { createAuth } from "@mycellios/auth";
 import { expect, it, onTestFinished, vi } from "vitest";
 import { approvePreEnrollment, privatePreApprovalRouter } from "./centinela-pre-account.js";
+import { preAccountConfig } from "./centinela-pre-config.js";
 import { verifyPreMicoIdentity } from "./centinela-pre-identity.js";
 import { type PreIssuerHost, preMicoIssuer, preparePreEnrollment } from "./centinela-pre-issuer.js";
 
@@ -385,4 +386,57 @@ it("accepts an isolated Better Auth configuration without signing in or opening 
       .status,
   ).toBe(403);
   expect(retain).not.toHaveBeenCalled();
+});
+
+const isolatedInventory = {
+  deployment: "test-pre",
+  environment: "PRE",
+  port: 7443,
+  ownerId: "owner",
+  spaceId: "space",
+  dedicated: {
+    database: "db-pre",
+    sessions: "sessions-pre",
+    cookieScope: "cookies-pre",
+    signingSecret: "key-pre",
+  },
+  sharedOrLive: ["db-live", "key-live"],
+};
+
+it("derives a private auth configuration from isolated metadata and existing ownership only", async () => {
+  const { admin, grant, findFirst } = await enrollmentFixture();
+  const config = await preAccountConfig(admin, isolatedInventory, grant);
+  expect(config.origin).toBe("https://127.0.0.1:7443");
+  expect(config.options).toMatchObject({
+    webOrigin: config.origin,
+    baseURL: config.origin,
+    signupsEnabled: "false",
+    devPairing: false,
+  });
+  expect(config.options).not.toHaveProperty("secret");
+  expect(admin.consumeOwnerApproval).not.toHaveBeenCalled();
+  findFirst.mockResolvedValueOnce(null);
+  await expect(preAccountConfig(admin, isolatedInventory, grant)).rejects.toThrow();
+  await expect(
+    preAccountConfig(admin, { ...isolatedInventory, ownerId: "other" }, grant),
+  ).rejects.toThrow();
+  await expect(
+    preAccountConfig(admin, isolatedInventory, { ...grant, reviewerKey: pair().key }),
+  ).rejects.toThrow();
+});
+
+it("rejects shared inventory references and missing isolation evidence before database access", async () => {
+  const { admin, grant, findFirst } = await enrollmentFixture();
+  for (const change of [
+    { environment: "staging" },
+    { sharedOrLive: [] },
+    { port: 443 },
+    { origin: "https://other.invalid" },
+    ...Object.values(isolatedInventory.dedicated).map((id) => ({ sharedOrLive: [id] })),
+  ]) {
+    await expect(
+      preAccountConfig(admin, { ...isolatedInventory, ...change }, grant),
+    ).rejects.toThrow();
+  }
+  expect(findFirst).not.toHaveBeenCalled();
 });

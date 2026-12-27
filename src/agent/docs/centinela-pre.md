@@ -113,6 +113,40 @@ privada se usa dentro del proceso de confianza para un único dominio de firma.
 La clave de posesión pertenece a la identidad de servicio del Mico, nunca al
 modelo ni al supervisor de recibos.
 
+### Configuración previa del servicio de cuentas
+
+Usar `preAccountConfig(host, metadata, proposal)` en el proceso privado y
+antes de configurar Better Auth. La prueba de configuración de
+`centinela-pre-issuer.test.ts` contiene un ejemplo reproducible sin red.
+El administrador obtiene estos metadatos de un inventario autenticado vigente.
+
+- `environment` vale `PRE`. `deployment`, `ownerId` y `spaceId` identifican
+  el despliegue aislado, la cuenta personal y su espacio. `port` fija el puerto
+  HTTPS local entre 1024 y 65535.
+- `dedicated` contiene los identificadores canónicos de `database`, `sessions`,
+  `cookieScope` y `signingSecret`. Usar solo referencias opacas. Verificar en
+  el inventario que estos recursos son exclusivos de PRE. Los puertos por sí
+  solos no aíslan las cookies. Usar un perfil de navegador dedicado.
+- `sharedOrLive` enumera los identificadores canónicos de todos los recursos
+  compartidos o de producción que se deben excluir. Resolver alias antes de
+  comparar. Si el inventario es parcial o no se acredita su origen, detenerse.
+  La función detecta coincidencias, pero no certifica el inventario.
+
+El operador aporta a `host` las dos claves públicas verificadas por separado,
+Stop y Prisma de solo lectura del registro oficial de titularidad de PRE.
+La propuesta de alta procede del administrador. Se verifica el Centinela
+original, su fecha de creación, el motor Pi, el espacio activo y la membresía
+de propietario. Si esa relación no está disponible en PRE, detenerse hasta
+disponer de una acreditación oficial verificable. No importar filas de Live,
+crear una identidad sustitutiva ni usar una sesión de staging.
+
+El resultado contiene opciones de Better Auth sin secretos y referencias de
+recursos. El administrador debe cotejar los recursos efectivos con esas
+referencias antes de conectar el servicio. No exponer rutas de registro,
+emparejamiento o prueba. La preparación no inicia sesión ni aprueba el alta.
+
+### Confirmación del propietario
+
 Antes de publicar el alta, el administrador privado usa `preparePreEnrollment`
 con el registro propuesto, las dos claves públicas fijadas por separado y un
 directorio persistente privado para generaciones consumidas. El servicio de

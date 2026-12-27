@@ -39,7 +39,9 @@ function check(value: boolean): asserts value {
   if (!value) throw new Error("PRE issuer denied");
 }
 
-async function checkOwner(prisma: PreIssuerHost["prisma"], g: z.infer<typeof enrollment>) {
+// Read-only preflight. The caller supplies the authenticated PRE identity registry.
+export async function checkPreOwner(prisma: PreIssuerHost["prisma"], proposal: unknown) {
+  const g = enrollment.parse(proposal);
   const bot = await runAsTenant(g, () =>
     prisma.bot.findFirst({
       where: {
@@ -61,6 +63,7 @@ async function checkOwner(prisma: PreIssuerHost["prisma"], g: z.infer<typeof enr
       bot.userId === g.userId &&
       bot.createdAt.toISOString() === g.botCreatedAt,
   );
+  return g;
 }
 
 // Only the private PRE administrator supplies the proposed record and key pins.
@@ -95,7 +98,7 @@ export function preparePreEnrollment(host: PreEnrollmentHost, proposal: unknown)
     );
     const data = JSON.stringify(g);
     const digest = hash("sha256", data);
-    await checkOwner(host.prisma, g);
+    await checkPreOwner(host.prisma, g);
     signal.throwIfAborted();
     check(Date.now() < end);
     const receipt = approval.parse(await host.consumeOwnerApproval(digest, signal));
@@ -110,7 +113,7 @@ export function preparePreEnrollment(host: PreEnrollmentHost, proposal: unknown)
     );
     await consume(host.ledger, hash("sha256", `centinela-pre-enroll:${g.generation}`));
     signal.throwIfAborted();
-    await checkOwner(host.prisma, g);
+    await checkPreOwner(host.prisma, g);
     signal.throwIfAborted();
     check(Date.now() < Math.min(end, approved + 120000));
     return { data, digest };
@@ -234,7 +237,7 @@ export function splitPreIssuer(host: SplitHost, trusted: z.input<typeof reservat
     );
     const until = Math.min(limit, Date.parse(g.expiresAt));
     current(signal, until);
-    await checkOwner(prisma, g);
+    await checkPreOwner(prisma, g);
     await assertCurrent?.(g.reviewerKey, signal);
     check((await readGrant(grantPath, grantDigest)).version === version);
     current(signal, Math.min(end, until));
