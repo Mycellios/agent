@@ -425,10 +425,13 @@ export class McpSession {
   async callTool(
     name: string,
     args: Record<string, unknown> = {},
-    options?: { signal?: AbortSignal },
+    options?: { signal?: AbortSignal; directionProof?: Record<string, unknown> },
   ): Promise<CallToolResult> {
     this.assertConnected();
-    return (await this.client.callTool({ name, arguments: args }, undefined, {
+    return (await this.client.callTool({
+      name, arguments: args,
+      ...(options?.directionProof ? { _meta: { "mycellios.dev/direction": options.directionProof } } : {}),
+    }, undefined, {
       signal: options?.signal,
     })) as CallToolResult;
   }

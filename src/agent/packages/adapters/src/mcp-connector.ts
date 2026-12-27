@@ -1,3 +1,4 @@
+import { directionProof } from "./mico-direction-proof.js";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -818,7 +819,10 @@ export class McpConnector implements ConnectorProvider {
       const invoke = () => this.withSession(assignment.server, source, (session) => {
         material = this.sessions.get(sessionKey)?.material;
         launchSecrets = this.sessions.get(sessionKey)?.launchSecrets ?? [];
-        return session.callTool(toolName, call.args, { signal: context.signal });
+        const proof = directionProof(assignment.server, context, toolName, call.args);
+        return session.callTool(toolName, call.args, {
+          signal: context.signal, ...(proof ? { directionProof: proof } : {}),
+        });
       });
       const result = await withSource(source, context, invoke);
       const secrets = [...(material ? oauthMaterialSecrets(material) : []), ...launchSecrets];

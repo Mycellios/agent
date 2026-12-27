@@ -1,4 +1,5 @@
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
+import { generateKeyPairSync } from "node:crypto";
+import { writeFileSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { StreamableHTTPError } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
@@ -135,6 +136,7 @@ function mcpFetch(
       inputSchema: Record<string, unknown>;
       annotations?: { readOnlyHint?: boolean };
     }>;
+    proofs?: unknown[];
     calls?: string[];
   },
   expectedUrl = "https://mcp.example.test/mcp",
@@ -149,7 +151,7 @@ function mcpFetch(
     const message = JSON.parse(await request.text()) as {
       id?: number;
       method?: string;
-      params?: { name?: string };
+      params?: { name?: string; _meta?: Record<string, unknown> };
     };
     if (
       (message.method === "tools/call" || message.method === "tools/list") &&
@@ -182,6 +184,7 @@ function mcpFetch(
       });
     }
     if (message.method === "tools/call") {
+      state.proofs?.push(message.params?._meta?.["mycellios.dev/direction"]);
       if (message.params?.name) state.calls?.push(message.params.name);
       return Response.json({
         jsonrpc: "2.0",
@@ -194,6 +197,42 @@ function mcpFetch(
 }
 
 describe("MCP connector session cache", () => {
+  it("signs each assigned Mico separately over the same connection", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "direction-"));
+    const file = join(dir, "worker.json");
+    const state = { failNext: false, initializations: 0, proofs: [] as unknown[] };
+    const connector = new McpConnector({
+      mcpServer: { findMany: async () => [] },
+      botMcpServer: { findFirst: async ({ where }: { where: { botId: string } }) =>
+        ({ ...ASSIGNMENT, botId: where.botId }) },
+    } as never, {} as never, { network: TEST_NETWORK });
+    try {
+      vi.stubGlobal("fetch", mcpFetch(state));
+      vi.stubEnv("MYCELLIOS_DIRECTION_SERVER_ID", SERVER.id);
+      vi.stubEnv("MYCELLIOS_DIRECTION_CONFIG_FILE", file);
+      const { privateKey } = generateKeyPairSync("ed25519");
+      writeFileSync(file, JSON.stringify({
+        server: SERVER.id, endpoint: SERVER.endpoint, user: "u1", connection: "test",
+        privateKey: privateKey.export({ type: "pkcs8", format: "pem" }),
+      }), { mode: 0o600 });
+      const toolName = "jarvis_direction_read";
+      const call = { tool: "mcp__demo__" + toolName, args: { mine: true },
+        route: { connectorId: "mcp", resourceId: SERVER.id, toolName } } as never;
+      for (const botId of ["mico-a", "mico-b"]) {
+        const context = { spaceId: "w1", userId: "u1", botId, signal: new AbortController().signal };
+        const events = [];
+        for await (const event of connector.execute(call, context as never)) events.push(event);
+        expect(events).toMatchObject([{ type: "result" }]);
+      }
+      expect(state.proofs).toMatchObject([{ mico: "mico-a" }, { mico: "mico-b" }]);
+      expect(state.initializations).toBe(1);
+    } finally {
+      vi.unstubAllEnvs();
+      rmSync(dir, { recursive: true, force: true });
+      await connector.close();
+    }
+  });
+
   it("keeps sessions across unchanged TTL reads and reconnects on observed rotation", async () => {
     vi.useFakeTimers();
     const fake = infisicalFake();
