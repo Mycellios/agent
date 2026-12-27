@@ -258,6 +258,52 @@ describe("Centinela Boat review", () => {
     return { db, prompt, text, delivery, owner };
   }
 
+  it("isolates personal Ataula review and rejects incomplete or mixed groups", async () => {
+    const { db, owner, prompt } = fixtureForReview();
+    const consent = await owner();
+    const makeGroup = (key: string, names: string[], offset: number) => ({
+      key, sha: item.sha, ciRunId: item.ciRunId, imageDigest: item.imageDigest,
+      members: names.map((name, i) => ({
+        name, previousId: (offset + i).toString(16).padStart(64, "0"),
+        activeId: (offset + 10 + i).toString(16).padStart(64, "0"),
+        previousBinding: item.previousBinding, activeBinding: item.activeBinding,
+        sourceRunDigest: item.sourceRunDigest,
+      })),
+    });
+    const api = makeGroup("nucleus:ataula:api", ["nc-ataula-api-main-3c20e4be",
+      ...["notifications", "inventory", "expenses", "catalog"].map(n => `nc-ataula-worker-${n}-main-f4fbf3d6`)], 1);
+    const web = makeGroup("nucleus:ataula:web", ["nc-ataula-web-main-f4fbf3d6", "nc-ataula-web-main-9bfb5ef9"], 30);
+    function check(targets: (typeof api)[], register = false, verified = true) {
+      const view = {
+        challenge, solicitante: "requester",
+        petición: { companyId: "596a1d48-16fe-42a7-a40a-274c47f46378", issuedAt: now - 5,
+          expires: now + 895, action: register ? "register_baseline" : "prepare_restore",
+          sha: api.sha, targets, plan: "2".repeat(64) },
+        pruebas: { targets: targets.map(t => ({ key: t.key, ci: { sha: t.sha } })),
+          restore: register ? { key: api.key, sha: api.sha, passed: true, isolated: true,
+            migrationPassed: true, btreeGistVerified: verified } : null },
+      };
+      const heading = register ? "Dictamen de registro de una base de despliegue. " :
+        "Dictamen de un ensayo aislado de restauración. ";
+      const text = heading + "Caso de prueba.\nCaso:\n" + JSON.stringify(view) +
+        "\nResponde solo con un objeto JSON, ejemplo";
+      const payload = prompt.slice(0, prompt.indexOf("{")) + JSON.stringify({ text }) +
+        "\n</untrusted_delivery_payload>";
+      return centinelaReviewInstruction(db, run, payload);
+    }
+    expect(await check([api])).toBeUndefined();
+    consent.messages[0].blocks[0].text = "Autorizo a Centinela solo a revisar en Boat el ensayo de restauración de la API de Ataula y el registro conjunto de su API y web, sin firmar ni desplegar, hasta " + new Date((now + 3600) * 1000).toISOString();
+    expect(await centinelaReviewInstruction(db, run, prompt)).toBeUndefined();
+    expect(await check([api])).toContain("Ataula");
+    expect(await check([api, web], true)).toContain("Ataula");
+    expect(await check([api, web], true, false)).toBeUndefined();
+    expect(await check([api], true)).toBeUndefined();
+    expect(await check([web])).toBeUndefined();
+    expect(await check([api, web])).toBeUndefined();
+    expect(await check([{ ...api, members: api.members.slice(1) }])).toBeUndefined();
+    expect(await check([{ ...api, key: "nucleus:ataula:landing" }])).toBeUndefined();
+  });
+
   it("requires a new private delivery for the exact case after owner consent", async () => {
     const { db, prompt, text, delivery, owner } = fixtureForReview();
     const instruction = await centinelaReviewInstruction(db, run, prompt);
