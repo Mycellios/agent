@@ -701,8 +701,13 @@ export function createAuth(prisma: PrismaClient, env: AuthEnv) {
       const accounts = await prisma.account.findMany({ where: { userId, providerId: "oidc" } });
       for (const account of accounts) {
         if (!(await isCurrentOidcAccount(account, env.oidc.issuer, await tokenKey()))) continue;
-        const token = await auth.api.getAccessToken({ headers, body: { accountId: account.id } });
-        return token.accessToken || null;
+        try {
+          const token = await auth.api.getAccessToken({ headers, body: { accountId: account.id } });
+          return token.accessToken || null;
+        } catch (error) {
+          if (error instanceof APIError && error.body?.code === "FAILED_TO_GET_ACCESS_TOKEN") return null;
+          throw error;
+        }
       }
       return null;
     },

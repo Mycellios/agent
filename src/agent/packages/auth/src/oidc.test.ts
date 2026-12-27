@@ -1,5 +1,6 @@
 import { createHash, createHmac, generateKeyPairSync, sign } from "node:crypto";
 import type * as Db from "@mycellios/db";
+import { APIError } from "better-auth/api";
 import { memoryAdapter } from "better-auth/adapters/memory";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Auth, AuthEnv } from "./index.js";
@@ -206,6 +207,19 @@ it("keeps the OIDC model token bound to a live session, owner and configured iss
   rows("account")[0]!.accountId = "unbound-subject";
   expect(await auth.oidcAccessToken(headers, userId)).toBeNull();
 });
+it("returns no token only for a failed OIDC refresh and propagates unrelated errors", async () => {
+  setup();
+  await signIn();
+  const headers = new Headers({ cookie: cookies });
+  const userId = String(rows("user")[0]!.id);
+  const getToken = vi.spyOn(auth.api, "getAccessToken");
+  getToken.mockRejectedValueOnce(new APIError("BAD_REQUEST", { code: "FAILED_TO_GET_ACCESS_TOKEN" }));
+  await expect(auth.oidcAccessToken(headers, userId)).resolves.toBeNull();
+  getToken.mockRejectedValueOnce(new Error("unrelated failure"));
+  await expect(auth.oidcAccessToken(headers, userId)).rejects.toThrow("unrelated failure");
+  getToken.mockRestore();
+});
+
 const hashedIdentifier = (identifier: string) =>
   createHash("sha256").update(identifier).digest("base64url");
 
