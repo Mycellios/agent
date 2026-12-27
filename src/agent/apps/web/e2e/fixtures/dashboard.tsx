@@ -28,7 +28,8 @@ let items = data.map((_, i) => ({
 const client = {
   artifacts: {
     dashboard: async () => {
-      if (params.has("error")) throw new Error("Fixture");
+      if (params.has("loading")) await new Promise<void>(() => {});
+      if (params.has("error") || document.body.dataset.listFail) throw new Error("Fixture");
       return params.has("empty") ? [] : items;
     },
     dashboardCard: async ({ familyId }: { familyId: string }) => {

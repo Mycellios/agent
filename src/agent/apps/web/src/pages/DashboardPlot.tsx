@@ -4,7 +4,7 @@ import {
   dashboardColors,
   dashboardPlot,
 } from "@mycellios/contracts";
-import { useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { SporeField } from "./DashboardMotion";
 
 export const ink = (i: number) => "var(--ink-" + (i % 6) + ")";
@@ -65,8 +65,24 @@ type Props = {
   select: (index: number) => void;
   zoom: number;
   fmt: Intl.NumberFormat;
+  interval?: [number, number];
+  cursor: React.HTMLAttributes<HTMLDivElement>;
+  rail?: React.ReactNode;
+  category?: number;
 };
-export function DashboardPlot({ chart, feature, current, select, zoom, fmt }: Props) {
+export function DashboardPlot({
+  chart,
+  feature,
+  current,
+  select,
+  zoom,
+  fmt,
+  interval,
+  cursor,
+  rail,
+  category,
+}: Props) {
+  const shapeId = useId();
   const ref = useRef<HTMLDivElement>(null);
   const [box, setBox] = useState({ width: 0, height: 0 });
   useLayoutEffect(() => {
@@ -80,7 +96,8 @@ export function DashboardPlot({ chart, feature, current, select, zoom, fmt }: Pr
     observer.observe(ref.current!);
     return () => observer.disconnect();
   }, []);
-  const { width: w, height: h } = box;
+  const w = box.width,
+    h = box.height - (rail ? 44 : 0);
   const rows = chartSeries(chart),
     { style, points } = chart,
     n = points.length;
@@ -107,6 +124,8 @@ export function DashboardPlot({ chart, feature, current, select, zoom, fmt }: Pr
   const y = (value: number) => bottom - ((value - low) / (high - low)) * (bottom - top);
   const x = (i: number) =>
     n === 1 ? w / 2 + i : left + ((right - left) * (i + (bars ? 0.5 : 0))) / (bars ? n : n - 1);
+  const windowLeft = interval ? x(interval[0]) : 0;
+  const windowRight = interval ? x(interval[1]) : 0;
   const selected = points[current]!;
   const axisCount = Math.min(n, 6, Math.max(2, Math.floor(w / 74)));
   const color = (i: number) => (feature && !i ? "#c8ee6e" : ink(i));
@@ -153,331 +172,404 @@ export function DashboardPlot({ chart, feature, current, select, zoom, fmt }: Pr
     <div
       ref={ref}
       className="panel-drawing"
-      style={{ width: zoom * 100 + "%", height: zoom * 100 + "%" }}
+      style={{
+        width: zoom * 100 + "%",
+        height: (series ? 1 : zoom) * 100 + "%",
+      }}
     >
       {w > 40 && h > 50 && (
         <>
-          {series && feature && !bars && (
-            <SporeField
-              key={JSON.stringify(points)}
-              width={w}
-              height={h}
-              baseline={y(0)}
-              curve={main.at}
-            />
-          )}
-          <svg
-            className="panel-chart"
-            viewBox={`0 0 ${plotWidth} ${h}`}
-            style={{ width: plotWidth }}
-            aria-hidden="true"
-            onPointerMove={position}
-            onPointerDown={position}
+          <div
+            className="panel-cursor"
+            {...cursor}
+            style={{
+              position: "relative",
+              display: "flex",
+              alignItems: "center",
+              width: w,
+              height: h,
+            }}
           >
-            {series ? (
-              <>
-                {[low, (low + high) / 2, high].map((v, i) => (
-                  <g key={i} className="panel-axis">
-                    <path
-                      d={`M${left} ${y(v)}H${w}`}
-                      stroke="currentColor"
-                      strokeDasharray={i ? "3 5" : undefined}
-                      opacity=".22"
-                    />
-                    <text x={left - 7} textAnchor="end" y={y(v) + 4}>
-                      {fmt.format(Number(v.toPrecision(5)))}
-                    </text>
-                  </g>
-                ))}
-                {rows.map((row, j) => {
-                  const kind = style === "mixed" ? (row.style ?? (j ? "line" : "bar")) : style;
-                  const line = j ? curve(row.points) : main;
-                  const barRows = rows.filter(
-                    (r, k) => style !== "mixed" || (r.style ?? (k ? "line" : "bar")) === "bar",
-                  );
-                  const barWidth = (((right - left) / n) * 0.72) / Math.max(1, barRows.length);
-                  return (
-                    <g key={j}>
-                      {kind === "bar" || kind === "bars" ? (
-                        row.points.map((p, i) => {
-                          if (p.value == null) return null;
-                          const height = Math.abs(y(0) - y(p.value)),
-                            r = Math.min(9, barWidth / 2, height / 2);
-                          return (
-                            <g
-                              key={i}
-                              transform={`translate(${x(i) + (barRows.indexOf(row) - barRows.length / 2) * barWidth},${y(0)}) scale(1,${p.value < 0 ? -1 : 1})`}
-                            >
-                              <path
-                                className="panel-bar"
-                                style={{
-                                  animationDelay: Math.min(i, 12) * 38 + "ms",
-                                }}
-                                fill={feature ? color(j) : rows.length > 1 ? ink(j) : "var(--ink)"}
-                                opacity={i === current ? 1 : 0.62}
-                                d={`M0 0V${-height + r}q0 ${-r} ${r} ${-r}h${barWidth - 2 * r}q${r} 0 ${r} ${r}V0Z`}
-                              />
-                            </g>
-                          );
-                        })
-                      ) : (
-                        <>
-                          {kind === "band" &&
-                            row.points.map((p, i) => {
-                              const prev = row.points[i - 1];
-                              return p.value != null && prev?.value != null ? (
-                                <path
-                                  key={i}
-                                  fill={color(j)}
-                                  opacity=".18"
-                                  d={`M${x(i - 1)} ${y(prev.low!)}V${y(prev.high!)}L${x(i)} ${y(p.high!)}V${y(p.low!)}Z`}
-                                />
-                              ) : null;
-                            })}
-                          {kind === "area" && !feature && (
-                            <path
-                              d={line.path.replace(/M([^M]+)/g, (_, segment: string) => {
-                                const coords = segment.split(/[ C]/);
-                                return "M" + segment + "V" + y(0) + "H" + coords[0] + "Z";
-                              })}
-                              fill={color(j)}
-                              opacity=".13"
-                            />
-                          )}
-                          <path
-                            className="panel-line"
-                            pathLength="1"
-                            d={line.path}
-                            stroke={color(j)}
-                            strokeLinecap="round"
-                            strokeWidth="2.5"
-                            fill="none"
-                          />
-                          {moving && j === 0 && (
-                            <circle
-                              className="panel-tracer"
-                              style={{
-                                offsetPath: 'path("' + line.path + '")',
-                              }}
-                              r="4"
-                              fill={color(j)}
-                            />
-                          )}
-                          <g className="panel-tip">
-                            {row.points.map((p, i) =>
-                              p.value !== null &&
-                              (i === current ||
-                                (row.points[i - 1]?.value == null &&
-                                  row.points[i + 1]?.value == null)) ? (
-                                <circle
-                                  key={i}
-                                  cx={x(i)}
-                                  cy={y(p.value)}
-                                  r="5"
-                                  stroke={feature ? "var(--moss)" : "var(--popover)"}
-                                  strokeWidth="2"
-                                  fill={color(j)}
-                                />
-                              ) : null,
-                            )}
-                          </g>
-                        </>
-                      )}
-                    </g>
-                  );
-                })}
-                {feature && (
-                  <>
-                    <line
-                      x1={x(current)}
-                      x2={x(current)}
-                      y1={top}
-                      y2={bottom}
-                      stroke="currentColor"
-                      opacity=".38"
-                    />
-                    {selected.value != null && !bars && (
-                      <circle
-                        className="panel-tip"
-                        cx={x(current)}
-                        cy={y(selected.value)}
-                        r="8"
-                        stroke={color(0)}
-                        fill="none"
+            {interval && (
+              <div
+                className="panel-window"
+                aria-hidden="true"
+                style={{
+                  left: windowLeft,
+                  width: windowRight - windowLeft,
+                  top,
+                  bottom: h - bottom,
+                }}
+              />
+            )}
+            {series && feature && !bars && (
+              <SporeField
+                key={JSON.stringify(points)}
+                width={w}
+                height={h}
+                selection={interval ? [windowLeft, windowRight] : undefined}
+                baseline={y(0)}
+                curve={main.at}
+              />
+            )}
+            <svg
+              className="panel-chart"
+              viewBox={`0 0 ${plotWidth} ${h}`}
+              style={{ width: plotWidth }}
+              aria-hidden="true"
+              onPointerMove={position}
+              onPointerDown={position}
+            >
+              {series ? (
+                <>
+                  {[low, (low + high) / 2, high].map((v, i) => (
+                    <g key={i} className="panel-axis">
+                      <path
+                        d={`M${left} ${y(v)}H${w}`}
+                        stroke="currentColor"
+                        strokeDasharray={i ? "3 5" : undefined}
+                        opacity=".22"
                       />
-                    )}
-                    <g transform={`translate(${center},${h - 11})`}>
-                      <rect
-                        x={-pill / 2}
-                        y="-11"
-                        width={pill}
-                        height="22"
-                        rx="11"
-                        fill={color(0)}
-                      />
-                      <text fill="var(--moss)" textAnchor="middle" y="4">
-                        {short(selected.label, Math.floor((pill - 12) / 6))}
+                      <text x={left - 7} textAnchor="end" y={y(v) + 4}>
+                        {fmt.format(Number(v.toPrecision(5)))}
                       </text>
                     </g>
-                  </>
-                )}
-                {(bars && n <= Math.floor(w / 22) && points.every((p) => p.label.length < 3)
-                  ? points.map((_, i) => i)
-                  : ticks
-                ).map((i) =>
-                  feature && Math.abs(x(i) - center) < pill / 2 + 30 ? null : (
-                    <text
-                      key={i}
-                      className="panel-axis"
-                      x={Math.min(w - 18, Math.max(18, x(i)))}
-                      y={h - 7}
-                      textAnchor="middle"
-                    >
-                      {short(points[i]!.label, 6)}
-                    </text>
-                  ),
-                )}
-              </>
-            ) : donut ? (
-              <g transform={`translate(${plotWidth / 2},${h / 2})`}>
-                {points.map((p, i) => {
-                  const start = points.slice(0, i).reduce((s, p) => s + p.value!, 0) / total;
-                  const length = 2 * Math.PI * radius;
-                  return (
-                    <circle
-                      key={i}
-                      className="panel-arc"
-                      r={radius}
-                      transform={`rotate(${start * 360 - 90})`}
-                      fill="none"
-                      stroke={ink(i)}
-                      strokeWidth={Math.min(26, radius * 0.48)}
-                      pathLength={length}
-                      strokeDasharray={
-                        (p.value ? Math.max(0.1, (p.value / total) * length - 2) : 0) + " " + length
-                      }
-                      onPointerEnter={() => select(i)}
-                      onPointerDown={() => select(i)}
-                    />
-                  );
-                })}
-                <text
-                  textAnchor="middle"
-                  dy=".34em"
-                  fill="currentColor"
-                  fontSize={Math.min(32, (radius * 1.6) / fmt.format(total).length)}
-                  fontWeight="600"
-                >
-                  {fmt.format(total)}
-                </text>
-              </g>
-            ) : heat ? (
-              <>
-                {rows.map((row, j) => (
-                  <g key={j}>
-                    <text
-                      className="panel-axis"
-                      textAnchor="end"
-                      x="34"
-                      y={(j + 0.5) * cellHeight + 3}
-                    >
-                      {short(row.name, 5)}
-                    </text>
-                    {row.points.map((p, i) => (
-                      <rect
+                  ))}
+                  <g id={shapeId}>
+                    {rows.map((row, j) => {
+                      const kind = style === "mixed" ? (row.style ?? (j ? "line" : "bar")) : style;
+                      const line = j ? curve(row.points) : main;
+                      const barRows = rows.filter(
+                        (r, k) => style !== "mixed" || (r.style ?? (k ? "line" : "bar")) === "bar",
+                      );
+                      const barWidth = (((right - left) / n) * 0.72) / Math.max(1, barRows.length);
+                      return (
+                        <g key={j}>
+                          {kind === "bar" || kind === "bars" ? (
+                            row.points.map((p, i) => {
+                              if (p.value == null) return null;
+                              const height = Math.abs(y(0) - y(p.value)),
+                                r = Math.min(9, barWidth / 2, height / 2);
+                              return (
+                                <g
+                                  key={i}
+                                  transform={`translate(${x(i) + (barRows.indexOf(row) - barRows.length / 2) * barWidth},${y(0)}) scale(1,${p.value < 0 ? -1 : 1})`}
+                                >
+                                  <path
+                                    className="panel-bar"
+                                    style={{
+                                      animationDelay: Math.min(i, 12) * 38 + "ms",
+                                    }}
+                                    fill={
+                                      feature ? color(j) : rows.length > 1 ? ink(j) : "var(--ink)"
+                                    }
+                                    opacity={i === current ? 1 : 0.62}
+                                    d={`M0 0V${-height + r}q0 ${-r} ${r} ${-r}h${barWidth - 2 * r}q${r} 0 ${r} ${r}V0Z`}
+                                  />
+                                </g>
+                              );
+                            })
+                          ) : (
+                            <>
+                              {kind === "band" &&
+                                row.points.map((p, i) => {
+                                  const prev = row.points[i - 1];
+                                  return p.value != null && prev?.value != null ? (
+                                    <path
+                                      key={i}
+                                      fill={color(j)}
+                                      opacity=".18"
+                                      d={`M${x(i - 1)} ${y(prev.low!)}V${y(prev.high!)}L${x(i)} ${y(p.high!)}V${y(p.low!)}Z`}
+                                    />
+                                  ) : null;
+                                })}
+                              {kind === "area" && !feature && (
+                                <path
+                                  d={line.path.replace(/M([^M]+)/g, (_, segment: string) => {
+                                    const coords = segment.split(/[ C]/);
+                                    return "M" + segment + "V" + y(0) + "H" + coords[0] + "Z";
+                                  })}
+                                  fill={color(j)}
+                                  opacity=".13"
+                                />
+                              )}
+                              <path
+                                className="panel-line"
+                                pathLength="1"
+                                d={line.path}
+                                stroke={color(j)}
+                                strokeLinecap="round"
+                                strokeWidth="2.5"
+                                fill="none"
+                              />
+                              {moving && j === 0 && (
+                                <circle
+                                  className="panel-tracer"
+                                  style={{
+                                    offsetPath: 'path("' + line.path + '")',
+                                  }}
+                                  r="4"
+                                  fill={color(j)}
+                                />
+                              )}
+                              <g className="panel-tip">
+                                {row.points.map((p, i) =>
+                                  p.value !== null &&
+                                  (i === current ||
+                                    (row.points[i - 1]?.value == null &&
+                                      row.points[i + 1]?.value == null)) ? (
+                                    <circle
+                                      key={i}
+                                      cx={x(i)}
+                                      cy={y(p.value)}
+                                      r="5"
+                                      stroke={feature ? "var(--moss)" : "var(--popover)"}
+                                      strokeWidth="2"
+                                      fill={color(j)}
+                                    />
+                                  ) : null,
+                                )}
+                              </g>
+                            </>
+                          )}
+                        </g>
+                      );
+                    })}
+                  </g>
+                  {interval && (
+                    <>
+                      <defs>
+                        <clipPath id={shapeId + "-clip"}>
+                          <rect
+                            x={windowLeft}
+                            y={top - 4}
+                            width={windowRight - windowLeft}
+                            height={bottom - top + 8}
+                          />
+                        </clipPath>
+                        <filter id={shapeId + "-ink"} colorInterpolationFilters="sRGB">
+                          <feColorMatrix
+                            type="matrix"
+                            values="0 0 0 0 .09  0 0 0 0 .16  0 0 0 0 .11  0 0 0 1 0"
+                          />
+                        </filter>
+                      </defs>
+                      <use
+                        href={"#" + shapeId}
+                        filter={"url(#" + shapeId + "-ink)"}
+                        clipPath={"url(#" + shapeId + "-clip)"}
+                        pointerEvents="none"
+                      />
+                    </>
+                  )}
+                  {feature && (
+                    <>
+                      <line
+                        x1={x(current)}
+                        x2={x(current)}
+                        y1={top}
+                        y2={bottom}
+                        stroke="currentColor"
+                        opacity=".38"
+                      />
+                      {selected.value != null && !bars && (
+                        <circle
+                          className="panel-tip"
+                          cx={x(current)}
+                          cy={y(selected.value)}
+                          r="8"
+                          stroke={color(0)}
+                          fill="none"
+                        />
+                      )}
+                      <g transform={`translate(${center},${h - 11})`}>
+                        <rect
+                          x={-pill / 2}
+                          y="-11"
+                          width={pill}
+                          height="22"
+                          rx="11"
+                          fill={color(0)}
+                        />
+                        <text fill="var(--moss)" textAnchor="middle" y="4">
+                          {short(selected.label, Math.floor((pill - 12) / 6))}
+                        </text>
+                      </g>
+                    </>
+                  )}
+                  {(bars && n <= Math.floor(w / 22) && points.every((p) => p.label.length < 3)
+                    ? points.map((_, i) => i)
+                    : ticks
+                  ).map((i) =>
+                    feature && Math.abs(x(i) - center) < pill / 2 + 30 ? null : (
+                      <text
                         key={i}
-                        x={42 + i * cellWidth}
-                        y={j * cellHeight}
-                        width={Math.max(1, cellWidth - 4)}
-                        height={cellHeight - 4}
-                        rx={6}
-                        fill={ink(0)}
-                        opacity={
-                          p.value === null ? 0 : 0.12 + (0.88 * (p.value - low)) / (high - low)
+                        className="panel-axis"
+                        x={Math.min(w - 18, Math.max(18, x(i)))}
+                        y={h - 7}
+                        textAnchor="middle"
+                      >
+                        {short(points[i]!.label, 6)}
+                      </text>
+                    ),
+                  )}
+                </>
+              ) : donut ? (
+                <g transform={`translate(${plotWidth / 2},${h / 2})`}>
+                  {points.map((p, i) => {
+                    const start = points.slice(0, i).reduce((s, p) => s + p.value!, 0) / total;
+                    const length = 2 * Math.PI * radius;
+                    return (
+                      <circle
+                        key={i}
+                        className="panel-arc"
+                        opacity={category != null && i !== category ? 0.2 : 1}
+                        r={radius}
+                        transform={`rotate(${start * 360 - 90})`}
+                        fill="none"
+                        stroke={ink(i)}
+                        strokeWidth={Math.min(26, radius * 0.48)}
+                        pathLength={length}
+                        strokeDasharray={
+                          (p.value ? Math.max(0.1, (p.value / total) * length - 2) : 0) +
+                          " " +
+                          length
                         }
                         onPointerEnter={() => select(i)}
                         onPointerDown={() => select(i)}
                       />
-                    ))}
-                  </g>
-                ))}
-                {points.map(
-                  (p, i) =>
-                    i % Math.max(1, Math.ceil(34 / cellWidth)) === 0 && (
+                    );
+                  })}
+                  <text
+                    textAnchor="middle"
+                    dy=".34em"
+                    fill="currentColor"
+                    fontSize={Math.min(32, (radius * 1.6) / fmt.format(total).length)}
+                    fontWeight="600"
+                  >
+                    {fmt.format(total)}
+                  </text>
+                </g>
+              ) : heat ? (
+                <>
+                  {rows.map((row, j) => (
+                    <g key={j}>
                       <text
                         className="panel-axis"
-                        key={i}
-                        textAnchor="middle"
-                        x={40 + (i + 0.5) * cellWidth}
-                        y={h - 4}
+                        textAnchor="end"
+                        x="34"
+                        y={(j + 0.5) * cellHeight + 3}
                       >
-                        {short(p.label, 5)}
+                        {short(row.name, 5)}
                       </text>
-                    ),
-                )}
-              </>
-            ) : (
-              <svg
-                width={w}
-                height={h}
-                viewBox={circle ? "115 -20 370 320" : "0 0 600 280"}
-                preserveAspectRatio={circle ? "xMidYMid meet" : "none"}
-              >
-                {marks.map((m, k) => {
-                  const index = dashboardColors.indexOf(m.color),
-                    paint =
-                      index < 0
-                        ? m.color
-                        : ink(
-                            ["gain-loss", "waterfall", "candlestick"].includes(style) && index === 4
-                              ? 5
-                              : index,
-                          );
-                  return (
-                    <path
-                      key={k}
-                      d={m.d}
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      fill={m.fill ? paint : "none"}
-                      stroke={m.fill ? "none" : paint}
-                      strokeWidth={m.width}
-                      opacity={m.i === current ? 1 : m.opacity}
-                      onPointerEnter={() => {
-                        if (m.i >= 0) select(m.i);
-                      }}
-                      onPointerDown={() => {
-                        if (m.i >= 0) select(m.i);
-                      }}
-                    />
-                  );
-                })}
-                {radar &&
-                  n <= 12 &&
-                  points.map((p, i) => (
-                    <text
-                      key={i}
-                      x={300 + 146 * Math.sin(angle(i))}
-                      y={145 - 138 * Math.cos(angle(i))}
-                      fill="currentColor"
-                      textAnchor="middle"
-                      fontSize="12"
-                    >
-                      {short(p.label, 10)}
-                    </text>
+                      {row.points.map((p, i) => (
+                        <rect
+                          key={i}
+                          x={42 + i * cellWidth}
+                          y={j * cellHeight}
+                          width={Math.max(1, cellWidth - 4)}
+                          height={cellHeight - 4}
+                          rx={6}
+                          fill={ink(0)}
+                          opacity={
+                            p.value === null ? 0 : 0.12 + (0.88 * (p.value - low)) / (high - low)
+                          }
+                          onPointerEnter={() => select(i)}
+                          onPointerDown={() => select(i)}
+                        />
+                      ))}
+                    </g>
                   ))}
-              </svg>
+                  {points.map(
+                    (p, i) =>
+                      i % Math.max(1, Math.ceil(34 / cellWidth)) === 0 && (
+                        <text
+                          className="panel-axis"
+                          key={i}
+                          textAnchor="middle"
+                          x={40 + (i + 0.5) * cellWidth}
+                          y={h - 4}
+                        >
+                          {short(p.label, 5)}
+                        </text>
+                      ),
+                  )}
+                </>
+              ) : (
+                <svg
+                  width={w}
+                  height={h}
+                  viewBox={circle ? "115 -20 370 320" : "0 0 600 280"}
+                  preserveAspectRatio={circle ? "xMidYMid meet" : "none"}
+                >
+                  {marks.map((m, k) => {
+                    const index = dashboardColors.indexOf(m.color),
+                      paint =
+                        index < 0
+                          ? m.color
+                          : ink(
+                              ["gain-loss", "waterfall", "candlestick"].includes(style) &&
+                                index === 4
+                                ? 5
+                                : index,
+                            );
+                    return (
+                      <path
+                        key={k}
+                        d={m.d}
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        fill={m.fill ? paint : "none"}
+                        stroke={m.fill ? "none" : paint}
+                        strokeWidth={m.width}
+                        opacity={
+                          category != null && m.i >= 0 && m.i !== category
+                            ? 0.2
+                            : m.i === current
+                              ? 1
+                              : m.opacity
+                        }
+                        onPointerEnter={() => {
+                          if (m.i >= 0) select(m.i);
+                        }}
+                        onPointerDown={() => {
+                          if (m.i >= 0) select(m.i);
+                        }}
+                      />
+                    );
+                  })}
+                  {radar &&
+                    n <= 12 &&
+                    points.map((p, i) => (
+                      <text
+                        key={i}
+                        x={300 + 146 * Math.sin(angle(i))}
+                        y={145 - 138 * Math.cos(angle(i))}
+                        fill="currentColor"
+                        textAnchor="middle"
+                        fontSize="12"
+                      >
+                        {short(p.label, 10)}
+                      </text>
+                    ))}
+                </svg>
+              )}
+            </svg>
+            {donut && (
+              <div className="panel-slices">
+                {points.map((p, i) => (
+                  <div key={i} data-current={i === current} onPointerEnter={() => select(i)}>
+                    <i style={{ background: ink(i) }} />
+                    {p.label}
+                    <strong>{fmt.format(Number(((100 * p.value!) / total).toFixed(1)))}%</strong>
+                  </div>
+                ))}
+              </div>
             )}
-          </svg>
-          {donut && (
-            <div className="panel-slices">
-              {points.map((p, i) => (
-                <div key={i} data-current={i === current} onPointerEnter={() => select(i)}>
-                  <i style={{ background: ink(i) }} />
-                  {p.label}
-                  <strong>{fmt.format(Number(((100 * p.value!) / total).toFixed(1)))}%</strong>
-                </div>
-              ))}
+          </div>
+          {rail && (
+            <div className="panel-rail" style={{ left: x(0), right: w - x(n - 1) }}>
+              {rail}
             </div>
           )}
         </>

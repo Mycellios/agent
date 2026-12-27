@@ -22156,3 +22156,21 @@ msgstr "A weekly report"
 #: src/pages/DashboardWorkspace.tsx
 msgid "Review feedback"
 msgstr "Review feedback"
+
+msgid "Expand chart"
+msgstr "Expand chart"
+
+msgid "Interval start"
+msgstr "Interval start"
+
+msgid "Interval end"
+msgstr "Interval end"
+
+msgid "Interval change"
+msgstr "Interval change"
+
+msgid "Average"
+msgstr "Average"
+
+msgid "Maximum"
+msgstr "Maximum"

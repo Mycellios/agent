@@ -241,7 +241,11 @@
   Preserve manual card order and sizes when composing the responsive grid.
   Keep the decorative dot fields bounded, pause them offscreen and honor reduced
   motion. Empty-panel suggestions only prefill a draft. Keep sample data in QA.
-  Check both dashboard.test.ts suites, dashboard-layout.test.ts, artifact-shares
+  Keep the selected interval when expanding charts. Compute the change, mean
+  and maximum from non-null observations in the inclusive range of the primary
+  series. Show no statistics for fewer than two values.
+  Check both dashboard.test.ts suites, dashboard-layout.test.ts,
+  dashboard-interval.test.ts, artifact-shares
   and node scripts/verify-dashboard-ui.mjs.
 
 - Artifact share links follow specs/artifact-share-links/spec.md. Only the owner

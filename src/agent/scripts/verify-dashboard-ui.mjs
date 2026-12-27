@@ -304,13 +304,17 @@ try {
   ].find((p) => existsSync(p));
   browser = await chromium.launch({ executablePath });
   const errors = [];
-  for (const [width, theme] of [
-    [1366, "light"],
-    [390, "light"],
-    [820, "dark"],
-    [1366, "dark"],
-    [390, "dark"],
-  ]) {
+  const hardOnly = process.argv.includes("--hard-data");
+  for (const [width, theme] of hardOnly
+    ? []
+    : [
+        [1366, "light"],
+        [390, "light"],
+        [820, "light"],
+        [820, "dark"],
+        [1366, "dark"],
+        [390, "dark"],
+      ]) {
     const reduced = width === 390;
     const page = await browser.newPage({
       viewport: { width, height: 850 },
@@ -353,6 +357,93 @@ try {
       });
     }
     await snap("cards");
+    const start = hero.getByRole("slider", { name: "Inicio del intervalo" });
+    const end = hero.getByRole("slider", { name: "Fin del intervalo" });
+    const bounds = async () => [Number(await start.inputValue()), Number(await end.inputValue())];
+    assert.deepEqual(await bounds(), [9, 13]);
+    await hero.getByRole("button", { name: "Ver datos" }).click();
+    const values = (await hero.locator("tbody td").allTextContents()).map(Number);
+    await hero.getByRole("button", { name: "Ver gráfico" }).click();
+    async function verifyStats() {
+      const [a, b] = await bounds();
+      const selected = values.slice(a, b + 1);
+      const expected = [
+        selected.at(-1) - selected[0],
+        selected.reduce((sum, v) => sum + v, 0) / selected.length,
+        Math.max(...selected),
+      ];
+      const actual = await hero.locator(".panel-stats dd").allTextContents();
+      assert.deepEqual(
+        actual,
+        expected.map((v) =>
+          new Intl.NumberFormat("es", { maximumSignificantDigits: 15 }).format(v),
+        ),
+      );
+      const highlight = await hero.locator(".panel-window").boundingBox();
+      const thumbs = await hero.locator("[data-slot='range-thumb']").evaluateAll((nodes) =>
+        nodes.map((n) => {
+          const r = n.getBoundingClientRect();
+          return r.x + r.width / 2;
+        }),
+      );
+      assert(
+        Math.abs(highlight.x - thumbs[0]) < 1.5 &&
+          Math.abs(highlight.x + highlight.width - thumbs[1]) < 1.5,
+      );
+    }
+    await start.press("Home");
+    await verifyStats();
+    await end.press("End");
+    await start.press("Escape");
+    assert.deepEqual(await bounds(), [9, 13]);
+    const pan = await hero.locator("[data-slot='range-pan']").boundingBox();
+    const rail = await hero.locator(".panel-rail").boundingBox();
+    const cx = pan.x + pan.width / 2,
+      cy = pan.y + 22;
+    async function slide(x, y, dx) {
+      if (reduced) {
+        const touch = await page.context().newCDPSession(page);
+        for (const [type, points] of [
+          ["touchStart", [{ x, y }]],
+          ["touchMove", [{ x: x + dx, y }]],
+          ["touchEnd", []],
+        ])
+          await touch.send("Input.dispatchTouchEvent", {
+            type,
+            touchPoints: points,
+          });
+        await touch.detach();
+      } else {
+        await page.mouse.move(x, y);
+        await page.mouse.down();
+        await page.mouse.move(x + dx, y, { steps: 6 });
+        await page.mouse.up();
+      }
+    }
+    await slide(cx, cy, (-rail.width * 3) / 13);
+    assert.deepEqual(await bounds(), [6, 10]);
+    await verifyStats();
+    const thumb = await hero.locator("[data-slot='range-thumb']").first().boundingBox();
+    await slide(thumb.x + thumb.width / 2, cy, (-rail.width * 2) / 13);
+    assert.deepEqual(await bounds(), [4, 10]);
+    await verifyStats();
+    await snap("window");
+    const expand = hero.getByRole("button", { name: "Ampliar", exact: true });
+    await expand.click();
+    const dialog = page.getByRole("dialog");
+    assert.equal(
+      await dialog.getByRole("slider", { name: "Inicio del intervalo" }).inputValue(),
+      "4",
+    );
+    await dialog.getByRole("button", { name: "Ver datos" }).click();
+    assert.equal(await dialog.locator("tbody tr").count(), 14);
+    await dialog.getByRole("button", { name: "Ver gráfico" }).click();
+    await dialog.locator("canvas[data-settled=true]").waitFor();
+    await snap("explorer");
+    assert(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth + 1));
+    await page.keyboard.press("Escape");
+    await dialog.waitFor({ state: "hidden" });
+    assert(await expand.evaluate((el) => el === document.activeElement));
     const segments = await page
       .locator('[data-panel-id="4"] .panel-arc')
       .evaluateAll((arcs) =>
@@ -361,10 +452,22 @@ try {
     assert.equal(segments.length, 4);
     for (const [i, [length, gap]] of segments.entries())
       assert.equal(Math.round((100 * (length + 2)) / gap), [46, 31, 15, 8][i]);
+    const categoryCard = page.locator('[data-panel-id="4"]');
+    await categoryCard.getByRole("button", { name: "Ampliar", exact: true }).click();
+    await dialog.getByRole("button", { name: "Buscador", exact: true }).click();
+    assert.deepEqual(
+      await dialog
+        .locator(".panel-arc")
+        .evaluateAll((arcs) => arcs.map((a) => Number(a.getAttribute("opacity")))),
+      [1, 0.2, 0.2, 0.2],
+    );
+    await page.keyboard.press("Escape");
+    await dialog.waitFor({ state: "hidden" });
+    await hero.scrollIntoViewIfNeeded();
     const plot = hero.locator(".panel-chart");
     const box = await plot.boundingBox();
     await page.mouse.move(box.x + box.width * 0.47, box.y + box.height * 0.47);
-    assert.equal(await hero.getByRole("slider").getAttribute("aria-valuenow"), "7");
+    assert.equal(await hero.locator(".panel-cursor").getAttribute("aria-valuenow"), "7");
     await page.evaluate(
       () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
     );
@@ -400,7 +503,7 @@ try {
     assert.equal(await page.evaluate(() => window.panelReply), undefined);
     await page.close();
   }
-  for (const width of [1366, 820, 390]) {
+  for (const width of hardOnly ? [] : [1366, 820, 390]) {
     const page = await browser.newPage({
       viewport: { width, height: 850 },
       hasTouch: width === 390,
@@ -452,8 +555,8 @@ try {
     assert.equal(await page.locator(".panel-card .panel-chart").count(), 21);
     await capture("cards");
     const chart = page.locator('[data-panel-id="0"]');
-    await chart.getByRole("slider").press("Home");
-    assert.equal(await chart.getByRole("slider").getAttribute("aria-valuenow"), "1");
+    await chart.locator(".panel-cursor").press("Home");
+    assert.equal(await chart.locator(".panel-cursor").getAttribute("aria-valuenow"), "1");
     await chart.getByRole("button", { name: "Ver datos" }).click();
     await chart.getByRole("table").waitFor();
     await chart.getByRole("button", { name: "Ver gráfico" }).click();
@@ -485,7 +588,7 @@ try {
     await page.getByRole("tab", { name: "Informe semanal" }).press("Delete");
     await page.getByRole("button", { name: "Reabrir pestaña" }).click();
     await page.getByRole("menuitem", { name: "Informe semanal" }).click();
-    await page.locator(".panel-masthead").getByRole("slider").waitFor();
+    await page.locator(".panel-masthead .panel-cursor").waitFor();
     await page.getByRole("button", { name: "Revisar el índice" }).click();
     await page.getByRole("textbox").fill("Antes del viernes");
     await page.reload();
@@ -510,13 +613,111 @@ try {
     await page.goto(base + "?empty&lang=en");
     await page.getByRole("button", { name: "Ask Mico" }).waitFor();
     await capture("empty");
+    await page.goto(base + "?loading");
+    await page.locator(".panel-stage-skeleton").waitFor();
+    await capture("loading");
     await page.goto(base + "?error");
     await page.getByRole("alert").waitFor();
     await capture("error");
     await page.close();
   }
+  // Sparse signed observations, grouped bars, long labels and zoom share the same data axis.
+  const hardPoints = Array.from({ length: 30 }, (_, i) => ({
+    label: "Diciembre · observación " + (i + 1),
+    value: i === 29 ? 123456789.125 : i >= 20 ? null : i - 13.25,
+  }));
+  const hardChart = {
+    kind: "chart",
+    style: "mixed",
+    name: "Variación neta",
+    unit: "kg",
+    points: hardPoints,
+    series: [
+      {
+        name: "Previsión",
+        style: "line",
+        points: hardPoints.map((p, i) => ({ ...p, value: i })),
+      },
+    ],
+  };
+  const sparse = dashboardSnapshot({
+    key: "variacion",
+    title: "Balance mensual",
+    content: hardChart,
+  }).toString("base64");
+  const page = await browser.newPage({
+    viewport: { width: 390, height: 850 },
+    reducedMotion: "reduce",
+  });
+  page.on("pageerror", (e) => errors.push(e.message));
+  await page.addInitScript((data) => (window.panelFiles = [data]), sparse);
+  await page.goto(base);
+  const hard = page.locator(".panel-card");
+  await hard.locator("[data-slot='range-thumb']").first().waitFor();
+  assert.deepEqual(await hard.locator(".panel-stats dd").allTextContents(), ["—", "—", "—"]);
+  await hard.locator(".panel-stats").getByText("Variación neta").waitFor();
+  const zoomIn = hard.locator("figcaption button").last();
+  await zoomIn.click();
+  const hardStart = hard.getByRole("slider", { name: "Inicio del intervalo" });
+  await hardStart.press("Home");
+  const barCenters = await hard.locator(".panel-bar").evaluateAll((bars) =>
+    [bars[0], bars.at(-1)].map((bar) => {
+      const r = bar.getBoundingClientRect();
+      return r.x + r.width / 2;
+    }),
+  );
+  const edges = await hard.locator("[data-slot='range-thumb']").evaluateAll((thumbs) =>
+    thumbs.map((t) => {
+      const r = t.getBoundingClientRect();
+      return r.x + r.width / 2;
+    }),
+  );
+  assert(
+    edges.every((v, i) => Math.abs(v - barCenters[i]) < 1.5),
+    "zoomed thumb aligns with bar center",
+  );
+  const observations = hardPoints.flatMap((p) => (p.value === null ? [] : [p.value]));
+  const hardNumbers = [
+    observations.at(-1) - observations[0],
+    observations.reduce((a, b) => a + b, 0) / observations.length,
+    Math.max(...observations),
+  ];
+  assert.deepEqual(
+    await hard.locator(".panel-stats dd").allTextContents(),
+    hardNumbers.map(
+      (v) => new Intl.NumberFormat("es", { maximumSignificantDigits: 15 }).format(v) + " kg",
+    ),
+  );
+  assert(
+    await hard.locator(".panel-figure").evaluate((el) => el.scrollWidth <= el.clientWidth + 1),
+  );
+  for (const number of await hard.locator(".panel-reading strong,.panel-stats dd").all()) {
+    assert.equal(
+      await number.evaluate((el) => {
+        const r = document.createRange();
+        r.selectNodeContents(el);
+        return r.getClientRects().length;
+      }),
+      1,
+      "complete number on one line",
+    );
+  }
+  await page.screenshot({ path: path.join(output, "390-hard-zoom.png") });
+  await page.evaluate(() => (document.body.dataset.listFail = "1"));
+  await page.getByRole("button", { name: "Actualizar", exact: true }).click();
+  await page.getByRole("alert").waitFor();
+  assert.equal(
+    await hard.locator(".panel-stats dd").last().textContent(),
+    new Intl.NumberFormat("es", { maximumSignificantDigits: 15 }).format(
+      Math.max(...observations),
+    ) + " kg",
+  );
+  await page.close();
   assert.deepEqual(errors, []);
-  console.log("Dashboard OK · 1366 / 820 / 390", output);
+  console.log(
+    hardOnly ? "Dashboard OK · datos extremos a 390" : "Dashboard OK · 1366 / 820 / 390",
+    output,
+  );
 } finally {
   await browser?.close();
   await server.close();

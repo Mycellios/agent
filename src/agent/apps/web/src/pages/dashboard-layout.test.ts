@@ -33,9 +33,9 @@ it("composes the reading order and preserves explicit sizes and order", () => {
   })) as unknown as DashboardEntry[];
   const layout = { order: [], sizes: {}, closed: [], tabs: [] };
   const desktop = composeLayout(items, layout, 720);
-  expect(desktop.map((p) => p.item.familyId)).toEqual(["2", "0", "3", "1", "4"]);
-  expect(desktop.map((p) => p.size)).toEqual(["2x3", "1x1", "1x1", "2x2", "2x2"]);
-  expect(composeLayout(items, layout, 390)[0]?.size).toBe("2x2");
+  expect(desktop.map((p) => p.item.familyId)).toEqual(["2", "0", "1", "3", "4"]);
+  expect(desktop.map((p) => p.size)).toEqual(["4x3", "1x1", "2x2", "1x1", "2x2"]);
+  expect(composeLayout(items, layout, 390)[0]?.size).toBe("2x4");
   expect(composeLayout(items, layout, 339).every((p) => p.width === 1)).toBe(true);
   const manual = composeLayout(
     items,

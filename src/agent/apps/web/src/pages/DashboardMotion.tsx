@@ -12,7 +12,9 @@ function useField(
   paint: Paint,
   interactive: boolean,
   restart?: number | null,
+  redraw?: string,
 ) {
+  const repaint = useRef<() => void>(undefined);
   const elapsed = useRef(0);
   const latest = useRef(paint);
   useLayoutEffect(() => {
@@ -58,6 +60,7 @@ function useField(
       y = e.clientY - box.top;
       if (!frame) frame = requestAnimationFrame(draw);
     }
+    repaint.current = refresh;
     const observer = new IntersectionObserver(([entry]) => {
       visible = !!entry?.isIntersecting;
       refresh();
@@ -70,6 +73,7 @@ function useField(
       host.addEventListener("pointerleave", lens);
     }
     return () => {
+      repaint.current = undefined;
       observer.disconnect();
       cancelAnimationFrame(frame);
       document.removeEventListener("visibilitychange", refresh);
@@ -78,6 +82,9 @@ function useField(
       host.removeEventListener("pointerleave", lens);
     };
   }, [ref, width, height, duration, interactive, restart]);
+  useLayoutEffect(() => {
+    repaint.current?.();
+  }, [redraw]);
 }
 
 const clamp = (v: number) => Math.min(1, Math.max(0, v));
@@ -86,11 +93,13 @@ export function SporeField({
   height,
   curve,
   baseline,
+  selection,
 }: {
   width: number;
   height: number;
   curve: (x: number) => number | undefined;
   baseline: number;
+  selection?: [number, number];
 }) {
   const ref = useRef<HTMLCanvasElement>(null);
   const dots: Dot[] = [];
@@ -110,10 +119,11 @@ export function SporeField({
     ref,
     width,
     height,
-    960,
+    900,
     (ctx, t, mx, my) => {
-      ctx.fillStyle = "#c8ee6e";
       for (const dot of dots) {
+        ctx.fillStyle =
+          selection && dot.x >= selection[0] && dot.x <= selection[1] ? "#192b20" : "#c8ee6e";
         const p = 1 - (1 - clamp((t - 120 - (320 * dot.x) / width) / 460)) ** 3;
         const lens = Math.max(0, 1 - Math.hypot(mx - dot.x, my - dot.y) / 70);
         ctx.globalAlpha = p * (0.12 + 0.29 * dot.r + 0.09 * lens);
@@ -129,6 +139,8 @@ export function SporeField({
       }
     },
     true,
+    undefined,
+    selection?.join(","),
   );
   return <canvas ref={ref} inert className="panel-field" style={{ width, height }} />;
 }
@@ -188,9 +200,7 @@ export function EmptyField({ mode }: { mode: number | null }) {
         const to = shape(auto ? (step + 1) % 4 : (mode ?? 0), i);
         const x = from.x + (to.x - from.x) * mix,
           y = from.y + (to.y - from.y) * mix;
-        ctx.fillStyle = ["#0b8060", "#e0752a", "#4f6fe0", "#a246b5"][
-          i % 30 < 15 ? 0 : i < 180 ? 1 : i % 30 < 23 ? 2 : 3
-        ]!;
+        ctx.fillStyle = "#c8ee6e";
         ctx.beginPath();
         ctx.arc(x, y, 3.5, 0, Math.PI * 2);
         ctx.fill();

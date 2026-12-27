@@ -87,7 +87,8 @@ export function composeLayout(entries: DashboardEntry[], layout: Layout, availab
       const c = item.content;
       const saved = !!layout.sizes[item.familyId];
       let size = sizeFor(item, layout);
-      if (!saved && item === feature && size === "2x2" && columns === 4) size = "2x3";
+      if (!saved && !manual && item === feature)
+        size = columns === 4 ? (size === "2x4" ? "4x4" : "4x3") : "2x4";
       if (!saved && c.kind === "note" && c.body.length > 140) size = "2x2";
       const width = Math.min(
         columns,

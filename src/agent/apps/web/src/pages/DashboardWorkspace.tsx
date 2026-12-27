@@ -53,7 +53,7 @@ import { appendComposerDraft } from "../lib/composer-draft";
 import { desktopDragClass } from "../lib/desktop";
 import { useSpaceQueries } from "../lib/query";
 import type { RpcClient } from "../lib/rpc";
-import { ChartToggle, DashboardChart } from "./DashboardChart";
+import { ChartExplorer, ChartSelection, ChartToggle, DashboardChart } from "./DashboardChart";
 import { EmptyField } from "./DashboardMotion";
 import { ink, monotone } from "./DashboardPlot";
 import { composeLayout, type Layout, nearestSize, readLayout, sizesFor } from "./dashboard-layout";
@@ -560,12 +560,16 @@ export function DashboardWorkspace(props: Props) {
           )}
           <TabsContent value="cards">
             {pending && !cards.length ? (
-              <Skeleton className="h-56 w-full" />
+              <Skeleton className="panel-stage-skeleton w-full" role="status" aria-busy="true">
+                <span className="sr-only">{t`Loading…`}</span>
+              </Skeleton>
             ) : !cards.length && !error ? (
               <div className="panel-empty">
-                <EmptyField mode={shape} />
                 <h2 className="text-xl font-semibold">{t`What would you like to track?`}</h2>
                 <p className="text-muted-foreground">{t`Ask your Mico for a chart, a number, a note or a report.`}</p>
+                <div className="panel-empty-stage">
+                  <EmptyField mode={shape} />
+                </div>
                 {bots.length > 0 && (
                   <div className="panel-suggestions">
                     {suggestions.map((topic, i) => (
@@ -601,7 +605,7 @@ export function DashboardWorkspace(props: Props) {
                         : Array.from(id).reduce((v, ch) => (v * 31 + ch.charCodeAt(0)) >>> 0, 0) %
                           6;
                   const update = updates[live.indexOf(item)];
-                  return (
+                  const card = (
                     <article
                       key={id}
                       id={"panel-" + id}
@@ -621,7 +625,7 @@ export function DashboardWorkspace(props: Props) {
                         {
                           gridColumn: column + " / span " + width,
                           "--ink": ink(accent),
-                          "--delay": Math.min(index, 8) * 35 + "ms",
+                          "--delay": Math.min(index, 8) * 25 + "ms",
                           gridRow: row + " / span " + size[2],
                         } as CSSProperties
                       }
@@ -662,10 +666,13 @@ export function DashboardWorkspace(props: Props) {
                           {item.title}
                         </h2>
                         {item.content.kind === "chart" && (
-                          <ChartToggle
-                            table={!!tables[id]}
-                            toggle={() => setTables({ ...tables, [id]: !tables[id] })}
-                          />
+                          <>
+                            <ChartExplorer title={item.title} chart={item.content} />
+                            <ChartToggle
+                              table={!!tables[id]}
+                              toggle={() => setTables({ ...tables, [id]: !tables[id] })}
+                            />
+                          </>
                         )}
                         {update && (
                           <Button
@@ -735,6 +742,13 @@ export function DashboardWorkspace(props: Props) {
                         </svg>
                       </Button>
                     </article>
+                  );
+                  return item.content.kind === "chart" ? (
+                    <ChartSelection key={item.id} count={item.content.points.length}>
+                      {card}
+                    </ChartSelection>
+                  ) : (
+                    card
                   );
                 })}
               </div>
@@ -949,6 +963,8 @@ function CardBody({
                   fill="none"
                   stroke="currentColor"
                   strokeWidth="2"
+                  strokeDasharray="0 6"
+                  strokeLinecap="round"
                   vectorEffect="non-scaling-stroke"
                 />
               </svg>
@@ -994,6 +1010,25 @@ function ReportReply({
   ]);
   const options = c.kind === "markdown" || c.kind === "html" ? (c.choices ?? []) : [];
   const sections = c.kind === "markdown" ? dashboardSections(c.body) : [{ title: "", body: "" }];
+  const [activeSection, setActiveSection] = useState(0);
+  const indexRef = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    const nav = indexRef.current;
+    const scroll = nav?.closest(".panel-scroll");
+    if (!nav || !scroll) return;
+    function update() {
+      const top = scroll!.getBoundingClientRect().top + 80;
+      const headings = Array.from(nav!.querySelectorAll("a"))
+        .map((a) => document.getElementById(a.hash.slice(1)))
+        .filter((el) => el !== null);
+      const active =
+        headings.filter((el) => el.getBoundingClientRect().top <= top).at(-1) ?? headings[0];
+      if (active) setActiveSection(Number(active.id.split("-").at(-1)));
+    }
+    update();
+    scroll.addEventListener("scroll", update, { passive: true });
+    return () => scroll.removeEventListener("scroll", update);
+  }, [item.id]);
   const [reply, setReply] = useState<DashboardReply>(() => {
     try {
       const saved = JSON.parse(localStorage.getItem(key) ?? "null");
@@ -1139,11 +1174,15 @@ function ReportReply({
         />
       )}
       {sections.filter((s) => s.title).length >= 3 && (
-        <nav className="panel-index">
+        <nav ref={indexRef} className="panel-index">
           {sections.map(
             (s, i) =>
               s.title && (
-                <a key={i} href={"#panel-section-" + i}>
+                <a
+                  key={i}
+                  aria-current={activeSection === i ? "location" : undefined}
+                  href={"#panel-section-" + i}
+                >
                   {s.title}
                 </a>
               ),
