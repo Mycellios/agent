@@ -1,4 +1,5 @@
 import type { AgentRunRequest } from "@mycellios/adapter-kit";
+import { PROACTIVE_LOOK_SOURCE } from "@mycellios/core";
 import type { AppendEventInput, Prisma } from "@mycellios/db";
 import { appendEventInTransaction } from "@mycellios/db";
 import { describe, expect, it, vi } from "vitest";
@@ -391,6 +392,20 @@ describe("routine runs in their own conversation", () => {
     expect(results[0]).toEqual(expect.objectContaining({ error: ROUTINE_FAILURE_SURFACE_ERROR }));
   });
 
+  it("checks for new actionable information before interrupting on a proactive look", async () => {
+    const { offered } = await turn(MAIN, {
+      trigger: "routine",
+      routine: {
+        ...routineRow,
+        threadId: MAIN.id,
+        createdByTokenId: null,
+        createdByTokenName: PROACTIVE_LOOK_SOURCE,
+      },
+    });
+    expect(offered.prompt).toContain("already raised");
+    expect(offered.prompt).toContain("lead with who did what");
+  });
+
   it("finishes a scheduled run with nothing new as a quiet run", async () => {
     const { offered, finalizeRun } = await turn(ROUTINE, {
       trigger: "routine",
@@ -398,6 +413,8 @@ describe("routine runs in their own conversation", () => {
       reply: "NO_RESPONSE",
     });
     expect(offered.instructions).toContain(ROUTINE_SILENT_REPLY_GUIDANCE.slice(0, 60));
+    expect(offered.prompt).toContain("Group related changes");
+    expect(offered.prompt).not.toContain("already raised");
     expect(finalized(finalizeRun)).toEqual(
       expect.objectContaining({ outcome: "completed", blocks: [], quiet: true }),
     );
@@ -413,6 +430,7 @@ describe("routine runs in their own conversation", () => {
       reply: "NO_RESPONSE",
     });
     expect(offered.instructions).not.toContain(ROUTINE_SILENT_REPLY_GUIDANCE.slice(0, 60));
+    expect(offered.prompt).not.toContain("phone preview");
     expect(finalized(finalizeRun)).toEqual(expect.objectContaining({ quiet: false }));
     expect((finalized(finalizeRun).blocks as unknown[]).length).toBeGreaterThan(0);
   });
