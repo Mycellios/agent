@@ -1,3 +1,4 @@
+import {pairingForm} from './production-preview-pair.mjs';
 // Local transport adaptation only. Production still validates OAuth state/PKCE.
 import {randomBytes} from 'node:crypto';
 const site='https://www.mycellios.com';
@@ -63,7 +64,7 @@ async function publicSettings() {
   if(!Array.isArray(clients)||clients.length>8)throw new Error('Invalid client configuration');
   return {config,clients,stylesheet:html.match(/href="(\/oauth\/consent-assets\/login-[\w-]+\.css)"/)?.[1]};
 }
-const escape=value=>String(value).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const escapeHtml=value=>String(value).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const TEXT={
   en:{
     lang:'en',title:'Sign in',email:'Your email address',password:'Password',retry:'Try again',back:'Back',
@@ -90,11 +91,11 @@ const TEXT={
 };
 const policy="default-src 'none'; style-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'";
 function emailField(t,value='') {
-  return `<label><span class="login-label">${t.email}</span><input name="email" type="email" autocomplete="username" maxlength="254" value="${escape(value)}" placeholder="${t.email}" required></label>`;
+  return `<label><span class="login-label">${t.email}</span><input name="email" type="email" autocomplete="username" maxlength="254" value="${escapeHtml(value)}" placeholder="${t.email}" required></label>`;
 }
 function requestForm(t,key,nonce,id,email) {
   return `${emailField(t,email)}
-    <div id="challenge" class="login-captcha" data-visible="false" data-key="${escape(key)}"></div>
+    <div id="challenge" class="login-captcha" data-visible="false" data-key="${escapeHtml(key)}"></div>
     <input type="hidden" name="challenge" autocomplete="off">
     <button type="submit" name="action" value="send" aria-live="polite">${t.send}</button>
     <button class="login-button login-secondary" type="submit" name="action" value="existing" formnovalidate>${t.existing}</button>
@@ -178,7 +179,7 @@ function credentialsForm(t,step,email,canSend) {
     </label><button type="submit">${t.enter}</button>
     ${fallback&&canSend?`<button type="submit" name="action" value="retry-send" formnovalidate>${t.direct}</button>`: ''}`;
 }
-export async function localSignIn(req,res,origin) {
+export async function localSignIn(req,res,origin,pairing) {
   const parsed=new URL(req.url,origin);
   if(parsed.pathname!=='/oauth/consent')return false;
   const t=(String(req.headers['accept-language']||'').toLowerCase().startsWith('es'))?TEXT.es:TEXT.en;
@@ -198,6 +199,8 @@ export async function localSignIn(req,res,origin) {
   try {
     const {config,clients,stylesheet}=await publicSettings();
     const emailCode=config.emailCodeEnabled===true;
+    const pairHandle=req.method==='GET' && emailCode && !parsed.searchParams.has('email') &&
+      !parsed.searchParams.has('fallback') ? await pairing?.offer() : null;
     const key=config.turnstileSiteKey;
     const canSend=emailCode&&typeof key==='string'&&/^[a-zA-Z0-9_-]{1,256}$/.test(key);
     let step=!emailCode?'password':!canSend||parsed.searchParams.has('fallback')?'fallback':req.method==='GET'?'request':'code';
@@ -288,12 +291,16 @@ export async function localSignIn(req,res,origin) {
       res.setHeader('content-type','text/html; charset=utf-8');
       if(pending.has(id))step='retry';
       let fields;
-      if(step==='request'){
+      if(pairHandle && step!=='retry'){
+        const nonce=randomBytes(18).toString('base64');
+        res.setHeader('content-security-policy',policy+`; script-src 'nonce-${nonce}'; connect-src 'self'`);
+        fields=pairingForm(t.lang==='es',pairHandle,nonce,id);
+      }else if(step==='request'){
         const nonce=randomBytes(18).toString('base64');
         res.setHeader('content-security-policy',policy+`; script-src 'nonce-${nonce}' https://challenges.cloudflare.com; frame-src https://challenges.cloudflare.com`);
         fields=requestForm(t,key,nonce,id,email);
       }else fields=credentialsForm(t,step,email,canSend);
-      res.end(`<!doctype html><html lang="${t.lang}" data-theme="light"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Mycellios</title>${stylesheet?`<link rel="stylesheet" href="${escape(stylesheet)}">`:''}</head><body><main class="oauth-consent" lang="${t.lang}"><section><header class="login-header"><a class="login-brand" href="/" aria-label="Mycellios"><span class="login-mark-tile" aria-hidden="true"><svg class="login-mark" width="44" height="44" viewBox="0 0 64 64" fill="none" focusable="false"><path fill="#3f9f78" d="M26 30h12l3 21c.5 3.5-2 6-5.5 6h-7c-3.5 0-6-2.5-5.5-6l3-21Z"/><path fill="#3f9f78" d="M6 28C7 16 18 7 32 7s25 9 26 21c.3 4-2.5 7-6.5 7h-39C8.5 35 5.7 32 6 28Z"/><g fill="#1d2b23"><rect x="26" y="40" width="3.5" height="8" rx="1.75"/><rect x="34.5" y="40" width="3.5" height="8" rx="1.75"/></g></svg></span><span>Mycellios</span></a><h1>${t.title}</h1></header>${error?`<p role="alert">${escape(error)}</p>`:''}<form method="post">${fields}</form><p class="login-switcher"><a class="login-switch" href="/">${t.back}</a></p><p class="login-description">${t.note}</p></section></main></body></html>`);
+      res.end(`<!doctype html><html lang="${t.lang}" data-theme="light"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Mycellios</title>${stylesheet?`<link rel="stylesheet" href="${escapeHtml(stylesheet)}">`:''}</head><body><main class="oauth-consent" lang="${t.lang}"><section><header class="login-header"><a class="login-brand" href="/" aria-label="Mycellios"><span class="login-mark-tile" aria-hidden="true"><svg class="login-mark" width="44" height="44" viewBox="0 0 64 64" fill="none" focusable="false"><path fill="#3f9f78" d="M26 30h12l3 21c.5 3.5-2 6-5.5 6h-7c-3.5 0-6-2.5-5.5-6l3-21Z"/><path fill="#3f9f78" d="M6 28C7 16 18 7 32 7s25 9 26 21c.3 4-2.5 7-6.5 7h-39C8.5 35 5.7 32 6 28Z"/><g fill="#1d2b23"><rect x="26" y="40" width="3.5" height="8" rx="1.75"/><rect x="34.5" y="40" width="3.5" height="8" rx="1.75"/></g></svg></span><span>Mycellios</span></a><h1>${t.title}</h1></header>${error?`<p role="alert">${escapeHtml(error)}</p>`:''}<form method="post">${fields}</form><p class="login-switcher"><a class="login-switch" href="/">${t.back}</a></p><p class="login-description">${t.note}</p></section></main></body></html>`);
       return true;
     }
   }catch {res.writeHead(502);res.end(t.unavailable);}

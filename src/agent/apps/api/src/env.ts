@@ -47,6 +47,7 @@ export interface AppEnv {
   /** AUTH_RATE_LIMIT_ENABLED; unset keeps sign-in limits tied to NODE_ENV=production. */
   authRateLimit?: boolean;
   oidc?: OidcConfig;
+  devPairing?: boolean;
   mycelliosSso?: boolean;
   /** The dedicated release QA account (MYCELLIOS_QA_ACCOUNT_EMAIL and _PASSWORD_HASH); unset keeps it closed. */
   qaAccount?: QaAccountConfig;
@@ -288,6 +289,8 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): AppEnv {
       ? source.AUTH_RATE_LIMIT_ENABLED === "true"
       : undefined,
     oidc,
+    devPairing:
+      source.NODE_ENV === "production" && source.MYCELLIOS_DEV_PAIRING_ENABLED === "true",
     mycelliosSso: source.MYCELLIOS_SSO_ENABLED === "true" && Boolean(oidc),
     qaAccount: qa.account,
     qaAccountIssue: qa.issue,

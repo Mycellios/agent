@@ -607,6 +607,7 @@ async function buildApp(overrides: CreateAppOverrides): Promise<AppHandles> {
     breachedPasswordCheck: env.breachedPasswordCheck,
     rateLimit: env.authRateLimit,
     oidc: env.oidc,
+    devPairing: env.devPairing,
     secret: env.authSecret,
     baseURL: env.authUrl,
     webOrigin: env.webOrigin,

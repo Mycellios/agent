@@ -1,3 +1,4 @@
+import { finishInteractiveLogin, interactiveLoginRequested } from "../lib/dev-pair-reauth";
 import { mountTurnstile } from "../../../../../contracts/browser-turnstile.mjs";
 import { useEffect, useRef, useState } from "react";
 import wordmark from "../../public/mycellios/mark.png";
@@ -47,6 +48,10 @@ import {
 
 const sessionRejected = (error: unknown) => error instanceof OAuthConsentError && error.sessionRejected;
 
+function focusEmailField(field: HTMLInputElement | null) {
+  field?.focus();
+}
+
 export function OAuthConsent() {
   const [config, setConfig] = useState<PublicAuthConfig | null>(null);
   const [clients, setClients] = useState<FirstPartyClient[] | null>(null);
@@ -59,6 +64,7 @@ export function OAuthConsent() {
   const [attempt, setAttempt] = useState(0);
   const [resume, setResume] = useState(0);
   const [mode, setMode] = useState<"sign-in" | "sign-up" | "reset-request" | "reset">("sign-in");
+  const [interactive] = useState(interactiveLoginRequested);
   const helper = location.search === "?request_code=1";
   const [method, setMethod] = useState<"options" | "email" | "browser" | "passkey">(helper ? "email" : "options");
   const [email, setEmail] = useState("");
@@ -129,8 +135,9 @@ export function OAuthConsent() {
       if (!c.enabled) throw new Error();
       // A reset link must be read before the ordinary session restore, which drops unknown fragments.
       const recovered = c.emailCodeEnabled ? null : await consumeRecoveryRedirect(c);
-      const s = (helper && c.emailCodeEnabled) || (recovered && recovered !== "expired") ? null : await restoreAuthSession(c);
+      const s = interactive || (helper && c.emailCodeEnabled) || (recovered && recovered !== "expired") ? null : await restoreAuthSession(c);
       if (active) {
+        if (interactive) finishInteractiveLogin();
         setConfig(c);
         setClients(allowed);
         if (recovered === "expired") {
@@ -159,7 +166,7 @@ export function OAuthConsent() {
     return () => {
       active = false;
     };
-  }, [attempt]);
+  }, [attempt, interactive]);
 
   useEffect(() => {
     if (!config || !session || !clients) return;
@@ -675,7 +682,6 @@ export function OAuthConsent() {
                     maxLength={16}
                     placeholder="000000"
                     required
-                    autoFocus
                     disabled={busy}
                   />
                 </label>
@@ -688,7 +694,7 @@ export function OAuthConsent() {
                     type="email"
                     autoComplete="username"
                     placeholder={text("you@example.com", "tu@correo.com")}
-                    autoFocus
+                    ref={focusEmailField}
                     defaultValue={email}
                     onChange={(event) => {
                       setPendingAddress("");

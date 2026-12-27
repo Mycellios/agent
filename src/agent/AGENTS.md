@@ -3375,7 +3375,13 @@
   client/callback validation, PKCE/state and secure cookie flags intact. Consumed
   or expired consent URLs restart login; direct OAuth approval responses and empty
   redirects must preserve the callback and session cookies. Qualify with
-  `node --test scripts/production-preview.test.mjs` and a real browser session.
+  `node --test scripts/production-preview*.test.mjs` and a real browser session.
+  Device pairing for the local preview at http://localhost:5193 is opt-in via
+  MYCELLIOS_DEV_PAIRING_ENABLED=true on the hosted production API. Enable only
+  after deploying the hosted passkey login and the Agent approval page together.
+  Keep WebAuthn on www.mycellios.com, require manual code entry and explicit
+  approval after recent OIDC authentication, and never copy the approving session.
+  Disable the flag to stop new pairings. Revoke existing Dev sessions separately.
   For email sign-in, request a code for an existing account only after explicit
   submission. Mount Turnstile on send, preserve the address on retry and never
   send automatically on retry. If the challenge cannot
