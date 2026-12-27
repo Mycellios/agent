@@ -52,6 +52,7 @@ import { eventDemoRoute } from "./lib/event-demo";
 
 const EventDemoPage = lazyComponent(() => import("./pages/demo/EventDemo").then(module => module.EventDemoPage));
 
+const DevPairPage = lazyComponent(() => import("./pages/DevPair").then((module) => module.DevPairPage));
 const AuthPage = lazyComponent(() => import("./pages/Auth").then((module) => module.AuthPage));
 const QaSignInPage = lazyComponent(() =>
   import("./pages/QaSignIn").then((module) => module.QaSignInPage),
@@ -247,7 +248,13 @@ function SessionApp() {
             />
             <Route
               element={
-                user ? (
+                signInNext === "dev-pair" && !demo ? (
+                  user ? (
+                    <DevPairPage key={user.id} account={user} />
+                  ) : (
+                    <Navigate to="/sign-in?next=dev-pair" replace />
+                  )
+                ) : user ? (
                   <SubscriptionGate fallback={<PageLoading />}>
                     <Outlet />
                   </SubscriptionGate>
