@@ -342,20 +342,13 @@ function isJsonObject(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-/** Whether a `$ref` can reach a part of the schema that applyUnicodePatterns rewrites. */
-function refersToRewrittenSchema(schema: unknown): boolean {
-  if (Array.isArray(schema)) return schema.some(refersToRewrittenSchema);
+/** Whether any part of the schema keeps a Unicode pattern or a reference. */
+function hasUnicodePatternOrRef(schema: unknown): boolean {
+  if (Array.isArray(schema)) return schema.some(hasUnicodePatternOrRef);
   if (!isJsonObject(schema)) return false;
-  const ref = schema.$ref;
-  if (typeof ref === "string" && !/^#\/(?:\$defs|definitions)\//.test(ref)) return true;
-  return Object.values(schema).some(refersToRewrittenSchema);
-}
-
-function hasUnicodePattern(schema: unknown): boolean {
-  if (Array.isArray(schema)) return schema.some(hasUnicodePattern);
-  if (!isJsonObject(schema)) return false;
+  if (typeof schema.$ref === "string") return true;
   if (typeof schema.pattern === "string" && UNICODE_ONLY_PATTERN.test(schema.pattern)) return true;
-  return Object.values(schema).some(hasUnicodePattern);
+  return Object.values(schema).some(hasUnicodePatternOrRef);
 }
 
 /**
@@ -409,11 +402,11 @@ export function parseConnectorToolArgs(
       "Tool schema is unsupported: patternProperties with additionalProperties false",
     );
   }
-  // A reference would skip the patterns checked outside Zod, so reject the schema instead.
-  if (hasUnicodePattern(inputSchema) && refersToRewrittenSchema(inputSchema)) {
-    throw new Error("Tool schema is unsupported: recursive references with Unicode patterns");
-  }
-  const compatible = applyUnicodePatterns(inputSchema, args, "");
+  // Only when every Unicode pattern can be checked here. With references or patterns inside
+  // oneOf and similar, splitting the check could change the result, so Zod gets the original.
+  const compatible = hasUnicodePatternOrRef(applyUnicodePatterns(inputSchema, undefined, ""))
+    ? inputSchema
+    : applyUnicodePatterns(inputSchema, args, "");
   const schema = z.fromJSONSchema(compatible as never);
   const parsed = schema.safeParse(args);
   if (!parsed.success) {

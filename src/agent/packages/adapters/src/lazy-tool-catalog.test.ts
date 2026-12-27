@@ -498,19 +498,20 @@ describe("lazy tool catalog", () => {
     expect(executeResolved).not.toHaveBeenCalled();
   });
 
-  it("rejects references that would skip the rules checked outside Zod", () => {
-    const child = { $ref: "#" };
-    const named = {
+  it("leaves schemas it cannot fully check to Zod", () => {
+    const letters = { type: "string", pattern: "^\\p{L}+$" };
+    const recursive = { type: "object", properties: { name: letters, child: { $ref: "#" } } };
+    expect(() => parseConnectorToolArgs(recursive, { child: { name: "123" } })).toThrow("invalid");
+    // Both branches match "Claude", so oneOf forbids it.
+    const actor = { ...letters, oneOf: [{ const: "Claude" }, letters] };
+    const exclusive = { type: "object", properties: { actor } };
+    expect(() => parseConnectorToolArgs(exclusive, { actor: "Claude" })).toThrow("invalid");
+    const annotated = {
       type: "object",
-      properties: { name: { type: "string", pattern: "^\\p{L}+$" }, child },
+      properties: { actor: letters },
+      examples: [{ $ref: "#" }],
     };
-    for (const name of ["123", "p{L}"]) {
-      expect(() => parseConnectorToolArgs(named, { child: { name } })).toThrow("unsupported");
-    }
-    const plain = { type: "object", properties: { name: { type: "string" }, child } };
-    expect(parseConnectorToolArgs(plain, { child: { name: "Ana" } })).toEqual({
-      child: { name: "Ana" },
-    });
+    expect(parseConnectorToolArgs(annotated, {})).toEqual({});
   });
 
   it("leaves item patterns next to prefix items to Zod", () => {
