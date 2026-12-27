@@ -1,3 +1,4 @@
+import { DashboardReference } from "./dashboard.js";
 import { AssistanceView, AssistanceUpdate } from "./assistance.js";
 import {
   HostedWebAgent,
@@ -2195,6 +2196,8 @@ export const appContract = {
     })),
   },
   artifacts: {
+    dashboard: oc.output(z.array(DashboardReference)),
+    hasDashboard: oc.output(z.boolean()),
     list: oc.input(botId).output(z.array(ArtifactSchema)),
     listSpace: oc
       .input(

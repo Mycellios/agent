@@ -21936,3 +21936,151 @@ msgstr "Link source"
 #: src/pages/routines/RoutinePrivateSource.tsx
 msgid "Could not confirm access. Reopen the routine to check it."
 msgstr "Could not confirm access. Reopen the routine to check it."
+
+#: src/pages/DashboardWorkspace.tsx
+msgid "Changes are only saved in this window."
+msgstr "Changes are only saved in this window."
+
+#: src/pages/DashboardWorkspace.tsx
+msgid "Card moved"
+msgstr "Card moved"
+
+#: src/pages/DashboardWorkspace.tsx
+msgid "Card resized"
+msgstr "Card resized"
+
+#: src/pages/DashboardWorkspace.tsx
+msgid "Update dashboard item “{key}” with the dashboard tool."
+msgstr "Update dashboard item “{key}” with the dashboard tool."
+
+#: src/pages/DashboardWorkspace.tsx
+msgid "Use the dashboard tool to create a card or report about"
+msgstr "Use the dashboard tool to create a card or report about"
+
+#: src/pages/DashboardWorkspace.tsx
+msgid "Removed from dashboard"
+msgstr "Removed from dashboard"
+
+#: src/pages/DashboardWorkspace.tsx
+msgid "More options"
+msgstr "More options"
+
+#: src/pages/DashboardWorkspace.tsx
+msgid "Ask Mico to update"
+msgstr "Ask Mico to update"
+
+#: src/pages/DashboardWorkspace.tsx
+msgid "Move earlier"
+msgstr "Move earlier"
+
+#: src/pages/DashboardWorkspace.tsx
+msgid "Move later"
+msgstr "Move later"
+
+#: src/pages/DashboardWorkspace.tsx
+msgid "Standard"
+msgstr "Standard"
+
+#: src/pages/DashboardWorkspace.tsx
+msgid "Wide"
+msgstr "Wide"
+
+#: src/pages/DashboardWorkspace.tsx
+msgid "Tall"
+msgstr "Tall"
+
+#: src/pages/DashboardWorkspace.tsx
+msgid "Large"
+msgstr "Large"
+
+#: src/pages/DashboardWorkspace.tsx
+msgid "Dashboard"
+msgstr "Dashboard"
+
+#: src/pages/DashboardWorkspace.tsx
+msgid "Open in a new window"
+msgstr "Open in a new window"
+
+#: src/pages/DashboardWorkspace.tsx
+msgid "Ask Mico"
+msgstr "Ask Mico"
+
+#: src/pages/DashboardWorkspace.tsx
+msgid "Cards"
+msgstr "Cards"
+
+#: src/pages/DashboardWorkspace.tsx
+msgid "Some items could not be loaded."
+msgstr "Some items could not be loaded."
+
+#: src/pages/DashboardWorkspace.tsx
+msgid "This dashboard item is unavailable."
+msgstr "This dashboard item is unavailable."
+
+#: src/pages/DashboardWorkspace.tsx
+msgid "What would you like to track?"
+msgstr "What would you like to track?"
+
+#: src/pages/DashboardWorkspace.tsx
+msgid "Ask your Mico for a chart, a number, a note or a report."
+msgstr "Ask your Mico for a chart, a number, a note or a report."
+
+#: src/pages/DashboardWorkspace.tsx
+msgid "Move card"
+msgstr "Move card"
+
+#: src/pages/DashboardWorkspace.tsx
+msgid "Resize card"
+msgstr "Resize card"
+
+#: src/pages/DashboardWorkspace.tsx
+msgid "Remove this item?"
+msgstr "Remove this item?"
+
+#: src/pages/DashboardWorkspace.tsx
+msgid "All versions will be deleted from the library and any shared link will stop working."
+msgstr "All versions will be deleted from the library and any shared link will stop working."
+
+#: src/pages/DashboardWorkspace.tsx
+msgid "Could not remove this item."
+msgstr "Could not remove this item."
+
+#: src/pages/DashboardWorkspace.tsx
+msgid "Chat messages · every 30 s"
+msgstr "Chat messages · every 30 s"
+
+#: src/pages/DashboardWorkspace.tsx
+msgid "Completed runs · every 30 s"
+msgstr "Completed runs · every 30 s"
+
+#: src/pages/DashboardWorkspace.tsx
+msgid "View data"
+msgstr "View data"
+
+#: src/pages/DashboardWorkspace.tsx
+msgid "Feedback on “{title}” (v{version})"
+msgstr "Feedback on “{title}” (v{version})"
+
+#: src/pages/DashboardWorkspace.tsx
+msgid "Add a comment…"
+msgstr "Add a comment…"
+
+#: src/pages/DashboardWorkspace.tsx
+msgid "Starts a turn with {name}. Usage charges may apply."
+msgstr "Starts a turn with {name}. Usage charges may apply."
+
+#: src/pages/DashboardWorkspace.tsx
+msgid "Feedback sent"
+msgstr "Feedback sent"
+
+#: src/pages/DashboardWorkspace.tsx
+msgid "Delivery unconfirmed. Check the chat before retrying."
+msgstr "Delivery unconfirmed. Check the chat before retrying."
+
+#: src/pages/DashboardWorkspace.tsx
+msgid "Could not save the draft on this device."
+msgstr "Could not save the draft on this device."
+
+#: src/pages/DashboardWorkspace.tsx
+msgid "Share report"
+msgstr "Share report"

@@ -1,0 +1,65 @@
+import { I18nProvider } from "@lingui/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { createRoot } from "react-dom/client";
+import { BrowserRouter } from "react-router-dom";
+import { bootstrapI18n, i18n } from "../../src/lib/i18n";
+import type { RpcClient } from "../../src/lib/rpc";
+import { applyResolvedAppearance } from "../../src/lib/ui-appearance";
+import { DashboardWorkspace } from "../../src/pages/DashboardWorkspace";
+import "../../src/styles.css";
+
+const params = new URLSearchParams(location.search);
+const lang = params.get("lang") === "en" ? "en" : "es";
+const data = (window as unknown as { panelFiles: string[] }).panelFiles;
+let items = data.map((_, i) => ({
+  id: String(i),
+  familyId: String(i),
+  version: 1,
+  createdAt: "2026-12-24T13:34:00Z",
+  botId: "mico",
+  threadId: "original",
+  task: true,
+  liveValue: 18,
+}));
+const client = {
+  artifacts: {
+    dashboard: async () => {
+      if (params.has("error")) throw new Error("Fixture");
+      return params.has("empty") ? [] : items;
+    },
+    getById: async ({ artifactId }: { artifactId: string }) => ({
+      id: artifactId,
+      botId: "mico",
+      contentBase64: data[Number(artifactId)],
+    }),
+    remove: async ({ artifactId }: { artifactId: string }) => {
+      items = items.filter((i) => i.id !== artifactId);
+    },
+  },
+  threads: {
+    send: async (input: unknown) => {
+      Object.assign(window, { panelReply: input });
+    },
+  },
+} as unknown as RpcClient;
+applyResolvedAppearance(params.has("dark") ? "dark" : "light");
+const cache = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+void bootstrapI18n(lang).then(() =>
+  createRoot(document.getElementById("root")!).render(
+    <I18nProvider i18n={i18n}>
+      <QueryClientProvider client={cache}>
+        <BrowserRouter>
+          <main style={{ height: "100dvh" }}>
+            <DashboardWorkspace
+              client={client}
+              scope="fixture"
+              bots={[{ id: "mico", name: "Ada" }]}
+              onCreateBot={() => {}}
+              onOpenNavigation={() => {}}
+            />
+          </main>
+        </BrowserRouter>
+      </QueryClientProvider>
+    </I18nProvider>,
+  ),
+);

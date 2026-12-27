@@ -1,3 +1,4 @@
+import { hasDashboard, listDashboard } from "../dashboard.js";
 import { sporeRewards, usageDashboard } from "../usage-dashboard.js";
 import { getAppCover, setAppCover } from "../app-covers.js";
 import { agentUsage } from "../agent-usage.js";
@@ -41,6 +42,8 @@ export function contentRoutes(ctx: RouterContext) {
       }),
     },
     artifacts: {
+      dashboard: authed.artifacts.dashboard.handler(({ context }) => listDashboard(deps.prisma, context.actor)),
+      hasDashboard: authed.artifacts.hasDashboard.handler(({ context }) => hasDashboard(deps.prisma, context.actor)),
       list: authed.artifacts.list.handler(async ({ context, input }) => {
         await repos.getBot(context.actor, input.botId);
         const rows = await deps.prisma.artifact.findMany({

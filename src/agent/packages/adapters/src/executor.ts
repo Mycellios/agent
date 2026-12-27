@@ -1,3 +1,5 @@
+import { DashboardWrite } from "@mycellios/contracts";
+import { saveDashboardEntry } from "./dashboard.js";
 import { privateRoutineSummary } from "./routine-private-source.js";
 import { reviewChanges } from "./proactive-event-check.js";
 import { connectorSource, currentLook, immediateLook, LOOK_TRIAGE, lookFields, lookMayNotify, lookReceipt, type LookSource } from "./look-attention.js";
@@ -6097,6 +6099,10 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
         const studioOffer = (suggestions?: unknown, creditVideo = false) => privateStudio
           ? resolveAppLaunchOffer(DEMO_VIDEO_APP_ID, suggestions, process.env, animationHostId ? { id: animationHostId, creditVideo } : undefined)
           : null;
+        const canWriteDashboard = ownerPrivateChat && run.trigger === "user" && run.userId === bot.userId &&
+          !voiceCall && Boolean(deps.artifacts) && (thread.botId === bot.id ||
+            (!thread.botId && thread.taskBotId === bot.id && thread.projectKey === `mico:${bot.id}`));
+        if (!canWriteDashboard) disabledBuiltinTools.add("dashboard");
         if (!privateStudio) {
           disabledBuiltinTools.add(OFFER_APP_TOOL);
           disabledBuiltinTools.add(RENDER_ANIMATION_TOOL);
@@ -8661,6 +8667,18 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
           }
           if (name === "generate_image" || name === "generate_video" || name === "make_demo_video") {
             return finish(await callMediaTool());
+          }
+          if (name === "dashboard") {
+            if (!canWriteDashboard || !deps.artifacts || disabledBuiltinTools.has(name))
+              return finish({ error: "Dashboard unavailable in this conversation" });
+            const parsed = DashboardWrite.safeParse(args);
+            if (!parsed.success) return finish({ error: "Invalid dashboard item", issues: parsed.error.issues.slice(0, 3) });
+            const saved = await saveDashboardEntry(
+              { prisma: deps.prisma, artifacts: deps.artifacts, maxUploadSizeBytes: deps.maxUploadSizeBytes },
+              { spaceId: run.spaceId, userId: run.userId, botId: bot.id, threadId: thread.id, runId: run.id, operationId: executionId },
+              parsed.data,
+            );
+            return finish({ ok: true, key: parsed.data.key, artifactId: saved.artifactId });
           }
           if (name === "render_plot") {
             if (args.charts !== undefined) {
@@ -14737,6 +14755,7 @@ export function selectBuiltinToolsForRun(options: {
       (!options.lookRun || PROACTIVE_LOOK_TOOL_NAMES.has(tool.name)) &&
       (!options.briefRun || MORNING_BRIEF_TOOL_NAMES.has(tool.name)) &&
       (!options.loopsRun || OPEN_LOOPS_TOOL_NAMES.has(tool.name)) &&
+      (tool.name !== "dashboard" || (options.trigger === "user" && !options.groupId && !options.voiceCall && !options.messagingChannelRun)) &&
       (options.quickReactionEnabled || tool.name !== QUICK_CHAT_REACTION_TOOL) &&
       !disabled.has(tool.name) &&
       (options.computerAvailable !== false || !COMPUTER_REQUIRED_TOOL_NAMES.has(tool.name)) &&

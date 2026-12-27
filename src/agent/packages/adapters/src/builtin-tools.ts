@@ -1,3 +1,4 @@
+import { DashboardWrite } from "@mycellios/contracts";
 import { type ConnectorTool, MAX_BROWSER_WAIT_SECONDS } from "@mycellios/adapter-kit";
 import { workflowTools } from "./workflow-tools.js";
 import { hostedAppTools } from "./hosted-app-tools.js";
@@ -998,6 +999,11 @@ export const builtinAgentTools: ConnectorTool[] = [
     description:
       "Remove a saved credential for this bot and user, preventing future requests from using it.",
     inputSchema: z.toJSONSchema(z.object({ name: BotSecretName })),
+  },
+  {
+    name: "dashboard",
+    description: "Create or replace a private Dashboard (Panel) card or report when asked. Use a stable lowercase slug key per item in this conversation. Give the full replacement. Chart points need real labels and values. Live counts refresh for this chat without a model. Prefer Markdown for reports, or static HTML without scripts or external resources. Optional choices are returned by the owner in chat. Never publishes a link.",
+    inputSchema: z.toJSONSchema(DashboardWrite, { io: "input" }),
   },
   {
     name: "render_plot",

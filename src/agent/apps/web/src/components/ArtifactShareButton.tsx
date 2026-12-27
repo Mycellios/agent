@@ -16,7 +16,7 @@ export function shareLinkUrl(token: string, origin = window.location.origin): st
  * The owner shares the version on screen. Only this control creates or revokes a link: Micos
  * have no tool for it, and a newer version stays private until the owner shares it here.
  */
-export function ArtifactShareButton({ familyId, versionId, version }: { familyId: string; versionId: string; version: number }) {
+export function ArtifactShareButton({ familyId, versionId, version, label }: { familyId: string; versionId: string; version: number; label?: string }) {
   const { t } = useLingui();
   const queries = useSpaceQueries();
   const rpc = useSpaceRpc();
@@ -57,7 +57,7 @@ export function ArtifactShareButton({ familyId, versionId, version }: { familyId
     <>
       <Button variant="outline" size="sm" onClick={() => setOpen(true)}>
         <Link2 className="me-1.5" size={15} strokeWidth={1.9} />
-        {t`Share`}
+        {label ?? t`Share`}
       </Button>
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="max-w-md">
