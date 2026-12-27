@@ -5,10 +5,12 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { DesktopUpdateState, MycelliosDesktopUpdate } from "@mycellios/contracts";
 import {
   AuthServiceError,
+  canRegisterPasskey,
   completePasswordReset,
   consumeRecoveryRedirect,
   EmailConfirmationRequired,
   loadAuthConfig,
+  registerPasskey,
   requestEmailCode,
   requestPasswordReset,
   restoreAuthSession,
@@ -19,13 +21,15 @@ import {
 } from "./auth";
 import { OAuthConsent } from "./OAuthConsent";
 import { mountTurnstile } from "../../../../../contracts/browser-turnstile.mjs";
-import { getOAuthAuthorization, OAuthConsentError, restartExpiredAuthorization } from "./oauth-consent";
+import { decideOAuthAuthorization, getOAuthAuthorization, OAuthConsentError, restartExpiredAuthorization } from "./oauth-consent";
 
 vi.mock("../../../../../contracts/browser-turnstile.mjs", { spy: true });
 
 vi.mock("./auth", async (original) => ({
   ...(await original<typeof import("./auth")>()),
   loadAuthConfig: vi.fn(),
+  canRegisterPasskey: vi.fn(),
+  registerPasskey: vi.fn(),
   consumeRecoveryRedirect: vi.fn(),
   requestEmailCode: vi.fn(),
   requestPasswordReset: vi.fn(),
@@ -515,6 +519,51 @@ it("uses one email code field and continues the same OAuth authorization", async
   await submitField("code", "123 456");
   expect(verifyEmailCode).toHaveBeenCalledWith(codeConfig, "new@example.test", "123456");
   expect(getOAuthAuthorization).toHaveBeenCalledWith(expect.anything(), session, "fixture-authorization-12345");
+});
+
+const enrollmentConfig = { ...config, emailCodeEnabled: true };
+
+async function reachEnrollment() {
+  vi.mocked(loadAuthConfig).mockResolvedValue(enrollmentConfig);
+  vi.mocked(canRegisterPasskey).mockReturnValueOnce(true);
+  vi.mocked(requestEmailCode).mockResolvedValue(undefined);
+  vi.mocked(verifyEmailCode).mockResolvedValue(session);
+  await render();
+  await click("Continue with email");
+  await submitField("email", "new@example.test");
+  await submitField("code", "123456");
+  expect(host.querySelector(".login-options h1")?.textContent).toBe("Create a passkey");
+  expect(host.querySelector(".login-scene")).not.toBeNull();
+  expect(getOAuthAuthorization).not.toHaveBeenCalled();
+  expect(registerPasskey).not.toHaveBeenCalled();
+}
+
+it("waits for passkey creation before presenting OAuth consent", async () => {
+  let complete!: () => void;
+  vi.mocked(registerPasskey).mockImplementationOnce(() => new Promise<void>(resolve => { complete = resolve; }));
+  await reachEnrollment();
+  await click("Create passkey");
+  expect(registerPasskey).toHaveBeenCalledWith(enrollmentConfig, session);
+  expect(host.querySelector<HTMLButtonElement>(".login-secondary")?.disabled).toBe(true);
+  expect(getOAuthAuthorization).not.toHaveBeenCalled();
+  await act(async () => complete());
+  expect(host.querySelector("h1")?.textContent).toBe("Authorize access");
+  expect(decideOAuthAuthorization).not.toHaveBeenCalled();
+});
+
+it.each(["retry", "skip"])("allows %s after passkey creation is cancelled", async (action) => {
+  vi.mocked(registerPasskey).mockRejectedValueOnce(new DOMException("private detail", "NotAllowedError"));
+  await reachEnrollment();
+  await click("Create passkey");
+  expect(host.querySelector("[role='alert']")?.textContent).toContain("Try again");
+  expect(host.textContent).not.toContain("private detail");
+  expect(getOAuthAuthorization).not.toHaveBeenCalled();
+  await click(action === "retry" ? "Create passkey" : "Not now");
+  expect(registerPasskey).toHaveBeenCalledTimes(action === "retry" ? 2 : 1);
+  expect(verifyEmailCode).toHaveBeenCalledTimes(1);
+  expect(getOAuthAuthorization).toHaveBeenCalledWith(expect.anything(), session, "fixture-authorization-12345");
+  expect(host.querySelector("h1")?.textContent).toBe("Authorize access");
+  expect(decideOAuthAuthorization).not.toHaveBeenCalled();
 });
 
 it("recovers after an accepted email code without asking for a second code", async () => {

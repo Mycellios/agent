@@ -11,12 +11,14 @@ import { launchText } from "./launch-copy";
 import type { AuthSession, PasswordRecovery, PublicAuthConfig } from "./auth";
 import {
   AuthServiceError,
+  canRegisterPasskey,
   clearAuthSession,
   completePasswordReset,
   consumeRecoveryRedirect,
   EmailConfirmationRequired,
   isDefinitiveAuthFailure,
   loadAuthConfig,
+  registerPasskey,
   requestEmailCode,
   requestPasswordReset,
   restoreAuthSession,
@@ -49,6 +51,7 @@ export function OAuthConsent() {
   const [config, setConfig] = useState<PublicAuthConfig | null>(null);
   const [clients, setClients] = useState<FirstPartyClient[] | null>(null);
   const [session, setSession] = useState<AuthSession | null>(null);
+  const [pendingEnrollment, setPendingEnrollment] = useState<AuthSession | null>(null);
   const [details, setDetails] = useState<OAuthAuthorization | null>(null);
   const [error, setError] = useState("");
   const [expired, setExpired] = useState(false);
@@ -262,7 +265,7 @@ export function OAuthConsent() {
   const blocked = Boolean(error && (!config || (session && !details)));
   const canStartAgain = Boolean(blocked && session && !expired);
   const desktopUpdate = desktopBridge()?.update;
-  const updateBlocked = busy || loading || signingIn || Boolean(recovery || details);
+  const updateBlocked = busy || loading || signingIn || Boolean(recovery || details || pendingEnrollment);
   // This standalone page is outside DesktopUpdatesProvider, but the native menu
   // still asks its renderer to confirm that it is safe to restart.
   useEffect(() => desktopUpdate?.onPrepare?.(() => !updateBlocked), [desktopUpdate, updateBlocked]);
@@ -336,6 +339,25 @@ export function OAuthConsent() {
     resetCaptcha();
     setMethod(next);
   }
+  function finishEnrollment(verified: AuthSession) {
+    setError("");
+    setPendingEnrollment(null);
+    setSession(verified);
+  }
+  async function enrollPasskey() {
+    if (!config || !pendingEnrollment || busy) return;
+    setBusy(true);
+    setError("");
+    try {
+      await registerPasskey(config, pendingEnrollment);
+      finishEnrollment(pendingEnrollment);
+    } catch {
+      setError(text("Passkey setup didn’t finish. Try again or choose Not now.",
+        "No se completó la creación de la passkey. Reinténtalo o elige Ahora no."));
+    } finally {
+      setBusy(false);
+    }
+  }
   function openBrowser() {
     window.open(browserCodePath, "_blank", "noopener,noreferrer");
     changeMethod("browser");
@@ -400,7 +422,7 @@ export function OAuthConsent() {
   }
 
   return (
-    <main className={choosing ? "oauth-consent login-options" : "oauth-consent"} lang={locale === "es" ? "es" : "en"}>
+    <main className={choosing || pendingEnrollment ? "oauth-consent login-options" : "oauth-consent"} lang={locale === "es" ? "es" : "en"}>
       <section>
         <header className="login-header">
         <LoginScene />
@@ -421,6 +443,7 @@ export function OAuthConsent() {
         <h1>
           {details
             ? text("Authorize access", "Autorizar acceso")
+            : pendingEnrollment ? text("Create a passkey", "Crea una passkey")
             : emailCodeMode
               ? choosing ? text("Sign in to Mycellios", "Entra en Mycellios")
               : method === "passkey" ? text("Use your passkey", "Usa tu passkey")
@@ -435,7 +458,12 @@ export function OAuthConsent() {
                   ? text("Choose a new password", "Elige una contraseña nueva")
                   : text("Sign in", "Iniciar sesión")}
         </h1>
-        {!details && !session && emailCodeMode && !choosing && method !== "passkey" ? (
+        {pendingEnrollment ? (
+          <p className="login-subtitle">
+            {text("Next time, sign in to your verified account with your fingerprint, face or PIN.",
+              "La próxima vez, accede a tu cuenta verificada con tu huella, tu rostro o tu PIN.")}
+          </p>
+        ) : !details && !session && emailCodeMode && !choosing && method !== "passkey" ? (
           method === "browser" && !codeSent ? (
             <p id="login-email-hint" className="login-subtitle">
               {text("Request a code in the browser. Enter the same email here, then the code.",
@@ -565,6 +593,16 @@ export function OAuthConsent() {
               </p>
             ) : null}
           </>
+        ) : pendingEnrollment ? (
+          <div className="login-methods" aria-busy={busy}>
+            <button type="button" className="login-method" disabled={busy} onClick={enrollPasskey}>
+              {text("Create passkey", "Crear passkey")}
+            </button>
+            <button type="button" className="login-method login-secondary" disabled={busy}
+              onClick={() => finishEnrollment(pendingEnrollment)}>
+              {text("Not now", "Ahora no")}
+            </button>
+          </div>
         ) : choosing ? (
           <LoginMethods es={locale === "es"} passkey={supportsHostedPasskeys(config)} busy={busy}
             onPasskey={() => changeMethod("passkey")} onEmail={() => changeMethod("email")} onBrowser={openBrowser} />
@@ -602,7 +640,9 @@ export function OAuthConsent() {
               setBusy(true);
               setError("");
               try {
-                setSession(await verifyEmailCode(config, email, code));
+                const verified = await verifyEmailCode(config, email, code);
+                if (canRegisterPasskey(config)) setPendingEnrollment(verified);
+                else setSession(verified);
               } catch (error) {
                 setError(error instanceof AuthServiceError && error.status === 429
                   ? text("Too many attempts. Try again in a minute.", "Demasiados intentos. Inténtalo en un minuto.")

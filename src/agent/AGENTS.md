@@ -3511,7 +3511,10 @@
   Email-code access is opt-in through the coordinator. It remains the only registration
   method in this mode. Existing passkeys require the hosted authority's
   passkeys_enabled setting and native WebAuthn support, independently of Agent's
-  local Better Auth credentials. The fixed /oauth/consent?request_code=1 page
+  local Better Auth credentials. Offer registration only after fresh email
+  verification, before continuing OAuth. Both registration calls use that same
+  session. Skipping or cancelling must never grant OAuth consent.
+  The fixed /oauth/consent?request_code=1 page
   only sends email codes. Keep verification, OAuth and consent in the original window.
   On hosted email-code sign-in, mount Turnstile only after an explicit send or
   resend. Editing the address cancels the pending request. Keep the single OTP

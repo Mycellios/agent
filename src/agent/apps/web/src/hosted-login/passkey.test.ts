@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, expect, it, vi } from "vitest";
-import { loadAuthProviders, signInWithPasskey, storedAuthSession } from "./auth";
+import { registerPasskey, loadAuthProviders, signInWithPasskey, storedAuthSession } from "./auth";
 
 const config = { enabled: true, url: "https://accounts.example.test", anonKey: "public", turnstileSiteKey: "site" };
 afterEach(() => {
@@ -36,4 +36,26 @@ it("sends the signed assertion to the authority and saves only a verified sessio
   expect(get).toHaveBeenCalledOnce();
   expect(JSON.parse(fetch.mock.calls[2]![1].body)).toEqual({ challenge_id: "id", credential: { id: "key" } });
   expect(storedAuthSession()?.user.id).toBe("user");
+});
+
+it("does not finish registration after the signed-in account changes", async () => {
+  class Key {
+    static parseCreationOptionsFromJSON = vi.fn(value => value);
+    static parseRequestOptionsFromJSON = vi.fn();
+    toJSON() { return { id: "key" }; }
+  }
+  const session = { accessToken: "first", refreshToken: "refresh", expiresAt: Date.now() + 60000, user: { id: "one", email: null } };
+  localStorage.setItem("mycellios.auth.session", JSON.stringify(session));
+  vi.stubGlobal("isSecureContext", true);
+  vi.stubGlobal("PublicKeyCredential", Key);
+  const create = vi.fn(async () => {
+    localStorage.removeItem("mycellios.auth.session");
+    return new Key();
+  });
+  vi.stubGlobal("navigator", { credentials: { get: vi.fn(), create } });
+  const fetch = vi.fn().mockResolvedValue(Response.json({ challenge_id: "id", options: {} }));
+  vi.stubGlobal("fetch", fetch);
+  await expect(registerPasskey({ ...config, passkeysEnabled: true }, session)).rejects.toThrow("Sign-in changed");
+  expect(create).toHaveBeenCalledOnce();
+  expect(fetch).toHaveBeenCalledOnce();
 });
