@@ -256,7 +256,15 @@ export function modelsRoutes(ctx: RouterContext) {
           // Never display another provider's or another account's key balance as this user's Credits.
           if (deps.env.mycelliosSso && context.requestHeaders) {
             const token = await deps.auth.oidcAccessToken(context.requestHeaders, context.actor.userId);
-            if (!token) throw new ORPCError("UNAUTHORIZED");
+            if (!token) {
+              // A local sign-in has no SSO wallet. A linked account still needs a valid token.
+              const linked = await deps.prisma.account.findFirst({
+                where: { userId: context.actor.userId, providerId: "oidc" },
+                select: { id: true },
+              });
+              if (!linked) return null;
+              throw new ORPCError("UNAUTHORIZED");
+            }
             return await readOwned({ baseUrl: productBrand.apiBaseUrl, apiKey: token });
           }
           return null;
