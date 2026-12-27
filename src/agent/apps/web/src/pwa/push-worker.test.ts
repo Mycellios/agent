@@ -20,6 +20,19 @@ describe("Web Push navigation", () => {
     expect(notificationTarget(pushChatUrl(parsed!, scope), origin, "/agent"))
       .toBe(scope + "app/mico-1?noticeSpace=space&task=task-1");
   });
+  it("keeps the exact proactive reply target with private previews and rejects ambiguous anchors", () => {
+    const look = { ...payload, kind: "completion", preview: false, lookRunId: "look-1" };
+    const parsed = parsePushPayload(look, now)!;
+    const target = scope + "app/mico-1?noticeSpace=space&look=look-1";
+    expect(pushNotification(parsed, scope, "es").options.data.url).toBe(target);
+    expect(notificationTarget(target, origin, "/agent")).toBe(target);
+    expect(notificationTarget(target + "&look=look-2", origin, "/agent")).toBeNull();
+    expect(notificationTarget(target + "&m=message", origin, "/agent")).toBeNull();
+    expect(notificationTarget(target.replace("/app/mico-1", "/app/g/mico-1"), origin, "/agent")).toBeNull();
+    expect(parsePushPayload({ ...look, lookRunId: "../look" }, now)).toBeNull();
+    expect(parsePushPayload({ ...look, groupId: "team" }, now)).toBeNull();
+    expect(parsePushPayload({ ...look, kind: "help" }, now)).toBeNull();
+  });
   it("opens a group directly and rejects malformed or expired messages", () => {
     const parsed = parsePushPayload({ ...payload, groupId: "team", taskThreadId: "task-1" }, now);
     expect(notificationTarget(pushChatUrl(parsed!, scope), origin, "/agent"))

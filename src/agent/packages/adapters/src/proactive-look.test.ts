@@ -128,6 +128,7 @@ function mico(start: { prefs?: unknown; routines?: Row[]; botMissing?: boolean; 
           },
         },
         routine: {
+          update: prismaBase.routine.update,
           findFirst: async () => {
             await tick();
             return db.routines.find((row) => row.createdByTokenName === PROACTIVE_LOOK_SOURCE) ?? null;
@@ -265,6 +266,20 @@ describe("updateProactiveLook", () => {
     expect(m.db.routines[0]).toMatchObject({ active: true, crons: ["0 * * * *"] });
     expect(m.db.routines[0]!.nextRunAt).toBeInstanceOf(Date);
     expect(m.jobs.enqueue).toHaveBeenCalled();
+  });
+
+  it("adds an earlier internal check when sources are enabled and restores the cron when cleared", async () => {
+    const m = mico({ prefs: { proactive: proactive() }, routines: [lookRow()] });
+    await updateProactiveLook(m.deps, scope, { eventSources: ["gmail"], eventFilter: " urgent   requests " }, on, NOW);
+    expect(m.db.routines[0]!.nextRunAt?.toISOString()).toBe("2026-12-15T09:05:00.000Z");
+    expect(await proactiveLookStatus(m.prisma as never, scope, on, NOW)).toMatchObject({
+      nextRunAt: "2026-12-16T08:00:00.000Z",
+      eventSources: ["gmail"],
+      eventFilter: "urgent requests",
+      recentEvents: [],
+    });
+    await updateProactiveLook(m.deps, scope, { eventSources: [], eventFilter: "" }, on, NOW);
+    expect(m.db.routines[0]!.nextRunAt?.toISOString()).toBe("2026-12-16T08:00:00.000Z");
   });
 
   it("brings the routine in line when the frequency or the focus changes", async () => {

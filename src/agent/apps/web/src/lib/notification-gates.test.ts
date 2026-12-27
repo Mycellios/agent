@@ -61,3 +61,11 @@ describe("group notices", () => {
     expect(groupWorkStillRunning(runs, "a")).toBe(true);
   });
 });
+
+it("keeps deferred proactive messages and their completion quiet", () => {
+  const tracker = createTeammateRunTracker();
+  for (const event of [reply("look"), completed("look")]) {
+    expect(tracker.quiet({ ...event, payload: { ...event.payload, quietLook: true } })).toBe(true);
+    expect(tracker.quiet(event)).toBe(false);
+  }
+});

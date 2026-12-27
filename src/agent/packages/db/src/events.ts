@@ -221,6 +221,8 @@ export type FinalizeRunInput = FinalizeRunBase &
         nextPromptPending?: boolean;
         /** A routine run that finished with nothing new: nothing posted, nobody notified. */
         quiet?: boolean;
+        /** Routing only. The digest stays inside the encrypted event. */
+        proactiveNotice?: { notice: string; lookFingerprint: string; interrupt: boolean };
         /**
          * The run reported its own failure (routine_report_failure). It ends failed with this
          * reason and its answer is kept as an ordinary reply.
@@ -1901,7 +1903,7 @@ export async function finalizeRun(
     // Nothing of the reply was written: end the run quiet instead (lease still required).
     withheld = true;
     return withTransactionRetry(() => finalizeRunOnce(prisma, {
-      ...input, blocks: [], quiet: true, nextPrompt: undefined, nextPromptPending: undefined,
+      ...input, blocks: [], quiet: true, proactiveNotice: undefined, nextPrompt: undefined, nextPromptPending: undefined,
       privateRun: { requireLiveLease: true },
     }));
   });
@@ -2105,6 +2107,8 @@ async function finalizeRunOnce(
         runId: input.runId,
         payload: {
           messageId: message.id, role: "bot", blocks: replyBlocks,
+          ...(input.outcome === "completed" && input.proactiveNotice && !input.proactiveNotice.interrupt
+            ? { quietLook: true } : {}),
           ...(reactionTarget ? { replyToMessageId: reactionTarget.id } : {}),
         },
       });
@@ -2120,6 +2124,11 @@ async function finalizeRunOnce(
         ? {
             ...(input.nextPrompt === undefined ? {} : { nextPrompt: input.nextPrompt }),
             ...(input.nextPromptPending ? { nextPromptPending: true } : {}),
+            ...(input.proactiveNotice ? {
+              notice: input.proactiveNotice.notice,
+              lookFingerprint: input.proactiveNotice.lookFingerprint,
+              quietLook: !input.proactiveNotice.interrupt,
+            } : {}),
           }
         : { error },
     });

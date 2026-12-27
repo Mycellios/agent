@@ -95,7 +95,8 @@ it("separates decisions from updates, names the Mico and opens the right chat", 
   expect(el.querySelector("header")).toBeNull();
   const now = el.querySelector("[data-needs-you-level=now]")!;
   const today = el.querySelector("[data-needs-you-level=today]")!;
-  expect(now.querySelector("h2")).toBeNull();
+  expect(now.querySelector("h2")?.textContent).toBe("Now");
+  expect(today.querySelector("h2")?.textContent).toBe("Today");
   expect(keys()).toEqual(["Review · Ana · Waiting for your approval", "Reply · Ana · Which date works?",
     "Leo · 3 open items untouched for a day, such as: Send the invoice"]);
   expect(now.querySelector("button")?.textContent).toContain("Review");
@@ -103,6 +104,19 @@ it("separates decisions from updates, names the Mico and opens the right chat", 
   await act(async () => now.querySelectorAll<HTMLButtonElement>("li button")[1]!.click());
   expect(openChat).toHaveBeenCalledWith("/app/bot1?respond=1&task=side1");
   expect(el.querySelector("[data-testid=decision-list]")).toBeNull();
+});
+
+it("prioritizes urgent failures and opens the exact look without exposing its content", async () => {
+  const look = item({ key: "look:run/one", kind: "raised_look", level: "today", detail: "Private message", source: "gmail" });
+  const { openChat } = await render(list({ items: [look, item({ kind: "failed_work", level: "now" }), look] }));
+  await act(async () => openButton()!.click());
+  expect(el.querySelector("[data-needs-you-level=now] [data-needs-you-item=failed_work]")).toBeTruthy();
+  expect(el.querySelectorAll("[data-needs-you-item=raised_look]")).toHaveLength(1);
+  const row = el.querySelector<HTMLButtonElement>("[data-needs-you-level=today] [data-needs-you-item=raised_look]")!;
+  expect(row.textContent).toContain("Gmail");
+  expect(el.textContent).not.toContain("Private message");
+  await act(async () => row.click());
+  expect(openChat).toHaveBeenCalledWith("/app/bot1?look=run%2Fone");
 });
 
 it("says so when nothing needs the person", async () => {
@@ -323,9 +337,12 @@ describe("the person's own actions", () => {
     expect(el.querySelector('[data-needs-you-actions="run:b"]')).not.toBeNull();
   });
 
-  it("keeps only the individual done action even for previously rated items", async () => {
-    await renderActions(withActions({ items: [item({ key: "run:a", feedback: "useful" })] }));
-    expect(el.querySelectorAll("[data-needs-you-actions] button")).toHaveLength(1);
+  it("shows the saved rating independently of done", async () => {
+    const rpc = await renderActions(withActions({ items: [item({ key: "run:a", feedback: "useful" })] }));
+    expect(el.querySelectorAll("[data-needs-you-actions] button")).toHaveLength(3);
+    expect(el.querySelector("[aria-pressed=true]")?.textContent).toBe("Useful");
+    await act(async () => el.querySelector<HTMLButtonElement>("[aria-pressed=false]")!.click());
+    expect(rpc.needsYou.update).toHaveBeenCalledWith(expect.objectContaining({ key: "run:a", action: "not_useful" }));
     expect(actionButton("run:a", "Mark as done")).not.toBeNull();
   });
 
@@ -341,7 +358,7 @@ describe("the person's own actions", () => {
     expect(summary.textContent).toContain("Routine failed: Sync");
     expect(summary.textContent).toContain("×2");
     expect(summary.querySelector("button")).toBeNull();
-    expect(el.querySelectorAll("[data-avatar]")).toHaveLength(1);
+    expect(el.querySelectorAll("[data-avatar]")).toHaveLength(2);
     expect(el.querySelectorAll("details [data-needs-you-item]")).toHaveLength(2);
     expect(el.querySelector("details")?.textContent).not.toContain("Backup");
     await act(async () => summary.click());

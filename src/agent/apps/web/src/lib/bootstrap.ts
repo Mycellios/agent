@@ -43,7 +43,7 @@ if (initialTarget) {
     // Desktop mounts its initial cloud window hidden. Start one history read
     // when the server confirms its scope, before waiting for the window or tabs.
     if (desktop && !desktop.chatWindow &&
-      !["task", "view", "m", "draft", "noticeSpace", "taskSpace"].some(key => params.has(key)) &&
+      !["task", "view", "m", "look", "draft", "noticeSpace", "taskSpace"].some(key => params.has(key)) &&
       (selectedSpaceId() ?? null) === space && (!space || bootstrap.me.spaceId === space)) {
       const target = bootstrap.thread?.botId ?? botId ?? bootstrap.bots[0]?.id;
       if (target && bootstrap.bots.some(bot => bot.id === target)) {

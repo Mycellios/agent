@@ -24,7 +24,7 @@ class FakeCache {
 
 let network: (request: Request) => Promise<Response>;
 
-function setup(options: { precache?: string[]; windows?: number; clientUrls?: string[] } = {}) {
+function setup(options: { precache?: string[]; windows?: number; clientUrls?: string[]; account?: string } = {}) {
   const stores = new Map<string, FakeCache>();
   const listeners = new Map<string, (event: unknown) => void>();
   const waiting = new EventTarget() as EventTarget & { postMessage: ReturnType<typeof vi.fn> };
@@ -38,7 +38,10 @@ function setup(options: { precache?: string[]; windows?: number; clientUrls?: st
     delete: async (name: string) => stores.delete(name),
   };
   const windows = (options.clientUrls ?? Array.from({ length: options.windows ?? 1 }, () => ORIGIN))
-    .map(url => ({ url, focus: vi.fn() }));
+    .map(url => {
+      const focus = vi.fn(async () => undefined);
+      return { url, focus, navigate: vi.fn(async (next: string) => ({ url: next, focus })) };
+    });
   const scope = {
     location: { origin: ORIGIN },
     caches: caches as unknown as CacheStorage,
@@ -53,7 +56,8 @@ function setup(options: { precache?: string[]; windows?: number; clientUrls?: st
       listeners.set(type, listener);
     },
   };
-  installServiceWorker(scope as unknown as ServiceWorkerScope, options.precache ?? ["/"], CACHE);
+  installServiceWorker(scope as unknown as ServiceWorkerScope, options.precache ?? ["/"], CACHE,
+    async () => options.account);
 
   async function dispatch(type: string, extra: object) {
     const pending: Promise<unknown>[] = [];
@@ -109,6 +113,25 @@ describe("service worker", () => {
     } });
     expect(openChat.windows[0]?.focus).toHaveBeenCalledOnce();
     expect(openChat.scope.clients.openWindow).not.toHaveBeenCalled();
+  });
+  it("reopens an exact look in the matching open chat after checking its account", async () => {
+    const sw = setup({ precache: ["/agent/"], account: "owner", clientUrls: [
+      `${ORIGIN}/agent/app/mico?task=other`,
+      `${ORIGIN}/agent/app/mico?noticeSpace=other`,
+      `${ORIGIN}/agent/app/mico?noticeSpace=space`,
+    ] });
+    const url = `${ORIGIN}/agent/app/mico?noticeSpace=space&look=look-1`;
+    const close = vi.fn();
+    await sw.dispatch("notificationclick", { notification: { data: { url, pushAccountId: "other" }, close } });
+    expect(sw.windows.every(client => client.navigate.mock.calls.length === 0)).toBe(true);
+    expect(sw.scope.clients.openWindow).not.toHaveBeenCalled();
+
+    await sw.dispatch("notificationclick", { notification: { data: { url, pushAccountId: "owner" }, close } });
+    expect(sw.windows[0]?.navigate).not.toHaveBeenCalled();
+    expect(sw.windows[1]?.navigate).not.toHaveBeenCalled();
+    expect(sw.windows[2]?.navigate).toHaveBeenCalledExactlyOnceWith(url);
+    expect(sw.windows[2]?.focus).toHaveBeenCalledOnce();
+    expect(sw.scope.clients.openWindow).not.toHaveBeenCalled();
   });
   it("never handles live data, auth callbacks or the screen proxy", async () => {
     network = vi.fn(async () => new Response("live"));
