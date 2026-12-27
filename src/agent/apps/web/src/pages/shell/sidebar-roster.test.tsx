@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import type { Space } from "@mycellios/contracts";
-import { act, type ComponentProps, type ReactNode } from "react";
+import { act, type ComponentProps, type ReactNode, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { expect, it, vi } from "vitest";
 import { GENERAL_PREFERENCES_KEY } from "../../lib/general-preferences";
@@ -10,7 +10,8 @@ import { queryClient } from "../../lib/query";
 import { adoptNewConversation, conversationRowsKey, conversationTabsStorageKey, updateConversationTabs } from "../../lib/thread-tabs";
 import { PARALLEL_EVENT } from "../../lib/parallel-chats";
 import { sidebarGroupsForSpace } from "./space-sidebar";
-import { SidebarRoster } from "./sidebar-roster";
+import { BotContextMenu } from "../BotContextMenu";
+import { type RosterMenuTarget, SidebarRoster } from "./sidebar-roster";
 
 vi.mock("@lingui/core/macro", () => ({
   t: (strings: TemplateStringsArray, ...values: unknown[]) => String.raw(strings, ...values),
@@ -186,7 +187,10 @@ it("shows a muted desktop folder preview and hides script envelopes with their p
     expect(host.textContent).toContain("Helper");
     expect(host.textContent).not.toMatch(/Mico Script message|Internal payload/);
     await act(() => root.render(<SidebarRoster {...props} mobile />));
-    expect(host.querySelector("[data-roster-preview]")).toBeNull();
+    expect(host.querySelector('[data-roster-bot-id="a"] [data-roster-preview]')?.textContent).toBe("Draft ready");
+    expect(host.querySelector('[data-roster-bot-id="a"] [data-roster-bot-name]')?.classList.contains("font-normal")).toBe(true);
+    expect(host.querySelector('[data-roster-bot-id="b"] [data-roster-preview]')).toBeNull();
+    expect(host.textContent).not.toMatch(/Mico Script message|Internal payload/);
   } finally {
     await act(() => root.unmount());
     if (previous === null) localStorage.removeItem(GENERAL_PREFERENCES_KEY);
@@ -240,6 +244,64 @@ it("keeps previews and accessible status dots while filtering unread replies ind
   } finally {
     await act(() => root.unmount());
     writeSidebarFilter(previous);
+    vi.unstubAllGlobals();
+  }
+});
+
+it("keeps mobile favorites, actions and conversations separate from opening a chat", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  const openSpaceChat = vi.fn(), onTogglePin = vi.fn();
+  const row = { spaceId: "home", updatedAt: "2026-01-01", sectionId: null, pinned: false, color: "blue", status: "idle" };
+  const space = {
+    id: "home", name: "Home", botSections: [], groups: [],
+    bots: [
+      { ...row, id: "writer", name: "Writer", pinned: true },
+      { ...row, id: "reader", name: "Reader", status: "waiting_input", preview: "Hidden by state", unread: true, unreadCount: 5 },
+      { ...row, id: "away", name: "Away", waitingForPc: { count: 2, deviceName: "Studio" } },
+    ],
+  } as unknown as Space;
+  const props = {
+    sidebarGroups: sidebarGroupsForSpace(space, "", { pinned: "Pinned", unassigned: "Unassigned", micos: "Micos" }),
+    botSections: [], activeSpaceId: "home", bootstrapMe: { spaceId: "home" }, openSpaceChat, onTogglePin,
+    collapsedSidebarSections: new Set<string>(), dismissedRunErrorIds: new Set<string>(),
+  } as unknown as ComponentProps<typeof SidebarRoster>;
+  function Roster() {
+    const [botMenu, setBotMenu] = useState<RosterMenuTarget | null>(null);
+    const noop = () => undefined;
+    return <SidebarRoster {...props} mobile botMenu={botMenu} setBotMenu={setBotMenu}
+      botMenuContent={botMenu && <BotContextMenu bot={{ name: "Reader", pinned: false, unread: true, sectionId: null }}
+        viaButton={botMenu.viaButton} sections={[]} onClose={noop} onTogglePinned={() => onTogglePin(botMenu.id, true)}
+        onMoveToSection={noop} onCreateSection={noop} onToggleUnread={noop} onEdit={noop} onDuplicate={noop} onClear={noop}
+        onArchive={noop} onDelete={noop} />} />;
+  }
+  const click = (selector: string) => act(() => document.querySelector<HTMLElement>(selector)!.click());
+  try {
+    await act(() => root.render(<Roster />));
+    expect(host.querySelector('[data-roster-favorites] [data-roster-bot-id="writer"]')).toBeTruthy();
+    expect(host.querySelector('[data-roster-favorites] button[aria-label="Unpin"]')).toBeNull();
+    const reader = host.querySelector('[data-roster-bot-id="reader"]')!;
+    expect(reader.querySelector("[data-roster-state]")?.textContent).toBe("Needs you");
+    expect(reader.querySelector("[data-roster-preview]")).toBeNull();
+    expect(reader.querySelector("[data-roster-unread-count]")?.textContent).toBe("5");
+    expect(reader.querySelector("[data-roster-bot-name]")?.classList.contains("font-semibold")).toBe(true);
+    expect(host.querySelector('[data-roster-bot-id="away"] [data-roster-state]')?.textContent).toBe("Waiting for Studio · 2");
+    expect(host.querySelector('[data-roster-expand="reader"]')).toBeTruthy();
+    await click('[aria-label="Actions for Favorites"]');
+    await click('[role="menuitem"]');
+    expect(onTogglePin).toHaveBeenCalledWith("writer", false, "bot");
+    await click('[data-roster-actions="reader"]');
+    const pin = Array.from(document.querySelectorAll<HTMLElement>('[role="menuitem"]')).find(item => item.textContent === "Pin");
+    await act(() => pin!.click());
+    expect(onTogglePin).toHaveBeenCalledWith("reader", true);
+    expect(openSpaceChat).not.toHaveBeenCalled();
+    await click('[data-roster-bot-id="reader"]');
+    expect(openSpaceChat).toHaveBeenCalledWith("home", "/app/reader?respond=1");
+  } finally {
+    await act(() => root.unmount());
+    host.remove();
     vi.unstubAllGlobals();
   }
 });

@@ -371,7 +371,7 @@ import type { RosterDropTarget } from "./shell/roster-drop";
 import { resolveRosterDrop } from "./shell/roster-drop";
 import { SidebarHeader, useNewChatHotkey } from "./shell/sidebar-header";
 import { BotsSidebarLayout } from "./shell/sidebar-layout";
-import { SidebarRoster } from "./shell/sidebar-roster";
+import { type RosterMenuTarget, SidebarRoster } from "./shell/sidebar-roster";
 import { countUnreadChats, sidebarGroupsForSpace } from "./shell/space-sidebar";
 import { PendingConversation, Transcript } from "./shell/transcript";
 import { carryPendingSend, type SendOrigin } from "../lib/pending-thread-sends";
@@ -893,7 +893,7 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
       return next;
     });
   }, []);
-  const [botMenu, setBotMenu] = useState<{ kind: "bot" | "group"; id: string } | null>(null);
+  const [botMenu, setBotMenu] = useState<RosterMenuTarget | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<Bot | null>(null);
   const [deleteGroupTarget, setDeleteGroupTarget] = useState<Group | null>(null);
   /** The "New folder" menu of the Micos heading. */
@@ -4433,6 +4433,7 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
   const botMenuContent = contextChat ? (
     <BotContextMenu
       bot={contextChat}
+      viaButton={botMenu?.viaButton}
       onClose={closeBotMenu}
       sections={botSections}
       onTogglePinned={() => {
@@ -5297,8 +5298,9 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
               {(miniSidebar || isMobileSidebar) && !activityMode && !showSpaceSearch && activitySpace ?
                 <SidebarDecisions mini={miniSidebar} state={activity} open={decisionPanelOpen} onOpen={decisionPanelOpen ? () => setDecisionSpace(null) : () => showDecisions()} /> : null}
               <SidebarRoster
-                onTogglePin={(botId, pinned) => {
-                  void rpc.bots.update({ botId, pinned }).then(() => refreshBots())
+                onTogglePin={(id, pinned, kind = "bot") => {
+                  const request = kind === "group" ? rpc.groups.update({ groupId: id, pinned }) : rpc.bots.update({ botId: id, pinned });
+                  void request.then(() => refreshBots())
                     .catch(error => toast.error(errorText(error, t`Could not update`)));
                 }}
                 parallelEnabled={parallelEnabled}

@@ -1,7 +1,7 @@
 import { useLingui } from "@lingui/react/macro";
 import { NOTIFICATIONS_PAUSED_UNTIL_RESUMED_MS, type NotificationSettings } from "@mycellios/contracts";
 import { Button, Popover, PopoverContent, PopoverTrigger, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuSub, DropdownMenuSubContent, DropdownMenuSubTrigger, DropdownMenuTrigger } from "@mycellios/ui-web";
-import { Bell, BellOff, Check, ChevronRight, ChevronsUpDown, ExternalLink, MoreHorizontal, PanelLeft, PlusCircle, Settings, Trash2 } from "lucide-react";
+import { Bell, BellOff, Check, ChevronDown, ChevronRight, ChevronsUpDown, ExternalLink, MoreHorizontal, PanelLeft, PlusCircle, Settings, Trash2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { desktopBridge } from "../lib/desktop";
 import { appPath } from "../lib/app-path";
@@ -34,7 +34,7 @@ function useServers() {
 }
 
 /** A saved connection never transfers authentication, grants access or buys hosting. */
-export function ServerConnections({ rail = false }: { rail?: boolean }) {
+export function ServerConnections({ rail = false, mobile = false }: { rail?: boolean; mobile?: boolean }) {
   const { t } = useLingui(), userId = useQueryUserId();
   const { bridge, data, error: loadError, retry } = useServers();
   const [view, setView] = useState(readServerView), [error, setError] = useState("");
@@ -137,7 +137,7 @@ export function ServerConnections({ rail = false }: { rail?: boolean }) {
       <DropdownMenuContent side="right" className="rk-server-menu w-60">{actions(entry)}</DropdownMenuContent>
     </DropdownMenu>;
     const others = data?.servers.filter(entry => entry.serverUrl !== data.current) ?? [];
-    return <section data-testid="desktop-server-menu" className="flex flex-col gap-0.5 [&_button]:font-normal">
+    const list = <section data-testid="desktop-server-menu" className="flex flex-col gap-0.5 [&_button]:font-normal">
       <p className="px-3 py-1 text-xs text-muted-foreground">{t`Servers`}</p>
       {loadError ? <div role="alert" className="px-3 py-2 text-xs text-destructive">{t`Could not load servers.`} <button type="button" className="underline" onClick={retry}>{t`Retry`}</button></div> : !data ? <p role="status" className="px-3 py-2 text-xs">{t`Loading…`}</p> : <>
         {current ? <div className="rk-server-row" data-current="">
@@ -160,6 +160,21 @@ export function ServerConnections({ rail = false }: { rail?: boolean }) {
       <Button variant="ghost" className="justify-start px-3 text-sm font-normal" disabled={loadError || !current} onClick={() => { if (current) openSettings(current, "general"); }}><Settings size={15}/>{t`Server settings`}</Button>
       {error && <p role="alert" className="px-3 py-2 text-xs text-destructive">{error}</p>}
     </section>;
+    if (!mobile) return list;
+    const name = current && !loadError ? serverDisplayName(current) : t`Servers`;
+    return <Popover>
+      <PopoverTrigger render={<Button variant="ghost" className="app-no-drag h-11 max-w-full gap-2 px-1.5 text-base focus-visible:bg-accent motion-reduce:transition-none" />}
+        data-testid="mobile-server-trigger" title={name}>
+        {current && !loadError && <span className="rk-server-mark" style={{ backgroundColor: serverColor(current) }} />}
+        <span className="truncate" dir="auto">{name}</span>
+        {current && !loadError && <span className="sr-only"> {t`Servers`}</span>}
+        {(loadError || error) && <span role="alert" className="size-2 shrink-0 rounded-full bg-destructive"><span className="sr-only">{error || t`Could not load servers.`}</span></span>}
+        <ChevronDown aria-hidden className="text-muted-foreground transition-transform group-aria-expanded/button:rotate-180 motion-reduce:transition-none" />
+      </PopoverTrigger>
+      <PopoverContent align="start" className="rk-mobile-servers max-h-(--available-height) w-80 max-w-[calc(100vw-1rem)] overflow-y-auto overscroll-contain p-1 motion-reduce:animate-none">
+        {list}
+      </PopoverContent>
+    </Popover>;
   }
   return <section data-testid="desktop-server-menu" className="rk-server-strip app-no-drag col-span-full">
     {loadError ? <div role="alert" className="px-3 py-2 text-xs text-destructive">{t`Could not load servers.`} <button type="button" className="underline" onClick={retry}>{t`Retry`}</button></div> : !data ? <p role="status" className="px-3 py-2 text-xs">{t`Loading…`}</p> : data.servers.map(entry => <DropdownMenu key={entry.serverUrl} open={hover === entry.serverUrl} onOpenChange={open => setHover(open ? entry.serverUrl : null)}>

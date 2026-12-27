@@ -277,7 +277,7 @@ export function SidebarDecisions({ state, onOpen, open, mini = false }: {
   if (!count && !state.incomplete && !state.cursor && !state.error && !state.data?.held.length && !open) return null;
   return <button type="button" data-testid="sidebar-decisions" onClick={onOpen} aria-expanded={open}
     aria-controls={open ? "pending-decisions" : undefined}
-    className="mb-1 flex h-9 w-full shrink-0 items-center gap-2 rounded-md px-2 text-sm font-medium hover:bg-sidebar-accent aria-expanded:bg-sidebar-accent">
+    className="mb-1 flex h-9 w-full shrink-0 items-center gap-2 rounded-md px-2 text-sm font-medium hover:bg-sidebar-accent aria-expanded:bg-sidebar-accent max-md:h-11 max-md:text-base max-md:focus-visible:bg-accent">
     {mini ? <span className="relative mx-auto" title={t`Waiting on you`}>
       <Bell size={16} aria-hidden />
       <span aria-hidden className="absolute -end-0.5 -top-0.5 size-1.5 rounded-full bg-warning" />
@@ -285,7 +285,7 @@ export function SidebarDecisions({ state, onOpen, open, mini = false }: {
     </span> : <>
     <span className="size-1.5 rounded-full bg-warning" aria-hidden />
     <span className="truncate">{t`Waiting on you`}</span>
-    <span data-testid="activity-decisions" className="ms-auto text-xs tabular-nums text-muted-foreground">{count || null}{state.incomplete || state.cursor ? "+" : ""}</span>
+    <span data-testid="activity-decisions" className="ms-auto text-xs tabular-nums text-muted-foreground max-md:text-sm">{count || null}{state.incomplete || state.cursor ? "+" : ""}</span>
     <ChevronRight size={14} aria-hidden className="text-muted-foreground rtl:rotate-180" />
     </>}
   </button>;

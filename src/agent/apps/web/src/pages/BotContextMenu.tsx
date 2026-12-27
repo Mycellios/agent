@@ -4,6 +4,7 @@ import type { Bot, BotSection } from "@mycellios/contracts";
 import {
   ContextMenuContent,
   ContextMenuItem,
+  DropdownMenuContent,
   ContextMenuSeparator,
   ContextMenuSub,
   ContextMenuSubContent,
@@ -29,6 +30,7 @@ type ChatMenuTarget = Pick<Bot, "name" | "pinned" | "sectionId" | "unread">;
 /** A roster row's context menu content; `onClose` serves the lazy-load error fallback. */
 export function BotContextMenu({
   bot,
+  viaButton = false,
   onTogglePinned,
   sections,
   onMoveToSection,
@@ -45,6 +47,7 @@ export function BotContextMenu({
   conversationsUnread = false,
 }: {
   bot: ChatMenuTarget;
+  viaButton?: boolean;
   onClose: () => void;
   onTogglePinned: () => void;
   sections: BotSection[];
@@ -66,10 +69,13 @@ export function BotContextMenu({
 }) {
   const { t } = useLingui();
 
+  // Both triggers share Base UI menu items and the same guarded actions.
+  const Content = viaButton ? DropdownMenuContent : ContextMenuContent;
   return (
-    <ContextMenuContent
+    <Content
+      align={viaButton ? "end" : "start"}
       aria-label={t`Actions for ${bot.name}`}
-      className="max-h-[min(420px,calc(100vh-16px))] w-[264px] overflow-y-auto"
+      className="max-h-[min(420px,calc(100vh-16px))] w-[264px] overflow-y-auto max-md:max-h-(--available-height) max-md:overscroll-contain max-md:[&_[role=menuitem]]:min-h-11 max-md:motion-reduce:animate-none"
     >
       {onNewConversation ? (
         <>
@@ -89,7 +95,7 @@ export function BotContextMenu({
           <Folder />
           {t`Move to`}
         </ContextMenuSubTrigger>
-        <ContextMenuSubContent className="max-h-[min(420px,calc(100vh-16px))] min-w-[180px] overflow-y-auto">
+        <ContextMenuSubContent className="max-h-[min(420px,calc(100vh-16px))] min-w-[180px] overflow-y-auto max-md:[&_[role=menuitem]]:min-h-11">
           {sidebarFolderTree(sections).map((section) => (
             <ContextMenuItem key={section.id} onClick={() => onMoveToSection(section.id)}>
               <Folder />
@@ -154,6 +160,6 @@ export function BotContextMenu({
         <Trash2 />
         {t`Delete`}
       </ContextMenuItem>
-    </ContextMenuContent>
+    </Content>
   );
 }

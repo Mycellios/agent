@@ -13,7 +13,9 @@ import type { RpcClient } from "../../src/lib/rpc";
 import { micoConversationScope } from "../../src/lib/sidebar-conversations";
 import { type ConversationRow, writeConversationRows } from "../../src/lib/thread-tabs";
 import { BotContextMenu } from "../../src/pages/BotContextMenu";
-import { SidebarRoster } from "../../src/pages/shell/sidebar-roster";
+import { SidebarDecisions, useActivityFeed } from "../../src/components/NeedsYouOverview";
+import { SidebarHeader } from "../../src/pages/shell/sidebar-header";
+import { type RosterMenuTarget, SidebarRoster } from "../../src/pages/shell/sidebar-roster";
 import { SidebarViewMenu } from "../../src/pages/shell/sidebar-view-menu";
 import { sidebarGroupsForSpace } from "../../src/pages/shell/space-sidebar";
 import "../../src/styles.css";
@@ -25,6 +27,7 @@ const at = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOStr
 const userId = "fixture-user";
 const spaceId = "fixture-space";
 const mobileRoster = location.hash === "#mobile-roster";
+const favoriteNames = ["Ada", "Luna", "Leo", "Vera", "Chris", "Pablo", "Finn"];
 const rows: ConversationRow[] = [
   { threadId: "plan", title: "Plan the spring trip", kind: "conversation", state: "running", createdAt: at(300), updatedAt: at(1) },
   { threadId: "asks", title: "Choose a supplier", kind: "conversation", state: "waiting", createdAt: at(200), updatedAt: at(5) },
@@ -59,11 +62,13 @@ const waits: OpenWait[] = [
 const closedWaits: string[] = [];
 let deployWoke = false;
 const rpc = {
+  needsYou: { list: async () => ({ available: false, items: [], counts: { now: 0, today: 0 } }) },
   development: {
     list: async () => rows.map(row => ({ projectKey: "mico:mico", taskKey: row.threadId, ...row })),
 
   },
   tasks: {
+    overview: async () => [],
     waits: async () => waits.filter(wait => !closedWaits.includes(wait.waitId))
       .map(wait => wait.waitId === "wait-deploy" && deployWoke ? { ...wait, status: "woke" as const } : wait),
     // The deploy check woke on the server just before the click, so it is not cancelled.
@@ -83,9 +88,29 @@ const bind = (threadId: string) => ({ threads: {
   send: async () => ({ taskId: "task", runId: "run", seq: 2 }),
 } }) as unknown as RpcClient;
 
+function MobileHeader({ space, unread, onMarkAllRead }: { space: Space; unread: boolean; onMarkAllRead: () => void }) {
+  const [create, setCreate] = useState(false);
+  const activity = useActivityFeed(rpc, { spaceId, bots: space.bots, groups: [] });
+  const noop = () => undefined;
+  return <>
+    <SidebarHeader mobileMenu={<SidebarViewMenu mobile folders={[]} hasUnread={unread} onMarkAllRead={onMarkAllRead} />}
+      onOpenNavigation={noop} onNewChat={noop} createMenuOpen={create} setCreateMenuOpen={setCreate}
+      activityMode={false} toggleActivityMode={noop} setBotsSidebarCollapsedPref={noop} setMobileSidebarOpen={noop}
+      setPanel={noop} setCreateBotOpen={noop} history={{ canBack: false, canForward: false, back: noop, forward: noop }} />
+    <SidebarDecisions state={activity} open={false} onOpen={noop} />
+  </>;
+}
+
 function Preview() {
   const [unread, setUnread] = useState(true);
-  const [botMenu, setBotMenu] = useState<{ kind: "bot" | "group"; id: string } | null>(null);
+  const [botMenu, setBotMenu] = useState<RosterMenuTarget | null>(null);
+  const [pins, setPins] = useState(() => new Set(mobileRoster ? favoriteNames : []));
+  const togglePin = (id: string, pinned: boolean) => setPins(current => {
+    const next = new Set(current);
+    if (pinned) next.add(id);
+    else next.delete(id);
+    return next;
+  });
   const [shown, setShown] = useState<string | undefined>();
   const beside = useBeside(scope);
   const anchor = useRef<HTMLElement | null>(null);
@@ -103,16 +128,24 @@ function Preview() {
     ],
     groups: [],
   };
+  if (mobileRoster) {
+    favoriteNames.forEach((name, index) => {
+      const sample = space.bots[index % 3]!;
+      space.bots.push({ ...sample, id: name, name, status: "idle", unread: name === "Ada",
+        unreadCount: undefined, conversations: undefined, preview: "" });
+    });
+    for (const bot of space.bots) bot.pinned = pins.has(bot.id);
+  }
   const groups = sidebarGroupsForSpace(space, "", { pinned: "Pinned", unassigned: "Unassigned", micos: "Micos" });
   const mico = space.bots[0]!;
   const markAll = async () => { setUnread(false); };
   return <I18nProvider i18n={i18n}><div className="flex min-h-dvh flex-col bg-background text-foreground lg:h-dvh lg:flex-row">
     <aside data-testid="fixture-sidebar" className="flex shrink-0 flex-col gap-1 border-b border-border bg-sidebar p-2.5 lg:w-80 lg:border-e lg:border-b-0">
-      <div className="flex items-center gap-2 px-1">
+      {mobileRoster ? <MobileHeader space={space} unread={unread} onMarkAllRead={markAll} /> : <div className="flex items-center gap-2 px-1">
         <span className="flex-1 text-sm font-medium">Mycellios · Micos</span>
         <SidebarViewMenu folders={[]} hasUnread={unread} onMarkAllRead={markAll} />
-      </div>
-      <SidebarRoster mobile={mobileRoster} implicitPersonalSpaceId={implicitPersonalSpaceId} sidebarGroups={groups} collapsedSidebarSections={new Set()} bootstrapMe={{ spaceId }} botSections={[]}
+      </div>}
+      <SidebarRoster onTogglePin={togglePin} mobile={mobileRoster} implicitPersonalSpaceId={implicitPersonalSpaceId} sidebarGroups={groups} collapsedSidebarSections={new Set()} bootstrapMe={{ spaceId }} botSections={[]}
         rosterDropKey={null} setRosterDropKey={() => undefined} rosterDropAction={() => null} applyRosterDrop={() => undefined}
         openSpaceChat={(_, path) => setShown(path)} folderMenuAnchor={anchor} setFolderMenu={() => undefined}
         setRenameSectionTarget={() => undefined} setDeleteSectionTarget={() => undefined} onCreateFolder={() => undefined}
@@ -121,8 +154,8 @@ function Preview() {
         draggedBotId={null} setDraggedBotId={() => undefined} botMenu={botMenu} setBotMenu={setBotMenu} reorderRosterBot={() => undefined}
         activeSnapshot={null} userId={userId} activeThreadId={shown?.includes("task=") ? shown.split("task=")[1] : undefined}
         onOpenConversation={(_, botId, threadId) => setShown(`/app/${botId}?task=${threadId}`)} conversationClient={() => rpc}
-        botMenuContent={botMenu?.kind === "bot" ? <BotContextMenu bot={space.bots.find(bot => bot.id === botMenu.id) ?? mico}
-          conversationsUnread={unread} sections={[]} onClose={() => setBotMenu(null)} onTogglePinned={() => undefined}
+        botMenuContent={botMenu?.kind === "bot" ? <BotContextMenu viaButton={botMenu.viaButton} bot={space.bots.find(bot => bot.id === botMenu.id) ?? mico}
+          conversationsUnread={unread} sections={[]} onClose={() => setBotMenu(null)} onTogglePinned={() => { togglePin(botMenu.id, !pins.has(botMenu.id)); setBotMenu(null); }}
           onMoveToSection={() => undefined} onCreateSection={() => undefined} onToggleUnread={() => { setBotMenu(null); setUnread(true); }}
           onEdit={() => undefined} onDuplicate={() => undefined} onClear={() => undefined} onArchive={() => undefined} onDelete={() => undefined}
           onMarkAllRead={() => { setBotMenu(null); setUnread(false); }} /> : null} />
