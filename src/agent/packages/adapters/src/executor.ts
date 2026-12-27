@@ -6453,7 +6453,8 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
                 runId,
                 claimedAt: { not: null },
                 OR: [
-                  { originTrigger: { not: null } },
+                  // The person's own queued message keeps "queued_user"; it is not outside text.
+                  { originTrigger: { not: null, notIn: ["queued_user"] } },
                   { message: { blocks: { array_contains: [{ kind: "channel_message" }] } } },
                 ],
               },
@@ -7567,6 +7568,8 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
           const applied =
             READ_ONLY_AGENT_TOOLS.has(name) &&
             siteGate !== "new" &&
+            // A read the person marked "ask first" needs an effect to approve too.
+            plan !== "ask" &&
             nextApprovedTool !== name &&
             !approvedEffectKey
               ? undefined
@@ -14592,9 +14595,14 @@ export const MEMBER_RUN_TOOL_NAMES: ReadonlySet<string> = new Set([
   "skill_read",
 ]);
 
-/** Runs whose prompt another Mico wrote: a request, an answer, group work or delegated work. */
+/**
+ * Runs whose prompt another Mico may have written: a request, an answer, group or delegated work, a
+ * new Mico's first task, a ticket, or a connected agent's report. A ticket does not record who
+ * assigned it, so it counts.
+ */
 const PEER_STARTED_TRIGGERS: ReadonlySet<string> = new Set([
-  "bot_message", "follow_up", "task_return", "task_report", "delegated_task",
+  "bot_message", "follow_up", "task_return", "task_report", "delegated_task", "spawn", "tickets",
+  "agent_task",
 ]);
 
 export function selectBuiltinToolsForRun(options: {

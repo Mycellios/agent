@@ -4400,7 +4400,9 @@ describe("an action another Mico asks for, in Never ask", () => {
   const rules: ActionApprovalRule[] = [{ effect: "require_approval", matchKind: "tool", matchValue: name }];
   const base = { name, readOnly: false, skipApprovals: true };
 
-  it.each(["bot_message", "follow_up", "task_return", "task_report", "delegated_task"])(
+  it.each([
+    "bot_message", "follow_up", "task_return", "task_report", "delegated_task", "spawn", "tickets", "agent_task",
+  ])(
     "waits for the owner when the tool is marked ask first (%s)",
     async (trigger) => {
       const marked = fixture({ ...base, trigger, rules });
@@ -4418,6 +4420,47 @@ describe("an action another Mico asks for, in Never ask", () => {
     await f.run();
     expect(f.execute).toHaveBeenCalledTimes(1);
     expect(f.pauseRunForInput).not.toHaveBeenCalled();
+  });
+
+  it("runs the approved action once and does not ask again", async () => {
+    const f = fixture({ ...base, trigger: "bot_message", rules });
+    await f.run();
+    expect(f.effects).toHaveLength(1);
+    f.effects[0]!.status = "approved";
+    f.setCalls([{ args: { id: "model-reconstructed" }, executionId: "call-2" }]);
+    await f.run();
+    expect(f.execute).toHaveBeenCalledTimes(1);
+    expect(f.effects[0]!.status).toBe("completed");
+    expect(f.pauseRunForInput).toHaveBeenCalledTimes(1);
+  });
+
+  it("holds a marked built-in read too", async () => {
+    const readRules: ActionApprovalRule[] = [
+      { effect: "require_approval", matchKind: "tool", matchValue: "read_file" },
+    ];
+    const read = { name: "read_file", builtin: true, skipApprovals: true, rules: readRules };
+    const peer = fixture({ ...read, trigger: "bot_message" });
+    peer.setCalls([{ args: { path: "notes.md" }, executionId: "read-1" }]);
+    await peer.run();
+    expect(peer.readFile).not.toHaveBeenCalled();
+    expect(peer.pauseRunForInput).toHaveBeenCalledTimes(1);
+    const owner = fixture({ ...read, sourceRole: "user" });
+    owner.setCalls([{ args: { path: "notes.md" }, executionId: "read-1" }]);
+    await owner.run();
+    expect(owner.pauseRunForInput).not.toHaveBeenCalled();
+    expect(owner.effects).toHaveLength(0);
+  });
+
+  it("does not take the person's own queued message for outside text", async () => {
+    const f = fixture({ ...base, sourceRole: "user", rules });
+    await f.run();
+    expect(f.prisma.steeringMessage.findFirst).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          OR: expect.arrayContaining([{ originTrigger: { not: null, notIn: ["queued_user"] } }]),
+        }),
+      }),
+    );
   });
 
   it("waits when an outside message entered the owner's turn", async () => {

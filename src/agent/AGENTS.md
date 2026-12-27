@@ -4256,7 +4256,9 @@
   not authorization for unrelated work. Reload the saved choice before each tool.
   The one exception is a tool with a require_approval rule: when another Mico's
   words started or steered the run (PEER_STARTED_TRIGGERS, received outside
-  messages) it still waits for the person. Verify action-approval and
+  messages) it still waits for the person. A ticket counts as another Mico's
+  request because it does not record who assigned it. A new trigger whose prompt
+  another agent writes belongs in that set. Verify action-approval and
   executor-readonly-approval tests.
 
 - Worker RRHH_CAPTURE_DIR is opt-in. Use a trusted private absolute directory,
