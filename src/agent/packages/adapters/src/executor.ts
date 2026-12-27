@@ -6446,15 +6446,15 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
         };
         // Channel and webhook text this run took in mid-turn is not the owner's. Rows queued
         // before origins were recorded are recognized by their channel message.
-        const receivedOutsideMessage = async () =>
+        const receivedOutsideMessage = async (ignoreOwnQueue = false) =>
           Boolean(
             await deps.prisma.steeringMessage.findFirst({
               where: {
                 runId,
                 claimedAt: { not: null },
                 OR: [
-                  // The person's own queued message keeps "queued_user"; it is not outside text.
-                  { originTrigger: { not: null, notIn: ["queued_user"] } },
+                  // "queued_user" is a message the person queued themselves.
+                  { originTrigger: { not: null, ...(ignoreOwnQueue ? { notIn: ["queued_user"] } : {}) } },
                   { message: { blocks: { array_contains: [{ kind: "channel_message" }] } } },
                 ],
               },
@@ -7526,7 +7526,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
             newDestination: siteGate === "new",
             peerStarted:
               approvalResolved.source === "require_approval" &&
-              ((!ownerStartedRun && PEER_STARTED_TRIGGERS.has(run.trigger)) || (await receivedOutsideMessage())),
+              ((!ownerStartedRun && PEER_STARTED_TRIGGERS.has(run.trigger)) || (await receivedOutsideMessage(true))),
           });
           if (plan === "deny") {
             return {
