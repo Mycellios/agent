@@ -151,6 +151,7 @@ export function nativePreHost(s: NativePreServices): CentinelaPreHost {
       const { content } = z
         .strictObject({
           content: z.array(z.unknown()).length(1),
+          structuredContent: z.unknown().optional(),
           isError: z.literal(false).optional(),
         })
         .parse(await s.call(g, tool, query, signal));

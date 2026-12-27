@@ -4,6 +4,7 @@ import { createHash } from "node:crypto";
 import { constants } from "node:fs";
 import { mkdir, open, readdir, readFile, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
 import { z } from "zod";
 
 const starts = z.object({ remaining: z.int().min(2) });
@@ -186,6 +187,7 @@ export function createPreBoatProvider({
     throw new Error("Missing or mismatched PRE Boat reservation");
   const { operation, sandboxId } = record.binding;
   let started: string | undefined;
+  let dispatched = false;
   let stopping = false;
   async function request(path: string, signal: AbortSignal, body?: object) {
     signal.throwIfAborted();
@@ -242,6 +244,7 @@ export function createPreBoatProvider({
       if (ttlSeconds < 1 || ttlSeconds > lease.seconds) throw new Error();
       active.throwIfAborted();
       record.uncertain = true;
+      dispatched = true;
       const body = { ttlSeconds, noEnv: true, type: "default" };
       if (!sandboxId) {
         started = z
@@ -262,16 +265,37 @@ export function createPreBoatProvider({
       return { sandboxId: started, operation };
     },
     async stop(signal: AbortSignal) {
-      const id = started;
+      const confirmedStart = started !== undefined;
+      const id = started ?? (dispatched ? sandboxId : undefined);
       if (!id || stopping) throw new Error("Boat stop unconfirmed");
       stopping = true;
-      z.object({ ok: z.literal(true), id: z.literal(id) }).parse(
-        await request(`/${id}/stop`, signal, {}),
-      );
-      z.object({ sandbox: z.object({ id: z.literal(id), state: z.literal("archived") }) }).parse(
-        await request(`/${id}`, signal),
-      );
-      signal.throwIfAborted();
+      const deadline = AbortSignal.any([signal, AbortSignal.timeout(5000)]);
+      const operation = z.object({
+        id: z.string().min(1),
+        status: z.enum(["pending", "failing", "completed"]),
+      });
+      const accepted = z
+        .object({ ok: z.literal(true), id: z.literal(id), stop: operation.optional() })
+        .parse(await request(`/${id}/stop`, deadline, {}));
+      let operationId = accepted.stop?.id;
+      for (;;) {
+        const { sandbox } = z
+          .object({
+            sandbox: z.object({
+              id: z.literal(id),
+              state: z.string(),
+              stop: operation,
+            }),
+          })
+          .parse(await request(`/${id}`, deadline));
+        deadline.throwIfAborted();
+        operationId ??= sandbox.stop.id;
+        if (sandbox.stop.id !== operationId) throw new Error("Boat stop replaced");
+        if (sandbox.stop.status === "completed" && sandbox.state === "archived") break;
+        await delay(200, undefined, { signal: deadline });
+      }
+      // A lost resume/recovery reply still requires cleanup, but cannot attest the start.
+      if (!confirmedStart) throw new Error("Boat start unconfirmed");
       record.uncertain = false;
       return { sandboxId: id, stopped: true as const };
     },

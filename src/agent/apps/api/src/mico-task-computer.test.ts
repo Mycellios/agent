@@ -429,6 +429,7 @@ async function nativeFixture() {
       const { app, sha, runnerRunId, imageDigest, manifestSha256, repository, baseSha, author } =
         task;
       return {
+        structuredContent: { qaRunId, app, sha },
         content: [
           {
             type: "text",
@@ -550,7 +551,11 @@ it.each(["confirmed", "still-readable", "unmeasured"])(
       .mockRejectedValue(new Error("No external access"))
       .mockResolvedValueOnce(Response.json({ sandbox: { id: "synthetic" } }))
       .mockResolvedValueOnce(Response.json({ ok: true, id: "synthetic" }))
-      .mockResolvedValueOnce(Response.json({ sandbox: { id: "synthetic", state: "archived" } }));
+      .mockResolvedValueOnce(
+        Response.json({
+          sandbox: { id: "synthetic", state: "archived", stop: { id: "s1", status: "completed" } },
+        }),
+      );
     const server = listenCentinelaPre(nativePreHost(services), port, ca, await readFile(key));
     function request(path: string, body?: object) {
       return new Promise<Record<string, string>>((resolve, reject) => {

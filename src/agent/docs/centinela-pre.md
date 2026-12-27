@@ -26,3 +26,11 @@ El proveedor verifica el reto y la firma de la asignación de Jarvis, consulta e
 La reserva de `@mycellios/adapters/boat-pre-budget` conserva el bloqueo de nc-boat y solo habilita una operación del anfitrión. Crear, preparar una máquina para instantánea, reanudar y recuperar requieren una reserva vigente de la cuenta y asignación exactas. `publicCheck` ejecuta exclusivamente la comprobación pública preseleccionada. Las pruebas privadas y la firma se quedan fuera de la máquina. El bloqueo de un directorio local no coordina otros equipos con almacenamiento distinto.
 
 La respuesta requiere medición del modelo, parada verificada del equipo, liquidación sin cargo y revocación confirmada mediante una segunda lectura expresamente denegada por esa conexión. Un error de red no prueba revocación. Un intento sin parada confirmada necesita conciliación manual incluso tras vencer la ventana automática de exclusión de 15 minutos. Nunca repetir un envío incierto. La integración local usa servicios sintéticos y no instala el controlador, no configura el registro, no cambia permisos ni certifica el proveedor real.
+
+## Respuestas asíncronas y límites
+
+El anfitrión espera a que la máquina esté disponible dentro de `publicCheck`. Una recuperación puede tardar minutos. La operación `snapshot` prepara una máquina, sin guardar una instantánea. Si se pierde la respuesta a una reanudación o recuperación ya enviada, se solicita una sola parada del identificador conocido y el arranque queda sin acreditar.
+
+La parada conserva el disco. Solo se repite la consulta de estado de la misma operación hasta confirmar `completed` y `archived`. Cinco segundos limitan la espera local para que el supervisor no retenga indefinidamente la reserva. Es un límite de seguridad sin medición del tiempo real de archivado. Antes de activar hay que medir si basta en PRE. Al vencer, bloquear el dictamen y reconciliar el intento. No forzar la parada ni descartar el disco.
+
+El MCP puede devolver `structuredContent` junto al texto. El proveedor solo interpreta el contenido textual validado. Un 401 de Jarvis no acredita la causa de la denegación. El controlador debe verificar en el registro autenticado la revocación de la misma conexión y cotejar la lectura posterior denegada antes de representar el resultado como `403 revoked`. Sin ambas pruebas, no devolver esa confirmación.
