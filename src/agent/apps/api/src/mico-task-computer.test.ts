@@ -48,20 +48,22 @@ it("does not probe or grant the connected PC for an isolated local project", asy
   expect(environment).not.toHaveBeenCalled();
 });
 it("checks the exact Mico and task thread while keeping ordinary chats unchanged", async () => {
-  const environment = vi.fn(async () => ({ projectSessionId: "task-thread" }));
+  const environment = vi.fn(async (_computer: unknown, _context: unknown) => ({
+    projectSessionId: "task-thread",
+  }));
   await admitMicoTaskComputer(
     { provisionKind: async () => "desktop", environment } as never,
     actor,
     target,
   );
-  expect(environment.mock.calls[0][1]).toMatchObject({
+  expect(environment.mock.calls[0]?.[1]).toMatchObject({
     botId: "mico",
     projectSessionId: "task-thread",
     userId: "owner",
     spaceId: "space",
   });
   await admitMicoTaskComputer({} as never, actor, {
-    ...target,
+    ...(target as unknown as Record<string, unknown>),
     projectSessionId: undefined,
   } as never);
 });
@@ -255,7 +257,7 @@ it("rejects stale, chargeable or insufficient Boat allowances and a changed quot
 });
 
 it("withholds the private answer without complete evidence or a confirmed stop", async () => {
-  for (const mode of ["missingRead", "missingStop"]) {
+  for (const mode of ["missingRead", "missingStop", "charged"]) {
     const { client, host, scope, message } = await preFixture();
     if (mode === "missingRead")
       host.run = async ({ runId, conversationId, reviewer }) => ({
@@ -264,6 +266,16 @@ it("withholds the private answer without complete evidence or a confirmed stop",
         reviewer,
         answer: JSON.stringify({ challenge: scope.challenge }),
       });
+    else if (mode === "charged")
+      host.revokeAndStop = vi.fn(async (g, id) => ({
+        reviewer: g.reviewer,
+        connection: g.connection,
+        challenge: g.challenge,
+        runId: id,
+        stopped: true,
+        revoked: true,
+        charged: 1,
+      }));
     else vi.mocked(host.revokeAndStop).mockResolvedValue({ stopped: false });
     const request = client();
     const grant = await (await request("/qa/pre/reservations", scope)).json();
@@ -294,4 +306,35 @@ it("rejects expired, overlong or revoked Centinela grants before admission", asy
   expect((await client()("/qa/pre/reservations", scope)).status).toBe(403);
   expect(host.limits).not.toHaveBeenCalled();
   expect(host.run).not.toHaveBeenCalled();
+});
+
+it("cancels an active turn and bounds a stalled private revocation without releasing a receipt", async () => {
+  const { client, host, scope, message, stop } = await preFixture();
+  let turn: AbortSignal | undefined;
+  let shutdown: AbortSignal | undefined;
+  host.run = vi.fn(async ({ signal }) => {
+    turn = signal;
+    return new Promise<never>(() => {});
+  });
+  host.revokeAndStop = vi.fn(async (_g, _id, signal) => {
+    shutdown = signal;
+    return new Promise<never>(() => {});
+  });
+  const request = client();
+  const grant = await (await request("/qa/pre/reservations", scope)).json();
+  const delivery = await (await request("/qa/pre/messages", message(grant.reservationId))).json();
+  await vi.waitFor(() => expect(turn?.aborted).toBe(false));
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  try {
+    stop.abort();
+    expect(turn?.aborted).toBe(true);
+    await vi.advanceTimersByTimeAsync(4999);
+    expect(shutdown?.aborted).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(shutdown?.aborted).toBe(true);
+  } finally {
+    vi.useRealTimers();
+  }
+  expect(host.revokeAndStop).toHaveBeenCalledOnce();
+  expect((await request(`/qa/pre/deliveries/${delivery.id}`)).status).toBe(403);
 });
