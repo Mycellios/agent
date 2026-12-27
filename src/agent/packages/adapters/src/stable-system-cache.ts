@@ -16,6 +16,7 @@ export const VOLATILE_SYSTEM_BLOCKS = [
   "scratchpad_open",
   "tickets_referenced",
   "routine_handoff",
+  "routine_daily_summary",
 ] as const;
 
 /** Anthropic accepts at most four cache breakpoints per request. */

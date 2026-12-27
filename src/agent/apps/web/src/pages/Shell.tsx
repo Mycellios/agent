@@ -6103,7 +6103,16 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
               />
             ) : null}
             {panel === "routine" && routineEditorProps ? (
-              <RoutinesAvailability onExit={() => setPanel(null)}><RoutineEditor {...routineEditorProps} /></RoutinesAvailability>
+              <RoutinesAvailability onExit={() => setPanel(null)}>
+                <RoutineEditor
+                  {...routineEditorProps}
+                  onOpenConnections={
+                    !inGroup && overlay?.kind !== "mcp" && routineEditorProps.editing?.botId === active?.id
+                      ? () => setOverlay({ kind: "mcp" })
+                      : undefined
+                  }
+                />
+              </RoutinesAvailability>
             ) : null}
           </div>
         ) : null}

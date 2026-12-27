@@ -4830,3 +4830,12 @@ Run the PRE cases in packages/adapters/src/boat-sandbox.test.ts as well.
 Use requestPreOpening only in the trusted PRE controller before editing.
 Keep its single-use claim separate from review and operator proof. Never expose
 the authority socket, operator identity or history to the Mico.
+
+### Private daily summaries
+
+Only an authenticated owner in their personal Space can link a saved private
+routine to an OAuth MCP server. Keep consent bound to the server revision.
+The worker checks ownership again and calls only the read-only, no-argument
+`daily_summary_read` tool in a temporary session. Pass only today's validated
+UTC aggregate to the private routine, never raw MCP content. No tool assignment
+or API key is created. Verify routine-context and the private-source migration.

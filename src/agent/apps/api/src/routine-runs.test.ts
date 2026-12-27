@@ -285,3 +285,65 @@ describe("routine history", () => {
     });
   });
 });
+
+it("retains daily summary consent across a token refresh at setup and at runtime", async () => {
+  const { McpOAuthBroker, McpSession } = await import("@mycellios/adapters");
+  const { routinePrivateSourceRoutes } = await import("./routine-private-source.js");
+  const { privateRoutineSummary } = await import("../../../packages/adapters/src/routine-private-source.js");
+  const scope = { userId: actor.userId, spaceId: actor.spaceId, botId: "bot-1", routineId: "r" };
+  const server = {
+    id: "s", ...scope, endpoint: "https://example.invalid/mcp", enabled: true, secretId: "old",
+    transport: "streamable_http", revision: 1, memoryConnection: null, networkId: null,
+  };
+  const routine = { botId: scope.botId, active: true, watch: null, messageProvider: null };
+  const grant = { ...scope, serverId: server.id, serverRevision: 1, createdAt: new Date(0) };
+  const upsert = vi.fn();
+  const db = {
+    routine: { findFirst: async () => routine },
+    mcpServer: { findFirst: async ({ where }: { where: { secretId?: unknown; revision?: number } }) =>
+      (typeof where.secretId === "string" && where.secretId !== server.secretId) ||
+      (where.revision && where.revision !== server.revision) ? null : { ...server } },
+    routinePrivateSource: { upsert, findFirst: async () => ({ ...grant, routine, server: { ...server } }) },
+    $queryRaw: async () => [],
+    $transaction: (fn: (tx: unknown) => Promise<void>) => fn(db),
+  };
+  const expiredProvider = { tokens: async () => {
+    server.secretId += "-renewed";
+    return {};
+  }};
+  const broker = { statusFor: async () => "connected", providerFor: async () => expiredProvider };
+  const handler = (callback: unknown) => callback;
+  const routes = routinePrivateSourceRoutes({
+    deps: { prisma: db }, mcpOAuth: broker,
+    authed: { routines: { privateSources: { handler }, setPrivateSource: { handler } } },
+  } as never);
+  const bind = routes.setPrivateSource as unknown as (args: unknown) => Promise<unknown>;
+  const signal = new AbortController().signal;
+  const run = () => privateRoutineSummary(db as never, {} as never, {
+    ...scope, threadId: "thread", createdAt: new Date(),
+  }, signal);
+  try {
+    vi.spyOn(McpOAuthBroker.prototype, "providerFor").mockResolvedValue(expiredProvider as never);
+    vi.spyOn(McpSession.prototype, "connectRemote").mockResolvedValue({ transport: "streamable-http", usedFallback: false });
+    vi.spyOn(McpSession.prototype, "close").mockResolvedValue();
+    vi.spyOn(McpSession.prototype, "listTools").mockResolvedValue({ tools: [{
+      name: "daily_summary_read", inputSchema: { type: "object" }, annotations: { readOnlyHint: true },
+    }] });
+    const read = vi.spyOn(McpSession.prototype, "callTool").mockResolvedValue({
+      content: [], structuredContent: { at: new Date().toISOString(), gaps: [], critical: 3, high: null },
+    });
+    const input = { routineId: "r", serverId: "s", revision: 1 };
+    const context = { actor, sessionId: "owner" };
+    await expect(bind({ context, input })).resolves.toEqual({ ok: true });
+    expect(upsert).toHaveBeenCalledOnce();
+    expect(server.secretId).toBe("old-renewed");
+    expect(await run()).toContain('"critical":3');
+    expect(server.secretId).toBe("old-renewed-renewed");
+    server.revision++;
+    await expect(bind({ context, input })).rejects.toMatchObject({ code: "CONFLICT" });
+    expect(await run()).toContain("unavailable");
+    expect(read).toHaveBeenCalledOnce();
+  } finally {
+    vi.restoreAllMocks();
+  }
+});

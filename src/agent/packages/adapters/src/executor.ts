@@ -1,3 +1,4 @@
+import { privateRoutineSummary } from "./routine-private-source.js";
 import { reviewChanges } from "./proactive-event-check.js";
 import { connectorSource, currentLook, immediateLook, LOOK_TRIAGE, lookFields, lookMayNotify, lookReceipt, type LookSource } from "./look-attention.js";
 import { centinelaReviewInstruction } from "./centinela-review.js";
@@ -11924,6 +11925,19 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
             !thread.memberUserId && !isSharedChannelThread(thread)
             ? await centinelaReviewInstruction(deps.prisma, run, task.prompt)
             : undefined;
+          const dailySummary = run.trigger === "routine" && run.routineId && ownedRoutine &&
+            !messagingChannelRun && !managedRoutineRun && !context.projectSessionId &&
+            bot.userId === run.userId && bot.spaceId === run.spaceId &&
+            thread.userId === run.userId && thread.spaceId === run.spaceId &&
+            thread.taskBotId === bot.id && thread.taskKey === `routine:${run.routineId}` &&
+            thread.projectKey === thread.taskKey && !thread.archivedAt && !thread.deleteAfter &&
+            !thread.groupId && !thread.externalConversationId && !thread.memberUserId &&
+            !isSharedChannelThread(thread)
+            ? await privateRoutineSummary(deps.prisma, uncachedSecretStore(deps.secretStore), {
+                routineId: run.routineId, spaceId: run.spaceId, userId: run.userId,
+                botId: bot.id, threadId: thread.id, createdAt: run.createdAt,
+              }, context.signal)
+            : undefined;
           const runInstructions = [
             ...userTurnInstructions({
               botInstructions: [runIdentityInstruction(bot, run.trigger), centinelaReview, micoBehaviorInstructions(micoOwner.micoDefaults, bot.micoPreferences),
@@ -11976,6 +11990,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
               offeredFleetTools: offeredFleetTools(builtins),
             }),
             // Tagged so the Anthropic payload keeps it out of the cached system prefix (stable-system-cache.ts).
+            dailySummary,
             routineHandoff ? `<routine_handoff>\n${routineHandoff}\n</routine_handoff>` : undefined,
             branchHandoff,
             // The saved turn continues at the step that waited for its PC (specs/pc-away-work).
