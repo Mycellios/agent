@@ -122,13 +122,14 @@ export function preMicoIssuer(host: PreIssuerHost, trusted: z.input<typeof reser
 }
 
 export interface SplitHost extends Omit<PreIssuerHost, "issuer" | "mico"> {
+  assertCurrent?(reviewerKey: string, signal: AbortSignal): Promise<void>;
   certify(c: Claim, signal: AbortSignal): Promise<string>;
   prove(c: Claim, issuerSignature: string, signal: AbortSignal): Promise<string>;
 }
 
 export function splitPreIssuer(host: SplitHost, trusted: z.input<typeof reservation>) {
   const r = reservation.parse(trusted);
-  const { grantPath, grantDigest, ledger, prisma, stop, certify, prove } = host;
+  const { grantPath, grantDigest, ledger, prisma, stop, certify, prove, assertCurrent } = host;
   const start = Date.parse(r.createdAt);
   const deadline = Date.parse(r.deadline);
   const limit = Date.parse(r.identityLimit);
@@ -176,6 +177,7 @@ export function splitPreIssuer(host: SplitHost, trusted: z.input<typeof reservat
         bot.userId === g.userId &&
         bot.createdAt.toISOString() === g.botCreatedAt,
     );
+    await assertCurrent?.(g.reviewerKey, signal);
     check((await readGrant(grantPath, grantDigest)).version === version);
     current(signal, Math.min(end, until));
     return { key: g.reviewerKey, until, version };
@@ -186,6 +188,7 @@ export function splitPreIssuer(host: SplitHost, trusted: z.input<typeof reservat
   }
 
   return {
+    preflight: () => guarded([stop], async (signal) => (await active(signal, deadline)).until),
     issue: () =>
       guarded([stop], async (signal) => {
         const { key, until, version } = await active(signal, deadline);
