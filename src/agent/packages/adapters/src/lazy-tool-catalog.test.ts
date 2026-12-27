@@ -531,21 +531,39 @@ describe("lazy tool catalog", () => {
     expect(parseConnectorToolArgs(schema, {})).toEqual({ mine: true });
   });
 
-  it("applies item patterns only after the prefix items", () => {
+  it("leaves item patterns next to prefix items to Zod", () => {
+    const row = {
+      type: "array",
+      prefixItems: [{ type: "string" }],
+      items: { type: "string", pattern: "^\\p{L}+$" },
+    };
+    for (const $schema of [
+      "http://json-schema.org/draft-07/schema#",
+      "https://json-schema.org/draft/2020-12/schema",
+    ]) {
+      const schema = { $schema, type: "object", properties: { row } };
+      expect(() => parseConnectorToolArgs(schema, { row: ["Ana", "123"] })).toThrow(
+        "Tool arguments are invalid",
+      );
+    }
+  });
+
+  it("rejects an invalid Unicode pattern even when the field is missing", () => {
     const schema = {
       type: "object",
-      properties: {
-        row: {
-          type: "array",
-          prefixItems: [{ type: "string", pattern: "^[0-9]+$" }],
-          items: { type: "string", pattern: "^\\p{L}+$" },
-        },
-      },
+      properties: { name: { type: "string", pattern: "[\\p{L}" } },
     };
-    expect(parseConnectorToolArgs(schema, { row: ["123", "Íñigo"] })).toEqual({
-      row: ["123", "Íñigo"],
-    });
-    expect(() => parseConnectorToolArgs(schema, { row: ["123", "456"] })).toThrow("row[1]");
+    expect(() => parseConnectorToolArgs(schema, {})).toThrow();
+  });
+
+  it("checks exclusive keys that Zod drops from the result", () => {
+    const schema = {
+      type: "object",
+      properties: { mine: { type: "boolean" } },
+      not: { required: ["__proto__", "mine"] },
+    };
+    const args = JSON.parse('{"__proto__":{},"mine":true}') as Record<string, unknown>;
+    expect(() => parseConnectorToolArgs(schema, args)).toThrow("do not combine");
   });
 
   it("checks Unicode patterns as JSON Schema defines them", () => {

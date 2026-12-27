@@ -375,7 +375,9 @@ function applyUnicodePatterns(schema: unknown, value: unknown, path: string): un
   if (!isJsonObject(schema)) return schema;
   const next = { ...schema };
   if (typeof schema.pattern === "string" && UNICODE_ONLY_PATTERN.test(schema.pattern)) {
-    if (typeof value === "string" && !new RegExp(schema.pattern, "u").test(value)) {
+    // Compiled even without a value, so an invalid pattern still rejects the schema.
+    const pattern = new RegExp(schema.pattern, "u");
+    if (typeof value === "string" && !pattern.test(value)) {
       throw new Error(`Tool arguments are invalid: ${path || "value"} has an invalid format`);
     }
     delete next.pattern;
@@ -393,12 +395,11 @@ function applyUnicodePatterns(schema: unknown, value: unknown, path: string): un
       ]),
     );
   }
-  if (isJsonObject(schema.items)) {
-    // `items` only covers the positions that `prefixItems` leaves free.
-    const start = Array.isArray(schema.prefixItems) ? schema.prefixItems.length : 0;
-    const rest = Array.isArray(value) ? value.slice(start) : [];
-    next.items = (rest.length > 0 ? rest : [undefined])
-      .map((item, index) => applyUnicodePatterns(schema.items, item, `${path}[${start + index}]`))
+  // Drafts disagree on which positions `items` covers next to `prefixItems`, so Zod keeps those.
+  if (isJsonObject(schema.items) && schema.prefixItems === undefined) {
+    const items = Array.isArray(value) && value.length > 0 ? value : [undefined];
+    next.items = items
+      .map((item, index) => applyUnicodePatterns(schema.items, item, `${path}[${index}]`))
       .at(0);
   }
   return next;
@@ -432,8 +433,8 @@ export function parseConnectorToolArgs(
     throw new Error(`Tool arguments are invalid: ${z.prettifyError(parsed.error)}`);
   }
   const data = parsed.data as Record<string, unknown>;
-  // Checked on the parsed result because Zod fills in defaults.
-  if (excluded?.every((key) => Object.hasOwn(data, key))) {
+  // Zod can add defaults and drop keys, so look at both the input and the result.
+  if (excluded?.every((key) => Object.hasOwn(args, key) || Object.hasOwn(data, key))) {
     throw new Error(`Tool arguments are invalid: do not combine ${excluded.join(" and ")}`);
   }
   return data;
