@@ -15,7 +15,7 @@ import {
   Switch,
 } from "@mycellios/ui-web";
 import { Plus } from "lucide-react";
-import { type FormEvent, useId, useState } from "react";
+import { type FormEvent, useEffect, useId, useState } from "react";
 import { SettingsGroup, SettingsRow } from "../../components/SettingsRows";
 
 const MAX_ROUTINE_CHOICES = [1, 3, 5, 10, 25] as const;
@@ -30,6 +30,8 @@ type Props = {
   available: ReadonlyArray<MicoApiKeyPermission>;
   bots: ReadonlyArray<{ id: string; name: string }>;
   busy: boolean;
+  creating: boolean;
+  onDirtyChange?: (dirty: boolean) => void;
   onCreateAccountKey: (name: string, allMicos: boolean) => Promise<boolean>;
   onCreateMicoKey: (input: MicoApiKeyCreateInput) => Promise<boolean>;
 };
@@ -41,6 +43,8 @@ export function ApiKeyCreateForm({
   available,
   bots,
   busy,
+  creating,
+  onDirtyChange,
   onCreateAccountKey,
   onCreateMicoKey,
 }: Props) {
@@ -60,6 +64,11 @@ export function ApiKeyCreateForm({
   const [namePrefix, setNamePrefix] = useState("");
   const [minIntervalMinutes, setMinIntervalMinutes] = useState<number>(60);
   const [allowWatch, setAllowWatch] = useState(false);
+
+  const [savedPrefix, setSavedPrefix] = useState("");
+  const dirty = name.trim() !== "" || namePrefix !== savedPrefix;
+  useEffect(() => { onDirtyChange?.(dirty); }, [dirty, onDirtyChange]);
+  useEffect(() => () => onDirtyChange?.(false), [onDirtyChange]);
 
   const botId = bots.find((bot) => bot.id === chosenBot)?.id ?? bots[0]?.id;
   const canUnify = accountId !== undefined && accountWideAvailable === true;
@@ -101,7 +110,10 @@ export function ApiKeyCreateForm({
               }
             : {}),
         });
-    if (created) setName("");
+    if (created) {
+      setName("");
+      setSavedPrefix(namePrefix);
+    }
   }
 
   const option = (choice: Choice, label: string, description: string, show: boolean) =>
@@ -109,7 +121,7 @@ export function ApiKeyCreateForm({
       <label
         key={choice}
         htmlFor={`${groupId}-${choice}`}
-        className="flex min-h-11 items-start gap-3 px-3 py-2"
+        className="flex min-h-11 items-start gap-3 py-2"
       >
         <Checkbox
           id={`${groupId}-${choice}`}
@@ -119,7 +131,7 @@ export function ApiKeyCreateForm({
         />
         <span className="min-w-0 text-sm">
           <span className="block font-medium">{label}</span>
-          <span className="block text-muted-foreground">{description}</span>
+          <span className="mt-0.5 block text-[13px] leading-relaxed text-muted-foreground">{description}</span>
         </span>
       </label>
     ) : null;
@@ -140,7 +152,7 @@ export function ApiKeyCreateForm({
             />
           }
         />
-        <fieldset className="m-0 min-w-0 border-0 p-0">
+        <fieldset className="m-0 min-w-0 border-0 px-0 py-1">
           <legend className="sr-only">{t`Permissions`}</legend>
           {option(
             ACCOUNT_KEY,
@@ -299,7 +311,7 @@ export function ApiKeyCreateForm({
           control={
             <Button type="submit" size="sm" disabled={!ready || busy}>
               <Plus aria-hidden size={14} />
-              {busy ? t`Creating…` : t`Create key`}
+              {creating ? t`Creating…` : t`Create key`}
             </Button>
           }
         />

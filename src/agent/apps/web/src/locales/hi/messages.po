@@ -9274,3 +9274,19 @@ msgstr "ईमेल में नया अपडेट देखें"
 
 msgid "Check a calendar update"
 msgstr "कैलेंडर में बदलाव देखें"
+
+#: src/pages/SettingsOverlay.tsx
+msgid "Micos and tools"
+msgstr "Micos और टूल"
+
+#: src/pages/SettingsOverlay.tsx
+msgid "API"
+msgstr "API"
+
+#: src/pages/settings/SettingsJumpMenu.tsx
+msgid "Jump to…"
+msgstr "यहाँ जाएँ…"
+
+#: src/pages/settings/GeneralPreferences.tsx
+msgid "How do I show “Mycellios” in the console?"
+msgstr "कंसोल में “Mycellios” कैसे दिखाऊँ?"

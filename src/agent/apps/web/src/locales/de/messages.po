@@ -9472,3 +9472,19 @@ msgstr "Neuigkeiten im Postfach ansehen"
 
 msgid "Check a calendar update"
 msgstr "Kalenderänderung ansehen"
+
+#: src/pages/SettingsOverlay.tsx
+msgid "Micos and tools"
+msgstr "Micos und Werkzeuge"
+
+#: src/pages/SettingsOverlay.tsx
+msgid "API"
+msgstr "API"
+
+#: src/pages/settings/SettingsJumpMenu.tsx
+msgid "Jump to…"
+msgstr "Gehe zu…"
+
+#: src/pages/settings/GeneralPreferences.tsx
+msgid "How do I show “Mycellios” in the console?"
+msgstr "Wie zeige ich „Mycellios“ in der Konsole an?"

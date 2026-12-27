@@ -1,22 +1,39 @@
-import { LoadingSkeleton } from "../../components/LoadingSkeleton";
-import { useEffect, useRef, useState } from "react";
 import { useLingui } from "@lingui/react/macro";
-import { DEFAULT_MEMORY_REVIEW_POLICY, DEFAULT_PLAN_AUTO_START_SECONDS, DEFAULT_SKILL_LEARNING_MODE, effectiveMicoSettings, MICO_ACCOUNT_INSTRUCTIONS_MAX_LENGTH, type Bot, type MicoBackupKey, type MicoBehaviorKey, type MicoSettingsState, type MicoSettingsUpdate } from "@mycellios/contracts";
+import { type Bot, DEFAULT_MEMORY_REVIEW_POLICY, DEFAULT_PLAN_AUTO_START_SECONDS, DEFAULT_SKILL_LEARNING_MODE, effectiveMicoSettings, MICO_ACCOUNT_INSTRUCTIONS_MAX_LENGTH, type MicoBackupKey, type MicoBehaviorKey, type MicoSettingsState, type MicoSettingsUpdate } from "@mycellios/contracts";
 import { BotAvatar, Button, Input, OptionSelect, Switch, Textarea } from "@mycellios/ui-web";
+import { ChevronRight } from "lucide-react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { LoadingSkeleton } from "../../components/LoadingSkeleton";
 import { SettingsGroup, SettingsRow } from "../../components/SettingsRows";
-import { useSpaceRpc } from "../../lib/space-rpc";
 import { desktopBridge } from "../../lib/desktop";
-import type { RpcClient } from "../../lib/rpc";
 import { announceResponseStyle } from "../../lib/response-style";
-import { ProactiveLooksSettings } from "./ProactiveLooksSettings";
+import type { RpcClient } from "../../lib/rpc";
+import { useSpaceRpc } from "../../lib/space-rpc";
 import { MorningBriefSettings } from "./MorningBriefSettings";
+import { settingsMatch } from "./navigation";
 import { OpenLoopsSettings } from "./OpenLoopsSettings";
+import { ProactiveLooksSettings } from "./ProactiveLooksSettings";
 
 export function MicoBehaviorSettings({ onProactivity, bots, onBusyChange, onDirtyChange }: { onProactivity?: () => void; bots: Bot[]; onBusyChange: (value: boolean) => void; onDirtyChange?: (dirty: boolean) => void }) {
   const { t } = useLingui(), client = useSpaceRpc();
   const active = useRef(client); active.current = client;
   const [loaded, setLoaded] = useState<{ client: RpcClient; state: MicoSettingsState } | null>(null);
   const [view, setView] = useState<MicoBehaviorKey | MicoBackupKey | null>(null);
+  const panel = useRef<HTMLDivElement>(null);
+  const returnTo = useRef<typeof view>(null);
+  useLayoutEffect(() => {
+    if (view) {
+      panel.current?.querySelector<HTMLButtonElement>("[data-mico-back]")?.focus();
+    } else if (returnTo.current) {
+      panel.current?.querySelector<HTMLButtonElement>(`[data-mico-setting="${returnTo.current}"]`)?.focus();
+      returnTo.current = null;
+    }
+  }, [view]);
+  function backToMicos() {
+    returnTo.current = view;
+    setView(null);
+    setSearch("");
+  }
   const [search, setSearch] = useState(""), [error, setError] = useState("");
   const [saving, setSaving] = useState(false), lock = useRef(false);
   const [memoryUsage,setMemoryUsage]=useState<Awaited<ReturnType<RpcClient["memory"]["reviewStatus"]>>|null>(null);
@@ -49,6 +66,12 @@ export function MicoBehaviorSettings({ onProactivity, bots, onBusyChange, onDirt
   const modes = [{ value: "inherit", label: t`Use default` }, { value: "on", label: t`Enabled` }, { value: "off", label: t`Disabled` }];
   const rows = bots.filter(bot => state?.bots.some(item => item.id === bot.id));
   const total = rows.length;
+  const matches = total > 5 ? rows.filter(bot => settingsMatch({ label: bot.name }, search)) : rows;
+  const emptyResults = matches.length === 0 && (
+    <p role="status" className="px-4 py-3 text-sm text-muted-foreground">
+      {total ? t`No Micos match your search.` : t`No Micos here yet.`}
+    </p>
+  );
   const backupCount = (key: MicoBackupKey) => rows.filter(bot => effectiveMicoSettings(state?.defaults ?? {}, state?.bots.find(item => item.id === bot.id)?.preferences ?? {})[key] === true).length;
   const automaticCount = backupCount("automaticBackup"), paidCount = backupCount("paidBackup");
   async function save(change: Omit<Extract<MicoSettingsUpdate, { kind: "defaults" }>, "revision"> | Omit<Extract<MicoSettingsUpdate, { kind: "bot" }>, "revision"> | Omit<Extract<MicoSettingsUpdate, { kind: "all" }>, "revision">) {
@@ -67,11 +90,22 @@ export function MicoBehaviorSettings({ onProactivity, bots, onBusyChange, onDirt
       return false;
     } finally { lock.current = false; setSaving(false); }
   }
+  function manageOverrides(key: MicoBehaviorKey | MicoBackupKey, title: string, count: number) {
+    const status = t`Enabled for ${count} of ${total}`;
+    return (
+      <Button type="button" variant="ghost" size="sm" className="rk-mico-overrides" data-mico-setting={key}
+        disabled={saving} aria-label={`${title} · ${status}`} onClick={() => setView(key)}>
+        <span className="rk-mico-count-label">{status}</span>
+        <span className="rk-mico-count tabular-nums" aria-hidden="true">{count} / {total}</span>
+        <ChevronRight aria-hidden className="size-4 rtl:rotate-180" />
+      </Button>
+    );
+  }
   const chosen = settings.find(item => item.key === view);
-  return <div className="space-y-6" data-testid="mico-behavior-settings">
+  return <div ref={panel} className="space-y-6" data-testid="mico-behavior-settings">
     {error && <div role="alert" className="space-y-2 text-sm text-destructive"><p>{error}</p>{!state && <Button variant="outline" size="sm" onClick={() => setRetry(n => n + 1)}>{t`Retry`}</Button>}</div>}
     {!state ? !error && <LoadingSkeleton layout="settings" /> : (view === "automaticBackup" || view === "paidBackup") ? <>
-      <Button variant="ghost" size="sm" disabled={saving} onClick={() => { setView(null); setSearch(""); }}>{t`Back to Micos`}</Button>
+      <Button variant="ghost" size="sm" disabled={saving} data-mico-back="" onClick={backToMicos}>{t`Back to Micos`}</Button>
       <SettingsGroup title={t`Default`}><SettingsRow label={backupSettings[view].title}
         description={backupSettings[view].description}
         control={<Switch aria-label={backupSettings[view].title} checked={state.defaults[view]} disabled={saving}
@@ -80,31 +114,31 @@ export function MicoBehaviorSettings({ onProactivity, bots, onBusyChange, onDirt
       <div className="flex flex-wrap items-center justify-between gap-3"><h3 className="text-sm font-medium">{t`Micos`}</h3>
         <OptionSelect aria-label={t`Apply to all`} value="" disabled={saving || !rows.length}
           options={[{ value: "", label: t`Apply to all` }, ...modes]} onValueChange={value => { if (value) void save({ kind: "all", key: view, value: value === "inherit" ? null : value === "on" }); }} /></div>
-      {rows.length > 5 && <Input aria-label={t`Search Micos`} placeholder={t`Search Micos…`} value={search} onChange={event => setSearch(event.target.value)} />}
-      <SettingsGroup>{rows.filter(bot => bot.name.toLocaleLowerCase().includes(search.toLocaleLowerCase())).map(bot => {
+      {rows.length > 5 && <Input type="search" aria-label={t`Search Micos`} placeholder={t`Search Micos…`} value={search} onChange={event => setSearch(event.target.value)} />}
+      <SettingsGroup>{matches.map(bot => {
         const override = state.bots.find(item => item.id === bot.id)!.preferences[view];
         return <SettingsRow key={bot.id} label={<span className="flex items-center gap-3"><BotAvatar color={bot.color} size={28} /><span className="break-words">{bot.name}</span></span>}
           control={<OptionSelect aria-label={`${backupSettings[view].title} · ${bot.name}`} value={override === undefined ? "inherit" : override ? "on" : "off"} disabled={saving}
             options={[{ value: "inherit", label: state.defaults[view] ? t`Default (Enabled)` : t`Default (Disabled)` }, ...modes.slice(1)]}
             onValueChange={value => void save({ kind: "bot", botId: bot.id, key: view, value: value === "inherit" ? null : value === "on" })} />} />;
-      })}{!rows.length && <p className="px-4 py-3 text-sm text-muted-foreground">{t`No Micos here yet.`}</p>}</SettingsGroup>
+      })}{emptyResults}</SettingsGroup>
     </> : chosen ? <>
-      <Button variant="ghost" size="sm" disabled={saving} onClick={() => { setView(null); setSearch(""); }}>{t`Back to Micos`}</Button>
+      <Button variant="ghost" size="sm" disabled={saving} data-mico-back="" onClick={backToMicos}>{t`Back to Micos`}</Button>
       <SettingsGroup title={t`Default`}><SettingsRow label={chosen.title} description={chosen.description}
         control={<Switch aria-label={chosen.title} checked={state.defaults[chosen.key]} disabled={saving} onCheckedChange={enabled => void save({ kind: "defaults", patch: { [chosen.key]: enabled } })} />} /></SettingsGroup>
       <p className="text-sm text-muted-foreground">{t`New Micos and Micos using the default follow this value. Defaults apply to your account; Apply to all affects only the Micos shown here.`}</p>
       <div className="flex flex-wrap items-center justify-between gap-3"><h3 className="text-sm font-medium">{t`Micos`}</h3>
         <OptionSelect aria-label={t`Apply to all`} value="" disabled={saving || !rows.length}
           options={[{ value: "", label: t`Apply to all` }, ...modes]} onValueChange={value => { if (value) void save({ kind: "all", key: chosen.key, value: value === "inherit" ? null : value === "on" }); }} /></div>
-      {rows.length > 5 && <Input aria-label={t`Search Micos`} placeholder={t`Search Micos…`} value={search} onChange={event => setSearch(event.target.value)} />}
-      <SettingsGroup>{rows.filter(bot => bot.name.toLocaleLowerCase().includes(search.toLocaleLowerCase())).map(bot => {
+      {rows.length > 5 && <Input type="search" aria-label={t`Search Micos`} placeholder={t`Search Micos…`} value={search} onChange={event => setSearch(event.target.value)} />}
+      <SettingsGroup>{matches.map(bot => {
         const preferences = state.bots.find(row => row.id === bot.id)!.preferences;
         const override = preferences[chosen.key];
         return <SettingsRow key={bot.id} label={<span className="flex items-center gap-3"><BotAvatar color={bot.color} size={28} /><span className="break-words">{bot.name}</span></span>}
           control={<OptionSelect aria-label={`${chosen.title} · ${bot.name}`} value={override === undefined ? "inherit" : override ? "on" : "off"} disabled={saving}
             options={[{ value: "inherit", label: state.defaults[chosen.key] ? t`Default (Enabled)` : t`Default (Disabled)` }, ...modes.slice(1)]}
             onValueChange={value => void save({ kind: "bot", botId: bot.id, key: chosen.key, value: value === "inherit" ? null : value === "on" })} />} />;
-      })}{!rows.length && <p className="px-4 py-3 text-sm text-muted-foreground">{t`No Micos here yet.`}</p>}</SettingsGroup>
+      })}{emptyResults}</SettingsGroup>
       {chosen.key === "localScripts" && <LocalScriptsSettings scope={client} onBusyChange={setHostBusy} />}
       {chosen.key === "showPlan" && <SettingsGroup><SettingsRow label={t`Start the plan by itself`}
         control={<OptionSelect aria-label={t`Start the plan by itself`} disabled={saving}
@@ -116,18 +150,6 @@ export function MicoBehaviorSettings({ onProactivity, bots, onBusyChange, onDirt
               void save({ kind: "defaults", patch: { planAutoStartSeconds: seconds } });
           }} />} /></SettingsGroup>}
     </> : <>
-      <SettingsGroup title={t`Backup models`}>
-        <SettingsRow label={backupSettings.automaticBackup.title} description={backupSettings.automaticBackup.description}
-          control={<Button variant="ghost" size="sm" disabled={saving} onClick={() => setView("automaticBackup")}>
-            {t`Enabled for ${automaticCount} of ${total}`}
-            <span aria-hidden="true" className="ml-2">›</span>
-          </Button>} />
-        <SettingsRow label={backupSettings.paidBackup.title} description={backupSettings.paidBackup.description}
-          control={<Button variant="ghost" size="sm" disabled={saving} onClick={() => setView("paidBackup")}>
-            {t`Enabled for ${paidCount} of ${total}`}
-            <span aria-hidden="true" className="ml-2">›</span>
-          </Button>} />
-      </SettingsGroup>
       <SettingsGroup title={t`Conversation`}><SettingsRow label={t`Response style`}
         description={t`Natural shares a brief first step. Classic goes straight to the result. Both keep replies short unless you ask for detail.`}
         control={<OptionSelect aria-label={t`Response style`} value={state.defaults.responseStyle ?? "natural"} disabled={saving}
@@ -139,6 +161,17 @@ export function MicoBehaviorSettings({ onProactivity, bots, onBusyChange, onDirt
           const accountInstructions = instructionsDraft ?? savedInstructions;
           if (await save({ kind: "defaults", patch: { accountInstructions } })) setInstructionsDraft(current => current === accountInstructions ? null : current);
         }} />
+      <SettingsGroup title={t`Defaults`}>{settings.map(setting => {
+        const count = rows.filter(bot => effectiveMicoSettings(state.defaults, state.bots.find(item => item.id === bot.id)?.preferences)[setting.key]).length;
+        return <SettingsRow key={setting.key} layout="inline" label={setting.title} description={state.defaults[setting.key] ? t`Default: Enabled` : t`Default: Disabled`}
+          control={manageOverrides(setting.key, setting.title, count)} />;
+      })}</SettingsGroup>
+      <SettingsGroup title={t`Backup models`}>
+        <SettingsRow layout="inline" label={backupSettings.automaticBackup.title} description={backupSettings.automaticBackup.description}
+          control={manageOverrides("automaticBackup", backupSettings.automaticBackup.title, automaticCount)} />
+        <SettingsRow layout="inline" label={backupSettings.paidBackup.title} description={backupSettings.paidBackup.description}
+          control={manageOverrides("paidBackup", backupSettings.paidBackup.title, paidCount)} />
+      </SettingsGroup>
       {desktopBridge() && <SettingsGroup title={t`Local programs`}>
         <SettingsRow label={t`AI Credits per Mico turn`}
           description={t`Allow programs your Micos launch on This PC to use their AI. This applies only where you manage billing.`}
@@ -172,11 +205,6 @@ export function MicoBehaviorSettings({ onProactivity, bots, onBusyChange, onDirt
             options={[{value:"automatic",label:t`Automatic`},{value:"ask",label:t`Ask first`},{value:"off",label:t`Off`}]}
             onValueChange={value=>{if(value==="automatic"||value==="ask"||value==="off")void save({kind:"defaults",patch:{skillLearning:value}});}} />} />
       </SettingsGroup>
-      <SettingsGroup title={t`Defaults`}>{settings.map(setting => {
-        const count = rows.filter(bot => effectiveMicoSettings(state.defaults, state.bots.find(item => item.id === bot.id)?.preferences)[setting.key]).length;
-        return <SettingsRow key={setting.key} label={setting.title} description={state.defaults[setting.key] ? t`Default: Enabled` : t`Default: Disabled`}
-          control={<Button variant="ghost" size="sm" disabled={saving} onClick={() => setView(setting.key)}>{t`Enabled for ${count} of ${total}`}<span aria-hidden="true" className="ml-2">›</span></Button>} />;
-      })}</SettingsGroup>
       <ProactiveLooksSettings bots={rows} />
       <MorningBriefSettings bots={rows} />
       {onProactivity && <SettingsGroup><SettingsRow label={t`Conversation follow-ups`} description={t`Choose your primary Mico, topics and alert hours.`}
@@ -192,13 +220,13 @@ export function MicoBehaviorSettings({ onProactivity, bots, onBusyChange, onDirt
 function AccountInstructions({ value, dirty, saving, onChange, onDiscard, onSave }: { value: string; dirty: boolean; saving: boolean; onChange: (text: string) => void; onDiscard: () => void; onSave: () => Promise<void> }) {
   const { t } = useLingui();
   return <SettingsGroup title={t`Instructions for all Micos`}>
-    <div className="space-y-3 px-4 py-3">
+    <div className="space-y-3 py-3">
       <p className="text-sm text-muted-foreground">{t`Added to every conversation with your Micos, for example the language to reply in or habits like planning first. A Mico's own instructions take precedence when they conflict.`}</p>
       <Textarea aria-label={t`Instructions for all Micos`} value={value} maxLength={MICO_ACCOUNT_INSTRUCTIONS_MAX_LENGTH} rows={5} disabled={saving}
         placeholder={t`Always reply in English. Before a long task, share a short plan.`} onChange={event => onChange(event.target.value)} />
       <div className="flex flex-wrap items-center justify-between gap-3">
         <span className="text-xs tabular-nums text-muted-foreground">{value.length} / {MICO_ACCOUNT_INSTRUCTIONS_MAX_LENGTH}</span>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           <Button variant="ghost" size="sm" disabled={saving || !dirty} onClick={onDiscard}>{t`Discard`}</Button>
           <Button size="sm" disabled={saving || !dirty} onClick={() => void onSave()}>{t`Save`}</Button>
         </div>

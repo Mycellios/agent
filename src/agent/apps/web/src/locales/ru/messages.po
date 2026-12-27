@@ -9472,3 +9472,19 @@ msgstr "Проверьте обновление в почте"
 
 msgid "Check a calendar update"
 msgstr "Проверьте изменение в календаре"
+
+#: src/pages/SettingsOverlay.tsx
+msgid "Micos and tools"
+msgstr "Micos и инструменты"
+
+#: src/pages/SettingsOverlay.tsx
+msgid "API"
+msgstr "API"
+
+#: src/pages/settings/SettingsJumpMenu.tsx
+msgid "Jump to…"
+msgstr "Перейти к…"
+
+#: src/pages/settings/GeneralPreferences.tsx
+msgid "How do I show “Mycellios” in the console?"
+msgstr "Как вывести «Mycellios» в консоль?"

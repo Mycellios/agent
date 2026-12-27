@@ -9272,3 +9272,19 @@ msgstr "בדיקת עדכון בדואר"
 
 msgid "Check a calendar update"
 msgstr "בדיקת שינוי ביומן"
+
+#: src/pages/SettingsOverlay.tsx
+msgid "Micos and tools"
+msgstr "מיקואים וכלים"
+
+#: src/pages/SettingsOverlay.tsx
+msgid "API"
+msgstr "API"
+
+#: src/pages/settings/SettingsJumpMenu.tsx
+msgid "Jump to…"
+msgstr "מעבר אל…"
+
+#: src/pages/settings/GeneralPreferences.tsx
+msgid "How do I show “Mycellios” in the console?"
+msgstr "איך מציגים את ״Mycellios״ במסוף?"

@@ -58,9 +58,9 @@ export function SettingsLoading({ onClose }: { onClose: () => void }) {
   return (
     <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
       <DialogContent
-        className="inset-0 top-0 left-0 flex max-h-none w-full max-w-none translate-x-0 translate-y-0 overflow-hidden rounded-none bg-background p-0 pt-(--rk-app-top-inset) sm:max-w-none data-open:animate-none data-closed:animate-none"
+        className="@container/settings-shell inset-0 top-0 left-0 flex max-h-none w-full max-w-none translate-x-0 translate-y-0 gap-0 overflow-hidden rounded-none bg-background p-0 pt-(--rk-app-top-inset) pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] sm:max-w-none data-open:animate-none data-closed:animate-none"
       >
-        <aside aria-hidden="true" className="hidden w-[232px] shrink-0 space-y-4 border-e border-border p-4 md:block">
+        <aside aria-hidden="true" className="hidden w-[240px] shrink-0 space-y-4 border-e border-border bg-sidebar p-3 @3xl/settings-shell:block [&_[data-slot=skeleton]]:bg-foreground/10">
           <Skeleton className="h-4 w-24" />
           <Skeleton className="h-8 w-full rounded-lg" />
           {[72, 112, 85, 100, 120, 78, 104].map((width) => (
@@ -68,8 +68,8 @@ export function SettingsLoading({ onClose }: { onClose: () => void }) {
           ))}
         </aside>
         <div className="min-w-0 flex-1">
-          <DialogTitle className="border-b border-border px-6 py-6">{t`Settings`}</DialogTitle>
-          <LoadingSkeleton label={t`Loading…`} layout="settings" rows={6} className="mx-auto max-w-3xl px-6 py-6" />
+          <DialogTitle className="mx-auto max-w-[764px] px-8 pt-6 pb-4">{t`Settings`}</DialogTitle>
+          <LoadingSkeleton label={t`Loading…`} layout="settings" rows={6} className="mx-auto max-w-[764px] px-8 py-3" />
         </div>
       </DialogContent>
     </Dialog>

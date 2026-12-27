@@ -31,7 +31,9 @@ import {
 import { Disclosure, ExpandedSettings } from "@mycellios/ui-web/components/ui/disclosure";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, LoaderCircle, X } from "lucide-react";
+import type { ReactNode } from "react";
 import { useEffect, useRef, useState } from "react";
+import { LoadingSkeleton } from "../components/LoadingSkeleton";
 import { McpServerHealthLine } from "../components/McpServerHealthLine";
 import { connectMcpOauth, MCP_OAUTH_CHANNEL, mcpOAuthRedirectUri } from "../lib/mcp-connect";
 import { grantNewMcpServerAccess } from "../lib/mcp-grant-access";
@@ -75,14 +77,27 @@ function oauthActionLabel(server: McpServer, pending: boolean): string {
   return server.oauthStatus === "none" ? t`Connect OAuth` : t`Reconnect OAuth`;
 }
 
+/** Keep reading and keyboard order in sync with the layout in both hosts. */
+function ServerLayout({ embedded, form, children }: { embedded: boolean; form: ReactNode; children: ReactNode }) {
+  return embedded ? (
+    <div className="grid min-w-0 grid-cols-1 gap-6">{children}{form}</div>
+  ) : (
+    <div className="rk-scroll grid min-h-0 grid-cols-1 gap-5 overflow-y-auto p-6 lg:grid-cols-2">{form}{children}</div>
+  );
+}
+
 export function McpServersOverlay({
   onClose,
   editServerId,
+  onFormStateChange,
+  onRequestLeave,
   embedded = false,
 }: {
   onClose: () => void;
   /** Opens with this server's form, as an import's setup checklist does. */
   editServerId?: string;
+  onFormStateChange?: (state: { busy: boolean; dirty: boolean }) => void;
+  onRequestLeave?: (next: () => void) => void;
   embedded?: boolean;
 }) {
   const { t } = useLingui();
@@ -145,6 +160,26 @@ export function McpServersOverlay({
       fetchFresh(queryClient, queries.mcp.assignments.all.queryOptions()),
     ]);
   }
+
+  // Compare to the visible, non-secret edit defaults. A stored secret is never loaded.
+  const dirty = Boolean(
+    name !== (editing?.name ?? "") || endpoint !== (editing?.endpoint ?? "") ||
+    networkId !== (editing?.networkId ?? null) || networkOAuthOrigins !== (editing?.networkOAuthOrigins ?? []).join("\n") ||
+    headerName !== (editing?.headerKeys[0] ?? "Authorization") || secret || headerValue ||
+    oauthClientId || oauthClientSecret || oauthAuthorizationServer || oauthScope || oauthParams ||
+    command !== (editing?.command ?? "") || args !== (editing?.args.join(" ") ?? "") ||
+    (editing && transport !== editing.transport) || selectedBotIds.length || !shareWithAll ||
+    envRows.some(row => row.value) ||
+    envRows.filter(row => row.name && !row.file).map(row => row.name).join("\n") !== (editing?.envKeys ?? []).join("\n") ||
+    envRows.filter(row => row.name && row.file).map(row => row.name).join("\n") !== (editing?.fileKeys ?? []).join("\n")
+  );
+  useEffect(() => { onFormStateChange?.({ busy: saving, dirty }); }, [saving, dirty, onFormStateChange]);
+  useEffect(() => () => onFormStateChange?.({ busy: false, dirty: false }), [onFormStateChange]);
+
+  const nameInput = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (embedded && editing) nameInput.current?.focus();
+  }, [embedded, editing]);
 
   const openedEditServer = useRef(false);
   useEffect(() => {
@@ -415,23 +450,28 @@ export function McpServersOverlay({
         {shownError ? (
           <p
             role="alert"
-            className="mx-6 mt-5 rounded-xl border border-destructive/40 bg-destructive/10 p-3 text-xs text-destructive"
+            className={embedded ? "mb-4 wrap-anywhere text-sm text-destructive" : "mx-6 mt-5 rounded-xl border border-destructive/40 bg-destructive/10 p-3 text-xs text-destructive"}
           >
             {shownError}
           </p>
         ) : null}
-        <div className={`grid min-h-0 grid-cols-1 gap-5 lg:grid-cols-2 ${embedded ? "" : "rk-scroll overflow-y-auto p-6"}`}>
-          <Card className="self-start">
-            <CardHeader>
-              <CardTitle>{editing ? editing.name : <Trans>Add server</Trans>}</CardTitle>
-            </CardHeader>
-            <CardContent>
+        <ServerLayout embedded={embedded} form={
+          <Card className={embedded ? "@container min-w-0 gap-0 overflow-visible rounded-none bg-transparent py-0 ring-0" : "self-start"}>
+            {embedded ? (
+              <h2 className="rk-settings-heading wrap-anywhere">{editing ? editing.name : <Trans>Add server</Trans>}</h2>
+            ) : (
+              <CardHeader>
+                <CardTitle>{editing ? editing.name : <Trans>Add server</Trans>}</CardTitle>
+              </CardHeader>
+            )}
+            <CardContent className={embedded ? "px-0" : undefined}>
               <FieldGroup className="gap-4">
                 <Field>
                   <FieldLabel htmlFor="mcp-name">
                     <Trans>Server name</Trans>
                   </FieldLabel>
                   <Input
+                    ref={nameInput}
                     id="mcp-name"
                     value={name}
                     onChange={(e) => setName(e.target.value)}
@@ -490,20 +530,20 @@ export function McpServersOverlay({
                 )}
                 {transport !== "stdio" ? <Field>
                   <FieldLabel><Trans>Network</Trans></FieldLabel>
-                  <div className="flex flex-wrap gap-2" role="group" aria-label={t`MCP network`}>
+                  <fieldset className="flex min-w-0 flex-wrap gap-2" aria-label={t`MCP network`}>
                     <Toggle pressed={networkId === null} onPressedChange={() => setNetworkId(null)}><Trans>Server default</Trans></Toggle>
-                    {(networksQuery.data?.connections ?? []).map(network => <Toggle key={network.id}
+                    {(networksQuery.data?.connections ?? []).map(network => <Toggle key={network.id} className={embedded ? "h-auto min-h-9 max-w-full whitespace-normal wrap-anywhere" : undefined}
                       pressed={networkId === network.id} onPressedChange={() => setNetworkId(network.id)}>{network.name}</Toggle>)}
-                  </div>
+                  </fieldset>
                   <p className="text-sm text-muted-foreground"><Trans>A Tailscale MCP must use its full server.tailnet.ts.net URL. Its Micos need permission for both the network and the MCP.</Trans></p>
                   {networkId && !networksQuery.data?.connections.some(network => network.id === networkId) ? <p role="status" className="text-sm"><Trans>The saved private network is unavailable. Its binding is preserved.</Trans></p> : null}
                 </Field> : null}
                 <Disclosure
-                  className="group rounded-xl border border-border"
+                  className={embedded ? "mt-2 border-t border-border pt-5" : "group rounded-xl border border-border"}
                   summary={<Trans>Advanced</Trans>}
-                  summaryClassName="w-full flex items-center justify-between px-3 py-2.5 text-sm text-foreground"
+                  summaryClassName={embedded ? "rk-settings-heading" : "w-full flex items-center justify-between px-3 py-2.5 text-sm text-foreground"}
                 >
-                  <div className="space-y-4 border-t border-border p-3">
+                  <div className={embedded ? "space-y-4" : "space-y-4 border-t border-border p-3"}>
                     {networkId ? <Field>
                       <FieldLabel htmlFor="mcp-private-oauth"><Trans>Additional private OAuth origins</Trans></FieldLabel>
                       <Textarea id="mcp-private-oauth" value={networkOAuthOrigins} onChange={event => setNetworkOAuthOrigins(event.target.value)} placeholder="https://login.tail123.ts.net" />
@@ -532,7 +572,9 @@ export function McpServersOverlay({
                             key={row.id}
                             orientation="horizontal"
                             data-invalid={duplicateNames.has(row.name) || undefined}
-                            className="grid grid-cols-[.7fr_1fr_auto_auto] items-start gap-2"
+                            className={embedded
+                              ? "grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-start gap-2 @max-[560px]:[&>:not(button)]:col-span-full @min-[560px]:grid-cols-[minmax(0,.7fr)_minmax(0,1fr)_auto_auto]"
+                              : "grid grid-cols-[.7fr_1fr_auto_auto] items-start gap-2"}
                           >
                             <Input
                               aria-label={t`Name`}
@@ -626,20 +668,28 @@ export function McpServersOverlay({
                         ) : null}
                       </Field>
                     ) : (
-                      <div className="grid gap-2">
-                        <Input
-                          aria-label={t`Header name`}
-                          value={headerName}
-                          onChange={(e) => setHeaderName(e.target.value)}
-                        />
-                        <Input
-                          aria-label={t`Header value`}
-                          type="password"
-                          autoComplete="new-password"
-                          value={headerValue}
-                          onChange={(e) => setHeaderValue(e.target.value)}
-                          placeholder={t`Optional header value`}
-                        />
+                      <div className={embedded ? "grid grid-cols-1 gap-3 @min-[560px]:grid-cols-2" : "grid gap-2"}>
+                        <div className="grid min-w-0 gap-2">
+                          {embedded && <FieldLabel htmlFor="mcp-header-name">{t`Header name`}</FieldLabel>}
+                          <Input
+                            id="mcp-header-name"
+                            aria-label={t`Header name`}
+                            value={headerName}
+                            onChange={(e) => setHeaderName(e.target.value)}
+                          />
+                        </div>
+                        <div className="grid min-w-0 gap-2">
+                          {embedded && <FieldLabel htmlFor="mcp-header-value">{t`Header value`}</FieldLabel>}
+                          <Input
+                            id="mcp-header-value"
+                            aria-label={t`Header value`}
+                            type="password"
+                            autoComplete="new-password"
+                            value={headerValue}
+                            onChange={(e) => setHeaderValue(e.target.value)}
+                            placeholder={t`Optional header value`}
+                          />
+                        </div>
                       </div>
                     )}
                     <Field>
@@ -728,7 +778,7 @@ export function McpServersOverlay({
                       <Trans>Micos:</Trans>
                     </FieldTitle>
                     {networkId ? null : (
-                      <label className="flex items-center justify-between gap-3 text-sm">
+                      <label htmlFor="mcp-share-all" className="flex items-center justify-between gap-3 text-sm">
                         <span>
                           <Trans>All Micos</Trans>
                           <span className="block text-xs text-muted-foreground">
@@ -736,6 +786,7 @@ export function McpServersOverlay({
                           </span>
                         </span>
                         <Switch
+                          id="mcp-share-all"
                           aria-label={t`All Micos`}
                           checked={shareWithAll}
                           onCheckedChange={setShareWithAll}
@@ -749,6 +800,7 @@ export function McpServersOverlay({
                           return (
                             <Button
                               key={bot.id}
+                              className={embedded ? "h-auto min-h-9 max-w-full whitespace-normal wrap-anywhere" : undefined}
                               type="button"
                               variant={selected ? "default" : "outline"}
                               size="xs"
@@ -801,22 +853,26 @@ export function McpServersOverlay({
               ) : null}
             </CardContent>
           </Card>
-          <div>
-            <h2 className="text-[15px] font-medium text-foreground">
+        }>
+          <div className="min-w-0">
+            <h2 className="rk-settings-heading text-[15px] font-medium text-foreground">
               <Trans>Configured servers</Trans>
             </h2>
-            <div className="mt-3 space-y-2">
-              {servers.length === 0 ? (
-                <p className="rounded-xl border border-dashed border-border p-5 text-sm text-muted-foreground">
+            <div data-slot={embedded ? "settings-group-content" : undefined}
+              className={embedded ? "divide-y divide-border" : "mt-3 space-y-2"}>
+              {embedded && serversQuery.isPending ? (
+                <LoadingSkeleton rows={1} layout="settings" className="py-3" />
+              ) : embedded && !serversQuery.data ? null : servers.length === 0 ? (
+                <p className={embedded ? "py-3 text-sm text-muted-foreground" : "rounded-xl border border-dashed border-border p-5 text-sm text-muted-foreground"}>
                   <Trans>No MCP servers yet.</Trans>
                 </p>
               ) : (
                 servers.map((server) => {
                   const statusText = oauthStatusText(server);
                   return (
-                    <Card key={server.id} size="sm">
-                      <CardContent>
-                        <div className="flex items-center justify-between">
+                    <Card key={server.id} size="sm" className={embedded ? "rounded-none bg-transparent ring-0 wrap-anywhere" : undefined}>
+                      <CardContent className={embedded ? "px-0" : undefined}>
+                        <div className={embedded ? "flex flex-wrap items-center justify-between gap-2" : "flex items-center justify-between"}>
                           <span className="font-medium text-foreground">{server.name}</span>
                           <Badge variant="secondary" className="uppercase">
                             {server.transport.replace("_", " ")}
@@ -836,9 +892,10 @@ export function McpServersOverlay({
                             {statusText}
                           </p>
                         ) : null}
-                        <div className="mt-3 space-y-2">
+                        <div data-slot={embedded ? "settings-group-content" : undefined}
+              className={embedded ? "divide-y divide-border" : "mt-3 space-y-2"}>
                           {server.networkId ? null : (
-                            <label className="flex min-h-11 items-center justify-between gap-3 text-sm">
+                            <label htmlFor={`mcp-share-${server.id}`} className="flex min-h-11 items-center justify-between gap-3 text-sm">
                               <span className="min-w-0">
                                 <Trans>All Micos by default</Trans>
                                 {server.allMicos && bots.length > 0 ? (
@@ -849,6 +906,7 @@ export function McpServersOverlay({
                               </span>
                               <Switch
                                 size="sm"
+                                id={`mcp-share-${server.id}`}
                                 aria-label={`${t`All Micos by default`} · ${server.name}`}
                                 checked={server.allMicos}
                                 disabled={!assignmentsReady || (!server.enabled && !server.allMicos) || saving}
@@ -860,7 +918,7 @@ export function McpServersOverlay({
                             </label>
                           )}
                           {bots.length > 0 ? (
-                            <div role="group" aria-label={server.name} className="flex flex-wrap items-center gap-1.5">
+                            <fieldset aria-label={server.name} className="flex min-w-0 flex-wrap items-center gap-1.5">
                               <span className="text-[11px] text-muted-foreground">
                                 <Trans>Micos:</Trans>
                               </span>
@@ -873,7 +931,7 @@ export function McpServersOverlay({
                                     type="button"
                                     variant={allowed ? "default" : "outline"}
                                     size="xs"
-                                    className="h-auto min-h-8 max-w-full whitespace-normal py-1"
+                                    className={embedded ? "h-auto min-h-9 max-w-full whitespace-normal wrap-anywhere py-1" : "h-auto min-h-8 max-w-full whitespace-normal py-1"}
                                     aria-pressed={allowed}
                                     aria-busy={access.busyKey === `${bot.id}:${server.id}`}
                                     disabled={!assignmentsReady || (!server.enabled && !allowed) || saving}
@@ -890,7 +948,7 @@ export function McpServersOverlay({
                                   </Button>
                                 );
                               })}
-                            </div>
+                            </fieldset>
                           ) : null}
                         </div>
                         <div className="mt-3 flex flex-wrap gap-2">
@@ -921,7 +979,8 @@ export function McpServersOverlay({
                             type="button"
                             variant="outline"
                             size="sm"
-                            onClick={() => startEditing(server)}
+                            disabled={saving}
+                            onClick={() => onRequestLeave ? onRequestLeave(() => startEditing(server)) : startEditing(server)}
                           >
                             <Trans>Edit</Trans>
                           </Button>
@@ -964,7 +1023,7 @@ export function McpServersOverlay({
               )}
             </div>
           </div>
-        </div>
+        </ServerLayout>
     </>
   );
   if (embedded) return <ExpandedSettings>{content}</ExpandedSettings>;

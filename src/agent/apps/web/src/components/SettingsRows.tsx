@@ -62,13 +62,13 @@ export function SettingsRow({
 }) {
   return (
     <div className="rk-settings-row px-4 py-3" data-layout={layout}>
-      <div className="flex min-h-9 flex-wrap items-center justify-between gap-x-4 gap-y-2">
-        <div className="flex min-w-0 items-center gap-2 break-words text-[14px] text-foreground">
+      <div className="rk-setting-line flex min-h-9 flex-wrap items-center justify-between gap-x-4 gap-y-2">
+        <div className="rk-setting-label flex min-w-0 items-center gap-2 break-words text-[14px] text-foreground">
           <div className="min-w-0">{label}{description ? <p className="rk-settings-description mt-1 text-[13px] leading-[1.4] text-muted-foreground">{description}</p> : null}</div>
           {help && <InfoTooltip label={help.label} icon="info">{help.description}</InfoTooltip>}
         </div>
         {control ? (
-          <div className="flex max-w-full min-w-0 items-center gap-2">{control}</div>
+          <div className="rk-setting-control flex max-w-full min-w-0 items-center gap-2">{control}</div>
         ) : null}
       </div>
       {children}

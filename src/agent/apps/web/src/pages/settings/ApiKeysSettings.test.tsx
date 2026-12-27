@@ -52,6 +52,7 @@ vi.mock("@mycellios/ui-web", () => ({
   AlertDialogCancel: ({ variant, size, ...props }: any) => <button {...props} />,
   AlertDialogAction: ({ variant, size, ...props }: any) => <button data-confirm {...props} />,
 }));
+
 import { ApiKeysSettingsPanel } from "./ApiKeysSettings";
 
 const key = (id: string, name: string, usedByAgent = false) => ({
@@ -79,6 +80,7 @@ it("protects Agent's own key and revokes another only after confirmation", async
   const div = await render(<ApiKeysSettingsPanel accountId="owner" />);
   expect(rpc.list).toHaveBeenCalledWith({ expectedUserId: "owner" }, expect.objectContaining({ signal: expect.any(AbortSignal) }));
   expect(div.textContent).toContain("https://www.mycellios.com/v1");
+  expect(div.textContent).toMatch(/Your keys.*My app.*Create a key/s);
   expect(div.textContent).toContain("Used by Mycellios Agent");
   const revoke = buttons(div, "Revoke");
   expect(revoke).toHaveLength(1);
@@ -94,17 +96,22 @@ it("protects Agent's own key and revokes another only after confirmation", async
 it("shows a new secret once and forgets it when dismissed", async () => {
   rpc.list.mockResolvedValue({ accountWideAvailable: true, apiBaseUrl: "https://www.mycellios.com/v1", keys: [] });
   rpc.create.mockResolvedValue({ key: key("cli", "CLI"), secret: "myc_live_cli_secret-value-for-test" });
-  const div = await render(<ApiKeysSettingsPanel accountId="owner" />);
+  const onFormStateChange = vi.fn();
+  const div = await render(<ApiKeysSettingsPanel accountId="owner" onFormStateChange={onFormStateChange} />);
   const input = div.querySelector<HTMLInputElement>('input[aria-label="Key name"]')!;
   await act(async () => {
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, "CLI");
     input.dispatchEvent(new Event("input", { bubbles: true }));
   });
+  expect(onFormStateChange).toHaveBeenLastCalledWith({ busy: false, dirty: true, oneTimeKey: false });
   await act(async () => div.querySelector("form")!.requestSubmit());
+  expect(onFormStateChange).toHaveBeenLastCalledWith({ busy: false, dirty: false, oneTimeKey: true });
   expect(rpc.create).toHaveBeenCalledWith({ expectedUserId: "owner", name: "CLI" });
+  expect(document.activeElement).toBe(div.querySelector("input[readonly]"));
   expect(div.querySelector<HTMLInputElement>('input[readonly]')!.value).toBe("myc_live_cli_secret-value-for-test");
   await act(async () => buttons(div, "Done")[0]!.click());
   expect(div.innerHTML).not.toContain("secret-value-for-test");
+  expect(onFormStateChange).toHaveBeenLastCalledWith({ busy: false, dirty: false, oneTimeKey: false });
 });
 
 it("explains a signed-out account without calling the API", async () => {
@@ -253,4 +260,14 @@ it("creates an account key without a visible Mico or a completed Space read", as
   await act(async () => div.querySelector("form")!.requestSubmit());
   expect(rpc.create).toHaveBeenCalledExactlyOnceWith({ expectedUserId: "owner", name: "Wide", accountWide: true });
   expect(mico.create).not.toHaveBeenCalled();
+});
+
+it.each(["account", "mico"])("does not claim there are no keys after a failed %s read", async (source) => {
+  rpc.list.mockResolvedValue({ keys: [] });
+  (source === "account" ? rpc : mico).list.mockRejectedValueOnce(new Error("offline"));
+  const div = await render(<ApiKeysSettingsPanel accountId="owner" />);
+  expect(div.querySelector('[role="alert"]')?.textContent).toContain("Could not load");
+  expect(div.textContent).not.toContain("You have no API keys yet.");
+  await act(async () => buttons(div, "Retry")[0]!.click());
+  expect(div.textContent).toContain("You have no API keys yet.");
 });

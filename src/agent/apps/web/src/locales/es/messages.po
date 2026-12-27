@@ -10366,7 +10366,7 @@ msgid "Also on battery"
 msgstr "También con batería"
 
 msgid "Application behavior"
-msgstr "Comportamiento de la aplicación"
+msgstr "Inicio y comportamiento"
 
 msgid "Blue"
 msgstr "Azul"
@@ -10417,7 +10417,7 @@ msgid "Dynamic Island"
 msgstr "Isla dinámica"
 
 msgid "Each theme remembers its own background. Text stays readable."
-msgstr "Cada tema conserva su propio fondo. El texto se mantiene legible."
+msgstr "Los temas claro y oscuro guardan fondos distintos."
 
 msgid "Follow activity on every connected screen."
 msgstr "Sigue la actividad en todas las pantallas conectadas."
@@ -10603,7 +10603,7 @@ msgid "The font used in code blocks and the terminal."
 msgstr "La fuente de los bloques de código y del terminal."
 
 msgid "Tints your message bubbles on this device."
-msgstr "Tiñe las burbujas de tus mensajes en este dispositivo."
+msgstr "Cambia el color de tus mensajes en este dispositivo."
 
 msgid "Transcribe and speak on this PC. Download once when you choose."
 msgstr "Transcribe y habla en este PC. Descarga los modelos una vez, cuando tú elijas."
@@ -10627,7 +10627,7 @@ msgid "Theme"
 msgstr "Tema"
 
 msgid "Light or dark colors. System follows your device."
-msgstr "Colores claros u oscuros. Sistema sigue el ajuste de tu dispositivo."
+msgstr "Elige Sistema para usar el tema de tu dispositivo."
 
 msgid "Menus, buttons and messages use this language."
 msgstr "Los menús, botones y mensajes se muestran en este idioma."
@@ -10636,7 +10636,7 @@ msgid "The size of text and controls in Mycellios."
 msgstr "El tamaño del texto y los controles en Mycellios."
 
 msgid "Show agent steps"
-msgstr "Mostrar pasos del agente"
+msgstr "Mostrar los pasos del Mico"
 
 msgid "Open reasoning, tool steps and memory changes by default for each turn."
 msgstr "Abre por defecto el razonamiento, los pasos de herramientas y los cambios de recuerdos de cada turno."
@@ -10905,7 +10905,7 @@ msgid "Open Mico settings"
 msgstr "Ajustes del Mico"
 
 msgid "Default on this device. Each Mico can follow it or use its own preference."
-msgstr "Preferencia de este dispositivo. Cada Mico puede usarla o tener la suya."
+msgstr "Se aplica en este dispositivo. Puedes elegir otra opción para cada Mico."
 
 msgid "Messages while {0} works"
 msgstr "Mensajes mientras trabaja {0}"
@@ -11369,7 +11369,7 @@ msgid "Chat order"
 msgstr "Orden de los chats"
 
 msgid "Choose how conversations are shown. Automatic orders keep your saved manual order."
-msgstr "Elige cómo se muestran las conversaciones. El orden manual se conserva."
+msgstr "El orden automático conserva tu orden manual por si quieres recuperarlo."
 
 msgid "Group unread"
 msgstr "No leídos aparte"
@@ -11715,7 +11715,7 @@ msgstr "Cambiar de modelo automáticamente"
 
 #: src/pages/settings/MicoBehaviorSettings.tsx
 msgid "When a Mico's provider is unavailable, try the backups saved in Models, then your other connections, one after another."
-msgstr "Cuando el proveedor de un Mico no esté disponible, prueba los respaldos guardados en Modelos y después tus otras conexiones, uno tras otro."
+msgstr "Si falla el proveedor, el Mico prueba primero los modelos de respaldo guardados y después las demás conexiones, en orden."
 
 #: src/pages/settings/MicoBehaviorSettings.tsx
 msgid "New Micos and Micos using the default follow this value. Defaults apply to your account; Apply to all affects only your Micos in this space."
@@ -13304,7 +13304,7 @@ msgid "Natural"
 msgstr "Natural"
 
 msgid "Natural shares a brief first step. Classic goes straight to the result. Both keep replies short unless you ask for detail."
-msgstr "Natural indica brevemente el primer paso. Clásico va directo al resultado. Ambos responden de forma breve, salvo que pidas más detalle."
+msgstr "Natural anticipa el primer paso. Clásico va directo al resultado. Los dos responden de forma breve, salvo que pidas más detalle."
 
 msgid "Just this Mico"
 msgstr "Solo este Mico"
@@ -18358,7 +18358,7 @@ msgstr "Instrucciones para todos los Micos"
 
 #: src/pages/settings/MicoBehaviorSettings.tsx
 msgid "Added to every conversation with your Micos, for example the language to reply in or habits like planning first. A Mico's own instructions take precedence when they conflict."
-msgstr "Se añaden a todas las conversaciones con tus Micos, por ejemplo el idioma en que deben responder o hábitos como planificar primero. Si chocan, mandan las instrucciones propias de cada Mico."
+msgstr "Indica cómo quieres que respondan todos tus Micos. Si hay un conflicto, tienen prioridad las instrucciones de cada Mico."
 
 #: src/pages/settings/MicoBehaviorSettings.tsx
 msgid "Always reply in English. Before a long task, share a short plan."
@@ -20066,7 +20066,7 @@ msgid "A Mico"
 msgstr "Un Mico"
 
 msgid "Keys let your own apps, scripts and agents reach Mycellios. Choose what each key may do when you create it; it cannot be widened later."
-msgstr "Las claves permiten que tus propias apps, scripts y agentes lleguen a Mycellios. Elige qué puede hacer cada clave al crearla; después no se puede ampliar."
+msgstr "Conecta tus aplicaciones, scripts y agentes a Mycellios. Elige bien los permisos de cada clave, porque no podrás ampliarlos después."
 
 msgid "Expires {expiresOn}"
 msgstr "Caduca el {expiresOn}"
@@ -20195,11 +20195,11 @@ msgstr "Configurar respaldos"
 
 #: src/pages/settings/MicoBehaviorSettings.tsx
 msgid "Allow paid backups"
-msgstr "Permitir copias de pago"
+msgstr "Permitir modelos de respaldo de pago"
 
 #: src/pages/settings/MicoBehaviorSettings.tsx
 msgid "When a Mico needs a backup that bills you (pay per use or Credits) and you did not choose it in Models, use it without asking. The reply says what it cost. Off by default: the Mico asks first."
-msgstr "Cuando un Mico necesita una copia que te cobra (pago por uso o Créditos) y no la elegiste en Modelos, la usa sin preguntar. La respuesta dice cuánto costó. Desactivado por defecto: el Mico pregunta antes."
+msgstr "Permite usar sin preguntar un modelo de pago que no elegiste en Modelos. El Mico indica el coste en la respuesta, ya sea por uso o en Créditos. Por defecto, pide permiso."
 
 #: src/pages/settings/MicoBehaviorSettings.tsx
 msgid "Enabled for {automaticCount} of {total}"
@@ -20880,7 +20880,7 @@ msgstr "Usar chat distribuido"
 
 #: src/pages/SettingsOverlay.tsx
 msgid "Account settings"
-msgstr "Ajustes de la cuenta"
+msgstr "Ajustes"
 
 #: src/pages/settings/ProfileOverview.tsx
 msgid "Activity here"
@@ -21433,7 +21433,7 @@ msgid "Snoozed"
 msgstr "Pospuesto"
 
 msgid "Pause reviews and alerts across your account. A primary Mico limits this Space to its own private chats."
-msgstr "Pausa las revisiones y los avisos en toda tu cuenta. Si eliges un Mico principal, en este Espacio solo se revisarán tus chats privados con él."
+msgstr "Desactívalo para pausar las revisiones y los avisos en toda la cuenta. Si eliges un Mico principal, en este espacio solo revisará tus chats privados con él."
 
 msgid "Proactivity is paused."
 msgstr "La proactividad está en pausa."
@@ -22645,3 +22645,19 @@ msgstr "Vincular rutina"
 
 msgid "Could not change the routine link."
 msgstr "No se pudo cambiar el vínculo de la rutina."
+
+#: src/pages/SettingsOverlay.tsx
+msgid "Micos and tools"
+msgstr "Micos y herramientas"
+
+#: src/pages/SettingsOverlay.tsx
+msgid "API"
+msgstr "API"
+
+#: src/pages/settings/SettingsJumpMenu.tsx
+msgid "Jump to…"
+msgstr "Ir a…"
+
+#: src/pages/settings/GeneralPreferences.tsx
+msgid "How do I show “Mycellios” in the console?"
+msgstr "¿Cómo muestro «Mycellios» en la consola?"

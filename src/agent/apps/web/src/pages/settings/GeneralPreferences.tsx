@@ -1,26 +1,29 @@
-import { LoadingSkeleton } from "../../components/LoadingSkeleton";
 import { useLingui } from "@lingui/react/macro";
 import type { DesktopBehaviorSettings } from "@mycellios/contracts";
-import { Label, OptionSelect, Switch } from "@mycellios/ui-web";
+import { Button, Label, OptionSelect, Switch } from "@mycellios/ui-web";
+import { Check } from "lucide-react";
 import { useEffect, useId, useState } from "react";
-import { SettingsGroup, SettingsRow } from "../../components/SettingsRows";
+import { LoadingSkeleton } from "../../components/LoadingSkeleton";
 import { MycelliosWordmark } from "../../components/MycelliosBrand";
+import { SettingsGroup, SettingsRow } from "../../components/SettingsRows";
 import { desktopBridge } from "../../lib/desktop";
-import { AndroidAppLockSettings } from "./AndroidAppLockSettings";
+import { CHAT_COLORS, CODE_FONTS, colorForeground, type GeneralPreferences, INTERFACE_FONTS, setGeneralPreferences, useGeneralPreferences } from "../../lib/general-preferences";
 import { useQueryUserId } from "../../lib/query";
-import { CHAT_COLORS, CODE_FONTS, INTERFACE_FONTS, setGeneralPreferences, useGeneralPreferences, type GeneralPreferences } from "../../lib/general-preferences";
+import { AndroidAppLockSettings } from "./AndroidAppLockSettings";
 
 function ColorChoice({ label, value, onChange, swatches = false }: { label: string; value: string; onChange: (color: string) => void; swatches?: boolean }) {
   const { t } = useLingui();
   const names = [t`Rose`, t`Peach`, t`Gold`, t`Green`, t`Blue`, t`Purple`, t`Pink`, t`Sand`, t`Grey`, t`White`];
-  return swatches ? <div role="group" aria-label={label} className="rk-settings-swatches">
-    {["default", ...CHAT_COLORS].map((color, i) => <button key={color} type="button"
+  return swatches ? <fieldset aria-label={label} className="rk-settings-swatches min-w-0">
+    {["default", ...CHAT_COLORS].map((color, i) => <Button variant="ghost" size="icon" key={color} type="button"
       aria-label={i === 0 ? t`Default` : names[i - 1]} aria-pressed={value === color}
       title={i === 0 ? t`Default` : names[i - 1]} onClick={() => onChange(color)}
-      style={color === "default" ? undefined : { "--swatch-color": color } as React.CSSProperties}>
-      <span className={color === "default" ? "rk-settings-swatch-default" : ""} />
-    </button>)}
-  </div> : <OptionSelect aria-label={label} value={value}
+      style={color === "default" ? undefined : { "--swatch-color": color, "--swatch-foreground": colorForeground(color) } as React.CSSProperties}>
+      <span className={color === "default" ? "rk-settings-swatch-default" : ""}>
+        {value === color && <Check aria-hidden size={14} strokeWidth={3} />}
+      </span>
+    </Button>)}
+  </fieldset> : <OptionSelect aria-label={label} value={value}
     options={[{ value: "default", label: t`Default` }, ...CHAT_COLORS.map((color, i) => ({ value: color, label: names[i]! }))]}
     onValueChange={onChange} />;
 }
@@ -66,11 +69,11 @@ export function AppearanceExtras() {
       control={<ColorChoice label={t`Chat color`} value={value.chatColor} onChange={chatColor => save({ chatColor })} />} />
     <SettingsRow label={t`Chat background`} description={t`Each theme remembers its own background. Text stays readable.`}
       control={<ColorChoice label={t`Chat background`} value={value[backgroundKey]} onChange={color => save({ [backgroundKey]: color })} />} />
-    <SettingsRow label={t`Interface font`} description={t`The font used for menus and messages.`}
+    <SettingsRow label={t`Interface font`}
       control={<OptionSelect aria-label={t`Interface font`} value={value.interfaceFont}
         options={[...new Set([...INTERFACE_FONTS, ...fonts, value.interfaceFont])].map(font => ({ value: font, label: font === "system-ui" ? t`System default` : font }))}
         onValueChange={interfaceFont => save({ interfaceFont })} />} />
-    <SettingsRow label={t`Code font`} description={t`The font used in code blocks and the terminal.`}
+    <SettingsRow label={t`Code font`}
       control={<OptionSelect aria-label={t`Code font`} value={value.codeFont}
         options={[...new Set([...CODE_FONTS, ...fonts, value.codeFont])].map(font => ({ value: font, label: font === "monospace" ? t`System default` : font }))}
         onValueChange={codeFont => save({ codeFont })} />} />
@@ -80,9 +83,9 @@ export function AppearanceExtras() {
           <MycelliosWordmark compact />
           {t`Preview`}
         </figcaption>
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <code className="rounded-md bg-muted px-2 py-1 font-mono text-sm">console.log("Mycellios")</code>
-          <span className="rk-appearance-preview-bubble rounded-lg px-3 py-1 text-sm">{t`You`}</span>
+        <div className="flex flex-col items-start gap-2 text-sm">
+          <span className="rk-appearance-preview-bubble self-end rounded-lg px-3 py-1.5">{t`How do I show “Mycellios” in the console?`}</span>
+          <code className="rounded-md bg-muted px-2 py-1 font-mono">console.log("Mycellios")</code>
         </div>
       </figure>
     </div>

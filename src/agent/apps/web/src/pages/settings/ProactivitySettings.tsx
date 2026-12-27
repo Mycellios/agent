@@ -1,4 +1,3 @@
-import { useEffect, useRef, useState } from "react";
 import { useLingui } from "@lingui/react/macro";
 import type {
   AssistanceOffer,
@@ -7,9 +6,12 @@ import type {
   FollowUpSettings,
 } from "@mycellios/contracts";
 import { Button, Input, OptionSelect, Switch, Textarea } from "@mycellios/ui-web";
-import { SettingsGroup, SettingsRow } from "../../components/SettingsRows";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@mycellios/ui-web/components/ui/tabs";
+import { useEffect, useRef, useState } from "react";
 import { LoadingSkeleton } from "../../components/LoadingSkeleton";
+import { SettingsGroup, SettingsRow } from "../../components/SettingsRows";
 import { useSpaceRpc } from "../../lib/space-rpc";
+import { settingsMatch } from "./navigation";
 
 type Change = AssistanceUpdate["change"];
 type Save = (change: Change) => void;
@@ -160,7 +162,11 @@ function Offer({
 export function ProactivitySettings({
   openList = false,
   onLeaveList,
+  searchTarget,
+  onBusyChange,
 }: {
+  searchTarget?: string;
+  onBusyChange?: (busy: boolean) => void;
   openList?: boolean;
   onLeaveList?: () => void;
 }) {
@@ -168,8 +174,19 @@ export function ProactivitySettings({
   const client = useSpaceRpc();
   const [tab, setTab] = useState(openList ? "list" : "topics");
   useEffect(() => {
-    if (openList) setTab("list");
-  }, [openList]);
+    if (openList) {
+      setTab("list");
+      return;
+    }
+    if (!searchTarget) return;
+    const targets = [
+      ["sources", [t`Sources`, t`Read replies and approvals in Gmail`, t`GitHub checks`, t`Private AI drafts`, "gmail github drafts mailbox composio fuentes buzón borradores"]],
+      ["alerts", [t`Alerts`, t`Private alerts`, t`Send me suggestions`, t`Time zone`, "timing alerts suggestions horario avisos alertas sugerencias zona horaria"]],
+      ["list", [t`Follow-ups`, t`Private follow-ups`, "history historial"]],
+    ] as const;
+    const match = targets.find(([, labels]) => settingsMatch({ label: labels.join(" ") }, searchTarget));
+    setTab(match?.[0] ?? "topics");
+  }, [openList, searchTarget]);
   const [loaded, setLoaded] = useState<{
     client: typeof client;
     view: AssistanceView;
@@ -211,6 +228,9 @@ export function ProactivitySettings({
     };
   }, [client]);
   const view = loaded?.client === client ? loaded.view : null;
+  const saving = busy && view !== null;
+  useEffect(() => { onBusyChange?.(saving); }, [onBusyChange, saving]);
+  useEffect(() => () => onBusyChange?.(false), [onBusyChange]);
   const noticeId = view?.noticeId;
   useEffect(() => {
     if (tab !== "list" || !noticeId) return;
@@ -283,31 +303,28 @@ export function ProactivitySettings({
             : t`Checks are paused. Review automatic memory, Mico permissions and server availability.`}
         </p>
       )}
-      <div className="flex flex-wrap gap-1">
-        {(
-          [
+      <Tabs
+        className="@container min-w-0 gap-5"
+        value={tab}
+        onValueChange={(key) => {
+          if (typeof key !== "string") return;
+          setTab(key);
+          if (openList && key !== "list") onLeaveList?.();
+        }}
+      >
+        <TabsList aria-label={t`Proactivity`} className="grid w-full grid-cols-2 group-data-horizontal/tabs:h-auto @min-[560px]:grid-cols-4">
+          {([
             ["topics", t`Topics`],
             ["list", t`Follow-ups`],
             ["alerts", t`Alerts`],
             ["sources", t`Sources`],
-          ] as const
-        ).map(([key, label]) => (
-          <Button
-            key={key}
-            size="sm"
-            aria-pressed={key === tab}
-            variant={key === tab ? "secondary" : "ghost"}
-            onClick={() => {
-              setTab(key);
-              if (openList && key !== "list") onLeaveList?.();
-            }}
-          >
-            {label}
-          </Button>
-        ))}
-      </div>
-      {tab === "topics" && (
-        <>
+          ] as const).map(([key, label]) => (
+            <TabsTrigger key={key} value={key} className="min-h-11 min-w-0 whitespace-normal wrap-anywhere">
+              {label}
+            </TabsTrigger>
+          ))}
+        </TabsList>
+        <TabsContent keepMounted value="topics" className="min-w-0 space-y-5">
           <SettingsGroup title={t`Topics`}>
             {(["commitment", "waiting", "goal", "idea"] as const).map((key) => (
               <SettingsRow
@@ -337,7 +354,7 @@ export function ProactivitySettings({
                     { value: "", label: t`None` },
                     ...bots.map((b) => ({
                       value: b.id,
-                      label: b.name + " · " + b.model,
+                      label: `${b.name} · ${b.model}`,
                     })),
                   ]}
                   onValueChange={(id) =>
@@ -378,10 +395,8 @@ export function ProactivitySettings({
             />
           )}
           <p className="text-sm text-muted-foreground">{t`After a minute of inactivity, up to 12 main chat reviews per day share the automatic memory budget. Local checks compare recent private plans without additional model calls.`}</p>
-        </>
-      )}
-      {tab === "list" && (
-        <>
+        </TabsContent>
+        <TabsContent keepMounted value="list" className="min-w-0 space-y-5">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <p>{t`Private follow-ups`}</p>
             {view.canCheck && (
@@ -449,7 +464,7 @@ export function ProactivitySettings({
             </p>
           )}
           {view.offers.map((item) => (
-            <Offer key={item.id+":"+!!item.generated} item={item} save={save} busy={busy} zone={view.zone} />
+            <Offer key={`${item.id}:${!!item.generated}`} item={item} save={save} busy={busy} zone={view.zone} />
           ))}
           {view.history.length > 0 && (
             <SettingsGroup title={t`History · 14 days`}>
@@ -473,9 +488,8 @@ export function ProactivitySettings({
               >{t`Reset feedback and stopped types`}</Button>
             </SettingsGroup>
           )}
-        </>
-      )}
-      {tab === "alerts" && (
+        </TabsContent>
+        <TabsContent value="alerts" className="min-w-0 space-y-5">
         <SettingsGroup title={t`Private alerts`}>
           {primary && !view.confirm && (
             <>
@@ -534,7 +548,7 @@ export function ProactivitySettings({
                     .filter((i) => (key === "startHour" ? i < settings.endHour : i > settings.startHour))
                     .map((i) => ({
                       value: String(i),
-                      label: String(i).padStart(2, "0") + ":00",
+                      label: `${String(i).padStart(2, "0")}:00`,
                     }))}
                   onValueChange={(v) => topics({ [key]: Number(v) })}
                 />
@@ -554,8 +568,8 @@ export function ProactivitySettings({
             }
           />
         </SettingsGroup>
-      )}
-      {tab === "sources" && (
+        </TabsContent>
+        <TabsContent value="sources" className="min-w-0 space-y-5">
         <SettingsGroup title={t`Sources`}>
           <SettingsRow
             label={t`Private chats`}
@@ -732,7 +746,8 @@ export function ProactivitySettings({
             >{t`Remove mailbox`}</Button>
           )}
         </SettingsGroup>
-      )}
+        </TabsContent>
+      </Tabs>
     </div>
   );
 }

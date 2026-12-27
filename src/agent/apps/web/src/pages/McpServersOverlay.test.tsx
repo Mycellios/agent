@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import type { McpServer } from "@mycellios/contracts";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import type { ReactNode } from "react";
+import type { ComponentProps, ReactNode } from "react";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { beforeEach, expect, it, vi } from "vitest";
@@ -105,7 +105,7 @@ vi.mock("@mycellios/ui-web", async () => {
           onClick: () => onCheckedChange(!checked),
         }),
     ],
-    ["Input", () => null],
+    ["Input", (props: ComponentProps<"input">) => createElement("input", props)],
     ["Textarea", () => null],
     ["toast", { success: vi.fn(), error: vi.fn() }],
   ]);
@@ -144,6 +144,7 @@ function server(id: string, status = "unknown") {
 
 it("runs embedded MCP actions in the edited space", async () => {
   const endpoint = server("edited-space-server");
+  const onFormStateChange = vi.fn();
   mocks.list.mockResolvedValue([endpoint]);
   mocks.test.mockClear();
   boundTest.mockResolvedValue(endpoint);
@@ -153,17 +154,28 @@ it("runs embedded MCP actions in the edited space", async () => {
     await act(async () => root.render(
       <QueryClientProvider client={client}>
         <SpaceRpcProvider spaceId="edited-space">
-          <McpServersOverlay embedded onClose={() => {}} />
+          <McpServersOverlay embedded onClose={() => {}} onFormStateChange={onFormStateChange} />
         </SpaceRpcProvider>
       </QueryClientProvider>,
     ));
     await vi.waitFor(() => expect(host.textContent).toContain("Test connection"));
+    expect(host.textContent).toMatch(/Configured servers.*Test connection.*Add server.*Advanced/s);
     const button = [...host.querySelectorAll("button")].find(
       (candidate) => candidate.textContent?.includes("Test connection"),
     );
     await act(async () => button?.click());
     expect(boundTest).toHaveBeenCalledWith({ id: endpoint.id });
     expect(mocks.test).not.toHaveBeenCalled();
+    expect(onFormStateChange).toHaveBeenLastCalledWith({ busy: false, dirty: false });
+    const field = host.querySelector<HTMLInputElement>("#mcp-name")!;
+    const type = async (text: string) => act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(field, text);
+      field.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await type("Local example");
+    expect(onFormStateChange).toHaveBeenLastCalledWith({ busy: false, dirty: true });
+    await type("");
+    expect(onFormStateChange).toHaveBeenLastCalledWith({ busy: false, dirty: false });
   } finally {
     await act(async () => root.unmount());
   }

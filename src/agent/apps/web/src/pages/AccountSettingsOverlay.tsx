@@ -1,4 +1,3 @@
-import { AppearanceExtras, ConversationExtras, DevicePrivacySettings, ExternalLinksPreference } from "./settings/GeneralPreferences";
 import { Trans, useLingui } from "@lingui/react/macro";
 import type { AccountSecurity } from "@mycellios/contracts";
 import {
@@ -19,22 +18,16 @@ import {
   ToggleGroupItem,
 } from "@mycellios/ui-web";
 import { Disclosure } from "@mycellios/ui-web/components/ui/disclosure";
-
-import type { RefObject, ReactNode } from "react";
-import { useSignOut } from "../lib/sign-out";
-import { appPath } from "../lib/app-path";
-import { MobileSessions } from "./settings/MobileSessions";
-import { SignInMethodsSettings } from "./settings/SignInMethodsSettings";
+import { Check } from "lucide-react";
+import type { ReactNode, RefObject } from "react";
 import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 import { AccountAccess } from "../components/AccountAccess";
 import { SuccessPop } from "../components/ai/primitives";
 import { DesktopUpdateSection } from "../components/DesktopUpdates";
 import { PasskeySettings } from "../components/PasskeySettings";
-import { SettingsGroup, SettingsLabel, SettingsRow } from "../components/SettingsRows";
-import { AgentUsageSettings } from "./AgentUsageSettings";
-import { SkillLibrarySettings } from "./SkillLibrarySettings";
+import { SettingsGroup, SettingsRow } from "../components/SettingsRows";
+import { appPath } from "../lib/app-path";
 import { authClient } from "../lib/auth";
-import { useDeveloperMode } from "../lib/developer-mode";
 import type { BotsSidebarDensity } from "../lib/bots-sidebar-density-pref";
 import {
   getBotsSidebarDensity,
@@ -46,6 +39,7 @@ import {
   setComposerEnterToSend,
   subscribeComposerEnterToSend,
 } from "../lib/composer-enter-to-send-pref";
+import { useDeveloperMode } from "../lib/developer-mode";
 import { setUiLocale } from "../lib/i18n";
 import { getInterfaceSize, INTERFACE_SIZES, setInterfaceSize } from "../lib/interface-size";
 import { localTimezone, sameTimeZone, timezoneOptions } from "../lib/local-timezone";
@@ -59,6 +53,7 @@ import {
   getResponseStreamingPreference,
   setResponseStreamingPreference,
 } from "../lib/response-streaming";
+import { useSignOut } from "../lib/sign-out";
 import {
   getToolActivityPreference,
   setToolActivityPreference,
@@ -69,6 +64,11 @@ import { getUiAppearancePreference, setUiAppearance } from "../lib/ui-appearance
 import type { UiLocalePreference } from "../lib/ui-locale";
 import { readUiLocalePreference, UI_LOCALE_LABELS, UI_LOCALES } from "../lib/ui-locale";
 import { authErrorText } from "../lib/user-error";
+import { AgentUsageSettings } from "./AgentUsageSettings";
+import { SkillLibrarySettings } from "./SkillLibrarySettings";
+import { AppearanceExtras, ConversationExtras, DevicePrivacySettings, ExternalLinksPreference } from "./settings/GeneralPreferences";
+import { MobileSessions } from "./settings/MobileSessions";
+import { SignInMethodsSettings } from "./settings/SignInMethodsSettings";
 
 export type SettingsGeneralProps = {
   profileOverview?: (onEdit: () => void, busy: boolean) => ReactNode;
@@ -218,7 +218,7 @@ export function GeneralSettingsPanels({
   }
 
   return (
-    <div className={mode === "profile" ? "space-y-8" : "rk-general-settings space-y-6"}>
+    <div className={mode === "profile" ? "rk-profile-settings space-y-8" : "rk-general-settings space-y-6"}>
       {mode === "profile" && profileOverview?.(() => {
         setNameDraft(account.label === email ? "" : displayName(name, "")); setNameError(null); setEditingName(true);
       }, namePending || signingOut)}
@@ -259,7 +259,7 @@ export function GeneralSettingsPanels({
                 {nameError}
               </p>
             ) : null}
-            <div className="flex items-center gap-3">
+            <div className="flex flex-wrap items-center gap-3">
               <Button type="submit" disabled={namePending || !nameDraft.trim()}>
                 <Trans>Save</Trans>
               </Button>
@@ -328,12 +328,10 @@ export function GeneralSettingsPanels({
         />
         <SettingsRow
           label={<Trans>Language</Trans>}
-          description={t`Menus, buttons and messages use this language.`}
           control={<UiLocalePicker value={locale} onChange={chooseLocale} />}
         />
         <SettingsRow
           label={<Label htmlFor={interfaceSizeId}>{t`Interface size`}</Label>}
-          description={t`The size of text and controls in Mycellios.`}
           control={
             <OptionSelect
               id={interfaceSizeId}
@@ -740,9 +738,44 @@ function SettingsPasswordInput({
 
 function AppearancePicker({ value, onChange }: { value: AppearancePreference; onChange: (next: AppearancePreference) => void }) {
   const { t } = useLingui();
-  return <OptionSelect aria-label={t`Theme`} data-testid="ui-appearance-select" value={value} className="w-44 max-w-full"
-    options={[{ value: "system", label: t`System` }, { value: "light", label: t`Light` }, { value: "dark", label: t`Dark` }]}
-    onValueChange={value => onChange(value as AppearancePreference)} />;
+  const themes = [
+    { id: "system", label: t`System` },
+    { id: "light", label: t`Light` },
+    { id: "dark", label: t`Dark` },
+  ] as const;
+  return (
+    <ToggleGroup
+      aria-label={t`Theme`}
+      data-testid="ui-appearance-select"
+      className="rk-theme-picker"
+      value={[value]}
+      onValueChange={([next]) => {
+        const theme = themes.find(item => item.id === next);
+        if (theme) onChange(theme.id);
+      }}
+    >
+      {themes.map(({ id, label }) => (
+        <ToggleGroupItem key={id} value={id} data-testid={`ui-appearance-${id}`}>
+          <span aria-hidden="true" className="rk-theme-preview">
+            {id !== "dark" && <ThemeSample scheme="light" />}
+            {id !== "light" && <ThemeSample scheme="dark" />}
+            {value === id && <Check className="rk-theme-check size-4" strokeWidth={3} />}
+          </span>
+          {label}
+        </ToggleGroupItem>
+      ))}
+    </ToggleGroup>
+  );
+}
+
+// Use the actual sidebar, message and composer tokens for both halves of System.
+function ThemeSample({ scheme }: { scheme: "light" | "dark" }) {
+  return (
+    <span className="rk-theme-sample" data-theme={scheme}>
+      <span className="rk-theme-rail" />
+      <span className="rk-theme-chat"><span /></span>
+    </span>
+  );
 }
 
 function UiLocalePicker({

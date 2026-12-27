@@ -20,7 +20,9 @@ vi.mock("../lib/developer-mode", () => ({ useDeveloperMode: () => [developer.ena
 
 vi.mock("@mycellios/ui-web", () => ({
   BotAvatar: () => <span aria-hidden="true" />,
-  Label: (props: React.ComponentProps<"label">) => <label {...props} />,
+  Label: ({ children, htmlFor, ...props }: React.ComponentProps<"label">) => (
+    <label htmlFor={htmlFor} {...props}>{children}</label>
+  ),
   Switch: ({ checked, onCheckedChange, ...props }: React.ComponentProps<"button"> & { checked: boolean; onCheckedChange: (value: boolean) => void }) => <button {...props} role="switch" aria-checked={checked} onClick={() => onCheckedChange(!checked)} />,
   Button: ({ children, ...props }: React.ComponentProps<"button">) => (
     <button type="button" {...props}>
@@ -64,14 +66,25 @@ vi.mock("@mycellios/ui-web", () => ({
 
 vi.mock("./AccountSettingsOverlay", () => ({
   ComputerSettingsPanel: () => null,
-  GeneralSettingsPanels: () => null,
+  GeneralSettingsPanels: ({ mode }: { mode: string }) => mode === "general" ? (
+    <div className="rk-general-settings">
+      <h2>Private name</h2>
+      <section data-slot="settings-group"><h3>Appearance</h3><input /></section>
+      <section data-slot="settings-group" hidden><h3>Hidden</h3></section>
+      <section data-slot="settings-section"><h3>Advanced</h3></section>
+    </div>
+  ) : null,
   UpdatesSettingsPanel: () => null,
   UsageSettingsPanel: () => <div data-testid="profile-usage-panel" />,
 }));
 // The PC list has its own component test.
 vi.mock("../components/PcDevices", () => ({ PcDevices: () => null }));
 // The Mico policy RPC has its own scoped component tests; this suite tests navigation.
-vi.mock("./settings/MicoBehaviorSettings", () => ({ MicoBehaviorSettings: () => null }));
+vi.mock("./settings/MicoBehaviorSettings", () => ({
+  MicoBehaviorSettings: ({ onDirtyChange }: { onDirtyChange: (dirty: boolean) => void }) => (
+    <textarea data-testid="mico-draft" onChange={event => onDirtyChange(Boolean(event.target.value))} />
+  ),
+}));
 vi.mock("./RunLogsSettingsPanel", () => ({
   RunLogsSettingsPanel: () => <p>Execution log panel</p>,
 }));
@@ -453,4 +466,99 @@ it("opens API keys from General directly", async () => {
     expect(onSectionChange).toHaveBeenCalledWith("api-keys");
     expect(view.container.textContent).toContain("Account keys panel");
   } finally { await view.cleanup(); }
+});
+
+it("groups authorized destinations and navigates filtered results with the keyboard", async () => {
+  const { container, cleanup } = await render({});
+  const search = container.querySelector<HTMLInputElement>('[data-testid="settings-search"]')!;
+  const key = async (key: string) => {
+    await act(async () => {
+      document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
+    });
+  };
+  const filter = async (value: string) => {
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(search, value);
+      search.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+  };
+  try {
+    expect([...container.querySelectorAll("[data-settings-group] h3")].map(node => node.textContent))
+      .toEqual(["Preferences", "Micos and tools", "Account", "API", "This computer"]);
+    search.focus();
+    await filter("Instructions for all Micos");
+    expect(navIds(container)).toEqual(["agents"]);
+    await filter("proactividad");
+    expect(navIds(container)).toEqual(["proactivity"]);
+    await filter("API");
+    expect(container.querySelectorAll("[data-settings-group=api] mark")).toHaveLength(3);
+    expect(navIds(container)[0]).toBe("api-keys");
+    await key("ArrowDown");
+    expect(document.activeElement).toBe(container.querySelector(".rk-settings-nav-item"));
+    await key("ArrowUp");
+    expect(document.activeElement).toBe(search);
+    await key("ArrowUp");
+    expect(document.activeElement).toBe([...container.querySelectorAll(".rk-settings-nav-item")].at(-1));
+    await key("Escape");
+    expect(document.activeElement).toBe(search);
+    expect(search.value).toBe("");
+    vi.stubGlobal("matchMedia", () => ({ matches: false }));
+    await filter("API keys");
+    const page = container.querySelector<HTMLElement>('[data-testid="settings-scroll"]')!;
+    page.scrollTop = 250;
+    await key("Enter");
+    expect(shownSection(container)).toBe("api-keys");
+    expect(page.scrollTop).toBe(0);
+    const back = container.querySelector<HTMLButtonElement>('[data-testid="settings-header"] button[aria-label="Back"]')!;
+    await act(async () => back.click());
+    expect(document.activeElement).toBe(container.querySelector('[data-testid="settings-nav-api-keys"]'));
+    expect(search.value).toBe("API keys");
+  } finally {
+    await cleanup();
+  }
+});
+
+it("jumps to a visible settings heading without navigating or replacing a draft", async () => {
+  const onSectionChange = vi.fn();
+  const view = await render({ section: "general", onSectionChange });
+  try {
+    const page = view.container.querySelector<HTMLElement>('[data-testid="settings-scroll"]')!;
+    const panel = page.querySelector<HTMLElement>(".rk-general-settings")!;
+    const draft = panel.querySelector("input")!;
+    draft.value = "unsaved";
+    const target = panel.querySelector<HTMLElement>('[data-slot="settings-section"] h3')!;
+    target.scrollIntoView = vi.fn();
+    const trigger = view.container.querySelector<HTMLButtonElement>('[data-testid="settings-jump"]')!;
+    trigger.focus();
+    await act(async () => trigger.click());
+    const items = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')];
+    expect(items.map(item => item.textContent)).toEqual(["Appearance", "Advanced"]);
+    await act(async () => items[1]!.click());
+    expect(target.scrollIntoView).toHaveBeenCalledWith({ block: "start" });
+    expect(document.activeElement).toBe(target);
+    expect(page.contains(draft)).toBe(true);
+    expect(draft.value).toBe("unsaved");
+    expect(onSectionChange).not.toHaveBeenCalled();
+  } finally { await view.cleanup(); }
+});
+
+it("drops a confirmed draft when Back hides the phone detail pane and the same section reopens", async () => {
+  vi.stubGlobal("matchMedia", () => ({ matches: false }));
+  const { container, cleanup } = await render({ section: "general" });
+  const openMicos = () => act(async () => container.querySelector<HTMLButtonElement>('[data-testid="settings-nav-agents"]')!.click());
+  const draft = () => container.querySelector<HTMLTextAreaElement>('[data-testid="mico-draft"]')!;
+  try {
+    await openMicos();
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(draft(), "Unsaved");
+      draft().dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await act(async () => container.querySelector<HTMLButtonElement>('[data-testid="settings-header"] button[aria-label="Back"]')!.click());
+    expect(draft().value).toBe("Unsaved");
+    const discard = [...container.querySelectorAll<HTMLButtonElement>('[role="alertdialog"] button')]
+      .find(button => button.textContent === "Discard changes")!;
+    await act(async () => discard.click());
+    await openMicos();
+    expect(draft().value).toBe("");
+  } finally { await cleanup(); }
 });

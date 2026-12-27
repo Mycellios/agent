@@ -2727,8 +2727,9 @@
   editor and its canonical skills editor. Keep Models, Voice, Approvals, Memory, Usage,
   Computer, Mobile and Updates connected to their existing services, with Billing
   and Logs gated by capability. Search matches field aliases and accents; Escape
-  clears a query before closing. Profile/model/voice/memory drafts use the shared
-  leave guard and saves block navigation while pending. Do not duplicate account
+  clears a query before closing. Profile, model, voice, memory, Mico, MCP and API
+  key drafts use the shared leave guard, including the one-time key display.
+  Saves block navigation while pending. Do not duplicate account
   connection editors or cross a Space boundary with the current Space's client.
   The account provider directory uses the existing main role for its compact
   default selector. A connection does not pick a default model. Keep host
@@ -2804,7 +2805,11 @@
   Web update checks share the existing guarded tracker; they never deploy servers
   or reload through open settings, unsaved work or calls. Desktop uses the installed package's
   real updater policy; do not fabricate channel/automatic-install permissions.
-  Account navigation shows all authorized sections directly. Models remain
+  Account navigation groups all authorized sections directly. Use the actual
+  panel width at the current interface zoom for list/detail navigation. Back
+  restores focus to the opener. General, Micos and Profile jump to visible
+  headings without replacing the form. Index translated field labels and
+  aliases, never account data, secrets or draft values. Models remain
   reachable from Micos, approvals from Computer use and usage from Billing.
   Settings sections stay visible under headings, including advanced fields,
   notification filters, account access, voice services, MCP and version details.

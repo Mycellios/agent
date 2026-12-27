@@ -9273,3 +9273,19 @@ msgstr "이메일 업데이트 확인"
 
 msgid "Check a calendar update"
 msgstr "캘린더 변경 사항 확인"
+
+#: src/pages/SettingsOverlay.tsx
+msgid "Micos and tools"
+msgstr "Micos 및 도구"
+
+#: src/pages/SettingsOverlay.tsx
+msgid "API"
+msgstr "API"
+
+#: src/pages/settings/SettingsJumpMenu.tsx
+msgid "Jump to…"
+msgstr "바로 가기…"
+
+#: src/pages/settings/GeneralPreferences.tsx
+msgid "How do I show “Mycellios” in the console?"
+msgstr "콘솔에 “Mycellios”를 표시하려면 어떻게 하나요?"

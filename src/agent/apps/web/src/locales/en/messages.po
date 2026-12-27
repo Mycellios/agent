@@ -22276,3 +22276,19 @@ msgstr "Link routine"
 
 msgid "Could not change the routine link."
 msgstr "Could not change the routine link."
+
+#: src/pages/SettingsOverlay.tsx
+msgid "Micos and tools"
+msgstr "Micos and tools"
+
+#: src/pages/SettingsOverlay.tsx
+msgid "API"
+msgstr "API"
+
+#: src/pages/settings/SettingsJumpMenu.tsx
+msgid "Jump to…"
+msgstr "Jump to…"
+
+#: src/pages/settings/GeneralPreferences.tsx
+msgid "How do I show “Mycellios” in the console?"
+msgstr "How do I show “Mycellios” in the console?"

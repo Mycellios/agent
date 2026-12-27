@@ -9471,3 +9471,19 @@ msgstr "Bekijk een update in je e-mail"
 
 msgid "Check a calendar update"
 msgstr "Bekijk een wijziging in je agenda"
+
+#: src/pages/SettingsOverlay.tsx
+msgid "Micos and tools"
+msgstr "Micos en hulpmiddelen"
+
+#: src/pages/SettingsOverlay.tsx
+msgid "API"
+msgstr "API"
+
+#: src/pages/settings/SettingsJumpMenu.tsx
+msgid "Jump to…"
+msgstr "Ga naar…"
+
+#: src/pages/settings/GeneralPreferences.tsx
+msgid "How do I show “Mycellios” in the console?"
+msgstr "Hoe toon ik ‘Mycellios’ in de console?"

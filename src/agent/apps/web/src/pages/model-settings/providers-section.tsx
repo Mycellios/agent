@@ -15,15 +15,15 @@ import {
   PopoverTrigger,
 } from "@mycellios/ui-web";
 import { ArrowLeft, ChevronRight, Network, Plus, Search, SlidersHorizontal } from "lucide-react";
-import { ProviderLogo } from "../../components/ProviderLogo";
 import type { ReactNode, Ref } from "react";
 import { useId, useRef, useState } from "react";
+import { ProviderLogo } from "../../components/ProviderLogo";
 import type { ModelCredential } from "../../lib/model-auth";
 import { useSpaceRpc } from "../../lib/space-rpc";
 import { errorText } from "../../lib/user-error";
-import type { ConnectableProvider } from "./role-model-picker";
 import type { ProviderIntegration } from "./provider-detail";
 import type { ProviderRuntime } from "./provider-runtime";
+import type { ConnectableProvider } from "./role-model-picker";
 
 const providerKey = (provider: ConnectableProvider) => `${provider.id}:${provider.baseUrl ?? ""}`;
 const rowClass = "flex min-h-14 w-full items-center gap-3 px-3 py-2 text-start hover:bg-accent/50 focus-visible:outline focus-visible:-outline-offset-2 focus-visible:outline-ring disabled:opacity-50";
@@ -105,6 +105,11 @@ export function ProvidersSection({
     <Network aria-hidden className="size-4 shrink-0 text-muted-foreground" />,
   ) : null;
   const showPrimary = Boolean(primary && matches("Mycellios"));
+  const hasConnected = (showPrimary && primaryConnected) || (antseedRow && antseedConnected) ||
+    visibleCredentials.length > 0 || visibleRuntimes.some(runtime => runtime.available);
+  const hasOther = available.length > 0 || (showPrimary && !primaryConnected) ||
+    (antseedRow && !antseedConnected) || visibleRuntimes.some(runtime => !runtime.available);
+  const searching = showDirectory && Boolean(query.trim());
   function runtimeRow(runtime: ProviderRuntime) {
     return <li key={runtime.id}>
       <div className={rowClass.replace("hover:bg-accent/50", "")}>
@@ -130,14 +135,14 @@ export function ProvidersSection({
     </section>;
   }
   return (
-    <section className="mb-8" data-testid="model-providers">
+    <section className="@container mb-8 min-w-0" data-testid="model-providers">
       <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
-        <h3 className="text-[15px] font-medium text-foreground">
-          {showDirectory ? t`Connected providers` : t`Providers`}
+        <h3 className="rk-settings-heading text-[15px] font-medium text-foreground">
+          {showDirectory && (!searching || hasConnected) ? t`Connected providers` : t`Providers`}
         </h3>
         {showDirectory ? (
-          <div className="relative w-full sm:w-52">
-          <Search className="pointer-events-none absolute start-2.5 top-2 size-4 text-muted-foreground" aria-hidden />
+          <div className="relative w-full @min-[560px]:w-56">
+          <Search className="pointer-events-none absolute start-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
           <Input
             type="search"
             className="w-full ps-8"
@@ -148,7 +153,8 @@ export function ProvidersSection({
           /></div>
         ) : null}
       </div>
-      <ul className="divide-y divide-border rounded-xl border border-border">
+      {(!searching || hasConnected) && (
+      <ul data-slot={showDirectory ? "settings-group-content" : undefined} className="divide-y divide-border rounded-xl border border-border">
         {showPrimary && (!showDirectory || primaryConnected) ? primary : null}
         {visibleCredentials
           // Saving a key reorders the account's connections; this list stays put.
@@ -178,17 +184,12 @@ export function ProvidersSection({
         {!showDirectory || !query.trim() ? <li>
           <AddProvider providers={providers} disabled={disabled} onPick={onAdd} />
         </li> : null}
-        {showDirectory && !(showPrimary && primaryConnected) &&
-          !(antseedRow && antseedConnected) &&
-          !visibleCredentials.length && !visibleRuntimes.some((runtime) => runtime.available) ?
-          <li className="px-3 py-2 text-sm text-muted-foreground">{t`No results`}</li> : null}
       </ul>
-      {showDirectory ? (
+      )}
+      {showDirectory && hasOther ? (
         <div className="mt-6">
-          <h3 className="mb-2.5 text-[15px] font-medium text-foreground">{t`Other providers`}</h3>
-          {available.length || (showPrimary && !primaryConnected) ||
-            (antseedRow && !antseedConnected) || visibleRuntimes.some((runtime) => !runtime.available) ? (
-            <ul className="divide-y divide-border overflow-hidden rounded-xl border border-border">
+          <h3 className="rk-settings-heading mb-2.5 text-[15px] font-medium text-foreground">{t`Other providers`}</h3>
+          <ul data-slot="settings-group-content" className="divide-y divide-border overflow-hidden rounded-xl border border-border">
               {showPrimary && !primaryConnected ? primary : null}
               {!antseedConnected ? antseedRow : null}
               {visibleRuntimes.filter((runtime) => !runtime.available).map(runtimeRow)}
@@ -212,10 +213,12 @@ export function ProvidersSection({
                   </button>
                 </li>;
               })}
-            </ul>
-          ) : <p className="text-sm text-muted-foreground">{t`No results`}</p>}
+          </ul>
         </div>
       ) : null}
+      {searching && !hasConnected && !hasOther && (
+        <p role="status" className="text-sm text-muted-foreground">{t`No results`}</p>
+      )}
     </section>
   );
 }
