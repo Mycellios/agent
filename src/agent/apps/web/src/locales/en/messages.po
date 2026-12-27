@@ -21894,3 +21894,45 @@ msgstr "Check a new email update"
 
 msgid "Check a calendar update"
 msgstr "Check a calendar update"
+
+#: src/pages/routines/RoutinePrivateSource.tsx
+msgid "Private source (optional)"
+msgstr "Private source (optional)"
+
+#: src/pages/routines/RoutinePrivateSource.tsx
+msgctxt "private source"
+msgid "None"
+msgstr "None"
+
+#: src/pages/routines/RoutinePrivateSource.tsx
+msgctxt "private source"
+msgid "Reconnect"
+msgstr "Reconnect"
+
+#: src/pages/routines/RoutinePrivateSource.tsx
+msgid "Remove access"
+msgstr "Remove access"
+
+#: src/pages/routines/RoutinePrivateSource.tsx
+msgid "Read-only access to {linkedName} for this routine."
+msgstr "Read-only access to {linkedName} for this routine."
+
+#: src/pages/routines/RoutinePrivateSource.tsx
+msgid "Source unavailable. Reconnect or remove access."
+msgstr "Source unavailable. Reconnect or remove access."
+
+#: src/pages/routines/RoutinePrivateSource.tsx
+msgid "Linking grants this routine read-only access to the daily summary."
+msgstr "Linking grants this routine read-only access to the daily summary."
+
+#: src/pages/routines/RoutinePrivateSource.tsx
+msgid "I authorize this routine to read {sourceName} on every run"
+msgstr "I authorize this routine to read {sourceName} on every run"
+
+#: src/pages/routines/RoutinePrivateSource.tsx
+msgid "Link source"
+msgstr "Link source"
+
+#: src/pages/routines/RoutinePrivateSource.tsx
+msgid "Could not confirm access. Reopen the routine to check it."
+msgstr "Could not confirm access. Reopen the routine to check it."

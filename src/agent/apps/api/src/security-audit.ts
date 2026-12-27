@@ -55,6 +55,11 @@ export const AUDITED_PROCEDURES: Record<string, AuditedProcedure> = {
   "workflows.rotateWebhook": { type: "credential.changed", kind: "workflow_webhook", fields: ["id"] },
   "workflows.revokeWebhook": { type: "credential.deleted", kind: "workflow_webhook", fields: ["id"] },
   "bots.rotateWebhookSecret": { type: "credential.changed", kind: "webhook", fields: ["botId"] },
+  "routines.setPrivateSource": {
+    type: "approval.policy.changed",
+    kind: "routine_private_source",
+    fields: ["routineId", "serverId"],
+  },
   "routines.rotateWebhookSecret": {
     type: "credential.changed",
     kind: "routine_webhook",

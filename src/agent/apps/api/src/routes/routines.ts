@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { routineCalendar } from "../routine-calendar.js";
+import { routinePrivateSourceRoutes } from "../routine-private-source.js";
 import { ORPCError } from "@orpc/server";
 import { routineJobKey, routineWakeupJob, runContinueJob } from "@mycellios/adapter-kit";
 import {
@@ -116,6 +117,7 @@ export function routinesRoutes(ctx: RouterContext) {
   };
   return {
     routines: {
+      ...routinePrivateSourceRoutes(ctx),
       calendar: authed.routines.calendar.handler(({ context, input }) => routineCalendar(deps.prisma, context.actor, input)),
       mentions: authed.routines.mentions.handler(({ context: { actor } }) =>
         deps.prisma.routine.findMany({

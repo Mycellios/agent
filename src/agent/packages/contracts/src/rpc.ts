@@ -1673,6 +1673,12 @@ export const appContract = {
     stop: oc.input(z.object({ executionId: Id })).output(z.object({ ok: z.literal(true) })),
   },
   routines: {
+    privateSources: oc
+      .input(z.object({ routineId: Id }))
+      .output(z.object({ sources: z.array(z.object({ id: Id, name: z.string(), revision: z.int() })), serverId: Id.nullable() })),
+    setPrivateSource: oc
+      .input(z.object({ routineId: Id, serverId: Id.nullable(), revision: z.int().nullable() }).strict())
+      .output(z.object({ ok: z.literal(true) })),
     calendar: oc.input(RoutineCalendarInputSchema).output(RoutineCalendarSchema),
     mentions: oc.input(z.object({})).output(z.array(RoutineSchema.pick({
       id: true, botId: true, name: true, crons: true,

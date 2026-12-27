@@ -22263,3 +22263,45 @@ msgstr "Revisa una novedad de tu correo"
 
 msgid "Check a calendar update"
 msgstr "Revisa un cambio en tu calendario"
+
+#: src/pages/routines/RoutinePrivateSource.tsx
+msgid "Private source (optional)"
+msgstr "Fuente privada (opcional)"
+
+#: src/pages/routines/RoutinePrivateSource.tsx
+msgctxt "private source"
+msgid "None"
+msgstr "Ninguna"
+
+#: src/pages/routines/RoutinePrivateSource.tsx
+msgctxt "private source"
+msgid "Reconnect"
+msgstr "Reconectar"
+
+#: src/pages/routines/RoutinePrivateSource.tsx
+msgid "Remove access"
+msgstr "Quitar acceso"
+
+#: src/pages/routines/RoutinePrivateSource.tsx
+msgid "Read-only access to {linkedName} for this routine."
+msgstr "Esta rutina tiene acceso de solo lectura a {linkedName}."
+
+#: src/pages/routines/RoutinePrivateSource.tsx
+msgid "Source unavailable. Reconnect or remove access."
+msgstr "Fuente no disponible. Vuelve a conectar la cuenta o quita el acceso."
+
+#: src/pages/routines/RoutinePrivateSource.tsx
+msgid "Linking grants this routine read-only access to the daily summary."
+msgstr "Al vincular la fuente, esta rutina podrá leer el resumen diario, sin modificarlo."
+
+#: src/pages/routines/RoutinePrivateSource.tsx
+msgid "I authorize this routine to read {sourceName} on every run"
+msgstr "Autorizo a esta rutina a leer {sourceName} en cada ejecución"
+
+#: src/pages/routines/RoutinePrivateSource.tsx
+msgid "Link source"
+msgstr "Vincular fuente"
+
+#: src/pages/routines/RoutinePrivateSource.tsx
+msgid "Could not confirm access. Reopen the routine to check it."
+msgstr "No se pudo confirmar el cambio de acceso. Vuelve a abrir la rutina para comprobarlo."
