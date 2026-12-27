@@ -949,12 +949,12 @@ export class BoatSandboxProvider implements SandboxProvider {
           { signal: caller },
         ),
       );
-      if (
-        !result.ok ||
-        !result.success ||
-        result.path !== filePath ||
-        result.size !== body.byteLength
-      ) {
+      // Boat may report the inline write path relative to the sandbox user's home.
+      const homePrefix = "/home/user/";
+      const matchesPath =
+        result.path === filePath ||
+        (filePath.startsWith(homePrefix) && result.path === filePath.slice(homePrefix.length));
+      if (!result.ok || !result.success || !matchesPath || result.size !== body.byteLength) {
         throw new Error("Boat file write could not be verified");
       }
       return;
