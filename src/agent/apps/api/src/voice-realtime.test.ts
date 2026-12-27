@@ -247,6 +247,10 @@ describe("realtime call contract", () => {
     expect(text).toContain("ask_mico");
     for (const direct of [true, false]) {
       const prompt = realtimeCallInstructions({ micoName: "Ada", direct });
+      expect(prompt).toContain("complete list");
+      expect(prompt).toContain("every verified item");
+      expect(prompt).toContain("while earlier work runs");
+      expect(prompt).not.toContain("no lists");
       expect(prompt).toContain("check results of earlier orders");
       expect(prompt).toContain("explicit confirmation in a new turn");
       expect(prompt).toContain("each needs separate approval");
@@ -257,4 +261,12 @@ describe("realtime call contract", () => {
     expect(text).toMatch(/Never invent results/);
     expect(text).toMatch(/only be given on screen/);
   });
+});
+
+it.each([true, false])("advertises hosted Qwen capacity with its existing Credits payer (Omni %s)", async omni => {
+  const { realtimeCallStatus } = await import("./voice-realtime.js");
+  const base = deps();
+  const config = { ...realtimeCalls, walletSecret: "fixture", ...(omni ? { omniKey: "fixture" } : { qwenKey: "fixture" }) };
+  await expect(realtimeCallStatus({ ...base, env: { realtimeCalls: config } } as VoiceDeps, actor))
+    .resolves.toMatchObject({ enabled: true, payer: "credits", maxMinutes: 30, qwen: true });
 });

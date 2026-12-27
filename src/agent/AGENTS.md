@@ -2435,7 +2435,10 @@
   the full greeting, quiet speech onsets and all subsequent packets.
   Retry a transient upstream handshake only once before ready within the
   original deadline and hold. For OpenRouter reserve up to half the balance or
-  0.10 Credits, whichever is lower. Stop at the hold or 15 minutes. Settle
+  0.10 Credits, whichever is lower. Stop at the hold (4008) or the duration
+  on the reservation (4009), whichever comes first. Only a hosted receipt can
+  extend Qwen calls to 30 minutes. Keep 15 for standalone or older receipts.
+  Warn once at 80% of the reservation. Never open a new hold on reconnect. Settle
   the cumulative openrouter.session.cost once, capped at the hold, without
   margin. Never add cumulative reports. Missing totals stay pending.
   Keep the Qwen voice preference on the device. Validate aliases against the
@@ -2450,6 +2453,16 @@
   Route private data, live lookups and actions through the existing tools only
   with fresh speech from the same turn. Disable tools while voicing a result
   or notice and restore automatic selection on completion or interruption.
+  With serial delivery, acknowledge each result once, bind updates to their
+  originating tool and wait for local playback to drain before the next notice.
+  A missing heartbeat can detach a stalled socket (4100). Ignore old peer
+  messages after a resume. Active audio also keeps the connection alive.
+  read_conversation with scope=call may only return bounded, sanitized earlier
+  speech from this call. Quotes never authorize new work or verify completion.
+  For a partial reply, keep only its position. A request for the next part
+  re-reads the same saved reply IDs from the original run and conversation.
+  For a queued follow-up, wait for its run.steering.claimed event and read
+  only saved replies from that run at or after the claim's nextMessageSeq.
   On Qwen hangup, save final user transcripts and completed spoken replies in
   a separate private task thread. Link it from an extractive recap in the owned
   Mico main chat in the same transaction. Never persist audio or tool payloads.
@@ -2490,15 +2503,24 @@
   Only the current recorder may reset the device recording mode.
   Live hang-up releases audio immediately. Track send, followUp and answer by call ID
   so the caller-side endCall RPC follows outstanding writes. Never retry uncertain
-  work or treat hang-up as consent. Check call-session and threads.endCall regressions.
+  work or treat hang-up as consent. Bound the permission probe during ringing
+  and stop late streams. Check call-pickup, call-session and threads.endCall regressions.
   Direct voice turns subscribe from the pre-send cursor. Events wake a scoped
   read of saved replies, never speech from unconfirmed drafts. Never announce a cancellation, pending input or missing result
   as success. Exclude progress and subagent drafts when recalling prior turns.
   Live calls return
   a still-working notice after a 900 ms wait and watch for completion.
+  Keep the live session outside task navigation and bound to its original
+  account, Space, Mico, thread and RPC. Follow only accepted run IDs, including
+  any later input on the same run. Never attribute queue-holder replies to it.
   Keep the paid live switch explicit and visible in the main Voice settings.
-  Verify voice-wallet, voice-qwen (including isolated PostgreSQL), voice-realtime, realtime-call(-tools), call-session and voice-scenarios tests;
+  Verify voice-wallet, voice-qwen and steering-replay (including isolated PostgreSQL),
+  threads-follow-up, voice-realtime, realtime-call(-tools), call-session and voice-scenarios tests;
   fixtures do not qualify a real provider session, microphone or latency.
+  Check the offline browser flow from src/agent with
+  `node --conditions=development --import tsx scripts/verify-live-call.mjs`.
+  Add `--soak` for a real-time 30-minute synthetic call or `--output=<dir>`
+  for local screenshots. Use isolated PostgreSQL for voice-qwen-wire.
   While a voice conversation is open and the main window is unfocused, minimized or
   hidden, Desktop shows a focus-less always-on-top pill (voice-overlay.ts) mirroring
   name, phase, mute and level, and turns off the main renderer's background

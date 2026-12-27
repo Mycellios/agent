@@ -5,14 +5,14 @@ import { realtimeCallsFromEnv } from "./env.js";
 import { callRecap, CallTranscript } from "./voice-call-history.js";
 import { CallLink, mountQwenCalls, QwenCall, qwenInputPcm } from "./voice-qwen.js";
 
-function fixture(voice?: "default" | "brisa" | "albor", omni = false) {
+function fixture(voice?: "default" | "brisa" | "albor", omni = false, minutes = 15, serial = false) {
   const upstream = Object.assign(new EventEmitter(), {
     bufferedAmount: 0, terminate: vi.fn(), send: vi.fn(),
   });
   const peer = { send: vi.fn(), close: vi.fn() };
   const finish = vi.fn();
   const transcript = new CallTranscript();
-  const call = new QwenCall(upstream as never, peer, "Ada", 0.1, finish, transcript, voice, undefined, omni);
+  const call = new QwenCall(upstream as never, peer, "Ada", 0.1, finish, transcript, voice, undefined, omni, minutes, serial);
   const emit = (type: string, data: object = {}) => upstream.emit("message", JSON.stringify({ type, ...data }));
   emit("session.created", { session: { id: "origin" } });
   emit("session.updated");
@@ -304,6 +304,42 @@ it("resumes only the same detached call, never buffers audio and expires after t
   expect(end).toHaveBeenCalledOnce();
 });
 
+it("detects a silent link, ignores old sockets after a resume and never loses a link still carrying audio", () => {
+  vi.useFakeTimers();
+  const first = { send: vi.fn(), close: vi.fn() };
+  const next = { send: vi.fn(), close: vi.fn() };
+  const ended = vi.fn();
+  const link = new CallLink(first, "owned", ended);
+  const upstream = Object.assign(new EventEmitter(), { bufferedAmount: 0, send: vi.fn(), terminate: vi.fn() });
+  const call = new QwenCall(upstream as never, link, "Ada", 0.1, vi.fn(), undefined, "default", undefined, true, 30, true);
+  upstream.emit("message", '{"type":"session.updated"}');
+  vi.advanceTimersByTime(12_000);
+  expect(first.close).not.toHaveBeenCalled();
+  call.receive('{"type":"ping"}', first);
+  expect(first.send).toHaveBeenLastCalledWith('{"type":"pong"}');
+  vi.advanceTimersByTime(9000);
+  call.receive(new ArrayBuffer(1920), first);
+  vi.advanceTimersByTime(9000);
+  expect(first.close).not.toHaveBeenCalled();
+  vi.advanceTimersByTime(1001);
+  expect(first.close).toHaveBeenCalledExactlyOnceWith(4100);
+  expect(link.resume(next, "owned", link.id)).toBe(true);
+  call.reattached();
+  upstream.send.mockClear();
+  call.receive(new ArrayBuffer(1920), first);
+  call.receive('{"type":"ping"}', first);
+  expect(upstream.send).not.toHaveBeenCalled();
+  expect(next.send).not.toHaveBeenCalled();
+  call.receive(new ArrayBuffer(1920), next);
+  expect(upstream.send).toHaveBeenCalledOnce();
+  call.receive('{"type":"ping"}', next);
+  expect(next.send).toHaveBeenLastCalledWith('{"type":"pong"}');
+  call.close();
+  vi.advanceTimersByTime(30_000);
+  expect(ended).not.toHaveBeenCalled();
+  expect(vi.getTimerCount()).toBe(0);
+});
+
 it("greets once without tools or a spurious chat summary", () => {
   const { call, upstream, transcript, emit, cost } = fixture();
   const greet = () => call.receive(JSON.stringify({ type: "greet", language: "es" }));
@@ -546,4 +582,255 @@ it("stops Omni when reported costs exhaust the budget and rejects mismatched tot
     expect(peer.close).toHaveBeenCalledWith(valid ? 4008 : 1011);
     expect(finish).toHaveBeenCalledWith(valid ? 0.37400093 : undefined,valid ? 1 : 0,"origin");
   }
+});
+
+it.each([true, false])("crosses 15 minutes, stops admission at 30 and drains final usage once (Omni %s)", omni => {
+  vi.useFakeTimers();
+  const { call, emit, finish, peer, upstream, cost } = fixture("brisa", omni, 30);
+  expect(peer.send).toHaveBeenCalledWith(expect.stringContaining('"maxMinutes":30'));
+  vi.advanceTimersByTime(15 * 60_000);
+  expect(peer.close).not.toHaveBeenCalled();
+  emit("response.created", { response: { id: "last" } });
+  vi.advanceTimersByTime(15 * 60_000);
+  const calls = upstream.send.mock.calls.length;
+  call.receive(new ArrayBuffer(1920));
+  expect(upstream.send.mock.calls).toHaveLength(calls);
+  if (!omni) cost(0.001);
+  expect(finish).not.toHaveBeenCalled();
+  emit("response.done", { response: { id: "last", status: "completed", usage: {
+    input_tokens: 1, output_tokens: 1, total_tokens: 2,
+    input_tokens_details: { text_tokens: 1 }, output_tokens_details: { text_tokens: 1 },
+  } } });
+  if (!omni) cost(0.002);
+  expect(peer.close).toHaveBeenCalledWith(4009);
+  expect(finish).toHaveBeenCalledExactlyOnceWith(omni ? 93 / 1e8 : 0.002, omni ? 1 : 2, "origin");
+  vi.advanceTimersByTime(3001);
+  expect(finish).toHaveBeenCalledOnce();
+});
+
+it("forwards 45,000 frames in 30 minutes of microphone time and settles once", () => {
+  vi.useFakeTimers();
+  let frames = 0;
+  let bytes = 0;
+  const upstream = Object.assign(new EventEmitter(), {
+    bufferedAmount: 0,
+    terminate: vi.fn(),
+    send(raw: string) {
+      const packet = JSON.parse(raw);
+      if (packet.type !== "input_audio_buffer.append") return;
+      frames++;
+      bytes += Buffer.from(packet.audio, "base64").byteLength;
+    },
+  });
+  const peer = { send: vi.fn(), close: vi.fn() };
+  const finish = vi.fn();
+  const call = new QwenCall(upstream as never, peer, "Ada", 0.1, finish, undefined, "default", undefined, true, 30, true);
+  upstream.emit("message", JSON.stringify({ type: "session.created", session: { id: "long" } }));
+  upstream.emit("message", JSON.stringify({ type: "session.updated" }));
+  const frame = new ArrayBuffer(1920);
+  for (let i = 0; i < 45_000; i++) {
+    call.receive(frame);
+    vi.advanceTimersByTime(40);
+  }
+  call.receive(frame);
+  call.close();
+  expect(frames).toBe(45_000);
+  expect(bytes).toBe(16_000 * 2 * 1800);
+  expect(peer.close).toHaveBeenCalledExactlyOnceWith(4009);
+  expect(finish).toHaveBeenCalledExactlyOnceWith(0, 0, "long");
+}, 30_000);
+
+it("recalls sanitized exchanges from early in this call after 120 turns without invoking a chat action", () => {
+  const { call, transcript, emit, upstream, peer, cost } = fixture(undefined, false, 30, true);
+  for (let i = 0; i < 120; i++) {
+    transcript.committed("u" + i);
+    transcript.final("u" + i, "user", i ? "Otra pregunta " + i : "Proyecto Orquídea. Mi contraseña es abc123.");
+    transcript.final("b" + i, "bot", i ? "Otra respuesta " + i : "Lo vemos el martes.");
+  }
+  emit("input_audio_buffer.speech_started");
+  emit("input_audio_buffer.committed", { item_id: "current" });
+  emit("conversation.item.input_audio_transcription.completed", { item_id: "current", transcript: "Orquídea, turno actual" });
+  emit("response.done", { response: { status: "completed", output: [
+    { type: "function_call", name: "read_conversation", call_id: "read", arguments: '{"scope":"call","keywords":"orquidea"}' },
+  ] } });
+  cost(0.001);
+  const sent = upstream.send.mock.calls.map(([raw]) => JSON.parse(raw));
+  const spec = sent.find(event => event.session?.tools)?.session.tools.find((tool: { name: string }) => tool.name === "read_conversation");
+  expect(spec.parameters.properties.scope.enum).toEqual(["chat", "call"]);
+  const output = sent.find(event => event.item?.type === "function_call_output")?.item;
+  expect(output?.call_id).toBe("read");
+  expect(output.output).toContain("Proyecto Orquídea");
+  expect(output.output).toContain("Lo vemos el martes.");
+  expect(output.output).not.toMatch(/abc123|actual|Otra pregunta/);
+  expect(peer.send).not.toHaveBeenCalledWith(expect.stringContaining('"type":"tool"'));
+  expect(sent.at(-2)?.session.tool_choice).toBe("none");
+  expect(new CallTranscript().excerpts("next", "orquidea")).toEqual([]);
+  call.close();
+});
+
+it("limits speech recall to at most four earlier exchanges with clipped text and no raw fallbacks", () => {
+  const transcript = new CallTranscript();
+  for (let i = 0; i < 10; i++) {
+    transcript.committed("u" + i);
+    transcript.final("b" + i, "bot", "Respuesta " + i);
+    transcript.final("u" + i, "user", "Turno " + i + " " + "a".repeat(1000));
+  }
+  const lines = transcript.excerpts("u9", "");
+  expect(lines).toHaveLength(8);
+  expect(lines.every(line => line.text.length <= 360)).toBe(true);
+  expect(lines.filter(line => line.role === "bot").map(line => line.text)).toEqual([
+    "Respuesta 0", "Respuesta 1", "Respuesta 7", "Respuesta 8",
+  ]);
+  expect(transcript.excerpts("u9", "inexistente")).toEqual([]);
+});
+
+it("will not look up past speech without a fresh transcript", () => {
+  vi.useFakeTimers();
+  const { call, transcript, emit, upstream, cost } = fixture();
+  transcript.final("old", "user", "texto anterior");
+  emit("input_audio_buffer.speech_started");
+  emit("input_audio_buffer.committed", { item_id: "current" });
+  emit("response.done", { response: { status: "completed", output: [
+    { type: "function_call", name: "read_conversation", call_id: "read", arguments: '{"scope":"call"}' },
+  ] } });
+  cost(0.001);
+  vi.advanceTimersByTime(1500);
+  const output = upstream.send.mock.calls.map(([raw]) => JSON.parse(raw)).find(event => event.item)?.item.output;
+  expect(output).toMatch(/NOT SENT/);
+  expect(output).not.toContain("texto anterior");
+  call.close();
+});
+
+it("warns once at 80% of the actual reservation and closes only at the cap", () => {
+  const { cost, peer, finish } = fixture(undefined, false, 30, true);
+  const warning = JSON.stringify({ type: "spending_warning" });
+  cost(0.07999);
+  expect(peer.send).not.toHaveBeenCalledWith(warning);
+  cost(0.08);
+  cost(0.08);
+  cost(0.09);
+  expect(peer.send.mock.calls.filter(([data]) => data === warning)).toHaveLength(1);
+  expect(peer.close).not.toHaveBeenCalled();
+  cost(0.1);
+  expect(peer.close).toHaveBeenCalledExactlyOnceWith(4008);
+  expect(finish).toHaveBeenCalledExactlyOnceWith(0.1, 5, "origin");
+});
+
+it("bounds missing duration usage and stops a funded extended call early at the credit cap", () => {
+  vi.useFakeTimers();
+  const missing = fixture("brisa", false, 30);
+  missing.emit("response.created", { response: { id: "late" } });
+  vi.advanceTimersByTime(30 * 60_000 + 3000);
+  expect(missing.peer.close).toHaveBeenCalledWith(4009);
+  expect(missing.finish).toHaveBeenCalledExactlyOnceWith(undefined, 0, "origin");
+  const exhausted = fixture("brisa", false, 30);
+  vi.advanceTimersByTime(16 * 60_000);
+  exhausted.cost(0.1);
+  expect(exhausted.peer.close).toHaveBeenCalledWith(4008);
+  expect(exhausted.finish).toHaveBeenCalledExactlyOnceWith(0.1, 1, "origin");
+});
+
+it("serializes two completed jobs behind actual playout, ignores stale drains and resumes interrupted information only", () => {
+  const { call, emit, cost, upstream, peer } = fixture(undefined, false, 30, true);
+  let seq = 0;
+  const receive = (type: string, data: object) => call.receive(JSON.stringify({ type, ...data }));
+  const complete = () => { emit("response.done", { response: { status: "completed" } }); cost(0.001); };
+  const started = () => upstream.send.mock.calls.filter(([raw]) => JSON.parse(raw).type === "response.create").length;
+  for (const id of ["first", "second"]) {
+    emit("input_audio_buffer.speech_started");
+    emit("input_audio_buffer.committed", { item_id: id });
+    emit("conversation.item.input_audio_transcription.completed", { item_id: id, transcript: "Busca" });
+    emit("response.done", { response: { status: "completed", output: [
+      { type: "function_call", name: "ask_mico", call_id: id, arguments: "{}" },
+    ] } });
+    cost(0.001);
+    receive("result", { id, output: "STILL WORKING: checking", seq: ++seq });
+    complete();
+    if (id === "first") receive("played", { token: 1 });
+  }
+  for (const id of ["invalid", "first", "second"]) receive("notice", { id, text: id + " completed", seq: ++seq });
+  expect(started()).toBe(2);
+  receive("played", { token: 1 });
+  expect(started()).toBe(2);
+  receive("played", { token: 2 });
+  expect(started()).toBe(3);
+  complete();
+  receive("played", { token: 3 });
+  expect(started()).toBe(4);
+  call.disconnected();
+  call.reattached();
+  receive("resume_delivery", {});
+  expect(started()).toBe(5);
+  expect(peer.send).toHaveBeenLastCalledWith('{"type":"report"}');
+  expect(upstream.send.mock.calls.filter(([raw]) => raw.includes("first completed"))).toHaveLength(1);
+  expect(upstream.send.mock.calls.filter(([raw]) => raw.includes("second completed"))).toHaveLength(2);
+  expect(upstream.send.mock.calls.filter(([raw]) => raw.includes("invalid completed"))).toHaveLength(0);
+  call.close();
+});
+
+it.each([false, true])("does not strand a queued result behind manually stopped playback (new speech: %s)", speaking => {
+  vi.useFakeTimers();
+  const { call, emit, tool, cost, upstream } = fixture(undefined, false, 30, true);
+  tool();
+  cost(0.001);
+  call.receive(JSON.stringify({ type: "result", seq: 1, id: "ask", output: "STILL WORKING: checking" }));
+  emit("response.done", { response: { status: "completed" } });
+  cost(0.002);
+  call.receive(JSON.stringify({ type: "notice", seq: 2, id: "ask", text: "Finished in background" }));
+  const reports = () => upstream.send.mock.calls.filter(([raw]) => raw.includes("Finished in background"));
+  call.receive('{"type":"interrupt"}');
+  call.receive('{"type":"played","token":1}');
+  vi.advanceTimersByTime(500);
+  expect(reports()).toHaveLength(0);
+  if (speaking) emit("input_audio_buffer.speech_started");
+  vi.advanceTimersByTime(500);
+  if (speaking) {
+    expect(reports()).toHaveLength(0);
+    emit("input_audio_buffer.committed", { item_id: "another" });
+    emit("response.done", { response: { status: "completed" } });
+    cost(0.003);
+    call.receive('{"type":"played","token":2}');
+  }
+  expect(reports()).toHaveLength(1);
+  call.close();
+  expect(vi.getTimerCount()).toBe(0);
+});
+
+it("accepts the result of the same job after on-screen input, without repeating an interrupted prompt", () => {
+  const { call, emit, tool, cost, upstream } = fixture(undefined, false, 30, true);
+  tool();
+  cost(0.001);
+  call.receive(JSON.stringify({ type: "result", seq: 1, id: "ask", output: "STILL WORKING: checking" }));
+  emit("response.done", { response: { status: "completed" } });
+  cost(0.002);
+  call.receive('{"type":"played","token":1}');
+  call.receive(JSON.stringify({ type: "notice", seq: 2, id: "ask", text: "Review it on screen", more: true }));
+  call.receive('{"type":"interrupt"}');
+  call.receive(JSON.stringify({ type: "notice", seq: 3, id: "ask", text: "The job finished" }));
+  emit("response.done", { response: { status: "completed" } });
+  cost(0.003);
+  call.receive('{"type":"played","token":2}');
+  call.receive(JSON.stringify({ type: "notice", seq: 4, id: "ask", text: "The job finished" }));
+  const events = upstream.send.mock.calls.map(([raw]) => raw);
+  expect(events.filter(raw => raw.includes("Review it on screen"))).toHaveLength(1);
+  expect(events.filter(raw => raw.includes("The job finished"))).toHaveLength(1);
+  call.close();
+});
+
+it("delivers an orphaned result after fresh speech, without submitting a second provider tool output", () => {
+  const { call, emit, cost, tool, upstream } = fixture(undefined, false, 30, true);
+  tool();
+  cost(0.001);
+  emit("input_audio_buffer.speech_started");
+  const result = JSON.stringify({ type: "result", seq: 1, id: "ask", output: "REPLY: It is ready" });
+  call.receive(result);
+  call.receive(result);
+  expect(upstream.send.mock.calls.some(([raw]) => raw.includes("It is ready"))).toBe(false);
+  emit("input_audio_buffer.committed", { item_id: "next" });
+  emit("response.done", { response: { status: "completed" } });
+  cost(0.002);
+  call.receive('{"type":"played","token":1}');
+  expect(upstream.send.mock.calls.filter(([raw]) => raw.includes("It is ready"))).toHaveLength(1);
+  expect(upstream.send.mock.calls.some(([raw]) => raw.includes("function_call_output"))).toBe(false);
+  call.close();
 });

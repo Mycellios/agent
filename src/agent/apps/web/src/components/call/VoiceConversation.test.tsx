@@ -8,12 +8,16 @@ import type { VoiceOpeningConfirmation } from "../../lib/tts";
 
 const audio = vi.hoisted(() => ({ listen: vi.fn(), stop: vi.fn(), speak: vi.fn(), silence: vi.fn() }));
 vi.mock("@lingui/react/macro", () => ({ useLingui: () => ({ t: (parts: TemplateStringsArray, ...values: unknown[]) => parts.reduce((text, part, index) => text + part + (values[index] ?? ""), ""), i18n: { locale: "en" } }) }));
-vi.mock("@mycellios/ui-web", () => ({ BotAvatar: () => <span />, Button: ({ variant: _v, size: _s, ...props }: any) => <button {...props} /> }));
+vi.mock("@mycellios/ui-web", async () => ({ ...(await import("../../../../../packages/ui-web/src/components/ui/dropdown-menu")), BotAvatar: () => <span />, Button: ({ variant: _v, size: _s, ...props }: any) => <button {...props} /> }));
 vi.mock("../IconTooltip", () => ({ IconTooltip: ({ children }: any) => children }));
 const dictationWatchers = vi.hoisted(() => new Set<(state: { status: string; level?: number; transcript?: string }) => void>());
 vi.mock("../../lib/dictation", () => ({ webSpeechAvailable: () => true, dictation: { listen: audio.listen, stop: audio.stop, subscribe: (fn: any) => { dictationWatchers.add(fn); return () => dictationWatchers.delete(fn); } } }));
 vi.mock("../../lib/tts", () => ({ browserSpeechAvailable: () => true, speaker: { speak: audio.speak, stop: audio.silence, subscribe: () => () => {} } }));
-vi.mock("../../lib/call-session", () => ({ endCall: vi.fn() }));
+const writes = vi.hoisted(() => ({
+  trackLiveWrite: vi.fn((_id: string, request: Promise<unknown>) => request),
+  finishAfterCallWrites: vi.fn((_id: string, close: () => Promise<unknown>) => { void close(); }),
+}));
+vi.mock("../../lib/call-session", () => ({ endCall: vi.fn(), ...writes }));
 const live = vi.hoisted(() => ({ prime: vi.fn() }));
 vi.mock("../../lib/live-transcription", () => ({
   LIVE_TRANSCRIPTION_STOPPED: "Live transcription stopped. Say that again.",
@@ -22,6 +26,7 @@ vi.mock("../../lib/live-transcription", () => ({
 const realtime = vi.hoisted(() => ({ connect: vi.fn() }));
 vi.mock("../../lib/realtime-call", () => ({ connectRealtimeCall: realtime.connect }));
 import { VoiceConversation } from "./VoiceConversation";
+import { VoiceSession, type VoiceSessionControls } from "./VoiceSession";
 
 let root: ReturnType<typeof createRoot> | undefined;
 afterEach(async () => { if (root) await act(async () => root!.unmount()); root = undefined; vi.clearAllMocks(); vi.unstubAllGlobals(); });
@@ -373,7 +378,7 @@ it("talks live when realtime calls are on, and keeps the conversation's thread f
   const options = realtime.connect.mock.calls[0]![0];
   expect(options).toMatchObject({ botId: "mico", spaceId: "owned-space", greeting: false });
   await options.rpc.threads.get({ botId: "mico" });
-  expect(get).toHaveBeenCalledWith({ botId: "mico", taskThreadId: "side" });
+  expect(get).toHaveBeenCalledWith({ botId: "mico", taskThreadId: "side" }, undefined);
   expect(audio.listen).not.toHaveBeenCalled();
   // No playback speed in a live call; mute and interrupt reach the live line.
   expect(host.querySelector("[aria-label='Playback speed']")).toBeNull();
@@ -467,11 +472,12 @@ it("keeps a Qwen walk active when minimized and releases the screen on hangup", 
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   const release = vi.fn(async () => {});
   const request = vi.fn(async () => ({ released: false, release }));
-  vi.stubGlobal("navigator", { wakeLock: { request } });
+  vi.stubGlobal("navigator", { wakeLock: { request }, userAgent: "jsdom", platform: "", userAgentData: undefined });
   vi.stubGlobal("fetch", vi.fn(async () => Response.json({ enabled: true, payer: "credits", qwen: true })));
   const controller = { setMuted: vi.fn(), interrupt: vi.fn(), close: vi.fn(), silenceOutput: vi.fn() };
   realtime.connect.mockResolvedValue(controller);
   const host = document.createElement("div");
+  document.body.append(host);
   root = createRoot(host);
   setGeneralPreferences({ realtimeCalls: true });
   try {
@@ -480,10 +486,12 @@ it("keeps a Qwen walk active when minimized and releases the screen on hangup", 
     const click = async (selector: string) => act(async () => host.querySelector<HTMLButtonElement>(selector)!.click());
     const options = realtime.connect.mock.calls[0]![0];
     expect(options.greeting).toBe(true);
-    await click(".mico-live > button");
+    await click('.mico-live [aria-label="More"]');
+    const walking = Array.from(document.querySelectorAll<HTMLElement>('[role="menuitemcheckbox"]')).find(item => item.textContent?.includes("Walk mode"));
+    await act(async () => walking!.click());
     expect(request).toHaveBeenCalledWith("screen");
     await act(async () => options.hooks.phase("speaking"));
-    await click(".mico-orb");
+    await click(".mico-interrupt");
     expect(controller.interrupt).toHaveBeenCalledOnce();
     await click('.mico-live [aria-label="Mute audio"]');
     expect(controller.silenceOutput).toHaveBeenCalledWith(true);
@@ -526,4 +534,110 @@ it.each([
     expect(host.textContent).not.toContain(message);
     expect(audio.listen).not.toHaveBeenCalled();
   } finally { setGeneralPreferences({ realtimeCalls: false }); }
+});
+
+it("hands off a muted outgoing call once, keeps its RPC on navigation and files one hang-up", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const fetch = vi.fn();
+  vi.stubGlobal("fetch", fetch);
+  const controller = { setMuted: vi.fn(), close: vi.fn(), interrupt: vi.fn(), maxMinutes: 15 };
+  realtime.connect.mockResolvedValueOnce(controller);
+  const host = document.body.appendChild(document.createElement("div"));
+  const send = vi.fn(async () => ({}));
+  const endCall = vi.fn(async () => ({}));
+  const rpc = { threads: { send, endCall } } as unknown as RpcClient;
+  const target = { id: "mico", name: "Mico", color: "#9B5CF6", rpc, spaceId: "owned", taskThreadId: "planning" };
+  const pickup = {
+    callId: "ringing-id", muted: true, minimized: true,
+    status: { enabled: true, payer: "credits" as const, qwen: true, omni: true, maxMinutes: 30 },
+  };
+  let session!: VoiceSessionControls;
+  const render = (key: string) => <VoiceSession accountId="owner">{value => {
+    session = value;
+    return <main key={key} />;
+  }}</VoiceSession>;
+  root = createRoot(host);
+  setGeneralPreferences({ realtimeCalls: true });
+  try {
+    await act(async () => root!.render(render("chat")));
+    await act(async () => session.open({ ...target, pickup }));
+    expect(controller.setMuted).toHaveBeenCalledExactlyOnceWith(true);
+    expect(host.querySelector(".mico-live")?.parentElement?.hidden).toBe(true);
+    expect(host.querySelector(".mico-live-compact")?.getAttribute("data-muted")).toBe("true");
+    expect(fetch).not.toHaveBeenCalled();
+    const connection = realtime.connect.mock.calls[0]![0];
+    expect(connection).toMatchObject({ botId: "mico", callId: "ringing-id", spaceId: "owned", qwen: true });
+    expect(connection.muted()).toBe(true);
+    await act(async () => { root!.render(render("different-chat")); session.setSurface({ hidden: true }); });
+    await act(async () => session.open({ ...target, rpc: {} as RpcClient }));
+    expect(host.querySelector(".mico-live")?.parentElement?.hidden).toBe(false);
+    expect(realtime.connect).toHaveBeenCalledOnce();
+    await connection.rpc.threads.send({ botId: "mico", text: "Una tarea" });
+    expect(send).toHaveBeenCalledExactlyOnceWith({ botId: "mico", text: "Una tarea", taskThreadId: "planning" });
+    expect(writes.trackLiveWrite).toHaveBeenCalledWith("ringing-id", expect.any(Promise));
+    expect(controller.close).not.toHaveBeenCalled();
+    await act(async () => session.close());
+    await act(async () => root!.unmount());
+    root = undefined;
+    expect(controller.close).toHaveBeenCalledOnce();
+    expect(writes.finishAfterCallWrites).toHaveBeenCalledExactlyOnceWith("ringing-id", expect.any(Function));
+    expect(endCall).toHaveBeenCalledExactlyOnceWith({ botId: "mico", callId: "ringing-id", durationSeconds: expect.any(Number) });
+  } finally { setGeneralPreferences({ realtimeCalls: false }); host.remove(); }
+});
+
+it("keeps the call, captions and work independent across menus, chat review and retry", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  vi.stubGlobal("fetch", vi.fn(async () => Response.json({ enabled: true, payer: "credits", qwen: true, omni: true, maxMinutes: 12 })));
+  const makeController = () => ({ setMuted: vi.fn(), close: vi.fn(), interrupt: vi.fn(), maxMinutes: 1 });
+  const first = makeController(), next = makeController();
+  realtime.connect.mockResolvedValueOnce(first).mockResolvedValueOnce(next);
+  const host = document.body.appendChild(document.createElement("div"));
+  const chat = vi.fn(), close = vi.fn();
+  root = createRoot(host);
+  const rpc = { threads: { get: vi.fn().mockResolvedValue({ messages: [] }) } } as unknown as RpcClient;
+  const panel = () => host.querySelector<HTMLElement>(".mico-live")!;
+  const button = (label: string) => panel().querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`)!;
+  const pressEscape = () => act(async () => { window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })); });
+  const caption = "First words " + "a long reply ".repeat(40);
+  setGeneralPreferences({ realtimeCalls: true });
+  try {
+    await act(async () => root!.render(<VoiceConversation rpc={rpc} bot={{ id: "mico", name: "Mico", color: "#9B5CF6" }} onOpenChat={chat} onClose={close} onSettings={() => {}} />));
+    expect(panel().textContent).toContain("01:00 left");
+    const hooks = realtime.connect.mock.calls[0]![0].hooks;
+    await act(async () => { hooks.work("working"); hooks.bot(caption); hooks.user("Question", true); hooks.phase("speaking"); hooks.interrupted(); hooks.reconnecting(true); });
+    expect(panel().textContent).toContain("Working");
+    expect(panel().textContent).toContain(caption);
+    expect(panel().dataset.phase).toBe("reconnecting");
+    await act(async () => button("More").click());
+    await pressEscape();
+    expect(panel().parentElement!.hidden).toBe(false);
+    await act(async () => button("More").click());
+    const transcript = Array.from(document.querySelectorAll<HTMLElement>('[role="menuitem"]')).find(item => item.textContent === "Transcript");
+    await act(async () => transcript!.click());
+    const entries = panel().querySelectorAll("li");
+    expect(entries[0]?.textContent).toContain("YouQuestion");
+    expect(entries[1]?.textContent).toContain("Interrupted");
+    await pressEscape();
+    expect(panel().querySelector("ol")).toBeNull();
+    await pressEscape();
+    expect(panel().parentElement!.hidden).toBe(true);
+    const expand = host.querySelector<HTMLButtonElement>('[aria-label="Expand"]')!;
+    await act(async () => { expand.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })); expand.click(); });
+    expect(first.close).not.toHaveBeenCalled();
+    await act(async () => { hooks.reconnecting(false); hooks.work("waiting"); });
+    await act(async () => panel().querySelector<HTMLButtonElement>(".mico-work button")!.click());
+    expect(chat).toHaveBeenCalledOnce();
+    expect(panel().parentElement!.hidden).toBe(true);
+    await act(async () => { expand.click(); hooks.work("failed"); hooks.ended("microphone"); });
+    expect(panel().textContent).toContain("Work failed");
+    expect(panel().textContent).toContain("Could not use the microphone.");
+    expect(realtime.connect).toHaveBeenCalledTimes(1);
+    await act(async () => Array.from(panel().querySelectorAll("button")).find(b => b.textContent === "Retry")!.click());
+    await act(async () => { hooks.work("working"); hooks.ended("hang_up"); hooks.bot("stale"); });
+    expect(panel().dataset.phase).toBe("listening");
+    expect(panel().textContent).not.toContain("stale");
+    expect(panel().textContent).toContain("Work failed");
+    expect(next.close).not.toHaveBeenCalled();
+    expect(audio.listen).not.toHaveBeenCalled();
+  } finally { setGeneralPreferences({ realtimeCalls: false }); host.remove(); }
 });

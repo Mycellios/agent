@@ -1,5 +1,5 @@
 import { appPath } from "./app-path";
-import { type RealtimeCallRpc, RealtimeCallTools } from "./realtime-call-tools";
+import { type RealtimeCallRpc, RealtimeCallTools, type RealtimeWorkState } from "./realtime-call-tools";
 import { withSpaceHeaders } from "./rpc.js";
 
 /**
@@ -16,14 +16,20 @@ export interface RealtimeCallHooks {
   user(text: string, late?: boolean): void;
   bot(text: string): void;
   /** The model hung up (end_call) or the connection ended on its own. */
-  ended(reason: "hang_up" | "lost"): void;
+  ended(reason: "hang_up" | "lost" | "duration" | "credits" | "microphone"): void;
+  interrupted?(): void;
+  /** The Mico can still be working while the person and the voice take other turns. */
+  work?(state: RealtimeWorkState | null): void;
   /** Loudness of whoever is talking now, 0..1, a few times a second. */
   level?(value: number): void;
   reconnecting?(active: boolean): void;
+  spendingWarning?(): void;
   outputLevel?(value: number): void;
 }
 
 export interface RealtimeCallController {
+  /** Actual negotiated limit for this call, including an older coordinator's limit. */
+  readonly maxMinutes?: number;
   setMuted(muted: boolean): void;
   selectOutput?(): Promise<void>;
   silenceOutput?(quiet: boolean): void;
@@ -63,6 +69,36 @@ const browserEnvironment = (): RealtimeEnvironment => ({
   fetch: (input, init) => fetch(input, init),
 });
 
+// Some browsers leave a pending WebRTC operation unresolved when the peer
+// closes. A cancelled setup must release its resources without waiting for it.
+function duringSetup<T>(request: Promise<T>, signal: AbortSignal): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const stop = () => reject(signal.reason);
+    if (signal.aborted) stop();
+    else signal.addEventListener("abort", stop, { once: true });
+    request.then(resolve, reject).finally(() => signal.removeEventListener("abort", stop));
+  });
+}
+
+function waitForChannel(channel: RTCDataChannel, signal: AbortSignal): Promise<void> {
+  signal.throwIfAborted();
+  return new Promise<void>((resolve, reject) => {
+    const cleanup = () => {
+      channel.removeEventListener("open", open);
+      channel.removeEventListener("close", fail);
+      channel.removeEventListener("error", fail);
+      signal.removeEventListener("abort", fail);
+    };
+    const open = () => { cleanup(); resolve(); };
+    const fail = () => { cleanup(); reject(new Error("Voice channel unavailable")); };
+    if (channel.readyState !== "connecting") return fail();
+    channel.addEventListener("open", open);
+    channel.addEventListener("close", fail);
+    channel.addEventListener("error", fail);
+    signal.addEventListener("abort", fail, { once: true });
+  });
+}
+
 type ProviderEvent = { type?: string; [key: string]: unknown };
 
 /** Connects a realtime call, or throws RealtimeUnavailableError so the caller can fall back. */
@@ -73,6 +109,8 @@ export async function connectRealtimeCall(options: {
   language?: string;
   /** Whether the Mico opens with a short greeting, as when it answers the phone. */
   greeting?: boolean;
+  /** Read again at capture time if mute changed during the permissions prompt. */
+  muted?: () => boolean;
   spaceId?: string | null;
   rpc: RealtimeCallRpc;
   hooks: RealtimeCallHooks;
@@ -85,82 +123,110 @@ export async function connectRealtimeCall(options: {
     return connectQwenCall(options);
   }
   const env = options.environment ?? browserEnvironment();
+  const { signal } = options;
+  signal?.throwIfAborted();
   let stream: MediaStream;
   try {
-    stream = await env.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+    const timeout = AbortSignal.timeout(30_000);
+    const mic = signal ? AbortSignal.any([signal, timeout]) : timeout;
+    const request = env.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+    try {
+      stream = await duringSetup(request, mic);
+    } catch (error) {
+      void request.then(late => late.getTracks().forEach(track => { track.stop(); }), () => {});
+      throw error;
+    }
   } catch {
+    signal?.throwIfAborted();
     throw new RealtimeUnavailableError("Could not use the microphone.", 0);
   }
-  const peer = env.createPeer();
-  const audio = env.createAudio();
   const stopTracks = () => {
     for (const track of stream.getTracks()) track.stop();
   };
-  const fail = (message: string, status = 0): never => {
-    stopTracks();
-    peer.close();
-    throw new RealtimeUnavailableError(message, status);
-  };
-  const [track] = stream.getAudioTracks();
-  if (!track) fail("Could not use the microphone.");
-  peer.addTrack(track as MediaStreamTrack, stream);
+  // A microphone prompt may resolve after hang-up. Never exchange an offer in that case.
+  let startingPeer: RTCPeerConnection | undefined;
+  let channel: RTCDataChannel;
+  let audio: HTMLAudioElement;
   let remote: MediaStream | null = null;
-  peer.ontrack = (event) => {
-    remote = event.streams[0] ?? null;
-    audio.srcObject = remote;
-  };
-  const channel = peer.createDataChannel("oai-events");
-  const offer = await peer.createOffer();
-  await peer.setLocalDescription(offer);
-  let res: Response;
+  const [track] = stream.getAudioTracks();
+  const setup = AbortSignal.timeout(CHANNEL_OPEN_TIMEOUT_MS);
+  const connecting = signal ? AbortSignal.any([signal, setup]) : setup;
   try {
-    res = await env.fetch(appPath("/api/voice/realtime/call"), {
+    connecting.throwIfAborted();
+    if (!track) throw new RealtimeUnavailableError("Could not use the microphone.", 0);
+    if (options.muted?.()) track.enabled = false;
+    const connection = env.createPeer();
+    startingPeer = connection;
+    audio = env.createAudio();
+    connection.addTrack(track, stream);
+    connection.ontrack = (event) => {
+      remote = event.streams[0] ?? null;
+      audio.srcObject = remote;
+    };
+    channel = connection.createDataChannel("oai-events");
+    const offer = await duringSetup(connection.createOffer(), connecting);
+    connecting.throwIfAborted();
+    await duringSetup(connection.setLocalDescription(offer), connecting);
+    connecting.throwIfAborted();
+    const res = await duringSetup(env.fetch(appPath("/api/voice/realtime/call"), {
       method: "POST",
       credentials: "include",
+      signal: connecting,
       headers: withSpaceHeaders({ "content-type": "application/json" }, options.spaceId ?? null),
       body: JSON.stringify({ botId: options.botId, sdp: offer.sdp, language: options.language, toolFirst: true }),
-    });
-  } catch {
-    return fail("The realtime call could not be started.");
+    }), connecting);
+    const body = (await duringSetup(res.json().catch(() => ({})), connecting)) as { sdp?: unknown; error?: unknown };
+    if (!res.ok || typeof body.sdp !== "string") {
+      throw new RealtimeUnavailableError(
+        typeof body.error === "string" ? body.error : "The realtime call could not be started.",
+        res.status,
+      );
+    }
+    connecting.throwIfAborted();
+    if (options.muted?.()) track.enabled = false;
+    await duringSetup(connection.setRemoteDescription({ type: "answer", sdp: body.sdp }), connecting);
+    if (channel.readyState !== "open") await waitForChannel(channel, connecting);
+    connecting.throwIfAborted();
+    if (track.readyState === "ended") throw new RealtimeUnavailableError("Could not use the microphone.", 0);
+  } catch (error) {
+    stopTracks();
+    if (startingPeer) {
+      startingPeer.ontrack = null;
+      startingPeer.close();
+    }
+    signal?.throwIfAborted();
+    if (error instanceof RealtimeUnavailableError) throw error;
+    throw new RealtimeUnavailableError("The realtime call did not connect.", 0);
   }
-  const body = (await res.json().catch(() => ({}))) as { sdp?: unknown; error?: unknown };
-  if (!res.ok || typeof body.sdp !== "string") {
-    return fail(
-      typeof body.error === "string" ? body.error : "The realtime call could not be started.",
-      res.status,
-    );
-  }
-  await peer.setRemoteDescription({ type: "answer", sdp: body.sdp });
-  await new Promise<void>((resolve, reject) => {
-    if (channel.readyState === "open") return resolve();
-    const timer = setTimeout(() => reject(new Error("timeout")), CHANNEL_OPEN_TIMEOUT_MS);
-    channel.addEventListener("open", () => {
-      clearTimeout(timer);
-      resolve();
-    });
-  }).catch(() => fail("The realtime call did not connect."));
+  const peer = startingPeer;
 
   let closed = false;
   let responseActive = false;
+  let playing = false;
+  let hangupTimer: ReturnType<typeof setTimeout> | undefined;
+  let disconnectTimer: ReturnType<typeof setTimeout> | undefined;
   // An interruption invalidates pending speech, but must not retry an in-flight send.
   let turn = { pending: 0, ready: false };
   let responseTurn = turn;
   let awaitingResponse = false;
   const spokenReply = { output_modalities: ["audio"], tool_choice: "none" };
   let personSpeaking = false;
-  const notices: string[] = [];
+  const notices: { text: string; fromTool: boolean }[] = [];
   const send = (event: Record<string, unknown>) => {
-    if (!closed && channel.readyState === "open") channel.send(JSON.stringify(event));
+    if (closed || channel.readyState !== "open") return;
+    try { channel.send(JSON.stringify(event)); }
+    catch { close("lost"); }
   };
   const flushSpeech = () => {
-    if (closed || responseActive || personSpeaking || awaitingResponse || turn.pending) return;
+    if (closed || playing || responseActive || personSpeaking || awaitingResponse || turn.pending) return;
     if (!turn.ready) {
-      if (!notices.length) return;
-      const text = notices.splice(0).join("\n");
-      if (channel.readyState === "open") tools.delivered(text);
+      const notice = notices.shift();
+      if (!notice) return;
+      const { text, fromTool } = notice;
+      if (fromTool && channel.readyState === "open") tools.delivered(text);
       send({
         type: "conversation.item.create",
-        item: { type: "message", role: "system", content: [{ type: "input_text", text }] },
+        item: { type: "message", role: "user", content: [{ type: "input_text", text }] },
       });
     }
     turn.ready = false;
@@ -168,9 +234,17 @@ export async function connectRealtimeCall(options: {
     send({ type: "response.create", response: spokenReply });
   };
   const meter = options.hooks.level ? loudnessMeter(stream, () => remote, options.hooks.level) : null;
-  const close = (reason?: "hang_up" | "lost") => {
+  const abort = () => close();
+  const microphoneEnded = () => close("microphone");
+  const close = (reason?: "hang_up" | "lost" | "microphone") => {
     if (closed) return;
     closed = true;
+    signal?.removeEventListener("abort", abort);
+    track.removeEventListener?.("ended", microphoneEnded);
+    clearTimeout(hangupTimer);
+    clearTimeout(disconnectTimer);
+    notices.length = 0;
+    peer.ontrack = null;
     meter?.stop();
     tools.close();
     try {
@@ -188,13 +262,17 @@ export async function connectRealtimeCall(options: {
     micoName: options.micoName,
     callId: options.callId,
     rpc: options.rpc,
+    work: options.hooks.work,
     notify: (text) => {
-      notices.push(text);
+      if (closed) return;
+      notices.push({ text, fromTool: true });
       flushSpeech();
     },
     // Let the goodbye finish playing before the line drops.
-    hangUp: () => setTimeout(() => close("hang_up"), 2_500),
+    hangUp: () => { hangupTimer ??= setTimeout(() => close("hang_up"), 2_500); },
   });
+  signal?.addEventListener("abort", abort, { once: true });
+  track.addEventListener?.("ended", microphoneEnded, { once: true });
   const runTool = async (callId: string, name: string, args: string) => {
     const owner = responseTurn;
     owner.pending++;
@@ -218,15 +296,18 @@ export async function connectRealtimeCall(options: {
   };
 
   channel.addEventListener("message", (message) => {
+    if (closed) return;
     let event: ProviderEvent;
     try {
       event = JSON.parse(String(message.data)) as ProviderEvent;
+      if (!event || typeof event !== "object") return;
     } catch {
       return;
     }
     const itemId = typeof event.item_id === "string" ? event.item_id : "";
     switch (event.type) {
       case "input_audio_buffer.speech_started":
+        if (playing) options.hooks.interrupted?.();
         tools.speechStarted(itemId);
         turn = { pending: 0, ready: false };
         personSpeaking = true;
@@ -255,11 +336,13 @@ export async function connectRealtimeCall(options: {
         options.hooks.phase("thinking");
         break;
       case "output_audio_buffer.started":
+        playing = true;
         tools.playbackStarted();
         options.hooks.phase("speaking");
         break;
       case "output_audio_buffer.stopped":
       case "output_audio_buffer.cleared":
+        playing = false;
         if (event.type === "output_audio_buffer.stopped") tools.playbackEnded();
         else tools.interrupt();
         options.hooks.phase("listening");
@@ -277,7 +360,7 @@ export async function connectRealtimeCall(options: {
           | { type?: string; call_id?: string; name?: string; arguments?: string }
           | undefined;
         if (responseTurn === turn && item?.type === "function_call" && item.call_id && item.name) {
-          void runTool(item.call_id, item.name, item.arguments ?? "{}");
+          void runTool(item.call_id, item.name, item.arguments ?? "{}").catch(() => close("lost"));
         }
         break;
       }
@@ -296,8 +379,19 @@ export async function connectRealtimeCall(options: {
     }
   });
   channel.addEventListener("close", () => close("lost"));
+  channel.addEventListener("error", () => close("lost"));
   peer.addEventListener("connectionstatechange", () => {
-    if (peer.connectionState === "failed" || peer.connectionState === "closed") close("lost");
+    if (closed) return;
+    if (peer.connectionState === "failed" || peer.connectionState === "closed") return close("lost");
+    if (peer.connectionState === "disconnected" && !disconnectTimer) {
+      tools.interrupt();
+      options.hooks.reconnecting?.(true);
+      disconnectTimer = setTimeout(() => close("lost"), 10_000);
+    } else if (peer.connectionState === "connected" && disconnectTimer) {
+      clearTimeout(disconnectTimer);
+      disconnectTimer = undefined;
+      options.hooks.reconnecting?.(false);
+    }
   });
 
   // The Mico answers the phone.
@@ -317,10 +411,13 @@ export async function connectRealtimeCall(options: {
       if (track) track.enabled = !muted;
     },
     notify(text) {
-      notices.push(`NOTICE: ${text}`);
+      if (closed || !text.trim()) return;
+      notices.push({ text: `NOTICE: ${text}`, fromTool: false });
       flushSpeech();
     },
     interrupt() {
+      if (closed) return;
+      if (playing) options.hooks.interrupted?.();
       tools.interrupt();
       turn = { pending: 0, ready: false };
       if (responseActive) send({ type: "response.cancel" });
@@ -345,7 +442,9 @@ function loudnessMeter(local: MediaStream, remote: () => MediaStream | null, rep
     context.createMediaStreamSource(source).connect(node);
     return node;
   };
-  const mine = analyser(local);
+  let mine: AnalyserNode;
+  try { mine = analyser(local); }
+  catch { void context.close().catch(() => {}); return null; }
   let theirs: AnalyserNode | null = null;
   let theirsFor: MediaStream | null = null;
   const samples = new Float32Array(512);
@@ -363,7 +462,8 @@ function loudnessMeter(local: MediaStream, remote: () => MediaStream | null, rep
       theirsFor = stream;
       try { theirs = analyser(stream); } catch { theirs = null; }
     }
-    report(Math.max(loudness(mine), theirs ? loudness(theirs) : 0));
+    try { report(Math.max(loudness(mine), theirs ? loudness(theirs) : 0)); }
+    catch { clearInterval(timer); }
   }, 80);
   return { stop() { clearInterval(timer); void context.close().catch(() => {}); } };
 }

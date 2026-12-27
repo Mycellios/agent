@@ -1,4 +1,4 @@
-import { LiveCall } from "./LiveCall";
+import { LiveCall, type CallLine } from "./LiveCall";
 import { desktopBridge } from "../../lib/desktop";
 import { getGeneralPreferences, setGeneralPreferences, useGeneralPreferences } from "../../lib/general-preferences";
 import { liveVoiceSelected, useRealtimeStatus } from "../../lib/realtime-status";
@@ -8,9 +8,9 @@ import { callClientNonce, isEchoOfSpeech, isRunWorking, isSecretAskBlock, normal
 import { BotAvatar, Button } from "@mycellios/ui-web";
 import { LiquidDrop } from "./LiquidDrop";
 import { connectRealtimeCall, type RealtimeCallController } from "../../lib/realtime-call";
-import type { RealtimeCallRpc } from "../../lib/realtime-call-tools";
+import type { RealtimeCallRpc, RealtimeWorkState } from "../../lib/realtime-call-tools";
 import { IconTooltip } from "../IconTooltip";
-import { Mic, MicOff, Settings2, Square, X, Zap } from "lucide-react";
+import { Mic, MicOff, PhoneOff, Settings2, Square, X, Zap } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { dictation, webSpeechAvailable } from "../../lib/dictation";
 import { isTechnicalTranscriptionError, TRANSCRIPTION_FAILED } from "../../lib/local-transcription";
@@ -18,7 +18,7 @@ import type { RpcClient } from "../../lib/rpc";
 import { browserSpeechAvailable, speaker, type VoiceOpeningConfirmation } from "../../lib/tts";
 import { clearLiveVoiceCall, setLiveVoiceCall } from "../../lib/live-voice-call";
 import { registerContinuousVoiceCloser } from "../../lib/continuous-voice-owner";
-import { endCall } from "../../lib/call-session";
+import { endCall, finishAfterCallWrites, type ManagedPickup, trackLiveWrite } from "../../lib/call-session";
 import { isAndroidHost } from "../../lib/android-host";
 import { translateRunError } from "../../lib/run-error";
 import { errorText } from "../../lib/user-error";
@@ -41,10 +41,10 @@ const VOICE_TURN_SILENCE_MS = 640;
 /** One local synthesis: about a sentence, so speech starts soon and parts stay natural. */
 const LOCAL_SPEECH_PART_CHARS = 220;
 
-export function VoiceConversation({ hidden = false, closing = false, rpc, accountId, spaceId, taskThreadId, bot, group, transcribe, voiceReady, onClose, onSettings }: {
-  hidden?: boolean; closing?: boolean; rpc: RpcClient; accountId?: string; spaceId?: string | null; taskThreadId?: string;
+export function VoiceConversation({ pickup, reveal = 0, hidden = false, closing = false, rpc, accountId, spaceId, taskThreadId, bot, group, transcribe, voiceReady, onClose, onSettings, onOpenChat }: {
+  pickup?: ManagedPickup; reveal?: number; hidden?: boolean; closing?: boolean; rpc: RpcClient; accountId?: string; spaceId?: string | null; taskThreadId?: string;
   bot: VoiceMico; group?: VoiceGroup; transcribe?: boolean; voiceReady?: boolean;
-  onClose: () => void; onSettings: () => void;
+  onClose: () => void; onSettings: () => void; onOpenChat?: () => void;
 }) {
   const { t, i18n } = useLingui();
   const target = group ? { groupId: group.id } : { botId: bot.id, taskThreadId };
@@ -56,12 +56,14 @@ export function VoiceConversation({ hidden = false, closing = false, rpc, accoun
   const [error, setError] = useState<string | null>(null);
   const [silentInput, setSilentInput] = useState(false);
   const [notice, setHint] = useState<string | null>(null);
-  const hint = notice ?? (silentInput && phase === "listening" ? t`Speak now` : null);
-  const [muted, setMuted] = useState(false);
+  const [nearLimit, setNearLimit] = useState(false);
+  const hint = notice ?? (nearLimit ? t`This call has used at least 80% of its spending limit.`
+    : silentInput && phase === "listening" ? t`Speak now` : null);
+  const [muted, setMuted] = useState(pickup?.muted ?? false);
   const [level, setLevel] = useState(0);
   const [speed, setSpeed] = useState(() => getGeneralPreferences().speechSpeed);
   const [model, setModel] = useState<LocalVoiceStatus | null>(null);
-  const alive = useRef(true), generation = useRef(0), enabled = useRef(false), mute = useRef(false), rate = useRef(getGeneralPreferences().speechSpeed);
+  const alive = useRef(true), generation = useRef(0), enabled = useRef(false), mute = useRef(muted), rate = useRef(getGeneralPreferences().speechSpeed);
   const retries = useRef(0);
   const retryTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const output = useRef<AudioContext | null>(null);
@@ -76,19 +78,26 @@ export function VoiceConversation({ hidden = false, closing = false, rpc, accoun
   const [ending, setEnding] = useState(false);
   const leaving = ending || closing;
   const releaseVoice = useRef<() => void>(() => {});
-  // Live mode, as the reference app's live voice: with "Realtime calls" on, the pill streams audio
-  // both ways through the Space’s live transport. Groups,
-  // and any failure to connect, keep the turn-based conversation below.
+  // Groups stay turn-based. A failed managed call offers retry or an explicit
+  // switch so a saved standard provider is never selected by surprise.
   const live = useRef<RealtimeCallController | null>(null);
   const connecting = useRef<AbortController | null>(null);
-  const [compact, setCompact] = useState(false);
+  const [lines, setLines] = useState<CallLine[]>([]);
+  const [captionSpeaker, setCaptionSpeaker] = useState<"user" | "bot">("bot");
+  const [work, setWork] = useState<RealtimeWorkState | null>(null);
+  const expandButton = useRef<HTMLButtonElement>(null);
+  const [compact, setCompact] = useState(pickup?.minimized ?? false);
+  useEffect(() => { if (reveal) setCompact(false); }, [reveal]);
   const [reconnecting, setReconnecting] = useState(false);
   const [isLive, setIsLive] = useState(false);
   const [liveChosen, setLiveChosen] = useState(() => !group && getGeneralPreferences().realtimeCalls);
   // Who pays live voice here; the switch shows only when someone can.
-  const realtime = useRealtimeStatus(spaceId, Boolean(group));
+  const detected = useRealtimeStatus(spaceId, Boolean(group || pickup));
+  const realtime = pickup?.status ?? detected;
+  const connectedAt = useRef<number | null>(null);
   // One call id for the whole session, so the chat folds its turns into one voice card.
-  const sessionCallId = useRef(`voice-${crypto.randomUUID()}`);
+  const [callId] = useState(() => pickup?.callId ?? `voice-${crypto.randomUUID()}`);
+  const sessionCallId = useRef(callId);
   // The chat shows this session's call card from the first sound it hears.
   const callThreadId = useRef<string | null>(null), heardAt = useRef<string | null>(null);
   const publishCall = () => {
@@ -109,19 +118,34 @@ export function VoiceConversation({ hidden = false, closing = false, rpc, accoun
   const wantsLive = useRef(!group && getGeneralPreferences().realtimeCalls);
   useEffect(() => {
     // The pill hangs from the top of the chat column, centred on it, like a drop from the header.
-    const main = document.querySelector<HTMLElement>("main[data-shell-main]");
-    if (!main) return;
+    if (typeof ResizeObserver === "undefined") return;
+    let main: HTMLElement | null = null;
     const place = () => {
+      if (!main?.isConnected) {
+        observer.disconnect();
+        main = document.querySelector<HTMLElement>("main[data-shell-main]");
+        if (!main) {
+          waiting.observe(document.body, { childList: true, subtree: true });
+          setAnchor(null);
+          return;
+        }
+        waiting.disconnect();
+        observer.observe(main);
+      }
       const box = main.getBoundingClientRect();
+      if (!box.width || box.right <= 0 || box.left >= window.innerWidth) {
+        setAnchor(null);
+        return;
+      }
       const header = main.querySelector<HTMLElement>("header")?.getBoundingClientRect();
       const edge = header && header.bottom > box.top && header.bottom < box.top + 120 ? header.bottom : box.top + 50;
       setAnchor({ x: box.left, y: edge, width: box.width });
     };
-    place();
     const observer = new ResizeObserver(place);
-    observer.observe(main);
+    const waiting = new MutationObserver(place);
+    place();
     window.addEventListener("resize", place);
-    return () => { observer.disconnect(); window.removeEventListener("resize", place); };
+    return () => { observer.disconnect(); waiting.disconnect(); window.removeEventListener("resize", place); };
   }, []);
   const preferences = useGeneralPreferences();
   const networkDictation = Boolean(accountId && preferences.networkTranscriptionAccount === accountId);
@@ -135,8 +159,8 @@ export function VoiceConversation({ hidden = false, closing = false, rpc, accoun
   const refresh = async () => { if (native) { const status = await native.status(); if (alive.current) setModel(status); } };
   useEffect(() => {
     alive.current = true;
+    const opener = document.activeElement;
     if (abort.current.signal.aborted) abort.current = new AbortController();
-    let mounted = true;
     // Ask once whether live transcription is on, before the first utterance needs it.
     primeLiveTranscription(spaceId);
     if (group) void startTurnBased();
@@ -172,17 +196,28 @@ export function VoiceConversation({ hidden = false, closing = false, rpc, accoun
     });
     const release = () => {
       if (!alive.current) return;
+      generation.current++;
       live.current?.close(); live.current = null;
       clearInterval(preparationTimer.current);
       clearTimeout(retryTimer.current);
       connecting.current?.abort();
       alive.current = false; enabled.current = false; generation.current++; abort.current.abort(); openingFeed.current?.abort();
       clearLiveVoiceCall(sessionCallId.current);
+      if (pickup && connectedAt.current !== null) {
+        const durationSeconds = Math.max(0, Math.round((Date.now() - connectedAt.current) / 1000));
+        connectedAt.current = null;
+        finishAfterCallWrites(pickup.callId, () =>
+          rpc.threads.endCall({ botId: bot.id, callId: pickup.callId, durationSeconds }));
+      }
       dictation.stop("cancel"); speaker.stop(); void output.current?.close().catch(() => {}); void native?.stop().catch(() => {});
     };
     releaseVoice.current = release;
     const unregister = registerContinuousVoiceCloser(() => { release(); onClose(); });
-    return () => { mounted = false; unregister(); release(); stop(); stopSpeaker(); };
+    return () => {
+      unregister(); release(); stop(); stopSpeaker();
+      if (opener instanceof HTMLElement && opener.isConnected && document.activeElement === document.body)
+        opener.focus({ preventScroll: true });
+    };
   }, []);
   useEffect(() => {
     if (group || !realtime || !alive.current) return;
@@ -207,6 +242,7 @@ export function VoiceConversation({ hidden = false, closing = false, rpc, accoun
     connecting.current?.abort();
     wantsLive.current = next;
     setLiveChosen(next);
+    setCompact(false); setLines([]); setWork(null); setReconnecting(false); setNearLimit(false);
     setHint(null); setError(null); setCaption("");
     if (next) {
       silence(); enabled.current = false;
@@ -218,6 +254,7 @@ export function VoiceConversation({ hidden = false, closing = false, rpc, accoun
     void startTurnBased();
   }
   function leaveLive(reason: string) {
+    generation.current++;
     live.current?.close(); live.current = null;
     setIsLive(false); setLevel(0);
     if (!alive.current) return;
@@ -249,39 +286,80 @@ export function VoiceConversation({ hidden = false, closing = false, rpc, accoun
     return t`Live voice could not connect.`;
   }
   async function startLive() {
-    setPhase("starting"); setHint(null); setError(null); setReconnecting(false);
-    const own = generation.current;
+    setPhase("starting"); setHint(null); setError(null); setReconnecting(false); setNearLimit(false);
+    const own = ++generation.current;
+    let interruptibleLine = false;
+    const current = () => alive.current && generation.current === own;
+    connecting.current?.abort();
     // The call's tools act on this conversation (a side conversation keeps its thread).
     connecting.current = new AbortController();
+    const write = (request: Promise<unknown>) => pickup ? trackLiveWrite(pickup.callId, request) : request;
     const liveRpc: RealtimeCallRpc = {
       threads: {
         subscribe: (input, options) => rpc.threads.subscribe({ ...input, taskThreadId }, options),
-        get: input => rpc.threads.get({ ...input, taskThreadId }),
-        send: input => rpc.threads.send({ ...input, taskThreadId }),
-        followUp: input => rpc.threads.followUp({ ...input, taskThreadId }),
-        answer: input => rpc.threads.answer({ ...input, taskThreadId }),
+        get: (input, options) => rpc.threads.get({ ...input, taskThreadId }, options),
+        send: input => write(rpc.threads.send({ ...input, taskThreadId })),
+        followUp: input => write(rpc.threads.followUp({ ...input, taskThreadId })),
+        answer: input => write(rpc.threads.answer({ ...input, taskThreadId })),
       },
     };
     const explicitLanguage = realtime?.qwen || preferences.dictationLanguage === "auto" ? undefined : preferences.dictationLanguage.split("-")[0];
     try {
       const controller = await connectRealtimeCall({
         qwen: realtime?.qwen, signal: connecting.current.signal,
+        muted: () => !current() || mute.current,
         botId: bot.id, micoName: bot.name, callId: sessionCallId.current,
         language: explicitLanguage ?? i18n.locale.split("-")[0], spaceId, rpc: liveRpc, greeting: Boolean(realtime?.qwen),
         hooks: {
-          reconnecting: active => { if (live.current) { setReconnecting(active); setCaption(""); setLevel(0); } },
-          outputLevel: value => { if (live.current) setLevel(value); },
-          phase: next => { if (live.current) setPhase(next); },
-          user: (text, late) => { if (live.current) { heardSound(); setHint(null); if (!late) setCaption(text); } },
-          bot: text => { if (live.current) setCaption(text); },
-          level: value => { if (live.current) { if (!mute.current && value > HEARD_LEVEL) heardSound(); setLevel(mute.current ? 0 : value); } },
-          ended: reason => { if (!live.current) return; if (reason === "hang_up") { live.current = null; setEnding(true); } else leaveLive(t`The live call was lost.`); },
+          reconnecting: active => { if (current()) { setReconnecting(active); setLevel(0); } },
+          spendingWarning: () => { if (current()) setNearLimit(true); },
+          outputLevel: value => { if (current()) setLevel(value); },
+          phase: next => {
+            if (!current()) return;
+            if (next !== "speaking") interruptibleLine = false;
+            setPhase(next);
+          },
+          user: (text, late) => {
+            if (!current()) return;
+            heardSound(); setHint(null);
+            if (!late) { setCaption(text); setCaptionSpeaker("user"); }
+            if (realtime?.qwen) setLines(previous => {
+              let index = previous.length;
+              if (late && previous[index - 1]?.speaker === "bot") index--;
+              return [...previous.slice(0, index), { speaker: "user", text }, ...previous.slice(index)];
+            });
+          },
+          bot: text => {
+            if (!current()) return;
+            interruptibleLine = true;
+            setCaption(text); setCaptionSpeaker("bot");
+            if (realtime?.qwen) setLines(previous => [...previous, { speaker: "bot", text }]);
+          },
+          interrupted: () => {
+            if (!current() || !interruptibleLine) return;
+            interruptibleLine = false;
+            setLines(previous => {
+              const last = previous.at(-1);
+              return last?.speaker === "bot" ? [...previous.slice(0, -1), { ...last, interrupted: true }] : previous;
+            });
+          },
+          work: state => { if (current()) setWork(state); },
+          level: value => { if (current()) { if (!mute.current && value > HEARD_LEVEL) heardSound(); setLevel(mute.current ? 0 : value); } },
+          ended: reason => {
+            if (!current()) return;
+            if (reason === "hang_up") { generation.current++; live.current = null; setEnding(true); return; }
+            leaveLive(reason === "credits" ? t`Call spending limit reached.`
+              : reason === "duration" ? t`Call time limit reached.`
+              : reason === "microphone" ? t`Could not use the microphone. Check its permission and try again.`
+              : t`The live call was lost.`);
+          },
         },
       });
       if (!alive.current || own !== generation.current) { controller.close(); return; }
       live.current = controller;
+      connectedAt.current ??= Date.now();
       controller.setMuted(mute.current);
-      setIsLive(true); setPhase("listening");
+      setIsLive(true); setPhase(previous => previous === "starting" ? "listening" : previous);
     } catch (failure) {
       if (alive.current && own === generation.current) leaveLive(liveFailure(failure));
     }
@@ -406,7 +484,7 @@ export function VoiceConversation({ hidden = false, closing = false, rpc, accoun
     try {
       const before = await rpc.threads.get(target, { signal: abort.current.signal });
       if (!alive.current || own !== generation.current) return;
-      before.messages.forEach(m => seen.current.add(m.id));
+      before.messages.forEach(m => { seen.current.add(m.id); });
       const { busyMessageMode: defaultBusyMessageMode, dictationLanguage } = getGeneralPreferences();
       const busyMessageMode = bot.busyMessageMode ?? defaultBusyMessageMode;
       const alreadyWorking = workingRunIds([before.run, ...(before.activeRuns ?? [])]).size > 0;
@@ -492,7 +570,7 @@ export function VoiceConversation({ hidden = false, closing = false, rpc, accoun
         if (group) {
           // Read each member's answer as soon as its own turn ends, in that member's voice.
           const ready = finishedGroupReplies(snapshot.messages, runIds, seen.current, workingRunIds([run, ...activeRuns]));
-          ready.forEach(m => seen.current.add(m.id));
+          ready.forEach(m => { seen.current.add(m.id); });
           for (const part of groupRepliesBySpeaker(ready)) {
             showMember(group.members.find(member => member.botId === part.botId));
             failureMessage = t`Could not play the reply. You can read it in the chat.`;
@@ -509,7 +587,7 @@ export function VoiceConversation({ hidden = false, closing = false, rpc, accoun
           }
         }
         if (snapshot.cursor >= sent.seq && (waitingForInput || (!stillWorking && (run?.status === "completed" || messages.length || spoke)))) {
-          messages.forEach(m => seen.current.add(m.id));
+          messages.forEach(m => { seen.current.add(m.id); });
           const text = group ? "" : messages.map(m => speechFromBlocks(m.blocks)).filter(Boolean).join("\n\n");
           failureMessage = t`Could not play the reply. You can read it in the chat.`;
           // The Mico hung up (end_call): read its farewell and close, as a call does.
@@ -546,7 +624,7 @@ export function VoiceConversation({ hidden = false, closing = false, rpc, accoun
       enabled.current = true;
       // Listen at once; the chat read only marks earlier replies as already seen.
       void rpc.threads.get(target, { signal: abort.current.signal }).then(snapshot => {
-        if (alive.current && own === generation.current) snapshot.messages.forEach(m => seen.current.add(m.id));
+        if (alive.current && own === generation.current) snapshot.messages.forEach(m => { seen.current.add(m.id); });
       }, () => {});
       await listen();
     } catch { if (alive.current && own === generation.current) stopWithError(t`Could not open this chat for voice. Try again.`); }
@@ -610,15 +688,27 @@ export function VoiceConversation({ hidden = false, closing = false, rpc, accoun
   }, [overlay]);
   const immersive = liveChosen && realtime?.qwen && !group && !leaving;
   const expanded = immersive && !compact;
+  const covered = hidden && !immersive;
+  const maxMinutes = live.current?.maxMinutes ?? realtime?.maxMinutes ?? 15;
+  useEffect(() => {
+    if (compact && immersive) expandButton.current?.focus();
+  }, [compact, immersive]);
+  const limitInfo = realtime?.omni
+    ? t`Qwen Omni · Up to ${live.current?.maxMinutes ?? realtime.maxMinutes ?? 15} min · Up to 0.20 Credits including the 4% fee`
+    : realtime?.payer === "credits"
+    ? t`Live voice answers as you speak. Uses your Credits at cost, up to ${live.current?.maxMinutes ?? realtime.maxMinutes ?? 15} minutes per call.`
+    : t`Live voice answers as you speak. Uses your OpenAI voice key.`;
   return <>
-  {immersive && <div hidden={hidden || compact}>
+  {immersive && <div hidden={compact}>
     <LiveCall retry={retryLive} bot={bot} phase={reconnecting ? "reconnecting" : phase} status={reconnecting ? t`Reconnecting` : status}
-      caption={hint ?? (caption ? overlayTail(caption, 135) : "")} level={audible ? level : 0} muted={muted}
+      active={!compact} caption={caption} speaker={captionSpeaker} lines={lines} notice={hint}
+      work={work} limitInfo={limitInfo} maxMinutes={maxMinutes}
+      openChat={onOpenChat && (() => { setCompact(true); onOpenChat(); })} level={audible ? level : 0} muted={muted}
       controller={live.current} mute={toggleMute} minimize={() => setCompact(true)} end={end} settings={onSettings} standard={toggleLive} />
   </div>}
-  <div style={{ display: expanded || hidden ? "none" : undefined, ...(anchor ? { left: anchor.x, top: anchor.y, width: anchor.width } : {}) }} aria-hidden={hidden || undefined}
+  <div style={{ display: expanded || covered ? "none" : undefined, ...(anchor ? { left: anchor.x, top: anchor.y, width: anchor.width } : {}) }} aria-hidden={covered || undefined}
     className={`pointer-events-none fixed z-40 px-4 [--voice-fill:color-mix(in_oklab,var(--muted),var(--foreground)_4%)] ${anchor ? "" : "inset-x-0 top-[50px]"}`}>
-    <LiquidDrop open={!leaving} onClosed={onClose} fill="var(--voice-fill)" below={(caption && (phase === "listening" || phase === "speaking")) || error || hint || note ? <>
+    <LiquidDrop className={immersive ? "mico-live-dock" : ""} open={!leaving} onClosed={onClose} fill="var(--voice-fill)" below={(caption && (phase === "listening" || phase === "speaking")) || error || hint || note ? <>
     {caption && (phase === "listening" || phase === "speaking") ? <p className="pointer-events-auto max-h-24 max-w-full overflow-y-auto rounded-2xl bg-[var(--voice-fill)] px-3.5 py-2 text-center text-sm text-muted-foreground" dir="auto">{caption}</p> : null}
     {hint && !error ? <p role="status" className="pointer-events-auto max-w-full rounded-2xl bg-[var(--voice-fill)] px-3.5 py-2 text-center text-sm text-muted-foreground">{hint}</p> : null}
     {error ? <p role="alert" className="pointer-events-auto max-w-full rounded-2xl bg-[var(--voice-fill)] px-3.5 py-2 text-center text-sm text-destructive">{error}</p> : null}
@@ -628,10 +718,10 @@ export function VoiceConversation({ hidden = false, closing = false, rpc, accoun
     </div> : null}
     </> : null}>
     <section role="dialog" data-continuous-voice aria-label={t`Voice conversation`} data-phase={phase} data-muted={muted || undefined}
-      onKeyDown={event => { if (event.key === "Escape" && !event.defaultPrevented) { event.preventDefault(); end(); } }}
-      className="pointer-events-auto flex h-12 max-w-full items-center gap-1 rounded-full ps-1.5 pe-1.5">
+      onKeyDown={event => { if (event.key === "Escape" && !event.defaultPrevented) { event.preventDefault(); event.stopPropagation(); if (!immersive) end(); } }}
+      className={`pointer-events-auto flex h-12 max-w-full items-center gap-1 rounded-full ps-1.5 pe-1.5 ${immersive ? "mico-live-compact" : ""}`}>
       <span data-testid="voice-panel-header" className="sr-only">{group?.name ?? bot.name}</span>
-      {immersive ? <Button variant="ghost" size="icon" aria-label={t`Expand`} onClick={() => setCompact(false)}>
+      {immersive ? <Button ref={expandButton} variant="ghost" size="icon" aria-label={t`Expand`} onClick={() => setCompact(false)}>
         <BotAvatar identity={voice.id} color={voice.color} size={32} />
       </Button> : <span className={`flex size-9 shrink-0 items-center justify-center transition-[transform,opacity] duration-150 motion-reduce:transition-none ${muted ? "opacity-50" : ""}`} style={{ transform: `scale(${1 + (audible ? level : 0) * .14})` }}>
         <BotAvatar identity={voice.id} color={voice.color} size={32} />
@@ -653,21 +743,17 @@ export function VoiceConversation({ hidden = false, closing = false, rpc, accoun
               : <Button size="sm" className="h-7 w-full rounded-full px-3 text-xs" onClick={onSettings}>{t`Choose a voice`}</Button>
             : <VoiceLevels level={audible ? level : 0} thinking={phase === "thinking" || phase === "starting"} speaking={phase === "speaking"} />}
       </div>
-      {!group && realtime?.enabled && (realtime.payer || liveChosen) ? <IconTooltip side="bottom" label={realtime.omni
-        ? t`Qwen Omni · 15 min · Up to 0.20 Credits including the 4% fee`
-        : realtime.payer === "credits"
-        ? t`Live voice answers as you speak. Uses your Credits at cost, up to ${realtime.maxMinutes ?? 15} minutes per call.`
-        : t`Live voice answers as you speak. Uses your OpenAI voice key.`}>
+      {!immersive && !group && realtime?.enabled && (realtime.payer || liveChosen) ? <IconTooltip side="bottom" label={limitInfo}>
         <Button className={`h-8 gap-1 rounded-full px-2.5 text-xs font-medium ${liveChosen ? "bg-foreground text-background hover:bg-foreground/90 hover:text-background" : "text-muted-foreground hover:text-foreground"}`}
           variant="ghost" aria-label={t`Live voice`} aria-pressed={liveChosen} onClick={toggleLive}>
           <Zap className="size-3.5"/>{t`Live`}{realtime.qwen && liveChosen ? ` · ${t`Credits`}` : ""}
         </Button>
       </IconTooltip> : null}
       {!turnBased ? null : <IconTooltip side="bottom" label={t`Playback speed`}><Button className="h-8 min-w-8 rounded-full px-1.5 text-xs tabular-nums text-muted-foreground hover:text-foreground" variant="ghost" aria-label={t`Playback speed`} onClick={() => { rate.current = rate.current === 1 ? 1.25 : rate.current === 1.25 ? 1.5 : 1; setSpeed(rate.current); }}>{speed}×</Button></IconTooltip>}
-      <IconTooltip side="bottom" label={t`Mute microphone`}><Button className={`size-8 rounded-full ${muted ? "bg-destructive/10 text-destructive hover:bg-destructive/15 hover:text-destructive" : "text-muted-foreground hover:text-foreground"}`} variant="ghost" size="icon" aria-label={t`Mute microphone`} aria-pressed={muted} onClick={toggleMute}>{muted ? <MicOff className="size-4"/> : <Mic className="size-4"/>}</Button></IconTooltip>
+      <IconTooltip side="bottom" label={muted ? t`Turn microphone on` : t`Mute microphone`}><Button className={`size-8 rounded-full ${muted ? "bg-destructive/10 text-destructive hover:bg-destructive/15 hover:text-destructive" : "text-muted-foreground hover:text-foreground"}`} variant="ghost" size="icon" aria-label={muted ? t`Turn microphone on` : t`Mute microphone`} aria-pressed={muted} onClick={toggleMute}>{muted ? <MicOff className="size-4"/> : <Mic className="size-4"/>}</Button></IconTooltip>
       <IconTooltip side="bottom" label={t`Interrupt reply`}><Button className="size-8 rounded-full text-muted-foreground hover:text-foreground" variant="ghost" size="icon" aria-label={t`Interrupt reply`} disabled={phase !== "speaking" && phase !== "thinking"} onClick={() => { if (live.current) { live.current.interrupt(); return; } silence(); void listen(); }}><Square className="size-3.5 fill-current"/></Button></IconTooltip>
-      <IconTooltip side="bottom" label={t`Voice settings`}><Button className="size-8 rounded-full text-muted-foreground hover:text-foreground" variant="ghost" size="icon" aria-label={t`Voice settings`} onClick={onSettings}><Settings2 className="size-4"/></Button></IconTooltip>
-      <IconTooltip side="bottom" label={t`End voice conversation`}><Button className="size-8 rounded-full text-muted-foreground hover:text-foreground" variant="ghost" size="icon" aria-label={t`End voice conversation`} onClick={end}><X className="size-4"/></Button></IconTooltip>
+      {!immersive && <IconTooltip side="bottom" label={t`Voice settings`}><Button className="size-8 rounded-full text-muted-foreground hover:text-foreground" variant="ghost" size="icon" aria-label={t`Voice settings`} onClick={onSettings}><Settings2 className="size-4"/></Button></IconTooltip>}
+      <IconTooltip side="bottom" label={t`End voice conversation`}><Button className="size-8 rounded-full text-muted-foreground hover:text-foreground" variant="ghost" size="icon" aria-label={t`End voice conversation`} onClick={end}>{immersive ? <PhoneOff className="size-4 text-destructive"/> : <X className="size-4"/>}</Button></IconTooltip>
     </section>
     </LiquidDrop>
   </div></>;
