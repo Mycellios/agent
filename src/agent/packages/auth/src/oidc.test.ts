@@ -3,6 +3,7 @@ import type * as Db from "@mycellios/db";
 import { APIError } from "better-auth/api";
 import { memoryAdapter } from "better-auth/adapters/memory";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { devPairSessionProof } from "./dev-pairing.js";
 import type { Auth, AuthEnv } from "./index.js";
 import { createAuth } from "./index.js";
 import { isCurrentOidcAccount, oidcAccountSubject } from "./oidc.js";
@@ -135,7 +136,7 @@ async function request(
   context.skipOriginCheck = false;
   context.skipCSRFCheck = false;
   const response = await auth.handler(
-    new Request(`${origin}/api/auth${path}`, {
+    new Request(`${context.baseURL}${path}`, {
       method: body === undefined ? "GET" : "POST",
       headers,
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
@@ -196,6 +197,23 @@ async function signIn(claims?: Record<string, unknown>) {
 }
 const rows = (model: string) => state.db[model] ?? [];
 
+it("limits the Dev pairing consent proof to the session created by the hosted callback", async () => {
+  const hosted = "https://www.mycellios.com";
+  setup({
+    baseURL: `${hosted}/agent/api/auth`,
+    webOrigin: hosted,
+    devPairing: true,
+    rateLimit: true,
+    extraOrigins: [origin],
+  });
+  const response = await signIn();
+  expect(response.status).toBe(302);
+  const session = rows("session")[0]!;
+  const proof = rows("verification").find((row) => row.identifier === devPairSessionProof(String(session.id)));
+  expect(proof).toMatchObject({ value: session.userId, expiresAt: expect.any(Date) });
+  expect(Number(proof!.expiresAt) - Number(session.createdAt)).toBe(300_000);
+});
+
 it("keeps the OIDC model token bound to a live session, owner and configured issuer", async () => {
   setup();
   await signIn();
@@ -238,6 +256,7 @@ beforeEach(() => {
     organization: [],
     member: [],
     invitation: [],
+    rateLimit: [],
   };
   discoveryDown = false;
   activeIssuer = issuer;

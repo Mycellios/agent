@@ -8,6 +8,14 @@ const base = {
 };
 
 describe("loadEnv", () => {
+  it("accepts the Dev pairing opt-in only in production", () => {
+    const production = { ...base, NODE_ENV: "production", VITEST: "true" };
+    expect(loadEnv(production).devPairing).toBe(false);
+    expect(loadEnv({ ...production, MYCELLIOS_DEV_PAIRING_ENABLED: "TRUE" }).devPairing).toBe(false);
+    expect(loadEnv({ ...production, MYCELLIOS_DEV_PAIRING_ENABLED: "true" }).devPairing).toBe(true);
+    expect(loadEnv({ ...base, MYCELLIOS_DEV_PAIRING_ENABLED: "true" }).devPairing).toBe(false);
+  });
+
   it("keeps the deployment's own Composio account off unless the operator opts in", () => {
     expect(loadEnv(base).sharedComposioEnabled).toBe(false);
     expect(loadEnv({ ...base, MYCELLIOS_SHARED_COMPOSIO_ENABLED: "false" }).sharedComposioEnabled).toBe(false);

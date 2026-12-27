@@ -1,3 +1,4 @@
+import {createPairing} from './production-preview-pair.mjs';
 // Explicit, loopback-only UI preview. No database connection or worker runs here.
 import http from 'node:http';
 import https from 'node:https';
@@ -40,6 +41,7 @@ export function isPreviewUiPath(path, development=false) {
 export function createPreview({port=5191, hostname='localhost', preview='http://127.0.0.1:5187', development=false}={}) {
   if (development && !/^http:\/\/(?:127\.0\.0\.1|localhost):\d+\/$/.test(new URL(preview).href)) throw new Error('Development UI must be loopback-only');
   const origin = `http://${hostname}:${port}`;
+  const pairing = development ? createPairing(origin,cookieForLocal) : null;
   const server = http.createServer(async (req,res) => {
     // Reject DNS rebinding and cross-site requests before translating origins.
     if (req.headers.host !== `${hostname}:${port}` ||
@@ -54,7 +56,18 @@ export function createPreview({port=5191, hostname='localhost', preview='http://
     if ((locale === 'es' || locale === 'en') && req.url.split('?')[0] === '/oauth/consent') {
       req.headers['accept-language'] = locale;
     }
-    if(await localSignIn(req,res,origin))return;
+    // Device approval belongs exclusively to the hosted app. Never proxy the
+    // raw grant endpoints as ordinary preview API calls.
+    let route;
+    try {
+      const path=decodeURIComponent(req.url.split('?')[0]).replace(/[\\/]+/g,'/');
+      route=new URL(origin+path).pathname;
+    } catch {res.writeHead(400);res.end();return;}
+    if(/^\/(?:agent\/)?api\/auth\/dev-pair(?:\/|$)/i.test(route)){
+      res.writeHead(404);res.end();return;
+    }
+    if(await pairing?.handle(req,res))return;
+    if(await localSignIn(req,res,origin,pairing))return;
     if (req.url === '/__preview/status') {
       res.setHeader('content-type','application/json');
       res.end(JSON.stringify({api:production+'/agent',databaseConnection:false,workers:false,realAccountData:true,hotReload:development}));return;

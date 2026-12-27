@@ -38,6 +38,13 @@ import {
   signedBearer,
 } from "./account-security.js";
 import { breachedPasswordCheck } from "./breached-password.js";
+import {
+  DEV_PAIR_TTL_SECONDS,
+  devPairSessionProof,
+  devPairing,
+  devPairingConfig,
+  isDevPairPath,
+} from "./dev-pairing.js";
 import { passwordResetEmail, signInCodeEmail, verificationEmail } from "./email.js";
 import type { OidcConfig } from "./oidc.js";
 import { isCurrentOidcAccount, oidcDiscovery } from "./oidc.js";
@@ -69,6 +76,8 @@ export interface AuthEnv {
   /** Explicit sign-in attempt limits; unset keeps them on only under NODE_ENV=production. */
   rateLimit?: boolean;
   oidc?: OidcConfig;
+  /** Production API opt-in for the hosted first-party Dev device flow. */
+  devPairing?: boolean;
   secret: string;
   baseURL: string;
   webOrigin: string;
@@ -183,6 +192,7 @@ export function createAuth(prisma: PrismaClient, env: AuthEnv) {
   if (env.passwordAuth === false && !env.oidc)
     throw new Error("Password auth requires OIDC when disabled");
   const discovery = env.oidc ? oidcDiscovery(env.oidc) : undefined;
+  const pairing = devPairingConfig(env);
   // SSO-only deployments keep every email credential closed, codes included.
   const emailCodeSignIn = Boolean(env.email) && env.passwordAuth !== false;
   // SSO-only deployments keep the identity provider as the only way in.
@@ -220,7 +230,7 @@ export function createAuth(prisma: PrismaClient, env: AuthEnv) {
         overrides: { "reset-password:": "hashed", "delete-account-": "hashed" },
       },
     },
-    rateLimit: authRateLimitOptions(process.env.NODE_ENV, env.rateLimit),
+    rateLimit: authRateLimitOptions(process.env.NODE_ENV, pairing ? true : env.rateLimit),
     advanced: {
       ipAddress: { ipAddressHeaders: [CLIENT_IP_HEADER] },
       defaultCookieAttributes: {
@@ -328,7 +338,21 @@ export function createAuth(prisma: PrismaClient, env: AuthEnv) {
       },
     },
     plugins: [
-      signedBearer,
+      {
+        ...signedBearer,
+        // Pairing accepts a browser cookie for consent and issues only Set-Cookie on redemption.
+        hooks: {
+          before: signedBearer.hooks.before.map((hook) => ({
+            ...hook,
+            matcher: (ctx) => !isDevPairPath(ctx.path ?? "") && hook.matcher(ctx),
+          })),
+          after: signedBearer.hooks.after.map((hook) => ({
+            ...hook,
+            matcher: (ctx) => !isDevPairPath(ctx.path ?? "") && hook.matcher(ctx),
+          })),
+        },
+      },
+      ...(pairing ? [devPairing(prisma, pairing)] : []),
       nativeExpo(env.oidc),
       accountSecurity(env.email, env.oidc?.name, env.oidc?.issuer, env.passwordAuth !== false),
       ...(discovery ? [discovery.plugin] : []),
@@ -609,6 +633,13 @@ export function createAuth(prisma: PrismaClient, env: AuthEnv) {
                 ip: session.ipAddress,
                 userAgent: session.userAgent,
                 metadata: { via: ctx?.path ?? null },
+              });
+            }
+            if (pairing && ctx && isOidcCallback(ctx)) {
+              await ctx.context.internalAdapter.createVerificationValue({
+                identifier: devPairSessionProof(session.id),
+                value: session.userId,
+                expiresAt: new Date(session.createdAt.getTime() + DEV_PAIR_TTL_SECONDS * 1000),
               });
             }
             const context =

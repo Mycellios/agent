@@ -21,3 +21,12 @@ it("never follows an unknown or external destination", () => {
   for (const next of [null, "", "join", "https://evil.example/", "//evil.example", "toString", "__proto__", "/app?settings=api-keys"])
     expect(signInDestination(next)).toBe("/app");
 });
+
+it("keeps only the fixed Dev pairing destination across sign-in", () => {
+  const next = signInNextFor("/app", "?dev-pair=1&userCode=ABCD1234&settings=models");
+  expect(next).toBe("dev-pair");
+  expect(signInDestination(next)).toBe("/app?dev-pair=1");
+  expect(signInNextFor("/app", "?dev-pair=0")).toBeNull();
+  expect(signInNextFor("/app/other", "?dev-pair=1")).toBeNull();
+  expect(signInDestination("dev-pair&userCode=ABCD1234")).toBe("/app");
+});

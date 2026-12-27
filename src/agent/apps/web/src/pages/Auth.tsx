@@ -200,14 +200,16 @@ export function AuthPage({ mode }: { mode: AuthMode }) {
   const signInWithSso = useCallback(async () => {
     setError(null);
     try {
+      const pairing = searchParams.get("next") === "dev-pair";
+      const destination = signInDestination(searchParams.get("next"));
       const result = await runSsoFlow(
         (disableRedirect, callbackURL) =>
           authClient.signIn.social({
             disableRedirect,
             provider: "oidc",
-            newUserCallbackURL: callbackURL("/onboarding"),
-            callbackURL: callbackURL(signInDestination(searchParams.get("next"))),
-            errorCallbackURL: callbackURL("/sign-in"),
+            newUserCallbackURL: callbackURL(pairing ? destination : "/onboarding"),
+            callbackURL: callbackURL(destination),
+            errorCallbackURL: callbackURL(pairing ? "/sign-in?next=dev-pair" : "/sign-in"),
           }),
         ["/app", "/onboarding", "/integrations/setup", "/sign-in"],
         reset?.mycelliosAccount ? "same-window" : "popup",
