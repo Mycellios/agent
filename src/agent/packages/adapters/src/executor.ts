@@ -1,3 +1,5 @@
+import { reviewChanges } from "./proactive-event-check.js";
+import { connectorSource, currentLook, immediateLook, LOOK_TRIAGE, lookFields, lookMayNotify, lookReceipt, type LookSource } from "./look-attention.js";
 import { centinelaReviewInstruction } from "./centinela-review.js";
 import { followUpJob } from "@mycellios/adapter-kit";
 import { followUpContext, followUpsOn } from "./follow-ups.js";
@@ -3125,6 +3127,7 @@ export interface ExecutorDeps {
   home: AgentHomeStore;
   artifacts?: ArtifactStore;
   connector?: ConnectorProvider;
+  mcp?: import("./assistance-sources.js").ReaderDeps["mcp"];
   connectors?: {
     managed(id: string): ManagedConnectorProvider | undefined;
     managedProviders?(): ManagedConnectorProvider[];
@@ -5238,6 +5241,15 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
           peerMessage?.repliesToRequest,
         );
         const personRequestedRoutineRun = isPersonRequestedRoutineRun(run);
+        const scheduledLook = lookRun && !personRequestedRoutineRun;
+        let lookUrgent = false;
+        const eventLook = scheduledLook && run.clientNonce?.startsWith("look-event:");
+        const changes = eventLook ? await reviewChanges(deps,run).catch(()=>undefined) : null;
+        if (eventLook && !changes) {
+          await quietRunBeforeTurn(deps, run, {attemptId: attempt.id, workerId, fence, live:true, sourceUnavailable: changes === undefined});
+          return;
+        }
+        let lookSource: LookSource | undefined = changes?.source;
         // An evening check, scheduled or Run now, ends quiet on an exact NO_RESPONSE (phase 5).
         const allowSilentEmptyRun =
           allowSilentPeerMessage ||
@@ -6300,6 +6312,9 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
           .filter((tool) => !lookRun || PROACTIVE_LOOK_TOOL_NAMES.has(tool.name))
           .filter((tool) => !briefRun || MORNING_BRIEF_TOOL_NAMES.has(tool.name))
           .filter((tool) => !loopsRun || OPEN_LOOPS_TOOL_NAMES.has(tool.name))
+          .map(tool => scheduledLook && (tool.name === "scratchpad_add" || tool.name === "scratchpad_update")
+            ? { ...tool, inputSchema: { ...tool.inputSchema, properties: { ...tool.inputSchema.properties as object, ...lookFields } } }
+            : tool)
           .map(tool => tool.name === "shell" && (desktopToolGrant || nativeNodeStdin) ? {
           ...tool,
           description: tool.description +
@@ -6314,7 +6329,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
             },
           },
         } : tool);
-        const exposedConnectorTools = memberRun || briefRun || loopsRun
+        const exposedConnectorTools = memberRun || briefRun || loopsRun || eventLook
           ? []
           : discovered.filter(
               (tool) => !builtinAgentTools.some((builtin) => builtin.name === tool.name) &&
@@ -9457,6 +9472,8 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
               status: args.status ? String(args.status) : undefined,
               notes: args.notes !== undefined ? String(args.notes) : undefined,
             }, { openLoopOnly: loopsRun });
+            if (scheduledLook && "item" in created && created.item?.status === "open")
+              lookUrgent ||= immediateLook(args, Date.now());
             if ("item" in created && ownerStartedRun)
               await ensurePendingReviewRoutine(deps, {
                 spaceId: run.spaceId,
@@ -9483,6 +9500,8 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
               status: args.status !== undefined ? String(args.status) : undefined,
               notes: args.notes !== undefined ? String(args.notes) : undefined,
             }, { openLoopOnly: loopsRun });
+            if (scheduledLook && "item" in updated && updated.item?.status === "open")
+              lookUrgent ||= immediateLook(args, Date.now());
             return finish(updated);
           }
           if (name === "scratchpad_complete") {
@@ -11010,6 +11029,8 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
                 }
               }
             }
+            if (scheduledLook && result && typeof result === "object" && !("error" in result))
+              lookSource = connectorSource(lookSource, connectorCall.route?.toolName ?? name);
             return finish(result);
           }
           return finish({ error: `unknown tool ${name}` });
@@ -11336,6 +11357,12 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
             ? formatCurrentTimeNote(new Date(), userTimeZone)
             : formatCurrentTimeInstruction(new Date(), userTimeZone),
           lateRoutineNote,
+          // Include saved routines and light models, which omit the long system guidance.
+          run.trigger === "routine" && !personRequestedRoutineRun && !loopsRun && !briefRun
+            ? ROUTINE_PREVIEW_GUIDANCE
+            : undefined,
+          changes?.prompt,
+          scheduledLook ? LOOK_TRIAGE : undefined,
           pcWaitNote,
           hostStopInstruction,
           ownerRequestSpanish
@@ -13226,6 +13253,10 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
               ? botMessageOutcomeFromMidTurn(text, midTurnUserTexts)
               : null;
           await settleRunningHelpers();
+          const receipt = scheduledLook && text.trim() && blocks.length && !reportedRoutineFailure
+            ? lookReceipt(text, lookUrgent, lookSource)
+            : undefined;
+          const interrupt = receipt && lookUrgent && await lookMayNotify(deps.prisma, run).catch(() => false);
           const completed = await deps.events.finalizeRun({
             spaceId: run.spaceId,
             threadId: thread.id,
@@ -13256,6 +13287,13 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
               reportedFailure: Boolean(reportedRoutineFailure),
             }),
             ...(reportedRoutineFailure ? { reportedFailure: reportedRoutineFailure } : {}),
+            ...(receipt ? {
+              proactiveNotice: { ...receipt, interrupt: Boolean(interrupt) },
+              privateRun: {
+                requireLiveLease: true as const,
+                stillCurrent: (tx: Prisma.TransactionClient) => currentLook(tx, run, receipt),
+              },
+            } : {}),
             // The check publishes only while this worker holds a live lease and, in the same
             // transaction, every loop it was given is still open as it read it (sources locked).
             ...(loopsRun
@@ -13339,7 +13377,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
             if (!completed.withheld && blocks.length > 0 && !completed.continuationRunId) {
               await notifyRun(deps, run, {
                 kind: "completion",
-                title: `${displayName(bot.name, "Bot")} finished`,
+                title: completionNotificationTitle(bot.name, run.trigger),
                 body: OPEN_LOOPS_NOTIFICATION_BODY,
                 botId: bot.id,
                 threadId: thread.id,
@@ -13366,11 +13404,12 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
           ) {
             await notifyRun(deps, run, {
               kind: "completion",
-              title: `${displayName(bot.name, "Bot")} finished`,
+              title: completionNotificationTitle(bot.name, run.trigger),
               body: notifyBody,
               botId: bot.id,
               threadId: thread.id,
-            });
+              ...(scheduledLook ? { lookRunId: run.id } : {}),
+            }, { quietCompletion: scheduledLook && (!interrupt || completed.withheld === true) });
           }
           // Last, and never fatal: the run is already finalized, so a failure here must not reach
           // the catch block below, where a second finalizeRun would match no rows and silently
@@ -14216,7 +14255,7 @@ export function capBriefModel<T extends { maxTokens?: number }>(model: T, briefR
 async function quietRunBeforeTurn(
   deps: ExecutorDeps,
   run: { id: string; spaceId: string; botId: string; threadId: string; taskId: string },
-  lease: { attemptId: string; workerId: string; fence: number; live?: boolean },
+  lease: { attemptId: string; workerId: string; fence: number; live?: boolean; sourceUnavailable?: boolean },
 ): Promise<boolean> {
   const completed = await deps.events.finalizeRun({
     spaceId: run.spaceId,
@@ -14230,6 +14269,7 @@ async function quietRunBeforeTurn(
     outcome: "completed",
     blocks: [],
     quiet: true,
+    ...(lease.sourceUnavailable ? { lookUnavailable: true } : {}),
     // A private run (the evening check) ends only while its lease is still live.
     ...(lease.live ? { privateRun: { requireLiveLease: true as const } } : {}),
   });
@@ -14360,7 +14400,7 @@ async function notifyRun(
   },
   message: NotificationMessage,
   /** routineDecides: the run's routine switch decides on its completion too (the evening check). */
-  options: { retryOnFailure?: boolean; routineDecides?: boolean } = {},
+  options: { retryOnFailure?: boolean; routineDecides?: boolean; quietCompletion?: boolean } = {},
 ) {
   // Every notice is also a turn change for the conversation's Live Activity (its own policy).
   observeLiveActivity(deps, {
@@ -14370,6 +14410,7 @@ async function notifyRun(
     line: message.kind === "help" || message.kind === "takeover" ? message.body : undefined,
   });
   if (
+    options.quietCompletion ||
     !deps.notifications ||
     (isBackgroundRunTrigger(run.trigger) && message.kind !== "help" && message.kind !== "takeover")
   )
@@ -15359,6 +15400,13 @@ export function longWorkProgressGuidance(maxLength = messageUserMaxLength()): st
 
 export const ROUTINE_SILENT_REPLY_GUIDANCE = `This run was scheduled, not asked in chat. Report only what changed since your previous report, in one short paragraph. When nothing material changed — the same blockers, the same commits, the same counts, the same next step — the entire final assistant reply must be exactly ${NO_RESPONSE}: no all-clear, no "nothing new" summary, no repeated baseline, and no meta note that you are staying silent. Do not restate hashes, paths, worktrees or counts that did not change. Do not call message_user unless you have something to report.`;
 
+const ROUTINE_PREVIEW_GUIDANCE = [
+  "For a personal update, the first sentence is the phone preview. In the person's language, lead with who did what and why it matters to them.",
+  "Aim for the key fact in the first 60 characters, without a heading, status label or standalone greeting. Use their name only when known and natural.",
+  "Group related changes into one update and offer one useful next step when needed. Never invent urgency, timing or a deadline.",
+  "Keep sensitive details out of the opening. Respect any requested output format.",
+].join(" ");
+
 export const REACTION_SILENT_REPLY_GUIDANCE = `The user reacted with an emoji to your message. Reply only if the reaction calls for it, such as a correction after 👎, a go-ahead on something you proposed, or a question. Otherwise the entire final assistant reply must be exactly ${NO_RESPONSE}, with no message_user call.`;
 
 export function runAllowsSilentEmpty(trigger: string): boolean {
@@ -15506,6 +15554,11 @@ export function completionNotificationBody(assembled: string, blocks: MessageBlo
 }
 
 const SECRET_ASK_NOTIFICATION_MAX_CHARS = 180;
+
+/** Native push displays this title directly. A routine speaks as the Mico. */
+export function completionNotificationTitle(botName: string, trigger: string): string {
+  return trigger === "routine" ? displayName(botName, "Mico") : `${displayName(botName, "Bot")} finished`;
+}
 
 /** Push body: the lead of the reply, as whole sentences on one plain line. */
 export function completionNotificationPreview(text: string): string {

@@ -1,5 +1,11 @@
 import { routineJobKey, routineWakeupJob } from "@mycellios/adapter-kit";
-import { MicoOverrides, type ProactiveFrequency, type ProactiveLookState, type ProactiveSetting } from "@mycellios/contracts";
+import {
+  MicoOverrides,
+  type ProactiveEventSource,
+  type ProactiveFrequency,
+  type ProactiveLookState,
+  type ProactiveSetting,
+} from "@mycellios/contracts";
 import {
   nextCronDate,
   PROACTIVE_LOOK_CLAIM_TTL_MS,
@@ -22,8 +28,9 @@ import {
   MANAGED_ROUTINE_NO_OUTSIDE_TRIGGERS,
   managedRoutineSource,
 } from "@mycellios/core";
-import type { PrismaClient } from "@mycellios/db";
+import { Prisma, withTransactionRetry, type PrismaClient } from "@mycellios/db";
 import { getLogger } from "@mycellios/logging";
+import { parseProactiveEventState, PROACTIVE_EVENT_INTERVAL_MS } from "./proactive-event-state.js";
 import { createScheduleFromTool, type ScheduleToolDeps } from "./schedule-tools.js";
 
 type Scope = { spaceId: string; botId: string; userId: string };
@@ -41,7 +48,7 @@ async function withProactiveRecord<T>(
   scope: Scope,
   decide: (current: ProactiveSetting | null, tx: Tx) => Promise<{ next?: ProactiveSetting | null; result: T }>,
 ): Promise<{ result: T } | "missing" | "unreadable"> {
-  return prisma.$transaction(async (tx) => {
+  return withTransactionRetry(() => prisma.$transaction(async (tx) => {
     await tx.$queryRaw`SELECT id FROM bots WHERE id = ${scope.botId} FOR UPDATE`;
     const bot = await tx.bot.findFirst({
       where: { id: scope.botId, spaceId: scope.spaceId, userId: scope.userId, archivedAt: null },
@@ -59,7 +66,7 @@ async function withProactiveRecord<T>(
       });
     }
     return { result };
-  });
+  }));
 }
 
 const tidyFocus = (value: string | undefined) => value?.replace(/\s+/g, " ").trim().slice(0, 200) ?? "";
@@ -79,7 +86,13 @@ export type ProactiveUpdateResult =
 export async function updateProactiveLook(
   deps: ScheduleToolDeps,
   scope: Scope,
-  patch: { enabled?: boolean; every?: ProactiveFrequency; focus?: string },
+  patch: {
+    enabled?: boolean;
+    every?: ProactiveFrequency;
+    focus?: string;
+    eventSources?: ProactiveEventSource[];
+    eventFilter?: string;
+  },
   env: Env = process.env,
   now: Date = new Date(),
 ): Promise<ProactiveUpdateResult> {
@@ -87,7 +100,9 @@ export async function updateProactiveLook(
   // Without the operator switch the only change allowed is turning a look off.
   if (!proactiveLooksEnabled(env) && patch.enabled !== false) return { ok: false, code: "off" };
   const decided = await withProactiveRecord<
-    | { action: "create" | "update" | "none"; setting: ProactiveSetting; routine: { id: string; active: boolean } | null }
+    | { action: "create"; setting: ProactiveSetting }
+    | { action: "update"; routineId: string; nextRunAt: Date | null }
+    | { action: "none" }
     | { action: "busy" }
   >(prisma, scope, async (current, tx) => {
     const base: ProactiveSetting = current ?? { enabled: false, every: PROACTIVE_LOOK_DEFAULT_EVERY };
@@ -97,6 +112,12 @@ export async function updateProactiveLook(
       const focus = tidyFocus(patch.focus);
       if (focus) setting.focus = focus;
       else delete setting.focus;
+    }
+    if (patch.eventSources !== undefined) setting.eventSources = [...new Set(patch.eventSources)].sort();
+    if (patch.eventFilter !== undefined) {
+      const filter = tidyFocus(patch.eventFilter);
+      if (filter) setting.eventFilter = filter;
+      else delete setting.eventFilter;
     }
     if (patch.enabled === true) {
       // Turning it on is the person's explicit action: a pause ends and earlier looks stop counting.
@@ -108,8 +129,8 @@ export async function updateProactiveLook(
       delete setting.pausedReason;
     }
     const routine = await tx.routine.findFirst({
-      where: { spaceId: scope.spaceId, botId: scope.botId, createdByTokenName: PROACTIVE_LOOK_SOURCE, createdByTokenId: null },
-      select: { id: true, active: true },
+      where: { spaceId: scope.spaceId, userId: scope.userId, botId: scope.botId, createdByTokenName: PROACTIVE_LOOK_SOURCE, createdByTokenId: null },
+      select: { id: true, active: true, timezone: true, nextRunAt: true },
     });
     if (patch.enabled === true && !routine) {
       const claimedAt = current?.creatingAt ? Date.parse(current.creatingAt) : Number.NaN;
@@ -117,23 +138,42 @@ export async function updateProactiveLook(
         return { result: { action: "busy" as const } };
       }
       setting.creatingAt = now.toISOString();
-      return { next: setting, result: { action: "create" as const, setting, routine: null } };
+      return { next: setting, result: { action: "create" as const, setting } };
     }
-    return { next: setting, result: { action: routine ? ("update" as const) : ("none" as const), setting, routine } };
+    if (!routine) return { next: setting, result: { action: "none" as const } };
+
+    const active = patch.enabled ?? routine.active;
+    const cron = proactiveLookCron(setting.every);
+    const resetEvents = patch.enabled !== undefined || current?.eventFilter !== setting.eventFilter ||
+      JSON.stringify(current?.eventSources ?? []) !== JSON.stringify(setting.eventSources ?? []);
+    let nextRunAt: Date | null = null;
+    if (active) {
+      const cronAt = nextCronDate(cron, now, routine.timezone);
+      nextRunAt = setting.eventSources?.length
+        ? new Date(Math.min(cronAt.getTime(), now.getTime() + PROACTIVE_EVENT_INTERVAL_MS))
+        : cronAt;
+      // Keep an already scheduled wake-up when a focus edit leaves the timing intact.
+      if (!resetEvents && patch.every === undefined && routine.nextRunAt) nextRunAt = routine.nextRunAt;
+    }
+    await tx.routine.update({
+      where: { id: routine.id },
+      data: {
+        crons: [cron],
+        prompt: proactiveLookPrompt(setting.focus),
+        active,
+        nextRunAt,
+        ...MANAGED_ROUTINE_NO_OUTSIDE_TRIGGERS,
+        ...(resetEvents ? { watchState: Prisma.DbNull } : {}),
+        ...(patch.enabled === undefined ? {} : { pausedByRunId: null, pausedByRunAt: null }),
+      },
+    });
+    return { next: setting, result: { action: "update" as const, routineId: routine.id, nextRunAt } };
   });
   if (decided === "missing") return { ok: false, code: "not_found" };
   if (decided === "unreadable") return { ok: false, code: "unreadable" };
   const outcome = decided.result;
   if (outcome.action === "busy") return { ok: false, code: "busy" };
   if (outcome.action === "none") return { ok: true };
-
-  const release = async (final: (setting: ProactiveSetting) => ProactiveSetting) => {
-    await withProactiveRecord(prisma, scope, async (current) => {
-      if (!current) return { result: null };
-      const { creatingAt: _claim, ...rest } = current;
-      return { next: final(rest), result: null };
-    }).catch(() => undefined);
-  };
 
   if (outcome.action === "create") {
     const thread = await prisma.thread.findFirst({
@@ -162,6 +202,7 @@ export async function updateProactiveLook(
           where: {
             spaceId: scope.spaceId,
             botId: scope.botId,
+            userId: scope.userId,
             createdByTokenName: PROACTIVE_LOOK_SOURCE,
             createdByTokenId: null,
             active: false,
@@ -169,35 +210,42 @@ export async function updateProactiveLook(
           },
         })
         .catch(() => undefined);
-      await release((setting) => ({ ...setting, enabled: false }));
+      await withProactiveRecord(prisma, scope, async (current) => {
+        if (!current || current.creatingAt !== outcome.setting.creatingAt) return { result: null };
+        const { creatingAt: _claim, ...rest } = current;
+        return { next: { ...rest, enabled: false }, result: null };
+      });
       getLogger().warn("proactive_look.not_created", { reason: String(created.error).slice(0, 200) });
       return { ok: false, code: "failed", message: String(created.error).slice(0, 200) };
     }
-    await release((setting) => setting);
+    const armed = await withProactiveRecord(prisma, scope, async (current, tx) => {
+      if (!current || current.creatingAt !== outcome.setting.creatingAt) return { result: null };
+      const { creatingAt: _claim, ...rest } = current;
+      const row = await tx.routine.findFirst({
+        where: { ...scope, createdByTokenName: PROACTIVE_LOOK_SOURCE, createdByTokenId: null },
+      });
+      if (!row) return { next: { ...rest, enabled: false }, result: null };
+      const cron = proactiveLookCron(rest.every);
+      const cronAt = nextCronDate(cron, now, row.timezone);
+      const nextRunAt = !rest.enabled ? null : rest.eventSources?.length
+        ? new Date(Math.min(cronAt.getTime(), now.getTime() + PROACTIVE_EVENT_INTERVAL_MS))
+        : cronAt;
+      await tx.routine.update({
+        where: { id: row.id },
+        data: { active: rest.enabled, nextRunAt, crons: [cron], prompt: proactiveLookPrompt(rest.focus) },
+      });
+      return { next: rest, result: { routineId: row.id, nextRunAt } };
+    });
+    if (typeof armed !== "string" && armed.result) {
+      const { routineId, nextRunAt } = armed.result;
+      if (nextRunAt) await deps.jobs.enqueue(routineWakeupJob(routineId, nextRunAt));
+      else await deps.jobs.cancel(routineJobKey(routineId));
+    }
     return { ok: true };
   }
 
-  // The routine exists: bring it in line with the saved record.
-  const routine = outcome.routine!;
-  const row = await prisma.routine.findUnique({ where: { id: routine.id }, select: { timezone: true, active: true } });
-  if (!row) return { ok: true };
-  const active = patch.enabled === undefined ? row.active : patch.enabled;
-  const cron = proactiveLookCron(outcome.setting.every);
-  const nextRunAt = active ? nextCronDate(cron, now, row.timezone) : null;
-  await prisma.routine.update({
-    where: { id: routine.id },
-    data: {
-      crons: [cron],
-      prompt: proactiveLookPrompt(outcome.setting.focus),
-      active,
-      nextRunAt,
-      // An older row with an outside trigger switched on normalizes itself on every save.
-      ...MANAGED_ROUTINE_NO_OUTSIDE_TRIGGERS,
-      ...(patch.enabled === undefined ? {} : { pausedByRunId: null, pausedByRunAt: null }),
-    },
-  });
-  if (nextRunAt) await deps.jobs.enqueue(routineWakeupJob(routine.id, nextRunAt));
-  else await deps.jobs.cancel(routineJobKey(routine.id));
+  if (outcome.nextRunAt) await deps.jobs.enqueue(routineWakeupJob(outcome.routineId, outcome.nextRunAt));
+  else await deps.jobs.cancel(routineJobKey(outcome.routineId));
   return { ok: true };
 }
 
@@ -217,9 +265,13 @@ export function ownerStartedTurns(userId: string) {
   };
 }
 
-export async function countScheduledLooks(prisma: PrismaClient, routineId: string, now: Date): Promise<number> {
+export async function countScheduledLooks(prisma: Pick<PrismaClient, "run">, routineId: string, now: Date): Promise<number> {
   const rows = await prisma.run.findMany({
-    where: { routineId, createdAt: { gte: new Date(now.getTime() - PROACTIVE_LOOK_WINDOW_MS) } },
+    where: {
+      routineId,
+      createdAt: { gte: new Date(now.getTime() - PROACTIVE_LOOK_WINDOW_MS) },
+      OR: [{ clientNonce: null }, { clientNonce: { not: { startsWith: ROUTINE_TEST_NONCE_PREFIX } } }],
+    },
     select: { clientNonce: true },
     take: 500,
   });
@@ -241,8 +293,8 @@ export async function proactiveLookStatus(
   const parsed = bot.micoPreferences == null ? { success: true as const, data: {} as MicoOverrides } : MicoOverrides.safeParse(bot.micoPreferences);
   const setting = parsed.success ? parsed.data.proactive : undefined;
   const routine = await prisma.routine.findFirst({
-    where: { spaceId: scope.spaceId, botId: scope.botId, createdByTokenName: PROACTIVE_LOOK_SOURCE, createdByTokenId: null },
-    select: { id: true, active: true, nextRunAt: true },
+    where: { spaceId: scope.spaceId, userId: scope.userId, botId: scope.botId, createdByTokenName: PROACTIVE_LOOK_SOURCE, createdByTokenId: null },
+    select: { id: true, active: true, nextRunAt: true, timezone: true, watchState: true },
   });
   const looksToday = routine ? await countScheduledLooks(prisma, routine.id, now) : 0;
   return {
@@ -251,11 +303,20 @@ export async function proactiveLookStatus(
     enabled: Boolean(setting?.enabled && routine?.active && !setting.pausedReason),
     every: setting?.every ?? PROACTIVE_LOOK_DEFAULT_EVERY,
     focus: setting?.focus ?? "",
+    eventSources: setting?.eventSources ?? [],
+    ...(setting?.eventFilter !== undefined ? { eventFilter: setting.eventFilter } : {}),
+    ...(setting?.eventSources?.length && routine
+      ? { recentEvents: parseProactiveEventState(routine.watchState).recentEvents }
+      : {}),
     pausedReason: setting?.pausedReason ?? null,
     looksToday,
     dailyLimit: proactiveLooksPerDay(env),
     routineId: routine?.id ?? null,
-    nextRunAt: routine?.active && setting?.enabled ? (routine.nextRunAt?.toISOString() ?? null) : null,
+    nextRunAt: routine?.active && setting?.enabled && routine.nextRunAt
+      ? (setting.eventSources?.length
+          ? nextCronDate(proactiveLookCron(setting.every), new Date(Math.max(now.getTime(), routine.nextRunAt.getTime() - 1)), routine.timezone)
+          : routine.nextRunAt).toISOString()
+      : null,
     unreadable: !parsed.success,
   };
 }
@@ -266,7 +327,7 @@ export async function proactiveLookStatus(
  * `pause`, which the caller applies with `pauseProactiveLook`.
  */
 export async function evaluateScheduledLook(
-  prisma: PrismaClient,
+  prisma: Pick<PrismaClient, "run" | "event">,
   routine: { id: string; spaceId: string; userId: string; botId: string; threadId: string | null },
   micoPreferences: unknown,
   env: Env = process.env,
@@ -296,8 +357,8 @@ export async function evaluateScheduledLook(
         ...(sinceValid ? { createdAt: { gte: sinceValid } } : {}),
       },
       orderBy: { createdAt: "desc" },
-      select: { createdAt: true, clientNonce: true },
-      take: 10,
+      select: { id:true, createdAt: true, clientNonce: true },
+      take: 100,
     }),
     routine.threadId
       ? prisma.run.findFirst({
@@ -307,7 +368,14 @@ export async function evaluateScheduledLook(
         })
       : Promise.resolve(null),
   ]);
-  const raised = raisedRuns
+  // Today is a quiet inbox entry. Only actual interruptions and legacy looks count toward the pause.
+  const ids = raisedRuns.map(row=>row.id).filter(Boolean);
+  const later = new Set(ids.length ? (await prisma.event.findMany({
+    where: { spaceId:routine.spaceId,botId:routine.botId,runId:{in:ids},type:"run.completed",
+      payload:{path:["notice"],string_starts_with:"look:today:"} },
+    select:{runId:true},
+  })).map(event=>event.runId) : []);
+  const raised = raisedRuns.filter(row=>!later.has(row.id))
     .filter((run) => !(run.clientNonce ?? "").startsWith(ROUTINE_TEST_NONCE_PREFIX))
     .map((run) => ({ answered: lastReply !== null && lastReply.createdAt.getTime() > run.createdAt.getTime() }));
   return proactiveLookGate({

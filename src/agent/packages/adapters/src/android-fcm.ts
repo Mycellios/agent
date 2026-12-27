@@ -55,12 +55,19 @@ export class AndroidFcm {
     return body.access_token as string;
   }
   async send(token: string, message: NotificationMessage, context: AdapterContext): Promise<"delivered" | "unregistered"> {
-    // Unique per send, stable across its HTTP retries. A run can ask for help
-    // repeatedly with the same private copy; those are distinct notifications.
-    const delivery = createHash("sha256").update(randomUUID()).digest("hex");
+    const lookRunId = message.kind === "completion" && !message.groupId &&
+      message.lookRunId === context.runId && /^[a-zA-Z0-9_-]{1,160}$/.test(message.lookRunId ?? "")
+      ? message.lookRunId : undefined;
+    // A proactive look alerts once per run, including repeated sends. Other notices are
+    // unique per send: a run can ask for help repeatedly with the same private copy.
+    const deliveryKey = lookRunId
+      ? JSON.stringify(["look", context.userId, context.spaceId, message.threadId, lookRunId])
+      : randomUUID();
+    const delivery = createHash("sha256").update(deliveryKey).digest("hex");
     const data: Record<string, string> = { version: "1", deliveryId: delivery, accountId: context.userId,
       botId: message.botId, threadId: message.threadId, spaceId: context.spaceId, kind: message.kind,
       title: message.title.slice(0, 100), body: message.body.slice(0, 180), expiresAt: String(Date.now() + 300_000) };
+    if (lookRunId) data.lookRunId = lookRunId;
     if (message.groupId) data.groupId = message.groupId;
     else if (message.taskThreadId) data.taskThreadId = message.taskThreadId;
     if (message.throughSeq !== undefined && Number.isSafeInteger(message.throughSeq) && message.throughSeq >= 0)

@@ -9419,3 +9419,55 @@ msgstr "如果在此之前未发生，将于 {expires} 继续"
 #: src/components/ConversationWaitRow.tsx
 msgid "Open execution"
 msgstr "打开运行"
+
+msgid "Gmail"
+msgstr "Gmail"
+
+msgid "Calendar"
+msgstr "日历"
+
+msgid "Gmail and Calendar"
+msgstr "Gmail 和日历"
+
+msgid "Starting point recorded"
+msgstr "已记录初始状态"
+
+msgid "No change"
+msgstr "没有变化"
+
+msgid "Source unavailable"
+msgstr "来源不可用"
+
+msgid "Skipped by filter"
+msgstr "已过滤"
+
+msgid "Look when something changes"
+msgstr "有变化时检查"
+
+msgid "Event checks are paused while proactive looks are off."
+msgstr "关闭主动检查后，事件检查会暂停。"
+
+msgid "Choose which sources this Mico can check for changes."
+msgstr "选择此 Mico 可检查哪些来源的变化。"
+
+msgid "Event filter (optional)"
+msgstr "事件筛选条件（可选）"
+
+msgid "Save filter"
+msgstr "保存筛选条件"
+
+msgid "Recent event checks"
+msgstr "最近的检查"
+
+msgid "No event checks yet."
+msgstr "暂无检查记录。"
+
+
+msgid "A decision or risk needs your attention"
+msgstr "有需要你关注的决策或风险"
+
+msgid "Check a new email update"
+msgstr "查看邮件动态"
+
+msgid "Check a calendar update"
+msgstr "查看日历变更"

@@ -1,14 +1,13 @@
 import { randomUUID } from "node:crypto";
-import { z } from "zod";
 import type { ConnectorProvider } from "@mycellios/adapter-kit";
-import type { McpServer } from "@mycellios/db";
 import { COMPOSIO_CONNECT_ENDPOINT } from "@mycellios/core";
+import type { McpServer } from "@mycellios/db";
+import { z } from "zod";
+import { type Db, fingerprint, type Owner } from "./assistance-store.js";
 import { connectedContext } from "./connection-context.js";
 import type { McpConnector } from "./mcp-connector.js";
 import { sharedComposioEnabled } from "./shared-composio.js";
-import { fingerprint, type Db, type Owner } from "./assistance-store.js";
 
-type App = "gmail" | "github";
 export type ReaderDeps = {
   connector?: Pick<ConnectorProvider, "execute">;
   mcp?: Pick<McpConnector, "callServerTool">;
@@ -42,6 +41,15 @@ export async function accounts(db: Db, owner: Owner, botId: string) {
         },
       })
     : [];
+  const personal = await personalAccounts(db, owner, botId, ["gmail", "github"]);
+  return [...direct.filter((d) => /^ca_[\w-]{1,120}$/.test(d.providerRef ?? "")), ...personal];
+}
+export async function personalAccounts(
+  db: Db,
+  owner: Owner,
+  botId: string,
+  providers: readonly string[],
+) {
   const servers = await db.mcpServer.findMany({
     where: {
       ...owner,
@@ -54,17 +62,19 @@ export async function accounts(db: Db, owner: Owner, botId: string) {
     },
     include: { assignments: { where: { botId, ...owner } } },
   });
-  const personal = servers.flatMap((server) => {
+  return servers.flatMap((server) => {
     const grant = server.assignments[0];
     if (
       grant
         ? !grant.allowAllTools &&
-          ![search, execute].every((t) => Array.isArray(grant.allowedTools) && grant.allowedTools.includes(t))
+          ![search, execute].every(
+            (t) => Array.isArray(grant.allowedTools) && grant.allowedTools.includes(t),
+          )
         : !server.allMicos
     )
       return [];
-    return (["gmail", "github"] as App[]).map((provider) => ({
-      id: "personal:" + provider + ":" + server.id,
+    return providers.map((provider) => ({
+      id: `personal:${provider}:${server.id}`,
       displayName: server.name,
       provider,
       connectorId: "composio-connect",
@@ -73,13 +83,13 @@ export async function accounts(db: Db, owner: Owner, botId: string) {
       updatedAt: fingerprint([server.revision, server.secretId, grant?.updatedAt, server.allMicos]),
     }));
   });
-  return [...direct.filter((d) => /^ca_[\w-]{1,120}$/.test(d.providerRef ?? "")), ...personal];
 }
 export type Connected = Awaited<ReturnType<typeof accounts>>[number];
 export const versionOf = (a: Account & { updatedAt: Date | string }) =>
   fingerprint([a.id, a.providerRef, a.updatedAt]);
 const operations = [
   "GMAIL_FETCH_EMAILS",
+  "GOOGLECALENDAR_EVENTS_LIST",
   "GMAIL_FETCH_MESSAGE_BY_THREAD_ID",
   "GITHUB_GET_A_PULL_REQUEST",
   "GITHUB_LIST_CHECK_SUITES_FOR_A_GIT_REFERENCE",
@@ -98,7 +108,11 @@ function payload(raw: unknown) {
     })
     .parse(raw);
   return z
-    .object({ successful: z.literal(true).optional(), error: z.null().optional(), data: z.unknown() })
+    .object({
+      successful: z.literal(true).optional(),
+      error: z.null().optional(),
+      data: z.unknown(),
+    })
     .parse(response.structuredContent ?? JSON.parse(response.content![0]!.text)).data;
 }
 export function reader(
@@ -117,69 +131,20 @@ export function reader(
     const operationId = randomUUID(),
       context = { ...owner, ...connectedContext([box]), signal, operationId, traceId: operationId };
     const app = box.provider.toLowerCase();
-    if (!operations.includes(tool) || !box.providerRef || !tool.startsWith(app.toUpperCase() + "_"))
+    if (!operations.includes(tool) || !box.providerRef || !tool.startsWith(`${app.toUpperCase()}_`))
       throw Error("Wrong source");
     if (box.server && deps.mcp && box.connectorId === "composio-connect") {
-      const discover = payload(
-        await deps.mcp.callServerTool(box.server, context, search, {
-          queries: [{ use_case: tool }],
-          session: { generate_id: true },
-        }),
+      const { read, accountId } = await discoverPersonalAccount(
+        deps.mcp,
+        box.server,
+        context,
+        tool,
+        app,
       );
-      const { session, toolkit_connection_statuses: statuses } = z
-        .object({
-          session: z.object({ id: z.string().min(1).max(200) }),
-          toolkit_connection_statuses: z.array(
-            z.object({
-              toolkit: z.string(),
-              has_active_connection: z.boolean(),
-              connected_account: z
-                .object({
-                  id: z.string().optional(),
-                  connected_account_id: z.string().optional(),
-                  status: z.literal("ACTIVE").optional(),
-                })
-                .nullish(),
-            }),
-          ),
-        })
-        .parse(discover);
-      const matches = statuses.filter((s) => s.toolkit.toLowerCase() === app && s.has_active_connection);
-      const account = matches[0]?.connected_account;
-      if (
-        matches.length !== 1 ||
-        !account ||
-        (account.id && account.connected_account_id && account.id !== account.connected_account_id) ||
-        (account.connected_account_id ?? account.id) !== box.providerRef
-      )
-        throw Error("Account changed");
+      if (accountId !== box.providerRef) throw Error("Account changed");
       await guard?.();
       signal.throwIfAborted();
-      const data = payload(
-        await deps.mcp.callServerTool(box.server, context, execute, {
-          session_id: session.id,
-          sync_response_to_workbench: false,
-          tools: [{ tool_slug: tool, arguments: args, account: box.providerRef }],
-        }),
-      );
-      const result = z
-        .object({
-          results: z
-            .array(
-              z.object({
-                tool_slug: z.literal(tool),
-                error: z.null().optional(),
-                response: z.object({
-                  successful: z.literal(true).optional(),
-                  error: z.null().optional(),
-                  data: z.unknown(),
-                }),
-              }),
-            )
-            .length(1),
-        })
-        .parse(data);
-      return result.results[0]!.response;
+      return read(args);
     }
     if (box.connectorId === "composio" && deps.connector)
       for await (const event of deps.connector.execute(
@@ -197,4 +162,75 @@ export function reader(
       }
     throw Error("Read unavailable");
   };
+}
+
+export async function discoverPersonalAccount(
+  mcp: NonNullable<ReaderDeps["mcp"]>,
+  server: McpServer,
+  context: import("@mycellios/adapter-kit").AdapterContext,
+  tool: Tool,
+  app: string,
+) {
+  if (!operations.includes(tool) || !tool.startsWith(`${app.toUpperCase()}_`))
+    throw Error("Wrong source");
+  const discover = payload(
+    await mcp.callServerTool(server, context, search, {
+      queries: [{ use_case: tool }],
+      session: { generate_id: true },
+    }),
+  );
+  const { session, toolkit_connection_statuses: statuses } = z
+    .object({
+      session: z.object({ id: z.string().min(1).max(200) }),
+      toolkit_connection_statuses: z.array(
+        z.object({
+          toolkit: z.string(),
+          has_active_connection: z.boolean(),
+          connected_account: z
+            .object({
+              id: z.string().optional(),
+              connected_account_id: z.string().optional(),
+              status: z.literal("ACTIVE").optional(),
+            })
+            .nullish(),
+        }),
+      ),
+    })
+    .parse(discover);
+  const matches = statuses.filter(
+    (s) => s.toolkit.toLowerCase() === app && s.has_active_connection,
+  );
+  const account = matches[0]?.connected_account;
+  const accountId = account?.connected_account_id ?? account?.id;
+  if (matches.length !== 1 || !accountId || (account?.id && account.id !== accountId))
+    throw Error("Ambiguous or missing account");
+  async function read(args: Record<string, unknown>) {
+    context.signal.throwIfAborted();
+    const data = payload(
+      await mcp.callServerTool(server, context, execute, {
+        session_id: session.id,
+        sync_response_to_workbench: false,
+        tools: [{ tool_slug: tool, arguments: args, account: accountId }],
+      }),
+    );
+    const result = z
+      .object({
+        results: z
+          .array(
+            z.object({
+              tool_slug: z.literal(tool),
+              error: z.null().optional(),
+              response: z.object({
+                successful: z.literal(true).optional(),
+                error: z.null().optional(),
+                data: z.unknown(),
+              }),
+            }),
+          )
+          .length(1),
+      })
+      .parse(data);
+    return result.results[0]!.response;
+  }
+  return { accountId, read };
 }

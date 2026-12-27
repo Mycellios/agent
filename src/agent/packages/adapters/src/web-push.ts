@@ -338,6 +338,9 @@ export class WebPushService {
           ...privateNotification({ ...message, title: name }, settings.previews),
           ...transportKind(message.kind),
           ...(followUp && message.suggestion ? { suggestion: true } : {}),
+          ...(message.kind === "completion" && !message.groupId &&
+            message.lookRunId === runId && /^[a-zA-Z0-9_-]{1,160}$/.test(runId)
+            ? { lookRunId: runId } : {}),
           preview: settings.previews,
           avatar: legacyArt ? art.id : undefined,
           avatarArt: art && !legacyArt ? art.id : undefined,

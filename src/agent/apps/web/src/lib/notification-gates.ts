@@ -46,7 +46,7 @@ export function createTeammateRunTracker(limit = 200) {
     },
     /** True for a completion of a teammate-started turn; failures and requests still alert. */
     quiet(event: LiveEvent): boolean {
-      return Boolean(event.runId && runs.has(event.runId) && isCompletionEvent(event));
+      return (event.payload.quietLook === true || Boolean(event.runId && runs.has(event.runId))) && isCompletionEvent(event);
     },
   };
 }

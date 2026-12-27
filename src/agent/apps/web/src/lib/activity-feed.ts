@@ -28,8 +28,10 @@ export function activityFeed(roster: ActivityRoster, items: readonly NeedsYouIte
   const { spaceId, tasks = [], homeAlerts, dismissedRunErrorIds } = roster;
   const bots = roster.bots.filter(bot => bot.spaceId === spaceId && !bot.archivedAt);
   const byId = new Map(bots.map(bot => [bot.id, bot]));
-  const decisions = items.filter(isDecision);
-  const updates = items.filter(item => !isDecision(item));
+  const seen = new Set<string>();
+  const unique = items.filter(item => !seen.has(item.key) && seen.add(item.key));
+  const decisions = unique.filter(isDecision);
+  const updates = unique.filter(item => !isDecision(item));
   const waiting = new Set(decisions.map(item => threadKey(item.botId, item.threadId)));
   const titles = new Map<string, string>();
   const extra: NeedsYouItem[] = [];

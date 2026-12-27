@@ -10,6 +10,19 @@ export type MicoBackupKey = z.infer<typeof MicoBackupKey>;
 export const ProactiveFrequency = z.enum(["hourly", "every_4h", "twice_daily", "daily"]);
 export type ProactiveFrequency = z.infer<typeof ProactiveFrequency>;
 export const PROACTIVE_FOCUS_MAX_LENGTH = 200;
+export const ProactiveEventSource = z.enum(["gmail", "calendar"]);
+export type ProactiveEventSource = z.infer<typeof ProactiveEventSource>;
+const ProactiveEventSources = z.array(ProactiveEventSource).max(2)
+  .refine((sources) => new Set(sources).size === sources.length, "Duplicate event source");
+export const PROACTIVE_EVENT_FILTER_MAX_LENGTH = 200;
+const ProactiveEventFilter = z.string().max(PROACTIVE_EVENT_FILTER_MAX_LENGTH);
+export const ProactiveRecentEvent = z.object({
+  at: z.string().datetime(),
+  source: ProactiveEventSource,
+  outcome: z.enum(["baseline", "changed", "unchanged", "unavailable", "filtered"]),
+});
+export type ProactiveRecentEvent = z.infer<typeof ProactiveRecentEvent>;
+
 /** Why a look stopped by itself; only the person turns it back on. */
 export const ProactivePausedReason = z.enum(["inactive", "unanswered"]);
 export type ProactivePausedReason = z.infer<typeof ProactivePausedReason>;
@@ -22,6 +35,8 @@ export const ProactiveSetting = z.object({
   enabled: z.boolean(),
   every: ProactiveFrequency,
   focus: z.string().max(PROACTIVE_FOCUS_MAX_LENGTH).optional(),
+  eventSources: ProactiveEventSources.optional(),
+  eventFilter: ProactiveEventFilter.optional(),
   pausedReason: ProactivePausedReason.optional(),
   since: z.string().optional(),
   creatingAt: z.string().optional(),
@@ -188,6 +203,9 @@ export const ProactiveLookState = z.object({
   enabled: z.boolean(),
   every: ProactiveFrequency,
   focus: z.string().max(PROACTIVE_FOCUS_MAX_LENGTH),
+  eventSources: ProactiveEventSources.optional(),
+  eventFilter: ProactiveEventFilter.optional(),
+  recentEvents: z.array(ProactiveRecentEvent).max(20).optional(),
   pausedReason: ProactivePausedReason.nullable(),
   /** Looks in the last 24 hours that count toward the daily limit, and that limit. */
   looksToday: z.number().int().nonnegative(),
@@ -203,7 +221,10 @@ export const ProactiveLookUpdate = z.object({
   enabled: z.boolean().optional(),
   every: ProactiveFrequency.optional(),
   focus: z.string().max(PROACTIVE_FOCUS_MAX_LENGTH).optional(),
-}).strict().refine((value) => value.enabled !== undefined || value.every !== undefined || value.focus !== undefined, {
+  eventSources: ProactiveEventSources.optional(),
+  eventFilter: ProactiveEventFilter.optional(),
+}).strict().refine((value) => value.enabled !== undefined || value.every !== undefined || value.focus !== undefined ||
+  value.eventSources !== undefined || value.eventFilter !== undefined, {
   message: "Nothing to update",
 });
 export type ProactiveLookUpdate = z.infer<typeof ProactiveLookUpdate>;

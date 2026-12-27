@@ -689,6 +689,45 @@ describe("thread message pages", () => {
     });
   });
 
+  it("anchors a proactive look to the reply committed immediately before completion in this thread", async () => {
+    const rows = [
+      { id: "look-progress", seq: 40, clientNonce: "user-progress:note" },
+      { id: "look-reply", seq: 41, clientNonce: null },
+      { id: "newer-reply", seq: 42, clientNonce: null },
+    ].map(row => ({
+      ...row, role: "bot", botId: "bot", threadId: "thread-1", blocks: [],
+      runId: row.id === "newer-reply" ? "another-run" : "look-1", createdAt: new Date(),
+    }));
+    const event = vi.fn().mockResolvedValueOnce({ seq: 101 }).mockResolvedValueOnce({ payload: { messageId: "look-reply" } });
+    const findFirst = vi.fn().mockResolvedValueOnce({ id: "look-reply", seq: 41 });
+    const prisma = {
+      event: { findFirst: event },
+      message: { findFirst, findMany: vi.fn(async () => rows), count: vi.fn(async () => 1) },
+      run: { findMany: vi.fn(async () => []) },
+    } as unknown as PrismaClient;
+
+    const page = await loadMessagePage(prisma, "thread-1", undefined, 4, { lookRunId: "look-1" });
+    expect(page.anchorMessageId).toBe("look-reply");
+    expect(page.messages.map(message => message.id)).toEqual(rows.map(row => row.id));
+    expect(event).toHaveBeenLastCalledWith({
+      where: { threadId: "thread-1", runId: "look-1", seq: 100, type: "thread.message.created" },
+      select: { payload: true },
+    });
+    expect(findFirst).toHaveBeenCalledWith({
+      where: { id: "look-reply", threadId: "thread-1", runId: "look-1", role: "bot", clientNonce: null },
+      select: { id: true, seq: true },
+    });
+
+    event.mockResolvedValueOnce(null);
+    const wrongChat = await loadMessagePage(prisma, "thread-2", undefined, 4, { lookRunId: "look-1" });
+    expect(wrongChat).toEqual({ threadId: "thread-2", messages: [], olderCursor: null });
+    expect(event).toHaveBeenLastCalledWith({
+      where: { threadId: "thread-2", runId: "look-1", type: "run.completed" },
+      orderBy: { seq: "desc" }, select: { seq: true },
+    });
+    expect(findFirst).toHaveBeenCalledTimes(1);
+  });
+
   it("collects bounded pages into chronological export order", async () => {
     const row = (seq: number) => ({
       id: `message-${seq}`,
