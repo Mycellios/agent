@@ -1,1 +1,3 @@
-Centinela puede revisar durante un máximo de dos horas los casos de recuperación de Boat que autorices desde tu chat privado. El siguiente mensaje que envíes en ese chat cancela el permiso.
+### Added
+
+- Authorize Centinela to review Boat recovery requests for up to two hours in your private chat. Your next message in that chat cancels permission for future reviews.
