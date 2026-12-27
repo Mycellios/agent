@@ -1,0 +1,175 @@
+import { generateKeyPairSync, hash, randomBytes, randomUUID } from "node:crypto";
+import { mkdtemp, rename, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { EncryptedSecretStore } from "@mycellios/adapters";
+import { expect, it, onTestFinished, vi } from "vitest";
+import { verifyPreMicoIdentity } from "./centinela-pre-identity.js";
+import { type PreIssuerHost, preMicoIssuer } from "./centinela-pre-issuer.js";
+
+function pair() {
+  const { privateKey, publicKey } = generateKeyPairSync("ed25519");
+  return { key: publicKey.export({ format: "pem", type: "spki" }).toString(), privateKey };
+}
+
+async function setup() {
+  const ledger = await mkdtemp(join(tmpdir(), "pre-issuer-"));
+  onTestFinished(() => rm(ledger, { recursive: true, force: true }));
+  const now = Date.now();
+  const iso = (offset: number) => new Date(now + offset).toISOString();
+  const subject = {
+    environment: "PRE",
+    userId: "owner",
+    spaceId: "space",
+    reviewer: "cmy4zjjjfpbqaqn1vlt4ehyxu",
+  } as const;
+  const issuer = pair(),
+    mico = pair();
+  const reservation = {
+    ...subject,
+    challenge: randomBytes(32).toString("hex"),
+    createdAt: iso(-2000),
+    deadline: iso(60000),
+    identityLimit: iso(300000),
+    issuerKey: issuer.key,
+    operatorKey: pair().key,
+    supervisorKey: pair().key,
+    authorityKey: pair().key,
+  };
+  const bot = {
+    id: subject.reviewer,
+    userId: subject.userId,
+    spaceId: subject.spaceId,
+    createdAt: new Date(now - 90000),
+  };
+  const grant = {
+    ...subject,
+    reviewerKey: mico.key,
+    expiresAt: iso(200000),
+    botCreatedAt: bot.createdAt.toISOString(),
+    notBefore: iso(-60000),
+    issuerKey: issuer.key,
+    generation: randomUUID(),
+  };
+  const grantPath = join(ledger, "grant");
+  const grantData = JSON.stringify(grant);
+  await writeFile(grantPath, grantData, { mode: 0o600 });
+  const findFirst = vi.fn(async (): Promise<typeof bot | null> => ({ ...bot }));
+  const stop = new AbortController();
+  async function protect(k: ReturnType<typeof pair>) {
+    const store = new EncryptedSecretStore(randomBytes(32).toString("hex"));
+    const record = await store.put(
+      k.privateKey.export({ format: "pem", type: "pkcs8" }).toString(),
+      { signal: stop.signal, operationId: "qa", traceId: "pre", ...subject } as Parameters<
+        typeof store.put
+      >[1],
+    );
+    return { store, recordId: record.id, ref: record.ref };
+  }
+  const host: PreIssuerHost = {
+    ledger,
+    grantPath,
+    grantDigest: hash("sha256", grantData),
+    prisma: { bot: { findFirst } } as unknown as PreIssuerHost["prisma"],
+    stop: stop.signal,
+    issuer: await protect(issuer),
+    mico: await protect(mico),
+  };
+  const service = preMicoIssuer(host, reservation);
+  return { host, reservation, service, grantData, findFirst, bot, stop };
+}
+
+it("issues verifiable public evidence with separate encrypted stores and checks live ownership", async () => {
+  const { host, reservation, service, findFirst, bot } = await setup();
+  const evidence = await service.issue();
+  expect(Object.keys(evidence)).toEqual(["claim", "issuerSignature", "proof"]);
+  expect(findFirst).toHaveBeenCalledWith(
+    expect.objectContaining({
+      where: expect.objectContaining({
+        id: bot.id,
+        userId: bot.userId,
+        spaceId: bot.spaceId,
+        archivedAt: null,
+        agentEngine: "pi",
+        space: { deletingAt: null, memberships: { some: { userId: bot.userId, role: "owner" } } },
+      }),
+    }),
+  );
+  const restarted = preMicoIssuer(host, reservation);
+  const verified = await verifyPreMicoIdentity(
+    { reservation, stop: host.stop, ledger: host.ledger, lookup: restarted.lookup },
+    evidence,
+  );
+  await verified.assertActive();
+  await expect(restarted.issue()).rejects.toThrow();
+  findFirst.mockResolvedValue(null);
+  await expect(verified.assertActive()).rejects.toThrow();
+});
+
+it("rejects wrong scope, changed enrollment and absent owner before reading a key", async () => {
+  const { host, reservation, service, findFirst, bot } = await setup();
+  const load = vi.spyOn(host.issuer.store, "load");
+  for (const field of ["userId", "spaceId", "issuerKey"]) {
+    const input = { ...reservation, [field]: field === "issuerKey" ? pair().key : "different" };
+    await expect(preMicoIssuer(host, input).issue()).rejects.toThrow();
+  }
+  findFirst.mockResolvedValueOnce({ ...bot, id: "other" }).mockResolvedValueOnce(null);
+  await expect(service.issue()).rejects.toThrow();
+  await expect(service.issue()).rejects.toThrow();
+  await writeFile(host.grantPath, "{}");
+  await expect(service.issue()).rejects.toThrow();
+  expect(load).not.toHaveBeenCalled();
+});
+
+it("rejects replacement of an enrollment even with identical bytes after restart", async () => {
+  const { host, reservation, service, grantData } = await setup();
+  const { claim } = await service.issue();
+  await writeFile(`${host.grantPath}.next`, grantData);
+  await rename(`${host.grantPath}.next`, host.grantPath);
+  await expect(preMicoIssuer(host, reservation).lookup(claim, host.stop)).rejects.toThrow();
+});
+
+it("fails closed on swapped key custody and never retries an uncertain challenge", async () => {
+  const { host, reservation, service } = await setup();
+  await expect(
+    preMicoIssuer({ ...host, issuer: host.mico, mico: host.issuer }, reservation).issue(),
+  ).rejects.toThrow("PRE issuer unavailable");
+  await expect(service.issue()).rejects.toThrow();
+});
+
+it("withholds evidence on revocation during signing", async () => {
+  const { host, service } = await setup();
+  const load = host.mico.store.load.bind(host.mico.store);
+  vi.spyOn(host.mico.store, "load").mockImplementationOnce(async (...args) => {
+    const key = await load(...args);
+    await rm(host.grantPath);
+    return key;
+  });
+  await expect(service.issue()).rejects.toThrow("PRE issuer unavailable");
+});
+
+it("denies expired reservations, reused supervisor keys and Stop", async () => {
+  const { host, reservation, service, stop } = await setup();
+  await expect(
+    preMicoIssuer(host, {
+      ...reservation,
+      deadline: new Date(Date.parse(reservation.createdAt) + 500).toISOString(),
+    }).issue(),
+  ).rejects.toThrow();
+  await expect(
+    preMicoIssuer(host, { ...reservation, supervisorKey: reservation.issuerKey }).issue(),
+  ).rejects.toThrow();
+  stop.abort();
+  await expect(service.issue()).rejects.toThrow();
+});
+
+it("bounds a stalled ownership check and never loads a key after Stop", async () => {
+  const { host, service, findFirst, stop } = await setup();
+  const load = vi.spyOn(host.issuer.store, "load");
+  findFirst.mockImplementationOnce(() => {
+    queueMicrotask(() => stop.abort());
+    return new Promise<never>(() => {});
+  });
+  await expect(service.issue()).rejects.toThrow("PRE issuer unavailable");
+  expect(load).not.toHaveBeenCalled();
+});
