@@ -39,7 +39,6 @@ import {
 } from "./account-security.js";
 import { breachedPasswordCheck } from "./breached-password.js";
 import {
-  DEV_PAIR_TTL_SECONDS,
   devPairSessionProof,
   devPairing,
   devPairingConfig,
@@ -416,11 +415,14 @@ export function createAuth(prisma: PrismaClient, env: AuthEnv) {
             .map((account) => account.accountId);
           if (!accountIds.length || ctx.body.idToken) throw new APIError("FORBIDDEN");
           await addOAuthServerContext({
+            devPairOnly: ctx.body.additionalData.devPairing === true,
             reauthUserId: session.user.id,
             reauthSessionToken: session.session.token,
             reauthAccountIds: accountIds,
             reauthStartedAt: Math.floor(Date.now() / 1_000),
           });
+        } else if (pairing && ctx.path === "/sign-in/social" && ctx.body?.provider === "oidc") {
+          await addOAuthServerContext({ devPairOnly: true });
         }
         for (const value of [ctx.body?.email, ctx.body?.newEmail]) {
           if (typeof value === "string" && isMessagingEmail(value)) {
@@ -635,27 +637,28 @@ export function createAuth(prisma: PrismaClient, env: AuthEnv) {
                 metadata: { via: ctx?.path ?? null },
               });
             }
-            if (pairing && ctx && isOidcCallback(ctx)) {
-              await ctx.context.internalAdapter.createVerificationValue({
-                identifier: devPairSessionProof(session.id),
-                value: session.userId,
-                expiresAt: new Date(session.createdAt.getTime() + DEV_PAIR_TTL_SECONDS * 1000),
-              });
-            }
             const context =
               ctx && isOidcCallback(ctx) ? (await getOAuthState())?.serverContext : undefined;
-            // Set only after ID-token verification and exact linked-account binding.
+            // A verified sign-in can authorize Dev, but only an explicit, account-bound
+            // security challenge may authorize deletion.
             if (
               ctx &&
-              context?.reauthUserId === session.userId &&
-              typeof context.reauthExpiresAt === "number" &&
+              typeof context?.reauthExpiresAt === "number" &&
               context.reauthExpiresAt > Date.now()
             ) {
-              await ctx.context.internalAdapter.createVerificationValue({
-                identifier: oidcProofKey(session.id),
-                value: session.userId,
-                expiresAt: new Date(context.reauthExpiresAt),
-              });
+              if (pairing && context.devPairOnly === true) {
+                await ctx.context.internalAdapter.createVerificationValue({
+                  identifier: devPairSessionProof(session.id),
+                  value: session.userId,
+                  expiresAt: new Date(context.reauthExpiresAt),
+                });
+              } else if (context.devPairOnly !== true && context.reauthUserId === session.userId) {
+                await ctx.context.internalAdapter.createVerificationValue({
+                  identifier: oidcProofKey(session.id),
+                  value: session.userId,
+                  expiresAt: new Date(context.reauthExpiresAt),
+                });
+              }
             }
             const previous = replacedSession(ctx);
             if (previous) await env.afterReplaceSession?.(previous, session);

@@ -197,7 +197,7 @@ async function signIn(claims?: Record<string, unknown>) {
 }
 const rows = (model: string) => state.db[model] ?? [];
 
-it("limits the Dev pairing consent proof to the session created by the hosted callback", async () => {
+function setupDevPairing() {
   const hosted = "https://www.mycellios.com";
   setup({
     baseURL: `${hosted}/agent/api/auth`,
@@ -206,12 +206,57 @@ it("limits the Dev pairing consent proof to the session created by the hosted ca
     rateLimit: true,
     extraOrigins: [origin],
   });
-  const response = await signIn();
-  expect(response.status).toBe(302);
+}
+
+const devClaims = {
+  sub: "subject-1",
+  email: "sso@example.test",
+  email_verified: true,
+};
+
+it.each([undefined, -301, 120, "invalid"])(
+  "keeps silent SSO without fresh auth_time (%s) ineligible for Dev pairing",
+  async (offset) => {
+    setupDevPairing();
+    const authTime = typeof offset === "number" ? Math.floor(Date.now() / 1000) + offset : offset;
+    await signIn({ ...devClaims, auth_time: authTime });
+    expect(rows("session")).toHaveLength(1);
+    const response = await request("/dev-pair/approve", { userCode: "ABCDEFGH" }, undefined, {
+      origin: "https://www.mycellios.com",
+    });
+    expect(response.status).toBe(403);
+    expect(await response.json()).toMatchObject({ code: "REAUTHENTICATION_REQUIRED" });
+  },
+);
+
+it("expires Dev consent from signed auth_time and keeps deletion locked", async () => {
+  setupDevPairing();
+  const authTime = Math.floor(Date.now() / 1000) - 180;
+  await signIn({ ...devClaims, auth_time: authTime });
   const session = rows("session")[0]!;
-  const proof = rows("verification").find((row) => row.identifier === devPairSessionProof(String(session.id)));
-  expect(proof).toMatchObject({ value: session.userId, expiresAt: expect.any(Date) });
-  expect(Number(proof!.expiresAt) - Number(session.createdAt)).toBe(300_000);
+  const proof = rows("verification").find(
+    (row) => row.identifier === devPairSessionProof(String(session.id)),
+  );
+  expect(proof).toMatchObject({
+    value: session.userId,
+    expiresAt: new Date((authTime + 300) * 1000),
+  });
+  expect((await request("/delete-user", {})).status).toBe(403);
+});
+
+it("binds interactive Dev reauthentication to the new session without granting deletion", async () => {
+  setupDevPairing();
+  await signIn();
+  const initial = rows("session")[0]!;
+  await request(await start(undefined, false, `${origin}/app`, true, { devPairing: true }));
+  const current = rows("session").find((row) => row.id !== initial.id)!;
+  expect(rows("verification")).toContainEqual(
+    expect.objectContaining({
+      identifier: devPairSessionProof(String(current.id)),
+      value: initial.userId,
+    }),
+  );
+  expect((await request("/delete-user", {})).status).toBe(403);
 });
 
 it("keeps the OIDC model token bound to a live session, owner and configured issuer", async () => {

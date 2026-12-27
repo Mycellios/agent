@@ -27,6 +27,7 @@ const fetchMock = vi.fn();
 let host: HTMLDivElement;
 let root: ReturnType<typeof createRoot>;
 beforeEach(() => {
+  sessionStorage.clear();
   vi.resetAllMocks();
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   vi.stubGlobal("fetch", fetchMock);
@@ -112,12 +113,39 @@ it.each(["changed", "expired", "stale"])(
     expect(host.querySelector("input")).toBeNull();
     expect(fetchMock).toHaveBeenCalledTimes(reason === "changed" ? 1 : 2);
     await act(async () => host.querySelector("button")!.click());
+    expect(host.textContent).toContain("No se pudo confirmar");
     expect(authClient.signIn.social).toHaveBeenCalledWith(
       expect.objectContaining({
         provider: "oidc",
-        additionalData: { reauthenticate: true },
+        additionalData: { reauthenticate: true, devPairing: true },
         callbackURL: expect.stringMatching(/\/app\?dev-pair=1$/),
       }),
     );
   },
 );
+
+it("returns to ordinary login when Agent expires before reauthentication", async () => {
+  await openPage();
+  await enter("ABCD1234");
+  fetchMock.mockResolvedValueOnce(new Response(null, { status: 401 }));
+  await act(async () => host.querySelector("button")!.click());
+  const replace = vi.fn();
+  const tab = Object.create(window);
+  Object.defineProperty(tab, "location", { value: { replace } });
+  vi.stubGlobal("window", tab);
+  vi.mocked(authClient.signIn.social).mockResolvedValue({ error: { status: 401 } } as never);
+  await act(async () => host.querySelector("button")!.click());
+  expect(replace).toHaveBeenCalledWith(expect.stringMatching(/\/sign-in\?next=dev-pair$/));
+});
+
+it("explains a failed callback without asking for the code again", async () => {
+  const original = window.location.href;
+  try {
+    history.replaceState({}, "", "/agent/app?dev-pair=1&error=access_denied");
+    await openPage();
+    expect(host.querySelector("[role=alert]")?.textContent).toContain("No se pudo confirmar");
+    expect(host.querySelector("input")).toBeNull();
+  } finally {
+    history.replaceState({}, "", original);
+  }
+});

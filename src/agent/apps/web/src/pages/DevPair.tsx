@@ -1,3 +1,5 @@
+import { appPath } from "../lib/app-path";
+import { finishInteractiveLogin, requireInteractiveLogin } from "../lib/dev-pair-reauth";
 import { useLingui } from "@lingui/react/macro";
 import { Button, Input, Label } from "@mycellios/ui-web";
 import { useEffect, useState } from "react";
@@ -38,6 +40,10 @@ async function request(action: "status" | Decision, userCode?: string): Promise<
 export function DevPairPage({ account }: { account: { id: string; email: string } }) {
   const { i18n } = useLingui();
   const es = i18n.locale.startsWith("es");
+  const [callbackFailed] = useState(() =>
+    new URLSearchParams(window.location.search).has("error"),
+  );
+  const [loginFailed, setLoginFailed] = useState(callbackFailed);
   const [code, setCode] = useState("");
   const [state, setState] = useState<State>("checking");
   const [attempt, setAttempt] = useState(0);
@@ -57,12 +63,12 @@ export function DevPairPage({ account }: { account: { id: string; email: string 
     void request("status")
       .catch(() => "unavailable" as const)
       .then((result) => {
-        if (active) setState(result);
+        if (active) setState(result === "ready" && callbackFailed ? "reauth" : result);
       });
     return () => {
       active = false;
     };
-  }, [attempt]);
+  }, [attempt, callbackFailed]);
 
   async function decide(action: Decision) {
     if (!valid || (state !== "ready" && state !== "failed")) return;
@@ -83,12 +89,13 @@ export function DevPairPage({ account }: { account: { id: string; email: string 
     setSigningIn(true);
     const destination = signInDestination("dev-pair");
     try {
+      requireInteractiveLogin();
       const result = await runSsoFlow(
         (disableRedirect, callbackURL) =>
           authClient.signIn.social({
             provider: "oidc",
             disableRedirect,
-            additionalData: { reauthenticate: true },
+            additionalData: { reauthenticate: true, devPairing: true },
             callbackURL: callbackURL(destination),
             newUserCallbackURL: callbackURL(destination),
             errorCallbackURL: callbackURL(destination),
@@ -96,8 +103,14 @@ export function DevPairPage({ account }: { account: { id: string; email: string 
         [destination],
         "same-window",
       );
-      if (result.error || !result.data?.url) setSigningIn(false);
+      if (result.error && "status" in result.error && result.error.status === 401) {
+        window.location.replace(appPath("/sign-in?next=dev-pair"));
+        return;
+      }
+      if (result.error || !result.data?.url) throw new Error();
     } catch {
+      finishInteractiveLogin();
+      setLoginFailed(true);
       setSigningIn(false);
     }
   }
@@ -131,9 +144,13 @@ export function DevPairPage({ account }: { account: { id: string; email: string 
       ) : state === "reauth" ? (
         <>
           <p role="alert">
-            {es
-              ? "Vuelve a iniciar sesión para confirmar tu cuenta."
-              : "Sign in again to confirm your account."}
+            {loginFailed
+              ? es
+                ? "No se pudo confirmar tu cuenta. Vuelve a iniciar sesión."
+                : "Could not confirm your account. Sign in again."
+              : es
+                ? "Vuelve a iniciar sesión para confirmar tu cuenta."
+                : "Sign in again to confirm your account."}
           </p>
           <Button
             type="button"

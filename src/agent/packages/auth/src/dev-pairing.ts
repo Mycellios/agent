@@ -29,7 +29,7 @@ const deviceCodeSchema = z.strictObject({
 });
 
 export const isDevPairPath = (path: string) => path.startsWith(`${PATH}/`);
-export const devPairSessionProof = (sessionId: string) => `dev-pair:oidc:${sessionId}`;
+export const devPairSessionProof = (sessionId: string) => `dev-pair:oidc-fresh:${sessionId}`;
 
 export function devPairingConfig(env: {
   devPairing?: boolean;
