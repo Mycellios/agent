@@ -39,6 +39,84 @@ function check(value: boolean): asserts value {
   if (!value) throw new Error("PRE issuer denied");
 }
 
+async function checkOwner(prisma: PreIssuerHost["prisma"], g: z.infer<typeof enrollment>) {
+  const bot = await runAsTenant(g, () =>
+    prisma.bot.findFirst({
+      where: {
+        id: g.reviewer,
+        userId: g.userId,
+        spaceId: g.spaceId,
+        archivedAt: null,
+        createdAt: new Date(g.botCreatedAt),
+        agentEngine: "pi",
+        space: { deletingAt: null, memberships: { some: { userId: g.userId, role: "owner" } } },
+      },
+      select: { id: true, userId: true, spaceId: true, createdAt: true },
+    }),
+  );
+  check(
+    bot !== null &&
+      bot.id === g.reviewer &&
+      bot.spaceId === g.spaceId &&
+      bot.userId === g.userId &&
+      bot.createdAt.toISOString() === g.botCreatedAt,
+  );
+}
+
+// Only the private PRE administrator supplies the proposed record and key pins.
+// The account service must authenticate personal approval of these exact bytes.
+export interface PreEnrollmentHost extends Pick<PreIssuerHost, "prisma" | "stop" | "ledger"> {
+  issuerKey: string;
+  reviewerKey: string;
+  consumeOwnerApproval(grantDigest: string, signal: AbortSignal): Promise<unknown>;
+}
+
+const approval = z.strictObject({
+  action: z.literal("centinela-pre-enroll"),
+  userId: claim.shape.userId,
+  grantDigest: z.string().regex(/^[a-f0-9]{64}$/),
+  approvedAt: claim.shape.issuedAt,
+});
+
+export function preparePreEnrollment(host: PreEnrollmentHost, proposal: unknown) {
+  return guarded([host.stop], async (signal) => {
+    const g = enrollment.parse(proposal);
+    publicKey(g.issuerKey);
+    publicKey(g.reviewerKey);
+    const start = Date.parse(g.notBefore);
+    const end = Date.parse(g.expiresAt);
+    check(
+      g.issuerKey === host.issuerKey &&
+        g.reviewerKey === host.reviewerKey &&
+        g.issuerKey !== g.reviewerKey &&
+        Date.parse(g.botCreatedAt) <= start &&
+        start <= Date.now() &&
+        Date.now() < end,
+    );
+    const data = JSON.stringify(g);
+    const digest = hash("sha256", data);
+    await checkOwner(host.prisma, g);
+    signal.throwIfAborted();
+    check(Date.now() < end);
+    const receipt = approval.parse(await host.consumeOwnerApproval(digest, signal));
+    const approved = Date.parse(receipt.approvedAt);
+    signal.throwIfAborted();
+    check(
+      receipt.userId === g.userId &&
+        receipt.grantDigest === digest &&
+        start <= approved &&
+        approved <= Date.now() &&
+        Date.now() - approved < 120000,
+    );
+    await consume(host.ledger, hash("sha256", "centinela-pre-enroll:" + g.generation));
+    signal.throwIfAborted();
+    await checkOwner(host.prisma, g);
+    signal.throwIfAborted();
+    check(Date.now() < Math.min(end, approved + 120000));
+    return { data, digest };
+  });
+}
+
 // Canonical bytes prevent duplicate fields. Pin the generation as well as the content.
 async function readGrant(path: string, digest: string) {
   check(isAbsolute(path));
@@ -156,27 +234,7 @@ export function splitPreIssuer(host: SplitHost, trusted: z.input<typeof reservat
     );
     const until = Math.min(limit, Date.parse(g.expiresAt));
     current(signal, until);
-    const bot = await runAsTenant(g, () =>
-      prisma.bot.findFirst({
-        where: {
-          id: g.reviewer,
-          userId: g.userId,
-          spaceId: g.spaceId,
-          archivedAt: null,
-          createdAt: new Date(g.botCreatedAt),
-          agentEngine: "pi",
-          space: { deletingAt: null, memberships: { some: { userId: g.userId, role: "owner" } } },
-        },
-        select: { id: true, userId: true, spaceId: true, createdAt: true },
-      }),
-    );
-    check(
-      bot !== null &&
-        bot.id === g.reviewer &&
-        bot.spaceId === g.spaceId &&
-        bot.userId === g.userId &&
-        bot.createdAt.toISOString() === g.botCreatedAt,
-    );
+    await checkOwner(prisma, g);
     await assertCurrent?.(g.reviewerKey, signal);
     check((await readGrant(grantPath, grantDigest)).version === version);
     current(signal, Math.min(end, until));

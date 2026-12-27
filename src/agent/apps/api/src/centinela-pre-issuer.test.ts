@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { EncryptedSecretStore } from "@mycellios/adapters";
 import { expect, it, onTestFinished, vi } from "vitest";
 import { verifyPreMicoIdentity } from "./centinela-pre-identity.js";
-import { type PreIssuerHost, preMicoIssuer } from "./centinela-pre-issuer.js";
+import { type PreIssuerHost, preMicoIssuer, preparePreEnrollment } from "./centinela-pre-issuer.js";
 
 function pair() {
   const { privateKey, publicKey } = generateKeyPairSync("ed25519");
@@ -172,4 +172,69 @@ it("bounds a stalled ownership check and never loads a key after Stop", async ()
   });
   await expect(service.issue()).rejects.toThrow("PRE issuer unavailable");
   expect(load).not.toHaveBeenCalled();
+});
+
+async function enrollmentFixture() {
+  const { host, grantData, findFirst, service } = await setup();
+  const grant = JSON.parse(grantData);
+  const receipt = {
+    action: "centinela-pre-enroll",
+    userId: grant.userId,
+    grantDigest: host.grantDigest,
+    approvedAt: new Date().toISOString(),
+  };
+  const admin = {
+    prisma: host.prisma,
+    stop: host.stop,
+    ledger: host.ledger,
+    issuerKey: grant.issuerKey,
+    reviewerKey: grant.reviewerKey,
+    consumeOwnerApproval: vi.fn(async () => receipt),
+  };
+  return { admin, grant, receipt, grantData, findFirst, service };
+}
+
+it("prepares the exact issuer record once after personal approval and live ownership checks", async () => {
+  const { admin, grant, grantData, findFirst, service } = await enrollmentFixture();
+  const digest = hash("sha256", grantData);
+  expect(await preparePreEnrollment(admin, grant)).toEqual({ data: grantData, digest });
+  expect(admin.consumeOwnerApproval).toHaveBeenCalledWith(digest, expect.any(AbortSignal));
+  expect(findFirst).toHaveBeenCalledTimes(2);
+  await expect(preparePreEnrollment(admin, grant)).rejects.toThrow();
+  await expect(service.preflight()).resolves.toBeGreaterThan(Date.now());
+});
+
+it("rejects swapped keys, other Micos and inactive ownership before asking for approval", async () => {
+  const { admin, grant, findFirst } = await enrollmentFixture();
+  for (const change of [
+    { reviewerKey: pair().key },
+    { issuerKey: pair().key },
+    { reviewer: "other" },
+    { environment: "LIVE" },
+    { expiresAt: grant.notBefore },
+  ]) {
+    await expect(preparePreEnrollment(admin, { ...grant, ...change })).rejects.toThrow();
+  }
+  findFirst.mockResolvedValueOnce(null);
+  await expect(preparePreEnrollment(admin, grant)).rejects.toThrow();
+  expect(admin.consumeOwnerApproval).not.toHaveBeenCalled();
+});
+
+it("rejects approval for another account, record, action or time and withdrawal mid-enrollment", async () => {
+  const { admin, grant, receipt, findFirst } = await enrollmentFixture();
+  for (const change of [
+    { userId: "other" },
+    { grantDigest: "0".repeat(64) },
+    { action: "other" },
+    { approvedAt: new Date(Date.now() - 150000).toISOString() },
+  ]) {
+    admin.consumeOwnerApproval.mockResolvedValueOnce({ ...receipt, ...change });
+    await expect(preparePreEnrollment(admin, grant)).rejects.toThrow();
+  }
+  admin.consumeOwnerApproval.mockImplementationOnce(async () => {
+    findFirst.mockResolvedValueOnce(null);
+    return receipt;
+  });
+  await expect(preparePreEnrollment(admin, grant)).rejects.toThrow();
+  await expect(preparePreEnrollment(admin, grant)).rejects.toThrow();
 });

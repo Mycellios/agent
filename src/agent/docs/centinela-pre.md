@@ -113,6 +113,23 @@ privada se usa dentro del proceso de confianza para un único dominio de firma.
 La clave de posesión pertenece a la identidad de servicio del Mico, nunca al
 modelo ni al supervisor de recibos.
 
+Antes de publicar el alta, el administrador privado usa `preparePreEnrollment`
+con el registro propuesto, las dos claves públicas fijadas por separado y un
+directorio persistente privado para generaciones consumidas. El servicio de
+cuentas debe mostrar al propietario el espacio, Centinela, las claves, la
+generación y la vigencia del registro exacto. Por un canal autenticado,
+`consumeOwnerApproval` consume una decisión personal única y devuelve
+`action` igual a `centinela-pre-enroll`, `userId` de la cuenta autenticada,
+`grantDigest` del registro aprobado y `approvedAt` en UTC. Nunca aceptar estos
+datos de la candidata. La decisión debe tener menos de 120 segundos y ser
+posterior o igual al inicio de vigencia. Si se pierde la respuesta, conciliar
+con el servicio de cuentas antes de solicitar otra decisión.
+
+El resultado contiene el JSON canónico y su huella para cotejo. La función
+no publica el archivo, no fija la confianza del custodio y no da de alta
+ninguna conexión. Falta conectar el servicio de cuentas en el entorno real.
+La aprobación de este registro no sustituye la de cada objeto Git en Frame.
+
 Fijar `grantDigest` (SHA-256 hexadecimal de los bytes exactos) en configuración
 protegida independiente de `grantPath`. El archivo lo publica el administrador
 de Mycellios en un directorio de solo lectura para el servicio. Debe ser JSON
