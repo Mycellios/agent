@@ -34,3 +34,16 @@ El anfitrión espera a que la máquina esté disponible dentro de `publicCheck`.
 La parada conserva el disco. Solo se repite la consulta de estado de la misma operación hasta confirmar `completed` y `archived`. Cinco segundos limitan la espera local para que el supervisor no retenga indefinidamente la reserva. Es un límite de seguridad sin medición del tiempo real de archivado. Antes de activar hay que medir si basta en PRE. Al vencer, bloquear el dictamen y reconciliar el intento. No forzar la parada ni descartar el disco.
 
 El MCP puede devolver `structuredContent` junto al texto. El proveedor solo interpreta el contenido textual validado. Un 401 de Jarvis no acredita la causa de la denegación. El controlador debe verificar en el registro autenticado la revocación de la misma conexión y cotejar la lectura posterior denegada antes de representar el resultado como `403 revoked`. Sin ambas pruebas, no devolver esa confirmación.
+
+## Solicitud de apertura antes de editar
+
+El controlador privado llama a `requestPreOpening(host, { requestId })` en nombre del Centinela autenticado. El identificador opaco se asigna previamente. El Mico solo recibe ese identificador y el estado `opened`. Esto permite preparar una candidata y no acredita una revisión. Mantener la solicitud fuera del catálogo de herramientas del turno de revisión. No conectar este módulo al servidor público.
+
+El anfitrión de confianza debe disponer de acceso local al socket privado de Jarvis en /run/qa-authority-pre.sock. No conceder acceso a la cuenta normal de Agent, al Mico ni a Boat. Fijar la clave pública de la autoridad por una vía independiente. La operación se limita a la API de Ataula en PRE.
+
+- `claim` debe autenticar propietario, espacio y Centinela, consumir una única solicitud asignada antes de editar y reservar de forma persistente la operación, incluso ante pérdida de respuesta. Devolver la base desplegada comprobada, el operador individual y las claves públicas registradas por el custodio. Usar un vencimiento en milisegundos Unix de hasta ocho minutos. La rama principal observada no acredita la base.
+- `active` debe confirmar la misma reserva vigente, sin revocación ni ediciones, en cada paso. Respetar Stop y el plazo total de nueve segundos en todas las capacidades. La autoridad comprueba su propio registro al abrir y al recibir la prueba.
+- `prove` entrega el reto exacto al operador registrado por un canal autenticado distinto del revisor. El operador debe comprobar la operación y su alcance antes de firmar. Solo vuelve la prueba Ed25519 en base64. Ninguna clave privada entra en Agent.
+- `persist` guarda el recibo verificado en el historial privado de la operación de forma atómica y exclusiva, comprobando de nuevo la vigencia. Ante un error, conciliar con el registro de la autoridad antes de continuar. No emitir otra apertura automáticamente.
+
+La revisión posterior requiere una asignación firmada independiente y el historial completo. La prueba local usa un socket temporal y claves efímeras. Falta conectar el registro real, el canal del operador y el almacenamiento del controlador antes del ensayo.
