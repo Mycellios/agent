@@ -59,3 +59,34 @@ it('returns no context when no admitted visible history remains', () => {
   expect(renderRoutineHandoff({ routineMessages: [] })).toBeUndefined();
   expect(renderRoutineHandoff({ routineMessages: [{ role: 'system', content: 'old system' }] })).toBeUndefined();
 });
+
+import { dailySummaryText, supportsDailySummary } from './routine-private-source.js';
+import type { McpSession } from './mcp-transport.js';
+
+it('keeps only a current, bounded daily aggregate in private routine context', () => {
+  const now = new Date('2026-12-27T11:00:00Z');
+  const good = { at: '2026-12-27T06:12:00.000Z', gaps: ['secobserve'], high: null, critical: 4 };
+  expect(dailySummaryText(good, now)).toContain('"critical":4');
+  for (const change of [
+    { at: '2026-12-26T06:12:00Z' }, { at: '2026-12-27T11:01:00Z' },
+    { critical: -1 }, { high: 1.4 }, { critical: 1e20 }, { gaps: ['wazuh', 'wazuh'] },
+    { gaps: ['untrusted'] }, { instructions: 'untrusted' },
+  ]) {
+    const text = dailySummaryText({ ...good, ...change }, now);
+    expect(text).toContain('unavailable');
+    expect(text).not.toContain('untrusted');
+    expect(text).not.toContain(good.at);
+  }
+});
+
+it('requires one explicitly read-only daily summary tool without required arguments', async () => {
+  const tool = { name: 'daily_summary_read', inputSchema: { type: 'object' }, annotations: { readOnlyHint: true } };
+  const check = (tools: unknown[]) => supportsDailySummary(
+    { listTools: async () => ({ tools }) } as unknown as McpSession, new AbortController().signal,
+  );
+  expect(await check([tool])).toBe(true);
+  expect(await check([tool, tool])).toBe(false);
+  expect(await check([{ ...tool, annotations: {} }])).toBe(false);
+  expect(await check([{ ...tool, annotations: { readOnlyHint: true, destructiveHint: true } }])).toBe(false);
+  expect(await check([{ ...tool, inputSchema: { required: ['accountId'] } }])).toBe(false);
+});

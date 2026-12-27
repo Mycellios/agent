@@ -282,6 +282,7 @@ model AiDataConsent {
 }
 
 model User {
+  routinePrivateSources RoutinePrivateSource[]
   accountMicoGrants AccountMicoGrant[]
   localMemoryReviews LocalMemoryReview[] @relation("ReviewUser")
   messagePins MessagePin[]
@@ -577,6 +578,7 @@ model Member {
 }
 
 model Space {
+  routinePrivateSources RoutinePrivateSource[]
   botMessageRequests BotMessageRequest[]
   localMemoryReviews LocalMemoryReview[] @relation("ReviewSpace")
   messagePins MessagePin[]
@@ -1083,6 +1085,7 @@ model WorkflowExecution {
 }
 
 model Bot {
+  routinePrivateSources RoutinePrivateSource[]
   scriptSettings MicoScriptSettings?
   routineTokens MicoRoutineToken[]
   apiKeys MicoApiKey[]
@@ -1850,7 +1853,29 @@ model RoutineDeliveryReceipt {
   @@map("routine_delivery_receipts")
 }
 
+/// Owner consent for one routine. A new OAuth sign-in or destination edit
+/// changes the server revision and requires fresh consent.
+model RoutinePrivateSource {
+  routineId      String    @id
+  routine        Routine   @relation(fields: [routineId], references: [id], onDelete: Cascade)
+  serverId       String
+  server         McpServer @relation(fields: [serverId], references: [id], onDelete: Cascade)
+  serverRevision Int
+  spaceId        String
+  space          Space     @relation(fields: [spaceId], references: [id], onDelete: Cascade)
+  userId         String
+  user           User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  botId          String
+  bot            Bot       @relation(fields: [botId], references: [id], onDelete: Cascade)
+  createdAt      DateTime  @default(now())
+
+  @@index([serverId])
+  @@index([spaceId, userId, botId])
+  @@map("routine_private_sources")
+}
+
 model Routine {
+  privateSource  RoutinePrivateSource?
   id             String    @id @default(cuid())
   spaceId        String
   space          Space     @relation(fields: [spaceId], references: [id], onDelete: Cascade)
@@ -2630,6 +2655,7 @@ model TailnetConnection {
 }
 
 model McpServer {
+  routinePrivateSources RoutinePrivateSource[]
   networkOAuthOrigins Json @default("[]")
   networkId String?
   network TailnetConnection? @relation(fields: [networkId], references: [id], onDelete: Restrict)

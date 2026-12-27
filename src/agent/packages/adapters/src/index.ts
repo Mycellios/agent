@@ -112,6 +112,7 @@ export * from "./keyless-http-web.js";
 export * from "./mcp-connector.js";
 export * from "./mcp-emulator.js";
 export * from "./mcp-oauth.js";
+export { supportsDailySummary } from "./routine-private-source.js";
 export * from "./mcp-server-health.js";
 export * from "./mcp-server-tool.js";
 export * from "./mcp-transport.js";

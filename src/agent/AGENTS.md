@@ -4833,3 +4833,12 @@ the authority socket, operator identity or history to the Mico.
 Verify PRE Mico identity evidence only in the private controller with independently
 pinned keys, live revocation and a persistent challenge ledger. Keep the supervisor
 receipt key separate. Check centinela-pre-identity.test.ts.
+
+### Private daily summaries
+
+Only an authenticated owner in their personal Space can link a saved private
+routine to an OAuth MCP server. Keep consent bound to the server revision.
+The worker checks ownership again and calls only the read-only, no-argument
+`daily_summary_read` tool in a temporary session. Pass only today's validated
+UTC aggregate to the private routine, never raw MCP content. No tool assignment
+or API key is created. Verify routine-context and the private-source migration.

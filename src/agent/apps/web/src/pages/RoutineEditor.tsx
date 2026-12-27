@@ -75,6 +75,7 @@ import {
   thinkingLevelLabel,
 } from "../lib/model-catalog";
 import { rpc } from "../lib/rpc";
+import { RoutinePrivateSource } from "./routines/RoutinePrivateSource";
 import { RoutineRunHistory } from "./RoutineRunHistory";
 import { RoutineSchedule } from "./RoutineSchedule";
 import type { RoutineEventFilterDraft } from "./routine-webhook-draft";
@@ -374,6 +375,7 @@ export function RoutineEditor({
   onTestRun,
   onDelete,
   onEnsureWebhook,
+  onOpenConnections,
   pcAway,
 }: {
   draft: RoutineDraftState;
@@ -400,6 +402,7 @@ export function RoutineEditor({
   onTestRun: () => void;
   onDelete: () => void;
   onEnsureWebhook: () => Promise<void>;
+  onOpenConnections?: () => void;
 }) {
   const { t } = useLingui();
   const fieldId = useId();
@@ -601,6 +604,15 @@ export function RoutineEditor({
           className="mt-2"
         />
       </label>
+
+      {editing?.runIn === "thread" && draft.runIn === "thread" && onOpenConnections ? (
+        <RoutinePrivateSource
+          key={editing.id}
+          routineId={editing.id}
+          disabled={saving || running}
+          onOpenConnections={onOpenConnections}
+        />
+      ) : null}
 
       {!editing && !draft.schedules.length && !draft.webhookEnabled && !draft.githubEnabled && !draft.messageProvider && !draft.watch ? <div className="mt-5 space-y-2">
         <p className="text-sm text-muted-foreground">{t`Repeat this task`}</p>
