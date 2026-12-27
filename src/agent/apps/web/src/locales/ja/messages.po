@@ -9471,3 +9471,23 @@ msgstr "メールの新着情報を確認"
 
 msgid "Check a calendar update"
 msgstr "カレンダーの変更を確認"
+
+#: src/pages/McpServersOverlay.tsx
+msgid "Add and connect"
+msgstr "追加して接続"
+
+#: src/pages/McpServersOverlay.tsx
+msgid "Paste an HTTPS URL or MCP JSON"
+msgstr "HTTPS URL または MCP の JSON を貼り付け"
+
+#: src/pages/McpServersOverlay.tsx
+msgid "Advanced · Access token included"
+msgstr "詳細設定 · アクセストークンあり"
+
+#: src/pages/McpServersOverlay.tsx
+msgid "Server saved. Could not refresh the list."
+msgstr "サーバーを保存しました。一覧を更新できませんでした。"
+
+#: src/pages/McpServersOverlay.tsx
+msgid "Paste an HTTPS URL without credentials or query parameters, or JSON for one HTTP server with an optional Bearer token."
+msgstr "認証情報やクエリパラメーターを含まない HTTPS URL、または HTTP サーバー 1 台分の JSON を貼り付けてください。Bearer トークンは任意です。"

@@ -1093,6 +1093,10 @@
   MYCELLIOS_DIRECTION_CONFIG_FILE to one trusted worker assignment. Keep proofs
   per request and the private key outside the model, tool arguments and session.
   Verify the MCP connector, transport and OAuth tests before rollout.
+- The MCP form accepts an HTTPS URL or one declarative HTTP server in
+  `mcpServers`. Keep imported Bearer tokens in the masked secret field, clear
+  them on destination changes and never submit on paste. Verify the overlay
+  and the production Lingui catalogs before shipping.
 - Account-wide MCP sharing requires explicit consent on the reviewed revision of
   an owner’s remote Account connection. Recheck owner memberships, organization,
   Mico and current grant for discovery and execution. A project-local slug wins

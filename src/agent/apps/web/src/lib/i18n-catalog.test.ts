@@ -12,6 +12,27 @@ import { UI_LOCALES } from "./ui-locale";
 const readFileSync=(file:string|URL,encoding:"utf8")=>readCatalogFileSync(file,encoding).replace(/\r\n?/g,"\n");
 
 describe("lingui catalogs", () => {
+  it("includes the MCP import and connection actions in every locale", () => {
+    const ids = [
+      "Add and connect",
+      "Paste an HTTPS URL or MCP JSON",
+      "Advanced · Access token included",
+      "Server saved. Could not refresh the list.",
+      "Paste an HTTPS URL without credentials or query parameters, or JSON for one HTTP server with an optional Bearer token.",
+    ];
+    for (const locale of UI_LOCALES) {
+      const catalog = readFileSync(
+        new URL(`../locales/${locale}/messages.po`, import.meta.url),
+        "utf8",
+      );
+      for (const id of ids) {
+        expect(catalog.split(`msgid "${id}"\n`)[1], locale).toMatch(/^msgstr ".+"/);
+      }
+    }
+    const spanish = setupI18n({ locale: "es", messages: { es: spanishMessages as Messages } });
+    expect(spanish._(generateMessageId(ids[0]!))).toBe("Añadir y conectar");
+  });
+
   it.each([
     ["en", englishMessages, "Use Galaxy", "Up to 32 s", "Example price · 0.156 Credits", "0.156"],
     ["es", spanishMessages, "Usar Galaxy", "Máx. 32 s", "Precio de ejemplo · 0,156 Créditos", "0,156"],
