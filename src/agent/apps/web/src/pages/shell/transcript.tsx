@@ -805,7 +805,7 @@ export const Transcript = memo(function Transcript({
   );
 
   return (
-    <div className="relative flex min-h-0 min-w-0 flex-1">
+    <div className="rk-transcript-viewport relative flex min-h-0 min-w-0 flex-1">
       <div
         ref={scrollRef}
         data-testid="transcript"

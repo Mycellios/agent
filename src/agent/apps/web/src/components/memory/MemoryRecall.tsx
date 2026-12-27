@@ -138,11 +138,8 @@ export function MemoryRecallGate({
   );
 }
 
-/** The number of notes available to this reply, alongside its other actions. */
-export function MemoryRecallChip({ messageId, onOpen }: { messageId: string; onOpen?: () => void }) {
-  const { t } = useLingui();
-  const recall = useMemoryRecall();
-  const store = recall?.counts;
+function useRecallCount(messageId: string) {
+  const store = useMemoryRecall()?.counts;
   const subscribe = useCallback(
     (listener: () => void) => (store ? store.subscribe(listener) : () => {}),
     [store],
@@ -151,6 +148,20 @@ export function MemoryRecallChip({ messageId, onOpen }: { messageId: string; onO
   useEffect(() => {
     store?.request(messageId);
   }, [store, messageId]);
+  return count;
+}
+
+/** The bare number of notes, for a menu entry that already names them. */
+export function MemoryRecallCount({ messageId }: { messageId: string }) {
+  const count = useRecallCount(messageId);
+  return count ? <span className="ms-auto ps-3 text-xs text-muted-foreground tabular-nums">{count}</span> : null;
+}
+
+/** The number of notes available to this reply, alongside its other actions. */
+export function MemoryRecallChip({ messageId, onOpen }: { messageId: string; onOpen?: () => void }) {
+  const { t } = useLingui();
+  const recall = useMemoryRecall();
+  const count = useRecallCount(messageId);
   if (!recall || !count) return null;
   const label = count === 1 ? t`1 note in context` : t`${count} notes in context`;
   return (

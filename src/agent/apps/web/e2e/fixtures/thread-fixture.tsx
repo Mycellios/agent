@@ -82,7 +82,7 @@ export function FixtureTranscript({
     [messages],
   );
   return (
-    <main className="flex h-dvh flex-col bg-background text-foreground">
+    <main className="rk-chat-canvas flex h-dvh flex-col bg-background text-foreground">
       {header}
       <Transcript
         scrollRef={scrollRef}

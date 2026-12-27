@@ -160,7 +160,7 @@
 [data-theme="dark"] :is(.rk-transcript-stack, .rk-composer, [data-side-conversation]) .bg-card {
   --accent: color-mix(in srgb, var(--card) 90%, var(--foreground));
 }
-@media (width >= 48rem) {
+@container chat (width >= 48rem) {
   [data-theme="dark"] .rk-transcript-stack [data-testid="message-bot-bubble"] {
     background-color: var(--chat-composer);
   }
@@ -618,6 +618,14 @@ html[data-theme-sweep]::view-transition-new(rk-theme-spore) {
     }
     .rk-message-hover-rail .rk-message-direct-action { display: none; }
   }
+  /* Beside the sidebar only the menu button keeps a place; time and notes open inside it. */
+  @container chat (width < 48rem) {
+    .rk-transcript-stack [data-testid="message-bubble-frame"]:has(.rk-message-hover-rail),
+    .rk-transcript-stack [data-testid="message-bubble-frame"]:has(.rk-message-hover-rail [data-recallable]) {
+      --rail-space: 2rem;
+    }
+    .rk-message-hover-rail .rk-message-rail-metadata { display: none; }
+  }
 }
 
 .rk-workflow-input[data-slot="native-select-wrapper"] { padding: 0; border: 0; width: 100%; }
@@ -684,7 +692,9 @@ html[data-theme-sweep]::view-transition-new(rk-theme-spore) {
 [data-message-role="user"][data-joins-previous="true"] [data-testid="message-user-bubble"] { border-start-end-radius: 5px; }
 [data-message-role="user"][data-joins-next="true"] [data-testid="message-user-bubble"] { border-end-end-radius: 5px; }
 
-@media (width < 48rem) {
+/* The pane decides, not the window: a wide window with the sidebar open has a narrow chat. */
+@container chat (width < 48rem) {
+  .rk-composer { padding-inline: 1rem; }
   .rk-transcript-stack { padding-inline: 1rem; }
   .rk-transcript-stack > :is([data-message-id], [data-message-role]) { margin-block-start: 8px; }
   .rk-transcript-stack > [data-message-role="user"][data-joins-previous="true"] { margin-block-start: 2px; }
@@ -698,7 +708,7 @@ html[data-theme-sweep]::view-transition-new(rk-theme-spore) {
   /* Let answers use the full column, without widening separate approval or file cards. */
   .rk-transcript-stack [data-testid="message-bubble-frame"]:has([data-testid="message-bot-bubble"]) {
     width: 100%;
-    max-width: 100%;
+    max-width: calc(100% - var(--rail-space, 0px));
   }
   .rk-transcript-stack [data-testid="message-bot-bubble"] {
     width: 100%;
@@ -706,6 +716,20 @@ html[data-theme-sweep]::view-transition-new(rk-theme-spore) {
     padding: 0;
     border-radius: 0;
   }
+  /* The unread notice takes its own row instead of covering the first lines. */
+  .rk-transcript-viewport { flex-direction: column; }
+  .rk-transcript-viewport > [data-testid="new-messages-banner"] {
+    position: static;
+    order: -1;
+    align-self: center;
+    margin-block: 4px;
+    translate: none;
+  }
+}
+@container chat (width < 32rem) {
+  [data-chat-tab-bar] [data-pinned-home-slot] { flex: 0 0 40px; }
+}
+@media (width < 48rem) {
   .rk-transcript-stack [data-testid="peer-open-conversation"] { font-size: var(--text-body2); }
   .rk-transcript-stack :is([data-testid="peer-open-conversation"], [data-testid="tool-activity"] > button, [data-testid="model-switch-notice"] button) {
     min-height: 44px;

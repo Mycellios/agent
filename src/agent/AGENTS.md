@@ -4000,6 +4000,9 @@
   desktop hover actions usable. Narrow Desktop panels show one adjacent menu
   with the same actions, without reserving a row between bubbles. Verify
   message-hover-actions.spec.ts at the panel-width boundary.
+  Compact chat styles follow the `chat` container (`.rk-chat-canvas`, 48rem), not the window:
+  a wide window with the sidebar open can have a narrow chat. Below it the rail keeps only
+  More, whose menu shows the time and note count.
 - Narrow workspace navigation fills the viewport and keeps search at the bottom.
   Keep account tools behind the overflow and folder expansion scoped to the
   mobile layout. Verify mobile-sidebar-swipe.spec.ts.
