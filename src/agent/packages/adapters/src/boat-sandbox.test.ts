@@ -74,6 +74,8 @@ function reconnect(provider: BoatSandboxProvider, computer: ComputerRef, savedAt
 }
 
 describe("BoatSandboxProvider", () => {
+  const workspacePrefix = "/home/user/rakazo-home/";
+
   it("logs actual creates and resumes without counting reuse or exposing request content", async () => {
     const sink = createTestSink();
     installLogger(createLogger({ service: "test", sinks: [sink] }));
@@ -793,7 +795,7 @@ describe("BoatSandboxProvider", () => {
     const [request, init] = fetchMock.mock.calls[0]!;
     const url = new URL(String(request));
     expect(url.pathname).toBe("/api/v1/sandboxes/bx_testbox2/artifacts");
-    expect(url.searchParams.get("path")).toBe(`/home/user/rakazo-home/${filePath}`);
+    expect(url.searchParams.get("path")).toBe(`${workspacePrefix}${filePath}`);
     expect(new Headers(init?.headers).get("Authorization")).toBe("Bearer test-key");
     expect(init?.signal).toBe(context.signal);
   });
@@ -829,7 +831,7 @@ describe("BoatSandboxProvider", () => {
     const restored = api.files(computer.id);
     expect(restored.size).toBe(files.length);
     for (const file of files) {
-      const entry = restored.get(`/home/user/rakazo-home/${file.path}`)!;
+      const entry = restored.get(`${workspacePrefix}${file.path}`)!;
       expect(Buffer.from(entry.content)).toEqual(file.content);
       expect(entry.executable).toBe(file.executable);
     }
@@ -854,7 +856,7 @@ describe("BoatSandboxProvider", () => {
         const { api, computer, provider } = await boat();
         const files = api.files(computer.id);
         for (const [index, name] of linuxNames.entries()) {
-          files.set(`/home/user/rakazo-home/${name}`, {
+          files.set(`${workspacePrefix}${name}`, {
             content: Uint8Array.of(index),
             executable: index % 2 === 0,
           });
@@ -891,7 +893,7 @@ describe("BoatSandboxProvider", () => {
   }
 
   it("skips invalid UTF-8 in Boat listings and downloads each valid sibling once", async () => {
-    const root = "/home/user/rakazo-home/";
+    const root = workspacePrefix;
     const { api, provider, computer, read } = await boatWithExtraEntries(
       [0xe9, 0xff].map((byte) =>
         Buffer.concat([Buffer.from(`${root}caf`), Buffer.of(byte)]).toString("base64"),
@@ -918,7 +920,7 @@ describe("BoatSandboxProvider", () => {
     ]);
   });
 
-  it.each(["invalid!", Buffer.from("/home/user/rakazo-home/../escape").toString("base64")])(
+  it.each(["invalid!", Buffer.from(`${workspacePrefix}../escape`).toString("base64")])(
     "still rejects corrupt Boat listings and unsafe paths (%s)",
     async (encoded) => {
       const { provider, computer, read } = await boatWithExtraEntries([encoded]);
