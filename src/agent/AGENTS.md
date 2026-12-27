@@ -378,7 +378,12 @@
   `wakeRoutine` checks `evaluateScheduledLook` before any run: switch, setting, the rolling 24 h
   budget (Run now, nonce `routine-test:`, never counts), 14 days without the owner's own message and
   two raised looks in a row unanswered in the main chat; skipped looks make no model turn and are
-  only logged, and the two safety stops pause the routine with the reason. Check
+  only logged, and the two safety stops pause the routine with the reason.
+  Optional Gmail and Google Calendar checks share the managed wake-up slot. Keep the five-minute
+  baseline and burst checks independent of the cron. Bind the fixed reads to the owner's granted
+  account and recheck changed items before the turn. Store only fingerprints, routing and outcome
+  metadata in watchState. Never expose the batch tool to a look. Check proactive-event-check,
+  proactive-event-scheduling, look-attention and scripts/verify-proactive-notices-ui.mjs.
   Managed routines (look, pending review, morning brief and the evening check of open loops) are classified once by provenance for every trigger
   with one helper, `managedRoutineSource` (reserved name AND `createdByTokenId = null`; a credential's routine
   with that name is ordinary everywhere). A webhook wired to one gets the same limits; a vanished routine fails
@@ -416,10 +421,12 @@
   cursor, never an index (an item that changes kind between pages can be missed or met again), so
   the web never shows a key twice and rebuilds its visible extent from the first page on every
   refresh and "Show more". Only the newest read changes state or the timer; NOT_FOUND/FORBIDDEN/
-  UNAUTHORIZED or `available: false` on any page hide the list and stop it, other failures retry. The level comes only from
+  UNAUTHORIZED or `available: false` on any page hide the list and stop it, other failures retry. The default level comes from
   the kind (`NEEDS_YOU_LEVELS`): Now = approval (paid backup cards included), question, takeover,
   failed person work; Today = failed routine run (also when the routine was deleted), unanswered
-  raised look, forgotten scratchpad items. `detail` carries only text the person already sees
+  raised look, forgotten scratchpad items. An active risk or deadline within four hours recorded
+  on an open note can promote a scheduled look to Now. Keep Today quiet and route the look
+  link through the authorized final reply in the same chat. `detail` carries only text the person already sees
   elsewhere (an ordinary question, a routine name, a scratchpad title), never approvals, secrets,
   the Leadflow card, errors or model output. Second slice: `needsYou.update` (same switch, owner role, checked
   before anything is read; 30 per minute per person and Space) is the only writer of `needs_you_item_states`
@@ -4804,3 +4811,16 @@ delivery. Keep the two-hour owner window, the 15-minute case window and the
 independent signature and owner gates separate. Never grant tools or mutate
 the bot profile. Keep the exact message aligned with Jarvis Frame's
 centinela-recovery proposal. Check executor-effect-scope and private-required-approval.
+
+### Centinela private QA in PRE
+
+Keep the single-assignment TLS listener in apps/api/src/centinela-pre.ts separate
+from the public API, recovery prompts and general Mico executor. Require the
+existing Centinela, a dedicated PRE credential, the shared nc-boat lock, fresh
+provider limits, only jarvis_qa_assignment and confirmed revocation and shutdown.
+Do not send private evidence or keys to Boat. Check mico-task-computer.test.ts
+on Linux with util-linux flock. See docs/centinela-pre.md for the host contract.
+Use nativePreHost only with an independent authority and the private Pi runtime.
+Keep PRE Boat starts and resumes on @mycellios/adapters/boat-pre-budget.
+Verify the post-revocation denial, zero-cost settlement and closed listener.
+Run the PRE cases in packages/adapters/src/boat-sandbox.test.ts as well.

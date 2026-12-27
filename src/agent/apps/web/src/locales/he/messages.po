@@ -9220,3 +9220,55 @@ msgstr "אם זה לא יקרה קודם, הבקשה תימשך ב-{expires}"
 #: src/components/ConversationWaitRow.tsx
 msgid "Open execution"
 msgstr "פתיחת ההרצה"
+
+msgid "Gmail"
+msgstr "Gmail"
+
+msgid "Calendar"
+msgstr "יומן"
+
+msgid "Gmail and Calendar"
+msgstr "Gmail ויומן"
+
+msgid "Starting point recorded"
+msgstr "נקודת ההתחלה נשמרה"
+
+msgid "No change"
+msgstr "ללא שינוי"
+
+msgid "Source unavailable"
+msgstr "המקור לא זמין"
+
+msgid "Skipped by filter"
+msgstr "דולג בגלל המסנן"
+
+msgid "Look when something changes"
+msgstr "בדיקה כשיש שינוי"
+
+msgid "Event checks are paused while proactive looks are off."
+msgstr "בדיקות האירועים מושהות כשהבדיקות היזומות כבויות."
+
+msgid "Choose which sources this Mico can check for changes."
+msgstr "בחרו באילו מקורות ה־Mico הזה יוכל לחפש שינויים."
+
+msgid "Event filter (optional)"
+msgstr "מסנן אירועים (לא חובה)"
+
+msgid "Save filter"
+msgstr "שמירת המסנן"
+
+msgid "Recent event checks"
+msgstr "בדיקות אחרונות"
+
+msgid "No event checks yet."
+msgstr "עדיין אין בדיקות."
+
+
+msgid "A decision or risk needs your attention"
+msgstr "החלטה או סיכון דורשים את תשומת ליבך"
+
+msgid "Check a new email update"
+msgstr "בדיקת עדכון בדואר"
+
+msgid "Check a calendar update"
+msgstr "בדיקת שינוי ביומן"

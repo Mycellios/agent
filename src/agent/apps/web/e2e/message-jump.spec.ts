@@ -127,3 +127,55 @@ test("jumping to the last message keeps the header and composer in place", async
   expect(viewportHeight - composerBottom).toBeLessThan(120);
   await captureScreenshot(page, testInfo, "message-jump-last-message");
 });
+
+test("a proactive look selects its exact reply while the chat is already open", async ({
+  page,
+}) => {
+  await signup(page, `look-jump-${Date.now()}@mycellios.test`, "password12", "Look Tester");
+  await completeOnboarding(page);
+  const botId = activeBotId(page);
+  const { threadId } = await rpc<{ threadId: string }>(page, "threads/head", { botId });
+  const transcript = page.getByTestId("transcript");
+  const lookRunId = "fixture-look";
+  const anchors: string[] = [];
+  await page.route("**/rpc/threads/messages", (route) => {
+    const input = route.request().postDataJSON()?.json;
+    if (!input?.around?.lookRunId) return route.continue();
+    anchors.push(input.around.lookRunId);
+    expect(input.botId).toBe(botId);
+    const anchorMessageId = "saved-look-reply";
+    return route.fulfill({
+      json: {
+        json: {
+          threadId,
+          anchorMessageId,
+          olderCursor: null,
+          messages: [
+            { id: "earlier-look-progress", seq: 14, progress: true, text: "Looking for updates" },
+            { id: anchorMessageId, seq: 15, text: "Review the invitation before Friday" },
+          ].map(({ text, ...row }) => ({
+            ...row,
+            threadId,
+            botId,
+            role: "bot",
+            runId: lookRunId,
+            blocks: [{ kind: "text", text }],
+            createdAt: new Date().toISOString(),
+          })),
+        },
+      },
+    });
+  });
+  const reply = transcript.locator('[data-message-id="saved-look-reply"]');
+  await expect(reply).toHaveCount(0);
+  await page.evaluate((runId) => {
+    document.documentElement.dataset.lookTest = "same-document";
+    history.pushState({}, "", `?look=${runId}`);
+    window.dispatchEvent(new PopStateEvent("popstate"));
+  }, lookRunId);
+  await expect(reply).toBeInViewport();
+  await expect(reply).toContainText("Review the invitation before Friday");
+  await expect(page.locator("html")).toHaveAttribute("data-look-test", "same-document");
+  await expect(page).not.toHaveURL(/[?&]look=/);
+  expect(anchors).toEqual([lookRunId]);
+});

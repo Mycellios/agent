@@ -1,5 +1,6 @@
 const CHAT_ID = "[a-zA-Z0-9_-]{1,160}";
 const CHAT_PATH = new RegExp(`^/app(?:/(?:g/)?${CHAT_ID})?$`);
+const BOT_PATH = new RegExp(`^/app/${CHAT_ID}$`);
 const ID = new RegExp(`^${CHAT_ID}$`);
 
 export function notificationTarget(value: unknown, origin: string, base: string): string | null {
@@ -15,8 +16,10 @@ export function notificationTarget(value: unknown, origin: string, base: string)
         url.searchParams.get("settings") === "proactivity" && url.searchParams.get("followUps") === "list"
         ? url.href : null;
     }
+    if (url.searchParams.has("look") && (!url.searchParams.has("noticeSpace") || url.searchParams.has("m") ||
+      !BOT_PATH.test(url.pathname.slice(base.length)))) return null;
     for (const [key, id] of url.searchParams) {
-      if (!["task", "noticeSpace", "m"].includes(key) || !ID.test(id) ||
+      if (!["task", "noticeSpace", "m", "look"].includes(key) || !ID.test(id) ||
         url.searchParams.getAll(key).length !== 1) return null;
     }
     return url.href;

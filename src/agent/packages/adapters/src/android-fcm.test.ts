@@ -97,3 +97,22 @@ it("tags a request notice and closes it later with a normal-priority data messag
   expect(sent[1]!.android.priority).toBe("normal");
   for (const message of sent) expect(message.android).not.toHaveProperty("collapse_key");
 });
+
+it("deduplicates immediate notices for the same proactive look and keeps different looks distinct", async () => {
+  const sent: Array<Record<string, string>> = [];
+  const request = vi.fn(async (url: string | URL | Request, init?: RequestInit) => {
+    if (String(url).includes("oauth2")) return Response.json({ access_token: "secret", expires_in: 3600 });
+    sent.push(JSON.parse(String(init?.body)).message.data);
+    return Response.json({ name: "ok" });
+  });
+  const sender = new AndroidFcm(config, request as typeof fetch);
+  const first = { ...message, lookRunId: "look-1", throughSeq: 9 };
+  await sender.send("device", first, { ...context, runId: "look-1" });
+  await sender.send("device", { ...first, body: "Updated preview" }, { ...context, runId: "look-1" });
+  await sender.send("device", { ...first, lookRunId: "look-2" }, { ...context, runId: "look-2" });
+  await sender.send("device", first, { ...context, runId: "unrelated" });
+  expect(sent[0]).toMatchObject({ lookRunId: "look-1", throughSeq: "9" });
+  expect(sent[1]?.deliveryId).toBe(sent[0]?.deliveryId);
+  expect(sent[2]?.deliveryId).not.toBe(sent[0]?.deliveryId);
+  expect(sent[3]).not.toHaveProperty("lookRunId");
+});

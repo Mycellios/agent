@@ -313,12 +313,14 @@ export function morningBriefNote(
     const params = new URLSearchParams();
     if (item.kind === "question" || item.kind === "approval") params.set("respond", "1");
     if (item.threadId) params.set("task", item.threadId);
+    if (item.kind === "raised_look" && item.key.startsWith("look:")) params.set("look", item.key.slice(5));
     const query = params.toString();
     const path = `/app/${encodeURIComponent(item.botId)}${query ? `?${query}` : ""}`;
     const name = escapePromptData(item.botName.replace(/\s+/g, " ").trim().slice(0, 80));
     const detail = item.detail ? `; detail: ${escapePromptData(item.detail.replace(/\s+/g, " ").trim().slice(0, 200))}` : "";
     const count = item.count > 1 ? `; ${item.count} items` : "";
-    return `- [${item.level}] ${item.kind}; Mico: ${name}; waiting ${age}${count}${detail}; chat: ${path}`;
+    const origin = item.source ? `; source: ${item.source}` : "";
+    return `- [${item.level}] ${item.kind}${origin}; Mico: ${name}; waiting ${age}${count}${detail}; chat: ${path}`;
   });
   const more = items.length - shown.length;
   const lines = [

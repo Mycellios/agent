@@ -1,4 +1,5 @@
 import { execFileSync } from "node:child_process";
+import { createHash, randomUUID } from "node:crypto";
 import { mkdir, mkdtemp, readFile, rm, stat, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -13,7 +14,8 @@ import {
 } from "@mycellios/adapter-kit";
 import { createLogger, createTestSink, getLogger, installLogger } from "@mycellios/logging";
 import { parse } from "shell-quote";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
+import { createPreBoatProvider, type PreBoatBinding, reservePreBoat } from "./boat-pre-budget.js";
 import {
   BOAT_COMPUTER_SNAPSHOT,
   BoatSandboxProvider,
@@ -1868,5 +1870,250 @@ describe("Boat computer snapshot", () => {
     });
     expect(api.namedSnapshots.size).toBe(0);
     expect(remove).toHaveBeenCalledWith("bx_fake1");
+  });
+});
+
+describe.runIf(process.platform === "linux")("Centinela PRE Boat", () => {
+  async function fixture(operation: PreBoatBinding["operation"]) {
+    const state = await mkdtemp(path.join(tmpdir(), "boat-admission-"));
+    const apiKey = randomUUID();
+    const qaRunId = randomUUID();
+    const expires = Date.now() + 120000;
+    const starts = { remaining: 2 };
+    const limits = vi.fn(async () => ({
+      ok: true,
+      activeSandboxPlanKey: "box_20",
+      subscriptionStatus: "active",
+      subscriptionCurrentPeriodEnd: new Date(Date.now() + 86400000).toISOString(),
+      canStart: true,
+      activeSandboxes: 0,
+      wallet: { balanceDollars: 0 },
+      keepGoing: { mode: "fail" },
+      nextStartDollars: 0,
+      starts: { minute: starts, hour: starts, day: starts },
+      subscriptionQuotaSeconds: 200000,
+      subscriptionRemainingSeconds: 100000,
+    }));
+    const binding = {
+      operation,
+      apiKeySha256: createHash("sha256").update(apiKey).digest("hex"),
+      ...(["resume", "recover"].includes(operation) ? { sandboxId: "bx_pre" } : {}),
+    };
+    await writeFile(
+      path.join(state, "guard.json"),
+      JSON.stringify({ blocked: false, time: Date.now() / 1000, remaining: 100000 }),
+    );
+    await writeFile(path.join(state, "lock"), "");
+    const lease = await reservePreBoat(state, qaRunId, expires, limits, binding);
+    onTestFinished(async () => {
+      await lease.close(false).catch(() => {});
+      await rm(state, { recursive: true, force: true });
+    });
+    const network = vi.fn<typeof fetch>().mockRejectedValue(new Error("unexpected Boat call"));
+    vi.stubGlobal("fetch", network);
+    const config = { apiKey, qaRunId, state, lease };
+    return { config, network, limits, expires, binding, signal: new AbortController().signal };
+  }
+
+  it.each(["create", "resume", "recover", "snapshot"] as const)(
+    "admits exactly one %s and checks the same machine stopped",
+    async (operation) => {
+      const { config, network, limits, expires, binding, signal } = await fixture(operation);
+      await expect(
+        reservePreBoat(config.state, randomUUID(), expires, limits, binding),
+      ).rejects.toThrow();
+      expect(() =>
+        execFileSync("/usr/bin/flock", ["-n", path.join(config.state, "lock"), "true"]),
+      ).toThrow();
+      const provider = createPreBoatProvider(config);
+      const competing = createPreBoatProvider(config);
+      const id = "bx_pre";
+      if (binding.sandboxId) {
+        network.mockResolvedValueOnce(
+          Response.json({
+            sandbox: {
+              id,
+              access: "owner",
+              holdsCreatorLogins: false,
+              visibility: null,
+              state: operation === "recover" ? "error" : "archived",
+              billingMultiplier: 1,
+              archiveAfter: new Date(expires - 10000).toISOString(),
+            },
+          }),
+        );
+      }
+      network.mockResolvedValueOnce(
+        Response.json(
+          operation === "recover"
+            ? { ok: true, status: "recovering" }
+            : operation === "resume"
+              ? { ok: true, id }
+              : { sandbox: { id } },
+        ),
+      );
+      const first = provider.start(signal);
+      await expect(competing.start(signal)).rejects.toThrow();
+      expect(await first).toEqual({ sandboxId: id, operation });
+      const [url, init] = network.mock.calls.at(-1)!;
+      expect(url).toBe(
+        `https://boat.dev/api/v1/sandboxes${binding.sandboxId ? `/${id}/${operation}` : ""}`,
+      );
+      expect(init?.headers).toMatchObject({ "X-Boat-Org": "personal" });
+      expect(init?.redirect).toBe("error");
+      if (operation !== "recover") {
+        const body = JSON.parse(String(init?.body));
+        expect(body.noEnv).toBe(true);
+        expect(body.ttlSeconds).toBeGreaterThan(0);
+        expect(body.ttlSeconds).toBeLessThanOrEqual(config.lease.seconds);
+      }
+      expect(limits).toHaveBeenCalledTimes(2);
+      network.mockResolvedValueOnce(Response.json({ id, ok: true })).mockResolvedValueOnce(
+        Response.json({
+          sandbox: { id, state: "archived", stop: { id: "s1", status: "completed" } },
+        }),
+      );
+      await expect(provider.stop(signal)).resolves.toEqual({ sandboxId: id, stopped: true });
+      await expect(provider.stop(signal)).rejects.toThrow();
+      await config.lease.close(true);
+      expect(() =>
+        execFileSync("/usr/bin/flock", ["-n", path.join(config.state, "lock"), "true"]),
+      ).not.toThrow();
+      await expect(
+        reservePreBoat(config.state, config.qaRunId, expires, limits, binding),
+      ).rejects.toThrow();
+    },
+  );
+
+  it("rejects an absent, copied, mismatched or closed reservation before any call", async () => {
+    const { config, network, signal } = await fixture("resume");
+    for (const patch of [
+      { apiKey: "other" },
+      { qaRunId: randomUUID() },
+      { state: "other" },
+      { lease: { ...config.lease } },
+      { lease: undefined },
+    ]) {
+      expect(() => createPreBoatProvider({ ...config, ...patch } as typeof config)).toThrow();
+    }
+    const provider = createPreBoatProvider(config);
+    await config.lease.close(false);
+    await expect(provider.start(signal)).rejects.toThrow();
+    expect(network).not.toHaveBeenCalled();
+  });
+
+  it("refuses to start after the lock was replaced", async () => {
+    const { config, network, signal } = await fixture("create");
+    const provider = createPreBoatProvider(config);
+    await rm(path.join(config.state, "lock"));
+    await writeFile(path.join(config.state, "lock"), "");
+    await expect(provider.start(signal)).rejects.toThrow();
+    expect(network).not.toHaveBeenCalled();
+  });
+
+  it("never retries an uncertain start or marks it as stopped", async () => {
+    const { config, network, signal } = await fixture("create");
+    const provider = createPreBoatProvider(config);
+    network.mockRejectedValueOnce(new Error("uncertain"));
+    await expect(provider.start(signal)).rejects.toThrow();
+    await expect(provider.start(signal)).rejects.toThrow();
+    await expect(provider.stop(signal)).rejects.toThrow();
+    await expect(config.lease.close(true)).rejects.toThrow();
+    expect(network).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(["complete", "timeout", "replaced"])(
+    "only polls the same pending stop (%s)",
+    async (mode) => {
+      const { config, network, signal } = await fixture("create");
+      const provider = createPreBoatProvider(config);
+      const id = "bx_pre";
+      const stop = { id: "s1", status: "pending" };
+      const deadline = new AbortController();
+      network
+        .mockResolvedValueOnce(Response.json({ sandbox: { id } }))
+        .mockResolvedValueOnce(Response.json({ ok: true, id, stop }))
+        .mockImplementationOnce(async () => {
+          // Poll delays use virtual time in this suite. Expire the caller during the read.
+          if (mode === "timeout") deadline.abort(new Error("deadline"));
+          return Response.json({ sandbox: { id, state: "archiving", stop } });
+        })
+        .mockResolvedValueOnce(
+          Response.json({
+            sandbox: {
+              id,
+              state: "archived",
+              stop: { id: mode === "replaced" ? "s2" : "s1", status: "completed" },
+            },
+          }),
+        );
+      await provider.start(signal);
+      if (mode === "complete") {
+        await expect(provider.stop(signal)).resolves.toMatchObject({ stopped: true });
+        await config.lease.close(true);
+      } else {
+        await expect(provider.stop(deadline.signal)).rejects.toThrow();
+        await expect(config.lease.close(true)).rejects.toThrow();
+      }
+      expect(network.mock.calls.filter(([url]) => String(url).endsWith("/stop"))).toHaveLength(1);
+      expect(network).toHaveBeenCalledTimes(mode === "timeout" ? 3 : 4);
+    },
+  );
+
+  it.each(["resume", "recover"] as const)(
+    "stops a known machine after a lost %s reply without certifying it",
+    async (operation) => {
+      const { config, network, signal, expires } = await fixture(operation);
+      const provider = createPreBoatProvider(config);
+      const id = "bx_pre";
+      network
+        .mockResolvedValueOnce(
+          Response.json({
+            sandbox: {
+              id,
+              access: "owner",
+              holdsCreatorLogins: false,
+              visibility: null,
+              state: operation === "recover" ? "error" : "archived",
+              billingMultiplier: 1,
+              archiveAfter: new Date(expires - 10000).toISOString(),
+            },
+          }),
+        )
+        .mockRejectedValueOnce(new Error("lost"))
+        .mockResolvedValueOnce(Response.json({ ok: true, id }))
+        .mockResolvedValueOnce(
+          Response.json({
+            sandbox: { id, state: "archived", stop: { id: "s1", status: "completed" } },
+          }),
+        );
+      await expect(provider.start(signal)).rejects.toThrow("lost");
+      await expect(provider.stop(signal)).rejects.toThrow("start unconfirmed");
+      await expect(provider.stop(signal)).rejects.toThrow();
+      await expect(config.lease.close(true)).rejects.toThrow();
+      expect(network.mock.calls.map(([url]) => String(url).split("/").at(-1))).toEqual([
+        id,
+        operation,
+        "stop",
+        id,
+      ]);
+    },
+  );
+
+  it("requires archived confirmation of the exact sandbox after stopping", async () => {
+    const { config, network, signal } = await fixture("create");
+    const provider = createPreBoatProvider(config);
+    network
+      .mockResolvedValueOnce(Response.json({ sandbox: { id: "bx_pre" } }))
+      .mockResolvedValueOnce(Response.json({ id: "bx_pre", ok: true }))
+      .mockResolvedValueOnce(
+        Response.json({
+          sandbox: { id: "other", state: "archived", stop: { id: "s1", status: "completed" } },
+        }),
+      );
+    await provider.start(signal);
+    await expect(provider.stop(signal)).rejects.toThrow();
+    await expect(config.lease.close(true)).rejects.toThrow();
+    expect(network).toHaveBeenCalledTimes(3);
   });
 });

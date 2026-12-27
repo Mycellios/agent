@@ -9221,3 +9221,55 @@ msgstr "Daha önce gerçekleşmezse şu tarihte devam eder: {expires}"
 #: src/components/ConversationWaitRow.tsx
 msgid "Open execution"
 msgstr "Çalıştırmayı aç"
+
+msgid "Gmail"
+msgstr "Gmail"
+
+msgid "Calendar"
+msgstr "Takvim"
+
+msgid "Gmail and Calendar"
+msgstr "Gmail ve Takvim"
+
+msgid "Starting point recorded"
+msgstr "Başlangıç noktası kaydedildi"
+
+msgid "No change"
+msgstr "Değişiklik yok"
+
+msgid "Source unavailable"
+msgstr "Kaynak kullanılamıyor"
+
+msgid "Skipped by filter"
+msgstr "Filtre nedeniyle atlandı"
+
+msgid "Look when something changes"
+msgstr "Değişiklik olduğunda kontrol et"
+
+msgid "Event checks are paused while proactive looks are off."
+msgstr "Proaktif kontroller kapalıyken etkinlik kontrolleri duraklatılır."
+
+msgid "Choose which sources this Mico can check for changes."
+msgstr "Bu Mico’nun değişiklikleri kontrol edebileceği kaynakları seçin."
+
+msgid "Event filter (optional)"
+msgstr "Etkinlik filtresi (isteğe bağlı)"
+
+msgid "Save filter"
+msgstr "Filtreyi kaydet"
+
+msgid "Recent event checks"
+msgstr "Son kontroller"
+
+msgid "No event checks yet."
+msgstr "Henüz kontrol yok."
+
+
+msgid "A decision or risk needs your attention"
+msgstr "Bir karar veya risk dikkatinizi gerektiriyor"
+
+msgid "Check a new email update"
+msgstr "E-postadaki yeniliği inceleyin"
+
+msgid "Check a calendar update"
+msgstr "Takvimdeki değişikliği inceleyin"

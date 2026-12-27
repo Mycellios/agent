@@ -26,6 +26,24 @@ public class NotificationPolicyTest {
     assertEquals("https://www.mycellios.com/agent/app/g/group?noticeSpace=space",target);
     assertTrue(NotificationPolicy.clickTarget(target));
   }
+  @Test public void routesOnlyValidOwnedLookNoticesToTheirExactRun(){
+    Map<String,String> value=payload();
+    value.put("kind","completion");
+    value.put("lookRunId","look-1");
+    value.put("throughSeq","9");
+    String target="https://www.mycellios.com/agent/app/bot?noticeSpace=space&look=look-1";
+    assertEquals(target,NotificationPolicy.target(value,"owner",1000));
+    assertEquals(9,NotificationPolicy.replySeq(value));
+    assertTrue(NotificationPolicy.clickTarget(target));
+    assertNull(NotificationPolicy.target(value,"other",1000));
+    assertFalse(NotificationPolicy.clickTarget(target+"&look=look-2"));
+    assertFalse(NotificationPolicy.clickTarget(target+"&m=message"));
+    assertFalse(NotificationPolicy.clickTarget(target.replace("/app/bot", "/app/g/bot")));
+    value.put("taskThreadId","task");
+    assertEquals(target.replace("&look=", "&task=task&look="),NotificationPolicy.target(value,"owner",1000));
+    value.put("lookRunId","../look");
+    assertNull(NotificationPolicy.target(value,"owner",1000));
+  }
   @Test public void rejectsEscapesAndAmbiguousTargets(){
     for(String value:new String[]{"https://evil.example/agent/app/bot", "https://www.mycellios.com.evil.example/agent/app", "https://www.mycellios.com/agent/app/../settings", "https://www.mycellios.com/agent/app/bot?noticeSpace=a&noticeSpace=b", "https://www.mycellios.com/agent/app/bot?task=%2f", "https://www.mycellios.com/agent/app/bot#other"})assertFalse(value,NotificationPolicy.clickTarget(value));
     Map<String,String> value=payload();value.put("botId","../settings");assertNull(NotificationPolicy.target(value,"owner",1000));

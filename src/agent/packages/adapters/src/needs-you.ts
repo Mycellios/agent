@@ -372,12 +372,12 @@ export async function forgottenItems(
   return { found, truncated };
 }
 
-type LookRow = ThreadRow & { id: string; botId: string; createdAt: Date; updatedAt: Date };
+type LookRow = ThreadRow & { notice?: string | null; id: string; botId: string; createdAt: Date; updatedAt: Date };
 
 /**
  * Phase 2: each Mico's newest raised look (completed, not quiet, not a person's "Run now", not a
  * member's turn) in the last days, while the person has not started a turn in that chat since.
- * The query picks one look per Mico (DISTINCT ON) and leaves out the answered ones before its
+ * The query keeps each classified notice (one per Mico for legacy rows) and leaves out answered ones before its
  * bound, so neither manual runs nor answered looks ever hide one that waits; the bound then cuts
  * the most recent looks first. A turn the person started is counted as `ownerStartedTurns` counts
  * it (`user`, `call_end`, or a follow-up from a user message; never a Space member's), in the
@@ -387,10 +387,20 @@ async function raisedLookItems(prisma: PrismaClient, scope: Scope, now: Date): P
   const since = new Date(now.getTime() - NEEDS_YOU_RAISED_LOOK_WINDOW_MS);
   const { rows, truncated } = bounded<LookRow>(await prisma.$queryRaw<LookRow[]>`
     SELECT l.* FROM (
-      SELECT DISTINCT ON (r."botId") r.id, r."botId", r."threadId", r."createdAt", r."updatedAt",
+      SELECT DISTINCT ON (r."botId", CASE WHEN e.notice IS NOT NULL THEN r.id END)
+        e.notice, r.id, r."botId", r."threadId", r."createdAt", r."updatedAt",
         t."botId" AS "threadBotId", t."taskBotId" AS "threadTaskBotId"
       FROM runs r
       JOIN routines ro ON ro.id = r."routineId"
+      LEFT JOIN LATERAL (
+        SELECT payload->>'notice' AS notice FROM events
+        WHERE "runId" = r.id AND "threadId" = r."threadId" AND "spaceId" = r."spaceId" AND "botId" = r."botId"
+          AND type = 'run.completed' AND payload->>'notice' IN (
+            'look:now:mico', 'look:now:gmail', 'look:now:calendar', 'look:now:multiple',
+            'look:today:mico', 'look:today:gmail', 'look:today:calendar', 'look:today:multiple'
+          )
+        ORDER BY seq DESC LIMIT 1
+      ) e ON true
       JOIN threads t ON t.id = r."threadId"
       ${ownBotSql("b", Prisma.sql`r."botId"`, scope)}
       WHERE r."spaceId" = ${scope.spaceId} AND r."userId" = ${scope.userId}
@@ -400,19 +410,24 @@ async function raisedLookItems(prisma: PrismaClient, scope: Scope, now: Date): P
         AND ro."createdByTokenName" = ${PROACTIVE_LOOK_SOURCE} AND ro."createdByTokenId" IS NULL AND ro."spaceId" = ${scope.spaceId}
         AND ro."userId" = ${scope.userId} AND ro."botId" = r."botId"
         AND ${ownThreadSql(scope.userId)}
-      ORDER BY r."botId", r."createdAt" DESC, r.id DESC
+      ORDER BY r."botId", CASE WHEN e.notice IS NOT NULL THEN r.id END, r."createdAt" DESC, r.id DESC
     ) l
     WHERE NOT EXISTS (SELECT 1 FROM runs p
       LEFT JOIN messages sm ON sm.id = p."sourceMessageId"
       WHERE p."threadId" = l."threadId" AND p."userId" = ${scope.userId} AND p."createdAt" > l."createdAt"
         AND (p.trigger IN ('user', 'call_end') OR (p.trigger = 'follow_up' AND sm.role = 'user'))
         AND (p."requestedByUserId" IS NULL OR p."requestedByUserId" = ${scope.userId}))
-    ORDER BY l."updatedAt" ASC, l.id ASC
+    ORDER BY COALESCE(l.notice LIKE 'look:now:%', false) DESC, l."updatedAt" ASC, l.id ASC
     LIMIT ${NEEDS_YOU_LOOK_LIMIT + 1}`, NEEDS_YOU_LOOK_LIMIT);
   const found = rows.flatMap((run): Found[] => {
     const threadId = threadOf(run.botId, run);
     if (threadId === undefined) return [];
-    return [{ key: `look:${run.id}`, kind: "raised_look", botId: run.botId, count: 1, since: run.updatedAt, threadId, detail: null }];
+    const source = run.notice?.split(":")[2];
+    return [{
+      key: `look:${run.id}`, kind: "raised_look", botId: run.botId, count: 1, since: run.updatedAt, threadId,
+      detail: null, urgentLook: run.notice?.startsWith("look:now:"),
+      ...(source === "gmail" || source === "calendar" || source === "multiple" ? { source } : {}),
+    }];
   });
   return { found, truncated };
 }

@@ -9420,3 +9420,55 @@ msgstr "Если это не произойдёт раньше, продолжи
 #: src/components/ConversationWaitRow.tsx
 msgid "Open execution"
 msgstr "Открыть выполнение"
+
+msgid "Gmail"
+msgstr "Gmail"
+
+msgid "Calendar"
+msgstr "Календарь"
+
+msgid "Gmail and Calendar"
+msgstr "Gmail и Календарь"
+
+msgid "Starting point recorded"
+msgstr "Исходное состояние сохранено"
+
+msgid "No change"
+msgstr "Без изменений"
+
+msgid "Source unavailable"
+msgstr "Источник недоступен"
+
+msgid "Skipped by filter"
+msgstr "Пропущено по фильтру"
+
+msgid "Look when something changes"
+msgstr "Проверять при изменениях"
+
+msgid "Event checks are paused while proactive looks are off."
+msgstr "Проверка событий приостановлена, пока отключены проактивные проверки."
+
+msgid "Choose which sources this Mico can check for changes."
+msgstr "Выберите, где этот Mico может искать изменения."
+
+msgid "Event filter (optional)"
+msgstr "Фильтр событий (необязательно)"
+
+msgid "Save filter"
+msgstr "Сохранить фильтр"
+
+msgid "Recent event checks"
+msgstr "Последние проверки"
+
+msgid "No event checks yet."
+msgstr "Проверок пока нет."
+
+
+msgid "A decision or risk needs your attention"
+msgstr "Решение или риск требует вашего внимания"
+
+msgid "Check a new email update"
+msgstr "Проверьте обновление в почте"
+
+msgid "Check a calendar update"
+msgstr "Проверьте изменение в календаре"

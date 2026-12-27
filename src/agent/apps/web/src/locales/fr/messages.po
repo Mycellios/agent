@@ -9222,3 +9222,55 @@ msgstr "Si cela n’arrive pas avant, reprise le {expires}"
 #: src/components/ConversationWaitRow.tsx
 msgid "Open execution"
 msgstr "Ouvrir l’exécution"
+
+msgid "Gmail"
+msgstr "Gmail"
+
+msgid "Calendar"
+msgstr "Agenda"
+
+msgid "Gmail and Calendar"
+msgstr "Gmail et Agenda"
+
+msgid "Starting point recorded"
+msgstr "Point de départ enregistré"
+
+msgid "No change"
+msgstr "Aucun changement"
+
+msgid "Source unavailable"
+msgstr "Source indisponible"
+
+msgid "Skipped by filter"
+msgstr "Écarté par le filtre"
+
+msgid "Look when something changes"
+msgstr "Vérifier en cas de changement"
+
+msgid "Event checks are paused while proactive looks are off."
+msgstr "Les vérifications sont suspendues lorsque la veille proactive est désactivée."
+
+msgid "Choose which sources this Mico can check for changes."
+msgstr "Choisissez les sources que ce Mico peut surveiller."
+
+msgid "Event filter (optional)"
+msgstr "Filtre d’événements (facultatif)"
+
+msgid "Save filter"
+msgstr "Enregistrer le filtre"
+
+msgid "Recent event checks"
+msgstr "Vérifications récentes"
+
+msgid "No event checks yet."
+msgstr "Aucune vérification pour le moment."
+
+
+msgid "A decision or risk needs your attention"
+msgstr "Une décision ou un risque demande votre attention"
+
+msgid "Check a new email update"
+msgstr "Voir une nouveauté dans votre messagerie"
+
+msgid "Check a calendar update"
+msgstr "Voir une modification de votre agenda"

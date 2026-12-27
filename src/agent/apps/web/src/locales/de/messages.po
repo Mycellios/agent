@@ -9420,3 +9420,55 @@ msgstr "Falls es vorher nicht eintritt, geht es am {expires} weiter"
 #: src/components/ConversationWaitRow.tsx
 msgid "Open execution"
 msgstr "Ausführung öffnen"
+
+msgid "Gmail"
+msgstr "Gmail"
+
+msgid "Calendar"
+msgstr "Kalender"
+
+msgid "Gmail and Calendar"
+msgstr "Gmail und Kalender"
+
+msgid "Starting point recorded"
+msgstr "Ausgangspunkt gespeichert"
+
+msgid "No change"
+msgstr "Keine Änderung"
+
+msgid "Source unavailable"
+msgstr "Quelle nicht verfügbar"
+
+msgid "Skipped by filter"
+msgstr "Herausgefiltert"
+
+msgid "Look when something changes"
+msgstr "Bei Änderungen prüfen"
+
+msgid "Event checks are paused while proactive looks are off."
+msgstr "Ereignisprüfungen sind pausiert, solange proaktive Prüfungen deaktiviert sind."
+
+msgid "Choose which sources this Mico can check for changes."
+msgstr "Wähle aus, wo dieser Mico nach Änderungen suchen darf."
+
+msgid "Event filter (optional)"
+msgstr "Ereignisfilter (optional)"
+
+msgid "Save filter"
+msgstr "Filter speichern"
+
+msgid "Recent event checks"
+msgstr "Letzte Prüfungen"
+
+msgid "No event checks yet."
+msgstr "Noch keine Prüfungen."
+
+
+msgid "A decision or risk needs your attention"
+msgstr "Eine Entscheidung oder ein Risiko erfordert deine Aufmerksamkeit"
+
+msgid "Check a new email update"
+msgstr "Neuigkeiten im Postfach ansehen"
+
+msgid "Check a calendar update"
+msgstr "Kalenderänderung ansehen"

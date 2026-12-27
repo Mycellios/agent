@@ -142,3 +142,17 @@ describe("pages", () => {
     expect(pageNeedsYou(items, { cursor: "forgotten|9999999999999|zz" }).items).toEqual([]);
   });
 });
+
+it("keeps a promoted look ahead of Today across a cursor boundary", () => {
+  const since = "2026-12-27T09:00:00Z";
+  const items = mergeNeedsYou([
+    candidate("raised_look", "look:later", since),
+    candidate("failed_routine", "routine", since, { urgentLook: true }),
+    candidate("raised_look", "look:now", since, { urgentLook: true, source: "gmail" }),
+  ]);
+  const first = pageNeedsYou(items, { limit: 1 });
+  expect(first.items[0]).toMatchObject({ key: "look:now", source: "gmail", level: "now" });
+  expect(first.counts).toEqual({ now: 1, today: 2 });
+  expect(pageNeedsYou(items, { cursor: first.nextCursor! }).items.map(row => row.key))
+    .toEqual(["routine", "look:later"]);
+});

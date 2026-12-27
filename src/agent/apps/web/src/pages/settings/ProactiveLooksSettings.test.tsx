@@ -10,6 +10,7 @@ vi.mock("../../lib/space-rpc", () => ({ useSpaceRpc: () => mocked.client }));
 vi.mock("@lingui/react/macro", () => ({ useLingui: () => ({ t: (strings: TemplateStringsArray, ...values: unknown[]) => strings.reduce((out, text, i) => out + text + (values[i] ?? ""), "") }) }));
 vi.mock("@mycellios/ui-web", () => ({
   Button: ({ children, variant: _, size: __, ...props }: Record<string, unknown> & { children: ReactNode }) => <button {...props}>{children}</button>,
+  Disclosure: ({ summary, children }: { summary: ReactNode; children: ReactNode }) => <details><summary>{summary}</summary>{children}</details>,
   Input: (props: Record<string, unknown>) => <input {...props} />,
   Switch: ({ checked, onCheckedChange, ...props }: Record<string, unknown> & { checked: boolean; onCheckedChange: (value: boolean) => void }) => <button {...props} role="switch" aria-checked={checked} onClick={() => onCheckedChange(!checked)} />,
   OptionSelect: ({ options, value, onValueChange, ...props }: Record<string, unknown> & { options: { value: string; label: string }[]; value: string; onValueChange: (value: string) => void }) => <select {...props} value={value} onChange={event => onValueChange(event.target.value)}>{options.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}</select>,
@@ -90,4 +91,39 @@ it("shows nothing for an older server without the procedures", async () => {
   mocked.client = {} as RpcClient;
   await render();
   expect(el.textContent).toBe("");
+});
+
+
+it("requires explicit source selection and saves the filter separately", async () => {
+  let current = state({ enabled: true, eventSources: [], recentEvents: [
+    { at: "2026-12-20T10:00:00Z", source: "calendar", outcome: "baseline" },
+  ] });
+  const update = vi.fn(async (patch: Partial<ProactiveLookState>) => (current = { ...current, ...patch }));
+  mocked.client = { proactive: { status: vi.fn(async () => current), update } } as unknown as RpcClient;
+  await render();
+  expect(update).not.toHaveBeenCalled();
+  expect(control("Gmail").getAttribute("aria-checked")).toBe("false");
+  expect(el.querySelector("details")?.open).toBe(false);
+  expect(el.querySelector("details")?.textContent).toContain("Starting point recorded");
+  await act(async () => control("Gmail").click());
+  expect(update).toHaveBeenLastCalledWith({ botId: "one", eventSources: ["gmail"] });
+  const filter = el.querySelector<HTMLInputElement>("input[maxlength='200']")!;
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(filter, "invoice");
+    filter.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  await act(async () => button("Save filter").click());
+  expect(update).toHaveBeenLastCalledWith({ botId: "one", eventFilter: "invoice" });
+});
+
+it("keeps event sources unavailable on older servers and paused until looks resume", async () => {
+  mocked.client = { proactive: { status: vi.fn(async () => state()), update: vi.fn() } } as unknown as RpcClient;
+  await render();
+  expect(control("Gmail")).toBeNull();
+  const update = vi.fn();
+  mocked.client = { proactive: { status: vi.fn(async () => state({ eventSources: ["calendar"], pausedReason: "inactive" })), update } } as unknown as RpcClient;
+  await render();
+  expect((control("Calendar") as HTMLButtonElement).disabled).toBe(true);
+  expect(el.textContent).toContain("Event checks are paused");
+  expect(update).not.toHaveBeenCalled();
 });
