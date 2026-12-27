@@ -1354,7 +1354,9 @@
   Lease renewals do not count. Keep rollback independent of the cancelled signal,
   preserve the previous owner and reject late activation. Restore all portable
   files in bounded, verified batches outside the checkpoint directory. Preserve
-  literal Linux names across Boat checkpoints and restores. Only "/" separates
+  literal Linux names across Boat checkpoints and restores. Inline write receipts
+  can match the exact requested path or its exact suffix after `/home/user/`.
+  Signed transfers require the exact requested path. Only "/" separates
   path segments. Skip non-UTF-8 entries during directory walks, including link
   targets, with one path-free warning per walk. Preserve the original entries
   and literal U+FFFD names. Reject corrupt archive paths and malformed Boat
