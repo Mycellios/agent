@@ -169,3 +169,32 @@ efímeros, comprueba ambas firmas y consulta con sesión nula y asignada. Escrib
 done al terminar y el responsable del ensayo elimina su directorio temporal.
 Cada proceso de firma genera su propia clave de prueba en memoria. Esto no
 acredita el alta real de Centinela ni sustituye la separación de permisos en PRE.
+
+### Montaje privado del emisor
+
+El supervisor de PRE puede llamar a `mountPreIdentity` una vez por reserva.
+La función no se carga al iniciar Agent. El supervisor aporta los datos de alta
+y la reserva por una vía autenticada e independiente de la petición HTTPS.
+Debe fijar la huella de la reserva completa de Jarvis antes de proyectar los
+campos de Agent, las huellas de ambos certificados y la del alta de Mycellios.
+Nunca construir esa referencia a partir de una petición del operador.
+
+El supervisor autentica los PID y UID del núcleo de dos procesos de firma
+aislados y entrega sus canales ya vinculados. Cada proceso solo tiene acceso
+a su propia clave. Los PID y UID declarados por el llamante no son prueba
+de identidad. El supervisor debe volver a comprobar los procesos, sus permisos
+y su continuidad en cada lectura, también ante reutilización de PID.
+El controlador, el operador y los dos firmantes requieren cuentas distintas.
+El controlador recibe únicamente su clave TLS, sin claves privadas de firma.
+
+La función privada `current(requestId, nonce, signal)` consulta la custodia
+vigente sin caché. Devuelve la misma vinculación inicial, el nonce recibido y
+`active: true` solo mientras la autorización y los firmantes sigan vigentes.
+Se contrasta antes de escuchar, durante la emisión y en cada consulta. El
+supervisor debe propagar por Stop cualquier retirada aunque no haya tráfico.
+Una discrepancia en la respuesta cierra el canal. La devolución de `close`
+no acredita la retirada de la reserva en Jarvis.
+
+La validación del turno de Codex, la decisión individual sobre el objeto Git
+y el recibo de retirada corresponden a fuentes independientes. Este montaje
+no crea cuentas, no registra claves y no sustituye esas comprobaciones.
