@@ -45,6 +45,8 @@ export async function listApprovalRules(
  * has one rule. Matching ignores case, so the replacement does too; the lock keeps concurrent
  * saves of different effects from both landing. Runs inside the caller's transaction.
  */
+export class ApprovalRuleConflict extends Error {}
+
 export async function saveApprovalRule(
   tx: ConfirmationsTx,
   scope: Scope,
@@ -58,15 +60,21 @@ export async function saveApprovalRule(
   await tx.$queryRaw(Prisma.sql`
     SELECT pg_advisory_xact_lock(hashtextextended(${`approval-rule:${owner}:${rule.matchKind}:${value}`}, 0))::text AS "lock"
   `);
-  const others = { not: rule.effect };
-  // Compared here, not with Prisma's insensitive mode: that is ILIKE, where "_" is a wildcard.
-  const sameMatch = (rows: Array<{ id: string; matchValue: string }>) =>
-    rows.filter((row) => row.matchValue.toLowerCase() === value).map((row) => row.id);
+  // Ask rules are create-only. Include every effect in the locked check so
+  // a stale form cannot replace a block or duplicate a case variant.
+  const addingAsk = rule.effect === "require_approval";
+  const filter = addingAsk ? {} : { effect: { not: rule.effect } };
+  // Prisma's insensitive mode uses ILIKE, where "_" is a wildcard.
+  const sameMatch = (rows: Array<{ id: string; matchValue: string }>) => {
+    const ids = rows.filter((row) => row.matchValue.toLowerCase() === value).map((row) => row.id);
+    if (addingAsk && ids.length) throw new ApprovalRuleConflict();
+    return ids;
+  };
   const select = { id: true, matchValue: true } as const;
   if (account) {
     const where = { userId: scope.userId, matchKind: rule.matchKind };
     const ids = sameMatch(
-      await tx.userActionApprovalRule.findMany({ where: { ...where, effect: others }, select }),
+      await tx.userActionApprovalRule.findMany({ where: { ...where, ...filter }, select }),
     );
     await tx.userActionApprovalRule.deleteMany({ where: { id: { in: ids } } });
     const row = { userId: scope.userId, ...rule };
@@ -82,7 +90,7 @@ export async function saveApprovalRule(
     matchKind: rule.matchKind,
   };
   const ids = sameMatch(
-    await tx.actionApprovalRule.findMany({ where: { ...where, effect: others }, select }),
+    await tx.actionApprovalRule.findMany({ where: { ...where, ...filter }, select }),
   );
   await tx.actionApprovalRule.deleteMany({ where: { id: { in: ids } } });
   const row = { spaceId: scope.spaceId, createdByUserId: scope.userId, ...rule };

@@ -6846,6 +6846,26 @@ msgstr "Un servicio opcional que ayuda a encontrar información guardada por su 
 msgid "Auto reviews actions against your request. Ask requests your permission before changes. Never ask skips these approval questions; tool and service limits still apply."
 msgstr "Automático revisa que las acciones encajen con tu petición. Preguntar solicita permiso antes de hacer cambios. No preguntar omite esas confirmaciones; los límites de las herramientas y servicios siguen vigentes."
 
+#: src/components/ApprovalRulesSettings.tsx
+msgid "Exact tool identifier"
+msgstr "Identificador exacto de la herramienta"
+
+#: src/components/ApprovalRulesSettings.tsx
+msgid "Require approval"
+msgstr "Exigir aprobación"
+
+#: src/components/ApprovalRulesSettings.tsx
+msgid "Even if you choose “Never ask”, we’ll ask your permission if another Mico requests this action. Internal read-only tools are exempt."
+msgstr "Aunque elijas «No preguntar nunca», te pediremos permiso si otro Mico solicita esta acción. Las herramientas internas de solo lectura quedan excluidas."
+
+#: src/components/ApprovalRulesSettings.tsx
+msgid "Enter a tool identifier with no spaces and at most 256 characters."
+msgstr "Introduce un identificador de herramienta sin espacios y de hasta 256 caracteres."
+
+#: src/components/ApprovalRulesSettings.tsx
+msgid "This tool already has a rule."
+msgstr "Esta herramienta ya tiene una regla."
+
 msgid "Customize changes this setting only for this space. Use defaults makes it follow your account settings again."
 msgstr "Personalizar cambia este ajuste solo para este espacio. Usar valores predeterminados vuelve a aplicar los ajustes de tu cuenta."
 

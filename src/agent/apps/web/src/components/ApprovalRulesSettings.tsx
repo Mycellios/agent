@@ -6,9 +6,10 @@ import type {
   SettingsScope,
 } from "@mycellios/contracts";
 import { humanizeToolName } from "@mycellios/core";
-import { Button, ToggleGroup, ToggleGroupItem } from "@mycellios/ui-web";
+import { Button, Input, ToggleGroup, ToggleGroupItem } from "@mycellios/ui-web";
+import { ORPCError } from "@orpc/client";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { useSpaceQueries, writeSaved } from "../lib/query";
 import { useSpaceRpc } from "../lib/space-rpc";
 import { errorText } from "../lib/user-error";
@@ -32,6 +33,18 @@ export function ApprovalRulesSettings({ scope }: { scope: SettingsScope }) {
   const loadFailed = rulesQuery.error ?? autoReviewQuery.error;
   const [saving, setSaving] = useState(false);
   const [actionError, setError] = useState<string | null>(null);
+  const [toolId, setToolId] = useState("");
+  const [invalidToolId, setInvalidToolId] = useState(false);
+  const [duplicate, setDuplicate] = useState<{ toolId: string } | null>(null);
+  const fieldId = useId();
+  const duplicateRuleId = duplicate ? findToolRule(rules, duplicate.toolId)?.id : undefined;
+  useEffect(() => {
+    if (!duplicateRuleId) return;
+    const label = document.getElementById(`${fieldId}-rule-${duplicateRuleId}`);
+    label?.scrollIntoView?.({ block: "nearest" });
+    label?.focus({ preventScroll: true });
+  }, [duplicate, duplicateRuleId, fieldId]);
+
   const error =
     actionError ?? (loadFailed ? errorText(loadFailed, t`Could not load approval rules`) : null);
   const modes: Array<{ mode: ApprovalMode; label: string }> = [
@@ -57,6 +70,7 @@ export function ApprovalRulesSettings({ scope }: { scope: SettingsScope }) {
     if (saving) return;
     setSaving(true);
     setError(null);
+    setDuplicate(null);
     try {
       await work();
     } catch (err) {
@@ -71,6 +85,34 @@ export function ApprovalRulesSettings({ scope }: { scope: SettingsScope }) {
       async () => setAutoReview(await rpc.autoReview.set({ scope, mode })),
       t`Could not save Auto Review`,
     );
+
+  function requireApproval() {
+    if (saving || rulesQuery.isPending || rulesQuery.isError) return;
+    if (!toolId || toolId.length > 256 || /\s/.test(toolId)) {
+      setInvalidToolId(true);
+      return;
+    }
+    if (findToolRule(rules, toolId)) {
+      setDuplicate({ toolId });
+      return;
+    }
+    void save(async () => {
+      try {
+        const saved = await rpc.approvalRules.set({
+          scope,
+          effect: "require_approval",
+          matchKind: "tool",
+          matchValue: toolId,
+        });
+        await setRules((current) => [...current.filter((rule) => rule.id !== saved.id), saved]);
+        setToolId("");
+      } catch (err) {
+        if (!(err instanceof ORPCError && err.code === "CONFLICT")) throw err;
+        setDuplicate({ toolId });
+        await rulesQuery.refetch();
+      }
+    }, t`Could not save rule`);
+  }
 
   const setEffect = (rule: ActionApprovalRule, effect: "always_allow" | "deny") =>
     save(async () => {
@@ -96,7 +138,10 @@ export function ApprovalRulesSettings({ scope }: { scope: SettingsScope }) {
       <SettingsGroup>
         <SettingsRow
           label={<Trans>Mode</Trans>}
-          help={{ label: t`Approval mode`, description: t`Auto reviews actions against your request. Ask requests your permission before changes. Never ask skips these approval questions; tool and service limits still apply.` }}
+          help={{
+            label: t`Approval mode`,
+            description: t`Auto reviews actions against your request. Ask requests your permission before changes. Never ask skips these approval questions; tool and service limits still apply.`,
+          }}
           control={
             <ToggleGroup
               aria-label={t`Mode`}
@@ -123,13 +168,79 @@ export function ApprovalRulesSettings({ scope }: { scope: SettingsScope }) {
             </p>
           ) : null}
         </SettingsRow>
+        <form
+          className="@container space-y-2 px-4 py-3"
+          onSubmit={(event) => {
+            event.preventDefault();
+            requireApproval();
+          }}
+        >
+          <label htmlFor={fieldId} className="block text-[14px] text-foreground">
+            <Trans>Exact tool identifier</Trans>
+          </label>
+          <div className="flex flex-col gap-2 @sm:flex-row">
+            <Input
+              id={fieldId}
+              autoComplete="off"
+              autoCapitalize="none"
+              spellCheck={false}
+              value={toolId}
+              aria-invalid={invalidToolId || undefined}
+              aria-describedby={
+                invalidToolId ? `${fieldId}-help ${fieldId}-error` : `${fieldId}-help`
+              }
+              disabled={saving || rulesQuery.isPending || rulesQuery.isError}
+              onChange={(event) => {
+                setToolId(event.target.value);
+                setInvalidToolId(false);
+                setDuplicate(null);
+              }}
+            />
+            <Button
+              type="submit"
+              variant="outline"
+              className="shrink-0"
+              disabled={saving || rulesQuery.isPending || rulesQuery.isError || !toolId}
+            >
+              <Trans>Require approval</Trans>
+            </Button>
+          </div>
+          <p id={`${fieldId}-help`} className="text-[13px] text-muted-foreground">
+            <Trans>
+              Even if you choose “Never ask”, we’ll ask your permission if another Mico requests
+              this action. Internal read-only tools are exempt.
+            </Trans>
+          </p>
+          {invalidToolId ? (
+            <p id={`${fieldId}-error`} role="alert" className="text-[13px] text-destructive">
+              <Trans>Enter a tool identifier with no spaces and at most 256 characters.</Trans>
+            </p>
+          ) : null}
+          {duplicate ? (
+            <p role="status" className="text-[13px] text-muted-foreground">
+              <Trans>This tool already has a rule.</Trans>
+            </p>
+          ) : null}
+        </form>
       </SettingsGroup>
       {rules.length > 0 ? (
         <SettingsGroup data-testid="approval-rules">
           {rules.map((rule) => (
             <SettingsRow
               key={rule.id}
-              label={ruleLabel(rule)}
+              label={
+                rule.matchKind === "tool" ? (
+                  <span
+                    id={`${fieldId}-rule-${rule.id}`}
+                    tabIndex={-1}
+                    className="wrap-anywhere focus:underline"
+                  >
+                    {ruleLabel(rule)}
+                  </span>
+                ) : (
+                  ruleLabel(rule)
+                )
+              }
               control={
                 <>
                   {rule.matchKind === "category" ? (
@@ -156,7 +267,7 @@ export function ApprovalRulesSettings({ scope }: { scope: SettingsScope }) {
                       <ToggleGroupItem value="always_allow" className={segment}>
                         <Trans>Allow</Trans>
                       </ToggleGroupItem>
-                      {/* An older ask rule keeps showing what it does until it is switched. */}
+                      {/* Ask stays visible while it is the current effect. */}
                       {rule.effect === "require_approval" ? (
                         <ToggleGroupItem value="require_approval" className={segment}>
                           <Trans>Ask</Trans>
@@ -184,6 +295,13 @@ export function ApprovalRulesSettings({ scope }: { scope: SettingsScope }) {
       ) : null}
       {error ? <p className="text-[13px] text-destructive">{error}</p> : null}
     </div>
+  );
+}
+
+function findToolRule(rules: ActionApprovalRule[], toolId: string) {
+  const normalized = toolId.toLowerCase();
+  return rules.find(
+    (rule) => rule.matchKind === "tool" && rule.matchValue.toLowerCase() === normalized,
   );
 }
 

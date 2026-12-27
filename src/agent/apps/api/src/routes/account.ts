@@ -19,6 +19,7 @@ import { getLogger } from "@mycellios/logging";
 import { normalizedWebPushEndpoint, type ActionApprovalRule, type Actor, type Me, type SettingsScope } from "@mycellios/contracts";
 import { approvalModeFromPreference, approvalPreferenceFromMode } from "@mycellios/core";
 import {
+  ApprovalRuleConflict,
   findAutoReviewPreference,
   findDefaultVoiceCredential,
   findModelCredential,
@@ -194,9 +195,14 @@ export function accountRoutes(ctx: RouterContext) {
       }),
       set: authed.approvalRules.set.handler(async ({ context, input }) => {
         const { scope, ...rule } = input;
-        return approvalRuleDto(
-          await deps.prisma.$transaction((tx) => saveApprovalRule(tx, context.actor, rule, scope)),
-        );
+        try {
+          return approvalRuleDto(
+            await deps.prisma.$transaction((tx) => saveApprovalRule(tx, context.actor, rule, scope)),
+          );
+        } catch (error) {
+          if (!(error instanceof ApprovalRuleConflict)) throw error;
+          throw new ORPCError("CONFLICT", { message: "This tool already has a rule." });
+        }
       }),
       remove: authed.approvalRules.remove.handler(async ({ context, input }) => {
         await deps.prisma.$transaction((tx) =>

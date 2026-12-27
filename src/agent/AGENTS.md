@@ -4259,7 +4259,9 @@
   messages) it still waits for the person. A ticket counts as another Mico's
   request because it does not record who assigned it. A new trigger whose prompt
   another agent writes belongs in that set. Built-in read-only tools
-  record no effect, so an ask rule never holds them. Verify action-approval and
+  record no effect, so an ask rule never holds them. New ask rules are tool-only
+  and must never replace an existing rule. Check approval-settings,
+  approval-rules-rpc and ApprovalRulesSettings. Verify action-approval and
   executor-readonly-approval tests.
 
 - Worker RRHH_CAPTURE_DIR is opt-in. Use a trusted private absolute directory,
