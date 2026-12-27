@@ -336,6 +336,56 @@ export function resolveCatalogCall(
   };
 }
 
+/** The one `not` shape Zod cannot convert but tools publish: keys that must not appear together. */
+function exclusiveKeys(not: unknown): string[] | undefined {
+  if (!isJsonObject(not) || Object.keys(not).length !== 1) return undefined;
+  const keys = not.required;
+  if (!Array.isArray(keys) || keys.length === 0) return undefined;
+  return keys.every((key) => typeof key === "string") ? keys : undefined;
+}
+
+const UNICODE_ONLY_PATTERN = /\\(?:p\{|P\{|u\{)/;
+
+function isJsonObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+/**
+ * JSON Schema patterns are Unicode, but Zod compiles them without the `u` flag, where `\p{L}`
+ * means the literal text "p{L}". Checks those patterns here and returns the schema without
+ * them, so every other rule still goes through Zod. Follows object properties and array items.
+ */
+function applyUnicodePatterns(schema: unknown, value: unknown, path: string): unknown {
+  if (!isJsonObject(schema)) return schema;
+  const next = { ...schema };
+  if (typeof schema.pattern === "string" && UNICODE_ONLY_PATTERN.test(schema.pattern)) {
+    if (typeof value === "string" && !new RegExp(schema.pattern, "u").test(value)) {
+      throw new Error(`Tool arguments are invalid: ${path || "value"} has an invalid format`);
+    }
+    delete next.pattern;
+  }
+  if (isJsonObject(schema.properties)) {
+    const values = isJsonObject(value) ? value : {};
+    next.properties = Object.fromEntries(
+      Object.entries(schema.properties).map(([key, property]) => [
+        key,
+        applyUnicodePatterns(
+          property,
+          Object.hasOwn(values, key) ? values[key] : undefined,
+          path ? `${path}.${key}` : key,
+        ),
+      ]),
+    );
+  }
+  if (isJsonObject(schema.items)) {
+    const items = Array.isArray(value) && value.length > 0 ? value : [undefined];
+    next.items = items
+      .map((item, index) => applyUnicodePatterns(schema.items, item, `${path}[${index}]`))
+      .at(0);
+  }
+  return next;
+}
+
 export function parseConnectorToolArgs(
   inputSchema: Record<string, unknown>,
   args: Record<string, unknown>,
@@ -348,7 +398,13 @@ export function parseConnectorToolArgs(
       "Tool schema is unsupported: patternProperties with additionalProperties false",
     );
   }
-  const schema = z.fromJSONSchema(inputSchema as never);
+  const { not, ...rest } = inputSchema;
+  const excluded = exclusiveKeys(not);
+  if (excluded?.every((key) => Object.hasOwn(args, key))) {
+    throw new Error(`Tool arguments are invalid: do not combine ${excluded.join(" and ")}`);
+  }
+  const compatible = applyUnicodePatterns(excluded ? rest : inputSchema, args, "");
+  const schema = z.fromJSONSchema(compatible as never);
   const parsed = schema.safeParse(args);
   if (!parsed.success) {
     throw new Error(`Tool arguments are invalid: ${z.prettifyError(parsed.error)}`);

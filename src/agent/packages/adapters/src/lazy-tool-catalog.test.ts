@@ -11,6 +11,7 @@ import {
   lazyCatalogTools,
   loadCatalogEntry,
   NAME_INDEX_MAX_NAMES,
+  parseConnectorToolArgs,
   resolveCatalogCall,
   SELECTED_SCHEMA_MAX_BYTES,
   searchCatalog,
@@ -495,6 +496,65 @@ describe("lazy tool catalog", () => {
 
     await expect(execute()).rejects.toThrow();
     expect(executeResolved).not.toHaveBeenCalled();
+  });
+
+  it("checks Unicode patterns as JSON Schema defines them", () => {
+    const actor = {
+      type: "string",
+      minLength: 1,
+      maxLength: 40,
+      pattern: "^[\\p{L}\\p{N} .+_-]+$",
+    };
+    const schema = {
+      type: "object",
+      additionalProperties: false,
+      required: ["actor"],
+      properties: { actor, authors: { type: "array", items: actor } },
+    };
+    for (const args of [
+      { actor: "Dirección financiera" },
+      { actor: "Direccion financiera" },
+      { actor: "財務 2", authors: ["Tesorería", "Fiscal"] },
+    ]) {
+      expect(parseConnectorToolArgs(schema, args)).toEqual(args);
+    }
+    for (const args of [
+      { actor: "Finanzas\n[Daniel]" },
+      { actor: "p{L}" },
+      { actor: "" },
+      { actor: "a".repeat(41) },
+      { actor: 7 },
+      {},
+      { actor: "Finanzas", extra: true },
+      { actor: "Finanzas", authors: ["Tesorería", "<b>"] },
+    ]) {
+      expect(() => parseConnectorToolArgs(schema, args as never)).toThrow(/invalid/);
+    }
+  });
+
+  it("supports tools that forbid combining two filters", () => {
+    const schema = {
+      type: "object",
+      additionalProperties: false,
+      properties: {
+        projectId: { type: "string", format: "uuid" },
+        mine: { type: "boolean", const: true },
+      },
+      not: { required: ["mine", "projectId"] },
+    };
+    const projectId = "3e2c941f-63ca-493c-bcc1-cd4dc830021e";
+    for (const args of [{}, { mine: true }, { projectId }]) {
+      expect(parseConnectorToolArgs(schema, args)).toEqual(args);
+    }
+    expect(() => parseConnectorToolArgs(schema, { mine: true, projectId })).toThrow(
+      /do not combine mine and projectId/,
+    );
+    expect(() => parseConnectorToolArgs(schema, { projectId: "otro" })).toThrow(/invalid/);
+    expect(() => parseConnectorToolArgs(schema, { mine: false })).toThrow(/invalid/);
+    // Any other negation stays unsupported instead of being ignored.
+    expect(() =>
+      parseConnectorToolArgs({ ...schema, not: { properties: { mine: { const: true } } } }, {}),
+    ).toThrow(/not is not supported/);
   });
 
   it("accepts group-qualified names a model builds from search output", () => {
