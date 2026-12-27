@@ -151,7 +151,7 @@ describe("Stripe destinations", () => {
 
 it("binds Vast consent to the current account and exact notice, with no client credentials forwarded", async () => {
   const { client, transport, token } = fixture();
-  const input = { expectedUserId: "owner", notice: "vast-cn-text-v1-50-200", accepted: true } as const;
+  const input = { expectedUserId: "owner", notice: "shared-gpu-v2-50-200-10000-50000", accepted: true } as const;
   const routes = client.mycelliosApiBilling;
   await expect(routes.setVastConsent({ ...input, expectedUserId: "someone-else" })).rejects.toMatchObject({ code: "FORBIDDEN" });
   await expect(routes.setVastConsent({ ...input, notice: "obsolete" } as never)).rejects.toThrow();

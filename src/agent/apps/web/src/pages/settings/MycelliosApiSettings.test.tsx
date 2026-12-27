@@ -131,7 +131,7 @@ it("explains a signed-out account without calling the API", async () => {
 });
 
 it("requires a separate confirmation with the host and prices before granting, then allows revocation", async () => {
-  const notice = "vast-cn-text-v1-50-200";
+  const notice = "shared-gpu-v2-50-200-10000-50000";
   rpc.vastConsent.mockResolvedValue({ notice, accepted: false });
   rpc.setVastConsent.mockImplementation(async ({ accepted }) => ({ notice, accepted }));
   const changed = vi.fn();
@@ -141,11 +141,14 @@ it("requires a separate confirmation with the host and prices before granting, t
   const click = async (name: string) => act(async () => { button(div, name)!.click(); });
   await click("Review and enable");
   expect(div.textContent).toContain("China");
+  expect(div.textContent).toContain("SaladCloud");
+  expect(div.textContent).toContain("0.01 Credits per image");
+  expect(div.textContent).toContain("0.05 per 5-second video");
   expect(div.textContent).toContain("0.05 Credits in");
   await click("Cancel");
   expect(rpc.setVastConsent).not.toHaveBeenCalled();
   await click("Review and enable");
-  await click("Accept and enable Muse");
+  await click("Accept and enable all three");
   expect(rpc.setVastConsent).toHaveBeenCalledWith({ expectedUserId: "owner", notice, accepted: true });
   await click("Revoke access");
   expect(rpc.setVastConsent).toHaveBeenLastCalledWith({ expectedUserId: "owner", notice, accepted: false });
@@ -153,16 +156,16 @@ it("requires a separate confirmation with the host and prices before granting, t
 });
 
 it("rechecks the server after an uncertain write without repeating the grant", async () => {
-  const notice = "vast-cn-text-v1-50-200";
+  const notice = "shared-gpu-v2-50-200-10000-50000";
   rpc.vastConsent.mockResolvedValueOnce({ notice, accepted: false }).mockResolvedValueOnce({ notice, accepted: true });
   rpc.setVastConsent.mockRejectedValueOnce(new Error("disconnected"));
   const div = await render(<QueryClientProvider client={new QueryClient()}>
     <VastModelSettings accountId="owner" onChanged={vi.fn()} />
   </QueryClientProvider>);
   await act(async () => button(div, "Review and enable")!.click());
-  await act(async () => button(div, "Accept and enable Muse")!.click());
+  await act(async () => button(div, "Accept and enable all three")!.click());
   expect(div.querySelector('[role="alert"]')).toBeTruthy();
-  expect(button(div, "Accept and enable Muse")).toBeUndefined();
+  expect(button(div, "Accept and enable all three")).toBeUndefined();
   await act(async () => button(div, "Retry")!.click());
   expect(button(div, "Revoke access")).toBeTruthy();
   expect(rpc.setVastConsent).toHaveBeenCalledTimes(1);
