@@ -1,5 +1,5 @@
 import { generateKeyPairSync, randomBytes, sign } from "node:crypto";
-import { mkdtemp, rm } from "node:fs/promises";
+import { chmod, mkdtemp, rm, symlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, it, onTestFinished, vi } from "vitest";
@@ -176,4 +176,32 @@ it("denies a changed live key, missing status or cancellation", async () => {
   control.abort();
   await expect(verifyPreMicoIdentity(host, envelope())).rejects.toThrow();
   expect(host.lookup).toHaveBeenCalledTimes(2);
+});
+
+it("cleans up cancellation when lookup throws synchronously", async () => {
+  const { host, envelope, control } = await fixture();
+  host.lookup.mockImplementationOnce(() => {
+    throw new Error("service unavailable");
+  });
+  await expect(verifyPreMicoIdentity(host, envelope())).rejects.toThrow("PRE identity unavailable");
+  control.abort();
+  await new Promise<void>((resolve) => setImmediate(resolve));
+});
+
+it("interrupts an unresponsive registry on Stop", async () => {
+  const { host, envelope, control } = await fixture();
+  host.lookup.mockImplementationOnce(() => {
+    queueMicrotask(() => control.abort());
+    return new Promise<never>(() => {});
+  });
+  await expect(verifyPreMicoIdentity(host, envelope())).rejects.toThrow("PRE identity unavailable");
+});
+
+it("rejects a symlink or shared permissions on the challenge ledger", async () => {
+  const { host, envelope } = await fixture();
+  const link = join(host.ledger, "alias");
+  await symlink(host.ledger, link);
+  await expect(verifyPreMicoIdentity({ ...host, ledger: link }, envelope())).rejects.toThrow();
+  await chmod(host.ledger, 0o755);
+  await expect(verifyPreMicoIdentity(host, envelope())).rejects.toThrow();
 });

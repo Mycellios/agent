@@ -137,9 +137,13 @@ export async function verifyPreMicoIdentity(host: PreMicoIdentityHost, input: un
         signal.addEventListener("abort", cancel, { once: true });
       });
       const live = status.parse(
-        await Promise.race([aborted, lookup(c, signal)]).finally(() =>
-          signal.removeEventListener("abort", cancel),
-        ),
+        await Promise.race([
+          aborted,
+          Promise.resolve().then(() => {
+            signal.throwIfAborted();
+            return lookup(c, signal);
+          }),
+        ]).finally(() => signal.removeEventListener("abort", cancel)),
       );
       signal.throwIfAborted();
       requireValid(

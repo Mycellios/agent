@@ -59,6 +59,7 @@ No existe una ruta pública ni una herramienta de modelo. No usar datos de la
 candidata para construir el anfitrión. Jarvis debe proporcionar por canal
 autenticado la reserva de propietario, espacio y Mico, el reto aleatorio de 32
 bytes en hexadecimal minúsculo y las fechas UTC ISO con milisegundos y Z.
+Sincronizar los relojes de Jarvis, el emisor y el controlador antes del ensayo.
 `createdAt` y `deadline` limitan la presentación del reto a 120 segundos.
 `identityLimit` acota por separado la validez de la identidad.
 
