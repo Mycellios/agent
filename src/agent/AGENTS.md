@@ -244,6 +244,10 @@
   Scheduled connector reads require explicit opt-in and a currently authorized,
   free, read-only operation. Keep the last successful result on failure and
   discard results after the source or its permissions change.
+  An explicit link authorizes only future timer runs of a private recurring routine
+  to update the selected report family. Recheck ownership, Space, Mico, routine
+  provenance and the current link at write time. Linking or unlinking must never
+  run, resume or reschedule a routine, or move the public version of a report.
   Keep the decorative dot fields bounded, pause them offscreen and honor reduced
   motion. Empty-panel suggestions only prefill a draft. Keep sample data in QA.
   Keep the selected interval when expanding charts. Compute the change, mean

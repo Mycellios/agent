@@ -87,13 +87,14 @@ export async function scheduleDashboard(
   input: { familyId: string; source: PanelSource | null },
 ) {
   const where = { spaceId: actor.spaceId, userId: actor.userId, familyId: input.familyId };
+  const previous = await db.dashboardItem.findFirst({ where });
+  if (previous && !reading.safeParse(previous.value).success) throw new IsolationError();
   if (!input.source) {
-    await db.dashboardItem.deleteMany({ where });
+    if (previous) await db.dashboardItem.deleteMany({ where: { ...where, id: previous.id, revision: previous.revision } });
     return { ok: true };
   }
   const source = PanelSource.parse(input.source);
   await authorize(db, actor, input.familyId, source);
-  const previous = await db.dashboardItem.findFirst({ where });
   const data = {
     value: { source, last: null, at: null },
     nextRunAt: new Date(),
@@ -114,7 +115,7 @@ export async function dashboardReadings(db: PrismaClient, actor: Owner) {
   const rows = await db.dashboardItem.findMany({
     where: { spaceId: actor.spaceId, userId: actor.userId },
   });
-  return rows.map((row) => ({
+  return rows.filter((row) => reading.safeParse(row.value).success).map((row) => ({
     ...reading.parse(row.value),
     familyId: row.familyId,
     failed: row.failures > 0,

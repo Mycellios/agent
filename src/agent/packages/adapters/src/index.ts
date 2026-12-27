@@ -247,3 +247,4 @@ export { connectedContext } from "./connection-context.js";
 export * from "./learned-skills.js";
 export * from "./hosted-web-image.js";
 export * from "./dashboard-refresh.js";
+export { dashboardRoutines, linkDashboardRoutine } from "./dashboard-routines.js";

@@ -280,6 +280,99 @@ try {
     source: { ...source, minutes: 5, path: "counts.0.total", args: { limit: 1 } },
   };
   await runAsTenant(owner, () => scheduleDashboard(prisma, owner, input));
+  const { dashboardRoutines, linkDashboardRoutine, routineDashboardTargets, updateRoutineDashboard } =
+    await import("../packages/adapters/src/dashboard-routines.js");
+  const { lookupDashboard } = await import("../packages/adapters/src/dashboard.js");
+  const deps = { prisma, artifacts: store };
+  const report = await runAsTenant(owner, () => saveDashboardEntry(deps,
+    { ...scope, runId: run.id, operationId: randomUUID() },
+    { key: "digest", title: "Weekly", content: { kind: "markdown", body: "Pinned" } }));
+  const reportId = report.artifactId;
+  const pin = await share(reportId);
+  const reportDraft = { kind: "draft" as const, familyId: reportId };
+  await runAsTenant(owner, () => syncDashboard(prisma, owner, {
+    ...reportDraft, write: { revision: 0, value },
+  }));
+  const routineId = randomUUID();
+  const routineThread = await system.thread.create({ data: {
+    ...owner, taskBotId: bot.id, taskKey: "routine:" + routineId, projectKey: "routine:" + routineId,
+  } });
+  const timer = { ...owner, botId: bot.id, threadId: routineThread.id, name: "Synthetic weekly",
+    prompt: "Synthetic", crons: ["0 9 * * 1"], active: true, nextRunAt: new Date(Date.now() + 60000) };
+  const routine = await system.routine.create({ data: { ...timer, id: routineId } });
+  const foreign = await system.routine.create({ data: { ...timer, threadId: null, userId: other.userId } });
+  const change = (id: string, card = reportId) => runAsTenant(owner, () =>
+    linkDashboardRoutine(prisma, owner, { familyId: card, routineId: id }));
+  const inspect = () => runAsTenant(owner, () => dashboardRoutines(prisma, owner, reportId));
+  assert.deepEqual((await inspect()).options.map((r) => r.id), [routineId]);
+  await assert.rejects(change(foreign.id), IsolationError);
+  await assert.rejects(runAsTenant(other, () => dashboardRoutines(prisma, other, reportId)), IsolationError);
+  const routineScope = { ...scope, threadId: routineThread.id };
+  const taskRow = await system.task.create({ data: { ...routineScope, prompt: "Synthetic", status: "running" } });
+  const routineTick = async () => {
+    const row = await system.run.create({ data: { ...routineScope, taskId: taskRow.id, trigger: "routine",
+      routineId, status: "running", clientNonce: "routine-timer:" + routineId + ":" + new Date().toISOString() } });
+    return { ...routineScope, runId: row.id, routineId, fence: row.leaseFence };
+  };
+  const previous = await routineTick();
+  await change(routineId);
+  assert.deepEqual(await system.routine.findUnique({ where: { id: routineId } }), routine);
+  assert.equal(await system.run.count({ where: { routineId } }), 1);
+  assert.deepEqual(await runAsTenant(owner, () => routineDashboardTargets(prisma, previous)), []);
+  await assert.rejects(runAsTenant(owner, () => scheduleDashboard(prisma, owner,
+    { ...input, familyId: reportId })), IsolationError);
+  await assert.rejects(runAsTenant(owner, () => scheduleDashboard(prisma, owner,
+    { familyId: reportId, source: null })), IsolationError);
+  const rawLink = await runAsTenant(owner, () => prisma.$queryRaw`SELECT value FROM dashboard_items WHERE "familyId"=${reportId}`);
+  assert(!JSON.stringify(rawLink).includes(routineId));
+  const currentTick = await routineTick();
+  const allowed = await runAsTenant(owner, () => routineDashboardTargets(prisma, currentTick));
+  assert.deepEqual(allowed.map((r) => r.familyId), [reportId]);
+  const update = (context = currentTick, card = reportId) => runAsTenant(owner, () =>
+    updateRoutineDashboard(deps, context, allowed, {
+      action: "update", familyId: card, content: { kind: "markdown", body: "Private update" },
+    }, randomUUID()));
+  await assert.rejects(update(currentTick, familyId), IsolationError);
+  await assert.rejects(update({ ...currentTick, routineId: foreign.id }), IsolationError);
+  await assert.rejects(update({ ...currentTick, threadId: thread.id }), IsolationError);
+  await assert.rejects(update({ ...currentTick, fence: 99 }), IsolationError);
+  const manual = await system.run.create({ data: {
+    ...routineScope, taskId: taskRow.id, trigger: "routine", routineId,
+    status: "running", clientNonce: "routine-test:" + randomUUID(),
+  } });
+  await assert.rejects(update({ ...currentTick, runId: manual.id }), IsolationError);
+  await system.thread.update({ where: { id: thread.id }, data: { archivedAt: new Date() } });
+  await assert.rejects(update(), IsolationError);
+  await system.thread.update({ where: { id: thread.id }, data: { archivedAt: null } });
+  await Promise.all([update(), update()]);
+  const latest = async () => (await runAsTenant(owner, () => listDashboard(prisma, owner, reportId)))[0]!;
+  assert.equal((await latest()).version, 2);
+  assert.equal((await latest()).threadId, thread.id);
+  const read = (threadId: string) => runAsTenant(owner, () =>
+    lookupDashboard(deps, { ...scope, threadId, operationId: randomUUID() }, "digest"));
+  assert.deepEqual((await read(thread.id)).entry?.content, { kind: "markdown", body: "Private update" });
+  assert.equal((await read(routineThread.id)).entry, undefined);
+  assert.equal((await runAsTenant(owner, () => syncDashboard(prisma, owner, reportDraft))).revision, 1);
+  assert.match(await (await app.request("/api/shared/" + pin.token)).text(), /Pinned/);
+  const next = await routineTick();
+  await system.routine.update({ where: { id: routineId }, data: { active: false } });
+  assert.equal((await inspect()).linked?.active, false);
+  await assert.rejects(update(next), IsolationError);
+  await runAsTenant(owner, async () => linkDashboardRoutine(prisma, owner,
+    { familyId: reportId, unlink: (await inspect()).linked!.linkId }));
+  assert.equal((await system.routine.findUnique({ where: { id: routineId } }))?.active, false);
+  await system.routine.update({ where: { id: routineId }, data: { active: true } });
+  await assert.rejects(update(next), IsolationError);
+  await change(routineId);
+  await assert.rejects(update(next), IsolationError);
+  assert.deepEqual(await runAsTenant(owner, () => routineDashboardTargets(prisma, next)), []);
+  assert.equal((await latest()).version, 2);
+  await runAsTenant(owner, async () => linkDashboardRoutine(prisma, owner,
+    { familyId: reportId, unlink: (await inspect()).linked!.linkId }));
+  await runAsTenant(owner, () => scheduleDashboard(prisma, owner, { ...input, familyId: reportId }));
+  await assert.rejects(change(routineId), IsolationError);
+  await system.artifact.delete({ where: { id: reportId } });
+  console.log("Encrypted future timer links, private updates, duplicate retries, revocation, original chat, draft and pin OK");
   let calls = 0;
   const connector = {
     async *execute() {

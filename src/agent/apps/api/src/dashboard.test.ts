@@ -60,6 +60,13 @@ describe("owner dashboard index", () => {
       expect(await hasDashboard(db, { ...actor, spaceId: "other" })).toBe(
         false,
       );
+      await pg.exec(`
+        INSERT INTO threads VALUES ('routine','s','u',null,'b','routine:q');
+        INSERT INTO runs VALUES ('tick','s','u','b','routine','completed');
+        INSERT INTO artifacts VALUES ('updated','s','u','b','tick','mico-panel:routine:tick',3,'card');`);
+      expect(await listDashboard(db, actor, "card")).toEqual([
+        expect.objectContaining({ id: "updated", threadId: "t", version: 3 }),
+      ]);
       await pg.exec('UPDATE threads SET "archivedAt" = now()');
       expect(await listDashboard(db, actor)).toEqual([]);
     } finally {

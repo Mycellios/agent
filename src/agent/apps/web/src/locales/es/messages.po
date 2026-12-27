@@ -22621,3 +22621,27 @@ msgstr "Reintentar sincronización"
 
 msgid "Apply my changes"
 msgstr "Aplicar mis cambios"
+
+msgid "API read"
+msgstr "Consulta de API"
+
+msgid "Existing routine"
+msgstr "Rutina existente"
+
+msgid "Last card update"
+msgstr "Última actualización de la tarjeta"
+
+msgid "Unlinking keeps the report and the routine’s schedule."
+msgstr "Al desvincular se conservan el informe y la programación de la rutina."
+
+msgid "No eligible private routines for this Mico."
+msgstr "Este Mico no tiene rutinas privadas disponibles."
+
+msgid "On future runs, this routine may update “{title}”. Its usual frequency and costs stay the same."
+msgstr "En sus próximas ejecuciones, esta rutina podrá actualizar «{title}». Se mantienen su frecuencia y sus costes habituales."
+
+msgid "Link routine"
+msgstr "Vincular rutina"
+
+msgid "Could not change the routine link."
+msgstr "No se pudo cambiar el vínculo de la rutina."

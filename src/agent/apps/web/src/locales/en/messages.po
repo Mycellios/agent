@@ -22252,3 +22252,27 @@ msgstr "Retry sync"
 
 msgid "Apply my changes"
 msgstr "Apply my changes"
+
+msgid "API read"
+msgstr "API read"
+
+msgid "Existing routine"
+msgstr "Existing routine"
+
+msgid "Last card update"
+msgstr "Last card update"
+
+msgid "Unlinking keeps the report and the routine’s schedule."
+msgstr "Unlinking keeps the report and the routine’s schedule."
+
+msgid "No eligible private routines for this Mico."
+msgstr "No eligible private routines for this Mico."
+
+msgid "On future runs, this routine may update “{title}”. Its usual frequency and costs stay the same."
+msgstr "On future runs, this routine may update “{title}”. Its usual frequency and costs stay the same."
+
+msgid "Link routine"
+msgstr "Link routine"
+
+msgid "Could not change the routine link."
+msgstr "Could not change the routine link."

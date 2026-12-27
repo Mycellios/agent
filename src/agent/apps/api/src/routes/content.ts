@@ -7,7 +7,7 @@ import { threadContext } from "../thread-context.js";
 import { taskCosts } from "../task-cost.js";
 import { ORPCError } from "@orpc/server";
 import type { UsageOperationKind } from "@mycellios/adapter-kit";
-import { dashboardReadings,dashboardSources,scheduleDashboard,resolveBotWorkspacePath } from "@mycellios/adapters";
+import { dashboardRoutines, linkDashboardRoutine, dashboardReadings,dashboardSources,scheduleDashboard,resolveBotWorkspacePath } from "@mycellios/adapters";
 import type { ExportManifest } from "@mycellios/contracts";
 import { attachmentMaxBytes } from "@mycellios/contracts";
 import { AttachmentValidationError } from "@mycellios/core";
@@ -44,6 +44,10 @@ export function contentRoutes(ctx: RouterContext) {
     artifacts: {
       dashboard: authed.artifacts.dashboard.handler(({ context }) => listDashboard(deps.prisma, context.actor)),
       syncDashboard: authed.artifacts.syncDashboard.handler(({context,input})=>syncDashboard(deps.prisma,context.actor,input)),
+      dashboardRoutines: authed.artifacts.dashboardRoutines.handler(({ context, input }) =>
+        dashboardRoutines(deps.prisma, context.actor, input.familyId)),
+      linkDashboardRoutine: authed.artifacts.linkDashboardRoutine.handler(({ context, input }) =>
+        linkDashboardRoutine(deps.prisma, context.actor, input)),
       dashboardSources:authed.artifacts.dashboardSources.handler(({context})=>dashboardSources(deps.prisma,context.actor)),
       dashboardReadings:authed.artifacts.dashboardReadings.handler(({context})=>dashboardReadings(deps.prisma,context.actor)),
       scheduleDashboard:authed.artifacts.scheduleDashboard.handler(({context,input})=>scheduleDashboard(deps.prisma,context.actor,input)),

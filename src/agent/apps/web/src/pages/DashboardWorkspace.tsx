@@ -88,7 +88,7 @@ export function DashboardWorkspace(props: Props) {
     refetchOnWindowFocus: true,
   });
   const refs = listing.data ?? [];
-  const [schedule, setSchedule] = useState<string>();
+  const [schedule, setSchedule] = useState<DashboardEntry>();
   const readings = useQuery({
     queryKey: ["dashboard-readings", scope],
     queryFn: () => client.artifacts.dashboardReadings(),
@@ -439,6 +439,9 @@ export function DashboardWorkspace(props: Props) {
           {item.content.kind !== "live" && (
             <DropdownMenuItem onClick={() => ask(item)}>{t`Ask Mico to update`}</DropdownMenuItem>
           )}
+          {item.content.kind !== "live" && (
+            <DropdownMenuItem onClick={() => setSchedule(item)}>{t`Scheduled refresh`}</DropdownMenuItem>
+          )}
           {index !== undefined && (
             <>
               <DropdownMenuItem
@@ -464,11 +467,6 @@ export function DashboardWorkspace(props: Props) {
                 {t`Set as main card`}
                 {layout.main === id && <Check />}
               </DropdownMenuItem>
-              {item.content.kind === "number" && (
-                <DropdownMenuItem
-                  onClick={() => setSchedule(id)}
-                >{t`Scheduled refresh`}</DropdownMenuItem>
-              )}
               {sizesFor(item).map((size) => (
                 <DropdownMenuItem key={size} onClick={() => resize(id, size)}>
                   {size.replace("x", " × ")}
@@ -855,10 +853,10 @@ export function DashboardWorkspace(props: Props) {
       </Tabs>{" "}
       {schedule && (
         <DashboardSchedule
-          familyId={schedule}
+          item={schedule}
           scope={scope}
           client={client}
-          reading={readingFor(schedule)}
+          reading={readingFor(schedule.familyId)}
           close={() => {
             setSchedule(undefined);
             void readings.refetch();

@@ -102,7 +102,7 @@ export function dashboardSnapshot(entry: DashboardWrite) {
   );
 }
 
-function fileName(threadId: string, key: string) {
+export function fileName(threadId: string, key: string) {
   const family = createHash("sha256")
     .update(JSON.stringify([threadId, key]))
     .digest("hex");
@@ -144,7 +144,14 @@ export async function lookupDashboard(
  SELECT DISTINCT ON (a.name) a.name,a.description,a.version,a."storageKey",COALESCE(a."rootArtifactId",a.id) AS "familyId",a."createdAt"
  FROM artifacts a JOIN runs r ON a."runId"=r.id AND a."userId"=r."userId" AND a."spaceId"=r."spaceId" AND a."botId"=r."botId"
  WHERE a."spaceId"=${scope.spaceId} AND a."botId"=${scope.botId} AND a."userId"=${scope.userId}
- AND r."threadId"=${scope.threadId} AND a."memberUserId" IS NULL AND a."groupId" IS NULL
+ AND (r."threadId"=${scope.threadId} AND a."clientNonce" NOT LIKE 'mico-panel:routine:%'
+   OR (a."clientNonce" LIKE 'mico-panel:routine:%' AND EXISTS (
+     SELECT 1 FROM artifacts root JOIN runs origin ON origin.id=root."runId"
+     WHERE root.id=a."rootArtifactId" AND root.name=a.name AND root."clientNonce" LIKE 'mico-panel:%'
+       AND root."spaceId"=a."spaceId" AND root."botId"=a."botId" AND root."userId"=a."userId"
+       AND origin."threadId"=${scope.threadId} AND origin."spaceId"=a."spaceId"
+       AND origin."botId"=a."botId" AND origin."userId"=a."userId")))
+ AND a."memberUserId" IS NULL AND a."groupId" IS NULL
  AND a."clientNonce" LIKE 'mico-panel:%' ${key ? Prisma.sql`AND a.name=${fileName(scope.threadId, key)}` : Prisma.empty}
  ORDER BY a.name,a.version DESC) AS items ORDER BY "createdAt" DESC LIMIT 60`);
   if (!key)

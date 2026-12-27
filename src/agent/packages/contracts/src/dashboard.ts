@@ -95,3 +95,17 @@ export const PanelReading = z.strictObject({
 export const PanelSources = z.array(
   z.strictObject({ install: family, tool: family, label: z.string(), signature: z.string() }),
 );
+
+const PanelRoutine = z.object({
+  id: family, name: z.string(), crons: z.array(z.string()), timezone: z.string(), active: z.boolean(),
+});
+export const PanelRoutines = z.object({
+  options: z.array(PanelRoutine),
+  linked: PanelRoutine.extend({ linkId: family }).nullable(),
+  scheduled: z.boolean(),
+});
+export const PanelRoutineChange = z.union([
+  z.strictObject({ familyId: family, routineId: family }),
+  z.strictObject({ familyId: family, unlink: family }),
+]);
+export type PanelRoutineChange = z.infer<typeof PanelRoutineChange>;

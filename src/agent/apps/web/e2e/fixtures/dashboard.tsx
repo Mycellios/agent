@@ -28,6 +28,8 @@ let items = data.map((_, i) => ({
   liveValue: 18,
 }));
 let link: unknown = null;
+const routine = { id: "weekly", name: "Resumen de lecturas", active: true, crons: ["0 9 * * 1"], timezone: "Europe/Madrid" };
+let family: string | undefined;
 const client = {
   artifacts: {
     getShare: async () => link,
@@ -44,6 +46,16 @@ const client = {
       return { ok: true };
     },
     dashboardReadings: async () => [],
+    dashboardRoutines: async ({ familyId }: { familyId: string }) => ({
+      options: [routine, { ...routine, id: "paused", name: "Revisión de artículos", active: false }],
+      linked: family === familyId ? { ...routine, linkId: "link" } : null,
+      scheduled: false,
+    }),
+    linkDashboardRoutine: async (input: { familyId: string; routineId?: string; unlink?: string }) => {
+      family = input.routineId ? input.familyId : undefined;
+      Object.assign(window, { routineChange: input });
+      return { ok: true };
+    },
     dashboardSources: async () => [
       {
         install: "fixture",

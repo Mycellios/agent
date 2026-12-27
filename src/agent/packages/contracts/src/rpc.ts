@@ -1,4 +1,4 @@
-import { DashboardReference, PanelSync, PanelSnapshot, PanelSource, PanelReading, PanelSources } from "./dashboard.js";
+import { PanelRoutines, PanelRoutineChange, DashboardReference, PanelSync, PanelSnapshot, PanelSource, PanelReading, PanelSources } from "./dashboard.js";
 import { AssistanceView, AssistanceUpdate } from "./assistance.js";
 import {
   HostedWebAgent,
@@ -2198,6 +2198,8 @@ export const appContract = {
   artifacts: {
     dashboard: oc.output(z.array(DashboardReference)),
     syncDashboard: oc.input(PanelSync).output(PanelSnapshot),
+    dashboardRoutines: oc.input(z.strictObject({ familyId: Id })).output(PanelRoutines),
+    linkDashboardRoutine: oc.input(PanelRoutineChange).output(z.object({ ok: z.boolean() })),
     dashboardSources: oc.output(PanelSources),
     dashboardReadings: oc.output(z.array(PanelReading)),
     scheduleDashboard: oc.input(z.strictObject({familyId:Id,source:PanelSource.nullable()})).output(z.object({ok:z.boolean()})),
