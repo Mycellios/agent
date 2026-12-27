@@ -238,6 +238,9 @@
   without model calls or shell commands. Keep the dashboard snapshot header
   private when serving a shared report. Preserve family-scoped drafts when a new
   version arrives and keep earlier comments attached to their source version.
+  Preserve manual card order and sizes when composing the responsive grid.
+  Keep the decorative dot fields bounded, pause them offscreen and honor reduced
+  motion. Empty-panel suggestions only prefill a draft. Keep sample data in QA.
   Check both dashboard.test.ts suites, dashboard-layout.test.ts, artifact-shares
   and node scripts/verify-dashboard-ui.mjs.
 

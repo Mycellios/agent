@@ -10,7 +10,11 @@ import "../../src/styles.css";
 
 const params = new URLSearchParams(location.search);
 const lang = params.get("lang") === "en" ? "en" : "es";
-const data = (window as unknown as { panelFiles: string[] }).panelFiles;
+const fixtures = window as unknown as {
+  panelFiles: string[];
+  newsletter: string[];
+};
+const data = params.has("newsletter") ? fixtures.newsletter : fixtures.panelFiles;
 let items = data.map((_, i) => ({
   id: i === 5 && params.has("next") ? "v2" : String(i),
   familyId: String(i),

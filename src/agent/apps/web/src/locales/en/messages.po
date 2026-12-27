@@ -22140,3 +22140,19 @@ msgstr "Some comments or choices refer to an earlier version. Review them before
 #: src/pages/DashboardWorkspace.tsx
 msgid "Waiting for a new version…"
 msgstr "Waiting for a new version…"
+
+#: src/pages/DashboardWorkspace.tsx
+msgid "Messages with my Mico"
+msgstr "Messages with my Mico"
+
+#: src/pages/DashboardWorkspace.tsx
+msgid "My goals this month"
+msgstr "My goals this month"
+
+#: src/pages/DashboardWorkspace.tsx
+msgid "A weekly report"
+msgstr "A weekly report"
+
+#: src/pages/DashboardWorkspace.tsx
+msgid "Review feedback"
+msgstr "Review feedback"

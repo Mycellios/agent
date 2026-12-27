@@ -154,6 +154,128 @@ const files = [
 ].map(([title, content], i) =>
   dashboardSnapshot({ key: "item-" + i, title, content }).toString("base64"),
 );
+const points = (labels, values) => labels.map((label, i) => ({ label, value: values[i] }));
+const days = ["L", "M", "X", "J", "V", "S", "D"];
+const area = {
+  kind: "chart",
+  style: "area",
+  points: points(
+    Array.from({ length: 14 }, (_, i) => i + 1 + " dic"),
+    [412, 438, 395, 521, 603, 344, 318, 467, 512, 489, 634, 718, 655, 742],
+  ),
+};
+const radar = {
+  kind: "chart",
+  style: "radar",
+  points: points(
+    ["Ciencia", "Cultura", "Diseño", "Viajes", "Salud", "Cocina"],
+    [82, 54, 94, 71, 62, 48],
+  ),
+};
+const newsletter = [
+  ["Lecturas del boletín", area],
+  [
+    "Suscriptores",
+    {
+      kind: "number",
+      value: 1284,
+      delta: 36,
+      trend: [1198, 1209, 1205, 1230, 1221, 1239, 1242, 1236, 1262, 1260, 1275, 1284],
+    },
+  ],
+  [
+    "Tasa de apertura",
+    {
+      kind: "number",
+      value: 47.2,
+      unit: "%",
+      delta: 1.8,
+      trend: [42, 44, 43, 45, 43, 42.8, 45.2, 46.8, 46.2, 47.2],
+    },
+  ],
+  [
+    "Minutos de lectura",
+    {
+      kind: "chart",
+      style: "bars",
+      points: points(days, [18, 24, 21, 32, 38, 27, 41]),
+    },
+  ],
+  [
+    "Origen de las visitas",
+    {
+      kind: "chart",
+      style: "pie",
+      points: points(["Buscador", "Boletín", "Redes", "Directo"], [46, 31, 15, 8]),
+    },
+  ],
+  [
+    "Edición de enero",
+    {
+      kind: "group",
+      style: "rings",
+      metrics: [
+        { label: "Escritos", value: 6, max: 10 },
+        { label: "Revisados", value: 4, max: 10 },
+      ],
+    },
+  ],
+  ["Mensajes con Ada", { kind: "live", source: "messages" }],
+  [
+    "Respuestas a la encuesta",
+    {
+      kind: "number",
+      value: 63,
+      delta: 9,
+      trend: [22, 28, 32, 31, 37, 36, 44, 48, 54, 63],
+    },
+  ],
+  [
+    "Aperturas por hora",
+    {
+      kind: "chart",
+      style: "heatmap",
+      name: "8 h",
+      points: points(days, [17, 35, 42, 37, 61, 23, 53]),
+      series: [
+        [8, 14, 22, 31, 46, 28, 15],
+        [30, 58, 19, 26, 62, 47, 54],
+        [26, 37, 33, 45, 49, 20, 10],
+        [31, 19, 11, 19, 52, 23, 15],
+      ].map((v, i) => ({ name: 12 + 3 * i + " h", points: points(days, v) })),
+    },
+  ],
+  ["Interés por tema", radar],
+  [
+    "Del correo a la web",
+    {
+      kind: "chart",
+      style: "funnel",
+      points: points(["Enviados", "Abiertos", "Clics"], [1284, 606, 210]),
+    },
+  ],
+  [
+    "Para la próxima edición",
+    {
+      kind: "note",
+      body: "Abrir con la entrevista a Clara y reservar el domingo para la guía de viajes.",
+    },
+  ],
+  [
+    "Semana del 8 al 14 de diciembre",
+    {
+      kind: "markdown",
+      body: "## El domingo marcó un máximo\n\nEl boletín llegó a **742 lecturas** el domingo. La entrevista y la guía de viajes fueron los artículos que más compartieron los lectores.\n\n## Qué quieren leer\n\nDiseño y ciencia encabezan la encuesta. Podemos dedicar la próxima portada a uno de estos dos temas.\n\n## La próxima entrega\n\nQuedan cuatro artículos por escribir y seis por revisar. ¿Qué tema prefieres para abrir la edición?",
+      panels: [
+        { section: 1, chart: { ...area, points: area.points.slice(7) } },
+        { section: 2, chart: radar },
+        { section: 3, choices: ["Diseño", "Ciencia", "Comparar ambos"] },
+      ],
+    },
+  ],
+].map(([title, content], i) =>
+  dashboardSnapshot({ key: "boletin-" + i, title, content }).toString("base64"),
+);
 const output = path.resolve(
   process.argv.find((arg) => arg.startsWith("--output="))?.slice(9) ?? "runtime/dashboard",
 );
@@ -182,6 +304,102 @@ try {
   ].find((p) => existsSync(p));
   browser = await chromium.launch({ executablePath });
   const errors = [];
+  for (const [width, theme] of [
+    [1366, "light"],
+    [390, "light"],
+    [820, "dark"],
+    [1366, "dark"],
+    [390, "dark"],
+  ]) {
+    const reduced = width === 390;
+    const page = await browser.newPage({
+      viewport: { width, height: 850 },
+      hasTouch: reduced,
+      reducedMotion: reduced ? "reduce" : "no-preference",
+    });
+    page.on("pageerror", (e) => {
+      console.error(e);
+      errors.push(e.message);
+    });
+    await page.addInitScript((data) => (window.newsletter = data), newsletter);
+    const url = base + "?newsletter" + (theme === "dark" ? "&dark" : "");
+    const snap = async (label) => {
+      await page.evaluate(() => document.fonts.ready);
+      await page.locator("canvas[data-settled=true]").first().waitFor({ timeout: 10000 });
+      assert(
+        await page.locator(".panel-scroll").evaluate((el) => el.scrollWidth <= el.clientWidth + 1),
+        label,
+      );
+      await page.screenshot({
+        path: path.join(output, width + "-" + theme + "-" + label + ".png"),
+      });
+    };
+    await page.goto(url);
+    const hero = page.locator('[data-panel-id="0"]');
+    await hero.waitFor({ timeout: 90000 });
+    await hero.locator("canvas").waitFor();
+    const animated = await hero
+      .locator(".panel-line")
+      .evaluate((el) => getComputedStyle(el).animationName);
+    assert.equal(animated, reduced ? "none" : "panel-draw");
+    if (!reduced) {
+      await hero.locator(".panel-line").evaluate(async (el) => {
+        const animation = el.getAnimations()[0];
+        if (animation) await animation.ready;
+      });
+      await page.waitForTimeout(390);
+      await page.screenshot({
+        path: path.join(output, width + "-" + theme + "-motion.png"),
+      });
+    }
+    await snap("cards");
+    const segments = await page
+      .locator('[data-panel-id="4"] .panel-arc')
+      .evaluateAll((arcs) =>
+        arcs.map((arc) => arc.getAttribute("stroke-dasharray").split(" ").map(Number)),
+      );
+    assert.equal(segments.length, 4);
+    for (const [i, [length, gap]] of segments.entries())
+      assert.equal(Math.round((100 * (length + 2)) / gap), [46, 31, 15, 8][i]);
+    const plot = hero.locator(".panel-chart");
+    const box = await plot.boundingBox();
+    await page.mouse.move(box.x + box.width * 0.47, box.y + box.height * 0.47);
+    assert.equal(await hero.getByRole("slider").getAttribute("aria-valuenow"), "7");
+    await page.evaluate(
+      () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
+    );
+    await snap("cursor");
+    await page.mouse.move(0, 0);
+    if (reduced) {
+      await page
+        .locator('[data-panel-id="4"]')
+        .evaluate((el) => el.scrollIntoView({ block: "start" }));
+      await page.screenshot({
+        path: path.join(output, width + "-" + theme + "-metrics.png"),
+      });
+    }
+    await page.locator(".panel-scroll").evaluate((el) => (el.scrollTop = el.scrollHeight));
+    await page.locator('[data-panel-id="10"][data-entered]').waitFor();
+    await page.screenshot({
+      path: path.join(output, width + "-" + theme + "-detail.png"),
+      animations: "disabled",
+    });
+    await page.getByRole("tab", { name: /Semana del/ }).click();
+    await page.locator(".panel-report").waitFor();
+    await snap("report");
+    await page.goto(url + "&empty");
+    await page.locator(".panel-empty").waitFor();
+    await snap("empty");
+    const suggestion = page.getByText("Mis objetivos del mes");
+    await suggestion.focus();
+    await suggestion.press("Enter");
+    assert.match(
+      await page.evaluate(() => localStorage.getItem("mycellios.composerDraft.bot:mico")),
+      /Mis objetivos del mes/,
+    );
+    assert.equal(await page.evaluate(() => window.panelReply), undefined);
+    await page.close();
+  }
   for (const width of [1366, 820, 390]) {
     const page = await browser.newPage({
       viewport: { width, height: 850 },
@@ -193,7 +411,18 @@ try {
       errors.push(error.message);
     });
     await page.addInitScript((value) => {
+      if (window !== window.top) return;
       window.panelFiles = value;
+      if (!localStorage.getItem("mycellios.dashboard:fixture"))
+        localStorage.setItem(
+          "mycellios.dashboard:fixture",
+          JSON.stringify({
+            order: value.map((_, i) => String(i)),
+            sizes: {},
+            tabs: [],
+            closed: [],
+          }),
+        );
     }, files);
     const capture = async (label) => {
       await page.evaluate(() => document.fonts.ready);
@@ -217,7 +446,7 @@ try {
       await page
         .locator(".panel-grid")
         .evaluate((el) => getComputedStyle(el).gridTemplateColumns.split(" ").length),
-      width === 390 ? 1 : 4,
+      width === 390 ? 2 : 4,
     );
     await page.locator(".panel-card .panel-chart").nth(20).waitFor();
     assert.equal(await page.locator(".panel-card .panel-chart").count(), 21);
@@ -256,7 +485,7 @@ try {
     await page.getByRole("tab", { name: "Informe semanal" }).press("Delete");
     await page.getByRole("button", { name: "Reabrir pestaña" }).click();
     await page.getByRole("menuitem", { name: "Informe semanal" }).click();
-    await page.locator(".panel-section").getByRole("slider").waitFor();
+    await page.locator(".panel-masthead").getByRole("slider").waitFor();
     await page.getByRole("button", { name: "Revisar el índice" }).click();
     await page.getByRole("textbox").fill("Antes del viernes");
     await page.reload();

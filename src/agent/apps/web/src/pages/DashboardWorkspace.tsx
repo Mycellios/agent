@@ -1,11 +1,9 @@
-import { DashboardChart, ChartToggle } from "./DashboardChart";
-import { sizesFor, readLayout, sizeFor, nearestSize, type Layout } from "./dashboard-layout";
 import { useLingui } from "@lingui/react/macro";
 import { ChatMarkdown } from "@mycellios/chat-ui/web";
 import {
   type DashboardEntry,
-  readDashboardSnapshot,
   dashboardSections,
+  readDashboardSnapshot,
 } from "@mycellios/contracts";
 import { withSandboxedArtifactCsp } from "@mycellios/core";
 import {
@@ -30,9 +28,9 @@ import {
   ArrowLeft,
   ArrowUpRight,
   Check,
+  Code2,
   Ellipsis,
   FileText,
-  Code2,
   FolderOpen,
   GripVertical,
   LayoutDashboard,
@@ -40,7 +38,14 @@ import {
   RefreshCw,
   Send,
 } from "lucide-react";
-import { type PointerEvent, useEffect, useRef, useState } from "react";
+import {
+  type CSSProperties,
+  type PointerEvent,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { ArtifactShareButton } from "../components/ArtifactShareButton";
 import { newClientId } from "../lib/client-id";
@@ -48,6 +53,10 @@ import { appendComposerDraft } from "../lib/composer-draft";
 import { desktopDragClass } from "../lib/desktop";
 import { useSpaceQueries } from "../lib/query";
 import type { RpcClient } from "../lib/rpc";
+import { ChartToggle, DashboardChart } from "./DashboardChart";
+import { EmptyField } from "./DashboardMotion";
+import { ink, monotone } from "./DashboardPlot";
+import { composeLayout, type Layout, nearestSize, readLayout, sizesFor } from "./dashboard-layout";
 import "./dashboard.css";
 
 type Props = {
@@ -153,9 +162,60 @@ export function DashboardWorkspace(props: Props) {
     select("cards");
   }
 
-  const cards = items.filter((item) => !isReport(item));
-  const order = [...new Set([...layout.order, ...cards.map((item) => item.familyId)])];
-  cards.sort((a, b) => order.indexOf(a.familyId) - order.indexOf(b.familyId));
+  const root = useRef<HTMLElement>(null);
+  const [available, setAvailable] = useState(0);
+  const [shape, setShape] = useState<number | null>(null);
+  const suggestions = [
+    t`Messages with my Mico`,
+    t`Open tasks`,
+    t`My goals this month`,
+    t`A weekly report`,
+  ];
+  useLayoutEffect(() => {
+    const el = root.current!;
+    const observer = new ResizeObserver(() => setAvailable(el.clientWidth));
+    observer.observe(el);
+    setAvailable(el.clientWidth);
+    return () => observer.disconnect();
+  }, []);
+  const placement = composeLayout(
+    items.filter((item) => !isReport(item)),
+    drag?.size ? { ...layout, sizes: { ...layout.sizes, [drag.id]: drag.size } } : layout,
+    available,
+  );
+  const cards = placement.map((p) => p.item);
+  const previous = useRef(new Map<string, number[]>());
+  useLayoutEffect(() => {
+    const next = new Map<string, number[]>();
+    const panel = root.current!;
+    for (const el of panel.querySelectorAll<HTMLElement>("[data-panel-id]")) {
+      const id = el.dataset.panelId!;
+      const before = previous.current.get(id);
+      const pos = [el.offsetLeft, el.offsetTop, el.offsetWidth, el.offsetHeight];
+      next.set(id, pos);
+      if (
+        before &&
+        pos.some((v, i) => before[i] !== v) &&
+        !matchMedia("(prefers-reduced-motion: reduce)").matches
+      ) {
+        el.animate(
+          [
+            {
+              transform: `translate(${before[0]! - pos[0]!}px,${before[1]! - pos[1]!}px) scale(${before[2]! / pos[2]!},${before[3]! / pos[3]!})`,
+            },
+            { transform: "none" },
+          ],
+          { duration: 290, easing: "cubic-bezier(.16,1,.3,1)" },
+        );
+      }
+    }
+    previous.current = next;
+    const active = panel.querySelector<HTMLElement>("[role=tab][aria-selected=true]");
+    if (active) {
+      active.parentElement!.style.setProperty("--tab-left", active.offsetLeft + "px");
+      active.parentElement!.style.setProperty("--tab-width", active.offsetWidth + "px");
+    }
+  });
   const tab = params.get("report") || "cards";
   const selected = reports.find((item) => item.familyId === tab || item.id === tab);
   const closed = reports.filter((r) => layout.closed.includes(r.familyId) && r !== selected);
@@ -164,6 +224,19 @@ export function DashboardWorkspace(props: Props) {
     (item) => item.familyId === cardTarget || item.id === cardTarget,
   )?.familyId;
   const pending = listing.isPending || versions.some((version) => version.isPending);
+  useLayoutEffect(() => {
+    const observer = new IntersectionObserver((entries) => {
+      for (const entry of entries)
+        if (entry.isIntersecting) {
+          entry.target.setAttribute("data-entered", "true");
+          observer.unobserve(entry.target);
+        }
+    });
+    root.current?.querySelectorAll(".panel-card:not([data-entered])").forEach((el) => {
+      observer.observe(el);
+    });
+    return () => observer.disconnect();
+  });
   const error = listing.isError || versions.some((version) => version.isError);
   const botName = (item: DashboardEntry) =>
     bots.find((bot) => bot.id === item.botId)?.name ?? "Mico";
@@ -220,7 +293,7 @@ export function DashboardWorkspace(props: Props) {
       x: event.clientX,
       y: event.clientY,
       type,
-      size: sizeFor(cards.find((c) => c.familyId === id)!, layout),
+      size: placement.find((p) => p.item.familyId === id)!.size,
     };
     setDrag({ id });
   }
@@ -257,7 +330,7 @@ export function DashboardWorkspace(props: Props) {
     pointer.current = null;
     setDrag(undefined);
   }
-  function ask(item?: DashboardEntry) {
+  function ask(item?: DashboardEntry, topic?: string) {
     const id = item?.botId ?? bots.find((bot) => bot.id === props.activeBotId)?.id ?? bots[0]?.id;
     if (!id) return props.onCreateBot();
     const key = item?.key;
@@ -265,7 +338,7 @@ export function DashboardWorkspace(props: Props) {
       ? t`Update dashboard item “${key}” with the dashboard tool.`
       : t`Use the dashboard tool to create a card or report about`;
     const suffix = item?.task ? ":task:" + item.threadId : "";
-    appendComposerDraft("bot:" + id + suffix, draft);
+    appendComposerDraft("bot:" + id + suffix, topic ? draft + " " + topic : draft);
     navigate(
       "/app/" +
         encodeURIComponent(id) +
@@ -342,7 +415,7 @@ export function DashboardWorkspace(props: Props) {
               {sizesFor(item).map((size) => (
                 <DropdownMenuItem key={size} onClick={() => resize(id, size)}>
                   {size.replace("x", " × ")}
-                  {sizeFor(item, layout) === size && <Check className="ms-auto" />}
+                  {placement[index]?.size === size && <Check className="ms-auto" />}
                 </DropdownMenuItem>
               ))}
             </>
@@ -360,56 +433,25 @@ export function DashboardWorkspace(props: Props) {
   }
 
   return (
-    <section className="mico-panel" data-testid="dashboard">
-      <header
-        className={
-          desktopDragClass() +
-          " rk-page-header rk-window-buttons-clear flex items-center gap-2 px-4 py-3 md:px-6"
-        }
-      >
-        <Button
-          size="icon"
-          variant="ghost"
-          className="app-no-drag md:hidden"
-          aria-label={t`Open navigation`}
-          onClick={props.onOpenNavigation}
-        >
-          <ArrowLeft />
-        </Button>
-        <h1 className="text-heading2 font-semibold me-auto">{t`Dashboard`}</h1>
-        <Button
-          className="app-no-drag"
-          variant="ghost"
-          size="icon"
-          disabled={listing.isFetching}
-          aria-label={t`Refresh`}
-          title={t`Refresh`}
-          onClick={reload}
-        >
-          <RefreshCw className={listing.isFetching ? "motion-safe:animate-spin" : ""} />
-        </Button>
-        <Button
-          className="app-no-drag"
-          variant="ghost"
-          size="icon"
-          title={t`Open in a new window`}
-          aria-label={t`Open in a new window`}
-          onClick={() =>
-            window.open(location.href, "_blank", "popup,noopener,noreferrer,width=1120,height=800")
+    <section ref={root} className="mico-panel" data-testid="dashboard">
+      <Tabs value={selected?.familyId ?? "cards"} onValueChange={(id) => select(String(id))}>
+        <header
+          className={
+            desktopDragClass() +
+            " rk-page-header rk-window-buttons-clear flex items-center gap-2 px-4 py-1 md:px-6"
           }
         >
-          <ArrowUpRight />
-        </Button>
-        {items.length > 0 && (
-          <Button className="app-no-drag" onClick={() => ask()} aria-label={t`Ask Mico`}>
-            <Plus />
-            <span className="max-sm:hidden">{t`Ask Mico`}</span>
+          <Button
+            size="icon"
+            variant="ghost"
+            className="app-no-drag md:hidden"
+            aria-label={t`Open navigation`}
+            onClick={props.onOpenNavigation}
+          >
+            <ArrowLeft />
           </Button>
-        )}
-      </header>
-      <div className="panel-scroll">
-        <Tabs value={selected?.familyId ?? "cards"} onValueChange={(id) => select(String(id))}>
-          <div className="overflow-x-auto flex items-center">
+          <h1 className="text-heading2 font-semibold">{t`Dashboard`}</h1>{" "}
+          <div className="app-no-drag panel-tabs overflow-x-auto flex items-center">
             {closed.length > 0 && (
               <DropdownMenu>
                 <DropdownMenuTrigger
@@ -471,6 +513,42 @@ export function DashboardWorkspace(props: Props) {
                 ))}
             </TabsList>
           </div>
+          <Button
+            className="app-no-drag"
+            variant="ghost"
+            size="icon"
+            disabled={listing.isFetching}
+            aria-label={t`Refresh`}
+            title={t`Refresh`}
+            onClick={reload}
+          >
+            <RefreshCw className={listing.isFetching ? "motion-safe:animate-spin" : ""} />
+          </Button>
+          <Button
+            className="app-no-drag"
+            variant="ghost"
+            size="icon"
+            title={t`Open in a new window`}
+            aria-label={t`Open in a new window`}
+            onClick={() =>
+              window.open(
+                location.href,
+                "_blank",
+                "popup,noopener,noreferrer,width=1120,height=800",
+              )
+            }
+          >
+            <ArrowUpRight />
+          </Button>
+          {items.length > 0 && (
+            <Button className="app-no-drag" onClick={() => ask()} aria-label={t`Ask Mico`}>
+              <Plus />
+              <span className="max-sm:hidden">{t`Ask Mico`}</span>
+            </Button>
+          )}
+        </header>
+        <div className="panel-scroll" key={selected?.familyId ?? "cards"}>
+          {" "}
           {error && (
             <div role="alert">
               {t`Some items could not be loaded.`}{" "}
@@ -485,9 +563,26 @@ export function DashboardWorkspace(props: Props) {
               <Skeleton className="h-56 w-full" />
             ) : !cards.length && !error ? (
               <div className="panel-empty">
-                <LayoutDashboard className="text-muted-foreground" size={34} />
+                <EmptyField mode={shape} />
                 <h2 className="text-xl font-semibold">{t`What would you like to track?`}</h2>
                 <p className="text-muted-foreground">{t`Ask your Mico for a chart, a number, a note or a report.`}</p>
+                {bots.length > 0 && (
+                  <div className="panel-suggestions">
+                    {suggestions.map((topic, i) => (
+                      <Button
+                        key={topic}
+                        variant="outline"
+                        onPointerEnter={() => setShape(i)}
+                        onFocus={() => setShape(i)}
+                        onBlur={() => setShape(null)}
+                        onPointerLeave={() => setShape(null)}
+                        onClick={() => ask(undefined, topic)}
+                      >
+                        {topic}
+                      </Button>
+                    ))}
+                  </div>
+                )}
                 <Button size="lg" onClick={() => ask()}>
                   <Plus />
                   {bots.length ? t`Ask Mico` : t`Create a Mico`}
@@ -497,7 +592,14 @@ export function DashboardWorkspace(props: Props) {
               <div className="panel-grid">
                 {cards.map((item, index) => {
                   const id = item.familyId;
-                  const size = (drag?.id === id && drag.size) || sizeFor(item, layout);
+                  const { size, row, column, width, feature } = placement[index]!;
+                  const accent =
+                    item.content.kind === "chart"
+                      ? 0
+                      : item.content.kind === "note"
+                        ? 3
+                        : Array.from(id).reduce((v, ch) => (v * 31 + ch.charCodeAt(0)) >>> 0, 0) %
+                          6;
                   const update = updates[live.indexOf(item)];
                   return (
                     <article
@@ -508,10 +610,21 @@ export function DashboardWorkspace(props: Props) {
                       data-panel-id={id}
                       data-target={drag?.target === id || target === id}
                       data-size={size}
-                      style={{
-                        gridColumn: "span " + size[0],
-                        gridRow: "span " + size[2],
-                      }}
+                      data-kind={item.content.kind}
+                      data-compact={
+                        item.content.kind === "number" &&
+                        String(item.content.value).length + (item.content.unit?.length ?? 0) > 5
+                      }
+                      data-feature={feature}
+                      data-moving={drag?.id === id}
+                      style={
+                        {
+                          gridColumn: column + " / span " + width,
+                          "--ink": ink(accent),
+                          "--delay": Math.min(index, 8) * 35 + "ms",
+                          gridRow: row + " / span " + size[2],
+                        } as CSSProperties
+                      }
                     >
                       <header className="flex items-center gap-1">
                         <Button
@@ -574,10 +687,16 @@ export function DashboardWorkspace(props: Props) {
                           key={item.id}
                           title={item.title}
                           chart={item.content}
+                          feature={feature}
                           table={!!tables[id]}
                         />
                       ) : (
-                        <CardBody item={item} liveValue={update?.data} failed={!!update?.isError} />
+                        <CardBody
+                          updated={update?.dataUpdatedAt}
+                          item={item}
+                          liveValue={update?.data}
+                          failed={!!update?.isError}
+                        />
                       )}
                       <Button
                         variant="ghost"
@@ -624,10 +743,11 @@ export function DashboardWorkspace(props: Props) {
           {selected && (
             <TabsContent key={selected.familyId} value={selected.familyId}>
               <article className="panel-report">
-                <header className="flex flex-wrap items-center gap-2">
-                  <div className="me-auto min-w-0">
+                <header className="panel-masthead flex flex-wrap items-center gap-2">
+                  <div className="panel-byline me-auto min-w-0">
                     <h2 className="text-xl font-semibold">{selected.title}</h2>
                     <p className="text-xs text-muted-foreground">
+                      <span aria-hidden="true">{botName(selected).slice(0, 1)}</span>
                       {botName(selected)} · {stamp(selected)}
                     </p>
                   </div>
@@ -638,6 +758,14 @@ export function DashboardWorkspace(props: Props) {
                     version={selected.version}
                   />
                   {menu(selected)}
+                  {selected.content.kind === "markdown" &&
+                    selected.content.panels?.find((p) => p.chart)?.chart && (
+                      <DashboardChart
+                        feature
+                        chart={selected.content.panels.find((p) => p.chart)!.chart!}
+                        title={selected.title}
+                      />
+                    )}
                 </header>
                 <ReportReply
                   item={selected}
@@ -648,11 +776,11 @@ export function DashboardWorkspace(props: Props) {
               </article>
             </TabsContent>
           )}
-        </Tabs>
-        <p role="status" className="mt-3 text-sm text-muted-foreground">
-          {notice}
-        </p>
-      </div>
+          <p role="status" className="mt-3 text-sm text-muted-foreground">
+            {notice}
+          </p>
+        </div>
+      </Tabs>{" "}
       <Dialog
         open={!!removing}
         onOpenChange={(open) => {
@@ -682,11 +810,13 @@ export function DashboardWorkspace(props: Props) {
 }
 
 function CardBody({
+  updated,
   item,
   liveValue,
   failed,
 }: {
   item: DashboardEntry;
+  updated?: number;
   liveValue?: number | null;
   failed: boolean;
 }) {
@@ -707,9 +837,33 @@ function CardBody({
     };
     return (
       <div className="panel-body">
-        <strong className="text-3xl tabular-nums">
-          {liveValue == null ? "—" : fmt.format(liveValue)}
-        </strong>
+        <div className="panel-live">
+          <strong key={liveValue} className="panel-value">
+            {liveValue == null ? "—" : fmt.format(liveValue)}
+          </strong>
+          <svg
+            key={updated}
+            width="24"
+            height="24"
+            viewBox="0 0 24 24"
+            aria-hidden="true"
+            fill="none"
+            stroke="var(--ink)"
+            strokeWidth="3"
+          >
+            <circle cx="12" cy="12" r="9" opacity=".2" />
+            <circle
+              className="panel-clock"
+              style={{ animationDuration: seconds + "s" }}
+              cx="12"
+              cy="12"
+              r="9"
+              pathLength="1"
+              strokeDasharray="1"
+              transform="rotate(-90 12 12)"
+            />
+          </svg>
+        </div>
         <p className="text-xs text-muted-foreground">
           {labels[c.source]} · {seconds} s
         </p>
@@ -721,60 +875,58 @@ function CardBody({
   const metrics = c.kind === "group" ? c.metrics : [{ ...c, label: "", max: undefined }];
   const max = Math.max(1, ...metrics.map((m) => Math.abs(m.value)));
   return (
-    <div className="panel-body flex gap-3">
+    <div className="panel-body panel-metrics flex gap-3">
       {metrics.map((m, i) => {
         const fraction = Math.min(1, Math.abs(m.value) / (m.max ?? max));
         const trend = m.trend;
         const lo = trend ? Math.min(...trend) : 0;
         const range = trend ? Math.max(...trend) - lo || 1 : 1;
         return (
-          <div className="min-w-0 flex-1" key={i}>
-            {m.label && (
-              <div className="text-xs truncate" title={m.label}>
-                {m.label}
-              </div>
-            )}
-            <div className="flex gap-1 items-center flex-wrap">
-              {c.kind === "group" && c.style === "rings" && (
-                <svg width="28" height="28" viewBox="0 0 36 36" aria-hidden="true">
-                  <circle
-                    cx="18"
-                    cy="18"
-                    r="15"
-                    fill="none"
-                    stroke="currentColor"
-                    opacity=".14"
-                    strokeWidth="4"
-                  />
-                  <circle
-                    cx="18"
-                    cy="18"
-                    r="15"
-                    fill="none"
-                    stroke="currentColor"
-                    pathLength="100"
-                    strokeDasharray={fraction * 100 + " 100"}
-                    transform="rotate(-90 18 18)"
-                    strokeWidth="4"
+          <div className="panel-metric-item" key={i}>
+            {c.kind === "group" && c.style === "rings" && m.max ? (
+              <div className="panel-gauge">
+                <svg
+                  width="88"
+                  height="48"
+                  viewBox="0 0 88 48"
+                  fill="none"
+                  strokeWidth="8"
+                  strokeLinecap="round"
+                  aria-hidden="true"
+                >
+                  <path d="M4 44A40 40 0 0 1 84 44" stroke="currentColor" opacity=".1" />
+                  <path
+                    className="panel-arc"
+                    d="M4 44A40 40 0 0 1 84 44"
+                    stroke={ink(i)}
+                    pathLength="1"
+                    strokeDasharray={fraction + " 1"}
                   />
                 </svg>
-              )}
-              <strong className={c.kind === "group" ? "text-lg" : "text-3xl tracking-tight"}>
-                {fmt.format(m.value)}
-              </strong>
-              {m.unit && <span className="text-sm">{m.unit}</span>}
-              {m.delta != null && (
-                <span className="text-xs tabular-nums">
-                  {m.delta > 0 ? "+" : ""}
-                  {fmt.format(m.delta)}
+                <span>
+                  <b>{fmt.format(m.value)}</b>/{fmt.format(m.max)}
                 </span>
-              )}
-            </div>
-            {c.kind === "group" && c.style === "bars" && (
+              </div>
+            ) : (
+              <div className="panel-metric">
+                <strong className={c.kind === "number" ? "panel-value" : "text-lg"}>
+                  {fmt.format(m.value)}
+                </strong>
+              </div>
+            )}
+            {m.label && <span className="panel-label">{m.label}</span>}
+            {m.unit && <span className="panel-unit">{m.unit}</span>}
+            {m.delta != null && (
+              <span className="panel-delta">
+                {m.delta > 0 ? "↗ +" : m.delta < 0 ? "↘ " : ""}
+                {fmt.format(m.delta)}
+              </span>
+            )}
+            {c.kind === "group" && (c.style === "bars" || !m.max) && (
               <div className="bg-muted rounded-full">
                 <div
-                  className="h-1 bg-primary rounded-full"
-                  style={{ width: fraction * 100 + "%" }}
+                  className="h-1 rounded-full"
+                  style={{ background: ink(i), width: fraction * 100 + "%" }}
                 />
               </div>
             )}
@@ -787,13 +939,13 @@ function CardBody({
                 role="img"
                 aria-label={trend.map((v) => fmt.format(v)).join(", ")}
               >
-                <polyline
-                  points={trend
-                    .map(
-                      (v, j) =>
-                        (100 * j) / (trend.length - 1) + "," + (18 - (16 * (v - lo)) / range),
-                    )
-                    .join(" ")}
+                <path
+                  d={
+                    monotone(
+                      trend.map((v) => 18 - (16 * (v - lo)) / range),
+                      (j) => (100 * j) / (trend.length - 1),
+                    ).path
+                  }
                   fill="none"
                   stroke="currentColor"
                   strokeWidth="2"
@@ -950,6 +1102,31 @@ function ReportReply({
       setStatus("error");
     }
   }
+  const editor = (note: Anchor, i: number) => (
+    <div key={i}>
+      <div className="flex items-center justify-between">
+        <label htmlFor={"panel-note-" + i}>
+          #{i + 1} · {note.title || title} (v{note.version})
+        </label>
+        <Button
+          variant="ghost"
+          disabled={disabled}
+          onClick={() => change({ notes: reply.notes.filter((a) => a !== note) })}
+        >{t`Remove`}</Button>
+      </div>
+      <Textarea
+        id={"panel-note-" + i}
+        disabled={disabled}
+        maxLength={1000}
+        value={note.text}
+        onChange={(e) =>
+          change({
+            notes: reply.notes.map((a) => (a === note ? { ...a, text: e.target.value } : a)),
+          })
+        }
+      />
+    </div>
+  );
   const stale = [...reply.choices, ...reply.notes].some((a) => a.version !== version);
   return (
     <>
@@ -960,6 +1137,18 @@ function ReportReply({
           referrerPolicy="no-referrer"
           srcDoc={withSandboxedArtifactCsp(c.body)}
         />
+      )}
+      {sections.filter((s) => s.title).length >= 3 && (
+        <nav className="panel-index">
+          {sections.map(
+            (s, i) =>
+              s.title && (
+                <a key={i} href={"#panel-section-" + i}>
+                  {s.title}
+                </a>
+              ),
+          )}
+        </nav>
       )}
       {sections.map((section, i) => {
         const panel = c.kind === "markdown" ? c.panels?.find((p) => p.section === i) : undefined;
@@ -978,14 +1167,18 @@ function ReportReply({
         )
           return null;
         return (
-          <section key={i} className={i ? "panel-section" : "grid gap-3"}>
+          <section id={"panel-section-" + i} key={i} className={i ? "panel-section" : "grid gap-3"}>
             {section.title && <h3 className="font-semibold text-lg">{section.title}</h3>}
             {section.body.trim() && (
               <div className="overflow-auto">
                 <ChatMarkdown>{section.body}</ChatMarkdown>
               </div>
             )}
-            {panel?.chart && <DashboardChart chart={panel.chart} title={section.title || title} />}
+            {panel?.chart &&
+              panel.chart !==
+                (c.kind === "markdown" ? c.panels?.find((p) => p.chart)?.chart : undefined) && (
+                <DashboardChart chart={panel.chart} title={section.title || title} />
+              )}
             <div className="flex flex-wrap gap-2">
               {choices.map((choice) => {
                 const found = reply.choices.find(
@@ -1026,16 +1219,17 @@ function ReportReply({
               </Button>
             </div>
             {reply.notes.map((note, index) =>
-              note.version === version && note.section === i ? (
-                <a key={index} href={"#panel-note-" + index} className="text-sm underline">
-                  #{index + 1} {note.text.slice(0, 90)}
-                </a>
-              ) : null,
+              note.version === version && note.section === i ? editor(note, index) : null,
             )}
           </section>
         );
       })}
-      <div className="panel-reply">
+      {!pending && (reply.choices.length > 0 || reply.notes.length > 0) && (
+        <a className="panel-review" href="#panel-reply">
+          {t`Review feedback`} · {reply.choices.length + reply.notes.length}
+        </a>
+      )}
+      <div className="panel-reply" id="panel-reply" data-pending={pending}>
         {stale && (
           <p role="status">{t`Some comments or choices refer to an earlier version. Review them before sending.`}</p>
         )}
@@ -1051,31 +1245,7 @@ function ReportReply({
               {describe(a)} ×
             </Button>
           ))}
-        {reply.notes.map((note, i) => (
-          <div key={i}>
-            <div className="flex items-center justify-between">
-              <label htmlFor={"panel-note-" + i}>
-                #{i + 1} · {note.title || title} (v{note.version})
-              </label>
-              <Button
-                variant="ghost"
-                disabled={disabled}
-                onClick={() => change({ notes: reply.notes.filter((a) => a !== note) })}
-              >{t`Remove`}</Button>
-            </div>
-            <Textarea
-              id={"panel-note-" + i}
-              disabled={disabled}
-              maxLength={1000}
-              value={note.text}
-              onChange={(e) =>
-                change({
-                  notes: reply.notes.map((a) => (a === note ? { ...a, text: e.target.value } : a)),
-                })
-              }
-            />
-          </div>
-        ))}
+        {reply.notes.map((note, i) => note.version !== version && editor(note, i))}
         <Textarea
           value={reply.comment}
           disabled={disabled}

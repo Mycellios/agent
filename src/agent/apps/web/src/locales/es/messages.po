@@ -22509,3 +22509,19 @@ msgstr "Hay comentarios u opciones de una versión anterior. Revísalos antes de
 #: src/pages/DashboardWorkspace.tsx
 msgid "Waiting for a new version…"
 msgstr "Esperando una versión nueva…"
+
+#: src/pages/DashboardWorkspace.tsx
+msgid "Messages with my Mico"
+msgstr "Mensajes con mi Mico"
+
+#: src/pages/DashboardWorkspace.tsx
+msgid "My goals this month"
+msgstr "Mis objetivos del mes"
+
+#: src/pages/DashboardWorkspace.tsx
+msgid "A weekly report"
+msgstr "Un informe semanal"
+
+#: src/pages/DashboardWorkspace.tsx
+msgid "Review feedback"
+msgstr "Revisar comentarios"

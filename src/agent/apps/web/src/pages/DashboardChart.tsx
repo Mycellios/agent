@@ -1,13 +1,9 @@
 import { useLingui } from "@lingui/react/macro";
-import {
-  chartSeries,
-  dashboardColors,
-  dashboardPlot,
-  type DashboardChart as Chart,
-} from "@mycellios/contracts";
+import { type DashboardChart as Chart, chartSeries } from "@mycellios/contracts";
 import { Button } from "@mycellios/ui-web";
 import { ChartColumn, Table2, ZoomIn, ZoomOut } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useState } from "react";
+import { DashboardPlot, ink } from "./DashboardPlot";
 
 export function ChartToggle({ table, toggle }: { table: boolean; toggle: () => void }) {
   const { t } = useLingui();
@@ -22,17 +18,19 @@ export function DashboardChart({
   chart,
   table,
   title,
+  feature = false,
 }: {
   chart: Chart;
   table?: boolean;
   title: string;
+  feature?: boolean;
 }) {
   const { t, i18n } = useLingui();
   const [shown, setShown] = useState(false);
   const [zoom, setZoom] = useState(1);
   const [index, setIndex] = useState(chart.points.length - 1);
   const rows = chartSeries(chart);
-  const marks = useMemo(() => dashboardPlot(chart), [chart]);
+
   const current = Math.min(index, chart.points.length - 1);
   const format = new Intl.NumberFormat(i18n.locale || "en", {
     maximumSignificantDigits: 15,
@@ -58,12 +56,12 @@ export function DashboardChart({
       }),
     ].join(" · ");
   }
-  const palette = (i: number) => dashboardColors[i % dashboardColors.length];
+  const palette = (i: number) => ink(i);
   const categorical = ["pie", "gantt", "sankey", "rings", "radial", "gauge", "funnel"].includes(
     chart.style,
   );
   return (
-    <figure className="panel-body panel-figure">
+    <figure className="panel-body panel-figure" data-style={chart.style} data-feature={feature}>
       {table === undefined && (
         <div className="flex justify-end">
           <ChartToggle table={shown} toggle={() => setShown(!shown)} />
@@ -94,36 +92,57 @@ export function DashboardChart({
         <>
           <figcaption className="flex items-center gap-1 text-xs tabular-nums">
             <div className="me-auto" aria-live="polite">
-              <strong>{chart.points[current]!.label}</strong>{" "}
-              {rows.map((r, j) => (
-                <span key={j} className="me-2">
-                  <i
-                    style={{
-                      backgroundColor: palette(categorical ? current : j),
-                    }}
-                  />
-                  {r.name} {value(r.points[current]!)}
-                </span>
-              ))}
+              {rows.length === 1 &&
+              !chart.points[current]?.annotation &&
+              ["area", "line", "bars", "bar"].includes(chart.style) ? (
+                <div className="panel-reading">
+                  <strong>
+                    {chart.points[current]!.value == null
+                      ? "—"
+                      : format.format(chart.points[current]!.value!)}
+                  </strong>{" "}
+                  {chart.unit} <span>{chart.points[current]!.label}</span>
+                </div>
+              ) : (
+                <>
+                  <strong>{chart.points[current]!.label}</strong>{" "}
+                  {rows.map((r, j) => (
+                    <span key={j} className="me-2">
+                      <i
+                        style={{
+                          backgroundColor: palette(
+                            chart.style === "heatmap" ? 0 : categorical ? current : j,
+                          ),
+                        }}
+                      />
+                      {r.name} {value(r.points[current]!)}
+                    </span>
+                  ))}
+                </>
+              )}
             </div>
-            <Button
-              size="icon"
-              variant="ghost"
-              aria-label={t`Zoom out`}
-              disabled={zoom === 1}
-              onClick={() => setZoom(zoom - 1)}
-            >
-              <ZoomOut />
-            </Button>
-            <Button
-              size="icon"
-              variant="ghost"
-              aria-label={t`Zoom in`}
-              disabled={zoom === 4}
-              onClick={() => setZoom(zoom + 1)}
-            >
-              <ZoomIn />
-            </Button>
+            {chart.points.length > 24 && (
+              <>
+                <Button
+                  size="icon"
+                  variant="ghost"
+                  aria-label={t`Zoom out`}
+                  disabled={zoom === 1}
+                  onClick={() => setZoom(zoom - 1)}
+                >
+                  <ZoomOut />
+                </Button>
+                <Button
+                  size="icon"
+                  variant="ghost"
+                  aria-label={t`Zoom in`}
+                  disabled={zoom === 4}
+                  onClick={() => setZoom(zoom + 1)}
+                >
+                  <ZoomIn />
+                </Button>
+              </>
+            )}{" "}
           </figcaption>
           <div
             className="panel-plot"
@@ -155,43 +174,40 @@ export function DashboardChart({
               }
             }}
           >
-            <svg
-              className="panel-chart"
-              viewBox="0 0 600 280"
-              style={{ width: zoom * 100 + "%", height: zoom * 100 + "%" }}
-              aria-hidden="true"
-            >
-              {marks.map((m, k) => (
-                <path
-                  key={k}
-                  d={m.d}
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  fill={m.fill ? m.color : "none"}
-                  stroke={m.fill ? "none" : m.color}
-                  strokeWidth={m.width}
-                  opacity={m.i === current ? 1 : m.opacity}
-                  onPointerEnter={() => {
-                    if (m.i >= 0) setIndex(m.i);
-                  }}
-                  onPointerDown={() => {
-                    if (m.i >= 0) setIndex(m.i);
-                  }}
-                />
-              ))}
-            </svg>
+            <DashboardPlot
+              chart={chart}
+              feature={feature}
+              zoom={zoom}
+              current={current}
+              select={setIndex}
+              fmt={format}
+            />
           </div>
-          <div className="panel-legend text-xs text-muted-foreground">
-            {chart.points.map((p, i) =>
-              categorical || p.annotation || i === 0 || i === chart.points.length - 1 ? (
-                <span key={i}>
-                  {categorical && <i style={{ backgroundColor: palette(i) }} />}
-                  {p.label}
-                  {p.annotation ? " · " + p.annotation : ""}
-                </span>
-              ) : null,
-            )}
-          </div>
+          {chart.style !== "pie" && (
+            <div className="panel-legend text-xs text-muted-foreground">
+              {chart.points.map((p, i) =>
+                categorical ||
+                p.annotation ||
+                (!["line", "area", "bars", "bar", "mixed", "band", "radar", "heatmap"].includes(
+                  chart.style,
+                ) &&
+                  (i === 0 || i === chart.points.length - 1)) ? (
+                  <span key={i}>
+                    {categorical && <i style={{ backgroundColor: palette(i) }} />}
+                    {p.label}
+                    {chart.style === "funnel" && chart.points[0]!.value
+                      ? " " +
+                        format.format(
+                          Number(((100 * p.value!) / chart.points[0]!.value).toFixed(1)),
+                        ) +
+                        "%"
+                      : ""}
+                    {p.annotation ? " · " + p.annotation : ""}
+                  </span>
+                ) : null,
+              )}
+            </div>
+          )}
         </>
       )}
     </figure>
