@@ -133,3 +133,24 @@ las claves provisionadas, una conexión de solo lectura a los datos de identidad
 de PRE y transporte privado autenticado para Jarvis. Las pruebas usan el
 almacén cifrado del producto con claves efímeras y simulan la consulta Prisma.
 No certifican la identidad real ni la activación del canal.
+
+### Límites del emisor y conexión con la custodia
+
+Las dos firmas acreditan la custodia de servicio de las claves. El mismo
+proceso accede a ambas y no demuestra por sí solo que el Mico haya ejecutado
+un turno. Comprobar que cada almacén tiene una identidad y permisos distintos.
+Dos instancias del adaptador con las mismas credenciales no ofrecen aislamiento.
+Para exigir independencia de procesos se necesita un firmante separado para
+la clave del Mico.
+
+El alta y sus directorios deben pertenecer a otra cuenta y ser inmutables para
+el proceso emisor. Todas las réplicas deben ver el mismo archivo y registro
+persistente. Una copia, un cambio de permisos o un nuevo montaje pueden invalidar
+la evidencia incluso cuando su contenido coincide.
+
+El intermediario de Jarvis debe comprobar la solicitud y su sesión, proyectar
+solo los campos de la reserva de Agent y consultar el estado sin caché en cada
+paso. La respuesta de vigencia no lleva firma. Antes de usarla se requiere un
+canal privado autenticado en ambos sentidos y vinculado a la solicitud exacta.
+Mantenerlo separado del envío de turnos. No hay transporte instalado por esta
+biblioteca.
