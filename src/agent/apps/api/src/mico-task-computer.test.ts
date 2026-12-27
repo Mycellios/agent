@@ -12,6 +12,21 @@ import { type NativePreServices, nativePreHost } from "./centinela-pre-native.js
 import { type OpeningHost, requestPreOpening } from "./centinela-pre-opening.js";
 import { admitMicoTaskComputer } from "./mico-task-computer.js";
 
+const fixtureRepository = "qa-fixtures/example-api";
+const otherRepository = "qa-fixtures/other-api";
+
+vi.mock(import("node:crypto"), async (importOriginal) => {
+  const crypto = await importOriginal();
+  return {
+    ...crypto,
+    // Exercise the signed protocol with a synthetic repository. Other inputs use the real hash.
+    hash: (algorithm, data) =>
+      algorithm === "sha256" && data === fixtureRepository
+        ? "8f423f0bb4668faa61063d1b7dbcf0b29aa7ccf05ed85d6bcd47e78e00c63952"
+        : crypto.hash(algorithm, data),
+  };
+});
+
 const actor = { userId: "owner", spaceId: "space" } as never;
 const target = {
   kind: "bot",
@@ -355,7 +370,7 @@ async function nativeFixture() {
     sha: "a".repeat(40),
     imageDigest: `sha256:${"b".repeat(64)}`,
     manifestSha256: "c".repeat(64),
-    repository: "nodecodex-org/ataula",
+    repository: fixtureRepository,
     baseSha: "d".repeat(40),
     author: "operator",
     reviewer,
@@ -642,6 +657,9 @@ it.each([
   "unregistered",
   "wrong-pin",
   "wrong-base",
+  "wrong-repository",
+  "wrong-challenge-repository",
+  "wrong-receipt-repository",
   "wrong-proof",
   "revoked",
   "wrong-session",
@@ -666,7 +684,7 @@ it.each([
   const scope = {
     environment: "PRE",
     target: "nucleus:ataula:api",
-    repository: "nodecodex-org/ataula",
+    repository: scenario === "wrong-repository" ? otherRepository : fixtureRepository,
     requestId,
     reviewer: "cmy4zjjjfpbqaqn1vlt4ehyxu",
     expiresAt: Date.now() + (scenario === "expired" ? -1 : 60000),
@@ -677,7 +695,7 @@ it.each([
   } as const;
   const fields = [
     session,
-    scope.repository,
+    scenario === "wrong-challenge-repository" ? otherRepository : scope.repository,
     scenario === "wrong-base" ? "b".repeat(40) : scope.baseSha,
     scope.author,
     scope.operatorKey,
@@ -712,7 +730,14 @@ it.each([
             session: scenario === "wrong-session" ? randomUUID() : session,
             operatorKey: scope.operatorKey,
             opening: signed(
-              JSON.stringify(["qa-pre-open-v1", ...fields]),
+              JSON.stringify([
+                "qa-pre-open-v1",
+                session,
+                scenario === "wrong-receipt-repository" ? otherRepository : scope.repository,
+                scope.baseSha,
+                scope.author,
+                scope.operatorKey,
+              ]),
               scenario === "wrong-signature" ? operator : authority,
             ),
             changes: [],
@@ -773,7 +798,7 @@ it.each([
   const run = () =>
     requestPreOpening(
       host,
-      scenario === "injected" ? { requestId, author: "forged" } : { requestId },
+      scenario === "injected" ? { requestId, repository: otherRepository } : { requestId },
     );
   if (scenario === "ok") {
     await expect(run()).resolves.toEqual({ requestId, status: "opened" });
@@ -797,6 +822,8 @@ it.each([
       "unregistered",
       "wrong-pin",
       "wrong-base",
+      "wrong-repository",
+      "wrong-challenge-repository",
     ].includes(scenario)
   )
     expect(prove).not.toHaveBeenCalled();
@@ -805,6 +832,7 @@ it.each([
     expect(bindSession).toHaveBeenCalledBefore(prove);
   }
   if (scenario === "injected") expect(claimed).toBe(false);
+  if (scenario === "wrong-repository") expect(mock).not.toHaveBeenCalled();
   if (["revoked", "stop", "wrong-proof"].includes(scenario))
     expect(commands).toEqual(["status", "open"]);
   const count = mock.mock.calls.length;
