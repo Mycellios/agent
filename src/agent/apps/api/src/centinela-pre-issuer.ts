@@ -1,0 +1,228 @@
+// Unmounted PRE service. The trusted controller, never an HTTP request, supplies all capabilities.
+import { createPrivateKey, createPublicKey, hash, sign } from "node:crypto";
+import { constants } from "node:fs";
+import { open, readFile } from "node:fs/promises";
+import { isAbsolute, join } from "node:path";
+import type { SecretStore } from "@mycellios/adapter-kit";
+import { type PrismaClient, runAsTenant } from "@mycellios/db";
+import { z } from "zod";
+import {
+  type Claim,
+  claim,
+  consume,
+  identityBytes,
+  publicKey,
+  reservation,
+} from "./centinela-pre-identity.js";
+
+const enrollment = claim.omit({ challenge: true, issuedAt: true }).extend({
+  botCreatedAt: claim.shape.issuedAt,
+  notBefore: claim.shape.issuedAt,
+  issuerKey: claim.shape.reviewerKey,
+  generation: z.uuidv4(),
+});
+
+type KeySource = Readonly<{ store: Pick<SecretStore, "load">; ref: string; recordId: string }>;
+export interface PreIssuerHost {
+  // Independently provisioned by Mycellios PRE. Removing or replacing the file revokes it.
+  grantPath: string;
+  grantDigest: string;
+  prisma: Pick<PrismaClient, "bot">;
+  ledger: string;
+  issuer: KeySource;
+  mico: KeySource;
+  stop: AbortSignal;
+}
+
+function check(value: boolean): asserts value {
+  if (!value) throw new Error("PRE issuer denied");
+}
+
+// Canonical bytes prevent duplicate fields. Pin the generation as well as the content.
+async function readGrant(path: string, digest: string) {
+  check(isAbsolute(path));
+  const file = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+  try {
+    const info = await file.stat({ bigint: true });
+    check(info.isFile() && (info.mode & 0o022n) === 0n && info.size > 0n && info.size <= 4096n);
+    const buf = Buffer.alloc(4097);
+    const { bytesRead } = await file.read(buf);
+    const data = buf.subarray(0, bytesRead);
+    check(BigInt(bytesRead) === info.size && hash("sha256", data) === digest);
+    const grant = enrollment.parse(JSON.parse(data.toString("utf8")));
+    check(Buffer.from(JSON.stringify(grant)).equals(data));
+    return { grant, version: [info.dev, info.ino, info.ctimeNs].join(":") };
+  } finally {
+    await file.close();
+  }
+}
+
+async function privateSignature(
+  source: KeySource,
+  expected: string,
+  data: Buffer,
+  signal: AbortSignal,
+) {
+  signal.throwIfAborted();
+  check(
+    !!source.recordId && (source.ref.startsWith("v2:") || source.ref.startsWith("infisical:v1:")),
+  );
+  const key = createPrivateKey(
+    await source.store.load(source.ref, { recordId: source.recordId, signal }),
+  );
+  signal.throwIfAborted();
+  check(
+    key.asymmetricKeyType === "ed25519" &&
+      createPublicKey(key).export({ type: "spki", format: "pem" }) === expected,
+  );
+  return sign(null, data, key).toString("base64");
+}
+
+async function guarded<T>(signals: AbortSignal[], work: (signal: AbortSignal) => Promise<T>) {
+  const signal = AbortSignal.any([...signals, AbortSignal.timeout(10000)]);
+  let cancel = () => {};
+  try {
+    signal.throwIfAborted();
+    const stopped = new Promise<never>((_, reject) => {
+      cancel = () => reject(new Error("Stopped"));
+      signal.addEventListener("abort", cancel, { once: true });
+    });
+    return await Promise.race([stopped, work(signal)]);
+  } catch {
+    throw new Error("PRE issuer unavailable");
+  } finally {
+    signal.removeEventListener("abort", cancel);
+  }
+}
+
+// One instance per authenticated Jarvis reservation. Only public evidence leaves this boundary.
+export function preMicoIssuer(host: PreIssuerHost, trusted: z.input<typeof reservation>) {
+  const r = reservation.parse(trusted);
+  const { grantPath, grantDigest, ledger, prisma, stop } = host;
+  const issuer = { ...host.issuer };
+  const mico = { ...host.mico };
+  const start = Date.parse(r.createdAt);
+  const deadline = Date.parse(r.deadline);
+  const limit = Date.parse(r.identityLimit);
+  check(
+    start < deadline &&
+      deadline - start <= 120000 &&
+      issuer.store !== mico.store &&
+      issuer.ref !== mico.ref &&
+      issuer.recordId !== mico.recordId,
+  );
+
+  function current(signal: AbortSignal, end: number) {
+    stop.throwIfAborted();
+    signal.throwIfAborted();
+    const now = Date.now();
+    check(start <= now && now < end);
+  }
+
+  async function active(signal: AbortSignal, end: number) {
+    current(signal, end);
+    const { grant: g, version } = await readGrant(grantPath, grantDigest);
+    const keys = [g.reviewerKey, r.issuerKey, r.authorityKey, r.operatorKey, r.supervisorKey];
+    keys.forEach(publicKey);
+    check(
+      new Set(keys).size === keys.length &&
+        g.userId === r.userId &&
+        g.spaceId === r.spaceId &&
+        g.issuerKey === r.issuerKey &&
+        Date.parse(g.notBefore) <= start,
+    );
+    const until = Math.min(limit, Date.parse(g.expiresAt));
+    current(signal, until);
+    const bot = await runAsTenant(g, () =>
+      prisma.bot.findFirst({
+        where: {
+          id: g.reviewer,
+          userId: g.userId,
+          spaceId: g.spaceId,
+          archivedAt: null,
+          createdAt: new Date(g.botCreatedAt),
+          agentEngine: "pi",
+          space: { deletingAt: null, memberships: { some: { userId: g.userId, role: "owner" } } },
+        },
+        select: { id: true, userId: true, spaceId: true, createdAt: true },
+      }),
+    );
+    check(
+      bot !== null &&
+        bot.id === g.reviewer &&
+        bot.spaceId === g.spaceId &&
+        bot.userId === g.userId &&
+        bot.createdAt.toISOString() === g.botCreatedAt,
+    );
+    check((await readGrant(grantPath, grantDigest)).version === version);
+    current(signal, Math.min(end, until));
+    return { key: g.reviewerKey, until, version };
+  }
+
+  function stamp(c: Claim, version: string) {
+    return hash("sha256", JSON.stringify([c, version, grantDigest]));
+  }
+
+  return {
+    issue: () =>
+      guarded([stop], async (signal) => {
+        const { key, until, version } = await active(signal, deadline);
+        current(signal, Math.min(deadline, until));
+        const c = Object.freeze(
+          claim.parse({
+            environment: r.environment,
+            userId: r.userId,
+            spaceId: r.spaceId,
+            reviewer: r.reviewer,
+            reviewerKey: key,
+            challenge: r.challenge,
+            issuedAt: new Date().toISOString(),
+            expiresAt: new Date(until).toISOString(),
+          }),
+        );
+        await consume(ledger, r.challenge, stamp(c, version));
+        check((await active(signal, deadline)).version === version);
+        const issuerSignature = await privateSignature(
+          issuer,
+          r.issuerKey,
+          identityBytes("qa-pre-mico-identity-v1", c),
+          signal,
+        );
+        check((await active(signal, deadline)).version === version);
+        const proof = await privateSignature(
+          mico,
+          key,
+          identityBytes("qa-pre-mico-possession-v1", c),
+          signal,
+        );
+        check((await active(signal, deadline)).version === version);
+        return Object.freeze({ claim: c, issuerSignature, proof });
+      }),
+    lookup: (input: Claim, request: AbortSignal) =>
+      guarded([stop, request], async (signal) => {
+        const c = claim.parse(input);
+        const issued = Date.parse(c.issuedAt);
+        check(
+          c.challenge === r.challenge &&
+            c.userId === r.userId &&
+            c.spaceId === r.spaceId &&
+            issued >= start &&
+            issued < deadline &&
+            issued <= Date.now(),
+        );
+        const recorded = await readFile(join(ledger, `issuer-${r.challenge}`), "utf8");
+        const { key, until, version } = await active(signal, Date.parse(c.expiresAt));
+        check(recorded === stamp(c, version));
+        check(c.reviewerKey === key && Date.parse(c.expiresAt) === until);
+        return {
+          environment: r.environment,
+          userId: r.userId,
+          spaceId: r.spaceId,
+          reviewer: r.reviewer,
+          reviewerKey: key,
+          active: true,
+          validUntil: c.expiresAt,
+        };
+      }),
+  };
+}

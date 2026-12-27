@@ -4833,6 +4833,9 @@ the authority socket, operator identity or history to the Mico.
 Verify PRE Mico identity evidence only in the private controller with independently
 pinned keys, live revocation and a persistent challenge ledger. Keep the supervisor
 receipt key separate. Check centinela-pre-identity.test.ts.
+The inactive PRE identity issuer requires a separately pinned enrollment,
+tenant-scoped ownership checks and two isolated SecretStore instances. Never
+derive trust from a model or message token. Check centinela-pre-issuer.test.ts.
 
 ### Private daily summaries
 
