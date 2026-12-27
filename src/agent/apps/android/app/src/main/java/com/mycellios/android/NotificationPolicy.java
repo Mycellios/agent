@@ -13,8 +13,11 @@ public final class NotificationPolicy {
     if(!id(data.get("botId")) || !id(data.get("threadId")) || !id(data.get("spaceId")))return null;
     String group=data.get("groupId"),task=data.get("taskThreadId");
     if(group!=null && !id(group) || task!=null && !id(task))return null;
+    String look=data.get("lookRunId");
+    if(look!=null && (!id(look) || group!=null || !"completion".equals(data.get("kind"))))return null;
     String path=group!=null?"/agent/app/g/"+group:"/agent/app/"+data.get("botId");
-    return "https://www.mycellios.com"+path+"?noticeSpace="+data.get("spaceId")+(group==null && task!=null?"&task="+task:"");
+    return "https://www.mycellios.com"+path+"?noticeSpace="+data.get("spaceId")
+      +(group==null && task!=null?"&task="+task:"")+(look!=null?"&look="+look:"");
   }
   static String group(Map<String, String> data) {
     String group = data.get("groupId");
@@ -51,9 +54,10 @@ public final class NotificationPolicy {
       if(uri.getRawFragment()!=null || !uri.getRawPath().matches("/agent/app(?:/(?:g/)?[a-zA-Z0-9_-]{1,160})?"))return false;
       java.util.HashSet<String> used=new java.util.HashSet<>();
       if(uri.getRawQuery()!=null)for(String part:uri.getRawQuery().split("&",-1)){
-        String[] pair=part.split("=",-1); if(pair.length!=2 || !used.add(pair[0]) || !(pair[0].equals("noticeSpace")||pair[0].equals("task")||pair[0].equals("m")) || !id(pair[1]))return false;
+        String[] pair=part.split("=",-1); if(pair.length!=2 || !used.add(pair[0]) || !(pair[0].equals("noticeSpace")||pair[0].equals("task")||pair[0].equals("m")||pair[0].equals("look")) || !id(pair[1]))return false;
       }
-      return true;
+      return !used.contains("look") || (used.contains("noticeSpace") && !used.contains("m")
+        && uri.getRawPath().matches("/agent/app/[a-zA-Z0-9_-]{1,160}"));
     }catch(Exception e){return false;}
   }
   /** Event-specific system copy contains no Mico name, chat title or message. */

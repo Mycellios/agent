@@ -9419,3 +9419,55 @@ msgstr "それまでに起きなければ、{expires}に再開します"
 #: src/components/ConversationWaitRow.tsx
 msgid "Open execution"
 msgstr "実行を開く"
+
+msgid "Gmail"
+msgstr "Gmail"
+
+msgid "Calendar"
+msgstr "カレンダー"
+
+msgid "Gmail and Calendar"
+msgstr "Gmail とカレンダー"
+
+msgid "Starting point recorded"
+msgstr "初期状態を保存しました"
+
+msgid "No change"
+msgstr "変更なし"
+
+msgid "Source unavailable"
+msgstr "ソースを利用できません"
+
+msgid "Skipped by filter"
+msgstr "フィルターで除外"
+
+msgid "Look when something changes"
+msgstr "変更時に確認"
+
+msgid "Event checks are paused while proactive looks are off."
+msgstr "自動確認がオフの間、イベントの確認は一時停止します。"
+
+msgid "Choose which sources this Mico can check for changes."
+msgstr "この Mico が変更を確認できる情報源を選びます。"
+
+msgid "Event filter (optional)"
+msgstr "イベントフィルター（任意）"
+
+msgid "Save filter"
+msgstr "フィルターを保存"
+
+msgid "Recent event checks"
+msgstr "最近の確認履歴"
+
+msgid "No event checks yet."
+msgstr "確認履歴はまだありません。"
+
+
+msgid "A decision or risk needs your attention"
+msgstr "判断が必要な事項やリスクがあります"
+
+msgid "Check a new email update"
+msgstr "メールの新着情報を確認"
+
+msgid "Check a calendar update"
+msgstr "カレンダーの変更を確認"

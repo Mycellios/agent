@@ -237,6 +237,27 @@ suite("Web Push on isolated PostgreSQL", () => {
     `);
     return service.enqueue({ ...message, kind: "completion" }, context);
   }
+  it("sends one private proactive look target per device after repeated enqueues", async () => {
+    await register();
+    await db.pool.query(`
+      UPDATE runs SET status = 'completed';
+      INSERT INTO events (id, "runId", type, seq) VALUES ('event-done', 'run', 'run.completed', 2)
+    `);
+    const look = { ...message, kind: "completion" as const, lookRunId: "run" };
+    await service.enqueue(look, context);
+    await service.enqueue(look, context);
+    const rows = await pending();
+    expect(rows).toHaveLength(1);
+    expect(rows[0]?.ciphertext).not.toContain("lookRunId");
+    await due();
+    await service.deliver(rows[0]!.id);
+
+    expect(sender).toHaveBeenCalledOnce();
+    expect(JSON.parse(sender.mock.calls[0]![1])).toMatchObject({
+      id: "event-done", kind: "completion", lookRunId: "run", preview: false, title: "Mycellios",
+    });
+    expect(sender.mock.calls[0]![1]).not.toContain(message.body);
+  });
   it.each(["answered", "result read", "session", "member", "muted"])(
     "drops stale notifications after %s",
     async (condition) => {

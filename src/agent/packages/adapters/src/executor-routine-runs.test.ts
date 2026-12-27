@@ -1,4 +1,5 @@
 import type { AgentRunRequest } from "@mycellios/adapter-kit";
+import { PROACTIVE_LOOK_SOURCE } from "@mycellios/core";
 import type { AppendEventInput, Prisma } from "@mycellios/db";
 import { appendEventInTransaction } from "@mycellios/db";
 import { describe, expect, it, vi } from "vitest";
@@ -127,7 +128,7 @@ async function turn(
     run: {
       findUnique: vi.fn(async () => run),
       findUniqueOrThrow: vi.fn(async () => run),
-      findFirst: vi.fn(async () => null),
+      findFirst: vi.fn(async ({select}: {select?:{bot?:unknown}}) => select?.bot ? {bot:{notifyOnFinish:true},thread:{groupId:null,nextMessageSeq:3}}:null),
       count: vi.fn(async () => 0),
       updateMany: vi.fn(async ({ data }: { data: Record<string, unknown> }) => {
         Object.assign(run, data);
@@ -206,7 +207,7 @@ async function turn(
     botSecret: { findMany: vi.fn(async () => []) },
     agentSkill: { findMany: vi.fn(async () => []) },
     botSkillPin: { findMany: vi.fn(async () => []) },
-    scratchpadItem: { findMany: vi.fn(async () => []) },
+    scratchpadItem: { findMany: vi.fn(async () => []), create: async ({data}:{data:object})=>({...data,id:"pad",createdAt:new Date(),updatedAt:new Date()}) },
     externalEffect: {
       findMany: vi.fn(async () => []),
       findUnique: vi.fn(async () => null),
@@ -239,7 +240,9 @@ async function turn(
   const observe = vi.fn(async () => { throw new Error("capture interrupted"); });
   const act = vi.fn(async () => ({ completed: 1 }));
   const releaseScreen = vi.fn(async () => undefined);
+  const send=vi.fn(async()=>undefined);
   const executor = createRunExecutor({
+    notifications: {send},
     deploymentModelKey: "fixture-model-key",
     contextStrategy: "retrieval",
     prisma,
@@ -269,7 +272,7 @@ async function turn(
   await executor.continueRun(run.id, "worker-1");
   expect(runtimeRun).toHaveBeenCalled();
   const toolNames = (offered?.tools ?? []).map((tool) => tool.name);
-  return { observe, act, releaseScreen, offered: offered!, toolNames, results, enqueue, finalizeRun, prisma };
+  return { send, observe, act, releaseScreen, offered: offered!, toolNames, results, enqueue, finalizeRun, prisma };
 }
 
 describe("routine runs in their own conversation", () => {
@@ -391,6 +394,33 @@ describe("routine runs in their own conversation", () => {
     expect(results[0]).toEqual(expect.objectContaining({ error: ROUTINE_FAILURE_SURFACE_ERROR }));
   });
 
+  it.each(["immediate_risk","today"])("routes a scheduled look with %s attention", async attention=>{
+    const {send,finalizeRun,results}=await turn(MAIN,{
+      trigger:"routine", routine:{...routineRow,threadId:MAIN.id,notify:true,createdByTokenId:null,createdByTokenName:PROACTIVE_LOOK_SOURCE},
+      calls:[{name:"scratchpad_add",args:{title:"Decide on the invitation",attention}}],
+      reply:"Eva has invited you to the meeting. Can you attend?",
+    });
+    expect(results[0]).toHaveProperty("item");
+    const now=attention==="immediate_risk";
+    expect(finalized(finalizeRun).proactiveNotice).toMatchObject({notice:now?"look:now:mico":"look:today:mico",interrupt:now});
+    if(now) expect(send).toHaveBeenCalledWith(expect.objectContaining({lookRunId:"run-1",title:"Assistant"}),expect.anything());
+    else expect(send).not.toHaveBeenCalled();
+  });
+
+  it("checks for new actionable information before interrupting on a proactive look", async () => {
+    const { offered } = await turn(MAIN, {
+      trigger: "routine",
+      routine: {
+        ...routineRow,
+        threadId: MAIN.id,
+        createdByTokenId: null,
+        createdByTokenName: PROACTIVE_LOOK_SOURCE,
+      },
+    });
+    expect(offered.prompt).toContain("already raised");
+    expect(offered.prompt).toContain("lead with who did what");
+  });
+
   it("finishes a scheduled run with nothing new as a quiet run", async () => {
     const { offered, finalizeRun } = await turn(ROUTINE, {
       trigger: "routine",
@@ -398,6 +428,8 @@ describe("routine runs in their own conversation", () => {
       reply: "NO_RESPONSE",
     });
     expect(offered.instructions).toContain(ROUTINE_SILENT_REPLY_GUIDANCE.slice(0, 60));
+    expect(offered.prompt).toContain("Group related changes");
+    expect(offered.prompt).not.toContain("already raised");
     expect(finalized(finalizeRun)).toEqual(
       expect.objectContaining({ outcome: "completed", blocks: [], quiet: true }),
     );
@@ -413,6 +445,7 @@ describe("routine runs in their own conversation", () => {
       reply: "NO_RESPONSE",
     });
     expect(offered.instructions).not.toContain(ROUTINE_SILENT_REPLY_GUIDANCE.slice(0, 60));
+    expect(offered.prompt).not.toContain("phone preview");
     expect(finalized(finalizeRun)).toEqual(expect.objectContaining({ quiet: false }));
     expect((finalized(finalizeRun).blocks as unknown[]).length).toBeGreaterThan(0);
   });

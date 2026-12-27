@@ -60,6 +60,7 @@ type PushPayload = {
   spaceId: string;
   groupId?: string;
   taskThreadId?: string;
+  lookRunId?: string;
   tag: string;
   expiresAt: number;
 };
@@ -84,6 +85,8 @@ export function parsePushPayload(value: unknown, now = Date.now()): PushPayload 
       (v) => typeof v === "string" && ID.test(v),
     ) ||
     [p.groupId, p.taskThreadId].some((id) => id !== undefined && (typeof id !== "string" || !ID.test(id))) ||
+    (p.lookRunId !== undefined && (typeof p.lookRunId !== "string" || !ID.test(p.lookRunId) ||
+      p.kind !== "completion" || p.groupId !== undefined || p.suggestion === true)) ||
     typeof p.id !== "string" ||
     p.id.length > 400 ||
     typeof p.title !== "string" ||
@@ -123,7 +126,7 @@ export function pushNotification(p: PushPayload, scopeUrl: string, language: str
   };
 }
 export function pushChatUrl(
-  p: Pick<PushPayload, "botId" | "groupId" | "spaceId" | "taskThreadId" | "suggestion">,
+  p: Pick<PushPayload, "botId" | "groupId" | "spaceId" | "taskThreadId" | "suggestion" | "lookRunId">,
   scopeUrl: string,
 ) {
   const url = new URL(
@@ -137,6 +140,7 @@ export function pushChatUrl(
     url.searchParams.set("followUps", "list");
   }
   if (!p.groupId && p.taskThreadId) url.searchParams.set("task", p.taskThreadId);
+  if (p.lookRunId) url.searchParams.set("look", p.lookRunId);
   return url.href;
 }
 

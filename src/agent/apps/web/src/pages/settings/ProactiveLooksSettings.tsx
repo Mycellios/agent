@@ -1,7 +1,7 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { useLingui } from "@lingui/react/macro";
-import { PROACTIVE_FOCUS_MAX_LENGTH, type Bot, type ProactiveFrequency, type ProactiveLookState } from "@mycellios/contracts";
-import { Button, Input, OptionSelect, Switch } from "@mycellios/ui-web";
+import { PROACTIVE_FOCUS_MAX_LENGTH, type Bot, type ProactiveFrequency, type ProactiveLookState, type ProactiveLookUpdate } from "@mycellios/contracts";
+import { Button, Disclosure, Input, OptionSelect, Switch } from "@mycellios/ui-web";
 import { SettingsGroup, SettingsRow } from "../../components/SettingsRows";
 import { useSpaceRpc } from "../../lib/space-rpc";
 import type { RpcClient } from "../../lib/rpc";
@@ -13,6 +13,7 @@ import type { RpcClient } from "../../lib/rpc";
 export function ProactiveLooksSettings({ bots }: { bots: Bot[] }) {
   const { t } = useLingui(), client = useSpaceRpc();
   const proactive = client.proactive;
+  const filterId = useId(), focusId = useId();
   const [botId, setBotId] = useState(bots[0]?.id ?? "");
   const selected = bots.some((bot) => bot.id === botId) ? botId : bots[0]?.id ?? "";
   const [loaded, setLoaded] = useState<{ client: RpcClient; botId: string; state: ProactiveLookState } | null>(null);
@@ -20,17 +21,18 @@ export function ProactiveLooksSettings({ bots }: { bots: Bot[] }) {
   const [saving, setSaving] = useState(false), lock = useRef(false);
   // An unsaved edit of the focus; null while the saved text is shown.
   const [focusDraft, setFocusDraft] = useState<string | null>(null);
+  const [filterDraft, setFilterDraft] = useState<string | null>(null);
   const state = loaded?.client === client && loaded.botId === selected ? loaded.state : null;
   useEffect(() => {
     if (!proactive || !selected) return;
-    let gone = false; setError(""); setNotice(""); setFocusDraft(null);
+    let gone = false; setError(""); setNotice(""); setFocusDraft(null); setFilterDraft(null);
     void proactive.status({ botId: selected }).then(
       (next) => { if (!gone) setLoaded({ client, botId: selected, state: next }); },
       () => { if (!gone) setError(t`Could not load the proactive look.`); });
     return () => { gone = true; };
   }, [client, selected]);
   if (!proactive || bots.length === 0) return null;
-  async function change(patch: { enabled?: boolean; every?: ProactiveFrequency; focus?: string }) {
+  async function change(patch: Omit<ProactiveLookUpdate, "botId">) {
     if (lock.current || !state) return false;
     lock.current = true; setSaving(true); setError(""); setNotice("");
     try {
@@ -55,6 +57,14 @@ export function ProactiveLooksSettings({ bots }: { bots: Bot[] }) {
   const looksToday = state?.looksToday ?? 0, dailyLimit = state?.dailyLimit ?? 0;
   const focus = focusDraft ?? state?.focus ?? "";
   const focusDirty = state !== null && focusDraft !== null && focusDraft.trim() !== state.focus;
+  const eventSources = state?.eventSources;
+  const paused = !state?.enabled || !!state.pausedReason;
+  const eventDisabled = saving || !available || !!state?.unreadable || paused;
+  const sourceNames = { gmail: t`Gmail`, calendar: t`Calendar` };
+  const outcomeNames = {
+    baseline: t`Starting point recorded`, changed: t`Change detected`, unchanged: t`No change`,
+    unavailable: t`Source unavailable`, filtered: t`Skipped by filter`,
+  };
   const frequencies: { value: ProactiveFrequency; label: string }[] = [
     { value: "hourly", label: t`Every hour` },
     { value: "every_4h", label: t`Every 4 hours` },
@@ -71,17 +81,51 @@ export function ProactiveLooksSettings({ bots }: { bots: Bot[] }) {
       {state?.pausedReason === "inactive" && <p role="status" className="text-sm">{t`Paused: you have not used Mycellios for two weeks. Turn it on again when you want it back.`}</p>}
       {state?.pausedReason === "unanswered" && <p role="status" className="text-sm">{t`Paused: the last two messages got no answer. Turn it on again when you want it back.`}</p>}
     </div>
-    <SettingsRow label={t`Look on its own`}
+    <SettingsRow layout="inline" label={t`Look on its own`}
       description={state ? t`${looksToday} of ${dailyLimit} looks used in the last 24 hours. Run now does not count.` : undefined}
       control={<Switch aria-label={t`Look on its own`} checked={state?.enabled ?? false} disabled={!state || saving || !available || state.unreadable}
         onCheckedChange={(enabled) => void change({ enabled })} />} />
     <SettingsRow label={t`How often`}
       control={<OptionSelect aria-label={t`How often`} value={state?.every ?? "daily"} disabled={!state || saving || !available || state.unreadable}
         options={frequencies} onValueChange={(value) => { const every = frequencies.find((item) => item.value === value)?.value; if (every) void change({ every }); }} />} />
+    {eventSources && <>
+      <div className="space-y-1 px-4 py-3">
+        <h4 className="text-sm font-medium">{t`Look when something changes`}</h4>
+        <p className="text-sm text-muted-foreground">{paused ? t`Event checks are paused while proactive looks are off.` :
+          t`Choose which sources this Mico can check for changes.`}</p>
+      </div>
+      {(["gmail", "calendar"] as const).map(source => <SettingsRow key={source} layout="inline" label={sourceNames[source]} control={
+        <Switch className="max-md:after:-inset-y-[13px]" aria-label={sourceNames[source]} checked={eventSources.includes(source)}
+          disabled={eventDisabled} onCheckedChange={on => void change({
+            eventSources: on ? [...eventSources, source] : eventSources.filter(current => current !== source),
+          })} />} />)}
+      <div className="space-y-2 px-4 py-3">
+        <label htmlFor={filterId} className="block text-sm">
+          {t`Event filter (optional)`}
+          <Input id={filterId} value={filterDraft ?? state?.eventFilter ?? ""} maxLength={200} disabled={eventDisabled}
+            className="mt-1 max-md:min-h-11" onChange={event => setFilterDraft(event.target.value)} />
+        </label>
+        {filterDraft !== null && filterDraft !== (state?.eventFilter ?? "") && <div className="flex flex-wrap gap-2">
+          <Button variant="ghost" size="sm" className="max-md:min-h-11" disabled={saving} onClick={() => setFilterDraft(null)}>{t`Discard`}</Button>
+          <Button size="sm" className="max-md:min-h-11" disabled={eventDisabled}
+            onClick={() => void change({ eventFilter: filterDraft }).then(saved => { if (saved) setFilterDraft(null); })}>{t`Save filter`}</Button>
+        </div>}
+      </div>
+    </>}
+    {state?.recentEvents && <Disclosure collapsibleInSettings key={selected} className="px-4 py-2" summaryClassName="min-h-11" summary={t`Recent event checks`}>
+      {state.recentEvents.length ? <ul className="divide-y divide-border">
+        {state.recentEvents.map((event, index) => <li key={`${event.at}-${event.source}-${index}`} className="flex flex-wrap items-baseline justify-between gap-x-3 py-2 text-sm">
+          <span>{sourceNames[event.source]} · {outcomeNames[event.outcome]}</span>
+          <time className="text-xs text-muted-foreground" dateTime={event.at}>{new Date(event.at).toLocaleString()}</time>
+        </li>)}
+      </ul> : <p className="py-2 text-sm text-muted-foreground">{t`No event checks yet.`}</p>}
+    </Disclosure>}
     <div className="space-y-3 px-4 py-3">
-      <Input aria-label={t`What to watch (optional)`} placeholder={t`My inbox, customers waiting for a reply`} value={focus}
+      <label htmlFor={focusId} className="block text-sm">{t`What to watch (optional)`}
+        <Input id={focusId} className="mt-1 max-md:min-h-11" aria-label={t`What to watch (optional)`} value={focus}
         maxLength={PROACTIVE_FOCUS_MAX_LENGTH} disabled={!state || saving || !available || state.unreadable}
         onChange={(event) => setFocusDraft(event.target.value)} />
+      </label>
       <div className="flex flex-wrap justify-end gap-2">
         <Button variant="ghost" size="sm" disabled={saving || !focusDirty} onClick={() => setFocusDraft(null)}>{t`Discard`}</Button>
         <Button variant="ghost" size="sm" disabled={saving || !focusDirty || !available}
