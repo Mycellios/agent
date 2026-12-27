@@ -24,7 +24,7 @@ function windowChrome(platform: NodeJS.Platform) {
     // Keep in sync with webDarkTokens.background from @mycellios/ui-tokens (asserted in tests).
     // Do not import that package here: desktop packs compiled JS only and ui-tokens is a
     // TypeScript source / devDependency.
-    backgroundColor: "#202023",
+    backgroundColor: "#0a0a0a",
     show: true,
     autoHideMenuBar: true,
     // Windows and Linux use the standard OS title bar, above the page.

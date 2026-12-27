@@ -3430,8 +3430,9 @@
 
 - This development fork presents Mycellios Agent. Shared product names, API origins and asset
   paths live in `packages/contracts/src/product-brand.ts`; semantic forest/paper
-  colors remain in `packages/ui-tokens/src/index.ts`. Web overrides must not
-  replace the shared forest/paper surfaces with upstream monochrome colors. Generate its CSS with
+  colors remain in `packages/ui-tokens/src/index.ts`. Web and Desktop use the shared
+  forest/paper light palette and a deeper neutral dark palette with its own chat canvas.
+  Keep native appearance and custom chat color preferences independent. Generate its CSS with
   `npm run generate --workspace @mycellios/ui-tokens`. Preserve upstream license notices
   and internal storage/protocol identifiers when changing visible branding.
   Declare the startup Geist font in `apps/web/package.json`; ship its OFL notice
@@ -3565,8 +3566,8 @@
   hosted sign-in and mobile aligned, and preserve explicit light or dark choices.
   The Android host selects the native light or night theme through resources so
   WebView receives the device scheme. Keep both schemes declared in the app HTML.
-- The web fork uses the Mycellios forest/paper palette; this supersedes the
-  upstream monochrome appearance rule below. Preserve semantic status colors.
+- The web fork uses the Mycellios forest/paper light palette and neutral dark
+  surfaces. Preserve semantic status colors.
   Marketplace, Tasks, Schedule and Usage inherit the same semantic surfaces
   as chat. Keep page-specific accents separate from the shared surfaces.
 - Keep horizontal scrolling inside wide code/table blocks, never on the whole

@@ -676,7 +676,7 @@ export const Composer = memo(function Composer({
       onDragOver={handleDragOver}
       onDragLeave={handleDragLeave}
       onDrop={handleDrop}
-      className={`relative z-30 m-0 min-w-0 border-0 px-3 pb-4 pt-0 md:px-[max(1.5rem,calc((100%_-_48rem)/2))] md:pb-6 [&>*]:pointer-events-auto ${fileDragActive ? "pointer-events-auto" : "pointer-events-none"} ${
+      className={`rk-composer relative z-30 m-0 min-w-0 border-0 px-3 pb-4 pt-0 md:px-[max(1.5rem,calc((100%_-_48rem)/2))] md:pb-6 [&>*]:pointer-events-auto ${fileDragActive ? "pointer-events-auto" : "pointer-events-none"} ${
         draggingFiles ? "rounded-[14px] ring-2 ring-inset ring-ring" : ""
       }`}
     >
@@ -889,7 +889,7 @@ export const Composer = memo(function Composer({
         ref={composerBarRef}
         data-testid="composer-bar"
         data-expanded={expanded}
-        className={`relative isolate grid grid-cols-[auto_minmax(0,1fr)_auto] content-end items-center border border-border pe-2.5 ps-3 transition-colors focus-within:border-input max-md:rounded-3xl max-md:border-transparent max-md:bg-muted max-md:pe-2 max-md:ps-2 max-md:focus-within:border-transparent ${desktopVoice ? "rounded-xl bg-card" : voice.state ? "rounded-[26px] bg-muted/70" : "rounded-[26px] bg-background"} ${
+        className={`rk-composer-surface relative isolate grid grid-cols-[auto_minmax(0,1fr)_auto] content-end items-center border border-border pe-2.5 ps-3 transition-colors focus-within:border-input max-md:rounded-3xl max-md:border-transparent max-md:bg-muted max-md:pe-2 max-md:ps-2 max-md:focus-within:border-transparent ${desktopVoice ? "rounded-xl bg-card" : voice.state ? "rounded-[26px] bg-muted/70" : "rounded-[26px] bg-background"} ${
           expanded ? "gap-x-2 gap-y-2 pb-[9px] pt-3" : "gap-x-3.5 py-[9px]"
         }`}
       >
@@ -910,7 +910,7 @@ export const Composer = memo(function Composer({
           ref={attachButtonRef}
           aria-label={t`Add to message`}
           disabled={disabled || desktopVoice}
-          className={`col-start-1 size-10 shrink-0 rounded-full border-0 text-foreground transition-colors hover:bg-accent max-md:-ms-1.5 md:size-7 md:bg-muted md:text-muted-foreground md:hover:text-foreground ${
+          className={`rk-composer-utility col-start-1 size-10 shrink-0 rounded-full border-0 text-foreground transition-colors hover:bg-accent max-md:-ms-1.5 md:size-7 md:bg-muted md:text-muted-foreground md:hover:text-foreground ${
             expanded ? "row-start-2" : ""
           }`}
         >
@@ -1114,7 +1114,7 @@ export const Composer = memo(function Composer({
           {!voice.state ? running && busyMessages && !canSend ? (
             <Button type="button" variant="ghost" size="icon" aria-label={t`Stop`} data-guest-allowed
               title={t`Stop`} disabled={sending} onClick={() => void onStop()}
-              className="rk-chat-control size-10 shrink-0 rounded-full bg-foreground text-background hover:bg-foreground/85 hover:text-background md:size-7">
+              className="rk-chat-control rk-composer-primary size-10 shrink-0 rounded-full bg-foreground text-background hover:bg-foreground/85 hover:text-background md:size-7">
               <Square size={12} strokeWidth={0} fill="currentColor" className="max-md:size-3.5" aria-hidden />
             </Button>
           ) : !running && !canSend && onOpenVoice && sideQuestionBotId && !sending && !disabled && (!onCall || voiceConversationActive) ? (
@@ -1124,7 +1124,7 @@ export const Composer = memo(function Composer({
               title={voiceConversationActive ? t`End voice conversation` : t`Start voice conversation`}
               disabled={reviewedVoice.stage !== "closed" || (voiceConversationActive && !onCloseVoice)}
               onClick={() => voiceConversationActive ? onCloseVoice?.() : onOpenVoice()}
-              className="size-10 shrink-0 rounded-full bg-foreground text-background hover:bg-foreground/85 hover:text-background md:size-7">
+              className="rk-composer-primary size-10 shrink-0 rounded-full bg-foreground text-background hover:bg-foreground/85 hover:text-background md:size-7">
               {voiceConversationActive ? <X size={16} className="max-md:size-5" aria-hidden /> : <AudioLines size={16} className="max-md:size-5" aria-hidden />}
             </Button>
           ) : (

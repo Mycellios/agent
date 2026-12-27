@@ -124,8 +124,8 @@ export function DirectChat({ rpc, user, space, id, draft, projectId, onMenu, onC
           : <p className="m-auto">{t`Loading…`}</p>
           : !messages.length && !busy && <h2 className="m-auto text-xl font-medium">{t`Write to start`}</h2>}
         {messages.map((message, index) => <p key={index} dir="auto"
-          className={`whitespace-pre-wrap break-words text-[15px] leading-relaxed ${message.role === "user" ? "ms-auto max-w-[85%] rounded-2xl bg-muted px-4 py-2" : ""}`}>{message.text}</p>)}
-        {busy && <><p className="ms-auto max-w-[85%] whitespace-pre-wrap break-words rounded-2xl bg-muted px-4 py-2">{text}</p>
+          className={`whitespace-pre-wrap break-words text-[15px] leading-relaxed ${message.role === "user" ? "rk-direct-user-bubble ms-auto max-w-[85%] rounded-2xl bg-muted px-4 py-2" : ""}`}>{message.text}</p>)}
+        {busy && <><p className="rk-direct-user-bubble ms-auto max-w-[85%] whitespace-pre-wrap break-words rounded-2xl bg-muted px-4 py-2">{text}</p>
           <span role="status">{t`Loading…`}</span></>}
         <div ref={bottom} />
       </div>
@@ -151,7 +151,7 @@ export function DirectChat({ rpc, user, space, id, draft, projectId, onMenu, onC
           : t`Personal models are unavailable. Retry or choose a Mycellios model.`}</span>}
         {!awaitingReply && model?.billing === "credits" && balance === 0 && <span role="status">{t`No Credits available. Choose a free model or a personal provider.`}</span>}
       </div>
-      <div className="flex items-end gap-2 rounded-3xl border bg-background p-2">
+      <div className="rk-composer-surface flex items-end gap-2 rounded-3xl border bg-background p-2">
         <Textarea aria-label={t`Write to start`} placeholder={t`Write to start`} value={busy ? "" : text} maxLength={16000}
           disabled={busy || !ready || full} rows={1} className="max-h-48 min-h-10 flex-1 resize-none border-0 shadow-none"
           onChange={e => {

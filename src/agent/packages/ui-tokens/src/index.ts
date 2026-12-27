@@ -161,15 +161,55 @@ export type WebColorTokens = ColorTokens & {
   skillCode: string;
   workspaceTaskBlue: string;
 
+  chatCanvas: string;
+  chatUserBorder: string;
+  chatComposer: string;
+  chatComposerBorder: string;
+
   primaryHover: string;
   primaryDisabled: string;
 };
 
 /**
  * Web and Electron inherit the shared Mycellios palette.
- * Workspace accents and pointer interaction states are web-only additions.
+ * Web and Electron also use their own dark surfaces, chat layers, and pointer states.
  */
 export const webDarkOverrides = {
+  background: "#0a0a0a",
+  dialog: "#171717",
+  foreground: "#fafafa",
+  card: "#171717",
+  cardForeground: "#fafafa",
+  popover: "#171717",
+  popoverForeground: "#fafafa",
+  glassFill: "#171717",
+  glassStroke: "rgba(255, 255, 255, 0.07)",
+  primary: "#e5e5e5",
+  primaryForeground: "#171717",
+  secondary: "#262626",
+  secondaryForeground: "#fafafa",
+  chatCanvas: "#151515",
+  chatUser: "#262626",
+  chatUserForeground: "#e3e3e3",
+  chatUserBorder: "rgba(255, 255, 255, 0.06)",
+  chatComposer: "#1f1f1f",
+  chatComposerBorder: "rgba(250, 250, 250, 0.09)",
+  muted: "#171717",
+  mutedForeground: "#acacac",
+  faintForeground: "#8f8f8f",
+  accent: "#262626",
+  accentForeground: "#fafafa",
+  border: "rgba(255, 255, 255, 0.07)",
+  input: "#737373",
+  ring: "#737373",
+  sidebar: "#171717",
+  sidebarForeground: "#fafafa",
+  sidebarBorder: "rgba(255, 255, 255, 0.07)",
+  sidebarAccent: "#262626",
+  sidebarAccentForeground: "#fafafa",
+  scrollbar: "#262626",
+  scrollbarHover: "#404040",
+
   workspaceTaskBlue: "#6ba9ff",
   skillCode: "#2465a7",
   skillDesign: "#b93e80",
@@ -177,12 +217,17 @@ export const webDarkOverrides = {
   skillDocument: "#7556d5",
   skillForeground: "#ffffff",
 
-  primaryHover: "#D7D7DD",
-  primaryDisabled: "#EEEEEF21",
+  primaryHover: "#d4d4d4",
+  primaryDisabled: "#fafafa21",
   destructiveFill: "#CF2B35",
 } as const satisfies Partial<WebColorTokens>;
 
 export const webLightOverrides = {
+  chatCanvas: lightTokens.background,
+  chatUserBorder: "transparent",
+  chatComposer: lightTokens.background,
+  chatComposerBorder: lightTokens.border,
+
   workspaceTaskBlue: "#006ad4",
   skillCode: "#2465a7",
   skillDesign: "#b93e80",

@@ -234,7 +234,7 @@ describe("tokens.css", () => {
 });
 
 describe("web palette", () => {
-  // Keep the shared Mycellios palettes in sync; web adds only interaction states.
+  // Pin the native palette independently of the Web and Electron overrides.
   const mobileDark = {
   background: "#202023",
   dialog: "#2A2A2E",
@@ -349,11 +349,14 @@ describe("web palette", () => {
     expect(css).toContain(`--muted-foreground: ${webDarkTokens.mutedForeground.toLowerCase()};`);
     expect(css).toContain(`--muted-foreground: ${webLightTokens.mutedForeground.toLowerCase()};`);
     expect(webLightTokens.background).toBe(lightTokens.background);
-    expect(webDarkTokens.background).toBe(darkTokens.background);
+    expect(webLightTokens.chatCanvas).toBe(webLightTokens.background);
+    expect(webDarkTokens.background).toBe("#0a0a0a");
+    expect(webDarkTokens.chatCanvas).toBe("#151515");
+    expect(css).toContain(`--chat-canvas: ${webDarkTokens.chatCanvas};`);
   });
 
   it.each([
-    ["dark", webDarkTokens, { primaryHover: "#D7D7DD", primaryDisabled: "#EEEEEF21" }],
+    ["dark", webDarkTokens, { primaryHover: "#d4d4d4", primaryDisabled: "#fafafa21" }],
     ["light", webLightTokens, { primaryHover: "#344438", primaryDisabled: "#1E2A2226" }],
   ] as const)("gives the %s primary fill web-only hover and disabled states", (_, web, states) => {
     expect(web).toMatchObject(states);
@@ -361,6 +364,21 @@ describe("web palette", () => {
     expect(css).toContain(`--primary-hover: ${states.primaryHover.toLowerCase()};`);
     expect(css).toContain(`--primary-disabled: ${states.primaryDisabled.toLowerCase()};`);
     expect("primaryHover" in darkTokens || "primaryHover" in lightTokens).toBe(false);
+  });
+});
+
+describe("web dark chat contrast", () => {
+  it.each(["chatCanvas", "chatComposer", "accent"] as const)(
+    "keeps secondary and tertiary text readable on %s",
+    (surface) => {
+      expect(contrastRatio(webDarkTokens.mutedForeground, webDarkTokens[surface])).toBeGreaterThanOrEqual(4.5);
+      expect(contrastRatio(webDarkTokens.faintForeground, webDarkTokens[surface])).toBeGreaterThanOrEqual(4.5);
+    },
+  );
+
+  it("keeps the input border and primary hover readable", () => {
+    expect(contrastRatio(webDarkTokens.input, webDarkTokens.chatComposer)).toBeGreaterThanOrEqual(3);
+    expect(contrastRatio(webDarkTokens.primaryForeground, webDarkTokens.primaryHover)).toBeGreaterThanOrEqual(4.5);
   });
 });
 

@@ -5172,7 +5172,7 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
       data-testid="shell-root"
       data-qa="app-shell"
       data-ready={shellReady}
-      className={`${marketplaceView ? "rk-task-shell rk-market-shell" : usageView ? "rk-task-shell rk-usage-shell" : scheduleView ? "rk-task-shell rk-schedule-shell" : taskView ? "rk-task-shell" : ""} relative flex h-full min-h-0 min-w-0 overflow-clip bg-background text-foreground/90 [&[data-resizing-sidebar]_*[data-slot=sidebar-gap]]:transition-none [&[data-resizing-sidebar]_*[data-slot=sidebar-container]]:transition-none`}
+      className={`${marketplaceView ? "rk-task-shell rk-market-shell" : usageView ? "rk-task-shell rk-usage-shell" : scheduleView ? "rk-task-shell rk-schedule-shell" : taskView ? "rk-task-shell" : ""} relative flex h-full min-h-0 min-w-0 overflow-clip bg-background text-foreground/90 dark:text-foreground [&[data-resizing-sidebar]_*[data-slot=sidebar-gap]]:transition-none [&[data-resizing-sidebar]_*[data-slot=sidebar-container]]:transition-none`}
       onTouchStartCapture={(event) => {
         if (
           mobileSidebarOpen ||
@@ -5235,7 +5235,7 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
         data-collapsed={miniSidebar ? "true" : "false"}
         className={
           isMobileSidebar
-            ? `absolute inset-0 z-40 flex w-full max-w-none shrink-0 flex-col bg-background transition-transform duration-150 ease-out motion-reduce:transition-none ${mobileSidebarOpen ? "translate-x-0" : "-translate-x-full rtl:translate-x-full"}`
+            ? `absolute inset-0 z-40 flex w-full max-w-none shrink-0 flex-col bg-background transition-transform duration-150 ease-out dark:bg-sidebar motion-reduce:transition-none ${mobileSidebarOpen ? "translate-x-0" : "-translate-x-full rtl:translate-x-full"}`
             : "h-full overflow-hidden border-sidebar-border"
         }
       >
@@ -5388,6 +5388,8 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
       <main
         ref={conversationElement}
         data-shell-main
+        data-workspace-page={(!directView && (networkView || libraryView || memoryView || marketplaceView ||
+          usageView || scheduleView || taskView || workflowView || routineView)) || undefined}
         aria-hidden={(mobileSidebarOpen || (isMobileSidebar && (reviewWorkspace?.open || decisionPanelOpen))) || undefined}
         inert={mobileSidebarOpen || (isMobileSidebar && (reviewWorkspace?.open || decisionPanelOpen))}
         className="rk-chat-canvas relative isolate flex min-w-0 flex-1 flex-col bg-background"

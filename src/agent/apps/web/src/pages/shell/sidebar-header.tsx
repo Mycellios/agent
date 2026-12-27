@@ -148,7 +148,7 @@ export function SidebarHeader({
         : `${hiddenTitleBar ? "app-drag" : ""} rk-sidebar-topbar shrink-0 items-center gap-1 ${mini ? "flex flex-col px-1 py-2" : "grid grid-cols-[minmax(0,1fr)_auto] px-2"}`}
     >
       {mobile ? <Button variant="floating" size="icon-lg" className="size-11 shrink-0 rounded-full" aria-label={onOpenNavigation ? t`Workspace navigation` : t`Close navigation`} onClick={onOpenNavigation ?? (() => setMobileSidebarOpen(false))}><PanelLeftOpen size={22} /></Button> : null}
-      {mobile ? <div className="min-w-0 flex-1 max-[359px]:order-last max-[359px]:basis-full"><ServerConnections mobile /></div> : null}
+      {mobile ? <div className="min-w-0 max-w-full flex-auto max-[500px]:order-last max-[500px]:basis-full"><ServerConnections mobile /></div> : null}
       <div className={compact ? "flex min-w-0 flex-1 items-center gap-1" : `relative flex shrink-0 items-center ${mobile ? "gap-2" : "gap-0.5"} ${mini ? "flex-col" : mobile ? "ms-auto" : "col-span-2 w-full justify-end"}`}>
         {!mini ? <div className={compact ? "flex shrink-0 items-center gap-1" : "hidden items-center md:flex"} data-guest-allowed>
           <IconTooltip label={t`Back`}><Button variant="ghost" size="icon-sm" className="app-no-drag size-7" aria-label={t`Back`} disabled={!history.canBack} onClick={history.back}><ArrowLeft size={15} /></Button></IconTooltip>

@@ -292,7 +292,7 @@ export function ComposerVoiceButton({ voice, disabled }: { voice: ReturnType<typ
   const { t } = useLingui();
   const recording = voice.state?.phase === "recording" && voice.preparing === null;
   return <Button type="button" variant="ghost" size="icon"
-    className="size-10 shrink-0 rounded-full bg-muted text-muted-foreground transition-[transform,color] hover:bg-accent hover:text-foreground active:scale-95 motion-reduce:transition-none max-md:bg-transparent max-md:text-foreground md:size-7"
+    className="rk-composer-utility size-10 shrink-0 rounded-full bg-muted text-muted-foreground transition-[transform,color] hover:bg-accent hover:text-foreground active:scale-95 motion-reduce:transition-none max-md:bg-transparent max-md:text-foreground md:size-7"
     aria-label={recording ? t`Stop recording` : t`Dictate message`}
     title={recording ? t`Stop recording` : t`Dictate message`}
     disabled={voice.state ? !recording : disabled}
