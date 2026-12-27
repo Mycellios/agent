@@ -357,37 +357,49 @@ const PLAIN_KEYWORDS = new Set([
   "type",
 ]);
 
-const UNICODE_ONLY_PATTERN = /\\(?:p\{|P\{|u\{)/;
+// An odd number of backslashes, so an escaped backslash before "p{" does not count.
+const UNICODE_ONLY_PATTERN = /(?<!\\)(?:\\\\)*\\(?:p\{|P\{|u\{)/;
+
+function compileUnicodePattern(pattern: string): RegExp | undefined {
+  try {
+    return new RegExp(pattern, "u");
+  } catch {
+    return undefined;
+  }
+}
 
 function isJsonObject(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-/** Whether any part of the schema keeps a Unicode pattern or a reference. */
-function hasUnicodePatternOrRef(schema: unknown): boolean {
-  if (Array.isArray(schema)) return schema.some(hasUnicodePatternOrRef);
+/** Whether any part of the schema still depends on how Zod reads Unicode patterns. */
+function needsOriginalSchema(schema: unknown): boolean {
+  if (Array.isArray(schema)) return schema.some(needsOriginalSchema);
   if (!isJsonObject(schema)) return false;
-  if (typeof schema.$ref === "string") return true;
+  if (typeof schema.$ref === "string" || schema.patternProperties !== undefined) return true;
   if (typeof schema.pattern === "string" && UNICODE_ONLY_PATTERN.test(schema.pattern)) return true;
-  return Object.values(schema).some(hasUnicodePatternOrRef);
+  return Object.values(schema).some(needsOriginalSchema);
 }
 
 /**
  * JSON Schema patterns are Unicode, but Zod compiles them without the `u` flag, where `\p{L}`
- * means the literal text "p{L}". Checks those patterns here and returns the schema without
- * them, so every other rule still goes through Zod. Follows object properties and array items,
+ * means the literal text "p{L}". Returns the schema without those patterns and adds to
+ * `failures` the paths whose value does not match. Follows object properties and array items,
  * and leaves any schema that uses other keywords as it was.
  */
-function applyUnicodePatterns(schema: unknown, value: unknown, path: string): unknown {
+function splitUnicodePatterns(
+  schema: unknown,
+  value: unknown,
+  path: string,
+  failures: string[],
+): unknown {
   if (!isJsonObject(schema)) return schema;
   if (!Object.keys(schema).every((key) => PLAIN_KEYWORDS.has(key))) return schema;
   const next = { ...schema };
   if (typeof schema.pattern === "string" && UNICODE_ONLY_PATTERN.test(schema.pattern)) {
-    // Compiled even without a value, so an invalid pattern still rejects the schema.
-    const pattern = new RegExp(schema.pattern, "u");
-    if (typeof value === "string" && !pattern.test(value)) {
-      throw new Error(`Tool arguments are invalid: ${path || "value"} has an invalid format`);
-    }
+    const pattern = compileUnicodePattern(schema.pattern);
+    if (!pattern) return schema;
+    if (typeof value === "string" && !pattern.test(value)) failures.push(path || "value");
     delete next.pattern;
   }
   if (isJsonObject(schema.properties)) {
@@ -395,10 +407,11 @@ function applyUnicodePatterns(schema: unknown, value: unknown, path: string): un
     next.properties = Object.fromEntries(
       Object.entries(schema.properties).map(([key, property]) => [
         key,
-        applyUnicodePatterns(
+        splitUnicodePatterns(
           property,
           Object.hasOwn(values, key) ? values[key] : undefined,
           path ? `${path}.${key}` : key,
+          failures,
         ),
       ]),
     );
@@ -406,7 +419,7 @@ function applyUnicodePatterns(schema: unknown, value: unknown, path: string): un
   if (isJsonObject(schema.items)) {
     const items = Array.isArray(value) && value.length > 0 ? value : [undefined];
     next.items = items
-      .map((item, index) => applyUnicodePatterns(schema.items, item, `${path}[${index}]`))
+      .map((item, index) => splitUnicodePatterns(schema.items, item, `${path}[${index}]`, failures))
       .at(0);
   }
   return next;
@@ -426,9 +439,13 @@ export function parseConnectorToolArgs(
   }
   // Only when every Unicode pattern can be checked here. With references, oneOf and
   // similar, splitting the check could change the result, so Zod gets the original.
-  const compatible = hasUnicodePatternOrRef(applyUnicodePatterns(inputSchema, undefined, ""))
-    ? inputSchema
-    : applyUnicodePatterns(inputSchema, args, "");
+  const failures: string[] = [];
+  const split = splitUnicodePatterns(inputSchema, args, "", failures);
+  const useOriginal = needsOriginalSchema(split);
+  if (!useOriginal && failures.length > 0) {
+    throw new Error(`Tool arguments are invalid: ${failures.join(", ")} has an invalid format`);
+  }
+  const compatible = useOriginal ? inputSchema : split;
   const schema = z.fromJSONSchema(compatible as never);
   const parsed = schema.safeParse(args);
   if (!parsed.success) {

@@ -516,6 +516,19 @@ describe("lazy tool catalog", () => {
       examples: [{ $ref: "#" }],
     };
     expect(parseConnectorToolArgs(annotated, {})).toEqual({});
+    const escaped = {
+      type: "object",
+      properties: { text: { type: "string", pattern: "^\\\\p{L}$" } },
+      examples: [{ $ref: "#" }],
+    };
+    expect(parseConnectorToolArgs(escaped, {})).toEqual({});
+    const data = { type: "object", patternProperties: { "^\\P{L}+$": false } };
+    expect(() =>
+      parseConnectorToolArgs(
+        { type: "object", properties: { name: letters, data } },
+        { name: "Ana", data: { "123": true } },
+      ),
+    ).toThrow("invalid");
   });
 
   it("leaves item patterns next to prefix items to Zod", () => {
