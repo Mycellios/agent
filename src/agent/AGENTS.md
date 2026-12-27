@@ -3503,6 +3503,10 @@
   Apply `deploy/primary-account-public-signup.sql` to retire the identity invitation gate.
   Email-code access is opt-in through the coordinator. It is the sole public sign-in
   and registration method while enabled, and it uses the same OAuth session.
+  On hosted email-code sign-in, mount Turnstile only after an explicit send or
+  resend. Editing the address cancels the pending request. Keep the single OTP
+  field, automatic six-digit verification and the Micos' focus-only reactions.
+  Check the standalone bundle with node scripts/verify-hosted-login-ui.mjs.
   Follow `specs/agent-integration-auth/email-code.md` for identity policy, mail
   templates and qualification before enabling it.
   Continue automatically only for deployment-

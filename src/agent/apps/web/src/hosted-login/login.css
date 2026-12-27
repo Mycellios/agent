@@ -15,15 +15,18 @@ body {
 }
 .oauth-consent {
   box-sizing: border-box;
-  min-height: 100dvh;
   min-height: 100svh;
   display: grid;
-  place-items: center;
-  padding: 40px 24px;
+  position: relative;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  align-items: center;
+  padding: clamp(32px, 6vh, 80px) 0;
   font-family: inherit;
 }
 .oauth-consent section {
-  width: min(100%, 360px);
+  grid-column: 2;
+  justify-self: center;
+  width: min(calc(100% - 64px), 380px);
   min-width: 0;
 }
 .login-recovery-link {
@@ -57,17 +60,15 @@ body {
   text-underline-offset: 3px;
 }
 .login-header {
-  text-align: center;
+  text-align: start;
   margin-bottom: 28px;
 }
 .login-mark-tile {
   display: grid;
   place-items: center;
   flex: none;
-  width: 48px;
-  height: 48px;
-  border-radius: 14px;
-  background: color-mix(in srgb, #3f9f78 18%, var(--background));
+  width: 32px;
+  height: 32px;
 }
 .login-mark {
   display: block;
@@ -78,7 +79,7 @@ body {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 12px;
+  gap: 6px;
   color: var(--foreground);
   font-family: inherit;
   font-size: 22px;
@@ -88,11 +89,12 @@ body {
   letter-spacing: -0.025em;
 }
 .oauth-consent h1 {
-  margin: 28px 0 0;
-  font-size: 26px;
+  margin: 32px 0 0;
+  font-size: clamp(28px, 3vw, 38px);
+  text-wrap: balance;
   font-weight: 600;
   line-height: 1.2;
-  letter-spacing: -0.02em;
+  letter-spacing: -0.045em;
 }
 .login-subtitle {
   margin: 8px 0 0;
@@ -186,8 +188,9 @@ body {
   font: inherit;
 }
 .oauth-consent input {
-  background: var(--background);
+  background: var(--popover);
   color: var(--foreground);
+  border-color: var(--input);
   font-size: 16px;
 }
 .oauth-consent button,
@@ -243,8 +246,7 @@ body {
   cursor: wait;
 }
 .oauth-consent :focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: 3px;
+  outline: none;
 }
 .oauth-consent [role="alert"] {
   color: var(--destructive);
@@ -252,12 +254,161 @@ body {
   line-height: 1.5;
 }
 
+.oauth-consent button,
+.oauth-consent input,
+.oauth-consent a {
+  transition: background-color 150ms ease, color 150ms ease;
+}
+.oauth-consent input:focus-visible,
+.oauth-consent .login-secondary:focus-visible {
+  background: var(--accent);
+}
+.oauth-consent button[type="submit"]:is(:hover, :focus-visible):enabled,
+.oauth-consent .login-button:is(:hover, :focus-visible) {
+  background: var(--primary-hover);
+}
+.oauth-consent a:focus-visible,
+.oauth-consent button:focus-visible {
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+.oauth-consent .login-secondary:hover:enabled {
+  background: var(--muted);
+}
+.oauth-consent .login-switch:is(:hover, :focus-visible):enabled,
+.oauth-consent a.login-switch:is(:hover, :focus-visible) {
+  text-decoration-thickness: 2px;
+}
+.oauth-consent button:active:enabled,
+.oauth-consent .login-button:active {
+  opacity: 0.82;
+}
+
+/* The inset stone panel belongs to the page. Its header position in the DOM
+   lets the same mushroom sit beside the wordmark on small screens. */
+.login-scene {
+  --scene-floor: color-mix(in srgb, var(--card) 88%, var(--muted-foreground));
+  --scene-rim: color-mix(in srgb, var(--card) 79%, var(--muted-foreground));
+  position: absolute;
+  inset: 16px calc(50% + 8px) 16px 16px;
+  overflow: hidden;
+  display: grid;
+  place-items: center;
+  border-radius: 24px;
+  background: var(--card);
+  pointer-events: none;
+  user-select: none;
+}
+.login-scene-stage {
+  position: relative;
+  isolation: isolate;
+  width: min(96%, 720px);
+  aspect-ratio: 1.48;
+}
+.login-scene-stage::before {
+  content: "";
+  position: absolute;
+  inset: 58% -7% 3%;
+  background: var(--scene-floor);
+  border-radius: 50%;
+  box-shadow: 0 clamp(10px, 1.8vw, 28px) 0 var(--scene-rim);
+}
+.login-mico {
+  position: absolute;
+  display: block;
+  overflow: visible;
+}
+.login-mico-sprout {
+  width: 38%;
+  left: 0;
+  bottom: 21%;
+  transform: rotate(-8deg);
+}
+.login-mico-mushroom {
+  width: 54%;
+  left: 22%;
+  bottom: 11%;
+}
+.login-mico-node {
+  width: 35%;
+  right: 0;
+  bottom: 7%;
+  transform: rotate(7deg);
+}
+.login-mico-gaze {
+  transition: transform 200ms ease-out;
+}
+.login-mico-eye {
+  transform-box: fill-box;
+  transform-origin: center;
+  transition: transform 140ms ease-out;
+}
+.oauth-consent:has(input[type="email"]:focus) .login-mico-gaze {
+  transform: translate(1.4px, 0.3px);
+}
+.oauth-consent:has(input:is([type="password"], [autocomplete="one-time-code"]):focus) .login-mico-eye {
+  transform: scale(1.15, 0.16);
+}
+
+@media (max-width: 799.98px) {
+  .oauth-consent {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    padding: 32px 20px;
+  }
+  .oauth-consent section {
+    width: min(100%, 380px);
+  }
+  .login-header {
+    display: grid;
+    grid-template-columns: 56px minmax(0, 1fr);
+    align-items: center;
+    column-gap: 7px;
+  }
+  .login-brand {
+    justify-self: start;
+    min-height: 44px;
+  }
+  .login-mark-tile {
+    display: none;
+  }
+  .login-header h1,
+  .login-header .login-subtitle {
+    grid-column: 1 / -1;
+  }
+  .login-header h1 {
+    margin-top: 22px;
+    font-size: 30px;
+  }
+  .login-scene,
+  .login-scene-stage {
+    position: relative;
+    inset: auto;
+    width: 56px;
+    height: 56px;
+    border-radius: 0;
+    background: transparent;
+  }
+  .login-scene-stage::before,
+  .login-mico-sprout,
+  .login-mico-node {
+    display: none;
+  }
+  .login-mico-mushroom {
+    inset: 0;
+    width: 100%;
+  }
+}
 @media (max-width: 420px) {
-  .oauth-consent { padding: 32px 24px; }
-  .login-header { margin-bottom: 28px; }
-  .oauth-consent h1 { font-size: 24px; }
   .login-captcha-failed { flex-wrap: wrap; }
 }
-@media (max-height: 560px) {
-  .oauth-consent { place-items: start center; padding-block: 24px; }
+@media (prefers-reduced-motion: reduce) {
+  .login-mico-eye,
+  .login-mico-gaze,
+  .oauth-consent button,
+  .oauth-consent input,
+  .oauth-consent a {
+    transition: none;
+  }
 }

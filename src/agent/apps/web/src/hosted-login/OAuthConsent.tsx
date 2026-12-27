@@ -1,10 +1,11 @@
 import { mountTurnstile } from "../../../../../contracts/browser-turnstile.mjs";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import wordmark from "../../public/mycellios/mark.png";
 import { BrandLaunch } from "../components/BrandLaunch";
 import { desktopBridge } from "../lib/desktop";
 import { resolveUiLocale } from "../lib/ui-locale";
 import { DesktopLoginUpdate } from "./DesktopLoginUpdate";
+import { LoginScene } from "./LoginScene";
 import { launchText } from "./launch-copy";
 import type { AuthSession, PasswordRecovery, PublicAuthConfig } from "./auth";
 import {
@@ -54,6 +55,32 @@ export function OAuthConsent() {
   const [mode, setMode] = useState<"sign-in" | "sign-up" | "reset-request" | "reset">("sign-in");
   const [email, setEmail] = useState("");
   const [codeSent, setCodeSent] = useState(false);
+  const codeField = useRef<HTMLInputElement>(null);
+  const [resendAt, setResendAt] = useState(0);
+  const [secondsLeft, setSecondsLeft] = useState(0);
+  const [pendingAddress, setPendingAddress] = useState("");
+  useEffect(() => {
+    if (!resendAt) return;
+    const timer = window.setInterval(() => {
+      const remaining = Math.max(0, Math.ceil((resendAt - Date.now()) / 1000));
+      setSecondsLeft(remaining);
+      if (!remaining) window.clearInterval(timer);
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [resendAt]);
+
+  function waitForResend() {
+    setResendAt(Date.now() + 60_000);
+    setSecondsLeft(60);
+  }
+
+  useEffect(() => {
+    if (!busy && codeSent && !session) {
+      codeField.current?.focus();
+      if (error) codeField.current?.select();
+    }
+  }, [busy, codeSent, session, error]);
+
   const emailCodeMode = config?.emailCodeEnabled === true;
   const captchaSiteKey = config?.turnstileSiteKey;
   const [captchaElement, setCaptchaElement] = useState<HTMLDivElement | null>(null);
@@ -234,6 +261,13 @@ export function OAuthConsent() {
   // This standalone page is outside DesktopUpdatesProvider, but the native menu
   // still asks its renderer to confirm that it is safe to restart.
   useEffect(() => desktopUpdate?.onPrepare?.(() => !updateBlocked), [desktopUpdate, updateBlocked]);
+  // Each explicit send starts its own challenge. Editing either field cancels
+  // the request so a delayed response cannot send to a different address.
+  useEffect(() => {
+    if (pendingAddress && captchaReady && !busy && !session) {
+      void sendCode(pendingAddress);
+    }
+  }, [pendingAddress, captchaReady, busy, session]);
   if (signingIn || loading || blocked) {
     return (
       <BrandLaunch
@@ -300,8 +334,8 @@ export function OAuthConsent() {
         <div className="login-captcha-failed" role="alert">
           <span>
             {text(
-              "The security check couldn’t be completed. Please try again.",
-              "No se ha podido completar la verificación de seguridad. Vuelve a intentarlo.",
+              "The security check couldn’t be completed. Retry or restart sign-in from your app in your usual browser.",
+              "No se ha podido completar la verificación de seguridad. Reinténtalo o vuelve a iniciar el acceso desde tu aplicación en tu navegador habitual.",
             )}
           </span>
           <button type="button" className="login-inline-action" onClick={resetCaptcha}>
@@ -322,11 +356,15 @@ export function OAuthConsent() {
       await requestEmailCode(config, address, captchaToken);
       setEmail(address);
       setCodeSent(true);
+      waitForResend();
+      if (codeField.current) codeField.current.value = "";
     } catch (error) {
+      if (error instanceof AuthServiceError && error.status === 429) waitForResend();
       setError(error instanceof AuthServiceError && error.status === 429
         ? text("Wait a minute before requesting another code.", "Espera un minuto antes de pedir otro código.")
         : text("Could not send the code. Try again.", "No se ha podido enviar el código. Inténtalo de nuevo."));
     } finally {
+      setPendingAddress("");
       resetCaptcha();
       setBusy(false);
     }
@@ -336,6 +374,7 @@ export function OAuthConsent() {
     <main className="oauth-consent" lang={locale === "es" ? "es" : "en"}>
       <section>
         <header className="login-header">
+        <LoginScene />
         <a className="login-brand" href="/" aria-label="Mycellios">
           <span className="login-mark-tile" aria-hidden="true">
             {/* The same mushroom geometry as public/mycellios/loader.svg, at rest. */}
@@ -494,11 +533,14 @@ export function OAuthConsent() {
               event.preventDefault();
               const data = new FormData(event.currentTarget);
               if (!codeSent) {
-                await sendCode(String(data.get("email")).trim());
+                if (busy || pendingAddress) return;
+                setError("");
+                setPendingAddress(String(data.get("email")).trim());
                 return;
               }
               if (busy) return;
-              const code = String(data.get("code")).replace(/\s/g, "");
+              setPendingAddress("");
+              const code = String(data.get("code")).replace(/[\s-]/g, "");
               if (!/^\d{6}$/.test(code)) {
                 setError(text("Enter the six-digit code.", "Introduce el código de seis dígitos."));
                 return;
@@ -520,12 +562,23 @@ export function OAuthConsent() {
                   <span>{text("Six-digit code", "Código de seis dígitos")}</span>
                   <input
                     key="email-code"
+                    ref={codeField}
+                    onChange={(event) => {
+                      const field = event.currentTarget;
+                      const value = field.value.replace(/[\s-]/g, "");
+                      if (error) setError("");
+                      setPendingAddress("");
+                      if (/^\d{6}$/.test(value)) {
+                        field.value = value;
+                        field.form?.requestSubmit();
+                      }
+                    }}
                     className="login-otp"
                     name="code"
                     type="text"
                     inputMode="numeric"
                     autoComplete="one-time-code"
-                    maxLength={7}
+                    maxLength={16}
                     placeholder="000000"
                     required
                     autoFocus
@@ -541,21 +594,26 @@ export function OAuthConsent() {
                     type="email"
                     autoComplete="username"
                     placeholder={text("you@example.com", "tu@correo.com")}
+                    autoFocus
                     defaultValue={email}
-                    onChange={(event) => setEmail(event.target.value)}
+                    onChange={(event) => {
+                      setPendingAddress("");
+                      setEmail(event.target.value);
+                      setError("");
+                    }}
                     aria-describedby="login-email-hint"
                     required
                     disabled={busy}
                   />
                 </label>
               )}
-              {captchaWidget}
-              <button type="submit" disabled={busy || (!codeSent && !captchaReady)}>
+              {pendingAddress ? captchaWidget : null}
+              <button type="submit" disabled={busy || (!codeSent && Boolean(pendingAddress))}>
                 {busy
                   ? text("Please wait…", "Un momento…")
                   : codeSent
                     ? text("Continue", "Continuar")
-                    : waitingForCaptcha
+                    : pendingAddress && waitingForCaptcha
                       ? text("Verifying…", "Verificando…")
                       : text("Send code", "Enviar código")}
               </button>
@@ -563,11 +621,20 @@ export function OAuthConsent() {
             <p className="login-switcher">
               {codeSent ? (
                 <>
-                  <button type="button" className="login-switch" disabled={busy || !captchaReady} onClick={() => void sendCode(email)}>
-                    {text("Send another code", "Reenviar código")}
+                  <button type="button" className="login-switch"
+                    disabled={busy || secondsLeft > 0 || Boolean(pendingAddress)}
+                    onClick={() => {
+                      setError("");
+                      setPendingAddress(email);
+                    }}>
+                    {secondsLeft > 0
+                      ? text(`Resend in ${secondsLeft}s`, `Reenviar en ${secondsLeft} s`)
+                      : pendingAddress && !captchaFailed
+                        ? text("Verifying…", "Verificando…")
+                        : text("Send another code", "Reenviar código")}
                   </button>
                   <span aria-hidden="true">·</span>
-                  <button type="button" className="login-switch" disabled={busy} onClick={() => { setCodeSent(false); setError(""); }}>
+                  <button type="button" className="login-switch" disabled={busy} onClick={() => { setCodeSent(false); setPendingAddress(""); setError(""); }}>
                     {text("Change email", "Cambiar correo")}
                   </button>
                 </>
