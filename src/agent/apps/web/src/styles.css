@@ -156,6 +156,15 @@
   --card: var(--accent);
   --muted: var(--accent);
 }
+/* A raised card already uses the accent fill. Keep its controls distinguishable. */
+[data-theme="dark"] :is(.rk-transcript-stack, .rk-composer, [data-side-conversation]) .bg-card {
+  --accent: color-mix(in srgb, var(--card) 90%, var(--foreground));
+}
+@media (width >= 48rem) {
+  [data-theme="dark"] .rk-transcript-stack [data-testid="message-bot-bubble"] {
+    background-color: var(--chat-composer);
+  }
+}
 [data-theme="dark"] :is(.rk-composer-surface, .rk-parallel [data-side-conversation] form) {
   background-color: var(--chat-composer);
   border-color: var(--chat-composer-border);

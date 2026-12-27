@@ -49,6 +49,13 @@ describe("appearance preference", () => {
     expect(resolveAppearancePreference({ storage })).toBe("light");
   });
 
+  it("matches dark window backgrounds to the WebView and Desktop canvas", () => {
+    const appSource = (path: string) => readFileSync(new URL('../../../apps/' + path, import.meta.url), 'utf8');
+    expect(appSource("android/app/src/main/res/values-night/themes.xml"))
+      .toContain(`name="mycellios_window_background">${webDarkTokens.background}</color>`);
+    expect(appSource("desktop/src/window-options.ts")).toContain(`backgroundColor: "${webDarkTokens.background}"`);
+  });
+
   it("returns distinct light and dark token sets", () => {
     expect(tokensForAppearance("dark")).toBe(darkTokens);
     expect(tokensForAppearance("light")).toBe(lightTokens);
