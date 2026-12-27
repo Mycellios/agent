@@ -200,7 +200,7 @@ test('send requires explicit intent and a challenge, then shows code entry witho
  assert.ok(!(await submit()).html.includes(nonce));
  assert.match(page.html,/data-key="official-public-key"/);
  assert.match(page.html,/https:\/\/challenges.cloudflare.com\/turnstile\/v0\/api.js\?render=explicit/);
- assert.match(page.html,/disabled>Enviar código/);
+ assert.match(page.html,/aria-live="polite">Enviar código/);
  assert.match(page.html,/Ya tengo un código/);
  assert.doesNotMatch(page.html,/one-time-code|fixture-key/);
  const existing=await submit({action:'existing',email,challenge},'en');
@@ -238,6 +238,11 @@ test('fallback permits manual entry with no challenge or automatic send',async t
  assert.match(fallback.html,/ventana privada/);
  const preserved=await submit({action:'fallback',email},'es');
  assert.match(preserved.html,/Pedir código en Mycellios/);
+ assert.match(preserved.html,/Reintentar el envío desde Dev/);
+ const retry=await submit({action:'retry-send',fallback:'1',email});
+ assert.match(retry.html,/Enviar código/);
+ assert.ok(retry.html.includes('value="'+email+'"'));
+ assert.equal(requests.length,0);
  assert.match(preserved.html,/name="fallback" value="1"/);
  assert.ok(preserved.html.includes('value="'+email+'"'));
  assert.doesNotMatch(fallback.html,/<script|cloudflare/);
@@ -263,16 +268,18 @@ test('fallback permits manual entry with no challenge or automatic send',async t
  assert.ok(expired.html.includes('value="'+email+'"'));
  assert.equal(requests.length,2);
 });
-test('widget enables only manual submission and falls back on errors or timeout',async t=>{
+test('widget starts only on send and submits once or falls back on failure',async t=>{
  const {config,submit,requests,id}=await loginFixture(t);
  config.turnstileSiteKey='official-public-key';
  const {html}=await submit();
  const source=html.match(/<script nonce="[^"]+">([\s\S]*?)<\/script>/)[1];
- for(const failure of ['error-callback','expired-callback','unsupported-callback','timeout-callback','load','timer']){
+ for(const failure of ['success','error-callback','expired-callback','unsupported-callback','timeout-callback','load','timer']){
   const interactive=failure==='timeout-callback';
-  const form={elements:{email:{value:interactive?email:''}},addEventListener(){},
+  let submitHandler,posts=0;
+  const form={elements:{email:{value:email}},addEventListener(_,fn){submitHandler=fn;},
+   requestSubmit(submitter){let blocked=false;submitHandler({submitter,preventDefault(){blocked=true;}});if(!blocked)posts++;},
    append(input){this.action=input.value;},submit(){this.submitted=true;}};
-  const send={disabled:true,form},challenge={},script={},locations=[];
+  const send={disabled:false,form,value:'send'},challenge={value:''},script={},locations=[];
   let widget,timeout;
   runInNewContext(source,{
    document:{
@@ -284,7 +291,13 @@ test('widget enables only manual submission and falls back on errors or timeout'
    window:{turnstile:{render:(_,options)=>{widget=options;}}},
    setTimeout:fn=>{timeout=fn;},clearTimeout:()=>{timeout=null;},
   });
+  assert.equal(timeout,undefined);
+  assert.equal(script.src,undefined);
+  form.requestSubmit(send);
+  form.requestSubmit(send);
+  assert.equal(posts,0);
   assert.equal(send.disabled,true);
+  assert.equal(form.elements.email.readOnly,true);
   if(failure==='load')script.onerror();
   else if(failure==='timer')timeout();
   else {
@@ -296,21 +309,22 @@ test('widget enables only manual submission and falls back on errors or timeout'
     assert.equal(timeout,null);
     assert.equal(form.submitted,undefined);
    }
-   if(failure==='expired-callback'){
+   if(failure==='success'){
     widget.callback('fixture-response');
     assert.equal(timeout,null);
-    assert.equal(send.disabled,false);
+    widget.callback('second');
+    assert.equal(posts,1);
     assert.equal(challenge.value,'fixture-response');
+    continue;
    }
    widget[failure]();
   }
   assert.equal(send.disabled,true);
   assert.equal(challenge.value,'');
-  if(interactive){
-   assert.equal(form.action,'fallback');
-   assert.equal(form.submitted,true);
-   assert.deepEqual(locations,[]);
-  }else assert.deepEqual(locations,['?authorization_id='+id+'&fallback=1']);
+  assert.equal(form.action,'fallback');
+  assert.equal(form.submitted,true);
+  assert.equal(posts,0);
+  assert.deepEqual(locations,[]);
  }
  assert.equal(requests.length,0);
 });

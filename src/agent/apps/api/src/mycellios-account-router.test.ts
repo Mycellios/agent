@@ -13,6 +13,7 @@ function fixture(mycelliosSso = false) {
     email: "user@example.test",
     isDeploymentOwner: false,
   };
+  const linkedAccount = vi.fn().mockResolvedValue({ id: "linked-account" });
   const preference = vi.fn().mockResolvedValue(null);
   const credentials = vi.fn().mockResolvedValue([]);
   const secret = vi.fn().mockResolvedValue(null);
@@ -33,6 +34,7 @@ function fixture(mycelliosSso = false) {
   const transport = vi.fn(async (_url: RequestInfo | URL) => Response.json(account));
   const deps = {
     prisma: {
+      account: { findFirst: linkedAccount },
       spaceModelPreference: { findFirst: preference },
       userModelCredential: { findFirst: vi.fn().mockResolvedValue(null), findMany: credentials },
       secret: { findFirst: secret },
@@ -70,6 +72,7 @@ function fixture(mycelliosSso = false) {
   return {
     deps,
     actor,
+    linkedAccount,
     accountToken: deps.auth.oidcAccessToken as ReturnType<typeof vi.fn>,
     preference,
     credentials,
@@ -428,6 +431,17 @@ describe("Mycellios account RPC authorization", () => {
     await expect(f.signedInClient.models.mycelliosAccount()).rejects.toMatchObject({ code: "SERVICE_UNAVAILABLE" });
     await expect(f.signedInClient.models.mycelliosAccount()).resolves.toEqual(f.account);
     expect(f.transport).toHaveBeenCalledTimes(2);
+  });
+  it("returns no wallet for a signed-in user without an owned connection or OIDC account", async () => {
+    const f = fixture(true);
+    f.accountToken.mockResolvedValue(null);
+    f.linkedAccount.mockResolvedValue(null);
+    await expect(f.signedInClient.models.mycelliosAccount()).resolves.toBeNull();
+    expect(f.linkedAccount).toHaveBeenCalledWith({
+      where: { userId: f.actor.userId, providerId: "oidc" },
+      select: { id: true },
+    });
+    expect(f.transport).not.toHaveBeenCalled();
   });
   it("rechecks SSO authorization before serving a cached balance", async () => {
     const f = fixture(true);

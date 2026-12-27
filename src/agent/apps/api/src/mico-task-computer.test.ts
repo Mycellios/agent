@@ -653,6 +653,17 @@ it.each([
   "ok",
   "injected",
   "self",
+  "agent",
+  "agent-coordinator-challenge",
+  "agent-coordinator-receipt",
+  "coordinator",
+  "coordinator-wrong-repo",
+  "coordinator-agent-challenge",
+  "coordinator-agent-receipt",
+  "coordinator-wrong-challenge-target",
+  "coordinator-wrong-receipt-target",
+  "agent-wrong-target",
+  "agent-wrong-repo",
   "same-key",
   "unregistered",
   "wrong-pin",
@@ -681,10 +692,22 @@ it.each([
     keys.publicKey.export({ type: "spki", format: "pem" }).toString();
   const requestId = randomUUID(),
     session = randomUUID();
+  const coordinator = scenario.startsWith("coordinator");
+  const agent = scenario.startsWith("agent") && scenario !== "agent-wrong-target";
+  const mycellios = (coordinator || agent) && !scenario.endsWith("-wrong-repo");
   const scope = {
     environment: "PRE",
-    target: "nucleus:ataula:api",
-    repository: scenario === "wrong-repository" ? otherRepository : fixtureRepository,
+    target: coordinator
+      ? "nucleus:mycellios:coordinator"
+      : agent
+        ? "nucleus:mycellios:agent"
+        : "nucleus:ataula:api",
+    repository:
+      mycellios || scenario === "agent-wrong-target"
+        ? "Mycellios/mycellios"
+        : scenario === "wrong-repository"
+          ? otherRepository
+          : fixtureRepository,
     requestId,
     reviewer: "cmy4zjjjfpbqaqn1vlt4ehyxu",
     expiresAt: Date.now() + (scenario === "expired" ? -1 : 60000),
@@ -693,9 +716,19 @@ it.each([
     operatorKey: pem(operator),
     reviewerKey: scenario === "same-key" ? pem(operator) : pem(pair()),
   } as const;
+  // Cross the two contracts without changing repository, base, session or keys.
+  const challengeV2 = coordinator
+    ? scenario !== "coordinator-agent-challenge"
+    : scenario === "agent-coordinator-challenge";
+  const receiptV2 = coordinator
+    ? scenario !== "coordinator-agent-receipt"
+    : scenario === "agent-coordinator-receipt";
+  const targetField = (wrong: boolean) =>
+    wrong ? "nucleus:mycellios:agent" : "nucleus:mycellios:coordinator";
   const fields = [
     session,
     scenario === "wrong-challenge-repository" ? otherRepository : scope.repository,
+    ...(challengeV2 ? [targetField(scenario === "coordinator-wrong-challenge-target")] : []),
     scenario === "wrong-base" ? "b".repeat(40) : scope.baseSha,
     scope.author,
     scope.operatorKey,
@@ -721,7 +754,7 @@ it.each([
           })}\n`,
         );
       else if (line === "open") {
-        socket.write('["qa-pre-possession-v1",');
+        socket.write(challengeV2 ? '["qa-pre-possession-v2",' : '["qa-pre-possession-v1",');
         socket.write(`${JSON.stringify(fields).slice(1)}\n`);
       } else if (scenario === "uncertain") socket.end();
       else
@@ -731,9 +764,12 @@ it.each([
             operatorKey: scope.operatorKey,
             opening: signed(
               JSON.stringify([
-                "qa-pre-open-v1",
+                receiptV2 ? "qa-pre-open-v2" : "qa-pre-open-v1",
                 session,
                 scenario === "wrong-receipt-repository" ? otherRepository : scope.repository,
+                ...(receiptV2
+                  ? [targetField(scenario === "coordinator-wrong-receipt-target")]
+                  : []),
                 scope.baseSha,
                 scope.author,
                 scope.operatorKey,
@@ -800,8 +836,13 @@ it.each([
       host,
       scenario === "injected" ? { requestId, repository: otherRepository } : { requestId },
     );
-  if (scenario === "ok") {
+  if (scenario === "ok" || scenario === "agent" || scenario === "coordinator") {
     await expect(run()).resolves.toEqual({ requestId, status: "opened" });
+    expect(prove).toHaveBeenCalledWith(
+      scope,
+      JSON.stringify([challengeV2 ? "qa-pre-possession-v2" : "qa-pre-possession-v1", ...fields]),
+      expect.any(AbortSignal),
+    );
     expect(persist).toHaveBeenCalledWith(
       scope,
       expect.objectContaining({ session, changes: [] }),
@@ -827,12 +868,22 @@ it.each([
     ].includes(scenario)
   )
     expect(prove).not.toHaveBeenCalled();
+  if (scenario.endsWith("-challenge") || scenario === "coordinator-wrong-challenge-target") {
+    expect(bindSession).not.toHaveBeenCalled();
+    expect(prove).not.toHaveBeenCalled();
+  }
+  if (scenario.endsWith("-receipt") || scenario === "coordinator-wrong-receipt-target")
+    expect(prove).toHaveBeenCalledOnce();
   if (prove.mock.calls.length) {
     expect(bindSession).toHaveBeenCalledWith(scope, session, expect.any(AbortSignal));
     expect(bindSession).toHaveBeenCalledBefore(prove);
   }
   if (scenario === "injected") expect(claimed).toBe(false);
-  if (scenario === "wrong-repository") expect(mock).not.toHaveBeenCalled();
+  if (
+    scenario.endsWith("-wrong-repo") ||
+    ["wrong-repository", "agent-wrong-target"].includes(scenario)
+  )
+    expect(mock).not.toHaveBeenCalled();
   if (["revoked", "stop", "wrong-proof"].includes(scenario))
     expect(commands).toEqual(["status", "open"]);
   const count = mock.mock.calls.length;

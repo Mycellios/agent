@@ -158,10 +158,15 @@ export function oidcDiscovery(config: OidcConfig) {
           const info = await (await getProvider()).getUserInfo(tokens);
           if (!info?.data || !("sub" in info.data) || info.data.sub !== claims.sub) return null;
           const context = (await getOAuthState())?.serverContext;
+          const { auth_time: authTime } = claims;
+          const now = Math.floor(Date.now() / 1_000);
+          const fresh =
+            typeof authTime === "number" &&
+            Number.isFinite(authTime) &&
+            authTime <= now + OIDC_CLOCK_SKEW &&
+            authTime > now - OIDC_FRESH_AGE;
           if (typeof context?.reauthUserId === "string") {
             const startedAt = context.reauthStartedAt;
-            const { auth_time: authTime } = claims;
-            const now = Math.floor(Date.now() / 1_000);
             const accountId = oidcAccountSubject(config.issuer, claims.sub);
             const account = await ctx.internalAdapter.findAccountByKey({
               providerId: "oidc",
@@ -179,13 +184,13 @@ export function oidcDiscovery(config: OidcConfig) {
               session.session.expiresAt.getTime() <= Date.now() ||
               typeof startedAt !== "number" ||
               !Number.isSafeInteger(startedAt) ||
-              typeof authTime !== "number" ||
-              !Number.isFinite(authTime) ||
-              authTime < startedAt - OIDC_CLOCK_SKEW ||
-              authTime > now + OIDC_CLOCK_SKEW ||
-              authTime <= now - OIDC_FRESH_AGE
+              !fresh ||
+              authTime < startedAt - OIDC_CLOCK_SKEW
             )
               return null;
+          }
+          // Silent SSO remains a valid login even when it cannot authorize Dev.
+          if (context && fresh) {
             // Request-local parsed state: never persist callback-derived fields in
             // the reusable OAuth record. Skew must not extend the proof lifetime.
             context.reauthExpiresAt = (Math.min(authTime, now) + OIDC_FRESH_AGE) * 1_000;

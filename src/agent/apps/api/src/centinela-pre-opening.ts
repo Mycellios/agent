@@ -5,21 +5,29 @@ import { z } from "zod";
 
 const reviewer = "cmy4zjjjfpbqaqn1vlt4ehyxu";
 // Pin the exact repository bytes used by the trusted PRE controller.
-const repositorySha256 = "8f423f0bb4668faa61063d1b7dbcf0b29aa7ccf05ed85d6bcd47e78e00c63952";
+const coordinator = "nucleus:mycellios:coordinator";
+const mycelliosPin = "89826af6ed90a3890f24bf4d6aad238af03fcbc07c21c13e56aaf1faeca708d5";
+const repositoryPins = {
+  "nucleus:ataula:api": "8f423f0bb4668faa61063d1b7dbcf0b29aa7ccf05ed85d6bcd47e78e00c63952",
+  "nucleus:mycellios:agent": mycelliosPin,
+  [coordinator]: mycelliosPin,
+};
 const signature = z.string().regex(/^[A-Za-z0-9+/]{86}==$/);
 const request = z.strictObject({ requestId: z.uuid() });
-const binding = z.strictObject({
-  requestId: z.uuid(),
-  reviewer: z.literal(reviewer),
-  repository: z.string().refine((value) => hash("sha256", value) === repositorySha256),
-  target: z.literal("nucleus:ataula:api"),
-  environment: z.literal("PRE"),
-  baseSha: z.string().regex(/^[a-f0-9]{40}$/),
-  expiresAt: z.number().int().positive(),
-  author: z.string().regex(/^[a-zA-Z0-9_-]{1,120}$/),
-  operatorKey: z.string(),
-  reviewerKey: z.string(),
-});
+const binding = z
+  .strictObject({
+    requestId: z.uuid(),
+    reviewer: z.literal(reviewer),
+    repository: z.string().min(1).max(140),
+    target: z.enum(["nucleus:ataula:api", "nucleus:mycellios:agent", coordinator]),
+    environment: z.literal("PRE"),
+    baseSha: z.string().regex(/^[a-f0-9]{40}$/),
+    expiresAt: z.number().int().positive(),
+    author: z.string().regex(/^[a-zA-Z0-9_-]{1,120}$/),
+    operatorKey: z.string(),
+    reviewerKey: z.string(),
+  })
+  .refine(({ repository, target }) => hash("sha256", repository) === repositoryPins[target]);
 const history = z.strictObject({
   session: z.uuid(),
   operatorKey: z.string(),
@@ -130,24 +138,25 @@ export async function requestPreOpening(host: OpeningHost, input: unknown) {
       authorityKey: z.literal(authorityKey),
     }).parse(await exchange(connect(), "status"));
     await check();
+    // Select the wire contract from the trusted claim, never from the peer.
+    const v2 = scope.target === coordinator;
+    const fields = [
+      scope.repository,
+      ...(v2 ? [scope.target] : []),
+      scope.baseSha,
+      scope.author,
+      scope.operatorKey,
+    ];
     let session: string | undefined;
     const result = await exchange(connect(), "open", async (data) => {
-      const challenge = z
-        .tuple([
-          z.literal("qa-pre-possession-v1"),
-          z.uuid(),
-          z.literal(scope.repository),
-          z.literal(scope.baseSha),
-          z.literal(scope.author),
-          z.literal(scope.operatorKey),
-        ])
-        .parse(data);
-      session = challenge[1];
-      const bytes = JSON.stringify(challenge);
+      const challenge = z.array(z.string()).parse(data);
+      const id = z.uuid().parse(challenge[1]);
+      const domain = v2 ? "qa-pre-possession-v2" : "qa-pre-possession-v1";
+      const bytes = JSON.stringify([domain, id, ...fields]);
+      requireValid(JSON.stringify(challenge) === bytes);
+      session = id;
       await check();
-      requireValid(
-        (await bounded(signal, () => host.bindSession(scope, challenge[1], signal))) === true,
-      );
+      requireValid((await bounded(signal, () => host.bindSession(scope, id, signal))) === true);
       await check();
       const proof = signature.parse(await bounded(signal, () => host.prove(scope, bytes, signal)));
       requireValid(verify(null, Buffer.from(bytes), operator, Buffer.from(proof, "base64")));
@@ -156,14 +165,7 @@ export async function requestPreOpening(host: OpeningHost, input: unknown) {
     });
     const receipt = history.parse(result);
     requireValid(receipt.session === session && receipt.operatorKey === scope.operatorKey);
-    const bytes = JSON.stringify([
-      "qa-pre-open-v1",
-      session,
-      scope.repository,
-      scope.baseSha,
-      scope.author,
-      scope.operatorKey,
-    ]);
+    const bytes = JSON.stringify([v2 ? "qa-pre-open-v2" : "qa-pre-open-v1", session, ...fields]);
     requireValid(
       verify(null, Buffer.from(bytes), authority, Buffer.from(receipt.opening, "base64")),
     );

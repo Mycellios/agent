@@ -3406,9 +3406,16 @@
   client/callback validation, PKCE/state and secure cookie flags intact. Consumed
   or expired consent URLs restart login; direct OAuth approval responses and empty
   redirects must preserve the callback and session cookies. Qualify with
-  `node --test scripts/production-preview.test.mjs` and a real browser session.
+  `node --test scripts/production-preview*.test.mjs` and a real browser session.
+  Device pairing for the local preview at http://localhost:5193 is opt-in via
+  MYCELLIOS_DEV_PAIRING_ENABLED=true on the hosted production API. Enable only
+  after deploying the hosted passkey login and the Agent approval page together.
+  Keep WebAuthn on www.mycellios.com, require manual code entry and explicit
+  approval after recent OIDC authentication, and never copy the approving session.
+  Disable the flag to stop new pairings. Revoke existing Dev sessions separately.
   For email sign-in, request a code for an existing account only after explicit
-  submission with the configured Turnstile challenge. If the challenge cannot
+  submission. Mount Turnstile on send, preserve the address on retry and never
+  send automatically on retry. If the challenge cannot
   run locally, offer the official Mycellios site for issuance. Keep code entry
   available independently of the challenge. Never log codes or tokens.
   Set MYCELLIOS_PREVIEW_LOGIN_LOCALE to es or en to override the embedded
@@ -4522,6 +4529,7 @@
   mint display credits from timers, purchases, promotions or unconfirmed jobs.
   Verified browser work requests a wallet refresh in bounded one-second bursts;
   only authenticated wallet deltas can change the displayed earned balance.
+  The optional sidebar balance returns null for local users without an owned connection or OIDC link.
   Preserve sanitized authority 401/403 statuses through the adapter and RPC so
   revoked sessions clear stale balances, without exposing response diagnostics.
   Contribution activation uses `motion/mini`; cancel all playback controls and
@@ -4845,6 +4853,8 @@ delivery. Keep the two-hour owner window, the 15-minute case window and the
 independent signature and owner gates separate. Never grant tools or mutate
 the bot profile. Keep the exact message aligned with Jarvis Frame's
 centinela-recovery proposal. Check executor-effect-scope and private-required-approval.
+Keep the Ataula grant distinct from commercial reviews. Require the five API
+members for rehearsal and add both web members for joint registration.
 
 ### Centinela private QA in PRE
 
@@ -4861,6 +4871,19 @@ Run the PRE cases in packages/adapters/src/boat-sandbox.test.ts as well.
 Use requestPreOpening only in the trusted PRE controller before editing.
 Keep its single-use claim separate from review and operator proof. Never expose
 the authority socket, operator identity or history to the Mico.
+Only the Mycellios coordinator uses target-bound v2 challenges and receipts.
+Keep the shared Agent repository pin and the target-free v1 format for Agent
+and Ataula. Reject cross-target openings even at the same base.
+Verify PRE Mico identity evidence only in the private controller with independently
+pinned keys, live revocation and a persistent challenge ledger. Keep the supervisor
+receipt key separate. Check centinela-pre-identity.test.ts.
+The inactive PRE identity issuer requires a separately pinned enrollment,
+tenant-scoped ownership checks and two isolated SecretStore instances. Never
+derive trust from a model or message token. Check centinela-pre-issuer.test.ts.
+Keep the loopback PRE transport unmounted. Use separate signing processes and
+check centinela-pre-transport.test.ts with ephemeral certificates only.
+Use mountPreIdentity only from a private Linux PRE supervisor with authenticated
+peer credentials, a fresh custody source and independent Stop. Keep it out of startup.
 
 ### Private daily summaries
 

@@ -19,6 +19,7 @@ import {
   validAuthSession,
   verifyEmailCode,
 } from "./auth";
+import { requireInteractiveLogin, interactiveLoginRequested } from "../lib/dev-pair-reauth";
 import { OAuthConsent } from "./OAuthConsent";
 import { mountTurnstile } from "../../../../../contracts/browser-turnstile.mjs";
 import { decideOAuthAuthorization, getOAuthAuthorization, OAuthConsentError, restartExpiredAuthorization } from "./oauth-consent";
@@ -155,7 +156,8 @@ it("checks, downloads and acknowledges a Desktop restart from hosted sign-in wit
     install: vi.fn(async () => {
       expect(await prepare?.()).toBe(true);
       restart();
-      return state = { ...state, installPending: true };
+      state = { ...state, installPending: true };
+      return state;
     }),
   });
 
@@ -661,4 +663,15 @@ it("cancels the pending send when the email changes during verification", async 
   expect(host.querySelector(".login-captcha")).toBeNull();
   expect(requestEmailCode).not.toHaveBeenCalled();
   expect(input.value).toBe("second@example.test");
+});
+
+it("offers interactive access instead of restoring an old hosted session for Dev", async () => {
+  vi.mocked(loadAuthConfig).mockResolvedValue({ ...config, emailCodeEnabled: true });
+  vi.mocked(restoreAuthSession).mockResolvedValue(session);
+  requireInteractiveLogin();
+  await render();
+  expect(restoreAuthSession).not.toHaveBeenCalled();
+  expect(decideOAuthAuthorization).not.toHaveBeenCalled();
+  expect(host.textContent).toContain("Continue with passkey");
+  expect(interactiveLoginRequested()).toBe(false);
 });

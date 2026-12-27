@@ -38,6 +38,12 @@ import {
   signedBearer,
 } from "./account-security.js";
 import { breachedPasswordCheck } from "./breached-password.js";
+import {
+  devPairSessionProof,
+  devPairing,
+  devPairingConfig,
+  isDevPairPath,
+} from "./dev-pairing.js";
 import { passwordResetEmail, signInCodeEmail, verificationEmail } from "./email.js";
 import type { OidcConfig } from "./oidc.js";
 import { isCurrentOidcAccount, oidcDiscovery } from "./oidc.js";
@@ -69,6 +75,8 @@ export interface AuthEnv {
   /** Explicit sign-in attempt limits; unset keeps them on only under NODE_ENV=production. */
   rateLimit?: boolean;
   oidc?: OidcConfig;
+  /** Production API opt-in for the hosted first-party Dev device flow. */
+  devPairing?: boolean;
   secret: string;
   baseURL: string;
   webOrigin: string;
@@ -183,6 +191,7 @@ export function createAuth(prisma: PrismaClient, env: AuthEnv) {
   if (env.passwordAuth === false && !env.oidc)
     throw new Error("Password auth requires OIDC when disabled");
   const discovery = env.oidc ? oidcDiscovery(env.oidc) : undefined;
+  const pairing = devPairingConfig(env);
   // SSO-only deployments keep every email credential closed, codes included.
   const emailCodeSignIn = Boolean(env.email) && env.passwordAuth !== false;
   // SSO-only deployments keep the identity provider as the only way in.
@@ -220,7 +229,7 @@ export function createAuth(prisma: PrismaClient, env: AuthEnv) {
         overrides: { "reset-password:": "hashed", "delete-account-": "hashed" },
       },
     },
-    rateLimit: authRateLimitOptions(process.env.NODE_ENV, env.rateLimit),
+    rateLimit: authRateLimitOptions(process.env.NODE_ENV, pairing ? true : env.rateLimit),
     advanced: {
       ipAddress: { ipAddressHeaders: [CLIENT_IP_HEADER] },
       defaultCookieAttributes: {
@@ -328,7 +337,21 @@ export function createAuth(prisma: PrismaClient, env: AuthEnv) {
       },
     },
     plugins: [
-      signedBearer,
+      {
+        ...signedBearer,
+        // Pairing accepts a browser cookie for consent and issues only Set-Cookie on redemption.
+        hooks: {
+          before: signedBearer.hooks.before.map((hook) => ({
+            ...hook,
+            matcher: (ctx) => !isDevPairPath(ctx.path ?? "") && hook.matcher(ctx),
+          })),
+          after: signedBearer.hooks.after.map((hook) => ({
+            ...hook,
+            matcher: (ctx) => !isDevPairPath(ctx.path ?? "") && hook.matcher(ctx),
+          })),
+        },
+      },
+      ...(pairing ? [devPairing(prisma, pairing)] : []),
       nativeExpo(env.oidc),
       accountSecurity(env.email, env.oidc?.name, env.oidc?.issuer, env.passwordAuth !== false),
       ...(discovery ? [discovery.plugin] : []),
@@ -392,11 +415,14 @@ export function createAuth(prisma: PrismaClient, env: AuthEnv) {
             .map((account) => account.accountId);
           if (!accountIds.length || ctx.body.idToken) throw new APIError("FORBIDDEN");
           await addOAuthServerContext({
+            devPairOnly: ctx.body.additionalData.devPairing === true,
             reauthUserId: session.user.id,
             reauthSessionToken: session.session.token,
             reauthAccountIds: accountIds,
             reauthStartedAt: Math.floor(Date.now() / 1_000),
           });
+        } else if (pairing && ctx.path === "/sign-in/social" && ctx.body?.provider === "oidc") {
+          await addOAuthServerContext({ devPairOnly: true });
         }
         for (const value of [ctx.body?.email, ctx.body?.newEmail]) {
           if (typeof value === "string" && isMessagingEmail(value)) {
@@ -613,18 +639,26 @@ export function createAuth(prisma: PrismaClient, env: AuthEnv) {
             }
             const context =
               ctx && isOidcCallback(ctx) ? (await getOAuthState())?.serverContext : undefined;
-            // Set only after ID-token verification and exact linked-account binding.
+            // A verified sign-in can authorize Dev, but only an explicit, account-bound
+            // security challenge may authorize deletion.
             if (
               ctx &&
-              context?.reauthUserId === session.userId &&
-              typeof context.reauthExpiresAt === "number" &&
+              typeof context?.reauthExpiresAt === "number" &&
               context.reauthExpiresAt > Date.now()
             ) {
-              await ctx.context.internalAdapter.createVerificationValue({
-                identifier: oidcProofKey(session.id),
-                value: session.userId,
-                expiresAt: new Date(context.reauthExpiresAt),
-              });
+              if (pairing && context.devPairOnly === true) {
+                await ctx.context.internalAdapter.createVerificationValue({
+                  identifier: devPairSessionProof(session.id),
+                  value: session.userId,
+                  expiresAt: new Date(context.reauthExpiresAt),
+                });
+              } else if (context.devPairOnly !== true && context.reauthUserId === session.userId) {
+                await ctx.context.internalAdapter.createVerificationValue({
+                  identifier: oidcProofKey(session.id),
+                  value: session.userId,
+                  expiresAt: new Date(context.reauthExpiresAt),
+                });
+              }
             }
             const previous = replacedSession(ctx);
             if (previous) await env.afterReplaceSession?.(previous, session);

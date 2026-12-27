@@ -39,7 +39,12 @@ El MCP puede devolver `structuredContent` junto al texto. El proveedor solo inte
 
 El controlador privado llama a `requestPreOpening(host, { requestId })` en nombre del Centinela autenticado. El identificador opaco se asigna previamente. El Mico solo recibe ese identificador y el estado `opened`. Esto permite preparar una candidata y no acredita una revisión. Mantener la solicitud fuera del catálogo de herramientas del turno de revisión. No conectar este módulo al servidor público.
 
-El anfitrión de confianza debe disponer de acceso local al socket privado de Jarvis en /run/qa-authority-pre.sock. No conceder acceso a la cuenta normal de Agent, al Mico ni a Boat. Fijar la clave pública de la autoridad por una vía independiente. La operación se limita a la API de Ataula en PRE.
+El anfitrión de confianza debe disponer de acceso local al socket privado de Jarvis en /run/qa-authority-pre.sock. No conceder acceso a la cuenta normal de Agent, al Mico ni a Boat. Fijar la clave pública de la autoridad por una vía independiente. En PRE solo se admiten la API de Ataula, Mycellios Agent y el coordinador de Mycellios. El controlador comprueba el repositorio exacto del destino asignado antes de conectar al socket. Agent y el coordinador comparten el mismo repositorio fijado. Mantener su nombre en el canal privado.
+
+El destino de la reserva determina el formato del reto y del recibo, incluso si coinciden repositorio y base. Firmar el JSON compacto UTF-8 de cada arreglo, sin salto final. Rechazar cualquier otro formato sin reintentar con otra versión.
+
+- La API de Ataula y Agent conservan `[domain,session,repository,baseSha,author,operatorKey]` con `qa-pre-possession-v1` para el reto y `qa-pre-open-v1` para el recibo.
+- Solo `nucleus:mycellios:coordinator` usa `[domain,session,repository,target,baseSha,author,operatorKey]` con `qa-pre-possession-v2` y `qa-pre-open-v2`, respectivamente. Exigir ese destino exacto en ambas firmas.
 
 - `claim` debe autenticar propietario, espacio y Centinela, consumir una única solicitud asignada antes de editar y reservar de forma persistente la operación, incluso ante pérdida de respuesta. Devolver la base desplegada comprobada, el operador individual y las claves públicas registradas por el custodio. Usar un vencimiento en milisegundos Unix de hasta ocho minutos. La rama principal observada no acredita la base.
 - `active` debe confirmar la misma reserva vigente, sin revocación ni ediciones, en cada paso. Respetar Stop y el plazo total de nueve segundos en todas las capacidades. La autoridad comprueba su propio registro al abrir y al recibir la prueba.
@@ -50,3 +55,151 @@ El anfitrión de confianza debe disponer de acceso local al socket privado de Ja
 El recibo de apertura no incluye la clave del revisor. Al emitir la asignación posterior, cotejarla con el registro de la autoridad y la reserva original. Rechazar toda discrepancia. Si la rama principal y la base desplegada difieren, detener la preparación hasta resolver la procedencia de todo el intervalo. Nunca atribuir cambios previos al operador.
 
 La revisión posterior requiere una asignación firmada independiente y el historial completo. La prueba local usa un socket temporal y claves efímeras. Falta conectar el registro real, el canal del operador y el almacenamiento del controlador antes del ensayo.
+
+## Evidencia pública del Mico en PRE
+
+El controlador privado puede verificar una acreditación con
+`verifyPreMicoIdentity(host, evidence)` antes de entregar datos a la custodia.
+No existe una ruta pública ni una herramienta de modelo. No usar datos de la
+candidata para construir el anfitrión. Jarvis debe proporcionar por canal
+autenticado la reserva de propietario, espacio y Mico, el reto aleatorio de 32
+bytes en hexadecimal minúsculo y las fechas UTC ISO con milisegundos y Z.
+Sincronizar los relojes de Jarvis, el emisor y el controlador antes del ensayo.
+`createdAt` y `deadline` limitan la presentación del reto a 120 segundos.
+`identityLimit` acota por separado la validez de la identidad.
+
+El sobre estricto contiene `claim`, `issuerSignature` y `proof`. El emisor de
+identidades de Mycellios debe autenticar al Mico existente en su espacio y
+acreditar su clave pública individual. Firma con Ed25519 el JSON compacto UTF-8
+sin salto final de este arreglo de cadenas, cuyos campos tras el prefijo son
+exactamente los de `claim` en este orden.
+
+```text
+["qa-pre-mico-identity-v1",environment,userId,spaceId,reviewer,reviewerKey,challenge,issuedAt,expiresAt]
+```
+
+El servicio de claves de ese Mico demuestra posesión firmando el mismo arreglo
+con el prefijo `qa-pre-mico-possession-v1`. Ambas firmas usan base64 estándar.
+Las claves públicas son PEM SPKI canónico con LF final. Fijar desde fuentes
+independientes las claves del emisor, la autoridad, el operador y el supervisor.
+Ninguna se comparte con el Mico. La clave de recibos del supervisor no acredita
+al revisor. Las claves privadas nunca llegan al modelo.
+
+`lookup` consulta al emisor autenticado sin caché y devuelve únicamente
+environment, userId, spaceId, reviewer, reviewerKey, active y validUntil.
+Comprobar revocación incluso durante el consumo del reto. Usar un único
+directorio persistente privado de la cuenta del controlador en Linux, con
+creación exclusiva y sincronización de disco compartidas por todas las réplicas.
+No borrar reservas ni reintentar tras una entrega incierta. Volver a llamar a
+`assertActive()` antes de abrir, asignar y entregar el resultado. El destinatario
+debe verificar por su cuenta las firmas y consumir el reto en su propio registro.
+
+## Emisor privado de Mycellios para PRE
+
+Solo un proceso de confianza de PRE puede componer
+`preMicoIssuer(host, reservation)`. Obtener la reserva autenticada de Jarvis
+fuera del modelo y fijar las claves de forma independiente. No montar el
+emisor en la API pública ni entregarle solicitudes de mensajes o tokens de
+scripts. No hay conexión a producción, creación de Micos ni alta automática.
+
+Para habilitarlo, el administrador de identidad de Mycellios debe acreditar
+al propietario, su espacio y el Mico existente y autorizar su clave individual.
+Distribuir al custodio de Jarvis por otro canal autenticado la clave pública
+Ed25519 del emisor. Aprovisionar en el servicio dos almacenes SecretStore de
+PRE con credenciales y permisos separados, limitados a cargar el registro
+del emisor y el del Mico respectivamente. Usar referencias de Infisical v1
+o de almacenamiento cifrado v2 con su identificador de registro. Cada clave
+privada se usa dentro del proceso de confianza para un único dominio de firma.
+La clave de posesión pertenece a la identidad de servicio del Mico, nunca al
+modelo ni al supervisor de recibos.
+
+Fijar `grantDigest` (SHA-256 hexadecimal de los bytes exactos) en configuración
+protegida independiente de `grantPath`. El archivo lo publica el administrador
+de Mycellios en un directorio de solo lectura para el servicio. Debe ser JSON
+compacto UTF-8 sin salto final, en orden environment, userId, spaceId, reviewer,
+reviewerKey, expiresAt, botCreatedAt, notBefore, issuerKey y generation. Usar
+PRE, claves públicas canónicas, la fecha de creación original del Mico, las
+fechas UTC del contrato y un UUID v4 nuevo por alta. Eliminar el archivo para
+revocar. No restaurar altas retiradas ni reutilizar generaciones. No calcular
+el pin desde la entrada recibida. Aislar el registro persistente de retos del
+directorio de altas y compartirlo entre las réplicas de este emisor.
+
+`issue()` consulta el Mico con Prisma en el espacio del propietario, exige
+membresía de propietario y motor Pi y contrasta la fecha de creación. Reserva
+el reto antes de firmar y comprueba la autorización entre ambas firmas y al
+final. El resultado solo contiene el sobre público. Una retirada, revocación
+de membresía o cambio de generación invalida `lookup(claim, signal)`, también
+tras reiniciar. Retirar el alta antes de rotar o invalidar claves en los
+almacenes. El estado del alta es la fuente de revocación, nunca la caché de
+secretos. No repetir una emisión incierta.
+
+La instalación real requiere la autorización de identidad de Mycellios,
+las claves provisionadas, una conexión de solo lectura a los datos de identidad
+de PRE y transporte privado autenticado para Jarvis. Las pruebas usan el
+almacén cifrado del producto con claves efímeras y simulan la consulta Prisma.
+No certifican la identidad real ni la activación del canal.
+
+### Límites del emisor y conexión con la custodia
+
+Las dos firmas acreditan la custodia de servicio de las claves. El mismo
+proceso accede a ambas y no demuestra por sí solo que el Mico haya ejecutado
+un turno. Comprobar que cada almacén tiene una identidad y permisos distintos.
+Dos instancias del adaptador con las mismas credenciales no ofrecen aislamiento.
+Para exigir independencia de procesos se necesita un firmante separado para
+la clave del Mico.
+
+El alta y sus directorios deben pertenecer a otra cuenta y ser inmutables para
+el proceso emisor. Todas las réplicas deben ver el mismo archivo y registro
+persistente. Una copia, un cambio de permisos o un nuevo montaje pueden invalidar
+la evidencia incluso cuando su contenido coincide.
+
+El intermediario de Jarvis debe comprobar la solicitud y su sesión, proyectar
+solo los campos de la reserva de Agent y consultar el estado sin caché en cada
+paso. La respuesta de vigencia no lleva firma. Antes de usarla se requiere un
+canal privado autenticado en ambos sentidos y vinculado a la solicitud exacta.
+Mantenerlo separado del envío de turnos. No hay transporte instalado por esta
+biblioteca.
+
+El adaptador opcional de pruebas escucha solo en 127.0.0.1 con TLS 1.3,
+CA privada y huella SHA-256 del certificado cliente. Jarvis fija también
+la huella del servidor y comprueba la sesión y los ámbitos. El anfitrión
+vincula una única reserva al identificador de solicitud, aporta dos firmantes
+independientes y cierra el canal al detenerse. Solo se admiten POST de emisión
+y consulta de identidad, con un nonce nuevo en cada petición. Ante una respuesta
+incierta se abandona la reserva. Nunca se vuelve a emitir con el mismo reto.
+
+El ensayo de interoperabilidad usa QA_PRE_INTEROP_DIR, un directorio vacío
+privado del mismo usuario. El cliente espera ready.json, usa los certificados
+efímeros, comprueba ambas firmas y consulta con sesión nula y asignada. Escribe
+done al terminar y el responsable del ensayo elimina su directorio temporal.
+Cada proceso de firma genera su propia clave de prueba en memoria. Esto no
+acredita el alta real de Centinela ni sustituye la separación de permisos en PRE.
+
+### Montaje privado del emisor
+
+El supervisor de PRE puede llamar a `mountPreIdentity` una vez por reserva.
+La función no se carga al iniciar Agent. El supervisor aporta los datos de alta
+y la reserva por una vía autenticada e independiente de la petición HTTPS.
+Debe fijar la huella de la reserva completa de Jarvis antes de proyectar los
+campos de Agent, las huellas de ambos certificados y la del alta de Mycellios.
+Nunca construir esa referencia a partir de una petición del operador.
+
+El supervisor autentica los PID y UID del núcleo de dos procesos de firma
+aislados y entrega sus canales ya vinculados. Cada proceso solo tiene acceso
+a su propia clave. Los PID y UID declarados por el llamante no son prueba
+de identidad. El supervisor debe volver a comprobar los procesos, sus permisos
+y su continuidad en cada lectura, también ante reutilización de PID.
+El controlador, el operador y los dos firmantes requieren cuentas distintas.
+El controlador recibe únicamente su clave TLS, sin claves privadas de firma.
+
+La función privada `current(requestId, nonce, signal)` consulta la custodia
+vigente sin caché. Devuelve la misma vinculación inicial, el nonce recibido y
+`active: true` solo mientras la autorización y los firmantes sigan vigentes.
+Se contrasta antes de escuchar, durante la emisión y en cada consulta. El
+supervisor debe propagar por Stop cualquier retirada aunque no haya tráfico.
+Una discrepancia en la respuesta cierra el canal. La devolución de `close`
+no acredita la retirada de la reserva en Jarvis.
+
+La validación del turno de Codex, la decisión individual sobre el objeto Git
+y el recibo de retirada corresponden a fuentes independientes. Este montaje
+no crea cuentas, no registra claves y no sustituye esas comprobaciones.
