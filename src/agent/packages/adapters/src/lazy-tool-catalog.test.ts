@@ -506,6 +506,10 @@ describe("lazy tool catalog", () => {
     const actor = { ...letters, oneOf: [{ const: "Claude" }, letters] };
     const exclusive = { type: "object", properties: { actor } };
     expect(() => parseConnectorToolArgs(exclusive, { actor: "Claude" })).toThrow("invalid");
+    const single = { ...letters, oneOf: [{ const: "𐐀" }, { type: "string", pattern: "^.$" }] };
+    expect(() =>
+      parseConnectorToolArgs({ type: "object", properties: { single } }, { single: "𐐀" }),
+    ).toThrow("invalid");
     const annotated = {
       type: "object",
       properties: { actor: letters },

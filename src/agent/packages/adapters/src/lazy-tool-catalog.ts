@@ -336,6 +336,27 @@ export function resolveCatalogCall(
   };
 }
 
+/** Keywords that all apply together, so a pattern can be checked apart from the others. */
+const PLAIN_KEYWORDS = new Set([
+  "$schema",
+  "additionalProperties",
+  "default",
+  "description",
+  "examples",
+  "items",
+  "maxItems",
+  "maxLength",
+  "maxProperties",
+  "minItems",
+  "minLength",
+  "minProperties",
+  "pattern",
+  "properties",
+  "required",
+  "title",
+  "type",
+]);
+
 const UNICODE_ONLY_PATTERN = /\\(?:p\{|P\{|u\{)/;
 
 function isJsonObject(value: unknown): value is Record<string, unknown> {
@@ -354,10 +375,12 @@ function hasUnicodePatternOrRef(schema: unknown): boolean {
 /**
  * JSON Schema patterns are Unicode, but Zod compiles them without the `u` flag, where `\p{L}`
  * means the literal text "p{L}". Checks those patterns here and returns the schema without
- * them, so every other rule still goes through Zod. Follows object properties and array items.
+ * them, so every other rule still goes through Zod. Follows object properties and array items,
+ * and leaves any schema that uses other keywords as it was.
  */
 function applyUnicodePatterns(schema: unknown, value: unknown, path: string): unknown {
   if (!isJsonObject(schema)) return schema;
+  if (!Object.keys(schema).every((key) => PLAIN_KEYWORDS.has(key))) return schema;
   const next = { ...schema };
   if (typeof schema.pattern === "string" && UNICODE_ONLY_PATTERN.test(schema.pattern)) {
     // Compiled even without a value, so an invalid pattern still rejects the schema.
@@ -380,8 +403,7 @@ function applyUnicodePatterns(schema: unknown, value: unknown, path: string): un
       ]),
     );
   }
-  // Drafts disagree on which positions `items` covers next to `prefixItems`, so Zod keeps those.
-  if (isJsonObject(schema.items) && schema.prefixItems === undefined) {
+  if (isJsonObject(schema.items)) {
     const items = Array.isArray(value) && value.length > 0 ? value : [undefined];
     next.items = items
       .map((item, index) => applyUnicodePatterns(schema.items, item, `${path}[${index}]`))
@@ -402,8 +424,8 @@ export function parseConnectorToolArgs(
       "Tool schema is unsupported: patternProperties with additionalProperties false",
     );
   }
-  // Only when every Unicode pattern can be checked here. With references or patterns inside
-  // oneOf and similar, splitting the check could change the result, so Zod gets the original.
+  // Only when every Unicode pattern can be checked here. With references, oneOf and
+  // similar, splitting the check could change the result, so Zod gets the original.
   const compatible = hasUnicodePatternOrRef(applyUnicodePatterns(inputSchema, undefined, ""))
     ? inputSchema
     : applyUnicodePatterns(inputSchema, args, "");
