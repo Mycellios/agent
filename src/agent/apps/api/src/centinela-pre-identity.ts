@@ -15,7 +15,7 @@ const subject = z.strictObject({
   reviewer: z.literal("cmy4zjjjfpbqaqn1vlt4ehyxu"),
 });
 const binding = subject.extend({ challenge: z.string().regex(/^[0-9a-f]{64}$/) });
-const reservation = binding.extend({
+export const reservation = binding.extend({
   createdAt: instant,
   deadline: instant,
   identityLimit: instant,
@@ -24,10 +24,10 @@ const reservation = binding.extend({
   operatorKey: pem,
   authorityKey: pem,
 });
-const claim = binding.extend({ reviewerKey: pem, issuedAt: instant, expiresAt: instant });
+export const claim = binding.extend({ reviewerKey: pem, issuedAt: instant, expiresAt: instant });
 const evidence = z.strictObject({ claim, issuerSignature: signature, proof: signature });
 const status = subject.extend({ reviewerKey: pem, active: z.literal(true), validUntil: instant });
-type Claim = Readonly<z.infer<typeof claim>>;
+export type Claim = Readonly<z.infer<typeof claim>>;
 
 export interface PreMicoIdentityHost {
   // Supplied by authenticated custody, independently of the evidence.
@@ -43,7 +43,7 @@ function requireValid(condition: boolean): asserts condition {
   if (!condition) throw new Error("Invalid PRE identity");
 }
 
-function publicKey(value: string) {
+export function publicKey(value: string) {
   const key = createPublicKey(value);
   requireValid(
     key.asymmetricKeyType === "ed25519" && key.export({ format: "pem", type: "spki" }) === value,
@@ -51,26 +51,40 @@ function publicKey(value: string) {
   return key;
 }
 
-function checkSignature(key: string, domain: string, c: Claim, encoded: string) {
-  const bytes = Buffer.from(encoded, "base64");
-  const message = JSON.stringify([
-    domain,
-    c.environment,
-    c.userId,
-    c.spaceId,
-    c.reviewer,
-    c.reviewerKey,
-    c.challenge,
-    c.issuedAt,
-    c.expiresAt,
-  ]);
-  requireValid(
-    bytes.toString("base64") === encoded &&
-      verify(null, Buffer.from(message), publicKey(key), bytes),
+export function identityBytes(
+  domain: "qa-pre-mico-identity-v1" | "qa-pre-mico-possession-v1",
+  c: Claim,
+) {
+  return Buffer.from(
+    JSON.stringify([
+      domain,
+      c.environment,
+      c.userId,
+      c.spaceId,
+      c.reviewer,
+      c.reviewerKey,
+      c.challenge,
+      c.issuedAt,
+      c.expiresAt,
+    ]),
   );
 }
 
-async function consume(ledger: string, challenge: string) {
+function checkSignature(
+  key: string,
+  domain: Parameters<typeof identityBytes>[0],
+  c: Claim,
+  encoded: string,
+) {
+  const bytes = Buffer.from(encoded, "base64");
+  requireValid(
+    bytes.toString("base64") === encoded &&
+      verify(null, identityBytes(domain, c), publicKey(key), bytes),
+  );
+}
+
+export async function consume(ledger: string, challenge: string, issuerBinding?: string) {
+  requireValid(/^[a-f0-9]{64}$/.test(challenge));
   const info = await lstat(ledger);
   requireValid(
     isAbsolute(ledger) &&
@@ -79,8 +93,10 @@ async function consume(ledger: string, challenge: string) {
       (info.mode & 0o077) === 0,
   );
   // Never remove a reservation after an uncertain write, cancellation or withdrawal.
-  const marker = await open(join(ledger, `mico-${challenge}`), "wx", 0o600);
+  const purpose = issuerBinding === undefined ? "mico" : "issuer";
+  const marker = await open(join(ledger, `${purpose}-${challenge}`), "wx", 0o600);
   try {
+    if (issuerBinding !== undefined) await marker.writeFile(issuerBinding);
     await marker.sync();
   } finally {
     await marker.close();

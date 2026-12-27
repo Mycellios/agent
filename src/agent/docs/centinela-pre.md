@@ -89,7 +89,47 @@ No borrar reservas ni reintentar tras una entrega incierta. Volver a llamar a
 `assertActive()` antes de abrir, asignar y entregar el resultado. El destinatario
 debe verificar por su cuenta las firmas y consumir el reto en su propio registro.
 
-El emisor autenticado de Mycellios, la custodia de claves por Mico, el registro
-de revocación y la recepción autenticada del sobre en Jarvis son dependencias
-externas pendientes. Esta biblioteca solo verifica evidencia y no registra,
-activa ni renueva identidades.
+## Emisor privado de Mycellios para PRE
+
+Solo un proceso de confianza de PRE puede componer
+`preMicoIssuer(host, reservation)`. Obtener la reserva autenticada de Jarvis
+fuera del modelo y fijar las claves de forma independiente. No montar el
+emisor en la API pública ni entregarle solicitudes de mensajes o tokens de
+scripts. No hay conexión a producción, creación de Micos ni alta automática.
+
+Para habilitarlo, el administrador de identidad de Mycellios debe acreditar
+al propietario, su espacio y el Mico existente y autorizar su clave individual.
+Distribuir al custodio de Jarvis por otro canal autenticado la clave pública
+Ed25519 del emisor. Aprovisionar en el servicio dos almacenes SecretStore de
+PRE con credenciales y permisos separados, limitados a cargar el registro
+del emisor y el del Mico respectivamente. Usar referencias de Infisical v1
+o de almacenamiento cifrado v2 con su identificador de registro. Cada clave
+privada se usa dentro del proceso de confianza para un único dominio de firma.
+La clave de posesión pertenece a la identidad de servicio del Mico, nunca al
+modelo ni al supervisor de recibos.
+
+Fijar `grantDigest` (SHA-256 hexadecimal de los bytes exactos) en configuración
+protegida independiente de `grantPath`. El archivo lo publica el administrador
+de Mycellios en un directorio de solo lectura para el servicio. Debe ser JSON
+compacto UTF-8 sin salto final, en orden environment, userId, spaceId, reviewer,
+reviewerKey, expiresAt, botCreatedAt, notBefore, issuerKey y generation. Usar
+PRE, claves públicas canónicas, la fecha de creación original del Mico, las
+fechas UTC del contrato y un UUID v4 nuevo por alta. Eliminar el archivo para
+revocar. No restaurar altas retiradas ni reutilizar generaciones. No calcular
+el pin desde la entrada recibida. Aislar el registro persistente de retos del
+directorio de altas y compartirlo entre las réplicas de este emisor.
+
+`issue()` consulta el Mico con Prisma en el espacio del propietario, exige
+membresía de propietario y motor Pi y contrasta la fecha de creación. Reserva
+el reto antes de firmar y comprueba la autorización entre ambas firmas y al
+final. El resultado solo contiene el sobre público. Una retirada, revocación
+de membresía o cambio de generación invalida `lookup(claim, signal)`, también
+tras reiniciar. Retirar el alta antes de rotar o invalidar claves en los
+almacenes. El estado del alta es la fuente de revocación, nunca la caché de
+secretos. No repetir una emisión incierta.
+
+La instalación real requiere la autorización de identidad de Mycellios,
+las claves provisionadas, una conexión de solo lectura a los datos de identidad
+de PRE y transporte privado autenticado para Jarvis. Las pruebas usan el
+almacén cifrado del producto con claves efímeras y simulan la consulta Prisma.
+No certifican la identidad real ni la activación del canal.
