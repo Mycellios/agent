@@ -41,7 +41,7 @@ function setup() {
         previous,
         account,
         source,
-        { data: { messages: messages.map((id) => ({ id })) } },
+        { data: { messages: messages.map((id) => ({ id, messageTimestamp: now.toISOString() })) } },
         now,
       ),
   );

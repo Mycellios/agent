@@ -11,7 +11,13 @@ const BASE = new Date("2026-12-15T09:00:00.000Z");
 const later = (intervals: number) =>
   new Date(BASE.getTime() + intervals * PROACTIVE_EVENT_INTERVAL_MS);
 const mailbox = (...ids: string[]) => ({
-  data: { messages: ids.map((id) => ({ id, subject: "private" })) },
+  data: {
+    messages: ids.map((id) => ({
+      id,
+      messageTimestamp: later(3).toISOString(),
+      subject: "private",
+    })),
+  },
 });
 const ACCOUNT = "a".repeat(64);
 
@@ -84,6 +90,24 @@ describe("proactive connector snapshots", () => {
     );
     expect(settled.event.outcome).toBe("unchanged");
     expect(settled.snapshot.pendingSince).toBeUndefined();
+  });
+
+  it("ignores an older email that moved onto the first page", () => {
+    const baseline = compareProactiveEventSnapshot(
+      undefined,
+      ACCOUNT,
+      "gmail",
+      mailbox("first"),
+      BASE,
+    );
+    const result = compareProactiveEventSnapshot(
+      baseline.snapshot,
+      ACCOUNT,
+      "gmail",
+      { data: { messages: [{ messageId: "older", messageTimestamp: later(-1).toISOString() }] } },
+      later(1),
+    );
+    expect(result.event.outcome).toBe("unchanged");
   });
 
   it("starts a baseline for a reconnected account and rejects malformed or oversized payloads", () => {
@@ -173,16 +197,32 @@ it.each(["gmail", "calendar"] as const)(
       allMicos: false,
       assignments: [{ allowAllTools: true }],
     };
-    const tool = source === "gmail" ? "GMAIL_FETCH_EMAILS" : "GOOGLECALENDAR_LIST_EVENTS";
+    const tool = source === "gmail" ? "GMAIL_FETCH_EMAILS" : "GOOGLECALENDAR_EVENTS_LIST";
     const callServerTool = vi.fn(
       async (_server: unknown, _ctx: unknown, name: string, args: { tools?: unknown }) => {
         const search = name === "COMPOSIO_SEARCH_TOOLS";
         if (!search) {
-          expect(args.tools).toEqual([{ account, tool_slug: tool, arguments: expect.any(Object) }]);
+          expect(args.tools).toEqual([
+            {
+              account,
+              tool_slug: tool,
+              arguments:
+                source === "gmail"
+                  ? expect.objectContaining({ ids_only: false, include_payload: false })
+                  : expect.objectContaining({
+                      calendarId: "primary",
+                      updatedMin: expect.any(String),
+                      maxResults: 20,
+                      orderBy: "updated",
+                    }),
+            },
+          ]);
         }
+        const nextPage = JSON.stringify(args).includes("page-two");
         const records = (changed ? ["new", "old"] : ["old"]).map((id) => ({
           id,
           updated: later(1).toISOString(),
+          messageTimestamp: later(1).toISOString(),
           summary: `${id} subject`,
           subject: `${id} subject`,
           body: "private body",
@@ -203,7 +243,12 @@ it.each(["gmail", "calendar"] as const)(
                 {
                   tool_slug: tool,
                   response: {
-                    data: source === "gmail" ? { messages: records } : { items: records },
+                    data:
+                      source === "gmail"
+                        ? { messages: records }
+                        : nextPage
+                          ? { items: records }
+                          : { items: [], nextPageToken: "page-two" },
                   },
                 },
               ],
@@ -223,7 +268,7 @@ it.each(["gmail", "calendar"] as const)(
     } as unknown as Parameters<typeof checkProactiveEventSource>[0];
     const baseline = await checkProactiveEventSource(deps, scope, source, undefined, BASE);
     expect(baseline.event.outcome).toBe("baseline");
-    expect(callServerTool).toHaveBeenCalledTimes(2);
+    expect(callServerTool).toHaveBeenCalledTimes(source === "gmail" ? 2 : 3);
     changed = true;
     const next = await checkProactiveEventSource(deps, scope, source, baseline.snapshot, later(1));
     expect(next.event.outcome).toBe("changed");
@@ -235,6 +280,7 @@ it.each(["gmail", "calendar"] as const)(
       review: { keys: next.snapshot?.pending, runId: "run", sources: [source] },
     };
     expect(JSON.stringify(watchState)).not.toContain("subject");
+    callServerTool.mockRejectedValueOnce(new Error("temporary read failure"));
     const review = await reviewChanges(deps, run);
     expect(review?.source).toBe(source);
     expect(review?.prompt).toContain("new subject");

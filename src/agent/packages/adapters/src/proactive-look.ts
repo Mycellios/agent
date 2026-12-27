@@ -327,7 +327,7 @@ export async function proactiveLookStatus(
  * `pause`, which the caller applies with `pauseProactiveLook`.
  */
 export async function evaluateScheduledLook(
-  prisma: Pick<PrismaClient, "run">,
+  prisma: Pick<PrismaClient, "run" | "event">,
   routine: { id: string; spaceId: string; userId: string; botId: string; threadId: string | null },
   micoPreferences: unknown,
   env: Env = process.env,
@@ -357,8 +357,8 @@ export async function evaluateScheduledLook(
         ...(sinceValid ? { createdAt: { gte: sinceValid } } : {}),
       },
       orderBy: { createdAt: "desc" },
-      select: { createdAt: true, clientNonce: true },
-      take: 10,
+      select: { id:true, createdAt: true, clientNonce: true },
+      take: 100,
     }),
     routine.threadId
       ? prisma.run.findFirst({
@@ -368,7 +368,14 @@ export async function evaluateScheduledLook(
         })
       : Promise.resolve(null),
   ]);
-  const raised = raisedRuns
+  // Today is a quiet inbox entry. Only actual interruptions and legacy looks count toward the pause.
+  const ids = raisedRuns.map(row=>row.id).filter(Boolean);
+  const later = new Set(ids.length ? (await prisma.event.findMany({
+    where: { spaceId:routine.spaceId,botId:routine.botId,runId:{in:ids},type:"run.completed",
+      payload:{path:["notice"],string_starts_with:"look:today:"} },
+    select:{runId:true},
+  })).map(event=>event.runId) : []);
+  const raised = raisedRuns.filter(row=>!later.has(row.id))
     .filter((run) => !(run.clientNonce ?? "").startsWith(ROUTINE_TEST_NONCE_PREFIX))
     .map((run) => ({ answered: lastReply !== null && lastReply.createdAt.getTime() > run.createdAt.getTime() }));
   return proactiveLookGate({

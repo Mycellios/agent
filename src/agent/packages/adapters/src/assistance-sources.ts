@@ -89,7 +89,7 @@ export const versionOf = (a: Account & { updatedAt: Date | string }) =>
   fingerprint([a.id, a.providerRef, a.updatedAt]);
 const operations = [
   "GMAIL_FETCH_EMAILS",
-  "GOOGLECALENDAR_LIST_EVENTS",
+  "GOOGLECALENDAR_EVENTS_LIST",
   "GMAIL_FETCH_MESSAGE_BY_THREAD_ID",
   "GITHUB_GET_A_PULL_REQUEST",
   "GITHUB_LIST_CHECK_SUITES_FOR_A_GIT_REFERENCE",

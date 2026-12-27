@@ -222,6 +222,7 @@ export type FinalizeRunInput = FinalizeRunBase &
         /** A routine run that finished with nothing new: nothing posted, nobody notified. */
         quiet?: boolean;
         /** Routing only. The digest stays inside the encrypted event. */
+        lookUnavailable?: boolean;
         proactiveNotice?: { notice: string; lookFingerprint: string; interrupt: boolean };
         /**
          * The run reported its own failure (routine_report_failure). It ends failed with this
@@ -2124,6 +2125,7 @@ async function finalizeRunOnce(
         ? {
             ...(input.nextPrompt === undefined ? {} : { nextPrompt: input.nextPrompt }),
             ...(input.nextPromptPending ? { nextPromptPending: true } : {}),
+            ...(input.lookUnavailable ? { notice: "look:unavailable", quietLook: true } : {}),
             ...(input.proactiveNotice ? {
               notice: input.proactiveNotice.notice,
               lookFingerprint: input.proactiveNotice.lookFingerprint,

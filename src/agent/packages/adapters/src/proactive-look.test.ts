@@ -383,6 +383,17 @@ describe("evaluateScheduledLook", () => {
     expect(await evaluate(one, prefs)).toEqual({ run: true });
   });
 
+  it("does not pause after two Today events but counts two urgent interruptions", async () => {
+    const runs = [5,10].map((age,i)=>({...timer(age*HOUR,false),id:String(i),clientNonce:"look-event:r1:"+i}));
+    const m=mico({runs,messages:[userSaid(30*HOUR)]});
+    const prefs={proactive:proactive({since:ago(20*HOUR).toISOString()})};
+    const findMany=vi.fn().mockResolvedValueOnce([{runId:"0"},{runId:"1"}]).mockResolvedValueOnce([]);
+    Object.assign(m.prisma,{event:{findMany}});
+    expect(await evaluate(m,prefs)).toEqual({run:true});
+    expect(findMany).toHaveBeenCalledWith(expect.objectContaining({where:expect.objectContaining({payload:{path:["notice"],string_starts_with:"look:today:"}})}));
+    expect(await evaluate(m,prefs)).toMatchObject({reason:"unanswered",pause:true});
+  });
+
   it("does not count looks raised before the person last turned it on", async () => {
     const m = mico({ runs: [timer(5 * HOUR, false), timer(10 * HOUR, false)], messages: [userSaid(30 * HOUR)] });
     const prefs = { proactive: proactive({ since: ago(2 * HOUR).toISOString() }) };

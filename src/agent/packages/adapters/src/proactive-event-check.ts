@@ -35,18 +35,26 @@ const Id = z.string().min(1).max(500);
 const Gmail = z.object({
   messages: z
     .array(
-      z.union([z.object({ messageId: Id }), z.object({ id: Id }), Id.transform((id) => ({ id }))]),
+      z
+        .object({
+          messageId: Id.optional(),
+          id: Id.optional(),
+          internalDate: z.union([z.string(), z.number()]).optional(),
+          messageTimestamp: z.string().optional(),
+        })
+        .refine((row) => row.messageId || row.id),
     )
     .max(LIMIT),
 });
 const CalendarEvent = z.object({
   id: Id,
-  updated: z.string().datetime({ offset: true }),
+  updated: z.string().datetime({ offset: true }).optional(),
+  status: z.string().optional(),
   etag: z.string().max(500).optional(),
 });
 const Calendar = z.union([
-  z.object({ items: z.array(CalendarEvent).max(LIMIT) }),
-  z.object({ events: z.array(CalendarEvent).max(LIMIT) }),
+  z.object({ items: z.array(CalendarEvent).max(2 * LIMIT) }),
+  z.object({ events: z.array(CalendarEvent).max(2 * LIMIT) }),
 ]);
 const Envelope = z.object({
   data: z.unknown(),
@@ -56,7 +64,7 @@ const Envelope = z.object({
 
 export const PROACTIVE_EVENT_TOOLS = {
   gmail: { provider: "gmail", tool: "GMAIL_FETCH_EMAILS" },
-  calendar: { provider: "googlecalendar", tool: "GOOGLECALENDAR_LIST_EVENTS" },
+  calendar: { provider: "googlecalendar", tool: "GOOGLECALENDAR_EVENTS_LIST" },
 } as const;
 
 const fingerprint = (fields: string[]) =>
@@ -68,13 +76,17 @@ function itemsFromPayload(source: ProactiveEventSource, raw: unknown): SnapshotI
   const { data } = Envelope.parse(raw);
   if (source === "gmail") {
     return Gmail.parse(data).messages.map((row) => ({
-      key: fingerprint(["message", "messageId" in row ? row.messageId : row.id]),
+      key: fingerprint(["message", row.messageId ?? row.id!]),
+      updatedAt:
+        row.internalDate != null
+          ? Number(row.internalDate)
+          : Date.parse(row.messageTimestamp ?? ""),
     }));
   }
   const calendar = Calendar.parse(data);
   return ("items" in calendar ? calendar.items : calendar.events).map((row) => ({
-    key: fingerprint(["event", row.id, row.updated, row.etag ?? ""]),
-    updatedAt: Date.parse(row.updated),
+    key: fingerprint(["event", row.id, row.updated ?? "", row.etag ?? "", row.status ?? ""]),
+    updatedAt: row.updated ? Date.parse(row.updated) : row.status === "cancelled" ? undefined : NaN,
   }));
 }
 
@@ -116,6 +128,8 @@ export function compareProactiveEventSnapshot(
       ...(pendingSince
         ? {
             pendingSince,
+            pendingFrom:
+              pendingSince === pending ? sameAccount?.pendingFrom : sameAccount?.checkedAt,
             pending: [
               ...(pendingSince === pending ? (sameAccount?.pending ?? []) : []),
               ...additions,
@@ -167,12 +181,18 @@ export async function checkProactiveEventSource(
 ): Promise<{ snapshot?: ProactiveEventSnapshot; event: ProactiveRecentEvent }> {
   const at = now.toISOString();
   const unavailable = () => ({
-    // Keep deduplication through transient failures, but drop events awaiting review.
-    snapshot: previous ? { ...previous, pendingSince: undefined } : undefined,
+    snapshot: previous,
     event: { at, source, outcome: "unavailable" as const },
   });
   try {
-    const { raw, hash, grant } = await readFeed(deps, routine, source, now);
+    const { raw, hash, grant } = await readFeed(
+      deps,
+      routine,
+      source,
+      now,
+      undefined,
+      previous?.checkedAt,
+    );
     const result = compareProactiveEventSnapshot(previous, hash, source, raw, now);
     result.snapshot.grant = grant;
     return result;
@@ -190,6 +210,7 @@ async function readFeed(
   source: ProactiveEventSource,
   now: Date,
   review?: ProactiveEventSnapshot,
+  since?: string,
 ) {
   const account = await proactiveEventAccount(deps.prisma, routine, source);
   if (!account || (review && review.grant !== account.hash)) throw Error("Source unavailable");
@@ -214,17 +235,28 @@ async function readFeed(
   const at = now.toISOString();
   const signal = AbortSignal.timeout(SOURCE_TIMEOUT_MS);
   const operationId = `look-watch:${routine.id}:${source}:${at}`;
-  const dateStart = Date.parse(at.slice(0, 10));
+  const boundary = since
+    ? Date.parse(since)
+    : now.getTime() - (review ? DAY_MS : PROACTIVE_EVENT_INTERVAL_MS);
   const args =
     source === "gmail"
-      ? { query: "in:inbox newer_than:2d", max_results: LIMIT, ids_only: !review }
-      : {
-          calendar_id: "primary",
+      ? {
+          query: `in:inbox after:${Math.floor(boundary / 1000) - 1}`,
           max_results: LIMIT,
-          time_min: new Date(dateStart - DAY_MS).toISOString(),
-          time_max: new Date(dateStart + 14 * DAY_MS).toISOString(),
-          single_events: true,
-          order_by: "startTime",
+          ids_only: false,
+          verbose: false,
+          include_payload: false,
+        }
+      : {
+          calendarId: "primary",
+          maxResults: LIMIT,
+          updatedMin: new Date(boundary - 1000).toISOString(),
+          orderBy: "updated",
+          singleEvents: false,
+          showDeleted: true,
+          fields: review
+            ? "nextPageToken,items(id,updated,etag,status,summary,start,end,description)"
+            : "nextPageToken,items(id,updated,etag,status)",
         };
 
   let providerRef = row.providerRef;
@@ -252,19 +284,36 @@ async function readFeed(
     const current = await proactiveEventAccount(deps.prisma, routine, source);
     if (current?.hash !== account.hash) throw Error("Grant changed");
   };
-  if (personalRead) await guard();
-  const raw = await withAbort(
-    personalRead
-      ? personalRead(args)
-      : reader(
-          deps,
-          { ...row, providerRef },
-          owner,
-          guard,
-          Date.now() + SOURCE_TIMEOUT_MS,
-        )(tool, args),
-    signal,
-  );
+  const fetchPage = async (input: Record<string, unknown>) => {
+    if (personalRead) await guard();
+    return withAbort(
+      personalRead
+        ? personalRead(input)
+        : reader(
+            deps,
+            { ...row, providerRef },
+            owner,
+            guard,
+            Date.now() + SOURCE_TIMEOUT_MS,
+          )(tool, input),
+      signal,
+    );
+  };
+  let raw = await fetchPage(args);
+  if (source === "calendar") {
+    const page = z.object({
+      items: z.array(z.unknown()).max(LIMIT),
+      nextPageToken: z.string().min(1).max(4096).nullish(),
+    });
+    const first = page.parse(Envelope.parse(raw).data);
+    if (first.nextPageToken) {
+      const second = page.parse(
+        Envelope.parse(await fetchPage({ ...args, pageToken: first.nextPageToken })).data,
+      );
+      if (second.nextPageToken) throw Error("Calendar change window exceeded");
+      raw = { data: { items: [...first.items, ...second.items] } };
+    }
+  }
   return { raw, hash, grant: account.hash };
 }
 
@@ -294,13 +343,10 @@ export async function reviewChanges(
   for (const source of review.sources) {
     const snapshot = state.snapshots[source];
     if (!snapshot) return null;
-    const { raw } = await readFeed(
-      deps,
-      { ...run, id: run.routineId },
-      source,
-      new Date(),
-      snapshot,
-    );
+    const read = () =>
+      readFeed(deps, { ...run, id: run.routineId! }, source, new Date(), snapshot, review.since);
+    // Retry once while the same durable review still owns the keys. The second read rechecks all grants.
+    const { raw } = await read().catch(() => read());
     const keys = itemsFromPayload(source, raw);
     const data = Envelope.parse(raw).data as Record<string, unknown>;
     const items = z

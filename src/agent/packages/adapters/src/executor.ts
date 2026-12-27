@@ -5244,9 +5244,9 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
         const scheduledLook = lookRun && !personRequestedRoutineRun;
         let lookUrgent = false;
         const eventLook = scheduledLook && run.clientNonce?.startsWith("look-event:");
-        const changes = eventLook ? await reviewChanges(deps,run).catch(()=>null) : null;
+        const changes = eventLook ? await reviewChanges(deps,run).catch(()=>undefined) : null;
         if (eventLook && !changes) {
-          await quietRunBeforeTurn(deps, run, {attemptId: attempt.id, workerId, fence, live:true});
+          await quietRunBeforeTurn(deps, run, {attemptId: attempt.id, workerId, fence, live:true, sourceUnavailable: changes === undefined});
           return;
         }
         let lookSource: LookSource | undefined = changes?.source;
@@ -14255,7 +14255,7 @@ export function capBriefModel<T extends { maxTokens?: number }>(model: T, briefR
 async function quietRunBeforeTurn(
   deps: ExecutorDeps,
   run: { id: string; spaceId: string; botId: string; threadId: string; taskId: string },
-  lease: { attemptId: string; workerId: string; fence: number; live?: boolean },
+  lease: { attemptId: string; workerId: string; fence: number; live?: boolean; sourceUnavailable?: boolean },
 ): Promise<boolean> {
   const completed = await deps.events.finalizeRun({
     spaceId: run.spaceId,
@@ -14269,6 +14269,7 @@ async function quietRunBeforeTurn(
     outcome: "completed",
     blocks: [],
     quiet: true,
+    ...(lease.sourceUnavailable ? { lookUnavailable: true } : {}),
     // A private run (the evening check) ends only while its lease is still live.
     ...(lease.live ? { privateRun: { requireLiveLease: true as const } } : {}),
   });

@@ -12,6 +12,7 @@ const Snapshot = z.object({
   seen: z.array(z.string().length(64)).max(PROACTIVE_EVENT_SEEN_LIMIT),
   pending: z.array(z.string().length(64)).max(40).optional(),
   grant: z.string().length(64).optional(),
+  pendingFrom: z.string().datetime().optional(),
   pendingSince: z.string().datetime().optional(),
 });
 
@@ -22,6 +23,7 @@ const State = z.object({
   review: z
     .object({
       runId: z.string(),
+      since: z.string().datetime().optional(),
       keys: z.array(z.string().length(64)).max(80),
       sources: z.array(ProactiveEventSource).max(2),
     })

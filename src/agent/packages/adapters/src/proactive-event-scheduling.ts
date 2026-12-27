@@ -239,11 +239,22 @@ export async function wakeProactiveEvents(
             review.completedAt
           ) {
             const at = review.completedAt.toISOString();
+            const unavailable = await tx.event.findFirst({
+              where: {
+                spaceId: routine.spaceId,
+                botId: routine.botId,
+                threadId,
+                runId: state.review.runId,
+                type: "run.completed",
+                payload: { path: ["notice"], equals: "look:unavailable" },
+              },
+              select: { id: true },
+            });
             state.recentEvents.unshift(
               ...state.review.sources.map((source) => ({
                 at,
                 source,
-                outcome: "filtered" as const,
+                outcome: unavailable ? ("unavailable" as const) : ("filtered" as const),
               })),
             );
           }
@@ -286,14 +297,16 @@ export async function wakeProactiveEvents(
           ) {
             ready.push({
               source,
-              since: new Date(
-                Date.parse(snapshot.pendingSince) - PROACTIVE_EVENT_INTERVAL_MS,
-              ).toISOString(),
+              since:
+                snapshot.pendingFrom ??
+                new Date(
+                  Date.parse(snapshot.pendingSince) - PROACTIVE_EVENT_INTERVAL_MS,
+                ).toISOString(),
             });
           }
           record(event);
         } else {
-          if (previous) delete previous.pendingSince;
+          // A failed poll must not discard a burst still within its expiry window.
           record({ ...event, outcome: "unavailable" });
         }
       }
@@ -362,10 +375,12 @@ export async function wakeProactiveEvents(
           if (!timerDue) {
             state.review = {
               runId: queued.id,
+              since: ready.map((item) => item.since).sort()[0],
               keys: ready.flatMap(({ source }) => state.snapshots[source]?.pending ?? []),
               sources: ready.map(({ source }) => source),
             };
             for (const { source } of ready) {
+              delete state.snapshots[source]?.pendingFrom;
               delete state.snapshots[source]?.pendingSince;
               delete state.snapshots[source]?.pending;
             }
