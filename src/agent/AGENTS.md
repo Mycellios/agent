@@ -4806,3 +4806,7 @@ existing Centinela, a dedicated PRE credential, the shared nc-boat lock, fresh
 provider limits, only jarvis_qa_assignment and confirmed revocation and shutdown.
 Do not send private evidence or keys to Boat. Check mico-task-computer.test.ts
 on Linux with util-linux flock. See docs/centinela-pre.md for the host contract.
+Use nativePreHost only with an independent authority and the private Pi runtime.
+Keep PRE Boat starts and resumes on @mycellios/adapters/boat-pre-budget.
+Verify the post-revocation denial, zero-cost settlement and closed listener.
+Run the PRE cases in packages/adapters/src/boat-sandbox.test.ts as well.

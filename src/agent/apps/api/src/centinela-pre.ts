@@ -2,9 +2,13 @@
 import { createHash, randomUUID, timingSafeEqual } from "node:crypto";
 import { createServer } from "node:https";
 import { getRequestListener } from "@hono/node-server";
+import {
+  type PreBoatBinding,
+  type PreBoatLease,
+  reservePreBoat,
+} from "@mycellios/adapters/boat-pre-budget";
 import { Hono } from "hono";
 import { z } from "zod";
-import { reservePreBoat } from "./centinela-pre-budget.js";
 import { readBoundedBody } from "./http-body.js";
 
 const reviewer = "cmy4zjjjfpbqaqn1vlt4ehyxu";
@@ -72,11 +76,13 @@ type Query = { qaRunId: string; challenge: string; captureIndex?: number };
 export interface CentinelaPreHost {
   grant: Grant;
   boatState: string;
+  boatBinding?: PreBoatBinding;
   stop: AbortSignal;
   active(assignment: Readonly<Grant>, signal: AbortSignal): Promise<boolean>;
   limits(signal: AbortSignal): Promise<unknown>;
   read(connection: string, query: Query, signal: AbortSignal): Promise<unknown>;
   run(input: {
+    boatLease: PreBoatLease;
     reviewer: string;
     userId: string;
     spaceId: string;
@@ -231,6 +237,7 @@ export function centinelaPre(
     await active();
     if (!current() || closing || Date.now() - beforeDispatch > 10_000) throw new Error();
     const response = await host.run({
+      boatLease: budget!,
       reviewer,
       userId: g.userId,
       spaceId: g.spaceId,
@@ -303,8 +310,12 @@ export function centinelaPre(
     claimed = true;
     try {
       await active();
-      const lease = await reservePreBoat(host.boatState, g.qaRunId, expires, () =>
-        host.limits(signal),
+      const lease = await reservePreBoat(
+        host.boatState,
+        g.qaRunId,
+        expires,
+        () => host.limits(signal),
+        host.boatBinding,
       );
       if (!current() || closing) {
         await lease.close(false);
