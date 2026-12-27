@@ -111,3 +111,12 @@ describe("public share route", () => {
     }
   });
 });
+
+it("omits private dashboard definitions and file names from public responses",async()=>{
+ const {db}=fakeDb(family);
+ const {token}=await shareArtifact({prisma:db},owner,"a2");
+ const store={get:async()=>Buffer.from("<!doctype html><!--mico-panel:YWJj--><h1>Public</h1>")};
+ const response=await artifactShareHttp(db,store as never).request("/api/shared/"+token);
+ expect(await response.text()).toBe("<!doctype html><h1>Public</h1>");
+ expect(response.headers.get("content-disposition")).toContain("report.html");
+});

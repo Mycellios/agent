@@ -1,5 +1,14 @@
+import { dashboardMarkdownHtml } from "@mycellios/core/message-quote";
+import { Prisma } from "@mycellios/db";
 import { createHash } from "node:crypto";
-import type { DashboardWrite } from "@mycellios/contracts";
+import {
+  type DashboardWrite,
+  type DashboardChart,
+  chartSeries,
+  dashboardSections,
+  dashboardPlot,
+  readDashboardSnapshot,
+} from "@mycellios/contracts";
 import { attachWorkspaceFileToThread } from "./thread-artifacts.js";
 
 function escapeHtml(text: string) {
@@ -8,6 +17,39 @@ function escapeHtml(text: string) {
     .replaceAll("<", "&lt;")
     .replaceAll(">", "&gt;")
     .replaceAll('"', "&quot;");
+}
+
+function printChart(chart: DashboardChart) {
+  const paths = dashboardPlot(chart)
+    .map(
+      (m) =>
+        `<path d="${m.d}" fill="${m.fill ? m.color : "none"}" stroke="${m.fill ? "none" : m.color}" stroke-width="${m.width}" stroke-linecap="round" opacity="${m.opacity}"/>`,
+    )
+    .join("");
+  const rows = chartSeries(chart)
+    .map((row) =>
+      row.points
+        .map(
+          (p) =>
+            "<tr><th>" +
+            escapeHtml(row.name) +
+            "</th><td>" +
+            escapeHtml(p.label) +
+            "</td><td>" +
+            escapeHtml(String(p.value ?? "—") + " " + (chart.unit ?? "")) +
+            "</td><td>" +
+            escapeHtml(
+              Object.entries(p)
+                .filter(([key]) => key !== "label" && key !== "value")
+                .map(([key, v]) => key + " " + v)
+                .join(" · "),
+            ) +
+            "</td></tr>",
+        )
+        .join(""),
+    )
+    .join("");
+  return '<svg viewBox="0 0 600 280" width="100%">' + paths + "</svg><table>" + rows + "</table>";
 }
 
 // An immutable, self-contained snapshot. Never include the thread, model context,
@@ -25,27 +67,108 @@ export function dashboardSnapshot(entry: DashboardWrite) {
           ) +
           '"></iframe>'
         );
-      case "note":
       case "markdown":
+        return dashboardSections(content.body)
+          .map((section, i) => {
+            const chart = content.panels?.find((p) => p.section === i)?.chart;
+            return (
+              (section.title ? "<h2>" + escapeHtml(section.title) + "</h2>" : "") +
+              dashboardMarkdownHtml(section.body) +
+              (chart ? printChart(chart) : "")
+            );
+          })
+          .join("");
+      case "group":
+        return content.metrics
+          .map((m) => "<p>" + escapeHtml(m.label + " · " + m.value + " " + (m.unit ?? "")) + "</p>")
+          .join("");
+      case "note":
         return "<pre>" + escapeHtml(content.body) + "</pre>";
       case "number":
         return escapeHtml(String(content.value) + " " + (content.unit ?? ""));
       case "chart":
-        return content.points
-          .map((p) => "<p>" + escapeHtml(p.label) + " · " + p.value + "</p>")
-          .join("");
+        return printChart(content);
       case "live":
-        return escapeHtml(content.source);
+        return "—";
     }
   })();
   return Buffer.from(
     "<!doctype html><!--mico-panel:" +
       Buffer.from(JSON.stringify(entry)).toString("base64") +
-      '--><meta charset="utf-8"><meta name="viewport" content="width=device-width"><style>body{max-width:60rem;margin:auto;padding:2rem;font:16px/1.6 system-ui;overflow-wrap:anywhere}pre{white-space:pre-wrap;font:inherit}iframe{width:100%;height:80vh;border:0}</style><h1>' +
+      '--><meta charset="utf-8"><meta name="viewport" content="width=device-width"><style>body{max-width:60rem;margin:auto;padding:2rem;font:16px/1.6 system-ui;overflow-wrap:anywhere}pre{white-space:pre-wrap}table{border-collapse:collapse;width:100%;table-layout:fixed}td,th{text-align:start;border-bottom:1px solid #ddd;padding:.4rem}svg{max-height:24rem}iframe{width:100%;height:80vh;border:0}</style><h1>' +
       escapeHtml(entry.title) +
       "</h1>" +
       body,
   );
+}
+
+function fileName(threadId: string, key: string) {
+  const family = createHash("sha256")
+    .update(JSON.stringify([threadId, key]))
+    .digest("hex");
+  return "panel-" + key + "-" + family + ".html";
+}
+export function dashboardLink(botId: string, familyId: string, content: DashboardWrite["content"]) {
+  const report = content.kind === "html" || content.kind === "markdown";
+  return (
+    "/app/" +
+    encodeURIComponent(botId) +
+    "?view=dashboard&" +
+    (report ? "report" : "card") +
+    "=" +
+    encodeURIComponent(familyId)
+  );
+}
+
+export async function lookupDashboard(
+  deps: Parameters<typeof attachWorkspaceFileToThread>[0],
+  scope: {
+    spaceId: string;
+    userId: string;
+    botId: string;
+    threadId: string;
+    operationId: string;
+  },
+  key?: string,
+) {
+  const rows = await deps.prisma.$queryRaw<
+    {
+      name: string;
+      description: string;
+      version: number;
+      familyId: string;
+      storageKey: string;
+    }[]
+  >(Prisma.sql`
+ SELECT * FROM (
+ SELECT DISTINCT ON (a.name) a.name,a.description,a.version,a."storageKey",COALESCE(a."rootArtifactId",a.id) AS "familyId",a."createdAt"
+ FROM artifacts a JOIN runs r ON a."runId"=r.id AND a."userId"=r."userId" AND a."spaceId"=r."spaceId" AND a."botId"=r."botId"
+ WHERE a."spaceId"=${scope.spaceId} AND a."botId"=${scope.botId} AND a."userId"=${scope.userId}
+ AND r."threadId"=${scope.threadId} AND a."memberUserId" IS NULL AND a."groupId" IS NULL
+ AND a."clientNonce" LIKE 'mico-panel:%' ${key ? Prisma.sql`AND a.name=${fileName(scope.threadId, key)}` : Prisma.empty}
+ ORDER BY a.name,a.version DESC) AS items ORDER BY "createdAt" DESC LIMIT 60`);
+  if (!key)
+    return {
+      items: rows.map((r) => ({
+        title: r.description,
+        key: r.name.slice(6, -70),
+        version: r.version,
+      })),
+    };
+  const row = rows[0];
+  if (!row) return { error: "Dashboard item unavailable" };
+  const bytes = await deps.artifacts.get(row.storageKey, {
+    ...scope,
+    traceId: scope.operationId,
+    signal: new AbortController().signal,
+  });
+  const entry = readDashboardSnapshot(Buffer.from(bytes).toString("base64"));
+  if (entry.key !== key) throw Error("Dashboard key mismatch");
+  return {
+    entry,
+    version: row.version,
+    open: dashboardLink(scope.botId, row.familyId, entry.content),
+  };
 }
 
 export async function saveDashboardEntry(
@@ -60,16 +183,15 @@ export async function saveDashboardEntry(
   },
   entry: DashboardWrite,
 ) {
-  const family = createHash("sha256")
-    .update(JSON.stringify([scope.threadId, entry.key]))
-    .digest("hex");
-  const filePath = "panel-" + entry.key + "-" + family + ".html";
-  return attachWorkspaceFileToThread(deps, {
+  const filePath = fileName(scope.threadId, entry.key);
+  let familyId = "";
+  const saved = await attachWorkspaceFileToThread(deps, {
     ...scope,
     filePath,
     bytes: dashboardSnapshot(entry),
     description: entry.title,
     onAttached: async (tx, row) => {
+      familyId = row.rootArtifactId ?? row.id;
       // Only the tool marks a run-owned artifact. Owner uploads have no runId.
       if (row.rootArtifactId) {
         const root = await tx.artifact.findFirst({
@@ -96,4 +218,8 @@ export async function saveDashboardEntry(
       });
     },
   });
+  return {
+    ...saved,
+    open: dashboardLink(scope.botId, familyId, entry.content),
+  };
 }

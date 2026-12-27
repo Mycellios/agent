@@ -22084,3 +22084,59 @@ msgstr "Could not save the draft on this device."
 #: src/pages/DashboardWorkspace.tsx
 msgid "Share report"
 msgstr "Share report"
+
+#: src/pages/DashboardWorkspace.tsx
+msgid "View chart"
+msgstr "View chart"
+
+#: src/pages/DashboardWorkspace.tsx
+msgid "End"
+msgstr "End"
+
+#: src/pages/DashboardWorkspace.tsx
+msgid "Label"
+msgstr "Label"
+
+#: src/pages/DashboardWorkspace.tsx
+msgid "Tab moved"
+msgstr "Tab moved"
+
+#: src/pages/DashboardWorkspace.tsx
+msgid "Tab closed"
+msgstr "Tab closed"
+
+#: src/pages/DashboardWorkspace.tsx
+msgid "Reopen tab"
+msgstr "Reopen tab"
+
+#: src/pages/DashboardWorkspace.tsx
+msgid "Chat messages"
+msgstr "Chat messages"
+
+#: src/pages/DashboardWorkspace.tsx
+msgid "Completed runs"
+msgstr "Completed runs"
+
+#: src/pages/DashboardWorkspace.tsx
+msgid "Open tasks"
+msgstr "Open tasks"
+
+#: src/pages/DashboardWorkspace.tsx
+msgid "Model calls"
+msgstr "Model calls"
+
+#: src/pages/DashboardWorkspace.tsx
+msgid "Refresh failed"
+msgstr "Refresh failed"
+
+#: src/pages/DashboardWorkspace.tsx
+msgid "Add comment"
+msgstr "Add comment"
+
+#: src/pages/DashboardWorkspace.tsx
+msgid "Some comments or choices refer to an earlier version. Review them before sending."
+msgstr "Some comments or choices refer to an earlier version. Review them before sending."
+
+#: src/pages/DashboardWorkspace.tsx
+msgid "Waiting for a new version…"
+msgstr "Waiting for a new version…"

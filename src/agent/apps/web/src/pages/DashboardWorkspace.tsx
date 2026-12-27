@@ -1,6 +1,12 @@
+import { DashboardChart, ChartToggle } from "./DashboardChart";
+import { sizesFor, readLayout, sizeFor, nearestSize, type Layout } from "./dashboard-layout";
 import { useLingui } from "@lingui/react/macro";
 import { ChatMarkdown } from "@mycellios/chat-ui/web";
-import { type DashboardEntry, readDashboardSnapshot } from "@mycellios/contracts";
+import {
+  type DashboardEntry,
+  readDashboardSnapshot,
+  dashboardSections,
+} from "@mycellios/contracts";
 import { withSandboxedArtifactCsp } from "@mycellios/core";
 import {
   Button,
@@ -26,11 +32,12 @@ import {
   Check,
   Ellipsis,
   FileText,
+  Code2,
+  FolderOpen,
   GripVertical,
   LayoutDashboard,
   Plus,
   RefreshCw,
-  Scaling,
   Send,
 } from "lucide-react";
 import { type PointerEvent, useEffect, useRef, useState } from "react";
@@ -51,17 +58,6 @@ type Props = {
   onOpenNavigation: () => void;
   onCreateBot: () => void;
 };
-
-type Layout = { order: string[]; sizes: Record<string, string> };
-function readLayout(key: string): Layout {
-  try {
-    const value = JSON.parse(localStorage.getItem(key) ?? "null");
-    if (Array.isArray(value?.order) && value.sizes && typeof value.sizes === "object") return value;
-  } catch {
-    /* Window only */
-  }
-  return { order: [], sizes: {} };
-}
 
 function isReport(item: DashboardEntry) {
   return item.content.kind === "markdown" || item.content.kind === "html";
@@ -104,16 +100,65 @@ export function DashboardWorkspace(props: Props) {
   const [removing, setRemoving] = useState<DashboardEntry>();
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
-  const [drag, setDrag] = useState<{ id: string; target?: string; size?: string }>();
-  const pointer = useRef<{ x: number; y: number; size: string; type: "move" | "size" } | null>(
-    null,
-  );
+  const [drag, setDrag] = useState<{
+    id: string;
+    target?: string;
+    size?: string;
+  }>();
+  const pointer = useRef<{
+    x: number;
+    y: number;
+    size: string;
+    type: "move" | "size";
+  } | null>(null);
+  const [tables, setTables] = useState<Record<string, boolean>>({});
   const reports = items.filter(isReport);
+  const tabOrder = [...new Set([...layout.tabs, ...reports.map((r) => r.familyId)])];
+  reports.sort((a, b) => tabOrder.indexOf(a.familyId) - tabOrder.indexOf(b.familyId));
+  const live = items.filter((i) => i.content.kind === "live");
+  const updates = useQueries({
+    queries: live.map((item) => {
+      const seconds = item.content.kind === "live" ? (item.content.refreshSeconds ?? 30) : 30;
+      return {
+        queryKey: ["dashboard-live", scope, item.id],
+        initialData: item.liveValue,
+        initialDataUpdatedAt: listing.dataUpdatedAt,
+        staleTime: seconds * 1000,
+        refetchInterval: seconds * 1000,
+        retry: false,
+        queryFn: async () => {
+          const next = await client.artifacts.dashboardCard({
+            familyId: item.familyId,
+          });
+          if (!next || next.id !== item.id) {
+            void listing.refetch();
+            throw Error("Version changed");
+          }
+          if (next.liveValue === null) throw Error("Missing value");
+          return next.liveValue;
+        },
+      };
+    }),
+  });
+  function moveTab(id: string, offset: number) {
+    const tabs = reports.map((r) => r.familyId);
+    const i = tabs.indexOf(id);
+    if (i < 0 || i + offset < 0 || i + offset >= tabs.length) return;
+    tabs.splice(i, 1);
+    tabs.splice(i + offset, 0, id);
+    save({ ...layout, tabs }, t`Tab moved`);
+  }
+  function closeTab(id: string) {
+    save({ ...layout, closed: [...new Set([...layout.closed, id])] }, t`Tab closed`);
+    select("cards");
+  }
+
   const cards = items.filter((item) => !isReport(item));
   const order = [...new Set([...layout.order, ...cards.map((item) => item.familyId)])];
   cards.sort((a, b) => order.indexOf(a.familyId) - order.indexOf(b.familyId));
   const tab = params.get("report") || "cards";
   const selected = reports.find((item) => item.familyId === tab || item.id === tab);
+  const closed = reports.filter((r) => layout.closed.includes(r.familyId) && r !== selected);
   const cardTarget = params.get("card");
   const target = cards.find(
     (item) => item.familyId === cardTarget || item.id === cardTarget,
@@ -125,7 +170,10 @@ export function DashboardWorkspace(props: Props) {
   const stamp = (item: DashboardEntry) =>
     new Date(item.content.kind === "live" ? listing.dataUpdatedAt : item.createdAt).toLocaleString(
       i18n.locale || "en",
-      { dateStyle: "medium", timeStyle: "short" },
+      {
+        dateStyle: "medium",
+        timeStyle: "short",
+      },
     );
 
   useEffect(() => {
@@ -172,7 +220,7 @@ export function DashboardWorkspace(props: Props) {
       x: event.clientX,
       y: event.clientY,
       type,
-      size: layout.sizes[id] ?? "normal",
+      size: sizeFor(cards.find((c) => c.familyId === id)!, layout),
     };
     setDrag({ id });
   }
@@ -185,11 +233,21 @@ export function DashboardWorkspace(props: Props) {
         ?.closest<HTMLElement>("[data-panel-id]");
       setDrag({ id: drag.id, target: hovered?.dataset.panelId });
     } else {
+      const item = cards.find((card) => card.familyId === drag.id);
+      if (!item) return;
       const dx = event.clientX - from.x;
       const dy = event.clientY - from.y;
-      const wide = Math.abs(dx) > 40 ? dx > 0 : ["wide", "large"].includes(from.size);
-      const tall = Math.abs(dy) > 40 ? dy > 0 : ["tall", "large"].includes(from.size);
-      setDrag({ id: drag.id, size: wide ? (tall ? "large" : "wide") : tall ? "tall" : "normal" });
+      const rtl =
+        event.currentTarget instanceof Element && event.currentTarget.matches(":dir(rtl)");
+      setDrag({
+        id: drag.id,
+        size: nearestSize(
+          from.size,
+          Math.round((dx * (rtl ? -1 : 1)) / 90),
+          Math.round(dy / 100),
+          sizesFor(item),
+        ),
+      });
     }
   }
   function finish(commit: boolean) {
@@ -224,8 +282,12 @@ export function DashboardWorkspace(props: Props) {
       setNotice(t`Removed from dashboard`);
       await Promise.all([
         listing.refetch(),
-        cache.invalidateQueries({ queryKey: queries.artifacts.listSpace.key() }),
-        cache.invalidateQueries({ queryKey: queries.artifacts.hasDashboard.key() }),
+        cache.invalidateQueries({
+          queryKey: queries.artifacts.listSpace.key(),
+        }),
+        cache.invalidateQueries({
+          queryKey: queries.artifacts.hasDashboard.key(),
+        }),
       ]);
     } catch {
       setFailed(true);
@@ -235,6 +297,7 @@ export function DashboardWorkspace(props: Props) {
   }
   function reload() {
     void listing.refetch();
+    for (const update of updates) void update.refetch();
     for (const version of versions) if (version.isError) void version.refetch();
   }
   function menu(item: DashboardEntry, index?: number) {
@@ -247,7 +310,25 @@ export function DashboardWorkspace(props: Props) {
           <Ellipsis />
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="w-56">
-          <DropdownMenuItem onClick={() => ask(item)}>{t`Ask Mico to update`}</DropdownMenuItem>
+          <div className="px-2 py-1 text-xs text-muted-foreground">
+            {botName(item)} · {new Date(item.createdAt).toLocaleString(i18n.locale || "en")}
+          </div>
+          {index === undefined && (
+            <>
+              <DropdownMenuItem
+                disabled={reports[0] === item}
+                onClick={() => moveTab(id, -1)}
+              >{t`Move earlier`}</DropdownMenuItem>
+              <DropdownMenuItem
+                disabled={reports.at(-1) === item}
+                onClick={() => moveTab(id, 1)}
+              >{t`Move later`}</DropdownMenuItem>
+              <DropdownMenuItem onClick={() => closeTab(id)}>{t`Close tab`}</DropdownMenuItem>
+            </>
+          )}
+          {item.content.kind !== "live" && (
+            <DropdownMenuItem onClick={() => ask(item)}>{t`Ask Mico to update`}</DropdownMenuItem>
+          )}
           {index !== undefined && (
             <>
               <DropdownMenuItem
@@ -258,15 +339,10 @@ export function DashboardWorkspace(props: Props) {
                 disabled={index === cards.length - 1}
                 onClick={() => move(id, index + 1)}
               >{t`Move later`}</DropdownMenuItem>
-              {Object.entries({
-                normal: t`Standard`,
-                wide: t`Wide`,
-                tall: t`Tall`,
-                large: t`Large`,
-              }).map(([size, label]) => (
+              {sizesFor(item).map((size) => (
                 <DropdownMenuItem key={size} onClick={() => resize(id, size)}>
-                  {label}
-                  {(layout.sizes[id] ?? "normal") === size && <Check className="ms-auto" />}
+                  {size.replace("x", " × ")}
+                  {sizeFor(item, layout) === size && <Check className="ms-auto" />}
                 </DropdownMenuItem>
               ))}
             </>
@@ -333,18 +409,66 @@ export function DashboardWorkspace(props: Props) {
       </header>
       <div className="panel-scroll">
         <Tabs value={selected?.familyId ?? "cards"} onValueChange={(id) => select(String(id))}>
-          <div className="overflow-x-auto">
+          <div className="overflow-x-auto flex items-center">
+            {closed.length > 0 && (
+              <DropdownMenu>
+                <DropdownMenuTrigger
+                  render={<Button variant="ghost" size="icon" aria-label={t`Reopen tab`} />}
+                >
+                  <FolderOpen />
+                </DropdownMenuTrigger>
+                <DropdownMenuContent>
+                  {closed.map((r) => (
+                    <DropdownMenuItem
+                      key={r.familyId}
+                      onClick={() => {
+                        save(
+                          {
+                            ...layout,
+                            closed: layout.closed.filter((id) => id !== r.familyId),
+                          },
+                          "",
+                        );
+                        select(r.familyId);
+                      }}
+                    >
+                      {r.title}
+                    </DropdownMenuItem>
+                  ))}
+                </DropdownMenuContent>
+              </DropdownMenu>
+            )}
             <TabsList variant="line" aria-label={t`Dashboard`}>
               <TabsTrigger value="cards">
                 <LayoutDashboard />
                 {t`Cards`}
               </TabsTrigger>
-              {reports.map((report) => (
-                <TabsTrigger key={report.familyId} value={report.familyId}>
-                  <FileText />
-                  <span className="truncate max-w-56">{report.title}</span>
-                </TabsTrigger>
-              ))}
+              {reports
+                .filter((r) => !closed.includes(r))
+                .map((report) => (
+                  <TabsTrigger
+                    key={report.familyId}
+                    value={report.familyId}
+                    onKeyDown={(e) => {
+                      if (e.key === "Delete") {
+                        e.preventDefault();
+                        closeTab(report.familyId);
+                      }
+                      if (e.altKey && ["ArrowRight", "ArrowLeft"].includes(e.key)) {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        moveTab(
+                          report.familyId,
+                          (e.key === "ArrowRight" ? 1 : -1) *
+                            (e.currentTarget.matches(":dir(rtl)") ? -1 : 1),
+                        );
+                      }
+                    }}
+                  >
+                    {report.content.kind === "html" ? <Code2 /> : <FileText />}
+                    <span className="truncate max-w-56">{report.title}</span>
+                  </TabsTrigger>
+                ))}
             </TabsList>
           </div>
           {error && (
@@ -370,14 +494,11 @@ export function DashboardWorkspace(props: Props) {
                 </Button>
               </div>
             ) : (
-              <div
-                className="panel-grid"
-                onPointerMove={track}
-                onPointerUp={() => finish(true)}
-                onPointerCancel={() => finish(false)}
-              >
+              <div className="panel-grid">
                 {cards.map((item, index) => {
                   const id = item.familyId;
+                  const size = (drag?.id === id && drag.size) || sizeFor(item, layout);
+                  const update = updates[live.indexOf(item)];
                   return (
                     <article
                       key={id}
@@ -386,7 +507,11 @@ export function DashboardWorkspace(props: Props) {
                       className="panel-card"
                       data-panel-id={id}
                       data-target={drag?.target === id || target === id}
-                      data-size={(drag?.id === id && drag.size) || layout.sizes[id] || "normal"}
+                      data-size={size}
+                      style={{
+                        gridColumn: "span " + size[0],
+                        gridRow: "span " + size[2],
+                      }}
                     >
                       <header className="flex items-center gap-1">
                         <Button
@@ -396,12 +521,23 @@ export function DashboardWorkspace(props: Props) {
                           title={t`Move card`}
                           aria-label={t`Move card`}
                           onPointerDown={(e) => start(e, id, "move")}
+                          onPointerMove={track}
+                          onPointerUp={() => finish(true)}
+                          onPointerCancel={() => finish(false)}
                           onKeyDown={(e) => {
-                            if (e.key === "ArrowLeft" || e.key === "ArrowUp") {
+                            if (e.key === "Escape") return finish(false);
+                            const rtl = e.currentTarget.matches(":dir(rtl)");
+                            if (
+                              e.key === (rtl ? "ArrowRight" : "ArrowLeft") ||
+                              e.key === "ArrowUp"
+                            ) {
                               e.preventDefault();
                               move(id, Math.max(index - 1, 0));
                             }
-                            if (e.key === "ArrowRight" || e.key === "ArrowDown") {
+                            if (
+                              e.key === (rtl ? "ArrowLeft" : "ArrowRight") ||
+                              e.key === "ArrowDown"
+                            ) {
                               e.preventDefault();
                               move(id, Math.min(index + 1, cards.length - 1));
                             }
@@ -412,28 +548,73 @@ export function DashboardWorkspace(props: Props) {
                         <h2 className="font-medium me-auto line-clamp-2" title={item.title}>
                           {item.title}
                         </h2>
+                        {item.content.kind === "chart" && (
+                          <ChartToggle
+                            table={!!tables[id]}
+                            toggle={() => setTables({ ...tables, [id]: !tables[id] })}
+                          />
+                        )}
+                        {update && (
+                          <Button
+                            size="icon"
+                            variant="ghost"
+                            disabled={update.isFetching}
+                            aria-label={t`Refresh`}
+                            onClick={() => void update.refetch()}
+                          >
+                            <RefreshCw
+                              className={update.isFetching ? "motion-safe:animate-spin" : ""}
+                            />
+                          </Button>
+                        )}
                         {menu(item, index)}
                       </header>
-                      <CardBody item={item} />
-                      <footer className="flex items-center gap-1 text-xs text-muted-foreground">
-                        <span className="me-auto">
-                          {botName(item)} · {stamp(item)}
-                        </span>
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          className="panel-resize"
-                          title={t`Resize card`}
-                          aria-label={t`Resize card`}
-                          onPointerDown={(e) => start(e, id, "size")}
-                          onClick={(e) => {
-                            if (!e.detail)
-                              resize(id, layout.sizes[id] === "large" ? "normal" : "large");
-                          }}
+                      {item.content.kind === "chart" ? (
+                        <DashboardChart
+                          key={item.id}
+                          title={item.title}
+                          chart={item.content}
+                          table={!!tables[id]}
+                        />
+                      ) : (
+                        <CardBody item={item} liveValue={update?.data} failed={!!update?.isError} />
+                      )}
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        className="panel-resize"
+                        title={t`Resize card`}
+                        aria-label={t`Resize card`}
+                        onPointerDown={(e) => start(e, id, "size")}
+                        onPointerMove={track}
+                        onPointerUp={() => finish(true)}
+                        onPointerCancel={() => finish(false)}
+                        onKeyDown={(e) => {
+                          if (e.key === "Escape") return finish(false);
+                          const rtl = e.currentTarget.matches(":dir(rtl)");
+                          const dx =
+                            (e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0) *
+                            (rtl ? -1 : 1);
+                          const dy = e.key === "ArrowUp" ? -1 : e.key === "ArrowDown" ? 1 : 0;
+                          if (dx || dy) {
+                            e.preventDefault();
+                            resize(id, nearestSize(size, dx, dy, sizesFor(item)));
+                          }
+                        }}
+                        onClick={(e) => {
+                          if (!e.detail) resize(id, size === "4x4" ? sizesFor(item)[0]! : "4x4");
+                        }}
+                      >
+                        <svg
+                          viewBox="0 0 16 16"
+                          aria-hidden="true"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth="1.5"
                         >
-                          <Scaling />
-                        </Button>
-                      </footer>
+                          <path d="M3 13 13 3M8 13l5-5" />
+                        </svg>
+                      </Button>
                     </article>
                   );
                 })}
@@ -441,7 +622,7 @@ export function DashboardWorkspace(props: Props) {
             )}
           </TabsContent>
           {selected && (
-            <TabsContent key={selected.id} value={selected.familyId}>
+            <TabsContent key={selected.familyId} value={selected.familyId}>
               <article className="panel-report">
                 <header className="flex flex-wrap items-center gap-2">
                   <div className="me-auto min-w-0">
@@ -458,20 +639,6 @@ export function DashboardWorkspace(props: Props) {
                   />
                   {menu(selected)}
                 </header>
-                {selected.content.kind === "html" ? (
-                  <iframe
-                    title={selected.title}
-                    sandbox=""
-                    referrerPolicy="no-referrer"
-                    srcDoc={withSandboxedArtifactCsp(selected.content.body)}
-                  />
-                ) : (
-                  selected.content.kind === "markdown" && (
-                    <div className="overflow-auto">
-                      <ChatMarkdown>{selected.content.body}</ChatMarkdown>
-                    </div>
-                  )
-                )}
                 <ReportReply
                   item={selected}
                   client={client}
@@ -514,114 +681,144 @@ export function DashboardWorkspace(props: Props) {
   );
 }
 
-function CardBody({ item }: { item: DashboardEntry }) {
+function CardBody({
+  item,
+  liveValue,
+  failed,
+}: {
+  item: DashboardEntry;
+  liveValue?: number | null;
+  failed: boolean;
+}) {
   const { i18n, t } = useLingui();
-  const { content } = item;
-  const [hovered, setHovered] = useState<number>();
-  const format = new Intl.NumberFormat(i18n.locale || "en", { maximumSignificantDigits: 15 });
-  if (content.kind === "note")
-    return <p className="panel-body whitespace-pre-wrap leading-relaxed">{content.body}</p>;
-  if (content.kind === "number" || content.kind === "live") {
-    const number = content.kind === "live" ? item.liveValue : content.value;
+  const c = item.content;
+  const fmt = new Intl.NumberFormat(i18n.locale || "en", {
+    maximumSignificantDigits: 15,
+  });
+  if (c.kind === "note")
+    return <p className="panel-body whitespace-pre-wrap leading-relaxed">{c.body}</p>;
+  if (c.kind === "live") {
+    const seconds = c.refreshSeconds ?? 30;
+    const labels = {
+      messages: t`Chat messages`,
+      completed_runs: t`Completed runs`,
+      open_tasks: t`Open tasks`,
+      model_usage: t`Model calls`,
+    };
     return (
-      <div className="panel-body flex flex-col justify-center gap-1">
-        <strong className="text-4xl font-semibold tracking-tight tabular-nums">
-          {number == null ? "—" : format.format(number)}
-          {content.kind === "number" && content.unit && (
-            <span className="ms-2 text-lg font-medium">{content.unit}</span>
-          )}
+      <div className="panel-body">
+        <strong className="text-3xl tabular-nums">
+          {liveValue == null ? "—" : fmt.format(liveValue)}
         </strong>
-        {content.kind === "live" && (
-          <span className="text-muted-foreground text-xs">
-            {content.source === "messages"
-              ? t`Chat messages · every 30 s`
-              : t`Completed runs · every 30 s`}
-          </span>
-        )}
+        <p className="text-xs text-muted-foreground">
+          {labels[c.source]} · {seconds} s
+        </p>
+        {failed && <p role="alert" className="text-xs text-destructive">{t`Refresh failed`}</p>}
       </div>
     );
   }
-  if (content.kind !== "chart") return null;
-  const { points, style } = content;
-  const values = points.map((point) => point.value);
-  const min = Math.min(...values, 0);
-  const max = Math.max(...values, 0);
-  const step = 300 / points.length;
-  const x = (index: number) => (index + 0.5) * step;
-  const y = (value: number) => 94 - ((value - min) / (max - min || 1)) * 88;
-  const active = points[hovered ?? -1] ?? points[points.length - 1]!;
+  if (c.kind !== "number" && c.kind !== "group") return null;
+  const metrics = c.kind === "group" ? c.metrics : [{ ...c, label: "", max: undefined }];
+  const max = Math.max(1, ...metrics.map((m) => Math.abs(m.value)));
   return (
-    <figure className="panel-body flex flex-col gap-1">
-      <figcaption className="text-sm tabular-nums">
-        <strong>{format.format(active.value)}</strong> · {active.label}
-      </figcaption>
-      <svg
-        className="panel-chart"
-        viewBox="0 0 300 100"
-        preserveAspectRatio="none"
-        role="img"
-        aria-label={points.map((p) => p.label + ": " + format.format(p.value)).join(", ")}
-        onPointerLeave={() => setHovered(undefined)}
-        onPointerMove={(event) => {
-          const box = event.currentTarget.getBoundingClientRect();
-          setHovered(Math.floor(((event.clientX - box.left) / box.width) * points.length));
-        }}
-      >
-        <path d={`M0 ${y(0)}H300`} stroke="currentColor" opacity=".3" />
-        {style === "line" && (
-          <polyline
-            points={points.map((p, i) => x(i) + "," + y(p.value)).join(" ")}
-            stroke="currentColor"
-            strokeWidth="2.5"
-            fill="none"
-            vectorEffect="non-scaling-stroke"
-          />
-        )}
-        {points.map((p, i) =>
-          style === "bars" ? (
-            <rect
-              key={i}
-              x={x(i) - step * 0.36}
-              y={Math.min(y(0), y(p.value))}
-              width={step * 0.72}
-              height={Math.abs(y(0) - y(p.value))}
-              fill="currentColor"
-              opacity={active === p ? 1 : 0.66}
-              rx="2"
-            />
-          ) : (
-            <circle
-              key={i}
-              cx={x(i)}
-              cy={y(p.value)}
-              r={active === p ? 3.5 : 1.7}
-              fill="currentColor"
-            />
-          ),
-        )}
-      </svg>
-      <div className="flex justify-between gap-3 text-xs text-muted-foreground">
-        <span>{points[0]!.label}</span>
-        <span>{points.at(-1)!.label}</span>
-      </div>
-      <details className="text-xs">
-        <summary className="cursor-pointer">{t`View data`}</summary>
-        {points.map((p, i) => (
-          <div key={i} className="flex justify-between gap-2">
-            <span>{p.label}</span>
-            <span>{format.format(p.value)}</span>
+    <div className="panel-body flex gap-3">
+      {metrics.map((m, i) => {
+        const fraction = Math.min(1, Math.abs(m.value) / (m.max ?? max));
+        const trend = m.trend;
+        const lo = trend ? Math.min(...trend) : 0;
+        const range = trend ? Math.max(...trend) - lo || 1 : 1;
+        return (
+          <div className="min-w-0 flex-1" key={i}>
+            {m.label && (
+              <div className="text-xs truncate" title={m.label}>
+                {m.label}
+              </div>
+            )}
+            <div className="flex gap-1 items-center flex-wrap">
+              {c.kind === "group" && c.style === "rings" && (
+                <svg width="28" height="28" viewBox="0 0 36 36" aria-hidden="true">
+                  <circle
+                    cx="18"
+                    cy="18"
+                    r="15"
+                    fill="none"
+                    stroke="currentColor"
+                    opacity=".14"
+                    strokeWidth="4"
+                  />
+                  <circle
+                    cx="18"
+                    cy="18"
+                    r="15"
+                    fill="none"
+                    stroke="currentColor"
+                    pathLength="100"
+                    strokeDasharray={fraction * 100 + " 100"}
+                    transform="rotate(-90 18 18)"
+                    strokeWidth="4"
+                  />
+                </svg>
+              )}
+              <strong className={c.kind === "group" ? "text-lg" : "text-3xl tracking-tight"}>
+                {fmt.format(m.value)}
+              </strong>
+              {m.unit && <span className="text-sm">{m.unit}</span>}
+              {m.delta != null && (
+                <span className="text-xs tabular-nums">
+                  {m.delta > 0 ? "+" : ""}
+                  {fmt.format(m.delta)}
+                </span>
+              )}
+            </div>
+            {c.kind === "group" && c.style === "bars" && (
+              <div className="bg-muted rounded-full">
+                <div
+                  className="h-1 bg-primary rounded-full"
+                  style={{ width: fraction * 100 + "%" }}
+                />
+              </div>
+            )}
+            {trend && (
+              <svg
+                width="100%"
+                height="20"
+                viewBox="0 0 100 20"
+                preserveAspectRatio="none"
+                role="img"
+                aria-label={trend.map((v) => fmt.format(v)).join(", ")}
+              >
+                <polyline
+                  points={trend
+                    .map(
+                      (v, j) =>
+                        (100 * j) / (trend.length - 1) + "," + (18 - (16 * (v - lo)) / range),
+                    )
+                    .join(" ")}
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  vectorEffect="non-scaling-stroke"
+                />
+              </svg>
+            )}
           </div>
-        ))}
-      </details>
-    </figure>
+        );
+      })}
+    </div>
   );
 }
 
-type Reply = { choices: number[]; comment: string; nonce: string };
-function blankReply(): Reply {
-  return { choices: [], comment: "", nonce: newClientId() };
+type Anchor = { section: number; title: string; version: number; text: string };
+export type DashboardReply = {
+  choices: Anchor[];
+  notes: Anchor[];
+  comment: string;
+  nonce: string;
+  pending?: { version: number; until: number };
+};
+function blankReply(): DashboardReply {
+  return { choices: [], notes: [], comment: "", nonce: newClientId() };
 }
-
 function ReportReply({
   item,
   client,
@@ -634,31 +831,71 @@ function ReportReply({
   name: string;
 }) {
   const { t } = useLingui();
-  const key = JSON.stringify(["panel-reply", scope, item.botId, item.threadId, item.id]);
-  const options =
-    item.content.kind === "markdown" || item.content.kind === "html"
-      ? (item.content.choices ?? [])
-      : [];
-  const [reply, setReply] = useState<Reply>(() => {
+  const c = item.content;
+  const { version, title } = item;
+  const key = JSON.stringify([
+    "panel-family-reply",
+    scope,
+    item.botId,
+    item.threadId,
+    item.familyId,
+  ]);
+  const options = c.kind === "markdown" || c.kind === "html" ? (c.choices ?? []) : [];
+  const sections = c.kind === "markdown" ? dashboardSections(c.body) : [{ title: "", body: "" }];
+  const [reply, setReply] = useState<DashboardReply>(() => {
     try {
       const saved = JSON.parse(localStorage.getItem(key) ?? "null");
+      const valid = (v: Anchor) =>
+        typeof v?.text === "string" &&
+        typeof v.title === "string" &&
+        Number.isInteger(v.version) &&
+        Number.isInteger(v.section);
       if (
         typeof saved?.comment === "string" &&
+        typeof saved.nonce === "string" &&
+        Array.isArray(saved.notes) &&
+        saved.notes.every(valid) &&
         Array.isArray(saved.choices) &&
-        typeof saved.nonce === "string"
+        saved.choices.every(valid)
       )
         return saved;
+      const old = JSON.parse(
+        localStorage.getItem(
+          JSON.stringify(["panel-reply", scope, item.botId, item.threadId, item.id]),
+        ) ?? "null",
+      );
+      if (
+        typeof old?.comment === "string" &&
+        Array.isArray(old.choices) &&
+        typeof old.nonce === "string"
+      )
+        return {
+          ...blankReply(),
+          nonce: old.nonce,
+          comment: old.comment,
+          choices: options
+            .filter((_, i) => old.choices.includes(i))
+            .map((text) => ({ section: 0, title: "", version, text })),
+        };
     } catch {
-      /* Window only */
+      /* Storage may be disabled */
     }
     return blankReply();
   });
-  const [status, setStatus] = useState<"idle" | "sending" | "sent" | "error">("idle");
+  const [status, setStatus] = useState<"idle" | "sending" | "error">("idle");
   const [localError, setLocalError] = useState(false);
-  const sending = status === "sending";
-  function change(patch: Partial<Reply>) {
-    const next = { ...reply, ...patch, nonce: newClientId() };
-    setStatus("idle");
+  const [now, setNow] = useState(Date.now);
+  const pending = reply.pending?.version === version && reply.pending.until > now;
+  useEffect(() => {
+    if (!pending || !reply.pending) return;
+    const timer = setTimeout(
+      () => setNow(Date.now()),
+      Math.max(1, reply.pending.until - Date.now() + 1),
+    );
+    return () => clearTimeout(timer);
+  }, [pending, reply.pending]);
+  const disabled = status === "sending" || pending;
+  function store(next: DashboardReply) {
     setReply(next);
     try {
       localStorage.setItem(key, JSON.stringify(next));
@@ -667,18 +904,25 @@ function ReportReply({
       setLocalError(true);
     }
   }
+  function change(patch: Partial<DashboardReply>) {
+    setStatus("idle");
+    store({ ...reply, ...patch, pending: undefined, nonce: newClientId() });
+  }
+  const describe = (a: Anchor) =>
+    (a.title ? "[" + a.title + "] " : "") +
+    (a.version === version ? "" : "(v" + a.version + ") ") +
+    a.text;
+  const text = [
+    t`Feedback on “${title}” (v${version})`,
+    ...reply.choices.map(describe),
+    ...reply.notes.map((a, i) => (a.text.trim() ? "#" + (i + 1) + " " + describe(a) : "")),
+    reply.comment.trim(),
+  ]
+    .filter(Boolean)
+    .join("\n");
   async function send() {
-    if (sending) return;
+    if (disabled) return;
     setStatus("sending");
-    const title = item.title;
-    const version = item.version;
-    const text = [
-      t`Feedback on “${title}” (v${version})`,
-      ...reply.choices.map((i) => options[i]),
-      reply.comment.trim(),
-    ]
-      .filter(Boolean)
-      .join("\n");
     try {
       await client.threads.send({
         botId: item.botId,
@@ -687,69 +931,185 @@ function ReportReply({
         delivery: "queue",
         clientNonce: reply.nonce,
       });
-      setReply(blankReply());
+      const next = {
+        ...blankReply(),
+        pending: { version, until: Date.now() + 180000 },
+      };
       try {
-        if (JSON.parse(localStorage.getItem(key) ?? "null")?.nonce === reply.nonce)
-          localStorage.removeItem(key);
+        const latest = JSON.parse(localStorage.getItem(key) ?? "null");
+        if (latest && latest.nonce !== reply.nonce) {
+          setLocalError(true);
+          setReply(next);
+        } else store(next);
       } catch {
         setLocalError(true);
+        setReply(next);
       }
-      setStatus("sent");
+      setStatus("idle");
     } catch {
       setStatus("error");
     }
   }
+  const stale = [...reply.choices, ...reply.notes].some((a) => a.version !== version);
   return (
-    <div className="panel-reply">
-      {options.length > 0 && (
-        <div className="flex flex-wrap gap-2">
-          {options.map((choice, index) => {
-            const checked = reply.choices.includes(index);
-            return (
+    <>
+      {c.kind === "html" && (
+        <iframe
+          title={title}
+          sandbox=""
+          referrerPolicy="no-referrer"
+          srcDoc={withSandboxedArtifactCsp(c.body)}
+        />
+      )}
+      {sections.map((section, i) => {
+        const panel = c.kind === "markdown" ? c.panels?.find((p) => p.section === i) : undefined;
+        const choices = [...new Set([...(i === 0 ? options : []), ...(panel?.choices ?? [])])];
+        const anchor = {
+          version,
+          section: i,
+          title: section.title.slice(0, 160),
+        };
+        if (
+          i === 0 &&
+          !section.body.trim() &&
+          !choices.length &&
+          !panel?.chart &&
+          sections.length > 1
+        )
+          return null;
+        return (
+          <section key={i} className={i ? "panel-section" : "grid gap-3"}>
+            {section.title && <h3 className="font-semibold text-lg">{section.title}</h3>}
+            {section.body.trim() && (
+              <div className="overflow-auto">
+                <ChatMarkdown>{section.body}</ChatMarkdown>
+              </div>
+            )}
+            {panel?.chart && <DashboardChart chart={panel.chart} title={section.title || title} />}
+            <div className="flex flex-wrap gap-2">
+              {choices.map((choice) => {
+                const found = reply.choices.find(
+                  (a) => a.version === version && a.section === i && a.text === choice,
+                );
+                return (
+                  <Button
+                    key={choice}
+                    className="h-auto py-2 whitespace-normal max-w-full"
+                    disabled={disabled}
+                    aria-pressed={!!found}
+                    variant={found ? "default" : "outline"}
+                    onClick={() =>
+                      change({
+                        choices: found
+                          ? reply.choices.filter((a) => a !== found)
+                          : [...reply.choices, { ...anchor, text: choice }],
+                      })
+                    }
+                  >
+                    {found && <Check />}
+                    {choice}
+                  </Button>
+                );
+              })}
               <Button
-                key={index}
-                className="h-auto py-2 whitespace-normal max-w-full"
-                disabled={sending}
-                variant={checked ? "default" : "outline"}
-                aria-pressed={checked}
-                onClick={() =>
-                  change({
-                    choices: checked
-                      ? reply.choices.filter((i) => i !== index)
-                      : [...reply.choices, index],
-                  })
-                }
+                variant="ghost"
+                disabled={disabled || reply.notes.length >= 24}
+                onClick={() => {
+                  change({ notes: [...reply.notes, { ...anchor, text: "" }] });
+                  requestAnimationFrame(() =>
+                    document.getElementById("panel-note-" + reply.notes.length)?.focus(),
+                  );
+                }}
               >
-                {checked && <Check />}
-                {choice}
+                <Plus />
+                {t`Add comment`}
               </Button>
-            );
-          })}
+            </div>
+            {reply.notes.map((note, index) =>
+              note.version === version && note.section === i ? (
+                <a key={index} href={"#panel-note-" + index} className="text-sm underline">
+                  #{index + 1} {note.text.slice(0, 90)}
+                </a>
+              ) : null,
+            )}
+          </section>
+        );
+      })}
+      <div className="panel-reply">
+        {stale && (
+          <p role="status">{t`Some comments or choices refer to an earlier version. Review them before sending.`}</p>
+        )}
+        {reply.choices
+          .filter((a) => a.version !== version)
+          .map((a, i) => (
+            <Button
+              key={i}
+              variant="outline"
+              disabled={disabled}
+              onClick={() => change({ choices: reply.choices.filter((v) => v !== a) })}
+            >
+              {describe(a)} ×
+            </Button>
+          ))}
+        {reply.notes.map((note, i) => (
+          <div key={i}>
+            <div className="flex items-center justify-between">
+              <label htmlFor={"panel-note-" + i}>
+                #{i + 1} · {note.title || title} (v{note.version})
+              </label>
+              <Button
+                variant="ghost"
+                disabled={disabled}
+                onClick={() => change({ notes: reply.notes.filter((a) => a !== note) })}
+              >{t`Remove`}</Button>
+            </div>
+            <Textarea
+              id={"panel-note-" + i}
+              disabled={disabled}
+              maxLength={1000}
+              value={note.text}
+              onChange={(e) =>
+                change({
+                  notes: reply.notes.map((a) => (a === note ? { ...a, text: e.target.value } : a)),
+                })
+              }
+            />
+          </div>
+        ))}
+        <Textarea
+          value={reply.comment}
+          disabled={disabled}
+          maxLength={4000}
+          aria-label={t`Comment`}
+          placeholder={t`Add a comment…`}
+          onChange={(e) => change({ comment: e.target.value })}
+        />
+        <div className="flex items-center justify-between gap-3 flex-wrap">
+          <p className="text-xs text-muted-foreground">{t`Starts a turn with ${name}. Usage charges may apply.`}</p>
+          <Button
+            disabled={
+              disabled ||
+              (!reply.comment.trim() &&
+                !reply.choices.length &&
+                !reply.notes.some((a) => a.text.trim()))
+            }
+            onClick={() => void send()}
+          >
+            <Send />
+            {status === "sending" ? t`Sending…` : t`Send feedback`}
+          </Button>
         </div>
-      )}
-      <Textarea
-        value={reply.comment}
-        disabled={sending}
-        maxLength={4000}
-        aria-label={t`Comment`}
-        placeholder={t`Add a comment…`}
-        onChange={(event) => change({ comment: event.target.value })}
-      />
-      <div className="flex items-center justify-between gap-3 flex-wrap">
-        <p className="text-xs text-muted-foreground">{t`Starts a turn with ${name}. Usage charges may apply.`}</p>
-        <Button
-          disabled={sending || (!reply.comment.trim() && !reply.choices.length)}
-          onClick={() => void send()}
-        >
-          <Send />
-          {sending ? t`Sending…` : t`Send feedback`}
-        </Button>
+        {pending && (
+          <div role="status">
+            <p>{t`Feedback sent`}</p>
+            <p>{t`Waiting for a new version…`}</p>
+          </div>
+        )}
+        {status === "error" && (
+          <p role="alert">{t`Delivery unconfirmed. Check the chat before retrying.`}</p>
+        )}
+        {localError && <p role="alert">{t`Could not save the draft on this device.`}</p>}
       </div>
-      {status === "sent" && <p role="status">{t`Feedback sent`}</p>}
-      {status === "error" && (
-        <p role="alert">{t`Delivery unconfirmed. Check the chat before retrying.`}</p>
-      )}
-      {localError && <p role="alert">{t`Could not save the draft on this device.`}</p>}
-    </div>
+    </>
   );
 }

@@ -119,12 +119,18 @@ export function artifactShareHttp(db: PrismaClient, artifacts: ArtifactStore) {
       signal: c.req.raw.signal,
     });
     const content = sharedContentType(artifact.mimeType);
-    return new Response(c.req.method === "HEAD" ? null : Buffer.from(bytes), {
+    // The private snapshot header carries the editable tool definition.
+    const file = Buffer.from(bytes);
+    const panel = content.type.startsWith("text/html") && file.subarray(0,31).toString().startsWith("<!doctype html><!--mico-panel:");
+    const end = panel ? file.indexOf("-->") : -1;
+    if (panel && end < 0) return notFound();
+    const body = panel ? Buffer.concat([Buffer.from("<!doctype html>"),file.subarray(end+3)]) : file;
+    return new Response(c.req.method === "HEAD" ? null : body, {
       headers: {
         ...BASE_HEADERS,
         "Content-Type": content.type,
-        "Content-Length": String(bytes.byteLength),
-        "Content-Disposition": disposition(artifact.name, content.inline),
+        "Content-Length": String(body.byteLength),
+        "Content-Disposition": disposition(panel ? "report.html" : artifact.name, content.inline),
       },
     });
   });

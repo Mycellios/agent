@@ -34,8 +34,8 @@
 }
 .mico-panel .panel-grid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  grid-auto-rows: 290px;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-auto-rows: 136px;
   gap: 16px;
 }
 .mico-panel .panel-card,
@@ -54,25 +54,111 @@
 .mico-panel .panel-card[data-target="true"] {
   background: var(--accent);
 }
-.mico-panel .panel-card[data-size="wide"],
-.mico-panel .panel-card[data-size="large"] {
-  grid-column: span 2;
+.mico-panel .panel-card {
+  position: relative;
+  gap: 4px;
+  padding: 8px 12px;
+  transition:
+    background-color 160ms ease,
+    transform 160ms ease;
 }
-.mico-panel .panel-card[data-size="tall"],
-.mico-panel .panel-card[data-size="large"] {
-  grid-row: span 2;
+.mico-panel .panel-card:has(.panel-drag:active) {
+  transform: scale(0.985);
+}
+.mico-panel .panel-card .panel-resize {
+  position: absolute;
+  inset-inline-end: 0;
+  inset-block-end: 0;
+  width: 28px;
+  height: 28px;
+  background: var(--card);
+}
+.mico-panel .panel-card:dir(rtl) .panel-resize {
+  transform: scaleX(-1);
+  cursor: nesw-resize;
+}
+.mico-panel .panel-figure {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.mico-panel .panel-figure i {
+  display: inline-block;
+  inline-size: 8px;
+  block-size: 8px;
+  border-radius: 50%;
+  margin-inline: 4px;
+}
+.mico-panel .panel-plot {
+  overflow: auto;
+  flex: 1;
+  min-height: 112px;
+  direction: ltr;
+}
+.mico-panel .panel-plot:focus-visible {
+  background: var(--muted);
+}
+.mico-panel .panel-plot path {
+  transition: opacity 160ms ease;
+}
+.mico-panel .panel-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  justify-content: space-between;
+  padding-inline-end: 32px;
+}
+.mico-panel .panel-figure table {
+  width: 100%;
+  font-size: 0.85rem;
+  text-align: start;
+  font-variant-numeric: tabular-nums;
+}
+.mico-panel .panel-figure :is(td, th) {
+  padding: 6px;
+  text-align: start;
+  border-bottom: 1px solid var(--border);
+}
+.mico-panel .panel-section {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  padding-block: 20px;
+  border-top: 1px solid var(--border);
+}
+.mico-panel .panel-report .panel-figure {
+  min-height: 310px;
+  max-height: 480px;
+}
+.mico-panel .panel-body:not(.panel-figure) {
+  padding-inline-end: 24px;
+}
+.mico-panel .panel-card header h2 {
+  font-size: 0.875rem;
+  min-width: 0;
+}
+.mico-panel .panel-card button:focus-visible {
+  background: var(--accent);
+}
+.mico-panel .panel-card header button {
+  width: 30px;
+  height: 30px;
+  flex-shrink: 0;
+}
+@media (prefers-reduced-motion: reduce) {
+  .mico-panel .panel-card,
+  .mico-panel .panel-plot path {
+    transition: none;
+  }
+  .mico-panel .panel-card:has(.panel-drag:active) {
+    transform: none;
+  }
 }
 .mico-panel .panel-body {
   min-height: 0;
   flex: 1;
   overflow: auto;
   padding-inline: 4px;
-}
-.mico-panel .panel-card footer span {
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
 }
 .mico-panel .panel-chart {
   width: 100%;
@@ -115,22 +201,17 @@
 .mico-panel .panel-reply textarea {
   min-height: 92px;
 }
-@container (width < 1010px) {
-  .mico-panel .panel-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+@container (width < 900px) {
+  .mico-panel .panel-card[data-size^="1x"] {
+    grid-column: span 2 !important;
   }
 }
-@container (width < 660px) {
+@container (width < 640px) {
   .mico-panel .panel-grid {
     grid-template-columns: minmax(0, 1fr);
-    gap: 12px;
   }
   .mico-panel .panel-card[data-size] {
-    grid-column: span 1;
-  }
-  .mico-panel .panel-card {
-    padding: 10px 12px;
-    gap: 6px;
+    grid-column: span 1 !important;
   }
   .mico-panel button {
     min-height: 40px;

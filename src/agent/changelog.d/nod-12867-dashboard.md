@@ -1,3 +1,4 @@
 ### Added
 
-- Ask a Mico to put numbers, charts and notes on your personal Dashboard. Move and resize cards, open reports and send follow-up questions to the Mico that created them.
+- Ask a Mico for charts, notes or live counts on your personal Dashboard. Move and resize cards, switch charts to tables and open reports directly from chat.
+- Comment on individual sections of a report and send your choices together. Your draft stays on this device when the Mico updates the report. You can share a specific version and revoke the link later.

@@ -14,6 +14,7 @@ describe("owner dashboard index", () => {
           "projectKey" text, "archivedAt" timestamp, "deleteAfter" timestamp, "memberUserId" text,
           "groupId" text, "externalConversationId" text);
         CREATE TABLE runs (id text, "spaceId" text, "userId" text, "botId" text, "threadId" text, status text);
+        CREATE TABLE usage_records ("spaceId" text,"userId" text,"botId" text,"runId" text);
         CREATE TABLE messages ("threadId" text, role text);
         CREATE TABLE artifacts (id text, "spaceId" text, "userId" text, "botId" text, "runId" text,
           "clientNonce" text, version int, "rootArtifactId" text, "createdAt" timestamptz DEFAULT now(),
@@ -29,7 +30,8 @@ describe("owner dashboard index", () => {
           ('other','s','u','b','r',null,1,null);
       `);
       const db = {
-        $queryRaw: async (sql: Prisma.Sql) => (await pg.query(sql.text, sql.values)).rows,
+        $queryRaw: async (sql: Prisma.Sql) =>
+          (await pg.query(sql.text, sql.values)).rows,
       } as unknown as PrismaClient;
       const actor = { spaceId: "s", userId: "u" } as Actor;
       expect(await hasDashboard(db, actor)).toBe(true);
@@ -43,8 +45,21 @@ describe("owner dashboard index", () => {
           liveValue: 2,
         }),
       ]);
-      expect(await listDashboard(db, { ...actor, userId: "other" })).toEqual([]);
-      expect(await hasDashboard(db, { ...actor, spaceId: "other" })).toBe(false);
+      await pg.exec(`
+        INSERT INTO usage_records VALUES ('s','u','b','r'),('s','other','b','r'),('s','u','b','foreign');
+        INSERT INTO artifacts VALUES ('usage','s','u','b','r','mico-panel:model_usage:usage',1,null),
+          ('tasks','s','u','b','r','mico-panel:open_tasks:tasks',1,null);`);
+      for (const id of ["tasks", "usage"]) {
+        expect(await listDashboard(db, actor, id)).toEqual([
+          expect.objectContaining({ id, liveValue: 1 }),
+        ]);
+      }
+      expect(await listDashboard(db, { ...actor, userId: "other" })).toEqual(
+        [],
+      );
+      expect(await hasDashboard(db, { ...actor, spaceId: "other" })).toBe(
+        false,
+      );
       await pg.exec('UPDATE threads SET "archivedAt" = now()');
       expect(await listDashboard(db, actor)).toEqual([]);
     } finally {

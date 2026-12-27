@@ -43,6 +43,7 @@ export function contentRoutes(ctx: RouterContext) {
     },
     artifacts: {
       dashboard: authed.artifacts.dashboard.handler(({ context }) => listDashboard(deps.prisma, context.actor)),
+      dashboardCard: authed.artifacts.dashboardCard.handler(async ({ context,input }) => (await listDashboard(deps.prisma,context.actor,input.familyId))[0] ?? null),
       hasDashboard: authed.artifacts.hasDashboard.handler(({ context }) => hasDashboard(deps.prisma, context.actor)),
       list: authed.artifacts.list.handler(async ({ context, input }) => {
         await repos.getBot(context.actor, input.botId);

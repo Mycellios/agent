@@ -22453,3 +22453,59 @@ msgstr "No se ha podido guardar el borrador en este dispositivo."
 #: src/pages/DashboardWorkspace.tsx
 msgid "Share report"
 msgstr "Compartir"
+
+#: src/pages/DashboardWorkspace.tsx
+msgid "View chart"
+msgstr "Ver gráfico"
+
+#: src/pages/DashboardWorkspace.tsx
+msgid "End"
+msgstr "Fin"
+
+#: src/pages/DashboardWorkspace.tsx
+msgid "Label"
+msgstr "Etiqueta"
+
+#: src/pages/DashboardWorkspace.tsx
+msgid "Tab moved"
+msgstr "Pestaña movida"
+
+#: src/pages/DashboardWorkspace.tsx
+msgid "Tab closed"
+msgstr "Pestaña cerrada"
+
+#: src/pages/DashboardWorkspace.tsx
+msgid "Reopen tab"
+msgstr "Reabrir pestaña"
+
+#: src/pages/DashboardWorkspace.tsx
+msgid "Chat messages"
+msgstr "Mensajes del chat"
+
+#: src/pages/DashboardWorkspace.tsx
+msgid "Completed runs"
+msgstr "Ejecuciones completadas"
+
+#: src/pages/DashboardWorkspace.tsx
+msgid "Open tasks"
+msgstr "Tareas abiertas"
+
+#: src/pages/DashboardWorkspace.tsx
+msgid "Model calls"
+msgstr "Llamadas al modelo"
+
+#: src/pages/DashboardWorkspace.tsx
+msgid "Refresh failed"
+msgstr "Error al actualizar"
+
+#: src/pages/DashboardWorkspace.tsx
+msgid "Add comment"
+msgstr "Añadir comentario"
+
+#: src/pages/DashboardWorkspace.tsx
+msgid "Some comments or choices refer to an earlier version. Review them before sending."
+msgstr "Hay comentarios u opciones de una versión anterior. Revísalos antes de enviar."
+
+#: src/pages/DashboardWorkspace.tsx
+msgid "Waiting for a new version…"
+msgstr "Esperando una versión nueva…"

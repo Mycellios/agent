@@ -234,8 +234,12 @@
 - The personal Dashboard uses the dashboard tool in owner-initiated private chats.
   Keep panel versions bound to the original run, Mico, conversation, owner and Space.
   Only the owner shares a fixed report version through the artifact controls. Live
-  message and completed-run counts refresh without model calls or shell commands.
-  Check both dashboard.test.ts suites and node scripts/verify-dashboard-ui.mjs.
+  counts for messages, completed runs, model calls and open task chats refresh
+  without model calls or shell commands. Keep the dashboard snapshot header
+  private when serving a shared report. Preserve family-scoped drafts when a new
+  version arrives and keep earlier comments attached to their source version.
+  Check both dashboard.test.ts suites, dashboard-layout.test.ts, artifact-shares
+  and node scripts/verify-dashboard-ui.mjs.
 
 - Artifact share links follow specs/artifact-share-links/spec.md. Only the owner
   creates, moves or revokes a link from the Library (`artifacts.share/unshare`);

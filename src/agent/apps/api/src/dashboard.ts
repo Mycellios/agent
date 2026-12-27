@@ -23,7 +23,11 @@ export async function hasDashboard(db: PrismaClient, actor: Actor) {
   return rows[0]?.present === true;
 }
 
-export async function listDashboard(db: PrismaClient, actor: Actor) {
+export async function listDashboard(
+  db: PrismaClient,
+  actor: Actor,
+  familyId?: string,
+) {
   type Row = Omit<DashboardReference, "createdAt"> & { createdAt: Date };
   const rows = await db.$queryRaw<Row[]>(Prisma.sql`
     WITH latest AS (
@@ -40,7 +44,19 @@ export async function listDashboard(db: PrismaClient, actor: Actor) {
         (SELECT count(*)::int FROM runs r WHERE r."threadId" = latest."threadId"
           AND r."botId" = latest."botId" AND r."spaceId" = ${actor.spaceId}
           AND r."userId" = ${actor.userId} AND r.status = 'completed')
+      WHEN "clientNonce" LIKE 'mico-panel:open_tasks:%' THEN
+        (SELECT count(*)::int FROM threads q WHERE q."spaceId"=${actor.spaceId} AND q."userId"=${actor.userId}
+         AND q."taskBotId"=latest."botId" AND q."projectKey"='mico:' || latest."botId"
+         AND q."archivedAt" IS NULL AND q."deleteAfter" IS NULL AND q."groupId" IS NULL
+         AND q."memberUserId" IS NULL AND q."externalConversationId" IS NULL)
+      WHEN "clientNonce" LIKE 'mico-panel:model_usage:%' THEN
+        (SELECT count(*)::int FROM usage_records u JOIN runs r ON r.id=u."runId"
+          WHERE u."spaceId"=${actor.spaceId} AND u."userId"=${actor.userId} AND u."botId"=latest."botId"
+          AND r."spaceId"=u."spaceId" AND r."botId"=u."botId" AND r."userId"=u."userId" AND r."threadId"=latest."threadId")
       END AS "liveValue"
-    FROM latest ORDER BY "createdAt" DESC, id DESC LIMIT 60`);
-  return rows.map((row) => ({ ...row, createdAt: row.createdAt.toISOString() }));
+    FROM latest ${familyId ? Prisma.sql`WHERE "familyId"=${familyId}` : Prisma.empty} ORDER BY "createdAt" DESC, id DESC LIMIT 60`);
+  return rows.map((row) => ({
+    ...row,
+    createdAt: row.createdAt.toISOString(),
+  }));
 }

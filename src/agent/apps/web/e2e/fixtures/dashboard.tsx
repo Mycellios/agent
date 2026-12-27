@@ -12,9 +12,9 @@ const params = new URLSearchParams(location.search);
 const lang = params.get("lang") === "en" ? "en" : "es";
 const data = (window as unknown as { panelFiles: string[] }).panelFiles;
 let items = data.map((_, i) => ({
-  id: String(i),
+  id: i === 5 && params.has("next") ? "v2" : String(i),
   familyId: String(i),
-  version: 1,
+  version: i === 5 && params.has("next") ? 2 : 1,
   createdAt: "2026-12-24T13:34:00Z",
   botId: "mico",
   threadId: "original",
@@ -27,10 +27,17 @@ const client = {
       if (params.has("error")) throw new Error("Fixture");
       return params.has("empty") ? [] : items;
     },
+    dashboardCard: async ({ familyId }: { familyId: string }) => {
+      if (document.body.dataset.fail) throw Error("Offline");
+      return {
+        ...items.find((item) => item.familyId === familyId),
+        liveValue: 19,
+      };
+    },
     getById: async ({ artifactId }: { artifactId: string }) => ({
       id: artifactId,
       botId: "mico",
-      contentBase64: data[Number(artifactId)],
+      contentBase64: data[artifactId === "v2" ? 5 : Number(artifactId)],
     }),
     remove: async ({ artifactId }: { artifactId: string }) => {
       items = items.filter((i) => i.id !== artifactId);
@@ -43,7 +50,9 @@ const client = {
   },
 } as unknown as RpcClient;
 applyResolvedAppearance(params.has("dark") ? "dark" : "light");
-const cache = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+const cache = new QueryClient({
+  defaultOptions: { queries: { retry: false } },
+});
 void bootstrapI18n(lang).then(() =>
   createRoot(document.getElementById("root")!).render(
     <I18nProvider i18n={i18n}>

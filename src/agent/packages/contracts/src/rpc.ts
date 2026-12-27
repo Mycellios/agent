@@ -2197,6 +2197,7 @@ export const appContract = {
   },
   artifacts: {
     dashboard: oc.output(z.array(DashboardReference)),
+    dashboardCard: oc.input(z.object({familyId:z.string().min(1).max(128)})).output(DashboardReference.nullable()),
     hasDashboard: oc.output(z.boolean()),
     list: oc.input(botId).output(z.array(ArtifactSchema)),
     listSpace: oc

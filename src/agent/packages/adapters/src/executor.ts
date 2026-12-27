@@ -1,5 +1,5 @@
-import { DashboardWrite } from "@mycellios/contracts";
-import { saveDashboardEntry } from "./dashboard.js";
+import { DashboardAction } from "@mycellios/contracts";
+import { lookupDashboard, saveDashboardEntry } from "./dashboard.js";
 import { privateRoutineSummary } from "./routine-private-source.js";
 import { reviewChanges } from "./proactive-event-check.js";
 import { connectorSource, currentLook, immediateLook, LOOK_TRIAGE, lookFields, lookMayNotify, lookReceipt, type LookSource } from "./look-attention.js";
@@ -6631,6 +6631,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
         let currentTextSegment = "";
         let messageSegments: MessageBlock[] = [];
         // The latest update_work_plan of this turn, shown as a task list above the answer.
+        const dashboardLinks = new Set<string>();
         let latestPlan: Extract<MessageBlock, { kind: "plan" }> | undefined;
         // Terminal subagent rows are published as their own messages (not appended to
         // messageSegments). Treat that like tool/step durable activity so we do not invent
@@ -8671,14 +8672,23 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
           if (name === "dashboard") {
             if (!canWriteDashboard || !deps.artifacts || disabledBuiltinTools.has(name))
               return finish({ error: "Dashboard unavailable in this conversation" });
-            const parsed = DashboardWrite.safeParse(args);
+            const parsed = DashboardAction.safeParse(args);
             if (!parsed.success) return finish({ error: "Invalid dashboard item", issues: parsed.error.issues.slice(0, 3) });
-            const saved = await saveDashboardEntry(
-              { prisma: deps.prisma, artifacts: deps.artifacts, maxUploadSizeBytes: deps.maxUploadSizeBytes },
-              { spaceId: run.spaceId, userId: run.userId, botId: bot.id, threadId: thread.id, runId: run.id, operationId: executionId },
-              parsed.data,
-            );
-            return finish({ ok: true, key: parsed.data.key, artifactId: saved.artifactId });
+            const store = { prisma: deps.prisma, artifacts: deps.artifacts, maxUploadSizeBytes: deps.maxUploadSizeBytes };
+            const scope = { spaceId: run.spaceId, userId: run.userId, botId: bot.id, threadId: thread.id, runId: run.id, operationId: executionId };
+            const data = parsed.data;
+            if ("action" in data) {
+              const result = await lookupDashboard(store, scope, "key" in data ? data.key : undefined);
+              if (data.action === "show" && result.entry) {
+                dashboardLinks.add(result.open);
+                return finish({ open: result.open, title: result.entry.title });
+              }
+              if (data.action !== "update" || !result.entry) return finish(result);
+            }
+            if (!("content" in data)) return finish({error:"Invalid dashboard action"});
+            const saved = await saveDashboardEntry(store, scope, {key:data.key,title:data.title,content:data.content});
+            dashboardLinks.add(saved.open);
+            return finish({ ok: true, key: data.key, artifactId: saved.artifactId, open: saved.open });
           }
           if (name === "render_plot") {
             if (args.charts !== undefined) {
@@ -13256,6 +13266,15 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
           if (closingReport) {
             finalBlocks = compactDelegatedClosingReply(finalBlocks);
             if (ownerRequestSpanish) finalBlocks = localizeSpanishReportLabels(finalBlocks, ownerRequestText);
+          }
+          if (canWriteDashboard && finalBlocks.length && dashboardLinks.size) {
+            const missing = [...dashboardLinks].filter(url => !finalBlocks.some(block =>
+              block.kind === "text" && block.text.includes("(" + url + ")")));
+            if (missing.length) {
+              const label = ownerRequestSpanish ? "Abrir en el panel" : "Open in dashboard";
+              finalBlocks = [...finalBlocks, { kind: "text", text: missing.map((url, i) =>
+                "[" + label + (missing.length > 1 ? " " + (i + 1) : "") + "](" + url + ")").join("\n\n") }];
+            }
           }
           // The turn's task list leads its final message; a silent turn stays silent.
           const answered = reactionBlocks ?? (latestPlan && finalBlocks.length > 0 ? [latestPlan, ...finalBlocks] : finalBlocks);
