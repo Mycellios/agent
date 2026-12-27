@@ -3,11 +3,13 @@ import { createHash, generateKeyPairSync, randomUUID, sign } from "node:crypto";
 import { once } from "node:events";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { request as httpsRequest } from "node:https";
+import net from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, it, onTestFinished, vi } from "vitest";
 import { type CentinelaPreHost, centinelaPre, listenCentinelaPre } from "./centinela-pre.js";
 import { type NativePreServices, nativePreHost } from "./centinela-pre-native.js";
+import { type OpeningHost, requestPreOpening } from "./centinela-pre-opening.js";
 import { admitMicoTaskComputer } from "./mico-task-computer.js";
 
 const actor = { userId: "owner", spaceId: "space" } as never;
@@ -631,3 +633,181 @@ it.each(["confirmed", "still-readable", "unmeasured"])(
     }
   },
 );
+
+it.each([
+  "ok",
+  "injected",
+  "self",
+  "same-key",
+  "unregistered",
+  "wrong-pin",
+  "wrong-base",
+  "wrong-proof",
+  "revoked",
+  "wrong-session",
+  "wrong-signature",
+  "uncertain",
+  "expired",
+  "inactive",
+  "binding-failed",
+  "persist-failed",
+  "persist-stop",
+  "stop",
+])("PRE opening isolates the requester and operator (%s)", async (scenario) => {
+  const directory = await mkdtemp(join(tmpdir(), "opening-"));
+  const path = join(directory, "authority.sock");
+  const pair = () => generateKeyPairSync("ed25519");
+  const authority = pair(),
+    operator = pair();
+  const pem = (keys: ReturnType<typeof pair>) =>
+    keys.publicKey.export({ type: "spki", format: "pem" }).toString();
+  const requestId = randomUUID(),
+    session = randomUUID();
+  const scope = {
+    environment: "PRE",
+    target: "nucleus:ataula:api",
+    repository: "nodecodex-org/ataula",
+    requestId,
+    reviewer: "cmy4zjjjfpbqaqn1vlt4ehyxu",
+    expiresAt: Date.now() + (scenario === "expired" ? -1 : 60000),
+    baseSha: "a".repeat(40),
+    author: scenario === "self" ? "Centinela" : "operator1",
+    operatorKey: pem(operator),
+    reviewerKey: scenario === "same-key" ? pem(operator) : pem(pair()),
+  } as const;
+  const fields = [
+    session,
+    scope.repository,
+    scenario === "wrong-base" ? "b".repeat(40) : scope.baseSha,
+    scope.author,
+    scope.operatorKey,
+  ];
+  const signed = (bytes: string, keys: ReturnType<typeof pair>) =>
+    sign(null, Buffer.from(bytes), keys.privateKey).toString("base64");
+  const commands: string[] = [];
+  const server = net.createServer((socket) => {
+    let pending = "";
+    socket.on("error", () => socket.destroy());
+    socket.on("data", (chunk) => {
+      pending += chunk.toString();
+      if (!pending.endsWith("\n")) return;
+      const line = pending.trim();
+      pending = "";
+      commands.push(line);
+      if (line === "status")
+        socket.end(
+          `${JSON.stringify({
+            environment: "PRE",
+            authorityKey: pem(authority),
+            registered: scenario !== "unregistered",
+          })}\n`,
+        );
+      else if (line === "open") {
+        socket.write('["qa-pre-possession-v1",');
+        socket.write(`${JSON.stringify(fields).slice(1)}\n`);
+      } else if (scenario === "uncertain") socket.end();
+      else
+        socket.end(
+          `${JSON.stringify({
+            session: scenario === "wrong-session" ? randomUUID() : session,
+            operatorKey: scope.operatorKey,
+            opening: signed(
+              JSON.stringify(["qa-pre-open-v1", ...fields]),
+              scenario === "wrong-signature" ? operator : authority,
+            ),
+            changes: [],
+          })}\n`,
+        );
+    });
+  });
+  server.listen(path);
+  await once(server, "listening");
+  const connect = net.createConnection;
+  const mock = vi.spyOn(net, "createConnection").mockImplementation((options: unknown) => {
+    if (
+      !options ||
+      typeof options !== "object" ||
+      !("path" in options) ||
+      options.path !== "/run/qa-authority-pre.sock"
+    )
+      throw new Error("Unexpected endpoint");
+    return connect({ ...options, path });
+  });
+  onTestFinished(async () => {
+    mock.mockRestore();
+    server.close();
+    await rm(directory, { recursive: true, force: true });
+  });
+  const abort = new AbortController();
+  let claimed = false,
+    active = scenario !== "inactive";
+  const bindSession = vi.fn(async () => scenario !== "binding-failed");
+  const persist = vi.fn(async () => {
+    if (scenario === "persist-stop") {
+      abort.abort();
+      return new Promise<boolean>(() => {});
+    }
+    return scenario !== "persist-failed";
+  });
+  const prove = vi.fn(async (_scope: unknown, bytes: string) => {
+    if (scenario === "revoked") active = false;
+    if (scenario === "stop") {
+      abort.abort();
+      return new Promise<string>(() => {});
+    }
+    return signed(bytes, scenario === "wrong-proof" ? authority : operator);
+  });
+  const host: OpeningHost = {
+    authorityKey: scenario === "wrong-pin" ? pem(pair()) : pem(authority),
+    stop: abort.signal,
+    claim: async () => {
+      if (claimed) throw new Error("Already consumed");
+      claimed = true;
+      return scope;
+    },
+    active: async () => active,
+    bindSession,
+    prove,
+    persist,
+  };
+  const run = () =>
+    requestPreOpening(
+      host,
+      scenario === "injected" ? { requestId, author: "forged" } : { requestId },
+    );
+  if (scenario === "ok") {
+    await expect(run()).resolves.toEqual({ requestId, status: "opened" });
+    expect(persist).toHaveBeenCalledWith(
+      scope,
+      expect.objectContaining({ session, changes: [] }),
+      expect.any(AbortSignal),
+    );
+  } else {
+    await expect(run()).rejects.toThrow("PRE opening unavailable");
+    expect(persist).toHaveBeenCalledTimes(scenario.startsWith("persist-") ? 1 : 0);
+  }
+  if (
+    [
+      "expired",
+      "inactive",
+      "binding-failed",
+      "injected",
+      "self",
+      "same-key",
+      "unregistered",
+      "wrong-pin",
+      "wrong-base",
+    ].includes(scenario)
+  )
+    expect(prove).not.toHaveBeenCalled();
+  if (prove.mock.calls.length) {
+    expect(bindSession).toHaveBeenCalledWith(scope, session, expect.any(AbortSignal));
+    expect(bindSession).toHaveBeenCalledBefore(prove);
+  }
+  if (scenario === "injected") expect(claimed).toBe(false);
+  if (["revoked", "stop", "wrong-proof"].includes(scenario))
+    expect(commands).toEqual(["status", "open"]);
+  const count = mock.mock.calls.length;
+  await expect(run()).rejects.toThrow("PRE opening unavailable");
+  expect(mock).toHaveBeenCalledTimes(count);
+});

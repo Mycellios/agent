@@ -4817,3 +4817,6 @@ Use nativePreHost only with an independent authority and the private Pi runtime.
 Keep PRE Boat starts and resumes on @mycellios/adapters/boat-pre-budget.
 Verify the post-revocation denial, zero-cost settlement and closed listener.
 Run the PRE cases in packages/adapters/src/boat-sandbox.test.ts as well.
+Use requestPreOpening only in the trusted PRE controller before editing.
+Keep its single-use claim separate from review and operator proof. Never expose
+the authority socket, operator identity or history to the Mico.
