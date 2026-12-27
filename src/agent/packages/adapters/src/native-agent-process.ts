@@ -209,14 +209,19 @@ export class NativeAgentProcess {
       this.rejectPending(new Error("Native agent process closed"));
     });
     this.child.stdout.on("data", (chunk: string) => {
+      if (this.failure) return;
+      let start = this.buffer.length;
       this.buffer += chunk;
-      if (this.buffer.length > 8 * 1024 * 1024) {
-        this.fail(new Error("Native agent protocol line is too large"), onFailure);
-        return;
-      }
       for (;;) {
-        const end = this.buffer.indexOf("\n");
+        // A chunk can finish one message and contain the next. Limit each line separately.
+        const end = this.buffer.indexOf("\n", start);
+        if ((end < 0 ? this.buffer.length : end) > 8 * 1024 * 1024) {
+          this.buffer = "";
+          this.fail(new Error("Native agent protocol line is too large"), onFailure);
+          return;
+        }
         if (end < 0) break;
+        start = 0;
         const line = this.buffer.slice(0, end);
         this.buffer = this.buffer.slice(end + 1);
         if (!line.trim()) continue;
