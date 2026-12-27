@@ -68,7 +68,7 @@ const TEXT={
   en:{
     lang:'en',title:'Sign in',email:'Your email address',password:'Password',retry:'Try again',back:'Back',
     note:'Local preview: this is your real account. Changes affect your real data.',
-    request:'Request a code on Mycellios',code:'Code',send:'Send code',enter:'Sign in',existing:'I already have a code',
+    request:'Request a code on Mycellios',code:'Code',send:'Send code',checking:'Verifying…',direct:'Try sending from Dev again',enter:'Sign in',existing:'I already have a code',
     help:'Request a new code on the Mycellios page, then return to Dev and enter it here. If already signed in to Mycellios, open the link in a private window.',
     invalid:'Check your email address and code. If the code has expired, request another one.',
     credentials:'Check your email address and password.',limited:'Too many attempts. Try again in a minute.',
@@ -79,7 +79,7 @@ const TEXT={
   es:{
     lang:'es',title:'Iniciar sesión',email:'Tu dirección de correo',password:'Contraseña',retry:'Reintentar',back:'Volver',
     note:'Vista previa local: esta es tu cuenta real. Los cambios afectan a tus datos reales.',
-    request:'Pedir código en Mycellios',code:'Código',send:'Enviar código',enter:'Entrar',existing:'Ya tengo un código',
+    request:'Pedir código en Mycellios',code:'Código',send:'Enviar código',checking:'Verificando…',direct:'Reintentar el envío desde Dev',enter:'Entrar',existing:'Ya tengo un código',
     help:'Pide un código nuevo en la página de Mycellios y vuelve a Dev para introducirlo aquí. Si ya tienes sesión en Mycellios, abre el enlace en una ventana privada.',
     invalid:'Revisa el correo y el código. Si el código ha caducado, pide otro.',
     credentials:'Revisa el correo y la contraseña.',limited:'Demasiados intentos. Inténtalo en un minuto.',
@@ -92,19 +92,33 @@ const policy="default-src 'none'; style-src 'self'; form-action 'self'; base-uri
 function emailField(t,value='') {
   return `<label><span class="login-label">${t.email}</span><input name="email" type="email" autocomplete="username" maxlength="254" value="${escape(value)}" placeholder="${t.email}" required></label>`;
 }
-function requestForm(t,key,nonce,id) {
-  return `${emailField(t)}
+function requestForm(t,key,nonce,id,email) {
+  return `${emailField(t,email)}
     <div id="challenge" class="login-captcha" data-visible="false" data-key="${escape(key)}"></div>
     <input type="hidden" name="challenge" autocomplete="off">
-    <button type="submit" name="action" value="send" disabled>${t.send}</button>
+    <button type="submit" name="action" value="send" aria-live="polite">${t.send}</button>
     <button class="login-button login-secondary" type="submit" name="action" value="existing" formnovalidate>${t.existing}</button>
     <noscript><a href="?authorization_id=${id}&amp;fallback=1">${t.request}</a></noscript>
     <script nonce="${nonce}">
       const element=document.getElementById('challenge');
       const send=document.querySelector('button[value="send"]');
       const challenge=document.querySelector('input[name="challenge"]');
-      let leaving=false;
-      send.form.addEventListener('submit',()=>{leaving=true;clearTimeout(timer);});
+      const address=send.form.elements.email;
+      let leaving=false, timer;
+      send.form.addEventListener('submit',event=>{
+        if(leaving){event.preventDefault();return;}
+        if(event.submitter?.value==='existing'||challenge.value){
+          leaving=true;
+          clearTimeout(timer);
+          return;
+        }
+        event.preventDefault();
+        if(send.disabled)return;
+        send.disabled=true;
+        send.textContent='${t.checking}';
+        address.readOnly=true;
+        startChallenge(address.value);
+      });
       function fallback(){
         if(leaving)return true;
         leaving=true;
@@ -121,31 +135,38 @@ function requestForm(t,key,nonce,id) {
         }else location.replace('?authorization_id=${id}&fallback=1');
         return true;
       }
-      const timer=setTimeout(fallback,20000);
-      const script=document.createElement('script');
-      script.src='https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
-      script.nonce=document.currentScript.nonce;
-      script.onerror=fallback;
-      script.onload=()=>{
-        try {
-          window.turnstile.render(element,{
-            sitekey:element.dataset.key,appearance:'interaction-only','response-field':false,
-            "before-interactive-callback":()=>{clearTimeout(timer);element.dataset.visible="true";},
-            "after-interactive-callback":()=>{element.dataset.visible="false";},
-            callback(token){
-              clearTimeout(timer);
-              challenge.value=token;
-              send.disabled=!token;
-            },
-            'expired-callback':fallback,'timeout-callback':fallback,
-            'unsupported-callback':fallback,'error-callback':fallback
-          });
-        } catch { fallback(); }
-      };
-      document.head.append(script);
+      const nonce=document.currentScript.nonce;
+      function startChallenge(email){
+        timer=setTimeout(fallback,20000);
+        const script=document.createElement('script');
+        script.src='https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
+        script.nonce=nonce;
+        script.onerror=fallback;
+        script.onload=()=>{
+          if(leaving)return;
+          try {
+            window.turnstile.render(element,{
+              sitekey:element.dataset.key,appearance:'interaction-only','response-field':false,
+              "before-interactive-callback":()=>{clearTimeout(timer);element.dataset.visible="true";},
+              "after-interactive-callback":()=>{element.dataset.visible="false";},
+              callback(token){
+                if(leaving)return;
+                if(!token||address.value!==email)return fallback();
+                clearTimeout(timer);
+                challenge.value=token;
+                send.disabled=false;
+                send.form.requestSubmit(send);
+              },
+              'expired-callback':fallback,'timeout-callback':fallback,
+              'unsupported-callback':fallback,'error-callback':fallback
+            });
+          } catch { fallback(); }
+        };
+        document.head.append(script);
+      }
     </script>`;
 }
-function credentialsForm(t,step,email) {
+function credentialsForm(t,step,email,canSend) {
   if(step==='retry')return `<button type="submit">${t.retry}</button>`;
   if(step==='password')return emailField(t)+`<label><span class="login-label">${t.password}</span><input name="password" type="password" autocomplete="current-password" placeholder="${t.password}" required></label><button type="submit">${t.title}</button>`;
   const fallback=step==='fallback';
@@ -154,7 +175,8 @@ function credentialsForm(t,step,email) {
     ${emailField(t,email)}
     <label class="login-code-field"><span>${t.code}</span>
       <input class="login-otp" name="code" type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{3} ?[0-9]{3}" maxlength="7" placeholder="000000" ${fallback?'aria-describedby="instructions"':''} required>
-    </label><button type="submit">${t.enter}</button>`;
+    </label><button type="submit">${t.enter}</button>
+    ${fallback&&canSend?`<button type="submit" name="action" value="retry-send" formnovalidate>${t.direct}</button>`: ''}`;
 }
 export async function localSignIn(req,res,origin) {
   const parsed=new URL(req.url,origin);
@@ -205,7 +227,7 @@ export async function localSignIn(req,res,origin) {
         let token=pending.get(id)?.token;
         if(!token){
           email=form.get('email')?.trim()||'';
-          if(emailCode&&['existing','send','fallback'].includes(form.get('action'))){
+          if(emailCode&&['existing','send','fallback','retry-send'].includes(form.get('action'))){
             if(form.get('action')==='send'){
               stage='send';
               const challenge=form.get('challenge');
@@ -216,7 +238,7 @@ export async function localSignIn(req,res,origin) {
                 body:JSON.stringify({email,create_user:false,gotrue_meta_security:{captcha_token:challenge}}),
               });
             }
-            step=form.get('action')==='fallback'?'fallback':'code';
+            step=form.get('action')==='retry-send'&&canSend?'request':form.get('action')==='fallback'?'fallback':'code';
             settle(null);inflight.delete(id);
             return render();
           }
@@ -269,8 +291,8 @@ export async function localSignIn(req,res,origin) {
       if(step==='request'){
         const nonce=randomBytes(18).toString('base64');
         res.setHeader('content-security-policy',policy+`; script-src 'nonce-${nonce}' https://challenges.cloudflare.com; frame-src https://challenges.cloudflare.com`);
-        fields=requestForm(t,key,nonce,id);
-      }else fields=credentialsForm(t,step,email);
+        fields=requestForm(t,key,nonce,id,email);
+      }else fields=credentialsForm(t,step,email,canSend);
       res.end(`<!doctype html><html lang="${t.lang}" data-theme="light"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Mycellios</title>${stylesheet?`<link rel="stylesheet" href="${escape(stylesheet)}">`:''}</head><body><main class="oauth-consent" lang="${t.lang}"><section><header class="login-header"><a class="login-brand" href="/" aria-label="Mycellios"><span class="login-mark-tile" aria-hidden="true"><svg class="login-mark" width="44" height="44" viewBox="0 0 64 64" fill="none" focusable="false"><path fill="#3f9f78" d="M26 30h12l3 21c.5 3.5-2 6-5.5 6h-7c-3.5 0-6-2.5-5.5-6l3-21Z"/><path fill="#3f9f78" d="M6 28C7 16 18 7 32 7s25 9 26 21c.3 4-2.5 7-6.5 7h-39C8.5 35 5.7 32 6 28Z"/><g fill="#1d2b23"><rect x="26" y="40" width="3.5" height="8" rx="1.75"/><rect x="34.5" y="40" width="3.5" height="8" rx="1.75"/></g></svg></span><span>Mycellios</span></a><h1>${t.title}</h1></header>${error?`<p role="alert">${escape(error)}</p>`:''}<form method="post">${fields}</form><p class="login-switcher"><a class="login-switch" href="/">${t.back}</a></p><p class="login-description">${t.note}</p></section></main></body></html>`);
       return true;
     }
