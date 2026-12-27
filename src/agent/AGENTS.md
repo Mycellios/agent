@@ -4258,7 +4258,8 @@
   words started or steered the run (PEER_STARTED_TRIGGERS, received outside
   messages) it still waits for the person. A ticket counts as another Mico's
   request because it does not record who assigned it. A new trigger whose prompt
-  another agent writes belongs in that set. Verify action-approval and
+  another agent writes belongs in that set. Built-in read-only tools
+  record no effect, so an ask rule never holds them. Verify action-approval and
   executor-readonly-approval tests.
 
 - Worker RRHH_CAPTURE_DIR is opt-in. Use a trusted private absolute directory,

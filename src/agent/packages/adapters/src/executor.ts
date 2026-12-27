@@ -7568,8 +7568,6 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
           const applied =
             READ_ONLY_AGENT_TOOLS.has(name) &&
             siteGate !== "new" &&
-            // A read the person marked "ask first" needs an effect to approve too.
-            plan !== "ask" &&
             nextApprovedTool !== name &&
             !approvedEffectKey
               ? undefined

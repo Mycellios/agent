@@ -4434,23 +4434,6 @@ describe("an action another Mico asks for, in Never ask", () => {
     expect(f.pauseRunForInput).toHaveBeenCalledTimes(1);
   });
 
-  it("holds a marked built-in read too", async () => {
-    const readRules: ActionApprovalRule[] = [
-      { effect: "require_approval", matchKind: "tool", matchValue: "read_file" },
-    ];
-    const read = { name: "read_file", builtin: true, skipApprovals: true, rules: readRules };
-    const peer = fixture({ ...read, trigger: "bot_message" });
-    peer.setCalls([{ args: { path: "notes.md" }, executionId: "read-1" }]);
-    await peer.run();
-    expect(peer.readFile).not.toHaveBeenCalled();
-    expect(peer.pauseRunForInput).toHaveBeenCalledTimes(1);
-    const owner = fixture({ ...read, sourceRole: "user" });
-    owner.setCalls([{ args: { path: "notes.md" }, executionId: "read-1" }]);
-    await owner.run();
-    expect(owner.pauseRunForInput).not.toHaveBeenCalled();
-    expect(owner.effects).toHaveLength(0);
-  });
-
   it("does not take the person's own queued message for outside text", async () => {
     const f = fixture({ ...base, sourceRole: "user", rules });
     await f.run();
