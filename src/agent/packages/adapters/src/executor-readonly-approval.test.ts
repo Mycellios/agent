@@ -457,7 +457,10 @@ function fixture({
       // What an earlier attempt of this run recorded of its turn (none unless a test says so).
       findFirst: vi.fn(async (_query?: unknown): Promise<{ id: string } | null> => null),
     },
-    task: { findUniqueOrThrow: vi.fn(async () => ({ id: run.taskId, prompt: taskPrompt })) },
+    task: {
+      findMany: vi.fn(async () => []),
+      findUniqueOrThrow: vi.fn(async () => ({ id: run.taskId, prompt: taskPrompt })),
+    },
     connection: {
       findMany: vi.fn(async () =>
         connectedApps.map((provider) => ({
@@ -4390,4 +4393,64 @@ it.each([true, false])("checks managed command metadata before protected input (
   expect(f.passwordManager).toHaveBeenCalledWith(expect.anything(), { op: "check_ia", query: "site_password" }, expect.anything());
   expect(JSON.stringify(f.results)).toContain(ready ? "Possible managed credential" : "Managed vault check unavailable");
   expect(JSON.stringify(f.results)).not.toContain("fake-private-canary");
+});
+
+describe("an action another Mico asks for, in Never ask", () => {
+  const name = "mcp__ops__run_command";
+  const rules: ActionApprovalRule[] = [{ effect: "require_approval", matchKind: "tool", matchValue: name }];
+  const base = { name, readOnly: false, skipApprovals: true };
+
+  it.each([
+    "bot_message", "follow_up", "task_return", "task_report", "delegated_task", "spawn", "tickets", "agent_task",
+  ])(
+    "waits for the owner when the tool is marked ask first (%s)",
+    async (trigger) => {
+      const marked = fixture({ ...base, trigger, rules });
+      await marked.run();
+      expect(marked.execute).not.toHaveBeenCalled();
+      expect(marked.pauseRunForInput).toHaveBeenCalledTimes(1);
+      const unmarked = fixture({ ...base, trigger });
+      await unmarked.run();
+      expect(unmarked.execute).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it.each(["user", "routine"])("still runs what the owner asked for (%s)", async (trigger) => {
+    const f = fixture({ ...base, trigger, sourceRole: "user", rules });
+    await f.run();
+    expect(f.execute).toHaveBeenCalledTimes(1);
+    expect(f.pauseRunForInput).not.toHaveBeenCalled();
+  });
+
+  it("runs the approved action once and does not ask again", async () => {
+    const f = fixture({ ...base, trigger: "bot_message", rules });
+    await f.run();
+    expect(f.effects).toHaveLength(1);
+    f.effects[0]!.status = "approved";
+    f.setCalls([{ args: { id: "model-reconstructed" }, executionId: "call-2" }]);
+    await f.run();
+    expect(f.execute).toHaveBeenCalledTimes(1);
+    expect(f.effects[0]!.status).toBe("completed");
+    expect(f.pauseRunForInput).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not take the person's own queued message for outside text", async () => {
+    const f = fixture({ ...base, sourceRole: "user", rules });
+    await f.run();
+    expect(f.prisma.steeringMessage.findFirst).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          OR: expect.arrayContaining([{ originTrigger: { not: null, notIn: ["queued_user"] } }]),
+        }),
+      }),
+    );
+  });
+
+  it("waits when an outside message entered the owner's turn", async () => {
+    const f = fixture({ ...base, sourceRole: "user", rules });
+    f.claimedOutsideSteering(true);
+    await f.run();
+    expect(f.execute).not.toHaveBeenCalled();
+    expect(f.pauseRunForInput).toHaveBeenCalledTimes(1);
+  });
 });

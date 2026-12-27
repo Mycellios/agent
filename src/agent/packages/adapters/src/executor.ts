@@ -6446,14 +6446,15 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
         };
         // Channel and webhook text this run took in mid-turn is not the owner's. Rows queued
         // before origins were recorded are recognized by their channel message.
-        const receivedOutsideMessage = async () =>
+        const receivedOutsideMessage = async (ignoreOwnQueue = false) =>
           Boolean(
             await deps.prisma.steeringMessage.findFirst({
               where: {
                 runId,
                 claimedAt: { not: null },
                 OR: [
-                  { originTrigger: { not: null } },
+                  // "queued_user" is a message the person queued themselves.
+                  { originTrigger: { not: null, ...(ignoreOwnQueue ? { notIn: ["queued_user"] } : {}) } },
                   { message: { blocks: { array_contains: [{ kind: "channel_message" }] } } },
                 ],
               },
@@ -7523,6 +7524,9 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
             reviewOnly: connectorReadGated,
             checkerConfigured,
             newDestination: siteGate === "new",
+            peerStarted:
+              approvalResolved.source === "require_approval" &&
+              ((!ownerStartedRun && PEER_STARTED_TRIGGERS.has(run.trigger)) || (await receivedOutsideMessage(true))),
           });
           if (plan === "deny") {
             return {
@@ -14587,6 +14591,16 @@ export const MEMBER_RUN_TOOL_NAMES: ReadonlySet<string> = new Set([
   "search_history",
   "read_history",
   "skill_read",
+]);
+
+/**
+ * Runs whose prompt another Mico may have written: a request, an answer, group or delegated work, a
+ * new Mico's first task, a ticket, or a connected agent's report. A ticket does not record who
+ * assigned it, so it counts.
+ */
+const PEER_STARTED_TRIGGERS: ReadonlySet<string> = new Set([
+  "bot_message", "follow_up", "task_return", "task_report", "delegated_task", "spawn", "tickets",
+  "agent_task",
 ]);
 
 export function selectBuiltinToolsForRun(options: {
