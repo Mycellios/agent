@@ -4797,3 +4797,12 @@ delivery. Keep the two-hour owner window, the 15-minute case window and the
 independent signature and owner gates separate. Never grant tools or mutate
 the bot profile. Keep the exact message aligned with Jarvis Frame's
 centinela-recovery proposal. Check executor-effect-scope and private-required-approval.
+
+### Centinela private QA in PRE
+
+Keep the single-assignment TLS listener in apps/api/src/centinela-pre.ts separate
+from the public API, recovery prompts and general Mico executor. Require the
+existing Centinela, a dedicated PRE credential, the shared nc-boat lock, fresh
+provider limits, only jarvis_qa_assignment and confirmed revocation and shutdown.
+Do not send private evidence or keys to Boat. Check mico-task-computer.test.ts
+on Linux with util-linux flock. See docs/centinela-pre.md for the host contract.
