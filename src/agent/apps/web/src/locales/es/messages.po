@@ -21083,16 +21083,16 @@ msgid "Models with Credits"
 msgstr "Modelos con créditos"
 
 #: src/pages/settings/VastModelSettings.tsx
-msgid "Muse Glimmer 1.5 30B · Mycellios"
-msgstr "Muse Glimmer 1.5 30B · Mycellios"
+msgid "Muse Glimmer 1.5 30B · Qwen Image · MiniMax H3"
+msgstr "Muse Glimmer 1.5 30B · Qwen Image · MiniMax H3"
 
 #: src/pages/settings/VastModelSettings.tsx
 msgid "Enabled. Choose Muse in the chat header."
 msgstr "Activado. Elige Muse en la cabecera del chat."
 
 #: src/pages/settings/VastModelSettings.tsx
-msgid "External processing in China"
-msgstr "Procesamiento externo en China"
+msgid "External processing in multiple countries"
+msgstr "Procesamiento externo en varios países"
 
 #: src/pages/settings/VastModelSettings.tsx
 msgid "Revoke access"
@@ -21107,24 +21107,24 @@ msgid "Could not verify your permission. Check again before using Muse."
 msgstr "No se pudo comprobar el permiso. Vuelve a consultarlo antes de usar Muse."
 
 #: src/pages/settings/VastModelSettings.tsx
-msgid "When you use Muse, the operator of a rented server in China can read your messages, context and tool results. Avoid sensitive data."
-msgstr "Al usar Muse, el anfitrión del servidor alquilado en China puede leer tus mensajes, el contexto y los resultados de las herramientas. Evita enviar datos sensibles."
+msgid "Muse runs on a rented server in China or on SaladCloud computers in different countries. Qwen Image and MiniMax H3 use SaladCloud. Hosts may see your messages, context, tool results and media. Avoid sensitive data."
+msgstr "Muse se ejecuta en un servidor alquilado en China o en equipos de SaladCloud en distintos países. Qwen Image y MiniMax H3 usan SaladCloud. Los anfitriones pueden ver tus mensajes, contexto, resultados de herramientas y archivos multimedia. Evita enviar datos sensibles."
 
 #: src/pages/settings/VastModelSettings.tsx
-msgid "Per million tokens · 0.05 Credits in · 0.20 out"
-msgstr "Por millón de tokens · 0,05 créditos de entrada · 0,20 de salida"
+msgid "Muse per million tokens · 0.05 Credits in · 0.20 out"
+msgstr "Muse por millón de tokens · 0,05 créditos de entrada · 0,20 de salida"
 
 #: src/pages/settings/VastModelSettings.tsx
-msgid "Fees included. Each request rounds up to the next microcredit."
-msgstr "Comisión incluida. Cada solicitud se redondea al microcrédito superior."
+msgid "Qwen Image · 0.01 Credits per image. MiniMax H3 · 0.05 per 5-second video. Fees included. Each request rounds up to the next microcredit."
+msgstr "Qwen Image · 0,01 créditos por imagen. MiniMax H3 · 0,05 por vídeo de 5 segundos. Comisión incluida. Cada solicitud se redondea al microcrédito superior."
 
 #: src/pages/settings/VastModelSettings.tsx
-msgid "This applies to your account. Your default model stays the same."
-msgstr "El permiso se aplica a tu cuenta. Se mantiene tu modelo predeterminado."
+msgid "This applies to your account and API keys. Your default model stays the same."
+msgstr "El permiso se aplica a tu cuenta y claves de API. Se mantiene tu modelo predeterminado."
 
 #: src/pages/settings/VastModelSettings.tsx
-msgid "Accept and enable Muse"
-msgstr "Aceptar y activar Muse"
+msgid "Accept and enable all three"
+msgstr "Aceptar y activar los tres"
 
 #: src/components/TurboGpuControl.tsx
 msgid "View requirements"

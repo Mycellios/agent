@@ -54,8 +54,8 @@ export function VastModelSettings({ accountId, onChanged }: { accountId: string;
     <div className="my-5">
       <SettingsGroup title={t`Models with Credits`}>
         <SettingsRow
-          label={<strong className="font-medium">{t`Muse Glimmer 1.5 30B · Mycellios`}</strong>}
-          description={state === "on" ? t`Enabled. Choose Muse in the chat header.` : t`External processing in China`}
+          label={<strong className="font-medium">{t`Muse Glimmer 1.5 30B · Qwen Image · MiniMax H3`}</strong>}
+          description={state === "on" ? t`Enabled. Choose Muse in the chat header.` : t`External processing in multiple countries`}
           control={state === "loading" ? <span role="status">{t`Loading…`}</span>
             : state === "error" ? <Button size="sm" variant="outline" onClick={() => setRetry(n => n + 1)}>{t`Retry`}</Button>
             : state === "on" ? <Button size="sm" disabled={busy} variant="outline" onClick={() => void save(false)}>{t`Revoke access`}</Button>
@@ -67,17 +67,17 @@ export function VastModelSettings({ accountId, onChanged }: { accountId: string;
             <div className="mt-3 space-y-3 text-[13px] leading-5">
               <div className="flex gap-2 rounded-lg bg-muted p-3">
                 <ShieldAlert aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
-                <p>{t`When you use Muse, the operator of a rented server in China can read your messages, context and tool results. Avoid sensitive data.`}</p>
+                <p>{t`Muse runs on a rented server in China or on SaladCloud computers in different countries. Qwen Image and MiniMax H3 use SaladCloud. Hosts may see your messages, context, tool results and media. Avoid sensitive data.`}</p>
               </div>
               <div>
-                <p className="font-medium">{t`Per million tokens · 0.05 Credits in · 0.20 out`}</p>
-                <p className="text-muted-foreground">{t`Fees included. Each request rounds up to the next microcredit.`}</p>
+                <p className="font-medium">{t`Muse per million tokens · 0.05 Credits in · 0.20 out`}</p>
+                <p className="text-muted-foreground">{t`Qwen Image · 0.01 Credits per image. MiniMax H3 · 0.05 per 5-second video. Fees included. Each request rounds up to the next microcredit.`}</p>
               </div>
               {state === "review" ? <>
-                <p>{t`This applies to your account. Your default model stays the same.`}</p>
+                <p>{t`This applies to your account and API keys. Your default model stays the same.`}</p>
                 <div className="flex flex-wrap justify-end gap-2">
                   <Button size="sm" variant="ghost" disabled={busy} onClick={() => setState("off")}>{t`Cancel`}</Button>
-                  <Button size="sm" disabled={busy} onClick={() => void save(true)}>{t`Accept and enable Muse`}</Button>
+                  <Button size="sm" disabled={busy} onClick={() => void save(true)}>{t`Accept and enable all three`}</Button>
                 </div>
               </> : null}
             </div>
