@@ -153,7 +153,12 @@ function NotificationControls({ scope, serverName, bots = [], onUpdate, onBusyCh
   }, [now, value.mutedUntil, push?.settings.mutedUntil]);
   async function action(key: string, work: () => Promise<void>) {
     if (lock.current) return;
-    const owner = scope; lock.current = true; ++generation.current; setBusy(key); setError(""); setMessage("");
+    const owner = scope;
+    lock.current = true;
+    // A local test or a task switch can finish before the first account read.
+    // Only invalidate a refresh when there is already a snapshot to supersede.
+    if (push) ++generation.current;
+    setBusy(key); setError(""); setMessage("");
     setFeedbackAt(DEVICE_ACTIONS.has(key) ? "device" : "end");
     try { await work(); } catch { if (activeScope.current === owner) setError(t`Could not save or complete this action. Try again.`); }
     finally { lock.current = false; if (activeScope.current === owner) setBusy(null); }
@@ -172,7 +177,6 @@ function NotificationControls({ scope, serverName, bots = [], onUpdate, onBusyCh
       window.dispatchEvent(new Event("mycellios:notifications-changed"));
     });
   }
-  const eligibleBots = push?.bots ?? bots;
   const changeMico = (botId: string, level: NotificationSettings["level"] | null) => {
     if (!push) return;
     const next = { ...push.settings.bots }; if (level === null) delete next[botId]; else next[botId] = level;
@@ -204,8 +208,11 @@ function NotificationControls({ scope, serverName, bots = [], onUpdate, onBusyCh
     : deviceState === "blocked" && permission === "denied" ? t`Allow notifications in your browser or system settings, then return here.` : statusText;
   const feedback = error ? <p role="alert" className="rk-notification-feedback text-destructive">{error}</p>
     : message ? <p role="status" className="rk-notification-feedback text-muted-foreground">{message}</p> : null;
-  // Micos with an account level, a task-alert switch or both share one row each.
-  const micos = [...eligibleBots, ...bots.filter(bot => !eligibleBots.some(item => item.id === bot.id))];
+  // Keep the visible Space rows in place when the account response arrives.
+  // Additional account Micos have a level but no task switch in this Space.
+  const owned = new Map(bots.map(bot => [bot.id, bot]));
+  const eligible = new Set(push?.bots.map(bot => bot.id));
+  const micos = [...bots, ...(push?.bots.filter(bot => !owned.has(bot.id)) ?? [])];
   const searchable = micos.length > 8;
   const matchingMicos = searchable ? micos.filter(mico => settingsMatch({ label: mico.name }, search)) : micos;
   return <div className="rk-general-settings rk-notification-settings space-y-7">
@@ -290,8 +297,8 @@ function NotificationControls({ scope, serverName, bots = [], onUpdate, onBusyCh
       </div>}
       {!matchingMicos.length && <p role="status" className="py-3 text-sm text-muted-foreground">{t`No Micos match your search.`}</p>}
       {matchingMicos.map(mico => {
-        const own = bots.find(item => item.id === mico.id);
-        const level = push?.bots.some(item => item.id === mico.id) ? push.settings : undefined;
+        const own = owned.get(mico.id);
+        const level = eligible.has(mico.id) ? push?.settings : undefined;
         const override = level?.bots[mico.id];
         const serverOff = level?.level === "off";
         const note = !level ? undefined : serverOff ? t`Server notifications are off.` : override === undefined ? t`Uses the server setting.` : undefined;

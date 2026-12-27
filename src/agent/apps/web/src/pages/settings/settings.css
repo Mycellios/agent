@@ -336,6 +336,11 @@
   .rk-theme-picker {
     width: 100%;
   }
+  .rk-settings-page [data-testid="default-provider"] > div:first-child > [role="group"] {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(120px, 100%), 1fr));
+    width: 100%;
+  }
   .rk-settings-page .rk-settings-swatches {
     width: 100%;
     grid-template-columns: repeat(auto-fit, minmax(44px, 1fr));
@@ -351,6 +356,7 @@
     :is(
       [data-slot="select-trigger"],
       [data-slot="toggle-group-item"],
+      .rk-mcp-transport [data-slot="tabs-trigger"],
       .rk-settings-shortcuts button,
       .rk-setting-control > [data-slot="button"]
     ) {
@@ -548,10 +554,6 @@
     max-width: 100%;
     overflow-wrap: anywhere;
   }
-  .rk-settings-page [data-testid="default-provider"] [role="group"] {
-    flex-wrap: wrap;
-    height: auto;
-  }
   .rk-settings-page :is(.island-previews, .mobile-device-grid) {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -612,6 +614,7 @@
     :is(
       [data-slot="button"]:not(.absolute, .size-6, .size-7, .size-8, .size-9),
       [data-slot="toggle"],
+      .rk-mcp-transport [data-slot="tabs-trigger"],
       [data-slot="select-trigger"],
       input[data-slot="input"]
     ) {
@@ -620,6 +623,12 @@
   .rk-settings-page [data-slot="button"]:not(.absolute) {
     white-space: normal;
     max-width: 100%;
+  }
+  .rk-settings-page [data-testid="default-provider"] > div:first-child > [role="group"] > button {
+    flex-basis: auto;
+    min-width: 0;
+    height: auto;
+    padding-inline: 8px;
   }
 }
 @media (prefers-reduced-motion: no-preference) {
@@ -639,6 +648,12 @@
   min-width: 0;
   max-width: 100%;
   overflow-wrap: anywhere;
+}
+@container settings (width < 200px) {
+  .rk-settings-page .rk-mcp-transport [data-slot="tabs-trigger"] {
+    flex-basis: auto;
+    padding-inline: 0;
+  }
 }
 @container settings (width < 300px) {
   .rk-settings-page [data-testid="approval-settings"] [data-slot="toggle-group"] {

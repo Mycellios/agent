@@ -70,6 +70,9 @@ export function ApiKeyCreateForm({
   useEffect(() => { onDirtyChange?.(dirty); }, [dirty, onDirtyChange]);
   useEffect(() => () => onDirtyChange?.(false), [onDirtyChange]);
 
+  // The panel already explains how to recover access when no permission can be granted.
+  if (accountId === undefined && !canMico) return null;
+
   const botId = bots.find((bot) => bot.id === chosenBot)?.id ?? bots[0]?.id;
   const canUnify = accountId !== undefined && accountWideAvailable === true;
   const allMicos = choices.includes("allMicos");

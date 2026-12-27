@@ -118,6 +118,16 @@ it("explains a signed-out account without calling the API", async () => {
   const div = await render(<ApiKeysSettingsPanel />);
   expect(rpc.list).not.toHaveBeenCalled();
   expect(div.querySelector('[role="alert"]')!.textContent).toContain("sign in with your Mycellios account");
+  expect(div.querySelector("form")).toBeNull();
+});
+
+it("keeps Space key creation available when the account service is unavailable", async () => {
+  rpc.list.mockRejectedValue({ code: "PRECONDITION_FAILED" });
+  mico.list.mockResolvedValue({ available: ["micos.message"], keys: [] });
+  const div = await render(<ApiKeysSettingsPanel accountId="owner" bots={[{ id: "bot1", name: "Ops Mico" }]} />);
+  expect(div.querySelector("form")?.textContent).toContain("Message a Mico");
+  expect(div.querySelector("form")?.textContent).not.toContain("Use models");
+  expect(buttons(div, "Retry")).toHaveLength(1);
 });
 
 const micoKey = (over: object = {}) => ({

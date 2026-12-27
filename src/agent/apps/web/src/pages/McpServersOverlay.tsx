@@ -482,7 +482,10 @@ export function McpServersOverlay({
                   value={transport}
                   onValueChange={(value) => setTransport(value as McpTransport)}
                 >
-                  <TabsList className="w-full">
+                  <TabsList
+                    aria-label={t`Connection`}
+                    className={embedded ? "rk-mcp-transport w-full group-data-horizontal/tabs:h-auto" : "w-full"}
+                  >
                     <TabsTrigger value="streamable_http">HTTP</TabsTrigger>
                     <TabsTrigger value="sse">SSE</TabsTrigger>
                     <TabsTrigger value="stdio">STDIO</TabsTrigger>

@@ -209,9 +209,28 @@ test("unified settings persist real local changes, guard drafts and keep every s
     await expect(page.getByTestId("notification-enabled")).toHaveAttribute("aria-checked", "false");
     await expect(page.getByTestId("notification-preview")).toHaveAttribute("aria-checked", "false");
     await page.getByTestId("notification-enabled").click();
-    const micoNotice = settings.getByRole("switch", { name: /^Task alerts:/ }).first();
+    // A roster may arrive in a different order on reload. Follow the same Mico
+    // and check the stored value independently of the state shown by the switch.
+    const readActiveMico = async () => {
+      const { bots } = await rpc<{ bots: { id: string; name: string; notifyOnFinish: boolean }[] }>(
+        page,
+        "bootstrap",
+        {},
+      );
+      const selected = bots.find((bot) => bot.id === botId);
+      if (!selected) throw new Error("The active Mico is missing from the current Space");
+      return selected;
+    };
+    const activeMico = await readActiveMico();
+    expect(activeMico.notifyOnFinish).toBe(true);
+    const micoNotice = settings.getByRole("switch", {
+      name: `Task alerts: ${activeMico.name}`,
+      exact: true,
+    });
+    await expect(micoNotice).toHaveAttribute("aria-checked", "true");
     await micoNotice.click();
     await expect(micoNotice).toHaveAttribute("aria-checked", "false");
+    expect((await readActiveMico()).notifyOnFinish).toBe(false);
     await page.reload();
     await expect(micoNotice).toHaveAttribute("aria-checked", "false");
     await settings.getByRole("button", { name: "Send test", exact: true }).click();

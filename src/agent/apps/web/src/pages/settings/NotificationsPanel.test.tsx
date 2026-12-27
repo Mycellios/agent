@@ -175,6 +175,28 @@ it("keeps each Mico's level and task alerts in one row", async () => {
   await act(async () => rows[0]!.querySelector<HTMLElement>('[aria-label="Task alerts: Research"]')!.click());
   expect(onUpdate).toHaveBeenCalledWith("mico", false);
 });
+it("keeps Space rows stable and loads account controls after an early task toggle", async () => {
+  let finish!: (value: ReturnType<typeof state>) => void;
+  api.status.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+  const first = { id: "local", name: "Writing", notifyOnFinish: true };
+  const second = state().bots[0]!;
+  const bots = [first, second] as unknown as Bot[];
+  const onUpdate = vi.fn(async () => {});
+  await act(async () => root.render(<NotificationsPanel scope="owner" bots={bots} onUpdate={onUpdate} />));
+  const switches = () => [...host.querySelectorAll<HTMLElement>('[aria-label^="Task alerts:"]')];
+  const initial = switches()[0]!;
+  await act(async () => initial.click());
+  expect(onUpdate).toHaveBeenCalledWith("local", false);
+  await act(async () => finish({
+    ...state(),
+    bots: [second, { id: "other", name: "Notes", notifyOnFinish: true }, first],
+  }));
+  expect(switches()).toHaveLength(2);
+  expect(switches()[0]).toBe(initial);
+  expect(host.querySelectorAll(".rk-notification-mico")).toHaveLength(3);
+  expect(host.querySelector('select[aria-label="Notifications: Notes"]')).not.toBeNull();
+  expect(host.querySelector('select[aria-label="Notifications: Writing"]')).not.toBeNull();
+});
 it("slides the level thumb at once and back when the save fails, while aria-pressed waits for the server", async () => {
   await render(); let fail!: (error: Error) => void;
   api.save.mockImplementationOnce(() => new Promise((_, reject) => { fail = reject; }));

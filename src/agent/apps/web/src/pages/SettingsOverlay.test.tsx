@@ -323,6 +323,18 @@ it("lists chat apps in the settings nav and opens the messaging panel from it", 
   }
 });
 
+it("retains the active General form when resizing from two panes to one", async () => {
+  const { container, cleanup } = await render({});
+  try {
+    const view = container.querySelector("[data-mobile-view]")!;
+    expect(view.getAttribute("data-mobile-view")).toBe("list");
+    const field = container.querySelector<HTMLInputElement>(".rk-general-settings input")!;
+    await act(async () => field.focus());
+    expect(view.getAttribute("data-mobile-view")).toBe("section");
+    expect(document.activeElement).toBe(field);
+  } finally { await cleanup(); }
+});
+
 it("opens phones on the section list, then shows one section with a way back", async () => {
   const view = () => document.querySelector('[data-testid="user-settings"] [data-mobile-view]');
   const front = await render({});
@@ -337,7 +349,6 @@ it("opens phones on the section list, then shows one section with a way back", a
     expect(view()?.getAttribute("data-mobile-view")).toBe("list");
     expect(document.activeElement).toBe(models);
   } finally {
-    vi.unstubAllGlobals();
     await front.cleanup();
   }
   // A link to a section opens that section directly.

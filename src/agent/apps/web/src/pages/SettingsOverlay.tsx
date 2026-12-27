@@ -49,7 +49,7 @@ import {
   XIcon,
 } from "lucide-react";
 import type { ComponentType, KeyboardEvent } from "react";
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { ApprovalRulesSettings } from "../components/ApprovalRulesSettings";
 import { PcDevices } from "../components/PcDevices";
 import { desktopHidesTitleBar } from "../lib/desktop";
@@ -295,6 +295,7 @@ export function SettingsOverlay({
   }, [section, requestedSection, onUsageOpen]);
 
   const settingsTitle = t`Account settings`;
+  const settingsTitleId = useId();
   // macOS draws the window buttons over the top-left of this full-window panel.
   const macWindowButtons = desktopHidesTitleBar();
   const navGroups: { id: string; label: string; items: NavItem[] }[] = [
@@ -626,6 +627,7 @@ export function SettingsOverlay({
         <DialogContent
           ref={panelRef}
           data-testid="user-settings"
+          aria-labelledby={settingsTitleId}
           data-settings-section={section}
           data-window-buttons={macWindowButtons ? "darwin" : undefined}
           showCloseButton={false}
@@ -645,6 +647,7 @@ export function SettingsOverlay({
               <div className="space-y-3 px-4 pt-3 pb-3 @3xl/settings-shell:space-y-2 @3xl/settings-shell:px-3 @3xl/settings-shell:pt-3 @3xl/settings-shell:pb-1">
                 <div className="flex min-h-10 items-center justify-between gap-2 @3xl/settings-shell:min-h-0">
                   <p
+                    id={settingsTitleId}
                     className={
                       macWindowButtons
                         ? "rk-settings-title app-drag text-[22px] font-semibold tracking-[-0.01em] @3xl/settings-shell:text-sm"
@@ -654,7 +657,7 @@ export function SettingsOverlay({
                     {settingsTitle}
                   </p>
                   <DialogClose
-                    aria-label={closeLabel}
+                    aria-label={t`Close user settings`}
                     disabled={panelBusy}
                     className="@3xl/settings-shell:hidden"
                     render={<Button variant="ghost" size="icon" className="size-11" />}
@@ -775,6 +778,11 @@ export function SettingsOverlay({
                 key={formVersion}
                 ref={scrollRef}
                 data-testid="settings-scroll"
+                // Keep the current form open if a desktop control changes the UI zoom
+                // or the window narrows while the user is editing the initial section.
+                onFocusCapture={() => {
+                  if (mobileList && !singlePane()) setMobileList(false);
+                }}
                 className="rk-settings-page rk-scroll min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-8 pt-5 @3xl/settings-shell:pb-12 @3xl/settings-shell:pt-3"
               >
                 {section === "general" || section === "profile" ? (
