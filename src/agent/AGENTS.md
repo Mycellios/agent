@@ -316,9 +316,12 @@
   it extends the existing delegation-state CHECK without changing older states.
   A wait wakes its request once, in its conversation (reopened if archived), and
   that turn gets the original request and the saved note as data. The conversation
-  shows an "Open waits" card (waiting, paused, woke, continuing; Show the request;
-  Cancel the wait) and the Conversations pane marks it. closeEventWait serves the
-  card and close_wait under the same lock: it reuses the tree cancellation, ends a
+  shows one collapsed line after the turn that opened it (`ConversationWaitRow`: who continues
+  and when; inside, the note, the request and Cancel the wait), never a card by the composer.
+  The line stays as "Wait over" or "Wait cancelled" for two days (`tasks.waits` with
+  `includeClosed`), or for the session on servers without it. A resting Mico's roster row says
+  what it waits for (`eventWait`), below any other state or unread reply, and the Conversations
+  pane marks it. closeEventWait serves the line and close_wait under the same lock: it reuses the tree cancellation, ends a
   parked request with nothing else pending without a turn, and never reports a
   woken wait as cancelled. list_waits/close_wait reach only the Mico's own waits
   (other conversations only where its history reaches) and are idempotent. Archive
@@ -326,7 +329,7 @@
   within ~15 minutes in the turn, otherwise a wait; never sleep loops or provider
   schedulers) goes with await_event. Inspect through
   `work_status`; validate with `scripts/verify-autonomy-waits-db.ts` on its fresh
-  disposable loopback cluster, the event-waits/work-continuation, OpenWaits and
+  disposable loopback cluster, the event-waits/work-continuation, conversation-waits, ConversationWaitRow and
   executor-agent-tasks tests and `node scripts/verify-mico-tasks-ui.mjs`.
 - The daily pending review (`specs/proactive-micos/spec.md`, phase 1) is on unless
   `MYCELLIOS_PENDING_REVIEW` is `0`, `false` or `off` (`killSwitchOn` in core `operator-switch.ts`, shared by
@@ -834,9 +837,12 @@
   its latest note. Durable progress messages skip filler and repeats
   (isRedundantProgressNote) and carry `progress: true` (from the user-progress
   nonce) so natural style draws them as action-free notes. Classic keeps the earlier
-  transcript. Consecutive routine successes and informational Mico updates fold
-  under "Background activity" (background-activity-groups). Keep failures, paused
-  runs and requests out of that fold. Other consecutive Mico receipts can share
+  transcript. Between answers, everything that needs nothing from the person folds
+  under one "In the background" line on every width (background-activity-groups): ended
+  routine runs, informational Mico updates with their files, free backup-model switches and
+  natural standalone activity. The line counts its files and, in red, its failed runs. Keep
+  paused runs, requests, paid switches, answers and their files, and active waits out of that
+  fold. Other consecutive Mico receipts can share
   one "N messages with …" row (peer-exchange-groups). Natural style can include
   interleaved historical activity after the first receipt. Answers, alerts and unread
   boundaries end the group. Expand the group before targeting the actual message
@@ -1600,7 +1606,8 @@
   unread, waiting, working, revision) from one metadata query per list; a failed read keeps the
   roster. Rows show the number, else a numberless badge for replies only in conversations, and
   rosterRowSignal order: answer, takeover, conversation waiting, error, working, unread, then
-  conversation unread. A desktop Mico row expands (stored per device) to the conversations
+  conversation unread. Only "Needs you" adds a second line on desktop; an error is a small neutral
+  triangle with its label for assistive technology, never red text. A desktop Mico row expands (stored per device) to the conversations
   needing a look plus 3 recent (Show N more/Show less), read again when revision moves. Mico Mark
   as Read uses threads.markAllRead({botId}) (main chat and open conversations, never archived or
   deleting); Mark as Unread makes the newest reply unread; the view menu's Mark all as read calls
@@ -2815,8 +2822,8 @@
   markers mark it unread; a quiet run (NO_RESPONSE, nothing posted) never does, nor becomes
   the preview or moves the Mico. Markers never enter model history; the web folds consecutive
   markers from the same Mico and local day by routine or explicit shared issue
-  prefix (e.g. ABC-123 · title). Preserve unread boundaries, failures, pauses and
-  each run's own link. Chat date labels follow the reader's local calendar.
+  prefix (e.g. ABC-123 · title) when they sit outside the "In the background" line, which counts
+  its failed runs. Preserve unread boundaries, pauses and each run's own link. Chat date labels follow the reader's local calendar.
   testRun runs carry `routine-test:` and a person's
   Test/Run or chat mention is never quiet. `routine_report_failure` (≤500) is for routine runs
   only: the reply stays, the run fails with that reason, no retry. A scheduled run may use
@@ -3436,8 +3443,9 @@
 
 - This development fork presents Mycellios Agent. Shared product names, API origins and asset
   paths live in `packages/contracts/src/product-brand.ts`; semantic forest/paper
-  colors remain in `packages/ui-tokens/src/index.ts`. Web overrides must not
-  replace the shared forest/paper surfaces with upstream monochrome colors. Generate its CSS with
+  colors remain in `packages/ui-tokens/src/index.ts`. Web and Desktop use the shared
+  forest/paper light palette and a deeper neutral dark palette with its own chat canvas.
+  Keep native appearance and custom chat color preferences independent. Generate its CSS with
   `npm run generate --workspace @mycellios/ui-tokens`. Preserve upstream license notices
   and internal storage/protocol identifiers when changing visible branding.
   Declare the startup Geist font in `apps/web/package.json`; ship its OFL notice
@@ -3571,8 +3579,8 @@
   hosted sign-in and mobile aligned, and preserve explicit light or dark choices.
   The Android host selects the native light or night theme through resources so
   WebView receives the device scheme. Keep both schemes declared in the app HTML.
-- The web fork uses the Mycellios forest/paper palette; this supersedes the
-  upstream monochrome appearance rule below. Preserve semantic status colors.
+- The web fork uses the Mycellios forest/paper light palette and neutral dark
+  surfaces. Preserve semantic status colors.
   Marketplace, Tasks, Schedule and Usage inherit the same semantic surfaces
   as chat. Keep page-specific accents separate from the shared surfaces.
 - Keep horizontal scrolling inside wide code/table blocks, never on the whole
@@ -4005,6 +4013,9 @@
   desktop hover actions usable. Narrow Desktop panels show one adjacent menu
   with the same actions, without reserving a row between bubbles. Verify
   message-hover-actions.spec.ts at the panel-width boundary.
+  Compact chat styles follow the `chat` container (`.rk-chat-canvas`, 48rem), not the window:
+  a wide window with the sidebar open can have a narrow chat. Below it the rail keeps only
+  More, whose menu shows the time and note count.
 - Narrow workspace navigation fills the viewport and keeps search at the bottom.
   Keep account tools behind the overflow and folder expansion scoped to the
   mobile layout. Verify mobile-sidebar-swipe.spec.ts.

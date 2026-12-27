@@ -368,6 +368,7 @@ async function memberSpaceNavigation(
           runErrorId: bot.runErrorId,
           ...(bot.unreadCount ? { unreadCount: bot.unreadCount } : {}),
           ...(bot.conversations ? { conversations: bot.conversations } : {}),
+          ...(bot.eventWait ? { eventWait: bot.eventWait } : {}),
           ...(bot.failedWork ? { failedWork: bot.failedWork } : {}),
           updatedAt: bot.updatedAt,
         })),

@@ -99,7 +99,7 @@ test("a narrow desktop chat keeps one accessible menu beside grouped messages", 
   await expect(more).toBeFocused();
 
   const bot = chat.locator('[data-message-id="bot-0"]');
-  for (const width of [482, 769, 780, 790, 832, 833, 1000]) {
+  for (const width of [378, 415, 482, 610, 767, 768, 769, 780, 790, 832, 833, 1000]) {
     await chat.evaluate((element, width) => { element.style.inlineSize = `${width}px`; }, width);
     const botRail = await revealHoverRail(bot);
     await expect(botRail.getByRole("button")).toHaveCount(width <= 832 ? 1 : 3);
@@ -108,10 +108,21 @@ test("a narrow desktop chat keeps one accessible menu beside grouped messages", 
     const chatBox = (await chat.boundingBox())!;
     expect(railBox.x).toBeGreaterThanOrEqual(botBox.x + botBox.width);
     expect(railBox.x + railBox.width).toBeLessThanOrEqual(chatBox.x + chatBox.width);
+    // A pane beside the sidebar gives the reply everything but the menu button.
+    if (width < 768) expect(chatBox.width - botBox.width).toBeLessThanOrEqual(80);
+    await expect(botRail.locator("time")).toBeVisible({ visible: width >= 768 });
     if (width === 482 || width === 1000) await captureScreenshot(page, testInfo, `message-actions-panel-${width}`);
   }
   await bot.getByRole("button", { name: "More" }).click();
   await expect(page.getByRole("menu")).toBeVisible();
+  await expect(page.getByTestId("message-menu-metadata")).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("menu")).toHaveCount(0);
+
+  await chat.evaluate((element) => { element.style.inlineSize = "415px"; });
+  await revealHoverRail(bot);
+  await bot.getByRole("button", { name: "More" }).click();
+  await expect(page.getByTestId("message-menu-metadata").locator("time")).toBeVisible();
   await page.keyboard.press("Escape");
 });
 

@@ -8,6 +8,7 @@ import {
   isCloudflareAiGatewayProvider,
   isCloudflareModelProvider,
 } from "./cloudflare-ai-gateway.js";
+import { RosterEventWaitSchema } from "./event-waits.js";
 import { ThreadMessageSchema } from "./events.js";
 import { Id, MemoryScope, RunStatus, SandboxKind } from "./ids.js";
 import {
@@ -287,6 +288,8 @@ export const BotSchema = z.object({
     count: z.number().int().positive(),
     deviceName: z.string().max(128).nullable(),
   }).optional(),
+  /** Its requests parked with await_event, paused ones excluded. Omitted when none, and by older servers. */
+  eventWait: RosterEventWaitSchema.optional(),
   runErrorId: Id.nullable().default(null),
   /** Replies in the main chat the person has not read yet, at most 100. Older servers omit it. */
   unreadCount: z.number().int().nonnegative().optional(),
@@ -515,6 +518,7 @@ export const SpaceBotSchema = BotSchema.pick({
   waitingQuestion: true,
   waitingSince: true,
   waitingForPc: true,
+  eventWait: true,
   runErrorId: true,
   unreadCount: true,
   conversations: true,

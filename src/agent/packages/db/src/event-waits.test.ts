@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { closeEventWait, eventWaitStatus } from "./event-wait-controls.js";
+import { closeEventWait, eventWaitStatus, rosterEventWaits } from "./event-wait-controls.js";
 import { type EventWait, eventWaitReceipt, eventWaitState, eventWaitWakeNote, ownWords, resolveEventWaitTasks, WORK_RECOVERY_MARKER, WORK_RETURN_MARKER } from "./event-waits.js";
 
 const now = new Date("2026-11-16T12:00:00Z");
@@ -183,5 +183,21 @@ describe("closing a wait",()=>{
       id:"wait",spaceId:"space",userId:"owner",botId:"mico",threadId:{in:["main"]},delegationKey:{startsWith:"event-wait:"}})}));
     const missing=closing({...waiting,id:"other"},parent);
     await expect(closeEventWait(missing.prisma as never,{spaceId:"space",userId:"owner"},{waitId:"wait",by:"person"},now)).rejects.toThrow("not available");
+  });
+});
+
+describe("the roster's next wait",()=>{
+  const row=(botId:string,plan:object,paused=false)=>({botId,workPlan:state(plan),workParent:{paused}});
+  const read=(rows:unknown[])=>rosterEventWaits({task:{findMany:vi.fn(async()=>rows)},
+    routine:{findMany:vi.fn(async()=>[{id:"routine",name:"Nightly report"}])}} as never,"owner",[{id:"mico",spaceId:"space"},{id:"other",spaceId:"space"}]);
+  it("prefers the soonest time, counts the rest and names a routine",async()=>{
+    const waits=await read([row("mico",{}),row("mico",{routineId:undefined,resumeAt:"2026-11-18T09:00:00Z"}),
+      row("mico",{routineId:undefined,resumeAt:"2026-11-17T09:00:00Z"}),row("other",{})]);
+    expect(waits.get("mico")).toEqual({count:3,kind:"time",resumeAt:"2026-11-17T09:00:00Z"});
+    expect(waits.get("other")).toEqual({count:1,kind:"routine",routineName:"Nightly report"});
+  });
+  it("says nothing for a paused request, and keeps the roster when the read fails",async()=>{
+    expect((await read([row("mico",{},true)])).size).toBe(0);
+    await expect(rosterEventWaits({task:{findMany:async()=>{throw new Error("down")}}} as never,"owner",[{id:"mico",spaceId:"space"}])).resolves.toEqual(new Map());
   });
 });

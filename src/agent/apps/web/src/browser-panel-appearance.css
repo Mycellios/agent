@@ -32,11 +32,13 @@
   --sidebar: #252629;
 }
 
-:root[data-browser-panel-theme] .rk-chat-canvas {
-  background-color: var(--background);
+:root[data-browser-panel-theme] :is(.rk-chat-canvas, .rk-parallel) {
+  --chat-canvas-fill: var(--background);
+  background-color: var(--chat-canvas-fill);
 }
 
-:root[data-browser-panel-theme] [data-testid="message-user-bubble"] {
+:root[data-browser-panel-theme] [data-testid="message-user-bubble"],
+:root[data-browser-panel-theme="dark"] :is(.rk-pending-message-bubble, .rk-direct-user-bubble, [data-side-conversation] [data-message-role="user"]) {
   background-color: var(--chat-user);
   color: var(--chat-user-foreground);
 }

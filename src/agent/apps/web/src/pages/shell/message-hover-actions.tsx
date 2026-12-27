@@ -23,7 +23,7 @@ import { Sheet, SheetClose, SheetContent, SheetTitle, SheetTrigger } from "@myce
 import { Brain, Repeat2, Copy, Hash, MessageSquareDot, MoreHorizontal, Pin, PinOff, Reply, Smile, Split, TextCursorInput, Trash2, Users, X } from "lucide-react";
 import { useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { MessagePinsContext } from "../../components/PinnedMessages";
-import { MemoryRecallChip, useMemoryRecall } from "../../components/memory/MemoryRecall";
+import { MemoryRecallChip, MemoryRecallCount, useMemoryRecall } from "../../components/memory/MemoryRecall";
 import { SEND_TO_GROUP_MENU_LIMIT, SendToGroupContext } from "../../components/SendToGroup";
 import { MessageHoverMetadata, MessageTime } from "../../components/MessageHoverMetadata";
 import { writeClipboardText } from "../../lib/copy-text";
@@ -225,7 +225,7 @@ export function MessageHoverActions({
   /** The conversation works on a turn: branching waits until it ends. */
   branchDisabled?: boolean;
 }) {
-  const { t } = useLingui();
+  const { t, i18n } = useLingui();
   const sendToGroup = useContext(SendToGroupContext);
   const pins=useContext(MessagePinsContext);
   const pinnable=Boolean(pins && !message.id.includes(":") && (message.role==="user"||message.role==="bot"));
@@ -234,6 +234,9 @@ export function MessageHoverActions({
   const recallable = Boolean(memoryRecall && message.role === "bot" && !message.id.includes(":") && !message.progress);
   const reactable = canReactToThreadMessage(message);
   const [moreOpen, setMoreOpen] = useState(false);
+  // A narrow chat hides the time and notes beside the message (styles.css), so the menu shows them.
+  const railMetadata = useRef<HTMLDivElement>(null);
+  const [metadataInMenu, setMetadataInMenu] = useState(false);
   const [reactionsOpen, setReactionsOpen] = useState(false);
   const [selectText, setSelectText] = useState<string | null>(null);
   const text = copyableMessageText(message);
@@ -248,7 +251,7 @@ export function MessageHoverActions({
 
   return (
     <MessageHoverMetadata pinned={moreOpen || reactionsOpen} side={side}>
-      <MessageMetadata message={message} />
+      <div ref={railMetadata} className="rk-message-rail-metadata"><MessageMetadata message={message} /></div>
       <div data-testid="message-hover-actions" data-recallable={recallable || undefined} className="flex items-center gap-0.5">
         {reactable ? (
           <Popover open={reactionsOpen} onOpenChange={setReactionsOpen}>
@@ -285,11 +288,15 @@ export function MessageHoverActions({
         >
           <Reply size={15} strokeWidth={1.7} />
         </button>
-        <DropdownMenu open={moreOpen} onOpenChange={setMoreOpen}>
+        <DropdownMenu open={moreOpen} onOpenChange={(open) => {
+          if (open && railMetadata.current) setMetadataInMenu(getComputedStyle(railMetadata.current).display === "none");
+          setMoreOpen(open);
+        }}>
           <DropdownMenuTrigger aria-label={t`More`} className={iconButtonClass}>
             <MoreHorizontal size={15} strokeWidth={1.7} />
           </DropdownMenuTrigger>
           <DropdownMenuContent align={side === "end" ? "start" : "end"} className="w-auto">
+            {metadataInMenu ? <div data-testid="message-menu-metadata" className="flex min-h-7 items-center px-1"><MessageTime createdAt={message.createdAt} locale={i18n.locale} /></div> : null}
             {pinnable?<DropdownMenuItem disabled={pins!.busy} onClick={()=>{setMoreOpen(false);pins!.set(message.id,!pinned);}}>{pinned?<PinOff size={14}/>:<Pin size={14}/>}<span>{pinned?t`Unpin message`:t`Pin message`}</span></DropdownMenuItem>:null}
             {reactable ? (
               <DropdownMenuSub>
@@ -333,6 +340,7 @@ export function MessageHoverActions({
             {recallable ? <DropdownMenuItem onClick={() => { setMoreOpen(false); memoryRecall!.show(message.id); }}>
               <Brain size={14} strokeWidth={1.7} />
               <Trans>Memory in context</Trans>
+              {metadataInMenu ? <MemoryRecallCount messageId={message.id} /> : null}
             </DropdownMenuItem> : null}
             {onAddRoutine && message.role === "user" && copyableMessageText(message) ? <DropdownMenuItem onClick={() => { setMoreOpen(false); onAddRoutine(copyableMessageText(message).slice(0, 80), copyableMessageText(message)); }}>
               <Repeat2 size={14} /><Trans>Repeat automatically</Trans>

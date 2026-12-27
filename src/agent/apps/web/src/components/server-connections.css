@@ -18,6 +18,9 @@
 .rk-server-options:hover { background:var(--accent); color:var(--foreground); }
 @media (hover:none), (pointer:coarse) { .rk-server-options { opacity:1; } }
 .rk-server-menu [data-slot=dropdown-menu-item],.rk-server-menu [data-slot=dropdown-menu-sub-trigger] { font-weight:400; min-height:32px; }
+.rk-mobile-servers :is(.rk-server-row, button) { min-height:44px; }
+.rk-mobile-servers .rk-server-options { width:44px; opacity:1; }
+.rk-mobile-servers :is(.rk-server-options, .rk-server-switch):focus-visible { background:var(--accent); color:var(--foreground); }
 @media(max-width:640px) {
   .rk-server-settings { width:calc(100vw - 16px); height:calc(100dvh - 24px); grid-template-columns:1fr; grid-template-rows:auto minmax(0,1fr); }
   .rk-server-settings-nav { padding:12px; border-inline-end:0; border-bottom:1px solid var(--border); }

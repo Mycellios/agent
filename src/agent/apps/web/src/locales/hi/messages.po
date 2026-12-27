@@ -7105,67 +7105,19 @@ msgstr "आपके Micos एक साथ कई कामों पर का
 msgid "Their answers stay here until you archive them."
 msgstr "उनके जवाब यहीं रहते हैं, जब तक आप उन्हें संग्रहित नहीं करते।"
 
-#: src/components/OpenWaits.tsx
-msgid "Open waits"
-msgstr "खुली प्रतीक्षाएँ"
-
-#: src/components/OpenWaits.tsx
-msgid "Waits until {time}"
-msgstr "{time} तक प्रतीक्षा"
-
-#: src/components/OpenWaits.tsx
-msgid "Waits for the next run of {routine}"
-msgstr "{routine} के अगले रन की प्रतीक्षा"
-
-#: src/components/OpenWaits.tsx
-msgid "Waits for the next run of a routine"
-msgstr "किसी रूटीन के अगले रन की प्रतीक्षा"
-
-#: src/components/OpenWaits.tsx
-msgid "Waits for a run to finish"
-msgstr "किसी रन के पूरा होने की प्रतीक्षा"
-
-#: src/components/OpenWaits.tsx
-msgid "Woke"
-msgstr "जागा"
-
-#: src/components/OpenWaits.tsx
-msgid "Continuing the request"
-msgstr "अनुरोध जारी है"
-
-#: src/components/OpenWaits.tsx
-msgid "Waiting"
-msgstr "प्रतीक्षा में"
-
-#: src/components/OpenWaits.tsx
-msgid "This wait already woke, so it was not cancelled. Its request goes on."
-msgstr "यह प्रतीक्षा पहले ही जाग चुकी है, इसलिए इसे रद्द नहीं किया गया। इसका अनुरोध जारी है।"
-
-#: src/components/OpenWaits.tsx
+#: src/components/ConversationWaitRow.tsx
 msgid "The wait could not be cancelled. Try again."
 msgstr "प्रतीक्षा रद्द नहीं की जा सकी। फिर से कोशिश करें।"
 
-#: src/components/OpenWaits.tsx
-msgid "Times out {expires}"
-msgstr "समय सीमा: {expires}"
-
-#: src/components/OpenWaits.tsx
-msgid "Show the request"
-msgstr "अनुरोध दिखाएँ"
-
-#: src/components/OpenWaits.tsx
-msgid "Saved note"
-msgstr "सहेजा गया नोट"
-
-#: src/components/OpenWaits.tsx
+#: src/components/ConversationWaitRow.tsx
 msgid "Original request"
 msgstr "मूल अनुरोध"
 
-#: src/components/OpenWaits.tsx
+#: src/components/ConversationWaitRow.tsx
 msgid "Cancelling…"
 msgstr "रद्द किया जा रहा है…"
 
-#: src/components/OpenWaits.tsx
+#: src/components/ConversationWaitRow.tsx
 msgid "Cancel the wait"
 msgstr "प्रतीक्षा रद्द करें"
 
@@ -7482,6 +7434,7 @@ msgid "{count, plural, one {Waiting for a free slot: # conversation of this Mico
 msgstr "{count, plural, one {खाली जगह की प्रतीक्षा: इस Mico की # बातचीत चल रही है।} other {खाली जगह की प्रतीक्षा: इस Mico की # बातचीत चल रही हैं।}}"
 
 #: src/pages/shell/queue-panel.tsx
+#: src/components/ai/BackgroundActivitySummary.tsx
 msgid "{files, plural, one {# file} other {# files}}"
 msgstr "{files, plural, one {# फ़ाइल} other {# फ़ाइलें}}"
 
@@ -9107,8 +9060,8 @@ msgid "Close tab"
 msgstr "Close tab"
 
 #: src/components/ai/BackgroundActivitySummary.tsx
-msgid "Background activity"
-msgstr "Background activity"
+msgid "In the background"
+msgstr "बैकग्राउंड में"
 
 #: src/components/AnsweredQuestion.tsx
 msgid "Answered question"
@@ -9139,6 +9092,7 @@ msgid "New conversation and history"
 msgstr "नई बातचीत और इतिहास"
 
 #: src/components/RoutineRunMarker.tsx
+#: src/components/ai/BackgroundActivitySummary.tsx
 msgid "{count, plural, one {# failure} other {# failures}}"
 msgstr "{count} विफल"
 
@@ -9152,3 +9106,119 @@ msgstr "{count} रुके हुए"
 
 msgid "Hover or press and hold a message to see its actions and time. Turn off to show them below each message."
 msgstr "कार्रवाइयाँ और समय देखने के लिए संदेश पर कर्सर ले जाएँ या उसे दबाकर रखें। इन्हें हर संदेश के नीचे दिखाने के लिए यह विकल्प बंद करें।"
+
+#: src/lib/event-wait-label.ts
+msgid "Paused · {name} won’t continue for now"
+msgstr "रुका हुआ · {name} फ़िलहाल आगे नहीं बढ़ेगा"
+
+#: src/lib/event-wait-label.ts
+msgid "{name} will continue after what it’s doing"
+msgstr "{name} मौजूदा काम के बाद आगे बढ़ेगा"
+
+#: src/lib/event-wait-label.ts
+msgid "{name} is resuming the request"
+msgstr "{name} अनुरोध को फिर से आगे बढ़ा रहा है"
+
+#: src/lib/event-wait-label.ts
+msgid "{name} will continue shortly"
+msgstr "{name} थोड़ी देर में आगे बढ़ेगा"
+
+#: src/lib/event-wait-label.ts
+msgid "{name} will continue on {date}"
+msgstr "{name} {date} को आगे बढ़ेगा"
+
+#: src/lib/event-wait-label.ts
+msgid "{name} will continue today at {time}"
+msgstr "{name} आज {time} बजे आगे बढ़ेगा"
+
+#: src/lib/event-wait-label.ts
+msgid "{name} will continue tomorrow at {time}"
+msgstr "{name} कल {time} बजे आगे बढ़ेगा"
+
+#: src/lib/event-wait-label.ts
+msgid "{name} will continue when a workflow finishes"
+msgstr "वर्कफ़्लो पूरा होने पर {name} आगे बढ़ेगा"
+
+#: src/lib/event-wait-label.ts
+msgid "{name} will continue when a run finishes"
+msgstr "रन पूरा होने पर {name} आगे बढ़ेगा"
+
+#: src/lib/event-wait-label.ts
+msgid "{name} will continue after the next run of “{routine}”"
+msgstr "“{routine}” के अगले रन के बाद {name} आगे बढ़ेगा"
+
+#: src/lib/event-wait-label.ts
+msgid "{name} will continue after the next run of a routine"
+msgstr "रूटीन के अगले रन के बाद {name} आगे बढ़ेगा"
+
+#: src/lib/event-wait-label.ts
+msgid "Wait over"
+msgstr "प्रतीक्षा समाप्त"
+
+#: src/lib/event-wait-label.ts
+msgid "Wait cancelled"
+msgstr "प्रतीक्षा रद्द की गई"
+
+#: src/lib/event-wait-label.ts
+msgid "What it waited for failed · {label}"
+msgstr "जिसकी प्रतीक्षा थी वह विफल रहा · {label}"
+
+#: src/lib/event-wait-label.ts
+msgid "Time limit reached · {label}"
+msgstr "समय सीमा पूरी हुई · {label}"
+
+#: src/lib/event-wait-label.ts
+msgid "Continues shortly"
+msgstr "थोड़ी देर में आगे बढ़ेगा"
+
+#: src/lib/event-wait-label.ts
+msgid "Continues {date}"
+msgstr "{date} को आगे बढ़ेगा"
+
+#: src/lib/event-wait-label.ts
+msgid "Continues today, {time}"
+msgstr "आज आगे बढ़ेगा, {time}"
+
+#: src/lib/event-wait-label.ts
+msgid "Continues tomorrow, {time}"
+msgstr "कल आगे बढ़ेगा, {time}"
+
+#: src/lib/event-wait-label.ts
+msgid "Waiting for {count} things"
+msgstr "{count} चीज़ों की प्रतीक्षा"
+
+#: src/lib/event-wait-label.ts
+msgid "Waiting for “{routine}”"
+msgstr "“{routine}” की प्रतीक्षा"
+
+#: src/lib/event-wait-label.ts
+msgid "Waiting for a workflow"
+msgstr "वर्कफ़्लो की प्रतीक्षा"
+
+#: src/lib/event-wait-label.ts
+msgid "Waiting for a routine"
+msgstr "रूटीन की प्रतीक्षा"
+
+#: src/lib/event-wait-label.ts
+msgid "Waiting for a run"
+msgstr "रन की प्रतीक्षा"
+
+#: src/components/ConversationWaitRow.tsx
+msgid "The wait had already ended, so it was not cancelled. The request goes on."
+msgstr "प्रतीक्षा पहले ही समाप्त हो चुकी थी, इसलिए उसे रद्द नहीं किया गया। अनुरोध जारी है।"
+
+#: src/components/ConversationWaitRow.tsx
+msgid "Note from {botName}"
+msgstr "{botName} का नोट"
+
+#: src/components/ConversationWaitRow.tsx
+msgid "Opened {opened}"
+msgstr "{opened} को शुरू"
+
+#: src/components/ConversationWaitRow.tsx
+msgid "If it doesn’t happen first, it resumes on {expires}"
+msgstr "अगर यह पहले न हुआ, तो {expires} को फिर शुरू होगा"
+
+#: src/components/ConversationWaitRow.tsx
+msgid "Open execution"
+msgstr "रन खोलें"

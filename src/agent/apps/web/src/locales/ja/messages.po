@@ -7104,67 +7104,19 @@ msgstr "Mico は複数のタスクを同時に進められます。"
 msgid "Their answers stay here until you archive them."
 msgstr "回答はアーカイブするまでここに残ります。"
 
-#: src/components/OpenWaits.tsx
-msgid "Open waits"
-msgstr "未完了の待機"
-
-#: src/components/OpenWaits.tsx
-msgid "Waits until {time}"
-msgstr "{time} まで待機"
-
-#: src/components/OpenWaits.tsx
-msgid "Waits for the next run of {routine}"
-msgstr "{routine} の次の実行を待機"
-
-#: src/components/OpenWaits.tsx
-msgid "Waits for the next run of a routine"
-msgstr "ルーティンの次の実行を待機"
-
-#: src/components/OpenWaits.tsx
-msgid "Waits for a run to finish"
-msgstr "実行の完了を待機"
-
-#: src/components/OpenWaits.tsx
-msgid "Woke"
-msgstr "起動済み"
-
-#: src/components/OpenWaits.tsx
-msgid "Continuing the request"
-msgstr "リクエストを続行中"
-
-#: src/components/OpenWaits.tsx
-msgid "Waiting"
-msgstr "待機中"
-
-#: src/components/OpenWaits.tsx
-msgid "This wait already woke, so it was not cancelled. Its request goes on."
-msgstr "この待機はすでに起動したため、キャンセルされませんでした。リクエストは続行されます。"
-
-#: src/components/OpenWaits.tsx
+#: src/components/ConversationWaitRow.tsx
 msgid "The wait could not be cancelled. Try again."
 msgstr "待機をキャンセルできませんでした。もう一度お試しください。"
 
-#: src/components/OpenWaits.tsx
-msgid "Times out {expires}"
-msgstr "期限: {expires}"
-
-#: src/components/OpenWaits.tsx
-msgid "Show the request"
-msgstr "リクエストを表示"
-
-#: src/components/OpenWaits.tsx
-msgid "Saved note"
-msgstr "保存されたメモ"
-
-#: src/components/OpenWaits.tsx
+#: src/components/ConversationWaitRow.tsx
 msgid "Original request"
 msgstr "元のリクエスト"
 
-#: src/components/OpenWaits.tsx
+#: src/components/ConversationWaitRow.tsx
 msgid "Cancelling…"
 msgstr "キャンセル中…"
 
-#: src/components/OpenWaits.tsx
+#: src/components/ConversationWaitRow.tsx
 msgid "Cancel the wait"
 msgstr "待機をキャンセル"
 
@@ -7481,6 +7433,7 @@ msgid "{count, plural, one {Waiting for a free slot: # conversation of this Mico
 msgstr "{count, plural, other {空きを待っています: この Mico の会話が # 件進行中です。}}"
 
 #: src/pages/shell/queue-panel.tsx
+#: src/components/ai/BackgroundActivitySummary.tsx
 msgid "{files, plural, one {# file} other {# files}}"
 msgstr "{files, plural, other {# 件のファイル}}"
 
@@ -9304,8 +9257,8 @@ msgid "Close tab"
 msgstr "Close tab"
 
 #: src/components/ai/BackgroundActivitySummary.tsx
-msgid "Background activity"
-msgstr "Background activity"
+msgid "In the background"
+msgstr "バックグラウンド"
 
 #: src/components/AnsweredQuestion.tsx
 msgid "Answered question"
@@ -9336,6 +9289,7 @@ msgid "New conversation and history"
 msgstr "新しい会話と履歴"
 
 #: src/components/RoutineRunMarker.tsx
+#: src/components/ai/BackgroundActivitySummary.tsx
 msgid "{count, plural, one {# failure} other {# failures}}"
 msgstr "失敗 {count} 件"
 
@@ -9349,3 +9303,119 @@ msgstr "一時停止 {count} 件"
 
 msgid "Hover or press and hold a message to see its actions and time. Turn off to show them below each message."
 msgstr "メッセージにカーソルを合わせるか長押しすると、操作と時刻が表示されます。オフにすると各メッセージの下に表示されます。"
+
+#: src/lib/event-wait-label.ts
+msgid "Paused · {name} won’t continue for now"
+msgstr "一時停止中 · {name}は当面再開しません"
+
+#: src/lib/event-wait-label.ts
+msgid "{name} will continue after what it’s doing"
+msgstr "{name}は今の作業が終わりしだい続けます"
+
+#: src/lib/event-wait-label.ts
+msgid "{name} is resuming the request"
+msgstr "{name}が依頼を再開しています"
+
+#: src/lib/event-wait-label.ts
+msgid "{name} will continue shortly"
+msgstr "{name}はまもなく続けます"
+
+#: src/lib/event-wait-label.ts
+msgid "{name} will continue on {date}"
+msgstr "{name}は{date}に続けます"
+
+#: src/lib/event-wait-label.ts
+msgid "{name} will continue today at {time}"
+msgstr "{name}は今日{time}に続けます"
+
+#: src/lib/event-wait-label.ts
+msgid "{name} will continue tomorrow at {time}"
+msgstr "{name}は明日{time}に続けます"
+
+#: src/lib/event-wait-label.ts
+msgid "{name} will continue when a workflow finishes"
+msgstr "{name}はワークフローの終了後に続けます"
+
+#: src/lib/event-wait-label.ts
+msgid "{name} will continue when a run finishes"
+msgstr "{name}は実行の終了後に続けます"
+
+#: src/lib/event-wait-label.ts
+msgid "{name} will continue after the next run of “{routine}”"
+msgstr "{name}は「{routine}」の次の実行後に続けます"
+
+#: src/lib/event-wait-label.ts
+msgid "{name} will continue after the next run of a routine"
+msgstr "{name}はルーティンの次の実行後に続けます"
+
+#: src/lib/event-wait-label.ts
+msgid "Wait over"
+msgstr "待機終了"
+
+#: src/lib/event-wait-label.ts
+msgid "Wait cancelled"
+msgstr "待機をキャンセルしました"
+
+#: src/lib/event-wait-label.ts
+msgid "What it waited for failed · {label}"
+msgstr "待っていた処理が失敗しました · {label}"
+
+#: src/lib/event-wait-label.ts
+msgid "Time limit reached · {label}"
+msgstr "制限時間になりました · {label}"
+
+#: src/lib/event-wait-label.ts
+msgid "Continues shortly"
+msgstr "まもなく再開"
+
+#: src/lib/event-wait-label.ts
+msgid "Continues {date}"
+msgstr "{date}に再開"
+
+#: src/lib/event-wait-label.ts
+msgid "Continues today, {time}"
+msgstr "今日{time}に再開"
+
+#: src/lib/event-wait-label.ts
+msgid "Continues tomorrow, {time}"
+msgstr "明日{time}に再開"
+
+#: src/lib/event-wait-label.ts
+msgid "Waiting for {count} things"
+msgstr "{count}件を待機中"
+
+#: src/lib/event-wait-label.ts
+msgid "Waiting for “{routine}”"
+msgstr "「{routine}」を待機中"
+
+#: src/lib/event-wait-label.ts
+msgid "Waiting for a workflow"
+msgstr "ワークフローを待機中"
+
+#: src/lib/event-wait-label.ts
+msgid "Waiting for a routine"
+msgstr "ルーティンを待機中"
+
+#: src/lib/event-wait-label.ts
+msgid "Waiting for a run"
+msgstr "実行を待機中"
+
+#: src/components/ConversationWaitRow.tsx
+msgid "The wait had already ended, so it was not cancelled. The request goes on."
+msgstr "待機はすでに終了していたため、キャンセルされませんでした。依頼は続行されます。"
+
+#: src/components/ConversationWaitRow.tsx
+msgid "Note from {botName}"
+msgstr "{botName}のメモ"
+
+#: src/components/ConversationWaitRow.tsx
+msgid "Opened {opened}"
+msgstr "開始：{opened}"
+
+#: src/components/ConversationWaitRow.tsx
+msgid "If it doesn’t happen first, it resumes on {expires}"
+msgstr "それまでに起きなければ、{expires}に再開します"
+
+#: src/components/ConversationWaitRow.tsx
+msgid "Open execution"
+msgstr "実行を開く"

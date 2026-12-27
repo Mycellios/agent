@@ -34,7 +34,7 @@ export function QuestionOption({
       >
         {letter}
       </span>
-      <span className="min-w-0 flex-1 break-words">{children}</span>
+      <span className="min-w-0 flex-1 wrap-anywhere">{children}</span>
       {busy ? (
         <LoaderCircle
           aria-hidden="true"

@@ -244,7 +244,7 @@ function ActivityFilters({
                       dateRange: { ...filters.dateRange, from: event.target.value },
                     })
                   }
-                  className="mt-1 rounded-xl bg-card text-[13px] dark:bg-input"
+                  className="mt-1 rounded-xl bg-card text-[13px] dark:bg-secondary"
                 />
               </div>
               <div className="min-w-0">
@@ -262,7 +262,7 @@ function ActivityFilters({
                       dateRange: { ...filters.dateRange, to: event.target.value },
                     })
                   }
-                  className="mt-1 rounded-xl bg-card text-[13px] dark:bg-input"
+                  className="mt-1 rounded-xl bg-card text-[13px] dark:bg-secondary"
                 />
               </div>
             </div>

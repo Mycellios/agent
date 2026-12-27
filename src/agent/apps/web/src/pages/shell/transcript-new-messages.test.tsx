@@ -16,6 +16,7 @@ vi.mock("@lingui/react/macro", () => {
       (value === 1 ? one : other).replace("#", String(value)),
   };
 });
+import { ResponseStyleContext } from "../../lib/response-style";
 import { Transcript } from "./transcript";
 
 const noop = () => {};
@@ -32,7 +33,9 @@ beforeEach(() => {
   i18n.load("en", {}); i18n.activate("en");
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   globalThis.ResizeObserver ??= class { observe() {} unobserve() {} disconnect() {} } as never;
-  window.matchMedia ??= (() => ({ matches: true, addEventListener() {}, removeEventListener() {} })) as never;
+  vi.stubGlobal("matchMedia", (query: string) => ({
+    matches: query !== "(width < 48rem)", addEventListener() {}, removeEventListener() {},
+  }));
   observed = [];
   vi.stubGlobal("IntersectionObserver", class {
     constructor(callback: (entries: Array<{ isIntersecting: boolean }>) => void) { observed.push(callback); }
@@ -41,7 +44,7 @@ beforeEach(() => {
 });
 afterEach(() => { act(() => root?.unmount()); root = null; document.body.innerHTML = ""; vi.unstubAllGlobals(); });
 
-function renderTranscript(props: Partial<ComponentProps<typeof Transcript>>) {
+function renderTranscript(props: Partial<ComponentProps<typeof Transcript>>, style: "classic" | "natural" = "classic") {
   const host = document.createElement("div"); document.body.append(host);
   root = createRoot(host);
   const all = {
@@ -53,7 +56,11 @@ function renderTranscript(props: Partial<ComponentProps<typeof Transcript>>) {
     peerBot: () => undefined, onRefresh: resolved, onBotChanged: resolved, onAddRoutine: noop, voiceReady: false,
     speakingMessageId: null, onSpeak: noop, onOpenComputer: noop, ...props,
   } as ComponentProps<typeof Transcript>;
-  act(() => root!.render(<MemoryRouter><Transcript {...all} /></MemoryRouter>));
+  act(() => root!.render(
+    <MemoryRouter>
+      <ResponseStyleContext.Provider value={style}><Transcript {...all} /></ResponseStyleContext.Provider>
+    </MemoryRouter>,
+  ));
   return host;
 }
 
@@ -86,7 +93,7 @@ it("labels the next day before the first message after a call spanning midnight"
   expect(days[1]?.nextElementSibling?.getAttribute("data-message-id")).toBe("m3");
 });
 
-it("prefers one named Mico exchange over generic activity and breaks at local midnight", () => {
+it("folds updates from several Micos into one line and breaks at local midnight", () => {
   const peer = (seq: number, name: string, day: number): ThreadMessage => ({
     ...message(seq), createdAt: new Date(2026, 10, day, seq * 4).toISOString(),
     blocks: [{ kind: "bot_message_received", fromBotId: name, fromBotName: name, intent: "status", text: "Done" }],
@@ -96,10 +103,10 @@ it("prefers one named Mico exchange over generic activity and breaks at local mi
     transcript: foldPeerReplies([peer(1, "Ops", 22), peer(2, "QA", 22), peer(3, "Docs", 23)],
       { includePeerReceipts: true }),
   });
-  const summary = host.querySelector<HTMLButtonElement>('[data-testid="peer-exchange"] button')!;
-  expect(summary.textContent).toContain("2 messages with Ops and QA");
+  const summary = host.querySelector<HTMLButtonElement>('[data-testid="background-activity"] button')!;
+  expect(summary.textContent).toBe("In the background · 2");
   expect(summary.getAttribute("aria-expanded")).toBe("false");
-  expect(host.querySelector('[data-testid="background-activity"]')).toBeNull();
+  expect(host.querySelector('[data-testid="peer-exchange"]')).toBeNull();
   expect(host.querySelector('[data-message-id="m3"]')?.textContent).toContain("Docs");
   act(() => summary.click());
   expect(host.querySelectorAll('[data-testid="peer-receipt-chip"]')).toHaveLength(3);
@@ -113,7 +120,66 @@ describe("background activity in the transcript", () => {
   });
   const transcript = foldPeerReplies([routine(1, "reported"), routine(2, "reported"), routine(3, "failed")]);
 
-  it("preserves every status and destination in a single named issue, including consecutive successes", () => {
+  const update = (seq: number, intent: "status" | "question" | "request" = "status"): ThreadMessage => ({
+    ...message(seq),
+    blocks: [{ kind: "bot_message_received", fromBotId: "ops", fromBotName: "Ops", intent, text: "Check" }],
+  });
+  const mixed = foldPeerReplies<ThreadMessage>([
+    update(1), update(2), routine(3, "reported"), update(4), routine(5, "failed"),
+    update(6, "question"), update(7, "request"),
+    { ...message(8), blocks: [{ kind: "file", artifactId: "report", name: "report.txt", size: 140, mimeType: "text/plain" }] },
+    message(9),
+  ], { includePeerReceipts: true });
+
+  it.each(["natural", "classic"] as const)("keeps one reversible mobile summary for mixed %s activity, without hiding actions", style => {
+    vi.stubGlobal("matchMedia", () => ({ matches: true, addEventListener() {}, removeEventListener() {} }));
+    const host = renderTranscript({ transcript: mixed, unreadAfterSeq: null }, style);
+    const toggle = host.querySelector<HTMLButtonElement>('[data-testid="background-activity"] button')!;
+    expect(toggle.textContent).toBe("In the background · 5 · 1 failure");
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    expect(host.querySelector('[data-testid="peer-exchange"]')).toBeNull();
+    expect(host.querySelectorAll('[data-testid="peer-receipt-chip"]')).toHaveLength(2);
+    expect(host.textContent).toContain("report.txt");
+    expect(host.textContent).toContain("Message 9");
+    toggle.focus();
+    act(() => toggle.click());
+    expect(document.activeElement).toBe(toggle);
+    expect(toggle.getAttribute("aria-expanded")).toBe("true");
+    expect(host.querySelectorAll('[data-testid="peer-receipt-chip"]')).toHaveLength(5);
+    expect(host.querySelector('[data-message-id="m3"] [data-outcome="reported"]')).toBeTruthy();
+    expect(host.querySelector('[data-outcome="failed"] a')?.getAttribute("href")).toBe("/app/bot-1?task=task");
+    act(() => toggle.click());
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    expect(host.querySelector('[data-outcome="reported"]')).toBeNull();
+  });
+
+  it("separates mobile activity at unread markers and keeps blocked steps visible", () => {
+    vi.stubGlobal("matchMedia", () => ({ matches: true, addEventListener() {}, removeEventListener() {} }));
+    const work = (seq: number, outcome: "succeeded" | "error"): ThreadMessage => ({
+      ...message(seq), blocks: [{ kind: "steps", steps: [{ label: "Checked", count: 1 }],
+        tools: [{ id: `tool-${seq}`, name: "Read", outcome }] }],
+    });
+    const host = renderTranscript({
+      transcript: foldPeerReplies([
+        work(1, "succeeded"), update(2), work(3, "succeeded"), routine(4, "reported"),
+        work(5, "error"), update(6),
+      ], { includePeerReceipts: true }),
+      unreadAfterSeq: 2, showToolActivity: true,
+    }, "natural");
+    const summaries = host.querySelectorAll('[data-testid="background-activity"]');
+    expect(summaries).toHaveLength(2);
+    expect(host.querySelector('[data-testid="unread-divider"]')?.nextElementSibling?.getAttribute("data-message-id")).toBe("m3");
+    expect(host.querySelector('[data-message-id="m5"] [data-testid="turn-activity"]')).toBeTruthy();
+    expect(host.querySelector('[data-message-id="m6"] [data-testid="peer-receipt-chip"]')).toBeTruthy();
+  });
+
+  it("keeps the same single line on desktop", () => {
+    const host = renderTranscript({ transcript: mixed, unreadAfterSeq: null }, "natural");
+    expect(host.querySelectorAll('[data-testid="background-activity"]')).toHaveLength(1);
+    expect(host.querySelector('[data-testid="background-activity"]')?.textContent).toBe("In the background · 5 · 1 failure");
+  });
+
+  it("folds the ended runs of a named issue and keeps its paused run in view", () => {
     const issue = (seq: number, status: "reported" | "failed" | "paused"): ThreadMessage => ({
       ...message(seq), role: "system", createdAt: new Date(2026, 10, 22, seq * 3).toISOString(),
       blocks: [{ kind: "routine_run", fromBotId: "bot-1", routineId: `check-${seq}`,
@@ -124,23 +190,24 @@ describe("background activity in the transcript", () => {
       transcript: foldPeerReplies([issue(1, "reported"), issue(2, "reported"), issue(3, "failed"),
         issue(4, "failed"), issue(5, "paused")]),
     });
-    const toggle = host.querySelector<HTMLButtonElement>('[data-testid="routine-run-group-toggle"]')!;
-    expect(toggle.textContent).toBe("AD-5472 · 2 failures · 1 paused · 2 completed");
-    expect(host.querySelector('[data-testid="background-activity"]')).toBeNull();
-    expect(host.querySelector('[data-testid="routine-run-open"]')).toBeNull();
+    const toggle = host.querySelector<HTMLButtonElement>('[data-testid="background-activity"] button')!;
+    expect(toggle.textContent).toBe("In the background · 4 · 2 failures");
+    expect([...host.querySelectorAll("[data-outcome]")].map(row => row.getAttribute("data-outcome"))).toEqual(["paused"]);
     act(() => toggle.click());
-    const rows = [...host.querySelectorAll('[data-testid="routine-run-group-list"] li')];
+    const rows = [...host.querySelectorAll('[data-outcome]')];
     expect(rows.map(row => row.getAttribute("data-outcome"))).toEqual(["reported", "reported", "failed", "failed", "paused"]);
     for (const [index, row] of rows.entries()) {
-      expect(row.getAttribute("data-message-id")).toBe(`m${index + 1}`);
+      expect(row.closest("[data-message-id]")?.getAttribute("data-message-id")).toBe(`m${index + 1}`);
       expect(row.querySelector("a")?.getAttribute("href")).toBe(`/app/bot-1?task=task-${index + 1}`);
     }
   });
 
-  it("keeps a failed run visible while the successful runs are folded", () => {
+  it("counts a failed run on the line and shows it when the line opens", () => {
     const host = renderTranscript({ transcript, unreadAfterSeq: null });
-    expect(host.querySelector('[data-testid="background-activity"] button')?.getAttribute("aria-expanded")).toBe("false");
-    expect(host.querySelector('[data-outcome="reported"]')).toBeNull();
+    const toggle = host.querySelector<HTMLButtonElement>('[data-testid="background-activity"] button')!;
+    expect(toggle.textContent).toBe("In the background · 3 · 1 failure");
+    expect(host.querySelector("[data-outcome]")).toBeNull();
+    act(() => toggle.click());
     expect(host.querySelector('[data-message-id="m3"] [data-outcome="failed"]')?.textContent).toContain("Check failed");
   });
 

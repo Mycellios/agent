@@ -13,7 +13,7 @@ export interface PeerExchange {
   includesActivity: boolean;
 }
 
-function peerRecipients(message: ThreadMessage): { id: string; name: string }[] {
+export function peerRecipients(message: ThreadMessage): { id: string; name: string }[] {
   return message.blocks.flatMap(block => {
     if (block.kind === "bot_message_received") return [{ id: block.fromBotId, name: block.fromBotName }];
     if (block.kind !== "bot_message_sent") return [];
@@ -28,6 +28,7 @@ export function peerExchanges(
   items: readonly ThreadItem<ThreadMessage>[],
   isActivity?: (message: ThreadMessage) => boolean,
   unreadMessageId?: string | null,
+  includeReceipt?: (message: ThreadMessage) => boolean,
 ): Map<string, PeerExchange> {
   const byMember = new Map<string, PeerExchange>();
   let run: ThreadMessage[] = [];
@@ -61,7 +62,7 @@ export function peerExchanges(
       close();
     }
     // A receipt next to an answer or an alert must never hide that content.
-    if (message.blocks.length && message.blocks.every(block =>
+    if (message.blocks.length && (includeReceipt?.(message) ?? true) && message.blocks.every(block =>
       block.kind === "bot_message_sent" || block.kind === "bot_message_received")) {
       run.push(message);
       receiptCount++;

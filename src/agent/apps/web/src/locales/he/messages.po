@@ -7103,67 +7103,19 @@ msgstr "ה־Micos שלך יכולים לעבוד על כמה משימות בבת
 msgid "Their answers stay here until you archive them."
 msgstr "התשובות שלהם נשארות כאן עד שמעבירים אותן לארכיון."
 
-#: src/components/OpenWaits.tsx
-msgid "Open waits"
-msgstr "המתנות פתוחות"
-
-#: src/components/OpenWaits.tsx
-msgid "Waits until {time}"
-msgstr "ממתין עד {time}"
-
-#: src/components/OpenWaits.tsx
-msgid "Waits for the next run of {routine}"
-msgstr "ממתין להרצה הבאה של {routine}"
-
-#: src/components/OpenWaits.tsx
-msgid "Waits for the next run of a routine"
-msgstr "ממתין להרצה הבאה של רוטינה"
-
-#: src/components/OpenWaits.tsx
-msgid "Waits for a run to finish"
-msgstr "ממתין לסיום הרצה"
-
-#: src/components/OpenWaits.tsx
-msgid "Woke"
-msgstr "התעורר"
-
-#: src/components/OpenWaits.tsx
-msgid "Continuing the request"
-msgstr "ממשיך בבקשה"
-
-#: src/components/OpenWaits.tsx
-msgid "Waiting"
-msgstr "ממתין"
-
-#: src/components/OpenWaits.tsx
-msgid "This wait already woke, so it was not cancelled. Its request goes on."
-msgstr "ההמתנה הזו כבר התעוררה, ולכן לא בוטלה. הבקשה שלה ממשיכה."
-
-#: src/components/OpenWaits.tsx
+#: src/components/ConversationWaitRow.tsx
 msgid "The wait could not be cancelled. Try again."
 msgstr "לא ניתן היה לבטל את ההמתנה. נסה שוב."
 
-#: src/components/OpenWaits.tsx
-msgid "Times out {expires}"
-msgstr "מגבלת זמן: {expires}"
-
-#: src/components/OpenWaits.tsx
-msgid "Show the request"
-msgstr "הצג את הבקשה"
-
-#: src/components/OpenWaits.tsx
-msgid "Saved note"
-msgstr "הערה שמורה"
-
-#: src/components/OpenWaits.tsx
+#: src/components/ConversationWaitRow.tsx
 msgid "Original request"
 msgstr "הבקשה המקורית"
 
-#: src/components/OpenWaits.tsx
+#: src/components/ConversationWaitRow.tsx
 msgid "Cancelling…"
 msgstr "מבטל…"
 
-#: src/components/OpenWaits.tsx
+#: src/components/ConversationWaitRow.tsx
 msgid "Cancel the wait"
 msgstr "בטל את ההמתנה"
 
@@ -7480,6 +7432,7 @@ msgid "{count, plural, one {Waiting for a free slot: # conversation of this Mico
 msgstr "{count, plural, one {ממתין למקום פנוי: שיחה אחת של ה-Mico הזה פועלת.} other {ממתין למקום פנוי: # שיחות של ה-Mico הזה פועלות.}}"
 
 #: src/pages/shell/queue-panel.tsx
+#: src/components/ai/BackgroundActivitySummary.tsx
 msgid "{files, plural, one {# file} other {# files}}"
 msgstr "{files, plural, one {קובץ אחד} other {# קבצים}}"
 
@@ -9105,8 +9058,8 @@ msgid "Close tab"
 msgstr "Close tab"
 
 #: src/components/ai/BackgroundActivitySummary.tsx
-msgid "Background activity"
-msgstr "Background activity"
+msgid "In the background"
+msgstr "ברקע"
 
 #: src/components/AnsweredQuestion.tsx
 msgid "Answered question"
@@ -9137,6 +9090,7 @@ msgid "New conversation and history"
 msgstr "שיחה חדשה והיסטוריה"
 
 #: src/components/RoutineRunMarker.tsx
+#: src/components/ai/BackgroundActivitySummary.tsx
 msgid "{count, plural, one {# failure} other {# failures}}"
 msgstr "{count, plural, one {כשל אחד} other {# כשלים}}"
 
@@ -9150,3 +9104,119 @@ msgstr "{count} הושהו"
 
 msgid "Hover or press and hold a message to see its actions and time. Turn off to show them below each message."
 msgstr "אפשר לרחף מעל הודעה או ללחוץ עליה לחיצה ארוכה כדי לראות את הפעולות והשעה. כשהאפשרות כבויה, הן מופיעות מתחת לכל הודעה."
+
+#: src/lib/event-wait-label.ts
+msgid "Paused · {name} won’t continue for now"
+msgstr "מושהה · {name} לא ימשיך בינתיים"
+
+#: src/lib/event-wait-label.ts
+msgid "{name} will continue after what it’s doing"
+msgstr "{name} ימשיך אחרי המשימה הנוכחית"
+
+#: src/lib/event-wait-label.ts
+msgid "{name} is resuming the request"
+msgstr "{name} ממשיך את הבקשה"
+
+#: src/lib/event-wait-label.ts
+msgid "{name} will continue shortly"
+msgstr "{name} ימשיך בקרוב"
+
+#: src/lib/event-wait-label.ts
+msgid "{name} will continue on {date}"
+msgstr "{name} ימשיך ב-{date}"
+
+#: src/lib/event-wait-label.ts
+msgid "{name} will continue today at {time}"
+msgstr "{name} ימשיך היום ב-{time}"
+
+#: src/lib/event-wait-label.ts
+msgid "{name} will continue tomorrow at {time}"
+msgstr "{name} ימשיך מחר ב-{time}"
+
+#: src/lib/event-wait-label.ts
+msgid "{name} will continue when a workflow finishes"
+msgstr "{name} ימשיך כשתהליך עבודה יסתיים"
+
+#: src/lib/event-wait-label.ts
+msgid "{name} will continue when a run finishes"
+msgstr "{name} ימשיך כשהרצה תסתיים"
+
+#: src/lib/event-wait-label.ts
+msgid "{name} will continue after the next run of “{routine}”"
+msgstr "{name} ימשיך אחרי ההרצה הבאה של \"{routine}\""
+
+#: src/lib/event-wait-label.ts
+msgid "{name} will continue after the next run of a routine"
+msgstr "{name} ימשיך אחרי ההרצה הבאה של שגרה"
+
+#: src/lib/event-wait-label.ts
+msgid "Wait over"
+msgstr "ההמתנה הסתיימה"
+
+#: src/lib/event-wait-label.ts
+msgid "Wait cancelled"
+msgstr "ההמתנה בוטלה"
+
+#: src/lib/event-wait-label.ts
+msgid "What it waited for failed · {label}"
+msgstr "מה שחיכה לו נכשל · {label}"
+
+#: src/lib/event-wait-label.ts
+msgid "Time limit reached · {label}"
+msgstr "הגיע מועד הסיום · {label}"
+
+#: src/lib/event-wait-label.ts
+msgid "Continues shortly"
+msgstr "ממשיך בקרוב"
+
+#: src/lib/event-wait-label.ts
+msgid "Continues {date}"
+msgstr "ממשיך ב-{date}"
+
+#: src/lib/event-wait-label.ts
+msgid "Continues today, {time}"
+msgstr "ממשיך היום, {time}"
+
+#: src/lib/event-wait-label.ts
+msgid "Continues tomorrow, {time}"
+msgstr "ממשיך מחר, {time}"
+
+#: src/lib/event-wait-label.ts
+msgid "Waiting for {count} things"
+msgstr "ממתין ל-{count} דברים"
+
+#: src/lib/event-wait-label.ts
+msgid "Waiting for “{routine}”"
+msgstr "ממתין ל\"{routine}\""
+
+#: src/lib/event-wait-label.ts
+msgid "Waiting for a workflow"
+msgstr "ממתין לתהליך עבודה"
+
+#: src/lib/event-wait-label.ts
+msgid "Waiting for a routine"
+msgstr "ממתין לשגרה"
+
+#: src/lib/event-wait-label.ts
+msgid "Waiting for a run"
+msgstr "ממתין להרצה"
+
+#: src/components/ConversationWaitRow.tsx
+msgid "The wait had already ended, so it was not cancelled. The request goes on."
+msgstr "ההמתנה כבר הסתיימה ולכן לא בוטלה. הבקשה ממשיכה."
+
+#: src/components/ConversationWaitRow.tsx
+msgid "Note from {botName}"
+msgstr "הערה מאת {botName}"
+
+#: src/components/ConversationWaitRow.tsx
+msgid "Opened {opened}"
+msgstr "נפתחה ב-{opened}"
+
+#: src/components/ConversationWaitRow.tsx
+msgid "If it doesn’t happen first, it resumes on {expires}"
+msgstr "אם זה לא יקרה קודם, הבקשה תימשך ב-{expires}"
+
+#: src/components/ConversationWaitRow.tsx
+msgid "Open execution"
+msgstr "פתיחת ההרצה"

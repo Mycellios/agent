@@ -143,7 +143,7 @@ export function QuestionnaireCard({ block, canAnswer, showAnswer = true, onAnswe
         </label>}
       </fieldset>
       {error ? <p role="alert" className="mt-2 text-xs text-destructive">{error}</p> : null}
-      <div className="mt-3 flex items-center justify-end gap-2">
+      <div className="mt-3 flex flex-wrap items-center justify-end gap-2">
         <Button type="button" variant="secondary" className="h-9 rounded-md px-3.5 text-sm font-normal max-md:h-11" disabled={disabled} onClick={() => skip()}><Trans>Skip</Trans></Button>
         <Button type="submit" className="h-9 rounded-md px-3.5 text-sm font-normal max-md:h-11" disabled={disabled || !values(current).length}>
           {pending ? t`Sending…` : page === questions.length - 1 ? t`Done` : t`Next`}

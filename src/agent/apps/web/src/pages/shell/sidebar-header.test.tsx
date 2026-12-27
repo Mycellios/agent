@@ -89,3 +89,36 @@ it("places the shared unread filter and status search below the single desktop c
     writeSidebarFilter(previous);
   }
 });
+
+it("shows the current mobile server and keeps its management actions in the picker", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  const noop = () => undefined;
+  const list = vi.fn().mockResolvedValue({
+    current: "https://one.test",
+    servers: [{ name: "Current team", serverUrl: "https://one.test" }, { name: "Other team", serverUrl: "https://two.test" }],
+  });
+  vi.stubGlobal("mycelliosDesktop", { platform: "linux", servers: { list } });
+  try {
+    await act(() => root.render(<SidebarHeader mobileMenu={<span />} onOpenNavigation={noop}
+      onNewChat={noop} createMenuOpen={false} setCreateMenuOpen={noop} activityMode={false}
+      toggleActivityMode={noop} setBotsSidebarCollapsedPref={noop} setMobileSidebarOpen={noop}
+      setPanel={noop} setCreateBotOpen={noop}
+      history={{ canBack: false, canForward: false, back: noop, forward: noop }} />));
+    const trigger = host.querySelector<HTMLButtonElement>('[data-testid="mobile-server-trigger"]')!;
+    expect(trigger.textContent).toContain("Current team");
+    expect(document.body.textContent).not.toMatch(/Other team|Add a server|Server settings/);
+    await act(() => trigger.click());
+    expect(trigger.getAttribute("aria-expanded")).toBe("true");
+    expect(document.body.textContent).toContain("Other team");
+    expect(document.body.textContent).toContain("Add a server");
+    expect(document.body.textContent).toContain("Server settings");
+    await act(() => trigger.click());
+    expect(trigger.getAttribute("aria-expanded")).toBe("false");
+  } finally {
+    await act(() => root.unmount());
+    host.remove();
+  }
+});

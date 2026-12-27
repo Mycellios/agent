@@ -59,6 +59,7 @@ import type {
   ThreadMessage,
   ThreadSnapshot,
   VoiceStatus,
+  OpenWait,
 } from "@mycellios/contracts";
 import { ATTACHMENT_MAX_COUNT, attachmentMaxBytes, attachmentSizeLabel, FIRST_MICO_SPAWN_KEY, MICO_PRIMARY_AVATAR, NativeBotEngineSchema, videoStudioEnabled } from "@mycellios/contracts";
 import type { AgentImportReader, ComposerMention, ReadBoundary } from "@mycellios/core";
@@ -276,7 +277,8 @@ import {
 import { openMovedConversation } from "../lib/moved-conversation";
 import { ConversationsPane, waitingConversations } from "../components/ConversationsPane";
 import { SideConversationView } from "../components/SideConversationView";
-import { OpenWaits } from "../components/OpenWaits";
+import { ConversationWaitRow } from "../components/ConversationWaitRow";
+import { useConversationWaits } from "../lib/conversation-waits";
 import { AwaitingReplies, type RenderAwaitingReplies } from "../components/AwaitingReplies";
 import { SendToGroupContext } from "../components/SendToGroup";
 import { closeBeside, openBeside, pruneBeside, showBeside, updateBeside, useBeside } from "../lib/conversation-pane";
@@ -371,7 +373,7 @@ import type { RosterDropTarget } from "./shell/roster-drop";
 import { resolveRosterDrop } from "./shell/roster-drop";
 import { SidebarHeader, useNewChatHotkey } from "./shell/sidebar-header";
 import { BotsSidebarLayout } from "./shell/sidebar-layout";
-import { SidebarRoster } from "./shell/sidebar-roster";
+import { type RosterMenuTarget, SidebarRoster } from "./shell/sidebar-roster";
 import { countUnreadChats, sidebarGroupsForSpace } from "./shell/space-sidebar";
 import { PendingConversation, Transcript } from "./shell/transcript";
 import { carryPendingSend, type SendOrigin } from "../lib/pending-thread-sends";
@@ -893,7 +895,7 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
       return next;
     });
   }, []);
-  const [botMenu, setBotMenu] = useState<{ kind: "bot" | "group"; id: string } | null>(null);
+  const [botMenu, setBotMenu] = useState<RosterMenuTarget | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<Bot | null>(null);
   const [deleteGroupTarget, setDeleteGroupTarget] = useState<Group | null>(null);
   /** The "New folder" menu of the Micos heading. */
@@ -3138,13 +3140,15 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
   [currentConversation?.outcome, currentConversation?.state, currentConversation?.lastError, displayedRunError, openSettings]);
   const mainChatBotId = active && !inGroup && !taskScope && !newConversation ? active.id : undefined;
   // Requests the Mico parked here with await_event: the main chat or the open side conversation.
-  const waitsBotId = active && !inGroup && !newConversation ? active.id : undefined;
+  const waitsBotId = active && !guestMode && !inGroup && !newConversation ? active.id : undefined;
   const waitsThreadId = waitsBotId && activeSnapshot?.threadId &&
     (!taskScope || activeSnapshot.threadId === taskScope.taskThreadId) ? activeSnapshot.threadId : undefined;
   const waitsRefresh = `${activeSnapshot?.run?.id ?? ""}:${activeSnapshot?.run?.status ?? ""}`;
-  const openWaits = useMemo(() => waitsBotId && waitsThreadId
-    ? <OpenWaits rpc={rpc} botId={waitsBotId} threadId={waitsThreadId} refreshKey={waitsRefresh} /> : null,
-  [rpc, waitsBotId, waitsThreadId, waitsRefresh]);
+  const { waits: conversationWaits, cancel: cancelWait } = useConversationWaits({
+    rpc, botId: waitsBotId, threadId: waitsThreadId, refreshKey: waitsRefresh });
+  const renderWait = useCallback((wait: OpenWait) => waitsBotId
+    ? <ConversationWaitRow wait={wait} botId={waitsBotId} botName={micoName} onCancel={cancelWait} /> : null,
+  [waitsBotId, micoName, cancelWait]);
   // "Send to group" on a message of a Mico chat opens the group with that text in its composer.
   const sendToGroup = useMemo(() => {
     if (inGroup || !active || floatingChat) return null;
@@ -3170,8 +3174,6 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
     ? (queue) => <AwaitingReplies key={mainChatBotId} rpc={rpc} botId={mainChatBotId} bots={reassignBots}
         refreshKey={awaitingRefresh} mobileQueue={queue} /> : undefined,
   [rpc, mainChatBotId, reassignBots, awaitingRefresh, isMobileSidebar]);
-  const transcriptFooter = useMemo(() => openWaits ? <>{conversationFailure}{openWaits}</> : conversationFailure,
-    [conversationFailure, openWaits]);
   const shellReady =
     initialBotsLoaded &&
     (inGroup
@@ -4433,6 +4435,7 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
   const botMenuContent = contextChat ? (
     <BotContextMenu
       bot={contextChat}
+      viaButton={botMenu?.viaButton}
       onClose={closeBotMenu}
       sections={botSections}
       onTogglePinned={() => {
@@ -5171,7 +5174,7 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
       data-testid="shell-root"
       data-qa="app-shell"
       data-ready={shellReady}
-      className={`${marketplaceView ? "rk-task-shell rk-market-shell" : usageView ? "rk-task-shell rk-usage-shell" : scheduleView ? "rk-task-shell rk-schedule-shell" : taskView ? "rk-task-shell" : ""} relative flex h-full min-h-0 min-w-0 overflow-clip bg-background text-foreground/90 [&[data-resizing-sidebar]_*[data-slot=sidebar-gap]]:transition-none [&[data-resizing-sidebar]_*[data-slot=sidebar-container]]:transition-none`}
+      className={`${marketplaceView ? "rk-task-shell rk-market-shell" : usageView ? "rk-task-shell rk-usage-shell" : scheduleView ? "rk-task-shell rk-schedule-shell" : taskView ? "rk-task-shell" : ""} relative flex h-full min-h-0 min-w-0 overflow-clip bg-background text-foreground/90 dark:text-foreground [&[data-resizing-sidebar]_*[data-slot=sidebar-gap]]:transition-none [&[data-resizing-sidebar]_*[data-slot=sidebar-container]]:transition-none`}
       onTouchStartCapture={(event) => {
         if (
           mobileSidebarOpen ||
@@ -5234,7 +5237,7 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
         data-collapsed={miniSidebar ? "true" : "false"}
         className={
           isMobileSidebar
-            ? `absolute inset-0 z-40 flex w-full max-w-none shrink-0 flex-col bg-background transition-transform duration-150 ease-out motion-reduce:transition-none ${mobileSidebarOpen ? "translate-x-0" : "-translate-x-full rtl:translate-x-full"}`
+            ? `absolute inset-0 z-40 flex w-full max-w-none shrink-0 flex-col bg-background transition-transform duration-150 ease-out dark:bg-sidebar motion-reduce:transition-none ${mobileSidebarOpen ? "translate-x-0" : "-translate-x-full rtl:translate-x-full"}`
             : "h-full overflow-hidden border-sidebar-border"
         }
       >
@@ -5297,8 +5300,9 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
               {(miniSidebar || isMobileSidebar) && !activityMode && !showSpaceSearch && activitySpace ?
                 <SidebarDecisions mini={miniSidebar} state={activity} open={decisionPanelOpen} onOpen={decisionPanelOpen ? () => setDecisionSpace(null) : () => showDecisions()} /> : null}
               <SidebarRoster
-                onTogglePin={(botId, pinned) => {
-                  void rpc.bots.update({ botId, pinned }).then(() => refreshBots())
+                onTogglePin={(id, pinned, kind = "bot") => {
+                  const request = kind === "group" ? rpc.groups.update({ groupId: id, pinned }) : rpc.bots.update({ botId: id, pinned });
+                  void request.then(() => refreshBots())
                     .catch(error => toast.error(errorText(error, t`Could not update`)));
                 }}
                 parallelEnabled={parallelEnabled}
@@ -5386,6 +5390,8 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
       <main
         ref={conversationElement}
         data-shell-main
+        data-workspace-page={(!directView && (networkView || libraryView || memoryView || marketplaceView ||
+          usageView || scheduleView || taskView || workflowView || routineView)) || undefined}
         aria-hidden={(mobileSidebarOpen || (isMobileSidebar && (reviewWorkspace?.open || decisionPanelOpen))) || undefined}
         inert={mobileSidebarOpen || (isMobileSidebar && (reviewWorkspace?.open || decisionPanelOpen))}
         className="rk-chat-canvas relative isolate flex min-w-0 flex-1 flex-col bg-background"
@@ -5533,10 +5539,12 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
             <ConversationOpenerContext.Provider value={openConversationLink}><ResponseStyleContext.Provider value={responseStyle}><MessagePinsContext.Provider value={messagePins.actions}><SendToGroupContext.Provider value={sendToGroup}><ComposerQuestionContext.Provider value={registerComposerQuestion}><MemoryRecallGate enabled={!inGroup && Boolean(active)} botName={active?.name} onOpenNote={openMemoryNote}><Transcript
               headerTabs={false}
               banner={guestMode ? <GuestTranscriptNotice /> : conversationBanner}
-              footer={!guestMode ? transcriptFooter : !activeSnapshot?.messages.length ? <GuestStarters /> : (
+              footer={!guestMode ? conversationFailure : !activeSnapshot?.messages.length ? <GuestStarters /> : (
                 <GuestAnswerFooter lastMessageId={activeSnapshot.messages.at(-1)?.role === "bot" ? activeSnapshot.messages.at(-1)?.id : undefined}
                   idle={!activeSnapshot.run || ["completed", "failed", "cancelled"].includes(activeSnapshot.run.status)} />
               )}
+              waits={conversationWaits}
+              renderWait={renderWait}
               onMarkRead={markReadFromBanner}
               conversationBot={inGroup ? undefined : active}
               threadId={activeSnapshot?.threadId}

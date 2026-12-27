@@ -151,7 +151,7 @@ export function localCapabilityRoutes({ authed, deps, repos }: RouterContext) {
         const thread = await deps.prisma.thread.findFirst({ where: { id: input.threadId, spaceId: actor.spaceId, userId: actor.userId,
           OR: [{ botId: input.botId }, { taskBotId: input.botId }] }, select: { id: true } });
         if (!thread) throw new IsolationError();
-        const waits = await listEventWaits(deps.prisma, { spaceId: actor.spaceId, userId: actor.userId, botId: input.botId }, { threadIds: [thread.id] });
+        const waits = await listEventWaits(deps.prisma, { spaceId: actor.spaceId, userId: actor.userId, botId: input.botId }, { threadIds: [thread.id], includeClosed: input.includeClosed === true });
         return waits.map(({ closedAt: _closedAt, closedBy: _closedBy, thread: _thread, ...wait }) => wait);
       }),
       awaitingReplies: authed.tasks.awaitingReplies.handler(async ({ context, input }) => {

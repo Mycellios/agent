@@ -7104,67 +7104,19 @@ msgstr "Mico'larınız aynı anda birkaç görev üzerinde çalışabilir."
 msgid "Their answers stay here until you archive them."
 msgstr "Yanıtları siz arşivleyene kadar burada kalır."
 
-#: src/components/OpenWaits.tsx
-msgid "Open waits"
-msgstr "Açık beklemeler"
-
-#: src/components/OpenWaits.tsx
-msgid "Waits until {time}"
-msgstr "{time} saatine kadar bekliyor"
-
-#: src/components/OpenWaits.tsx
-msgid "Waits for the next run of {routine}"
-msgstr "{routine} için sonraki çalışmayı bekliyor"
-
-#: src/components/OpenWaits.tsx
-msgid "Waits for the next run of a routine"
-msgstr "Bir rutinin sonraki çalışmasını bekliyor"
-
-#: src/components/OpenWaits.tsx
-msgid "Waits for a run to finish"
-msgstr "Bir çalışmanın bitmesini bekliyor"
-
-#: src/components/OpenWaits.tsx
-msgid "Woke"
-msgstr "Uyandı"
-
-#: src/components/OpenWaits.tsx
-msgid "Continuing the request"
-msgstr "İstek sürdürülüyor"
-
-#: src/components/OpenWaits.tsx
-msgid "Waiting"
-msgstr "Bekliyor"
-
-#: src/components/OpenWaits.tsx
-msgid "This wait already woke, so it was not cancelled. Its request goes on."
-msgstr "Bu bekleme zaten uyandı, bu yüzden iptal edilmedi. İsteği devam ediyor."
-
-#: src/components/OpenWaits.tsx
+#: src/components/ConversationWaitRow.tsx
 msgid "The wait could not be cancelled. Try again."
 msgstr "Bekleme iptal edilemedi. Tekrar deneyin."
 
-#: src/components/OpenWaits.tsx
-msgid "Times out {expires}"
-msgstr "Zaman sınırı: {expires}"
-
-#: src/components/OpenWaits.tsx
-msgid "Show the request"
-msgstr "İsteği göster"
-
-#: src/components/OpenWaits.tsx
-msgid "Saved note"
-msgstr "Kaydedilen not"
-
-#: src/components/OpenWaits.tsx
+#: src/components/ConversationWaitRow.tsx
 msgid "Original request"
 msgstr "Asıl istek"
 
-#: src/components/OpenWaits.tsx
+#: src/components/ConversationWaitRow.tsx
 msgid "Cancelling…"
 msgstr "İptal ediliyor…"
 
-#: src/components/OpenWaits.tsx
+#: src/components/ConversationWaitRow.tsx
 msgid "Cancel the wait"
 msgstr "Beklemeyi iptal et"
 
@@ -7481,6 +7433,7 @@ msgid "{count, plural, one {Waiting for a free slot: # conversation of this Mico
 msgstr "{count, plural, one {Boş yer bekleniyor: bu Mico'nun # sohbeti sürüyor.} other {Boş yer bekleniyor: bu Mico'nun # sohbeti sürüyor.}}"
 
 #: src/pages/shell/queue-panel.tsx
+#: src/components/ai/BackgroundActivitySummary.tsx
 msgid "{files, plural, one {# file} other {# files}}"
 msgstr "{files, plural, one {# dosya} other {# dosya}}"
 
@@ -9106,8 +9059,8 @@ msgid "Close tab"
 msgstr "Close tab"
 
 #: src/components/ai/BackgroundActivitySummary.tsx
-msgid "Background activity"
-msgstr "Background activity"
+msgid "In the background"
+msgstr "Arka planda"
 
 #: src/components/AnsweredQuestion.tsx
 msgid "Answered question"
@@ -9138,6 +9091,7 @@ msgid "New conversation and history"
 msgstr "Yeni sohbet ve geçmiş"
 
 #: src/components/RoutineRunMarker.tsx
+#: src/components/ai/BackgroundActivitySummary.tsx
 msgid "{count, plural, one {# failure} other {# failures}}"
 msgstr "{count} hata"
 
@@ -9151,3 +9105,119 @@ msgstr "{count} duraklatıldı"
 
 msgid "Hover or press and hold a message to see its actions and time. Turn off to show them below each message."
 msgstr "İşlemleri ve saati görmek için iletinin üzerine gelin veya iletiyi basılı tutun. Her iletinin altında görmek için bu seçeneği kapatın."
+
+#: src/lib/event-wait-label.ts
+msgid "Paused · {name} won’t continue for now"
+msgstr "Duraklatıldı · {name} şimdilik devam etmeyecek"
+
+#: src/lib/event-wait-label.ts
+msgid "{name} will continue after what it’s doing"
+msgstr "{name} şu anki işinden sonra devam edecek"
+
+#: src/lib/event-wait-label.ts
+msgid "{name} is resuming the request"
+msgstr "{name} isteğe devam ediyor"
+
+#: src/lib/event-wait-label.ts
+msgid "{name} will continue shortly"
+msgstr "{name} birazdan devam edecek"
+
+#: src/lib/event-wait-label.ts
+msgid "{name} will continue on {date}"
+msgstr "{name} şu tarihte devam edecek: {date}"
+
+#: src/lib/event-wait-label.ts
+msgid "{name} will continue today at {time}"
+msgstr "{name} bugün {time} saatinde devam edecek"
+
+#: src/lib/event-wait-label.ts
+msgid "{name} will continue tomorrow at {time}"
+msgstr "{name} yarın {time} saatinde devam edecek"
+
+#: src/lib/event-wait-label.ts
+msgid "{name} will continue when a workflow finishes"
+msgstr "{name} bir iş akışı bitince devam edecek"
+
+#: src/lib/event-wait-label.ts
+msgid "{name} will continue when a run finishes"
+msgstr "{name} bir çalıştırma bitince devam edecek"
+
+#: src/lib/event-wait-label.ts
+msgid "{name} will continue after the next run of “{routine}”"
+msgstr "{name}, “{routine}” bir sonraki kez çalıştıktan sonra devam edecek"
+
+#: src/lib/event-wait-label.ts
+msgid "{name} will continue after the next run of a routine"
+msgstr "{name}, bir rutin bir sonraki kez çalıştıktan sonra devam edecek"
+
+#: src/lib/event-wait-label.ts
+msgid "Wait over"
+msgstr "Bekleme bitti"
+
+#: src/lib/event-wait-label.ts
+msgid "Wait cancelled"
+msgstr "Bekleme iptal edildi"
+
+#: src/lib/event-wait-label.ts
+msgid "What it waited for failed · {label}"
+msgstr "Beklenen iş başarısız oldu · {label}"
+
+#: src/lib/event-wait-label.ts
+msgid "Time limit reached · {label}"
+msgstr "Süre sınırına ulaşıldı · {label}"
+
+#: src/lib/event-wait-label.ts
+msgid "Continues shortly"
+msgstr "Birazdan devam edecek"
+
+#: src/lib/event-wait-label.ts
+msgid "Continues {date}"
+msgstr "Devam: {date}"
+
+#: src/lib/event-wait-label.ts
+msgid "Continues today, {time}"
+msgstr "Bugün devam edecek, {time}"
+
+#: src/lib/event-wait-label.ts
+msgid "Continues tomorrow, {time}"
+msgstr "Yarın devam edecek, {time}"
+
+#: src/lib/event-wait-label.ts
+msgid "Waiting for {count} things"
+msgstr "{count} şey bekleniyor"
+
+#: src/lib/event-wait-label.ts
+msgid "Waiting for “{routine}”"
+msgstr "“{routine}” bekleniyor"
+
+#: src/lib/event-wait-label.ts
+msgid "Waiting for a workflow"
+msgstr "Bir iş akışı bekleniyor"
+
+#: src/lib/event-wait-label.ts
+msgid "Waiting for a routine"
+msgstr "Bir rutin bekleniyor"
+
+#: src/lib/event-wait-label.ts
+msgid "Waiting for a run"
+msgstr "Bir çalıştırma bekleniyor"
+
+#: src/components/ConversationWaitRow.tsx
+msgid "The wait had already ended, so it was not cancelled. The request goes on."
+msgstr "Bekleme zaten bitmişti, bu yüzden iptal edilmedi. İstek devam ediyor."
+
+#: src/components/ConversationWaitRow.tsx
+msgid "Note from {botName}"
+msgstr "{botName} notu"
+
+#: src/components/ConversationWaitRow.tsx
+msgid "Opened {opened}"
+msgstr "Başlangıç: {opened}"
+
+#: src/components/ConversationWaitRow.tsx
+msgid "If it doesn’t happen first, it resumes on {expires}"
+msgstr "Daha önce gerçekleşmezse şu tarihte devam eder: {expires}"
+
+#: src/components/ConversationWaitRow.tsx
+msgid "Open execution"
+msgstr "Çalıştırmayı aç"
