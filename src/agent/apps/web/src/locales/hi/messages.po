@@ -9222,3 +9222,55 @@ msgstr "अगर यह पहले न हुआ, तो {expires} को फ
 #: src/components/ConversationWaitRow.tsx
 msgid "Open execution"
 msgstr "रन खोलें"
+
+msgid "Gmail"
+msgstr "Gmail"
+
+msgid "Calendar"
+msgstr "कैलेंडर"
+
+msgid "Gmail and Calendar"
+msgstr "Gmail और कैलेंडर"
+
+msgid "Starting point recorded"
+msgstr "शुरुआती स्थिति दर्ज की गई"
+
+msgid "No change"
+msgstr "कोई बदलाव नहीं"
+
+msgid "Source unavailable"
+msgstr "स्रोत उपलब्ध नहीं है"
+
+msgid "Skipped by filter"
+msgstr "फ़िल्टर के कारण छोड़ा गया"
+
+msgid "Look when something changes"
+msgstr "बदलाव होने पर जाँचें"
+
+msgid "Event checks are paused while proactive looks are off."
+msgstr "अपने आप जाँच बंद होने पर इवेंट की जाँच रुक जाती है।"
+
+msgid "Choose which sources this Mico can check for changes."
+msgstr "चुनें कि यह Mico किन स्रोतों में बदलाव देख सकता है।"
+
+msgid "Event filter (optional)"
+msgstr "इवेंट फ़िल्टर (वैकल्पिक)"
+
+msgid "Save filter"
+msgstr "फ़िल्टर सेव करें"
+
+msgid "Recent event checks"
+msgstr "हाल की जाँचें"
+
+msgid "No event checks yet."
+msgstr "अभी तक कोई जाँच नहीं हुई।"
+
+
+msgid "A decision or risk needs your attention"
+msgstr "एक फ़ैसले या जोखिम पर आपका ध्यान चाहिए"
+
+msgid "Check a new email update"
+msgstr "ईमेल में नया अपडेट देखें"
+
+msgid "Check a calendar update"
+msgstr "कैलेंडर में बदलाव देखें"

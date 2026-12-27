@@ -128,6 +128,7 @@ function mico(start: { prefs?: unknown; routines?: Row[]; botMissing?: boolean; 
           },
         },
         routine: {
+          update: prismaBase.routine.update,
           findFirst: async () => {
             await tick();
             return db.routines.find((row) => row.createdByTokenName === PROACTIVE_LOOK_SOURCE) ?? null;
@@ -267,6 +268,20 @@ describe("updateProactiveLook", () => {
     expect(m.jobs.enqueue).toHaveBeenCalled();
   });
 
+  it("adds an earlier internal check when sources are enabled and restores the cron when cleared", async () => {
+    const m = mico({ prefs: { proactive: proactive() }, routines: [lookRow()] });
+    await updateProactiveLook(m.deps, scope, { eventSources: ["gmail"], eventFilter: " urgent   requests " }, on, NOW);
+    expect(m.db.routines[0]!.nextRunAt?.toISOString()).toBe("2026-12-15T09:05:00.000Z");
+    expect(await proactiveLookStatus(m.prisma as never, scope, on, NOW)).toMatchObject({
+      nextRunAt: "2026-12-16T08:00:00.000Z",
+      eventSources: ["gmail"],
+      eventFilter: "urgent requests",
+      recentEvents: [],
+    });
+    await updateProactiveLook(m.deps, scope, { eventSources: [], eventFilter: "" }, on, NOW);
+    expect(m.db.routines[0]!.nextRunAt?.toISOString()).toBe("2026-12-16T08:00:00.000Z");
+  });
+
   it("brings the routine in line when the frequency or the focus changes", async () => {
     const m = mico({ prefs: { proactive: proactive() }, routines: [lookRow()] });
     await updateProactiveLook(m.deps, scope, { every: "twice_daily", focus: "invoices <b>" }, on, NOW);
@@ -366,6 +381,17 @@ describe("evaluateScheduledLook", () => {
     // One raised look is not enough, and quiet looks are not raised ones.
     const one = mico({ runs: [timer(5 * HOUR, false), timer(10 * HOUR, true)], messages: [userSaid(30 * HOUR)] });
     expect(await evaluate(one, prefs)).toEqual({ run: true });
+  });
+
+  it("does not pause after two Today events but counts two urgent interruptions", async () => {
+    const runs = [5,10].map((age,i)=>({...timer(age*HOUR,false),id:String(i),clientNonce:"look-event:r1:"+i}));
+    const m=mico({runs,messages:[userSaid(30*HOUR)]});
+    const prefs={proactive:proactive({since:ago(20*HOUR).toISOString()})};
+    const findMany=vi.fn().mockResolvedValueOnce([{runId:"0"},{runId:"1"}]).mockResolvedValueOnce([]);
+    Object.assign(m.prisma,{event:{findMany}});
+    expect(await evaluate(m,prefs)).toEqual({run:true});
+    expect(findMany).toHaveBeenCalledWith(expect.objectContaining({where:expect.objectContaining({payload:{path:["notice"],string_starts_with:"look:today:"}})}));
+    expect(await evaluate(m,prefs)).toMatchObject({reason:"unanswered",pause:true});
   });
 
   it("does not count looks raised before the person last turned it on", async () => {

@@ -16,7 +16,11 @@ type FetchEvent = ExtendableEvent & {
 };
 type MessageEvent = ExtendableEvent & { data: unknown };
 type NotificationClickEvent = ExtendableEvent & { notification: Pick<Notification, "data" | "close"> };
-type NotificationClient = { url: string; focus(): Promise<unknown> };
+type NotificationClient = {
+  url: string;
+  focus(): Promise<unknown>;
+  navigate?(url: string): Promise<NotificationClient | null>;
+};
 
 export type ServiceWorkerScope = {
   location: { origin: string };
@@ -104,8 +108,27 @@ export function installServiceWorker(
       if (account && account !== await boundPushAccount?.()) return;
       const windows = await scope.clients.matchAll({ type: "window", includeUncontrolled: true });
       const existing = windows.find((client) => client.url === url);
-      if (existing) await existing.focus();
-      else await scope.clients.openWindow(url);
+      if (existing) {
+        await existing.focus();
+        return;
+      }
+      const target = new URL(url);
+      if (account && target.searchParams.has("look")) {
+        const sameChat = windows.find((client) => {
+          const current = new URL(client.url);
+          const space = current.searchParams.get("noticeSpace");
+          return current.origin === target.origin && current.pathname === target.pathname &&
+            (!space || space === target.searchParams.get("noticeSpace")) &&
+            !current.searchParams.has("view") && !current.searchParams.has("draft") &&
+            current.searchParams.get("task") === target.searchParams.get("task");
+        });
+        const navigated = await sameChat?.navigate?.(url).catch(() => null);
+        if (navigated) {
+          await navigated.focus();
+          return;
+        }
+      }
+      await scope.clients.openWindow(url);
     })());
   });
 

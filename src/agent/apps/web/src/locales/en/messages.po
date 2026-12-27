@@ -21842,3 +21842,55 @@ msgstr "Opened {opened}"
 #: src/components/ConversationWaitRow.tsx
 msgid "If it doesn’t happen first, it resumes on {expires}"
 msgstr "If it doesn’t happen first, it resumes on {expires}"
+
+msgid "Gmail"
+msgstr "Gmail"
+
+msgid "Calendar"
+msgstr "Calendar"
+
+msgid "Gmail and Calendar"
+msgstr "Gmail and Calendar"
+
+msgid "Starting point recorded"
+msgstr "Starting point recorded"
+
+msgid "No change"
+msgstr "No change"
+
+msgid "Source unavailable"
+msgstr "Source unavailable"
+
+msgid "Skipped by filter"
+msgstr "Skipped by filter"
+
+msgid "Look when something changes"
+msgstr "Look when something changes"
+
+msgid "Event checks are paused while proactive looks are off."
+msgstr "Event checks are paused while proactive looks are off."
+
+msgid "Choose which sources this Mico can check for changes."
+msgstr "Choose which sources this Mico can check for changes."
+
+msgid "Event filter (optional)"
+msgstr "Event filter (optional)"
+
+msgid "Save filter"
+msgstr "Save filter"
+
+msgid "Recent event checks"
+msgstr "Recent event checks"
+
+msgid "No event checks yet."
+msgstr "No event checks yet."
+
+
+msgid "A decision or risk needs your attention"
+msgstr "A decision or risk needs your attention"
+
+msgid "Check a new email update"
+msgstr "Check a new email update"
+
+msgid "Check a calendar update"
+msgstr "Check a calendar update"

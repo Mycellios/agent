@@ -12,6 +12,7 @@ import {
   runAsTenant,
 } from "@mycellios/db";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { currentLook, lookReceipt } from "./look-attention.js";
 import { collectNeedsYou, NEEDS_YOU_LOOK_LIMIT, NEEDS_YOU_WAITING_LIMIT } from "./needs-you.js";
 
 const url = process.env.DATABASE_URL;
@@ -163,6 +164,46 @@ describePostgres("merged Needs you list (PostgreSQL)", () => {
 
     const second = await list({ userId: owner.userId, spaceId: secondSpace });
     expect(second.items.map((item) => item.key).sort()).toEqual([`failed:${elsewhereFailed.id}`, `run:${elsewhereWait.id}`].sort());
+  });
+
+  it("deduplicates sealed look receipts under the owner's tenant policy", async () => {
+    const me = await provision();
+    const { spaceId, botId, threadId, userId } = me;
+    const routine = await system.routine.create({ data: {
+      spaceId, botId, userId, threadId, active: true, name: "Check", prompt: "look", crons: [], createdByTokenName: PROACTIVE_LOOK_SOURCE,
+    } });
+    const sealed = createDb(url!, { encryptContent: true,
+      keyProvider: new LocalKeyProvider([{ id: `look-${randomUUID()}`, key: randomBytes(32) }, ...masterKeysFromEnv()]) });
+    try {
+      const result = await run(me, threadId, { status: "completed", trigger: "routine", routineId: routine.id });
+      const check = (urgent: boolean) => runAsTenant({spaceId,userId}, () => sealed.prisma.$transaction(tx =>
+        currentLook(tx, {...me, id:result.id, routineId:routine.id}, lookReceipt("New invitation", urgent, "gmail"))));
+      expect(await check(false)).toBe(true);
+      await asSystem(sealed.prisma).event.create({data:{spaceId,botId,threadId,runId:result.id,seq:201,
+        type:"run.completed",payload:lookReceipt("New invitation",false,"gmail")}});
+      expect(await check(false)).toBe(false);
+      expect(await check(true)).toBe(true);
+    } finally {
+      await sealed.prisma.$disconnect();
+      await sealed.pool.end();
+    }
+  });
+
+  it("keeps urgent and later looks separately with only routing metadata", async () => {
+    const me = await provision();
+    const { spaceId, botId, threadId, userId } = me;
+    const routine = await system.routine.create({ data: {
+      spaceId, botId, userId, name: "Check", prompt: "look", crons: [], createdByTokenName: PROACTIVE_LOOK_SOURCE,
+    } });
+    for (const [seq, notice] of ["look:now:gmail", "look:today:calendar"].entries()) {
+      const result = await run(me, threadId, { status: "completed", trigger: "routine", routineId: routine.id,
+        createdAt: ago((3 - seq) * HOUR), updatedAt: ago((3 - seq) * HOUR) });
+      await system.event.create({ data: { spaceId, botId, threadId, seq: 200 + seq, runId: result.id,
+        type: "run.completed", payload: { notice, lookFingerprint: "private" } } });
+    }
+    const { items } = await list(me);
+    expect(items.map(row => [row.level, row.source, row.detail])).toEqual([["now", "gmail", null], ["today", "calendar", null]]);
+    expect(JSON.stringify(items)).not.toContain("private");
   });
 
   it("lists unanswered proactive looks and forgotten items, and nothing a person already handled", async () => {

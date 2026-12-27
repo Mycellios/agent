@@ -19,7 +19,7 @@ export function chiefOfStaffEnabled(env: Record<string, string | undefined> = pr
  * Now = a decision or a risk that cannot wait: the Mico is stopped until the person answers an
  * approval or a question or takes over, or work the person asked for stopped with an error.
  * Today = it can wait for the next pass: a failed routine run (the next scheduled run may still
- * succeed), a raised proactive look, and forgotten open items. The level depends only on the kind.
+ * succeed), a raised proactive look, and forgotten open items. A proactive look can be promoted by its validated notice.
  */
 export const NEEDS_YOU_LEVELS: Readonly<Record<NeedsYouKind, NeedsYouLevel>> = {
   approval: "now",
@@ -44,6 +44,7 @@ const KIND_RANK: Readonly<Record<NeedsYouKind, number>> = {
 
 /** What a source hands over; the level is never chosen by the source. */
 export type NeedsYouCandidate = Omit<NeedsYouItem, "level" | "since" | "detail"> & {
+  urgentLook?: boolean;
   since: Date;
   detail?: string | null;
 };
@@ -56,20 +57,20 @@ export function needsYouDetail(value: string | null | undefined): string | null 
 }
 
 /** Where an item sits in the ranked order; a cursor carries the same position. */
-type NeedsYouPosition = { kind: NeedsYouKind; at: number; key: string };
+type NeedsYouPosition = { level: NeedsYouLevel; kind: NeedsYouKind; at: number; key: string };
 
 const LEVEL_RANK: Readonly<Record<NeedsYouLevel, number>> = { now: 0, today: 1 };
 
 /** Now before Today, then by kind (KIND_RANK), then the longest waiting first, then by key. */
 function comparePositions(a: NeedsYouPosition, b: NeedsYouPosition): number {
-  return LEVEL_RANK[NEEDS_YOU_LEVELS[a.kind]] - LEVEL_RANK[NEEDS_YOU_LEVELS[b.kind]]
+  return LEVEL_RANK[a.level] - LEVEL_RANK[b.level]
     || KIND_RANK[a.kind] - KIND_RANK[b.kind]
     || a.at - b.at
     || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0);
 }
 
-const positionOf = (item: Pick<NeedsYouItem, "kind" | "since" | "key">): NeedsYouPosition =>
-  ({ kind: item.kind, at: Date.parse(item.since), key: item.key });
+const positionOf = (item: Pick<NeedsYouItem, "level" | "kind" | "since" | "key">): NeedsYouPosition =>
+  ({ level: item.level, kind: item.kind, at: Date.parse(item.since), key: item.key });
 
 /**
  * Merges the sources into one list: a key seen twice keeps its first, an invalid time is dropped,
@@ -86,7 +87,8 @@ export function mergeNeedsYou(candidates: readonly NeedsYouCandidate[]): NeedsYo
     merged.push({
       key: candidate.key,
       kind: candidate.kind,
-      level: NEEDS_YOU_LEVELS[candidate.kind],
+      level: candidate.kind === "raised_look" && candidate.urgentLook ? "now" : NEEDS_YOU_LEVELS[candidate.kind],
+      ...(candidate.kind === "raised_look" && candidate.source ? { source: candidate.source } : {}),
       botId: candidate.botId,
       botName: candidate.botName.slice(0, 200),
       botColor: candidate.botColor.slice(0, 64),
@@ -111,18 +113,20 @@ export type NeedsYouPage = {
 const CURSOR_PATTERN = /^([a-z_]{1,20})\|(\d{1,15})\|(.{1,200})$/s;
 
 /** The cursor after an item: its sort position (kind, time, key), not an index. */
-export function needsYouCursor(item: Pick<NeedsYouItem, "kind" | "since" | "key">): string {
+export function needsYouCursor(item: Pick<NeedsYouItem, "level" | "kind" | "since" | "key">): string {
   const { kind, at, key } = positionOf(item);
-  return `${kind}|${at}|${key}`;
+  const rank = kind === "raised_look" && item.level === "now" ? "urgent_look" : kind;
+  return `${rank}|${at}|${key}`;
 }
 
 function parseCursor(cursor: string): NeedsYouPosition | null {
   const match = CURSOR_PATTERN.exec(cursor);
   if (!match) return null;
-  const kind = match[1] as NeedsYouKind;
+  const urgent = match[1] === "urgent_look";
+  const kind = urgent ? "raised_look" : match[1] as NeedsYouKind;
   if (!Object.hasOwn(NEEDS_YOU_LEVELS, kind)) return null;
   const at = Number(match[2]);
-  return Number.isSafeInteger(at) ? { kind, at, key: match[3]! } : null;
+  return Number.isSafeInteger(at) ? { level: urgent ? "now" : NEEDS_YOU_LEVELS[kind], kind, at, key: match[3]! } : null;
 }
 
 /**

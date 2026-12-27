@@ -4,6 +4,7 @@ import {
   completionMessageSegments,
   completionNotificationBody,
   completionNotificationPreview,
+  completionNotificationTitle,
   DELEGATED_EMPTY_NOTICE,
   emptyDelegatedToolTurnShouldFail,
   failureNotice,
@@ -111,6 +112,14 @@ describe("completionNotificationBody", () => {
 });
 
 describe("completionNotificationPreview", () => {
+  it("shows the Mico and the event in a scheduled notification", () => {
+    expect(completionNotificationTitle("Luna", "routine")).toBe("Luna");
+    expect(completionNotificationTitle("Luna", "user")).toBe("Luna finished");
+    const lead = "Dani, Alba te ha invitado a la reunión del viernes.";
+    const reply = `**${lead}** ¿Quieres que mire tu agenda?\n${"Más detalles ".repeat(20)}`;
+    expect(completionNotificationPreview(reply)).toBe(`${lead} ¿Quieres que mire tu agenda?`);
+  });
+
   it("preserves the actual address in an autolink notification", () => {
     expect(completionNotificationPreview("Contact <_ops_@example.test> **today**")).toBe(
       "Contact _ops_@example.test today",

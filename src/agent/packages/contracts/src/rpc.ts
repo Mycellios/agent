@@ -1291,6 +1291,7 @@ export const appContract = {
           around: z
             .object({
               messageId: Id.optional(),
+              lookRunId: Id.regex(/^[A-Za-z0-9_-]{1,160}$/).optional(),
               seq: z.number().int().nonnegative().optional(),
             })
             .optional(),

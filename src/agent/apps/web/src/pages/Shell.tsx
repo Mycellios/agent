@@ -482,7 +482,7 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
   const { t, i18n } = useLingui();
   const reviewWorkspace = useReviewWorkspace();
   const { botId, groupId } = useParams();
-  const locationState = useLocation().state;
+  const { key: locationKey, state: locationState } = useLocation();
   const firstMicoEngine = NativeBotEngineSchema.safeParse(locationState?.firstMicoEngine).data;
   const manualMicoSetup = locationState?.manualMicoSetup === true;
   const [shellSpaceId] = useState(() => initialSpaceId ?? selectedSpaceId());
@@ -2023,7 +2023,7 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
 
   useEffect(() => {
     if (!active) return;
-    const pendingJump = searchParamsRef.current.get("m");
+    const pendingJump = searchParamsRef.current.has("m") || searchParamsRef.current.has("look");
     if (!pendingJump) {
       pinnedAroundRef.current = null;
     }
@@ -2569,30 +2569,41 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
   }
 
   /** "missing" when the conversation no longer has the message; "stale" when a newer jump or switch won. */
-  async function jumpToMessage(target: { botId?: string; groupId?: string; messageId: string }): Promise<"found" | "missing" | "stale"> {
+  async function jumpToMessage(
+    target: { botId?: string; groupId?: string; messageId: string } | { botId: string; lookRunId: string; groupId?: never },
+    signal?: AbortSignal,
+  ): Promise<"found" | "missing" | "stale"> {
     const threadTarget = searchHitThreadTarget(target);
+    const around = "lookRunId" in target ? { lookRunId: target.lookRunId } : { messageId: target.messageId };
     const epoch = historyEpoch.current;
     jumpGeneration.current += 1;
     const jumpId = jumpGeneration.current;
     const [snap, page] = await Promise.all([
-      rpc.threads.get(threadTarget),
-      rpc.threads.messages({ ...threadTarget, around: { messageId: target.messageId } }),
+      rpc.threads.get(threadTarget, { signal }),
+      rpc.threads.messages({ ...threadTarget, around }, { signal }),
     ]);
     // The epoch check drops a jump that raced a conversation clear (or a bot switch): applying
     // the fetched page would pin deleted messages that every later refresh keeps restoring.
     // jumpId drops an older jump that finished after a newer click.
-    if (epoch !== historyEpoch.current || jumpId !== jumpGeneration.current) return "stale";
+    if (signal?.aborted || epoch !== historyEpoch.current || jumpId !== jumpGeneration.current) return "stale";
+    if ("lookRunId" in target && (routeBotId.current !== target.botId ||
+      searchParamsRef.current.get("look") !== target.lookRunId || snap.threadId !== page.threadId)) return "stale";
     if (target.groupId && activeGroupId.current !== target.groupId) return "stale";
     if (target.botId && activeBotId.current !== target.botId) return "stale";
     // A reply folded under its peer marker counts: the transcript expands the marker to show it.
     const pageTranscript = foldPeerReplies(page.messages, { includePeerReceipts: true });
     // A relay's dropped marker (e.g. a search hit) lands on its "Messaged X" receipt.
-    const messageId = jumpTargetId(pageTranscript, target.messageId);
-    const targetInPage =
+    const anchor = "lookRunId" in target
+      ? page.messages.find(message => message.id === page.anchorMessageId &&
+          message.botId === target.botId && message.runId === target.lookRunId && message.role === "bot")?.id
+      : target.messageId;
+    const messageId = anchor ? jumpTargetId(pageTranscript, anchor) : undefined;
+    const targetInPage = messageId && (
       pageTranscript.markerOf.has(messageId) ||
-      pageTranscript.messages.some((message) => message.id === messageId);
+      pageTranscript.messages.some((message) => message.id === messageId)
+    );
     expandedHistoryThread.current = targetInPage ? page.threadId : null;
-    pinnedAroundRef.current = targetInPage
+    pinnedAroundRef.current = targetInPage && messageId
       ? {
           ...threadTarget,
           messageId,
@@ -2626,7 +2637,7 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
       setRoutines([]);
       setRoutinesBotId(null);
     }
-    if (targetInPage) {
+    if (targetInPage && messageId) {
       // The transcript owns the scroll: it retries until the pinned row is
       // mounted and unfollows the tail, so live commits cannot cancel it.
       setScrollRequest({ messageId, nonce: jumpId });
@@ -2687,13 +2698,37 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
       });
     }
   }, [active?.id, groupId, inGroup, routines, routinesBotId, searchParams, setSearchParams]);
+  const jumpToMessageRef = useRef(jumpToMessage);
+  jumpToMessageRef.current = jumpToMessage;
+  useEffect(() => {
+    const [lookRunId, duplicate] = searchParams.getAll("look");
+    const noticeSpace = searchParams.get("noticeSpace");
+    if (!userId || guestMode || !botId || botId !== active?.id || inGroup || newConversation ||
+      !lookRunId || duplicate !== undefined || !/^[A-Za-z0-9_-]{1,160}$/.test(lookRunId) ||
+      searchParams.has("m") || searchParams.has("view") ||
+      (noticeSpace !== null && (noticeSpace !== currentSpaceId || searchParams.getAll("noticeSpace").length !== 1))) return;
+    const abort = new AbortController();
+    void jumpToMessageRef.current({ botId, lookRunId }, abort.signal)
+      .catch(() => "missing" as const)
+      .then(result => {
+        // A newer click, route change or account switch owns the current URL.
+        if (abort.signal.aborted || !alive.current || routeBotId.current !== botId ||
+          searchParamsRef.current !== searchParams) return;
+        reportMissingJump(result);
+        const next = new URLSearchParams(searchParams);
+        next.delete("look");
+        setSearchParams(next, { replace: true });
+      });
+    return () => abort.abort();
+  }, [userId, guestMode, botId, active?.id, inGroup, newConversation, currentSpaceId, locationKey, searchParams, setSearchParams]);
+
   const activeSnapshot = inGroup
     ? snapshot?.groupId === groupId
       ? snapshot
       : null
     : snapshot?.botId === active?.id && (!taskScope || snapshot?.threadId === taskScope.taskThreadId)
       ? snapshot
-      : active && !searchParams.has("m")
+      : active && !searchParams.has("m") && !searchParams.has("look")
         ? queryClient.getQueryData(cachedThreadKey({ botId: active.id })) ?? null
         : null;
   // Desktop keeps the recent text of side conversations opened in the account's default Space
@@ -3185,8 +3220,6 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
   refreshGroupThreadRef.current = refreshGroupThread;
   const loadOlderMessagesRef = useRef(loadOlderMessages);
   loadOlderMessagesRef.current = loadOlderMessages;
-  const jumpToMessageRef = useRef(jumpToMessage);
-  jumpToMessageRef.current = jumpToMessage;
 
   useLayoutEffect(() => {
     if (initialBotsLoaded) {

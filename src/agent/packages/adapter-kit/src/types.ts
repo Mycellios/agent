@@ -1012,6 +1012,8 @@ export interface ArtifactPut {
 }
 
 export interface NotificationMessage {
+  /** The run whose saved reply an immediate proactive look notice opens. */
+  lookRunId?: string;
   /** A committed private follow-up message, never a synthetic model run. */
   followUpMessageId?: string;
   suggestion?: boolean;

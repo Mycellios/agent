@@ -9419,3 +9419,55 @@ msgstr "Als het niet eerder gebeurt, gaat het verder op {expires}"
 #: src/components/ConversationWaitRow.tsx
 msgid "Open execution"
 msgstr "Uitvoering openen"
+
+msgid "Gmail"
+msgstr "Gmail"
+
+msgid "Calendar"
+msgstr "Agenda"
+
+msgid "Gmail and Calendar"
+msgstr "Gmail en Agenda"
+
+msgid "Starting point recorded"
+msgstr "Startpunt opgeslagen"
+
+msgid "No change"
+msgstr "Geen wijziging"
+
+msgid "Source unavailable"
+msgstr "Bron niet beschikbaar"
+
+msgid "Skipped by filter"
+msgstr "Overgeslagen door filter"
+
+msgid "Look when something changes"
+msgstr "Controleren bij wijzigingen"
+
+msgid "Event checks are paused while proactive looks are off."
+msgstr "Gebeurteniscontroles zijn gepauzeerd zolang proactieve controles uitstaan."
+
+msgid "Choose which sources this Mico can check for changes."
+msgstr "Kies waar deze Mico op wijzigingen mag controleren."
+
+msgid "Event filter (optional)"
+msgstr "Gebeurtenisfilter (optioneel)"
+
+msgid "Save filter"
+msgstr "Filter opslaan"
+
+msgid "Recent event checks"
+msgstr "Recente controles"
+
+msgid "No event checks yet."
+msgstr "Nog geen controles."
+
+
+msgid "A decision or risk needs your attention"
+msgstr "Een beslissing of risico vraagt je aandacht"
+
+msgid "Check a new email update"
+msgstr "Bekijk een update in je e-mail"
+
+msgid "Check a calendar update"
+msgstr "Bekijk een wijziging in je agenda"

@@ -22,6 +22,7 @@ import { settleCallRequest } from "./call-request.js";
 import { pollT3CodeWatch } from "./t3-code-watch.js";
 import { autoStartPlan } from "./plan-autostart.js";
 import type { CloudAgentConnection } from "./cloud-agent-factory.js";
+import { wakeProactiveEvents } from "./proactive-event-scheduling.js";
 import { pollCloudAgent } from "./cloud-agent-poll.js";
 import { expireComputerControl } from "./computer-control.js";
 import {
@@ -184,6 +185,7 @@ export function createBackgroundJobHandlers(deps: {
       await drainMessaging();
     },
     "routine.wakeup": asOwner(routine, async (payload) => {
+      if (await wakeProactiveEvents({ ...deps, connector: deps.executor.connector }, payload)) return;
       await deps.executor.wakeRoutine(payload.routineId, payload.scheduledFor);
     }),
     "routine.retry": asOwner(run, async (payload) => {

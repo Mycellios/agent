@@ -25,13 +25,36 @@ export async function loadMessagePage(
   threadId: string,
   before: number | undefined,
   pageSize: number,
-  around?: { messageId?: string; seq?: number },
+  around?: { messageId?: string; seq?: number; lookRunId?: string },
   includePeerRuns = false,
   includePeerReceipts = false,
 ): Promise<ThreadMessagePage> {
   if (around) {
     let targetSeq = around.seq;
-    if (targetSeq === undefined && around.messageId) {
+    let anchorMessageId: string | undefined;
+    if (around.lookRunId) {
+      // finalizeRun writes the final bot message event directly before the completion
+      // event under the thread lock. Match that message within the authorized thread.
+      const completed = await prisma.event.findFirst({
+        where: { threadId, runId: around.lookRunId, type: "run.completed" },
+        orderBy: { seq: "desc" },
+        select: { seq: true },
+      });
+      const posted = completed && await prisma.event.findFirst({
+        where: { threadId, runId: around.lookRunId, seq: completed.seq - 1, type: "thread.message.created" },
+        select: { payload: true },
+      });
+      const payload = posted?.payload;
+      const postedId = payload && typeof payload === "object" && !Array.isArray(payload) &&
+        typeof payload.messageId === "string" && payload.messageId;
+      const reply = postedId ? await prisma.message.findFirst({
+        where: { id: postedId, threadId, runId: around.lookRunId, role: "bot", clientNonce: null },
+        select: { id: true, seq: true },
+      }) : null;
+      if (!reply) return { threadId, messages: [], olderCursor: null };
+      targetSeq = reply.seq;
+      anchorMessageId = reply.id;
+    } else if (targetSeq === undefined && around.messageId) {
       const row = await prisma.message.findFirst({
         where: { id: around.messageId, threadId },
         select: { seq: true },
@@ -63,6 +86,7 @@ export async function loadMessagePage(
         messages: messages.map(toThreadMessage),
         olderCursor: hasOlder ? (first?.seq ?? null) : null,
         coveredThroughSeq,
+        ...(anchorMessageId ? { anchorMessageId } : {}),
       };
     }
   }

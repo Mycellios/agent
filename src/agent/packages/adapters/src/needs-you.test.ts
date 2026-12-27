@@ -275,11 +275,11 @@ describe("merged Needs you list", () => {
     }
     expect(f.raw("r.status = 'failed'")[0]!.values.at(-1)).toBe(NEEDS_YOU_FAILED_LIMIT + 1);
     const look = f.raw("r.status = 'completed'")[0]!;
-    expect(look.text).toContain(`SELECT DISTINCT ON (r."botId")`);
+    expect(look.text).toContain(`SELECT DISTINCT ON (r."botId", CASE WHEN e.notice IS NOT NULL THEN r.id END)`);
     expect(look.text).toContain(`(r."clientNonce" IS NULL OR r."clientNonce" NOT LIKE `);
     expect(look.values).toContain(`${ROUTINE_TEST_NONCE_PREFIX}%`);
-    expect(look.text).toContain(`ORDER BY r."botId", r."createdAt" DESC, r.id DESC ) l WHERE NOT EXISTS`);
-    expect(look.text).toContain(`ORDER BY l."updatedAt" ASC, l.id ASC LIMIT ?`);
+    expect(look.text).toContain(`ORDER BY r."botId", CASE WHEN e.notice IS NOT NULL THEN r.id END, r."createdAt" DESC, r.id DESC ) l WHERE NOT EXISTS`);
+    expect(look.text).toContain(`ORDER BY COALESCE(l.notice LIKE 'look:now:%', false) DESC, l."updatedAt" ASC, l.id ASC LIMIT ?`);
     expect(look.values.at(-1)).toBe(NEEDS_YOU_LOOK_LIMIT + 1);
   });
 
@@ -454,7 +454,7 @@ describe("merged Needs you list", () => {
     expect(look).toContain(`(p.trigger IN ('user', 'call_end') OR (p.trigger = 'follow_up' AND sm.role = 'user'))`);
     // Outside the one-look-per-Mico pick, so a Mico's newest look is still the one that counts.
     expect(look.indexOf(") l")).toBeLessThan(look.indexOf(answered));
-    expect(look.indexOf(answered)).toBeLessThan(look.indexOf("LIMIT"));
+    expect(look.indexOf(answered)).toBeLessThan(look.lastIndexOf("LIMIT"));
   });
 
   it("shows a waiting run whose message cannot be opened as a question without text, never as an approval", async () => {
