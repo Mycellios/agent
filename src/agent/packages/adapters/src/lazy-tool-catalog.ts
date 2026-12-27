@@ -336,14 +336,6 @@ export function resolveCatalogCall(
   };
 }
 
-/** The one `not` shape Zod cannot convert but tools publish: keys that must not appear together. */
-function exclusiveKeys(not: unknown): string[] | undefined {
-  if (!isJsonObject(not) || Object.keys(not).length !== 1) return undefined;
-  const keys = not.required;
-  if (!Array.isArray(keys) || keys.length === 0) return undefined;
-  return keys.every((key) => typeof key === "string") ? keys : undefined;
-}
-
 const UNICODE_ONLY_PATTERN = /\\(?:p\{|P\{|u\{)/;
 
 function isJsonObject(value: unknown): value is Record<string, unknown> {
@@ -417,27 +409,17 @@ export function parseConnectorToolArgs(
       "Tool schema is unsupported: patternProperties with additionalProperties false",
     );
   }
-  const { not, ...rest } = inputSchema;
-  const excluded = exclusiveKeys(not);
-  const convertible = excluded ? rest : inputSchema;
-  // A reference would skip the rules checked outside Zod, so reject the schema instead.
-  if ((excluded || hasUnicodePattern(convertible)) && refersToRewrittenSchema(convertible)) {
-    throw new Error(
-      "Tool schema is unsupported: recursive references with exclusive keys or Unicode patterns",
-    );
+  // A reference would skip the patterns checked outside Zod, so reject the schema instead.
+  if (hasUnicodePattern(inputSchema) && refersToRewrittenSchema(inputSchema)) {
+    throw new Error("Tool schema is unsupported: recursive references with Unicode patterns");
   }
-  const compatible = applyUnicodePatterns(convertible, args, "");
+  const compatible = applyUnicodePatterns(inputSchema, args, "");
   const schema = z.fromJSONSchema(compatible as never);
   const parsed = schema.safeParse(args);
   if (!parsed.success) {
     throw new Error(`Tool arguments are invalid: ${z.prettifyError(parsed.error)}`);
   }
-  const data = parsed.data as Record<string, unknown>;
-  // Zod can add defaults and drop keys, so look at both the input and the result.
-  if (excluded?.every((key) => Object.hasOwn(args, key) || Object.hasOwn(data, key))) {
-    throw new Error(`Tool arguments are invalid: do not combine ${excluded.join(" and ")}`);
-  }
-  return data;
+  return parsed.data as Record<string, unknown>;
 }
 
 export function assertConnectorToolArgs(

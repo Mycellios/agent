@@ -507,28 +507,10 @@ describe("lazy tool catalog", () => {
     for (const name of ["123", "p{L}"]) {
       expect(() => parseConnectorToolArgs(named, { child: { name } })).toThrow("unsupported");
     }
-    const exclusive = {
-      type: "object",
-      properties: { mine: { type: "boolean" }, projectId: { type: "string" }, child },
-      not: { required: ["mine", "projectId"] },
-    };
-    expect(() =>
-      parseConnectorToolArgs(exclusive, { child: { mine: true, projectId: "p" } }),
-    ).toThrow("unsupported");
     const plain = { type: "object", properties: { name: { type: "string" }, child } };
     expect(parseConnectorToolArgs(plain, { child: { name: "Ana" } })).toEqual({
       child: { name: "Ana" },
     });
-  });
-
-  it("checks exclusive keys after filling in defaults", () => {
-    const schema = {
-      type: "object",
-      properties: { mine: { type: "boolean", default: true }, projectId: { type: "string" } },
-      not: { required: ["mine", "projectId"] },
-    };
-    expect(() => parseConnectorToolArgs(schema, { projectId: "p" })).toThrow("do not combine");
-    expect(parseConnectorToolArgs(schema, {})).toEqual({ mine: true });
   });
 
   it("leaves item patterns next to prefix items to Zod", () => {
@@ -554,16 +536,6 @@ describe("lazy tool catalog", () => {
       properties: { name: { type: "string", pattern: "[\\p{L}" } },
     };
     expect(() => parseConnectorToolArgs(schema, {})).toThrow();
-  });
-
-  it("checks exclusive keys that Zod drops from the result", () => {
-    const schema = {
-      type: "object",
-      properties: { mine: { type: "boolean" } },
-      not: { required: ["__proto__", "mine"] },
-    };
-    const args = JSON.parse('{"__proto__":{},"mine":true}') as Record<string, unknown>;
-    expect(() => parseConnectorToolArgs(schema, args)).toThrow("do not combine");
   });
 
   it("checks Unicode patterns as JSON Schema defines them", () => {
@@ -600,29 +572,9 @@ describe("lazy tool catalog", () => {
     }
   });
 
-  it("supports tools that forbid combining two filters", () => {
-    const schema = {
-      type: "object",
-      additionalProperties: false,
-      properties: {
-        projectId: { type: "string", format: "uuid" },
-        mine: { type: "boolean", const: true },
-      },
-      not: { required: ["mine", "projectId"] },
-    };
-    const projectId = "3e2c941f-63ca-493c-bcc1-cd4dc830021e";
-    for (const args of [{}, { mine: true }, { projectId }]) {
-      expect(parseConnectorToolArgs(schema, args)).toEqual(args);
-    }
-    expect(() => parseConnectorToolArgs(schema, { mine: true, projectId })).toThrow(
-      /do not combine mine and projectId/,
-    );
-    expect(() => parseConnectorToolArgs(schema, { projectId: "otro" })).toThrow(/invalid/);
-    expect(() => parseConnectorToolArgs(schema, { mine: false })).toThrow(/invalid/);
-    // Any other negation stays unsupported instead of being ignored.
-    expect(() =>
-      parseConnectorToolArgs({ ...schema, not: { properties: { mine: { const: true } } } }, {}),
-    ).toThrow(/not is not supported/);
+  it("keeps rejecting schemas with negations", () => {
+    const schema = { type: "object", properties: {}, not: { required: ["mine", "projectId"] } };
+    expect(() => parseConnectorToolArgs(schema, {})).toThrow(/not is not supported/);
   });
 
   it("accepts group-qualified names a model builds from search output", () => {
