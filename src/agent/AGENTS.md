@@ -3377,7 +3377,8 @@
   redirects must preserve the callback and session cookies. Qualify with
   `node --test scripts/production-preview.test.mjs` and a real browser session.
   For email sign-in, request a code for an existing account only after explicit
-  submission with the configured Turnstile challenge. If the challenge cannot
+  submission. Mount Turnstile on send, preserve the address on retry and never
+  send automatically on retry. If the challenge cannot
   run locally, offer the official Mycellios site for issuance. Keep code entry
   available independently of the challenge. Never log codes or tokens.
   Set MYCELLIOS_PREVIEW_LOGIN_LOCALE to es or en to override the embedded
