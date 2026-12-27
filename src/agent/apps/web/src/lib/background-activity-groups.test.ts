@@ -32,13 +32,34 @@ it("folds consecutive successes from different routines without an issue prefix"
   expect(groups.get("b")).toBe(groups.get("a"));
 });
 
+it("counts the files and failures the line stands for, and folds a lone update that brings files", () => {
+  const withFile = msg("c", [{ kind: "bot_message_received", fromBotId: "peer", fromBotName: "Peer", text: "done", intent: "result" },
+    { kind: "file", artifactId: "f", name: "notes.txt", size: 1, mimeType: "text/plain" }], "user");
+  expect(backgroundActivityGroups([routine("a", "failed"), routine("b"), withFile]).get("a"))
+    .toEqual({ key: "a", memberIds: ["a", "b", "c"], files: 1, failures: 1 });
+  expect(backgroundActivityGroups([reply("a"), withFile, reply("d")]).get("c")?.files).toBe(1);
+});
+
+it("folds only a model switch that costs nothing", () => {
+  const change = (id: string, costClass: "included" | "metered" | "credits", pendingCharge?: true) =>
+    msg(id, [{ kind: "model_switch", fromModel: "a", toModel: "b", reason: "limit", costClass, ...(pendingCharge ? { pendingCharge } : {}) }]);
+  expect(backgroundActivityGroups([change("a", "included"), routine("b")]).get("a")?.memberIds).toEqual(["a", "b"]);
+  for (const paid of [change("a", "metered"), change("a", "credits"), change("a", "included", true)]) {
+    expect(backgroundActivityGroups([paid, routine("b")]).size).toBe(0);
+  }
+});
+
+it("does not split a run at a message that draws nothing", () => {
+  const groups = backgroundActivityGroups([routine("a"), reply("hidden"), routine("b")], { isHidden: message => message.id === "hidden" });
+  expect(groups.get("a")?.memberIds).toEqual(["a", "b"]);
+});
+
 it("leaves a single background row unfolded", () => {
   expect(backgroundActivityGroups([reply("a"), routine("b"), reply("c")]).size).toBe(0);
 });
 
-it("never folds failures, paused runs, requests or questions", () => {
+it("never folds paused runs, requests or questions", () => {
   for (const items of [
-    [routine("a", "failed"), routine("b")],
     [routine("a", "paused"), routine("b")],
     [peerUpdate("a", "request"), peerUpdate("b")],
     [peerUpdate("a", "question"), routine("b")],
@@ -53,14 +74,14 @@ it("never folds failures, paused runs, requests or questions", () => {
 
 it("breaks a run at an unread or day boundary", () => {
   const items = [routine("a"), peerUpdate("b"), routine("c")];
-  const splitAtB = backgroundActivityGroups(items, (message) => message.id === "b");
+  const splitAtB = backgroundActivityGroups(items, { isBoundary: message => message.id === "b" });
   expect(splitAtB.has("a")).toBe(false);
   expect(splitAtB.get("b")?.memberIds).toEqual(["b", "c"]);
-  expect(backgroundActivityGroups(items, (message) => message.id === "c").get("a")?.memberIds).toEqual(["a", "b"]);
+  expect(backgroundActivityGroups(items, { isBoundary: message => message.id === "c" }).get("a")?.memberIds).toEqual(["a", "b"]);
 });
 
-it("keeps a failure or a request out of the lines that the fold replaces", () => {
-  const runs = [routine("a"), routine("b"), routine("c", "failed")];
+it("keeps a paused run or a request out of the lines that the fold replaces", () => {
+  const runs = [routine("a"), routine("b"), routine("c", "paused")];
   const routines = routineRunGroups(outsideBackground(runs, backgroundActivityGroups(runs)));
   expect(routines.get("c")?.memberIds).toEqual(["c"]);
   const peers = [peerUpdate("a"), peerUpdate("b"), peerUpdate("c", "request")];

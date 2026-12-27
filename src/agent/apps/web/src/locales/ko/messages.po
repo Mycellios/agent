@@ -7433,6 +7433,7 @@ msgid "{count, plural, one {Waiting for a free slot: # conversation of this Mico
 msgstr "{count, plural, other {빈자리를 기다리는 중: 이 Mico의 대화 #개가 진행 중입니다.}}"
 
 #: src/pages/shell/queue-panel.tsx
+#: src/components/ai/BackgroundActivitySummary.tsx
 msgid "{files, plural, one {# file} other {# files}}"
 msgstr "{files, plural, other {파일 #개}}"
 
@@ -9058,8 +9059,8 @@ msgid "Close tab"
 msgstr "Close tab"
 
 #: src/components/ai/BackgroundActivitySummary.tsx
-msgid "Background activity"
-msgstr "Background activity"
+msgid "In the background"
+msgstr "백그라운드"
 
 #: src/components/AnsweredQuestion.tsx
 msgid "Answered question"
@@ -9090,6 +9091,7 @@ msgid "New conversation and history"
 msgstr "새 대화 및 기록"
 
 #: src/components/RoutineRunMarker.tsx
+#: src/components/ai/BackgroundActivitySummary.tsx
 msgid "{count, plural, one {# failure} other {# failures}}"
 msgstr "실패 {count}건"
 

@@ -487,7 +487,6 @@ export function SidebarRoster({
                 const needsYouState = { Icon: MessageCircleQuestion, tone: mobile ? "text-foreground [&_svg]:text-warning" : "text-warning", label: waitingCount > 1 ? t`${waitingCount} need you` : t`Needs you` };
                 const stateSignal = mobile && pcWaitingLabel && !needsYou && signal !== "error" && signal !== "working" ? "pc-waiting" : signal;
                 const rowState = needsYou ? needsYouState
-                  : signal === "error" ? { Icon: TriangleAlert, tone: "text-destructive", label: t`Stopped` }
                   : signal === "working" ? { Icon: LoaderCircle, tone: "text-muted-foreground", label: (mobile && statusLabel) || t`Working…` }
                   : mobile && pcWaitingLabel ? { Icon: Clock, tone: "text-muted-foreground", label: pcWaitingLabel }
                   : null;
@@ -563,7 +562,7 @@ export function SidebarRoster({
                         {(mini || tiles) && <span aria-hidden="true" title={statusLabel}
                           data-roster-status={signal === "error" ? "error" : item.kind === "bot" ? item.chat.status : undefined}
                           className={`absolute -end-0.5 bottom-0 size-1.5 rounded-full ring-2 ring-sidebar ${
-                            signal === "error" ? "bg-destructive" : signal === "working" ? "bg-status-working"
+                            signal === "working" ? "bg-status-working"
                               : signal === "answer" || signal === "takeover" || signal === "conversation-waiting" ? "bg-warning"
                               : "bg-muted-foreground"
                           }`} />}
@@ -701,8 +700,11 @@ export function SidebarRoster({
                             ) : null}
                           </div>
                           <div className="flex shrink-0 items-center gap-1.5">
-                            {(desktopMico || mobile) && needsYou && rowError ? (
-                              <TriangleAlert size={14} className="text-destructive" aria-label={t`Error`} />
+                            {signal === "error" ? (
+                              // Quiet on purpose: the chat and "Needs you" explain the failure.
+                              <span aria-hidden="true" title={statusLabel ?? undefined} data-roster-status="error">
+                                <TriangleAlert size={14} className="text-muted-foreground" />
+                              </span>
                             ) : desktopMico && signal === "working" ? (
                               <span aria-hidden="true" title={statusLabel ?? undefined} data-roster-status={item.chat.status}>
                                 <LoaderCircle size={14} className="text-muted-foreground motion-safe:animate-spin" />
@@ -731,7 +733,7 @@ export function SidebarRoster({
                                 data-roster-unread-dot
                                 className="inline-block h-2 w-2 rounded-full bg-unread"
                               />
-                            ) : conversationUnread ? (
+                            ) : signal === "conversation-unread" ? (
                               <span
                                 aria-hidden="true"
                                 data-roster-conversation-unread
@@ -741,10 +743,10 @@ export function SidebarRoster({
                             ) : null}
                           </div>
                         </div>
-                        {rowState && (desktopMico ? needsYou || signal === "error" : !compact) ? (
+                        {rowState && (desktopMico ? needsYou : !compact) ? (
                           // The trigger already describes this state to assistive technology.
                           <div aria-hidden="true" data-roster-state={stateSignal} title={statusLabel ?? undefined}
-                            data-roster-status={item.kind === "bot" ? signal === "error" ? "error" : item.chat.status : undefined}
+                            data-roster-status={item.kind === "bot" ? item.chat.status : undefined}
                             className={`flex min-w-0 items-center gap-1 ${rowState.tone} ${mobile ? "mt-0.5 text-sm" : "text-xs leading-4"}`}>
                             {!desktopMico && <rowState.Icon size={mobile ? 15 : 12} className={`shrink-0 ${signal === "working" ? "motion-safe:animate-spin" : ""}`} />}
                             <span className="truncate">{rowState.label}</span>

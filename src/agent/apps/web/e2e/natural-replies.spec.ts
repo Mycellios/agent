@@ -110,19 +110,19 @@ test.describe("mobile running turn", () => {
 test.describe("mobile agent updates", () => {
   test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
 
-  test("folds mixed updates and activity, with routine failures and conversation text visible", async ({ page }, testInfo) => {
+  test("folds mixed updates and activity, counting routine failures and keeping conversation text visible", async ({ page }, testInfo) => {
     await page.goto("/e2e/fixtures/natural-replies.html?exchanges");
-    const summary = page.getByTestId("peer-exchange").getByRole("button", { name: /2 messages.*DevOps.*Analyst.*Activity/ });
+    const summary = page.getByTestId("background-activity").getByRole("button", { name: /In the background.*1 failure/ });
     await expect(summary).toHaveAttribute("aria-expanded", "false");
     await expect(page.getByTestId("turn-activity")).toHaveCount(0);
     await expect(page.getByText("Ready for the next step.", { exact: true })).toBeVisible();
-    const routine = page.getByTestId("routine-run-group");
-    await expect(routine.getByText("Failed", { exact: true })).toBeVisible();
-    await expect(routine.getByRole("link", { name: "Open" })).toHaveAttribute("href", "/app/chief?task=routine-thread");
     await expect(page.locator("body")).toHaveJSProperty("scrollWidth", 390);
     await captureScreenshot(page, testInfo, "agent-updates-collapsed");
     await summary.tap();
     await expect(summary).toHaveAttribute("aria-expanded", "true");
+    const failed = page.locator('[data-outcome="failed"]').first();
+    await expect(failed).toBeVisible();
+    await expect(failed.getByRole("link", { name: "Open" })).toHaveAttribute("href", "/app/chief?task=routine-thread");
     const steps = page.getByRole("button", { name: "Activity · 2s · 2 steps" });
     await steps.tap();
     const sheet = page.getByRole("dialog", { name: "Task activity" });
@@ -132,7 +132,7 @@ test.describe("mobile agent updates", () => {
 
   test("opens a collapsed group when jumping to an update", async ({ page }) => {
     await page.goto("/e2e/fixtures/natural-replies.html?exchanges&jump");
-    await expect(page.getByTestId("peer-exchange").getByRole("button")).toHaveAttribute("aria-expanded", "true");
+    await expect(page.getByTestId("background-activity").getByRole("button")).toHaveAttribute("aria-expanded", "true");
     await expect(page.locator('[data-message-id="analyst"]')).toBeVisible();
   });
 });

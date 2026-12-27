@@ -7433,6 +7433,7 @@ msgid "{count, plural, one {Waiting for a free slot: # conversation of this Mico
 msgstr "{count, plural, one {Boş yer bekleniyor: bu Mico'nun # sohbeti sürüyor.} other {Boş yer bekleniyor: bu Mico'nun # sohbeti sürüyor.}}"
 
 #: src/pages/shell/queue-panel.tsx
+#: src/components/ai/BackgroundActivitySummary.tsx
 msgid "{files, plural, one {# file} other {# files}}"
 msgstr "{files, plural, one {# dosya} other {# dosya}}"
 
@@ -9058,8 +9059,8 @@ msgid "Close tab"
 msgstr "Close tab"
 
 #: src/components/ai/BackgroundActivitySummary.tsx
-msgid "Background activity"
-msgstr "Background activity"
+msgid "In the background"
+msgstr "Arka planda"
 
 #: src/components/AnsweredQuestion.tsx
 msgid "Answered question"
@@ -9090,6 +9091,7 @@ msgid "New conversation and history"
 msgstr "Yeni sohbet ve geçmiş"
 
 #: src/components/RoutineRunMarker.tsx
+#: src/components/ai/BackgroundActivitySummary.tsx
 msgid "{count, plural, one {# failure} other {# failures}}"
 msgstr "{count} hata"
 

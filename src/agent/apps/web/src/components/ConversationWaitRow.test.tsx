@@ -66,6 +66,17 @@ describe("a wait in its conversation", () => {
     expect(view.row().textContent).toContain("If it doesn’t happen first");
   });
 
+  it("clamps only a long text until the person asks for the rest", async () => {
+    const view = render([[{ ...routineWait, request: "Summarise the report. ".repeat(30) }]]);
+    await view.draw();
+    await view.toggle();
+    expect(view.row().querySelectorAll(".line-clamp-4")).toHaveLength(1);
+    await view.click("Show more");
+    expect(view.row().querySelector(".line-clamp-4")).toBeNull();
+    await view.click("Show less");
+    expect(view.row().querySelectorAll(".line-clamp-4")).toHaveLength(1);
+  });
+
   it("never shows a limit for a wait with a time", async () => {
     const view = render([[{ ...routineWait, routineId: undefined, routineName: undefined, resumeAt: "2026-11-22T12:00:00.000Z" }]]);
     await view.draw();

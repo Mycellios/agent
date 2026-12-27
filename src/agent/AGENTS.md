@@ -837,9 +837,12 @@
   its latest note. Durable progress messages skip filler and repeats
   (isRedundantProgressNote) and carry `progress: true` (from the user-progress
   nonce) so natural style draws them as action-free notes. Classic keeps the earlier
-  transcript. Consecutive routine successes and informational Mico updates fold
-  under "Background activity" (background-activity-groups). Keep failures, paused
-  runs and requests out of that fold. Other consecutive Mico receipts can share
+  transcript. Between answers, everything that needs nothing from the person folds
+  under one "In the background" line on every width (background-activity-groups): ended
+  routine runs, informational Mico updates with their files, free backup-model switches and
+  natural standalone activity. The line counts its files and, in red, its failed runs. Keep
+  paused runs, requests, paid switches, answers and their files, and active waits out of that
+  fold. Other consecutive Mico receipts can share
   one "N messages with …" row (peer-exchange-groups). Natural style can include
   interleaved historical activity after the first receipt. Answers, alerts and unread
   boundaries end the group. Expand the group before targeting the actual message
@@ -1603,7 +1606,8 @@
   unread, waiting, working, revision) from one metadata query per list; a failed read keeps the
   roster. Rows show the number, else a numberless badge for replies only in conversations, and
   rosterRowSignal order: answer, takeover, conversation waiting, error, working, unread, then
-  conversation unread. A desktop Mico row expands (stored per device) to the conversations
+  conversation unread. Only "Needs you" adds a second line on desktop; an error is a small neutral
+  triangle with its label for assistive technology, never red text. A desktop Mico row expands (stored per device) to the conversations
   needing a look plus 3 recent (Show N more/Show less), read again when revision moves. Mico Mark
   as Read uses threads.markAllRead({botId}) (main chat and open conversations, never archived or
   deleting); Mark as Unread makes the newest reply unread; the view menu's Mark all as read calls
@@ -2818,8 +2822,8 @@
   markers mark it unread; a quiet run (NO_RESPONSE, nothing posted) never does, nor becomes
   the preview or moves the Mico. Markers never enter model history; the web folds consecutive
   markers from the same Mico and local day by routine or explicit shared issue
-  prefix (e.g. ABC-123 · title). Preserve unread boundaries, failures, pauses and
-  each run's own link. Chat date labels follow the reader's local calendar.
+  prefix (e.g. ABC-123 · title) when they sit outside the "In the background" line, which counts
+  its failed runs. Preserve unread boundaries, pauses and each run's own link. Chat date labels follow the reader's local calendar.
   testRun runs carry `routine-test:` and a person's
   Test/Run or chat mention is never quiet. `routine_report_failure` (≤500) is for routine runs
   only: the reply stays, the run fails with that reason, no retry. A scheduled run may use

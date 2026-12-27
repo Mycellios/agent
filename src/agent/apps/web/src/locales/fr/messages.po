@@ -7434,6 +7434,7 @@ msgid "{count, plural, one {Waiting for a free slot: # conversation of this Mico
 msgstr "{count, plural, one {En attente d’une place libre : # conversation de ce Mico est en cours.} other {En attente d’une place libre : # conversations de ce Mico sont en cours.}}"
 
 #: src/pages/shell/queue-panel.tsx
+#: src/components/ai/BackgroundActivitySummary.tsx
 msgid "{files, plural, one {# file} other {# files}}"
 msgstr "{files, plural, one {# fichier} other {# fichiers}}"
 
@@ -9059,8 +9060,8 @@ msgid "Close tab"
 msgstr "Close tab"
 
 #: src/components/ai/BackgroundActivitySummary.tsx
-msgid "Background activity"
-msgstr "Background activity"
+msgid "In the background"
+msgstr "En arrière-plan"
 
 #: src/components/AnsweredQuestion.tsx
 msgid "Answered question"
@@ -9091,6 +9092,7 @@ msgid "New conversation and history"
 msgstr "Nouvelle conversation et historique"
 
 #: src/components/RoutineRunMarker.tsx
+#: src/components/ai/BackgroundActivitySummary.tsx
 msgid "{count, plural, one {# failure} other {# failures}}"
 msgstr "{count, plural, one {# échec} other {# échecs}}"
 

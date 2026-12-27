@@ -388,13 +388,13 @@ export const Transcript = memo(function Transcript({
   const { exchangeOf, backgroundGroupOf } = useMemo(() => {
     const isActivity = natural ? (message: ThreadMessage) =>
       isStandaloneTurnActivity(message) && messageHasVisibleBlocks(message.blocks, showToolActivity) : undefined;
-    const exchangeOf = peerExchanges(threadItems, isActivity, unreadDividerId,
+    const backgroundGroupOf = backgroundActivityGroups(threadItems, {
+      isBoundary: message => message.id === unreadDividerId || separatorIds.has(message.id),
+      isActivity,
+      isHidden: message => message.blocks.length > 0 && !messageHasVisibleBlocks(message.blocks, showToolActivity),
+    });
+    const exchangeOf = peerExchanges(outsideBackground(threadItems, backgroundGroupOf), isActivity, unreadDividerId,
       touchLayout ? isBackgroundActivity : undefined);
-    const backgroundGroupOf = backgroundActivityGroups(threadItems,
-      message => message.id === unreadDividerId || separatorIds.has(message.id),
-      exchangeOf, touchLayout ? { isActivity } : undefined);
-    // Expanding a mixed summary should reveal the individual rows directly.
-    if (touchLayout) for (const id of backgroundGroupOf.keys()) exchangeOf.delete(id);
     return { exchangeOf, backgroundGroupOf };
   }, [natural, showToolActivity, threadItems, unreadDividerId, separatorIds, touchLayout]);
   const routineGroupOf = useMemo(
@@ -959,8 +959,7 @@ export const Transcript = memo(function Transcript({
               data-message-role={open ? undefined : message.role} className="relative">
               {background ? (
                 <BackgroundActivitySummary
-                  count={background.memberIds.length}
-                  sources={background.sources}
+                  group={background}
                   open={open}
                   onToggle={() => toggleBackground(background.key)}
                 />

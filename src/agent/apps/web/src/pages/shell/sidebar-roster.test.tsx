@@ -231,15 +231,17 @@ it("keeps previews and accessible status dots while filtering unread replies ind
       expect(button.querySelector("[data-roster-status]")?.getAttribute("title")).toBe(status);
     }
     expect(host.querySelector("[data-roster-question], [data-roster-answer]")).toBeNull();
-    // A stopped Mico and one that needs you earn a second line.
-    expect(bot("a")?.querySelector("[data-roster-state]")?.textContent).toBe("Stopped");
+    // Only a Mico that needs you earns a second line; a stopped one keeps a quiet mark.
+    expect(bot("a")?.querySelector("[data-roster-state]")).toBeNull();
     expect(bot("b")?.querySelector("[data-roster-state]")?.textContent).toBe("Needs you");
     // A failed routine or side chat stops the Mico too.
-    expect(bot("d")?.querySelector("[data-roster-state]")?.textContent).toBe("Stopped");
+    expect(bot("d")?.querySelector('[data-roster-status="error"]')).toBeTruthy();
+    // One mark per row: what needs you wins over its unread conversations.
+    expect(bot("c")?.querySelector("[data-roster-conversation-unread]")).toBeNull();
     expect(bot("b")?.querySelector("[data-roster-preview]")).toBeNull();
     await act(() => writeSidebarFilter({ ...EMPTY_SIDEBAR_FILTER, states: ["unread"] }));
     expect(bot("b")).toBeNull();
-    // The second line says "Stopped", so the right side keeps the unread count.
+    // The unread count stays beside the mark.
     expect(bot("a")?.querySelector("[data-roster-unread-count]")?.textContent).toBe("14");
     expect(bot("c")?.querySelector("[data-roster-bot-name]")?.classList.contains("font-semibold")).toBe(true);
   } finally {

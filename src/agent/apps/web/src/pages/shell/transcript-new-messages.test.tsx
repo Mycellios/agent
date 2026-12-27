@@ -93,7 +93,7 @@ it("labels the next day before the first message after a call spanning midnight"
   expect(days[1]?.nextElementSibling?.getAttribute("data-message-id")).toBe("m3");
 });
 
-it("prefers one named Mico exchange over generic activity and breaks at local midnight", () => {
+it("folds updates from several Micos into one line and breaks at local midnight", () => {
   const peer = (seq: number, name: string, day: number): ThreadMessage => ({
     ...message(seq), createdAt: new Date(2026, 10, day, seq * 4).toISOString(),
     blocks: [{ kind: "bot_message_received", fromBotId: name, fromBotName: name, intent: "status", text: "Done" }],
@@ -103,10 +103,10 @@ it("prefers one named Mico exchange over generic activity and breaks at local mi
     transcript: foldPeerReplies([peer(1, "Ops", 22), peer(2, "QA", 22), peer(3, "Docs", 23)],
       { includePeerReceipts: true }),
   });
-  const summary = host.querySelector<HTMLButtonElement>('[data-testid="peer-exchange"] button')!;
-  expect(summary.textContent).toContain("2 messages with Ops and QA");
+  const summary = host.querySelector<HTMLButtonElement>('[data-testid="background-activity"] button')!;
+  expect(summary.textContent).toBe("In the background · 2");
   expect(summary.getAttribute("aria-expanded")).toBe("false");
-  expect(host.querySelector('[data-testid="background-activity"]')).toBeNull();
+  expect(host.querySelector('[data-testid="peer-exchange"]')).toBeNull();
   expect(host.querySelector('[data-message-id="m3"]')?.textContent).toContain("Docs");
   act(() => summary.click());
   expect(host.querySelectorAll('[data-testid="peer-receipt-chip"]')).toHaveLength(3);
@@ -135,10 +135,9 @@ describe("background activity in the transcript", () => {
     vi.stubGlobal("matchMedia", () => ({ matches: true, addEventListener() {}, removeEventListener() {} }));
     const host = renderTranscript({ transcript: mixed, unreadAfterSeq: null }, style);
     const toggle = host.querySelector<HTMLButtonElement>('[data-testid="background-activity"] button')!;
-    expect(toggle.textContent).toBe("Activity · 4 · Ops, Check");
+    expect(toggle.textContent).toBe("In the background · 5 · 1 failure");
     expect(toggle.getAttribute("aria-expanded")).toBe("false");
     expect(host.querySelector('[data-testid="peer-exchange"]')).toBeNull();
-    expect(host.querySelector('[data-outcome="failed"] a')?.getAttribute("href")).toBe("/app/bot-1?task=task");
     expect(host.querySelectorAll('[data-testid="peer-receipt-chip"]')).toHaveLength(2);
     expect(host.textContent).toContain("report.txt");
     expect(host.textContent).toContain("Message 9");
@@ -148,6 +147,7 @@ describe("background activity in the transcript", () => {
     expect(toggle.getAttribute("aria-expanded")).toBe("true");
     expect(host.querySelectorAll('[data-testid="peer-receipt-chip"]')).toHaveLength(5);
     expect(host.querySelector('[data-message-id="m3"] [data-outcome="reported"]')).toBeTruthy();
+    expect(host.querySelector('[data-outcome="failed"] a')?.getAttribute("href")).toBe("/app/bot-1?task=task");
     act(() => toggle.click());
     expect(toggle.getAttribute("aria-expanded")).toBe("false");
     expect(host.querySelector('[data-outcome="reported"]')).toBeNull();
@@ -173,13 +173,13 @@ describe("background activity in the transcript", () => {
     expect(host.querySelector('[data-message-id="m6"] [data-testid="peer-receipt-chip"]')).toBeTruthy();
   });
 
-  it("keeps desktop named exchanges separate from routines", () => {
+  it("keeps the same single line on desktop", () => {
     const host = renderTranscript({ transcript: mixed, unreadAfterSeq: null }, "natural");
-    expect(host.querySelector('[data-testid="peer-exchange"]')?.textContent).toContain("2 messages with Ops");
-    expect(host.querySelector('[data-testid="background-activity"]')?.textContent).toBe("Background activity · 2");
+    expect(host.querySelectorAll('[data-testid="background-activity"]')).toHaveLength(1);
+    expect(host.querySelector('[data-testid="background-activity"]')?.textContent).toBe("In the background · 5 · 1 failure");
   });
 
-  it("preserves every status and destination in a single named issue, including consecutive successes", () => {
+  it("folds the ended runs of a named issue and keeps its paused run in view", () => {
     const issue = (seq: number, status: "reported" | "failed" | "paused"): ThreadMessage => ({
       ...message(seq), role: "system", createdAt: new Date(2026, 10, 22, seq * 3).toISOString(),
       blocks: [{ kind: "routine_run", fromBotId: "bot-1", routineId: `check-${seq}`,
@@ -190,23 +190,24 @@ describe("background activity in the transcript", () => {
       transcript: foldPeerReplies([issue(1, "reported"), issue(2, "reported"), issue(3, "failed"),
         issue(4, "failed"), issue(5, "paused")]),
     });
-    const toggle = host.querySelector<HTMLButtonElement>('[data-testid="routine-run-group-toggle"]')!;
-    expect(toggle.textContent).toBe("AD-5472 · 2 failures · 1 paused · 2 completed");
-    expect(host.querySelector('[data-testid="background-activity"]')).toBeNull();
-    expect(host.querySelector('[data-testid="routine-run-open"]')).toBeNull();
+    const toggle = host.querySelector<HTMLButtonElement>('[data-testid="background-activity"] button')!;
+    expect(toggle.textContent).toBe("In the background · 4 · 2 failures");
+    expect([...host.querySelectorAll("[data-outcome]")].map(row => row.getAttribute("data-outcome"))).toEqual(["paused"]);
     act(() => toggle.click());
-    const rows = [...host.querySelectorAll('[data-testid="routine-run-group-list"] li')];
+    const rows = [...host.querySelectorAll('[data-outcome]')];
     expect(rows.map(row => row.getAttribute("data-outcome"))).toEqual(["reported", "reported", "failed", "failed", "paused"]);
     for (const [index, row] of rows.entries()) {
-      expect(row.getAttribute("data-message-id")).toBe(`m${index + 1}`);
+      expect(row.closest("[data-message-id]")?.getAttribute("data-message-id")).toBe(`m${index + 1}`);
       expect(row.querySelector("a")?.getAttribute("href")).toBe(`/app/bot-1?task=task-${index + 1}`);
     }
   });
 
-  it("keeps a failed run visible while the successful runs are folded", () => {
+  it("counts a failed run on the line and shows it when the line opens", () => {
     const host = renderTranscript({ transcript, unreadAfterSeq: null });
-    expect(host.querySelector('[data-testid="background-activity"] button')?.getAttribute("aria-expanded")).toBe("false");
-    expect(host.querySelector('[data-outcome="reported"]')).toBeNull();
+    const toggle = host.querySelector<HTMLButtonElement>('[data-testid="background-activity"] button')!;
+    expect(toggle.textContent).toBe("In the background · 3 · 1 failure");
+    expect(host.querySelector("[data-outcome]")).toBeNull();
+    act(() => toggle.click());
     expect(host.querySelector('[data-message-id="m3"] [data-outcome="failed"]')?.textContent).toContain("Check failed");
   });
 
