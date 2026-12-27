@@ -1,10 +1,14 @@
 // Dedicated, single-assignment PRE adapter. Never mount on the public Agent API.
 import { createHash, randomUUID, timingSafeEqual } from "node:crypto";
 import { createServer } from "node:https";
-import { serve } from "@hono/node-server";
+import { getRequestListener } from "@hono/node-server";
+import {
+  type PreBoatBinding,
+  type PreBoatLease,
+  reservePreBoat,
+} from "@mycellios/adapters/boat-pre-budget";
 import { Hono } from "hono";
 import { z } from "zod";
-import { reservePreBoat } from "./centinela-pre-budget.js";
 import { readBoundedBody } from "./http-body.js";
 
 const reviewer = "cmy4zjjjfpbqaqn1vlt4ehyxu";
@@ -72,11 +76,13 @@ type Query = { qaRunId: string; challenge: string; captureIndex?: number };
 export interface CentinelaPreHost {
   grant: Grant;
   boatState: string;
+  boatBinding?: PreBoatBinding;
   stop: AbortSignal;
   active(assignment: Readonly<Grant>, signal: AbortSignal): Promise<boolean>;
   limits(signal: AbortSignal): Promise<unknown>;
   read(connection: string, query: Query, signal: AbortSignal): Promise<unknown>;
   run(input: {
+    boatLease: PreBoatLease;
     reviewer: string;
     userId: string;
     spaceId: string;
@@ -87,10 +93,29 @@ export interface CentinelaPreHost {
     prompt: string;
     tools: { jarvis_qa_assignment: (query: unknown) => Promise<unknown> };
   }): Promise<unknown>;
-  revokeAndStop(assignment: Readonly<Grant>, runId: string): Promise<unknown>;
+  revokeAndStop(assignment: Readonly<Grant>, runId: string, signal: AbortSignal): Promise<unknown>;
 }
 
-export function centinelaPre(host: CentinelaPreHost) {
+async function boundedStop(host: CentinelaPreHost, grant: Grant, runId: string) {
+  const deadline = new AbortController();
+  const timer = setTimeout(() => deadline.abort(), 5000);
+  try {
+    const timeout = new Promise<never>((_, reject) => {
+      deadline.signal.addEventListener("abort", () => reject(new Error("PRE stop unconfirmed")), {
+        once: true,
+      });
+    });
+    return await Promise.race([host.revokeAndStop(grant, runId, deadline.signal), timeout]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+export function centinelaPre(
+  host: CentinelaPreHost,
+  shutdown?: (drain: boolean) => void,
+  lifecycle?: AbortSignal,
+) {
   const g = Object.freeze(grant.parse(host.grant));
   const issued = Date.parse(g.issuedAt);
   const expires = Date.parse(g.expiresAt);
@@ -100,6 +125,7 @@ export function centinelaPre(host: CentinelaPreHost) {
   const signal = AbortSignal.any([
     stop.signal,
     host.stop,
+    ...(lifecycle ? [lifecycle] : []),
     AbortSignal.timeout(Math.max(1, expires - Date.now())),
   ]);
   const current = () => !signal.aborted && issued <= Date.now() && Date.now() < expires;
@@ -134,7 +160,7 @@ export function centinelaPre(host: CentinelaPreHost) {
           revoked: z.literal(true),
           charged: z.literal(0),
           stopped: z.literal(true),
-        }).parse(await host.revokeAndStop(g, runId));
+        }).parse(await boundedStop(host, g, runId));
         stopped = true;
       } finally {
         await budget?.close(stopped);
@@ -143,8 +169,10 @@ export function centinelaPre(host: CentinelaPreHost) {
     return closing;
   }
   function abort() {
+    const drain = result !== undefined && !host.stop.aborted && Date.now() < expires;
     result = undefined;
     void close().catch(() => {});
+    shutdown?.(drain);
   }
   signal.addEventListener("abort", abort, { once: true });
   if (!current()) {
@@ -209,6 +237,7 @@ export function centinelaPre(host: CentinelaPreHost) {
     await active();
     if (!current() || closing || Date.now() - beforeDispatch > 10_000) throw new Error();
     const response = await host.run({
+      boatLease: budget!,
       reviewer,
       userId: g.userId,
       spaceId: g.spaceId,
@@ -281,8 +310,12 @@ export function centinelaPre(host: CentinelaPreHost) {
     claimed = true;
     try {
       await active();
-      const lease = await reservePreBoat(host.boatState, g.qaRunId, expires, () =>
-        host.limits(signal),
+      const lease = await reservePreBoat(
+        host.boatState,
+        g.qaRunId,
+        expires,
+        () => host.limits(signal),
+        host.boatBinding,
       );
       if (!current() || closing) {
         await lease.close(false);
@@ -327,7 +360,10 @@ export function centinelaPre(host: CentinelaPreHost) {
   });
   app.get(`${path}/qa/pre/deliveries/:id`, (c) => {
     if (!delivery.createdAt || c.req.param("id") !== delivery.id) throw new Error();
-    return c.json(result ?? delivery);
+    if (!result) return c.json(delivery);
+    const reply = c.json(result);
+    stop.abort();
+    return reply;
   });
   return app;
 }
@@ -339,11 +375,28 @@ export function listenCentinelaPre(
   key: Buffer,
 ) {
   z.int().min(1024).max(65535).parse(port);
-  return serve({
-    hostname: "127.0.0.1",
-    port,
-    createServer,
-    serverOptions: { cert, key, minVersion: "TLSv1.3" },
-    fetch: centinelaPre(host).fetch,
+  const lifecycle = new AbortController();
+  const sockets = new Set<import("node:stream").Duplex>();
+  const destroy = () => {
+    for (const socket of sockets) socket.destroy();
+  };
+  let server: ReturnType<typeof createServer> | undefined;
+  const app = centinelaPre(
+    host,
+    (drain) => {
+      if (server?.listening) server.close();
+      else server?.once("listening", () => server?.close());
+      if (drain) setTimeout(destroy, 1000).unref();
+      else destroy();
+    },
+    lifecycle.signal,
+  );
+  server = createServer({ cert, key, minVersion: "TLSv1.3" }, getRequestListener(app.fetch));
+  server.on("connection", (socket) => {
+    sockets.add(socket);
+    socket.once("close", () => sockets.delete(socket));
   });
+  server.once("error", () => lifecycle.abort());
+  server.once("close", () => lifecycle.abort());
+  return server.listen(port, "127.0.0.1");
 }

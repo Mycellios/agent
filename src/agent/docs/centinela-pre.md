@@ -14,3 +14,23 @@ El controlador se ejecuta fuera de Boat y del código de la candidata. Cada oper
 - `revokeAndStop` debe retirar la conexión, verificar que la lectura ya se deniega, detener el trabajo reservado y cotejar el coste real del mismo turno. Devolver reviewer, runId, connection, challenge, revoked, stopped y charged. La ausencia de medición no equivale a coste cero. Si no se confirma el cierre, reconciliar manualmente el intento con el proveedor. El marcador persistente impide repetirlo.
 
 El cliente de Jarvis consulta la identidad y envía primero la reserva y después el disparador del turno. El cuerpo de este último no decide la instrucción. El resultado solo se entrega tras leer las pruebas completas y confirmar cierre y coste cero. La firma corresponde al supervisor de Jarvis. Las pruebas locales interceptan el controlador y no acreditan ninguna autorización ni ejecución real.
+
+El servidor deja de escuchar tras la primera lectura del resultado final, al caducar la asignación o al recibir Stop. Solo la entrega final dispone de un segundo para vaciar conexiones. El controlador recibe una señal separada para revocar y parar, con un máximo de cinco segundos. Si vence, el adaptador libera el bloqueo local sin escribir la marca de parada ni emitir dictamen. Conservar el intento y reconciliar el estado externo antes de continuar. El plazo limita la espera local y no acredita la parada externa.
+
+## Proveedor nativo restringido
+
+El anfitrión privado compone `listenCentinelaPre(nativePreHost(services), port, cert, key)`. Resolver las capacidades de `NativePreServices` dentro del proceso de confianza. No obtenerlas de un mensaje, del repositorio candidato ni de Boat. Mantener la clave pública de la autoridad fijada fuera de la asignación. Antes de editar, la autoridad autentica al operador individual, verifica que controla su clave Ed25519 y firma la apertura ligada a repositorio y base. La cuenta Git compartida no acredita esa identidad.
+
+El proveedor verifica el reto y la firma de la asignación de Jarvis, consulta el registro de PRE para la identidad, el modelo y la operación exactos y usa el motor Pi con una conversación efímera sin historial y una única herramienta. El registro debe confirmar un límite de gasto cero y que todos los clientes con acceso a esa cuota respetan la misma reserva. Si no se puede probar, denegar la entrada. No montar el proveedor general de Boat en este turno.
+
+La reserva de `@mycellios/adapters/boat-pre-budget` conserva el bloqueo de nc-boat y solo habilita una operación del anfitrión. Crear, preparar una máquina para instantánea, reanudar y recuperar requieren una reserva vigente de la cuenta y asignación exactas. `publicCheck` ejecuta exclusivamente la comprobación pública preseleccionada. Las pruebas privadas y la firma se quedan fuera de la máquina. El bloqueo de un directorio local no coordina otros equipos con almacenamiento distinto.
+
+La respuesta requiere medición del modelo, parada verificada del equipo, liquidación sin cargo y revocación confirmada mediante una segunda lectura expresamente denegada por esa conexión. Un error de red no prueba revocación. Un intento sin parada confirmada necesita conciliación manual incluso tras vencer la ventana automática de exclusión de 15 minutos. Nunca repetir un envío incierto. La integración local usa servicios sintéticos y no instala el controlador, no configura el registro, no cambia permisos ni certifica el proveedor real.
+
+## Respuestas asíncronas y límites
+
+El anfitrión espera a que la máquina esté disponible dentro de `publicCheck`. Una recuperación puede tardar minutos. La operación `snapshot` prepara una máquina, sin guardar una instantánea. Si se pierde la respuesta a una reanudación o recuperación ya enviada, se solicita una sola parada del identificador conocido y el arranque queda sin acreditar.
+
+La parada conserva el disco. Solo se repite la consulta de estado de la misma operación hasta confirmar `completed` y `archived`. Cinco segundos limitan la espera local para que el supervisor no retenga indefinidamente la reserva. Es un límite de seguridad sin medición del tiempo real de archivado. Antes de activar hay que medir si basta en PRE. Al vencer, bloquear el dictamen y reconciliar el intento. No forzar la parada ni descartar el disco.
+
+El MCP puede devolver `structuredContent` junto al texto. El proveedor solo interpreta el contenido textual validado. Un 401 de Jarvis no acredita la causa de la denegación. El controlador debe verificar en el registro autenticado la revocación de la misma conexión y cotejar la lectura posterior denegada antes de representar el resultado como `403 revoked`. Sin ambas pruebas, no devolver esa confirmación.
