@@ -156,6 +156,11 @@
   --card: var(--accent);
   --muted: var(--accent);
 }
+/* Cards in the messages sit one step above the near-black canvas. */
+[data-theme="dark"] .rk-transcript-stack {
+  --card: var(--chat-composer);
+  --muted: var(--chat-composer);
+}
 /* A raised card already uses the accent fill. Keep its controls distinguishable. */
 [data-theme="dark"] :is(.rk-transcript-stack, .rk-composer, [data-side-conversation]) .bg-card {
   --accent: color-mix(in srgb, var(--card) 90%, var(--foreground));

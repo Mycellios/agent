@@ -44,9 +44,9 @@
   --overlay: rgba(0, 0, 0, 0.28);
   --scrollbar: #262626;
   --scrollbar-hover: #404040;
-  --chat-canvas: #151515;
+  --chat-canvas: #0a0a0a;
   --chat-user-border: rgba(255, 255, 255, 0.06);
-  --chat-composer: #1f1f1f;
+  --chat-composer: #171717;
   --chat-composer-border: rgba(250, 250, 250, 0.09);
   --workspace-task-blue: #6ba9ff;
   --skill-code: #2465a7;

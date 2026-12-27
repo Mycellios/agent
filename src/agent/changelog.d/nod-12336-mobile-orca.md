@@ -8,6 +8,6 @@
 
 ### Changed
 
-- Dark mode on web and Desktop uses deeper neutral surfaces, with clearer separation between the chat, sidebar and composer.
+- Dark mode on web and Desktop is near black, with clearer separation between the chat, sidebar and composer.
 - When a Mico pauses a request until later, a quiet line in the conversation says when it will continue. Open
   it to read the details or cancel. The Micos list shows it too, and the card above the composer is gone.

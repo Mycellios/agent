@@ -358,7 +358,7 @@ describe("web palette", () => {
     expect(webLightTokens.background).toBe(lightTokens.background);
     expect(webLightTokens.chatCanvas).toBe(webLightTokens.background);
     expect(webDarkTokens.background).toBe("#0a0a0a");
-    expect(webDarkTokens.chatCanvas).toBe("#151515");
+    expect(webDarkTokens.chatCanvas).toBe("#0a0a0a");
     expect(css).toContain(`--chat-canvas: ${webDarkTokens.chatCanvas};`);
   });
 
