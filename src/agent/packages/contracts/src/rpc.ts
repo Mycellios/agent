@@ -2141,11 +2141,18 @@ export const appContract = {
     list: oc.input(settingsScopeInput.optional()).output(z.array(ActionApprovalRuleSchema)),
     set: oc
       .input(
-        settingsScopeInput.extend({
-          effect: z.enum(["always_allow", "deny"]),
-          matchKind: z.enum(["tool", "connector", "site"]),
-          matchValue: z.string().min(1),
-        }),
+        z.union([
+          settingsScopeInput.extend({
+            effect: z.enum(["always_allow", "deny"]),
+            matchKind: z.enum(["tool", "connector", "site"]),
+            matchValue: z.string().min(1),
+          }),
+          settingsScopeInput.extend({
+            effect: z.literal("require_approval"),
+            matchKind: z.literal("tool"),
+            matchValue: z.string().trim().min(1).max(256).regex(/^\S+$/),
+          }),
+        ]),
       )
       .output(ActionApprovalRuleSchema),
     remove: oc

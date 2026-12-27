@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import {
+  ApprovalRuleConflict,
   findAutoReviewPreference,
   listApprovalRules,
   removeApprovalRule,
@@ -36,6 +37,27 @@ function confirmationsClient({ overridden = false } = {}) {
 }
 
 describe("approval rules", () => {
+  it.each([false, true])(
+    "keeps existing rules when adding an ask rule (override %s)",
+    async (overridden) => {
+      const client = confirmationsClient({ overridden });
+      const table = overridden ? client.actionApprovalRule : client.userActionApprovalRule;
+      const ask = { ...rule, effect: "require_approval" };
+      table.findMany.mockResolvedValueOnce([{ id: "block", matchValue: "SEND" }]);
+      await expect(saveApprovalRule(client.prisma, scope, ask)).rejects.toThrow(
+        ApprovalRuleConflict,
+      );
+      expect(table.deleteMany).not.toHaveBeenCalled();
+      expect(table.upsert).not.toHaveBeenCalled();
+      await saveApprovalRule(client.prisma, scope, ask);
+      expect(table.upsert).toHaveBeenCalledWith(
+        expect.objectContaining({
+          create: expect.objectContaining(ask),
+        }),
+      );
+    },
+  );
+
   it("follow the account when the Space has no override", async () => {
     const client = confirmationsClient();
 

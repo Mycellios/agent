@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 
+import { ORPCError } from "@orpc/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ComponentProps, ReactNode } from "react";
 import { act } from "react";
@@ -27,6 +28,7 @@ vi.mock("@mycellios/ui-web", async () => {
     onValueChange: () => undefined,
   });
   return {
+    Input: (props: ComponentProps<"input">) => <input {...props} />,
     Button: ({
       variant: _variant,
       size: _size,
@@ -88,6 +90,90 @@ const button = (container: HTMLElement, name: string, within = "") =>
   [...container.querySelectorAll<HTMLButtonElement>(`${within} button`)].find(
     (candidate) => candidate.textContent === name,
   );
+
+async function enterToolId(container: HTMLElement, value: string) {
+  const input = container.querySelector("input")!;
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, value);
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  return input;
+}
+
+it("adds an exact tool approval to the Space and keeps its mode and blocks", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const blocked = { id: "rule-1", effect: "deny", matchKind: "tool", matchValue: "delete_file" };
+  const saved = {
+    id: "rule-2",
+    effect: "require_approval",
+    matchKind: "tool",
+    matchValue: "GMAIL_SEND_EMAIL",
+  };
+  rpcMock.approvalRules.list.mockResolvedValue([blocked]);
+  rpcMock.approvalRules.set.mockResolvedValue(saved);
+  rpcMock.autoReview.get.mockResolvedValue({ ...settings, mode: "never", skipApprovals: true });
+  const { container, root } = await render("space");
+  const rules = '[data-testid="approval-rules"]';
+  try {
+    await vi.waitFor(() =>
+      expect(button(container, "Block", rules)?.getAttribute("aria-pressed")).toBe("true"),
+    );
+    const input = await enterToolId(container, saved.matchValue);
+    await act(async () => button(container, "Require approval")!.click());
+    expect(rpcMock.approvalRules.set).toHaveBeenCalledExactlyOnceWith({
+      scope: "space",
+      effect: "require_approval",
+      matchKind: "tool",
+      matchValue: saved.matchValue,
+    });
+    await vi.waitFor(() =>
+      expect(button(container, "Ask", rules)?.getAttribute("aria-pressed")).toBe("true"),
+    );
+    expect(button(container, "Block", rules)?.getAttribute("aria-pressed")).toBe("true");
+    expect(button(container, "Never ask")?.getAttribute("aria-pressed")).toBe("true");
+    expect(rpcMock.autoReview.set).not.toHaveBeenCalled();
+    expect(input.value).toBe("");
+  } finally {
+    await act(async () => root.unmount());
+    container.remove();
+    vi.unstubAllGlobals();
+  }
+});
+
+it.each(["already loaded", "found after a conflict"])(
+  "focuses a case-insensitive duplicate's blocked rule when %s",
+  async (source) => {
+    vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+    const blocked = {
+      id: "rule-1",
+      effect: "deny",
+      matchKind: "tool",
+      matchValue: "GMAIL_SEND_EMAIL",
+    };
+    rpcMock.approvalRules.list.mockResolvedValue([blocked]);
+    if (source === "found after a conflict") {
+      rpcMock.approvalRules.list.mockResolvedValueOnce([]);
+      rpcMock.approvalRules.set.mockRejectedValueOnce(new ORPCError("CONFLICT"));
+    }
+    rpcMock.autoReview.get.mockResolvedValue(settings);
+    const { container, root } = await render();
+    const rules = '[data-testid="approval-rules"]';
+    try {
+      await vi.waitFor(() => expect(container.querySelector("input")?.disabled).toBe(false));
+      const input = await enterToolId(container, "gmail_send_email");
+      await act(async () => button(container, "Require approval")!.click());
+      await vi.waitFor(() => expect(document.activeElement?.textContent).toBe("Gmail send email"));
+      expect(document.activeElement?.closest(rules)).not.toBeNull();
+      expect(button(container, "Block", rules)?.getAttribute("aria-pressed")).toBe("true");
+      expect(rpcMock.approvalRules.set).toHaveBeenCalledTimes(source === "already loaded" ? 0 : 1);
+      expect(input.value).toBe("gmail_send_email");
+    } finally {
+      await act(async () => root.unmount());
+      container.remove();
+      vi.unstubAllGlobals();
+    }
+  },
+);
 
 it("sets the mode, and lists Auto only when an approval model is there", async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
@@ -279,4 +365,3 @@ it("reads and writes a Space's own approvals apart from the account's", async ()
     vi.unstubAllGlobals();
   }
 });
-
