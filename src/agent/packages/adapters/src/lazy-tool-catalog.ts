@@ -350,6 +350,15 @@ function isJsonObject(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
+/** Whether a `$ref` can reach a part of the schema that applyUnicodePatterns rewrites. */
+function refersToRewrittenSchema(schema: unknown): boolean {
+  if (Array.isArray(schema)) return schema.some(refersToRewrittenSchema);
+  if (!isJsonObject(schema)) return false;
+  const ref = schema.$ref;
+  if (typeof ref === "string" && !/^#\/(?:\$defs|definitions)\//.test(ref)) return true;
+  return Object.values(schema).some(refersToRewrittenSchema);
+}
+
 /**
  * JSON Schema patterns are Unicode, but Zod compiles them without the `u` flag, where `\p{L}`
  * means the literal text "p{L}". Checks those patterns here and returns the schema without
@@ -378,9 +387,11 @@ function applyUnicodePatterns(schema: unknown, value: unknown, path: string): un
     );
   }
   if (isJsonObject(schema.items)) {
-    const items = Array.isArray(value) && value.length > 0 ? value : [undefined];
-    next.items = items
-      .map((item, index) => applyUnicodePatterns(schema.items, item, `${path}[${index}]`))
+    // `items` only covers the positions that `prefixItems` leaves free.
+    const start = Array.isArray(schema.prefixItems) ? schema.prefixItems.length : 0;
+    const rest = Array.isArray(value) ? value.slice(start) : [];
+    next.items = (rest.length > 0 ? rest : [undefined])
+      .map((item, index) => applyUnicodePatterns(schema.items, item, `${path}[${start + index}]`))
       .at(0);
   }
   return next;
@@ -403,7 +414,11 @@ export function parseConnectorToolArgs(
   if (excluded?.every((key) => Object.hasOwn(args, key))) {
     throw new Error(`Tool arguments are invalid: do not combine ${excluded.join(" and ")}`);
   }
-  const compatible = applyUnicodePatterns(excluded ? rest : inputSchema, args, "");
+  const convertible = excluded ? rest : inputSchema;
+  // A reference would lose the pattern removed from its target, so leave those schemas to Zod.
+  const compatible = refersToRewrittenSchema(convertible)
+    ? convertible
+    : applyUnicodePatterns(convertible, args, "");
   const schema = z.fromJSONSchema(compatible as never);
   const parsed = schema.safeParse(args);
   if (!parsed.success) {

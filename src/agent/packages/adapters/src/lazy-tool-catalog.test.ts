@@ -498,6 +498,36 @@ describe("lazy tool catalog", () => {
     expect(executeResolved).not.toHaveBeenCalled();
   });
 
+  it("keeps Unicode patterns enforced through references", () => {
+    const schema = {
+      type: "object",
+      properties: {
+        name: { type: "string", pattern: "^\\p{L}+$" },
+        child: { $ref: "#" },
+      },
+    };
+    expect(() => parseConnectorToolArgs(schema, { child: { name: "123" } })).toThrow(
+      "Tool arguments are invalid",
+    );
+  });
+
+  it("applies item patterns only after the prefix items", () => {
+    const schema = {
+      type: "object",
+      properties: {
+        row: {
+          type: "array",
+          prefixItems: [{ type: "string", pattern: "^[0-9]+$" }],
+          items: { type: "string", pattern: "^\\p{L}+$" },
+        },
+      },
+    };
+    expect(parseConnectorToolArgs(schema, { row: ["123", "Íñigo"] })).toEqual({
+      row: ["123", "Íñigo"],
+    });
+    expect(() => parseConnectorToolArgs(schema, { row: ["123", "456"] })).toThrow("row[1]");
+  });
+
   it("checks Unicode patterns as JSON Schema defines them", () => {
     const actor = {
       type: "string",
