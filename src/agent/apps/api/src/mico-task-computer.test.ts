@@ -653,6 +653,9 @@ it.each([
   "ok",
   "injected",
   "self",
+  "agent",
+  "agent-wrong-target",
+  "agent-wrong-repo",
   "same-key",
   "unregistered",
   "wrong-pin",
@@ -683,8 +686,16 @@ it.each([
     session = randomUUID();
   const scope = {
     environment: "PRE",
-    target: "nucleus:ataula:api",
-    repository: scenario === "wrong-repository" ? otherRepository : fixtureRepository,
+    target:
+      scenario === "agent" || scenario === "agent-wrong-repo"
+        ? "nucleus:mycellios:agent"
+        : "nucleus:ataula:api",
+    repository:
+      scenario === "agent" || scenario === "agent-wrong-target"
+        ? "Mycellios/mycellios"
+        : scenario === "wrong-repository"
+          ? otherRepository
+          : fixtureRepository,
     requestId,
     reviewer: "cmy4zjjjfpbqaqn1vlt4ehyxu",
     expiresAt: Date.now() + (scenario === "expired" ? -1 : 60000),
@@ -800,7 +811,7 @@ it.each([
       host,
       scenario === "injected" ? { requestId, repository: otherRepository } : { requestId },
     );
-  if (scenario === "ok") {
+  if (scenario === "ok" || scenario === "agent") {
     await expect(run()).resolves.toEqual({ requestId, status: "opened" });
     expect(persist).toHaveBeenCalledWith(
       scope,
@@ -832,7 +843,8 @@ it.each([
     expect(bindSession).toHaveBeenCalledBefore(prove);
   }
   if (scenario === "injected") expect(claimed).toBe(false);
-  if (scenario === "wrong-repository") expect(mock).not.toHaveBeenCalled();
+  if (["wrong-repository", "agent-wrong-target", "agent-wrong-repo"].includes(scenario))
+    expect(mock).not.toHaveBeenCalled();
   if (["revoked", "stop", "wrong-proof"].includes(scenario))
     expect(commands).toEqual(["status", "open"]);
   const count = mock.mock.calls.length;

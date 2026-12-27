@@ -5,21 +5,26 @@ import { z } from "zod";
 
 const reviewer = "cmy4zjjjfpbqaqn1vlt4ehyxu";
 // Pin the exact repository bytes used by the trusted PRE controller.
-const repositorySha256 = "8f423f0bb4668faa61063d1b7dbcf0b29aa7ccf05ed85d6bcd47e78e00c63952";
+const repositoryPins = {
+  "nucleus:ataula:api": "8f423f0bb4668faa61063d1b7dbcf0b29aa7ccf05ed85d6bcd47e78e00c63952",
+  "nucleus:mycellios:agent": "89826af6ed90a3890f24bf4d6aad238af03fcbc07c21c13e56aaf1faeca708d5",
+};
 const signature = z.string().regex(/^[A-Za-z0-9+/]{86}==$/);
 const request = z.strictObject({ requestId: z.uuid() });
-const binding = z.strictObject({
-  requestId: z.uuid(),
-  reviewer: z.literal(reviewer),
-  repository: z.string().refine((value) => hash("sha256", value) === repositorySha256),
-  target: z.literal("nucleus:ataula:api"),
-  environment: z.literal("PRE"),
-  baseSha: z.string().regex(/^[a-f0-9]{40}$/),
-  expiresAt: z.number().int().positive(),
-  author: z.string().regex(/^[a-zA-Z0-9_-]{1,120}$/),
-  operatorKey: z.string(),
-  reviewerKey: z.string(),
-});
+const binding = z
+  .strictObject({
+    requestId: z.uuid(),
+    reviewer: z.literal(reviewer),
+    repository: z.string().min(1).max(140),
+    target: z.enum(["nucleus:ataula:api", "nucleus:mycellios:agent"]),
+    environment: z.literal("PRE"),
+    baseSha: z.string().regex(/^[a-f0-9]{40}$/),
+    expiresAt: z.number().int().positive(),
+    author: z.string().regex(/^[a-zA-Z0-9_-]{1,120}$/),
+    operatorKey: z.string(),
+    reviewerKey: z.string(),
+  })
+  .refine(({ repository, target }) => hash("sha256", repository) === repositoryPins[target]);
 const history = z.strictObject({
   session: z.uuid(),
   operatorKey: z.string(),
