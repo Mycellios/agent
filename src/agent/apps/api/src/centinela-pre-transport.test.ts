@@ -10,6 +10,7 @@ import { fileURLToPath } from "node:url";
 import { expect, it, onTestFinished, vi } from "vitest";
 import type { Claim } from "./centinela-pre-identity.js";
 import { type SplitHost, splitPreIssuer } from "./centinela-pre-issuer.js";
+import { mountPreIdentity } from "./centinela-pre-mount.js";
 import { listenPreIdentity } from "./centinela-pre-transport.js";
 
 const nonce = () => randomBytes(32).toString("hex");
@@ -103,7 +104,7 @@ async function signer(role: "issuer" | "mico") {
   };
 }
 
-async function setup(dropProof = false) {
+async function setup(dropProof = false, start = true) {
   const ledger = await mkdtemp(join(tmpdir(), "qa-pre-"));
   onTestFinished(() => rm(ledger, { recursive: true, force: true }));
   const { client, server } = await certificates(ledger);
@@ -167,7 +168,7 @@ async function setup(dropProof = false) {
   };
   const requestId = randomUUID();
   const channel = { ...server, requestId, clientFingerprint: fingerprint(client.cert) };
-  const { port } = await listenPreIdentity(host, reservation, channel);
+  const port = start ? (await listenPreIdentity(host, reservation, channel)).port : 0;
   onTestFinished(() => stop.abort());
   const ready = {
     port,
@@ -208,8 +209,101 @@ async function setup(dropProof = false) {
       req.end(raw);
     });
   }
-  return { post, host, findFirst, client, channel, ready, stop };
+  return {
+    post,
+    host,
+    findFirst,
+    client,
+    channel,
+    ready,
+    stop,
+    issuerPid: issuer.pid,
+    micoPid: mico.pid,
+  };
 }
+
+// These are supervisor contract tests with synthetic custody and tenant records.
+// UID isolation is checked separately in a disposable container.
+async function mountFixture() {
+  const { host, channel, ready, post, issuerPid, micoPid, findFirst } = await setup(false, false);
+  if (!issuerPid || !micoPid) throw Error("Missing fixture process");
+  const binding = {
+    requestId: ready.requestId,
+    reservationSha256: nonce(),
+    reservation: ready.reservation,
+    grantDigest: host.grantDigest,
+    reviewerKey: ready.reviewerKey,
+    clientFingerprint: channel.clientFingerprint,
+    serverFingerprint: ready.serverFingerprint,
+    operatorUid: 24003,
+    issuer: { pid: issuerPid, uid: 24001 },
+    mico: { pid: micoPid, uid: 24002 },
+  };
+  const current = vi.fn(async (requestId: string, nonce: string) => ({
+    ...binding,
+    requestId,
+    nonce,
+    active: true,
+  }));
+  const supervisor = {
+    ...host,
+    tls: channel,
+    issuer: { ...binding.issuer, certify: host.certify },
+    mico: { ...binding.mico, prove: host.prove },
+    current,
+  };
+  return { binding, supervisor, post, findFirst };
+}
+
+it("PRE mount rejects shared custody, incorrect pins and missing ownership before listening", async () => {
+  const { binding: b, supervisor: s, findFirst } = await mountFixture();
+  const mico = { ...b.mico, uid: b.issuer.uid };
+  await expect(
+    mountPreIdentity({ ...s, mico: { ...s.mico, ...mico } }, { ...b, mico }),
+  ).rejects.toThrow();
+  await expect(mountPreIdentity(s, { ...b, serverFingerprint: nonce() })).rejects.toThrow();
+  expect(findFirst).not.toHaveBeenCalled();
+  findFirst.mockResolvedValueOnce(null);
+  await expect(mountPreIdentity(s, b)).rejects.toThrow();
+  expect(s.current).not.toHaveBeenCalled();
+  s.current.mockImplementationOnce(async (requestId, nonce) => ({
+    ...b,
+    requestId,
+    nonce,
+    active: true,
+    reservationSha256: "0".repeat(64),
+  }));
+  await expect(mountPreIdentity(s, b)).rejects.toThrow();
+  expect(s.issuer.certify).not.toHaveBeenCalled();
+});
+
+it("PRE mount rechecks custody on lookup and withdraws the channel on revocation", async () => {
+  const { binding: b, supervisor: s, post } = await mountFixture();
+  const { port, close } = await mountPreIdentity(s, b);
+  onTestFinished(close);
+  const { requestId } = b;
+  const result = await post("issue", { requestId, nonce: nonce() }, port);
+  expect(result.code).toBe(200);
+  expect(s.issuer.certify).toHaveBeenCalledTimes(1);
+  expect(s.mico.prove).toHaveBeenCalledTimes(1);
+  const query = () =>
+    post(
+      "lookup",
+      { requestId, nonce: nonce(), claim: result.body.evidence.claim, session: null },
+      port,
+    );
+  expect((await query()).code).toBe(200);
+  s.current.mockImplementationOnce(async (requestId, nonce) => ({
+    ...b,
+    requestId,
+    nonce,
+    active: false,
+  }));
+  await expect(query()).rejects.toMatchObject({ code: "ECONNRESET" });
+  await expect(query()).rejects.toMatchObject({ code: "ECONNREFUSED" });
+  const nonces = s.current.mock.calls.map(([, n]) => n);
+  expect(new Set(nonces).size).toBe(nonces.length);
+});
 
 it("binds mTLS, reservation and nonce, then checks live identity and revocation", async () => {
   const { post, host, findFirst, channel, ready, stop } = await setup();

@@ -4838,6 +4838,8 @@ tenant-scoped ownership checks and two isolated SecretStore instances. Never
 derive trust from a model or message token. Check centinela-pre-issuer.test.ts.
 Keep the loopback PRE transport unmounted. Use separate signing processes and
 check centinela-pre-transport.test.ts with ephemeral certificates only.
+Use mountPreIdentity only from a private Linux PRE supervisor with authenticated
+peer credentials, a fresh custody source and independent Stop. Keep it out of startup.
 
 ### Private daily summaries
 
