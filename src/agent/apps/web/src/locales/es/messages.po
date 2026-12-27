@@ -22305,3 +22305,343 @@ msgstr "Vincular fuente"
 #: src/pages/routines/RoutinePrivateSource.tsx
 msgid "Could not confirm access. Reopen the routine to check it."
 msgstr "No se pudo confirmar el cambio de acceso. Vuelve a abrir la rutina para comprobarlo."
+
+#: src/pages/DashboardWorkspace.tsx
+msgid "Changes are only saved in this window."
+msgstr "Los cambios solo se guardan en esta ventana."
+
+#: src/pages/DashboardWorkspace.tsx
+msgid "Card moved"
+msgstr "Tarjeta movida"
+
+#: src/pages/DashboardWorkspace.tsx
+msgid "Card resized"
+msgstr "Tamaño de tarjeta cambiado"
+
+#: src/pages/DashboardWorkspace.tsx
+msgid "Update dashboard item “{key}” with the dashboard tool."
+msgstr "Actualiza el elemento «{key}» del panel con la herramienta dashboard."
+
+#: src/pages/DashboardWorkspace.tsx
+msgid "Use the dashboard tool to create a card or report about"
+msgstr "Usa la herramienta dashboard para crear una tarjeta o un informe sobre"
+
+#: src/pages/DashboardWorkspace.tsx
+msgid "Removed from dashboard"
+msgstr "Eliminado del panel"
+
+#: src/pages/DashboardWorkspace.tsx
+msgid "More options"
+msgstr "Más opciones"
+
+#: src/pages/DashboardWorkspace.tsx
+msgid "Ask Mico to update"
+msgstr "Pedir al Mico que lo actualice"
+
+#: src/pages/DashboardWorkspace.tsx
+msgid "Move earlier"
+msgstr "Mover antes"
+
+#: src/pages/DashboardWorkspace.tsx
+msgid "Move later"
+msgstr "Mover después"
+
+#: src/pages/DashboardWorkspace.tsx
+msgid "Standard"
+msgstr "Estándar"
+
+#: src/pages/DashboardWorkspace.tsx
+msgid "Wide"
+msgstr "Ancha"
+
+#: src/pages/DashboardWorkspace.tsx
+msgid "Tall"
+msgstr "Alta"
+
+#: src/pages/DashboardWorkspace.tsx
+msgid "Large"
+msgstr "Grande"
+
+#: src/pages/DashboardWorkspace.tsx
+msgid "Dashboard"
+msgstr "Panel"
+
+#: src/pages/DashboardWorkspace.tsx
+msgid "Open in a new window"
+msgstr "Abrir en una ventana nueva"
+
+#: src/pages/DashboardWorkspace.tsx
+msgid "Ask Mico"
+msgstr "Pedir al Mico"
+
+#: src/pages/DashboardWorkspace.tsx
+msgid "Cards"
+msgstr "Tarjetas"
+
+#: src/pages/DashboardWorkspace.tsx
+msgid "Some items could not be loaded."
+msgstr "No se han podido cargar algunos elementos."
+
+#: src/pages/DashboardWorkspace.tsx
+msgid "This dashboard item is unavailable."
+msgstr "Este elemento del panel no está disponible."
+
+#: src/pages/DashboardWorkspace.tsx
+msgid "What would you like to track?"
+msgstr "¿Qué quieres seguir?"
+
+#: src/pages/DashboardWorkspace.tsx
+msgid "Ask your Mico for a chart, a number, a note or a report."
+msgstr "Pide a tu Mico un gráfico, una cifra, una nota o un informe."
+
+#: src/pages/DashboardWorkspace.tsx
+msgid "Move card"
+msgstr "Mover tarjeta"
+
+#: src/pages/DashboardWorkspace.tsx
+msgid "Resize card"
+msgstr "Cambiar tamaño"
+
+#: src/pages/DashboardWorkspace.tsx
+msgid "Remove this item?"
+msgstr "¿Eliminar este elemento?"
+
+#: src/pages/DashboardWorkspace.tsx
+msgid "All versions will be deleted from the library and any shared link will stop working."
+msgstr "Se eliminarán todas las versiones de la biblioteca y dejará de funcionar cualquier enlace compartido."
+
+#: src/pages/DashboardWorkspace.tsx
+msgid "Could not remove this item."
+msgstr "No se ha podido eliminar este elemento."
+
+#: src/pages/DashboardWorkspace.tsx
+msgid "Chat messages · every 30 s"
+msgstr "Mensajes del chat · cada 30 s"
+
+#: src/pages/DashboardWorkspace.tsx
+msgid "Completed runs · every 30 s"
+msgstr "Ejecuciones completadas · cada 30 s"
+
+#: src/pages/DashboardWorkspace.tsx
+msgid "View data"
+msgstr "Ver datos"
+
+#: src/pages/DashboardWorkspace.tsx
+msgid "Feedback on “{title}” (v{version})"
+msgstr "Comentarios sobre «{title}» (v{version})"
+
+#: src/pages/DashboardWorkspace.tsx
+msgid "Add a comment…"
+msgstr "Añade un comentario…"
+
+#: src/pages/DashboardWorkspace.tsx
+msgid "Starts a turn with {name}. Usage charges may apply."
+msgstr "Inicia un turno con {name}. Puede tener coste."
+
+#: src/pages/DashboardWorkspace.tsx
+msgid "Feedback sent"
+msgstr "Comentarios enviados"
+
+#: src/pages/DashboardWorkspace.tsx
+msgid "Delivery unconfirmed. Check the chat before retrying."
+msgstr "Envío sin confirmar. Revisa el chat antes de reintentar."
+
+#: src/pages/DashboardWorkspace.tsx
+msgid "Could not save the draft on this device."
+msgstr "No se ha podido guardar el borrador en este dispositivo."
+
+#: src/pages/DashboardWorkspace.tsx
+msgid "Share report"
+msgstr "Compartir"
+
+#: src/pages/DashboardWorkspace.tsx
+msgid "View chart"
+msgstr "Ver gráfico"
+
+#: src/pages/DashboardWorkspace.tsx
+msgid "End"
+msgstr "Fin"
+
+#: src/pages/DashboardWorkspace.tsx
+msgid "Label"
+msgstr "Etiqueta"
+
+#: src/pages/DashboardWorkspace.tsx
+msgid "Tab moved"
+msgstr "Pestaña movida"
+
+#: src/pages/DashboardWorkspace.tsx
+msgid "Tab closed"
+msgstr "Pestaña cerrada"
+
+#: src/pages/DashboardWorkspace.tsx
+msgid "Reopen tab"
+msgstr "Reabrir pestaña"
+
+#: src/pages/DashboardWorkspace.tsx
+msgid "Chat messages"
+msgstr "Mensajes del chat"
+
+#: src/pages/DashboardWorkspace.tsx
+msgid "Completed runs"
+msgstr "Ejecuciones completadas"
+
+#: src/pages/DashboardWorkspace.tsx
+msgid "Open tasks"
+msgstr "Tareas abiertas"
+
+#: src/pages/DashboardWorkspace.tsx
+msgid "Model calls"
+msgstr "Llamadas al modelo"
+
+#: src/pages/DashboardWorkspace.tsx
+msgid "Refresh failed"
+msgstr "Error al actualizar"
+
+#: src/pages/DashboardWorkspace.tsx
+msgid "Add comment"
+msgstr "Añadir comentario"
+
+#: src/pages/DashboardWorkspace.tsx
+msgid "Some comments or choices refer to an earlier version. Review them before sending."
+msgstr "Hay comentarios u opciones de una versión anterior. Revísalos antes de enviar."
+
+#: src/pages/DashboardWorkspace.tsx
+msgid "Waiting for a new version…"
+msgstr "Esperando una versión nueva…"
+
+#: src/pages/DashboardWorkspace.tsx
+msgid "Messages with my Mico"
+msgstr "Mensajes con mi Mico"
+
+#: src/pages/DashboardWorkspace.tsx
+msgid "My goals this month"
+msgstr "Mis objetivos del mes"
+
+#: src/pages/DashboardWorkspace.tsx
+msgid "A weekly report"
+msgstr "Un informe semanal"
+
+#: src/pages/DashboardWorkspace.tsx
+msgid "Review feedback"
+msgstr "Revisar comentarios"
+
+msgid "Expand chart"
+msgstr "Ampliar"
+
+msgid "Interval start"
+msgstr "Inicio del intervalo"
+
+msgid "Interval end"
+msgstr "Fin del intervalo"
+
+msgid "Interval change"
+msgstr "Cambio"
+
+msgid "Average"
+msgstr "Media"
+
+msgid "Maximum"
+msgstr "Máximo"
+
+msgid "Password (optional)"
+msgstr "Contraseña (opcional)"
+
+msgid "8 to 128 characters. Send it separately."
+msgstr "De 8 a 128 caracteres. Envíala por separado."
+
+msgid "Password required for every visit."
+msgstr "Se necesita la contraseña en cada visita."
+
+msgid "Set password"
+msgstr "Establecer contraseña"
+
+msgid "Remove password"
+msgstr "Quitar contraseña"
+
+msgid "Anyone with this link will be able to open it."
+msgstr "Cualquiera con el enlace podrá abrirlo."
+
+msgid "Confirm removal"
+msgstr "Confirmar eliminación"
+
+msgid "Main card saved"
+msgstr "Tarjeta principal guardada"
+
+msgid "Set as main card"
+msgstr "Fijar como principal"
+
+msgid "Scheduled refresh"
+msgstr "Actualización programada"
+
+msgid "Only free, read-only API operations are available. The result stays private."
+msgstr "Solo se admiten consultas gratuitas de solo lectura. El resultado es privado."
+
+msgid "Could not load sources."
+msgstr "No se han podido cargar las fuentes."
+
+msgid "No eligible operations found."
+msgstr "No hay consultas disponibles."
+
+msgid "Fixed arguments (JSON)"
+msgstr "Parámetros fijos (JSON)"
+
+msgid "Numeric field"
+msgstr "Campo numérico"
+
+msgid "Interval in minutes (5–1440)"
+msgstr "Intervalo en minutos (5–1440)"
+
+msgid "Allow scheduled reads"
+msgstr "Autorizar consultas periódicas"
+
+msgid "Stop scheduled reads"
+msgstr "Detener consultas periódicas"
+
+msgid "Check the arguments, field and permissions."
+msgstr "Revisa los parámetros, el campo y los permisos."
+
+msgid "Awaiting first reading"
+msgstr "Esperando la primera lectura"
+
+msgid "Refresh paused"
+msgstr "Actualización en pausa"
+
+msgid "Sync unavailable. Changes remain on this device."
+msgstr "Sin conexión. Los cambios se conservan en este dispositivo."
+
+msgid "Another device saved changes. Choose which copy to keep."
+msgstr "Otro dispositivo guardó cambios. Elige qué copia conservar."
+
+msgid "Load saved copy"
+msgstr "Cargar copia guardada"
+
+msgid "Retry sync"
+msgstr "Reintentar sincronización"
+
+msgid "Apply my changes"
+msgstr "Aplicar mis cambios"
+
+msgid "API read"
+msgstr "Consulta de API"
+
+msgid "Existing routine"
+msgstr "Rutina existente"
+
+msgid "Last card update"
+msgstr "Última actualización de la tarjeta"
+
+msgid "Unlinking keeps the report and the routine’s schedule."
+msgstr "Al desvincular se conservan el informe y la programación de la rutina."
+
+msgid "No eligible private routines for this Mico."
+msgstr "Este Mico no tiene rutinas privadas disponibles."
+
+msgid "On future runs, this routine may update “{title}”. Its usual frequency and costs stay the same."
+msgstr "En sus próximas ejecuciones, esta rutina podrá actualizar «{title}». Se mantienen su frecuencia y sus costes habituales."
+
+msgid "Link routine"
+msgstr "Vincular rutina"
+
+msgid "Could not change the routine link."
+msgstr "No se pudo cambiar el vínculo de la rutina."

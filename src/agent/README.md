@@ -130,6 +130,12 @@ Connect. Users can add an HTTPS MCP server, Treg endpoint, or OpenAPI JSON docum
 **Integrations** without enabling either managed catalog. Connector credentials are encrypted on the
 server and are never returned by the API.
 
+For scheduled Dashboard readings, the OpenAPI author must explicitly declare
+`x-mycellios-cost-micros: 0` on the individual GET operation. Only use this for
+a free endpoint. Missing, invalid and nonzero prices are ineligible. Reimport
+older definitions to pick up the declaration. The owner still needs to select
+the operation and authorize its schedule on the card.
+
 Treg is usage-metered. Self-hosters supply their own Treg token; operators embedding Treg in a
 hosted product should review [Treg's integration terms](https://treg.to/integrate.md), which require
 a written agreement for hosted resale.

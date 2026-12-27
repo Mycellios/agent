@@ -6,11 +6,11 @@ export {
   BotShapePreview,
   DEFAULT_BOT_AVATAR_COLOR,
   defaultBotAvatarValue,
+  MicoEyePreview,
   parseBotAvatar,
   resolvePersonaColorDef,
   Wordmark,
 } from "./bot-avatar.js";
-export { MicoEyePreview } from "./bot-avatar.js";
 export * from "./components/ui/alert-dialog.js";
 export * from "./components/ui/badge.js";
 export * from "./components/ui/button.js";
@@ -40,6 +40,7 @@ export * from "./components/ui/separator.js";
 export * from "./components/ui/sheet.js";
 export * from "./components/ui/sidebar.js";
 export * from "./components/ui/skeleton.js";
+export { RangeSlider } from "./components/ui/slider.js";
 export * from "./components/ui/sonner.js";
 export * from "./components/ui/spinner.js";
 export * from "./components/ui/stepper.js";

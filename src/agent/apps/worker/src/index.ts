@@ -1,7 +1,7 @@
 import { withModelCapture } from "../../../scripts/rrhh/worker.mjs";
 import { reconcileLocalMemoryReviews } from "@mycellios/adapters";
 import { modelsDevCatalog, tailnetServiceFromEnv } from "@mycellios/adapters";
-import { createPcWaitReconciler, reconcileTaskReminders, reconcileThreadDeletions, sweepPcAwayNotices, WebPushService, webPushConfig, notificationChannels, liveActivityServiceFromEnv } from "@mycellios/adapters";
+import { refreshDashboards, createPcWaitReconciler, reconcileTaskReminders, reconcileThreadDeletions, sweepPcAwayNotices, WebPushService, webPushConfig, notificationChannels, liveActivityServiceFromEnv } from "@mycellios/adapters";
 import { setTimeout as sleep } from "node:timers/promises";
 import type { JobPublisher, JobWorkerHost } from "@mycellios/adapter-kit";
 import {
@@ -446,11 +446,18 @@ async function main() {
   });
   let stopHealth: (() => Promise<void>) | undefined;
   const shutdown = new AbortController();
+  let refreshing:Promise<void>|undefined;
+  const panelTimer=setInterval(()=>{
+    if(!refreshing)refreshing=refreshDashboards(prisma,stack.connector).catch(()=>{logger.warn("dashboard.refresh_failed");}).finally(()=>{refreshing=undefined;});
+  },30000);
+  panelTimer.unref();
   let stopping = false;
   const stop = async () => {
     if (stopping) return;
     stopping = true;
     shutdown.abort();
+    clearInterval(panelTimer);
+    await refreshing;
     try {
       await stopHealth?.();
       webPush.stop();

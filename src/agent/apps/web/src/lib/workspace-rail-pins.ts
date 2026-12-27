@@ -4,6 +4,7 @@ export const RAIL_PAGES = [
   "tasks",
   "schedule",
   "usage",
+  "dashboard",
   "activity",
   "files",
   "memory",

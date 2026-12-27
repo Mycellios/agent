@@ -231,13 +231,44 @@
   request. Verify hosted-app-presence, web-presence, preview-locator, TeamPresence
   tests and scripts/verify-hosted-webs-db.ts.
 
+- The personal Dashboard uses the dashboard tool in owner-initiated private chats.
+  Keep panel versions bound to the original run, Mico, conversation, owner and Space.
+  Only the owner shares a fixed report version through the artifact controls. Live
+  counts for messages, completed runs, model calls and open task chats refresh
+  without model calls or shell commands. Keep the dashboard snapshot header
+  private when serving a shared report. Preserve family-scoped drafts when a new
+  version arrives and keep earlier comments attached to their source version.
+  Scope synced layout and drafts to the owner and Space. Import device state
+  only into an empty revision. Preserve unsent changes on a revision conflict
+  and keep open tabs local. Preserve manual order and sizes in responsive grids.
+  Scheduled connector reads require explicit opt-in and a currently authorized,
+  free, read-only operation. Keep the last successful result on failure and
+  discard results after the source or its permissions change.
+  An explicit link authorizes only future timer runs of a private recurring routine
+  to update the selected report family. Recheck ownership, Space, Mico, routine
+  provenance and the current link at write time. Linking or unlinking must never
+  run, resume or reschedule a routine, or move the public version of a report.
+  Keep the decorative dot fields bounded, pause them offscreen and honor reduced
+  motion. Empty-panel suggestions only prefill a draft. Keep sample data in QA.
+  Keep the selected interval when expanding charts. Compute the change, mean
+  and maximum from non-null observations in the inclusive range of the primary
+  series. Show no statistics for fewer than two values.
+  Check both dashboard.test.ts suites, dashboard-layout.test.ts,
+  dashboard-interval.test.ts, artifact-shares
+  and node scripts/verify-dashboard-ui.mjs. Run npx tsx scripts/verify-dashboard-db.ts
+  for the isolated PostgreSQL migration, protected shares and scheduled reads.
+
 - Artifact share links follow specs/artifact-share-links/spec.md. Only the owner
   creates, moves or revokes a link from the Library (`artifacts.share/unshare`);
   Micos have no share or publish tool. One unguessable token per artifact family,
   pinned to the version shared; revocation and artifact deletion end it. The
   public `/api/shared/<token>` route is sessionless, mounted before CORS/auth,
-  reads in system context and keeps every response under `SHARED_ARTIFACT_CSP`
-  (opaque origin, no network, no forms, noindex). Render inline only the listed
+  reads in system context and keeps artifact content under `SHARED_ARTIFACT_CSP`
+  (opaque origin, no network, no forms, noindex). Only the password prompt may
+  submit a same-origin form. Keep protected tokens out of the public share table
+  so older readers cannot serve them after rollback. Verify the password on
+  each access and never include report metadata in the prompt.
+  Render inline only the listed
   safe types; everything else downloads. Verify artifact-shares and
   ArtifactShareButton tests plus scripts/verify-artifact-shares-db.ts.
 

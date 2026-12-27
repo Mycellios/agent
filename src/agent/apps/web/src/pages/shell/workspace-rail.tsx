@@ -11,6 +11,7 @@ import {
 import { Blocks, Globe, Pin } from "lucide-react";
 import {
   ActivityIcon,
+  DashboardIcon,
   BoardIcon,
   LibraryIcon,
   MemoryIcon,
@@ -55,6 +56,9 @@ type WorkspaceRailProps = {
   /** The open Mico: a This PC Mico's plan usage comes from its own PC's Codex. */
   activeBotId?: string;
   activity: boolean;
+  dashboard?: boolean;
+  hasDashboard?: boolean;
+  onDashboard?: () => void;
   library?: boolean;
   memory?: boolean;
   onMemory?: () => void;
@@ -95,12 +99,20 @@ function WorkspaceRailContent(props: WorkspaceRailProps) {
   const { t } = useLingui();
   const storeAvailable = hifaStoreEnabled();
   const desktop = desktopBridge();
-  const [pins, setPins] = useState(() => readRailPins(props.scope));
+  const [savedPins, setPins] = useState(() => readRailPins(props.scope));
+  const hiddenKey = railPinsKey(props.scope) + ":dashboard-hidden";
+  const readHidden = () => {
+    try { return localStorage.getItem(hiddenKey) === "1"; } catch { return false; }
+  };
+  const [hidden, setHidden] = useState(readHidden);
+  const pins: RailPage[] = !hidden && !savedPins.includes("dashboard") && (props.hasDashboard || props.dashboard)
+    ? [...savedPins, "dashboard"] : savedPins;
   const [menuOpen, setMenuOpen] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
   const anchor = useRef<{ getBoundingClientRect: () => DOMRect } | null>(null);
   useEffect(() => {
     const sync = (event: StorageEvent) => {
+      if (event.key === null || event.key === hiddenKey) setHidden(readHidden());
       if (event.key === null || event.key === railPinsKey(props.scope))
         setPins(readRailPins(props.scope));
     };
@@ -171,6 +183,9 @@ function WorkspaceRailContent(props: WorkspaceRailProps) {
       current: props.activity,
       extra: true,
     },
+    ...(props.onDashboard
+      ? [{ id: "dashboard" as const, label: t`Dashboard`, icon: DashboardIcon, action: props.onDashboard, current: props.dashboard, extra: true }]
+      : []),
     { id: "files", label: t`Library`, icon: LibraryIcon, action: props.onArtifacts, current: props.library, extra: true },
     ...(props.onMemory
       ? [{ id: "memory" as const, label: t`Memory`, icon: MemoryIcon, action: props.onMemory, current: props.memory, extra: true }]
@@ -191,6 +206,10 @@ function WorkspaceRailContent(props: WorkspaceRailProps) {
       : []),
   ];
   const togglePin = (id: RailPage, checked: boolean) => {
+    if (id === "dashboard") {
+      setHidden(!checked);
+      try { localStorage.setItem(hiddenKey, checked ? "0" : "1"); } catch { /* Window only */ }
+    }
     setPins((current) => {
       const next = checked
         ? [...current.filter((page) => page !== id), id]

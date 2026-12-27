@@ -5,7 +5,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({ getShare: vi.fn(), share: vi.fn(), unshare: vi.fn() }));
-vi.mock("../lib/space-rpc", () => ({ useSpaceRpc: () => ({ artifacts: { share: mocks.share, unshare: mocks.unshare } }) }));
+vi.mock("../lib/space-rpc", () => ({ useSpaceRpc: () => ({ artifacts: { getShare:mocks.getShare, share: mocks.share, unshare: mocks.unshare } }) }));
 vi.mock("../lib/query", () => ({
   useSpaceQueries: () => ({
     artifacts: {
@@ -81,4 +81,14 @@ it("stops sharing the whole family", async () => {
   await click("Stop sharing");
   expect(mocks.unshare).toHaveBeenCalledWith({ artifactId: "v1" });
   expect(button("Create link")).toBeTruthy();
+});
+
+it("keeps the pin when removing protection and asks before publishing",async()=>{
+  mocks.getShare.mockResolvedValue({token:TOKEN,artifactId:"v1",version:1,protected:true,updatedAt:""});
+  await render();await click("Share");
+  await click("Remove password");
+  expect(mocks.share).not.toHaveBeenCalled();
+  mocks.share.mockResolvedValue({token:TOKEN,artifactId:"v1",version:1,protected:false,updatedAt:""});
+  await click("Confirm removal");
+  expect(mocks.share).toHaveBeenCalledWith({artifactId:"v1",password:null});
 });

@@ -89,6 +89,9 @@ export const ENCRYPTED_MODELS: Record<string, ModelSpec> = {
     space: { column: "spaceId" },
     ownerRelation: "user",
   },
+  DashboardState: { table: "dashboard_states", fields: { value: { plainKeys: new Set() } }, space: { column: "spaceId" }, ownerRelation: "user" },
+  DashboardDraft: { table: "dashboard_drafts", fields: { value: { plainKeys: new Set() } }, space: { column: "spaceId" }, ownerRelation: "user" },
+  DashboardItem: { table: "dashboard_items", fields: { value: { plainKeys: new Set() } }, space: { column: "spaceId" }, ownerRelation: "user" },
   HostedWebDoc: {
     table: "hosted_web_docs",
     fields: { value: { plainKeys: new Set() } },
