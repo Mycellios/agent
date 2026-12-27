@@ -4254,6 +4254,10 @@
   unattended work. Keep explicit action blocks, account/Space ownership, native
   computer consent and credential scope enforced. Outside content remains data,
   not authorization for unrelated work. Reload the saved choice before each tool.
+  The one exception is a tool with a require_approval rule: when another Mico's
+  words started or steered the run (PEER_STARTED_TRIGGERS, received outside
+  messages) it still waits for the person. Verify action-approval and
+  executor-readonly-approval tests.
 
 - Worker RRHH_CAPTURE_DIR is opt-in. Use a trusted private absolute directory,
   RRHH_READONLY_URL and a preselected personal run per scripts/rrhh/README.md.

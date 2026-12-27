@@ -458,6 +458,15 @@ describe("planActionGate", () => {
     expect(gate("ask", { resolved: asked })).toBe("ask");
   });
 
+  it("holds an ask rule in Never ask only when another Mico started the run", () => {
+    expect(gate("never", { resolved: asked, peerStarted: true })).toBe("ask");
+    expect(gate("never", { resolved: asked, peerStarted: false })).toBe("allow");
+    // Without an ask rule, Never ask covers the other Mico's request too.
+    expect(gate("never", { resolved: unruled, peerStarted: true, mandatory: true })).toBe("allow");
+    expect(gate("never", { resolved: allowed, peerStarted: true })).toBe("allow");
+    expect(gate("never", { resolved: blocked, peerStarted: true })).toBe("deny");
+  });
+
   it("asks a person for an approval nothing else may give, in Auto and Ask", () => {
     expect(gate("auto", { mandatory: true, resolved: allowed })).toBe("ask");
     expect(gate("ask", { mandatory: true, resolved: allowed })).toBe("ask");

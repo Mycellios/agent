@@ -7523,6 +7523,9 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
             reviewOnly: connectorReadGated,
             checkerConfigured,
             newDestination: siteGate === "new",
+            peerStarted:
+              approvalResolved.source === "require_approval" &&
+              ((!ownerStartedRun && PEER_STARTED_TRIGGERS.has(run.trigger)) || (await receivedOutsideMessage())),
           });
           if (plan === "deny") {
             return {
@@ -14587,6 +14590,11 @@ export const MEMBER_RUN_TOOL_NAMES: ReadonlySet<string> = new Set([
   "search_history",
   "read_history",
   "skill_read",
+]);
+
+/** Runs whose prompt another Mico wrote: a request, an answer, group work or delegated work. */
+const PEER_STARTED_TRIGGERS: ReadonlySet<string> = new Set([
+  "bot_message", "follow_up", "task_return", "task_report", "delegated_task",
 ]);
 
 export function selectBuiltinToolsForRun(options: {

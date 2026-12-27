@@ -564,6 +564,8 @@ export type AutoReviewJudgeDecision = "pass" | "ask" | "error";
  * The gate after rule resolution. Explicit blocks refuse in every mode. Never ask is the
  * account owner's standing approval choice, including resumed and unattended runs. It does
  * not override tool availability, ownership, credential scope or native computer consent.
+ * The one exception: a tool the owner marked "ask first" still asks when another Mico's words
+ * started or steered the run, because then the owner did not ask for the action.
  * In Auto and Ask, mandatory actions still require a person; other consequential actions
  * follow the approval model or ask when no checker is configured.
  */
@@ -581,9 +583,14 @@ export function planActionGate(input: {
   checkerConfigured: boolean;
   /** A fetch to a site the run was not given (see outboundSiteGate). */
   newDestination?: boolean;
+  /** Another Mico's words started or steered this run, so the person did not ask for the action. */
+  peerStarted?: boolean;
 }): "ask" | "allow" | "judge" | "deny" {
   if (input.resolved.decision === "deny") return "deny";
-  if (input.mode === "never") return "allow";
+  // Never ask covers what the person asks for. A tool they marked "ask first" still waits for them
+  // when another Mico is the one asking.
+  if (input.mode === "never")
+    return input.peerStarted && input.resolved.source === "require_approval" ? "ask" : "allow";
   if (input.mandatory) return "ask";
   if (input.resolved.decision === "ask") return "ask";
   const review = input.mode === "auto" && input.checkerConfigured ? "judge" : "ask";
