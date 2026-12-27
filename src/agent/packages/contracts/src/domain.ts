@@ -1074,7 +1074,9 @@ export function memoryNotePath(input: string): string | null {
   const parts = input
     .replace(/\\/g, "/")
     .split("/")
-    .map((part) => part.trim().replace(/[\u0000-\u001f\u007f<>:"|?*[\]#^]/g, ""))
+    .map((part) => Array.from(part.trim())
+      .filter((char) => char.charCodeAt(0) >= 32 && char.charCodeAt(0) !== 127)
+      .join("").replace(/[<>:"|?*[\]#^]/g, ""))
     .filter(Boolean);
   if (!parts.length || parts.some((part) => part === "." || part === ".." || part.startsWith("."))) return null;
   if (parts[0]!.toLowerCase() === "tasks") return null;

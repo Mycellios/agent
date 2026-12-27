@@ -177,6 +177,7 @@ describe("memoryNotePath", () => {
   });
 
   it("drops characters that break links", () => {
+    expect(memoryNotePath("a\u0000\u001f\u007f ñ🌱")).toBe("a ñ🌱.md");
     expect(memoryNotePath("plan [v2] #1|x")).toBe("plan v2 1x.md");
   });
 });

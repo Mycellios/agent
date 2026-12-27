@@ -782,6 +782,10 @@ function eventWaitForModel(wait: EventWaitView, currentThreadId: string) {
   };
 }
 
+function hasAsciiControl(text: string): boolean {
+  return Array.from(text).some((char) => char.charCodeAt(0) < 32 || char.charCodeAt(0) === 127);
+}
+
 const READ_ONLY_AGENT_TOOLS = new Set([
   "app_read",
   "app_db_read",
@@ -5220,7 +5224,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
         const automaticAccount = main ? main.automatic === true : await isAutomaticModelAccount(deps.prisma, run);
         const readPcSessions = (resume = false) => startedEarly(async () => {
           const signal = AbortSignal.any([context.signal, AbortSignal.timeout(4_000)]);
-          let state;
+          let state: Awaited<ReturnType<NonNullable<typeof deps.sandbox.nativeEngineState>>> | undefined;
           try {
             state = await deps.sandbox.nativeEngineState?.({
               ...context, signal, ...(resume ? { resumeQuotaCheckpoint: true as const } : {}),
@@ -8304,7 +8308,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
               const refused = url ? browserTabsRefusedAddress(url) : "not_web_page";
               if (refused === "not_web_page") return { error: "chrome_navigate needs an http(s) address." };
               if (refused) return { error: "This site is never opened by Micos in the person's Chrome (Mycellios itself, the Chrome Web Store or a password manager)." };
-              let request;
+              let request: ReturnType<typeof parseBrowserTabsRequest>;
               try {
                 request = parseBrowserTabsRequest({
                   op: "navigate", url, mico: chromeMicoShown,
@@ -8321,7 +8325,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
                 ...(request.newTab ? { newTab: true as const } : {}),
               }, context.signal);
             }
-            let request;
+            let request: ReturnType<typeof parseBrowserTabsRequest>;
             try {
               request = parseBrowserTabsRequest({ op: "act", tab: args.tab, actions: args.actions, mico: chromeMicoShown });
             } catch {
@@ -11131,7 +11135,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
           const capture = pendingTurnCheckpoints.get(executionId);
           if (!capture) return Promise.resolve(undefined);
           pcPauseDevice = device;
-          return pcPause = (async (): Promise<ApprovalPausedToolResult | undefined> => {
+          pcPause = (async (): Promise<ApprovalPausedToolResult | undefined> => {
             try {
               const saved = JSON.parse(capture());
               saved.effectOccurrences = effectOccurrences;
@@ -11165,6 +11169,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
               terminate: true,
             };
           })();
+          return pcPause;
         };
 
         const pluginLine = memberRun
@@ -12093,7 +12098,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
                 ...(computerKind === "desktop" ? {} : {
                   onNextPrompt: async (text: string | null) => {
                     const raw = typeof text === "string" ? text.trim() : "";
-                    const value = raw && raw.length <= 240 && !/[\u0000-\u001f\u007f]/.test(raw) &&
+                    const value = raw && raw.length <= 240 && !hasAsciiControl(raw) &&
                       !/^none[.!]?$/i.test(raw) && !containsSecret(raw, runSecrets) ? raw : null;
                     try {
                       const event = await withTransactionRetry(() => deps.prisma.$transaction(tx =>
@@ -12780,7 +12785,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
               if (!(await renewRunLease(deps, runId, workerId, fence, loopsTurn))) return;
               // Ask cards and their notifications are kept: hide a location card answer there too.
               const safeAskText = (text: string) => hideLocation(redactSecrets(text, runSecrets));
-              let studioCard;
+              let studioCard: ReturnType<typeof studioOffer> | undefined;
               if (event.appLaunch) {
                 if (event.appLaunch.appId !== DEMO_VIDEO_APP_ID || !tools.some(tool => tool.name === OFFER_APP_TOOL) ||
                     event.plan || event.actions || event.questions || event.location)
@@ -13120,7 +13125,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
               nativeNextPromptPending = event.nextPromptPending === true;
               if (suggestNextPrompt && event.nextPrompt !== undefined) {
                 const value = typeof event.nextPrompt === "string" ? event.nextPrompt.trim() : "";
-                nativeNextPrompt = value && value.length <= 240 && !/[\u0000-\u001f\u007f]/.test(value) &&
+                nativeNextPrompt = value && value.length <= 240 && !hasAsciiControl(value) &&
                   !/^none[.!]?$/i.test(value) && !containsSecret(value, runSecrets) ? value : null;
               }
               recordExplicitNoResponse(event.text ?? "");
