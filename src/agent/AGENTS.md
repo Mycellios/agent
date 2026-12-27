@@ -4498,6 +4498,7 @@
   mint display credits from timers, purchases, promotions or unconfirmed jobs.
   Verified browser work requests a wallet refresh in bounded one-second bursts;
   only authenticated wallet deltas can change the displayed earned balance.
+  The optional sidebar balance returns null for local users without an owned connection or OIDC link.
   Preserve sanitized authority 401/403 statuses through the adapter and RPC so
   revoked sessions clear stale balances, without exposing response diagnostics.
   Contribution activation uses `motion/mini`; cancel all playback controls and
