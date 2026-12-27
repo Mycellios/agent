@@ -4851,6 +4851,8 @@ tenant-scoped ownership checks and two isolated SecretStore instances. Never
 derive trust from a model or message token. Check centinela-pre-issuer.test.ts.
 Prepare enrollment only in the private administrator process with authenticated
 owner approval for the exact grant and independent issuer and reviewer key pins.
+Keep approvePreEnrollment private to the PRE account service. Require a fresh
+owner session and an explicit same-origin decision. Never forward session cookies.
 Keep the loopback PRE transport unmounted. Use separate signing processes and
 check centinela-pre-transport.test.ts with ephemeral certificates only.
 Use mountPreIdentity only from a private Linux PRE supervisor with authenticated

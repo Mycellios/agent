@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { EncryptedSecretStore } from "@mycellios/adapters";
 import { expect, it, onTestFinished, vi } from "vitest";
+import { approvePreEnrollment } from "./centinela-pre-account.js";
 import { verifyPreMicoIdentity } from "./centinela-pre-identity.js";
 import { type PreIssuerHost, preMicoIssuer, preparePreEnrollment } from "./centinela-pre-issuer.js";
 
@@ -237,4 +238,79 @@ it("rejects approval for another account, record, action or time and withdrawal 
   });
   await expect(preparePreEnrollment(admin, grant)).rejects.toThrow();
   await expect(preparePreEnrollment(admin, grant)).rejects.toThrow();
+});
+
+async function accountFixture() {
+  const { admin, grant, receipt, grantData } = await enrollmentFixture();
+  const origin = "https://pre.invalid";
+  const session = {
+    user: { id: grant.userId, emailVerified: true },
+    session: {
+      userId: grant.userId,
+      createdAt: new Date(Date.now() - 1000),
+      expiresAt: new Date(Date.now() + 60000),
+    },
+  };
+  const getSession = vi.fn(async () => session);
+  const host = {
+    ...admin,
+    ownerId: grant.userId,
+    origin,
+    auth: { getSession } as unknown as Parameters<typeof approvePreEnrollment>[0]["auth"],
+  };
+  const request = (headers: Record<string, string> = {}, digest = receipt.grantDigest) => {
+    const body = JSON.stringify({ action: receipt.action, grantDigest: digest });
+    return new Request(`${origin}/private/centinela-pre/enroll`, {
+      method: "POST",
+      body,
+      headers: {
+        origin,
+        "sec-fetch-site": "same-origin",
+        "content-type": "application/json",
+        "content-length": String(body.length),
+        cookie: "fixture=1",
+        ...headers,
+      },
+    });
+  };
+  return { host, grant, request, session, getSession, grantData };
+}
+
+it("binds the exact PRE decision to a fresh account lookup without renewal or cached claims", async () => {
+  const { host, grant, request, getSession, grantData } = await accountFixture();
+  expect((await approvePreEnrollment(host, grant, request())).data).toBe(grantData);
+  expect(getSession).toHaveBeenCalledWith({
+    headers: expect.any(Headers),
+    query: { disableCookieCache: true, disableRefresh: true },
+  });
+  await expect(approvePreEnrollment(host, grant, request())).rejects.toThrow();
+});
+
+it("excludes foreign origins, demo and bearer channels and changed grants before account lookup", async () => {
+  const { host, grant, request, getSession } = await accountFixture();
+  for (const key of [
+    "origin",
+    "authorization",
+    "x-mycellios-demo-event",
+    "sec-fetch-site",
+    "content-length",
+  ]) {
+    await expect(approvePreEnrollment(host, grant, request({ [key]: "other" }))).rejects.toThrow();
+  }
+  await expect(approvePreEnrollment(host, grant, request({}, "0".repeat(64)))).rejects.toThrow();
+  expect(getSession).not.toHaveBeenCalled();
+});
+
+it("denies missing, wrong, expired and stale personal sessions", async () => {
+  const { host, grant, request, getSession, session } = await accountFixture();
+  for (const result of [
+    null,
+    { ...session, user: { ...session.user, id: "other" } },
+    { ...session, user: { ...session.user, emailVerified: false } },
+    { ...session, session: { ...session.session, expiresAt: new Date(0) } },
+    { ...session, session: { ...session.session, createdAt: new Date(0) } },
+  ]) {
+    getSession.mockResolvedValueOnce(result as typeof session);
+    await expect(approvePreEnrollment(host, grant, request())).rejects.toThrow();
+  }
 });

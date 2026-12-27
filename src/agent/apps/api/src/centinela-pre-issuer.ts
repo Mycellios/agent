@@ -108,7 +108,7 @@ export function preparePreEnrollment(host: PreEnrollmentHost, proposal: unknown)
         approved <= Date.now() &&
         Date.now() - approved < 120000,
     );
-    await consume(host.ledger, hash("sha256", "centinela-pre-enroll:" + g.generation));
+    await consume(host.ledger, hash("sha256", `centinela-pre-enroll:${g.generation}`));
     signal.throwIfAborted();
     await checkOwner(host.prisma, g);
     signal.throwIfAborted();

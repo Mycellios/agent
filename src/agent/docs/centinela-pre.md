@@ -127,7 +127,18 @@ con el servicio de cuentas antes de solicitar otra decisión.
 
 El resultado contiene el JSON canónico y su huella para cotejo. La función
 no publica el archivo, no fija la confianza del custodio y no da de alta
-ninguna conexión. Falta conectar el servicio de cuentas en el entorno real.
+ninguna conexión. El adaptador privado `approvePreEnrollment` está sin montar. El responsable
+de cuentas debe aportar una instancia de Better Auth exclusiva de PRE, el
+identificador personal del propietario acreditado y el origen HTTPS privado
+fijado en configuración. No usar cuentas de prueba, credenciales de Live ni
+el origen declarado por el cliente. El navegador debe mostrar el registro
+completo antes de confirmar y enviar a `/private/centinela-pre/enroll` un POST
+del mismo origen, JSON compacto con `action` y `grantDigest` en ese orden,
+con longitud explícita. Limitar el cuerpo antes de leerlo. La consulta local
+de cuenta exige correo verificado y sesión de menos de 120 segundos, sin
+caché ni renovación. No registrar cookies ni reenviar la petición. El proceso
+privado conserva el resultado para el administrador, sin devolverlo al navegador.
+Faltan el montaje y la confirmación real del propietario.
 La aprobación de este registro no sustituye la de cada objeto Git en Frame.
 
 Fijar `grantDigest` (SHA-256 hexadecimal de los bytes exactos) en configuración
