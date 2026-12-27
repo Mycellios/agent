@@ -5,10 +5,12 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { DesktopUpdateState, MycelliosDesktopUpdate } from "@mycellios/contracts";
 import {
   AuthServiceError,
+  canRegisterPasskey,
   completePasswordReset,
   consumeRecoveryRedirect,
   EmailConfirmationRequired,
   loadAuthConfig,
+  registerPasskey,
   requestEmailCode,
   requestPasswordReset,
   restoreAuthSession,
@@ -19,13 +21,15 @@ import {
 } from "./auth";
 import { OAuthConsent } from "./OAuthConsent";
 import { mountTurnstile } from "../../../../../contracts/browser-turnstile.mjs";
-import { getOAuthAuthorization, OAuthConsentError, restartExpiredAuthorization } from "./oauth-consent";
+import { decideOAuthAuthorization, getOAuthAuthorization, OAuthConsentError, restartExpiredAuthorization } from "./oauth-consent";
 
 vi.mock("../../../../../contracts/browser-turnstile.mjs", { spy: true });
 
 vi.mock("./auth", async (original) => ({
   ...(await original<typeof import("./auth")>()),
   loadAuthConfig: vi.fn(),
+  canRegisterPasskey: vi.fn(),
+  registerPasskey: vi.fn(),
   consumeRecoveryRedirect: vi.fn(),
   requestEmailCode: vi.fn(),
   requestPasswordReset: vi.fn(),
@@ -156,7 +160,11 @@ it("checks, downloads and acknowledges a Desktop restart from hosted sign-in wit
   });
 
   await render();
+  await click("Continue with email");
   expect(await prepare?.()).toBe(true);
+  expect(vi.mocked(mountTurnstile)).not.toHaveBeenCalled();
+  await submitField("email", "new@example.test");
+  await act(async () => vi.mocked(mountTurnstile).mock.lastCall![3]());
   expect(host.querySelector<HTMLButtonElement>('form button[type="submit"]')?.disabled).toBe(true);
   expect(restart).not.toHaveBeenCalled();
   await click("Check for Desktop updates");
@@ -492,6 +500,7 @@ it("uses one email code field and continues the same OAuth authorization", async
   vi.mocked(requestEmailCode).mockResolvedValue(undefined);
   vi.mocked(verifyEmailCode).mockResolvedValue(session);
   await render();
+  await click("Continue with email");
   expect(host.querySelector('[name="email"]')?.getAttribute("autocomplete")).toBe("username");
   expect(host.querySelector('[name="password"]')).toBeNull();
   await submitField("email", "new@example.test");
@@ -500,7 +509,6 @@ it("uses one email code field and continues the same OAuth authorization", async
   const onToken = vi.mocked(mountTurnstile).mock.lastCall?.[2];
   expect(onToken).toBeDefined();
   await act(async () => onToken!("fixture-token"));
-  await submitField("email", "new@example.test");
   expect(requestEmailCode).toHaveBeenCalledWith(codeConfig, "new@example.test", "fixture-token");
   const code = host.querySelector('[name="code"]');
   expect(code?.getAttribute("autocomplete")).toBe("one-time-code");
@@ -513,12 +521,58 @@ it("uses one email code field and continues the same OAuth authorization", async
   expect(getOAuthAuthorization).toHaveBeenCalledWith(expect.anything(), session, "fixture-authorization-12345");
 });
 
+const enrollmentConfig = { ...config, emailCodeEnabled: true };
+
+async function reachEnrollment() {
+  vi.mocked(loadAuthConfig).mockResolvedValue(enrollmentConfig);
+  vi.mocked(canRegisterPasskey).mockReturnValueOnce(true);
+  vi.mocked(requestEmailCode).mockResolvedValue(undefined);
+  vi.mocked(verifyEmailCode).mockResolvedValue(session);
+  await render();
+  await click("Continue with email");
+  await submitField("email", "new@example.test");
+  await submitField("code", "123456");
+  expect(host.querySelector(".login-options h1")?.textContent).toBe("Create a passkey");
+  expect(host.querySelector(".login-scene")).not.toBeNull();
+  expect(getOAuthAuthorization).not.toHaveBeenCalled();
+  expect(registerPasskey).not.toHaveBeenCalled();
+}
+
+it("waits for passkey creation before presenting OAuth consent", async () => {
+  let complete!: () => void;
+  vi.mocked(registerPasskey).mockImplementationOnce(() => new Promise<void>(resolve => { complete = resolve; }));
+  await reachEnrollment();
+  await click("Create passkey");
+  expect(registerPasskey).toHaveBeenCalledWith(enrollmentConfig, session);
+  expect(host.querySelector<HTMLButtonElement>(".login-secondary")?.disabled).toBe(true);
+  expect(getOAuthAuthorization).not.toHaveBeenCalled();
+  await act(async () => complete());
+  expect(host.querySelector("h1")?.textContent).toBe("Authorize access");
+  expect(decideOAuthAuthorization).not.toHaveBeenCalled();
+});
+
+it.each(["retry", "skip"])("allows %s after passkey creation is cancelled", async (action) => {
+  vi.mocked(registerPasskey).mockRejectedValueOnce(new DOMException("private detail", "NotAllowedError"));
+  await reachEnrollment();
+  await click("Create passkey");
+  expect(host.querySelector("[role='alert']")?.textContent).toContain("Try again");
+  expect(host.textContent).not.toContain("private detail");
+  expect(getOAuthAuthorization).not.toHaveBeenCalled();
+  await click(action === "retry" ? "Create passkey" : "Not now");
+  expect(registerPasskey).toHaveBeenCalledTimes(action === "retry" ? 2 : 1);
+  expect(verifyEmailCode).toHaveBeenCalledTimes(1);
+  expect(getOAuthAuthorization).toHaveBeenCalledWith(expect.anything(), session, "fixture-authorization-12345");
+  expect(host.querySelector("h1")?.textContent).toBe("Authorize access");
+  expect(decideOAuthAuthorization).not.toHaveBeenCalled();
+});
+
 it("recovers after an accepted email code without asking for a second code", async () => {
   vi.mocked(loadAuthConfig).mockResolvedValue({ ...config, emailCodeEnabled: true });
   vi.mocked(requestEmailCode).mockResolvedValue(undefined);
   vi.mocked(verifyEmailCode).mockResolvedValue(session);
   vi.mocked(getOAuthAuthorization).mockRejectedValueOnce(new OAuthConsentError(503));
   await render();
+  await click("Continue with email");
   await submitField("email", "new@example.test");
   await submitField("code", "123456");
 
@@ -549,6 +603,7 @@ it("offers only email codes even when legacy providers are configured or a reset
     providers: { email: true, google: true, twitter: true },
   });
   await render();
+  await click("Continue with email");
   const emailField = host.querySelector<HTMLInputElement>('input[name="email"]');
   expect(emailField?.getAttribute("autocomplete")).toBe("username");
   expect(emailField?.labels?.[0]?.textContent).toBe("Email address");
@@ -559,4 +614,51 @@ it("offers only email codes even when legacy providers are configured or a reset
   expect(host.querySelector('[name="password"]')).toBeNull();
   expect(host.textContent).not.toMatch(/password|Create account|Google|Continue with X/i);
   expect(consumeRecoveryRedirect).not.toHaveBeenCalled();
+});
+
+it("waits for an explicit resend and a fresh challenge, without interrupting code entry", async () => {
+  vi.useFakeTimers();
+  try {
+    const codeConfig = { ...config, emailCodeEnabled: true, turnstileSiteKey: "fixture-site-key" };
+    vi.mocked(loadAuthConfig).mockResolvedValue(codeConfig);
+    vi.mocked(requestEmailCode).mockResolvedValue(undefined);
+    await render();
+    await click("Continue with email");
+    const challenge = vi.mocked(mountTurnstile);
+    expect(challenge).not.toHaveBeenCalled();
+    await submitField("email", "new@example.test");
+    await act(async () => challenge.mock.lastCall![2]("first-token"));
+    expect(host.querySelector(".login-captcha")).toBeNull();
+    await act(async () => { vi.advanceTimersByTime(59_000); });
+    expect(host.textContent).toContain("Resend in 1s");
+    await act(async () => { vi.advanceTimersByTime(1_000); });
+    await click("Send another code");
+    expect(requestEmailCode).toHaveBeenCalledTimes(1);
+    await act(async () => challenge.mock.lastCall![3]());
+    expect(requestEmailCode).toHaveBeenCalledTimes(1);
+    await click("Retry");
+    await act(async () => challenge.mock.lastCall![2]("fresh-token"));
+    expect(requestEmailCode).toHaveBeenCalledTimes(2);
+    expect(requestEmailCode).toHaveBeenLastCalledWith(codeConfig, "new@example.test", "fresh-token");
+    expect(host.querySelector(".login-captcha")).toBeNull();
+    expect(host.textContent).toContain("Resend in 60s");
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it("cancels the pending send when the email changes during verification", async () => {
+  vi.mocked(loadAuthConfig).mockResolvedValue({ ...config, emailCodeEnabled: true, turnstileSiteKey: "fixture-site-key" });
+  await render();
+  await click("Continue with email");
+  await submitField("email", "first@example.test");
+  const input = host.querySelector<HTMLInputElement>('[name="email"]')!;
+  const setValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+  await act(async () => {
+    setValue.call(input, "second@example.test");
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  expect(host.querySelector(".login-captcha")).toBeNull();
+  expect(requestEmailCode).not.toHaveBeenCalled();
+  expect(input.value).toBe("second@example.test");
 });

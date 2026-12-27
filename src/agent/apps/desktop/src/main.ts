@@ -785,6 +785,10 @@ function createWindow(url: string, partition: string | null, restoreCloudRendere
   // Hoisted for loopback OAuth capture so MCP/in-app localhost callbacks are skipped.
   const appOrigin = targetOrigin ?? safeOrigin(url);
   win.webContents.setWindowOpenHandler(({ url: childUrl, frameName }) => {
+    if (appOrigin === "https://www.mycellios.com" && childUrl === appOrigin + "/oauth/consent?request_code=1") {
+      void shell.openExternal(childUrl).catch(error => reportDesktopError(error, "desktop.externalLink"));
+      return { action: "deny" };
+    }
     if (shouldOpenInAppPopup(appOrigin, childUrl, frameName)) {
       return {
         action: "allow",
