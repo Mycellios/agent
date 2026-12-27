@@ -17,6 +17,7 @@ vi.mock("@lingui/core/macro", () => ({
   t: (strings: TemplateStringsArray, ...values: unknown[]) => String.raw(strings, ...values),
 }));
 vi.mock("@lingui/react/macro", () => ({
+  Trans: ({ children }: { children: ReactNode }) => children,
   useLingui: () => ({ t: (strings: TemplateStringsArray, ...values: unknown[]) => String.raw(strings, ...values) }),
 }));
 vi.mock("../../components/RosterMessagePreview", () => ({
@@ -303,5 +304,34 @@ it("keeps mobile favorites, actions and conversations separate from opening a ch
     await act(() => root.unmount());
     host.remove();
     vi.unstubAllGlobals();
+  }
+});
+
+it("says what a resting Mico waits for, and nothing once it has something newer", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const host = document.createElement("div");
+  const root = createRoot(host);
+  const eventWait = { count: 1, kind: "routine", routineName: "Nightly report" };
+  const draw = (extra: object, mobile = false) => act(() => {
+    const space = { id: "home", name: "Home", botSections: [], groups: [], bots: [{ id: "bruno", name: "Bruno", spaceId: "home",
+      status: "idle", preview: "Last reply", color: "blue", sectionId: null, pinned: false, eventWait, ...extra }] } as unknown as Space;
+    const props = { sidebarGroups: sidebarGroupsForSpace(space, "", { pinned: "Pinned", unassigned: "Unassigned", micos: "Micos" }),
+      botSections: [], activeSpaceId: "home", bootstrapMe: { spaceId: "home" }, userId: "owner", mobile,
+      conversationClient: () => ({ development: { list: async () => [] }, tasks: { overview: async () => [] } }),
+      collapsedSidebarSections: new Set<string>(), dismissedRunErrorIds: new Set<string>() } as unknown as ComponentProps<typeof SidebarRoster>;
+    root.render(<SidebarRoster {...props} />);
+  });
+  const line = () => host.querySelector("[data-roster-wait]")?.textContent;
+  try {
+    for (const mobile of [false, true]) {
+      await draw({}, mobile);
+      expect(line()).toBe("Waiting for “Nightly report”");
+      for (const newer of [{ status: "waiting_input" }, { status: "running" }, { unread: true }, { eventWait: undefined }]) {
+        await draw(newer, mobile);
+        expect(line()).toBeUndefined();
+      }
+    }
+  } finally {
+    await act(() => root.unmount());
   }
 });

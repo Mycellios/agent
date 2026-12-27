@@ -6,7 +6,8 @@ import { useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { ConversationsPane } from "../../src/components/ConversationsPane";
 
-import { OpenWaits } from "../../src/components/OpenWaits";
+import { ConversationWaitRow } from "../../src/components/ConversationWaitRow";
+import { useConversationWaits } from "../../src/lib/conversation-waits";
 import { SideConversationView } from "../../src/components/SideConversationView";
 import { closeBeside, openBeside, showBeside, updateBeside, useBeside } from "../../src/lib/conversation-pane";
 import type { RpcClient } from "../../src/lib/rpc";
@@ -88,6 +89,13 @@ const bind = (threadId: string) => ({ threads: {
   send: async () => ({ taskId: "task", runId: "run", seq: 2 }),
 } }) as unknown as RpcClient;
 
+function MainWaits() {
+  const { waits: listed, cancel } = useConversationWaits({ rpc, botId: "mico", threadId: "main", refreshKey: "fixture" });
+  return <div data-testid="fixture-waits" className="mx-auto max-w-[42rem]">
+    {listed.map(wait => <ConversationWaitRow key={wait.waitId} wait={wait} botId="mico" botName="Existing Mico" onCancel={cancel} />)}
+  </div>;
+}
+
 function MobileHeader({ space, unread, onMarkAllRead }: { space: Space; unread: boolean; onMarkAllRead: () => void }) {
   const [create, setCreate] = useState(false);
   const activity = useActivityFeed(rpc, { spaceId, bots: space.bots, groups: [] });
@@ -122,6 +130,7 @@ function Preview() {
         updatedAt: at(1), conversations: { open: rows.length, unread: unread ? 1 : 0, waiting: 1, working: 1, revision: String(unread) } },
       { id: "writer", spaceId, name: "Writer", title: "", color: "#6366F1", notifyOnFinish: true, pinned: false, sectionId: null,
         unread: false, parentBotId: null, preview: "The post is ready.", status: "idle", runErrorId: null, updatedAt: at(8),
+        eventWait: { count: 1, kind: "routine", routineName: "Nightly sales report" },
         conversations: { open: 1, unread: unread ? 1 : 0, waiting: 0, working: 0, revision: String(unread) } },
       { id: "helper", spaceId, name: "Helper", title: "", color: "#F59E0B", notifyOnFinish: true, pinned: false, sectionId: null,
         unread: false, parentBotId: null, preview: "Which folder should I use?", status: "waiting_input", runErrorId: null, updatedAt: at(2) },
@@ -164,7 +173,7 @@ function Preview() {
       <p data-testid="opened" className="text-sm text-muted-foreground">{shown ?? "Main chat"}</p>
       <div className="flex-1 overflow-auto">
         <p className="mx-auto max-w-[42rem] text-sm">The main chat with Existing Mico.</p>
-        <OpenWaits rpc={rpc} botId="mico" threadId="main" refreshKey="fixture" />
+        <MainWaits />
       </div>
     </main>
     <aside data-testid="fixture-panel" className="flex h-[36rem] shrink-0 flex-col border-t border-border bg-background lg:h-auto lg:w-[24rem] lg:border-s lg:border-t-0">

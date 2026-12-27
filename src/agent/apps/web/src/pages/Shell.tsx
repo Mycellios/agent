@@ -59,6 +59,7 @@ import type {
   ThreadMessage,
   ThreadSnapshot,
   VoiceStatus,
+  OpenWait,
 } from "@mycellios/contracts";
 import { ATTACHMENT_MAX_COUNT, attachmentMaxBytes, attachmentSizeLabel, FIRST_MICO_SPAWN_KEY, MICO_PRIMARY_AVATAR, NativeBotEngineSchema, videoStudioEnabled } from "@mycellios/contracts";
 import type { AgentImportReader, ComposerMention, ReadBoundary } from "@mycellios/core";
@@ -276,7 +277,8 @@ import {
 import { openMovedConversation } from "../lib/moved-conversation";
 import { ConversationsPane, waitingConversations } from "../components/ConversationsPane";
 import { SideConversationView } from "../components/SideConversationView";
-import { OpenWaits } from "../components/OpenWaits";
+import { ConversationWaitRow } from "../components/ConversationWaitRow";
+import { useConversationWaits } from "../lib/conversation-waits";
 import { AwaitingReplies, type RenderAwaitingReplies } from "../components/AwaitingReplies";
 import { SendToGroupContext } from "../components/SendToGroup";
 import { closeBeside, openBeside, pruneBeside, showBeside, updateBeside, useBeside } from "../lib/conversation-pane";
@@ -3138,13 +3140,15 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
   [currentConversation?.outcome, currentConversation?.state, currentConversation?.lastError, displayedRunError, openSettings]);
   const mainChatBotId = active && !inGroup && !taskScope && !newConversation ? active.id : undefined;
   // Requests the Mico parked here with await_event: the main chat or the open side conversation.
-  const waitsBotId = active && !inGroup && !newConversation ? active.id : undefined;
+  const waitsBotId = active && !guestMode && !inGroup && !newConversation ? active.id : undefined;
   const waitsThreadId = waitsBotId && activeSnapshot?.threadId &&
     (!taskScope || activeSnapshot.threadId === taskScope.taskThreadId) ? activeSnapshot.threadId : undefined;
   const waitsRefresh = `${activeSnapshot?.run?.id ?? ""}:${activeSnapshot?.run?.status ?? ""}`;
-  const openWaits = useMemo(() => waitsBotId && waitsThreadId
-    ? <OpenWaits rpc={rpc} botId={waitsBotId} threadId={waitsThreadId} refreshKey={waitsRefresh} /> : null,
-  [rpc, waitsBotId, waitsThreadId, waitsRefresh]);
+  const { waits: conversationWaits, cancel: cancelWait } = useConversationWaits({
+    rpc, botId: waitsBotId, threadId: waitsThreadId, refreshKey: waitsRefresh });
+  const renderWait = useCallback((wait: OpenWait) => waitsBotId
+    ? <ConversationWaitRow wait={wait} botId={waitsBotId} botName={micoName} onCancel={cancelWait} /> : null,
+  [waitsBotId, micoName, cancelWait]);
   // "Send to group" on a message of a Mico chat opens the group with that text in its composer.
   const sendToGroup = useMemo(() => {
     if (inGroup || !active || floatingChat) return null;
@@ -3170,8 +3174,6 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
     ? (queue) => <AwaitingReplies key={mainChatBotId} rpc={rpc} botId={mainChatBotId} bots={reassignBots}
         refreshKey={awaitingRefresh} mobileQueue={queue} /> : undefined,
   [rpc, mainChatBotId, reassignBots, awaitingRefresh, isMobileSidebar]);
-  const transcriptFooter = useMemo(() => openWaits ? <>{conversationFailure}{openWaits}</> : conversationFailure,
-    [conversationFailure, openWaits]);
   const shellReady =
     initialBotsLoaded &&
     (inGroup
@@ -5537,10 +5539,12 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
             <ConversationOpenerContext.Provider value={openConversationLink}><ResponseStyleContext.Provider value={responseStyle}><MessagePinsContext.Provider value={messagePins.actions}><SendToGroupContext.Provider value={sendToGroup}><ComposerQuestionContext.Provider value={registerComposerQuestion}><MemoryRecallGate enabled={!inGroup && Boolean(active)} botName={active?.name} onOpenNote={openMemoryNote}><Transcript
               headerTabs={false}
               banner={guestMode ? <GuestTranscriptNotice /> : conversationBanner}
-              footer={!guestMode ? transcriptFooter : !activeSnapshot?.messages.length ? <GuestStarters /> : (
+              footer={!guestMode ? conversationFailure : !activeSnapshot?.messages.length ? <GuestStarters /> : (
                 <GuestAnswerFooter lastMessageId={activeSnapshot.messages.at(-1)?.role === "bot" ? activeSnapshot.messages.at(-1)?.id : undefined}
                   idle={!activeSnapshot.run || ["completed", "failed", "cancelled"].includes(activeSnapshot.run.status)} />
               )}
+              waits={conversationWaits}
+              renderWait={renderWait}
               onMarkRead={markReadFromBanner}
               conversationBot={inGroup ? undefined : active}
               threadId={activeSnapshot?.threadId}

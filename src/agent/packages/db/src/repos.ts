@@ -19,6 +19,7 @@ import { chooseBotAvatar, chooseMicoAvatar } from "./bot-avatar-choice.js";
 import type { Prisma, PrismaClient } from "./client.js";
 import type { ComputerMode } from "./computers.js";
 import { computerKindForMode, ensureComputerRecord, parseComputerMode } from "./computers.js";
+import { rosterEventWaits } from "./event-wait-controls.js";
 import { FAILED_WORK_WINDOW_DAYS, rosterConversationSignals } from "./conversation-surfaces.js";
 import { createThreadMessageInTransaction } from "./messages.js";
 import { currentMicoScriptQuestion } from "./mico-script-deliveries.js";
@@ -358,20 +359,23 @@ export function createRepos(
     const bots = await withNewestThreadMessages(prisma, await withLatestBotRuns(prisma, rows), 1, {
       skipQuietRoutineRuns: true,
     });
-    const [signals, pcWaits] = await Promise.all([
+    const [signals, pcWaits, eventWaits] = await Promise.all([
       rosterConversationSignals(prisma, actor.userId,
         bots.flatMap((bot) => bot.thread ? [{ botId: bot.id, threadId: bot.thread.id, unread: bot.thread.unread }] : [])),
       pcWaitingDetails(prisma, actor.userId, bots),
+      rosterEventWaits(prisma, actor.userId, bots),
     ]);
     const waits = await waitingDetails(prisma, bots.map((bot) => primaryActiveRun(bot.runs)));
     return bots.map((bot) => {
       if (!bot.thread) throw new IsolationError("Bot is missing its thread");
       const activeRun = primaryActiveRun(bot.runs);
       const waitingForPc = pcWaits.get(bot.id);
+      const eventWait = eventWaits.get(bot.id);
       return {
         ...signals.get(bot.id),
         ...(activeRun ? waits.get(activeRun.id) : undefined),
         ...(waitingForPc ? { waitingForPc } : {}),
+        ...(eventWait ? { eventWait } : {}),
         id: bot.id,
         spaceId: bot.spaceId,
         name: bot.name,
@@ -503,10 +507,11 @@ export function createRepos(
       };
       await classifyRunIds(candidateRunIds);
       // Archived Micos have no sidebar row to show counts on.
-      const [signals, pcWaits] = await Promise.all([
+      const [signals, pcWaits, eventWaits] = await Promise.all([
         rosterConversationSignals(prisma, actor.userId, options.archived ? [] :
           bots.flatMap((bot) => bot.thread ? [{ botId: bot.id, threadId: bot.thread.id, unread: bot.thread.unread }] : [])),
         pcWaitingDetails(prisma, actor.userId, options.archived ? [] : bots),
+        rosterEventWaits(prisma, actor.userId, options.archived ? [] : bots),
       ]);
       const waits = options.archived ? new Map() :
         await waitingDetails(prisma, bots.map((bot) => primaryActiveRun(bot.runs)));
@@ -579,8 +584,9 @@ export function createRepos(
       return listed.map((bot) => {
         const extra = signals.get(bot.id);
         const waitingForPc = pcWaits.get(bot.id);
-        return extra || waitingForPc
-          ? { ...bot, ...extra, ...(waitingForPc ? { waitingForPc } : {}) }
+        const eventWait = eventWaits.get(bot.id);
+        return extra || waitingForPc || eventWait
+          ? { ...bot, ...extra, ...(waitingForPc ? { waitingForPc } : {}), ...(eventWait ? { eventWait } : {}) }
           : bot;
       });
     },

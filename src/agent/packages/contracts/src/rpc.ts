@@ -2313,8 +2313,11 @@ export const appContract = {
     controlWork: oc.input(z.object({taskId:Id,expectedRevision:z.number().int().nonnegative(),
       action:z.enum(['pause','resume','cancel','reassign']),botId:Id.optional()}))
       .output(z.object({taskId:Id,revision:z.number().int(),paused:z.boolean(),stopping:z.boolean()})),
-    /** The open await_event waits of one of the Mico's conversations (its main chat or a side one). */
-    waits: oc.input(z.object({ botId: Id, threadId: Id })).output(z.array(OpenWaitSchema)),
+    /**
+     * The open await_event waits of one of the Mico's conversations (its main chat or a side one).
+     * `includeClosed` adds those that ended in the last two days; older servers ignore it.
+     */
+    waits: oc.input(z.object({ botId: Id, threadId: Id, includeClosed: z.boolean().optional() })).output(z.array(OpenWaitSchema)),
     /** "Cancel the wait": the existing durable cancellation; a wait that already woke is not cancelled. */
     cancelWait: oc.input(z.object({ waitId: Id })).output(CancelOpenWaitResultSchema),
     /** The "Waiting for replies" list of a Mico main chat: its requests to other Micos and delegated tasks. */

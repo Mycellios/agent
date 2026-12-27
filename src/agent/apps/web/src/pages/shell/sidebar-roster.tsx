@@ -6,6 +6,7 @@ import { filterSidebarGroups, sidebarFilterActive, useSidebarFilter, writeSideba
 import { micoConversationScope, setMicoConversationsOpen, useOpenMicoConversations, useSidebarConversationRows } from "../../lib/sidebar-conversations";
 import { closeTab, NEW_CONVERSATION_TAB, updateConversationTabs, useConversationRows, useConversationTabs } from "../../lib/thread-tabs";
 import { type RpcClient, rpcForSpace } from "../../lib/rpc";
+import { rosterWaitLabel, useMinuteClock } from "../../lib/event-wait-label";
 import { useRunningDelegations } from "../../lib/running-delegations";
 import { HoverConversations, MicoDelegations, OpenMicoConversations, SidebarMicoConversations } from "../../components/SidebarMicoConversations";
 import { i18n } from "@lingui/core";
@@ -242,6 +243,7 @@ export function SidebarRoster({
     }
   }
   // Delegated work shows under the Mico doing it, read per space and again when conversations move.
+  const now = useMinuteClock(orderedGroups.some(group => group.bots.some(row => row.kind === "bot" && row.chat.eventWait)));
   const rosterBots = orderedGroups.flatMap(group => group.bots).flatMap(row => row.kind === "bot" ? [row.chat] : []);
   const delegations = useRunningDelegations(conversationClient,
     mini ? [] : rosterBots.map(chat => chat.spaceId),
@@ -489,6 +491,8 @@ export function SidebarRoster({
                   : signal === "working" ? { Icon: LoaderCircle, tone: "text-muted-foreground", label: (mobile && statusLabel) || t`Working…` }
                   : mobile && pcWaitingLabel ? { Icon: Clock, tone: "text-muted-foreground", label: pcWaitingLabel }
                   : null;
+                // The lowest-priority line: only a Mico with nothing newer to say shows what it waits for.
+                const waitLabel = item.kind === "bot" && !signal && !rowState ? rosterWaitLabel(item.chat.eventWait, now) : null;
                 const emphasize = needsYou || item.chat.unread || conversationUnread;
                 const menuOpen = botMenu?.kind === item.kind && botMenu.id === item.chat.id;
                 const actionsButton = mobile && !tiles && item.chat.spaceId === bootstrapMe?.spaceId;
@@ -744,6 +748,11 @@ export function SidebarRoster({
                             className={`flex min-w-0 items-center gap-1 ${rowState.tone} ${mobile ? "mt-0.5 text-sm" : "text-xs leading-4"}`}>
                             {!desktopMico && <rowState.Icon size={mobile ? 15 : 12} className={`shrink-0 ${signal === "working" ? "motion-safe:animate-spin" : ""}`} />}
                             <span className="truncate">{rowState.label}</span>
+                          </div>
+                        ) : waitLabel ? (
+                          <div dir="auto" data-roster-wait title={waitLabel}
+                            className={`truncate font-normal text-muted-foreground ${mobile ? "mt-0.5 text-sm" : "text-xs leading-4"}`}>
+                            {waitLabel}
                           </div>
                         ) : rosterLine ? (
                           <div dir="auto" data-roster-preview="true"

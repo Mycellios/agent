@@ -316,9 +316,12 @@
   it extends the existing delegation-state CHECK without changing older states.
   A wait wakes its request once, in its conversation (reopened if archived), and
   that turn gets the original request and the saved note as data. The conversation
-  shows an "Open waits" card (waiting, paused, woke, continuing; Show the request;
-  Cancel the wait) and the Conversations pane marks it. closeEventWait serves the
-  card and close_wait under the same lock: it reuses the tree cancellation, ends a
+  shows one collapsed line after the turn that opened it (`ConversationWaitRow`: who continues
+  and when; inside, the note, the request and Cancel the wait), never a card by the composer.
+  The line stays as "Wait over" or "Wait cancelled" for two days (`tasks.waits` with
+  `includeClosed`), or for the session on servers without it. A resting Mico's roster row says
+  what it waits for (`eventWait`), below any other state or unread reply, and the Conversations
+  pane marks it. closeEventWait serves the line and close_wait under the same lock: it reuses the tree cancellation, ends a
   parked request with nothing else pending without a turn, and never reports a
   woken wait as cancelled. list_waits/close_wait reach only the Mico's own waits
   (other conversations only where its history reaches) and are idempotent. Archive
@@ -326,7 +329,7 @@
   within ~15 minutes in the turn, otherwise a wait; never sleep loops or provider
   schedulers) goes with await_event. Inspect through
   `work_status`; validate with `scripts/verify-autonomy-waits-db.ts` on its fresh
-  disposable loopback cluster, the event-waits/work-continuation, OpenWaits and
+  disposable loopback cluster, the event-waits/work-continuation, conversation-waits, ConversationWaitRow and
   executor-agent-tasks tests and `node scripts/verify-mico-tasks-ui.mjs`.
 - The daily pending review (`specs/proactive-micos/spec.md`, phase 1) is on unless
   `MYCELLIOS_PENDING_REVIEW` is `0`, `false` or `off` (`killSwitchOn` in core `operator-switch.ts`, shared by

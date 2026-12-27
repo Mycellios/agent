@@ -1,4 +1,5 @@
 import { ACTIVE_RUN_STATUSES } from "@mycellios/core";
+import type { RosterEventWait } from "@mycellios/contracts";
 import type { Prisma, PrismaClient } from "./client.js";
 import { type EventWait, eventWaitState, ownWords } from "./event-waits.js";
 import { IsolationError } from "./scope.js";
@@ -124,6 +125,54 @@ export async function listEventWaits(
       thread: { title: row.thread.title, main: row.thread.botId === scope.botId, archived: Boolean(row.thread.archivedAt) },
     };
   });
+}
+
+/** More waits than any roster shows; it only bounds the read. */
+const ROSTER_WAIT_LIMIT = 500;
+
+/**
+ * What each Mico's roster row says about its waits that have not woken: how many, and the next one
+ * with a time or else the newest. A paused wait or request says nothing. A failed read keeps the
+ * roster without the line.
+ */
+export async function rosterEventWaits(
+  prisma: Pick<PrismaClient, "task" | "routine">,
+  userId: string,
+  bots: ReadonlyArray<{ id: string; spaceId: string }>,
+): Promise<Map<string, RosterEventWait>> {
+  if (!bots.length) return new Map();
+  const spaceIds = [...new Set(bots.map(bot => bot.spaceId))];
+  try {
+    const rows = await prisma.task.findMany({
+      where: { spaceId: { in: spaceIds }, userId, delegationState: "waiting_event", paused: false,
+        botId: { in: bots.map(bot => bot.id) }, delegationKey: { startsWith: EVENT_WAIT_KEY_PREFIX } },
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+      take: ROSTER_WAIT_LIMIT,
+      select: { botId: true, workPlan: true, workParent: { select: { paused: true } } },
+    });
+    const perBot = new Map<string, EventWait[]>();
+    for (const row of rows) {
+      const plan = eventWaitState(row.workPlan);
+      if (plan && !plan.closedAt && !row.workParent?.paused) perBot.set(row.botId, [...(perBot.get(row.botId) ?? []), plan]);
+    }
+    const next = [...perBot].map(([botId, plans]) => ({ botId, count: plans.length,
+      plan: plans.filter(plan => plan.resumeAt).sort((a, b) => Date.parse(a.resumeAt!) - Date.parse(b.resumeAt!))[0] ?? plans[0]! }));
+    const routineIds = next.flatMap(({ plan }) => plan.routineId ? [plan.routineId] : []);
+    const routines = routineIds.length ? await prisma.routine.findMany({
+      where: { id: { in: routineIds }, spaceId: { in: spaceIds }, userId }, select: { id: true, name: true },
+    }) : [];
+    return new Map(next.map(({ botId, count, plan }) => {
+      const routineName = routines.find(routine => routine.id === plan.routineId)?.name.slice(0, 200);
+      return [botId, {
+        count,
+        kind: plan.resumeAt ? "time" : plan.routineId ? "routine" : plan.workflowExecutionId ? "workflow" : "run",
+        ...(plan.resumeAt ? { resumeAt: plan.resumeAt } : {}),
+        ...(routineName ? { routineName } : {}),
+      }];
+    }));
+  } catch {
+    return new Map();
+  }
 }
 
 export type CloseEventWaitResult = {

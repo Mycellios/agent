@@ -553,24 +553,29 @@ async function verifySidebarSurfaces(page, url, noOverflow) {
   await pane().locator('[data-conversation-row="offers"]').waitFor();
   assert.equal(await page.locator("[data-side-conversation]").count(), 0);
 
-  // Open waits: what each wait is for, its request, and Cancel the wait that never claims a woken wait.
-  const waitsCard = page.getByTestId("open-waits");
-  assert.equal(await waitsCard.locator("[data-open-wait]").count(), 2);
-  assert.match(await waitsCard.textContent(), /Waits for the next run of Nightly sales report/);
+  // Waits in the conversation: one closed line each, its note and request inside, and Cancel the wait
+  // that leaves the line in place and never claims a woken wait.
+  const waits = page.getByTestId("fixture-waits");
+  const wait = (id) => waits.locator(`[data-wait-id="${id}"]`);
+  await wait("wait-report").waitFor();
+  assert.equal(await waits.getByTestId("conversation-wait").count(), 2);
+  assert.equal(await waits.getByRole("button", { name: "Cancel the wait" }).count(), 0);
+  assert.match(await wait("wait-report").textContent(), /will continue after the next run of “Nightly sales report”/);
   assert.equal(await pane().locator('[data-conversation-row="offers"] [data-open-waits]').count(), 1);
-  await waitsCard.locator('[data-open-wait="wait-report"]').getByText("Show the request").click();
-  await waitsCard.locator('[data-open-wait="wait-report"]').getByText("When the nightly report lands", { exact: false }).waitFor();
-  await waitsCard.screenshot({ path: path.join(output, "surfaces-open-waits.png"), animations: "disabled" });
+  await wait("wait-report").locator("[aria-expanded]").click();
+  await wait("wait-report").getByText("When the nightly report lands", { exact: false }).waitFor();
+  await waits.screenshot({ path: path.join(output, "surfaces-open-waits.png"), animations: "disabled" });
   await page.evaluate(() => document.documentElement.setAttribute("data-theme", "dark"));
-  await waitsCard.screenshot({ path: path.join(output, "surfaces-open-waits-dark.png"), animations: "disabled" });
+  await waits.screenshot({ path: path.join(output, "surfaces-open-waits-dark.png"), animations: "disabled" });
   await page.evaluate(() => document.documentElement.setAttribute("data-theme", "light"));
-  await waitsCard.locator('[data-open-wait="wait-report"]').getByRole("button", { name: "Cancel the wait" }).click();
-  await waitsCard.locator('[data-open-wait="wait-report"]').waitFor({ state: "detached" });
-  await waitsCard.locator('[data-open-wait="wait-deploy"]').getByRole("button", { name: "Cancel the wait" }).click();
-  await waitsCard.locator('[data-open-wait="wait-deploy"][data-wait-status="woke"]').waitFor();
-  assert.equal(await waitsCard.locator('[data-open-wait="wait-deploy"] [role="alert"]').textContent(),
-    "This wait already woke, so it was not cancelled. Its request goes on.");
-  assert.equal(await waitsCard.getByRole("button", { name: "Cancel the wait" }).count(), 0);
+  await wait("wait-report").getByRole("button", { name: "Cancel the wait" }).click();
+  await wait("wait-report").getByText("Wait cancelled").waitFor();
+  await wait("wait-deploy").locator("[aria-expanded]").click();
+  await wait("wait-deploy").getByRole("button", { name: "Cancel the wait" }).click();
+  await waits.locator('[data-wait-id="wait-deploy"][data-wait-status="woke"]').waitFor();
+  assert.equal(await wait("wait-deploy").locator('[role="alert"]').textContent(),
+    "The wait had already ended, so it was not cancelled. The request goes on.");
+  assert.equal(await waits.getByRole("button", { name: "Cancel the wait" }).count(), 0);
   await page.screenshot({ path: path.join(output, "surfaces-open-waits-cancelled.png"), animations: "disabled" });
 
   // Sidebar: the main chat's count, a numberless badge for replies only in conversations, pending status.

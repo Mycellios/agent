@@ -7105,67 +7105,19 @@ msgstr "Ваши Mico могут работать над несколькими 
 msgid "Their answers stay here until you archive them."
 msgstr "Их ответы остаются здесь, пока вы их не архивируете."
 
-#: src/components/OpenWaits.tsx
-msgid "Open waits"
-msgstr "Открытые ожидания"
-
-#: src/components/OpenWaits.tsx
-msgid "Waits until {time}"
-msgstr "Ждёт до {time}"
-
-#: src/components/OpenWaits.tsx
-msgid "Waits for the next run of {routine}"
-msgstr "Ждёт следующего запуска {routine}"
-
-#: src/components/OpenWaits.tsx
-msgid "Waits for the next run of a routine"
-msgstr "Ждёт следующего запуска задачи"
-
-#: src/components/OpenWaits.tsx
-msgid "Waits for a run to finish"
-msgstr "Ждёт завершения запуска"
-
-#: src/components/OpenWaits.tsx
-msgid "Woke"
-msgstr "Проснулось"
-
-#: src/components/OpenWaits.tsx
-msgid "Continuing the request"
-msgstr "Продолжает запрос"
-
-#: src/components/OpenWaits.tsx
-msgid "Waiting"
-msgstr "Ожидание"
-
-#: src/components/OpenWaits.tsx
-msgid "This wait already woke, so it was not cancelled. Its request goes on."
-msgstr "Это ожидание уже проснулось, поэтому его не отменили. Запрос продолжается."
-
-#: src/components/OpenWaits.tsx
+#: src/components/ConversationWaitRow.tsx
 msgid "The wait could not be cancelled. Try again."
 msgstr "Не удалось отменить ожидание. Попробуйте ещё раз."
 
-#: src/components/OpenWaits.tsx
-msgid "Times out {expires}"
-msgstr "Лимит времени: {expires}"
-
-#: src/components/OpenWaits.tsx
-msgid "Show the request"
-msgstr "Показать запрос"
-
-#: src/components/OpenWaits.tsx
-msgid "Saved note"
-msgstr "Сохранённая заметка"
-
-#: src/components/OpenWaits.tsx
+#: src/components/ConversationWaitRow.tsx
 msgid "Original request"
 msgstr "Исходный запрос"
 
-#: src/components/OpenWaits.tsx
+#: src/components/ConversationWaitRow.tsx
 msgid "Cancelling…"
 msgstr "Отмена…"
 
-#: src/components/OpenWaits.tsx
+#: src/components/ConversationWaitRow.tsx
 msgid "Cancel the wait"
 msgstr "Отменить ожидание"
 
@@ -9350,3 +9302,119 @@ msgstr "Приостановлено: {count}"
 
 msgid "Hover or press and hold a message to see its actions and time. Turn off to show them below each message."
 msgstr "Наведите курсор на сообщение или нажмите и удерживайте его, чтобы увидеть действия и время. Отключите настройку, чтобы видеть их под каждым сообщением."
+
+#: src/lib/event-wait-label.ts
+msgid "Paused · {name} won’t continue for now"
+msgstr "На паузе · {name} пока не продолжит"
+
+#: src/lib/event-wait-label.ts
+msgid "{name} will continue after what it’s doing"
+msgstr "{name} продолжит после текущей задачи"
+
+#: src/lib/event-wait-label.ts
+msgid "{name} is resuming the request"
+msgstr "{name} возобновляет запрос"
+
+#: src/lib/event-wait-label.ts
+msgid "{name} will continue shortly"
+msgstr "{name} скоро продолжит"
+
+#: src/lib/event-wait-label.ts
+msgid "{name} will continue on {date}"
+msgstr "{name} продолжит {date}"
+
+#: src/lib/event-wait-label.ts
+msgid "{name} will continue today at {time}"
+msgstr "{name} продолжит сегодня в {time}"
+
+#: src/lib/event-wait-label.ts
+msgid "{name} will continue tomorrow at {time}"
+msgstr "{name} продолжит завтра в {time}"
+
+#: src/lib/event-wait-label.ts
+msgid "{name} will continue when a workflow finishes"
+msgstr "{name} продолжит, когда завершится процесс"
+
+#: src/lib/event-wait-label.ts
+msgid "{name} will continue when a run finishes"
+msgstr "{name} продолжит, когда завершится выполнение"
+
+#: src/lib/event-wait-label.ts
+msgid "{name} will continue after the next run of “{routine}”"
+msgstr "{name} продолжит после следующего запуска «{routine}»"
+
+#: src/lib/event-wait-label.ts
+msgid "{name} will continue after the next run of a routine"
+msgstr "{name} продолжит после следующего запуска задачи по расписанию"
+
+#: src/lib/event-wait-label.ts
+msgid "Wait over"
+msgstr "Ожидание завершено"
+
+#: src/lib/event-wait-label.ts
+msgid "Wait cancelled"
+msgstr "Ожидание отменено"
+
+#: src/lib/event-wait-label.ts
+msgid "What it waited for failed · {label}"
+msgstr "То, чего он ждал, не удалось · {label}"
+
+#: src/lib/event-wait-label.ts
+msgid "Time limit reached · {label}"
+msgstr "Время истекло · {label}"
+
+#: src/lib/event-wait-label.ts
+msgid "Continues shortly"
+msgstr "Скоро продолжит"
+
+#: src/lib/event-wait-label.ts
+msgid "Continues {date}"
+msgstr "Продолжит {date}"
+
+#: src/lib/event-wait-label.ts
+msgid "Continues today, {time}"
+msgstr "Продолжит сегодня, {time}"
+
+#: src/lib/event-wait-label.ts
+msgid "Continues tomorrow, {time}"
+msgstr "Продолжит завтра, {time}"
+
+#: src/lib/event-wait-label.ts
+msgid "Waiting for {count} things"
+msgstr "Ожидает событий: {count}"
+
+#: src/lib/event-wait-label.ts
+msgid "Waiting for “{routine}”"
+msgstr "Ожидает «{routine}»"
+
+#: src/lib/event-wait-label.ts
+msgid "Waiting for a workflow"
+msgstr "Ожидает завершения процесса"
+
+#: src/lib/event-wait-label.ts
+msgid "Waiting for a routine"
+msgstr "Ожидает задачу по расписанию"
+
+#: src/lib/event-wait-label.ts
+msgid "Waiting for a run"
+msgstr "Ожидает завершения выполнения"
+
+#: src/components/ConversationWaitRow.tsx
+msgid "The wait had already ended, so it was not cancelled. The request goes on."
+msgstr "Ожидание уже завершилось, поэтому не было отменено. Запрос продолжается."
+
+#: src/components/ConversationWaitRow.tsx
+msgid "Note from {botName}"
+msgstr "Заметка от {botName}"
+
+#: src/components/ConversationWaitRow.tsx
+msgid "Opened {opened}"
+msgstr "Начато {opened}"
+
+#: src/components/ConversationWaitRow.tsx
+msgid "If it doesn’t happen first, it resumes on {expires}"
+msgstr "Если это не произойдёт раньше, продолжится {expires}"
+
+#: src/components/ConversationWaitRow.tsx
+msgid "Open execution"
+msgstr "Открыть выполнение"

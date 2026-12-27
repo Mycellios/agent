@@ -7104,67 +7104,19 @@ msgstr "Mico는 여러 작업을 동시에 진행할 수 있습니다."
 msgid "Their answers stay here until you archive them."
 msgstr "답변은 보관할 때까지 여기에 남아 있습니다."
 
-#: src/components/OpenWaits.tsx
-msgid "Open waits"
-msgstr "열린 대기"
-
-#: src/components/OpenWaits.tsx
-msgid "Waits until {time}"
-msgstr "{time}까지 대기"
-
-#: src/components/OpenWaits.tsx
-msgid "Waits for the next run of {routine}"
-msgstr "{routine}의 다음 실행 대기"
-
-#: src/components/OpenWaits.tsx
-msgid "Waits for the next run of a routine"
-msgstr "자동 실행의 다음 실행 대기"
-
-#: src/components/OpenWaits.tsx
-msgid "Waits for a run to finish"
-msgstr "실행이 끝나기를 대기"
-
-#: src/components/OpenWaits.tsx
-msgid "Woke"
-msgstr "깨어남"
-
-#: src/components/OpenWaits.tsx
-msgid "Continuing the request"
-msgstr "요청 계속 진행 중"
-
-#: src/components/OpenWaits.tsx
-msgid "Waiting"
-msgstr "대기 중"
-
-#: src/components/OpenWaits.tsx
-msgid "This wait already woke, so it was not cancelled. Its request goes on."
-msgstr "이 대기는 이미 깨어나서 취소되지 않았습니다. 요청은 계속됩니다."
-
-#: src/components/OpenWaits.tsx
+#: src/components/ConversationWaitRow.tsx
 msgid "The wait could not be cancelled. Try again."
 msgstr "대기를 취소하지 못했습니다. 다시 시도하세요."
 
-#: src/components/OpenWaits.tsx
-msgid "Times out {expires}"
-msgstr "제한 시간: {expires}"
-
-#: src/components/OpenWaits.tsx
-msgid "Show the request"
-msgstr "요청 보기"
-
-#: src/components/OpenWaits.tsx
-msgid "Saved note"
-msgstr "저장된 메모"
-
-#: src/components/OpenWaits.tsx
+#: src/components/ConversationWaitRow.tsx
 msgid "Original request"
 msgstr "원래 요청"
 
-#: src/components/OpenWaits.tsx
+#: src/components/ConversationWaitRow.tsx
 msgid "Cancelling…"
 msgstr "취소하는 중…"
 
-#: src/components/OpenWaits.tsx
+#: src/components/ConversationWaitRow.tsx
 msgid "Cancel the wait"
 msgstr "대기 취소"
 
@@ -9151,3 +9103,119 @@ msgstr "일시 중지 {count}건"
 
 msgid "Hover or press and hold a message to see its actions and time. Turn off to show them below each message."
 msgstr "메시지에 마우스를 올리거나 길게 누르면 작업과 시간이 표시됩니다. 끄면 각 메시지 아래에 표시됩니다."
+
+#: src/lib/event-wait-label.ts
+msgid "Paused · {name} won’t continue for now"
+msgstr "일시 중지됨 · {name}이(가) 당분간 계속하지 않습니다"
+
+#: src/lib/event-wait-label.ts
+msgid "{name} will continue after what it’s doing"
+msgstr "{name}이(가) 지금 하는 일을 마친 뒤 계속합니다"
+
+#: src/lib/event-wait-label.ts
+msgid "{name} is resuming the request"
+msgstr "{name}이(가) 요청을 이어서 처리하고 있습니다"
+
+#: src/lib/event-wait-label.ts
+msgid "{name} will continue shortly"
+msgstr "{name}이(가) 곧 계속합니다"
+
+#: src/lib/event-wait-label.ts
+msgid "{name} will continue on {date}"
+msgstr "{name}이(가) {date}에 계속합니다"
+
+#: src/lib/event-wait-label.ts
+msgid "{name} will continue today at {time}"
+msgstr "{name}이(가) 오늘 {time}에 계속합니다"
+
+#: src/lib/event-wait-label.ts
+msgid "{name} will continue tomorrow at {time}"
+msgstr "{name}이(가) 내일 {time}에 계속합니다"
+
+#: src/lib/event-wait-label.ts
+msgid "{name} will continue when a workflow finishes"
+msgstr "워크플로가 끝나면 {name}이(가) 계속합니다"
+
+#: src/lib/event-wait-label.ts
+msgid "{name} will continue when a run finishes"
+msgstr "실행이 끝나면 {name}이(가) 계속합니다"
+
+#: src/lib/event-wait-label.ts
+msgid "{name} will continue after the next run of “{routine}”"
+msgstr "{name}이(가) “{routine}”의 다음 실행 후 계속합니다"
+
+#: src/lib/event-wait-label.ts
+msgid "{name} will continue after the next run of a routine"
+msgstr "{name}이(가) 루틴의 다음 실행 후 계속합니다"
+
+#: src/lib/event-wait-label.ts
+msgid "Wait over"
+msgstr "대기 종료"
+
+#: src/lib/event-wait-label.ts
+msgid "Wait cancelled"
+msgstr "대기 취소됨"
+
+#: src/lib/event-wait-label.ts
+msgid "What it waited for failed · {label}"
+msgstr "기다리던 작업이 실패함 · {label}"
+
+#: src/lib/event-wait-label.ts
+msgid "Time limit reached · {label}"
+msgstr "제한 시간 도달 · {label}"
+
+#: src/lib/event-wait-label.ts
+msgid "Continues shortly"
+msgstr "곧 계속"
+
+#: src/lib/event-wait-label.ts
+msgid "Continues {date}"
+msgstr "{date}에 계속"
+
+#: src/lib/event-wait-label.ts
+msgid "Continues today, {time}"
+msgstr "오늘 {time}에 계속"
+
+#: src/lib/event-wait-label.ts
+msgid "Continues tomorrow, {time}"
+msgstr "내일 {time}에 계속"
+
+#: src/lib/event-wait-label.ts
+msgid "Waiting for {count} things"
+msgstr "{count}개 항목 대기 중"
+
+#: src/lib/event-wait-label.ts
+msgid "Waiting for “{routine}”"
+msgstr "“{routine}” 대기 중"
+
+#: src/lib/event-wait-label.ts
+msgid "Waiting for a workflow"
+msgstr "워크플로 대기 중"
+
+#: src/lib/event-wait-label.ts
+msgid "Waiting for a routine"
+msgstr "루틴 대기 중"
+
+#: src/lib/event-wait-label.ts
+msgid "Waiting for a run"
+msgstr "실행 대기 중"
+
+#: src/components/ConversationWaitRow.tsx
+msgid "The wait had already ended, so it was not cancelled. The request goes on."
+msgstr "대기가 이미 끝나 취소되지 않았습니다. 요청은 계속됩니다."
+
+#: src/components/ConversationWaitRow.tsx
+msgid "Note from {botName}"
+msgstr "{botName}의 메모"
+
+#: src/components/ConversationWaitRow.tsx
+msgid "Opened {opened}"
+msgstr "시작: {opened}"
+
+#: src/components/ConversationWaitRow.tsx
+msgid "If it doesn’t happen first, it resumes on {expires}"
+msgstr "그 전에 일어나지 않으면 {expires}에 다시 시작합니다"
+
+#: src/components/ConversationWaitRow.tsx
+msgid "Open execution"
+msgstr "실행 열기"

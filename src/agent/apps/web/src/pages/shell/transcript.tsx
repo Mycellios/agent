@@ -7,6 +7,7 @@ import { peerExchanges } from "../../lib/peer-exchange-groups";
 import { earlierProgressNotes, isStandaloneTurnActivity, isTurnNarration, naturalTurnLayout, projectTurnActivity } from "../../lib/natural-turn";
 import { useResponseStyle } from "../../lib/response-style";
 import { hasTurnActivity, turnActivityContent, TurnActivityDetails } from "../../components/TurnActivity";
+import { waitAnchors } from "../../lib/conversation-waits";
 import { composerAnswers } from "../../lib/composer-answers";
 import { routineRunGroups } from "../../lib/routine-run-groups";
 import { isPersonAnsweredAsk } from "../../components/AskCard";
@@ -17,7 +18,7 @@ import { BranchOriginDivider } from "../../components/BranchOriginDivider";
 import { type BranchOriginBlock, branchableMessageIds, branchOriginBlock } from "../../lib/conversation-branch";
 import { i18n } from "@lingui/core";
 import { useLingui } from "@lingui/react/macro";
-import type { MessageReaction, ThreadMessage, ThreadSnapshot, Run } from "@mycellios/contracts";
+import type { MessageReaction, OpenWait, ThreadMessage, ThreadSnapshot, Run } from "@mycellios/contracts";
 import type { FoldedTranscript } from "@mycellios/core";
 import {
   expandPeerReplies,
@@ -122,11 +123,15 @@ export function bubbleFrameWidth(role: ThreadMessage["role"]) {
     : "max-w-[min(92%,42rem)]";
 }
 
+const NO_WAITS: readonly OpenWait[] = [];
+
 export const Transcript = memo(function Transcript({
   headerTabs = false,
   threadId,
   banner = null,
   footer = null,
+  waits = NO_WAITS,
+  renderWait,
   conversationBot,
   scrollRef,
   scrollRequest,
@@ -185,6 +190,9 @@ export const Transcript = memo(function Transcript({
   banner?: ReactNode;
   /** After the messages, e.g. how this conversation's last turn failed. */
   footer?: ReactNode;
+  /** Requests its Mico parked here (await_event), each shown after the turn that opened it. */
+  waits?: readonly OpenWait[];
+  renderWait?: (wait: OpenWait) => ReactNode;
   conversationBot?: { id: string; color: string };
   /** The open conversation's thread: a voice conversation running in it shows its card at once. */
   threadId?: string;
@@ -370,6 +378,7 @@ export const Transcript = memo(function Transcript({
     }
     return items;
   }, [visibleMessages, liveCall]);
+  const waitsAt = useMemo(() => waitAnchors(threadItems, waits, olderCursor != null), [threadItems, waits, olderCursor]);
   // A call occupies one row, even when its later turns cross midnight.
   const separatorIds = useMemo(() => daySeparatorIds(threadItems.flatMap(item => {
     if (item.kind === "voiceChat") return item.messages.slice(0, 1);
@@ -880,8 +889,9 @@ export const Transcript = memo(function Transcript({
             ) : null}
           </div>
         ) : null}
-        {threadItems.slice(firstItem).map((item, index) => {
+        {threadItems.slice(firstItem).flatMap((item, index) => {
           const itemIndex = firstItem + index;
+          const row = (() => {
           if (item.kind === "voiceChat") {
             return (
               // Space like a message row; two calls in a row must not touch.
@@ -1135,6 +1145,9 @@ export const Transcript = memo(function Transcript({
               </div>
             </Fragment>
           );
+          })();
+          const parked = renderWait ? waitsAt.get(itemIndex) : undefined;
+          return parked ? [row, ...parked.map(wait => <Fragment key={`wait:${wait.waitId}`}>{renderWait?.(wait)}</Fragment>)] : [row];
         })}
         {pendingMessages.map(message => <PendingSendRow key={message.nonce} message={message} />)}
         {/* The Mico's activity row appears with the message, before the server confirms the turn. */}

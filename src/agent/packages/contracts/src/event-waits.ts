@@ -9,7 +9,7 @@ import { Id, IsoDate } from "./ids.js";
 export const OpenWaitStatusSchema = z.enum(["waiting", "paused", "woke", "continuing", "closed"]);
 export type OpenWaitStatus = z.infer<typeof OpenWaitStatusSchema>;
 
-/** One row of tasks.waits: an open wait of one conversation, for its "Open waits" card. */
+/** One row of tasks.waits: a wait of one conversation, shown where its Mico parked the request. */
 export const OpenWaitSchema = z.object({
   waitId: Id,
   threadId: Id,
@@ -33,6 +33,15 @@ export const OpenWaitSchema = z.object({
   settledAt: IsoDate.optional(),
 });
 export type OpenWait = z.infer<typeof OpenWaitSchema>;
+
+/** A roster row's next wait (await_event) that has not woken; a timed one comes first. */
+export const RosterEventWaitSchema = z.object({
+  count: z.number().int().positive(),
+  kind: z.enum(["time", "routine", "run", "workflow"]),
+  resumeAt: IsoDate.optional(),
+  routineName: z.string().max(200).optional(),
+});
+export type RosterEventWait = z.infer<typeof RosterEventWaitSchema>;
 
 /**
  * The result of "Cancel the wait". `closed` false means nothing was cancelled because the wait
