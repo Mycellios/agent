@@ -159,11 +159,11 @@ async function setup(dropProof = false) {
     prisma: { bot: { findFirst } } as unknown as SplitHost["prisma"],
     stop: stop.signal,
     certify: vi.fn((c: Claim, s: AbortSignal) => issuer.sign(c, null, s)),
-    prove: async (c, signature, s) => {
+    prove: vi.fn<SplitHost["prove"]>(async (c, signature, s) => {
       const proof = await mico.sign(c, signature, s);
       if (dropProof) throw Error("Lost signer response");
       return proof;
-    },
+    }),
   };
   const requestId = randomUUID();
   const channel = { ...server, requestId, clientFingerprint: fingerprint(client.cert) };
@@ -176,12 +176,17 @@ async function setup(dropProof = false) {
     reviewerKey,
     serverFingerprint: fingerprint(server.cert),
   };
-  function post(action: string, data: unknown, target = port) {
+  function post(
+    action: string,
+    data: unknown,
+    target = port,
+    credentials: Partial<typeof client> = client,
+  ) {
     const raw = typeof data === "string" ? data : JSON.stringify(data);
     return new Promise<{ code: number | undefined; body: any }>((resolve, reject) => {
       const req = request(
         {
-          ...client,
+          ...credentials,
           host: "127.0.0.1",
           port: target,
           agent: false,
@@ -238,6 +243,42 @@ it("binds mTLS, reservation and nonce, then checks live identity and revocation"
   expect((await post("lookup", { ...lookup, nonce: nonce() })).code).toBe(403);
   stop.abort();
   await expect(post("issue", input)).rejects.toThrow();
+});
+
+it("rejects a client without a certificate before reaching the issuer", async () => {
+  const { post, host, client, ready, findFirst } = await setup();
+  const input = { requestId: ready.requestId, nonce: nonce() };
+  await expect(post("issue", input, ready.port, { ca: client.ca })).rejects.toMatchObject({
+    code: "ERR_SSL_TLSV13_ALERT_CERTIFICATE_REQUIRED",
+  });
+  expect(findFirst).not.toHaveBeenCalled();
+  expect(host.certify).not.toHaveBeenCalled();
+  expect(host.prove).not.toHaveBeenCalled();
+  expect(await readdir(host.ledger)).not.toContain(`issuer-${ready.reservation.challenge}`);
+});
+
+it("withdraws the listener on Stop during issuance and burns the uncertain challenge", async () => {
+  const { post, host, ready, stop } = await setup();
+  const certify = vi.mocked(host.certify);
+  const sign = certify.getMockImplementation();
+  if (!sign) throw Error("Missing test signer");
+  // Simulate a signature already produced when cancellation overtakes its delivery.
+  certify.mockImplementationOnce(async (claim, signal) => {
+    const late = await sign(claim, signal);
+    stop.abort();
+    return late;
+  });
+  const send = () => post("issue", { requestId: ready.requestId, nonce: nonce() });
+  await expect(send()).rejects.toMatchObject({ code: "ECONNRESET" });
+  expect(stop.signal.aborted).toBe(true);
+  await expect(send()).rejects.toMatchObject({ code: "ECONNREFUSED" });
+  const { reservation } = ready;
+  const marker = join(host.ledger, `issuer-${reservation.challenge}`);
+  expect(await readFile(marker, "utf8")).toMatch(/^[a-f0-9]{64}$/);
+  const restarted = splitPreIssuer({ ...host, stop: new AbortController().signal }, reservation);
+  await expect(restarted.issue()).rejects.toThrow("PRE issuer unavailable");
+  expect(certify).toHaveBeenCalledTimes(1);
+  expect(host.prove).not.toHaveBeenCalled();
 });
 
 it("never signs twice after a lost response, even across restart", async () => {
