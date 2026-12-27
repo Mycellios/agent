@@ -57,6 +57,8 @@ import { ChartExplorer, ChartSelection, ChartToggle, DashboardChart } from "./Da
 import { EmptyField } from "./DashboardMotion";
 import { ink, monotone } from "./DashboardPlot";
 import { composeLayout, type Layout, nearestSize, readLayout, sizesFor } from "./dashboard-layout";
+import { useDashboardSync } from "./DashboardSync";
+import { DashboardSchedule } from "./DashboardSchedule";
 import "./dashboard.css";
 
 type Props = {
@@ -86,6 +88,14 @@ export function DashboardWorkspace(props: Props) {
     refetchOnWindowFocus: true,
   });
   const refs = listing.data ?? [];
+  const [schedule, setSchedule] = useState<string>();
+  const readings = useQuery({
+    queryKey: ["dashboard-readings", scope],
+    queryFn: () => client.artifacts.dashboardReadings(),
+    enabled: refs.length > 0,
+    refetchInterval: 30000,
+  });
+  const readingFor = (id: string) => readings.data?.find((row) => row.familyId === id);
   const versions = useQueries({
     queries: refs.map((ref) => ({
       queryKey: ["dashboard-version", scope, ref.id],
@@ -106,6 +116,24 @@ export function DashboardWorkspace(props: Props) {
   const layoutKey = "mycellios.dashboard:" + scope;
   const [layout, setLayout] = useState(() => readLayout(layoutKey));
   const [notice, setNotice] = useState("");
+  function visibleLayout(next: Pick<Layout, "order" | "sizes" | "main">) {
+    const valid = new Set(refs.map((item) => item.familyId));
+    return {
+      order: next.order.filter((id) => valid.has(id)),
+      sizes: Object.fromEntries(Object.entries(next.sizes).filter(([id]) => valid.has(id))),
+      main: next.main && valid.has(next.main) ? next.main : null,
+    };
+  }
+  const layoutSync = useDashboardSync(
+    client,
+    layoutKey,
+    { kind: "layout" },
+    { order: layout.order, sizes: layout.sizes, main: layout.main ?? null },
+    !!layout.order.length || !!Object.keys(layout.sizes).length,
+    (value) => setLayout((old) => ({ ...old, ...value })),
+    listing.isSuccess && refs.length > 0,
+    visibleLayout,
+  );
   const [removing, setRemoving] = useState<DashboardEntry>();
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -254,7 +282,10 @@ export function DashboardWorkspace(props: Props) {
   }, [target, pending]);
   useEffect(() => {
     const sync = (event: StorageEvent) => {
-      if (event.key === layoutKey) setLayout(readLayout(layoutKey));
+      if (event.key === layoutKey) {
+        const { tabs, closed } = readLayout(layoutKey);
+        setLayout((previous) => ({ ...previous, tabs, closed }));
+      }
     };
     window.addEventListener("storage", sync);
     return () => window.removeEventListener("storage", sync);
@@ -269,6 +300,9 @@ export function DashboardWorkspace(props: Props) {
   }
   function save(next: Layout, message: string) {
     setLayout(next);
+    if (next.order !== layout.order || next.sizes !== layout.sizes || next.main !== layout.main) {
+      layoutSync.save(visibleLayout(next));
+    }
     try {
       localStorage.setItem(layoutKey, JSON.stringify(next));
       setNotice(message);
@@ -281,7 +315,10 @@ export function DashboardWorkspace(props: Props) {
     if (!ids.includes(id)) return;
     ids.splice(ids.indexOf(id), 1);
     ids.splice(index, 0, id);
-    save({ ...layout, order: ids }, t`Card moved`);
+    save(
+      { ...layout, main: layout.main === ids[0] ? layout.main : null, order: ids },
+      t`Card moved`,
+    );
   }
   function resize(id: string, size: string) {
     save({ ...layout, sizes: { ...layout.sizes, [id]: size } }, t`Card resized`);
@@ -412,6 +449,26 @@ export function DashboardWorkspace(props: Props) {
                 disabled={index === cards.length - 1}
                 onClick={() => move(id, index + 1)}
               >{t`Move later`}</DropdownMenuItem>
+              <DropdownMenuItem
+                onClick={() =>
+                  save(
+                    {
+                      ...layout,
+                      main: id,
+                      order: [id, ...cards.map((c) => c.familyId).filter((other) => other !== id)],
+                    },
+                    t`Main card saved`,
+                  )
+                }
+              >
+                {t`Set as main card`}
+                {layout.main === id && <Check />}
+              </DropdownMenuItem>
+              {item.content.kind === "number" && (
+                <DropdownMenuItem
+                  onClick={() => setSchedule(id)}
+                >{t`Scheduled refresh`}</DropdownMenuItem>
+              )}
               {sizesFor(item).map((size) => (
                 <DropdownMenuItem key={size} onClick={() => resize(id, size)}>
                   {size.replace("x", " × ")}
@@ -548,7 +605,7 @@ export function DashboardWorkspace(props: Props) {
           )}
         </header>
         <div className="panel-scroll" key={selected?.familyId ?? "cards"}>
-          {" "}
+          {layoutSync.warning}{" "}
           {error && (
             <div role="alert">
               {t`Some items could not be loaded.`}{" "}
@@ -699,6 +756,7 @@ export function DashboardWorkspace(props: Props) {
                         />
                       ) : (
                         <CardBody
+                          reading={readingFor(id)}
                           updated={update?.dataUpdatedAt}
                           item={item}
                           liveValue={update?.data}
@@ -795,6 +853,18 @@ export function DashboardWorkspace(props: Props) {
           </p>
         </div>
       </Tabs>{" "}
+      {schedule && (
+        <DashboardSchedule
+          familyId={schedule}
+          scope={scope}
+          client={client}
+          reading={readingFor(schedule)}
+          close={() => {
+            setSchedule(undefined);
+            void readings.refetch();
+          }}
+        />
+      )}
       <Dialog
         open={!!removing}
         onOpenChange={(open) => {
@@ -827,11 +897,13 @@ function CardBody({
   updated,
   item,
   liveValue,
+  reading,
   failed,
 }: {
   item: DashboardEntry;
   updated?: number;
   liveValue?: number | null;
+  reading?: { last: number | null; at: string | null; failed: boolean; paused: boolean };
   failed: boolean;
 }) {
   const { i18n, t } = useLingui();
@@ -839,6 +911,24 @@ function CardBody({
   const fmt = new Intl.NumberFormat(i18n.locale || "en", {
     maximumSignificantDigits: 15,
   });
+  if (c.kind === "number" && reading)
+    return (
+      <div className="panel-body">
+        <strong className="panel-value">
+          {reading.last === null ? "—" : fmt.format(reading.last)} {c.unit}
+        </strong>
+        <p className="text-xs text-muted-foreground">
+          {reading.at
+            ? new Date(reading.at).toLocaleString(i18n.locale)
+            : t`Awaiting first reading`}
+        </p>
+        {(reading.failed || reading.paused) && (
+          <p role="alert" className="text-xs">
+            {reading.paused ? t`Refresh paused` : t`Refresh failed`}
+          </p>
+        )}
+      </div>
+    );
   if (c.kind === "note")
     return <p className="panel-body whitespace-pre-wrap leading-relaxed">{c.body}</p>;
   if (c.kind === "live") {
@@ -1091,9 +1181,19 @@ function ReportReply({
       setLocalError(true);
     }
   }
+  const sync = useDashboardSync(
+    client,
+    key,
+    { kind: "draft", familyId: item.familyId },
+    reply,
+    !!(reply.comment || reply.notes.length || reply.choices.length || reply.pending),
+    store,
+  );
   function change(patch: Partial<DashboardReply>) {
     setStatus("idle");
-    store({ ...reply, ...patch, pending: undefined, nonce: newClientId() });
+    const next = { ...reply, ...patch, pending: undefined, nonce: newClientId() };
+    store(next);
+    sync.save(next);
   }
   const describe = (a: Anchor) =>
     (a.title ? "[" + a.title + "] " : "") +
@@ -1111,6 +1211,10 @@ function ReportReply({
     if (disabled) return;
     setStatus("sending");
     try {
+      if (!(await sync.prepare(reply.nonce))) {
+        setStatus("idle");
+        return;
+      }
       await client.threads.send({
         botId: item.botId,
         taskThreadId: item.task ? item.threadId : undefined,
@@ -1126,11 +1230,15 @@ function ReportReply({
         const latest = JSON.parse(localStorage.getItem(key) ?? "null");
         if (latest && latest.nonce !== reply.nonce) {
           setLocalError(true);
-          setReply(next);
-        } else store(next);
+          setReply(latest);
+        } else {
+          store(next);
+          sync.save(next, version);
+        }
       } catch {
         setLocalError(true);
         setReply(next);
+        sync.save(next, version);
       }
       setStatus("idle");
     } catch {
@@ -1269,6 +1377,7 @@ function ReportReply({
         </a>
       )}
       <div className="panel-reply" id="panel-reply" data-pending={pending}>
+        {sync.warning}
         {stale && (
           <p role="status">{t`Some comments or choices refer to an earlier version. Review them before sending.`}</p>
         )}

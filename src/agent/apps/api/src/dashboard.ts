@@ -1,21 +1,6 @@
-import type { Actor, DashboardReference } from "@mycellios/contracts";
-import { Prisma, type PrismaClient } from "@mycellios/db";
-
-// An upload can supply a nonce, but not a run. Only the worker can bind both.
-// Dereference the original run on every read so archived chats stop contributing.
-function visibleDashboard(actor: Actor) {
-  return Prisma.sql`
-    FROM artifacts a
-    JOIN runs r ON r.id = a."runId" AND r."spaceId" = a."spaceId"
-      AND r."userId" = a."userId" AND r."botId" = a."botId"
-    JOIN bots b ON b.id = r."botId" AND b."spaceId" = r."spaceId" AND b."userId" = r."userId"
-    JOIN threads t ON t.id = r."threadId" AND t."userId" = r."userId" AND t."spaceId" = r."spaceId"
-    WHERE a."spaceId" = ${actor.spaceId} AND a."userId" = ${actor.userId}
-      AND a."groupId" IS NULL AND a."memberUserId" IS NULL AND a."clientNonce" LIKE 'mico-panel:%'
-      AND b."archivedAt" IS NULL AND t."archivedAt" IS NULL AND t."deleteAfter" IS NULL
-      AND t."memberUserId" IS NULL AND t."groupId" IS NULL AND t."externalConversationId" IS NULL
-      AND (t."botId" = b.id OR (t."taskBotId" = b.id AND t."projectKey" = 'mico:' || b.id))`;
-}
+import { randomUUID } from "node:crypto";
+import { PanelDraft, PanelLayout, type PanelSnapshot, type PanelSync, type Actor, type DashboardReference } from "@mycellios/contracts";
+import { IsolationError, visibleDashboard, Prisma, type PrismaClient } from "@mycellios/db";
 
 export async function hasDashboard(db: PrismaClient, actor: Actor) {
   const rows = await db.$queryRaw<{ present: boolean }[]>(Prisma.sql`
@@ -24,7 +9,7 @@ export async function hasDashboard(db: PrismaClient, actor: Actor) {
 }
 
 export async function listDashboard(
-  db: PrismaClient,
+  db: Pick<PrismaClient, "$queryRaw">,
   actor: Actor,
   familyId?: string,
 ) {
@@ -59,4 +44,74 @@ export async function listDashboard(
     ...row,
     createdAt: row.createdAt.toISOString(),
   }));
+}
+
+export async function syncDashboard(
+  db: PrismaClient,
+  actor: Actor,
+  input: PanelSync,
+): Promise<PanelSnapshot> {
+  // A new version inserts a foreign key to the family root. Keep it from
+  // advancing between the successful-send check and the draft revision CAS.
+  if (input.kind === "draft" && input.write?.clearVersion !== undefined) {
+    return db.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM artifacts WHERE id=${input.familyId} AND "spaceId"=${actor.spaceId} AND "userId"=${actor.userId} FOR UPDATE`;
+      return syncPanel(tx, actor, input);
+    });
+  }
+  return syncPanel(db, actor, input);
+}
+
+async function syncPanel(
+  db: Pick<PrismaClient, "$queryRaw" | "dashboardState" | "dashboardDraft">,
+  actor: Actor,
+  input: PanelSync,
+): Promise<PanelSnapshot> {
+  const owner = { spaceId: actor.spaceId, userId: actor.userId };
+  const draft = input.kind === "draft";
+  const target = { ...owner, familyId: draft ? input.familyId : "" };
+  const visible =
+    draft || input.write ? await listDashboard(db, actor, draft ? input.familyId : undefined) : [];
+  if (draft && !visible.length) throw new IsolationError();
+  if (!draft && input.write) {
+    const { order, sizes, main } = input.write.value;
+    const allowed = new Set(visible.map((i) => i.familyId));
+    if ([...order, ...Object.keys(sizes), ...(main ? [main] : [])].some((id) => !allowed.has(id)))
+      throw new IsolationError();
+  }
+  const read = async () =>
+    draft
+      ? db.dashboardDraft.findFirst({ where: target })
+      : db.dashboardState.findFirst({ where: owner });
+  const row = await read();
+  const snapshot = (r: typeof row, conflict: boolean): PanelSnapshot => ({
+    revision: r?.revision ?? 0,
+    conflict,
+    value: r ? (draft ? PanelDraft : PanelLayout).parse(r.value) : null,
+  });
+  if (!input.write) return snapshot(row, false);
+  const { revision, value } = input.write;
+  if (
+    (row?.revision ?? 0) !== revision ||
+    (draft &&
+      input.write.clearVersion !== undefined &&
+      (!row || visible[0]?.version !== input.write.clearVersion))
+  )
+    return snapshot(row, true);
+  const data = { value, revision: revision + 1 };
+  const where = { id: row?.id, revision, ...owner };
+  const result = row
+    ? draft
+      ? await db.dashboardDraft.updateMany({ where, data })
+      : await db.dashboardState.updateMany({ where, data })
+    : draft
+      ? await db.dashboardDraft.createMany({
+          data: [{ ...target, ...data, id: randomUUID() }],
+          skipDuplicates: true,
+        })
+      : await db.dashboardState.createMany({
+          data: [{ ...owner, ...data, id: randomUUID() }],
+          skipDuplicates: true,
+        });
+  return result.count === 1 ? { ...data, conflict: false } : snapshot(await read(), true);
 }

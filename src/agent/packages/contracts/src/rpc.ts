@@ -1,4 +1,4 @@
-import { DashboardReference } from "./dashboard.js";
+import { DashboardReference, PanelSync, PanelSnapshot, PanelSource, PanelReading, PanelSources } from "./dashboard.js";
 import { AssistanceView, AssistanceUpdate } from "./assistance.js";
 import {
   HostedWebAgent,
@@ -2197,6 +2197,10 @@ export const appContract = {
   },
   artifacts: {
     dashboard: oc.output(z.array(DashboardReference)),
+    syncDashboard: oc.input(PanelSync).output(PanelSnapshot),
+    dashboardSources: oc.output(PanelSources),
+    dashboardReadings: oc.output(z.array(PanelReading)),
+    scheduleDashboard: oc.input(z.strictObject({familyId:Id,source:PanelSource.nullable()})).output(z.object({ok:z.boolean()})),
     dashboardCard: oc.input(z.object({familyId:z.string().min(1).max(128)})).output(DashboardReference.nullable()),
     hasDashboard: oc.output(z.boolean()),
     list: oc.input(botId).output(z.array(ArtifactSchema)),
@@ -2235,7 +2239,7 @@ export const appContract = {
     /** The family's share link, or null. Reading it never creates one. */
     getShare: oc.input(z.object({ artifactId: Id })).output(ArtifactShareSchema.nullable()),
     /** Share this exact version; an existing link keeps its address and moves to it. */
-    share: oc.input(z.object({ artifactId: Id })).output(ArtifactShareSchema),
+    share: oc.input(z.object({ artifactId: Id, password: z.string().max(512).normalize("NFC").min(8).max(128).nullable().optional() })).output(ArtifactShareSchema),
     /** Revoke the family's link: its address stops working for everyone. */
     unshare: oc.input(z.object({ artifactId: Id })).output(z.object({ ok: z.literal(true) })),
   },

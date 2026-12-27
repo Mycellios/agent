@@ -1,0 +1,339 @@
+// Qualifies dashboard synchronization, scheduled reads and protected links against a fresh loopback
+// PostgreSQL with the actual migration and a runtime role without superuser or RLS bypass.
+// Synthetic data only; never point it at a real database.
+import assert from "node:assert/strict";
+import { execFile } from "node:child_process";
+import { randomBytes, randomUUID } from "node:crypto";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { createServer } from "node:net";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { promisify } from "node:util";
+import type { Actor } from "@mycellios/contracts";
+import { asSystem, createDb, IsolationError, LocalKeyProvider, runAsTenant } from "@mycellios/db";
+import { createArtifactStore } from "@mycellios/adapters";
+import EmbeddedPostgres from "embedded-postgres";
+import {
+  SHARED_ARTIFACT_CSP,
+  artifactShareHttp,
+  shareArtifact,
+  unshareArtifact,
+} from "../apps/api/src/artifact-shares.js";
+
+process.env.RAKAZO_PROJECT_LOCAL = "1";
+const socket = createServer();
+await new Promise<void>((resolve) => socket.listen(0, "127.0.0.1", resolve));
+const port = (socket.address() as { port: number }).port;
+await new Promise<void>((resolve) => socket.close(() => resolve()));
+const directory = await mkdtemp(path.join(tmpdir(), "mycellios-artifact-shares-"));
+const password = randomBytes(24).toString("hex");
+const database = new EmbeddedPostgres({
+  databaseDir: path.join(directory, "pg"),
+  port,
+  user: "postgres",
+  password,
+  persistent: true,
+  postgresFlags: ["-c", "listen_addresses=127.0.0.1"],
+  autoRehydrateSymlinks: true,
+  onLog: () => {},
+  onError: () => {},
+});
+let db: ReturnType<typeof createDb> | undefined;
+const checks: string[] = [];
+try {
+  await database.initialise();
+  await database.start();
+  const url = `postgresql://postgres:${password}@127.0.0.1:${port}/postgres`;
+  await promisify(execFile)(
+    process.execPath,
+    [
+      path.resolve("node_modules/prisma/build/index.js"),
+      "db",
+      "push",
+      "--config",
+      "packages/db/prisma.config.ts",
+    ],
+    {
+      windowsHide: true,
+      env: { ...process.env, DATABASE_URL: url, DATABASE_MIGRATION_URL: url },
+      maxBuffer: 1024 * 1024,
+    },
+  );
+  const sql = database.getPgClient();
+  await sql.connect();
+  try {
+    // Recreate this table from its actual migration, not a db-push approximation.
+    await sql.query(
+      "DROP TABLE artifact_shares, artifact_protected_shares, dashboard_drafts, dashboard_items, dashboard_states CASCADE",
+    );
+    await sql.query(
+      await readFile(
+        "packages/db/prisma/migrations/20261120230000_artifact_shares/migration.sql",
+        "utf8",
+      ),
+    );
+    await sql.query(
+      await readFile(
+        "packages/db/prisma/migrations/20261227210000_dashboard_sync/migration.sql",
+        "utf8",
+      ),
+    );
+    await sql.query(
+      `CREATE ROLE share_test LOGIN PASSWORD '${password}' NOSUPERUSER NOBYPASSRLS; GRANT USAGE ON SCHEMA public TO share_test; GRANT SELECT,INSERT,UPDATE,DELETE ON ALL TABLES IN SCHEMA public TO share_test`,
+    );
+  } finally {
+    await sql.end();
+  }
+  checks.push(
+    "actual migration applied to fresh loopback PostgreSQL; runtime role has no superuser or RLS bypass",
+  );
+
+  db = createDb(`postgresql://share_test:${password}@127.0.0.1:${port}/postgres`, {
+    encryptContent: true,
+    keyProvider: new LocalKeyProvider([{ id: "synthetic", key: randomBytes(32) }]),
+    applicationName: "artifact-shares-qualification",
+  });
+  const prisma = db.prisma;
+  const system = asSystem(prisma, "synthetic artifact share fixtures");
+  const org = randomUUID(),
+    space = randomUUID();
+  await system.organization.create({
+    data: { id: org, name: "Synthetic", slug: org, createdAt: new Date() },
+  });
+  await system.space.create({ data: { id: space, organizationId: org, name: "Synthetic" } });
+  const owner = { userId: randomUUID(), spaceId: space } as Actor;
+  const other = { userId: randomUUID(), spaceId: space } as Actor;
+  for (const actor of [owner, other]) {
+    await system.user.create({
+      data: { id: actor.userId, name: "Synthetic", email: `${actor.userId}@example.invalid` },
+    });
+    await system.member.create({
+      data: {
+        id: randomUUID(),
+        organizationId: org,
+        userId: actor.userId,
+        role: "member",
+        createdAt: new Date(),
+      },
+    });
+    await system.spaceMember.create({
+      data: {
+        id: randomUUID(),
+        ...actor,
+        organizationId: org,
+        role: "member",
+        createdAt: new Date(),
+      },
+    });
+  }
+
+  const store = createArtifactStore(path.join(directory, "data"), prisma, {});
+
+  const bot = await system.bot.create({ data: { ...owner, name: "Dashboard", color: "blue" } });
+  const thread = await system.thread.create({ data: { ...owner, botId: bot.id } });
+  const scope = { ...owner, botId: bot.id, threadId: thread.id };
+  const task = await system.task.create({
+    data: { ...scope, prompt: "Dashboard", status: "completed" },
+  });
+  const run = await system.run.create({
+    data: { ...scope, taskId: task.id, trigger: "user", status: "completed" },
+  });
+  const { saveDashboardEntry } = await import("../packages/adapters/src/dashboard.js");
+  const { listDashboard, syncDashboard } = await import("../apps/api/src/dashboard.js");
+  const write = (title: string) =>
+    runAsTenant(owner, () =>
+      saveDashboardEntry(
+        { prisma, artifacts: store },
+        { ...scope, runId: run.id, operationId: randomUUID() },
+        { key: "panel", title, content: { kind: "live", source: "completed_runs" } },
+      ),
+    );
+  const a = await write("Test");
+  const b = await write("Updated");
+  const rows = await runAsTenant(owner, () => listDashboard(prisma, owner));
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0]?.familyId, a.artifactId);
+  assert.equal(rows[0]?.id, b.artifactId);
+  assert.equal(rows[0]?.version, 2);
+  assert.equal(rows[0]?.liveValue, 1);
+  assert.deepEqual(await runAsTenant(other, () => listDashboard(prisma, other)), []);
+  const familyId = a.artifactId;
+  const layout = { main: familyId, order: [familyId], sizes: { [familyId]: "2x2" } };
+  const save = () =>
+    runAsTenant(owner, () =>
+      syncDashboard(prisma, owner, { kind: "layout", write: { revision: 0, value: layout } }),
+    );
+  assert.deepEqual((await Promise.all([save(), save()])).map((r) => r.conflict).sort(), [
+    false,
+    true,
+  ]);
+  assert.deepEqual(
+    (await runAsTenant(owner, () => syncDashboard(prisma, owner, { kind: "layout" }))).value,
+    layout,
+  );
+  assert.equal(
+    (await runAsTenant(other, () => syncDashboard(prisma, other, { kind: "layout" }))).revision,
+    0,
+  );
+  const value = {
+    nonce: randomUUID(),
+    comment: "private draft text",
+    notes: [{ section: 0, title: "intro", version: 1, text: "earlier" }],
+    choices: [],
+  };
+  const draft = (revision: number, comment: string, clearVersion?: number) =>
+    runAsTenant(owner, () =>
+      syncDashboard(prisma, owner, {
+        kind: "draft",
+        familyId,
+        write: { revision, value: { ...value, comment }, clearVersion },
+      }),
+    );
+  await draft(0, value.comment);
+  assert.equal((await draft(1, "", 1)).conflict, true);
+  assert.equal((await draft(1, "client B")).conflict, false);
+  assert.equal((await draft(1, "client A")).conflict, true);
+  await assert.rejects(
+    runAsTenant(other, () => syncDashboard(prisma, other, { kind: "draft", familyId })),
+    IsolationError,
+  );
+  assert.equal(await runAsTenant(other, () => prisma.dashboardDraft.count()), 0);
+  const raw = await runAsTenant(owner, () => prisma.$queryRaw`SELECT value FROM dashboard_drafts`);
+  assert(!JSON.stringify(raw).includes("client B"));
+  console.log("Dashboard isolated, encrypted, optimistic layout/draft races and stale clear OK");
+  const share = (id: string, pw?: string | null) =>
+    runAsTenant(owner, () => shareArtifact({ prisma }, owner, id, pw));
+  const { token } = await share(familyId);
+  const secret = "contraseña-privada";
+  assert.equal((await share(familyId, secret)).token, token);
+  assert.equal(await system.artifactShare.count(), 0);
+  assert.equal(await runAsTenant(other, () => prisma.artifactProtectedShare.count()), 0);
+  await assert.rejects(
+    runAsTenant(owner, () =>
+      prisma.artifactShare.create({
+        data: {
+          id: randomUUID(),
+          rootArtifactId: familyId,
+          artifactId: familyId,
+          spaceId: space,
+          userId: owner.userId,
+          token: randomBytes(32).toString("base64url"),
+        },
+      }),
+    ),
+    /Share family already in use/,
+  );
+  const app = artifactShareHttp(prisma, store);
+  const address = "/api/shared/" + token;
+  const post = (password: string) =>
+    app.request(address, { method: "POST", body: new URLSearchParams({ password }) });
+  for (const method of ["GET", "HEAD"]) {
+    const r = await app.request(address, { method });
+    assert.equal(r.status, 200);
+    assert(!/Test|Updated|mico-panel/.test(await r.text()));
+    assert.match(r.headers.get("content-security-policy") ?? "", /form-action 'self'/);
+  }
+  assert.equal((await post("notright")).status, 403);
+  const pinned = await post(secret.normalize("NFD"));
+  assert.equal(pinned.status, 200);
+  assert.equal(pinned.headers.get("set-cookie"), null);
+  assert.equal(pinned.headers.get("content-security-policy"), SHARED_ARTIFACT_CSP);
+  assert.match(await pinned.text(), /Test/);
+  assert.equal((await share(b.artifactId)).protected, true);
+  assert.match(await (await post(secret)).text(), /Updated/);
+  await share(b.artifactId, secret + "2");
+  assert.equal((await post(secret)).status, 403);
+  for (let i = 0; i < 7; i++) assert.equal((await post("incorrect")).status, 403);
+  assert.equal((await post(secret + "2")).status, 429);
+  assert.equal((await share(b.artifactId, null)).token, token);
+  assert.equal(await system.artifactProtectedShare.count(), 0);
+  await Promise.all([share(familyId, secret), share(b.artifactId)]);
+  assert.equal(await system.artifactShare.count(), 0);
+  await runAsTenant(owner, () => unshareArtifact({ prisma }, owner, familyId));
+  assert.equal((await app.request(address)).status, 404);
+  console.log("Password pin, NFC, rotation, throttling, parallel updates and revocation OK");
+  const { dashboardSources, scheduleDashboard, refreshDashboards, dashboardReadings } =
+    await import("../packages/adapters/src/dashboard-refresh.js");
+  const { runAsSystem } = await import("@mycellios/db");
+  const op = { id: "get_count", method: "GET", path: "/count", readOnly: true };
+  const install = await system.capabilityInstall.create({
+    data: {
+      ...owner,
+      kind: "api",
+      name: "Fixture",
+      source: "https://example.invalid",
+      config: {
+        operations: [
+          op,
+          { ...op, id: "get_paid", costMicros: 1 },
+          { ...op, id: "get_free", costMicros: 0 },
+        ],
+      },
+    },
+  });
+  const sources = await runAsTenant(owner, () => dashboardSources(prisma, owner));
+  assert.equal(sources.length, 1);
+  const { install: installId, signature, tool } = sources[0]!;
+  const source = { install: installId, signature, tool };
+  const input = {
+    familyId,
+    source: { ...source, minutes: 5, path: "counts.0.total", args: { limit: 1 } },
+  };
+  await runAsTenant(owner, () => scheduleDashboard(prisma, owner, input));
+  let calls = 0;
+  const connector = {
+    async *execute() {
+      calls++;
+      yield { type: "result", data: { data: { counts: [{ total: 42 }] } } };
+    },
+  };
+  const tick = () =>
+    runAsSystem("dashboard test", () => refreshDashboards(prisma, connector as never));
+  await Promise.all([tick(), tick()]);
+  const current = async () =>
+    (await runAsTenant(owner, () => dashboardReadings(prisma, owner)))[0]!;
+  assert.equal(calls, 1);
+  assert.equal((await current()).last, 42);
+  await system.dashboardItem.updateMany({ data: { nextRunAt: new Date(0) } });
+  // Revoke while the read is in flight. It must not replace the previous value.
+  const revoking = {
+    async *execute() {
+      await system.userActionApprovalRule.create({
+        data: {
+          userId: owner.userId,
+          effect: "require_approval",
+          matchKind: "tool",
+          matchValue: source.tool,
+        },
+      });
+      yield { type: "result", data: { data: { counts: [{ total: 99 }] } } };
+    },
+  };
+  await runAsSystem("dashboard revocation test", () =>
+    refreshDashboards(prisma, revoking as never),
+  );
+  assert.equal((await current()).last, 42);
+  assert((await current()).paused);
+  assert.deepEqual(await runAsTenant(owner, () => dashboardSources(prisma, owner)), []);
+  await system.userActionApprovalRule.deleteMany({ where: { userId: owner.userId } });
+  await system.dashboardItem.updateMany({ data: { nextRunAt: new Date(0) } });
+  await system.capabilityInstall.delete({ where: { id: install.id } });
+  await tick();
+  assert.equal(calls, 1);
+  assert.equal((await current()).last, 42);
+  assert((await current()).paused);
+  await system.artifact.delete({ where: { id: familyId } });
+  assert.equal(await system.dashboardItem.count(), 0);
+  assert.equal(await system.dashboardDraft.count(), 0);
+  console.log(
+    "Only free installed reads, single lease, revocation, last good reading and deletion OK",
+  );
+} finally {
+  try {
+    await db?.prisma.$disconnect();
+    await db?.pool.end();
+  } finally {
+    await database.stop();
+    await rm(directory, { recursive: true, force: true });
+  }
+}

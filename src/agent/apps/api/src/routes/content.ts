@@ -1,4 +1,4 @@
-import { hasDashboard, listDashboard } from "../dashboard.js";
+import { syncDashboard, hasDashboard, listDashboard } from "../dashboard.js";
 import { sporeRewards, usageDashboard } from "../usage-dashboard.js";
 import { getAppCover, setAppCover } from "../app-covers.js";
 import { agentUsage } from "../agent-usage.js";
@@ -7,7 +7,7 @@ import { threadContext } from "../thread-context.js";
 import { taskCosts } from "../task-cost.js";
 import { ORPCError } from "@orpc/server";
 import type { UsageOperationKind } from "@mycellios/adapter-kit";
-import { resolveBotWorkspacePath } from "@mycellios/adapters";
+import { dashboardReadings,dashboardSources,scheduleDashboard,resolveBotWorkspacePath } from "@mycellios/adapters";
 import type { ExportManifest } from "@mycellios/contracts";
 import { attachmentMaxBytes } from "@mycellios/contracts";
 import { AttachmentValidationError } from "@mycellios/core";
@@ -43,6 +43,10 @@ export function contentRoutes(ctx: RouterContext) {
     },
     artifacts: {
       dashboard: authed.artifacts.dashboard.handler(({ context }) => listDashboard(deps.prisma, context.actor)),
+      syncDashboard: authed.artifacts.syncDashboard.handler(({context,input})=>syncDashboard(deps.prisma,context.actor,input)),
+      dashboardSources:authed.artifacts.dashboardSources.handler(({context})=>dashboardSources(deps.prisma,context.actor)),
+      dashboardReadings:authed.artifacts.dashboardReadings.handler(({context})=>dashboardReadings(deps.prisma,context.actor)),
+      scheduleDashboard:authed.artifacts.scheduleDashboard.handler(({context,input})=>scheduleDashboard(deps.prisma,context.actor,input)),
       dashboardCard: authed.artifacts.dashboardCard.handler(async ({ context,input }) => (await listDashboard(deps.prisma,context.actor,input.familyId))[0] ?? null),
       hasDashboard: authed.artifacts.hasDashboard.handler(({ context }) => hasDashboard(deps.prisma, context.actor)),
       list: authed.artifacts.list.handler(async ({ context, input }) => {
@@ -131,7 +135,7 @@ export function contentRoutes(ctx: RouterContext) {
       getShare: authed.artifacts.getShare.handler(({ context, input }) =>
         getArtifactShare(deps, context.actor, input.artifactId),
       ),
-      share: authed.artifacts.share.handler(({ context, input }) => shareArtifact(deps, context.actor, input.artifactId)),
+      share: authed.artifacts.share.handler(({ context, input }) => shareArtifact(deps, context.actor, input.artifactId, input.password)),
       unshare: authed.artifacts.unshare.handler(({ context, input }) =>
         unshareArtifact(deps, context.actor, input.artifactId),
       ),

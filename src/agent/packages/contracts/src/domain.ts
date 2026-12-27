@@ -1332,8 +1332,9 @@ export const ArtifactVersionSchema = z.object({
 
 export type ArtifactVersion = z.infer<typeof ArtifactVersionSchema>;
 
-/** A live share link: the token is the whole capability, the version is the one it shows. */
+/** A share pins one version. Protected links also require a password on each visit. */
 export const ArtifactShareSchema = z.object({
+  protected: z.boolean().optional(),
   token: z.string(),
   artifactId: Id,
   version: z.number().int(),

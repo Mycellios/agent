@@ -238,7 +238,12 @@
   without model calls or shell commands. Keep the dashboard snapshot header
   private when serving a shared report. Preserve family-scoped drafts when a new
   version arrives and keep earlier comments attached to their source version.
-  Preserve manual card order and sizes when composing the responsive grid.
+  Scope synced layout and drafts to the owner and Space. Import device state
+  only into an empty revision. Preserve unsent changes on a revision conflict
+  and keep open tabs local. Preserve manual order and sizes in responsive grids.
+  Scheduled connector reads require explicit opt-in and a currently authorized,
+  free, read-only operation. Keep the last successful result on failure and
+  discard results after the source or its permissions change.
   Keep the decorative dot fields bounded, pause them offscreen and honor reduced
   motion. Empty-panel suggestions only prefill a draft. Keep sample data in QA.
   Keep the selected interval when expanding charts. Compute the change, mean
@@ -246,15 +251,20 @@
   series. Show no statistics for fewer than two values.
   Check both dashboard.test.ts suites, dashboard-layout.test.ts,
   dashboard-interval.test.ts, artifact-shares
-  and node scripts/verify-dashboard-ui.mjs.
+  and node scripts/verify-dashboard-ui.mjs. Run npx tsx scripts/verify-dashboard-db.ts
+  for the isolated PostgreSQL migration, protected shares and scheduled reads.
 
 - Artifact share links follow specs/artifact-share-links/spec.md. Only the owner
   creates, moves or revokes a link from the Library (`artifacts.share/unshare`);
   Micos have no share or publish tool. One unguessable token per artifact family,
   pinned to the version shared; revocation and artifact deletion end it. The
   public `/api/shared/<token>` route is sessionless, mounted before CORS/auth,
-  reads in system context and keeps every response under `SHARED_ARTIFACT_CSP`
-  (opaque origin, no network, no forms, noindex). Render inline only the listed
+  reads in system context and keeps artifact content under `SHARED_ARTIFACT_CSP`
+  (opaque origin, no network, no forms, noindex). Only the password prompt may
+  submit a same-origin form. Keep protected tokens out of the public share table
+  so older readers cannot serve them after rollback. Verify the password on
+  each access and never include report metadata in the prompt.
+  Render inline only the listed
   safe types; everything else downloads. Verify artifact-shares and
   ArtifactShareButton tests plus scripts/verify-artifact-shares-db.ts.
 

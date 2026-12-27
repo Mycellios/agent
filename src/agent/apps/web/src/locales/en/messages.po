@@ -22174,3 +22174,81 @@ msgstr "Average"
 
 msgid "Maximum"
 msgstr "Maximum"
+
+msgid "Password (optional)"
+msgstr "Password (optional)"
+
+msgid "8 to 128 characters. Send it separately."
+msgstr "8 to 128 characters. Send it separately."
+
+msgid "Password required for every visit."
+msgstr "Password required for every visit."
+
+msgid "Set password"
+msgstr "Set password"
+
+msgid "Remove password"
+msgstr "Remove password"
+
+msgid "Anyone with this link will be able to open it."
+msgstr "Anyone with this link will be able to open it."
+
+msgid "Confirm removal"
+msgstr "Confirm removal"
+
+msgid "Main card saved"
+msgstr "Main card saved"
+
+msgid "Set as main card"
+msgstr "Set as main card"
+
+msgid "Scheduled refresh"
+msgstr "Scheduled refresh"
+
+msgid "Only free, read-only API operations are available. The result stays private."
+msgstr "Only free, read-only API operations are available. The result stays private."
+
+msgid "Could not load sources."
+msgstr "Could not load sources."
+
+msgid "No eligible operations found."
+msgstr "No eligible operations found."
+
+msgid "Fixed arguments (JSON)"
+msgstr "Fixed arguments (JSON)"
+
+msgid "Numeric field"
+msgstr "Numeric field"
+
+msgid "Interval in minutes (5–1440)"
+msgstr "Interval in minutes (5–1440)"
+
+msgid "Allow scheduled reads"
+msgstr "Allow scheduled reads"
+
+msgid "Stop scheduled reads"
+msgstr "Stop scheduled reads"
+
+msgid "Check the arguments, field and permissions."
+msgstr "Check the arguments, field and permissions."
+
+msgid "Awaiting first reading"
+msgstr "Awaiting first reading"
+
+msgid "Refresh paused"
+msgstr "Refresh paused"
+
+msgid "Sync unavailable. Changes remain on this device."
+msgstr "Sync unavailable. Changes remain on this device."
+
+msgid "Another device saved changes. Choose which copy to keep."
+msgstr "Another device saved changes. Choose which copy to keep."
+
+msgid "Load saved copy"
+msgstr "Load saved copy"
+
+msgid "Retry sync"
+msgstr "Retry sync"
+
+msgid "Apply my changes"
+msgstr "Apply my changes"

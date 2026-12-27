@@ -304,6 +304,53 @@ try {
   ].find((p) => existsSync(p));
   browser = await chromium.launch({ executablePath });
   const errors = [];
+  if(process.argv.includes("--sync-only")){
+    const rows=new Map();
+    async function device(width){
+      const page=await browser.newPage({viewport:{width,height:850},reducedMotion:"reduce"});
+      page.on("pageerror",error=>errors.push(error.message));
+      await page.addInitScript(data=>{window.panelFiles=data;},files);
+      await page.exposeFunction("syncFixture",(key,write)=>{
+        const row=rows.get(key)??{revision:0,value:null};
+        if(!write||row.revision!==write.revision)return {...row,conflict:!!write};
+        const next={revision:row.revision+1,value:write.value,conflict:false};
+        rows.set(key,next);return next;
+      });
+      await page.goto(base+"?report=5&lang=en");
+      await page.getByRole("textbox").waitFor();
+      return page;
+    }
+    const left=await device(1366),right=await device(390);
+    const field=page=>page.getByRole("textbox");
+    const flush=page=>page.evaluate(()=>window.dispatchEvent(new Event("online")));
+    await field(left).fill("First device");
+    await flush(left);
+    await left.waitForFunction(()=>!Object.keys(localStorage).some(k=>k.endsWith(":pending")));
+    await field(right).fill("Second device");
+    await right.getByRole("button",{name:"Apply my changes"}).waitFor();
+    assert.equal(await field(right).inputValue(),"Second device");
+    await right.screenshot({path:path.join(output,"390-conflict.png")});
+    await right.getByRole("button",{name:"Apply my changes"}).press("Enter");
+    await right.waitForFunction(()=>!Object.keys(localStorage).some(k=>k.endsWith(":pending")));
+    await flush(left);
+    await left.waitForFunction(()=>document.querySelector("textarea")?.value==="Second device");
+    await left.evaluate(()=>document.body.dataset.offline="1");
+    await field(left).fill("Saved offline");
+    await left.getByRole("button",{name:"Retry sync"}).waitFor();
+    await left.reload();
+    await left.waitForFunction(()=>document.querySelector("textarea")?.value==="Saved offline"&&!Object.keys(localStorage).some(k=>k.endsWith(":pending")));
+    await flush(right);
+    await right.waitForFunction(()=>document.querySelector("textarea")?.value==="Saved offline");
+    await left.getByRole("tab").first().click();
+    await left.locator('[data-panel-id="1"]').getByRole("button",{name:"More options"}).press("Enter");
+    await left.getByRole("menuitem",{name:"Set as main card"}).click();
+    await left.waitForFunction(()=>!Object.keys(localStorage).some(k=>k.endsWith(":pending")));
+    await flush(right);
+    await right.getByRole("tab").first().click();
+    await right.locator('[data-panel-id="1"]:first-child').waitFor();
+    assert.deepEqual(errors,[]);
+    console.log("Dashboard sync OK · separate contexts, conflict, offline reload, main card");
+  }else{
   const hardOnly = process.argv.includes("--hard-data");
   for (const [width, theme] of hardOnly
     ? []
@@ -584,6 +631,13 @@ try {
     await page.locator('[data-panel-id="1"][data-size="4x4"]').waitFor();
     await first.locator(".panel-resize").press("ArrowLeft");
     await page.locator('[data-panel-id="1"][data-size="2x4"]').waitFor();
+    await page.locator('[data-panel-id="1"]').getByRole("button",{name:"Más opciones"}).press("Enter");
+    await page.getByRole("menuitem",{name:"Actualización programada"}).click();
+    await page.getByRole("button",{name:/get_count/}).click();
+    await page.getByLabel("Campo numérico").fill("counts.0.total");
+    await capture("schedule");
+    await page.getByRole("button",{name:"Autorizar consultas periódicas"}).press("Enter");
+    await page.waitForFunction(()=>window.scheduled?.source?.minutes===30);
     await page.getByRole("tab", { name: "Informe semanal" }).click();
     await page.getByRole("tab", { name: "Informe semanal" }).press("Delete");
     await page.getByRole("button", { name: "Reabrir pestaña" }).click();
@@ -595,6 +649,16 @@ try {
     await page.getByRole("textbox").waitFor();
     assert.equal(await page.getByRole("textbox").inputValue(), "Antes del viernes");
     await page.getByRole("button", { name: "Compartir", exact: true }).waitFor();
+    await page.getByRole("button",{name:"Compartir",exact:true}).press("Enter");
+    await page.locator('input[type=password]').fill("synthetic-password");
+    await page.getByRole("dialog").locator("button").filter({hasText:/Crear/}).click();
+    await page.getByText("Se necesita la contraseña en cada visita.").waitFor();
+    await capture("protected");
+    await page.getByRole("button",{name:"Quitar contraseña"}).click();
+    await page.getByRole("button",{name:"Confirmar eliminación"}).click();
+    await page.getByRole("button",{name:"Establecer contraseña"}).waitFor();
+    await page.keyboard.press("Escape");
+    await page.getByRole("dialog").waitFor({state:"hidden"});
     await page.locator(".panel-section").getByRole("button", { name: "Añadir comentario" }).click();
     await page.locator("#panel-note-0").fill("Comparar semanas");
     await page.goto(base + "?report=5&next");
@@ -718,6 +782,7 @@ try {
     hardOnly ? "Dashboard OK · datos extremos a 390" : "Dashboard OK · 1366 / 820 / 390",
     output,
   );
+  }
 } finally {
   await browser?.close();
   await server.close();

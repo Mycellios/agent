@@ -22543,3 +22543,81 @@ msgstr "Media"
 
 msgid "Maximum"
 msgstr "Máximo"
+
+msgid "Password (optional)"
+msgstr "Contraseña (opcional)"
+
+msgid "8 to 128 characters. Send it separately."
+msgstr "De 8 a 128 caracteres. Envíala por separado."
+
+msgid "Password required for every visit."
+msgstr "Se necesita la contraseña en cada visita."
+
+msgid "Set password"
+msgstr "Establecer contraseña"
+
+msgid "Remove password"
+msgstr "Quitar contraseña"
+
+msgid "Anyone with this link will be able to open it."
+msgstr "Cualquiera con el enlace podrá abrirlo."
+
+msgid "Confirm removal"
+msgstr "Confirmar eliminación"
+
+msgid "Main card saved"
+msgstr "Tarjeta principal guardada"
+
+msgid "Set as main card"
+msgstr "Fijar como principal"
+
+msgid "Scheduled refresh"
+msgstr "Actualización programada"
+
+msgid "Only free, read-only API operations are available. The result stays private."
+msgstr "Solo se admiten consultas gratuitas de solo lectura. El resultado es privado."
+
+msgid "Could not load sources."
+msgstr "No se han podido cargar las fuentes."
+
+msgid "No eligible operations found."
+msgstr "No hay consultas disponibles."
+
+msgid "Fixed arguments (JSON)"
+msgstr "Parámetros fijos (JSON)"
+
+msgid "Numeric field"
+msgstr "Campo numérico"
+
+msgid "Interval in minutes (5–1440)"
+msgstr "Intervalo en minutos (5–1440)"
+
+msgid "Allow scheduled reads"
+msgstr "Autorizar consultas periódicas"
+
+msgid "Stop scheduled reads"
+msgstr "Detener consultas periódicas"
+
+msgid "Check the arguments, field and permissions."
+msgstr "Revisa los parámetros, el campo y los permisos."
+
+msgid "Awaiting first reading"
+msgstr "Esperando la primera lectura"
+
+msgid "Refresh paused"
+msgstr "Actualización en pausa"
+
+msgid "Sync unavailable. Changes remain on this device."
+msgstr "Sin conexión. Los cambios se conservan en este dispositivo."
+
+msgid "Another device saved changes. Choose which copy to keep."
+msgstr "Otro dispositivo guardó cambios. Elige qué copia conservar."
+
+msgid "Load saved copy"
+msgstr "Cargar copia guardada"
+
+msgid "Retry sync"
+msgstr "Reintentar sincronización"
+
+msgid "Apply my changes"
+msgstr "Aplicar mis cambios"

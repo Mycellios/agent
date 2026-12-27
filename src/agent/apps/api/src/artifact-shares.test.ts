@@ -20,6 +20,9 @@ function fakeDb(artifacts: ArtifactRow[]) {
   const shares: ShareRow[] = [];
   const withArtifact = (row: ShareRow) => ({ ...row, artifact: artifacts.find((a) => a.id === row.artifactId)! });
   const db = {
+    $transaction: (fn: (tx: unknown)=>unknown):unknown => fn(db),
+    $queryRaw: async () => [],
+    artifactProtectedShare: { findUnique: async()=>null, deleteMany:async()=>({count:0}) },
     artifact: {
       findFirst: vi.fn(async ({ where }: { where: Partial<ArtifactRow> }) =>
         artifacts.find((a) => a.id === where.id && a.spaceId === where.spaceId && a.userId === where.userId) ?? null,

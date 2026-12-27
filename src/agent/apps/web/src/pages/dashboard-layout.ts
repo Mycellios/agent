@@ -1,6 +1,7 @@
 import type { DashboardEntry } from "@mycellios/contracts";
 export const sizes = ["1x1", "2x1", "1x2", "2x2", "2x3", "4x2", "2x4", "4x3", "4x4"];
 export type Layout = {
+  main?: string|null;
   order: string[];
   sizes: Record<string, string>;
   tabs: string[];
@@ -12,6 +13,7 @@ export function readLayout(key: string): Layout {
     const ids = (v: unknown) =>
       Array.isArray(v) ? v.filter((id): id is string => typeof id === "string") : [];
     return {
+      main: typeof value.main==="string"?value.main:null,
       order: ids(value.order),
       sizes: value.sizes && typeof value.sizes === "object" ? value.sizes : {},
       tabs: ids(value.tabs),
