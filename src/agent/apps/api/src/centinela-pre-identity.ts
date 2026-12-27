@@ -70,7 +70,7 @@ export function identityBytes(
   );
 }
 
-function checkSignature(
+export function checkSignature(
   key: string,
   domain: Parameters<typeof identityBytes>[0],
   c: Claim,

@@ -1,0 +1,286 @@
+import { execFileSync, fork } from "node:child_process";
+import { generateKeyPairSync, hash, randomBytes, randomUUID, X509Certificate } from "node:crypto";
+import { once } from "node:events";
+import { access, lstat, mkdtemp, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { request } from "node:https";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
+import { fileURLToPath } from "node:url";
+import { expect, it, onTestFinished, vi } from "vitest";
+import type { Claim } from "./centinela-pre-identity.js";
+import { type SplitHost, splitPreIssuer } from "./centinela-pre-issuer.js";
+import { listenPreIdentity } from "./centinela-pre-transport.js";
+
+const nonce = () => randomBytes(32).toString("hex");
+const fingerprint = (pem: Buffer) => hash("sha256", new X509Certificate(pem).raw);
+async function certificates(dir: string) {
+  const openssl = (...args: string[]) => execFileSync("openssl", args, { cwd: dir, stdio: "pipe" });
+  const key = ["-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:P-256", "-nodes"];
+  openssl(
+    "req",
+    "-x509",
+    ...key,
+    "-days",
+    "1",
+    "-subj",
+    "/CN=QA",
+    "-keyout",
+    "ca.key",
+    "-out",
+    "ca.pem",
+    "-addext",
+    "basicConstraints=critical,CA:TRUE",
+  );
+  for (const role of ["server", "client"]) {
+    openssl(
+      "req",
+      "-new",
+      ...key,
+      "-subj",
+      `/CN=${role}`,
+      "-keyout",
+      `${role}.key`,
+      "-out",
+      `${role}.csr`,
+    );
+    await writeFile(
+      join(dir, "ext"),
+      `basicConstraints=CA:FALSE\nextendedKeyUsage=${role}Auth\nsubjectAltName=IP:127.0.0.1\n`,
+    );
+    openssl(
+      "x509",
+      "-req",
+      "-in",
+      `${role}.csr`,
+      "-CA",
+      "ca.pem",
+      "-CAkey",
+      "ca.key",
+      "-CAcreateserial",
+      "-days",
+      "1",
+      "-extfile",
+      "ext",
+      "-out",
+      `${role}.pem`,
+    );
+  }
+  const load = (name: string) => readFile(join(dir, name));
+  const ca = await load("ca.pem");
+  const leaf = async (role: string) => ({
+    ca,
+    cert: await load(`${role}.pem`),
+    key: await load(`${role}.key`),
+  });
+  return { client: await leaf("client"), server: await leaf("server") };
+}
+
+async function signer(role: "issuer" | "mico") {
+  const path = fileURLToPath(
+    new URL("../../../scripts/qa-pre-signer-fixture.mjs", import.meta.url),
+  );
+  const child = fork(path, [role], {
+    env: {},
+    execArgv: ["--permission", `--allow-fs-read=${path}`],
+    silent: true,
+  });
+  onTestFinished(() => {
+    child.kill();
+  });
+  const receive = async (signal: AbortSignal) =>
+    (await once(child, "message", { signal }))[0] as string;
+  const key = await receive(AbortSignal.timeout(3000));
+  return {
+    key,
+    pid: child.pid,
+    bind: (reservation: unknown, reviewerKey: string) => child.send({ reservation, reviewerKey }),
+    sign: async (claim: Claim, signature: string | null, signal: AbortSignal) => {
+      const reply = receive(signal);
+      child.send({ claim, signature });
+      return reply;
+    },
+  };
+}
+
+async function setup(dropProof = false) {
+  const ledger = await mkdtemp(join(tmpdir(), "qa-pre-"));
+  onTestFinished(() => rm(ledger, { recursive: true, force: true }));
+  const { client, server } = await certificates(ledger);
+  const [issuer, mico] = await Promise.all([signer("issuer"), signer("mico")]);
+  expect(new Set([process.pid, issuer.pid, mico.pid]).size).toBe(3);
+  const now = Date.now();
+  const iso = (ms: number) => new Date(now + ms).toISOString();
+  const subject = {
+    environment: "PRE",
+    userId: "owner",
+    spaceId: "space",
+    reviewer: "cmy4zjjjfpbqaqn1vlt4ehyxu",
+  } as const;
+  const publicKey = () =>
+    generateKeyPairSync("ed25519").publicKey.export({ format: "pem", type: "spki" }).toString();
+  const reservation = {
+    ...subject,
+    challenge: nonce(),
+    createdAt: iso(-1000),
+    deadline: iso(110000),
+    identityLimit: iso(300000),
+    issuerKey: issuer.key,
+    operatorKey: publicKey(),
+    authorityKey: publicKey(),
+    supervisorKey: publicKey(),
+  };
+  const reviewerKey = mico.key;
+  issuer.bind(reservation, reviewerKey);
+  mico.bind(reservation, reviewerKey);
+  const bot = {
+    id: subject.reviewer,
+    userId: subject.userId,
+    spaceId: subject.spaceId,
+    createdAt: new Date(now - 90000),
+  };
+  const grant = JSON.stringify({
+    ...subject,
+    reviewerKey,
+    expiresAt: iso(200000),
+    botCreatedAt: bot.createdAt.toISOString(),
+    notBefore: iso(-60000),
+    issuerKey: issuer.key,
+    generation: randomUUID(),
+  });
+  const grantPath = join(ledger, "grant");
+  await writeFile(grantPath, grant, { mode: 0o600 });
+  const findFirst = vi.fn(async (): Promise<typeof bot | null> => bot);
+  const stop = new AbortController();
+  const host: SplitHost = {
+    ledger,
+    grantPath,
+    grantDigest: hash("sha256", grant),
+    prisma: { bot: { findFirst } } as unknown as SplitHost["prisma"],
+    stop: stop.signal,
+    certify: vi.fn((c: Claim, s: AbortSignal) => issuer.sign(c, null, s)),
+    prove: async (c, signature, s) => {
+      const proof = await mico.sign(c, signature, s);
+      if (dropProof) throw Error("Lost signer response");
+      return proof;
+    },
+  };
+  const requestId = randomUUID();
+  const channel = { ...server, requestId, clientFingerprint: fingerprint(client.cert) };
+  const { port } = await listenPreIdentity(host, reservation, channel);
+  onTestFinished(() => stop.abort());
+  const ready = {
+    port,
+    requestId,
+    reservation,
+    reviewerKey,
+    serverFingerprint: fingerprint(server.cert),
+  };
+  function post(action: string, data: unknown, target = port) {
+    const raw = typeof data === "string" ? data : JSON.stringify(data);
+    return new Promise<{ code: number | undefined; body: any }>((resolve, reject) => {
+      const req = request(
+        {
+          ...client,
+          host: "127.0.0.1",
+          port: target,
+          agent: false,
+          path: `/qa/pre/identity/${action}`,
+          method: "POST",
+          headers: { "Content-Type": "application/json", "Content-Length": Buffer.byteLength(raw) },
+        },
+        (res) => {
+          let text = "";
+          res.on("data", (chunk) => {
+            text += chunk;
+          });
+          res.on("end", () =>
+            resolve({ code: res.statusCode, body: text ? JSON.parse(text) : null }),
+          );
+        },
+      );
+      req.on("error", reject);
+      req.end(raw);
+    });
+  }
+  return { post, host, findFirst, client, channel, ready, stop };
+}
+
+it("binds mTLS, reservation and nonce, then checks live identity and revocation", async () => {
+  const { post, host, findFirst, channel, ready, stop } = await setup();
+  const { requestId, reservation } = ready;
+  const wrong = await listenPreIdentity(host, reservation, {
+    ...channel,
+    clientFingerprint: nonce(),
+  });
+  const input = { requestId, nonce: nonce() };
+  expect((await post("issue", input, wrong.port)).code).toBe(403);
+  wrong.close();
+  expect((await post("issue", { ...input, requestId: randomUUID() })).code).toBe(403);
+  expect((await post("issue", `{"nonce":"invalid",${JSON.stringify(input).slice(1)}`)).code).toBe(
+    403,
+  );
+  const result = await post("issue", input);
+  expect(result.code).toBe(200);
+  const claim = result.body.evidence.claim;
+  const lookup = { ...input, claim, session: null };
+  expect((await post("lookup", lookup)).code).toBe(403);
+  for (const session of [null, randomUUID()]) {
+    const query = { ...lookup, nonce: nonce(), session };
+    expect(await post("lookup", query)).toMatchObject({
+      code: 200,
+      body: { session, requestId, nonce: query.nonce, status: { active: true } },
+    });
+  }
+  findFirst.mockResolvedValueOnce(null);
+  expect((await post("lookup", { ...lookup, nonce: nonce() })).code).toBe(403);
+  await rm(host.grantPath);
+  expect((await post("lookup", { ...lookup, nonce: nonce() })).code).toBe(403);
+  stop.abort();
+  await expect(post("issue", input)).rejects.toThrow();
+});
+
+it("never signs twice after a lost response, even across restart", async () => {
+  const { post, host, ready } = await setup(true);
+  const send = () => post("issue", { requestId: ready.requestId, nonce: nonce() });
+  expect((await send()).code).toBe(403);
+  expect((await send()).code).toBe(403);
+  await expect(splitPreIssuer(host, ready.reservation).issue()).rejects.toThrow();
+  expect(host.certify).toHaveBeenCalledTimes(1);
+});
+
+const dir = process.env.QA_PRE_INTEROP_DIR;
+it.runIf(dir)(
+  "Jarvis interop",
+  async () => {
+    if (!dir) throw Error();
+    const info = await lstat(dir);
+    expect(info.isDirectory() && info.uid === process.getuid?.() && (info.mode & 0o077) === 0).toBe(
+      true,
+    );
+    expect(await readdir(dir)).toEqual([]);
+    const { ready, client, host, findFirst } = await setup();
+    const publish = (name: string, data: Buffer | string) =>
+      writeFile(join(dir, name), data, { flag: "wx", mode: 0o600 });
+    await publish("ca.pem", client.ca);
+    await publish("client.key", client.key);
+    await publish("client.pem", client.cert);
+    await publish("pending", JSON.stringify(ready));
+    await rename(join(dir, "pending"), join(dir, "ready.json"));
+    for (let i = 0; i < 900; i++) {
+      if (
+        await access(join(dir, "done")).then(
+          () => true,
+          () => false,
+        )
+      ) {
+        expect(host.certify).toHaveBeenCalledTimes(1);
+        expect(findFirst.mock.calls.length).toBeGreaterThanOrEqual(6);
+        return;
+      }
+      await delay(100);
+    }
+    throw Error("Jarvis interop timeout");
+  },
+  100000,
+);
