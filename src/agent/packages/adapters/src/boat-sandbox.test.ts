@@ -75,6 +75,7 @@ function reconnect(provider: BoatSandboxProvider, computer: ComputerRef, savedAt
 
 describe("BoatSandboxProvider", () => {
   const workspacePrefix = "/home/user/rakazo-home/";
+  const relativePrefix = workspacePrefix.slice("/home/user/".length);
 
   it("logs actual creates and resumes without counting reuse or exposing request content", async () => {
     const sink = createTestSink();
@@ -185,14 +186,14 @@ describe("BoatSandboxProvider", () => {
 
   it.each([
     { path: "dir/tool" },
-    { path: "/home/user-other/rakazo-home/dir/tool" },
-    { path: "./rakazo-home/dir/tool" },
-    { path: "rakazo-home/dir/../dir/tool" },
-    { path: "rakazo-home//dir/tool" },
-    { path: "rakazo-home/dir\\tool" },
-    { path: "rakazo-home/dir/tool", ok: false },
-    { path: "rakazo-home/dir/tool", success: false },
-    { path: "rakazo-home/dir/tool", size: 0 },
+    { path: `/home/user-other/${relativePrefix}dir/tool` },
+    { path: `./${relativePrefix}dir/tool` },
+    { path: `${relativePrefix}dir/../dir/tool` },
+    { path: `${relativePrefix}/dir/tool` },
+    { path: `${relativePrefix}dir\\tool` },
+    { path: `${relativePrefix}dir/tool`, ok: false },
+    { path: `${relativePrefix}dir/tool`, success: false },
+    { path: `${relativePrefix}dir/tool`, size: 0 },
   ])("rejects an invalid inline write receipt: %j", async (receipt) => {
     const write = FakeBoatApi.prototype.writeFile;
     vi.spyOn(FakeBoatApi.prototype, "writeFile").mockImplementationOnce(async function (
@@ -1149,7 +1150,7 @@ describe("BoatSandboxProvider", () => {
     { url: "https://uploads.on.boat.dev:8443/file" },
     { url: "https://uploads.on.boat.dev/file#fragment" },
     { path: "/tmp/other.bin" },
-    { path: "rakazo-home/large.bin" },
+    { path: `${relativePrefix}large.bin` },
     { method: "POST" },
     { ok: false },
   ])("rejects invalid upload capabilities before sending bytes: %j", async (override) => {
@@ -1377,7 +1378,7 @@ describe("BoatSandboxProvider", () => {
     { type: "file.upload_url" },
     { method: "PUT" },
     { path: "/tmp/other.bin" },
-    { path: "rakazo-home/large.bin" },
+    { path: `${relativePrefix}large.bin` },
   ])("rejects invalid download capabilities before fetching: %j", async (override) => {
     const mint = FakeBoatApi.prototype.createDownloadUrl;
     vi.spyOn(FakeBoatApi.prototype, "createDownloadUrl").mockImplementation(async function (
