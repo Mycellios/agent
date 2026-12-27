@@ -4837,6 +4837,9 @@ Run the PRE cases in packages/adapters/src/boat-sandbox.test.ts as well.
 Use requestPreOpening only in the trusted PRE controller before editing.
 Keep its single-use claim separate from review and operator proof. Never expose
 the authority socket, operator identity or history to the Mico.
+Only the Mycellios coordinator uses target-bound v2 challenges and receipts.
+Keep the shared Agent repository pin and the target-free v1 format for Agent
+and Ataula. Reject cross-target openings even at the same base.
 Verify PRE Mico identity evidence only in the private controller with independently
 pinned keys, live revocation and a persistent challenge ledger. Keep the supervisor
 receipt key separate. Check centinela-pre-identity.test.ts.
