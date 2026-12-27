@@ -65,7 +65,7 @@ function OpenLink({ block }: { block: RoutineRunBlock }) {
         open(block.fromBotId, block.taskId);
       }}
       title={block.routineName}
-      className="inline-flex shrink-0 items-center font-medium text-foreground/80 underline-offset-4 transition-colors hover:text-foreground hover:underline focus-visible:underline pointer-coarse:min-h-11"
+      className="inline-flex shrink-0 items-center font-medium text-foreground/80 underline-offset-4 transition-colors hover:text-foreground hover:underline focus-visible:underline max-md:min-h-11 max-md:min-w-11 max-md:justify-center pointer-coarse:min-h-11"
     >
       <Trans>Open</Trans>
     </Link>
@@ -95,7 +95,7 @@ export function RoutineRunMarker({
   if (!latest) return null;
   // The transcript looks up the exact row in the same commit as the jump.
   if (!open && revealMessageId && runs.some(run => run.id === revealMessageId)) setOpen(true);
-  const rowClass = "flex min-h-7 w-fit max-w-full items-center gap-2 text-sm pointer-coarse:min-h-11";
+  const rowClass = "flex min-h-7 w-fit max-w-full items-center gap-2 text-sm max-md:text-body2 pointer-coarse:min-h-11";
   if (runs.length === 1) {
     return (
       <div
@@ -130,7 +130,7 @@ export function RoutineRunMarker({
           aria-describedby={reference || paused ? `${listId}-outcomes` : failure ? `${listId}-failure` : undefined}
           aria-label={open ? t`Hide the runs of ${routine}` : t`Show the runs of ${routine}`}
           onClick={() => setOpen((value) => !value)}
-          className="h-auto min-h-7 min-w-0 shrink gap-1 rounded-md text-start font-normal whitespace-normal focus-visible:bg-accent pointer-coarse:min-h-11"
+          className="h-auto min-h-7 min-w-0 shrink gap-1 rounded-md text-start font-normal whitespace-normal focus-visible:bg-accent max-md:min-h-11 max-md:min-w-11 max-md:text-body2 pointer-coarse:min-h-11"
         >
           <ChevronRight
             aria-hidden

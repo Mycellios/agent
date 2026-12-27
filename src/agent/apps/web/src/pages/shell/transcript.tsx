@@ -1,6 +1,6 @@
 import { PeerExchangeSummary } from "../../components/ai/PeerExchangeSummary";
 import { BackgroundActivitySummary } from "../../components/ai/BackgroundActivitySummary";
-import { backgroundActivityGroups, outsideBackground } from "../../lib/background-activity-groups";
+import { backgroundActivityGroups, isBackgroundActivity, outsideBackground } from "../../lib/background-activity-groups";
 import { daySeparatorIds, joinMessageBubbles } from "../../lib/message-bubble-group";
 import { endedWithoutReply } from "../../lib/ended-without-reply";
 import { peerExchanges } from "../../lib/peer-exchange-groups";
@@ -34,7 +34,6 @@ import {
 import type { GroupAvatarMember } from "@mycellios/ui-web";
 import { Button, cn, Spinner } from "@mycellios/ui-web";
 import { ActivityShine, ThinkingAvatar } from "../../components/ThinkingActivity";
-import { useIsMobile } from "@mycellios/ui-web/hooks/use-mobile";
 import { ArrowDown } from "lucide-react";
 import type { CSSProperties, ReactNode, RefObject } from "react";
 import {
@@ -68,6 +67,16 @@ import { TaskCostFooter } from "./task-cost-footer";
 import { useTaskCosts } from "./use-task-costs";
 import { animateMessageEntrance, animateSentMessage } from "./chat-message-motion";
 import type { PendingThreadSend, SendMotion } from "../../lib/pending-thread-sends";
+
+// Resolve the same breakpoint as the CSS before the first layout. A search
+// jump must open the right group before the transcript measures its target.
+const NARROW_CHAT = "(width < 48rem)";
+function subscribeNarrowChat(listener: () => void) {
+  const query = window.matchMedia(NARROW_CHAT);
+  query.addEventListener("change", listener);
+  return () => query.removeEventListener("change", listener);
+}
+const isNarrowChat = () => window.matchMedia(NARROW_CHAT).matches;
 
 const NO_PENDING_SENDS: readonly PendingThreadSend[] = [];
 const INITIAL_TRANSCRIPT_ITEMS = 8;
@@ -244,7 +253,7 @@ export const Transcript = memo(function Transcript({
   renderBranchOrigin?: (message: ThreadMessage, block: BranchOriginBlock) => ReactNode;
 }) {
   const { t } = useLingui();
-  const touchLayout = useIsMobile();
+  const touchLayout = useSyncExternalStore(subscribeNarrowChat, isNarrowChat, () => false);
   const { compactMessageActions } = useGeneralPreferences();
   const compactMessages = touchLayout && compactMessageActions;
   const contentRef = useRef<HTMLDivElement>(null);
@@ -367,17 +376,18 @@ export const Transcript = memo(function Transcript({
     return messageHasVisibleBlocks(item.message.blocks, showToolActivity) ? [item.message] : [];
   })), [threadItems, showToolActivity]);
   const unreadDividerId = unreadDividerMessageId(shownMessages, unreadAfterSeq, olderCursor);
-  // Prefer the named participants to a generic background line for consecutive receipts.
-  const exchangeOf = useMemo(() => peerExchanges(
-    threadItems,
-    natural ? message => isStandaloneTurnActivity(message) && messageHasVisibleBlocks(message.blocks, showToolActivity) : undefined,
-    unreadDividerId,
-  ), [natural, showToolActivity, threadItems, unreadDividerId]);
-  const backgroundGroupOf = useMemo(
-    () => backgroundActivityGroups(threadItems,
-      message => message.id === unreadDividerId || separatorIds.has(message.id), exchangeOf),
-    [threadItems, unreadDividerId, separatorIds, exchangeOf],
-  );
+  const { exchangeOf, backgroundGroupOf } = useMemo(() => {
+    const isActivity = natural ? (message: ThreadMessage) =>
+      isStandaloneTurnActivity(message) && messageHasVisibleBlocks(message.blocks, showToolActivity) : undefined;
+    const exchangeOf = peerExchanges(threadItems, isActivity, unreadDividerId,
+      touchLayout ? isBackgroundActivity : undefined);
+    const backgroundGroupOf = backgroundActivityGroups(threadItems,
+      message => message.id === unreadDividerId || separatorIds.has(message.id),
+      exchangeOf, touchLayout ? { isActivity } : undefined);
+    // Expanding a mixed summary should reveal the individual rows directly.
+    if (touchLayout) for (const id of backgroundGroupOf.keys()) exchangeOf.delete(id);
+    return { exchangeOf, backgroundGroupOf };
+  }, [natural, showToolActivity, threadItems, unreadDividerId, separatorIds, touchLayout]);
   const routineGroupOf = useMemo(
     () => routineRunGroups(outsideBackground(threadItems, backgroundGroupOf), unreadDividerId),
     [threadItems, backgroundGroupOf, unreadDividerId],
@@ -911,32 +921,6 @@ export const Transcript = memo(function Transcript({
             message.id.startsWith("progress:") &&
             (message.id === `progress:${activeRun.id}` || message.runId === activeRun.id));
           if (!messageHasVisibleBlocks(message.blocks, messageToolActivity)) return null;
-          const backgroundGroup = backgroundGroupOf.get(message.id);
-          const backgroundOpen = backgroundGroup ? openBackground.has(backgroundGroup.key) : false;
-          if (backgroundGroup && !backgroundOpen) {
-            if (backgroundGroup.key !== message.id) return null;
-            const holdsUnread = backgroundGroup.memberIds.some((id) => id === unreadDividerId);
-            return (
-              <Fragment key={message.id}>
-                {separator}
-                {holdsUnread ? <UnreadDivider afterSeparator={separatorIds.has(message.id)} /> : null}
-                <div data-message-id={message.id} data-message-role={message.role} className="relative">
-                  <BackgroundActivitySummary
-                    count={backgroundGroup.memberIds.length}
-                    open={false}
-                    onToggle={() => toggleBackground(backgroundGroup.key)}
-                  />
-                </div>
-              </Fragment>
-            );
-          }
-          const backgroundSummary = backgroundGroup && backgroundOpen && backgroundGroup.key === message.id ? (
-            <BackgroundActivitySummary
-              count={backgroundGroup.memberIds.length}
-              open
-              onToggle={() => toggleBackground(backgroundGroup.key)}
-            />
-          ) : null;
           const routineGroup = routineGroupOf.get(message.id);
           if (routineGroup) {
             if (routineGroup.key !== message.id) return null;
@@ -954,29 +938,42 @@ export const Transcript = memo(function Transcript({
               </Fragment>
             );
           }
+          const background = backgroundGroupOf.get(message.id);
           const exchange = exchangeOf.get(message.id);
-          const exchangeOpen = exchange ? openExchanges.has(exchange.key) : false;
-          const exchangeSummary = backgroundSummary ?? (exchange && exchange.key === message.id ? (
-            <PeerExchangeSummary
-              count={exchange.receiptCount}
-              peers={exchange.peers}
-              includesActivity={exchange.includesActivity}
-              peerBot={peerBot}
-              locale={i18n.locale || "en"}
-              open={exchangeOpen}
-              onToggle={() => toggleExchange(exchange.key)}
-            />
-          ) : null);
-          if (exchange && !exchangeOpen) {
-            if (!exchangeSummary) return null;
-            const holdsUnread = exchange.memberIds.some((id) => id === unreadDividerId);
+          const group = background ?? exchange;
+          const open = group ? (background ? openBackground : openExchanges).has(group.key) : false;
+          // Keep the button mounted while toggling so keyboard focus stays on it.
+          // Only a closed summary takes the first member's scroll anchor.
+          const summary = group?.key === message.id ? (
+            <div data-message-id={open ? undefined : message.id}
+              data-message-role={open ? undefined : message.role} className="relative">
+              {background ? (
+                <BackgroundActivitySummary
+                  count={background.memberIds.length}
+                  sources={background.sources}
+                  open={open}
+                  onToggle={() => toggleBackground(background.key)}
+                />
+              ) : exchange ? (
+                <PeerExchangeSummary
+                  count={exchange.receiptCount}
+                  peers={exchange.peers}
+                  includesActivity={exchange.includesActivity}
+                  peerBot={peerBot}
+                  locale={i18n.locale || "en"}
+                  open={open}
+                  onToggle={() => toggleExchange(exchange.key)}
+                />
+              ) : null}
+            </div>
+          ) : null;
+          if (group && !open) {
+            if (!summary) return null;
             return (
               <Fragment key={message.id}>
                 {separator}
-                {holdsUnread ? <UnreadDivider afterSeparator={separatorIds.has(message.id)} /> : null}
-                <div data-message-id={message.id} data-message-role={message.role} className="relative">
-                  {exchangeSummary}
-                </div>
+                {message.id === unreadDividerId ? <UnreadDivider afterSeparator={separatorIds.has(message.id)} /> : null}
+                {summary}
               </Fragment>
             );
           }
@@ -1016,7 +1013,7 @@ export const Transcript = memo(function Transcript({
               {message.id === unreadDividerId ? (
                 <UnreadDivider afterSeparator={separatorIds.has(message.id)} />
               ) : null}
-              {exchangeSummary}
+              {summary}
               <div
                 data-message-id={message.id}
                 data-message-role={message.role}

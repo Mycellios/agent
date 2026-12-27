@@ -638,11 +638,31 @@ html[data-theme-sweep]::view-transition-new(rk-theme-spore) {
 [data-message-role="user"][data-joins-next="true"] [data-testid="message-user-bubble"] { border-end-end-radius: 5px; }
 
 @media (width < 48rem) {
+  .rk-transcript-stack { padding-inline: 1rem; }
   .rk-transcript-stack > :is([data-message-id], [data-message-role]) { margin-block-start: 8px; }
-  .rk-transcript-stack > [data-message-id][data-joins-previous="true"] { margin-block-start: 2px; }
+  .rk-transcript-stack > [data-message-role="user"][data-joins-previous="true"] { margin-block-start: 2px; }
   .rk-transcript-stack :is(.rk-message-bubble, [data-testid="message-user-bubble"], .rk-pending-message-bubble) {
-    font-size: 1.125rem;
-    line-height: 1.45;
+    font-size: var(--text-body1);
+    line-height: 1.5;
+  }
+  .rk-transcript-stack :is(.rk-pending-message-bubble, [data-testid="message-bubble-frame"]:has([data-testid="message-user-bubble"])) {
+    max-width: 85%;
+  }
+  /* Let answers use the full column, without widening separate approval or file cards. */
+  .rk-transcript-stack [data-testid="message-bubble-frame"]:has([data-testid="message-bot-bubble"]) {
+    width: 100%;
+    max-width: 100%;
+  }
+  .rk-transcript-stack [data-testid="message-bot-bubble"] {
+    width: 100%;
+    background: transparent;
+    padding: 0;
+    border-radius: 0;
+  }
+  .rk-transcript-stack [data-testid="peer-open-conversation"] { font-size: var(--text-body2); }
+  .rk-transcript-stack :is([data-testid="peer-open-conversation"], [data-testid="tool-activity"] > button, [data-testid="model-switch-notice"] button) {
+    min-height: 44px;
+    min-width: 44px;
   }
 }
 

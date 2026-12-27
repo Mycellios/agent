@@ -44,7 +44,7 @@ export function ActivityRow({
           onClick={onToggle}
           className={cn(
             "flex h-auto w-fit max-w-full cursor-pointer gap-2 rounded-md px-1 text-start font-normal whitespace-normal focus-visible:bg-accent",
-            compact ? "min-h-7 pointer-coarse:min-h-11" : "min-h-11 py-1.5",
+            compact ? "min-h-7 max-md:min-h-11 max-md:text-body2 pointer-coarse:min-h-11" : "min-h-11 py-1.5",
           )}
         >
           <ChevronRight

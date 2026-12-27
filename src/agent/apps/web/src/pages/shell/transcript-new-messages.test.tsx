@@ -16,6 +16,7 @@ vi.mock("@lingui/react/macro", () => {
       (value === 1 ? one : other).replace("#", String(value)),
   };
 });
+import { ResponseStyleContext } from "../../lib/response-style";
 import { Transcript } from "./transcript";
 
 const noop = () => {};
@@ -32,7 +33,9 @@ beforeEach(() => {
   i18n.load("en", {}); i18n.activate("en");
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   globalThis.ResizeObserver ??= class { observe() {} unobserve() {} disconnect() {} } as never;
-  window.matchMedia ??= (() => ({ matches: true, addEventListener() {}, removeEventListener() {} })) as never;
+  vi.stubGlobal("matchMedia", (query: string) => ({
+    matches: query !== "(width < 48rem)", addEventListener() {}, removeEventListener() {},
+  }));
   observed = [];
   vi.stubGlobal("IntersectionObserver", class {
     constructor(callback: (entries: Array<{ isIntersecting: boolean }>) => void) { observed.push(callback); }
@@ -41,7 +44,7 @@ beforeEach(() => {
 });
 afterEach(() => { act(() => root?.unmount()); root = null; document.body.innerHTML = ""; vi.unstubAllGlobals(); });
 
-function renderTranscript(props: Partial<ComponentProps<typeof Transcript>>) {
+function renderTranscript(props: Partial<ComponentProps<typeof Transcript>>, style: "classic" | "natural" = "classic") {
   const host = document.createElement("div"); document.body.append(host);
   root = createRoot(host);
   const all = {
@@ -53,7 +56,11 @@ function renderTranscript(props: Partial<ComponentProps<typeof Transcript>>) {
     peerBot: () => undefined, onRefresh: resolved, onBotChanged: resolved, onAddRoutine: noop, voiceReady: false,
     speakingMessageId: null, onSpeak: noop, onOpenComputer: noop, ...props,
   } as ComponentProps<typeof Transcript>;
-  act(() => root!.render(<MemoryRouter><Transcript {...all} /></MemoryRouter>));
+  act(() => root!.render(
+    <MemoryRouter>
+      <ResponseStyleContext.Provider value={style}><Transcript {...all} /></ResponseStyleContext.Provider>
+    </MemoryRouter>,
+  ));
   return host;
 }
 
@@ -112,6 +119,65 @@ describe("background activity in the transcript", () => {
       taskId: "task", runId: `run-${seq}`, status }],
   });
   const transcript = foldPeerReplies([routine(1, "reported"), routine(2, "reported"), routine(3, "failed")]);
+
+  const update = (seq: number, intent: "status" | "question" | "request" = "status"): ThreadMessage => ({
+    ...message(seq),
+    blocks: [{ kind: "bot_message_received", fromBotId: "ops", fromBotName: "Ops", intent, text: "Check" }],
+  });
+  const mixed = foldPeerReplies<ThreadMessage>([
+    update(1), update(2), routine(3, "reported"), update(4), routine(5, "failed"),
+    update(6, "question"), update(7, "request"),
+    { ...message(8), blocks: [{ kind: "file", artifactId: "report", name: "report.txt", size: 140, mimeType: "text/plain" }] },
+    message(9),
+  ], { includePeerReceipts: true });
+
+  it.each(["natural", "classic"] as const)("keeps one reversible mobile summary for mixed %s activity, without hiding actions", style => {
+    vi.stubGlobal("matchMedia", () => ({ matches: true, addEventListener() {}, removeEventListener() {} }));
+    const host = renderTranscript({ transcript: mixed, unreadAfterSeq: null }, style);
+    const toggle = host.querySelector<HTMLButtonElement>('[data-testid="background-activity"] button')!;
+    expect(toggle.textContent).toBe("Activity · 4 · Ops, Check");
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    expect(host.querySelector('[data-testid="peer-exchange"]')).toBeNull();
+    expect(host.querySelector('[data-outcome="failed"] a')?.getAttribute("href")).toBe("/app/bot-1?task=task");
+    expect(host.querySelectorAll('[data-testid="peer-receipt-chip"]')).toHaveLength(2);
+    expect(host.textContent).toContain("report.txt");
+    expect(host.textContent).toContain("Message 9");
+    toggle.focus();
+    act(() => toggle.click());
+    expect(document.activeElement).toBe(toggle);
+    expect(toggle.getAttribute("aria-expanded")).toBe("true");
+    expect(host.querySelectorAll('[data-testid="peer-receipt-chip"]')).toHaveLength(5);
+    expect(host.querySelector('[data-message-id="m3"] [data-outcome="reported"]')).toBeTruthy();
+    act(() => toggle.click());
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    expect(host.querySelector('[data-outcome="reported"]')).toBeNull();
+  });
+
+  it("separates mobile activity at unread markers and keeps blocked steps visible", () => {
+    vi.stubGlobal("matchMedia", () => ({ matches: true, addEventListener() {}, removeEventListener() {} }));
+    const work = (seq: number, outcome: "succeeded" | "error"): ThreadMessage => ({
+      ...message(seq), blocks: [{ kind: "steps", steps: [{ label: "Checked", count: 1 }],
+        tools: [{ id: `tool-${seq}`, name: "Read", outcome }] }],
+    });
+    const host = renderTranscript({
+      transcript: foldPeerReplies([
+        work(1, "succeeded"), update(2), work(3, "succeeded"), routine(4, "reported"),
+        work(5, "error"), update(6),
+      ], { includePeerReceipts: true }),
+      unreadAfterSeq: 2, showToolActivity: true,
+    }, "natural");
+    const summaries = host.querySelectorAll('[data-testid="background-activity"]');
+    expect(summaries).toHaveLength(2);
+    expect(host.querySelector('[data-testid="unread-divider"]')?.nextElementSibling?.getAttribute("data-message-id")).toBe("m3");
+    expect(host.querySelector('[data-message-id="m5"] [data-testid="turn-activity"]')).toBeTruthy();
+    expect(host.querySelector('[data-message-id="m6"] [data-testid="peer-receipt-chip"]')).toBeTruthy();
+  });
+
+  it("keeps desktop named exchanges separate from routines", () => {
+    const host = renderTranscript({ transcript: mixed, unreadAfterSeq: null }, "natural");
+    expect(host.querySelector('[data-testid="peer-exchange"]')?.textContent).toContain("2 messages with Ops");
+    expect(host.querySelector('[data-testid="background-activity"]')?.textContent).toBe("Background activity · 2");
+  });
 
   it("preserves every status and destination in a single named issue, including consecutive successes", () => {
     const issue = (seq: number, status: "reported" | "failed" | "paused"): ThreadMessage => ({

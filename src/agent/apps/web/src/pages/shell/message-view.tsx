@@ -291,8 +291,8 @@ export const MessageView = memo(function MessageView({
         {messageContext}
         {activity}
         {answer.length > 0 ? (
-          <div className="relative w-fit max-w-full [@media(hover:none)]:w-full">
-            <div className="flex w-fit max-w-full justify-start [@media(hover:none)]:w-full">
+          <div className="relative w-fit max-w-full max-md:w-full [@media(hover:none)]:w-full">
+            <div className="flex w-fit max-w-full justify-start max-md:w-full [@media(hover:none)]:w-full">
               <div
                 data-testid="message-bot-bubble"
                 className="rk-message-bubble max-w-full space-y-2.5 rounded-[20px] px-3.5 py-2.5 text-body1 text-foreground"
@@ -327,8 +327,8 @@ export const MessageView = memo(function MessageView({
     return (
       <>
         {messageContext}
-        <div className="relative w-fit max-w-full [@media(hover:none)]:w-full">
-          <div className="flex w-fit max-w-full justify-start [@media(hover:none)]:w-full">
+        <div className="relative w-fit max-w-full max-md:w-full [@media(hover:none)]:w-full">
+          <div className="flex w-fit max-w-full justify-start max-md:w-full [@media(hover:none)]:w-full">
             <div
               data-testid="message-bot-bubble"
               className="rk-message-bubble max-w-full space-y-2.5 rounded-[20px] px-3.5 py-2.5 text-body1 text-foreground"
@@ -522,7 +522,7 @@ export const MessageView = memo(function MessageView({
             return (
               <div
                 key={i}
-                className="flex w-fit max-w-full justify-start [@media(hover:none)]:w-full"
+                className="flex w-fit max-w-full justify-start max-md:w-full [@media(hover:none)]:w-full"
               >
                 <div
                   data-testid="message-bot-bubble"
@@ -710,7 +710,7 @@ export const MessageView = memo(function MessageView({
             return (
               <div
                 key={i}
-                className="relative flex w-fit max-w-full flex-wrap justify-start [@media(hover:none)]:w-full"
+                className="relative flex w-fit max-w-full flex-wrap justify-start max-md:w-full [@media(hover:none)]:w-full"
               >
                 <div
                   data-testid="message-bot-bubble"
@@ -899,7 +899,7 @@ function CollapsibleMessageText({
         type="button"
         variant="ghost"
         size="sm"
-        className="mt-1 h-7 px-2 text-xs text-muted-foreground"
+        className="mt-1 h-7 px-2 text-xs text-muted-foreground max-md:min-h-11"
         aria-expanded={expanded}
         onClick={() => setExpanded((value) => !value)}
       >

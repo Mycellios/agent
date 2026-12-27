@@ -1,6 +1,7 @@
 import type { ThreadMessage } from "@mycellios/contracts";
 import type { ThreadItem } from "@mycellios/core";
 import { isPeerReceiptBlocks } from "@mycellios/core";
+import { peerRecipients } from "./peer-exchange-groups";
 import type { PeerExchange } from "./peer-exchange-groups";
 import { routineReference, routineRunBlock } from "./routine-run-groups";
 
@@ -9,6 +10,7 @@ export interface BackgroundActivityGroup {
   /** The first member's id: the line is drawn there. */
   key: string;
   memberIds: string[];
+  sources?: string[];
 }
 
 const PEER_UPDATE_INTENTS = new Set(["fyi", "result", "status"]);
@@ -40,24 +42,34 @@ export function backgroundActivityGroups(
   items: readonly ThreadItem<ThreadMessage>[],
   isBoundary?: (message: ThreadMessage) => boolean,
   exchanges?: ReadonlyMap<string, PeerExchange>,
+  mobile?: { isActivity?: (message: ThreadMessage) => boolean },
 ): Map<string, BackgroundActivityGroup> {
   const byMember = new Map<string, BackgroundActivityGroup>();
-  let run: string[] = [];
+  let run: ThreadMessage[] = [];
   const close = () => {
-    if (run.length >= 2) {
-      const group: BackgroundActivityGroup = { key: run[0]!, memberIds: [...run] };
-      for (const id of run) byMember.set(id, group);
+    // Keep a named Mico exchange if it already covers the whole run. On
+    // phones, a mix of exchanges, standalone work and routines shares one row.
+    const first = run[0];
+    if (first && run.length >= 2 && exchanges?.get(first.id)?.memberIds.length !== run.length) {
+      const group: BackgroundActivityGroup = { key: first.id, memberIds: run.map(message => message.id) };
+      if (mobile) {
+        group.sources = [...new Set(run.flatMap(message => {
+          const routine = routineRunBlock(message);
+          return routine ? [routine.routineName] : peerRecipients(message).map(peer => peer.name);
+        }).filter(name => name.trim()))];
+      }
+      for (const id of group.memberIds) byMember.set(id, group);
     }
     run = [];
   };
   for (const item of items) {
-    if (item.kind !== "message" || exchanges?.has(item.message.id)) {
+    if (item.kind !== "message" || (!mobile && exchanges?.has(item.message.id))) {
       close();
       continue;
     }
     if (run.length && isBoundary?.(item.message)) close();
-    if (isBackgroundActivity(item.message)) {
-      run.push(item.message.id);
+    if (isBackgroundActivity(item.message) || mobile?.isActivity?.(item.message)) {
+      run.push(item.message);
     } else {
       close();
     }
