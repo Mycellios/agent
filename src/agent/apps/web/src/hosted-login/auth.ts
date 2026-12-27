@@ -14,6 +14,7 @@ export interface PublicAuthConfig {
   anonKey?: string;
   turnstileSiteKey?: string;
   emailCodeEnabled?: boolean;
+  passkeysEnabled?: boolean;
   providers?: {
     email: boolean;
     google: boolean;
@@ -105,10 +106,12 @@ export async function loadAuthProviders(config: PublicAuthConfig): Promise<Publi
     });
     if (!settingsResponse.ok) return config;
     const settings = (await settingsResponse.json()) as {
+      passkeys_enabled?: boolean;
       external?: Partial<Record<"email" | OAuthProvider, boolean>>;
     };
     return {
       ...config,
+      passkeysEnabled: settings.passkeys_enabled === true,
       providers: {
         email: settings.external?.email !== false,
         google: settings.external?.google === true,
@@ -725,10 +728,42 @@ async function consumeOAuthRedirect(config: PublicAuthConfig): Promise<AuthSessi
   return session;
 }
 
+export function supportsHostedPasskeys(config: PublicAuthConfig) {
+  return config.passkeysEnabled === true && window.isSecureContext &&
+    typeof PublicKeyCredential !== "undefined" &&
+    typeof PublicKeyCredential.parseRequestOptionsFromJSON === "function" &&
+    typeof PublicKeyCredential.prototype.toJSON === "function" &&
+    typeof navigator.credentials?.get === "function";
+}
+
+export async function signInWithPasskey(config: PublicAuthConfig, token: string) {
+  assertAuthConfig(config);
+  if (!supportsHostedPasskeys(config)) throw new Error("Passkeys unavailable");
+  const response = await fetch(new URL("/auth/v1/passkeys/authentication/options", config.url), {
+    method: "POST",
+    redirect: "error",
+    cache: "no-store",
+    headers: { apikey: config.anonKey, "content-type": "application/json" },
+    body: JSON.stringify(captchaPayload(config.turnstileSiteKey, token)),
+    signal: AbortSignal.timeout(20_000),
+  });
+  if (!response.ok) throw new AuthServiceError("Passkey unavailable", response.status);
+  const { challenge_id, options } = await response.json();
+  if (typeof challenge_id !== "string" || !challenge_id) throw new Error("Missing challenge");
+  const credential = await navigator.credentials.get({
+    publicKey: PublicKeyCredential.parseRequestOptionsFromJSON(options),
+    signal: AbortSignal.timeout(120_000),
+  });
+  if (!(credential instanceof PublicKeyCredential)) throw new Error("No passkey selected");
+  return authRequest(config, "/auth/v1/passkeys/authentication/verify", {
+    challenge_id, credential: credential.toJSON(),
+  });
+}
+
 async function authRequest(
   config: PublicAuthConfig,
   path: string,
-  body: Record<string, string | Record<string, string>>,
+  body: Record<string, unknown>,
   expectedRefreshToken?: string,
 ): Promise<AuthSession> {
   assertAuthConfig(config);

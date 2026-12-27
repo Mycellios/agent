@@ -5,6 +5,7 @@ import { BrandLaunch } from "../components/BrandLaunch";
 import { desktopBridge } from "../lib/desktop";
 import { resolveUiLocale } from "../lib/ui-locale";
 import { DesktopLoginUpdate } from "./DesktopLoginUpdate";
+import { LoginMethods, browserCodePath } from "./LoginMethods";
 import { LoginScene } from "./LoginScene";
 import { launchText } from "./launch-copy";
 import type { AuthSession, PasswordRecovery, PublicAuthConfig } from "./auth";
@@ -21,6 +22,8 @@ import {
   restoreAuthSession,
   signIn,
   signInWithOAuth,
+  signInWithPasskey,
+  supportsHostedPasskeys,
   signUp,
   validAuthSession,
   verifyEmailCode,
@@ -53,6 +56,8 @@ export function OAuthConsent() {
   const [attempt, setAttempt] = useState(0);
   const [resume, setResume] = useState(0);
   const [mode, setMode] = useState<"sign-in" | "sign-up" | "reset-request" | "reset">("sign-in");
+  const helper = location.search === "?request_code=1";
+  const [method, setMethod] = useState<"options" | "email" | "browser" | "passkey">(helper ? "email" : "options");
   const [email, setEmail] = useState("");
   const [codeSent, setCodeSent] = useState(false);
   const codeField = useRef<HTMLInputElement>(null);
@@ -121,7 +126,7 @@ export function OAuthConsent() {
       if (!c.enabled) throw new Error();
       // A reset link must be read before the ordinary session restore, which drops unknown fragments.
       const recovered = c.emailCodeEnabled ? null : await consumeRecoveryRedirect(c);
-      const s = recovered && recovered !== "expired" ? null : await restoreAuthSession(c);
+      const s = (helper && c.emailCodeEnabled) || (recovered && recovered !== "expired") ? null : await restoreAuthSession(c);
       if (active) {
         setConfig(c);
         setClients(allowed);
@@ -268,6 +273,18 @@ export function OAuthConsent() {
       void sendCode(pendingAddress);
     }
   }, [pendingAddress, captchaReady, busy, session]);
+  useEffect(() => {
+    if (method !== "passkey" || !captchaReady || !config || busy || session) return;
+    setBusy(true);
+    void signInWithPasskey(config, captchaToken).then(setSession).catch(() => {
+      setError(text("Passkey sign-in didn’t finish. Try again or use email.",
+        "No se completó el acceso con passkey. Reinténtalo o usa el correo."));
+    }).finally(() => {
+      resetCaptcha();
+      setMethod("options");
+      setBusy(false);
+    });
+  }, [method, captchaReady, config, busy, session, captchaToken]);
   if (signingIn || loading || blocked) {
     return (
       <BrandLaunch
@@ -311,6 +328,18 @@ export function OAuthConsent() {
   }
 
   if (!config) return null;
+  const choosing = !session && emailCodeMode && method === "options";
+  function changeMethod(next: typeof method) {
+    setPendingAddress("");
+    setCodeSent(false);
+    setError("");
+    resetCaptcha();
+    setMethod(next);
+  }
+  function openBrowser() {
+    window.open(browserCodePath, "_blank", "noopener,noreferrer");
+    changeMethod("browser");
+  }
   const providerButtons = (["google", "twitter"] as const)
               .filter((p) => (!captchaSiteKey || mode === "sign-in") && config.providers?.[p])
               .map((p) => (
@@ -371,7 +400,7 @@ export function OAuthConsent() {
   }
 
   return (
-    <main className="oauth-consent" lang={locale === "es" ? "es" : "en"}>
+    <main className={choosing ? "oauth-consent login-options" : "oauth-consent"} lang={locale === "es" ? "es" : "en"}>
       <section>
         <header className="login-header">
         <LoginScene />
@@ -393,7 +422,11 @@ export function OAuthConsent() {
           {details
             ? text("Authorize access", "Autorizar acceso")
             : emailCodeMode
-              ? codeSent ? text("Check your email", "Revisa tu correo") : text("Continue with email", "Continuar con correo")
+              ? choosing ? text("Sign in to Mycellios", "Entra en Mycellios")
+              : method === "passkey" ? text("Use your passkey", "Usa tu passkey")
+              : helper && codeSent ? text("Code sent", "Código enviado")
+              : method === "browser" && !codeSent ? text("Return with your code", "Vuelve con tu código")
+              : codeSent ? text("Check your email", "Revisa tu correo") : text("Continue with email", "Continuar con correo")
               : mode === "sign-up"
               ? text("Create your account", "Crear tu cuenta")
               : mode === "reset-request"
@@ -402,8 +435,13 @@ export function OAuthConsent() {
                   ? text("Choose a new password", "Elige una contraseña nueva")
                   : text("Sign in", "Iniciar sesión")}
         </h1>
-        {!details && !session && emailCodeMode ? (
-          codeSent ? (
+        {!details && !session && emailCodeMode && !choosing && method !== "passkey" ? (
+          method === "browser" && !codeSent ? (
+            <p id="login-email-hint" className="login-subtitle">
+              {text("Request a code in the browser. Enter the same email here, then the code.",
+                "Pide un código en el navegador. Introduce aquí el mismo correo y después el código.")}
+            </p>
+          ) : codeSent ? (
             <p role="status" className="login-subtitle">
               {text("We sent a code to", "Hemos enviado un código a")} <strong>{email}</strong>
             </p>
@@ -527,6 +565,18 @@ export function OAuthConsent() {
               </p>
             ) : null}
           </>
+        ) : choosing ? (
+          <LoginMethods es={locale === "es"} passkey={supportsHostedPasskeys(config)} busy={busy}
+            onPasskey={() => changeMethod("passkey")} onEmail={() => changeMethod("email")} onBrowser={openBrowser} />
+        ) : !session && emailCodeMode && method === "passkey" ? (
+          <>
+            {captchaWidget}
+            <p role="status">{text("Confirm on your device.", "Confirma en tu dispositivo.")}</p>
+            <button type="button" className="login-switch" disabled={busy} onClick={() => changeMethod("options")}>{text("Back", "Volver")}</button>
+          </>
+        ) : !session && emailCodeMode && helper && codeSent ? (
+          <p>{text("Go back to the window where you started and enter your code there.",
+            "Vuelve a la ventana donde empezaste e introduce allí el código.")}</p>
         ) : !session && emailCodeMode ? (
           <>
             <form onSubmit={async (event) => {
@@ -535,7 +585,11 @@ export function OAuthConsent() {
               if (!codeSent) {
                 if (busy || pendingAddress) return;
                 setError("");
-                setPendingAddress(String(data.get("email")).trim());
+                const address = String(data.get("email")).trim();
+                if (method === "browser") {
+                  setEmail(address);
+                  setCodeSent(true);
+                } else setPendingAddress(address);
                 return;
               }
               if (busy) return;
@@ -613,6 +667,7 @@ export function OAuthConsent() {
                   ? text("Please wait…", "Un momento…")
                   : codeSent
                     ? text("Continue", "Continuar")
+                    : method === "browser" ? text("Enter code", "Introducir código")
                     : pendingAddress && waitingForCaptcha
                       ? text("Verifying…", "Verificando…")
                       : text("Send code", "Enviar código")}
@@ -621,7 +676,7 @@ export function OAuthConsent() {
             <p className="login-switcher">
               {codeSent ? (
                 <>
-                  <button type="button" className="login-switch"
+                  {method !== "browser" && <><button type="button" className="login-switch"
                     disabled={busy || secondsLeft > 0 || Boolean(pendingAddress)}
                     onClick={() => {
                       setError("");
@@ -633,13 +688,19 @@ export function OAuthConsent() {
                         ? text("Verifying…", "Verificando…")
                         : text("Send another code", "Reenviar código")}
                   </button>
-                  <span aria-hidden="true">·</span>
+                  <span aria-hidden="true">·</span></>}
                   <button type="button" className="login-switch" disabled={busy} onClick={() => { setCodeSent(false); setPendingAddress(""); setError(""); }}>
                     {text("Change email", "Cambiar correo")}
                   </button>
                 </>
               ) : (
-                <a className="login-switch" href="/agent/">{text("Back", "Volver")}</a>
+                !helper && <>
+                  {method === "browser" && <a className="login-switch" href={browserCodePath} target="_blank" rel="noopener noreferrer">
+                    {text("Open again", "Volver a abrir")}
+                  </a>}
+                  {captchaFailed && <button type="button" className="login-switch" onClick={openBrowser}>{text("Open in browser", "Abrir en el navegador")}</button>}
+                  <button type="button" disabled={busy} className="login-switch" onClick={() => changeMethod("options")}>{text("Back", "Volver")}</button>
+                </>
               )}
             </p>
           </>

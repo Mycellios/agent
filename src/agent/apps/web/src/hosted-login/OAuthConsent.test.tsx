@@ -156,6 +156,7 @@ it("checks, downloads and acknowledges a Desktop restart from hosted sign-in wit
   });
 
   await render();
+  await click("Continue with email");
   expect(await prepare?.()).toBe(true);
   expect(vi.mocked(mountTurnstile)).not.toHaveBeenCalled();
   await submitField("email", "new@example.test");
@@ -495,6 +496,7 @@ it("uses one email code field and continues the same OAuth authorization", async
   vi.mocked(requestEmailCode).mockResolvedValue(undefined);
   vi.mocked(verifyEmailCode).mockResolvedValue(session);
   await render();
+  await click("Continue with email");
   expect(host.querySelector('[name="email"]')?.getAttribute("autocomplete")).toBe("username");
   expect(host.querySelector('[name="password"]')).toBeNull();
   await submitField("email", "new@example.test");
@@ -521,6 +523,7 @@ it("recovers after an accepted email code without asking for a second code", asy
   vi.mocked(verifyEmailCode).mockResolvedValue(session);
   vi.mocked(getOAuthAuthorization).mockRejectedValueOnce(new OAuthConsentError(503));
   await render();
+  await click("Continue with email");
   await submitField("email", "new@example.test");
   await submitField("code", "123456");
 
@@ -551,6 +554,7 @@ it("offers only email codes even when legacy providers are configured or a reset
     providers: { email: true, google: true, twitter: true },
   });
   await render();
+  await click("Continue with email");
   const emailField = host.querySelector<HTMLInputElement>('input[name="email"]');
   expect(emailField?.getAttribute("autocomplete")).toBe("username");
   expect(emailField?.labels?.[0]?.textContent).toBe("Email address");
@@ -570,6 +574,7 @@ it("waits for an explicit resend and a fresh challenge, without interrupting cod
     vi.mocked(loadAuthConfig).mockResolvedValue(codeConfig);
     vi.mocked(requestEmailCode).mockResolvedValue(undefined);
     await render();
+    await click("Continue with email");
     const challenge = vi.mocked(mountTurnstile);
     expect(challenge).not.toHaveBeenCalled();
     await submitField("email", "new@example.test");
@@ -596,6 +601,7 @@ it("waits for an explicit resend and a fresh challenge, without interrupting cod
 it("cancels the pending send when the email changes during verification", async () => {
   vi.mocked(loadAuthConfig).mockResolvedValue({ ...config, emailCodeEnabled: true, turnstileSiteKey: "fixture-site-key" });
   await render();
+  await click("Continue with email");
   await submitField("email", "first@example.test");
   const input = host.querySelector<HTMLInputElement>('[name="email"]')!;
   const setValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;

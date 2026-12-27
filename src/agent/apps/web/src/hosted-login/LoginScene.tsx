@@ -6,8 +6,8 @@ import sprout from "./mico-sprout.png";
 // square in compact-mico-avatar.ts. Keep the hosted bundle independent of the
 // Agent runtime and its full-size atlases. Coordinates use its 64-unit viewBox.
 const micos = [
-  { name: "sprout", face: [30.7, 42.5], scale: 1, body: sprout },
   { name: "mushroom", face: [32.3333, 42.8333], scale: 0.92, body: mushroom },
+  { name: "sprout", face: [30.7, 42.5], scale: 1, body: sprout },
   { name: "node", face: [37.4333, 40.4333], scale: 1, body: node },
 ] as const;
 

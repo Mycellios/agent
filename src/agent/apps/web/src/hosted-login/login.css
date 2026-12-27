@@ -18,7 +18,7 @@ body {
   min-height: 100svh;
   display: grid;
   position: relative;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  grid-template-columns: 45% minmax(0, 1fr);
   align-items: center;
   padding: clamp(32px, 6vh, 80px) 0;
   font-family: inherit;
@@ -210,6 +210,50 @@ body {
   background: transparent;
   color: var(--foreground);
 }
+.login-options section {
+  max-width: 340px;
+}
+.login-options h1 {
+  font-size: clamp(26px, 3vw, 32px);
+}
+.login-methods {
+  display: grid;
+  gap: 12px;
+}
+.oauth-consent .login-method {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  margin: 0;
+  font-size: 15px;
+}
+.login-method svg {
+  flex: none;
+  width: 18px;
+  height: 18px;
+}
+.login-method.login-secondary {
+  border-color: var(--input);
+}
+.login-method.login-external {
+  min-height: 44px;
+  padding: 8px;
+  border: 0;
+  background: transparent;
+  color: var(--muted-foreground);
+  font-size: 14px;
+  font-weight: 500;
+}
+.login-external svg {
+  width: 16px;
+  height: 16px;
+}
+.login-method.login-external:is(:hover, :focus-visible):enabled {
+  color: var(--foreground);
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
 .login-description {
   color: var(--muted-foreground);
   line-height: 1.5;
@@ -263,6 +307,7 @@ body {
 .oauth-consent .login-secondary:focus-visible {
   background: var(--accent);
 }
+.login-method:not(.login-secondary, .login-external):is(:hover, :focus-visible):enabled,
 .oauth-consent button[type="submit"]:is(:hover, :focus-visible):enabled,
 .oauth-consent .login-button:is(:hover, :focus-visible) {
   background: var(--primary-hover);
@@ -290,7 +335,7 @@ body {
   --scene-floor: color-mix(in srgb, var(--card) 88%, var(--muted-foreground));
   --scene-rim: color-mix(in srgb, var(--card) 79%, var(--muted-foreground));
   position: absolute;
-  inset: 16px calc(50% + 8px) 16px 16px;
+  inset: 16px 55% 16px 16px;
   overflow: hidden;
   display: grid;
   place-items: center;
@@ -302,16 +347,16 @@ body {
 .login-scene-stage {
   position: relative;
   isolation: isolate;
-  width: min(96%, 720px);
-  aspect-ratio: 1.48;
+  width: min(90%, 88svh, 660px);
+  aspect-ratio: 1.18;
 }
 .login-scene-stage::before {
   content: "";
   position: absolute;
-  inset: 58% -7% 3%;
+  inset: 65% 0 4%;
   background: var(--scene-floor);
   border-radius: 50%;
-  box-shadow: 0 clamp(10px, 1.8vw, 28px) 0 var(--scene-rim);
+  box-shadow: 0 clamp(6px, 1.2vw, 18px) 0 var(--scene-rim);
 }
 .login-mico {
   position: absolute;
@@ -319,20 +364,20 @@ body {
   overflow: visible;
 }
 .login-mico-sprout {
-  width: 38%;
+  width: 42%;
   left: 0;
-  bottom: 21%;
+  bottom: 10%;
   transform: rotate(-8deg);
 }
 .login-mico-mushroom {
-  width: 54%;
-  left: 22%;
-  bottom: 11%;
+  width: 66%;
+  left: 17%;
+  top: 3%;
 }
 .login-mico-node {
-  width: 35%;
-  right: 0;
-  bottom: 7%;
+  width: 40%;
+  right: 1%;
+  bottom: 6%;
   transform: rotate(7deg);
 }
 .login-mico-gaze {
@@ -381,21 +426,47 @@ body {
     margin-top: 22px;
     font-size: 30px;
   }
-  .login-scene,
-  .login-scene-stage {
+  .login-options .login-header {
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: center;
+    text-align: center;
+    margin-bottom: 22px;
+  }
+  .login-options .login-brand {
+    justify-self: center;
+    margin-top: 12px;
+  }
+  .login-options .login-mark-tile {
+    display: grid;
+  }
+  .login-options h1 {
+    margin-top: 12px;
+  }
+  .login-scene {
     position: relative;
     inset: auto;
-    width: 56px;
-    height: 56px;
-    border-radius: 0;
+    width: 100%;
+    border-radius: 20px;
+    padding-block: 12px;
+  }
+  .login-scene-stage {
+    width: min(80%, 30svh, 240px);
+  }
+  /* Leave room for the fields and challenge on subsequent steps. */
+  .oauth-consent:not(.login-options) .login-scene {
+    padding: 0;
     background: transparent;
   }
-  .login-scene-stage::before,
-  .login-mico-sprout,
-  .login-mico-node {
+  .oauth-consent:not(.login-options) .login-scene-stage {
+    width: 100%;
+    aspect-ratio: 1;
+  }
+  .oauth-consent:not(.login-options) .login-scene-stage::before,
+  .oauth-consent:not(.login-options) .login-mico-sprout,
+  .oauth-consent:not(.login-options) .login-mico-node {
     display: none;
   }
-  .login-mico-mushroom {
+  .oauth-consent:not(.login-options) .login-mico-mushroom {
     inset: 0;
     width: 100%;
   }
@@ -412,3 +483,9 @@ body {
     transition: none;
   }
 }
+
+.login-methods small {
+  text-align: center;
+  color: var(--muted-foreground);
+}
+.login-method:disabled[aria-describedby] { cursor: not-allowed; }
