@@ -186,6 +186,8 @@ it.each(["gmail", "calendar"] as const)(
       watch: null,
       watchState: null,
     };
+    let overflow = false;
+    let fresh = false;
     let active = true,
       account = "ca_personal",
       changed = false;
@@ -220,8 +222,8 @@ it.each(["gmail", "calendar"] as const)(
         }
         const nextPage = JSON.stringify(args).includes("page-two");
         const records = (changed ? ["new", "old"] : ["old"]).map((id) => ({
-          id,
-          updated: later(1).toISOString(),
+          id: fresh ? "after-import-" + id : id,
+          updated: later(fresh ? 401 : 1).toISOString(),
           messageTimestamp: later(1).toISOString(),
           summary: `${id} subject`,
           subject: `${id} subject`,
@@ -247,7 +249,7 @@ it.each(["gmail", "calendar"] as const)(
                       source === "gmail"
                         ? { messages: records }
                         : nextPage
-                          ? { items: records }
+                          ? { items: records, nextPageToken: overflow ? "page-three" : undefined }
                           : { items: [], nextPageToken: "page-two" },
                   },
                 },
@@ -285,7 +287,33 @@ it.each(["gmail", "calendar"] as const)(
     expect(review?.source).toBe(source);
     expect(review?.prompt).toContain("new subject");
     expect(review?.prompt).not.toMatch(/old subject|private body/);
+    if (source === "calendar") {
+      overflow = true;
+      const reset = await checkProactiveEventSource(deps, scope, source, next.snapshot, later(400));
+      expect(reset.event.outcome).toBe("baseline");
+      expect(reset.snapshot?.checkedAt).toBe(later(400).toISOString());
+      expect(reset.snapshot?.pending).toBeUndefined();
+      expect(JSON.stringify(callServerTool.mock.calls.at(-1))).toContain(
+        new Date(+later(400) - 3601000).toISOString(),
+      );
+      overflow = false;
+      fresh = true;
+      const recovered = await checkProactiveEventSource(
+        deps,
+        scope,
+        source,
+        reset.snapshot,
+        later(401),
+      );
+      expect(recovered.event.outcome).toBe("changed");
+    }
     account = "ca_different";
+    const rebound = await checkProactiveEventSource(deps, scope, source, next.snapshot, later(20));
+    expect(rebound.event.outcome).toBe("baseline");
+    if (source === "calendar")
+      expect(JSON.stringify(callServerTool.mock.calls.at(-1))).toContain(
+        new Date(+later(19) - 1000).toISOString(),
+      );
     await expect(reviewChanges(deps, run)).rejects.toThrow("Account changed");
     active = false;
     expect(

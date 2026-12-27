@@ -29,7 +29,7 @@ import { sharedComposioEnabled } from "./shared-composio.js";
 import { withAbort } from "./web-ssrf.js";
 
 const SOURCE_TIMEOUT_MS = 20_000;
-const DAY_MS = 24 * 60 * 60_000;
+const MAX_LOOKBACK_MS = 60 * 60_000;
 const MAX_PENDING_MS = 6 * PROACTIVE_EVENT_INTERVAL_MS;
 const Id = z.string().min(1).max(500);
 const Gmail = z.object({
@@ -185,15 +185,24 @@ export async function checkProactiveEventSource(
     event: { at, source, outcome: "unavailable" as const },
   });
   try {
-    const { raw, hash, grant } = await readFeed(
+    const { raw, hash, grant, overflow } = await readFeed(
       deps,
       routine,
       source,
       now,
       undefined,
       previous?.checkedAt,
+      previous?.account,
     );
-    const result = compareProactiveEventSnapshot(previous, hash, source, raw, now);
+    // A bulk import can leave more changes than the two-page budget. Advance the
+    // baseline instead of asking forever for the same first two pages.
+    const result = compareProactiveEventSnapshot(
+      overflow ? undefined : previous,
+      hash,
+      source,
+      raw,
+      now,
+    );
     result.snapshot.grant = grant;
     return result;
   } catch {
@@ -211,6 +220,7 @@ async function readFeed(
   now: Date,
   review?: ProactiveEventSnapshot,
   since?: string,
+  previousAccount?: string,
 ) {
   const account = await proactiveEventAccount(deps.prisma, routine, source);
   if (!account || (review && review.grant !== account.hash)) throw Error("Source unavailable");
@@ -235,30 +245,6 @@ async function readFeed(
   const at = now.toISOString();
   const signal = AbortSignal.timeout(SOURCE_TIMEOUT_MS);
   const operationId = `look-watch:${routine.id}:${source}:${at}`;
-  const boundary = since
-    ? Date.parse(since)
-    : now.getTime() - (review ? DAY_MS : PROACTIVE_EVENT_INTERVAL_MS);
-  const args =
-    source === "gmail"
-      ? {
-          query: `in:inbox after:${Math.floor(boundary / 1000) - 1}`,
-          max_results: LIMIT,
-          ids_only: false,
-          verbose: false,
-          include_payload: false,
-        }
-      : {
-          calendarId: "primary",
-          maxResults: LIMIT,
-          updatedMin: new Date(boundary - 1000).toISOString(),
-          orderBy: "updated",
-          singleEvents: false,
-          showDeleted: true,
-          fields: review
-            ? "nextPageToken,items(id,updated,etag,status,summary,start,end,description)"
-            : "nextPageToken,items(id,updated,etag,status)",
-        };
-
   let providerRef = row.providerRef;
   let personalRead: ((args: Record<string, unknown>) => Promise<unknown>) | undefined;
   if (row.server) {
@@ -280,6 +266,31 @@ async function readFeed(
   if (!providerRef || !/^ca_[\w-]{1,120}$/.test(providerRef)) throw Error("Account missing");
   const hash = fingerprint([account.hash, providerRef]);
   if (review && hash !== review.account) throw Error("Account changed");
+  const boundary =
+    since && (review || previousAccount === hash)
+      ? Math.max(Date.parse(since), now.getTime() - MAX_LOOKBACK_MS)
+      : now.getTime() - PROACTIVE_EVENT_INTERVAL_MS;
+  const args =
+    source === "gmail"
+      ? {
+          query: `in:inbox after:${Math.floor(boundary / 1000) - 1}`,
+          max_results: LIMIT,
+          ids_only: false,
+          verbose: false,
+          include_payload: false,
+        }
+      : {
+          calendarId: "primary",
+          maxResults: LIMIT,
+          updatedMin: new Date(boundary - 1000).toISOString(),
+          orderBy: "updated",
+          singleEvents: false,
+          showDeleted: true,
+          fields: review
+            ? "nextPageToken,items(id,updated,etag,status,summary,start,end,description)"
+            : "nextPageToken,items(id,updated,etag,status)",
+        };
+
   const guard = async () => {
     const current = await proactiveEventAccount(deps.prisma, routine, source);
     if (current?.hash !== account.hash) throw Error("Grant changed");
@@ -299,6 +310,7 @@ async function readFeed(
       signal,
     );
   };
+  let overflow = false;
   let raw = await fetchPage(args);
   if (source === "calendar") {
     const page = z.object({
@@ -310,11 +322,11 @@ async function readFeed(
       const second = page.parse(
         Envelope.parse(await fetchPage({ ...args, pageToken: first.nextPageToken })).data,
       );
-      if (second.nextPageToken) throw Error("Calendar change window exceeded");
+      overflow = Boolean(second.nextPageToken);
       raw = { data: { items: [...first.items, ...second.items] } };
     }
   }
-  return { raw, hash, grant: account.hash };
+  return { raw, hash, grant: account.hash, overflow };
 }
 
 // Only short fields for the exact changed records enter the turn. No provider payload in the job or watch state.
