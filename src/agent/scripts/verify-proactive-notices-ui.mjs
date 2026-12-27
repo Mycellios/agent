@@ -3,8 +3,9 @@ import { randomBytes } from "node:crypto";
 import path from "node:path";
 import { chromium } from "@playwright/test";
 import { createServer } from "vite";
+import { legacyEnvName } from "../packages/core/src/legacy-env.ts";
 
-process.env.RAKAZO_PROJECT_LOCAL = "1";
+process.env[legacyEnvName("PROJECT_LOCAL")] = "1";
 process.env.APP_BASE_PATH = "/";
 process.env.SCREEN_PROXY_SECRET = randomBytes(32).toString("hex");
 const root = path.resolve("apps/web");
