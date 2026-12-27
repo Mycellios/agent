@@ -38,3 +38,31 @@ describe("private required MCP approval", () => {
     });
   });
 });
+
+describe("Centinela private opt-in", () => {
+  it("requires the latest signed-in owner's original message with a bounded UTC deadline", async () => {
+    const { readCentinelaOptIn } = await import("./centinela-owner.js");
+    const scope = { ...actor, botId: "cmy4zjjjfpbqaqn1vlt4ehyxu" };
+    const createdAt = new Date(Date.now() - 1000);
+    const expiresAt = new Date(createdAt.getTime() + 7_200_000);
+    const text = `Autorizo a Centinela solo a revisar recuperaciones de DualClean web, Hotel Nordic API y PontPay API y web en Boat, sin firmar ni desplegar, hasta ${expiresAt.toISOString()}`;
+    const row = {
+      createdAt, seq: 7, authorUserId: null, browserSessionKey: "owner",
+      sourceRuns: [{ threadId: "primary" }], blocks: [{ kind: "text", text }],
+    };
+    function read(changes: Record<string, unknown>, contextStartSeq = 0) {
+      const prisma = { thread: { findFirst: async () => ({
+        id: "primary", contextStartSeq, messages: [{ ...row, ...changes }],
+      }) } };
+      return readCentinelaOptIn(prisma as never, scope);
+    }
+    expect(await read({})).toEqual({ grantedAt: createdAt, expiresAt });
+    expect(await read({}, 8)).toBeNull();
+    for (const changes of [
+      { authorUserId: "other" }, { browserSessionKey: null }, { sourceRuns: [] },
+      { sourceRuns: [{ threadId: "other" }] }, { blocks: [{ kind: "text", text: "Cancelo" }] },
+      { createdAt: new Date(createdAt.getTime() - 1) },
+      { blocks: [{ kind: "text", text: text.replace(expiresAt.toISOString(), createdAt.toISOString()) }] },
+    ]) expect(await read(changes)).toBeNull();
+  });
+});

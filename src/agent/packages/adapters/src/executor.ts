@@ -1,3 +1,4 @@
+import { centinelaReviewInstruction } from "./centinela-review.js";
 import { followUpJob } from "@mycellios/adapter-kit";
 import { followUpContext, followUpsOn } from "./follow-ups.js";
 import { IDLE as FOLLOW_UP_IDLE } from "./follow-up-policy.js";
@@ -11887,9 +11888,18 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
           // parsing user-authored tags or changing the role of any message.
           const scratchpad = scratchpadContext ? redactSecrets(scratchpadContext, runSecrets) : undefined;
           const directory = lightRun ? undefined : botDirectory;
+          const centinelaReview = run.trigger === "webhook" && !run.requestedByUserId && run.botId === bot.id &&
+            bot.userId === run.userId && bot.spaceId === run.spaceId &&
+            thread.userId === run.userId && thread.spaceId === run.spaceId &&
+            thread.taskBotId === bot.id && thread.projectKey === `mico:${bot.id}` &&
+            thread.taskKey?.startsWith(`mico-task:${bot.id}:script:`) && !thread.archivedAt &&
+            !thread.deleteAfter && !thread.groupId && !thread.externalConversationId &&
+            !thread.memberUserId && !isSharedChannelThread(thread)
+            ? await centinelaReviewInstruction(deps.prisma, run, task.prompt)
+            : undefined;
           const runInstructions = [
             ...userTurnInstructions({
-              botInstructions: [runIdentityInstruction(bot, run.trigger), micoBehaviorInstructions(micoOwner.micoDefaults, bot.micoPreferences),
+              botInstructions: [runIdentityInstruction(bot, run.trigger), centinelaReview, micoBehaviorInstructions(micoOwner.micoDefaults, bot.micoPreferences),
                 // Phase 5: the standing rule to write open loops down, only in the owner's own private
                 // chat with this Mico (ownerPrivateChat), and only when this turn is really offered
                 // scratchpad_add. Empty with the switch off: instructions unchanged.
