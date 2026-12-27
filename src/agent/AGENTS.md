@@ -1048,6 +1048,10 @@
   say so. A checker's ask, rules, mandatory approval and existing cards or
   approvals keep asking. Verify the executor-readonly-approval Auto Review tests.
 
+- For signed Jarvis Dirección calls, bind MYCELLIOS_DIRECTION_SERVER_ID and
+  MYCELLIOS_DIRECTION_CONFIG_FILE to one trusted worker assignment. Keep proofs
+  per request and the private key outside the model, tool arguments and session.
+  Verify the MCP connector, transport and OAuth tests before rollout.
 - Account-wide MCP sharing requires explicit consent on the reviewed revision of
   an owner’s remote Account connection. Recheck owner memberships, organization,
   Mico and current grant for discovery and execution. A project-local slug wins
@@ -1353,7 +1357,9 @@
   Lease renewals do not count. Keep rollback independent of the cancelled signal,
   preserve the previous owner and reject late activation. Restore all portable
   files in bounded, verified batches outside the checkpoint directory. Preserve
-  literal Linux names across Boat checkpoints and restores. Only "/" separates
+  literal Linux names across Boat checkpoints and restores. Inline write receipts
+  can match the exact requested path or its exact suffix after `/home/user/`.
+  Signed transfers require the exact requested path. Only "/" separates
   path segments. Skip non-UTF-8 entries during directory walks, including link
   targets, with one path-free warning per walk. Preserve the original entries
   and literal U+FFFD names. Reject corrupt archive paths and malformed Boat

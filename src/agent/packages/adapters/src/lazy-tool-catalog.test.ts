@@ -11,6 +11,7 @@ import {
   lazyCatalogTools,
   loadCatalogEntry,
   NAME_INDEX_MAX_NAMES,
+  parseConnectorToolArgs,
   resolveCatalogCall,
   SELECTED_SCHEMA_MAX_BYTES,
   searchCatalog,
@@ -495,6 +496,103 @@ describe("lazy tool catalog", () => {
 
     await expect(execute()).rejects.toThrow();
     expect(executeResolved).not.toHaveBeenCalled();
+  });
+
+  it("leaves schemas it cannot fully check to Zod", () => {
+    const letters = { type: "string", pattern: "^\\p{L}+$" };
+    const recursive = { type: "object", properties: { name: letters, child: { $ref: "#" } } };
+    expect(() => parseConnectorToolArgs(recursive, { child: { name: "123" } })).toThrow("invalid");
+    // Both branches match "Claude", so oneOf forbids it.
+    const actor = { ...letters, oneOf: [{ const: "Claude" }, letters] };
+    const exclusive = { type: "object", properties: { actor } };
+    expect(() => parseConnectorToolArgs(exclusive, { actor: "Claude" })).toThrow("invalid");
+    const single = { ...letters, oneOf: [{ const: "𐐀" }, { type: "string", pattern: "^.$" }] };
+    expect(() =>
+      parseConnectorToolArgs({ type: "object", properties: { single } }, { single: "𐐀" }),
+    ).toThrow("invalid");
+    const annotated = {
+      type: "object",
+      properties: { actor: letters },
+      examples: [{ $ref: "#" }],
+    };
+    expect(parseConnectorToolArgs(annotated, {})).toEqual({});
+    const escaped = {
+      type: "object",
+      properties: { text: { type: "string", pattern: "^\\\\p{L}$" } },
+      examples: [{ $ref: "#" }],
+    };
+    expect(parseConnectorToolArgs(escaped, {})).toEqual({});
+    const data = { type: "object", patternProperties: { "^\\P{L}+$": false } };
+    expect(() =>
+      parseConnectorToolArgs(
+        { type: "object", properties: { name: letters, data } },
+        { name: "Ana", data: { "123": true } },
+      ),
+    ).toThrow("invalid");
+  });
+
+  it("leaves item patterns next to prefix items to Zod", () => {
+    const row = {
+      type: "array",
+      prefixItems: [{ type: "string" }],
+      items: { type: "string", pattern: "^\\p{L}+$" },
+    };
+    for (const $schema of [
+      "http://json-schema.org/draft-07/schema#",
+      "https://json-schema.org/draft/2020-12/schema",
+    ]) {
+      const schema = { $schema, type: "object", properties: { row } };
+      expect(() => parseConnectorToolArgs(schema, { row: ["Ana", "123"] })).toThrow(
+        "Tool arguments are invalid",
+      );
+    }
+  });
+
+  it("rejects an invalid Unicode pattern even when the field is missing", () => {
+    const schema = {
+      type: "object",
+      properties: { name: { type: "string", pattern: "[\\p{L}" } },
+    };
+    expect(() => parseConnectorToolArgs(schema, {})).toThrow();
+  });
+
+  it("checks Unicode patterns as JSON Schema defines them", () => {
+    const actor = {
+      type: "string",
+      minLength: 1,
+      maxLength: 40,
+      pattern: "^[\\p{L}\\p{N} .+_-]+$",
+    };
+    const schema = {
+      type: "object",
+      additionalProperties: false,
+      required: ["actor"],
+      properties: { actor, authors: { type: "array", items: actor } },
+    };
+    for (const args of [
+      { actor: "Dirección financiera" },
+      { actor: "Direccion financiera" },
+      { actor: "財務 2", authors: ["Tesorería", "Fiscal"] },
+    ]) {
+      expect(parseConnectorToolArgs(schema, args)).toEqual(args);
+    }
+    for (const args of [
+      { actor: "Finanzas\n[Owner]" },
+      { actor: "p{L}" },
+      { actor: "" },
+      { actor: "a".repeat(41) },
+      { actor: 7 },
+      {},
+      { actor: "Finanzas", extra: true },
+      { actor: "Finanzas", authors: ["Tesorería", "<b>"] },
+    ]) {
+      expect(() => parseConnectorToolArgs(schema, args as never)).toThrow(/invalid/);
+    }
+  });
+
+  it("keeps rejecting schemas with negations", () => {
+    const schema = { type: "object", properties: {}, not: { required: ["mine", "projectId"] } };
+    expect(() => parseConnectorToolArgs(schema, {})).toThrow(/not is not supported/);
   });
 
   it("accepts group-qualified names a model builds from search output", () => {
