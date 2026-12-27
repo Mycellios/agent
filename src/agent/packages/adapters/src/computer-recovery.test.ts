@@ -97,7 +97,7 @@ describe("computer recovery preserves live work", () => {
 
     await provisionComputer({ ...deps, home }, row.id, context);
 
-    expect(hydrate).toHaveBeenCalledWith("bot");
+    expect(hydrate.mock.calls[0]?.[0]).toBe("bot");
     expect(hydrate.mock.invocationCallOrder[0]).toBeLessThan(
       provision.mock.invocationCallOrder[0]!,
     );

@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import type {
   ApiResponse,
   ArtifactRequest,
@@ -506,6 +507,22 @@ export class FakeBoatApi implements BoatSandboxSdk {
 
     const parsed = parse(command, (name) => box.env[name] ?? "");
     const argv = parsed.filter((token): token is string => typeof token === "string");
+    if (argv[0] === "python3" && argv[1] === "-I" && argv[5]?.includes("/restore-")) {
+      const packet = box.files.get(argv[5]);
+      box.files.delete(argv[5]);
+      if (!packet || createHash("sha256").update(packet.content).digest("hex") !== argv[6])
+        return finished({ exitCode: 1 });
+      const data = Buffer.from(packet.content);
+      const newline = data.indexOf(10);
+      const entries: [string, number, boolean][] = JSON.parse(data.toString("utf8", 0, newline));
+      let offset = newline + 1;
+      for (const [name, size, executable] of entries) {
+        const content = Uint8Array.from(data.subarray(offset, offset + size));
+        box.files.set(`${argv[4]}/${name}`, { content, executable });
+        offset += size;
+      }
+      return finished({ stdout: `${entries.length} ${offset - newline - 1}\n` });
+    }
     if (argv[0] === "chmod") {
       // `chmod 700 a && chmod 600 b ...`
       for (let index = 0; index < argv.length; index += 3) {

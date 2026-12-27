@@ -10,7 +10,7 @@ import type {
   SandboxProvider,
 } from "@mycellios/adapter-kit";
 import { clearThread, type PrismaClient, type ThreadEvents } from "@mycellios/db";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   acquireComputerExecutionLease,
   acquireDedicatedScreenLeaseFence,
@@ -35,6 +35,175 @@ const context = {
   botId: "bot-1",
   signal: new AbortController().signal,
 } satisfies AdapterContext;
+
+describe("Boat startup", () => {
+  const idle = 6 * 60_000;
+  const ref = {
+    id: "new",
+    botId: "home",
+    kind: "boat",
+    providerRef: "new",
+    fresh: true,
+  } satisfies ComputerRef;
+  let dataDir: string;
+  afterEach(async () => {
+    vi.useRealTimers();
+    await rm(dataDir, { recursive: true, force: true });
+  });
+
+  async function boot(stage: "provision" | "prepare" | "restore", reconnect = false) {
+    dataDir = await mkdtemp(path.join(tmpdir(), "boat-startup-"));
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });
+    const caller = new AbortController();
+    let started!: (ctx: AdapterContext) => void;
+    const entered = new Promise<AdapterContext>((resolve) => {
+      started = resolve;
+    });
+    let finish!: () => void;
+    const pending = new Promise<void>((resolve) => {
+      finish = resolve;
+    });
+    const stall = async (step: string, ctx: AdapterContext) => {
+      if (step === stage) {
+        started(ctx);
+        await pending; // Deliberately ignore cancellation, like a stalled provider.
+      }
+    };
+    const updateMany = vi.fn().mockResolvedValue({ count: 1 });
+    const prisma = {
+      computer: {
+        findUniqueOrThrow: async () => ({
+          id: "computer",
+          homeKey: "home",
+          scope: "dedicated",
+          updatedAt: new Date(0),
+          state: reconnect ? "running" : "stopped",
+          kind: reconnect ? "boat" : "docker",
+          providerRef: "old",
+          controlLeaseId: null,
+        }),
+        updateMany,
+      },
+    } as unknown as PrismaClient;
+    const sandbox = {
+      describe: () => ({ id: "boat" }),
+      provision: vi.fn(async (_request, ctx) => {
+        await stall("provision", ctx);
+        return reconnect ? { ...ref, providerRef: "old", fresh: false } : ref;
+      }),
+      prepare: vi.fn(async (_ref, ctx) => stall("prepare", ctx)),
+      importWorkspace: vi.fn(async (_ref, _files, ctx) => stall("restore", ctx)),
+      releaseScreen: vi.fn(async (_ref: ComputerRef, ctx: AdapterContext) =>
+        ctx.signal.throwIfAborted(),
+      ),
+      destroy: vi.fn(async (_ref: ComputerRef, ctx: AdapterContext) => ctx.signal.throwIfAborted()),
+      stop: vi.fn(),
+    };
+    const result = provisionComputer(
+      {
+        sandbox: sandbox as unknown as SandboxProvider,
+        prisma,
+        home: new LocalAgentHomeStore(dataDir),
+        jobs: {} as JobPublisher,
+        events: {} as ThreadEvents,
+      },
+      "computer",
+      { ...context, signal: caller.signal, screenLeaseId: "run-1:7" },
+    );
+    const ctx = await entered;
+    return { caller, ctx, result, finish, updateMany, sandbox };
+  }
+
+  it("lets a slow restore continue only while confirmed batches advance", async () => {
+    const { ctx, result, finish, updateMany } = await boot("restore");
+    for (let files = 1; files <= 3; files++) {
+      await vi.advanceTimersByTimeAsync(idle - 1);
+      ctx.onComputerStartupProgress?.({ step: "restore", files, bytes: 0 });
+    }
+    finish();
+    await expect(result).resolves.toEqual(ref);
+    expect(updateMany.mock.lastCall?.[0].data.state).toBe("running");
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("times out a stalled migration despite duplicate progress and rejects late success", async () => {
+    const { ctx, caller, result, finish, updateMany, sandbox } = await boot("restore");
+    const failed = expect(result).rejects.toMatchObject({ code: "SANDBOX_UNAVAILABLE" });
+    ctx.onComputerStartupProgress?.({ step: "restore", files: 4, bytes: 7 });
+    await vi.advanceTimersByTimeAsync(idle - 1);
+    ctx.onComputerStartupProgress?.({ step: "restore", files: 4, bytes: 7 });
+    await vi.advanceTimersByTimeAsync(1);
+    expect(ctx.signal.aborted).toBe(true);
+    await failed;
+    expect(caller.signal.aborted).toBe(false);
+    expect(sandbox.releaseScreen).toHaveBeenCalledWith(
+      ref,
+      expect.objectContaining({ screenLeaseId: "run-1:7" }),
+    );
+    expect(sandbox.destroy).toHaveBeenCalledOnce();
+    expect(sandbox.destroy.mock.calls[0]![1].signal.aborted).toBe(false);
+    finish();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(updateMany.mock.calls.map(([arg]) => arg.data.state)).toEqual(["booting", "error"]);
+    expect(updateMany.mock.lastCall?.[0].where.updatedAt).toEqual(
+      updateMany.mock.calls[0]![0].data.updatedAt,
+    );
+  });
+
+  it("bounds the entire startup even with continued progress", async () => {
+    const { ctx, result, sandbox } = await boot("restore");
+    const failed = expect(result).rejects.toMatchObject({ code: "SANDBOX_UNAVAILABLE" });
+    for (let files = 1; files <= 6; files++) {
+      await vi.advanceTimersByTimeAsync(5 * 60_000);
+      ctx.onComputerStartupProgress?.({ step: "restore", files, bytes: files });
+    }
+    expect(ctx.signal.aborted).toBe(true);
+    await failed;
+    expect(sandbox.destroy).toHaveBeenCalledOnce();
+  });
+
+  it("respects Stop during preparation without stopping a pre-existing computer", async () => {
+    const { caller, result, sandbox, updateMany, finish } = await boot("prepare", true);
+    const reason = new Error("owner cancelled");
+    caller.abort(reason);
+    finish();
+    await expect(result).rejects.toBe(reason);
+    expect(sandbox.destroy).not.toHaveBeenCalled();
+    expect(sandbox.stop).not.toHaveBeenCalled();
+    expect(updateMany.mock.lastCall?.[0].data).toEqual({ state: "running" });
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("still destroys the fresh VM if Stop interrupts restore and display cleanup stalls", async () => {
+    const { caller, result, ctx, sandbox, updateMany } = await boot("restore");
+    sandbox.releaseScreen.mockImplementation(() => new Promise<void>(() => {}));
+    const reason = new Error("owner cancelled");
+    const stopped = expect(result).rejects.toBe(reason);
+    caller.abort(reason);
+    expect(ctx.signal.reason).toBe(reason);
+    await vi.advanceTimersByTimeAsync(10_000);
+    await stopped;
+    expect(sandbox.releaseScreen.mock.calls[0]![1].signal.aborted).toBe(true);
+    expect(sandbox.destroy).toHaveBeenCalledOnce();
+    expect(sandbox.destroy.mock.calls[0]![1].signal.aborted).toBe(false);
+    expect(updateMany.mock.lastCall?.[0].data).toEqual({ state: "error" });
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("releases a late fresh allocation after the claim has already failed", async () => {
+    const { ctx, result, finish, sandbox, updateMany } = await boot("provision");
+    const failed = expect(result).rejects.toMatchObject({ code: "SANDBOX_UNAVAILABLE" });
+    await vi.advanceTimersByTimeAsync(idle);
+    expect(ctx.signal.aborted).toBe(true);
+    await failed;
+    expect(sandbox.destroy).not.toHaveBeenCalled();
+    finish();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(sandbox.destroy).toHaveBeenCalledOnce();
+    expect(sandbox.prepare).not.toHaveBeenCalled();
+    expect(updateMany.mock.calls.map(([arg]) => arg.data.state)).toEqual(["booting", "error"]);
+  });
+});
 
 describe("computer provisioning", () => {
   it.each(["desktop", "none"])("refuses %s as an isolated provider before provisioning", async kind => {

@@ -1,5 +1,5 @@
 import { readFile } from "node:fs/promises";
-import type { Readable } from "node:stream";
+import { addAbortSignal, type Readable } from "node:stream";
 import {
   AbortMultipartUploadCommand,
   CompleteMultipartUploadCommand,
@@ -181,12 +181,14 @@ export class S3ObjectStorage implements ObjectStorage {
     }
   }
 
-  async *get(key: string): AsyncGenerator<Uint8Array> {
+  async *get(key: string, signal?: AbortSignal): AsyncGenerator<Uint8Array> {
+    signal?.throwIfAborted();
     const { Body } = await this.client.send(
       new GetObjectCommand({ Bucket: this.config.bucket, Key: this.key(key) }),
+      { abortSignal: signal },
     );
     if (!Body) throw new Error("Object storage returned no body");
-    yield* Body as Readable;
+    yield* signal ? addAbortSignal(signal, Body as Readable) : (Body as Readable);
   }
 
   async *list(prefix: string): AsyncGenerator<{ key: string; lastModified: Date }> {

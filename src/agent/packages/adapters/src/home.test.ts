@@ -3,6 +3,7 @@ import {
   chmod,
   mkdir,
   mkdtemp,
+  readdir,
   readFile,
   realpath,
   rename,
@@ -13,6 +14,7 @@ import {
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { getLogger } from "@mycellios/logging";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { LocalAgentHomeStore } from "./home.js";
 
@@ -55,6 +57,7 @@ const context = {
 const dirs: string[] = [];
 
 afterEach(async () => {
+  vi.restoreAllMocks();
   hooks.afterRealpath = undefined;
   hooks.beforeReaddir = undefined;
   hooks.beforeOpen = undefined;
@@ -80,6 +83,108 @@ async function exported(store: LocalAgentHomeStore, directory = "") {
 }
 
 describe("LocalAgentHomeStore path containment", () => {
+  it.runIf(process.platform === "linux")(
+    "skips invalid UTF-8 entries without hiding or duplicating valid siblings",
+    async () => {
+      const { root, store, home } = await fixture();
+      const raw = Buffer.concat([Buffer.from(path.join(home, "caf")), Buffer.of(0xe9)]);
+      await writeFile(raw, "private");
+      await symlink(raw, path.join(home, "link-to-raw"));
+      await writeFile(path.join(home, "caf\ufffd"), "valid");
+      await mkdir(path.join(home, "nested"));
+      await writeFile(path.join(home, "nested/notes.txt"), "notes");
+      await mkdir(Buffer.concat([Buffer.from(path.join(home, "nested/dir")), Buffer.of(0xff)]));
+      const warn = vi.spyOn(getLogger(), "warn");
+
+      expect(await exported(store)).toEqual([
+        { path: "caf\ufffd", content: "valid" },
+        { path: "nested/notes.txt", content: "notes" },
+      ]);
+      expect((await store.list("bot-1", "", context)).map((file) => file.path).sort()).toEqual([
+        "caf\ufffd",
+        "nested",
+      ]);
+      const dest = path.join(root, "checkout");
+      await store.checkout("bot-1", dest, context);
+      await store.commit("saved", home, context);
+      for (const copy of [dest, store.pathFor("saved")]) {
+        expect((await readdir(copy)).sort()).toEqual(["caf\ufffd", "nested"]);
+        expect(await readFile(path.join(copy, "caf\ufffd"), "utf8")).toBe("valid");
+        expect(await readFile(path.join(copy, "nested/notes.txt"), "utf8")).toBe("notes");
+      }
+      expect(await readFile(raw, "utf8")).toBe("private");
+      expect(warn.mock.calls).toEqual(
+        ["export", "list", "copy", "copy"].map((phase) => [
+          "workspace.invalid_utf8_skipped",
+          { phase },
+        ]),
+      );
+    },
+  );
+
+  it.runIf(process.platform === "linux")(
+    "never redirects a direct operation through an invalid UTF-8 link target to a valid sibling",
+    async () => {
+      const { store, home } = await fixture();
+      const raw = Buffer.concat([Buffer.from(path.join(home, "caf")), Buffer.of(0xe9)]);
+      await mkdir(raw);
+      await mkdir(path.join(home, "caf\ufffd"));
+      await writeFile(path.join(home, "caf\ufffd/notes.txt"), "keep");
+      await symlink(raw, path.join(home, "alias"));
+      const file = Buffer.concat([raw, Buffer.from("/notes.txt")]);
+      await writeFile(file, "source");
+      await symlink(file, path.join(home, "link"));
+      await expect(store.list("bot-1", "alias", context)).rejects.toThrow(/UTF-8/);
+      await expect(store.readFile("bot-1", "link", context)).rejects.toThrow(/UTF-8/);
+      await expect(store.writeFile("bot-1", "link", "changed", context)).rejects.toThrow(/UTF-8/);
+      expect(await readFile(path.join(home, "caf\ufffd/notes.txt"), "utf8")).toBe("keep");
+      expect(await readFile(file, "utf8")).toBe("source");
+    },
+  );
+
+  it.runIf(process.platform === "linux")(
+    "keeps an invalid UTF-8 source entry when saving the home in place",
+    async () => {
+      const { store, root, home } = await fixture();
+      const raw = Buffer.concat([Buffer.from(path.join(home, "caf")), Buffer.of(0xe9)]);
+      await writeFile(raw, "original");
+      await writeFile(path.join(home, "notes.txt"), "keep");
+      await store.commit("bot-1", home, context);
+      const alias = path.join(root, "source");
+      await symlink(home, alias);
+      await expect(store.commit("bot-1", alias, context)).rejects.toThrow(/within itself/);
+      expect(await readFile(raw, "utf8")).toBe("original");
+      expect(await exported(store)).toEqual([{ path: "notes.txt", content: "keep" }]);
+    },
+  );
+
+  it("makes a read started after commit wait for the new copy", async () => {
+    const { store, root, home } = await fixture();
+    const source = path.join(root, "staged");
+    await mkdir(source);
+    await writeFile(path.join(home, "notes.txt"), "previous");
+    await writeFile(path.join(source, "notes.txt"), "saved");
+    const saving = store.commit("bot-1", source, context);
+    const reading = store.readFile("bot-1", "notes.txt", context);
+    expect((await Promise.all([saving, reading]))[1]).toBe("saved");
+  });
+
+  it("stops opening workspace files after a cancelled export", async () => {
+    const { store, home } = await fixture();
+    await writeFile(path.join(home, "one"), "a");
+    await writeFile(path.join(home, "two"), "b");
+    const controller = new AbortController();
+    const source = store
+      .exportHome("bot-1", { ...context, signal: controller.signal })
+      [Symbol.asyncIterator]();
+    expect((await source.next()).done).toBe(false);
+    const reason = new Error("restore cancelled");
+    controller.abort(reason);
+    hooks.beforeOpen = vi.fn();
+    await expect(source.next()).rejects.toBe(reason);
+    expect(hooks.beforeOpen).not.toHaveBeenCalled();
+  });
+
   it("keeps revision metadata external without reserving a workspace file name", async () => {
     const { root, store } = await fixture();
     const source = path.join(root, "checkpoint-source");
