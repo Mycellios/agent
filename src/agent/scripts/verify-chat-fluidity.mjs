@@ -164,13 +164,14 @@ try {
   assert.ok(await page.evaluate(() => window.__messageEntrances.some(entry =>
     entry.id === "symbol-reply" && entry.transform === "translateY(8px)")),
   "a reply that first appears complete must also enter over 500 ms");
-  const routineToggle = page.getByTestId("routine-run-group-toggle");
+  const routineToggle = page.getByTestId("background-activity").getByRole("button");
+  await expect(routineToggle).toHaveText(/1 failure/);
   await expect(routineToggle).toHaveAttribute("aria-expanded", "false");
   await page.evaluate(() => window.__chatFlow.jump("routine-1"));
   await expect(routineToggle).toHaveAttribute("aria-expanded", "true");
   const failedRun = page.locator('[data-message-id="routine-1"]');
   await expect(failedRun).toBeInViewport();
-  await expect(failedRun).toHaveAttribute("data-outcome", "failed");
+  await expect(failedRun.locator('[data-outcome="failed"]')).toBeVisible();
   assert.equal(await failedRun.evaluate(row => row.scrollWidth > row.clientWidth), false);
   await page.screenshot({ path: path.join(output, "routine-jump-mobile.png"), animations: "disabled" });
   proof.scenarios.push("natural replies keep emoji and a mobile routine jump reveals the exact failed run");
