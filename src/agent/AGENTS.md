@@ -4786,3 +4786,12 @@
   The team-review command checks advisory inputs only. Verify their origin separately.
   Check node --import tsx --test scripts/rrhh/*.test.mjs from src/agent.
   This includes synthetic PGlite queries and the native approval card.
+
+### Centinela recovery reviews
+
+The temporary Boat review instruction is confined to the pinned Centinela bot,
+its owner's latest signed-in primary-chat message and a matching new script
+delivery. Keep the two-hour owner window, the 15-minute case window and the
+independent signature and owner gates separate. Never grant tools or mutate
+the bot profile. Keep the exact message aligned with Jarvis Frame's
+centinela-recovery proposal. Check executor-effect-scope and private-required-approval.
