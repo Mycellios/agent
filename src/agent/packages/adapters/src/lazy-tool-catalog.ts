@@ -359,6 +359,13 @@ function refersToRewrittenSchema(schema: unknown): boolean {
   return Object.values(schema).some(refersToRewrittenSchema);
 }
 
+function hasUnicodePattern(schema: unknown): boolean {
+  if (Array.isArray(schema)) return schema.some(hasUnicodePattern);
+  if (!isJsonObject(schema)) return false;
+  if (typeof schema.pattern === "string" && UNICODE_ONLY_PATTERN.test(schema.pattern)) return true;
+  return Object.values(schema).some(hasUnicodePattern);
+}
+
 /**
  * JSON Schema patterns are Unicode, but Zod compiles them without the `u` flag, where `\p{L}`
  * means the literal text "p{L}". Checks those patterns here and returns the schema without
@@ -411,20 +418,25 @@ export function parseConnectorToolArgs(
   }
   const { not, ...rest } = inputSchema;
   const excluded = exclusiveKeys(not);
-  if (excluded?.every((key) => Object.hasOwn(args, key))) {
-    throw new Error(`Tool arguments are invalid: do not combine ${excluded.join(" and ")}`);
-  }
   const convertible = excluded ? rest : inputSchema;
-  // A reference would lose the pattern removed from its target, so leave those schemas to Zod.
-  const compatible = refersToRewrittenSchema(convertible)
-    ? convertible
-    : applyUnicodePatterns(convertible, args, "");
+  // A reference would skip the rules checked outside Zod, so reject the schema instead.
+  if ((excluded || hasUnicodePattern(convertible)) && refersToRewrittenSchema(convertible)) {
+    throw new Error(
+      "Tool schema is unsupported: recursive references with exclusive keys or Unicode patterns",
+    );
+  }
+  const compatible = applyUnicodePatterns(convertible, args, "");
   const schema = z.fromJSONSchema(compatible as never);
   const parsed = schema.safeParse(args);
   if (!parsed.success) {
     throw new Error(`Tool arguments are invalid: ${z.prettifyError(parsed.error)}`);
   }
-  return parsed.data as Record<string, unknown>;
+  const data = parsed.data as Record<string, unknown>;
+  // Checked on the parsed result because Zod fills in defaults.
+  if (excluded?.every((key) => Object.hasOwn(data, key))) {
+    throw new Error(`Tool arguments are invalid: do not combine ${excluded.join(" and ")}`);
+  }
+  return data;
 }
 
 export function assertConnectorToolArgs(

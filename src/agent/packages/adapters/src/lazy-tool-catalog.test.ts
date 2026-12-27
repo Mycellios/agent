@@ -498,17 +498,37 @@ describe("lazy tool catalog", () => {
     expect(executeResolved).not.toHaveBeenCalled();
   });
 
-  it("keeps Unicode patterns enforced through references", () => {
+  it("rejects references that would skip the rules checked outside Zod", () => {
+    const child = { $ref: "#" };
+    const named = {
+      type: "object",
+      properties: { name: { type: "string", pattern: "^\\p{L}+$" }, child },
+    };
+    for (const name of ["123", "p{L}"]) {
+      expect(() => parseConnectorToolArgs(named, { child: { name } })).toThrow("unsupported");
+    }
+    const exclusive = {
+      type: "object",
+      properties: { mine: { type: "boolean" }, projectId: { type: "string" }, child },
+      not: { required: ["mine", "projectId"] },
+    };
+    expect(() =>
+      parseConnectorToolArgs(exclusive, { child: { mine: true, projectId: "p" } }),
+    ).toThrow("unsupported");
+    const plain = { type: "object", properties: { name: { type: "string" }, child } };
+    expect(parseConnectorToolArgs(plain, { child: { name: "Ana" } })).toEqual({
+      child: { name: "Ana" },
+    });
+  });
+
+  it("checks exclusive keys after filling in defaults", () => {
     const schema = {
       type: "object",
-      properties: {
-        name: { type: "string", pattern: "^\\p{L}+$" },
-        child: { $ref: "#" },
-      },
+      properties: { mine: { type: "boolean", default: true }, projectId: { type: "string" } },
+      not: { required: ["mine", "projectId"] },
     };
-    expect(() => parseConnectorToolArgs(schema, { child: { name: "123" } })).toThrow(
-      "Tool arguments are invalid",
-    );
+    expect(() => parseConnectorToolArgs(schema, { projectId: "p" })).toThrow("do not combine");
+    expect(parseConnectorToolArgs(schema, {})).toEqual({ mine: true });
   });
 
   it("applies item patterns only after the prefix items", () => {
