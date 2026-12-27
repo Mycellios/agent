@@ -255,21 +255,30 @@ try {
   const { dashboardSources, scheduleDashboard, refreshDashboards, dashboardReadings } =
     await import("../packages/adapters/src/dashboard-refresh.js");
   const { runAsSystem } = await import("@mycellios/db");
-  const op = { id: "get_count", method: "GET", path: "/count", readOnly: true };
-  const install = await system.capabilityInstall.create({
-    data: {
-      ...owner,
-      kind: "api",
-      name: "Fixture",
-      source: "https://example.invalid",
-      config: {
-        operations: [
-          op,
-          { ...op, id: "get_paid", costMicros: 1 },
-          { ...op, id: "get_free", costMicros: 0 },
-        ],
-      },
+  const { prepareApiInstall, InstalledConnectorProvider } =
+    await import("../packages/adapters/src/installed-connectors.js");
+  const base = "https://93.184.216.34";
+  const prepared = await prepareApiInstall({
+    source: base + "/openapi.json",
+    config: { openApi: true, auth: { type: "none" } },
+    remote: {
+      fetch: async () => Response.json({
+        openapi: "3.1.0",
+        servers: [{ url: base }],
+        paths: {
+          "/unknown": { get: { operationId: "get_count" } },
+          "/paid": { get: { operationId: "get_paid", "x-mycellios-cost-micros": 1 } },
+          "/invalid": { get: { operationId: "get_invalid", "x-mycellios-cost-micros": "0" } },
+          "/write": { post: { operationId: "write", "x-mycellios-cost-micros": 0 } },
+          "/count": { get: { operationId: "get_free", "x-mycellios-cost-micros": 0,
+            parameters: [{ name: "limit", in: "query", schema: { type: "integer" } }] } },
+        },
+      }),
     },
+  });
+  const install = await system.capabilityInstall.create({
+    data: { ...owner, kind: "api", name: "Fixture", source: prepared.source,
+      config: JSON.parse(JSON.stringify(prepared.config)) },
   });
   const sources = await runAsTenant(owner, () => dashboardSources(prisma, owner));
   assert.equal(sources.length, 1);
@@ -374,14 +383,17 @@ try {
   await system.artifact.delete({ where: { id: reportId } });
   console.log("Encrypted future timer links, private updates, duplicate retries, revocation, original chat, draft and pin OK");
   let calls = 0;
-  const connector = {
-    async *execute() {
+  assert.equal(tool, "get_free");
+  const connector = new InstalledConnectorProvider(prisma, {} as never, {
+    fetch: async (url, init) => {
       calls++;
-      yield { type: "result", data: { data: { counts: [{ total: 42 }] } } };
+      assert.equal(String(url), base + "/count?limit=1");
+      assert.equal(init?.method, "GET");
+      return Response.json({ counts: [{ total: 42 }] });
     },
-  };
+  });
   const tick = () =>
-    runAsSystem("dashboard test", () => refreshDashboards(prisma, connector as never));
+    runAsSystem("dashboard test", () => refreshDashboards(prisma, connector));
   await Promise.all([tick(), tick()]);
   const current = async () =>
     (await runAsTenant(owner, () => dashboardReadings(prisma, owner)))[0]!;

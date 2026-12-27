@@ -567,8 +567,12 @@ export function importOpenApiDocument(document: Record<string, unknown>): {
         properties.body = bodySchema;
         if (requestBody?.required === true) required.push("body");
       }
+      const cost = operation["x-mycellios-cost-micros"];
       operations.push({
         id,
+        ...(typeof cost === "number" && Number.isSafeInteger(cost) && cost >= 0
+          ? { costMicros: cost }
+          : {}),
         name: id,
         description:
           typeof operation.description === "string"
