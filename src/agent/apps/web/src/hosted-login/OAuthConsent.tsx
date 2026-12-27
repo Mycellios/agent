@@ -1,25 +1,31 @@
 import { mountTurnstile } from "../../../../../contracts/browser-turnstile.mjs";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import wordmark from "../../public/mycellios/mark.png";
 import { BrandLaunch } from "../components/BrandLaunch";
 import { desktopBridge } from "../lib/desktop";
 import { resolveUiLocale } from "../lib/ui-locale";
 import { DesktopLoginUpdate } from "./DesktopLoginUpdate";
+import { LoginMethods, browserCodePath } from "./LoginMethods";
+import { LoginScene } from "./LoginScene";
 import { launchText } from "./launch-copy";
 import type { AuthSession, PasswordRecovery, PublicAuthConfig } from "./auth";
 import {
   AuthServiceError,
+  canRegisterPasskey,
   clearAuthSession,
   completePasswordReset,
   consumeRecoveryRedirect,
   EmailConfirmationRequired,
   isDefinitiveAuthFailure,
   loadAuthConfig,
+  registerPasskey,
   requestEmailCode,
   requestPasswordReset,
   restoreAuthSession,
   signIn,
   signInWithOAuth,
+  signInWithPasskey,
+  supportsHostedPasskeys,
   signUp,
   validAuthSession,
   verifyEmailCode,
@@ -45,6 +51,7 @@ export function OAuthConsent() {
   const [config, setConfig] = useState<PublicAuthConfig | null>(null);
   const [clients, setClients] = useState<FirstPartyClient[] | null>(null);
   const [session, setSession] = useState<AuthSession | null>(null);
+  const [pendingEnrollment, setPendingEnrollment] = useState<AuthSession | null>(null);
   const [details, setDetails] = useState<OAuthAuthorization | null>(null);
   const [error, setError] = useState("");
   const [expired, setExpired] = useState(false);
@@ -52,8 +59,36 @@ export function OAuthConsent() {
   const [attempt, setAttempt] = useState(0);
   const [resume, setResume] = useState(0);
   const [mode, setMode] = useState<"sign-in" | "sign-up" | "reset-request" | "reset">("sign-in");
+  const helper = location.search === "?request_code=1";
+  const [method, setMethod] = useState<"options" | "email" | "browser" | "passkey">(helper ? "email" : "options");
   const [email, setEmail] = useState("");
   const [codeSent, setCodeSent] = useState(false);
+  const codeField = useRef<HTMLInputElement>(null);
+  const [resendAt, setResendAt] = useState(0);
+  const [secondsLeft, setSecondsLeft] = useState(0);
+  const [pendingAddress, setPendingAddress] = useState("");
+  useEffect(() => {
+    if (!resendAt) return;
+    const timer = window.setInterval(() => {
+      const remaining = Math.max(0, Math.ceil((resendAt - Date.now()) / 1000));
+      setSecondsLeft(remaining);
+      if (!remaining) window.clearInterval(timer);
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [resendAt]);
+
+  function waitForResend() {
+    setResendAt(Date.now() + 60_000);
+    setSecondsLeft(60);
+  }
+
+  useEffect(() => {
+    if (!busy && codeSent && !session) {
+      codeField.current?.focus();
+      if (error) codeField.current?.select();
+    }
+  }, [busy, codeSent, session, error]);
+
   const emailCodeMode = config?.emailCodeEnabled === true;
   const captchaSiteKey = config?.turnstileSiteKey;
   const [captchaElement, setCaptchaElement] = useState<HTMLDivElement | null>(null);
@@ -94,7 +129,7 @@ export function OAuthConsent() {
       if (!c.enabled) throw new Error();
       // A reset link must be read before the ordinary session restore, which drops unknown fragments.
       const recovered = c.emailCodeEnabled ? null : await consumeRecoveryRedirect(c);
-      const s = recovered && recovered !== "expired" ? null : await restoreAuthSession(c);
+      const s = (helper && c.emailCodeEnabled) || (recovered && recovered !== "expired") ? null : await restoreAuthSession(c);
       if (active) {
         setConfig(c);
         setClients(allowed);
@@ -230,10 +265,29 @@ export function OAuthConsent() {
   const blocked = Boolean(error && (!config || (session && !details)));
   const canStartAgain = Boolean(blocked && session && !expired);
   const desktopUpdate = desktopBridge()?.update;
-  const updateBlocked = busy || loading || signingIn || Boolean(recovery || details);
+  const updateBlocked = busy || loading || signingIn || Boolean(recovery || details || pendingEnrollment);
   // This standalone page is outside DesktopUpdatesProvider, but the native menu
   // still asks its renderer to confirm that it is safe to restart.
   useEffect(() => desktopUpdate?.onPrepare?.(() => !updateBlocked), [desktopUpdate, updateBlocked]);
+  // Each explicit send starts its own challenge. Editing either field cancels
+  // the request so a delayed response cannot send to a different address.
+  useEffect(() => {
+    if (pendingAddress && captchaReady && !busy && !session) {
+      void sendCode(pendingAddress);
+    }
+  }, [pendingAddress, captchaReady, busy, session]);
+  useEffect(() => {
+    if (method !== "passkey" || !captchaReady || !config || busy || session) return;
+    setBusy(true);
+    void signInWithPasskey(config, captchaToken).then(setSession).catch(() => {
+      setError(text("Passkey sign-in didn’t finish. Try again or use email.",
+        "No se completó el acceso con passkey. Reinténtalo o usa el correo."));
+    }).finally(() => {
+      resetCaptcha();
+      setMethod("options");
+      setBusy(false);
+    });
+  }, [method, captchaReady, config, busy, session, captchaToken]);
   if (signingIn || loading || blocked) {
     return (
       <BrandLaunch
@@ -277,6 +331,37 @@ export function OAuthConsent() {
   }
 
   if (!config) return null;
+  const choosing = !session && emailCodeMode && method === "options";
+  function changeMethod(next: typeof method) {
+    setPendingAddress("");
+    setCodeSent(false);
+    setError("");
+    resetCaptcha();
+    setMethod(next);
+  }
+  function finishEnrollment(verified: AuthSession) {
+    setError("");
+    setPendingEnrollment(null);
+    setSession(verified);
+  }
+  async function enrollPasskey() {
+    if (!config || !pendingEnrollment || busy) return;
+    setBusy(true);
+    setError("");
+    try {
+      await registerPasskey(config, pendingEnrollment);
+      finishEnrollment(pendingEnrollment);
+    } catch {
+      setError(text("Passkey setup didn’t finish. Try again or choose Not now.",
+        "No se completó la creación de la passkey. Reinténtalo o elige Ahora no."));
+    } finally {
+      setBusy(false);
+    }
+  }
+  function openBrowser() {
+    window.open(browserCodePath, "_blank", "noopener,noreferrer");
+    changeMethod("browser");
+  }
   const providerButtons = (["google", "twitter"] as const)
               .filter((p) => (!captchaSiteKey || mode === "sign-in") && config.providers?.[p])
               .map((p) => (
@@ -300,8 +385,8 @@ export function OAuthConsent() {
         <div className="login-captcha-failed" role="alert">
           <span>
             {text(
-              "The security check couldn’t be completed. Please try again.",
-              "No se ha podido completar la verificación de seguridad. Vuelve a intentarlo.",
+              "The security check couldn’t be completed. Retry or restart sign-in from your app in your usual browser.",
+              "No se ha podido completar la verificación de seguridad. Reinténtalo o vuelve a iniciar el acceso desde tu aplicación en tu navegador habitual.",
             )}
           </span>
           <button type="button" className="login-inline-action" onClick={resetCaptcha}>
@@ -322,20 +407,25 @@ export function OAuthConsent() {
       await requestEmailCode(config, address, captchaToken);
       setEmail(address);
       setCodeSent(true);
+      waitForResend();
+      if (codeField.current) codeField.current.value = "";
     } catch (error) {
+      if (error instanceof AuthServiceError && error.status === 429) waitForResend();
       setError(error instanceof AuthServiceError && error.status === 429
         ? text("Wait a minute before requesting another code.", "Espera un minuto antes de pedir otro código.")
         : text("Could not send the code. Try again.", "No se ha podido enviar el código. Inténtalo de nuevo."));
     } finally {
+      setPendingAddress("");
       resetCaptcha();
       setBusy(false);
     }
   }
 
   return (
-    <main className="oauth-consent" lang={locale === "es" ? "es" : "en"}>
+    <main className={choosing || pendingEnrollment ? "oauth-consent login-options" : "oauth-consent"} lang={locale === "es" ? "es" : "en"}>
       <section>
         <header className="login-header">
+        <LoginScene />
         <a className="login-brand" href="/" aria-label="Mycellios">
           <span className="login-mark-tile" aria-hidden="true">
             {/* The same mushroom geometry as public/mycellios/loader.svg, at rest. */}
@@ -353,8 +443,13 @@ export function OAuthConsent() {
         <h1>
           {details
             ? text("Authorize access", "Autorizar acceso")
+            : pendingEnrollment ? text("Create a passkey", "Crea una passkey")
             : emailCodeMode
-              ? codeSent ? text("Check your email", "Revisa tu correo") : text("Continue with email", "Continuar con correo")
+              ? choosing ? text("Sign in to Mycellios", "Entra en Mycellios")
+              : method === "passkey" ? text("Use your passkey", "Usa tu passkey")
+              : helper && codeSent ? text("Code sent", "Código enviado")
+              : method === "browser" && !codeSent ? text("Return with your code", "Vuelve con tu código")
+              : codeSent ? text("Check your email", "Revisa tu correo") : text("Continue with email", "Continuar con correo")
               : mode === "sign-up"
               ? text("Create your account", "Crear tu cuenta")
               : mode === "reset-request"
@@ -363,8 +458,18 @@ export function OAuthConsent() {
                   ? text("Choose a new password", "Elige una contraseña nueva")
                   : text("Sign in", "Iniciar sesión")}
         </h1>
-        {!details && !session && emailCodeMode ? (
-          codeSent ? (
+        {pendingEnrollment ? (
+          <p className="login-subtitle">
+            {text("Next time, sign in to your verified account with your fingerprint, face or PIN.",
+              "La próxima vez, accede a tu cuenta verificada con tu huella, tu rostro o tu PIN.")}
+          </p>
+        ) : !details && !session && emailCodeMode && !choosing && method !== "passkey" ? (
+          method === "browser" && !codeSent ? (
+            <p id="login-email-hint" className="login-subtitle">
+              {text("Request a code in the browser. Enter the same email here, then the code.",
+                "Pide un código en el navegador. Introduce aquí el mismo correo y después el código.")}
+            </p>
+          ) : codeSent ? (
             <p role="status" className="login-subtitle">
               {text("We sent a code to", "Hemos enviado un código a")} <strong>{email}</strong>
             </p>
@@ -488,17 +593,46 @@ export function OAuthConsent() {
               </p>
             ) : null}
           </>
+        ) : pendingEnrollment ? (
+          <div className="login-methods" aria-busy={busy}>
+            <button type="button" className="login-method" disabled={busy} onClick={enrollPasskey}>
+              {text("Create passkey", "Crear passkey")}
+            </button>
+            <button type="button" className="login-method login-secondary" disabled={busy}
+              onClick={() => finishEnrollment(pendingEnrollment)}>
+              {text("Not now", "Ahora no")}
+            </button>
+          </div>
+        ) : choosing ? (
+          <LoginMethods es={locale === "es"} passkey={supportsHostedPasskeys(config)} busy={busy}
+            onPasskey={() => changeMethod("passkey")} onEmail={() => changeMethod("email")} onBrowser={openBrowser} />
+        ) : !session && emailCodeMode && method === "passkey" ? (
+          <>
+            {captchaWidget}
+            <p role="status">{text("Confirm on your device.", "Confirma en tu dispositivo.")}</p>
+            <button type="button" className="login-switch" disabled={busy} onClick={() => changeMethod("options")}>{text("Back", "Volver")}</button>
+          </>
+        ) : !session && emailCodeMode && helper && codeSent ? (
+          <p>{text("Go back to the window where you started and enter your code there.",
+            "Vuelve a la ventana donde empezaste e introduce allí el código.")}</p>
         ) : !session && emailCodeMode ? (
           <>
             <form onSubmit={async (event) => {
               event.preventDefault();
               const data = new FormData(event.currentTarget);
               if (!codeSent) {
-                await sendCode(String(data.get("email")).trim());
+                if (busy || pendingAddress) return;
+                setError("");
+                const address = String(data.get("email")).trim();
+                if (method === "browser") {
+                  setEmail(address);
+                  setCodeSent(true);
+                } else setPendingAddress(address);
                 return;
               }
               if (busy) return;
-              const code = String(data.get("code")).replace(/\s/g, "");
+              setPendingAddress("");
+              const code = String(data.get("code")).replace(/[\s-]/g, "");
               if (!/^\d{6}$/.test(code)) {
                 setError(text("Enter the six-digit code.", "Introduce el código de seis dígitos."));
                 return;
@@ -506,7 +640,9 @@ export function OAuthConsent() {
               setBusy(true);
               setError("");
               try {
-                setSession(await verifyEmailCode(config, email, code));
+                const verified = await verifyEmailCode(config, email, code);
+                if (canRegisterPasskey(config)) setPendingEnrollment(verified);
+                else setSession(verified);
               } catch (error) {
                 setError(error instanceof AuthServiceError && error.status === 429
                   ? text("Too many attempts. Try again in a minute.", "Demasiados intentos. Inténtalo en un minuto.")
@@ -520,12 +656,23 @@ export function OAuthConsent() {
                   <span>{text("Six-digit code", "Código de seis dígitos")}</span>
                   <input
                     key="email-code"
+                    ref={codeField}
+                    onChange={(event) => {
+                      const field = event.currentTarget;
+                      const value = field.value.replace(/[\s-]/g, "");
+                      if (error) setError("");
+                      setPendingAddress("");
+                      if (/^\d{6}$/.test(value)) {
+                        field.value = value;
+                        field.form?.requestSubmit();
+                      }
+                    }}
                     className="login-otp"
                     name="code"
                     type="text"
                     inputMode="numeric"
                     autoComplete="one-time-code"
-                    maxLength={7}
+                    maxLength={16}
                     placeholder="000000"
                     required
                     autoFocus
@@ -541,21 +688,27 @@ export function OAuthConsent() {
                     type="email"
                     autoComplete="username"
                     placeholder={text("you@example.com", "tu@correo.com")}
+                    autoFocus
                     defaultValue={email}
-                    onChange={(event) => setEmail(event.target.value)}
+                    onChange={(event) => {
+                      setPendingAddress("");
+                      setEmail(event.target.value);
+                      setError("");
+                    }}
                     aria-describedby="login-email-hint"
                     required
                     disabled={busy}
                   />
                 </label>
               )}
-              {captchaWidget}
-              <button type="submit" disabled={busy || (!codeSent && !captchaReady)}>
+              {pendingAddress ? captchaWidget : null}
+              <button type="submit" disabled={busy || (!codeSent && Boolean(pendingAddress))}>
                 {busy
                   ? text("Please wait…", "Un momento…")
                   : codeSent
                     ? text("Continue", "Continuar")
-                    : waitingForCaptcha
+                    : method === "browser" ? text("Enter code", "Introducir código")
+                    : pendingAddress && waitingForCaptcha
                       ? text("Verifying…", "Verificando…")
                       : text("Send code", "Enviar código")}
               </button>
@@ -563,16 +716,31 @@ export function OAuthConsent() {
             <p className="login-switcher">
               {codeSent ? (
                 <>
-                  <button type="button" className="login-switch" disabled={busy || !captchaReady} onClick={() => void sendCode(email)}>
-                    {text("Send another code", "Reenviar código")}
+                  {method !== "browser" && <><button type="button" className="login-switch"
+                    disabled={busy || secondsLeft > 0 || Boolean(pendingAddress)}
+                    onClick={() => {
+                      setError("");
+                      setPendingAddress(email);
+                    }}>
+                    {secondsLeft > 0
+                      ? text(`Resend in ${secondsLeft}s`, `Reenviar en ${secondsLeft} s`)
+                      : pendingAddress && !captchaFailed
+                        ? text("Verifying…", "Verificando…")
+                        : text("Send another code", "Reenviar código")}
                   </button>
-                  <span aria-hidden="true">·</span>
-                  <button type="button" className="login-switch" disabled={busy} onClick={() => { setCodeSent(false); setError(""); }}>
+                  <span aria-hidden="true">·</span></>}
+                  <button type="button" className="login-switch" disabled={busy} onClick={() => { setCodeSent(false); setPendingAddress(""); setError(""); }}>
                     {text("Change email", "Cambiar correo")}
                   </button>
                 </>
               ) : (
-                <a className="login-switch" href="/agent/">{text("Back", "Volver")}</a>
+                !helper && <>
+                  {method === "browser" && <a className="login-switch" href={browserCodePath} target="_blank" rel="noopener noreferrer">
+                    {text("Open again", "Volver a abrir")}
+                  </a>}
+                  {captchaFailed && <button type="button" className="login-switch" onClick={openBrowser}>{text("Open in browser", "Abrir en el navegador")}</button>}
+                  <button type="button" disabled={busy} className="login-switch" onClick={() => changeMethod("options")}>{text("Back", "Volver")}</button>
+                </>
               )}
             </p>
           </>

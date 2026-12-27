@@ -3508,8 +3508,18 @@
   challenges. A fresh successful challenge still gates submission. Verify
   `node --test tests/browser-turnstile.test.mjs` from the repository root.
   Apply `deploy/primary-account-public-signup.sql` to retire the identity invitation gate.
-  Email-code access is opt-in through the coordinator. It is the sole public sign-in
-  and registration method while enabled, and it uses the same OAuth session.
+  Email-code access is opt-in through the coordinator. It remains the only registration
+  method in this mode. Existing passkeys require the hosted authority's
+  passkeys_enabled setting and native WebAuthn support, independently of Agent's
+  local Better Auth credentials. Offer registration only after fresh email
+  verification, before continuing OAuth. Both registration calls use that same
+  session. Skipping or cancelling must never grant OAuth consent.
+  The fixed /oauth/consent?request_code=1 page
+  only sends email codes. Keep verification, OAuth and consent in the original window.
+  On hosted email-code sign-in, mount Turnstile only after an explicit send or
+  resend. Editing the address cancels the pending request. Keep the single OTP
+  field, automatic six-digit verification and the Micos' focus-only reactions.
+  Check the standalone bundle with node scripts/verify-hosted-login-ui.mjs.
   Follow `specs/agent-integration-auth/email-code.md` for identity policy, mail
   templates and qualification before enabling it.
   Continue automatically only for deployment-

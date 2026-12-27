@@ -21,12 +21,16 @@ const server=http.createServer(async(req,res)=>{
   const url=new URL(req.url,'http://127.0.0.1');
   res.setHeader('Cache-Control','no-store');
   res.setHeader('Content-Security-Policy',"default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
+  if(url.pathname==='/auth/v1/settings'){
+    res.setHeader('Content-Type','application/json');
+    return res.end(JSON.stringify({passkeys_enabled:true}));
+  }
   if(url.pathname==='/public/v1/auth-config'){
     res.setHeader('Content-Type','application/json');
     return res.end(JSON.stringify({
       enabled:true,
       providers:{email:true,google:emailCodeEnabled,twitter:emailCodeEnabled},
-      ...(emailCodeEnabled ? {emailCodeEnabled:true,turnstileSiteKey:'fixture-site-key',url:'http://127.0.0.1:'+server.address().port,anonKey:'fixture-key'} : {}),
+      ...(emailCodeEnabled ? {emailCodeEnabled:true,turnstileSiteKey:'fixture-site-key',url:'http://localhost:'+server.address().port,anonKey:'fixture-key'} : {}),
     }));
   }
   if(url.pathname==='/oauth/consent-assets/clients-0000000000000000.json'){
@@ -51,8 +55,8 @@ try {
   const page=await browser.newPage();
   const errors=[],external=[];
   page.on('pageerror',error=>errors.push(error.message));
-  page.on('request',request=>{if(/^https?:/.test(request.url())&&!request.url().startsWith('http://127.0.0.1:'))external.push(request.url());});
-  await page.goto('http://127.0.0.1:'+server.address().port+'/oauth/consent?authorization_id=fixture-authorization-12345');
+  page.on('request',request=>{if(/^https?:/.test(request.url())&&!request.url().startsWith('http://localhost:'))external.push(request.url());});
+  await page.goto('http://localhost:'+server.address().port+'/oauth/consent?authorization_id=fixture-authorization-12345');
   await page.getByRole('heading',{name:'Sign in',exact:true}).waitFor();
   await page.evaluate(()=>document.fonts.ready);
   for(const [name,width,height] of [['desktop',1280,720],['reference-620',620,540],['mobile',390,844]]){
@@ -98,11 +102,65 @@ try {
     }});
     return route.fulfill({status:403,json:{error_code:'otp_expired'}});
   });
+  await page.evaluate(()=>localStorage.setItem("mycellios.uiLocale","es"));
   await page.reload();
+  const methods=page.locator('.login-method');
+  await methods.first().waitFor();
+  assert.equal(await methods.count(),3);
+  assert.ok(await methods.first().isEnabled());
+  for(const width of [1280,390]){
+    await page.setViewportSize({width,height:width===390?844:720});
+    assert.equal(await page.locator('.login-mico:visible').count(),3);
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+    await page.screenshot({path:path.join(output,'methods-'+width+'.png')});
+  }
+  await page.route('**/auth/v1/settings',route=>route.fulfill({json:{}}));
+  await page.reload();
+  await methods.first().waitFor();
+  assert.ok(await methods.first().isDisabled());
+  await page.screenshot({path:path.join(output,'methods-unavailable.png')});
+  await page.unroute('**/auth/v1/settings');
+  await page.evaluate(()=>localStorage.removeItem("mycellios.uiLocale"));
+  await page.reload();
+  await page.context().addInitScript(()=>{
+    window.turnstile={render:(_,opt)=>{queueMicrotask(()=>opt.callback('helper-token'));return 'fixture'},remove:()=>{}};
+  });
+  const opened=page.context().waitForEvent('page');
+  await methods.last().click();
+  const helper=await opened;
+  await helper.getByRole('button',{name:'Send code'}).waitFor();
+  assert.equal(new URL(helper.url()).search,'?request_code=1');
+  assert.equal(await helper.evaluate(()=>window.opener),null);
+  let helperSends=0;
+  await helper.route('**/auth/v1/otp',route=>{
+    helperSends++;
+    assert.equal(route.request().postDataJSON().gotrue_meta_security.captcha_token,'helper-token');
+    return route.fulfill({json:{}});
+  });
+  await helper.getByLabel('Email address',{exact:true}).fill('fixture@example.test');
+  await helper.getByRole('button',{name:'Send code'}).click();
+  await helper.getByRole('heading',{name:'Code sent'}).waitFor();
+  assert.equal(helperSends,1);
+  assert.equal(await helper.locator('[name=code]').count(),0);
+  await helper.close();
+  await page.getByLabel('Email address',{exact:true}).fill('fixture@example.test');
+  await page.getByRole('button',{name:'Enter code'}).click();
+  await page.getByLabel('Six-digit code',{exact:true}).waitFor();
+  assert.equal(sentCount,0);
+  await page.getByRole('button',{name:'Change email'}).click();
+  await page.getByRole('button',{name:'Back',exact:true}).click();
+  await methods.nth(1).click();
   await page.getByRole('heading',{name:'Continue with email',exact:true}).waitFor();
   assert.equal(await page.getByLabel('Password',{exact:true}).count(),0);
   assert.equal(await page.getByRole('button',{name:/password|create account|google|continue with x/i}).count(),0);
   assert.equal(await page.getByLabel('Email address',{exact:true}).getAttribute('autocomplete'),'username');
+  await page.emulateMedia({reducedMotion:'reduce'});
+  for (const [width,height,visible] of [[1280,720,3],[390,844,1]]) {
+    await page.setViewportSize({width,height});
+    assert.equal(await page.locator('.login-mico:visible').count(),visible);
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+    await page.screenshot({path:path.join(output,'email-'+width+'.png')});
+  }
   await page.getByLabel('Email address',{exact:true}).fill('fixture@example.test');
   await page.getByRole('button',{name:'Send code',exact:true}).click();
   const field=page.getByLabel('Six-digit code',{exact:true});
@@ -113,9 +171,13 @@ try {
   assert.deepEqual(sent,{email:'fixture@example.test',create_user:true,gotrue_meta_security:{captcha_token:'fixture-token'}});
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
   await page.screenshot({path:path.join(output,'email-code-mobile.png')});
+  assert.equal(await page.locator('.login-captcha').count(),0);
+  assert.ok(await page.getByRole('button',{name:/Resend in/}).isDisabled());
+  await field.fill('12345');
+  assert.equal(verifyCount,0);
   await field.fill('123 456');
-  await page.getByRole('button',{name:'Continue',exact:true}).click();
   await page.getByRole('alert').filter({hasText:'invalid or expired'}).waitFor();
+  assert.ok(await field.evaluate(node=>node===document.activeElement && node.selectionStart===0 && node.selectionEnd===6));
   assert.deepEqual(verified,{email:'fixture@example.test',token:'123456',type:'email'});
   assert.equal(await page.getByRole('button',{name:/password|create account|google|continue with x/i}).count(),0);
   await page.getByRole('button',{name:'Change email',exact:true}).click();
@@ -133,8 +195,46 @@ try {
     }});
   });
   await page.getByRole('button',{name:'Send code',exact:true}).click();
+  const cdp=await page.context().newCDPSession(page);
+  await cdp.send('WebAuthn.enable');
+  await cdp.send('WebAuthn.addVirtualAuthenticator',{options:{
+    protocol:'ctap2',transport:'internal',hasResidentKey:true,hasUserVerification:true,
+    isUserVerified:true,automaticPresenceSimulation:true,
+  }});
+  const registrations=[];
+  await page.route('**/auth/v1/passkeys/registration/*',route=>{
+    const req=route.request();
+    const step=new URL(req.url()).pathname.split('/').pop();
+    registrations.push(step);
+    assert.equal(req.headers().authorization,'Bearer fixture-access');
+    assert.equal(req.method(),'POST');
+    if(step==='options') return route.fulfill({json:{
+      challenge_id:'fixture-registration',options:{
+        challenge:Buffer.from('fixture registration challenge 01').toString('base64url'),
+        rp:{id:'localhost',name:'Mycellios'},user:{id:'dXNlcg',name:'fixture@example.test',displayName:'Fixture'},
+        pubKeyCredParams:[{type:'public-key',alg:-7}],
+        authenticatorSelection:{residentKey:'required',userVerification:'required'},
+      },
+    }});
+    const data=req.postDataJSON();
+    assert.equal(data.challenge_id,'fixture-registration');
+    assert.ok(data.credential.response.attestationObject);
+    return route.fulfill({json:{id:'fixture-passkey'}});
+  });
   await field.fill('123456');
-  await page.getByRole('button',{name:'Continue',exact:true}).click();
+  const create=page.getByRole('button',{name:'Create passkey',exact:true});
+  await create.waitFor();
+  assert.deepEqual(registrations,[]);
+  assert.deepEqual(authorizations,[]);
+  for(const width of [1280,390]){
+    await page.setViewportSize({width,height:width===390?844:720});
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+    await page.screenshot({path:path.join(output,'register-'+width+'.png')});
+  }
+  await create.click();
+  await page.getByRole('alert').filter({hasText:'Your code was accepted'}).waitFor();
+  assert.deepEqual(registrations,['options','verify']);
+  await cdp.detach();
   await page.getByRole('alert').filter({hasText:'Your code was accepted'}).waitFor();
   const retry=page.getByRole('button',{name:'Retry without another code',exact:true});
   const restart=page.getByRole('link',{name:'Sign in again',exact:true});
@@ -177,10 +277,17 @@ try {
       },
     } };
   });
-  await desktop.goto('http://127.0.0.1:'+server.address().port+'/oauth/consent?authorization_id=fixture-authorization-12345');
+  await desktop.goto('http://localhost:'+server.address().port+'/oauth/consent?authorization_id=fixture-authorization-12345');
+  await desktop.getByRole('button',{name:'Continue with email'}).click();
+  await desktop.getByLabel('Email address',{exact:true}).fill('fixture@example.test');
+  assert.equal(await desktop.locator('.login-captcha').count(),0);
+  await desktop.getByRole('button',{name:'Send code',exact:true}).click();
   await desktop.getByRole('alert').filter({hasText:'The security check couldn’t be completed.'}).waitFor();
   await desktop.getByText('You can update Mycellios without signing in.',{exact:true}).waitFor();
   assert.equal(await desktop.getByRole('button',{name:'Send code',exact:true}).isEnabled(),false);
+  await desktop.getByRole('button',{name:'Retry',exact:true}).click();
+  await desktop.getByRole('alert').filter({hasText:'The security check couldn’t be completed.'}).waitFor();
+  assert.equal(await desktop.getByLabel('Email address',{exact:true}).inputValue(),'fixture@example.test');
   await desktop.getByRole('button',{name:'Check for Desktop updates',exact:true}).click();
   await desktop.getByRole('button',{name:'Download update',exact:true}).click();
   await desktop.getByRole('button',{name:'Restart to update',exact:true}).click();
@@ -188,7 +295,7 @@ try {
   assert.equal(await desktop.evaluate(() => window.updateRestartAcknowledged),true);
   assert.equal(desktopAuthRequests,0);
   await desktop.screenshot({path:path.join(output,'desktop-update-before-sign-in.png'),animations:'disabled'});
-  await writeFile(path.join(output,'receipt.json'),JSON.stringify({ok:true,synthetic:true,productionCredentials:false,standaloneBundle:true,screenshots:['desktop','reference-620','mobile','registration-mobile','email-code-mobile','email-code-recovery-mobile','desktop-update-before-sign-in'],registrationRetainsAuthorization:true,emailCodeAccessibleField:true,emailCodeOnly:true,emailCodeRetryUsesSameSession:true,desktopUpdateRestartAcknowledgedWithoutSignIn:true,pageErrors:errors,externalRequests:external},null,2));
+  await writeFile(path.join(output,'receipt.json'),JSON.stringify({ok:true,synthetic:true,productionCredentials:false,standaloneBundle:true,screenshots:['register-1280','register-390','methods-1280','methods-390','methods-unavailable','email-1280','email-390','desktop','reference-620','mobile','registration-mobile','email-code-mobile','email-code-recovery-mobile','desktop-update-before-sign-in'],registrationRetainsAuthorization:true,emailCodeAccessibleField:true,emailCodeOnly:true,emailCodeRetryUsesSameSession:true,desktopUpdateRestartAcknowledgedWithoutSignIn:true,pageErrors:errors,externalRequests:external},null,2));
 } finally {
   await browser?.close();
   await new Promise(resolve=>server.close(resolve));
