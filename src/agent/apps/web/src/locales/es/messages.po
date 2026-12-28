@@ -22218,8 +22218,14 @@ msgstr "Gmail"
 msgid "Calendar"
 msgstr "Calendario"
 
-msgid "Gmail and Calendar"
-msgstr "Gmail y Calendario"
+msgid "Multiple sources"
+msgstr "Varias fuentes"
+
+msgid "Check read access in Jarvis."
+msgstr "Revisa el permiso de lectura en Jarvis."
+
+msgid "Check a new chat message"
+msgstr "Revisa un mensaje nuevo del chat"
 
 msgid "Starting point recorded"
 msgstr "Punto de partida guardado"

@@ -9228,8 +9228,14 @@ msgstr "Gmail"
 msgid "Calendar"
 msgstr "Agenda"
 
-msgid "Gmail and Calendar"
-msgstr "Gmail e Agenda"
+msgid "Multiple sources"
+msgstr "Várias fontes"
+
+msgid "Check read access in Jarvis."
+msgstr "Confira a permissão de leitura no Jarvis."
+
+msgid "Check a new chat message"
+msgstr "Confira uma nova mensagem de chat"
 
 msgid "Starting point recorded"
 msgstr "Ponto de partida salvo"

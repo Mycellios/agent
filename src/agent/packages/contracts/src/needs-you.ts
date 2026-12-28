@@ -55,7 +55,7 @@ export const NeedsYouItem = z.object({
   kind: NeedsYouKind,
   level: NeedsYouLevel,
   /** Apps read during a look. No sender, subject, account or provider data. */
-  source: z.enum(["gmail", "calendar", "multiple"]).optional(),
+  source: z.enum(["gmail", "calendar", "jmail", "jchat", "multiple"]).optional(),
   /** The Mico that raised it. */
   botId: Id,
   botName: z.string().max(200),

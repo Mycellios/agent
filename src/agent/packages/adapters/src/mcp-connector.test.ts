@@ -6,6 +6,7 @@ import { StreamableHTTPError } from "@modelcontextprotocol/sdk/client/streamable
 import { ServerError } from "@modelcontextprotocol/sdk/server/auth/errors.js";
 import { createLogger, createTestSink, getLogger, installLogger } from "@mycellios/logging";
 import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
+import { TemporaryMcpFailure } from "./connector-safety.js";
 import { InfisicalSecretStore } from "./infisical-secret-store.js";
 import { allowlistDrift, McpConnector } from "./mcp-connector.js";
 import type { McpOAuthBroker, OAuthMaterial } from "./mcp-oauth.js";
@@ -53,6 +54,29 @@ describe("MCP managed tailnet admission", () => {
       expect(await f.connector.discoverTools(f.context)).toEqual([]);
       expect(f.requests).not.toHaveBeenCalled();
     } finally { await f.connector.close(); }
+  });
+  it.each([503, 403])("keeps only a safe retry classification for HTTP %s", async (code) => {
+    const f = setup();
+    const failure = new StreamableHTTPError(code, "Bearer private-example");
+    const call = vi.spyOn(McpSession.prototype, "callTool").mockRejectedValueOnce(failure);
+    const list = vi.spyOn(McpSession.prototype, "listTools").mockRejectedValueOnce(failure);
+    try {
+      for (const read of [
+        () => f.connector.callServerTool(f.server as never, f.context, "read", {}),
+        () => f.connector.listServerTools(f.server as never, f.context),
+      ]) {
+        const error = await read().catch((e: unknown) => e);
+        expect(error).toBeInstanceOf(Error);
+        expect(error instanceof TemporaryMcpFailure).toBe(code === 503);
+        expect(String(error)).toContain("[redacted]");
+        expect(String(error)).not.toContain("private-example");
+        expect((error as Error).cause).toBeUndefined();
+      }
+    } finally {
+      call.mockRestore();
+      list.mockRestore();
+      await f.connector.close();
+    }
   });
   it("never shares a private session between two Micos", async () => {
     const f = setup();

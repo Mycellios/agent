@@ -2,6 +2,7 @@ import { routineJobKey, routineWakeupJob } from "@mycellios/adapter-kit";
 import {
   MicoOverrides,
   type ProactiveEventSource,
+  type JarvisSource,
   type ProactiveFrequency,
   type ProactiveLookState,
   type ProactiveSetting,
@@ -30,6 +31,7 @@ import {
 } from "@mycellios/core";
 import { Prisma, withTransactionRetry, type PrismaClient } from "@mycellios/db";
 import { getLogger } from "@mycellios/logging";
+import { discoverJarvis, jarvisAccess, matchesPin, type JarvisDirectory } from "./proactive-jarvis.js";
 import { parseProactiveEventState, PROACTIVE_EVENT_INTERVAL_MS } from "./proactive-event-state.js";
 import { createScheduleFromTool, type ScheduleToolDeps } from "./schedule-tools.js";
 
@@ -69,6 +71,7 @@ async function withProactiveRecord<T>(
   }));
 }
 
+const hasSources = (setting?: ProactiveSetting) => Boolean(setting?.eventSources?.length || setting?.jarvisSources?.length);
 const tidyFocus = (value: string | undefined) => value?.replace(/\s+/g, " ").trim().slice(0, 200) ?? "";
 
 export type ProactiveUpdateResult =
@@ -84,13 +87,14 @@ export type ProactiveUpdateResult =
  * two simultaneous turn-ons make one routine. Refused when MYCELLIOS_PROACTIVE_LOOKS is 0, false or off.
  */
 export async function updateProactiveLook(
-  deps: ScheduleToolDeps,
+  deps: ScheduleToolDeps & { mcp?: JarvisDirectory },
   scope: Scope,
   patch: {
     enabled?: boolean;
     every?: ProactiveFrequency;
     focus?: string;
     eventSources?: ProactiveEventSource[];
+    jarvisSources?: JarvisSource[];
     eventFilter?: string;
   },
   env: Env = process.env,
@@ -99,11 +103,15 @@ export async function updateProactiveLook(
   const prisma = deps.prisma;
   // Without the operator switch the only change allowed is turning a look off.
   if (!proactiveLooksEnabled(env) && patch.enabled !== false) return { ok: false, code: "off" };
+  const directory = patch.jarvisSources?.length
+    ? await discoverJarvis(prisma, scope, deps.mcp).catch(() => null)
+    : null;
   const decided = await withProactiveRecord<
     | { action: "create"; setting: ProactiveSetting }
     | { action: "update"; routineId: string; nextRunAt: Date | null }
     | { action: "none" }
     | { action: "busy" }
+    | { action: "unavailable" }
   >(prisma, scope, async (current, tx) => {
     const base: ProactiveSetting = current ?? { enabled: false, every: PROACTIVE_LOOK_DEFAULT_EVERY };
     const setting: ProactiveSetting = { ...base };
@@ -114,6 +122,19 @@ export async function updateProactiveLook(
       else delete setting.focus;
     }
     if (patch.eventSources !== undefined) setting.eventSources = [...new Set(patch.eventSources)].sort();
+    if (patch.jarvisSources !== undefined) {
+      setting.jarvisSources = [...new Set(patch.jarvisSources)].sort();
+      if (!setting.jarvisSources.length) delete setting.jarvisGrant;
+      else if (setting.jarvisSources.some(source => !current?.jarvisSources?.includes(source))) {
+        const access = await jarvisAccess(tx, scope);
+        if (!access || (current?.jarvisSources?.length && !matchesPin(access, current.jarvisGrant)) ||
+          !directory || !matchesPin(access, directory.pin) ||
+          !setting.jarvisSources.every(source => access.available.includes(source) && directory.available.includes(source))) {
+          return { result: { action: "unavailable" as const } };
+        }
+        setting.jarvisGrant = access.pin;
+      }
+    }
     if (patch.eventFilter !== undefined) {
       const filter = tidyFocus(patch.eventFilter);
       if (filter) setting.eventFilter = filter;
@@ -145,13 +166,16 @@ export async function updateProactiveLook(
     const active = patch.enabled ?? routine.active;
     const cron = proactiveLookCron(setting.every);
     const resetEvents = patch.enabled !== undefined || current?.eventFilter !== setting.eventFilter ||
+      JSON.stringify(current?.jarvisSources ?? []) !== JSON.stringify(setting.jarvisSources ?? []) ||
       JSON.stringify(current?.eventSources ?? []) !== JSON.stringify(setting.eventSources ?? []);
     let nextRunAt: Date | null = null;
     if (active) {
       const cronAt = nextCronDate(cron, now, routine.timezone);
-      nextRunAt = setting.eventSources?.length
+      nextRunAt = hasSources(setting)
         ? new Date(Math.min(cronAt.getTime(), now.getTime() + PROACTIVE_EVENT_INTERVAL_MS))
         : cronAt;
+      // Capture the silent baseline on activation so the next five minutes of replies count.
+      if (resetEvents && setting.jarvisSources?.length) nextRunAt = now;
       // Keep an already scheduled wake-up when a focus edit leaves the timing intact.
       if (!resetEvents && patch.every === undefined && routine.nextRunAt) nextRunAt = routine.nextRunAt;
     }
@@ -172,6 +196,7 @@ export async function updateProactiveLook(
   if (decided === "missing") return { ok: false, code: "not_found" };
   if (decided === "unreadable") return { ok: false, code: "unreadable" };
   const outcome = decided.result;
+  if (outcome.action === "unavailable") return { ok: false, code: "failed" };
   if (outcome.action === "busy") return { ok: false, code: "busy" };
   if (outcome.action === "none") return { ok: true };
 
@@ -227,7 +252,7 @@ export async function updateProactiveLook(
       if (!row) return { next: { ...rest, enabled: false }, result: null };
       const cron = proactiveLookCron(rest.every);
       const cronAt = nextCronDate(cron, now, row.timezone);
-      const nextRunAt = !rest.enabled ? null : rest.eventSources?.length
+      const nextRunAt = !rest.enabled ? null : rest.jarvisSources?.length ? now : hasSources(rest)
         ? new Date(Math.min(cronAt.getTime(), now.getTime() + PROACTIVE_EVENT_INTERVAL_MS))
         : cronAt;
       await tx.routine.update({
@@ -284,6 +309,7 @@ export async function proactiveLookStatus(
   scope: Scope,
   env: Env = process.env,
   now: Date = new Date(),
+  mcp?: JarvisDirectory,
 ): Promise<ProactiveLookState | null> {
   const bot = await prisma.bot.findFirst({
     where: { id: scope.botId, spaceId: scope.spaceId, userId: scope.userId, archivedAt: null },
@@ -296,6 +322,9 @@ export async function proactiveLookStatus(
     where: { spaceId: scope.spaceId, userId: scope.userId, botId: scope.botId, createdByTokenName: PROACTIVE_LOOK_SOURCE, createdByTokenId: null },
     select: { id: true, active: true, nextRunAt: true, timezone: true, watchState: true },
   });
+  const access = proactiveLooksEnabled(env) && parsed.success
+    ? await discoverJarvis(prisma, scope, mcp, setting?.jarvisGrant).catch(() => null)
+    : null;
   const looksToday = routine ? await countScheduledLooks(prisma, routine.id, now) : 0;
   return {
     available: proactiveLooksEnabled(env),
@@ -304,8 +333,11 @@ export async function proactiveLookStatus(
     every: setting?.every ?? PROACTIVE_LOOK_DEFAULT_EVERY,
     focus: setting?.focus ?? "",
     eventSources: setting?.eventSources ?? [],
+    jarvisSources: setting?.jarvisSources ?? [],
+    jarvisAvailable: access?.available ?? [],
+    ...(access ? { jarvisName: access.server.name } : {}),
     ...(setting?.eventFilter !== undefined ? { eventFilter: setting.eventFilter } : {}),
-    ...(setting?.eventSources?.length && routine
+    ...(hasSources(setting) && routine
       ? { recentEvents: parseProactiveEventState(routine.watchState).recentEvents }
       : {}),
     pausedReason: setting?.pausedReason ?? null,
@@ -313,7 +345,7 @@ export async function proactiveLookStatus(
     dailyLimit: proactiveLooksPerDay(env),
     routineId: routine?.id ?? null,
     nextRunAt: routine?.active && setting?.enabled && routine.nextRunAt
-      ? (setting.eventSources?.length
+      ? (hasSources(setting)
           ? nextCronDate(proactiveLookCron(setting.every), new Date(Math.max(now.getTime(), routine.nextRunAt.getTime() - 1)), routine.timezone)
           : routine.nextRunAt).toISOString()
       : null,

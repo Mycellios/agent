@@ -21849,8 +21849,14 @@ msgstr "Gmail"
 msgid "Calendar"
 msgstr "Calendar"
 
-msgid "Gmail and Calendar"
-msgstr "Gmail and Calendar"
+msgid "Multiple sources"
+msgstr "Multiple sources"
+
+msgid "Check read access in Jarvis."
+msgstr "Check read access in Jarvis."
+
+msgid "Check a new chat message"
+msgstr "Check a new chat message"
 
 msgid "Starting point recorded"
 msgstr "Starting point recorded"

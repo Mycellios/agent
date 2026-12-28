@@ -39,6 +39,9 @@ describe("scheduled attention", () => {
 
   it("retains only the recognized connectors and respects held-back and paused looks", async () => {
     expect(connectorSource(undefined, "GMAIL_FETCH_EMAILS")).toBe("gmail");
+    expect(connectorSource(undefined, "mcp__personal__jmail_sender_read_thread")).toBe("jmail");
+    expect(connectorSource(undefined, "jarvis_chat_incoming")).toBe("jchat");
+    expect(lookReceipt("Decision", false, "jchat").notice).toBe("look:today:jchat");
     expect(connectorSource("gmail", "GOOGLECALENDAR_EVENTS_LIST")).toBe("multiple");
     expect(connectorSource(undefined, "demo_read")).toBeUndefined();
     const rows = [1, 2].map((n) => ({
