@@ -1,5 +1,5 @@
 // Qualifies dashboard synchronization, scheduled reads and protected links against a fresh loopback
-// PostgreSQL with the actual migration and a runtime role without superuser or RLS bypass.
+// PostgreSQL with the actual migrations and a runtime role without superuser or RLS bypass.
 // Synthetic data only; never point it at a real database.
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
@@ -10,12 +10,20 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
 import type { Actor } from "@mycellios/contracts";
-import { asSystem, createDb, IsolationError, LocalKeyProvider, runAsTenant } from "@mycellios/db";
+import {
+  asSystem,
+  createDb,
+  IsolationError,
+  LocalKeyProvider,
+  runAsTenant,
+  sharedArtifactByToken,
+} from "@mycellios/db";
 import { createArtifactStore } from "@mycellios/adapters";
 import EmbeddedPostgres from "embedded-postgres";
 import {
   SHARED_ARTIFACT_CSP,
   artifactShareHttp,
+  getArtifactShare,
   shareArtifact,
   unshareArtifact,
 } from "../apps/api/src/artifact-shares.js";
@@ -79,13 +87,32 @@ try {
       ),
     );
     await sql.query(
+      await readFile(
+        "packages/db/prisma/migrations/20261228160000_artifact_share_rollback_compat/migration.sql",
+        "utf8",
+      ),
+    );
+    const guards = await sql.query(
+      `SELECT tgname FROM pg_trigger WHERE NOT tgisinternal
+       AND tgrelid IN ('artifact_shares'::regclass, 'artifact_protected_shares'::regclass)`,
+    );
+    assert.deepEqual(guards.rows, [{ tgname: "guard_protected_share" }]);
+    const secured = await sql.query(
+      `SELECT relname FROM pg_class WHERE relrowsecurity AND relforcerowsecurity
+       AND relname IN ('artifact_shares', 'artifact_protected_shares') ORDER BY relname`,
+    );
+    assert.deepEqual(secured.rows, [
+      { relname: "artifact_protected_shares" },
+      { relname: "artifact_shares" },
+    ]);
+    await sql.query(
       `CREATE ROLE share_test LOGIN PASSWORD '${password}' NOSUPERUSER NOBYPASSRLS; GRANT USAGE ON SCHEMA public TO share_test; GRANT SELECT,INSERT,UPDATE,DELETE ON ALL TABLES IN SCHEMA public TO share_test`,
     );
   } finally {
     await sql.end();
   }
   checks.push(
-    "actual migration applied to fresh loopback PostgreSQL; runtime role has no superuser or RLS bypass",
+    "actual migrations applied to fresh loopback PostgreSQL; runtime role has no superuser or RLS bypass",
   );
 
   db = createDb(`postgresql://share_test:${password}@127.0.0.1:${port}/postgres`, {
@@ -103,6 +130,13 @@ try {
   await system.space.create({ data: { id: space, organizationId: org, name: "Synthetic" } });
   const owner = { userId: randomUUID(), spaceId: space } as Actor;
   const other = { userId: randomUUID(), spaceId: space } as Actor;
+  const roles = await runAsTenant(
+    owner,
+    () =>
+      prisma.$queryRaw`SELECT rolname, rolsuper, rolbypassrls FROM pg_roles WHERE rolname = current_user`,
+  );
+  assert.deepEqual(roles, [{ rolname: "share_test", rolsuper: false, rolbypassrls: false }]);
+  console.log("Verified share_test runtime role without superuser or RLS bypass");
   for (const actor of [owner, other]) {
     await system.user.create({
       data: { id: actor.userId, name: "Synthetic", email: `${actor.userId}@example.invalid` },
@@ -208,21 +242,6 @@ try {
   assert.equal((await share(familyId, secret)).token, token);
   assert.equal(await system.artifactShare.count(), 0);
   assert.equal(await runAsTenant(other, () => prisma.artifactProtectedShare.count()), 0);
-  await assert.rejects(
-    runAsTenant(owner, () =>
-      prisma.artifactShare.create({
-        data: {
-          id: randomUUID(),
-          rootArtifactId: familyId,
-          artifactId: familyId,
-          spaceId: space,
-          userId: owner.userId,
-          token: randomBytes(32).toString("base64url"),
-        },
-      }),
-    ),
-    /Share family already in use/,
-  );
   const app = artifactShareHttp(prisma, store);
   const address = "/api/shared/" + token;
   const post = (password: string) =>
@@ -252,6 +271,250 @@ try {
   await runAsTenant(owner, () => unshareArtifact({ prisma }, owner, familyId));
   assert.equal((await app.request(address)).status, 404);
   console.log("Password pin, NFC, rotation, throttling, parallel updates and revocation OK");
+
+  // Reproduce the public upsert and delete from 9a3548f6 against the migrated schema.
+  // Both releases use sharedArtifactByToken. This test does not start the old binary.
+  const snapshot = async (html: string, root?: string, version = 1) => {
+    const bytes = new TextEncoder().encode(html);
+    const stored = await store.put(
+      { name: "report.html", mimeType: "text/html", bytes },
+      {
+        operationId: "fixture",
+        traceId: "fixture",
+        spaceId: space,
+        userId: owner.userId,
+        botId: "fixture",
+        signal: new AbortController().signal,
+      },
+    );
+    const id = randomUUID();
+    await system.artifact.create({
+      data: {
+        ...owner,
+        id,
+        name: "report.html",
+        mimeType: "text/html",
+        size: bytes.byteLength,
+        hash: stored.hash,
+        storageKey: stored.id,
+        rootArtifactId: root ?? null,
+        version,
+      },
+    });
+    return id;
+  };
+  const v1 = await snapshot("<h1>version one</h1>");
+  const v2 = await snapshot("<h1>version two</h1>", v1, 2);
+  const family = { rootArtifactId: v1 };
+  const legacyShare = (id: string) =>
+    runAsTenant(owner, () =>
+      prisma.artifactShare.upsert({
+        where: family,
+        create: {
+          id: randomUUID(),
+          token: randomBytes(32).toString("base64url"),
+          rootArtifactId: v1,
+          artifactId: id,
+          spaceId: owner.spaceId,
+          userId: owner.userId,
+        },
+        update: { artifactId: id },
+        select: {
+          token: true,
+          artifactId: true,
+          updatedAt: true,
+          artifact: { select: { version: true } },
+        },
+      }),
+    );
+  const legacyRead = async (token: string) =>
+    (await sharedArtifactByToken(prisma, token))?.artifact.id ?? null;
+  const legacyRevoke = () =>
+    runAsTenant(owner, () => prisma.artifactShare.deleteMany({ where: family }));
+  const revoke = () => runAsTenant(owner, () => unshareArtifact({ prisma }, owner, v2));
+  const listed = () => runAsTenant(owner, () => getArtifactShare({ prisma }, owner, v1));
+  const publicLink = () => system.artifactShare.findUnique({ where: family });
+  const protectedLink = () => system.artifactProtectedShare.findUnique({ where: family });
+  const reader = artifactShareHttp(prisma, store);
+  const open = async (token: string, password?: string) => {
+    const response = await reader.request(
+      "/api/shared/" + token,
+      password === undefined
+        ? undefined
+        : { method: "POST", body: new URLSearchParams({ password }) },
+    );
+    return { status: response.status, body: await response.text() };
+  };
+  const one = { status: 200, body: "<h1>version one</h1>" };
+  const two = { status: 200, body: "<h1>version two</h1>" };
+  // The old reader finds nothing for a protected token and the new one asks for the password.
+  const assertPrivate = async (token: string) => {
+    assert.equal(await legacyRead(token), null);
+    const prompt = await open(token);
+    assert.equal(prompt.status, 200);
+    assert.match(prompt.body, /<form method="post">/);
+    assert(!/version (one|two)/.test(prompt.body));
+  };
+
+  const locked = await share(v1, secret);
+  assert.equal(locked.protected, true);
+  const rolledBack = await legacyShare(v2);
+  assert.match(rolledBack.token, /^[A-Za-z0-9_-]{43}$/);
+  assert.notEqual(rolledBack.token, locked.token);
+  assert.equal(await legacyRead(rolledBack.token), v2);
+  assert.deepEqual(await open(rolledBack.token), two);
+  await assertPrivate(locked.token);
+  assert.deepEqual(await open(locked.token, secret), one);
+  const visible = await listed();
+  assert.equal(visible?.token, rolledBack.token);
+  assert.equal(visible?.artifactId, v2);
+  assert.equal(visible?.protected, false);
+  // Sharing again from the old release moves its own link only.
+  assert.equal((await legacyShare(v1)).token, rolledBack.token);
+  assert.deepEqual(await open(rolledBack.token), one);
+  assert.equal((await protectedLink())?.token, locked.token);
+
+  const repinned = await share(v2);
+  assert.equal(repinned.token, locked.token);
+  assert.equal(repinned.protected, true);
+  assert.equal(await publicLink(), null);
+  assert.equal((await open(rolledBack.token)).status, 404);
+  await assertPrivate(locked.token);
+  assert.deepEqual(await open(locked.token, secret), two);
+
+  const second = await legacyShare(v1);
+  assert(![locked.token, rolledBack.token].includes(second.token));
+  const rotated = await share(v1, secret + "2");
+  assert.equal(rotated.token, locked.token);
+  assert.equal(rotated.protected, true);
+  assert.equal(await publicLink(), null);
+  assert.equal((await open(second.token)).status, 404);
+  await assertPrivate(locked.token);
+  assert.equal((await open(locked.token, secret)).status, 403);
+  assert.deepEqual(await open(locked.token, secret + "2"), one);
+
+  const third = await legacyShare(v1);
+  assert.equal((await legacyRevoke()).count, 1);
+  assert.equal((await open(third.token)).status, 404);
+  await assertPrivate(locked.token);
+  const fourth = await legacyShare(v1);
+  await revoke();
+  assert.equal(await publicLink(), null);
+  assert.equal(await protectedLink(), null);
+  assert.equal((await open(fourth.token)).status, 404);
+  assert.equal((await open(locked.token)).status, 404);
+  assert.equal((await open(locked.token, secret + "2")).status, 404);
+
+  const alone = await legacyShare(v1);
+  await assert.rejects(
+    runAsTenant(owner, () =>
+      prisma.artifactProtectedShare.create({
+        data: {
+          ...owner,
+          ...family,
+          id: randomUUID(),
+          artifactId: v1,
+          token: randomBytes(32).toString("base64url"),
+          salt: "synthetic",
+          digest: "synthetic",
+        },
+      }),
+    ),
+    /Share family already in use/,
+  );
+  assert.equal(await protectedLink(), null);
+  assert.deepEqual(await open(alone.token), one);
+  await revoke();
+  console.log("Rollback shares keep protected tokens private, get their own link and retire OK");
+
+  // Hold the contested row until both releases queue on it, so each order really overlaps.
+  const race = async <A, B>(
+    table: "artifacts" | "artifact_shares",
+    id: string,
+    first: () => Promise<A>,
+    then: () => Promise<B>,
+  ) => {
+    const gate = database.getPgClient();
+    await gate.connect();
+    const settle = async <T>(work: Promise<T>) => (await Promise.allSettled([work]))[0]!;
+    const queued = async (count: number) => {
+      const deadline = Date.now() + 3000;
+      for (;;) {
+        const waiting = await gate.query(
+          "SELECT count(DISTINCT pid)::int AS n FROM pg_locks WHERE NOT granted",
+        );
+        if (waiting.rows[0].n === count) return;
+        assert(Date.now() < deadline, `writer ${count} never reached the lock on ${table}`);
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      }
+    };
+    try {
+      await gate.query("BEGIN");
+      const held = await gate.query(`SELECT id FROM ${table} WHERE id=$1 FOR UPDATE`, [id]);
+      assert.equal(held.rowCount, 1);
+      const a = settle(first());
+      await queued(1);
+      const b = settle(then());
+      await queued(2);
+      await gate.query("COMMIT");
+      return [await a, await b] as const;
+    } finally {
+      await gate.end();
+    }
+  };
+  const done = <T>(result: PromiseSettledResult<T>) => {
+    if (result.status === "rejected") throw result.reason;
+    return result.value;
+  };
+  const protect = () => share(v1, secret);
+  const publish = () => legacyShare(v2);
+
+  // No public link yet, password first. The old upsert then adds a separate link.
+  {
+    const [mine, old] = await race("artifacts", v1, protect, publish);
+    const token = done(mine).token;
+    assert.notEqual(done(old).token, token);
+    assert.equal((await protectedLink())?.token, token);
+    assert.equal((await publicLink())?.token, done(old).token);
+    await assertPrivate(token);
+    assert.deepEqual(await open(done(old).token), two);
+    await revoke();
+  }
+  // No public link yet, old upsert first. The password takes over its link.
+  {
+    const [old, mine] = await race("artifacts", v1, publish, protect);
+    assert.equal(done(mine).token, done(old).token);
+    assert.equal(done(mine).protected, true);
+    assert.equal(await publicLink(), null);
+    await assertPrivate(done(mine).token);
+    await revoke();
+  }
+  // Existing public link, old upsert first. It moves the link before the password takes it.
+  {
+    const { token } = await legacyShare(v1);
+    const [old, mine] = await race("artifact_shares", (await publicLink())!.id, publish, protect);
+    assert.equal(done(old).token, token);
+    assert.equal(done(mine).token, token);
+    assert.equal(await publicLink(), null);
+    await assertPrivate(token);
+    await revoke();
+  }
+  // Existing public link, password first. The old upsert finds its row gone and must fail
+  // instead of putting the now protected token back in the public table.
+  {
+    const { token } = await legacyShare(v1);
+    const [mine, old] = await race("artifact_shares", (await publicLink())!.id, protect, publish);
+    assert.equal(done(mine).token, token);
+    assert.equal(old.status, "rejected");
+    assert.equal(old.status === "rejected" && old.reason.code, "P2025");
+    assert.equal(await publicLink(), null);
+    await assertPrivate(token);
+    await revoke();
+  }
+  await system.artifact.delete({ where: { id: v1 } });
+  assert.equal(await system.artifactShare.count(), 0);
+  assert.equal(await system.artifactProtectedShare.count(), 0);
+  console.log("Old upserts racing a password never leave one token in both tables OK");
   const { dashboardSources, scheduleDashboard, refreshDashboards, dashboardReadings } =
     await import("../packages/adapters/src/dashboard-refresh.js");
   const { runAsSystem } = await import("@mycellios/db");
