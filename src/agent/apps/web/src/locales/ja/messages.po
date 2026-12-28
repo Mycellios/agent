@@ -9487,3 +9487,99 @@ msgstr "移動…"
 #: src/pages/settings/GeneralPreferences.tsx
 msgid "How do I show “Mycellios” in the console?"
 msgstr "コンソールに「Mycellios」と表示するには？"
+
+#: src/pages/settings/section-description.ts
+msgid "Choose your language and how you send and read messages."
+msgstr "言語とメッセージの送信方法や表示方法を選びます。"
+
+#: src/pages/settings/section-description.ts
+msgid "Customize the theme, colors, fonts and interface size."
+msgstr "テーマ、色、フォント、画面の表示倍率を調整します。"
+
+#: src/pages/settings/section-description.ts
+msgid "Choose which alerts you receive and how they sound."
+msgstr "受け取る通知と通知音を選びます。"
+
+#: src/pages/settings/section-description.ts
+msgid "Set up dictation, spoken replies and voice services."
+msgstr "音声入力、返信の読み上げ、音声サービスを設定します。"
+
+#: src/pages/settings/section-description.ts
+msgid "Set instructions and preferences for your Micos."
+msgstr "Micoへの指示や動作の設定を管理します。"
+
+#: src/pages/settings/section-description.ts
+msgid "Choose what your Micos follow up on and how much they can spend."
+msgstr "Micoが確認する内容と支出の上限を決めます。"
+
+#: src/pages/settings/section-description.ts
+msgid "Choose how to select a model and connect your providers."
+msgstr "モデルの選択方法を設定し、プロバイダーを接続します。"
+
+#: src/pages/settings/section-description.ts
+msgid "Control what your Micos remember between conversations."
+msgstr "会話をまたいでMicoが記憶する内容を設定します。"
+
+#: src/pages/settings/section-description.ts
+msgid "Connect MCP servers and manage access to their tools."
+msgstr "MCPサーバーを接続し、ツールへのアクセスを管理します。"
+
+#: src/pages/settings/section-description.ts
+msgid "Decide when your Micos need to ask for permission."
+msgstr "Micoが許可を求めるタイミングを設定します。"
+
+#: src/pages/settings/section-description.ts
+msgid "Manage your personal details, security and account activity."
+msgstr "個人情報、セキュリティ、アカウントの利用状況を管理します。"
+
+#: src/pages/settings/section-description.ts
+msgid "Find conversations you removed from the chat list."
+msgstr "チャット一覧から取り除いた会話を探します。"
+
+#: src/pages/settings/section-description.ts
+msgid "Check your Credit balance and review your payments."
+msgstr "クレジット残高と支払い履歴を確認します。"
+
+#: src/pages/settings/section-description.ts
+msgid "Import or export Micos and their conversations."
+msgstr "Micoと会話をインポートまたはエクスポートします。"
+
+#: src/pages/settings/section-description.ts
+msgid "Add a phone or review connected devices."
+msgstr "スマートフォンの追加や接続済み端末の確認ができます。"
+
+#: src/pages/settings/section-description.ts
+msgid "Create keys and manage which apps can use the API."
+msgstr "キーを作成し、APIを使用できるアプリを管理します。"
+
+#: src/pages/settings/section-description.ts
+msgid "Check your plan and the tokens included each month."
+msgstr "プランと毎月のトークン数を確認します。"
+
+#: src/pages/settings/section-description.ts
+msgid "Review API requests and token usage."
+msgstr "APIリクエストとトークンの使用量を確認します。"
+
+#: src/pages/settings/section-description.ts
+msgid "Choose how Mycellios starts and runs in the background."
+msgstr "Mycelliosの起動とバックグラウンド動作を設定します。"
+
+#: src/pages/settings/section-description.ts
+msgid "Adjust the size of the island and when it appears."
+msgstr "アイランドのサイズと表示タイミングを調整します。"
+
+#: src/pages/settings/section-description.ts
+msgid "Choose which Micos appear in the dock and where it sits."
+msgstr "ドックに表示するMicoとドックの位置を選びます。"
+
+#: src/pages/settings/section-description.ts
+msgid "Manage how your Micos use this computer."
+msgstr "Micoがこのコンピューターを使う方法を管理します。"
+
+#: src/pages/settings/section-description.ts
+msgid "Check the installed version and available updates."
+msgstr "インストール済みのバージョンと利用可能な更新を確認します。"
+
+#: src/pages/settings/section-description.ts
+msgid "Inspect recent runs to troubleshoot issues."
+msgstr "最近の実行履歴を調べて問題の原因を探ります。"

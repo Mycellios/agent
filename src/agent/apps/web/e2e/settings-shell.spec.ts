@@ -108,8 +108,7 @@ test("settings shell is two-pane and deep-links Models Memory Voice Usage", asyn
   );
   await expect(settings.getByRole("heading", { name: "General", exact: true })).toBeVisible();
   await expect(settings.getByRole("heading", { name: "Account", exact: true })).toBeVisible();
-  await expect(settings.getByTestId("response-streaming-toggle")).toBeHidden();
-  await settings.getByTestId("advanced-settings").locator("button[aria-expanded]").click();
+  await expect(settings.getByTestId("advanced-settings").getByRole("heading", { name: "Advanced" })).toBeVisible();
   const streamReplies = settings.getByTestId("response-streaming-toggle");
   await expect(streamReplies).toBeVisible();
   await expect(streamReplies).not.toBeChecked();
@@ -120,28 +119,30 @@ test("settings shell is two-pane and deep-links Models Memory Voice Usage", asyn
     node.scrollTop = Math.max(0, (node.scrollHeight - node.clientHeight) / 2);
   });
   await expect.poll(() => scroller.evaluate((node) => node.scrollTop)).toBeGreaterThan(0);
-  // Scrolled content clips at a visible divider with space under the subtitle.
+  // Keep the title visible while the explanation scrolls with the form.
   const headerEdge = await settings.getByTestId("settings-header").evaluate((node) => {
     const style = getComputedStyle(node);
     return {
       border: Number.parseFloat(style.borderBottomWidth),
-      borderStyle: style.borderBottomStyle,
-      padding: Number.parseFloat(style.paddingBottom),
+      titleX: node.querySelector("h2")!.getBoundingClientRect().x,
     };
   });
-  expect(headerEdge.border).toBeGreaterThanOrEqual(1);
-  expect(headerEdge.borderStyle).toBe("solid");
-  expect(headerEdge.padding).toBeGreaterThanOrEqual(16);
+  expect(headerEdge.border).toBe(0);
+  await expect(settings.locator(".rk-settings-intro")).not.toBeEmpty();
+  const intro = scroller.locator(".rk-settings-intro");
+  expect((await intro.boundingBox())!.x).toBeCloseTo(headerEdge.titleX, 0);
   await captureScreenshot(page, testInfo, "settings-shell-scrolled");
   await streamReplies.click();
   await expect(streamReplies).toBeChecked();
   await expect
     .poll(() => page.evaluate(() => window.localStorage.getItem("mycellios.responseStreaming")))
     .toBe("on");
+  await settings.getByTestId("settings-profile-shortcut").click();
+  await expect(settings).toHaveAttribute("data-settings-section", "profile");
   const deleteAccount = settings.getByRole("button", { name: "Delete account", exact: true });
   await deleteAccount.scrollIntoViewIfNeeded();
   await expect(deleteAccount).toBeVisible();
-  await captureScreenshot(page, testInfo, "settings-general-delete-account");
+  await captureScreenshot(page, testInfo, "settings-profile-delete-account");
 
   await settings.getByTestId("settings-nav-models").click();
   await expect(settings).toHaveAttribute("data-settings-section", "models");
@@ -171,8 +172,8 @@ test("settings shell is two-pane and deep-links Models Memory Voice Usage", asyn
   await page.getByRole("button", { name: "Close voice settings" }).click();
   await expect(page.getByTestId("user-settings")).toHaveCount(0);
 
-  await openUserSettings(page, "usage");
-  await expect(page.getByTestId("user-settings")).toHaveAttribute("data-settings-section", "usage");
+  await page.goto("/app?settings=usage");
+  await expect(page.getByTestId("user-settings")).toHaveAttribute("data-settings-section", "profile");
   await expect(page.getByTestId("usage-settings")).toBeVisible();
   await captureScreenshot(page, testInfo, "settings-shell-usage");
 });
@@ -260,11 +261,13 @@ test("shell overlays open from the URL and keep it in sync", async ({ page }, te
   await page.goto("/app?settings=usage");
   const settings = page.getByTestId("user-settings");
   await expect(settings).toHaveAttribute("data-settings-section", "profile");
-  await expect(settings.getByTestId("profile-usage-panel")).toBeVisible();
+  await expect(settings.getByTestId("usage-settings")).toBeVisible();
   await expect(page).toHaveURL((url) => url.pathname === botPath);
   await settings.getByTestId("settings-nav-general").click();
   await expect(page).toHaveURL((url) => url.searchParams.get("settings") === "general");
   await captureScreenshot(page, testInfo, "settings-from-url");
+  await settings.getByTestId("settings-nav-appearance").click();
+  await expect(page).toHaveURL((url) => url.searchParams.get("settings") === "appearance");
   await page.setViewportSize({ width: 390, height: 700 });
   await settings.getByRole("combobox", { name: "Interface size", exact: true }).click();
   await page.getByRole("option", { name: "110 %", exact: true }).click();

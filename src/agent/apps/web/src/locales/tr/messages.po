@@ -9289,3 +9289,99 @@ msgstr "Şuraya git…"
 #: src/pages/settings/GeneralPreferences.tsx
 msgid "How do I show “Mycellios” in the console?"
 msgstr "Konsolda “Mycellios” nasıl gösterilir?"
+
+#: src/pages/settings/section-description.ts
+msgid "Choose your language and how you send and read messages."
+msgstr "Dilinizi ve mesajları nasıl gönderip okuyacağınızı seçin."
+
+#: src/pages/settings/section-description.ts
+msgid "Customize the theme, colors, fonts and interface size."
+msgstr "Temayı, renkleri, yazı tiplerini ve arayüz boyutunu özelleştirin."
+
+#: src/pages/settings/section-description.ts
+msgid "Choose which alerts you receive and how they sound."
+msgstr "Hangi uyarıları alacağınızı ve seslerini seçin."
+
+#: src/pages/settings/section-description.ts
+msgid "Set up dictation, spoken replies and voice services."
+msgstr "Dikteyi, yanıtların sesli okunmasını ve ses hizmetlerini ayarlayın."
+
+#: src/pages/settings/section-description.ts
+msgid "Set instructions and preferences for your Micos."
+msgstr "Mico’larınız için talimatları ve tercihleri belirleyin."
+
+#: src/pages/settings/section-description.ts
+msgid "Choose what your Micos follow up on and how much they can spend."
+msgstr "Mico’larınızın neleri takip edeceğini ve ne kadar harcayabileceğini seçin."
+
+#: src/pages/settings/section-description.ts
+msgid "Choose how to select a model and connect your providers."
+msgstr "Model seçimini ayarlayın ve sağlayıcılarınızı bağlayın."
+
+#: src/pages/settings/section-description.ts
+msgid "Control what your Micos remember between conversations."
+msgstr "Mico’larınızın sohbetler arasında neleri hatırlayacağını belirleyin."
+
+#: src/pages/settings/section-description.ts
+msgid "Connect MCP servers and manage access to their tools."
+msgstr "MCP sunucularını bağlayın ve araçlarına erişimi yönetin."
+
+#: src/pages/settings/section-description.ts
+msgid "Decide when your Micos need to ask for permission."
+msgstr "Mico’larınızın ne zaman izin istemesi gerektiğini belirleyin."
+
+#: src/pages/settings/section-description.ts
+msgid "Manage your personal details, security and account activity."
+msgstr "Kişisel bilgilerinizi, güvenliğinizi ve hesap etkinliğinizi yönetin."
+
+#: src/pages/settings/section-description.ts
+msgid "Find conversations you removed from the chat list."
+msgstr "Sohbet listesinden kaldırdığınız konuşmaları bulun."
+
+#: src/pages/settings/section-description.ts
+msgid "Check your Credit balance and review your payments."
+msgstr "Kredi bakiyenizi ve ödemelerinizi inceleyin."
+
+#: src/pages/settings/section-description.ts
+msgid "Import or export Micos and their conversations."
+msgstr "Mico’ları ve sohbetlerini içe veya dışa aktarın."
+
+#: src/pages/settings/section-description.ts
+msgid "Add a phone or review connected devices."
+msgstr "Telefon ekleyin veya bağlı cihazları inceleyin."
+
+#: src/pages/settings/section-description.ts
+msgid "Create keys and manage which apps can use the API."
+msgstr "Anahtar oluşturun ve API’yi kullanabilen uygulamaları yönetin."
+
+#: src/pages/settings/section-description.ts
+msgid "Check your plan and the tokens included each month."
+msgstr "Planınızı ve her ay dahil olan token sayısını kontrol edin."
+
+#: src/pages/settings/section-description.ts
+msgid "Review API requests and token usage."
+msgstr "API isteklerini ve token kullanımını inceleyin."
+
+#: src/pages/settings/section-description.ts
+msgid "Choose how Mycellios starts and runs in the background."
+msgstr "Mycellios’un nasıl başlayacağını ve arka planda nasıl çalışacağını seçin."
+
+#: src/pages/settings/section-description.ts
+msgid "Adjust the size of the island and when it appears."
+msgstr "Adanın boyutunu ve ne zaman görüneceğini ayarlayın."
+
+#: src/pages/settings/section-description.ts
+msgid "Choose which Micos appear in the dock and where it sits."
+msgstr "Dock’ta hangi Mico’ların görüneceğini ve dock’un konumunu seçin."
+
+#: src/pages/settings/section-description.ts
+msgid "Manage how your Micos use this computer."
+msgstr "Mico’larınızın bu bilgisayarı nasıl kullanacağını yönetin."
+
+#: src/pages/settings/section-description.ts
+msgid "Check the installed version and available updates."
+msgstr "Yüklü sürümü ve mevcut güncellemeleri kontrol edin."
+
+#: src/pages/settings/section-description.ts
+msgid "Inspect recent runs to troubleshoot issues."
+msgstr "Sorunları gidermek için son çalıştırmaları inceleyin."

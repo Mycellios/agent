@@ -1,13 +1,15 @@
 /* The header and independently scrolling form share a measure and symmetric gutters. */
 .rk-settings-detail {
-  --settings-measure: 700px;
-  --settings-gutter: clamp(20px, 3vw, 36px);
+  --settings-measure: 624px;
+  --settings-gutter: 24px;
+  --settings-switch-on: rgb(47 117 195);
 }
-:is([data-settings-section="profile"], [data-settings-section="logs"]) .rk-settings-detail {
-  --settings-measure: 960px;
+.rk-settings-intro {
+  max-width: var(--settings-measure);
+  overflow-wrap: anywhere;
 }
-.rk-settings-header {
-  border-bottom: 1px solid var(--border);
+.rk-settings-account {
+  min-height: 64px;
 }
 .rk-settings-page {
   container: settings / inline-size;
@@ -28,18 +30,39 @@
     scrollbar-gutter: stable both-edges;
     padding-inline: var(--settings-gutter);
   }
+  .rk-settings-header .rk-settings-close {
+    position: absolute;
+    inset-inline-end: 14px;
+    top: 14px;
+  }
+  .rk-settings-header .rk-settings-jump {
+    width: 28px;
+    height: 28px;
+  }
   .rk-settings-header > div {
     max-width: var(--settings-measure);
+    padding-inline-end: max(0px, 50px - (100% - var(--settings-measure)) / 2);
   }
-  .rk-settings-nav-item {
-    min-height: 34px;
+  .rk-settings-master .rk-settings-nav-group {
+    gap: 2px;
+  }
+  .rk-settings-master .rk-settings-nav-item {
+    min-height: 28px;
+    border-radius: 8px;
     color: var(--sidebar-foreground);
     font-weight: 400;
   }
-  .rk-settings-nav-item[aria-current] {
+  .rk-settings-master .rk-settings-nav-item[aria-current] {
     color: var(--sidebar-accent-foreground);
     background: var(--sidebar-accent);
-    font-weight: 550;
+  }
+  .rk-settings-nav-item[aria-current] svg {
+    color: inherit;
+  }
+  .rk-settings-master input {
+    background: var(--secondary);
+    border-color: color-mix(in srgb, var(--foreground) 7%, transparent);
+    box-shadow: none;
   }
 }
 [data-theme="light"] .rk-settings-master {
@@ -86,32 +109,88 @@
     [data-slot="settings-section"] > h3,
     .rk-settings-heading
   ) {
-  margin-block: 0 10px;
+  margin-block: 0 8px;
   padding: 0;
-  font-size: 15px;
-  font-weight: 600;
+  font-size: 14px;
+  font-weight: 500;
   line-height: 1.4;
   color: var(--foreground);
 }
+.rk-settings-page [data-slot="settings-group-content"],
+.rk-settings-page .rk-appearance-preview,
+.rk-settings-page [data-testid="model-settings"] :is(ol, ul, section).border {
+  border: 1px solid var(--border);
+  border-radius: 16px;
+}
 .rk-settings-page [data-slot="settings-group-content"] {
-  background: color-mix(in srgb, var(--muted) 70%, var(--background));
-  border: 0;
-  border-radius: var(--radius);
-  padding-inline: 18px;
+  background: var(--card);
+}
+.rk-settings-page .rk-general-settings [data-slot="settings-group-content"] {
+  padding-inline: 0;
+}
+.rk-settings-page
+  [data-slot="settings-group-content"]
+  > :is(.rk-notification-status, .rk-notification-load) {
+  padding-inline: 12px;
+}
+.rk-settings-page .rk-model-backup > div {
+  min-height: 45px;
+}
+.rk-settings-page .rk-model-backup > div + div,
+.rk-settings-page .rk-model-options > * + * {
+  border-top: 1px solid var(--border);
+}
+.rk-settings-page .rk-model-mode [role="group"] {
+  max-width: 100%;
+  border-radius: 20px;
+  padding: 3px;
+  background: var(--secondary);
+}
+.rk-settings-page .rk-model-mode [aria-pressed] {
+  flex-basis: auto;
+  border-radius: 18px;
+  height: auto;
+  min-height: 26px;
+  padding: 3px 8px;
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 18px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.rk-settings-page .rk-model-mode [aria-pressed="true"] {
+  background: var(--card);
+  color: var(--foreground);
 }
 .rk-settings-page [data-slot="settings-group-content"] > * {
   min-width: 0;
-  border-color: var(--settings-divider, color-mix(in srgb, var(--border) 65%, transparent));
+  border-color: var(--border);
 }
-/* An inset hairline keeps the existing row widths and wrapping intact. */
-[data-theme="light"] .rk-settings-page [data-slot="settings-group-content"] {
-  --settings-divider: var(--border);
-  background: var(--card);
-  box-shadow: inset 0 0 0 1px var(--border);
+.rk-settings-page [data-slot="settings-group-content"] > :first-child {
+  border-start-start-radius: inherit;
+  border-start-end-radius: inherit;
 }
-.rk-settings-page [data-slot="settings-group-content"] > .rk-settings-row,
-.rk-settings-page [data-slot="settings-group-content"] > form > .rk-settings-row {
-  padding-inline: 0;
+.rk-settings-page [data-slot="settings-group-content"] > :last-child {
+  border-end-start-radius: inherit;
+  border-end-end-radius: inherit;
+}
+.rk-settings-page .rk-settings-row {
+  padding: 8px 12px;
+}
+.rk-settings-page [data-testid="model-providers"] .rk-settings-heading:has(+ div) {
+  margin-bottom: 0;
+}
+.rk-settings-page [data-testid="model-providers"] li > :is(button, div).min-h-14 {
+  min-height: 52px;
+  border-radius: inherit;
+}
+.rk-settings-page [data-testid="model-providers"] li .block.text-xs.text-muted-foreground {
+  font-size: 13px;
+  line-height: 17px;
+}
+.rk-settings-page [data-testid="model-providers"] input[type="search"] {
+  border-radius: 999px;
+  background: var(--secondary);
 }
 .rk-settings-page .rk-general-settings [data-slot="settings-section"] > div {
   background: transparent;
@@ -120,11 +199,13 @@
 .rk-settings-page .rk-settings-row > .rk-setting-line:first-child {
   flex-wrap: nowrap;
   align-items: center;
-  gap: 20px;
+  gap: 14px;
+  min-height: 28px;
 }
 .rk-settings-page .rk-settings-row > .rk-setting-line > .rk-setting-label:first-child {
   flex: 1;
-  font-weight: 500;
+  font-weight: 400;
+  line-height: 20px;
 }
 .rk-settings-page
   .rk-settings-row
@@ -159,30 +240,109 @@
   white-space: normal;
   overflow-wrap: anywhere;
   color: var(--foreground);
-  font-weight: 500;
+  font-weight: 400;
   line-height: 1.35;
 }
 .rk-settings-page .rk-settings-description {
+  margin-top: 2px;
+  font-size: 13px;
   font-weight: 400;
-  line-height: 1.45;
+  line-height: 17px;
 }
-.rk-settings-page .rk-general-settings [data-slot="select-trigger"] {
-  background: var(--background);
-}
-[data-theme="light"] .rk-settings-page [data-slot="select-trigger"] {
+.rk-settings-page :is([data-slot="select-trigger"], select, button[role="combobox"]) {
+  min-width: min(120px, 100%);
+  max-width: 100%;
+  height: auto;
+  min-height: 28px;
+  border-radius: 999px;
+  border-color: transparent;
   background: var(--secondary);
   color: var(--secondary-foreground);
+  padding: 3px 9px;
+  font-size: 14px;
+  line-height: 20px;
+  box-shadow: none;
 }
-[data-theme="light"]
-  .rk-settings-page
-  [data-slot="select-trigger"]:is(:hover, :focus-visible, [aria-expanded="true"]):enabled {
-  background: var(--settings-selection);
+.rk-settings-page .rk-setting-control :is([data-slot="select-trigger"], select) {
+  width: fit-content;
+}
+.rk-settings-page [data-slot="select-trigger"] > span:last-child svg {
+  width: 12px;
+  height: 12px;
+}
+.rk-settings-page
+  :is([data-slot="select-trigger"], select, button[role="combobox"]):is(
+    :hover,
+    :focus-visible,
+    [aria-expanded="true"]
+  ):enabled {
+  background: var(--settings-selection, var(--scrollbar-hover));
   color: var(--foreground);
 }
-.rk-settings-page [data-slot="toggle-group-item"] {
-  white-space: normal;
+.rk-settings-page
+  :is([data-slot="toggle-group"], [data-slot="tabs-list"]):not([data-orientation="vertical"]) {
+  width: fit-content;
+  max-width: 100%;
   height: auto;
-  min-height: 32px;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 20px;
+  background: var(--secondary);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--foreground) 6%, transparent);
+}
+.rk-settings-page :is([data-slot="toggle-group-item"], [data-slot="tabs-trigger"]) {
+  white-space: normal;
+  flex-shrink: 1;
+  height: auto;
+  min-height: 26px;
+  min-width: 0;
+  padding: 3px 8px;
+  border-radius: 18px;
+  font-size: 14px;
+  line-height: 18px;
+  font-weight: 400;
+  overflow-wrap: anywhere;
+}
+.rk-settings-page
+  :is(
+    [data-slot="toggle-group-item"][aria-pressed="true"],
+    [data-slot="tabs-trigger"][aria-selected="true"]
+  ) {
+  background: var(--card);
+  color: var(--foreground);
+  box-shadow: 0 1px 3px rgb(0 0 0 / 12%);
+}
+.rk-settings-page [data-slot="switch"] {
+  width: 44px;
+  height: 24px;
+  padding: 4px;
+  border: 0;
+  background: color-mix(in srgb, var(--foreground) 16%, var(--card));
+}
+.rk-settings-page [data-slot="switch"][aria-checked="true"] {
+  background: var(--settings-switch-on);
+}
+.rk-settings-page [data-slot="switch-thumb"] {
+  width: 16px;
+  height: 16px;
+  background: white;
+  translate: 0;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 12%);
+}
+.rk-settings-page [data-slot="switch"][aria-checked="true"] [data-slot="switch-thumb"] {
+  translate: 20px;
+}
+.rk-settings-page [data-slot="switch"][aria-checked="true"]:dir(rtl) [data-slot="switch-thumb"] {
+  translate: -20px;
+}
+.rk-settings-page
+  :is(
+    [data-slot="switch"],
+    [data-slot="toggle-group-item"],
+    [data-slot="tabs-trigger"]
+  ):focus-visible {
+  outline: none;
+  box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--foreground) 40%, transparent);
 }
 .rk-settings-page [data-settings-match] {
   background: color-mix(in srgb, var(--foreground) 9%, transparent);
@@ -213,113 +373,8 @@
   max-width: 100%;
 }
 
-/* Miniatures of the conversation view. The split sample follows the OS preference. */
-.rk-theme-picker {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  align-items: stretch;
-  width: 310px;
-  gap: 4px;
-}
-.rk-theme-picker [data-slot="toggle-group-item"] {
-  flex-direction: column;
-  justify-content: flex-start;
-  min-width: 0;
-  padding: 5px;
-  gap: 6px;
-  font-size: 12px;
-  line-height: 1.4;
-  color: var(--muted-foreground);
-}
-.rk-theme-picker [aria-pressed="true"] {
-  background: var(--background);
-  color: var(--foreground);
-}
-.rk-theme-picker [data-slot]:focus-visible {
-  background: var(--accent);
-  box-shadow: none;
-  text-decoration: underline;
-}
-.rk-theme-preview {
-  display: block;
-  position: relative;
-  overflow: hidden;
-  width: 100%;
-  height: 56px;
-  border-radius: 6px;
-  border: 1px solid var(--border);
-}
-.rk-theme-sample {
-  position: absolute;
-  inset: 0;
-  display: grid;
-  grid-template-columns: 26% 1fr;
-  background: var(--chat-canvas);
-}
-.rk-theme-sample + .rk-theme-sample {
-  clip-path: polygon(56% 0, 100% 0, 100% 100%, 44% 100%);
-}
-.rk-theme-rail {
-  padding: 7px 3px;
-  background: var(--sidebar);
-}
-.rk-theme-rail::before,
-.rk-theme-chat::before,
-.rk-theme-chat::after {
-  content: "";
-  display: block;
-  border-radius: 3px;
-}
-.rk-theme-rail::before {
-  height: 3px;
-  background: var(--muted-foreground);
-  box-shadow:
-    0 7px var(--border),
-    0 14px var(--border);
-}
-.rk-theme-chat {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  padding: 8px 10% 5px;
-  gap: 6px;
-}
-.rk-theme-chat::before {
-  align-self: flex-end;
-  width: 58%;
-  height: 8px;
-  background: var(--chat-user);
-}
-.rk-theme-chat::after {
-  width: 73%;
-  height: 3px;
-  background: var(--muted-foreground);
-  box-shadow: 0 6px var(--border);
-}
-.rk-theme-chat > span {
-  position: absolute;
-  inset-inline: 10%;
-  bottom: 5px;
-  height: 8px;
-  border-radius: 3px;
-  background: var(--chat-composer);
-  border: 1px solid var(--border);
-}
-.rk-theme-check {
-  position: absolute;
-  bottom: 4px;
-  inset-inline-end: 4px;
-  padding: 2px;
-  border-radius: 50%;
-  color: var(--primary-foreground);
-  background: var(--primary);
-}
-
 /* Measure the detail column, including when a tablet still has a navigation rail. */
 @container settings (max-width: 560px) {
-  .rk-settings-page [data-slot="settings-group-content"] {
-    padding-inline: 14px;
-  }
   .rk-settings-page .rk-settings-row > .rk-setting-line:first-child {
     flex-wrap: wrap;
     gap: 10px;
@@ -355,11 +410,7 @@
     flex: 0 0 auto;
     max-width: 55%;
   }
-  .rk-settings-page .rk-general-settings [data-slot="select-trigger"],
-  .rk-theme-picker {
-    width: 100%;
-  }
-  .rk-settings-page [data-testid="default-provider"] > div:first-child > [role="group"] {
+  .rk-settings-page .rk-model-mode [role="group"] {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(min(120px, 100%), 1fr));
     width: 100%;
@@ -374,7 +425,7 @@
     height: 44px;
   }
 }
-@media (max-width: 48rem) or (pointer: coarse) {
+@media (max-width: 48rem) {
   .rk-settings-page
     :is(
       [data-slot="select-trigger"],
@@ -390,6 +441,22 @@
   }
 }
 @container settings-shell (width < 48rem) {
+  .rk-settings-page
+    :is(
+      [data-slot="toggle-group-item"],
+      [data-slot="tabs-trigger"],
+      .rk-model-mode [aria-pressed],
+      select
+    ) {
+    min-width: 44px;
+    min-height: 44px;
+  }
+  .rk-settings-page .rk-settings-row:has([role="switch"]) {
+    min-height: 46px;
+  }
+  .rk-settings-page [data-slot="switch"]::after {
+    inset-block: -10px;
+  }
   .rk-settings-nav-group {
     overflow: hidden;
     border-radius: 14px;
@@ -420,18 +487,11 @@
       background-color 120ms ease-out,
       color 120ms ease-out;
   }
-  .rk-settings-nav-item > svg,
-  .rk-theme-preview {
-    transition:
-      transform 150ms ease-out,
-      translate 150ms ease-out;
+  .rk-settings-nav-item > svg {
+    transition: transform 150ms ease-out;
   }
-  .rk-settings-nav-item:active:enabled > svg:first-child,
-  .rk-theme-picker button:active .rk-theme-preview {
+  .rk-settings-nav-item:active:enabled > svg:first-child {
     transform: scale(0.94);
-  }
-  .rk-theme-picker button:hover .rk-theme-preview {
-    translate: 0 -1px;
   }
 }
 @media (prefers-reduced-motion: no-preference) {
@@ -504,9 +564,6 @@
 }
 
 /* UI zoom changes available space independently of viewport media queries. */
-.rk-settings-jump .rk-settings-jump-icon {
-  display: none;
-}
 @container settings-shell (width < 320px) {
   .rk-settings-header > div {
     gap: 2px;
@@ -515,18 +572,9 @@
     min-width: 44px;
     padding-inline: 0;
   }
-  .rk-settings-jump > :not(.rk-settings-jump-icon) {
-    display: none;
-  }
-  .rk-settings-jump .rk-settings-jump-icon {
-    display: block;
-  }
   .rk-settings-page,
   .rk-settings-master > :is(nav, div) {
     padding-inline: 12px;
-  }
-  .rk-settings-page [data-slot="settings-group-content"] {
-    padding-inline: 10px;
   }
   .rk-settings-master .rk-settings-nav-item {
     padding-inline: 10px;
@@ -555,19 +603,6 @@
   }
 }
 @container settings (width < 240px) {
-  .rk-settings-page .rk-theme-picker {
-    grid-template-columns: 1fr;
-  }
-  .rk-settings-page .rk-theme-picker [data-slot="toggle-group-item"] {
-    flex-direction: row;
-    align-items: center;
-    text-align: start;
-  }
-  .rk-theme-preview {
-    width: 40%;
-    flex-shrink: 0;
-    height: 42px;
-  }
   .rk-settings-page .rk-settings-row > .rk-setting-line:has(.rk-setting-control) {
     gap: 6px;
   }
@@ -582,9 +617,6 @@
   }
   .rk-settings-page :is(.mobile-permanent-link, .mobile-device-card) {
     flex-wrap: wrap;
-  }
-  .rk-settings-page [data-slot="settings-group-content"] > .px-4 {
-    padding-inline: 0;
   }
 }
 
@@ -647,8 +679,8 @@
     white-space: normal;
     max-width: 100%;
   }
-  .rk-settings-page [data-testid="default-provider"] > div:first-child > [role="group"] > button {
-    flex-basis: auto;
+  .rk-settings-page .rk-model-mode [role="group"] > button {
+    min-height: 44px;
     min-width: 0;
     height: auto;
     padding-inline: 8px;
@@ -689,5 +721,40 @@
   .rk-settings-page
     :is(.rk-settings-swatches button, [data-slot="tabs-trigger"], [data-slot="toggle-group-item"]) {
     transition: none;
+  }
+}
+
+/* At high zoom, leave enough space to scroll the menu. Profile remains in Account. */
+@container settings-shell (height < 310px) and (width < 48rem) {
+  .rk-settings-account {
+    display: none;
+  }
+  .rk-settings-searchbar {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding-block: 4px;
+  }
+  .rk-settings-searchbar > div:first-child {
+    order: 1;
+    margin: 0;
+  }
+  .rk-settings-searchbar > div:first-child > p {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .rk-settings-searchbar > div:last-child {
+    flex: 1;
+    min-width: 0;
+  }
+}
+@container settings (width < 196px) {
+  .rk-settings-page .rk-theme-picker[data-slot="toggle-group"] {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(44px, 1fr));
+    width: 100%;
   }
 }

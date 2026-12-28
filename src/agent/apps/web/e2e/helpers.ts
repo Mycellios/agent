@@ -210,6 +210,7 @@ export async function openUserSettings(
   page: Page,
   section?:
     | "general"
+    | "appearance"
     | "models"
     | "memory"
     | "voice"

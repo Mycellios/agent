@@ -92,12 +92,17 @@ test("unified settings persist real local changes, guard drafts and keep every s
     const desktopViewport = page.viewportSize()!;
     for (const viewport of [desktopViewport, { width: 390, height: 700 }]) {
       await page.setViewportSize(viewport);
-      await expect.poll(() => settings.boundingBox()).toEqual({ x: 0, y: 0, ...viewport });
+      const width = viewport.width < 768 ? viewport.width : Math.min(1024, viewport.width - 32);
+      const height = viewport.width < 768 ? viewport.height : Math.min(826, viewport.height - 32);
+      await expect.poll(() => settings.boundingBox()).toEqual({
+        x: (viewport.width - width) / 2, y: (viewport.height - height) / 2, width, height,
+      });
       await expect(settings.getByRole("button", { name: "Close user settings" })).toBeInViewport();
     }
     await page.setViewportSize(desktopViewport);
     for (const section of [
       "general",
+      "appearance",
       "profile",
       "agents",
       "models",
@@ -120,6 +125,7 @@ test("unified settings persist real local changes, guard drafts and keep every s
       await page.getByTestId(`settings-nav-${section}`).click();
       await expect(settings).toHaveAttribute("data-settings-section", section);
       await expect(page.getByTestId("settings-scroll")).not.toBeEmpty();
+      await expect(settings.locator(".rk-settings-intro")).not.toBeEmpty();
     }
     await page.getByTestId("settings-search").fill("costes uso");
     await expect(nav.locator("button[data-testid^='settings-nav-']")).toHaveCount(1);
@@ -189,9 +195,10 @@ test("unified settings persist real local changes, guard drafts and keep every s
       .fill("Settings saved locally");
     await settings.getByTestId("account-card").getByRole("button", { name: "Save", exact: true }).click();
     await expect(settings.getByRole("heading", { name: "Settings saved locally" })).toBeVisible();
-    await page.getByTestId("settings-nav-general").click();
+    await page.getByTestId("settings-nav-appearance").click();
     await page.getByTestId("ui-appearance-dark").click();
     await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+    await page.getByTestId("settings-nav-general").click();
     await page.getByTestId("bots-sidebar-density-compact").click();
     await page.reload();
     await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
@@ -199,6 +206,7 @@ test("unified settings persist real local changes, guard drafts and keep every s
       "aria-pressed",
       "true",
     );
+    await page.getByTestId("settings-nav-appearance").click();
     await page.getByTestId("ui-appearance-light").click();
     await page.getByTestId("settings-nav-profile").click();
     await expect(settings.getByRole("heading", { name: "Settings saved locally" })).toBeVisible();
@@ -274,7 +282,9 @@ test("unified settings persist real local changes, guard drafts and keep every s
     await search.fill("Fondo del chat");
     await search.press("Enter");
     await expect(settings.locator("[data-settings-match]")).toContainText("Fondo del chat");
+    await expect(settings).toHaveAttribute("data-settings-section", "appearance");
     await search.press("Escape");
+    await page.getByTestId("settings-nav-general").click();
     await settings.getByTestId("settings-jump").click();
     await page.getByRole("menuitem", { name: "Privacidad" }).click();
     await expect(settings.getByRole("heading", { name: "Privacidad" })).toBeFocused();
@@ -370,7 +380,7 @@ test("Appearance previews and persists device colors and fonts", async ({ page }
   } finally {
     models.close();
   }
-  await page.goto(`/app/${activeBotId(page)}?settings=general`);
+  await page.goto(`/app/${activeBotId(page)}?settings=appearance`);
   const settings = await openUserSettings(page);
   const preview = settings.locator(".rk-appearance-preview");
   await expect(preview).toBeVisible();
@@ -408,7 +418,9 @@ test("Appearance previews and persists device colors and fonts", async ({ page }
   await expect(reopened.getByRole("combobox", { name: "Chat color" })).toHaveText("Rose");
 
   await choose("Code font", "System default");
+  await reopened.getByTestId("settings-nav-general").click();
   await choose("Language", "Español");
+  await reopened.getByTestId("settings-nav-appearance").click();
   const codeFont = reopened.getByRole("combobox", { name: "Fuente del código" });
   await expect(codeFont).toHaveText("Predeterminado del sistema");
   const selectedFont = codeFont.locator('[data-slot="select-value"]');

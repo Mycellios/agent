@@ -1,6 +1,8 @@
+import "./settings/settings-dialog.css";
 import "./settings/settings.css";
 import { useLingui } from "@lingui/react/macro";
 import type { Bot, BusyMessageMode, Group, SpaceMemoryConfig } from "@mycellios/contracts";
+import { accountDisplay } from "@mycellios/core";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -35,6 +37,7 @@ import {
   ListChecks,
   MessagesSquare,
   MousePointer2,
+  Palette,
   PanelRight,
   PanelTop,
   Plug,
@@ -56,6 +59,7 @@ import { desktopHidesTitleBar } from "../lib/desktop";
 import { useDeveloperMode } from "../lib/developer-mode";
 import { useQueryUserId } from "../lib/query";
 import {
+  AppearanceSettingsPanel,
   ComputerSettingsPanel,
   GeneralSettingsPanels,
   UsageSettingsPanel,
@@ -80,6 +84,7 @@ import { NotificationsPanel } from "./settings/NotificationsPanel";
 import { settingsKeywords, settingsMatch } from "./settings/navigation";
 import { ProactivitySettings } from "./settings/ProactivitySettings";
 import { ProfileOverview } from "./settings/ProfileOverview";
+import { useSettingsDescription } from "./settings/section-description";
 import { SettingsJumpMenu } from "./settings/SettingsJumpMenu";
 import { TransferSettingsPanel } from "./settings/TransferSettings";
 import { UpdatesPanel } from "./settings/UpdatesPanel";
@@ -294,9 +299,11 @@ export function SettingsOverlay({
     }
   }, [section, requestedSection, onUsageOpen]);
 
+  const description = useSettingsDescription(section);
+  const account = accountDisplay({ name, email }, t`You`);
   const settingsTitle = t`Account settings`;
   const settingsTitleId = useId();
-  // macOS draws the window buttons over the top-left of this full-window panel.
+  // Keep the system window controls clear even on small macOS windows.
   const macWindowButtons = desktopHidesTitleBar();
   const navGroups: { id: string; label: string; items: NavItem[] }[] = [
     {
@@ -304,6 +311,7 @@ export function SettingsOverlay({
       label: t`Preferences`,
       items: [
         { id: "general", label: t`General`, icon: Settings },
+        { id: "appearance", label: t`Appearance`, icon: Palette },
         { id: "notifications", label: t`Notifications`, icon: Bell },
         { id: "voice", label: t`Voice`, icon: Volume2 },
         ...(messagingEnabled && onOpenMessaging
@@ -372,16 +380,19 @@ export function SettingsOverlay({
   const navItems = navGroups.flatMap((group) => group.items);
   // Index translated field names alongside cross-language aliases. Never index form values.
   const fields: Partial<Record<NavItem["id"], string[]>> = {
-    general: [
+    appearance: [
       t`Appearance`,
       t`Theme`,
-      t`Language`,
+      t`Preview`,
       t`Interface size`,
       t`Logo color`,
       t`Chat color`,
       t`Chat background`,
       t`Interface font`,
       t`Code font`,
+    ],
+    general: [
+      t`Language`,
       t`Conversations`,
       t`Chat order`,
       t`Suggest the next message`,
@@ -531,11 +542,11 @@ export function SettingsOverlay({
           }
           leaveSettings(() => (action ? action() : id !== "chat-apps" && changeSection(id)));
         }}
-        className="rk-settings-nav-item h-auto w-full justify-start gap-3 px-3 py-2.5 text-start text-[15px] whitespace-normal @3xl/settings-shell:gap-2.5 @3xl/settings-shell:px-2.5 @3xl/settings-shell:py-1.5 @3xl/settings-shell:text-[13px] @3xl/settings-shell:leading-tight"
+        className="rk-settings-nav-item h-auto w-full justify-start gap-3 px-3 py-2.5 text-start text-[15px] whitespace-normal @3xl/settings-shell:gap-1.5 @3xl/settings-shell:px-2 @3xl/settings-shell:py-1 @3xl/settings-shell:text-sm @3xl/settings-shell:leading-5"
       >
         <Icon
-          className="size-[18px] shrink-0 text-muted-foreground @3xl/settings-shell:size-[15px] @3xl/settings-shell:text-current"
-          strokeWidth={1.75}
+          className="size-[18px] shrink-0 text-muted-foreground @3xl/settings-shell:size-3.5"
+          strokeWidth={1.6}
         />
         <span className="min-w-0 flex-1 break-words">
           {search.trim() && settingsMatch(item, search) ? <mark>{item.label}</mark> : item.label}
@@ -634,7 +645,7 @@ export function SettingsOverlay({
           initialFocus={() =>
             requestedSection === "usage" ? (usageRef.current ?? panelRef.current) : panelRef.current
           }
-          className="@container/settings-shell inset-0 top-0 left-0 flex max-h-none w-full max-w-none translate-x-0 translate-y-0 flex-col gap-0 overflow-hidden rounded-none bg-background p-0 pt-(--rk-app-top-inset) pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] ring-0 sm:max-w-none data-open:animate-none data-closed:animate-none"
+          className="rk-settings-dialog @container/settings-shell inset-0 top-0 left-0 flex max-h-none w-full max-w-none translate-x-0 translate-y-0 flex-col gap-0 overflow-hidden rounded-none bg-background p-0 pt-(--rk-app-top-inset) pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] ring-0 sm:max-w-none data-open:animate-none data-closed:animate-none"
         >
           <div
             className="flex min-h-0 flex-1 flex-col overflow-clip @3xl/settings-shell:flex-row"
@@ -642,10 +653,10 @@ export function SettingsOverlay({
             data-mobile-motion={mobileMotion}
           >
             <div
-              className={`rk-settings-master flex min-h-0 flex-col @3xl/settings-shell:w-[240px] @3xl/settings-shell:shrink-0 @3xl/settings-shell:border-e @3xl/settings-shell:border-border ${mobileList ? "@max-3xl/settings-shell:flex-1" : "@max-3xl/settings-shell:hidden"}`}
+              className={`rk-settings-master flex min-h-0 flex-col @3xl/settings-shell:w-[224px] @3xl/settings-shell:shrink-0 ${mobileList ? "@max-3xl/settings-shell:flex-1" : "@max-3xl/settings-shell:hidden"}`}
             >
-              <div className="space-y-3 px-4 pt-3 pb-3 @3xl/settings-shell:space-y-2 @3xl/settings-shell:px-3 @3xl/settings-shell:pt-3 @3xl/settings-shell:pb-1">
-                <div className="flex min-h-10 items-center justify-between gap-2 @3xl/settings-shell:min-h-0">
+              <div className="rk-settings-searchbar space-y-3 px-4 pt-3 pb-3 @3xl/settings-shell:space-y-0 @3xl/settings-shell:px-2 @3xl/settings-shell:pt-3 @3xl/settings-shell:pb-0">
+                <div className="flex min-h-10 items-center justify-between gap-2 @3xl/settings-shell:sr-only">
                   <p
                     id={settingsTitleId}
                     className={
@@ -672,10 +683,10 @@ export function SettingsOverlay({
                     data-testid="settings-search"
                     onKeyDown={navigateResults}
                     aria-label={t`Search settings`}
-                    placeholder={t`Search settings…`}
+                    placeholder={t`Search settings`}
                     value={search}
                     onChange={(event) => setSearch(event.target.value)}
-                    className="h-11 rounded-[10px] bg-muted/70 ps-9 pe-12 text-base @3xl/settings-shell:h-8 @3xl/settings-shell:rounded-lg @3xl/settings-shell:bg-background @3xl/settings-shell:ps-8 @3xl/settings-shell:pe-8 @3xl/settings-shell:text-[13px]"
+                    className="h-11 rounded-[10px] bg-muted/70 ps-9 pe-12 text-base @3xl/settings-shell:h-8 @3xl/settings-shell:rounded-full @3xl/settings-shell:ps-7 @3xl/settings-shell:pe-8 @3xl/settings-shell:text-[13px]"
                   />
                   {search ? (
                     <Button
@@ -696,11 +707,11 @@ export function SettingsOverlay({
                 ref={setNavElement}
                 data-testid="settings-nav"
                 aria-label={settingsTitle}
-                className="rk-scroll flex min-h-0 min-w-0 flex-1 flex-col gap-5 overflow-y-auto overscroll-contain px-4 pt-1 pb-6 @3xl/settings-shell:gap-4 @3xl/settings-shell:px-3 @3xl/settings-shell:pt-3"
+                className="rk-scroll flex min-h-0 min-w-0 flex-1 flex-col gap-5 overflow-y-auto overscroll-contain px-4 pt-1 pb-6 @3xl/settings-shell:gap-5 @3xl/settings-shell:px-2 @3xl/settings-shell:pt-3"
               >
                 {results.map(({ id, label, items }) => (
                   <section key={id} data-settings-group={id}>
-                    <h3 className="px-1 pb-1.5 text-[13px] font-medium text-muted-foreground @3xl/settings-shell:px-2.5 @3xl/settings-shell:pb-1 @3xl/settings-shell:text-xs">
+                    <h3 className="px-1 pb-1.5 text-[13px] font-medium text-muted-foreground @3xl/settings-shell:px-2 @3xl/settings-shell:pb-1.5 @3xl/settings-shell:text-[11px] @3xl/settings-shell:font-semibold @3xl/settings-shell:uppercase">
                       {label}
                     </h3>
                     <div className="rk-settings-nav-group flex flex-col">
@@ -715,6 +726,30 @@ export function SettingsOverlay({
                   >{t`No settings found.`}</p>
                 ) : null}
               </nav>
+              <Button
+                type="button"
+                variant="ghost"
+                data-testid="settings-profile-shortcut"
+                className="rk-settings-account h-auto w-full shrink-0 justify-start gap-2 rounded-none border-t border-border px-4 py-3 text-start font-normal"
+                disabled={panelBusy}
+                onClick={() => {
+                  if (section === "profile") changeSection("profile");
+                  else leaveSettings(() => changeSection("profile"));
+                }}
+              >
+                <span
+                  aria-hidden
+                  className="grid size-7 shrink-0 place-items-center rounded-full bg-primary text-primary-foreground"
+                >
+                  {account.initial ?? <UserRound size={14} />}
+                </span>
+                <span className="flex min-w-0 flex-col">
+                  <span className="truncate text-sm">{account.label}</span>
+                  {email && email !== account.label && (
+                    <span className="truncate text-[13px] text-muted-foreground">{email}</span>
+                  )}
+                </span>
+              </Button>
             </div>
 
             <div
@@ -722,8 +757,7 @@ export function SettingsOverlay({
             >
               <div
                 data-testid="settings-header"
-                // On macOS the panel covers the top row, so its header moves the window instead.
-                className={`${macWindowButtons ? "app-drag " : ""}rk-settings-header rk-scroll shrink-0 overflow-hidden px-2 py-2 @3xl/settings-shell:pb-4 @3xl/settings-shell:pt-6`}
+                className={`${macWindowButtons ? "app-drag " : ""}rk-settings-header rk-scroll relative max-h-[50%] shrink-0 overflow-y-auto px-2 pt-2 @3xl/settings-shell:pt-6`}
               >
                 <div className="mx-auto flex items-center justify-between gap-2 @3xl/settings-shell:gap-4">
                   <div className="rk-settings-title-row flex min-w-0 flex-1 items-center gap-1 @3xl/settings-shell:items-start">
@@ -749,15 +783,16 @@ export function SettingsOverlay({
                       <DialogTitle
                         ref={sectionTitleRef}
                         tabIndex={-1}
-                        className="break-words text-[17px] font-semibold text-foreground @3xl/settings-shell:text-heading2 @3xl/settings-shell:font-medium"
+                        className="break-words text-[17px] font-semibold text-foreground @3xl/settings-shell:text-xl @3xl/settings-shell:leading-7 @3xl/settings-shell:font-medium"
                       >
                         {sectionTitle}
                       </DialogTitle>
                     </div>
                   </div>
-                  {(section === "general" || section === "agents" || section === "profile") && (
-                    <SettingsJumpMenu key={section} page={scrollRef} />
-                  )}
+                  {(section === "general" ||
+                    section === "appearance" ||
+                    section === "agents" ||
+                    section === "profile") && <SettingsJumpMenu key={section} page={scrollRef} />}
                   <DialogClose
                     aria-label={closeLabel}
                     disabled={panelBusy}
@@ -765,7 +800,7 @@ export function SettingsOverlay({
                       <Button
                         variant="ghost"
                         size="icon-sm"
-                        className="@max-3xl/settings-shell:size-11"
+                        className="rk-settings-close text-muted-foreground @max-3xl/settings-shell:size-11"
                       />
                     }
                   >
@@ -783,8 +818,12 @@ export function SettingsOverlay({
                 onFocusCapture={() => {
                   if (mobileList && !singlePane()) setMobileList(false);
                 }}
-                className="rk-settings-page rk-scroll min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-8 pt-5 @3xl/settings-shell:pb-12 @3xl/settings-shell:pt-3"
+                className="rk-settings-page rk-scroll min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-8 pt-1 @3xl/settings-shell:pb-12"
               >
+                <p className="rk-settings-intro mb-5 text-sm leading-5 text-muted-foreground @3xl/settings-shell:mb-6">
+                  {description}
+                </p>
+                {section === "appearance" && <AppearanceSettingsPanel />}
                 {section === "general" || section === "profile" ? (
                   <GeneralSettingsPanels
                     key={section}

@@ -12,7 +12,9 @@ export function settingsMatch(item: { label: string; keywords?: string }, query:
 }
 export const settingsKeywords: Record<string, string> = {
   general:
-    "appearance theme system light dark language timezone sidebar density suggest next message chat order conversations developer enter shortcut interface size agent steps stream tool images logo color background font compact actions external links analytics privacy telemetry metrics tipografia fuente colores fondo logotipo acciones compactas enlaces externos analitica privacidad metricas general apariencia tema sistema claro oscuro idioma zona horaria densidad sugerir siguiente mensaje orden conversaciones desarrollador teclado atajo tamaño interfaz pasos agente respuestas herramientas imágenes",
+    "language timezone sidebar density suggest next message chat order conversations developer enter shortcut agent steps stream tool images compact actions external links analytics privacy telemetry metrics acciones compactas enlaces externos analitica privacidad metricas general idioma zona horaria densidad sugerir siguiente mensaje orden conversaciones desarrollador teclado atajo pasos agente respuestas herramientas imágenes",
+  appearance:
+    "appearance theme system light dark interface size zoom logo color background font code preview chat apariencia tema sistema claro oscuro tamaño interfaz tipografia fuente codigo colores fondo logotipo vista previa chat",
   "app-behavior":
     "application behavior startup quit login open background awake sleep battery restore workspace server reconnection comportamiento aplicacion inicio cierre iniciar sesion abrir segundo plano activo suspension bateria restaurar espacio trabajo reconexion servidores equipo",
   "dynamic-island":

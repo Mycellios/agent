@@ -2805,9 +2805,11 @@
   Web update checks share the existing guarded tracker; they never deploy servers
   or reload through open settings, unsaved work or calls. Desktop uses the installed package's
   real updater policy; do not fabricate channel/automatic-install permissions.
-  Account navigation groups all authorized sections directly. Use the actual
+  Account navigation groups all authorized sections directly. Keep language in General
+  and theme, scale, fonts and chat colors in Appearance. Maintain the localized
+  section summaries in `apps/web/src/pages/settings/section-description.ts`. Use the actual
   panel width at the current interface zoom for list/detail navigation. Back
-  restores focus to the opener. General, Micos and Profile jump to visible
+  restores focus to the opener. General, Appearance, Micos and Profile jump to visible
   headings without replacing the form. Index translated field labels and
   aliases, never account data, secrets or draft values. Models remain
   reachable from Micos, approvals from Computer use and usage from Billing.

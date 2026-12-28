@@ -9488,3 +9488,99 @@ msgstr "Gehe zu…"
 #: src/pages/settings/GeneralPreferences.tsx
 msgid "How do I show “Mycellios” in the console?"
 msgstr "Wie zeige ich „Mycellios“ in der Konsole an?"
+
+#: src/pages/settings/section-description.ts
+msgid "Choose your language and how you send and read messages."
+msgstr "Wähle deine Sprache und lege fest, wie du Nachrichten sendest und liest."
+
+#: src/pages/settings/section-description.ts
+msgid "Customize the theme, colors, fonts and interface size."
+msgstr "Passe Design, Farben, Schriftarten und die Größe der Oberfläche an."
+
+#: src/pages/settings/section-description.ts
+msgid "Choose which alerts you receive and how they sound."
+msgstr "Wähle aus, welche Hinweise du erhältst und wie sie klingen."
+
+#: src/pages/settings/section-description.ts
+msgid "Set up dictation, spoken replies and voice services."
+msgstr "Richte Diktat, Vorlesen und Sprachdienste ein."
+
+#: src/pages/settings/section-description.ts
+msgid "Set instructions and preferences for your Micos."
+msgstr "Lege Anweisungen und Einstellungen für deine Micos fest."
+
+#: src/pages/settings/section-description.ts
+msgid "Choose what your Micos follow up on and how much they can spend."
+msgstr "Bestimme, was deine Micos weiterverfolgen und wie viel sie ausgeben dürfen."
+
+#: src/pages/settings/section-description.ts
+msgid "Choose how to select a model and connect your providers."
+msgstr "Lege die Modellauswahl fest und verbinde deine Anbieter."
+
+#: src/pages/settings/section-description.ts
+msgid "Control what your Micos remember between conversations."
+msgstr "Bestimme, was sich deine Micos über Gespräche hinweg merken."
+
+#: src/pages/settings/section-description.ts
+msgid "Connect MCP servers and manage access to their tools."
+msgstr "Verbinde MCP-Server und verwalte den Zugriff auf ihre Tools."
+
+#: src/pages/settings/section-description.ts
+msgid "Decide when your Micos need to ask for permission."
+msgstr "Lege fest, wann deine Micos um Erlaubnis bitten müssen."
+
+#: src/pages/settings/section-description.ts
+msgid "Manage your personal details, security and account activity."
+msgstr "Verwalte persönliche Daten, Sicherheit und Kontoaktivitäten."
+
+#: src/pages/settings/section-description.ts
+msgid "Find conversations you removed from the chat list."
+msgstr "Finde Gespräche, die du aus der Chatliste entfernt hast."
+
+#: src/pages/settings/section-description.ts
+msgid "Check your Credit balance and review your payments."
+msgstr "Prüfe dein Credits-Guthaben und deine Zahlungen."
+
+#: src/pages/settings/section-description.ts
+msgid "Import or export Micos and their conversations."
+msgstr "Importiere oder exportiere Micos und ihre Gespräche."
+
+#: src/pages/settings/section-description.ts
+msgid "Add a phone or review connected devices."
+msgstr "Füge ein Telefon hinzu oder prüfe verbundene Geräte."
+
+#: src/pages/settings/section-description.ts
+msgid "Create keys and manage which apps can use the API."
+msgstr "Erstelle Schlüssel und verwalte den API-Zugriff deiner Apps."
+
+#: src/pages/settings/section-description.ts
+msgid "Check your plan and the tokens included each month."
+msgstr "Prüfe deinen Tarif und die monatlich enthaltenen Token."
+
+#: src/pages/settings/section-description.ts
+msgid "Review API requests and token usage."
+msgstr "Prüfe API-Anfragen und Tokenverbrauch."
+
+#: src/pages/settings/section-description.ts
+msgid "Choose how Mycellios starts and runs in the background."
+msgstr "Lege fest, wie Mycellios startet und im Hintergrund läuft."
+
+#: src/pages/settings/section-description.ts
+msgid "Adjust the size of the island and when it appears."
+msgstr "Passe die Größe der Insel an und lege fest, wann sie erscheint."
+
+#: src/pages/settings/section-description.ts
+msgid "Choose which Micos appear in the dock and where it sits."
+msgstr "Wähle die Micos im Dock und die Position des Docks."
+
+#: src/pages/settings/section-description.ts
+msgid "Manage how your Micos use this computer."
+msgstr "Lege fest, wie deine Micos diesen Computer nutzen."
+
+#: src/pages/settings/section-description.ts
+msgid "Check the installed version and available updates."
+msgstr "Prüfe die installierte Version und verfügbare Updates."
+
+#: src/pages/settings/section-description.ts
+msgid "Inspect recent runs to troubleshoot issues."
+msgstr "Prüfe die letzten Ausführungen zur Fehlersuche."

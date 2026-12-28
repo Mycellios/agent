@@ -18,7 +18,7 @@ import {
   ToggleGroupItem,
 } from "@mycellios/ui-web";
 import { Disclosure } from "@mycellios/ui-web/components/ui/disclosure";
-import { Check } from "lucide-react";
+import { Monitor, Moon, Sun } from "lucide-react";
 import type { ReactNode, RefObject } from "react";
 import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 import { AccountAccess } from "../components/AccountAccess";
@@ -146,9 +146,6 @@ export function GeneralSettingsPanels({
   const developerModeId = useId();
   const [locale, setLocale] = useState<UiLocalePreference>(() => readUiLocalePreference());
   const localeRequestRef = useRef(0);
-  const [appearance, setAppearance] = useState<AppearancePreference>(() =>
-    getUiAppearancePreference(),
-  );
   const sidebarDensity = useSyncExternalStore(
     subscribeBotsSidebarDensity,
     getBotsSidebarDensity,
@@ -159,8 +156,6 @@ export function GeneralSettingsPanels({
     () => getResponseStreamingPreference() === "on",
   );
   const streamRepliesId = useId();
-  const [interfaceSize, updateInterfaceSize] = useState(getInterfaceSize);
-  const interfaceSizeId = useId();
   const toolActivity = useSyncExternalStore(
     subscribeToolActivity,
     getToolActivityPreference,
@@ -312,39 +307,12 @@ export function GeneralSettingsPanels({
       {mode === "profile" && signOutError && <p role="alert" className="text-sm text-destructive">{signOutError}</p>}
       {mode === "profile" && accountId && <MobileSessions key={`sessions:${accountId}`} accountId={accountId} allDevices />}
 
-      {mode !== "profile" ? <><SettingsGroup title={<Trans>Appearance</Trans>}>
-        <SettingsRow
-          label={<Trans>Theme</Trans>}
-          description={t`Light or dark colors. System follows your device.`}
-          control={
-            <AppearancePicker
-              value={appearance}
-              onChange={(next) => {
-                setAppearance(next);
-                setUiAppearance(next);
-              }}
-            />
-          }
-        />
+      {mode === "all" && <AppearanceSettingsPanel />}
+      {mode !== "profile" ? <><SettingsGroup title={t`Preferences`}>
         <SettingsRow
           label={<Trans>Language</Trans>}
           control={<UiLocalePicker value={locale} onChange={chooseLocale} />}
         />
-        <SettingsRow
-          label={<Label htmlFor={interfaceSizeId}>{t`Interface size`}</Label>}
-          control={
-            <OptionSelect
-              id={interfaceSizeId}
-              value={interfaceSize}
-              options={INTERFACE_SIZES.map((value) => ({ value, label: `${value} %` }))}
-              onValueChange={(value) => {
-                updateInterfaceSize(value);
-                setInterfaceSize(value);
-              }}
-            />
-          }
-        />
-        <AppearanceExtras />
       </SettingsGroup>
 
       <SettingsGroup title={t`Conversations`}>
@@ -354,21 +322,22 @@ export function GeneralSettingsPanels({
           control={<Switch id={nextPromptId} data-testid="next-prompt-toggle" checked={nextPromptEnabled}
             onCheckedChange={enabled => setNextPromptPreference(accountId, enabled)} />}
         /> : null}
-          <SettingsRow
-            label={<Label htmlFor={enterToSendId}>{t`Send shortcut`}</Label>}
-            control={
-              <OptionSelect
-                id={enterToSendId}
-                data-testid="composer-send-shortcut"
-                value={enterToSend ? "enter" : "modified"}
-                options={[
-                  { value: "enter", label: t`Enter to send` },
-                  { value: "modified", label: t`Ctrl/⌘ + Enter to send` },
-                ]}
-                onValueChange={(value) => setComposerEnterToSend(value === "enter")}
-              />
-            }
-          />
+        <SettingsRow
+          label={<span id={enterToSendId}>{t`Send shortcut`}</span>}
+          control={
+            <ToggleGroup
+              aria-labelledby={enterToSendId}
+              data-testid="composer-send-shortcut"
+              value={[enterToSend ? "enter" : "modified"]}
+              onValueChange={([next]) => {
+                if (next) setComposerEnterToSend(next === "enter");
+              }}
+            >
+              <ToggleGroupItem value="enter" title={t`Enter to send`}>Enter</ToggleGroupItem>
+              <ToggleGroupItem value="modified" title={t`Ctrl/⌘ + Enter to send`}>Ctrl/⌘ + Enter</ToggleGroupItem>
+            </ToggleGroup>
+          }
+        />
         <SettingsRow label={<Label htmlFor={showToolActivityId}>{t`Show agent steps`}</Label>}
           description={t`Open the available steps and details of each turn by default.`}
           control={<Switch id={showToolActivityId} data-testid="tool-activity-toggle" checked={toolActivity === "expanded"}
@@ -736,12 +705,54 @@ function SettingsPasswordInput({
   );
 }
 
+export function AppearanceSettingsPanel() {
+  const { t } = useLingui();
+  const [appearance, setAppearance] = useState<AppearancePreference>(() =>
+    getUiAppearancePreference(),
+  );
+  const [interfaceSize, updateInterfaceSize] = useState(getInterfaceSize);
+  const interfaceSizeId = useId();
+  return (
+    <div className="rk-general-settings space-y-6">
+      <AppearanceExtras>
+        <SettingsRow
+          label={<Trans>Theme</Trans>}
+          description={t`Light or dark colors. System follows your device.`}
+          control={
+            <AppearancePicker
+              value={appearance}
+              onChange={(next) => {
+                setAppearance(next);
+                setUiAppearance(next);
+              }}
+            />
+          }
+        />
+        <SettingsRow
+          label={<Label htmlFor={interfaceSizeId}>{t`Interface size`}</Label>}
+          control={
+            <OptionSelect
+              id={interfaceSizeId}
+              value={interfaceSize}
+              options={INTERFACE_SIZES.map((value) => ({ value, label: `${value} %` }))}
+              onValueChange={(value) => {
+                updateInterfaceSize(value);
+                setInterfaceSize(value);
+              }}
+            />
+          }
+        />
+      </AppearanceExtras>
+    </div>
+  );
+}
+
 function AppearancePicker({ value, onChange }: { value: AppearancePreference; onChange: (next: AppearancePreference) => void }) {
   const { t } = useLingui();
   const themes = [
-    { id: "system", label: t`System` },
-    { id: "light", label: t`Light` },
-    { id: "dark", label: t`Dark` },
+    { id: "system", icon: Monitor, label: t`System` },
+    { id: "light", icon: Sun, label: t`Light` },
+    { id: "dark", icon: Moon, label: t`Dark` },
   ] as const;
   return (
     <ToggleGroup
@@ -754,27 +765,12 @@ function AppearancePicker({ value, onChange }: { value: AppearancePreference; on
         if (theme) onChange(theme.id);
       }}
     >
-      {themes.map(({ id, label }) => (
-        <ToggleGroupItem key={id} value={id} data-testid={`ui-appearance-${id}`}>
-          <span aria-hidden="true" className="rk-theme-preview">
-            {id !== "dark" && <ThemeSample scheme="light" />}
-            {id !== "light" && <ThemeSample scheme="dark" />}
-            {value === id && <Check className="rk-theme-check size-4" strokeWidth={3} />}
-          </span>
-          {label}
+      {themes.map(({ id, label, icon: Icon }) => (
+        <ToggleGroupItem key={id} value={id} aria-label={label} title={label} data-testid={`ui-appearance-${id}`}>
+          <Icon aria-hidden className="size-4" strokeWidth={1.6} />
         </ToggleGroupItem>
       ))}
     </ToggleGroup>
-  );
-}
-
-// Use the actual sidebar, message and composer tokens for both halves of System.
-function ThemeSample({ scheme }: { scheme: "light" | "dark" }) {
-  return (
-    <span className="rk-theme-sample" data-theme={scheme}>
-      <span className="rk-theme-rail" />
-      <span className="rk-theme-chat"><span /></span>
-    </span>
   );
 }
 

@@ -1,6 +1,17 @@
 import { expect, it } from "vitest";
 import { settingsKeywords, settingsMatch } from "./navigation";
 
+it("indexes theme and fonts separately from language and shortcuts", () => {
+  const appearance = { label: "Appearance", keywords: settingsKeywords.appearance };
+  const general = { label: "General", keywords: settingsKeywords.general };
+  for (const query of ["tema oscuro", "interface size", "fuente código", "fondo chat"]) {
+    expect(settingsMatch(appearance, query)).toBe(true);
+    expect(settingsMatch(general, query)).toBe(false);
+  }
+  expect(settingsMatch(general, "idioma")).toBe(true);
+  expect(settingsMatch(appearance, "idioma")).toBe(false);
+});
+
 it("finds the owner section from translated field names, accents and multiple terms", () => {
   expect(
     settingsMatch({ label: "Models", keywords: settingsKeywords.models }, "LÍMITES tokens"),

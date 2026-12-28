@@ -2530,6 +2530,7 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
     () =>
       ([
         ["general", t`General`],
+        ["appearance", t`Appearance`],
         ["agents", t`Micos`],
         ["models", t`Models`],
         ["notifications", t`Notifications`],

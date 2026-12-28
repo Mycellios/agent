@@ -61,11 +61,13 @@ test("account settings appearance control switches to light mode", async ({ page
   const settings = page.getByTestId("user-settings");
   await expect(settings).toBeVisible();
 
+  await settings.getByTestId("settings-nav-appearance").press("Enter");
   const picker = settings.getByTestId("ui-appearance-select");
+  await expect(picker.getByRole("button", { name: "System", exact: true })).toBeVisible();
   await expect(picker).toBeVisible();
   await captureScreenshot(page, testInfo, "ui-appearance-control");
 
-  await settings.getByTestId("ui-appearance-dark").click();
+  await picker.getByRole("button", { name: "Dark", exact: true }).press("Space");
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
   await captureScreenshot(page, testInfo, "ui-appearance-dark-settings");
 
@@ -96,6 +98,7 @@ test("account settings appearance control switches to light mode", async ({ page
 
   await page.getByTestId("workspace-rail").getByRole("button", { name: "Settings", exact: true }).click();
   await expect(settings).toBeVisible();
+  await settings.getByTestId("settings-nav-appearance").click();
   await settings.getByTestId("ui-appearance-dark").click();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
   await settings.getByRole("button", { name: "Close user settings" }).click();

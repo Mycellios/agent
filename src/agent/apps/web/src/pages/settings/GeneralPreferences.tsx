@@ -42,7 +42,7 @@ function loadInstalledFonts() {
   return fontRequest;
 }
 
-export function AppearanceExtras() {
+export function AppearanceExtras({ children }: { children: React.ReactNode }) {
   const { t } = useLingui();
   const value = useGeneralPreferences();
   const [error, setError] = useState("");
@@ -63,32 +63,35 @@ export function AppearanceExtras() {
   }
   const backgroundKey = scheme === "dark" ? "chatBackgroundDark" : "chatBackgroundLight";
   return <>
-    <SettingsRow label={t`Logo color`} description={t`Personalize the Mycellios logo on this device.`}
-      control={<ColorChoice label={t`Logo color`} value={value.logoColor} swatches onChange={logoColor => save({ logoColor })} />} />
-    <SettingsRow label={t`Chat color`} description={t`Tints your message bubbles on this device.`}
-      control={<ColorChoice label={t`Chat color`} value={value.chatColor} onChange={chatColor => save({ chatColor })} />} />
-    <SettingsRow label={t`Chat background`} description={t`Each theme remembers its own background. Text stays readable.`}
-      control={<ColorChoice label={t`Chat background`} value={value[backgroundKey]} onChange={color => save({ [backgroundKey]: color })} />} />
-    <SettingsRow label={t`Interface font`}
-      control={<OptionSelect aria-label={t`Interface font`} value={value.interfaceFont}
-        options={[...new Set([...INTERFACE_FONTS, ...fonts, value.interfaceFont])].map(font => ({ value: font, label: font === "system-ui" ? t`System default` : font }))}
-        onValueChange={interfaceFont => save({ interfaceFont })} />} />
-    <SettingsRow label={t`Code font`}
-      control={<OptionSelect aria-label={t`Code font`} value={value.codeFont}
-        options={[...new Set([...CODE_FONTS, ...fonts, value.codeFont])].map(font => ({ value: font, label: font === "monospace" ? t`System default` : font }))}
-        onValueChange={codeFont => save({ codeFont })} />} />
-    <div className="py-3">
-      <figure className="rk-chat-canvas rk-appearance-preview rounded-lg border border-border p-3">
-        <figcaption className="mb-2 flex items-center gap-2 text-sm font-medium">
-          <MycelliosWordmark compact />
-          {t`Preview`}
-        </figcaption>
-        <div className="flex flex-col items-start gap-2 text-sm">
-          <span className="rk-appearance-preview-bubble self-end rounded-lg px-3 py-1.5">{t`How do I show “Mycellios” in the console?`}</span>
-          <code className="rounded-md bg-muted px-2 py-1 font-mono">console.log("Mycellios")</code>
-        </div>
-      </figure>
-    </div>
+    <SettingsGroup title={t`Appearance`}>
+      {children}
+      <SettingsRow label={t`Interface font`}
+        control={<OptionSelect aria-label={t`Interface font`} value={value.interfaceFont}
+          options={[...new Set([...INTERFACE_FONTS, ...fonts, value.interfaceFont])].map(font => ({ value: font, label: font === "system-ui" ? t`System default` : font }))}
+          onValueChange={interfaceFont => save({ interfaceFont })} />} />
+      <SettingsRow label={t`Code font`}
+        control={<OptionSelect aria-label={t`Code font`} value={value.codeFont}
+          options={[...new Set([...CODE_FONTS, ...fonts, value.codeFont])].map(font => ({ value: font, label: font === "monospace" ? t`System default` : font }))}
+          onValueChange={codeFont => save({ codeFont })} />} />
+    </SettingsGroup>
+    <SettingsGroup title={t`Chat`}>
+      <SettingsRow label={t`Logo color`} description={t`Personalize the Mycellios logo on this device.`}
+        control={<ColorChoice label={t`Logo color`} value={value.logoColor} swatches onChange={logoColor => save({ logoColor })} />} />
+      <SettingsRow label={t`Chat color`} description={t`Tints your message bubbles on this device.`}
+        control={<ColorChoice label={t`Chat color`} value={value.chatColor} onChange={chatColor => save({ chatColor })} />} />
+      <SettingsRow label={t`Chat background`} description={t`Each theme remembers its own background. Text stays readable.`}
+        control={<ColorChoice label={t`Chat background`} value={value[backgroundKey]} onChange={color => save({ [backgroundKey]: color })} />} />
+    </SettingsGroup>
+    <figure className="rk-chat-canvas rk-appearance-preview rounded-lg border border-border p-3">
+      <figcaption className="mb-2 flex items-center gap-2 text-sm font-medium">
+        <MycelliosWordmark compact />
+        {t`Preview`}
+      </figcaption>
+      <div className="flex flex-col items-start gap-2 text-sm">
+        <span className="rk-appearance-preview-bubble self-end rounded-lg px-3 py-1.5">{t`How do I show “Mycellios” in the console?`}</span>
+        <code className="rounded-md bg-muted px-2 py-1 font-mono">console.log("Mycellios")</code>
+      </div>
+    </figure>
     {error && <p role="alert" className="px-4 py-2 text-sm text-destructive">{error}</p>}
   </>;
 }

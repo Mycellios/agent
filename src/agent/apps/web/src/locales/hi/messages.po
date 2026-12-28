@@ -9290,3 +9290,99 @@ msgstr "यहाँ जाएँ…"
 #: src/pages/settings/GeneralPreferences.tsx
 msgid "How do I show “Mycellios” in the console?"
 msgstr "कंसोल में “Mycellios” कैसे दिखाऊँ?"
+
+#: src/pages/settings/section-description.ts
+msgid "Choose your language and how you send and read messages."
+msgstr "भाषा चुनें और तय करें कि संदेश कैसे भेजने और पढ़ने हैं।"
+
+#: src/pages/settings/section-description.ts
+msgid "Customize the theme, colors, fonts and interface size."
+msgstr "थीम, रंग, फ़ॉन्ट और इंटरफ़ेस का आकार बदलें।"
+
+#: src/pages/settings/section-description.ts
+msgid "Choose which alerts you receive and how they sound."
+msgstr "चुनें कि किन सूचनाओं के लिए कौन सी ध्वनि बजे।"
+
+#: src/pages/settings/section-description.ts
+msgid "Set up dictation, spoken replies and voice services."
+msgstr "बोलकर लिखने, जवाब सुनने और वॉइस सेवाओं की सेटिंग तय करें।"
+
+#: src/pages/settings/section-description.ts
+msgid "Set instructions and preferences for your Micos."
+msgstr "अपने Mico के लिए निर्देश और प्राथमिकताएँ तय करें।"
+
+#: src/pages/settings/section-description.ts
+msgid "Choose what your Micos follow up on and how much they can spend."
+msgstr "तय करें कि आपके Mico किन मामलों पर नज़र रखें और कितना खर्च कर सकें।"
+
+#: src/pages/settings/section-description.ts
+msgid "Choose how to select a model and connect your providers."
+msgstr "मॉडल चुनने का तरीका तय करें और अपने प्रदाताओं को जोड़ें।"
+
+#: src/pages/settings/section-description.ts
+msgid "Control what your Micos remember between conversations."
+msgstr "तय करें कि आपके Mico अलग-अलग बातचीत के बीच क्या याद रखें।"
+
+#: src/pages/settings/section-description.ts
+msgid "Connect MCP servers and manage access to their tools."
+msgstr "MCP सर्वर जोड़ें और उनके टूल का ऐक्सेस प्रबंधित करें।"
+
+#: src/pages/settings/section-description.ts
+msgid "Decide when your Micos need to ask for permission."
+msgstr "तय करें कि आपके Mico को कब अनुमति माँगनी चाहिए।"
+
+#: src/pages/settings/section-description.ts
+msgid "Manage your personal details, security and account activity."
+msgstr "अपनी निजी जानकारी, सुरक्षा और खाते की गतिविधि प्रबंधित करें।"
+
+#: src/pages/settings/section-description.ts
+msgid "Find conversations you removed from the chat list."
+msgstr "चैट सूची से हटाई गई बातचीत खोजें।"
+
+#: src/pages/settings/section-description.ts
+msgid "Check your Credit balance and review your payments."
+msgstr "बचे हुए क्रेडिट और अपने भुगतान देखें।"
+
+#: src/pages/settings/section-description.ts
+msgid "Import or export Micos and their conversations."
+msgstr "Mico और उनकी बातचीत इंपोर्ट या एक्सपोर्ट करें।"
+
+#: src/pages/settings/section-description.ts
+msgid "Add a phone or review connected devices."
+msgstr "फ़ोन जोड़ें या जुड़े हुए डिवाइस देखें।"
+
+#: src/pages/settings/section-description.ts
+msgid "Create keys and manage which apps can use the API."
+msgstr "कुंजियाँ बनाएँ और तय करें कि कौन से ऐप API इस्तेमाल कर सकते हैं।"
+
+#: src/pages/settings/section-description.ts
+msgid "Check your plan and the tokens included each month."
+msgstr "अपना प्लान और हर महीने मिलने वाले टोकन देखें।"
+
+#: src/pages/settings/section-description.ts
+msgid "Review API requests and token usage."
+msgstr "API अनुरोध और टोकन की खपत देखें।"
+
+#: src/pages/settings/section-description.ts
+msgid "Choose how Mycellios starts and runs in the background."
+msgstr "चुनें कि Mycellios कैसे शुरू हो और बैकग्राउंड में कैसे चले।"
+
+#: src/pages/settings/section-description.ts
+msgid "Adjust the size of the island and when it appears."
+msgstr "आइलैंड का आकार और उसके दिखने का समय तय करें।"
+
+#: src/pages/settings/section-description.ts
+msgid "Choose which Micos appear in the dock and where it sits."
+msgstr "चुनें कि डॉक कहाँ दिखे और उसमें कौन से Mico हों।"
+
+#: src/pages/settings/section-description.ts
+msgid "Manage how your Micos use this computer."
+msgstr "तय करें कि आपके Mico इस कंप्यूटर का इस्तेमाल कैसे करें।"
+
+#: src/pages/settings/section-description.ts
+msgid "Check the installed version and available updates."
+msgstr "इंस्टॉल किया गया वर्शन और उपलब्ध अपडेट देखें।"
+
+#: src/pages/settings/section-description.ts
+msgid "Inspect recent runs to troubleshoot issues."
+msgstr "समस्याओं का पता लगाने के लिए हाल में चलाए गए काम देखें।"

@@ -66,10 +66,11 @@ vi.mock("@mycellios/ui-web", () => ({
 
 vi.mock("./AccountSettingsOverlay", () => ({
   ComputerSettingsPanel: () => null,
+  AppearanceSettingsPanel: () => <div data-testid="appearance-panel" />,
   GeneralSettingsPanels: ({ mode }: { mode: string }) => mode === "general" ? (
     <div className="rk-general-settings">
       <h2>Private name</h2>
-      <section data-slot="settings-group"><h3>Appearance</h3><input /></section>
+      <section data-slot="settings-group"><h3>Preferences</h3><input /></section>
       <section data-slot="settings-group" hidden><h3>Hidden</h3></section>
       <section data-slot="settings-section"><h3>Advanced</h3></section>
     </div>
@@ -261,7 +262,7 @@ it("shows one set of account settings, with memory and connections and nothing a
   try {
     expect(container.querySelector('[data-testid="memory-panel"]')?.textContent).toBe("mem0");
     const nav = navIds(container);
-    expect(nav).toEqual(expect.arrayContaining(["general", "memory", "space-mcp", "models", "voice", "confirmations"]));
+    expect(nav).toEqual(expect.arrayContaining(["general", "appearance", "memory", "space-mcp", "models", "voice", "confirmations"]));
     expect(nav.filter((id) => /^space/.test(id))).toEqual(["space-mcp"]);
     expect(nav.slice(nav.indexOf("profile"), nav.indexOf("billing"))).toEqual(["profile", "archived-chats"]);
     await rerender({ archived, currentSpaceId: "home", section: "general" });
@@ -467,6 +468,18 @@ it("starts talking before opening either advanced voice section", async () => {
   }
 });
 
+it("opens the profile from the signed-in account at the foot of the rail", async () => {
+  const { container, cleanup } = await render({ email: "jamie@example.test" });
+  try {
+    const shortcut = container.querySelector<HTMLButtonElement>('[data-testid="settings-profile-shortcut"]')!;
+    expect(shortcut.textContent).toContain("jamie@example.test");
+    await act(async () => shortcut.click());
+    expect(shownSection(container)).toBe("profile");
+  } finally {
+    await cleanup();
+  }
+});
+
 it("opens API keys from General directly", async () => {
   const onSectionChange = vi.fn();
   const view = await render({ section: "general", onSectionChange });
@@ -497,6 +510,12 @@ it("groups authorized destinations and navigates filtered results with the keybo
     expect([...container.querySelectorAll("[data-settings-group] h3")].map(node => node.textContent))
       .toEqual(["Preferences", "Micos and tools", "Account", "API", "This computer"]);
     search.focus();
+    await filter("Chat background");
+    expect(navIds(container)).toEqual(["appearance"]);
+    await key("Enter");
+    expect(shownSection(container)).toBe("appearance");
+    expect(container.querySelector('[data-testid="appearance-panel"]')).not.toBeNull();
+    expect(container.querySelector(".rk-settings-intro")?.textContent).toBeTruthy();
     await filter("Instructions for all Micos");
     expect(navIds(container)).toEqual(["agents"]);
     await filter("proactividad");
@@ -543,7 +562,7 @@ it("jumps to a visible settings heading without navigating or replacing a draft"
     trigger.focus();
     await act(async () => trigger.click());
     const items = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')];
-    expect(items.map(item => item.textContent)).toEqual(["Appearance", "Advanced"]);
+    expect(items.map(item => item.textContent)).toEqual(["Preferences", "Advanced"]);
     await act(async () => items[1]!.click());
     expect(target.scrollIntoView).toHaveBeenCalledWith({ block: "start" });
     expect(document.activeElement).toBe(target);

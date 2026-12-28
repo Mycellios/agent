@@ -6,7 +6,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@mycellios/ui-web/components/ui/dropdown-menu";
-import { ChevronDown, List } from "lucide-react";
+import { List } from "lucide-react";
 import type { RefObject } from "react";
 import { useRef, useState } from "react";
 
@@ -55,17 +55,15 @@ export function SettingsJumpMenu({ page }: { page: RefObject<HTMLDivElement | nu
         render={
           <Button
             variant="ghost"
-            size="sm"
-            className="rk-settings-jump max-w-[42%] @max-3xl/settings-shell:min-h-11"
+            size="icon-sm"
+            className="rk-settings-jump shrink-0 text-muted-foreground @max-3xl/settings-shell:size-11"
             aria-label={t`Jump to…`}
             title={t`Jump to…`}
             data-testid="settings-jump"
           />
         }
       >
-        <span className="truncate">{t`Jump to…`}</span>
-        <ChevronDown aria-hidden size={14} />
-        <List className="rk-settings-jump-icon" aria-hidden size={16} />
+        <List aria-hidden size={16} />
       </DropdownMenuTrigger>
       <DropdownMenuContent
         align="end"
