@@ -22735,3 +22735,43 @@ msgstr "Servidor guardado. No se pudo actualizar la lista."
 #: src/pages/McpServersOverlay.tsx
 msgid "Paste an HTTPS URL without credentials or query parameters, or JSON for one HTTP server with an optional Bearer token."
 msgstr "Pega una URL HTTPS sin credenciales ni parámetros de consulta, o el JSON de un solo servidor HTTP con un token Bearer opcional."
+
+#: src/pages/settings/PasskeyEnrollmentRow.tsx
+msgid "Verification failed. Try again."
+msgstr "La verificación ha fallado. Inténtalo de nuevo."
+
+#: src/pages/settings/PasskeyEnrollmentRow.tsx
+msgid "Passkey creation is unavailable in this browser or account."
+msgstr "Este navegador o esta cuenta no permite crear passkeys."
+
+#: src/pages/settings/PasskeyEnrollmentRow.tsx
+msgid "Could not verify the code. Try again."
+msgstr "No se ha podido verificar el código. Inténtalo de nuevo."
+
+#: src/pages/settings/PasskeyEnrollmentRow.tsx
+msgid "Could not create the passkey. Try again."
+msgstr "No se ha podido crear la passkey. Inténtalo de nuevo."
+
+#: src/pages/settings/PasskeyEnrollmentRow.tsx
+msgid "Create passkey"
+msgstr "Crear passkey"
+
+#: src/pages/settings/PasskeyEnrollmentRow.tsx
+msgid "Email verification code"
+msgstr "Código de verificación por correo"
+
+#: src/pages/settings/PasskeyEnrollmentRow.tsx
+msgid "Send code"
+msgstr "Enviar código"
+
+#: src/pages/settings/PasskeyEnrollmentRow.tsx
+msgid "Verify code"
+msgstr "Verificar código"
+
+#: src/pages/settings/PasskeyEnrollmentRow.tsx
+msgid "Confirm passkey"
+msgstr "Confirmar passkey"
+
+#: src/pages/settings/PasskeyEnrollmentRow.tsx
+msgid "Passkey created."
+msgstr "Passkey creada."

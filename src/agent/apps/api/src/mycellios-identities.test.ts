@@ -13,6 +13,8 @@ const identity = (id: string, provider: string, email?: string) => ({
 
 function fixture({
   sso = true,
+  passkeys = false,
+  confirmed = true,
   identities = [identity("id-email", "email", "owner@example.test"), identity("id-google", "google", "owner@gmail.test")],
   providerUrl = "https://accounts.google.com/o/oauth2/v2/auth?state=authority-state",
 } = {}) {
@@ -22,8 +24,11 @@ function fixture({
     const method = init?.method ?? "GET";
     if (url === "https://www.mycellios.com/public/v1/auth-config")
       return Response.json({ enabled: true, url: "https://www.mycellios.com", anonKey: "public-anon-key" });
-    if (url === `${ISSUER}/settings`) return Response.json({ external: { email: true, google: true, twitter: true } });
-    if (url === `${ISSUER}/user` && method === "GET") return Response.json({ id: "subject", identities });
+    if (url === `${ISSUER}/settings`) return Response.json({ passkeys_enabled: passkeys, external: { email: true, google: true, twitter: true } });
+    if (url === `${ISSUER}/user` && method === "GET") return Response.json({
+      id: "subject", email: "owner@example.test", identities,
+      email_confirmed_at: confirmed ? "2026-12-01T00:00:00Z" : null,
+    });
     if (url.startsWith(`${ISSUER}/user/identities/authorize?`)) return Response.json({ url: providerUrl });
     if (url.startsWith(`${ISSUER}/user/identities/`) && method === "DELETE") return Response.json({});
     return new Response("unexpected", { status: 500 });
@@ -65,6 +70,19 @@ describe("Google and X sign-in in the Agent account", () => {
     const settings = f.transport.mock.calls.find(([url]) => String(url) === `${ISSUER}/settings`)!;
     expect(new Headers(settings[1]?.headers).get("authorization")).toBeNull();
     expect(JSON.stringify(result)).not.toContain("fixture-oidc-session");
+  });
+
+  it("offers enrollment for the verified authority subject even without social providers", async () => {
+    const f = fixture({ passkeys: true, identities: [] });
+    const result = await f.client.mycelliosIdentities.list({ expectedUserId: "owner" });
+    expect(result.passkeyEnrollment).toEqual({ subject: "subject", email: "owner@example.test" });
+    expect(JSON.stringify(result)).not.toContain("fixture-oidc-session");
+  });
+
+  it("never substitutes a linked address for an unconfirmed primary email", async () => {
+    const f = fixture({ passkeys: true, confirmed: false });
+    const result = await f.client.mycelliosIdentities.list({ expectedUserId: "owner" });
+    expect(result.passkeyEnrollment).toBeUndefined();
   });
 
   it("returns to the fixed profile section with the browser's own state", async () => {
