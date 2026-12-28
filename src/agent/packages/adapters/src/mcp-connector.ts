@@ -835,6 +835,10 @@ export class McpConnector implements ConnectorProvider {
     }
   }
 
+  async oauthConnected(server: McpServer, context: AdapterContext): Promise<boolean> {
+    return (await this.oauth?.statusFor(server, context)) === "connected";
+  }
+
   /**
    * Call one tool on a server that is not a Mico tool assignment: a personal memory server
    * (specs/mcp-memory). The caller enforces its own grant. Transport, OAuth, private-endpoint

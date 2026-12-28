@@ -25,7 +25,7 @@ function Activity({ rpc, openChat, roster = { spaceId: "s", bots: [], groups: []
   const [open, setOpen] = useState(false);
   return <>
     <SidebarDecisions state={state} open={open} onOpen={() => setOpen(true)} />
-    <button data-testid="needs-you-overview-open" onClick={() => setOpen(true)} />
+    <button type="button" data-testid="needs-you-overview-open" onClick={() => setOpen(true)} />
     {open && <DecisionList state={state} mobile onSelect={key => {
       const entry = [...state.feed.decisions, ...state.feed.extra].find(row => row.key === key)!;
       setOpen(false); openChat(needsYouItemPath(entry));
@@ -117,6 +117,18 @@ it("prioritizes urgent failures and opens the exact look without exposing its co
   expect(el.textContent).not.toContain("Private message");
   await act(async () => row.click());
   expect(openChat).toHaveBeenCalledWith("/app/bot1?look=run%2Fone");
+});
+
+it.each([
+  ["jmail", "JMail"],
+  ["jchat", "JChat"],
+  ["multiple", "Multiple sources"],
+] as const)("names the %s source on raised looks", async (source, label) => {
+  await render(list({ items: [item({ key: "look:source", kind: "raised_look", level: "today", source })] }));
+  await act(async () => openButton()!.click());
+  const row = el.querySelector("[data-needs-you-item=raised_look]")!;
+  expect(row.textContent).toContain(`Ana · ${label}`);
+  expect(row.getAttribute("aria-label")).toContain(`Ana · ${label}`);
 });
 
 it("says so when nothing needs the person", async () => {

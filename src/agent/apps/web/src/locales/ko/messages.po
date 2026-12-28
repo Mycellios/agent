@@ -9228,8 +9228,14 @@ msgstr "Gmail"
 msgid "Calendar"
 msgstr "캘린더"
 
-msgid "Gmail and Calendar"
-msgstr "Gmail 및 캘린더"
+msgid "Multiple sources"
+msgstr "여러 출처"
+
+msgid "Check read access in Jarvis."
+msgstr "Jarvis에서 읽기 권한을 확인하세요."
+
+msgid "Check a new chat message"
+msgstr "새 채팅 메시지 확인"
 
 msgid "Starting point recorded"
 msgstr "초기 상태 저장됨"

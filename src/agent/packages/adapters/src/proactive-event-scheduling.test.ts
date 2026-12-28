@@ -8,6 +8,10 @@ import {
 import { wakeProactiveEvents } from "./proactive-event-scheduling.js";
 import { evaluateScheduledLook } from "./proactive-look.js";
 
+vi.mock("./proactive-jarvis.js", async (original) => ({
+  ...(await original<typeof import("./proactive-jarvis.js")>()),
+  jarvisAccount: async () => ({ hash: account }),
+}));
 vi.mock("./proactive-look.js", () => ({ evaluateScheduledLook: vi.fn() }));
 vi.mock("./proactive-event-check.js", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./proactive-event-check.js")>()),
@@ -17,7 +21,13 @@ vi.mock("./proactive-event-check.js", async (importOriginal) => ({
 
 const BASE = new Date("2026-12-15T07:40:00.000Z");
 const minutesAfter = (minutes: number) => new Date(BASE.getTime() + minutes * 60_000);
-const scope = { id: "routine", spaceId: "space", userId: "owner", botId: "mico", threadId: "chat" };
+const scope = {
+  id: "routine",
+  spaceId: "space",
+  userId: "owner",
+  botId: "mico",
+  threadId: "chat",
+};
 const account = "a".repeat(64);
 
 function setup() {
@@ -40,8 +50,15 @@ function setup() {
       compareProactiveEventSnapshot(
         previous,
         account,
-        source,
-        { data: { messages: messages.map((id) => ({ id, messageTimestamp: now.toISOString() })) } },
+        source === "jchat" || source === "jmail" ? "gmail" : source,
+        {
+          data: {
+            messages: messages.map((id) => ({
+              id,
+              messageTimestamp: now.toISOString(),
+            })),
+          },
+        },
         now,
       ),
   );
@@ -92,7 +109,11 @@ function setup() {
       findMany: vi.fn(async () => []),
       create: vi.fn(async () => ({ id: "look-run" })),
     },
-    task: { create: vi.fn(async (_args: { data: { prompt: string } }) => ({ id: "look-task" })) },
+    task: {
+      create: vi.fn(async (_args: { data: { prompt: string } }) => ({
+        id: "look-task",
+      })),
+    },
     bot: { update: vi.fn() },
     $transaction: async (fn: (tx: unknown) => Promise<unknown>): Promise<unknown> => fn(db),
   };
@@ -152,7 +173,10 @@ describe("event-enabled proactive scheduling", () => {
 
   it("skips the connector and model when budget is exhausted", async () => {
     const { db, tick, routine } = setup();
-    vi.mocked(evaluateScheduledLook).mockResolvedValue({ run: false, reason: "budget" });
+    vi.mocked(evaluateScheduledLook).mockResolvedValue({
+      run: false,
+      reason: "budget",
+    });
     await tick(0);
     expect(checkProactiveEventSource).not.toHaveBeenCalled();
     expect(db.run.create).not.toHaveBeenCalled();
@@ -171,4 +195,33 @@ describe("event-enabled proactive scheduling", () => {
     expect(db.bot.update).toHaveBeenCalledOnce();
     expect(routine).toMatchObject({ active: false, nextRunAt: null });
   });
+});
+
+it("schedules a Jarvis-only look, grouping both sources without a Google account", async () => {
+  const { db, routine, tick } = setup();
+  Object.assign(routine.bot.micoPreferences.proactive, {
+    eventSources: [],
+    jarvisSources: ["jmail", "jchat"],
+  });
+  vi.mocked(checkProactiveEventSource).mockImplementation(
+    async (_deps, _routine, source, previous, now) => {
+      const at = now.toISOString();
+      return {
+        snapshot: {
+          account,
+          checkedAt: at,
+          seen: [],
+          ...(previous ? { pendingSince: previous.pendingSince ?? at, pending: [account] } : {}),
+        },
+        event: { source, at, outcome: previous ? "changed" : "baseline" },
+      };
+    },
+  );
+  await tick(0);
+  await tick(5);
+  expect(db.run.create).not.toHaveBeenCalled();
+  await tick(10);
+  expect(db.run.create).toHaveBeenCalledTimes(1);
+  expect(db.task.create.mock.calls[0]?.[0].data.prompt).toContain("JMail and JChat");
+  expect(proactiveEventAccount).not.toHaveBeenCalled();
 });

@@ -7,6 +7,8 @@ import {
 } from "@mycellios/core";
 import type { Prisma } from "@mycellios/db";
 import { readNeedsYouStates } from "./needs-you-state.js";
+import { parseProactiveEventState } from "./proactive-event-state.js";
+import { jarvisAccount } from "./proactive-jarvis.js";
 
 export const LOOK_TRIAGE = [
   "Compare what you found with recent messages and open notes. Prioritize a new invitation, decision or risk the person can act on.",
@@ -17,12 +19,30 @@ export const LOOK_TRIAGE = [
   "Keep this classification out of the message. Lead with what happened and any verified deadline.",
 ].join(" ");
 
+export const JARVIS_TRIAGE = [
+  "For verified JMail or JChat records there is one more reason to notify.",
+  "Use attention decision for a new personal reply that gives the owner a concrete choice or requires a response, even without an explicit deadline.",
+  "Examples include a reply confirming limited availability, prices and terms for a requested reservation, or a direct request to confirm a date.",
+  "Do not use decision for newsletters, promotions, generic updates or routine acknowledgements. If nothing needs the person, reply exactly NO_RESPONSE.",
+  "Name who replied, summarize the verified terms that affect the choice and suggest one next step. Never reply to the sender or act for the owner.",
+].join(" ");
+
 export const lookFields = {
   attention: { type: "string", enum: ["today", "deadline", "immediate_risk"] },
   dueAt: { type: "string", description: "Verified deadline with date, time and UTC offset." },
 };
 
-export function immediateLook(args: Record<string, unknown>, now: number): boolean {
+export const jarvisLookFields = {
+  ...lookFields,
+  attention: { ...lookFields.attention, enum: [...lookFields.attention.enum, "decision"] },
+};
+
+export function immediateLook(
+  args: Record<string, unknown>,
+  now: number,
+  hasJarvisMessages = false,
+): boolean {
+  if (args.attention === "decision") return hasJarvisMessages;
   if (args.attention === "immediate_risk") return true;
   if (args.attention !== "deadline" || typeof args.dueAt !== "string") return false;
   if (!/^\d{4}-\d\d-\d\dT\d\d:\d\d(:\d\d(\.\d{1,3})?)?(Z|[+-]\d\d:\d\d)$/.test(args.dueAt))
@@ -31,14 +51,18 @@ export function immediateLook(args: Record<string, unknown>, now: number): boole
   return due > now && due - now <= 4 * 3_600_000;
 }
 
-export type LookSource = "gmail" | "calendar" | "multiple";
+export type LookSource = "gmail" | "calendar" | "jmail" | "jchat" | "multiple";
 
 export function connectorSource(previous: LookSource | undefined, tool: string) {
-  const source = /(?:^|_)gmail_/i.test(tool)
-    ? "gmail"
-    : /(?:^|_)google_?calendar_/i.test(tool)
-      ? "calendar"
-      : undefined;
+  const source = /(?:^|_)jmail_sender_(?:search_threads|read_thread)$/i.test(tool)
+    ? "jmail"
+    : /(?:^|_)jarvis_chat_incoming$/i.test(tool)
+      ? "jchat"
+      : /(?:^|_)gmail_/i.test(tool)
+        ? "gmail"
+        : /(?:^|_)google_?calendar_/i.test(tool)
+          ? "calendar"
+          : undefined;
   if (!source) return previous;
   return previous && source !== previous ? "multiple" : source;
 }
@@ -85,9 +109,19 @@ export async function currentLook(
       createdByTokenName: PROACTIVE_LOOK_SOURCE,
       bot: { archivedAt: null, thread: { id: threadId, archivedAt: null, deleteAfter: null } },
     },
-    select: { id: true },
+    select: { id: true, watchState: true },
   });
   if (!routine) return false;
+  if (run.clientNonce?.startsWith("look-event:")) {
+    // A connection can be replaced while the model is drafting a private summary.
+    const { review, snapshots } = parseProactiveEventState(routine.watchState);
+    if (!review || review.runId !== run.id) return false;
+    for (const source of review.sources) {
+      if (source !== "jmail" && source !== "jchat") continue;
+      const access = await jarvisAccount(tx, run, source).catch(() => null);
+      if (!access || access.hash !== snapshots[source]?.grant) return false;
+    }
+  }
   const recent = await tx.event.findMany({
     where: {
       spaceId,

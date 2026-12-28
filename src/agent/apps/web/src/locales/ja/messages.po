@@ -9426,8 +9426,14 @@ msgstr "Gmail"
 msgid "Calendar"
 msgstr "カレンダー"
 
-msgid "Gmail and Calendar"
-msgstr "Gmail とカレンダー"
+msgid "Multiple sources"
+msgstr "複数のソース"
+
+msgid "Check read access in Jarvis."
+msgstr "Jarvis の読み取り権限を確認してください。"
+
+msgid "Check a new chat message"
+msgstr "チャットの新着メッセージを確認"
 
 msgid "Starting point recorded"
 msgstr "初期状態を保存しました"

@@ -9228,8 +9228,14 @@ msgstr "Gmail"
 msgid "Calendar"
 msgstr "Takvim"
 
-msgid "Gmail and Calendar"
-msgstr "Gmail ve Takvim"
+msgid "Multiple sources"
+msgstr "Birden fazla kaynak"
+
+msgid "Check read access in Jarvis."
+msgstr "Jarvis’te okuma iznini kontrol edin."
+
+msgid "Check a new chat message"
+msgstr "Yeni bir sohbet mesajını kontrol et"
 
 msgid "Starting point recorded"
 msgstr "Başlangıç noktası kaydedildi"

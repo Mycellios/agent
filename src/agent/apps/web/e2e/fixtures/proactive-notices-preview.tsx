@@ -27,8 +27,9 @@ const params = new URLSearchParams(location.search);
 const items = params.has("empty")
   ? []
   : [
-      { ...base, key: "look:urgent", kind: "raised_look", source: "calendar", level: "now" },
-      { ...base, key: "look:later", kind: "raised_look", source: "gmail", level: "today" },
+      { ...base, key: "look:urgent", kind: "raised_look", source: "jmail", level: "now" },
+      { ...base, key: "look:later", kind: "raised_look", source: "jchat", level: "today" },
+      { ...base, key: "look:combined", kind: "raised_look", source: "multiple", level: "today" },
     ];
 let prefs = {
   available: true,
@@ -42,12 +43,23 @@ let prefs = {
   dailyLimit: 24,
   looksToday: 3,
   eventSources: ["gmail"],
-  recentEvents: [{ at: since, source: "gmail", outcome: "changed" }],
+  jarvisName: "Jarvis",
+  jarvisSources: ["jchat"],
+  jarvisAvailable: params.has("revoked") ? ["jmail"] : ["jmail", "jchat"],
+  recentEvents: [
+    { at: since, source: "gmail", outcome: "changed" },
+    { at: since, source: "jmail", outcome: "changed" },
+    { at: since, source: "jchat", outcome: "unavailable" },
+  ],
 };
 const rpc = {
   proactive: {
     status: async () => prefs,
-    update: async (patch: object) => (prefs = { ...prefs, ...patch }),
+    update: async (patch: object) => {
+      document.body.dataset.lookUpdate = JSON.stringify(patch);
+      prefs = { ...prefs, ...patch };
+      return prefs;
+    },
     runNow: async () => ({ runId: "test" }),
   },
   needsYou: {
@@ -56,7 +68,10 @@ const rpc = {
       actions: true,
       held: [],
       items,
-      counts: { now: 1, today: 1 },
+      counts: {
+        now: items.filter((row) => row.level === "now").length,
+        today: items.filter((row) => row.level === "today").length,
+      },
       truncated: false,
       nextCursor: null,
     }),

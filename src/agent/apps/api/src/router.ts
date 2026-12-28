@@ -148,7 +148,7 @@ export interface RouterDeps {
    * is visible (`mcp.servers.test` and the probe after create/update/OAuth). Without it
    * servers are simply never probed from here.
    */
-  mcp?: Pick<McpConnector, "probe"> & Partial<Pick<McpConnector, "callServerTool" | "listServerTools">>;
+  mcp?: Pick<McpConnector, "probe"> & Partial<Pick<McpConnector, "callServerTool" | "listServerTools" | "oauthConnected">>;
   connectors: ConnectorRegistry;
   remoteConnectors?: RemoteConnectorDependencies;
   artifacts: ArtifactStore;

@@ -120,10 +120,82 @@ it("keeps event sources unavailable on older servers and paused until looks resu
   mocked.client = { proactive: { status: vi.fn(async () => state()), update: vi.fn() } } as unknown as RpcClient;
   await render();
   expect(control("Gmail")).toBeNull();
+  expect(control("JMail")).toBeNull();
+  expect(control("JChat")).toBeNull();
   const update = vi.fn();
   mocked.client = { proactive: { status: vi.fn(async () => state({ eventSources: ["calendar"], pausedReason: "inactive" })), update } } as unknown as RpcClient;
   await render();
   expect((control("Calendar") as HTMLButtonElement).disabled).toBe(true);
   expect(el.textContent).toContain("Event checks are paused");
   expect(update).not.toHaveBeenCalled();
+});
+
+it("shows Jarvis choices only for the selected Mico with a connection or a saved source", async () => {
+  const status = vi.fn(async ({ botId }: { botId: string }) => botId === "one"
+    ? state({ enabled: true, eventSources: [], jarvisName: "My Jarvis", jarvisAvailable: ["jmail", "jchat"] })
+    : state({ enabled: true, eventSources: [], jarvisSources: [], jarvisAvailable: [] }));
+  const update = vi.fn();
+  mocked.client = { proactive: { status, update } } as unknown as RpcClient;
+  await render();
+  expect(el.querySelector("fieldset legend")?.textContent).toContain("My Jarvis");
+  for (const source of ["JMail", "JChat"]) {
+    expect(control(source).getAttribute("aria-checked")).toBe("false");
+    expect((control(source) as HTMLButtonElement).disabled).toBe(false);
+  }
+  const pick = control("Choose a Mico") as HTMLSelectElement;
+  await act(async () => { pick.value = "two"; pick.dispatchEvent(new Event("change", { bubbles: true })); });
+  expect(status).toHaveBeenLastCalledWith({ botId: "two" });
+  expect(control("JMail")).toBeNull();
+  expect(control("JChat")).toBeNull();
+  expect(control("Gmail")).not.toBeNull();
+  expect(update).not.toHaveBeenCalled();
+});
+
+it("keeps confirmed Jarvis choices while saving and allows retrying a failed save", async () => {
+  const current = state({
+    enabled: true, eventSources: ["gmail"], jarvisName: "Jarvis", jarvisSources: ["jchat"], jarvisAvailable: ["jmail", "jchat"],
+    recentEvents: [
+      { at: "2026-12-20T10:00:00Z", source: "jmail", outcome: "changed" },
+      { at: "2026-12-20T10:00:00Z", source: "jchat", outcome: "unchanged" },
+    ],
+  });
+  let rejectSave!: (reason: Error) => void;
+  const update = vi.fn()
+    .mockImplementationOnce(() => new Promise((_, reject) => { rejectSave = reject; }))
+    .mockResolvedValueOnce({ ...current, jarvisSources: ["jchat", "jmail"] });
+  mocked.client = { proactive: { status: vi.fn(async () => current), update } } as unknown as RpcClient;
+  await render();
+  await act(async () => control("JMail").click());
+  expect(update).toHaveBeenCalledWith({ botId: "one", jarvisSources: ["jchat", "jmail"] });
+  expect((control("Choose a Mico") as HTMLSelectElement).disabled).toBe(true);
+  expect((control("JChat") as HTMLButtonElement).disabled).toBe(true);
+  expect(control("JMail").getAttribute("aria-checked")).toBe("false");
+  await act(async () => rejectSave(new Error("offline")));
+  expect(el.querySelector('[role="alert"]')?.textContent).toContain("Could not save");
+  expect(control("JMail").getAttribute("aria-checked")).toBe("false");
+  await act(async () => control("JMail").click());
+  expect(control("JMail").getAttribute("aria-checked")).toBe("true");
+  expect(control("JChat").getAttribute("aria-checked")).toBe("true");
+  expect(control("Gmail").getAttribute("aria-checked")).toBe("true");
+  expect(el.querySelector('[role="alert"]')).toBeNull();
+  expect(el.querySelector("details")?.textContent).toContain("JMail · Change detected");
+  expect(el.querySelector("details")?.textContent).toContain("JChat · No change");
+});
+
+it("allows removing a revoked selection while blocking additions and respecting pauses", async () => {
+  const current = state({ enabled: true, eventSources: [], jarvisSources: ["jchat"], jarvisAvailable: [] });
+  const update = vi.fn(async () => ({ ...current, jarvisSources: [] }));
+  mocked.client = { proactive: { status: vi.fn(async () => ({ ...current, pausedReason: "inactive" })), update } } as unknown as RpcClient;
+  await render();
+  expect((control("JChat") as HTMLButtonElement).disabled).toBe(true);
+  expect(control("JChat").getAttribute("aria-checked")).toBe("true");
+  mocked.client = { proactive: { status: vi.fn(async () => current), update } } as unknown as RpcClient;
+  await render();
+  expect((control("JMail") as HTMLButtonElement).disabled).toBe(true);
+  const descriptionId = control("JChat").getAttribute("aria-describedby")!;
+  expect(document.getElementById(descriptionId)?.textContent).toBe("Check read access in Jarvis.");
+  expect((control("JChat") as HTMLButtonElement).disabled).toBe(false);
+  await act(async () => control("JChat").click());
+  expect(update).toHaveBeenCalledExactlyOnceWith({ botId: "one", jarvisSources: [] });
+  expect(control("JChat")).toBeNull();
 });

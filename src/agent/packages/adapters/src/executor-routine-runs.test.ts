@@ -9,7 +9,13 @@ import {
   ROUTINE_FAILURE_SURFACE_ERROR,
   ROUTINE_SILENT_REPLY_GUIDANCE,
 } from "./executor.js";
+import { reviewChanges } from "./proactive-event-check.js";
 import { ROUTINE_RUN_SCHEDULE_UPDATE_ERROR } from "./schedule-tools.js";
+
+vi.mock("./proactive-event-check.js", async (original) => ({
+  ...(await original<typeof import("./proactive-event-check.js")>()),
+  reviewChanges: vi.fn(),
+}));
 
 vi.mock("./computer-lifecycle.js", async (importOriginal) => ({
   ...(await importOriginal<typeof ComputerLifecycleModule>()),
@@ -74,6 +80,8 @@ async function turn(
     routineId?: string | null;
     reply?: string;
     routine?: Record<string, unknown> | null;
+    jarvisOnly?: boolean;
+    discoverTools?: () => Promise<never[]>;
   } = {},
 ) {
   const run = {
@@ -141,6 +149,9 @@ async function turn(
         id: run.botId,
         userId: run.userId,
         name: "Assistant",
+        ...(options.jarvisOnly ? {
+          micoPreferences: { proactive: { enabled: true, every: "daily", jarvisSources: ["jmail"] } },
+        } : {}),
         title: "Assistant",
         description: "Test assistant",
         modelProvider: null,
@@ -243,6 +254,7 @@ async function turn(
   const send=vi.fn(async()=>undefined);
   const executor = createRunExecutor({
     notifications: {send},
+    ...(options.discoverTools ? { connector: { discoverTools: options.discoverTools } } : {}),
     deploymentModelKey: "fixture-model-key",
     contextStrategy: "retrieval",
     prisma,
@@ -394,7 +406,7 @@ describe("routine runs in their own conversation", () => {
     expect(results[0]).toEqual(expect.objectContaining({ error: ROUTINE_FAILURE_SURFACE_ERROR }));
   });
 
-  it.each(["immediate_risk","today"])("routes a scheduled look with %s attention", async attention=>{
+  it.each(["immediate_risk","today","decision"])("routes a scheduled look with %s attention", async attention=>{
     const {send,finalizeRun,results}=await turn(MAIN,{
       trigger:"routine", routine:{...routineRow,threadId:MAIN.id,notify:true,createdByTokenId:null,createdByTokenName:PROACTIVE_LOOK_SOURCE},
       calls:[{name:"scratchpad_add",args:{title:"Decide on the invitation",attention}}],
@@ -405,6 +417,57 @@ describe("routine runs in their own conversation", () => {
     expect(finalized(finalizeRun).proactiveNotice).toMatchObject({notice:now?"look:now:mico":"look:today:mico",interrupt:now});
     if(now) expect(send).toHaveBeenCalledWith(expect.objectContaining({lookRunId:"run-1",title:"Assistant"}),expect.anything());
     else expect(send).not.toHaveBeenCalled();
+  });
+
+  it.each(["jmail", "jchat", "gmail"] as const)(
+    "only interrupts on a verified personal decision from Jarvis (%s)",
+    async (source) => {
+      const allowed = source !== "gmail";
+      vi.mocked(reviewChanges).mockResolvedValueOnce({
+        source, hasJarvisMessages: allowed, prompt: "One desk remains. Can you confirm?",
+      });
+      const discoverTools = vi.fn(async () => []);
+      const { offered, send, finalizeRun } = await turn(MAIN, {
+        trigger: "routine", discoverTools,
+        clientNonce: "look-event:routine-1:2026-11-22T08:00:00.000Z",
+        routine: {
+          ...routineRow, threadId: MAIN.id, notify: true,
+          createdByTokenId: null, createdByTokenName: PROACTIVE_LOOK_SOURCE,
+        },
+        calls: [{ name: "scratchpad_add", args: { title: "Confirm desk", attention: "decision" } }],
+        reply: "Ana has one desk left. Ask her to hold it while you confirm the terms.",
+      });
+      expect(discoverTools).not.toHaveBeenCalled();
+      expect(offered.prompt.includes("Use attention decision")).toBe(allowed);
+      for (const name of ["scratchpad_add", "scratchpad_update"]) {
+        const schema = offered.tools?.find((tool) => tool.name === name)?.inputSchema;
+        expect(JSON.stringify(schema)?.includes('"decision"')).toBe(allowed);
+      }
+      expect(finalized(finalizeRun).proactiveNotice).toMatchObject({
+        interrupt: allowed, notice: `look:${allowed ? "now" : "today"}:${source}`,
+      });
+      if (allowed) {
+        expect(send).toHaveBeenCalledOnce();
+        expect(send).toHaveBeenCalledWith(
+          expect.objectContaining({
+            lookRunId: "run-1", title: "Assistant", body: expect.stringContaining("Ana has one desk left"),
+          }), expect.anything(),
+        );
+      } else expect(send).not.toHaveBeenCalled();
+    },
+  );
+
+  it("does not discover other inboxes in a periodic Jarvis-only look", async () => {
+    const discoverTools = vi.fn(async () => []);
+    const { send } = await turn(MAIN, {
+      trigger: "routine", discoverTools, jarvisOnly: true, reply: "NO_RESPONSE",
+      routine: {
+        ...routineRow, threadId: MAIN.id, notify: true,
+        createdByTokenId: null, createdByTokenName: PROACTIVE_LOOK_SOURCE,
+      },
+    });
+    expect(discoverTools).not.toHaveBeenCalled();
+    expect(send).not.toHaveBeenCalled();
   });
 
   it("checks for new actionable information before interrupting on a proactive look", async () => {
