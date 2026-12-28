@@ -271,8 +271,10 @@
   so older readers cannot serve them after rollback. Verify the password on
   each access and never include report metadata in the prompt.
   After rollback an owner can explicitly publish a separate public link from
-  the older app. Its fresh token must never resolve the protected link. On
-  upgrade, show the public exposure, retire it when reapplying protection or
+  the older app. While both links coexist their tokens must differ. Protecting
+  a public link when no protected link exists keeps the address and requires
+  the password on every subsequent access. On upgrade, show any public link,
+  retire it when reapplying protection or
   moving the protected pin without a password, and revoke both links together.
   Keep the legacy public table writable and the protected-table guard active.
   Verify both generations with scripts/verify-dashboard-db.ts.
