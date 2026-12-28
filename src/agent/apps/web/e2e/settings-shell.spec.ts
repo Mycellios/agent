@@ -4,7 +4,6 @@ import {
   captureScreenshot,
   completeOnboarding,
   connectSettingsTestModel,
-  openIntegrations,
   openUserSettings,
   rpc,
   signup,
@@ -173,7 +172,7 @@ test("settings shell is two-pane and deep-links Models Memory Voice Usage", asyn
 
   await openUserSettings(page, "voice");
   await expect(settings).toHaveAttribute("data-settings-section", "voice");
-  await expect(settings.getByTestId("voice-settings")).toBeVisible();
+  await expect(settings.getByTestId("voice-settings").getByRole("combobox", { name: "Voice source" })).toBeVisible();
   await captureScreenshot(page, testInfo, "settings-shell-voice");
 
   await page.getByRole("button", { name: "Close voice settings" }).click();
@@ -203,9 +202,11 @@ test("Honcho memory settings empty and filled", async ({ page }, testInfo) => {
   await expect(memory.getByRole("button", { name: "Connect", exact: true })).toBeDisabled();
   await page.setViewportSize({ width: 1280, height: 900 });
   await captureScreenshot(page, testInfo, "memory-honcho-empty");
-  await memory.getByLabel("API key", { exact: true }).fill("hch-test-key");
   await memory.getByLabel("Workspace", { exact: true }).fill("team-notes");
   const userPeer = memory.getByLabel("User peer", { exact: true });
+  const apiKey = memory.getByLabel("API key", { exact: true });
+  await apiKey.pressSequentially("hch-test-key");
+  await expect(apiKey).toHaveValue("hch-test-key");
   await userPeer.fill("bot-123");
   await expect(userPeer).toHaveAttribute("aria-invalid", "true");
   await expect(
@@ -298,13 +299,16 @@ test("shell overlays open from the URL and keep it in sync", async ({ page }, te
 
   await page.setViewportSize({ width: 1280, height: 900 });
   // Integrations open inside Hifa Store, whose section lives in the URL.
-  await openIntegrations(page);
+  await page.getByTestId("workspace-rail").getByRole("button", { name: "Hifa Store", exact: true }).press("Enter");
+  await page.getByRole("navigation", { name: "Marketplace sections" })
+    .getByRole("button", { name: "Integrations", exact: true }).press("Enter");
+  await expect(page.getByTestId("marketplace-workspace")).toBeVisible();
   await expect(page).toHaveURL(
     (url) => url.searchParams.get("view") === "marketplace" && url.searchParams.get("market") === "apps",
   );
 });
 
-test("usage lists spend per model", async ({ page }, testInfo) => {
+test("profile reports the main model and token usage by Mico", async ({ page }, testInfo) => {
   const stamp = Date.now();
   await signup(page, `usage-models-${stamp}@mycellios.test`, "password12", "Usage");
   await completeOnboarding(page);
@@ -320,8 +324,11 @@ test("usage lists spend per model", async ({ page }, testInfo) => {
 
   await page.goto("/app?settings=usage");
   const usage = page.getByTestId("usage-settings");
-  await expect(usage.getByRole("columnheader", { name: "Model" })).toBeVisible();
-  await expect(usage.locator("tbody tr")).not.toHaveCount(0);
+  await expect(page.getByTestId("user-settings").getByText("settings-preview", { exact: true })).toBeVisible();
+  const coordinator = usage.getByTestId("agent-usage-row").filter({ hasText: "Coordinator" });
+  await expect(coordinator.getByText("Total tokens", { exact: true })).toBeVisible();
+  await expect(coordinator.locator("dd").first()).toHaveText(/^[1-9]/);
+  await expect(coordinator.getByRole("term").filter({ hasText: "AI cost" })).toBeVisible();
   await captureScreenshot(page, testInfo, "settings-usage-models");
 });
 

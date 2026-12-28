@@ -94,7 +94,7 @@ test("account settings appearance control switches to light mode", async ({ page
     .locator("code")
     .filter({ hasText: "shared/PROJECT_CHECKPOINT_WRAPUP.md" });
   await expect(inlinePath).toBeVisible({ timeout: 30_000 });
-  await expect(inlinePath).toHaveCSS("color", "rgb(28, 28, 28)");
+  await expect(inlinePath).toHaveCSS("color", "rgb(10, 10, 12)");
   await captureScreenshot(page, testInfo, "inline-code-light");
 
   await page.getByTestId("workspace-rail").getByRole("button", { name: "Settings", exact: true }).click();
