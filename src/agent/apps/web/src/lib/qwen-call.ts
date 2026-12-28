@@ -233,7 +233,9 @@ export async function connectQwenCall(options: Options): Promise<RealtimeCallCon
             return;
           }
           const retryable = code === 1006 || (monitored && code === 4100) || (reconnecting && code === 1013);
-          if (!retryable || !ready || !link || retries >= 6) return close(code === 4009 ? "duration" : code === 4008 ? "credits" : "lost", code);
+          // A one-sided network loss leaves the old peer attached until the
+          // relay's 10 s idle deadline. Allow retries on both sides of it.
+          if (!retryable || !ready || !link || retries >= (monitored ? 10 : 6)) return close(code === 4009 ? "duration" : code === 4008 ? "credits" : "lost", code);
           if (!reconnecting) {
             invalidate();
             tools.interrupt();
@@ -241,7 +243,7 @@ export async function connectQwenCall(options: Options): Promise<RealtimeCallCon
             hangingUp = false;
             stopAudio();
             hooks.reconnecting?.(true);
-            timer = setTimeout(() => close("lost"), 9000);
+            timer = setTimeout(() => close("lost"), monitored ? 17_000 : 9000);
           }
           url.searchParams.set("resume", link);
           retry = setTimeout(open, Math.min(2000, 200 * 2 ** retries++));
@@ -314,7 +316,7 @@ export async function connectQwenCall(options: Options): Promise<RealtimeCallCon
               clearTimeout(timer);
               for (const frame of unsent) ws.send(frame);
               for (const packet of pending.values()) send(packet);
-              if (serial) send({ type: "resume_delivery" });
+              if (serial) send({ type: "resume_delivery", running: [...runningTools] });
               unsent.length = 0;
               monitor();
               resumeAudio();

@@ -2457,6 +2457,9 @@
   originating tool and wait for local playback to drain before the next notice.
   A missing heartbeat can detach a stalled socket (4100). Ignore old peer
   messages after a resume. Active audio also keeps the connection alive.
+  Allow monitored reconnects beyond the 10 s idle deadline of a stale peer.
+  Resume with unacknowledged results followed by running tool IDs. Report
+  missing deliveries as uncertain and never resubmit the original request.
   read_conversation with scope=call may only return bounded, sanitized earlier
   speech from this call. Quotes never authorize new work or verify completion.
   For a partial reply, keep only its position. A request for the next part

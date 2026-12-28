@@ -624,7 +624,25 @@ export class QwenCall {
         }, 750);
         return;
       }
-      if (this.serial && message.type === "resume_delivery") return this.flushNotice();
+      if (this.serial && message.type === "resume_delivery") {
+        // The client flushes unacknowledged results before this marker.
+        // A tool absent from both batches may have gone down the dead socket.
+        // Never resubmit a write or treat the earlier speech as new consent.
+        if (Array.isArray(message.running) && message.running.length <= queueLimit) {
+          const running = new Set(message.running);
+          let missing = false;
+          for (const id of this.orphaned) {
+            if (running.has(id)) continue;
+            this.orphaned.delete(id);
+            missing = true;
+          }
+          if (missing) {
+            if (this.notices.length >= queueLimit) return this.close(1008);
+            this.notices.push({ text: "UNCERTAIN: delivery of a request was interrupted. Tell the person to check the chat. Do not resend it." });
+          }
+        }
+        return this.flushNotice();
+      }
       if (message.type === "notice" && typeof message.text === "string" &&
           (this.serial ? this.dueIds.delete(message.id) : this.noticesDue > 0)) {
         if (!this.serial) this.noticesDue--;

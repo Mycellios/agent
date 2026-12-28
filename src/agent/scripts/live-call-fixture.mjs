@@ -28,6 +28,8 @@ class Provider extends EventEmitter {
   probes = 0;
   droppedProbes = 0;
   unresponsivePeer;
+  lostClose;
+  busyResumes = 0;
   receipts = [];
   spoken = [];
   finished = [];
@@ -58,6 +60,11 @@ class Provider extends EventEmitter {
   }
 
   attach(socket, resume) {
+    if (resume && this.link.attached("home", resume)) {
+      this.busyResumes++;
+      socket.close(1013);
+      return;
+    }
     this.peer = socket;
     if (resume) {
       assert.equal(this.link.resume(socket, "home", resume), true);
@@ -86,7 +93,7 @@ class Provider extends EventEmitter {
       this.call.receive(bytes.toString(), socket);
     });
     socket.on("close", (code) => {
-      if (!this.link.owns(socket)) return;
+      if (socket === this.lostClose || !this.link.owns(socket)) return;
       this.call.disconnected();
       this.link.detach(socket, code);
     });

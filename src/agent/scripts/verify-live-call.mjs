@@ -161,9 +161,13 @@ async function soak() {
     if (i === 11 || i === 31 || i === 52) {
       // Also exercise a connection that still accepts PCM but no longer
       // returns heartbeats. Only retire the old socket, never the new one.
+      // Simulate the browser seeing a disconnect while the relay still
+      // believes the original peer is alive until its idle deadline.
+      if (i === 11) session.lostClose = session.peer;
       if (i === 31) session.unresponsivePeer = session.peer;
       else session.peer.terminate();
-      await check(() => session.resumes, i === 11 ? 1 : i === 31 ? 2 : 3, i === 31 ? 20_000 : 6000);
+      await check(() => session.resumes, i === 11 ? 1 : i === 31 ? 2 : 3, i === 52 ? 6000 : 20_000);
+      if (i === 11) assert.ok(session.busyResumes >= 6);
       if (i === 31) assert.equal(session.droppedProbes, 4);
     }
     session.speak("Continuemos con el punto " + i);
@@ -219,6 +223,7 @@ async function soak() {
     jobs,
     resumes: session.resumes,
     probes: session.probes,
+    busyResumes: session.busyResumes,
     responses: session.responses,
     reports: session.finished[0].reports,
   });

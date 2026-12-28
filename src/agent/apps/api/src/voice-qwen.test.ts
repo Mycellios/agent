@@ -817,6 +817,23 @@ it("accepts the result of the same job after on-screen input, without repeating 
   call.close();
 });
 
+it.each([true, false])("reconciles an interrupted tool once on resume (still running: %s)", running => {
+  const { call, tool, cost, upstream } = fixture(undefined, false, 30, true);
+  tool();
+  cost(0.001);
+  call.disconnected();
+  call.reattached();
+  const marker = JSON.stringify({ type: "resume_delivery", running: running ? ["ask"] : [] });
+  call.receive(marker);
+  call.receive(marker);
+  call.receive(JSON.stringify({ type: "result", id: "ask", output: "REPLY: confirmed", seq: 1 }));
+  const sent = upstream.send.mock.calls.map(([raw]) => raw);
+  expect(sent.filter(raw => raw.includes("UNCERTAIN:"))).toHaveLength(running ? 0 : 1);
+  expect(sent.filter(raw => raw.includes("REPLY: confirmed"))).toHaveLength(running ? 1 : 0);
+  expect(sent.filter(raw => raw.includes("response.create"))).toHaveLength(1);
+  call.close();
+});
+
 it("delivers an orphaned result after fresh speech, without submitting a second provider tool output", () => {
   const { call, emit, cost, tool, upstream } = fixture(undefined, false, 30, true);
   tool();

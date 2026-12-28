@@ -297,6 +297,40 @@ it("finishes a tool once across a socket gap and acknowledges playback only afte
   } finally { vi.unstubAllGlobals(); vi.useRealTimers(); }
 });
 
+it("waits out the stale peer idle deadline and reports only running tools on resume", async () => {
+  vi.useFakeTimers();
+  const { sockets, hooks } = mockAudio();
+  try {
+    const get = vi.fn(() => new Promise<null>(() => {}));
+    const starting = connectQwenCall({
+      botId: "mico", micoName: "Mico", callId: "call", hooks, rpc: { threads: { get } } as never, greeting: false,
+    });
+    await vi.advanceTimersByTimeAsync(0);
+    const first = sockets[0]!;
+    first.onmessage({ data: '{"type":"ready","serial":true,"link":"live","heartbeat":true}' });
+    const controller = await starting;
+    first.onclose({ code: 1006 });
+    for (const wait of [200, 400, 800, 1600, 2000, 2000, 2000]) {
+      await vi.advanceTimersByTimeAsync(wait);
+      sockets.at(-1)!.onclose({ code: 1013 });
+    }
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(sockets).toHaveLength(9);
+    const second = sockets.at(-1)!;
+    expect(second.url.searchParams.get("resume")).toBe("live");
+    second.onmessage({ data: '{"type":"resumed"}' });
+    expect(hooks.ended).not.toHaveBeenCalled();
+    second.onmessage({ data: '{"type":"tool","id":"lookup","name":"read_conversation","args":"{}"}' });
+    second.onclose({ code: 1006 });
+    await vi.advanceTimersByTimeAsync(200);
+    const third = sockets.at(-1)!;
+    third.onmessage({ data: '{"type":"resumed"}' });
+    expect(third.send).toHaveBeenCalledWith('{"type":"resume_delivery","running":["lookup"]}');
+    expect(get).toHaveBeenCalledOnce();
+    controller.close();
+  } finally { vi.unstubAllGlobals(); vi.useRealTimers(); }
+});
+
 it.each(["frozen", "congested", "muted"])("recovers a %s socket without a browser close event or a second reservation", async mode => {
   vi.useFakeTimers();
   const { mic, sockets, hooks, track } = mockAudio();
