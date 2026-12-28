@@ -270,6 +270,12 @@
   submit a same-origin form. Keep protected tokens out of the public share table
   so older readers cannot serve them after rollback. Verify the password on
   each access and never include report metadata in the prompt.
+  After rollback an owner can explicitly publish a separate public link from
+  the older app. Its fresh token must never resolve the protected link. On
+  upgrade, show the public exposure, retire it when reapplying protection or
+  moving the protected pin without a password, and revoke both links together.
+  Keep the legacy public table writable and the protected-table guard active.
+  Verify both generations with scripts/verify-dashboard-db.ts.
   Render inline only the listed
   safe types; everything else downloads. Verify artifact-shares and
   ArtifactShareButton tests plus scripts/verify-artifact-shares-db.ts.
