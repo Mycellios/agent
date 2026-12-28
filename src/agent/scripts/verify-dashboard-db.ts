@@ -123,8 +123,10 @@ try {
   await system.space.create({ data: { id: space, organizationId: org, name: "Synthetic" } });
   const owner = { userId: randomUUID(), spaceId: space } as Actor;
   const other = { userId: randomUUID(), spaceId: space } as Actor;
-  const roles = await runAsTenant(owner, () =>
-    prisma.$queryRaw`SELECT rolname, rolsuper, rolbypassrls FROM pg_roles WHERE rolname = current_user`,
+  const roles = await runAsTenant(
+    owner,
+    () =>
+      prisma.$queryRaw`SELECT rolname, rolsuper, rolbypassrls FROM pg_roles WHERE rolname = current_user`,
   );
   assert.deepEqual(roles, [{ rolname: "share_test", rolsuper: false, rolbypassrls: false }]);
   console.log("Verified share_test runtime role without superuser or RLS bypass");
