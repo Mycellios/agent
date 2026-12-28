@@ -9472,3 +9472,23 @@ msgstr "Neuigkeiten im Postfach ansehen"
 
 msgid "Check a calendar update"
 msgstr "Kalenderänderung ansehen"
+
+#: src/pages/McpServersOverlay.tsx
+msgid "Add and connect"
+msgstr "Hinzufügen und verbinden"
+
+#: src/pages/McpServersOverlay.tsx
+msgid "Paste an HTTPS URL or MCP JSON"
+msgstr "HTTPS-URL oder MCP-JSON einfügen"
+
+#: src/pages/McpServersOverlay.tsx
+msgid "Advanced · Access token included"
+msgstr "Erweitert · Zugriffstoken enthalten"
+
+#: src/pages/McpServersOverlay.tsx
+msgid "Server saved. Could not refresh the list."
+msgstr "Server gespeichert. Die Liste konnte nicht aktualisiert werden."
+
+#: src/pages/McpServersOverlay.tsx
+msgid "Paste an HTTPS URL without credentials or query parameters, or JSON for one HTTP server with an optional Bearer token."
+msgstr "Füge eine HTTPS-URL ohne Anmeldedaten oder Abfrageparameter ein oder die JSON-Konfiguration für einen einzelnen HTTP-Server mit optionalem Bearer-Token."

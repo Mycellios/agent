@@ -2,7 +2,14 @@ import { LoadingSkeleton } from "../components/LoadingSkeleton";
 import { TailscaleConnections } from "./TailscaleConnections";
 import { XReplies } from "./XReplies";
 import { SharedComposioRetired } from "./SharedComposioRetired";
-import { BUILTIN_CONNECTOR, BUILTIN_INTEGRATIONS, builtinConnection, builtinServer, builtinServers, integrationCatalog, type BuiltinIntegration } from "./marketplace/builtin-integrations";
+import {
+  BUILTIN_CONNECTOR,
+  BUILTIN_INTEGRATIONS,
+  builtinConnection,
+  builtinServers,
+  integrationCatalog,
+  type BuiltinIntegration,
+} from "./marketplace/builtin-integrations";
 import { BuiltinDetailConnected } from "./marketplace/BuiltinDetailConnected";
 import { BuiltinConnectBody } from "./marketplace/BuiltinConnectBody";
 import { connectBuiltinIntegration, removeBuiltinAccount, renameBuiltinAccount, type BuiltinConnectOptions } from "../lib/connect-builtin-integration";
@@ -20,12 +27,10 @@ import type {
 } from "@mycellios/contracts";
 import { CONNECTION_LABEL_MAX_LENGTH } from "@mycellios/contracts";
 import {
-  buildFeaturedConnectorTiles,
   CONNECTION_CATALOG_PAGE_SIZE,
   catalogItemAccounts,
   catalogItemKey,
   connectCatalogItem,
-  filterConnectionCatalogItems,
   humanizeToolName,
   isCatalogItemConnected,
 } from "@mycellios/core";
@@ -47,7 +52,7 @@ import {
   NativeSelectOption,
 } from "@mycellios/ui-web";
 import { queryOptions, skipToken, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ChevronLeft, Plus, Search, X } from "lucide-react";
+import { ChevronLeft, Plus, Search } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { IntegrationSetup } from "../components/integrations/IntegrationSetup";
 import { connectedAppMarks } from "../lib/connected-apps";
@@ -102,7 +107,6 @@ function markConnected(
 
 export function PluginsOverlay({
   onConnectedAppsChange,
-  onClose,
   onOpenMcp,
   onOpenWhatsAppLink,
   onStartChat,
@@ -1552,15 +1556,19 @@ export function PluginsOverlay({
                         </div>
                       ))}
                       {onOpenMcp && mcpServers.length === 0 && !mcpError ? (
-                        <Button
-                          type="button"
-                          variant="link"
-                          size="xs"
-                          className="mt-2 px-0 text-muted-foreground"
+                        <DialogClose
+                          render={
+                            <Button
+                              type="button"
+                              variant="link"
+                              size="xs"
+                              className="mt-2 px-0 text-muted-foreground"
+                            />
+                          }
                           onClick={onOpenMcp}
                         >
                           <Trans>Manage MCP servers</Trans>
-                        </Button>
+                        </DialogClose>
                       ) : null}
                     </div>
                   </div>
