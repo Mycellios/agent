@@ -3599,6 +3599,12 @@
   local Better Auth credentials. Offer registration only after fresh email
   verification, before continuing OAuth. Both registration calls use that same
   session. Skipping or cancelling must never grant OAuth consent.
+  Profile → Sign-in methods also enrolls hosted passkeys. Use the verified
+  primary email and subject from the signed-in authority, never a linked address.
+  Require Turnstile and a fresh code without creating a user or replacing the
+  current session. Recheck the account before completing WebAuthn. Keep the
+  challenge script and frame scoped to the hosted web policy. Check
+  mycellios-identities, SignInMethodsSettings, passkey and content-security-policy tests.
   The fixed /oauth/consent?request_code=1 page
   only sends email codes. Keep verification, OAuth and consent in the original window.
   On hosted email-code sign-in, mount Turnstile only after an explicit send or

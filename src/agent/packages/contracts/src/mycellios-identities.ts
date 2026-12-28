@@ -27,6 +27,11 @@ export type MycelliosIdentity = z.infer<typeof MycelliosIdentitySchema>;
 export const MycelliosSignInMethodsSchema = z.object({
   /** Providers the authority currently offers for linking. */
   available: z.object({ google: z.boolean(), twitter: z.boolean() }),
+  /** Verified account at the hosted authority. Never use a linked provider's email. */
+  passkeyEnrollment: z.object({
+    subject: z.string().min(1).max(128),
+    email: z.string().email().max(320),
+  }).optional(),
   /** Every sign-in method of the account, so the last one is never removed. */
   identities: z.array(MycelliosIdentitySchema).max(50),
 });
