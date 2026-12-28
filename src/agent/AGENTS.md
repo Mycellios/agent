@@ -232,6 +232,8 @@
   tests and scripts/verify-hosted-webs-db.ts.
 
 - The personal Dashboard uses the dashboard tool in owner-initiated private chats.
+  Keep the chat tool schema compact for 32k contexts. Return examples on the
+  help action and validate full writes with DashboardAction before saving.
   Keep panel versions bound to the original run, Mico, conversation, owner and Space.
   Only the owner shares a fixed report version through the artifact controls. Live
   counts for messages, completed runs, model calls and open task chats refresh
