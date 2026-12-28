@@ -235,6 +235,10 @@
   Keep the chat tool schema compact for 32k contexts. Return examples on the
   help action and validate full writes with DashboardAction before saving.
   Keep panel versions bound to the original run, Mico, conversation, owner and Space.
+  The Dashboard uses the existing private chat and composer. Resolve card actions
+  against the original Mico and conversation in the current Space. Never redirect
+  a missing source to another chat or send a suggested draft automatically.
+  Preserve the conversation and board state when folding chat or switching mobile views.
   Only the owner shares a fixed report version through the artifact controls. Live
   counts for messages, completed runs, model calls and open task chats refresh
   without model calls or shell commands. Keep the dashboard snapshot header

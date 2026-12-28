@@ -22,15 +22,61 @@ let items = data.map((_, i) => ({
   familyId: String(i),
   version: i === 5 && params.has("next") ? 2 : 1,
   createdAt: "2026-12-24T13:34:00Z",
-  botId: "mico",
-  threadId: "original",
-  task: true,
+  botId: params.has("missing") && i === 0 ? "removed" : "mico",
+  threadId: i === 1 ? "primary" : "original",
+  task: i !== 1,
   liveValue: 18,
 }));
 let link: unknown = null;
 const routine = { id: "weekly", name: "Resumen de lecturas", active: true, crons: ["0 9 * * 1"], timezone: "Europe/Madrid" };
 let family: string | undefined;
+function bindChat(botId: string, taskThreadId?: string) {
+  const threadId = taskThreadId ?? "primary";
+  return {
+    ...client,
+    threads: {
+      queueState: async () => ({ messages: [] }),
+      head: async () => ({ threadId, cursor: 1 }),
+      get: async () => ({
+        botId, threadId: document.body.dataset.mismatch ? "other" : threadId, cursor: 1,
+        messages: [
+          ...(!taskThreadId ? Array.from({ length: 30 }, (_, index) => ({
+            id: "earlier-" + index, role: "bot", blocks: [{ kind: "text", text: "Resumen de la edición " + (index + 1) }],
+          })) : []),
+          { id: "a", role: "user", blocks: [{ kind: "text", text: "¿Cómo va el boletín esta semana?" }] },
+          { id: "b", role: "bot", blocks: [{ kind: "text", text: "El domingo fue el día con más lecturas. He dejado el desglose en el panel." }] },
+        ],
+        activeRuns: [], run: null,
+      }),
+      markRead: async () => ({}),
+      subscribe: async function* (_: unknown, { signal }: { signal: AbortSignal }) {
+        await new Promise<void>(resolve => {
+          signal.addEventListener("abort", () => resolve(), { once: true });
+          Object.assign(window, { streamTurn: resolve });
+        });
+        if (signal.aborted) return;
+        yield { type: "thread.progress", seq: 2, threadId, payload: { text: "Revisando el boletín…" }, runId: "turn" };
+        await new Promise<void>(resolve => {
+          signal.addEventListener("abort", () => resolve(), { once: true });
+          Object.assign(window, { finishTurn: () => {
+            items = items.map(item => item.familyId === "1" ? { ...item, id: "changed", version: 2 } : item);
+            resolve();
+          } });
+        });
+        if (!signal.aborted) yield { type: "agent.tool.completed", seq: 3, threadId, payload: { name: "dashboard", outcome: "succeeded" }, runId: "turn" };
+      },
+      send: async (input: object) => {
+        Object.assign(window, { panelReply: { ...input, taskThreadId } });
+        return { runId: "turn" };
+      },
+    },
+  } as unknown as RpcClient;
+}
 const client = {
+  development: {
+    list: async () => [{ threadId: "original", title: "Boletín semanal" }],
+    open: async () => ({ threadId: "created" }),
+  },
   artifacts: {
     getShare: async () => link,
     share: async ({ artifactId, password }: { artifactId: string; password?: string | null }) =>
@@ -100,8 +146,8 @@ const client = {
     },
     getById: async ({ artifactId }: { artifactId: string }) => ({
       id: artifactId,
-      botId: "mico",
-      contentBase64: data[artifactId === "v2" ? 5 : Number(artifactId)],
+      botId: params.has("missing") && artifactId === "0" ? "removed" : "mico",
+      contentBase64: data[artifactId === "changed" ? 2 : artifactId === "v2" ? 5 : Number(artifactId)],
     }),
     remove: async ({ artifactId }: { artifactId: string }) => {
       items = items.filter((i) => i.id !== artifactId);
@@ -127,7 +173,8 @@ void bootstrapI18n(lang).then(() =>
               <DashboardWorkspace
                 client={client}
                 scope="fixture"
-                bots={[{ id: "mico", name: "Ada" }]}
+                bots={[{ id: "mico", name: "Ada" }, { id: "other", name: "Leo" }]}
+                bindChat={bindChat}
                 onCreateBot={() => {}}
                 onOpenNavigation={() => {}}
               />

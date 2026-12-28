@@ -150,23 +150,7 @@ export function SideConversationView({ botId, threadId, title, micoName, client,
     </div>}
     <div ref={scroller} className="rk-scroll flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto px-3 py-3" data-testid="side-conversation-messages">
       {!snapshot && !loadError ? <Spinner className="m-auto" aria-label={t`Loading…`} /> : null}
-      {snapshot?.messages.map(message => {
-        const blocks = message.blocks.filter(block => block.kind === "text" || block.kind === "ask" || block.kind === "progress"
-          || block.kind === "file" || block.kind === "image");
-        if (!blocks.length) return null;
-        return <div key={message.id} data-message-role={message.role}
-          className={message.role === "user" ? "ms-8 self-end rounded-2xl bg-chat-user px-3 py-2 text-sm text-chat-user-foreground" : "me-4 text-sm"}>
-          {blocks.map((block, index) => block.kind === "text"
-            ? <div key={index} dir="auto" className="wrap-anywhere"><ChatMarkdown>{block.text}</ChatMarkdown></div>
-            : block.kind === "progress" ? <p key={index} className="text-xs text-muted-foreground" dir="auto">{block.text}</p>
-            : block.kind === "ask" ? <AskCard key={index} block={block as AskBlock}
-                canAnswer={answerable.has(message.id) && block.status !== "answered"}
-                canDismiss={answerable.has(message.id) && block.status !== "answered" && block.input === "secret"}
-                onAnswer={(text, username) => answer(message, text, username)}
-                onDismiss={() => answer(message, "", undefined, true)} />
-            : <p key={index} className="text-xs text-muted-foreground" dir="auto">{"name" in block ? block.name : null}</p>)}
-        </div>;
-      })}
+      {snapshot && <SideMessages snapshot={snapshot} answerable={answerable} answer={answer} />}
       {working ? <p role="status" className="text-xs text-muted-foreground">{t`${micoName} is working…`}</p> : null}
       {loadError ? <p role="alert" className="text-xs text-destructive">{loadError}
         <Button size="xs" variant="ghost" onClick={() => setRevision(value => value + 1)}>{t`Retry`}</Button></p> : null}
@@ -187,4 +171,31 @@ export function SideConversationView({ botId, threadId, title, micoName, client,
       </div>
     </form>
   </div>;
+}
+
+export function SideMessages({ snapshot, answerable, dismissable, answer }: {
+  snapshot: ThreadSnapshot;
+  answerable: Set<string>;
+  dismissable?: Set<string>;
+  answer: (message: ThreadMessage, text: string, username?: string, dismiss?: boolean) => Promise<void>;
+}) {
+  return snapshot.messages.map(message => {
+        const blocks = message.blocks.filter(block => block.kind === "text" || block.kind === "ask" || block.kind === "progress"
+          || block.kind === "file" || block.kind === "image");
+        if (!blocks.length) return null;
+        return <div key={message.id} data-message-role={message.role}
+          className={message.role === "user" ? "ms-8 self-end rounded-2xl bg-chat-user px-3 py-2 text-sm text-chat-user-foreground" : "me-4 text-sm"}>
+          {blocks.map((block, index) => block.kind === "text"
+            ? <div key={index} dir="auto" className="wrap-anywhere"><ChatMarkdown>{block.text}</ChatMarkdown></div>
+            : block.kind === "progress" ? <p key={index} className="text-xs text-muted-foreground" dir="auto">{block.text}</p>
+            : block.kind === "ask" ? <AskCard key={index} block={block as AskBlock}
+                canAnswer={answerable.has(message.id) && block.status !== "answered"}
+                messageId={message.id}
+                isRunUser={dismissable?.has(message.id)}
+                canDismiss={dismissable?.has(message.id) ?? (answerable.has(message.id) && block.status !== "answered" && block.input === "secret")}
+                onAnswer={(text, username) => answer(message, text, username)}
+                onDismiss={() => answer(message, "", undefined, true)} />
+            : <p key={index} className="text-xs text-muted-foreground" dir="auto">{"name" in block ? block.name : null}</p>)}
+        </div>;
+      });
 }
