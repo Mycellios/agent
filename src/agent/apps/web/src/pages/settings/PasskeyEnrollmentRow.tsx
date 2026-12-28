@@ -61,7 +61,6 @@ export function PasskeyEnrollmentRow({ identity, accountId }: { identity: Enroll
       if (passkeyEnrollment?.subject !== identity.subject || passkeyEnrollment.email !== identity.email) throw new Error("Sign-in changed");
     };
     let codeAccepted = false;
-    let codeConsumed = false;
     setBusy(true); setError("");
     try {
       if (phase === "idle" || phase === "done") {
@@ -82,7 +81,6 @@ export function PasskeyEnrollmentRow({ identity, accountId }: { identity: Enroll
         const verified = await verifyEnrollmentCode(config, identity, code);
         signal.throwIfAborted();
         codeAccepted = true;
-        codeConsumed = true;
         const finish = await prepareSettingsPasskey(config, verified, identity, checkAccount, signal);
         signal.throwIfAborted();
         finishRegistration.current = finish;
