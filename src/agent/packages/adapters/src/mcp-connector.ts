@@ -33,6 +33,7 @@ import {
   combineSignals,
   redactConnectorPayload,
   sanitizeConnectorError,
+  TemporaryMcpFailure,
 } from "./connector-safety.js";
 import { credentialDigest } from "./credential-digest.js";
 import { mcpLaunchSecrets } from "./mcp-launch-secrets.js";
@@ -148,6 +149,12 @@ function expectedFailure(error: unknown, depth = 0): ExpectedFailure | undefined
     return "reconnect";
   if (error instanceof StreamableHTTPError && (error.code === 401 || error.code === 403))
     return "reconnect";
+  if (error.name === "TimeoutError") return "unreachable";
+  if (
+    error instanceof StreamableHTTPError &&
+    (error.code === 502 || error.code === 503 || error.code === 504)
+  )
+    return "unreachable";
   // The server's own OAuth endpoint failed or is overloaded; it usually recovers by itself.
   if (error instanceof ServerError || error instanceof TemporarilyUnavailableError)
     return "unreachable";
@@ -160,6 +167,13 @@ function expectedFailure(error: unknown, depth = 0): ExpectedFailure | undefined
     if (kind) return kind;
   }
   return undefined;
+}
+
+function sanitizedMcpFailure(error: unknown, secrets: string[] = []) {
+  const message = sanitizeConnectorError(error, secrets);
+  return expectedFailure(error) === "unreachable"
+    ? new TemporaryMcpFailure(message)
+    : new Error(message);
 }
 
 /** A redacted connect failure that keeps whether it was expected, which its message loses. */
@@ -867,7 +881,7 @@ export class McpConnector implements ConnectorProvider {
       return redactConnectorPayload(result, secrets());
     } catch (error) {
       await this.evict(sessionKey);
-      throw new Error(sanitizeConnectorError(error, secrets()));
+      throw sanitizedMcpFailure(error, secrets());
     }
   }
 
@@ -897,7 +911,7 @@ export class McpConnector implements ConnectorProvider {
         }));
     } catch (error) {
       await this.evict(sessionKey);
-      throw new Error(sanitizeConnectorError(error));
+      throw sanitizedMcpFailure(error);
     }
   }
 

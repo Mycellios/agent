@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { isDeepStrictEqual } from "node:util";
 import type {
   LookEventSource,
   ProactiveEventSource,
@@ -21,6 +22,7 @@ import {
   reader,
 } from "./assistance-sources.js";
 import { connectedContext } from "./connection-context.js";
+import { TemporaryMcpFailure } from "./connector-safety.js";
 import {
   JARVIS_EVENT_LOOKBACK_MS,
   PROACTIVE_EVENT_RESULT_LIMIT as LIMIT,
@@ -377,21 +379,25 @@ export async function reviewChanges(
   deps: EventDeps,
   run: Scope & { routineId: string | null; threadId: string },
 ) {
-  if (!run.routineId) return null;
-  const routine = await deps.prisma.routine.findFirst({
-    where: {
-      id: run.routineId,
-      threadId: run.threadId,
-      botId: run.botId,
-      userId: run.userId,
-      spaceId: run.spaceId,
-      active: true,
-      createdByTokenId: null,
-      createdByTokenName: PROACTIVE_LOOK_SOURCE,
-    },
-    select: { watchState: true },
-  });
-  const state = parseProactiveEventState(routine?.watchState);
+  const { routineId } = run;
+  if (!routineId) return null;
+  const loadState = async () => {
+    const routine = await deps.prisma.routine.findFirst({
+      where: {
+        id: routineId,
+        threadId: run.threadId,
+        botId: run.botId,
+        userId: run.userId,
+        spaceId: run.spaceId,
+        active: true,
+        createdByTokenId: null,
+        createdByTokenName: PROACTIVE_LOOK_SOURCE,
+      },
+      select: { watchState: true },
+    });
+    return parseProactiveEventState(routine?.watchState);
+  };
+  const state = await loadState();
   const review = state.review;
   if (!review || review.runId !== run.id) return null;
   const rows: Record<string, string>[] = [];
@@ -401,19 +407,30 @@ export async function reviewChanges(
     const snapshot = state.snapshots[source];
     if (!snapshot) return null;
     if (source === "jmail" || source === "jchat") {
-      const { items } = await readJarvis(
-        deps,
-        { ...run, id: run.routineId },
-        source,
-        new Date(),
-        snapshot,
-        review,
-      );
+      const read = () =>
+        readJarvis(deps, { ...run, id: routineId }, source, new Date(), snapshot, review);
+      const { items } = await read().catch(async (error: unknown) => {
+        if (
+          !(error instanceof TemporaryMcpFailure) &&
+          !(error instanceof Error && error.name === "TimeoutError")
+        )
+          throw error;
+        // Retry a read once, only while this review owns the same keys and grant.
+        const fresh = await loadState();
+        const current = fresh.snapshots[source];
+        if (
+          !isDeepStrictEqual(fresh.review, review) ||
+          current?.account !== snapshot.account ||
+          current.grant !== snapshot.grant
+        )
+          throw error;
+        return read();
+      });
       for (const item of items) if (item.fields && rows.length < limit) rows.push(item.fields);
       continue;
     }
     const read = () =>
-      readFeed(deps, { ...run, id: run.routineId! }, source, new Date(), snapshot, review.since);
+      readFeed(deps, { ...run, id: routineId }, source, new Date(), snapshot, review.since);
     // Retry once while the same durable review still owns the keys. The second read rechecks all grants.
     const { raw } = await read().catch(() => read());
     const keys = itemsFromPayload(source, raw);

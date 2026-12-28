@@ -1,5 +1,6 @@
 import { ProactiveLookUpdate } from "@mycellios/contracts";
 import { describe, expect, it, vi } from "vitest";
+import { TemporaryMcpFailure } from "./connector-safety.js";
 import { currentLook, lookReceipt } from "./look-attention.js";
 import {
   checkProactiveEventSource,
@@ -508,6 +509,9 @@ describe("private Jarvis looks", () => {
       save,
       poll,
       review,
+      clearReview() {
+        watchState = null;
+      },
       base,
       message,
       events,
@@ -516,6 +520,44 @@ describe("private Jarvis looks", () => {
     };
   }
 
+  it.each(["jmail", "jchat"] as const)(
+    "retries a transient %s read once with the same active review and grant",
+    async (source) => {
+      const f = fixture();
+      await f.save({ jarvisSources: [source] });
+      const baseline = await f.poll(source, undefined, f.base);
+      const next = await f.poll(source, baseline.snapshot);
+      const review = () => f.review(source, next.snapshot);
+      const calls = f.callServerTool;
+      const unavailable = new TemporaryMcpFailure("unavailable");
+      calls.mockClear().mockRejectedValueOnce(unavailable);
+      expect((await review())?.source).toBe(source);
+      expect(calls).toHaveBeenCalledTimes(source === "jmail" ? 3 : 2);
+
+      calls.mockClear().mockRejectedValueOnce(new DOMException("timeout", "TimeoutError"));
+      calls.mockRejectedValueOnce(unavailable);
+      await expect(review()).rejects.toBe(unavailable);
+      expect(calls).toHaveBeenCalledTimes(2);
+
+      calls.mockClear().mockRejectedValueOnce(new Error("forbidden"));
+      await expect(review()).rejects.toThrow("forbidden");
+      expect(calls).toHaveBeenCalledTimes(1);
+
+      calls.mockClear().mockImplementationOnce(async () => {
+        f.clearReview();
+        throw unavailable;
+      });
+      await expect(review()).rejects.toBe(unavailable);
+      expect(calls).toHaveBeenCalledTimes(1);
+
+      calls.mockClear().mockImplementationOnce(async () => {
+        f.server.revision++;
+        throw unavailable;
+      });
+      await expect(review()).rejects.toThrow("Inactive grant");
+      expect(calls).toHaveBeenCalledTimes(1);
+    },
+  );
   it.each(["jmail", "jchat"] as const)(
     "baselines, verifies only exact %s changes and stops on revocation",
     async (source) => {

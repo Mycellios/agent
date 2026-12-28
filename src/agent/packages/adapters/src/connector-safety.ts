@@ -1,5 +1,8 @@
 import { redactSecrets } from "@mycellios/core";
 
+/** Carries the transient classification across redaction, without retaining the raw cause. */
+export class TemporaryMcpFailure extends Error {}
+
 export function combineSignals(...signals: Array<AbortSignal | undefined>): AbortSignal {
   return AbortSignal.any(signals.filter((signal): signal is AbortSignal => Boolean(signal)));
 }
