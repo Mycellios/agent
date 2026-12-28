@@ -1,6 +1,6 @@
 import { DashboardAction } from "@mycellios/contracts";
 import { routineDashboardTargets, routineDashboardTool, updateRoutineDashboard } from "./dashboard-routines.js";
-import { lookupDashboard, saveDashboardEntry } from "./dashboard.js";
+import { dashboardToolHelp, lookupDashboard, saveDashboardEntry } from "./dashboard.js";
 import { privateRoutineSummary } from "./routine-private-source.js";
 import { reviewChanges } from "./proactive-event-check.js";
 import { connectorSource, currentLook, immediateLook, LOOK_TRIAGE, lookFields, lookMayNotify, lookReceipt, type LookSource } from "./look-attention.js";
@@ -8704,6 +8704,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
             const scope = { spaceId: run.spaceId, userId: run.userId, botId: bot.id, threadId: thread.id, runId: run.id, operationId: executionId };
             const data = parsed.data;
             if ("action" in data) {
+              if (data.action === "help") return finish(dashboardToolHelp());
               const result = await lookupDashboard(store, scope, "key" in data ? data.key : undefined);
               if (data.action === "show" && result.entry) {
                 dashboardLinks.add(result.open);

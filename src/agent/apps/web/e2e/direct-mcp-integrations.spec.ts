@@ -1,35 +1,81 @@
+import type { McpServer } from "@mycellios/contracts";
 import { expect, test } from "@playwright/test";
-import {
-  captureScreenshot,
-  completeOnboarding,
-  expandAdvancedSection,
-  openIntegrations,
-  rpc,
-  signup,
-} from "./helpers";
+import { captureScreenshot, completeOnboarding, openIntegrations, rpc, signup } from "./helpers";
 
 test("shows directly registered MCP servers in Integrations without catalog connections", async ({
   page,
 }, testInfo) => {
   await signup(page, `direct-mcp-list-${Date.now()}@mycellios.test`, "password12", "Direct MCP List");
   await completeOnboarding(page);
+  // A link can open the connection editor directly, without carrying a credential.
+  await page.goto("/app?settings=space-mcp");
+  const panel = page.getByTestId("user-settings");
+  await expect(panel).toHaveAttribute("data-settings-section", "space-mcp");
+  await expect(panel.getByRole("textbox", { name: "Server name", exact: true })).toBeVisible();
+  const serverUrl = panel.getByLabel("Server URL", { exact: true });
+  await serverUrl.evaluate((input) => {
+    const data = new DataTransfer();
+    data.setData(
+      "text/plain",
+      JSON.stringify({
+        mcpServers: {
+          GitHub: {
+            type: "http",
+            url: "https://github.example.test/mcp",
+            headers: { Authorization: "Bearer fake-import-credential" },
+          },
+        },
+      }),
+    );
+    input.dispatchEvent(
+      new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }),
+    );
+  });
+  await expect(serverUrl).toHaveValue("https://github.example.test/mcp");
+  await expect(panel.getByLabel("Server name", { exact: true })).toHaveValue("GitHub");
+  await expect(panel).not.toContainText("fake-import-credential");
+  await expect(panel.getByRole("button", { name: "Add and connect" })).toBeEnabled();
+  await captureScreenshot(page, testInfo, "mcp-import-review");
+  await expect(rpc(page, "mcp/servers/list", undefined)).resolves.toEqual([]);
+  // Use the real create and list endpoints, isolating only the external server probe.
+  let probes = 0;
+  await page.route("**/rpc/mcp/servers/test", async (route) => {
+    const stored = await rpc<McpServer[]>(page, "mcp/servers/list", undefined);
+    expect(stored).toHaveLength(1);
+    expect(stored[0]).toMatchObject({
+      id: route.request().postDataJSON().json.id,
+      name: "GitHub",
+      allMicos: true,
+      hasSecret: true,
+      endpoint: "https://github.example.test/mcp",
+      oauthStatus: "none",
+    });
+    expect(JSON.stringify(stored)).not.toContain("fake-import-credential");
+    probes += 1;
+    const health = {
+      status: "ok",
+      toolCount: 3,
+      message: null,
+      checkedAt: new Date().toISOString(),
+    };
+    await route.fulfill({ json: { json: { ...stored[0], health } } });
+  });
+  await panel.getByRole("button", { name: "Add and connect", exact: true }).click();
+  await expect(panel.getByTestId("mcp-health")).toHaveAttribute("data-status", "ok");
+  expect(probes).toBe(1);
+  await expect(serverUrl).toHaveValue("");
+  expect(page.url()).not.toContain("fake-import-credential");
+  await rpc(page, "mcp/servers/create", {
+    slug: "dropbox",
+    name: "Dropbox",
+    allMicos: false,
+    transport: "streamable_http",
+    endpoint: "https://dropbox.example.test/mcp",
+    secret: "fake-mcp-credential",
+  });
+  expect(await rpc(page, "connections/list", undefined)).toEqual([]);
   await page.goto("/app");
   await page.waitForURL(/\/app\/[^/]+$/);
-  await openIntegrations(page);
-  await expandAdvancedSection(page.getByTestId("integrations-advanced"));
-  await page.getByRole("button", { name: "Manage MCP servers", exact: true }).click();
-  await expect(page.getByRole("textbox", { name: "Server name", exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "Close MCP servers", exact: true }).click();
-  for (const name of ["Dropbox", "GitHub"])
-    await rpc(page, "mcp/servers/create", {
-      slug: name.toLowerCase(),
-      name,
-      allMicos: name === "GitHub",
-      transport: "streamable_http",
-      endpoint: `https://${name.toLowerCase()}.example.test/mcp`,
-      secret: "fake-mcp-credential",
-    });
-  expect(await rpc(page, "connections/list", undefined)).toEqual([]);
   await openIntegrations(page);
   const servers = page.getByTestId("registered-mcp-servers");
   await expect(servers.getByText("Dropbox", { exact: true })).toBeVisible();
@@ -45,12 +91,11 @@ test("shows directly registered MCP servers in Integrations without catalog conn
   }
   await expect(servers).not.toContainText("fake-mcp-credential");
   await captureScreenshot(page, testInfo, "integrations-direct-mcp-servers");
-  await page.getByRole("textbox", { name: "Search apps", exact: true }).fill("github");
+  await page.getByRole("textbox", { name: "Search", exact: true }).fill("github");
   await expect(servers.getByTestId("registered-mcp-server")).toHaveCount(1);
   await expect(servers.getByText("GitHub", { exact: true })).toBeVisible();
   await page.setViewportSize({ width: 390, height: 844 });
   await captureScreenshot(page, testInfo, "integrations-direct-mcp-mobile");
-  await expandAdvancedSection(page.getByTestId("integrations-advanced"));
   await expect(page.getByRole("button", { name: "Manage MCP servers", exact: true })).toHaveCount(
     1,
   );

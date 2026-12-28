@@ -1,13 +1,7 @@
 import { expect, type Route, test } from "@playwright/test";
 import type { McpServer } from "@mycellios/contracts";
 import { MCP_OAUTH_CHANNEL } from "../src/lib/mcp-oauth-channel";
-import {
-  captureScreenshot,
-  completeOnboarding,
-  expandAdvancedSection,
-  openIntegrations,
-  signup,
-} from "./helpers";
+import { captureScreenshot, completeOnboarding, openMcpServers, signup } from "./helpers";
 
 test("connects an MCP server through the OAuth popup callback", async ({ page }, testInfo) => {
   const stamp = Date.now();
@@ -92,28 +86,26 @@ test("connects an MCP server through the OAuth popup callback", async ({ page },
     });
   });
 
-  await openIntegrations(page);
-  await expandAdvancedSection(page.getByTestId("integrations-advanced"));
-  await page.getByRole("button", { name: "Manage MCP servers", exact: true }).click();
-  await expect(page.getByText("Linear MCP", { exact: true })).toBeVisible();
-  await expect(page.getByLabel("Access token (optional)")).toBeHidden();
+  const panel = await openMcpServers(page, "registered");
+  await expect(panel.getByText("Linear MCP", { exact: true })).toBeVisible();
+  await expect(panel.getByLabel("Access token (optional)")).toBeHidden();
   await captureScreenshot(page, testInfo, "mcp-oauth-ready");
 
-  await page.getByText("Advanced", { exact: true }).click();
-  await expect(page.getByLabel("Access token (optional)")).toBeVisible();
-  await page.getByText("Advanced", { exact: true }).click();
+  await panel.getByText("Advanced", { exact: true }).click();
+  await expect(panel.getByLabel("Access token (optional)")).toBeVisible();
+  await panel.getByText("Advanced", { exact: true }).click();
 
   const popupPromise = page.waitForEvent("popup");
-  await page.getByRole("button", { name: "Connect OAuth", exact: true }).click();
+  await panel.getByRole("button", { name: "Connect OAuth", exact: true }).click();
   const popup = await popupPromise;
   await completionStarted;
   await expect(popup.getByText("Finishing MCP connection…", { exact: true })).toBeVisible();
   await captureScreenshot(popup, testInfo, "mcp-oauth-callback");
 
   releaseCompletion();
-  await expect(page.getByText("OAuth connected", { exact: true })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Reconnect OAuth", exact: true })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Disconnect", exact: true })).toBeVisible();
+  await expect(panel.getByText("OAuth connected", { exact: true })).toBeVisible();
+  await expect(panel.getByRole("button", { name: "Reconnect OAuth", exact: true })).toBeVisible();
+  await expect(panel.getByRole("button", { name: "Disconnect", exact: true })).toBeVisible();
   await expect.poll(() => popup.isClosed()).toBe(true);
   await captureScreenshot(page, testInfo, "mcp-oauth-connected");
 
@@ -124,7 +116,7 @@ test("connects an MCP server through the OAuth popup callback", async ({ page },
     channel.postMessage({ type: "mcp-oauth-complete" });
     channel.close();
   }, MCP_OAUTH_CHANNEL);
-  await expect(page.getByText("OAuth expired", { exact: true })).toBeVisible();
+  await expect(panel.getByText("OAuth expired", { exact: true })).toBeVisible();
   await captureScreenshot(page, testInfo, "mcp-oauth-expired");
 });
 
@@ -177,22 +169,21 @@ test("adds an MCP server with a pre-registered OAuth client", async ({ page }, t
     });
   });
 
-  await openIntegrations(page);
-  await expandAdvancedSection(page.getByTestId("integrations-advanced"));
-  await page.getByRole("button", { name: "Manage MCP servers", exact: true }).click();
+  const panel = await openMcpServers(page, "first");
 
-  await page.getByLabel("Server name").fill("Gmail");
-  await page.getByLabel("Server URL").fill("https://gmailmcp.example.test/mcp/v1");
-  await page.getByText("Advanced", { exact: true }).click();
-  await expect(page.getByLabel("Redirect URI")).toBeHidden();
-  await page.getByLabel("OAuth client ID (optional)").fill("client-1.apps.example.test");
-  await page.getByLabel("OAuth client secret (optional)").fill("client-secret");
-  await expect(page.getByLabel("Redirect URI")).toHaveValue(`${browserOrigin}/mcp/oauth/callback`);
+  await panel.getByLabel("Server name").fill("Gmail");
+  await panel.getByLabel("Server URL").fill("https://gmailmcp.example.test/mcp/v1");
+  await panel.getByText("Advanced", { exact: true }).click();
+  await expect(panel.getByLabel("Redirect URI")).toBeHidden();
+  await panel.getByLabel("OAuth client ID (optional)").fill("client-1.apps.example.test");
+  await panel.getByLabel("OAuth client secret (optional)").fill("client-secret");
+  await expect(panel.getByLabel("Redirect URI")).toHaveValue(`${browserOrigin}/mcp/oauth/callback`);
   await captureScreenshot(page, testInfo, "mcp-oauth-client-form");
 
-  await page.getByRole("button", { name: "Add server", exact: true }).click();
-  await expect(page.getByText("Gmail", { exact: true })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Connect OAuth", exact: true })).toBeVisible();
-  await expect(page.getByLabel("OAuth client ID (optional)")).toHaveValue("");
-  await expect(page.getByLabel("OAuth client secret (optional)")).toHaveValue("");
+  await panel.getByRole("button", { name: "Add server", exact: true }).click();
+  await expect(panel.getByText("Gmail", { exact: true })).toBeVisible();
+  await expect(panel.getByRole("button", { name: "Connect OAuth", exact: true })).toBeVisible();
+  await panel.getByText("Advanced", { exact: true }).click();
+  await expect(panel.getByLabel("OAuth client ID (optional)")).toHaveValue("");
+  await expect(panel.getByLabel("OAuth client secret (optional)")).toHaveValue("");
 });

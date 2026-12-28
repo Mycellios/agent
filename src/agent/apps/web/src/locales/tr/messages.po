@@ -9405,3 +9405,23 @@ msgstr "Bağlantı kesildi"
 #: src/components/call/VoiceConversation.tsx
 msgid "This call has used at least 80% of its spending limit."
 msgstr "Bu aramanın harcama limitinin en az %80’i kullanıldı."
+
+#: src/pages/McpServersOverlay.tsx
+msgid "Add and connect"
+msgstr "Ekle ve bağlan"
+
+#: src/pages/McpServersOverlay.tsx
+msgid "Paste an HTTPS URL or MCP JSON"
+msgstr "HTTPS URL’si veya MCP JSON’u yapıştırın"
+
+#: src/pages/McpServersOverlay.tsx
+msgid "Advanced · Access token included"
+msgstr "Gelişmiş · Erişim belirteci eklendi"
+
+#: src/pages/McpServersOverlay.tsx
+msgid "Server saved. Could not refresh the list."
+msgstr "Sunucu kaydedildi. Liste yenilenemedi."
+
+#: src/pages/McpServersOverlay.tsx
+msgid "Paste an HTTPS URL without credentials or query parameters, or JSON for one HTTP server with an optional Bearer token."
+msgstr "Kimlik bilgileri veya sorgu parametreleri içermeyen bir HTTPS URL’si ya da tek bir HTTP sunucusu için JSON yapıştırın. Bearer belirteci isteğe bağlıdır."

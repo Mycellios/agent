@@ -9405,3 +9405,23 @@ msgstr "연결 끊김"
 #: src/components/call/VoiceConversation.tsx
 msgid "This call has used at least 80% of its spending limit."
 msgstr "이 통화의 지출 한도를 80% 이상 사용했습니다."
+
+#: src/pages/McpServersOverlay.tsx
+msgid "Add and connect"
+msgstr "추가 및 연결"
+
+#: src/pages/McpServersOverlay.tsx
+msgid "Paste an HTTPS URL or MCP JSON"
+msgstr "HTTPS URL 또는 MCP JSON 붙여넣기"
+
+#: src/pages/McpServersOverlay.tsx
+msgid "Advanced · Access token included"
+msgstr "고급 · 액세스 토큰 포함"
+
+#: src/pages/McpServersOverlay.tsx
+msgid "Server saved. Could not refresh the list."
+msgstr "서버를 저장했지만 목록을 새로 고치지 못했습니다."
+
+#: src/pages/McpServersOverlay.tsx
+msgid "Paste an HTTPS URL without credentials or query parameters, or JSON for one HTTP server with an optional Bearer token."
+msgstr "인증 정보나 쿼리 매개변수가 없는 HTTPS URL 또는 HTTP 서버 하나의 JSON을 붙여넣으세요. Bearer 토큰은 선택 사항입니다."

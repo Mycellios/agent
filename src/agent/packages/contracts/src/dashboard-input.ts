@@ -59,6 +59,8 @@ const chart = z.strictObject({
   unit: label.optional(),
   max: numeric.positive().optional(),
 });
+export const dashboardChartStyles = chart.shape.style.options;
+export const dashboardLiveSources = ["messages", "completed_runs", "open_tasks", "model_usage"] as const;
 export type DashboardChart = z.infer<typeof chart>;
 export function chartSeries(c: DashboardChart) {
   return [{ name: c.name ?? "", points: c.points, style: undefined }, ...(c.series ?? [])];
@@ -210,7 +212,7 @@ export const DashboardWrite = z
       chart,
       z.strictObject({
         kind: z.literal("live"),
-        source: z.enum(["messages", "completed_runs", "open_tasks", "model_usage"]),
+        source: z.enum(dashboardLiveSources),
         refreshSeconds: z.number().int().min(15).max(3600).optional(),
       }),
       z.strictObject({
@@ -253,7 +255,7 @@ export const DashboardWrite = z
 export type DashboardWrite = z.infer<typeof DashboardWrite>;
 export const DashboardAction = z.union([
   DashboardWrite,
-  z.strictObject({ action: z.literal("list") }),
+  z.strictObject({ action: z.enum(["list", "help"]) }),
   z.strictObject({ action: z.enum(["read", "show"]), key }),
   DashboardWrite.safeExtend({ action: z.literal("update") }),
 ]);

@@ -232,6 +232,8 @@
   tests and scripts/verify-hosted-webs-db.ts.
 
 - The personal Dashboard uses the dashboard tool in owner-initiated private chats.
+  Keep the chat tool schema compact for 32k contexts. Return examples on the
+  help action and validate full writes with DashboardAction before saving.
   Keep panel versions bound to the original run, Mico, conversation, owner and Space.
   Only the owner shares a fixed report version through the artifact controls. Live
   counts for messages, completed runs, model calls and open task chats refresh
@@ -1093,6 +1095,10 @@
   MYCELLIOS_DIRECTION_CONFIG_FILE to one trusted worker assignment. Keep proofs
   per request and the private key outside the model, tool arguments and session.
   Verify the MCP connector, transport and OAuth tests before rollout.
+- The MCP form accepts an HTTPS URL or one declarative HTTP server in
+  `mcpServers`. Keep imported Bearer tokens in the masked secret field, clear
+  them on destination changes and never submit on paste. Verify the overlay
+  and the production Lingui catalogs before shipping.
 - Account-wide MCP sharing requires explicit consent on the reviewed revision of
   an owner’s remote Account connection. Recheck owner memberships, organization,
   Mico and current grant for discovery and execution. A project-local slug wins
