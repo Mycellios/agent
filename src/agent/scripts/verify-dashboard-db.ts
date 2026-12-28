@@ -10,7 +10,14 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
 import type { Actor } from "@mycellios/contracts";
-import { asSystem, createDb, IsolationError, LocalKeyProvider, runAsTenant } from "@mycellios/db";
+import {
+  asSystem,
+  createDb,
+  IsolationError,
+  LocalKeyProvider,
+  runAsTenant,
+  sharedArtifactByToken,
+} from "@mycellios/db";
 import { createArtifactStore } from "@mycellios/adapters";
 import EmbeddedPostgres from "embedded-postgres";
 import {
@@ -265,8 +272,8 @@ try {
   assert.equal((await app.request(address)).status, 404);
   console.log("Password pin, NFC, rotation, throttling, parallel updates and revocation OK");
 
-  // A rollback keeps this schema and runs release 9a3548f6. Its share, read and revoke are
-  // frozen here because it only knows artifact_shares.
+  // Reproduce the public upsert and delete from 9a3548f6 against the migrated schema.
+  // Both releases use sharedArtifactByToken. This test does not start the old binary.
   const snapshot = async (html: string, root?: string, version = 1) => {
     const bytes = new TextEncoder().encode(html);
     const stored = await store.put(
@@ -321,8 +328,7 @@ try {
       }),
     );
   const legacyRead = async (token: string) =>
-    (await system.artifactShare.findUnique({ where: { token }, select: { artifactId: true } }))
-      ?.artifactId ?? null;
+    (await sharedArtifactByToken(prisma, token))?.artifact.id ?? null;
   const legacyRevoke = () =>
     runAsTenant(owner, () => prisma.artifactShare.deleteMany({ where: family }));
   const revoke = () => runAsTenant(owner, () => unshareArtifact({ prisma }, owner, v2));

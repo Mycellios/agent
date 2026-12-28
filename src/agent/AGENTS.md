@@ -274,10 +274,11 @@
   the older app. While both links coexist their tokens must differ. Protecting
   a public link when no protected link exists keeps the address and requires
   the password on every subsequent access. On upgrade, show any public link,
-  retire it when reapplying protection or
-  moving the protected pin without a password, and revoke both links together.
+  retire it when reapplying protection or moving the protected pin without a
+  password, and revoke both links together.
   Keep the legacy public table writable and the protected-table guard active.
-  Verify both generations with scripts/verify-dashboard-db.ts.
+  scripts/verify-dashboard-db.ts exercises the previous public write queries
+  and the shared public reader on migrated PostgreSQL without starting the old binary.
   Render inline only the listed
   safe types; everything else downloads. Verify artifact-shares and
   ArtifactShareButton tests plus scripts/verify-artifact-shares-db.ts.
