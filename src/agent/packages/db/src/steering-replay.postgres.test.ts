@@ -214,6 +214,34 @@ describePostgres("steering after a run ends without completing (PostgreSQL)", ()
     expect(await system.steeringMessage.findUnique({ where: { id: steering.id } })).not.toBeNull();
   });
 
+  it("binds spoken follow-ups to their durable claim even when completion removes the queue row", async () => {
+    const { task, run, attempt } = await runSteeredByMessage("running");
+    const sent = await asOwner(() => sendUserMessage(prisma, {
+      spaceId, threadId, botId, userId, trigger: "follow_up",
+      clientNonce: `call:live:${randomUUID()}`, prompt: "¿Y mañana?",
+      blocks: [{ kind: "text", text: "¿Y mañana?" }],
+    }));
+    expect(sent.taskId).toBeNull();
+    expect(sent.steeringId).toEqual(expect.any(String));
+    const claim = await asOwner(() => claimSteering(prisma, {
+      threadId, botId, runId: run.id, leaseOwner: "worker-1", leaseFence: 1, seenIds: [],
+    }));
+    expect(claim).toContainEqual(expect.objectContaining({ id: sent.steeringId, messageId: sent.messageId }));
+    await asOwner(() => finalizeRun(prisma, {
+      spaceId, threadId, botId, runId: run.id, taskId: task.id, attemptId: attempt.id,
+      leaseOwner: "worker-1", leaseFence: 1, outcome: "completed",
+      blocks: [{ kind: "text", text: "Dos reuniones." }],
+    }));
+    expect(await system.steeringMessage.findUnique({ where: { id: sent.steeringId! } })).toBeNull();
+    const event = await system.event.findFirstOrThrow({
+      where: { threadId, runId: run.id, type: "run.steering.claimed" }, orderBy: { seq: "desc" },
+    });
+    const reply = await system.message.findFirstOrThrow({
+      where: { threadId, runId: run.id, role: "bot" }, orderBy: { seq: "desc" },
+    });
+    expect(event.payload).toMatchObject({ steeringIds: expect.arrayContaining([sent.steeringId]), nextMessageSeq: reply.seq });
+  });
+
   it("never releases a chat message that steered an app run as an app follow-up", async () => {
     const { task, run, attempt } = await runSteeredByMessage("running");
     // Messaging inbound runs as system until it resolves the thread.

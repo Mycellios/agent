@@ -9275,6 +9275,138 @@ msgstr "Voir une nouveauté dans votre messagerie"
 msgid "Check a calendar update"
 msgstr "Voir une modification de votre agenda"
 
+#: src/components/call/LiveCall.tsx
+msgid "Audio"
+msgstr "Audio"
+
+#: src/components/call/LiveCall.tsx
+msgid "Check work in chat"
+msgstr "Vérifier dans le chat"
+
+#: src/components/call/LiveCall.tsx
+msgid "Close transcript"
+msgstr "Fermer la transcription"
+
+#: src/components/call/LiveCall.tsx
+msgid "Could not play the sound. Check your audio output."
+msgstr "Lecture impossible. Vérifiez la sortie audio."
+
+#: src/components/call/LiveCall.tsx
+msgid "Credits"
+msgstr "Crédits"
+
+#: src/components/call/LiveCall.tsx
+msgid "End call and open settings"
+msgstr "Raccrocher et ouvrir les réglages"
+
+#: src/components/call/LiveCall.tsx
+msgid "End voice conversation"
+msgstr "Terminer la conversation vocale"
+
+#: src/components/call/LiveCall.tsx
+msgid "Interrupt reply"
+msgstr "Interrompre la réponse"
+
+#: src/components/call/LiveCall.tsx
+msgid "Interrupted"
+msgstr "Interrompu"
+
+#: src/components/call/LiveCall.tsx
+msgid "Mute microphone"
+msgstr "Couper le micro"
+
+#: src/components/call/LiveCall.tsx
+msgid "No transcript yet"
+msgstr "Pas encore de transcription"
+
+#: src/components/call/LiveCall.tsx
+msgid "Open in chat"
+msgstr "Ouvrir le chat"
+
+#: src/components/call/LiveCall.tsx
+msgid "Review in chat"
+msgstr "Vérifier dans le chat"
+
+#: src/components/call/LiveCall.tsx
+msgid "Switch to standard voice"
+msgstr "Passer à la voix standard"
+
+#: src/components/call/LiveCall.tsx
+msgid "Turn microphone on"
+msgstr "Activer le micro"
+
+#: src/components/call/LiveCall.tsx
+msgid "Voice conversation"
+msgstr "Conversation vocale"
+
+#: src/components/call/LiveCall.tsx
+msgid "Waiting for your input"
+msgstr "En attente de votre réponse"
+
+#: src/components/call/LiveCall.tsx
+msgid "Work completed"
+msgstr "Tâche terminée"
+
+#: src/components/call/LiveCall.tsx
+msgid "Work failed"
+msgstr "Échec de la tâche"
+
+#: src/components/call/LiveCall.tsx
+msgid "Working"
+msgstr "En cours"
+
+#: src/components/call/LiveCall.tsx
+msgid "{0} left"
+msgstr "Encore {0}"
+
+#: src/components/call/VoiceConversation.tsx
+msgid "Call spending limit reached."
+msgstr "Le plafond de dépenses de cet appel est atteint."
+
+#: src/components/call/VoiceConversation.tsx
+msgid "Call time limit reached."
+msgstr "La durée maximale de cet appel est atteinte."
+
+#: src/components/call/VoiceConversation.tsx
+msgid "Microphone off"
+msgstr "Micro coupé"
+
+#: src/components/call/VoiceConversation.tsx
+msgid "Starting voice…"
+msgstr "Démarrage de la voix…"
+
+#: src/components/call/VoiceConversation.tsx
+msgid "The live call was lost."
+msgstr "L’appel a été interrompu."
+
+#: src/components/call/VoiceConversation.tsx
+msgid "Could not use the microphone. Check its permission and try again."
+msgstr "Micro indisponible. Vérifiez l’autorisation et réessayez."
+
+#: src/components/call/VoiceConversation.tsx
+msgid "Could not use the microphone."
+msgstr "Micro indisponible."
+
+#: src/components/call/VoiceConversation.tsx
+msgid "Live voice could not connect."
+msgstr "Connexion à la voix en direct impossible."
+
+#: src/components/call/VoiceConversation.tsx
+msgid "Qwen Omni · Up to {0} min · Up to 0.20 Credits including the 4% fee"
+msgstr "Qwen Omni · Jusqu’à {0} min · Jusqu’à 0,20 Crédit, frais de 4 % inclus"
+
+#: src/components/call/VoiceConversation.tsx
+msgid "Live voice answers as you speak. Uses your Credits at cost, up to {0} minutes per call."
+msgstr "La voix en direct répond pendant que vous parlez. Les Crédits sont facturés au prix coûtant, jusqu’à {0} minutes par appel."
+
+#: src/components/call/LiveCall.tsx
+msgid "Disconnected"
+msgstr "Déconnecté"
+
+#: src/components/call/VoiceConversation.tsx
+msgid "This call has used at least 80% of its spending limit."
+msgstr "Cet appel a utilisé au moins 80 % de son plafond de dépenses."
+
 #: src/pages/McpServersOverlay.tsx
 msgid "Add and connect"
 msgstr "Ajouter et connecter"

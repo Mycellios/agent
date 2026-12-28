@@ -9273,6 +9273,138 @@ msgstr "בדיקת עדכון בדואר"
 msgid "Check a calendar update"
 msgstr "בדיקת שינוי ביומן"
 
+#: src/components/call/LiveCall.tsx
+msgid "Audio"
+msgstr "שמע"
+
+#: src/components/call/LiveCall.tsx
+msgid "Check work in chat"
+msgstr "בדיקת העבודה בצ׳אט"
+
+#: src/components/call/LiveCall.tsx
+msgid "Close transcript"
+msgstr "סגירת התמלול"
+
+#: src/components/call/LiveCall.tsx
+msgid "Could not play the sound. Check your audio output."
+msgstr "לא ניתן להשמיע צליל. יש לבדוק את פלט השמע."
+
+#: src/components/call/LiveCall.tsx
+msgid "Credits"
+msgstr "קרדיטים"
+
+#: src/components/call/LiveCall.tsx
+msgid "End call and open settings"
+msgstr "ניתוק ופתיחת הגדרות"
+
+#: src/components/call/LiveCall.tsx
+msgid "End voice conversation"
+msgstr "סיום שיחה קולית"
+
+#: src/components/call/LiveCall.tsx
+msgid "Interrupt reply"
+msgstr "עצירת התשובה"
+
+#: src/components/call/LiveCall.tsx
+msgid "Interrupted"
+msgstr "נקטע"
+
+#: src/components/call/LiveCall.tsx
+msgid "Mute microphone"
+msgstr "השתקת המיקרופון"
+
+#: src/components/call/LiveCall.tsx
+msgid "No transcript yet"
+msgstr "עדיין אין תמלול"
+
+#: src/components/call/LiveCall.tsx
+msgid "Open in chat"
+msgstr "פתיחה בצ׳אט"
+
+#: src/components/call/LiveCall.tsx
+msgid "Review in chat"
+msgstr "בדיקה בצ׳אט"
+
+#: src/components/call/LiveCall.tsx
+msgid "Switch to standard voice"
+msgstr "מעבר לקול רגיל"
+
+#: src/components/call/LiveCall.tsx
+msgid "Turn microphone on"
+msgstr "הפעלת המיקרופון"
+
+#: src/components/call/LiveCall.tsx
+msgid "Voice conversation"
+msgstr "שיחה קולית"
+
+#: src/components/call/LiveCall.tsx
+msgid "Waiting for your input"
+msgstr "ממתין לתשובתך"
+
+#: src/components/call/LiveCall.tsx
+msgid "Work completed"
+msgstr "המשימה הושלמה"
+
+#: src/components/call/LiveCall.tsx
+msgid "Work failed"
+msgstr "המשימה נכשלה"
+
+#: src/components/call/LiveCall.tsx
+msgid "Working"
+msgstr "בעבודה"
+
+#: src/components/call/LiveCall.tsx
+msgid "{0} left"
+msgstr "נותרו {0}"
+
+#: src/components/call/VoiceConversation.tsx
+msgid "Call spending limit reached."
+msgstr "הגעת לתקרת ההוצאה לשיחה."
+
+#: src/components/call/VoiceConversation.tsx
+msgid "Call time limit reached."
+msgstr "הגעת למגבלת הזמן לשיחה."
+
+#: src/components/call/VoiceConversation.tsx
+msgid "Microphone off"
+msgstr "המיקרופון כבוי"
+
+#: src/components/call/VoiceConversation.tsx
+msgid "Starting voice…"
+msgstr "מפעיל קול…"
+
+#: src/components/call/VoiceConversation.tsx
+msgid "The live call was lost."
+msgstr "השיחה נותקה."
+
+#: src/components/call/VoiceConversation.tsx
+msgid "Could not use the microphone. Check its permission and try again."
+msgstr "לא ניתן להשתמש במיקרופון. יש לבדוק את ההרשאה ולנסות שוב."
+
+#: src/components/call/VoiceConversation.tsx
+msgid "Could not use the microphone."
+msgstr "לא ניתן להשתמש במיקרופון."
+
+#: src/components/call/VoiceConversation.tsx
+msgid "Live voice could not connect."
+msgstr "החיבור לקול בזמן אמת נכשל."
+
+#: src/components/call/VoiceConversation.tsx
+msgid "Qwen Omni · Up to {0} min · Up to 0.20 Credits including the 4% fee"
+msgstr "Qwen Omni · עד {0} דקות · עד 0.20 קרדיטים כולל עמלה של 4%"
+
+#: src/components/call/VoiceConversation.tsx
+msgid "Live voice answers as you speak. Uses your Credits at cost, up to {0} minutes per call."
+msgstr "מענה קולי בזמן אמת תוך כדי דיבור. החיוב בקרדיטים לפי העלות, עד {0} דקות לשיחה."
+
+#: src/components/call/LiveCall.tsx
+msgid "Disconnected"
+msgstr "מנותק"
+
+#: src/components/call/VoiceConversation.tsx
+msgid "This call has used at least 80% of its spending limit."
+msgstr "השיחה ניצלה לפחות 80% ממגבלת ההוצאה שלה."
+
 #: src/pages/McpServersOverlay.tsx
 msgid "Add and connect"
 msgstr "הוספה וחיבור"

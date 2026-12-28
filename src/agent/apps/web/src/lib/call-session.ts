@@ -22,7 +22,7 @@ import { dictation, transcriptionLanguage } from "./dictation.js";
 import { getGeneralPreferences } from "./general-preferences";
 import { LIVE_TRANSCRIPTION_STOPPED, primeLiveTranscription } from "./live-transcription.js";
 import { reportClientError } from "./monitoring";
-import { liveVoiceSelected, readRealtimeStatus } from "./realtime-status";
+import { liveVoiceSelected, readRealtimeStatus, type RealtimeStatus } from "./realtime-status";
 import { connectRealtimeCall, type RealtimeCallController } from "./realtime-call.js";
 import { rpc, selectedSpaceId } from "./rpc.js";
 import { isThreadSnapshotEvent, reduceThreadSnapshot } from "./thread-events.js";
@@ -125,6 +125,14 @@ function set(patch: Partial<CallState>) {
   emit();
 }
 
+/** An outgoing call can use the same live surface as the conversation button. */
+export interface ManagedPickup {
+  status: RealtimeStatus;
+  callId: string;
+  muted: boolean;
+  minimized: boolean;
+}
+
 export function startCall(call: {
   botId: string;
   botName: string;
@@ -132,6 +140,7 @@ export function startCall(call: {
   transcribe?: boolean;
   /** The bot called and the user picked up: no ringing, and the bot speaks first. */
   answered?: { callId: string; opening: string };
+  onManagedPickup?: (pickup: ManagedPickup) => void;
 }): void {
   closeContinuousVoice();
   endCall();
@@ -196,8 +205,17 @@ export function startCall(call: {
   void pickUp(ringing.signal, { ring: !call.answered }).then(async () => {
     const voice = await status;
     if (ringing.signal.aborted || !state || callId !== ringingCallId) return;
+    const live = !opening && liveVoiceSelected(getGeneralPreferences(), voice);
+    if (live && !call.answered && voice?.qwen && call.onManagedPickup) {
+      // Only ringing owns audio so far. Transfer once, before a microphone or
+      // wallet reservation is opened. The conversation will file the hang-up.
+      const { muted, minimized } = state;
+      releaseCall();
+      call.onManagedPickup({ status: voice, callId: ringingCallId, muted, minimized });
+      return;
+    }
     watchNotices();
-    if (!opening && liveVoiceSelected(getGeneralPreferences(), voice)) {
+    if (live) {
       void startRealtime(call.botId, call.botName, ringingCallId, voice?.qwen, ringing.signal);
       return;
     }
@@ -236,14 +254,19 @@ export function endCall(): void {
         callId: closingCallId,
         ...(durationSeconds === undefined ? {} : { durationSeconds }),
       });
-    const pendingSends = [...(pendingCallSends.get(closingCallId) ?? [])];
-    // The server checks durable user messages, so its close must follow an in-flight write.
-    if (pendingSends.length === 0) void closeServerCall().catch(() => undefined);
-    else
-      void Promise.allSettled(pendingSends)
-        .then(closeServerCall)
-        .catch(() => undefined);
+    finishAfterCallWrites(closingCallId, closeServerCall);
   }
+  releaseCall();
+}
+
+// The server checks durable user messages, so its close must follow in-flight writes.
+export function finishAfterCallWrites(id: string, closeServerCall: () => Promise<unknown>) {
+  const writes = [...(pendingCallSends.get(id) ?? [])];
+  if (!writes.length) void closeServerCall().catch(() => undefined);
+  else void Promise.allSettled(writes).then(closeServerCall).catch(() => undefined);
+}
+
+function releaseCall() {
   pickup?.abort();
   pickup = null;
   openingPending = false;
@@ -691,6 +714,7 @@ async function startRealtime(botId: string, botName: string, ringingCallId: stri
   try {
     const controller = await connectRealtimeCall({
       qwen, signal,
+      muted: () => callId !== ringingCallId || !state || state.muted,
       botId,
       micoName: botName,
       callId: ringingCallId,
@@ -699,7 +723,7 @@ async function startRealtime(botId: string, botName: string, ringingCallId: stri
       // Closing the line must not let the server file a wrap-up before the last write.
       rpc: {
         threads: {
-          get: (input) => rpc.threads.get(input),
+          get: (input, options) => rpc.threads.get(input, options),
           subscribe: (input, options) => rpc.threads.subscribe(input, options),
           send: (input) => trackLiveWrite(ringingCallId, rpc.threads.send(input)),
           followUp: (input) => trackLiveWrite(ringingCallId, rpc.threads.followUp(input)),
@@ -728,7 +752,7 @@ async function startRealtime(botId: string, botName: string, ringingCallId: stri
       return;
     }
     realtime = controller;
-    if (state.muted) controller.setMuted(true);
+    controller.setMuted(state.muted);
     set({ caption: "" });
   } catch (error) {
     if (!state || callId !== ringingCallId) return;
@@ -767,7 +791,7 @@ function latestAskId(snapshot: ThreadSnapshot | null): string | null {
   return null;
 }
 
-function trackLiveWrite(id: string, request: Promise<unknown>): Promise<unknown> {
+export function trackLiveWrite(id: string, request: Promise<unknown>): Promise<unknown> {
   const release = trackPendingCallSend(id, request);
   return request.finally(release);
 }

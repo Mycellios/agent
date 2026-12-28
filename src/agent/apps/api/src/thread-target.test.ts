@@ -1700,7 +1700,7 @@ describe("sendThreadMessage", () => {
 
   it("answers the person's waiting turn with the backup model when they choose it for this message", async () => {
     const waiting = { id: "run-waiting", taskId: "task-1", status: "queued", trigger: "user", waitingForDevice: "home-key", startedAt: null };
-    const send = async (input: { pcAway?: "backup"; delivery?: "queue" }, run: Record<string, unknown> = waiting) => {
+    const send = async (input: { pcAway?: "backup"; delivery?: "queue"; clientNonce?: string }, run: Record<string, unknown> = waiting) => {
       const tx = {
         secret: { deleteMany: vi.fn(async () => ({ count: 0 })) },
         $queryRaw: vi.fn().mockResolvedValue([{ id: "thread-1" }]),
@@ -1725,7 +1725,7 @@ describe("sendThreadMessage", () => {
           updateMany: vi.fn().mockResolvedValue({ count: 1 }),
           create: vi.fn(),
         },
-        steeringMessage: { create: vi.fn() },
+        steeringMessage: { create: vi.fn().mockResolvedValue({ id: "follow-up" }) },
         event: { create: vi.fn().mockResolvedValue({ seq: 2, threadId: "thread-1" }) },
         task: { create: vi.fn() },
       };
@@ -1745,6 +1745,10 @@ describe("sendThreadMessage", () => {
     };
     const chosen = await send({ pcAway: "backup" });
     expect(chosen.result).toMatchObject({ runId: "run-waiting" });
+    expect(chosen.result).not.toHaveProperty("steeringId");
+    expect((await send({ clientNonce: "call:connected:one" })).result).toMatchObject({
+      runId: "run-waiting", steeringId: "follow-up",
+    });
     // Only that turn, only while it still waits and never started; it can start at once.
     expect(chosen.tx.run.updateMany).toHaveBeenCalledWith({
       where: { id: "run-waiting", status: "queued", waitingForDevice: { not: null }, startedAt: null },

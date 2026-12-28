@@ -9472,6 +9472,138 @@ msgstr "查看邮件动态"
 msgid "Check a calendar update"
 msgstr "查看日历变更"
 
+#: src/components/call/LiveCall.tsx
+msgid "Audio"
+msgstr "音频"
+
+#: src/components/call/LiveCall.tsx
+msgid "Check work in chat"
+msgstr "在聊天中查看任务"
+
+#: src/components/call/LiveCall.tsx
+msgid "Close transcript"
+msgstr "关闭转录"
+
+#: src/components/call/LiveCall.tsx
+msgid "Could not play the sound. Check your audio output."
+msgstr "无法播放声音。请检查音频输出。"
+
+#: src/components/call/LiveCall.tsx
+msgid "Credits"
+msgstr "点数"
+
+#: src/components/call/LiveCall.tsx
+msgid "End call and open settings"
+msgstr "挂断并打开设置"
+
+#: src/components/call/LiveCall.tsx
+msgid "End voice conversation"
+msgstr "结束语音对话"
+
+#: src/components/call/LiveCall.tsx
+msgid "Interrupt reply"
+msgstr "打断回复"
+
+#: src/components/call/LiveCall.tsx
+msgid "Interrupted"
+msgstr "已打断"
+
+#: src/components/call/LiveCall.tsx
+msgid "Mute microphone"
+msgstr "麦克风静音"
+
+#: src/components/call/LiveCall.tsx
+msgid "No transcript yet"
+msgstr "暂无转录"
+
+#: src/components/call/LiveCall.tsx
+msgid "Open in chat"
+msgstr "在聊天中打开"
+
+#: src/components/call/LiveCall.tsx
+msgid "Review in chat"
+msgstr "在聊天中查看"
+
+#: src/components/call/LiveCall.tsx
+msgid "Switch to standard voice"
+msgstr "切换到标准语音"
+
+#: src/components/call/LiveCall.tsx
+msgid "Turn microphone on"
+msgstr "打开麦克风"
+
+#: src/components/call/LiveCall.tsx
+msgid "Voice conversation"
+msgstr "语音对话"
+
+#: src/components/call/LiveCall.tsx
+msgid "Waiting for your input"
+msgstr "等待你的回复"
+
+#: src/components/call/LiveCall.tsx
+msgid "Work completed"
+msgstr "任务已完成"
+
+#: src/components/call/LiveCall.tsx
+msgid "Work failed"
+msgstr "任务失败"
+
+#: src/components/call/LiveCall.tsx
+msgid "Working"
+msgstr "处理中"
+
+#: src/components/call/LiveCall.tsx
+msgid "{0} left"
+msgstr "剩余 {0}"
+
+#: src/components/call/VoiceConversation.tsx
+msgid "Call spending limit reached."
+msgstr "已达到通话费用上限。"
+
+#: src/components/call/VoiceConversation.tsx
+msgid "Call time limit reached."
+msgstr "已达到通话时长上限。"
+
+#: src/components/call/VoiceConversation.tsx
+msgid "Microphone off"
+msgstr "麦克风已关闭"
+
+#: src/components/call/VoiceConversation.tsx
+msgid "Starting voice…"
+msgstr "正在启动语音…"
+
+#: src/components/call/VoiceConversation.tsx
+msgid "The live call was lost."
+msgstr "通话已中断。"
+
+#: src/components/call/VoiceConversation.tsx
+msgid "Could not use the microphone. Check its permission and try again."
+msgstr "无法使用麦克风。请检查权限后重试。"
+
+#: src/components/call/VoiceConversation.tsx
+msgid "Could not use the microphone."
+msgstr "无法使用麦克风。"
+
+#: src/components/call/VoiceConversation.tsx
+msgid "Live voice could not connect."
+msgstr "无法连接实时语音。"
+
+#: src/components/call/VoiceConversation.tsx
+msgid "Qwen Omni · Up to {0} min · Up to 0.20 Credits including the 4% fee"
+msgstr "Qwen Omni · 最长 {0} 分钟 · 最高 0.20 点数，含 4% 手续费"
+
+#: src/components/call/VoiceConversation.tsx
+msgid "Live voice answers as you speak. Uses your Credits at cost, up to {0} minutes per call."
+msgstr "实时语音会在你说话时回复。点数按成本扣除，每次通话最长 {0} 分钟。"
+
+#: src/components/call/LiveCall.tsx
+msgid "Disconnected"
+msgstr "已断开连接"
+
+#: src/components/call/VoiceConversation.tsx
+msgid "This call has used at least 80% of its spending limit."
+msgstr "本次通话已用掉至少 80% 的消费限额。"
+
 #: src/pages/McpServersOverlay.tsx
 msgid "Add and connect"
 msgstr "添加并连接"

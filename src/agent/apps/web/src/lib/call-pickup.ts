@@ -7,37 +7,45 @@ const TONE_GAIN = 0.08;
 const MIN_RING_MS = 2_000;
 
 /**
- * Rings until the call can talk: at least one tone, and until the browser has
- * granted the microphone, so its permission prompt shows during the ringing
- * instead of interrupting the first turn. A refused or missing microphone still
- * picks up; listening reports the error on the card.
+ * Ask for microphone access during ringing, before the first turn. An
+ * unanswered permission prompt must not strand the call on the ringing
+ * screen. The selected voice transport reports capture errors on its card.
  */
 export async function pickUp(signal: AbortSignal, options: { ring?: boolean } = {}): Promise<void> {
   if (signal.aborted) return;
   // An incoming call the user just answered has nothing to ring for: only the microphone.
   if (options.ring === false) {
-    await microphoneReady();
+    await microphoneReady(signal);
     return;
   }
   const tone = startRingback();
   signal.addEventListener("abort", tone.stop, { once: true });
   if (signal.aborted) tone.stop();
   try {
-    await Promise.all([delay(MIN_RING_MS, signal), microphoneReady()]);
+    await Promise.all([delay(MIN_RING_MS, signal), microphoneReady(signal)]);
   } finally {
     signal.removeEventListener("abort", tone.stop);
     tone.stop();
   }
 }
 
-async function microphoneReady(): Promise<void> {
+async function microphoneReady(signal: AbortSignal): Promise<void> {
   const media = globalThis.navigator?.mediaDevices;
   if (!media?.getUserMedia) return;
+  const waiting = new AbortController();
   try {
-    const stream = await media.getUserMedia({ audio: true });
-    for (const track of stream.getTracks()) track.stop();
+    await Promise.race([
+      // getUserMedia cannot be cancelled. Release this probe even if it
+      // arrives after the person hung up or after the transport took over.
+      media.getUserMedia({ audio: true }).then(stream => {
+        for (const track of stream.getTracks()) track.stop();
+      }),
+      delay(8000, AbortSignal.any([signal, waiting.signal])),
+    ]);
   } catch {
     // Listening asks again and surfaces the failure.
+  } finally {
+    waiting.abort();
   }
 }
 
@@ -47,15 +55,13 @@ function delay(ms: number, signal: AbortSignal): Promise<void> {
       resolve();
       return;
     }
-    const timer = setTimeout(resolve, ms);
-    signal.addEventListener(
-      "abort",
-      () => {
-        clearTimeout(timer);
-        resolve();
-      },
-      { once: true },
-    );
+    const finish = () => {
+      clearTimeout(timer);
+      signal.removeEventListener("abort", finish);
+      resolve();
+    };
+    const timer = setTimeout(finish, ms);
+    signal.addEventListener("abort", finish, { once: true });
   });
 }
 

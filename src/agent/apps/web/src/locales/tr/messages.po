@@ -9274,6 +9274,138 @@ msgstr "E-postadaki yeniliği inceleyin"
 msgid "Check a calendar update"
 msgstr "Takvimdeki değişikliği inceleyin"
 
+#: src/components/call/LiveCall.tsx
+msgid "Audio"
+msgstr "Ses"
+
+#: src/components/call/LiveCall.tsx
+msgid "Check work in chat"
+msgstr "İşi sohbette kontrol et"
+
+#: src/components/call/LiveCall.tsx
+msgid "Close transcript"
+msgstr "Dökümü kapat"
+
+#: src/components/call/LiveCall.tsx
+msgid "Could not play the sound. Check your audio output."
+msgstr "Ses çalınamadı. Ses çıkışını kontrol et."
+
+#: src/components/call/LiveCall.tsx
+msgid "Credits"
+msgstr "Kredi"
+
+#: src/components/call/LiveCall.tsx
+msgid "End call and open settings"
+msgstr "Aramayı bitir ve ayarları aç"
+
+#: src/components/call/LiveCall.tsx
+msgid "End voice conversation"
+msgstr "Sesli konuşmayı bitir"
+
+#: src/components/call/LiveCall.tsx
+msgid "Interrupt reply"
+msgstr "Yanıtı kes"
+
+#: src/components/call/LiveCall.tsx
+msgid "Interrupted"
+msgstr "Kesildi"
+
+#: src/components/call/LiveCall.tsx
+msgid "Mute microphone"
+msgstr "Mikrofonu sessize al"
+
+#: src/components/call/LiveCall.tsx
+msgid "No transcript yet"
+msgstr "Henüz döküm yok"
+
+#: src/components/call/LiveCall.tsx
+msgid "Open in chat"
+msgstr "Sohbette aç"
+
+#: src/components/call/LiveCall.tsx
+msgid "Review in chat"
+msgstr "Sohbette incele"
+
+#: src/components/call/LiveCall.tsx
+msgid "Switch to standard voice"
+msgstr "Standart sese geç"
+
+#: src/components/call/LiveCall.tsx
+msgid "Turn microphone on"
+msgstr "Mikrofonu aç"
+
+#: src/components/call/LiveCall.tsx
+msgid "Voice conversation"
+msgstr "Sesli konuşma"
+
+#: src/components/call/LiveCall.tsx
+msgid "Waiting for your input"
+msgstr "Yanıtın bekleniyor"
+
+#: src/components/call/LiveCall.tsx
+msgid "Work completed"
+msgstr "Görev tamamlandı"
+
+#: src/components/call/LiveCall.tsx
+msgid "Work failed"
+msgstr "Görev başarısız oldu"
+
+#: src/components/call/LiveCall.tsx
+msgid "Working"
+msgstr "Çalışıyor"
+
+#: src/components/call/LiveCall.tsx
+msgid "{0} left"
+msgstr "{0} kaldı"
+
+#: src/components/call/VoiceConversation.tsx
+msgid "Call spending limit reached."
+msgstr "Arama harcama sınırına ulaşıldı."
+
+#: src/components/call/VoiceConversation.tsx
+msgid "Call time limit reached."
+msgstr "Arama süresi doldu."
+
+#: src/components/call/VoiceConversation.tsx
+msgid "Microphone off"
+msgstr "Mikrofon kapalı"
+
+#: src/components/call/VoiceConversation.tsx
+msgid "Starting voice…"
+msgstr "Ses başlatılıyor…"
+
+#: src/components/call/VoiceConversation.tsx
+msgid "The live call was lost."
+msgstr "Arama kesildi."
+
+#: src/components/call/VoiceConversation.tsx
+msgid "Could not use the microphone. Check its permission and try again."
+msgstr "Mikrofon kullanılamadı. İzni kontrol edip yeniden dene."
+
+#: src/components/call/VoiceConversation.tsx
+msgid "Could not use the microphone."
+msgstr "Mikrofon kullanılamadı."
+
+#: src/components/call/VoiceConversation.tsx
+msgid "Live voice could not connect."
+msgstr "Canlı sese bağlanılamadı."
+
+#: src/components/call/VoiceConversation.tsx
+msgid "Qwen Omni · Up to {0} min · Up to 0.20 Credits including the 4% fee"
+msgstr "Qwen Omni · En fazla {0} dk · %4 ücret dahil en fazla 0,20 Kredi"
+
+#: src/components/call/VoiceConversation.tsx
+msgid "Live voice answers as you speak. Uses your Credits at cost, up to {0} minutes per call."
+msgstr "Canlı ses sen konuşurken yanıt verir. Arama başına en fazla {0} dakika boyunca maliyet üzerinden Kredi kullanılır."
+
+#: src/components/call/LiveCall.tsx
+msgid "Disconnected"
+msgstr "Bağlantı kesildi"
+
+#: src/components/call/VoiceConversation.tsx
+msgid "This call has used at least 80% of its spending limit."
+msgstr "Bu aramanın harcama limitinin en az %80’i kullanıldı."
+
 #: src/pages/McpServersOverlay.tsx
 msgid "Add and connect"
 msgstr "Ekle ve bağlan"
