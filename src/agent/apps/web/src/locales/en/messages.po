@@ -22406,3 +22406,20 @@ msgstr "Confirm passkey"
 #: src/pages/settings/PasskeyEnrollmentRow.tsx
 msgid "Passkey created."
 msgstr "Passkey created."
+
+#: src/pages/settings/MicoBehaviorSettings.tsx
+msgid "Continue unfinished tasks"
+msgstr "Continue unfinished tasks"
+
+#: src/pages/settings/MicoBehaviorSettings.tsx
+msgid "If a step is still open, the Mico can keep working without asking you to continue. It still waits for required approvals. Extra turns may use Credits."
+msgstr "If a step is still open, the Mico can keep working without asking you to continue. It still waits for required approvals. Extra turns may use Credits."
+
+#. js-lingui-explicit-id
+#: src/lib/model-catalog.ts
+msgid "Persistent"
+msgstr "Persistent"
+
+#: src/pages/shell/chat-header-model.tsx
+msgid "Persistent lets Codex work for hours and may use more quota."
+msgstr "Persistent lets Codex work for hours and may use more quota."

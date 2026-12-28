@@ -679,7 +679,15 @@ describe("private Jarvis looks", () => {
     expect((await f.poll("jmail", arrived.snapshot)).event.outcome).toBe("unchanged");
     f.callServerTool.mockResolvedValueOnce({
       structuredContent: {
-        threads: [{ threadId: "old", mailbox: "main", unread: 1, lastAt: f.base.toISOString() }],
+        threads: [
+          {
+            threadId: "old",
+            mailbox: "main",
+            unread: 1,
+            lastAt: f.base.toISOString(),
+            preview: "old",
+          },
+        ],
       },
     });
     expect((await f.poll("jmail", arrived.snapshot)).event.outcome).toBe("unchanged");

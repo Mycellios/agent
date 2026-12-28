@@ -41,6 +41,7 @@ export function claudeTurnArgs(
   models: NativeCodexModel[] | undefined,
 ) {
   if (settings.fastMode) throw new Error("Fast mode is unavailable for Claude Code.");
+  if (settings.thinkingLevel === "persistent") throw new Error("Persistent effort is unavailable for Claude Code.");
   if (!settings.modelId && !settings.thinkingLevel) return [];
   // An unreadable catalog leaves the check to the CLI, which refuses an unknown model itself.
   const model = models && (settings.modelId

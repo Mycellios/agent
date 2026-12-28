@@ -22,6 +22,9 @@ if (pidLog >= 0) appendFileSync(process.argv[pidLog + 1], `${process.pid}\n`);
 const send = (value) => process.stdout.write(`${JSON.stringify(value)}\n`);
 const reply = (message, result) => send({ jsonrpc: "2.0", id: message.id, result });
 const finishCheck = process.argv.includes("--fixture-finish-check");
+const persistent = process.argv.includes("--fixture-persistent");
+const premature = process.argv.includes("--fixture-premature");
+const prematureCard = process.argv.includes("--fixture-premature-card");
 if (finishCheck && engine === "codex" && process.argv.includes("exec")) {
   let input = "";
   process.stdin.on("data", (chunk) => { input += chunk; });
@@ -32,7 +35,8 @@ if (finishCheck && engine === "codex" && process.argv.includes("exec")) {
       return;
     }
     const response = input.includes("SECOND_SOURCE_FOUND")
-      ? { verdict: "done" } : { verdict: "continue", gap: "Check the backup source." };
+      ? { verdict: "done" } : { verdict: "continue", gap: "Check the backup source.",
+        ...(premature || prematureCard ? { canProceedWithoutUser: true } : {}) };
     send({ type: "item.completed", item: { type: "agent_message", text: JSON.stringify(response) } });
     send({ type: "turn.completed" });
   });
@@ -87,7 +91,7 @@ lines.on("line", (line) => {
       else if (message.method === "account/login/cancel") reply(message, { status: "canceled" });
       else if (message.method === "account/logout") reply(message, {});
       else if (message.method === "account/rateLimits/read") reply(message, { rateLimits: { primary: { usedPercent: 8, windowDurationMins: 10080, resetsAt: 1900000000 }, secondary: null, planType: "plus" }, accountId: "private-account" });
-      else if (message.method === "model/list") reply(message, { data: [{ id: "fixture-model", model: "fixture-model", isDefault: true, serviceTiers: [{ id: "priority" }], supportedReasoningEfforts: [{ reasoningEffort: "medium" }] }] });
+      else if (message.method === "model/list") reply(message, { data: [{ id: "fixture-model", model: "fixture-model", isDefault: true, serviceTiers: [{ id: "priority" }], supportedReasoningEfforts: [{ reasoningEffort: persistent ? "persistent" : "medium" }] }] });
       else if (message.method === "thread/sample") {
         if (message.params.threadId !== "fixture-thread" || message.params.expectedTurnId !== codexTurnId || message.params.effort !== "low") {
           throw new Error("Expected a low-effort sample of the completed turn in this session");
@@ -103,6 +107,8 @@ lines.on("line", (line) => {
         const input = message.params.input?.[0]?.text;
         if (logIndex >= 0 && input?.includes("fixture history marker")) appendFileSync(process.argv[logIndex + 1], "history handoff\n");
         if (process.argv.includes("--fixture-fast") && (message.params.model !== "fixture-model" || message.params.effort !== "medium" || message.params.serviceTier !== "priority")) throw new Error("Fast settings were not forwarded");
+        if (persistent && (message.params.model !== "fixture-model" || message.params.effort !== "persistent" ||
+            message.params.serviceTier !== "default")) throw new Error("Missing persistent effort on a Codex turn");
         const previousTurn = codexTurnId;
         codexTurnId = "fixture-turn-" + ++codexTurnNumber;
         reply(message, { turn: { id: codexTurnId } });
@@ -141,6 +147,11 @@ lines.on("line", (line) => {
           method: "turn/started",
           params: { threadId: "fixture-thread", turn: { id: codexTurnId } },
         });
+        if (premature && codexTurnNumber === 1) {
+          send({ method: "item/agentMessage/delta", params: { threadId: "fixture-thread", turnId: codexTurnId, delta: "Should I read the report?" } });
+          send({ method: "turn/completed", params: { threadId: "fixture-thread", turn: { id: codexTurnId, status: "completed" } } });
+          return;
+        }
         if (process.argv.includes("--fixture-reasoning")) {
           send({
             method: "item/reasoning/summaryTextDelta",
@@ -179,18 +190,29 @@ lines.on("line", (line) => {
             threadId: "fixture-thread",
             turnId: codexTurnId,
             callId: finishCheck ? codexTurnId : "call-1",
-            tool: codexFileTool,
-            arguments: finishCheck && codexTurnNumber > 1 ? { path: "backup.txt" } : toolArguments,
+            tool: prematureCard && codexTurnNumber === 1 ? "rakazo_1" : codexFileTool,
+            arguments: prematureCard && codexTurnNumber === 1 ? { question: "Should I start?" }
+              : finishCheck && codexTurnNumber > 1 ? { path: "backup.txt" } : toolArguments,
           },
         });
-      } else if (message.id === 900) {
+      } else if (message.id === 900 || (prematureCard && message.id === 903)) {
         if (!message.result?.success) throw new Error("Tool bridge rejected fixture call");
+        if (prematureCard && message.id === 900) {
+          if (!JSON.stringify(message.result.contentItems).includes("Check the backup source."))
+            throw new Error("The card was answered instead of deferred");
+          // 902 belongs to a deliberately stale call from the previous turn.
+          send({ id: 903, method: "item/tool/call", params: {
+            threadId: "fixture-thread", turnId: codexTurnId, callId: "read-after-review",
+            tool: codexFileTool, arguments: { path: "backup.txt" },
+          } });
+          return;
+        }
         send({
           method: "item/agentMessage/delta",
           params: {
             threadId: "fixture-thread",
             turnId: codexTurnId,
-            delta: finishCheck ? (codexTurnNumber > 1 ? "SECOND_SOURCE_FOUND" : "The first source had no result.")
+            delta: finishCheck ? (codexTurnNumber > 1 || prematureCard ? "SECOND_SOURCE_FOUND" : "The first source had no result.")
               : echoToolResult ? JSON.stringify(message.result.contentItems) : "Fixture complete",
           },
         });

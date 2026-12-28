@@ -27,12 +27,13 @@ export function updateMicoSettings(db: PrismaClient, actor: Actor, input: MicoSe
       }
       const user = await tx.user.findUniqueOrThrow({ where: { id: actor.userId }, select: { micoDefaults: true } });
       const { planAutoStartSeconds, automaticModel, ...patch } = input.patch;
-      const { planAutoStartSeconds: savedWait, paidBackup, ...defaults } = { ...readMicoDefaults(user.micoDefaults), ...patch };
+      const { planAutoStartSeconds: savedWait, paidBackup, autoContinue, ...defaults } = { ...readMicoDefaults(user.micoDefaults), ...patch };
       // 0 is "start at once", the unset default: never store it, so older servers can read the row.
       const wait = planAutoStartSeconds === undefined ? savedWait : planAutoStartSeconds === 0 ? undefined : planAutoStartSeconds;
       await tx.user.update({ where: { id: actor.userId },
         data: { ...(automaticModel === undefined ? {} : { automaticModel }), micoDefaults: { ...defaults, ...(wait !== undefined ? { planAutoStartSeconds: wait } : {}),
-          // Only stored when on, so older servers (which reject unknown keys) keep reading the row.
+          // Omit the new switches at their defaults so older servers can read unchanged preferences.
+          ...(autoContinue ? {} : { autoContinue: false }),
           ...(paidBackup ? { paidBackup: true } : {}) } } });
     } else {
       const bots = await tx.bot.findMany({ where: { userId: actor.userId, spaceId: actor.spaceId, archivedAt: null,

@@ -41,22 +41,28 @@ vi.mock("../../lib/query", () => {
 });
 vi.mock("../../lib/space-rpc", () => ({ useSpaceRpc: () => ({ models: { credentials: async () => fixtures.credentials, connect }, engines: { account, install } }) }));
 vi.mock("@tanstack/react-query", () => ({
-  useQuery: (options: { queryKey: [keyof typeof fixtures | "mycellios-chat-catalog"]; staleTime?: number; refetchOnMount?: unknown }) => (queryCalls.push(options), { data: options.queryKey[0] === "mycellios-chat-catalog" ? fixtures.mycelliosCatalog : fixtures[options.queryKey[0]], isPending: false, isFetching: fetching.value, refetch, dataUpdatedAt: fixtures.dataUpdatedAt }),
+  useQuery: (options: { queryKey: [keyof typeof fixtures | "mycellios-chat-catalog"]; staleTime?: number; refetchOnMount?: unknown }) => {
+    queryCalls.push(options);
+    return { data: options.queryKey[0] === "mycellios-chat-catalog" ? fixtures.mycelliosCatalog : fixtures[options.queryKey[0]], isPending: false, isFetching: fetching.value, refetch, dataUpdatedAt: fixtures.dataUpdatedAt };
+  },
   useQueryClient: () => ({ invalidateQueries: vi.fn() }),
 }));
 vi.mock("./chat-model-catalog", () => ({ ChatModelCatalog: () => null }));
 vi.mock("./chat-model-picker", () => ({ ChatModelPicker: ({ choices, value, onChange, initialProvider, onProviderChange }: { choices: (ChatModelChoice & { unavailable?: boolean; unavailableLabel?: string })[]; value: string; onChange: (key: string) => void; initialProvider?: string | null; onProviderChange?: (provider: string) => void }) =>
   <div data-picker-provider={initialProvider}>{[...new Set(choices.map(choice => choice.providerLabel))].map(name =>
-    <button key={`provider-${name}`} data-provider={name} aria-label={name} onClick={() => onProviderChange?.(name!)} />)}{choices.map(choice => <button key={choice.key} data-choice={choice.key} data-context-window={choice.contextWindow} data-selected={choice.key === value} data-unavailable={choice.unavailableLabel} disabled={choice.unavailable} onClick={() => onChange(choice.key)}>{choice.label}</button>)}</div>,
+    <button type="button" key={`provider-${name}`} data-provider={name} aria-label={name} onClick={() => onProviderChange?.(name!)} />)}{choices.map(choice => <button type="button" key={choice.key} data-choice={choice.key} data-context-window={choice.contextWindow} data-selected={choice.key === value} data-unavailable={choice.unavailableLabel} disabled={choice.unavailable} onClick={() => onChange(choice.key)}>{choice.label}</button>)}</div>,
 }));
 vi.mock("@mycellios/ui-web", () => ({
-  Popover: ({ children, onOpenChange }: { children: ReactNode; onOpenChange: (open: boolean) => void }) => <div><button data-open onClick={() => onOpenChange(true)}>Open</button>{children}</div>,
-  PopoverTrigger: ({ children, onFocus }: { children: ReactNode; onFocus?: () => void }) => <button data-trigger onFocus={onFocus}>{children}</button>,
+  Popover: ({ children, onOpenChange }: { children: ReactNode; onOpenChange: (open: boolean) => void }) => <div><button type="button" data-open onClick={() => onOpenChange(true)}>Open</button>{children}</div>,
+  PopoverTrigger: ({ children, onFocus }: { children: ReactNode; onFocus?: () => void }) => <button type="button" data-trigger onFocus={onFocus}>{children}</button>,
   PopoverContent: ({ children }: { children: ReactNode }) => <div>{children}</div>,
-  Button: ({ children, onClick }: { children: ReactNode; onClick: () => void }) => <button onClick={onClick}>{children}</button>,
+  Button: ({ children, onClick }: { children: ReactNode; onClick: () => void }) => <button type="button" onClick={onClick}>{children}</button>,
   Switch: ({ checked, onCheckedChange, "aria-label": label }: { checked: boolean; onCheckedChange: (value: boolean) => void; "aria-label": string }) =>
-    <button data-fast={label === "Fast" || undefined} data-switch={label} role="switch" aria-checked={checked} onClick={() => onCheckedChange(!checked)}>{label}</button>,
-  OptionSelect: () => <select aria-label="Thinking" />,
+    <button type="button" data-fast={label === "Fast" || undefined} data-switch={label} role="switch" aria-checked={checked} onClick={() => onCheckedChange(!checked)}>{label}</button>,
+  OptionSelect: ({ value, options, onValueChange }: { value: string; options: { value: string; label: string; disabled?: boolean }[]; onValueChange: (value: string) => void }) =>
+    <select aria-label="Thinking" value={value} onChange={event => onValueChange(event.target.value)}>
+      {options.map(option => <option key={option.value} value={option.value} disabled={option.disabled}>{option.label}</option>)}
+    </select>,
   Spinner: () => null,
 }));
 let root: Root;
@@ -79,6 +85,40 @@ async function render(engine: Bot["agentEngine"] = "codex") {
   act(() => root.render(<ChatHeaderModel bot={{ id: "bot", agentEngine: engine, modelProvider: null, modelId: null, thinkingLevel: "medium" } as Bot} me={fixtures.me as Me} onSave={save} onConnections={() => {}} />));
   await act(async () => container.querySelector<HTMLButtonElement>("[data-open]")!.click());
 }
+it("offers persistent effort for the selected Codex model without changing Fast or the normal chat effort", async () => {
+  fixtures.engines = { computer: "desktop", engines: ["codex"], models: { codex: [
+    { id: "one", label: "One", isDefault: true, thinkingLevels: ["medium"], fast: false },
+    { id: "long", label: "Long", isDefault: false, thinkingLevels: ["high", "persistent"], fast: true },
+  ] } };
+  await render("codex");
+  expect(container.querySelector('option[value="persistent"]')).toBeNull();
+  const bot = { id: "bot", agentEngine: "codex", nativeConfig: { modelId: "long", fastMode: true } } as Bot;
+  act(() => root.render(<ChatHeaderModel bot={bot} me={fixtures.me as Me} onSave={save} onConnections={() => {}} />));
+  const select = container.querySelector<HTMLSelectElement>('[aria-label="Thinking"]')!;
+  expect(select.querySelector('option[value="persistent"]')?.textContent).toBe("Persistent");
+  expect(container.textContent).toContain("may use more quota");
+  await act(async () => { select.value = "persistent"; select.dispatchEvent(new Event("change", { bubbles: true })); });
+  expect(save).toHaveBeenCalledExactlyOnceWith({ agentEngine: "codex", modelProvider: null, modelId: null, thinkingLevel: null,
+    nativeConfig: { modelId: "long", thinkingLevel: "persistent", fastMode: true } });
+});
+it("can clear a saved persistent effort when a catalog stops advertising it", async () => {
+  fixtures.nativeModels = [{ id: "one", label: "One", isDefault: true, thinkingLevels: [], fast: false }];
+  const bot = { id: "bot", agentEngine: "codex", nativeConfig: { thinkingLevel: "persistent" } } as Bot;
+  act(() => root.render(<ChatHeaderModel bot={bot} me={fixtures.me as Me} onSave={save} onConnections={() => {}} />));
+  await act(async () => container.querySelector<HTMLButtonElement>("[data-open]")!.click());
+  const select = container.querySelector<HTMLSelectElement>('[aria-label="Thinking"]')!;
+  expect(select.selectedOptions[0]?.disabled).toBe(true);
+  await act(async () => { select.value = ""; select.dispatchEvent(new Event("change", { bubbles: true })); });
+  expect(save).toHaveBeenCalledWith(expect.objectContaining({ nativeConfig: { thinkingLevel: null } }));
+});
+it("never offers persistent as a Claude effort", async () => {
+  fixtures.engines = { computer: "desktop", engines: ["claude"], models: { claude: [
+    { id: "default", label: "Default", isDefault: true, thinkingLevels: ["high", "persistent"], fast: false },
+  ] } };
+  await render("claude");
+  expect(container.querySelector('option[value="high"]')).toBeTruthy();
+  expect(container.querySelector('option[value="persistent"]')).toBeNull();
+});
 it("labels an inherited task-dependent model as Automatic", async () => {
   Object.assign(fixtures.me, { automaticModel: true });
   try {

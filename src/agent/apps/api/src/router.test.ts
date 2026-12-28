@@ -24,7 +24,7 @@ import type { Actor, Bot, NativeScreenRequest, ProductEvent } from "@mycellios/c
 import { MODEL_KEY_FORMAT_ERROR, REPLY_QUOTE_MAX_LENGTH } from "@mycellios/contracts";
 import { openScreenCapability } from "@mycellios/core/node/screen-capability";
 import type { PrismaClient } from "@mycellios/db";
-import { AnswerTooLongError, runProviderTransaction } from "@mycellios/db";
+import { AnswerTooLongError, Prisma, runProviderTransaction } from "@mycellios/db";
 import { createLogger, createTestSink, installLogger } from "@mycellios/logging";
 import { createRouterClient } from "@orpc/server";
 import { RPCHandler } from "@orpc/server/fetch";
@@ -6411,12 +6411,16 @@ describe("bot model auth on save", () => {
 
   function saveDeps(options: {
     modelId: string;
+    native?: Pick<Bot, "agentEngine" | "nativeConfig">;
     preferences: (args: { where: { modelId?: string; credential?: { provider?: string } } }) => {
       credential: ReturnType<typeof credentialRow>;
       modelId: string;
     } | null;
   }) {
-    const bot = storedBot(options.modelId);
+    const bot = {
+      ...storedBot(options.modelId),
+      ...(options.native ? { modelProvider: null, modelId: null, ...options.native } : {}),
+    };
     const preferenceFindFirst = vi.fn(options.preferences);
     const secretFindFirst = vi.fn(async (args: { where: { id?: string } }) => {
       if (args.where.id === "secret-api") {
@@ -6472,6 +6476,37 @@ describe("bot model auth on save", () => {
       handler: new RPCHandler(createRouter(deps)),
     };
   }
+
+  it("saves persistent effort on Codex, preserves it on rename and clears it on a provider switch", async () => {
+    const nativeConfig = { modelId: "native-model", thinkingLevel: "persistent" as const };
+    const { botUpdate, handler } = saveDeps({
+      modelId: luna, native: { agentEngine: "codex", nativeConfig }, preferences: () => null,
+    });
+    const update = (patch: object) => call(handler, "bots/update", { botId: "bot-1", ...patch });
+    expect((await update({ nativeConfig })).status).toBe(200);
+    expect(botUpdate).toHaveBeenLastCalledWith(expect.objectContaining({
+      data: expect.objectContaining({ nativeConfig }),
+    }));
+    expect((await update({ name: "Ada renamed" })).status).toBe(200);
+    expect(botUpdate).toHaveBeenLastCalledWith(expect.objectContaining({
+      data: expect.not.objectContaining({ nativeConfig: expect.anything() }),
+    }));
+    expect((await update({ agentEngine: "pi", modelProvider: null, modelId: null })).status).toBe(200);
+    expect(botUpdate).toHaveBeenLastCalledWith(expect.objectContaining({
+      data: expect.objectContaining({ agentEngine: "pi", nativeConfig: Prisma.JsonNull }),
+    }));
+  });
+
+  it("rejects persistent effort on Claude Code and API models before saving", async () => {
+    const { botUpdate, handler } = saveDeps({
+      modelId: luna, native: { agentEngine: "claude" }, preferences: () => null,
+    });
+    for (const patch of [{ nativeConfig: { thinkingLevel: "persistent" } }, { thinkingLevel: "persistent" }]) {
+      const response = await call(handler, "bots/update", { botId: "bot-1", ...patch });
+      expect(response.status).toBe(400);
+    }
+    expect(botUpdate).not.toHaveBeenCalled();
+  });
 
   it("saves a rename while resending an existing Spark override", async () => {
     const { preferenceFindFirst, secretFindFirst, botUpdate, handler } = saveDeps({

@@ -200,6 +200,116 @@ it('bounds finish reviews across recovery and never starts them while waiting or
 
 const closingRequest=(extra:Partial<AgentRunRequest>={})=>({instructions:'Scope',tools:[{name:'shell'},{name:'await_event'}],
   executeTool:async()=>({ok:true}),...extra} as unknown as AgentRunRequest);
+it("honors the opt-out without losing plan tracking, finished commands or the repeated-call guard", async () => {
+  const state = new WorkContinuation();
+  const executeTool = vi.fn(async () => ({ ok: true }));
+  const request = withWorkContinuation(closingRequest({ autoContinue: false, finishCheck: "interactive", executeTool }), state);
+  await request.executeTool!(WORK_PLAN_TOOL, plan("running"), "plan");
+  expect(state.pendingTitles()).toEqual(["Verify the change"]);
+  expect(state.next("Now I will verify it.")).toBeUndefined();
+  expect(state.canCheckFinish("Inspect this?", true)).toBe(false);
+  expect(state.afterFinishCheck("Done", "Verify.")).toBeUndefined();
+  expect(state.afterWait("exit 0")).toContain("exit 0");
+  for (let n = 0; n < 4; n++) await request.executeTool!("shell", {}, String(n));
+  expect(executeTool).toHaveBeenCalledTimes(3);
+});
+it("limits a proposed question to one reconsideration across recovery and holds a real stop", async () => {
+  const state = new WorkContinuation();
+  const request = withWorkContinuation(closingRequest({
+    prompt: "Check the report", history: [], finishCheck: "interactive",
+    claimSteering: async () => [{ id: "one", messageId: "one", text: "Stop" }],
+  }), state);
+  const evaluate = vi.fn(async () => '{"verdict":"continue","gap":"Check the first file.","canProceedWithoutUser":true}');
+  const options = { request, evaluate, signal: new AbortController().signal, tools: () => [] };
+  expect(await state.finish("Can I check it?", () => state.review("Can I check it?", options))).toBeTruthy();
+  expect(state.takeReplacingNote()).toBe(true);
+  const restored = new WorkContinuation();
+  withWorkContinuation({ ...closingRequest({ finishCheck: "interactive" }), workState: state.snapshot() }, restored);
+  expect(restored.canCheckFinish("What account?")).toBe(false);
+  expect(await restored.review("Which file?", { ...options, questionCard: true })).toBeUndefined();
+  await request.claimSteering!([]);
+  expect(await state.review("Done", { ...options, reviewWithoutTools: true })).toBeUndefined();
+  expect(evaluate).toHaveBeenCalledOnce();
+});
+it("discards a review when steering arrives and never reconsiders a restored card", async () => {
+  const state = new WorkContinuation();
+  const steeringPending = vi.fn().mockResolvedValueOnce(false).mockResolvedValue(true);
+  const request = withWorkContinuation(closingRequest({ prompt: "Check", history: [], finishCheck: "interactive", steeringPending }), state);
+  const evaluate = vi.fn(async () => "Read the report.");
+  const options = { request, evaluate, signal: new AbortController().signal, tools: () => [], questionCard: true };
+  expect(await state.review("Start?", { ...options, request: { ...request, turnCheckpoint: "saved" } })).toBeUndefined();
+  expect(evaluate).not.toHaveBeenCalled();
+  expect(await state.review("Start?", options)).toEqual({ verdict: "hold" });
+  expect(evaluate).toHaveBeenCalledOnce();
+  expect(state.snapshot().count).toBe(0);
+});
+it.each([
+  '{"verdict":"user"}', '{"verdict":"blocked"}', '{"verdict":"waiting"}', '{"verdict":"done","waitsForUser":true}',
+  '{"verdict":"continue","gap":"Apply the proposal.","asksApproval":true,"alreadyApproved":false}',
+])(
+  "a requested stop holds an open plan without charging a continuation on %s", async result => {
+    const state = new WorkContinuation();
+    const request = withWorkContinuation(closingRequest({ prompt: "Plan only", history: [], finishCheck: "interactive" }), state);
+    state.update(plan("pending"));
+    const review = () => state.review("Plan attached.", { request, evaluate: async () => result,
+      signal: new AbortController().signal, tools: () => [] });
+    expect(await state.finish("Plan attached.", review)).toBeUndefined();
+    expect(state.snapshot()).toMatchObject({ count: 0, finishChecks: 1 });
+    expect(state.pendingTitles()).toHaveLength(1);
+  },
+);
+it("keeps the original plan progress guard when the reviewer is unavailable", async () => {
+  const state = new WorkContinuation();
+  state.update(plan("running"));
+  const review = async () => undefined;
+  expect(await state.finish("Partially done", review)).toContain("Pending steps");
+  expect(await state.finish("Partially done", review)).toContain("different approach");
+  await expect(state.finish("Partially done", review)).rejects.toThrow("No progress");
+});
+it("checks a teammate acknowledgement only once, keeping the limit across a restart", async () => {
+  const state = new WorkContinuation();
+  const request = withWorkContinuation(closingRequest({
+    prompt: "Review the draft.", history: [], finishCheck: "peer-request",
+  }), state);
+  const answer = "Understood. I'll do it now.";
+  const evaluate = vi.fn(async () => JSON.stringify({
+    verdict: "continue", onlyAcknowledgesRequest: true, gap: "Read the requested draft.",
+  }));
+  const options = { request, evaluate, signal: new AbortController().signal, tools: () => [] };
+  const review = () => state.review(answer, options);
+  expect(await state.finish(answer, review)).toContain("Read the requested draft.");
+  expect(state.takeReplacingNote()).toBe(true);
+  expect(await state.finish(answer, review)).toBeUndefined();
+  const resumed = new WorkContinuation();
+  resumed.configure(state.snapshot(), undefined, request);
+  expect(await resumed.finish(answer, () => resumed.review(answer, options))).toBeUndefined();
+  expect(evaluate).toHaveBeenCalledOnce();
+});
+
+it("never treats an actual peer response, activity or a question as a mere receipt", async () => {
+  const state = new WorkContinuation();
+  const request = withWorkContinuation(closingRequest({ finishCheck: "peer-request" }), state);
+  expect(state.canCheckFinish("Which report?")).toBe(false);
+  expect(state.canCheckFinish("Ask", false, true)).toBe(false);
+  expect(state.canCheckFinish("NO_RESPONSE")).toBe(false);
+  await request.executeTool!("shell", {}, "read");
+  expect(state.canCheckFinish("Reviewed.")).toBe(false);
+  const pending = new WorkContinuation();
+  pending.configure(undefined, undefined, request);
+  pending.update(plan("running"));
+  expect(pending.canCheckFinish("Working on it.")).toBe(false);
+});
+
+it("keeps verified results in a rewritten task report and appends a normal chat follow-up", async () => {
+  const state = new WorkContinuation();
+  state.result({ code: 0 });
+  const review = async () => ({ verdict: "continue" as const, gap: "Check the second document." });
+  expect(await state.finish("First result.", review, true)).toContain("including those already verified");
+  expect(state.takeReplacingNote()).toBe(true);
+  expect(await state.finish("First result.", review)).toContain("Do not repeat the previous report");
+  expect(state.takeReplacingNote()).toBe(false);
+});
+
 it('asks a turn that closes delegated work for its final report once, replacing an empty or NO_RESPONSE answer',()=>{
  const state=new WorkContinuation();
  withWorkContinuation(closingRequest({closingReport:true,finishCheck:'returned-work'}),state);

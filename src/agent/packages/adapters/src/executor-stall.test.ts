@@ -22,7 +22,7 @@ vi.mock("./runtime-stream.js", async (importOriginal) => ({
 }));
 
 /** One person-started turn with a fake runtime; returns how it ended. */
-async function turn(events: (signal: AbortSignal) => AsyncGenerator<AgentRuntimeEvent>) {
+async function turn(events: (signal: AbortSignal) => AsyncGenerator<AgentRuntimeEvent>, persistent = false) {
   const run = {
     id: "run-1",
     botId: "bot-1",
@@ -68,6 +68,7 @@ async function turn(events: (signal: AbortSignal) => AsyncGenerator<AgentRuntime
         modelProvider: null,
         modelId: null,
         thinkingLevel: null,
+        ...(persistent ? { agentEngine: "codex", nativeConfig: { thinkingLevel: "persistent" } } : {}),
         computerId: "computer-1",
         computerSwitching: false,
         memoryScope: null,
@@ -184,6 +185,17 @@ const never = (signal: AbortSignal) =>
   new Promise<void>((resolve) => signal.addEventListener("abort", () => resolve(), { once: true }));
 
 describe("stall cut", () => {
+  it("allows a persistent Codex turn to stay silent past the ordinary deadline", async () => {
+    const { finalized, aborted } = await turn(async function* () {
+      yield { type: "progress", text: "", activity: true };
+      await new Promise(resolve => setTimeout(resolve, 150));
+      yield { type: "text", text: "Verified." };
+      yield { type: "done" };
+    }, true);
+    expect(aborted).toBe(false);
+    expect(finalized?.outcome).not.toBe("failed");
+    expect(JSON.stringify(finalized?.blocks)).toContain("Verified.");
+  });
   it("fails a turn that sends nothing for too long, with a reason the next turn and the person can read", async () => {
     const { finalized, aborted } = await turn(async function* (signal) {
       yield { type: "text", text: "Checking the build." };

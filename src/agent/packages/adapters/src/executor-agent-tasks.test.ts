@@ -54,6 +54,9 @@ async function turn(
   thread: ThreadShape,
   options: {
     trigger?: string;
+    defaultContinuation?: boolean;
+    botContinuation?: boolean;
+    fromPeer?: "request" | "question" | "fyi" | "status";
     calls?: Array<{ name: string; args: Record<string, unknown> }>;
     taskReport?: { runId: string; threadId: string; seq: number };
     /** Rows the wait list reads. */
@@ -95,7 +98,7 @@ async function turn(
           : empty,
     });
   const prisma = withEmptyModels({
-    user: { findUniqueOrThrow: async () => ({ micoDefaults: {} }), findUnique: vi.fn(async () => null) },
+    user: { findUniqueOrThrow: async () => ({ micoDefaults: { autoContinue: options.defaultContinuation } }), findUnique: vi.fn(async () => null) },
     run: {
       findUnique: vi.fn(async () => run),
       findUniqueOrThrow: vi.fn(async () => run),
@@ -114,6 +117,7 @@ async function turn(
         name: "Assistant",
         title: "Assistant",
         description: "Test assistant",
+        micoPreferences: options.botContinuation === undefined ? {} : { autoContinue: options.botContinuation },
         modelProvider: null,
         modelId: null,
         thinkingLevel: null,
@@ -153,7 +157,12 @@ async function turn(
     message: {
       create: vi.fn(async ({ data }: { data: unknown }) => ({ ...(data as object), id: "message-1" })),
       findMany: vi.fn(async () => []),
-      findUnique: vi.fn(async () => null),
+      findUnique: vi.fn(async () => options.fromPeer ? {
+        id: run.sourceMessageId, role: "system", blocks: [{
+          kind: "bot_message_received", fromBotId: "bot-2", fromBotName: "Teammate", text: "Send the findings",
+          intent: options.fromPeer, returnToMessageId: "outbound",
+        }],
+      } : null),
       findFirst: vi.fn(async () => null),
     },
     task: {
@@ -250,12 +259,28 @@ describe("warm turn shape", () => {
 });
 
 describe("tasks a Mico opens itself", () => {
+  it("dispatches the owner's opt-out while preserving a Mico's explicit choice", async () => {
+    const account = await turn(MAIN, { defaultContinuation: false });
+    expect(account.offered.autoContinue).toBe(false);
+    const individual = await turn(MAIN, { defaultContinuation: false, botContinuation: true });
+    expect(individual.offered.autoContinue).not.toBe(false);
+    const disabled = await turn(MAIN, { defaultContinuation: true, botContinuation: false });
+    expect(disabled.offered.autoContinue).toBe(false);
+  });
   it("offers start_task, message_task and close_task with their guidance in the Mico's main chat", async () => {
     const { toolNames, offered } = await turn(MAIN);
     expect(toolNames).toEqual(expect.arrayContaining(["start_task", "message_task", "close_task"]));
     expect(offered.instructions).toContain(AGENT_TASK_GUIDANCE);
+    expect(offered.finishCheck).toBe("interactive");
     expect(offered.instructions).not.toContain(TASK_CONVERSATION_INSTRUCTIONS);
   });
+
+  it.each(["request", "question", "fyi", "status"] as const)(
+    "only checks bare acknowledgements for a teammate's actual request (%s)", async fromPeer => {
+      const { offered } = await turn(MAIN, { trigger: "bot_message", fromPeer });
+      expect(offered.finishCheck).toBe(fromPeer === "request" ? "peer-request" : undefined);
+    },
+  );
 
   it("keeps task tools and waits out of a conversation the Mico opened and refuses them clearly", async () => {
     const { toolNames, offered, results } = await turn(AGENT_TASK, {
@@ -271,6 +296,7 @@ describe("tasks a Mico opens itself", () => {
     expect(toolNames).not.toContain("close_task");
     expect(toolNames).not.toContain("await_event");
     expect(offered.instructions).toContain(TASK_CONVERSATION_INSTRUCTIONS);
+    expect(offered.finishCheck).toBe("task");
     expect(offered.instructions).not.toContain(AGENT_TASK_GUIDANCE);
     expect(results).toEqual([
       expect.objectContaining({ error: AGENT_TASK_SURFACE_ERROR }),
@@ -314,6 +340,7 @@ describe("tasks a Mico opens itself", () => {
     const person = { ...AGENT_TASK, id: "person-thread", startedBy: "user", taskKey: "mico-task:bot-1:person" };
     for (const thread of [MAIN, person]) {
       const { toolNames, offered } = await turn(thread);
+      expect(offered.finishCheck).toBe(thread === MAIN ? "interactive" : "task");
       expect(toolNames).toEqual(expect.arrayContaining(["await_event", "list_waits", "close_wait"]));
       expect(offered.instructions).toContain(EVENT_WAIT_GUIDANCE);
     }

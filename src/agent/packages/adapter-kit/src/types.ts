@@ -4,6 +4,7 @@ import type {
   NativeRegistryUpdate,
   NativeSignInMethod,
   AgentEngine,
+  Bot,
   AgentQuestion,
   CacheCapabilities as ConnectionCacheCapabilities,
   ConnectionCatalogItem,
@@ -649,8 +650,10 @@ export interface AgentRunRequest {
   /** The original request has a durable dependency and stays open for its result. */
   waitingForTasks?: boolean;
   saveWorkState?: (state: unknown) => Promise<void>;
-  /** Admit a bounded, tool-free review of an owned request or a returned result. */
-  finishCheck?: "interactive" | "returned-work";
+  /** Bounded, tool-free review. A task or a returned result may still need work before the first tool. */
+  finishCheck?: "interactive" | "task" | "returned-work" | "peer-request";
+  /** False disables discretionary extra turns. Active commands and their receipts still finish. */
+  autoContinue?: boolean;
   /**
    * This turn closes a person's request after delegated or Mico-to-Mico work came back: an
    * empty or NO_RESPONSE answer is asked once for the final report.
@@ -663,7 +666,7 @@ export interface AgentRunRequest {
   /** Receives a detached prediction after the turn ends; the turn never waits for it. */
   onNextPrompt?: (text: string | null) => void | Promise<void>;
   agentEngine?: AgentEngine;
-  nativeConfig?: { modelId?: string | null; thinkingLevel?: "off" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max" | null; fastMode?: boolean; userSettings?: boolean } | null;
+  nativeConfig?: Bot["nativeConfig"];
   /** Another engine ran this conversation since the saved native session. */
   resetNativeSession?: boolean;
   /** Awaited producer-side accounting, independent of event-consumer cancellation. */

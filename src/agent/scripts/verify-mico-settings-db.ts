@@ -63,6 +63,17 @@ try {
     assert(state.bots.every(bot => bot.preferences.showPlan === false));
     state = await updateMicoSettings(prisma, actor, { kind: "all", revision: state.revision, key: "showPlan", value: null });
     assert(state.bots.every(bot => !Object.hasOwn(bot.preferences, "showPlan"))); assert.equal(state.defaults.showPlan, true);
+    assert.equal(state.defaults.autoContinue, true);
+    state = await updateMicoSettings(prisma, actor, { kind: "defaults", revision: state.revision, patch: { autoContinue: false } });
+    state = await updateMicoSettings(prisma, actor, { kind: "bot", revision: state.revision, botId: bots[0]!, key: "autoContinue", value: true });
+    assert.equal(state.defaults.autoContinue, false);
+    assert.equal(state.bots.find(bot => bot.id === bots[0])?.preferences.autoContinue, true);
+    assert.equal(state.bots.find(bot => bot.id === bots[1])?.preferences.autoContinue, undefined);
+    state = await updateMicoSettings(prisma, actor, { kind: "all", revision: state.revision, key: "autoContinue", value: null });
+    assert(state.bots.every(bot => bot.preferences.autoContinue === undefined));
+    state = await updateMicoSettings(prisma, actor, { kind: "defaults", revision: state.revision, patch: { autoContinue: true } });
+    assert.equal(state.defaults.autoContinue, true);
+    assert.equal(state.defaults.showPlan, true);
     const concurrent = await Promise.allSettled([true, false].map(value => updateMicoSettings(prisma, actor, { kind: "bot", botId: bots[0]!, revision: state.revision, key: "localScripts", value })));
     assert.equal(concurrent.filter(result => result.status === "fulfilled").length, 1);
     await applyMicoBusyMode(prisma, actor, "steer", async () => {});

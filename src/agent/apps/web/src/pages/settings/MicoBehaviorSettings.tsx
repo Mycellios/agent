@@ -41,6 +41,7 @@ export function MicoBehaviorSettings({ onProactivity, bots, onBusyChange, onDirt
     { key: "localScripts", title: t`Local scripts`, description: t`Allow scripts on an authorized computer to send messages, run routines, answer questions and allow or deny individual approval requests.` },
     { key: "agentNewChat", title: t`Mico starts new chats`, description: t`In a long personal chat, the Mico can save handoff notes and start fresh context after finishing its task. History is kept.` },
     { key: "showPlan", title: t`Show a plan before long tasks`, description: t`Before a long task, the Mico shows its plan and starts right away. Choose a wait below to get a card with Start and Cancel first. Simple replies stay direct.` },
+    { key: "autoContinue", title: t`Continue unfinished tasks`, description: t`If a step is still open, the Mico can keep working without asking you to continue. It still waits for required approvals. Extra turns may use Credits.` },
   ];
   const backupSettings: Record<MicoBackupKey, { title: string; description: string }> = {
     automaticBackup: { title: t`Switch models automatically`, description: t`When a Mico's provider is unavailable, try the backups saved in Models, then your other connections, one after another.` },
@@ -68,6 +69,14 @@ export function MicoBehaviorSettings({ onProactivity, bots, onBusyChange, onDirt
     } finally { lock.current = false; setSaving(false); }
   }
   const chosen = settings.find(item => item.key === view);
+  const backButton = useRef<HTMLButtonElement>(null);
+  const defaultButtons = useRef<Partial<Record<MicoBehaviorKey, HTMLButtonElement>>>({});
+  const previousSetting = useRef<MicoBehaviorKey | undefined>(undefined);
+  useEffect(() => {
+    if (chosen) backButton.current?.focus();
+    else if (previousSetting.current) defaultButtons.current[previousSetting.current]?.focus();
+    previousSetting.current = chosen?.key;
+  }, [chosen?.key]);
   return <div className="space-y-6" data-testid="mico-behavior-settings">
     {error && <div role="alert" className="space-y-2 text-sm text-destructive"><p>{error}</p>{!state && <Button variant="outline" size="sm" onClick={() => setRetry(n => n + 1)}>{t`Retry`}</Button>}</div>}
     {!state ? !error && <LoadingSkeleton layout="settings" /> : (view === "automaticBackup" || view === "paidBackup") ? <>
@@ -89,7 +98,7 @@ export function MicoBehaviorSettings({ onProactivity, bots, onBusyChange, onDirt
             onValueChange={value => void save({ kind: "bot", botId: bot.id, key: view, value: value === "inherit" ? null : value === "on" })} />} />;
       })}{!rows.length && <p className="px-4 py-3 text-sm text-muted-foreground">{t`No Micos here yet.`}</p>}</SettingsGroup>
     </> : chosen ? <>
-      <Button variant="ghost" size="sm" disabled={saving} onClick={() => { setView(null); setSearch(""); }}>{t`Back to Micos`}</Button>
+      <Button ref={backButton} variant="ghost" size="sm" disabled={saving} onClick={() => { setView(null); setSearch(""); }}>{t`Back to Micos`}</Button>
       <SettingsGroup title={t`Default`}><SettingsRow label={chosen.title} description={chosen.description}
         control={<Switch aria-label={chosen.title} checked={state.defaults[chosen.key]} disabled={saving} onCheckedChange={enabled => void save({ kind: "defaults", patch: { [chosen.key]: enabled } })} />} /></SettingsGroup>
       <p className="text-sm text-muted-foreground">{t`New Micos and Micos using the default follow this value. Defaults apply to your account; Apply to all affects only the Micos shown here.`}</p>
@@ -172,10 +181,13 @@ export function MicoBehaviorSettings({ onProactivity, bots, onBusyChange, onDirt
             options={[{value:"automatic",label:t`Automatic`},{value:"ask",label:t`Ask first`},{value:"off",label:t`Off`}]}
             onValueChange={value=>{if(value==="automatic"||value==="ask"||value==="off")void save({kind:"defaults",patch:{skillLearning:value}});}} />} />
       </SettingsGroup>
-      <SettingsGroup title={t`Defaults`}>{settings.map(setting => {
+      <SettingsGroup title={t`Defaults`}>{settings.filter(setting => state.defaults[setting.key] !== undefined).map(setting => {
         const count = rows.filter(bot => effectiveMicoSettings(state.defaults, state.bots.find(item => item.id === bot.id)?.preferences)[setting.key]).length;
+        const enabled = t`Enabled for ${count} of ${total}`;
         return <SettingsRow key={setting.key} label={setting.title} description={state.defaults[setting.key] ? t`Default: Enabled` : t`Default: Disabled`}
-          control={<Button variant="ghost" size="sm" disabled={saving} onClick={() => setView(setting.key)}>{t`Enabled for ${count} of ${total}`}<span aria-hidden="true" className="ml-2">›</span></Button>} />;
+          control={<Button variant="ghost" size="sm" className="rk-mico-default" disabled={saving} aria-label={`${setting.title} · ${enabled}`}
+            ref={button => { defaultButtons.current[setting.key] = button ?? undefined; }}
+            onClick={() => setView(setting.key)}>{enabled}<span aria-hidden="true" className="ml-2">›</span></Button>} />;
       })}</SettingsGroup>
       <ProactiveLooksSettings bots={rows} />
       <MorningBriefSettings bots={rows} />

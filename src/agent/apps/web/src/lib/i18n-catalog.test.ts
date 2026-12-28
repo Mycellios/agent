@@ -76,6 +76,7 @@ describe("lingui catalogs", () => {
   it("formats the default thinking level in the compiled Spanish catalog", () => {
     const spanish = setupI18n({ locale: "es", messages: { es: spanishMessages as Messages } });
     const thinkingLevel = spanish._("Medium");
+    expect(spanish._("Persistent")).toBe("Persistente");
     expect(spanish._("Default ({0})", { 0: thinkingLevel })).toBe("Predeterminado (Medio)");
   });
   it("includes the contribution and verification labels instead of exposing message IDs", () => {

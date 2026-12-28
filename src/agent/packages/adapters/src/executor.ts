@@ -29,7 +29,7 @@ import { DEFAULT_PLAN_AUTO_START_SECONDS, effectiveMicoSettings, readMicoOverrid
 import { reservePendingBackup } from "@mycellios/db";
 import { creditBackup } from "./pending-backup.js";
 import { pcSessionEngine, pcSessionRoutes, routeLabel } from "./pc-session.js";
-import { managedAutomaticIds, managedBackupIds, readMycelliosModelLimits } from "./mycellios-model-limits.js";
+import { type managedAutomaticIds, managedBackupIds, readMycelliosModelLimits } from "./mycellios-model-limits.js";
 import { boundedLateInput, recallDeadlineMsFromEnv, ttlMemo, WarmTurnContext, warmTurnContextOptionsFromEnv } from "./warm-turn-context.js";
 import { uncachedSecretStore, withSecretLoadCache } from "./secret-load-cache.js";
 import { executeHostedAppTool } from "./hosted-app-tools.js";
@@ -591,7 +591,7 @@ import { failoverCandidates, isBackupApprovalMessage, movesWithoutChoice, permit
 
 export { selectRunConnections } from "./connection-context.js";
 
-import { RUN_STALL_IN_TOOL_MS, RUN_STALL_MS, withRuntimeCleanup } from "./runtime-stream.js";
+import { CODEX_PERSISTENT_STALL_MS, RUN_STALL_IN_TOOL_MS, RUN_STALL_MS, withRuntimeCleanup } from "./runtime-stream.js";
 import { isNativeProcessWaitText } from "./native-process-slots.js";
 import {
   cancelScheduleFromTool,
@@ -5273,7 +5273,10 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
           (runAllowsSilentEmpty(run.trigger) && !personRequestedRoutineRun);
         const finishCheck = memberRun || thread.groupId || thread.externalConversationId || messagingChannelRun
           ? undefined
+          : (run.trigger === "user" || run.trigger === "agent_task") && isTaskConversation(thread, bot.id) ? "task"
           : run.trigger === "user" ? "interactive"
+          : run.trigger === "bot_message" && peerMessage?.intent === "request" && peerMessage.returnToMessageId
+            ? "peer-request"
           : run.trigger === "task_return" || (run.trigger === "bot_message" && peerMessage?.repliesToRequest)
             ? "returned-work" : undefined;
         const emptyResponseText = peerMessage
@@ -5741,9 +5744,10 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
         // member's words are never the owner's: their turn starts as outside content.
         const ownerStartedRun = !memberRun && isOwnerStartedRun(run.trigger, sourceMessage?.role === "user");
         const micoOwner = await micoOwnerPromise;
+        const micoSettings = effectiveMicoSettings(micoOwner.micoDefaults, bot.micoPreferences);
         // Account/Space default inherited by every Mico, unless the Mico overrides it.
         const automaticBackup = !restrictedRun && !thread.groupId && !thread.externalConversationId &&
-          effectiveMicoSettings(micoOwner.micoDefaults, bot.micoPreferences).automaticBackup === true;
+          micoSettings.automaticBackup === true;
 
         // The PC can disappear before provisionKind answers, even on a later lease. Only a
         // saved final segment can wait through an outage without spending setup attempts.
@@ -6295,10 +6299,10 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
           ...(answerFields?.length && !disabledBuiltinTools.has(workflowAnswerEffect) ? [workflowAnswerTool(answerFields)] : []),
           ...(canCreateWebhookRoutine && !disabledBuiltinTools.has("schedule_create")
             ? [createWebhookRoutineTool] : []),
-          ...(effectiveMicoSettings(micoOwner.micoDefaults, bot.micoPreferences).agentNewChat && run.trigger === "user" && thread.botId === bot.id && !thread.groupId && !disabledBuiltinTools.has("start_new_chat") ? [agentNewChatTool] : []),
+          ...(micoSettings.agentNewChat && run.trigger === "user" && thread.botId === bot.id && !thread.groupId && !disabledBuiltinTools.has("start_new_chat") ? [agentNewChatTool] : []),
           // The plan card follows the Mico's "Show a plan before long tasks" preference in direct user chats.
           // The pausing card only when the owner chose a wait; by default the plan never holds the work.
-          ...(effectiveMicoSettings(micoOwner.micoDefaults, bot.micoPreferences).showPlan && planWaitSeconds !== 0 &&
+          ...(micoSettings.showPlan && planWaitSeconds !== 0 &&
             run.trigger === "user" && thread.botId === bot.id && !thread.groupId ? [planCardTool] : []),
           ...(linkedCards.length ? [routineDashboardTool] : []),
           ...selectBuiltinToolsForRun({
@@ -11531,7 +11535,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
         }
         const configuredBackups = fallbackModels;
         // "Allow paid backups": automatic routes that bill may be used without asking.
-        const allowPaidBackup = effectiveMicoSettings(micoOwner.micoDefaults, bot.micoPreferences).paidBackup === true;
+        const allowPaidBackup = micoSettings.paidBackup === true;
         if (automaticBackup && backupListKnown) {
           try {
             fallbackModels = automaticBackupChain({
@@ -12165,6 +12169,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
               workState: task.workPlan,
               waitingForTasks: awaitingDelegatedWork || awaitingEvent || awaitingPeerReplies,
               finishCheck,
+              ...(!micoSettings.autoContinue ? { autoContinue: false } : {}),
               ...(closesOwnerRequest() ? { closingReport: true as const } : {}),
               saveWorkState: (state) => saveWorkState(deps.prisma, { ...run, leaseOwner: workerId, leaseFence: fence },
                 JSON.parse(redactSecrets(JSON.stringify(state), runSecrets))),
@@ -12680,6 +12685,8 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
               if (approvalPausePending || restartPausePending || pcPausePending || desktopUpdateRequested) return null;
               if (!last) return nativeEngine || lightRun || computerKind === "desktop" ? null : RUN_STALL_IN_TOOL_MS;
               if (last.type === "progress" && isNativeProcessWaitText(last.text)) return null;
+              if (agentEngine === "codex" && nativeConfig?.thinkingLevel === "persistent" && !startingBackupModel)
+                return CODEX_PERSISTENT_STALL_MS;
               if (last.type === "tool" || (last.type === "progress" && last.waiting === "background") || runningHelpers.size)
                 return RUN_STALL_IN_TOOL_MS;
               return RUN_STALL_MS;
