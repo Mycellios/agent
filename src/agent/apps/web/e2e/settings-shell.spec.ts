@@ -3,6 +3,7 @@ import {
   activeBotId,
   captureScreenshot,
   completeOnboarding,
+  connectSettingsTestModel,
   openIntegrations,
   openUserSettings,
   rpc,
@@ -111,7 +112,7 @@ test("settings shell is two-pane and deep-links Models Memory Voice Usage", asyn
   await expect(settings.getByTestId("advanced-settings").getByRole("heading", { name: "Advanced" })).toBeVisible();
   const streamReplies = settings.getByTestId("response-streaming-toggle");
   await expect(streamReplies).toBeVisible();
-  await expect(streamReplies).not.toBeChecked();
+  await expect(streamReplies).toBeChecked();
   await streamReplies.scrollIntoViewIfNeeded();
   await captureScreenshot(page, testInfo, "settings-shell-general");
   const scroller = settings.getByTestId("settings-scroll");
@@ -132,6 +133,11 @@ test("settings shell is two-pane and deep-links Models Memory Voice Usage", asyn
   const intro = scroller.locator(".rk-settings-intro");
   expect((await intro.boundingBox())!.x).toBeCloseTo(headerEdge.titleX, 0);
   await captureScreenshot(page, testInfo, "settings-shell-scrolled");
+  await streamReplies.click();
+  await expect(streamReplies).not.toBeChecked();
+  await expect
+    .poll(() => page.evaluate(() => window.localStorage.getItem("mycellios.responseStreaming")))
+    .toBe("off");
   await streamReplies.click();
   await expect(streamReplies).toBeChecked();
   await expect
@@ -157,8 +163,9 @@ test("settings shell is two-pane and deep-links Models Memory Voice Usage", asyn
   await expect(settings.getByTestId("memory-settings")).toBeVisible();
   const memory = settings.getByTestId("memory-settings");
   await memory.getByRole("button", { name: "Connect memory provider", exact: true }).click();
-  await expect(memory.getByLabel("Provider")).toBeVisible();
-  await memory.getByLabel("Provider").selectOption("serenity");
+  await expect(memory.getByRole("combobox", { name: "Memory provider" })).toBeVisible();
+  await memory.getByRole("combobox", { name: "Memory provider" }).click();
+  await page.getByRole("option", { name: "Serenity", exact: true }).click();
   await expect(memory.getByLabel("MCP endpoint")).toBeVisible();
   await expect(memory.getByLabel("Bearer token")).toBeVisible();
   await expect(memory.getByRole("button", { name: "Recall only" })).toBeVisible();
@@ -185,10 +192,11 @@ test("Honcho memory settings empty and filled", async ({ page }, testInfo) => {
   await completeOnboarding(page);
   const settings = await openUserSettings(page, "memory");
   const memory = settings.getByTestId("memory-settings");
-  await expect(memory.getByLabel("Provider")).toHaveCount(0);
+  await expect(memory.getByRole("combobox", { name: "Memory provider" })).toHaveCount(0);
   await captureScreenshot(page, testInfo, "memory-default");
   await memory.getByRole("button", { name: "Connect memory provider", exact: true }).click();
-  await memory.getByLabel("Provider").selectOption("honcho");
+  await memory.getByRole("combobox", { name: "Memory provider" }).click();
+  await page.getByRole("option", { name: "Honcho", exact: true }).click();
   await expect(memory.getByLabel("API key", { exact: true })).toBeVisible();
   await expect(memory.getByLabel("Workspace", { exact: true })).toBeVisible();
   await expect(memory.getByLabel("User peer", { exact: true })).toHaveCount(0);
@@ -201,7 +209,7 @@ test("Honcho memory settings empty and filled", async ({ page }, testInfo) => {
   await userPeer.fill("bot-123");
   await expect(userPeer).toHaveAttribute("aria-invalid", "true");
   await expect(
-    memory.getByText("rakazo-shared and IDs starting with bot- are reserved for Mycellios."),
+    memory.getByText("The shared peer and IDs starting with bot- are reserved for the agent."),
   ).toBeVisible();
   await expect(memory.getByRole("button", { name: "Connect", exact: true })).toBeDisabled();
   await captureScreenshot(page, testInfo, "memory-honcho-user-peer-reserved");
@@ -226,10 +234,11 @@ test("Honcho memory settings empty and filled", async ({ page }, testInfo) => {
   await captureScreenshot(page, testInfo, "memory-honcho-local-bottom");
 
   const scrollToTop = () =>
-    memory.locator(".rk-scroll").evaluate((element) => {
+    settings.getByTestId("settings-scroll").evaluate((element) => {
       element.scrollTop = 0;
     });
-  await memory.getByLabel("Provider").selectOption("supermemory");
+  await memory.getByRole("combobox", { name: "Memory provider" }).click();
+  await page.getByRole("option", { name: "Supermemory", exact: true }).click();
   await scrollToTop();
   await expect(memory.getByLabel("Organization API key", { exact: true })).toBeVisible();
   await captureScreenshot(page, testInfo, "memory-supermemory-cloud");
@@ -240,7 +249,8 @@ test("Honcho memory settings empty and filled", async ({ page }, testInfo) => {
 
   await page.emulateMedia({ colorScheme: "dark" });
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
-  await memory.getByLabel("Provider").selectOption("honcho");
+  await memory.getByRole("combobox", { name: "Memory provider" }).click();
+  await page.getByRole("option", { name: "Honcho", exact: true }).click();
   await scrollToTop();
   await expect(memory.getByRole("button", { name: "Cloud", exact: true })).toHaveAttribute(
     "aria-pressed",
@@ -286,6 +296,7 @@ test("shell overlays open from the URL and keep it in sync", async ({ page }, te
   await expect(settings).toHaveCount(0);
   await expect(page).toHaveURL((url) => url.pathname === botPath && url.search === "");
 
+  await page.setViewportSize({ width: 1280, height: 900 });
   // Integrations open inside Hifa Store, whose section lives in the URL.
   await openIntegrations(page);
   await expect(page).toHaveURL(
@@ -297,6 +308,7 @@ test("usage lists spend per model", async ({ page }, testInfo) => {
   const stamp = Date.now();
   await signup(page, `usage-models-${stamp}@mycellios.test`, "password12", "Usage");
   await completeOnboarding(page);
+  await connectSettingsTestModel(page);
   await page.goto("/app");
   await page.waitForURL(/\/app\/[^/]+$/);
   await rpc(page, "threads/send", { botId: activeBotId(page), text: "Plan my week" });
@@ -306,7 +318,7 @@ test("usage lists spend per model", async ({ page }, testInfo) => {
     })
     .toBeGreaterThan(0);
 
-  await openUserSettings(page, "usage");
+  await page.goto("/app?settings=usage");
   const usage = page.getByTestId("usage-settings");
   await expect(usage.getByRole("columnheader", { name: "Model" })).toBeVisible();
   await expect(usage.locator("tbody tr")).not.toHaveCount(0);

@@ -3,6 +3,7 @@ import { expect, test } from "@playwright/test";
 import {
   captureScreenshot,
   completeOnboarding,
+  connectSettingsTestModel,
   openIntegrations,
   openMobileFooter,
   rpc,
@@ -14,9 +15,9 @@ async function captureSidebarSearchSelected(
   testInfo: Parameters<typeof captureScreenshot>[1],
   name: string,
 ) {
-  const aside = page.locator("aside").first();
+  const aside = page.getByTestId("bots-sidebar");
   const search = aside.getByTestId("sidebar-search");
-  const selected = aside.getByRole("button", { name: /^Chief/ }).first();
+  const selected = aside.getByRole("button", { name: /^Coordinator/ }).first();
   await expect(search).toBeVisible();
   await expect(selected).toBeVisible();
   await search.scrollIntoViewIfNeeded();
@@ -26,10 +27,9 @@ async function captureSidebarSearchSelected(
   expect(searchBox).toBeTruthy();
   expect(selectedBox).toBeTruthy();
   if (searchBox && selectedBox) {
-    expect(Math.abs(searchBox.x - selectedBox.x)).toBeLessThanOrEqual(1);
-    expect(
-      Math.abs(searchBox.x + searchBox.width - (selectedBox.x + selectedBox.width)),
-    ).toBeLessThanOrEqual(1);
+    // The search now shares its row with Back, Forward and Create.
+    expect(searchBox.x).toBeGreaterThanOrEqual(selectedBox.x - 1);
+    expect(searchBox.x + searchBox.width).toBeLessThanOrEqual(selectedBox.x + selectedBox.width + 1);
   }
 
   const box = await aside.boundingBox();
@@ -56,6 +56,7 @@ test("account settings appearance control switches to light mode", async ({ page
   const stamp = Date.now();
   await signup(page, `ui-appearance-${stamp}@mycellios.test`, "password12", "Appearance QA");
   await completeOnboarding(page, testInfo);
+  await connectSettingsTestModel(page);
 
   await page.getByTestId("workspace-rail").getByRole("button", { name: "Settings", exact: true }).click();
   const settings = page.getByTestId("user-settings");
