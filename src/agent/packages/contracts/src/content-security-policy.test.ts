@@ -40,6 +40,18 @@ describe("app content security policy", () => {
     expect(policy.get("frame-src")).toEqual(["'self'", "blob:", "https://www.mycellios.com"]);
   });
 
+  it("limits the enrollment challenge to hosted web with the Mycellios authority", () => {
+    const connectSrc = ["https://supabase-mycellios.nodecodex.io"];
+    const hosted = directives(appContentSecurityPolicy({ hostedEnrollment: true, connectSrc }));
+    expect(hosted.get("script-src")).toEqual([...policy.get("script-src")!, "https://challenges.cloudflare.com/turnstile/"]);
+    expect(hosted.get("frame-src")).toEqual([...policy.get("frame-src")!, "https://challenges.cloudflare.com"]);
+    expect(hosted.get("connect-src")).toEqual(["'self'", ...connectSrc]);
+    for (const options of [{ connectSrc }, { hostedEnrollment: true },
+      { hostedEnrollment: true, connectSrc, localProjectPreview: true }]) {
+      expect(appContentSecurityPolicy(options)).not.toContain("challenges.cloudflare.com");
+    }
+  });
+
   it("reports violations to the same-origin API endpoint with both mechanisms", () => {
     expect(CSP_REPORT_PATH).toBe("/api/csp-report");
     expect(policy.get("report-uri")).toEqual([CSP_REPORT_PATH]);

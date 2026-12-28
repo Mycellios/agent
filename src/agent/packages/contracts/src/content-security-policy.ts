@@ -47,6 +47,8 @@ function serialize(directives: Record<string, string[]>) {
 
 /** Origins an operator adds for a script a CDN in front of the app injects, such as analytics. */
 export interface ContentSecurityPolicyExtensions {
+  /** Only the hosted Agent can request a fresh email code from Settings. */
+  hostedEnrollment?: boolean;
   scriptSrc?: readonly string[];
   connectSrc?: readonly string[];
   /** Only the app-managed Desktop instance may embed a selected local project's server. */
@@ -94,12 +96,16 @@ export function parseContentSecuritySources(setting: string, value: string | und
 }
 
 export function appContentSecurityPolicy(extensions: ContentSecurityPolicyExtensions = {}) {
+  const turnstile = extensions.hostedEnrollment && !extensions.localProjectPreview &&
+    extensions.connectSrc?.includes("https://supabase-mycellios.nodecodex.io");
   return serialize({
     ...APP_DIRECTIVES,
-    "script-src": [...APP_DIRECTIVES["script-src"]!, ...(extensions.scriptSrc ?? [])],
+    "script-src": [...APP_DIRECTIVES["script-src"]!, ...(extensions.scriptSrc ?? []),
+      ...(turnstile ? ["https://challenges.cloudflare.com/turnstile/"] : [])],
     "connect-src": ["'self'", ...(extensions.connectSrc ?? [])],
     "frame-src": [
       ...APP_DIRECTIVES["frame-src"]!,
+      ...(turnstile ? ["https://challenges.cloudflare.com"] : []),
       ...(extensions.localProjectPreview ? ["http://127.0.0.1:*", "http://localhost:*"] : []),
     ],
     "frame-ancestors": extensions.browserExtensionFrames
