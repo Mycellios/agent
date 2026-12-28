@@ -171,7 +171,8 @@ async function soak() {
       if (i === 31) assert.equal(session.droppedProbes, 4);
     }
     session.speak("Continuemos con el punto " + i);
-    session.reply("Revisemos el punto " + i + ".", i % 5 ? 360 : 1200);
+    // Give the touch driver a sustained reply to interrupt even on a busy host.
+    session.reply("Revisemos el punto " + i + ".", i % 5 ? 360 : 6000);
     if (i % 5 === 0) {
       await expect(live).toHaveAttribute("data-phase", "speaking");
       const bar =
@@ -179,6 +180,7 @@ async function soak() {
           ? page.locator(".mico-live-compact button").nth(2)
           : live.locator(".mico-interrupt");
       await bar.tap();
+      await expect(live).toHaveAttribute("data-phase", "listening");
     }
     if (i === 24) await complete();
     if (i >= 26 && i % 4 === 2) {
