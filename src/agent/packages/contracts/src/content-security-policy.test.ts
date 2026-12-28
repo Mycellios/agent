@@ -40,14 +40,17 @@ describe("app content security policy", () => {
     expect(policy.get("frame-src")).toEqual(["'self'", "blob:", "https://www.mycellios.com"]);
   });
 
-  it("limits the enrollment challenge to hosted web with the Mycellios authority", () => {
-    const connectSrc = ["https://supabase-mycellios.nodecodex.io"];
-    const hosted = directives(appContentSecurityPolicy({ hostedEnrollment: true, connectSrc }));
+  it("limits the enrollment challenge to the configured public web host with an explicit connection origin", () => {
+    const enrollmentHost = "www.mycellios.com";
+    const connectSrc = ["https://identity.example.com"];
+    const hosted = directives(appContentSecurityPolicy({ enrollmentHost, connectSrc }));
     expect(hosted.get("script-src")).toEqual([...policy.get("script-src")!, "https://challenges.cloudflare.com/turnstile/"]);
     expect(hosted.get("frame-src")).toEqual([...policy.get("frame-src")!, "https://challenges.cloudflare.com"]);
     expect(hosted.get("connect-src")).toEqual(["'self'", ...connectSrc]);
-    for (const options of [{ connectSrc }, { hostedEnrollment: true },
-      { hostedEnrollment: true, connectSrc, localProjectPreview: true }]) {
+    for (const options of [{ connectSrc }, { enrollmentHost },
+      { enrollmentHost: "other.example.com", connectSrc },
+      { enrollmentHost, connectSrc: ["https://*.example.com"] },
+      { enrollmentHost, connectSrc, localProjectPreview: true }]) {
       expect(appContentSecurityPolicy(options)).not.toContain("challenges.cloudflare.com");
     }
   });
