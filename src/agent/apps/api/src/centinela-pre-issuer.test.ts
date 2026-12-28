@@ -5,7 +5,11 @@ import { join } from "node:path";
 import { EncryptedSecretStore } from "@mycellios/adapters";
 import { createAuth } from "@mycellios/auth";
 import { expect, it, onTestFinished, vi } from "vitest";
-import { approvePreEnrollment, privatePreApprovalRouter } from "./centinela-pre-account.js";
+import {
+  approvePreEnrollment,
+  previewOwnerEnrollment,
+  privatePreApprovalRouter,
+} from "./centinela-pre-account.js";
 import { preAccountConfig } from "./centinela-pre-config.js";
 import { verifyPreMicoIdentity } from "./centinela-pre-identity.js";
 import { type PreIssuerHost, preMicoIssuer, preparePreEnrollment } from "./centinela-pre-issuer.js";
@@ -439,4 +443,31 @@ it("rejects shared inventory references and missing isolation evidence before da
     ).rejects.toThrow();
   }
   expect(findFirst).not.toHaveBeenCalled();
+});
+
+it("previews the same exact grant without consuming the owner's decision", async () => {
+  const { host, grant, grantData, request } = await accountFixture("https://127.0.0.1:18443");
+  const read = new Request(host.origin + "/private/centinela-pre/preview", {
+    headers: { cookie: "fixture=1", "sec-fetch-site": "same-origin" },
+  });
+  const preview = await previewOwnerEnrollment(host, grant, read);
+  expect(preview).toEqual({ grant, grantDigest: hash("sha256", grantData) });
+  expect(host.consumeOwnerApproval).not.toHaveBeenCalled();
+  expect((await approvePreEnrollment(host, grant, request())).digest).toBe(preview.grantDigest);
+});
+
+it("withholds the preview on foreign requests, stale sessions and absent ownership", async () => {
+  const { host, grant, getSession, session } = await accountFixture("https://127.0.0.1:18443");
+  const read = (site: string) =>
+    new Request(host.origin + "/private/centinela-pre/preview", {
+      headers: { cookie: "fixture=1", "sec-fetch-site": site },
+    });
+  await expect(previewOwnerEnrollment(host, grant, read("cross-site"))).rejects.toThrow();
+  expect(getSession).not.toHaveBeenCalled();
+  await expect(
+    previewOwnerEnrollment(host, { ...grant, userId: "other" }, read("same-origin")),
+  ).rejects.toThrow();
+  session.session.createdAt = new Date(Date.now() - 121000);
+  await expect(previewOwnerEnrollment(host, grant, read("same-origin"))).rejects.toThrow();
+  expect(host.consumeOwnerApproval).not.toHaveBeenCalled();
 });

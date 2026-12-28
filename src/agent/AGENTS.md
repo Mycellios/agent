@@ -4853,6 +4853,8 @@ Use preAccountConfig with authenticated inventory IDs and the read-only PRE
 owner registry. Never load Live rows or secrets for this check.
 Prepare enrollment only in the private administrator process with authenticated
 owner approval for the exact grant and independent issuer and reviewer key pins.
+Use previewOwnerEnrollment for private read-only inspection of the canonical grant.
+Never mount it on the public API or use a preview as a decision.
 Keep approvePreEnrollment private to the PRE account service. Require a fresh
 owner session and an explicit same-origin decision. Never forward session cookies.
 Use privatePreApprovalRouter only on the isolated PRE account origin. Keep

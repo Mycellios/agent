@@ -3,7 +3,11 @@
 import type { Auth } from "@mycellios/auth";
 import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
-import { type PreEnrollmentHost, preparePreEnrollment } from "./centinela-pre-issuer.js";
+import {
+  type PreEnrollmentHost,
+  preparePreEnrollment,
+  previewPreEnrollment,
+} from "./centinela-pre-issuer.js";
 
 type AccountHost = Omit<PreEnrollmentHost, "consumeOwnerApproval"> & {
   auth: Pick<Auth["api"], "getSession">;
@@ -14,6 +18,64 @@ type AccountHost = Omit<PreEnrollmentHost, "consumeOwnerApproval"> & {
 
 function requireApproval(ok: unknown): asserts ok {
   if (!ok) throw new Error("PRE owner approval denied");
+}
+
+async function requireOwnerSession(
+  auth: AccountHost["auth"],
+  ownerId: string,
+  cookie: string,
+  received: number,
+  signal: AbortSignal,
+) {
+  const session = await auth.getSession({
+    headers: new Headers({ cookie }),
+    query: { disableCookieCache: true, disableRefresh: true },
+  });
+  signal.throwIfAborted();
+  requireApproval(
+    session?.user.id === ownerId &&
+      session.user.emailVerified === true &&
+      session.session.userId === ownerId &&
+      session.session.createdAt.getTime() <= received &&
+      Date.now() - session.session.createdAt.getTime() < 120000 &&
+      session.session.expiresAt.getTime() > Date.now(),
+  );
+  return session.session;
+}
+
+// Called internally by the trusted account process. This does not mount a route.
+export async function previewOwnerEnrollment(
+  host: Omit<AccountHost, "ledger">,
+  proposal: unknown,
+  request: Request,
+) {
+  const received = Date.now();
+  const origin = new URL(host.origin);
+  const cookie = request.headers.get("cookie");
+  requireApproval(
+    origin.origin === host.origin &&
+      origin.protocol === "https:" &&
+      origin.hostname === "127.0.0.1" &&
+      Number(origin.port) >= 1024 &&
+      request.url === host.origin + "/private/centinela-pre/preview" &&
+      request.method === "GET" &&
+      request.headers.get("sec-fetch-site") === "same-origin" &&
+      !request.headers.has("authorization") &&
+      !request.headers.has("x-mycellios-demo-event") &&
+      cookie &&
+      host.ownerId,
+  );
+  const stop = AbortSignal.any([host.stop, request.signal, AbortSignal.timeout(10000)]);
+  stop.throwIfAborted();
+  const session = await requireOwnerSession(host.auth, host.ownerId, cookie, received, stop);
+  const preview = await previewPreEnrollment({ ...host, stop }, proposal);
+  stop.throwIfAborted();
+  requireApproval(
+    preview.grant.userId === host.ownerId &&
+      session.expiresAt.getTime() > Date.now() &&
+      Date.now() - session.createdAt.getTime() < 120000,
+  );
+  return preview;
 }
 
 // The browser confirms only the digest displayed by the trusted account service.
@@ -50,19 +112,7 @@ export async function approvePreEnrollment(host: AccountHost, proposal: unknown,
             (await request.text()) === expected,
         );
         signal.throwIfAborted();
-        const session = await auth.getSession({
-          headers: new Headers({ cookie }),
-          query: { disableCookieCache: true, disableRefresh: true },
-        });
-        signal.throwIfAborted();
-        requireApproval(
-          session?.user.id === ownerId &&
-            session.user.emailVerified === true &&
-            session.session.userId === ownerId &&
-            session.session.createdAt.getTime() <= received &&
-            Date.now() - session.session.createdAt.getTime() < 120000 &&
-            session.session.expiresAt.getTime() > Date.now(),
-        );
+        await requireOwnerSession(auth, ownerId, cookie, received, signal);
         return {
           action: "centinela-pre-enroll",
           userId: ownerId,

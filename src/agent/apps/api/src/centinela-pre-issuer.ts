@@ -81,26 +81,43 @@ const approval = z.strictObject({
   approvedAt: claim.shape.issuedAt,
 });
 
+type EnrollmentReader = Pick<PreEnrollmentHost, "prisma" | "stop" | "issuerKey" | "reviewerKey">;
+
+async function inspectEnrollment(host: EnrollmentReader, proposal: unknown, signal: AbortSignal) {
+  const g = enrollment.parse(proposal);
+  publicKey(g.issuerKey);
+  publicKey(g.reviewerKey);
+  const start = Date.parse(g.notBefore);
+  const end = Date.parse(g.expiresAt);
+  check(
+    g.issuerKey === host.issuerKey &&
+      g.reviewerKey === host.reviewerKey &&
+      g.issuerKey !== g.reviewerKey &&
+      Date.parse(g.botCreatedAt) <= start &&
+      start <= Date.now() &&
+      Date.now() < end,
+  );
+  const data = JSON.stringify(g);
+  const digest = hash("sha256", data);
+  await checkPreOwner(host.prisma, g);
+  signal.throwIfAborted();
+  check(Date.now() < end);
+  return { g, data, digest };
+}
+
+// Private account process only. No ledger, publication or approval capability.
+export function previewPreEnrollment(host: EnrollmentReader, proposal: unknown) {
+  return guarded([host.stop], async (signal) => {
+    const { g, digest } = await inspectEnrollment(host, proposal, signal);
+    return { grant: g, grantDigest: digest };
+  });
+}
+
 export function preparePreEnrollment(host: PreEnrollmentHost, proposal: unknown) {
   return guarded([host.stop], async (signal) => {
-    const g = enrollment.parse(proposal);
-    publicKey(g.issuerKey);
-    publicKey(g.reviewerKey);
+    const { g, data, digest } = await inspectEnrollment(host, proposal, signal);
     const start = Date.parse(g.notBefore);
     const end = Date.parse(g.expiresAt);
-    check(
-      g.issuerKey === host.issuerKey &&
-        g.reviewerKey === host.reviewerKey &&
-        g.issuerKey !== g.reviewerKey &&
-        Date.parse(g.botCreatedAt) <= start &&
-        start <= Date.now() &&
-        Date.now() < end,
-    );
-    const data = JSON.stringify(g);
-    const digest = hash("sha256", data);
-    await checkPreOwner(host.prisma, g);
-    signal.throwIfAborted();
-    check(Date.now() < end);
     const receipt = approval.parse(await host.consumeOwnerApproval(digest, signal));
     const approved = Date.parse(receipt.approvedAt);
     signal.throwIfAborted();

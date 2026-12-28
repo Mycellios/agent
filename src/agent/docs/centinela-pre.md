@@ -275,3 +275,34 @@ no acredita la retirada de la reserva en Jarvis.
 La validación del turno de Codex, la decisión individual sobre el objeto Git
 y el recibo de retirada corresponden a fuentes independientes. Este montaje
 no crea cuentas, no registra claves y no sustituye esas comprobaciones.
+
+### Acreditación personal antes de retener un alta
+
+El administrador debe identificar ante el servicio de cuentas de Mycellios la
+referencia oficial del espacio y del Centinela ya existente. La autoridad de
+cuentas debe exponer una consulta autenticada de solo lectura apta para PRE
+que confirme la identidad del titular, su rol de propietario, el espacio activo,
+el identificador del Mico Pi, su fecha de creación y que sigue sin archivar.
+El adaptador actual exige esas relaciones en el registro de PRE mediante
+`checkPreOwner`. Una base vacía bloquea el proceso. No insertar un segundo
+Mico, importar filas de Live ni aceptar una URL, un correo o una declaración
+del administrador como prueba. La autoridad también debe vincular la cuenta
+personal verificada de PRE al identificador del titular.
+
+Una vez acreditado el registro, el administrador fija por canales independientes
+las claves públicas del emisor de identidad de Mycellios PRE y del Mico.
+El titular debe autenticarse personalmente en el origen HTTPS privado de PRE
+y revisar la propuesta dentro de los dos minutos siguientes. El proceso privado
+puede llamar a `previewOwnerEnrollment` con la petición del mismo origen y
+la propuesta de confianza. Mostrar al titular el entorno, el propietario, el
+espacio, el Mico, la fecha de creación, ambas claves, la generación, la vigencia
+y el resumen SHA-256 del registro. Mantener la respuesta fuera de cachés y
+registros. La función no publica una ruta ni consume la decisión.
+
+El titular confirma expresamente esa propuesta mediante la acción
+`centinela-pre-enroll` y su `grantDigest`. Si cambia algún dato, volver a
+mostrar la propuesta. El servicio comprueba de nuevo la sesión y la titularidad,
+consume la generación una sola vez y retiene el registro para su publicación
+administrativa por separado. La aprobación no habilita un turno. Para QA siguen
+siendo obligatorias la firma del emisor de Mycellios PRE, la prueba de posesión
+del Mico y la comprobación independiente de la reserva y de su retirada.
