@@ -2,13 +2,28 @@ import { createHash } from "node:crypto";
 import { PGlite } from "@electric-sql/pglite";
 import { type Prisma } from "@mycellios/db";
 import { DashboardAction } from "@mycellios/contracts";
-import { lookupDashboard } from "./dashboard.js";
+import { dashboardToolHelp, lookupDashboard } from "./dashboard.js";
 import { DashboardWrite, readDashboardSnapshot } from "@mycellios/contracts";
 import { describe, expect, it } from "vitest";
 import { builtinAgentTools } from "./builtin-tools.js";
 import { dashboardSnapshot } from "./dashboard.js";
 
 describe("dashboard tool", () => {
+  it("keeps chart details on demand and validates every advertised example", () => {
+    const tool = builtinAgentTools.find((candidate) => candidate.name === "dashboard")!;
+    expect(tool.inputSchema.properties).toHaveProperty("action.enum", expect.arrayContaining(["help"]));
+    expect(DashboardAction.safeParse({ action: "help" }).success).toBe(true);
+    expect(DashboardAction.safeParse({ action: "help", publish: true }).success).toBe(false);
+    const { examples, chartStyles, liveSources } = dashboardToolHelp();
+    expect(chartStyles).toContain("sankey");
+    expect(liveSources).toContain("completed_runs");
+    expect(Object.keys(examples).sort()).toEqual(
+      DashboardWrite.shape.content.options.map((schema) => schema.shape.kind.value).sort(),
+    );
+    for (const content of Object.values(examples)) {
+      expect(DashboardAction.safeParse({ key: "week", title: "Week", content }).success).toBe(true);
+    }
+  });
   it("offers a bounded declarative input, with no execution or publishing fields", () => {
     expect(builtinAgentTools.find((tool) => tool.name === "dashboard")).toBeDefined();
     const item = {
