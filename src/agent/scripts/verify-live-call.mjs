@@ -14,7 +14,7 @@ if (capture) await mkdir(capture, { recursive: true });
 const root = path.resolve("apps/web");
 const font = await realpath("node_modules/@fontsource-variable/geist");
 const relay = await startRelay();
-process.env.RAKAZO_PROJECT_LOCAL = "1";
+process.env.MYCELLIOS_PROJECT_LOCAL = "1";
 process.env.API_PROXY_TARGET = relay.url;
 process.env.APP_BASE_PATH = "/";
 process.chdir(root);
@@ -63,7 +63,7 @@ async function placeCall(width, height, options = "") {
 
 async function layout(page, name) {
   await page.evaluate(() => document.fonts.ready);
-  await expect(page.locator(".mico-orb .rakazo-bot-avatar")).toBeVisible({ timeout: 15000 });
+  await expect(page.locator(".mico-orb [data-mico-avatar]")).toBeVisible({ timeout: 15000 });
   const size = await page.locator(".mico-live").evaluate((dialog) => {
     const footer = dialog.querySelector("footer").getBoundingClientRect();
     const header = dialog.querySelector("header").getBoundingClientRect();

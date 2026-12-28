@@ -463,7 +463,8 @@ function attachNovncProxy(
 export default defineConfig(async ({ command, mode }) => {
   // Names this build in every API request; the dev server has none, so the handshake stays off.
   const buildId = command === "build" ? buildIdAt(new Date()) : "";
-  const projectLocal = process.env.RAKAZO_PROJECT_LOCAL === "1";
+  const projectLocal =
+    process.env.MYCELLIOS_PROJECT_LOCAL === "1" || process.env.RAKAZO_PROJECT_LOCAL === "1";
   const rootEnv: Record<string, string> = projectLocal ? {} : loadEnv(mode, path.resolve(import.meta.dirname, "../.."), "");
   const api = process.env.API_PROXY_TARGET ?? rootEnv.API_PROXY_TARGET ?? "http://127.0.0.1:3100";
   const deploymentBase = process.env.APP_BASE_PATH ?? rootEnv.APP_BASE_PATH ?? "/";
