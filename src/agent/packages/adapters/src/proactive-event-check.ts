@@ -129,7 +129,8 @@ function compareItems(
   const changed = additions.length > 0;
   const pending = sameAccount?.pendingSince;
   const pendingSince =
-    pending && now.getTime() - Date.parse(pending) < (jarvis ? JARVIS_EVENT_LOOKBACK_MS : MAX_PENDING_MS)
+    pending &&
+    now.getTime() - Date.parse(pending) < (jarvis ? JARVIS_EVENT_LOOKBACK_MS : MAX_PENDING_MS)
       ? pending
       : changed
         ? at
