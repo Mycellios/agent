@@ -428,6 +428,9 @@
   jmail_sender_search_threads, jmail_sender_read_thread and jarvis_chat_incoming for these events.
   Jarvis-only looks skip general connector discovery. Only verified personal replies may use
   decision to notify through an open item, subject to the regular limits and notification settings.
+  Use the same MCP connector for in-process API jobs and their executor as for the worker.
+  Keep excess fingerprints pending across bounded reviews. Jarvis catch-up starts after
+  activation and reaches back at most 24 hours, including after a delayed wake-up.
   Bind reads to the owner's granted account and recheck changed items before the turn.
   Store only fingerprints, routing and outcome
   metadata in watchState. Never expose the batch tool to a look. Check proactive-event-check,

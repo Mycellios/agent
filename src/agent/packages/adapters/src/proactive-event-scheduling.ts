@@ -32,6 +32,7 @@ import {
   PROACTIVE_EVENT_HISTORY_LIMIT,
   PROACTIVE_EVENT_INTERVAL_MS,
   parseProactiveEventState,
+  reviewItemsPerSource,
 } from "./proactive-event-state.js";
 import { jarvisAccount } from "./proactive-jarvis.js";
 import { evaluateScheduledLook } from "./proactive-look.js";
@@ -407,17 +408,25 @@ export async function wakeProactiveEvents(
           });
           run = { id: queued.id, coalesced: false };
           if (!timerDue) {
+            // Mark only the keys assigned to this run as reviewed. A large
+            // burst can take several ticks without repeating an earlier batch.
+            const limit = reviewItemsPerSource(ready.length);
+            const keys: string[] = [];
+            for (const { source } of ready) {
+              const snapshot = state.snapshots[source];
+              if (!snapshot) continue;
+              keys.push(...(snapshot.pending?.splice(0, limit) ?? []));
+              if (snapshot.pending?.length) continue;
+              delete snapshot.pendingFrom;
+              delete snapshot.pendingSince;
+              delete snapshot.pending;
+            }
             state.review = {
               runId: queued.id,
               since: ready.map((item) => item.since).sort()[0],
-              keys: ready.flatMap(({ source }) => state.snapshots[source]?.pending ?? []),
+              keys,
               sources: ready.map(({ source }) => source),
             };
-            for (const { source } of ready) {
-              delete state.snapshots[source]?.pendingFrom;
-              delete state.snapshots[source]?.pendingSince;
-              delete state.snapshots[source]?.pending;
-            }
           }
         }
       }

@@ -6,6 +6,7 @@ import {
   proactiveEventAccount,
 } from "./proactive-event-check.js";
 import { wakeProactiveEvents } from "./proactive-event-scheduling.js";
+import { parseProactiveEventState } from "./proactive-event-state.js";
 import { evaluateScheduledLook } from "./proactive-look.js";
 
 vi.mock("./proactive-jarvis.js", async (original) => ({
@@ -224,4 +225,51 @@ it("schedules a Jarvis-only look, grouping both sources without a Google account
   expect(db.run.create).toHaveBeenCalledTimes(1);
   expect(db.task.create.mock.calls[0]?.[0].data.prompt).toContain("JMail and JChat");
   expect(proactiveEventAccount).not.toHaveBeenCalled();
+});
+
+it("keeps the rest of a mixed Jarvis burst for the next review without replaying keys", async () => {
+  const { db, routine, tick } = setup();
+  Object.assign(routine.bot.micoPreferences.proactive, {
+    eventSources: [],
+    jarvisSources: ["jmail", "jchat"],
+  });
+  const keys = Array.from({ length: 15 }, (_, i) => i.toString(16).padStart(64, "0"));
+  const mail = keys.slice(0, 8);
+  const chat = keys.slice(8);
+  vi.mocked(checkProactiveEventSource).mockImplementation(
+    async (_deps, _routine, source, previous, now) => {
+      const at = now.toISOString();
+      const burst = now.getTime() === minutesAfter(5).getTime();
+      return {
+        snapshot: {
+          account,
+          seen: [],
+          ...previous,
+          checkedAt: at,
+          ...(burst
+            ? {
+                pendingSince: at,
+                pendingFrom: BASE.toISOString(),
+                pending: source === "jmail" ? [...mail] : [...chat],
+              }
+            : {}),
+        },
+        event: { source, at, outcome: burst ? "changed" : "unchanged" },
+      };
+    },
+  );
+  await tick(0);
+  await tick(5);
+  await tick(10);
+  const first = parseProactiveEventState(routine.watchState);
+  expect(first.review?.keys).toEqual([...mail.slice(0, 5), ...chat.slice(0, 5)]);
+  expect(first.snapshots.jmail?.pending).toEqual(mail.slice(5));
+  expect(first.snapshots.jchat?.pending).toEqual(chat.slice(5));
+  await tick(15);
+  const second = parseProactiveEventState(routine.watchState);
+  expect(second.review?.keys).toEqual([...mail.slice(5), ...chat.slice(5)]);
+  expect(second.review?.since).toBe(BASE.toISOString());
+  expect(second.snapshots.jmail?.pendingSince).toBeUndefined();
+  expect(second.snapshots.jchat?.pending).toBeUndefined();
+  expect(db.run.create).toHaveBeenCalledTimes(2);
 });

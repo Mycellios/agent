@@ -6,6 +6,7 @@ import { z } from "zod";
 import type { ReaderDeps } from "./assistance-sources.js";
 import type { McpConnector } from "./mcp-connector.js";
 import {
+  JARVIS_EVENT_LOOKBACK_MS,
   PROACTIVE_EVENT_INTERVAL_MS,
   type ProactiveEventSnapshot,
 } from "./proactive-event-state.js";
@@ -311,7 +312,7 @@ export async function readJarvis(
   };
   const start = review ? review.since : previous && jarvisSince(previous);
   const boundary = Math.max(
-    now.getTime() - 3600000,
+    now.getTime() - JARVIS_EVENT_LOOKBACK_MS,
     start ? Date.parse(start) : now.getTime() - PROACTIVE_EVENT_INTERVAL_MS,
   );
   const items = new Map<string, JarvisItem>();

@@ -5,6 +5,12 @@ export const PROACTIVE_EVENT_INTERVAL_MS = 5 * 60_000;
 export const PROACTIVE_EVENT_HISTORY_LIMIT = 20;
 export const PROACTIVE_EVENT_SEEN_LIMIT = 200;
 export const PROACTIVE_EVENT_RESULT_LIMIT = 20;
+export const JARVIS_EVENT_LOOKBACK_MS = 24 * 60 * 60_000;
+
+// Keep the scheduler's batches aligned with the model's bounded review.
+export function reviewItemsPerSource(sourceCount: number) {
+  return Math.floor(10 / Math.max(1, sourceCount));
+}
 
 const Snapshot = z.object({
   account: z.string().length(64),

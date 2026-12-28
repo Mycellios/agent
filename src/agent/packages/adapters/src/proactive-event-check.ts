@@ -22,11 +22,13 @@ import {
 } from "./assistance-sources.js";
 import { connectedContext } from "./connection-context.js";
 import {
+  JARVIS_EVENT_LOOKBACK_MS,
   PROACTIVE_EVENT_RESULT_LIMIT as LIMIT,
   PROACTIVE_EVENT_INTERVAL_MS,
   PROACTIVE_EVENT_SEEN_LIMIT,
   type ProactiveEventSnapshot,
   parseProactiveEventState,
+  reviewItemsPerSource,
 } from "./proactive-event-state.js";
 import { jarvisSince, readJarvis } from "./proactive-jarvis.js";
 import type { RoutineWatchTarget } from "./routine-watch.js";
@@ -127,7 +129,7 @@ function compareItems(
   const changed = additions.length > 0;
   const pending = sameAccount?.pendingSince;
   const pendingSince =
-    pending && now.getTime() - Date.parse(pending) < MAX_PENDING_MS
+    pending && now.getTime() - Date.parse(pending) < (jarvis ? JARVIS_EVENT_LOOKBACK_MS : MAX_PENDING_MS)
       ? pending
       : changed
         ? at
@@ -392,7 +394,7 @@ export async function reviewChanges(
   const review = state.review;
   if (!review || review.runId !== run.id) return null;
   const rows: Record<string, string>[] = [];
-  const perSource = Math.floor(10 / review.sources.length);
+  const perSource = reviewItemsPerSource(review.sources.length);
   for (const source of review.sources) {
     const limit = rows.length + perSource;
     const snapshot = state.snapshots[source];

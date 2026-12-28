@@ -600,6 +600,25 @@ describe("private Jarvis looks", () => {
     },
   );
 
+  it.each(["jmail", "jchat"] as const)(
+    "catches up on %s after a two-hour outage, bounded to one day and the activation time",
+    async (source) => {
+      const f = fixture();
+      await f.save({ jarvisSources: [source] });
+      const baseline = await f.poll(source, undefined, f.base);
+      const resumed = new Date(f.base.getTime() + 2 * 3_600_000);
+      const recovered = await f.poll(source, baseline.snapshot, resumed);
+      expect(recovered.event.outcome).toBe("changed");
+      expect(recovered.snapshot?.pendingFrom).toBe(f.base.toISOString());
+      const later = new Date(resumed.getTime() + 3_600_000);
+      expect((await f.poll(source, recovered.snapshot, later)).snapshot?.pending).toEqual(
+        recovered.snapshot?.pending,
+      );
+      const expired = new Date(f.base.getTime() + 25 * 3_600_000);
+      expect((await f.poll(source, baseline.snapshot, expired)).event.outcome).toBe("unchanged");
+    },
+  );
+
   it("catches a late mail delivery without replaying pre-activation or already seen mail", async () => {
     const f = fixture();
     await f.save({ jarvisSources: ["jmail"] });
