@@ -27,15 +27,21 @@ const boundTest = vi.hoisted(() => vi.fn());
 const api = vi.hoisted(() => ({
   mcp: {
     servers: mocks,
-    assignments: { all: access.all, list: access.list, setAccess: access.setAccess, approve: access.approve },
+    assignments: {
+      all: access.all,
+      list: access.list,
+      setAccess: access.setAccess,
+      approve: access.approve,
+    },
   },
   bots: { list: access.bots },
 }));
 vi.mock("../lib/rpc", () => ({
   rpc: api,
-  rpcForSpace: (spaceId: string) => spaceId === "edited-space"
-    ? { ...api, mcp: { ...api.mcp, servers: { ...mocks, test: boundTest } } }
-    : api,
+  rpcForSpace: (spaceId: string) =>
+    spaceId === "edited-space"
+      ? { ...api, mcp: { ...api.mcp, servers: { ...mocks, test: boundTest } } }
+      : api,
   createSpaceRpc: () => api,
   selectedSpaceId: () => null,
 }));
@@ -124,16 +130,28 @@ beforeEach(() => {
   access.all.mockReset().mockResolvedValue([]);
   access.list.mockReset().mockResolvedValue([]);
   access.setAccess.mockReset().mockResolvedValue([]);
-  access.approve.mockReset().mockImplementation(async (input: { botId: string; serverId: string }) =>
-    ({ ...input, allowAllTools: true, allowedTools: [] }));
+  access.approve
+    .mockReset()
+    .mockImplementation(async (input: { botId: string; serverId: string }) => ({
+      ...input,
+      allowAllTools: true,
+      allowedTools: [],
+    }));
   mocks.share.mockReset();
   access.bots.mockReset().mockResolvedValue([]);
 });
 
-function overlay(editServerId?: string) {
+function overlay(
+  editServerId?: string,
+  onFormStateChange?: ComponentProps<typeof McpServersOverlay>["onFormStateChange"],
+) {
   return (
     <QueryClientProvider client={client}>
-      <McpServersOverlay editServerId={editServerId} onClose={() => {}} />
+      <McpServersOverlay
+        onFormStateChange={onFormStateChange}
+        editServerId={editServerId}
+        onClose={() => {}}
+      />
     </QueryClientProvider>
   );
 }
@@ -158,27 +176,33 @@ it("runs embedded MCP actions in the edited space", async () => {
   const host = document.createElement("div");
   const root = createRoot(host);
   try {
-    await act(async () => root.render(
-      <QueryClientProvider client={client}>
-        <SpaceRpcProvider spaceId="edited-space">
-          <McpServersOverlay embedded onClose={() => {}} onFormStateChange={onFormStateChange} />
-        </SpaceRpcProvider>
-      </QueryClientProvider>,
-    ));
+    await act(async () =>
+      root.render(
+        <QueryClientProvider client={client}>
+          <SpaceRpcProvider spaceId="edited-space">
+            <McpServersOverlay embedded onClose={() => {}} onFormStateChange={onFormStateChange} />
+          </SpaceRpcProvider>
+        </QueryClientProvider>,
+      ),
+    );
     await vi.waitFor(() => expect(host.textContent).toContain("Test connection"));
     expect(host.textContent).toMatch(/Configured servers.*Test connection.*Add server.*Advanced/s);
-    const button = [...host.querySelectorAll("button")].find(
-      (candidate) => candidate.textContent?.includes("Test connection"),
+    const button = [...host.querySelectorAll("button")].find((candidate) =>
+      candidate.textContent?.includes("Test connection"),
     );
     await act(async () => button?.click());
     expect(boundTest).toHaveBeenCalledWith({ id: endpoint.id });
     expect(mocks.test).not.toHaveBeenCalled();
     expect(onFormStateChange).toHaveBeenLastCalledWith({ busy: false, dirty: false });
     const field = host.querySelector<HTMLInputElement>("#mcp-name")!;
-    const type = async (text: string) => act(async () => {
-      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(field, text);
-      field.dispatchEvent(new Event("input", { bubbles: true }));
-    });
+    const type = async (text: string) =>
+      act(async () => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(
+          field,
+          text,
+        );
+        field.dispatchEvent(new Event("input", { bubbles: true }));
+      });
     await type("Local example");
     expect(onFormStateChange).toHaveBeenLastCalledWith({ busy: false, dirty: true });
     await type("");
@@ -481,17 +505,28 @@ const sharedServer = (allMicos: boolean) =>
   ({ ...server("srv_shared"), name: "Posts", allMicos }) as McpServer;
 
 const micoButton = (host: HTMLElement, name: string) =>
-  [...host.querySelectorAll<HTMLButtonElement>("button[aria-pressed]")].find(button => button.textContent?.startsWith(name));
+  [...host.querySelectorAll<HTMLButtonElement>("button[aria-pressed]")].find((button) =>
+    button.textContent?.startsWith(name),
+  );
 
 it("excludes and restores one Mico on a shared server while preserving fresh grants and restrictions", async () => {
   mocks.list.mockReset().mockResolvedValue([sharedServer(true)]);
-  access.bots.mockResolvedValue([{ id: "a", name: "Agenda" }, { id: "b", name: "Notes" }]);
+  access.bots.mockResolvedValue([
+    { id: "a", name: "Agenda" },
+    { id: "b", name: "Notes" },
+  ]);
   const other = { serverId: "other", allowAllTools: false, allowedTools: ["read"] };
   const denied = { serverId: "srv_shared", allowAllTools: false, allowedTools: [] };
   // The second connector was granted after the page opened.
-  access.list.mockResolvedValueOnce([{ ...other, botId: "a" }])
-    .mockResolvedValueOnce([{ ...other, botId: "a" }, { ...denied, botId: "a" }]);
-  access.setAccess.mockResolvedValueOnce([{ ...other, botId: "a" }, { ...denied, botId: "a" }])
+  access.list.mockResolvedValueOnce([{ ...other, botId: "a" }]).mockResolvedValueOnce([
+    { ...other, botId: "a" },
+    { ...denied, botId: "a" },
+  ]);
+  access.setAccess
+    .mockResolvedValueOnce([
+      { ...other, botId: "a" },
+      { ...denied, botId: "a" },
+    ])
     .mockResolvedValueOnce([{ ...other, botId: "a" }]);
   const host = document.createElement("div");
   const root = createRoot(host);
@@ -503,17 +538,32 @@ it("excludes and restores one Mico on a shared server while preserving fresh gra
     await vi.waitFor(() => expect(agenda()?.disabled).toBe(false));
     expect(agenda().getAttribute("aria-pressed")).toBe("true");
     expect(notes().getAttribute("aria-pressed")).toBe("true");
-    await act(async () => { agenda().click(); notes().click(); });
+    await act(async () => {
+      agenda().click();
+      notes().click();
+    });
     expect(access.list).toHaveBeenCalledTimes(1);
     expect(access.list).toHaveBeenCalledWith({ botId: "a" });
     expect(access.setAccess).toHaveBeenCalledTimes(1);
-    expect(access.setAccess).toHaveBeenCalledWith({ botId: "a", serverId: "srv_shared", shared: true, allow: false, expected: null });
+    expect(access.setAccess).toHaveBeenCalledWith({
+      botId: "a",
+      serverId: "srv_shared",
+      shared: true,
+      allow: false,
+      expected: null,
+    });
     await vi.waitFor(() => expect(agenda().getAttribute("aria-pressed")).toBe("false"));
     expect(notes().getAttribute("aria-pressed")).toBe("true");
     expect(shared().getAttribute("aria-checked")).toBe("true");
     await vi.waitFor(() => expect(agenda().disabled).toBe(false));
     await act(async () => agenda().click());
-    expect(access.setAccess).toHaveBeenLastCalledWith({ botId: "a", serverId: "srv_shared", shared: true, allow: true, expected: expect.any(Object) });
+    expect(access.setAccess).toHaveBeenLastCalledWith({
+      botId: "a",
+      serverId: "srv_shared",
+      shared: true,
+      allow: true,
+      expected: expect.any(Object),
+    });
     await vi.waitFor(() => expect(agenda().getAttribute("aria-pressed")).toBe("true"));
     expect(notes().getAttribute("aria-pressed")).toBe("true");
     expect(mocks.share).not.toHaveBeenCalled();
@@ -550,9 +600,14 @@ it("keeps a tool allowlist that changed after the person saw an exclusion", asyn
 });
 
 it("refuses to reinterpret an exception as a private grant when sharing changed elsewhere", async () => {
-  mocks.list.mockReset().mockResolvedValueOnce([sharedServer(true)]).mockResolvedValue([sharedServer(false)]);
+  mocks.list
+    .mockReset()
+    .mockResolvedValueOnce([sharedServer(true)])
+    .mockResolvedValue([sharedServer(false)]);
   access.bots.mockResolvedValue([{ id: "a", name: "Agenda" }]);
-  access.all.mockResolvedValue([{ botId: "a", serverId: "srv_shared", allowAllTools: false, allowedTools: [] }]);
+  access.all.mockResolvedValue([
+    { botId: "a", serverId: "srv_shared", allowAllTools: false, allowedTools: [] },
+  ]);
   const host = document.createElement("div");
   const root = createRoot(host);
   try {
@@ -600,12 +655,21 @@ it("keeps every Mico's access when sharing is turned off", async () => {
     { id: "bot-b", name: "Mico" },
     { id: "bot-c", name: "Agenda" },
   ]);
-  const limited = { botId: "bot-a", serverId: "srv_shared", allowAllTools: false, allowedTools: ["read"] };
+  const limited = {
+    botId: "bot-a",
+    serverId: "srv_shared",
+    allowAllTools: false,
+    allowedTools: ["read"],
+  };
   const denied = { botId: "bot-c", serverId: "srv_shared", allowAllTools: false, allowedTools: [] };
   access.all.mockResolvedValueOnce([limited]).mockResolvedValue([limited, denied]);
   mocks.share.mockImplementation(async () => {
     mocks.list.mockResolvedValue([sharedServer(false)]);
-    access.all.mockResolvedValue([limited, denied, { botId: "bot-b", serverId: "srv_shared", allowAllTools: true, allowedTools: [] }]);
+    access.all.mockResolvedValue([
+      limited,
+      denied,
+      { botId: "bot-b", serverId: "srv_shared", allowAllTools: true, allowedTools: [] },
+    ]);
     return sharedServer(false);
   });
   const host = document.createElement("div");
@@ -669,7 +733,8 @@ async function addForm() {
   vi.mocked(connectMcpOauth).mockReset().mockResolvedValue("connected");
   const host = document.createElement("div");
   const root = createRoot(host);
-  await act(async () => root.render(overlay()));
+  const state = vi.fn();
+  await act(async () => root.render(overlay(undefined, state)));
   const input = (selector: string) => host.querySelector<HTMLInputElement>(selector)!;
   const button = (label: string) =>
     [...host.querySelectorAll("button")].find((item) => item.textContent === label)!;
@@ -688,8 +753,46 @@ async function addForm() {
       field.dispatchEvent(new Event("input", { bubbles: true }));
     });
   };
-  return { host, input, button, paste, change, close: () => act(async () => root.unmount()) };
+  return {
+    state,
+    host,
+    input,
+    button,
+    paste,
+    change,
+    close: () => act(async () => root.unmount()),
+  };
 }
+
+it("allows leaving settings while authorization is still pending after creation", async () => {
+  const form = await addForm();
+  let save!: () => void;
+  mocks.create.mockImplementationOnce(
+    () =>
+      new Promise((resolve) => {
+        save = () => resolve(http);
+      }),
+  );
+  let finish!: () => void;
+  vi.mocked(connectMcpOauth).mockImplementationOnce(
+    () =>
+      new Promise((resolve) => {
+        finish = () => resolve("connected");
+      }),
+  );
+  try {
+    await form.paste(url);
+    await act(async () => form.button("Add and connect").click());
+    expect(form.state).toHaveBeenLastCalledWith({ busy: true, dirty: true });
+    await act(async () => save());
+    await vi.waitFor(() => expect(connectMcpOauth).toHaveBeenCalled());
+    expect(form.state).toHaveBeenLastCalledWith({ busy: false, dirty: false });
+    expect(mocks.test).not.toHaveBeenCalled();
+  } finally {
+    await act(async () => finish?.());
+    await form.close();
+  }
+});
 
 it.each(["connected", "authorization_not_requested"] as const)(
   "derives a name, connects once and tests after %s",

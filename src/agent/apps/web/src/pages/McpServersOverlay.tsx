@@ -189,6 +189,7 @@ export function McpServersOverlay({
   const [args, setArgs] = useState("");
   const [envRows, setEnvRows] = useState<EnvRow[]>(() => [emptyEnvRow()]);
   const [error, setError] = useState<string | null>(null);
+  const [committing, setCommitting] = useState(false);
   const [saving, setSaving] = useState(false);
   const [oauthPending, setOauthPending] = useState<string | null>(null);
   const [testingIds, setTestingIds] = useState<Set<string>>(() => new Set());
@@ -309,8 +310,8 @@ export function McpServersOverlay({
         .join("\n") !== (editing?.fileKeys ?? []).join("\n"),
   );
   useEffect(() => {
-    onFormStateChange?.({ busy: saving, dirty });
-  }, [saving, dirty, onFormStateChange]);
+    onFormStateChange?.({ busy: committing, dirty });
+  }, [committing, dirty, onFormStateChange]);
   useEffect(() => () => onFormStateChange?.({ busy: false, dirty: false }), [onFormStateChange]);
 
   const nameInput = useRef<HTMLInputElement>(null);
@@ -428,6 +429,7 @@ export function McpServersOverlay({
     }
     savePending.current = true;
     setSaving(true);
+    setCommitting(true);
     let saved = false;
     try {
       const slug = deriveMcpSlug(serverName);
@@ -514,6 +516,8 @@ export function McpServersOverlay({
         created,
       ]);
       const failed = sharing ? [] : await grantNewMcpServerAccess(rpc, created.id, selectedBotIds);
+      // Keep duplicate submissions disabled, but allow navigation during OAuth and probes.
+      setCommitting(false);
       let shouldTest = autoConnect && Boolean(secret);
       if (autoConnect && !secret) {
         setOauthPending(created.id);
@@ -540,6 +544,7 @@ export function McpServersOverlay({
         setError(secret || headerValue || oauthClientSecret ? fallback : errorText(err, fallback));
     } finally {
       savePending.current = false;
+      setCommitting(false);
       setSaving(false);
     }
   }
