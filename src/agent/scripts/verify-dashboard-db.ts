@@ -20,7 +20,7 @@ import {
   unshareArtifact,
 } from "../apps/api/src/artifact-shares.js";
 
-process.env.RAKAZO_PROJECT_LOCAL = "1";
+process.env.MYCELLIOS_ISOLATED_DATABASE = "1";
 const socket = createServer();
 await new Promise<void>((resolve) => socket.listen(0, "127.0.0.1", resolve));
 const port = (socket.address() as { port: number }).port;
