@@ -9472,6 +9472,158 @@ msgstr "メールの新着情報を確認"
 msgid "Check a calendar update"
 msgstr "カレンダーの変更を確認"
 
+#: src/components/call/LiveCall.tsx
+msgid "Audio"
+msgstr "音声"
+
+#: src/components/call/LiveCall.tsx
+msgid "Check work in chat"
+msgstr "チャットで作業を確認"
+
+#: src/components/call/LiveCall.tsx
+msgid "Close transcript"
+msgstr "文字起こしを閉じる"
+
+#: src/components/call/LiveCall.tsx
+msgid "Could not play the sound. Check your audio output."
+msgstr "再生できません。音声出力を確認してください。"
+
+#: src/components/call/LiveCall.tsx
+msgid "Credits"
+msgstr "クレジット"
+
+#: src/components/call/LiveCall.tsx
+msgid "End call and open settings"
+msgstr "通話を終了して設定を開く"
+
+#: src/components/call/LiveCall.tsx
+msgid "End voice conversation"
+msgstr "音声会話を終了"
+
+#: src/components/call/LiveCall.tsx
+msgid "Interrupt reply"
+msgstr "応答を中断"
+
+#: src/components/call/LiveCall.tsx
+msgid "Interrupted"
+msgstr "中断"
+
+#: src/components/call/LiveCall.tsx
+msgid "Mute microphone"
+msgstr "マイクをミュート"
+
+#: src/components/call/LiveCall.tsx
+msgid "No transcript yet"
+msgstr "まだ文字起こしはありません"
+
+#: src/components/call/LiveCall.tsx
+msgid "Open in chat"
+msgstr "チャットで開く"
+
+#: src/components/call/LiveCall.tsx
+msgid "Review in chat"
+msgstr "チャットで確認"
+
+#: src/components/call/LiveCall.tsx
+msgid "Switch to standard voice"
+msgstr "標準音声に切り替える"
+
+#: src/components/call/LiveCall.tsx
+msgid "Turn microphone on"
+msgstr "マイクをオン"
+
+#: src/components/call/LiveCall.tsx
+msgid "Voice conversation"
+msgstr "音声会話"
+
+#: src/components/call/LiveCall.tsx
+msgid "Waiting for your input"
+msgstr "返信を待っています"
+
+#: src/components/call/LiveCall.tsx
+msgid "Work completed"
+msgstr "作業完了"
+
+#: src/components/call/LiveCall.tsx
+msgid "Work failed"
+msgstr "作業失敗"
+
+#: src/components/call/LiveCall.tsx
+msgid "Working"
+msgstr "作業中"
+
+#: src/components/call/LiveCall.tsx
+msgid "{0} left"
+msgstr "残り{0}"
+
+#: src/components/call/VoiceConversation.tsx
+msgid "Call spending limit reached."
+msgstr "通話の利用額が上限に達しました。"
+
+#: src/components/call/VoiceConversation.tsx
+msgid "Call time limit reached."
+msgstr "通話時間が上限に達しました。"
+
+#: src/components/call/VoiceConversation.tsx
+msgid "Microphone off"
+msgstr "マイクオフ"
+
+#: src/components/call/VoiceConversation.tsx
+msgid "Starting voice…"
+msgstr "音声を起動中…"
+
+#: src/components/call/VoiceConversation.tsx
+msgid "The live call was lost."
+msgstr "通話が切れました。"
+
+#: src/components/call/VoiceConversation.tsx
+msgid "Could not use the microphone. Check its permission and try again."
+msgstr "マイクを使用できません。権限を確認して再試行してください。"
+
+#: src/components/call/VoiceConversation.tsx
+msgid "Could not use the microphone."
+msgstr "マイクを使用できません。"
+
+#: src/components/call/VoiceConversation.tsx
+msgid "Live voice could not connect."
+msgstr "ライブ音声に接続できません。"
+
+#: src/components/call/VoiceConversation.tsx
+msgid "Qwen Omni · Up to {0} min · Up to 0.20 Credits including the 4% fee"
+msgstr "Qwen Omni · 最大{0}分 · 手数料4%込みで最大0.20クレジット"
+
+#: src/components/call/VoiceConversation.tsx
+msgid "Live voice answers as you speak. Uses your Credits at cost, up to {0} minutes per call."
+msgstr "ライブ音声は話している間に応答します。通話ごとに最大{0}分、実費分のクレジットを使用します。"
+
+#: src/components/call/LiveCall.tsx
+msgid "Disconnected"
+msgstr "切断されました"
+
+#: src/components/call/VoiceConversation.tsx
+msgid "This call has used at least 80% of its spending limit."
+msgstr "この通話の利用上限額の80%以上を消費しました。"
+
+#: src/pages/McpServersOverlay.tsx
+msgid "Add and connect"
+msgstr "追加して接続"
+
+#: src/pages/McpServersOverlay.tsx
+msgid "Paste an HTTPS URL or MCP JSON"
+msgstr "HTTPS URL または MCP の JSON を貼り付け"
+
+#: src/pages/McpServersOverlay.tsx
+msgid "Advanced · Access token included"
+msgstr "詳細設定 · アクセストークンあり"
+
+#: src/pages/McpServersOverlay.tsx
+msgid "Server saved. Could not refresh the list."
+msgstr "サーバーを保存しました。一覧を更新できませんでした。"
+
+#: src/pages/McpServersOverlay.tsx
+msgid "Paste an HTTPS URL without credentials or query parameters, or JSON for one HTTP server with an optional Bearer token."
+msgstr "認証情報やクエリパラメーターを含まない HTTPS URL、または HTTP サーバー 1 台分の JSON を貼り付けてください。Bearer トークンは任意です。"
+
 #: src/pages/SettingsOverlay.tsx
 msgid "Micos and tools"
 msgstr "Micos とツール"

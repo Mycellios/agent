@@ -5,7 +5,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 vi.mock("@lingui/react/macro", () => ({ useLingui: () => ({ i18n: { locale: "es" }, t: (s: TemplateStringsArray, ...v: unknown[]) => s.reduce((out, part, i) => out + part + (v[i] ?? ""), "") }) }));
 vi.mock("@mycellios/ui-web", () => ({
   Button: ({ variant: _variant, size: _size, ...p }: React.ComponentProps<"button"> & { variant?: string; size?: string }) => <button {...p} />,
-  Label: (p: React.ComponentProps<"label">) => <label {...p} />,
+  Label: ({ htmlFor, children, ...p }: React.ComponentProps<"label">) => <label htmlFor={htmlFor} {...p}>{children}</label>,
   Switch: ({ id, checked, onCheckedChange }: { id: string; checked: boolean; onCheckedChange: (on: boolean) => void }) =>
     <input id={id} type="checkbox" checked={checked} onChange={e => onCheckedChange(e.target.checked)} />,
   OptionSelect: ({ value, options, onValueChange, ...p }: { value: string; options: { value: string; label: string }[]; onValueChange: (v: string) => void }) => <select {...p} value={value} onChange={e => onValueChange(e.target.value)}>{options.map(v => <option key={v.value} value={v.value}>{v.label}</option>)}</select>,
@@ -170,6 +170,13 @@ it("shows Qwen and Credits as the default and keeps the opt-out", async () => {
   await act(async () => live.click());
   expect(live.checked).toBe(false);
   expect(getGeneralPreferences()).toMatchObject({ realtimeCallsChosen: true, realtimeCalls: false });
+});
+
+it.each([[30, 30], [undefined, 15]])("shows the Omni time and spending limit for a %s minute server", async (maxMinutes, minutes) => {
+  localStorage.clear();
+  vi.stubGlobal("fetch", vi.fn(async () => Response.json({ enabled: true, payer: "credits", qwen: true, omni: true, maxMinutes })));
+  const { div } = await mount(preview);
+  expect(div.textContent).toContain(`Qwen Omni · Up to ${minutes} min · Up to 0.20 Credits including the 4% fee`);
 });
 
 it("previews one local Qwen sample at a time, saves only explicit choices and stops on exit", async () => {

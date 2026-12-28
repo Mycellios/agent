@@ -1,11 +1,15 @@
 import { createHmac, randomUUID } from "node:crypto";
 import { productBrand } from "@mycellios/contracts";
 
+export const HOSTED_QWEN_MINUTES = 30;
+export const LEGACY_QWEN_MINUTES = 15;
+
 /** Only Agent signs the relay's final cost. No wallet input comes from the browser. */
 export async function reserveVoiceWallet(secret: string, token: string, transport = fetch, route: boolean | "omni" = false) {
   const omni = route === "omni";
   const path = omni ? "omni" : route ? "lens" : "voice";
   const id = randomUUID();
+  let maxMinutes = LEGACY_QWEN_MINUTES;
   async function submit(usd?: string) {
     const body = JSON.stringify({ id, time: Date.now(), usd });
     const authorization = "Bearer " + token;
@@ -19,14 +23,16 @@ export async function reserveVoiceWallet(secret: string, token: string, transpor
       if (response.status === 402) return null;
       throw new Error("Voice wallet unavailable");
     }
-    const { micros } = await response.json() as { micros: number };
+    const { micros, maxMinutes: minutes } = await response.json() as { micros: number; maxMinutes?: number };
+    if (usd === undefined && route !== true && typeof minutes === "number" &&
+        Number.isInteger(minutes) && minutes > 0 && minutes <= HOSTED_QWEN_MINUTES) maxMinutes = minutes;
     if (!Number.isSafeInteger(micros) || micros < 0 || micros > (omni ? 200000 : 100000)) throw new Error("Invalid voice receipt");
     return micros;
   }
   const micros = await submit();
   if (!micros || (route && micros > (omni ? 192307 : 96153))) return null;
   const limit = micros / 1e6;
-  return { id, limit, async settle(cost: number | undefined) {
+  return { id, limit, maxMinutes, async settle(cost: number | undefined) {
     if (cost === undefined) throw new Error("Voice cost missing");
     if (!Number.isFinite(cost) || cost < 0) throw new Error("Invalid voice cost");
     // A cumulative provider total can have more than the coordinator's 18

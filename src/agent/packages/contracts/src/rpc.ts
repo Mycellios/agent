@@ -1339,6 +1339,8 @@ export const appContract = {
         seq: z.number().int(),
         messageId: Id.optional(),
         runIds: z.array(Id).optional(),
+        /** Voice work can move off the run currently holding the queue. */
+        steeringId: Id.optional(),
       }),
     ),
     react: oc
@@ -1359,7 +1361,7 @@ export const appContract = {
           clientNonce: z.string().min(1).max(200).optional(),
         }),
       )
-      .output(z.object({ ok: z.literal(true) })),
+      .output(z.object({ ok: z.literal(true), runId: Id.optional(), steeringId: Id.optional() })),
     /** The client hung up: close the call card and let the bot finish what was asked on it. */
     endCall: oc
       // ":" separates the call id from the nonce suffix, so it can never appear inside one.

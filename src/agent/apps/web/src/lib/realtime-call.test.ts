@@ -31,7 +31,7 @@ class FakeChannel extends EventTarget {
 
 function environment(response: () => Response) {
   const channel = new FakeChannel();
-  const track = { enabled: true, stop: vi.fn() };
+  const track = Object.assign(new EventTarget(), { enabled: true, stop: vi.fn() });
   const peer = Object.assign(new EventTarget(), {
     connectionState: "new",
     ontrack: null as unknown,
@@ -77,7 +77,7 @@ function rpc() {
 }
 
 function hooks() {
-  return { phase: vi.fn(), user: vi.fn(), bot: vi.fn(), ended: vi.fn() };
+  return { phase: vi.fn(), user: vi.fn(), bot: vi.fn(), ended: vi.fn(), reconnecting: vi.fn() };
 }
 
 async function connected() {
@@ -98,6 +98,19 @@ async function connected() {
 
 describe("connectRealtimeCall", () => {
   afterEach(() => vi.useRealTimers());
+  it("keeps a muted call silent before attaching the track to the voice provider", async () => {
+    const { env, track, peer } = environment(() => Response.json({ sdp: "v=0 answer" }));
+    const atAttach: boolean[] = [];
+    peer.addTrack.mockImplementation(() => { atAttach.push(track.enabled); });
+    const controller = await connectRealtimeCall({
+      botId: "mico", micoName: "Mico", callId: "call", rpc: rpc(), hooks: hooks(), environment: env, muted: () => true,
+    });
+    expect(atAttach).toEqual([false]);
+    expect(track.enabled).toBe(false);
+    controller.setMuted(false);
+    expect(track.enabled).toBe(true);
+    controller.close();
+  });
   it.each(["complete", "early", "cleared", "missing", "partial", "detail", "media", "mismatch", "late onset", "manual"])(
     "binds a yes to completed playback of the whole approval (%s)", async (scenario) => {
       vi.useFakeTimers();
@@ -264,14 +277,124 @@ describe("connectRealtimeCall", () => {
     },
   );
 
-  it("holds notices until nobody is talking", async () => {
+  it("holds notices through playout and reports each as data with tools disabled", async () => {
     const { channel, controller } = await connected();
+    channel.emit({ type: "output_audio_buffer.started" });
     controller.notify("Bruno finished.");
+    controller.notify("Another reply arrived.");
     expect(channel.sent.some((event) => event.type === "conversation.item.create")).toBe(false);
     channel.emit({ type: "response.done" });
+    expect(channel.sent.some((event) => event.type === "conversation.item.create")).toBe(false);
+    channel.emit({ type: "output_audio_buffer.stopped" });
     expect(channel.sent.find((event) => event.type === "conversation.item.create")).toMatchObject({
-      item: { role: "system", content: [{ type: "input_text", text: "NOTICE: Bruno finished." }] },
+      item: { role: "user", content: [{ type: "input_text", text: "NOTICE: Bruno finished." }] },
     });
+    expect(channel.sent.at(-1)).toMatchObject({ type: "response.create", response: { tool_choice: "none" } });
+    expect(JSON.stringify(channel.sent)).not.toContain("Another reply arrived.");
+    channel.emit({ type: "response.done" });
+    expect(channel.sent.at(-2)).toMatchObject({
+      item: { role: "user", content: [{ type: "input_text", text: "NOTICE: Another reply arrived." }] },
+    });
+    controller.close();
+  });
+
+  it("releases a late microphone grant without making a paid offer after hang-up", async () => {
+    const { env, track, fetchMock } = environment(() => Response.json({ sdp: "answer" }));
+    const signal = new AbortController();
+    const start = connectRealtimeCall({
+      botId: "bot", micoName: "Ada", callId: "call", rpc: rpc(), hooks: hooks(), environment: env,
+      signal: signal.signal,
+    });
+    signal.abort();
+    await expect(start).rejects.toMatchObject({ name: "AbortError" });
+    expect(track.stop).toHaveBeenCalledOnce();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it.each(["createOffer", "setLocalDescription", "setRemoteDescription"] as const)(
+    "releases the mic and the peer when %s fails", async (step) => {
+      const { env, track, peer } = environment(() => Response.json({ sdp: "answer" }));
+      peer[step].mockRejectedValueOnce(new Error("negotiation failed"));
+      await expect(connectRealtimeCall({
+        botId: "bot", micoName: "Ada", callId: "call", rpc: rpc(), hooks: hooks(), environment: env,
+      })).rejects.toBeInstanceOf(RealtimeUnavailableError);
+      expect(track.stop).toHaveBeenCalledOnce();
+      expect(peer.close).toHaveBeenCalledOnce();
+    },
+  );
+
+  it("ignores late transcripts, speech and tool callbacks on a closed channel", async () => {
+    const { channel, controller, calls, events } = await connected();
+    controller.close();
+    channel.emit({ type: "input_audio_buffer.speech_started", item_id: "late" });
+    channel.emit({ type: "conversation.item.input_audio_transcription.completed", item_id: "late", transcript: "Hello" });
+    channel.emit({ type: "response.created" });
+    channel.emit({ type: "response.output_item.done", item: { type: "function_call", call_id: "late", name: "read_conversation" } });
+    expect(events.phase).not.toHaveBeenCalled();
+    expect(events.user).not.toHaveBeenCalled();
+    expect(calls.threads.get).not.toHaveBeenCalled();
+  });
+
+  it("aborts an unresolved offer without waiting for an unavailable peer", async () => {
+    const { env, peer, track, fetchMock } = environment(() => Response.json({ sdp: "answer" }));
+    const signal = new AbortController();
+    peer.createOffer.mockImplementationOnce(() => new Promise(() => {}));
+    const start = connectRealtimeCall({
+      botId: "bot", micoName: "Ada", callId: "rtc", rpc: rpc(), hooks: hooks(), environment: env,
+      signal: signal.signal,
+    });
+    await vi.waitFor(() => expect(peer.createOffer).toHaveBeenCalledOnce());
+    signal.abort();
+    await expect(start).rejects.toMatchObject({ name: "AbortError" });
+    expect(peer.close).toHaveBeenCalledOnce();
+    expect(track.stop).toHaveBeenCalledOnce();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("allows a brief WebRTC dropout and bounds a longer one without redialing", async () => {
+    vi.useFakeTimers();
+    const { peer, events, track, fetchMock } = await connected();
+    function change(state: string) {
+      peer.connectionState = state;
+      peer.dispatchEvent(new Event("connectionstatechange"));
+    }
+    change("disconnected");
+    vi.advanceTimersByTime(8000);
+    change("connected");
+    vi.advanceTimersByTime(5000);
+    expect(events.reconnecting.mock.calls).toEqual([[true], [false]]);
+    expect(events.ended).not.toHaveBeenCalled();
+    change("disconnected");
+    vi.advanceTimersByTime(10000);
+    change("failed");
+    expect(events.ended.mock.calls).toEqual([["lost"]]);
+    expect(fetchMock).toHaveBeenCalledOnce();
+    expect(track.stop).toHaveBeenCalledOnce();
+  });
+
+  it("ends once if the microphone disappears, even if the channel fails too", async () => {
+    const { channel, events, track, peer } = await connected();
+    track.dispatchEvent(new Event("ended"));
+    channel.dispatchEvent(new Event("error"));
+    expect(events.ended.mock.calls).toEqual([["microphone"]]);
+    expect(peer.close).toHaveBeenCalledOnce();
+  });
+
+  it("keeps the line open if the optional level meter cannot connect", async () => {
+    const stop = vi.fn(async () => {});
+    vi.stubGlobal("window", { AudioContext: class {
+      createAnalyser() { throw new Error("Audio meter unavailable"); }
+      close = stop;
+    } });
+    try {
+      const { env, peer } = environment(() => Response.json({ sdp: "answer" }));
+      const controller = await connectRealtimeCall({
+        botId: "bot", micoName: "Ada", callId: "rtc", rpc: rpc(), hooks: { ...hooks(), level: vi.fn() }, environment: env,
+      });
+      expect(stop).toHaveBeenCalledOnce();
+      expect(peer.close).not.toHaveBeenCalled();
+      controller.close();
+    } finally { vi.unstubAllGlobals(); }
   });
 
   it("mutes the microphone and releases everything on close", async () => {

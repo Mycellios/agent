@@ -31,6 +31,31 @@ export class CallTranscript {
   lines() {
     return [...this.items.values()].filter(line => line.text);
   }
+
+  /** The provider can age out early audio during a long call. Search only the
+   * finalized, sanitized lines already held for this call's private history. */
+  excerpts(current: string, keywords: string) {
+    const normalize = (value: string) => value.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase();
+    const terms = [...new Set(normalize(keywords.slice(0, 160)).match(/[\p{L}\p{N}]+/gu))].slice(0, 8);
+    const turns: Line[][] = [];
+    for (const [id, line] of this.items) {
+      if (id === current) break;
+      if (!line.text) continue;
+      if (!turns.length || line.role === "user") turns.push([]);
+      turns.at(-1)!.push(line);
+    }
+    // Preserve chronology, and leave space for both sides of each exchange.
+    const ranked = turns.map((turn, index) => {
+      const text = normalize(turn.map(line => line.text).join(" "));
+      const score = terms.filter(term => text.includes(term)).length;
+      return { index, score, turn };
+    });
+    const chosen = terms.length
+      ? ranked.filter(row => row.score).sort((a, b) => b.score - a.score || b.index - a.index).slice(0, 4)
+      : ranked.filter(({ index }) => index < 2 || index >= ranked.length - 2);
+    return chosen.sort((a, b) => a.index - b.index).flatMap(({ turn }) =>
+      turn.slice(0, 2).map(({ role, text }) => ({ role, text: text.length > 360 ? text.slice(0, 359) + "…" : text })));
+  }
 }
 
 // Extract short quotes, never infer a decision or turn a request into a completed task.

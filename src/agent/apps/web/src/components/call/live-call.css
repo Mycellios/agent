@@ -2,55 +2,80 @@
   position: fixed;
   inset: 0;
   z-index: 40;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
   background: var(--background);
   color: var(--foreground);
-  padding: max(12px,env(safe-area-inset-top)) 16px max(30px,env(safe-area-inset-bottom));
-  overflow-y: auto;
+  padding-inline: env(safe-area-inset-left) env(safe-area-inset-right);
 }
-.mico-live > * { width: min(100%, 30rem); }
-.mico-live > button { white-space: normal; height: auto; min-height: 44px; }
-.mico-live > header button { min-width: 44px; min-height: 44px; border-radius: 999px; }
-.mico-live > div { min-height: 300px; }
-.mico-live .mico-orb {
-  --ring: color-mix(in srgb, #9272ef 16%, transparent);
-  width: clamp(120px,32dvh,280px);
-  height: clamp(120px,32dvh,280px);
-  flex-shrink: 1;
-  border-radius: 50%;
-  opacity: 1;
-  background: transparent;
-  margin: 1.5dvh 0;
-}
-.mico-live[data-phase="speaking"] .mico-orb { --ring: color-mix(in srgb,#17b297 22%, transparent); }
-.mico-live[data-muted] .mico-orb { --ring: var(--muted); }
-.mico-pulse {
+.mico-live-header {
+  box-sizing: content-box;
+  min-height: 50px;
+  padding: var(--rk-app-top-inset, env(safe-area-inset-top)) .5rem 0;
   display: grid;
-  place-items: center;
-  width: min(36vw,20dvh,165px);
-  aspect-ratio: 1;
-  border-radius: 50%;
-  background: var(--ring);
-  box-shadow: 0 0 0 16px color-mix(in srgb,var(--ring) 54%,transparent),0 0 0 34px color-mix(in srgb,var(--ring) 24%,transparent);
+  grid-template-columns: 44px minmax(0, 1fr) 44px;
+  align-items: center;
+  border-bottom: 1px solid var(--border);
 }
-.mico-caption { height: 4.5em; line-height: 1.5; overflow: auto; text-align: center; color: var(--muted-foreground); max-width: 34ch; overflow-wrap: anywhere; }
-.mico-live footer button { width: 58px; height: 58px; border-radius: 50%; background: var(--muted); color: var(--foreground); }
-.mico-live footer button[aria-pressed=true] { background: var(--foreground); color: var(--background); }
-.mico-live footer button:nth-child(2) { width: 72px; height: 72px; background: #ce3049; color: white; }
-.mico-live footer svg { width: 24px; height: 24px; }
-@media (prefers-reduced-motion: no-preference) {
-  .mico-pulse { transition: transform 100ms ease-out,background 250ms; animation: mico-breathe 3s ease-in-out infinite alternate; }
-  .mico-live[data-phase="thinking"] .mico-pulse { animation-duration: .65s; }
-  @keyframes mico-breathe { to { translate: 0 -7px; } }
+.mico-live button, .mico-live-menu [role^="menuitem"] { min-height: 44px; }
+.mico-live-header button, .mico-transcript button { width: 44px; border-radius: 50%; }
+.mico-live-title { min-width: 0; text-align: center; line-height: 1.35; }
+.mico-live-title h2 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .95rem; font-weight: 600; }
+.mico-live-title p, .mico-live-info, .mico-caption strong, .mico-transcript small { color: var(--muted-foreground); font-size: .78rem; }
+.mico-live-title p { font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mico-live-dock > div { max-width: 100%; }
+.mico-live-compact button { min-width: 44px; min-height: 44px; }
+.mico-live-compact > div { min-height: 44px; }
+.mico-live-compact button[aria-pressed] { flex-shrink: 0; }
+.mico-live :is(button, [tabindex]):focus-visible, .mico-live-compact button:focus-visible { background-color: var(--accent); }
+.mico-live-menu { width: min(18rem, calc(100vw - 1rem)); overflow-wrap: anywhere; }
+.mico-live-info { padding: .6rem; border-top: 1px solid var(--border); }
+.mico-live-body { min-height: 0; display: flex; flex-direction: column; overflow-y: auto; overscroll-behavior: contain; }
+.mico-live-stage, .mico-transcript { width: min(100%, 30rem); padding: 1.25rem; margin: auto; overflow-wrap: anywhere; }
+.mico-live-stage, .mico-live-identity, .mico-live-context { display: flex; flex-direction: column; align-items: center; gap: .65rem; text-align: center; min-width: 0; }
+.mico-live-context { width: 100%; min-height: 158px; }
+.mico-orb { width: clamp(132px, 23dvh, 160px); aspect-ratio: 1; position: relative; isolation: isolate; display: grid; place-items: center; margin-bottom: .5rem; }
+.mico-orb > span:first-child { position: absolute; inset: 0; z-index: -1; border-radius: 50%; background: var(--muted); }
+.mico-live-stage h3 { font-size: 1.25rem; font-weight: 550; }
+.mico-live .mico-interrupt { border-radius: 999px; max-width: 100%; height: auto; white-space: normal; }
+.mico-live .mico-interrupt:disabled, .mico-live .mico-interrupt[data-disabled] { visibility: hidden; transition: none; }
+.mico-caption { width: min(100%, 36ch); max-height: 6rem; overflow-y: auto; white-space: pre-wrap; line-height: 1.5; }
+.mico-caption strong, .mico-transcript strong { font-weight: 600; }
+.mico-caption strong { display: inline-block; max-width: 100%; vertical-align: bottom; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mico-live-notice { font-size: .9rem; }
+.mico-work { width: 100%; display: flex; align-items: center; justify-content: space-between; gap: .5rem; padding: .25rem .75rem; border-radius: var(--radius); background: var(--muted); text-align: start; font-size: .875rem; }
+.mico-work button { white-space: normal; height: auto; min-width: 0; flex: 0 1 auto; }
+.mico-transcript { margin-block: 0 auto; }
+.mico-transcript header { position: sticky; top: 0; display: flex; justify-content: space-between; align-items: center; font-weight: 600; background: var(--background); }
+.mico-transcript li { padding-block: .75rem; border-bottom: 1px solid var(--border); }
+.mico-transcript li p { white-space: pre-wrap; }
+.mico-live-controls { container-type: inline-size; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); justify-self: center; width: min(100%, 22rem); padding: .5rem .75rem max(1rem, env(safe-area-inset-bottom)); }
+.mico-live-controls button { height: auto; min-width: 0; flex-direction: column; justify-content: flex-start; gap: .4rem; padding: .25rem 0; background: transparent; color: var(--foreground); font-size: .8rem; white-space: normal; overflow-wrap: anywhere; }
+.mico-live-controls button span { display: grid; place-items: center; flex-shrink: 0; width: 54px; height: 54px; border-radius: 50%; background: var(--muted); }
+.mico-live-controls button[aria-pressed=true] span { color: var(--background); background: var(--foreground); }
+.mico-live-controls button:nth-child(2) span { background: var(--destructive); color: var(--primary-foreground); }
+.mico-live-controls button:hover span { filter: brightness(.92); }
+.mico-live-controls svg { width: 22px; height: 22px; }
+/* At large text sizes the three controls keep their accessible names and
+   touch targets even when a single word no longer fits in its column. */
+@container (width < 17rem) {
+  .mico-live-controls button { font-size: 0; gap: 0; line-height: 0; }
 }
-@media (prefers-reduced-motion: reduce) { .mico-pulse { transform: none !important; } }
-@media (max-height: 540px) {
-  .mico-live { padding-block: 4px; }
-  .mico-live > div { min-height: 170px; gap: 2px; }
-  .mico-live .mico-orb { margin: 0; height: 76px; }
-  .mico-pulse { scale: .6; width: 110px; }
-  .mico-caption { height: 1.5em; }
-  .mico-live > button { margin-bottom: 0; }
+@media (prefers-reduced-motion: no-preference) { .mico-orb > span:first-child { transition: transform 100ms ease-out; } }
+@media (prefers-reduced-motion: reduce) { .mico-orb > span:first-child { transform: none !important; } }
+@media (max-height: 640px) {
+  .mico-live-stage { padding-block: .5rem; }
+  .mico-live-stage, .mico-live-identity, .mico-live-context { gap: .375rem; }
+  .mico-orb { margin-bottom: 0; }
+}
+@media (max-height: 500px) and (min-width: 560px) {
+  .mico-live-stage { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); width: min(100%, 48rem); gap: 1.25rem; }
+  .mico-live-context { min-height: auto; }
+  .mico-live-identity:has(+ .mico-live-context:empty) { grid-column: 1 / -1; }
+  .mico-live-context:empty { display: none; }
+}
+@media (max-height: 500px) {
+  .mico-orb { width: 112px; }
+  .mico-live-controls { padding-block: .25rem max(.25rem, env(safe-area-inset-bottom)); }
+  .mico-live-controls button span { width: 44px; height: 44px; }
 }

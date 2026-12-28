@@ -6,7 +6,7 @@ import type { AgentRunRequest, AgentRuntimeEvent } from "@mycellios/adapter-kit"
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { builtinAgentTools } from "./builtin-tools.js";
 import { approvalPausedToolResult } from "./approval-effect.js";
-import { findNativeCommand, nativeEnvironment } from "./native-agent-process.js";
+import { findNativeCommand, nativeEnvironment, NativeAgentProcess } from "./native-agent-process.js";
 import { CODEX_DEFAULT_PERMISSIONS, codexPermissionProfile, codexToolContent, discoverNativeEngines, NativeAgentRuntime, nativeToolContent, sessionInstructions } from "./native-agent-runtime.js";
 import { ScriptedAgentRuntime } from "./scripted-runtime.js";
 import { DesktopAgentRuntime } from "./desktop-agent-runtime.js";
@@ -785,6 +785,26 @@ it("refuses a Claude Code model or effort the CLI's account catalog does not off
   await expect(consume()).rejects.toThrow("effort is unavailable");
   expect(test.executeTool).not.toHaveBeenCalled();
 }, 25000);
+
+it("resumes the same Codex thread without requesting all previous turns", async () => {
+  const test = await setup("codex");
+  const calls = vi.spyOn(NativeAgentProcess.prototype, "request");
+  try {
+    for (const runId of ["first", "resumed"]) {
+      const events: AgentRuntimeEvent[] = [];
+      for await (const event of test.runtime.run({ ...test.request, runId }, test.context)) events.push(event);
+      expect(events.at(-1)?.type).toBe("done");
+      await test.runtime.releaseIdleNativeProcesses();
+    }
+    const starts = calls.mock.calls.filter(([method]) => method === "thread/start");
+    expect(starts).toHaveLength(1);
+    expect(starts[0]?.[1]).not.toHaveProperty("excludeTurns");
+    expect(calls.mock.calls.find(([method]) => method === "thread/resume")?.[1])
+      .toMatchObject({ threadId: "fixture-thread", excludeTurns: true });
+  } finally {
+    calls.mockRestore();
+  }
+});
 
 it("hands off conversation history when a native model or engine changes", async () => {
   const logRoot = await mkdtemp(join(tmpdir(), "mycellios-native-model-"));

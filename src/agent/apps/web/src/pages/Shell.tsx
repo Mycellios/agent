@@ -313,8 +313,7 @@ import { ChatHeaderTools, ChatToolsPanel, MobileChatActions } from "./shell/chat
 import {OpenMycelliosDev} from "../components/OpenMycelliosDev";
 import { DeveloperContextLink } from "../components/DeveloperContextLink";
 import {DevelopmentIdentity} from "../components/DevelopmentIdentity";
-import { VoiceConversation } from "../components/call/VoiceConversation";
-import type { VoiceGroup } from "../components/call/VoiceConversation";
+import { VoiceSession, type VoiceSessionControls } from "../components/call/VoiceSession";
 import { groupReplyToRead, groupVoiceMember } from "../lib/group-voice";
 import { ProviderQuota } from "../components/ProviderQuota";
 import { HelpMenu } from "../components/HelpMenu";
@@ -472,14 +471,16 @@ export function ShellPage() {
   }, [owner]);
   return <SpaceRpcProvider spaceId={taskSpaceId} client={scopedRpc} taskScope={taskScope}>
     <AdeViewProvider key={owner}>
+      <VoiceSession key={JSON.stringify([owner, taskSpaceId])} accountId={owner}>{voiceSession =>
       <ReviewWorkspaceProvider key={JSON.stringify([owner, taskSpaceId, taskScope, ...(newConversation ? [NEW_CONVERSATION_TAB] : [])])} scope={JSON.stringify(taskThreadId ? [owner, taskSpaceId, reviewTarget.botId, taskThreadId] : [owner, reviewTarget.botId ?? reviewTarget.groupId])}>
-        <SpaceShell taskScope={taskScope} newConversation={newConversation} spaceId={taskSpaceId} />
-      </ReviewWorkspaceProvider>
+        <SpaceShell voiceSession={voiceSession} taskScope={taskScope} newConversation={newConversation} spaceId={taskSpaceId} />
+      </ReviewWorkspaceProvider>}
+      </VoiceSession>
     </AdeViewProvider>
   </SpaceRpcProvider>;
 }
 
-function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceId }: { taskScope?: TaskThreadScope; newConversation?: boolean; spaceId?: string | null }) {
+function SpaceShell({ voiceSession, taskScope, newConversation = false, spaceId: initialSpaceId }: { voiceSession: VoiceSessionControls; taskScope?: TaskThreadScope; newConversation?: boolean; spaceId?: string | null }) {
   const { t, i18n } = useLingui();
   const reviewWorkspace = useReviewWorkspace();
   const { botId, groupId } = useParams();
@@ -496,20 +497,7 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
   const pushPublicKey = useWebPushPresence(userId);
   const chatHistory = useChatHistory();
   const [taskAgentsOpen, setTaskAgentsOpen] = useState(false);
-  // A voice conversation keeps the chat it started in (client, Space and side thread), so it
-  // goes on in the background while the person moves around the app.
-  const [voiceConversation, setVoiceConversation] = useState<{ id: string; name: string; color: string; busyMessageMode?: "queue" | "steer" | null; group?: VoiceGroup; rpc: RpcClient; spaceId: string | null | undefined; taskThreadId?: string } | null>(null);
-  // Closing from the composer lets the voice pill drip back into the header before it unmounts;
-  // opening it again (a new conversation object) cancels that.
-  const [voiceClosing, setVoiceClosing] = useState(false);
-  const [voiceEpoch, setVoiceEpoch] = useState(0);
-  const voiceClosingRef = useRef(false);
-  voiceClosingRef.current = voiceClosing;
-  useEffect(() => {
-    // A pill already released its microphone and speaker while closing: start a fresh one.
-    if (voiceClosingRef.current) setVoiceEpoch(epoch => epoch + 1);
-    setVoiceClosing(false);
-  }, [voiceConversation]);
+  const { target: voiceConversation, closing: voiceClosing, open: setVoiceConversation } = voiceSession;
   const [meetingKey, setMeetingKey] = useState<string | null>(null);
   const [sideQuestionTargets, setSideQuestionTargets] = useState<Record<string, SideQuestionTarget>>({});
   useEffect(() => setSideQuestionTargets({}), [userId]);
@@ -820,6 +808,10 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
   const callBot = (bot: Bot) => {
     if (taskScope) return;
     if (!bootstrapMe?.phoneCallsEnabled) return;
+    if (voiceConversation?.id === bot.id && !voiceConversation.group && !voiceConversation.taskThreadId && !voiceClosing) {
+      setVoiceConversation({ ...voiceConversation, pickup: undefined });
+      return;
+    }
     const preferences = getGeneralPreferences();
     if (!voiceStatus?.ready || preferences.speechEngine === "device" ||
         preferences.dictationEngine === "device" || preferences.networkSpeechAccount === userId ||
@@ -832,6 +824,10 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
       botId: bot.id,
       botName: bot.name,
       botColor: bot.color,
+      onManagedPickup: pickup => setVoiceConversation({
+        id: bot.id, name: bot.name, color: bot.color, busyMessageMode: bot.busyMessageMode,
+        rpc, spaceId: currentSpaceId, pickup,
+      }),
       transcribe: voiceStatus ? Boolean(voiceStatus.transcribe) : undefined,
     });
   };
@@ -4579,6 +4575,29 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
   ) : null;
   const asideKey = JSON.stringify([userId, currentSpaceId, active?.id, taskScope?.taskThreadId]);
   const asideVisible = !inGroup && Boolean(sideQuestionTargets[asideKey]?.visible);
+  useLayoutEffect(() => {
+    if (voiceConversation) voiceSession.setSurface({ hidden: asideVisible, transcribe: voiceStatus?.transcribe, ready: voiceStatus?.ready });
+  }, [voiceSession.setSurface, voiceConversation, asideVisible, voiceStatus?.transcribe, voiceStatus?.ready]);
+  useLayoutEffect(() => {
+    const navigation = voiceSession.navigation;
+    navigation.current = {
+      settings: () => openSettings("voice"),
+      chat: target => {
+        if (target.spaceId !== currentSpaceId) return;
+        hideAside();
+        reviewWorkspace?.hide();
+        setPanel(null);
+        setComputerOpen(false);
+        setMobileSidebarOpen(false);
+        if (activityMode) toggleActivityMode();
+        navigate({
+          pathname: `/app/${encodeURIComponent(target.id)}`,
+          search: target.taskThreadId ? `task=${encodeURIComponent(target.taskThreadId)}` : "",
+        });
+      },
+    };
+    return () => { navigation.current = null; };
+  });
   function hideAside() {
     setSideQuestionTargets(current => current[asideKey] ? { ...current, [asideKey]: { ...current[asideKey], visible: false } } : current);
   }
@@ -5775,7 +5794,7 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
                 mode: activeSnapshot.approvalMode ?? null,
               } : undefined}
               voiceConversationActive={Boolean(voiceConversation) && !voiceClosing}
-              onCloseVoice={() => setVoiceClosing(true)}
+              onCloseVoice={voiceSession.close}
               voiceShortcutRequested={!inGroup && !newConversation && Boolean(active && activeSnapshot?.botId === active.id) && searchParams.get("dictate") === "1"}
               onVoiceShortcutConsumed={() => {
                 const next = new URLSearchParams(searchParams);
@@ -5846,7 +5865,6 @@ function SpaceShell({ taskScope, newConversation = false, spaceId: initialSpaceI
       {Object.entries(sideQuestionTargets).map(([key, target]) => <SideQuestion key={key} {...target} enterToSend={enterToSend}
         active={key === asideKey && target.visible && !activityView && !networkView && !dashboardView && !libraryView && !memoryView && !marketplaceView && !usageView && !scheduleView && !taskView && !workflowView && !routineView && !panel && !reviewWorkspace?.open}
         onClose={() => closeAside(key)} onBrowser={chatTools.onBrowser} onFiles={chatTools.onFiles} onSettings={chatTools.onSettings} onVoice={chatTools.onVoice}/>) }
-      {voiceConversation ? <VoiceConversation hidden={asideVisible} closing={voiceClosing} key={JSON.stringify([voiceEpoch,userId,voiceConversation.spaceId,voiceConversation.group?.id ?? voiceConversation.id,voiceConversation.group ? null : voiceConversation.taskThreadId])} rpc={voiceConversation.rpc} accountId={userId} spaceId={voiceConversation.spaceId} taskThreadId={voiceConversation.group ? undefined : voiceConversation.taskThreadId} bot={voiceConversation} group={voiceConversation.group} transcribe={voiceStatus?.transcribe} voiceReady={voiceStatus?.ready} onClose={() => setVoiceConversation(null)} onSettings={() => { setVoiceConversation(null); openSettings("voice"); }} /> : null}
 
       <CallCard onSettings={() => openSettings("voice")} />
       <IncomingCall

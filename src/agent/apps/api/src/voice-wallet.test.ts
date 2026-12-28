@@ -52,3 +52,9 @@ it("binds Omni to its own signed endpoint and caps the final amount including th
   await wallet!.settle(1);
   expect(transport).toHaveBeenCalledTimes(2);
 });
+
+it.each([30, undefined, -1, 31, "30", 2.5])("negotiates a bounded duration from the opening receipt (%s)", async advertised => {
+  const wallet = await reserveVoiceWallet("server", "fixture", async () =>
+    Response.json({ micros: 1000, maxMinutes: advertised }));
+  expect(wallet?.maxMinutes).toBe(advertised === 30 ? 30 : 15);
+});

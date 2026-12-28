@@ -9,6 +9,7 @@ import { idleCompactionThread, manualCompactionStart, MANUAL_COMPACTION_RECENT_M
 import {
   CALL_CLIENT_NONCE_PREFIX,
   callClientNonce,
+  callIdFromClientNonce,
   isMicoTaskThread,
   MODEL_REQUIRED_SEND_ERROR,
   QUEUE_HOLDING_RUN_STATUSES,
@@ -602,7 +603,11 @@ export function threadsRoutes(ctx: RouterContext) {
               getLogger().error("follow-up enqueue", error);
             });
           }
-          return { ok: true as const };
+          if (!callIdFromClientNonce(input.clientNonce)) return { ok: true as const };
+          if (sent.taskId && sent.runId) return { ok: true as const, runId: sent.runId };
+          // A running job can finish before it takes a follow-up. The claim
+          // event identifies the run that actually received these words.
+          return { ok: true as const, ...(sent.steeringId ? { steeringId: sent.steeringId } : {}) };
         }
         const committed = await deps.prisma.$transaction(async (tx) => {
           if (input.clientNonce) {

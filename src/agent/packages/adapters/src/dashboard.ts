@@ -3,6 +3,8 @@ import { Prisma } from "@mycellios/db";
 import { createHash } from "node:crypto";
 import {
   type DashboardWrite,
+  dashboardChartStyles,
+  dashboardLiveSources,
   type DashboardChart,
   chartSeries,
   dashboardSections,
@@ -10,6 +12,28 @@ import {
   readDashboardSnapshot,
 } from "@mycellios/contracts";
 import { attachWorkspaceFileToThread } from "./thread-artifacts.js";
+
+/** Return one small example per format only when the model requests the guide. */
+export function dashboardToolHelp() {
+  const examples = {
+    number: { kind: "number", value: 42, unit: "kg", delta: 2, trend: [40, 42] },
+    group: { kind: "group", style: "bars", metrics: [{ label: "A", value: 2 }, { label: "B", value: 3 }] },
+    note: { kind: "note", body: "Text" },
+    chart: { kind: "chart", style: "line", points: [{ label: "Mon", value: 2 }, { label: "Tue", value: 3 }] },
+    live: { kind: "live", source: "messages", refreshSeconds: 60 },
+    markdown: { kind: "markdown", body: "## Plan\nReview", panels: [{ section: 1, choices: ["Approve", "Revise"] }] },
+    html: { kind: "html", body: "<p>Report</p>" },
+  } satisfies Record<DashboardWrite["content"]["kind"], DashboardWrite["content"]>;
+  return {
+    examples,
+    chartStyles: dashboardChartStyles,
+    liveSources: dashboardLiveSources,
+    usage: "Use real data, never sample values. Omit action to save or use update for an existing key. Give a full replacement with a stable lowercase slug key (max 48), title and one content object. Link the returned open URL. Never publish.",
+    charts: "Use up to 120 points with label and value (null for a gap). Optional series: [{name, points, style}] with matching labels, style bar/line/area. Sankey: label is source, target destination. Gantt: start/end. Scatter: x. Box: low/q1/value/q3/high. Candlestick: open/low/high, value is close. Band: low/high. Group styles: bars or rings.",
+    reports: "Prefer Markdown. Section 0 is the introduction, 1 the first ## heading. Panels can include a chart and choices. Owner choices return in chat. HTML must be static without scripts or external resources.",
+    live: "model_usage counts model calls in this chat. open_tasks counts this Mico's open task chats.",
+  };
+}
 
 function escapeHtml(text: string) {
   return text

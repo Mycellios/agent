@@ -194,7 +194,7 @@ export function DeviceVoiceSettings({ accountId, previewBotId, spaceId, onModels
       {!confirmNetwork && (value.realtimeCalls || (realtime?.enabled && realtime.payer)) && (
       <SettingsRow layout="inline" label={<Label htmlFor={`${id}-realtime`}>{t`Live voice`}</Label>}
         description={qwenLive && realtime?.omni
-          ? t`Qwen Omni · 15 min · Up to 0.20 Credits including the 4% fee`
+          ? t`Qwen Omni · Up to ${realtime.maxMinutes ?? 15} min · Up to 0.20 Credits including the 4% fee`
           : qwenLive && realtime?.payer === "credits"
           ? t`Credits at cost · up to ${realtime.maxMinutes ?? 15} min per call`
           : realtime?.payer === "credits"

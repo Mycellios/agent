@@ -9274,6 +9274,158 @@ msgstr "Confira uma novidade no seu e-mail"
 msgid "Check a calendar update"
 msgstr "Confira uma mudança na agenda"
 
+#: src/components/call/LiveCall.tsx
+msgid "Audio"
+msgstr "Áudio"
+
+#: src/components/call/LiveCall.tsx
+msgid "Check work in chat"
+msgstr "Conferir tarefa no chat"
+
+#: src/components/call/LiveCall.tsx
+msgid "Close transcript"
+msgstr "Fechar transcrição"
+
+#: src/components/call/LiveCall.tsx
+msgid "Could not play the sound. Check your audio output."
+msgstr "Não foi possível reproduzir o som. Confira a saída de áudio."
+
+#: src/components/call/LiveCall.tsx
+msgid "Credits"
+msgstr "Créditos"
+
+#: src/components/call/LiveCall.tsx
+msgid "End call and open settings"
+msgstr "Desligar e abrir as configurações"
+
+#: src/components/call/LiveCall.tsx
+msgid "End voice conversation"
+msgstr "Encerrar conversa por voz"
+
+#: src/components/call/LiveCall.tsx
+msgid "Interrupt reply"
+msgstr "Interromper resposta"
+
+#: src/components/call/LiveCall.tsx
+msgid "Interrupted"
+msgstr "Interrompida"
+
+#: src/components/call/LiveCall.tsx
+msgid "Mute microphone"
+msgstr "Silenciar microfone"
+
+#: src/components/call/LiveCall.tsx
+msgid "No transcript yet"
+msgstr "Ainda não há transcrição"
+
+#: src/components/call/LiveCall.tsx
+msgid "Open in chat"
+msgstr "Abrir no chat"
+
+#: src/components/call/LiveCall.tsx
+msgid "Review in chat"
+msgstr "Revisar no chat"
+
+#: src/components/call/LiveCall.tsx
+msgid "Switch to standard voice"
+msgstr "Usar a voz padrão"
+
+#: src/components/call/LiveCall.tsx
+msgid "Turn microphone on"
+msgstr "Ativar microfone"
+
+#: src/components/call/LiveCall.tsx
+msgid "Voice conversation"
+msgstr "Conversa por voz"
+
+#: src/components/call/LiveCall.tsx
+msgid "Waiting for your input"
+msgstr "Aguardando sua resposta"
+
+#: src/components/call/LiveCall.tsx
+msgid "Work completed"
+msgstr "Tarefa concluída"
+
+#: src/components/call/LiveCall.tsx
+msgid "Work failed"
+msgstr "Falha na tarefa"
+
+#: src/components/call/LiveCall.tsx
+msgid "Working"
+msgstr "Trabalhando"
+
+#: src/components/call/LiveCall.tsx
+msgid "{0} left"
+msgstr "Restam {0}"
+
+#: src/components/call/VoiceConversation.tsx
+msgid "Call spending limit reached."
+msgstr "Você atingiu o limite de gastos da chamada."
+
+#: src/components/call/VoiceConversation.tsx
+msgid "Call time limit reached."
+msgstr "A chamada atingiu o limite de tempo."
+
+#: src/components/call/VoiceConversation.tsx
+msgid "Microphone off"
+msgstr "Microfone desligado"
+
+#: src/components/call/VoiceConversation.tsx
+msgid "Starting voice…"
+msgstr "Iniciando voz…"
+
+#: src/components/call/VoiceConversation.tsx
+msgid "The live call was lost."
+msgstr "A chamada caiu."
+
+#: src/components/call/VoiceConversation.tsx
+msgid "Could not use the microphone. Check its permission and try again."
+msgstr "Microfone indisponível. Confira a permissão e tente de novo."
+
+#: src/components/call/VoiceConversation.tsx
+msgid "Could not use the microphone."
+msgstr "Não foi possível usar o microfone."
+
+#: src/components/call/VoiceConversation.tsx
+msgid "Live voice could not connect."
+msgstr "Não foi possível conectar a voz ao vivo."
+
+#: src/components/call/VoiceConversation.tsx
+msgid "Qwen Omni · Up to {0} min · Up to 0.20 Credits including the 4% fee"
+msgstr "Qwen Omni · Até {0} min · Até 0,20 Créditos com a taxa de 4% incluída"
+
+#: src/components/call/VoiceConversation.tsx
+msgid "Live voice answers as you speak. Uses your Credits at cost, up to {0} minutes per call."
+msgstr "A voz ao vivo responde enquanto você fala. Usa Créditos a preço de custo, até {0} minutos por chamada."
+
+#: src/components/call/LiveCall.tsx
+msgid "Disconnected"
+msgstr "Desconectado"
+
+#: src/components/call/VoiceConversation.tsx
+msgid "This call has used at least 80% of its spending limit."
+msgstr "Você já usou pelo menos 80% do limite de gastos desta chamada."
+
+#: src/pages/McpServersOverlay.tsx
+msgid "Add and connect"
+msgstr "Adicionar e conectar"
+
+#: src/pages/McpServersOverlay.tsx
+msgid "Paste an HTTPS URL or MCP JSON"
+msgstr "Cole uma URL HTTPS ou o JSON do MCP"
+
+#: src/pages/McpServersOverlay.tsx
+msgid "Advanced · Access token included"
+msgstr "Avançado · Token de acesso incluído"
+
+#: src/pages/McpServersOverlay.tsx
+msgid "Server saved. Could not refresh the list."
+msgstr "Servidor salvo. Não foi possível atualizar a lista."
+
+#: src/pages/McpServersOverlay.tsx
+msgid "Paste an HTTPS URL without credentials or query parameters, or JSON for one HTTP server with an optional Bearer token."
+msgstr "Cole uma URL HTTPS sem credenciais nem parâmetros de consulta ou o JSON de um único servidor HTTP com um token Bearer opcional."
+
 #: src/pages/SettingsOverlay.tsx
 msgid "Micos and tools"
 msgstr "Micos e ferramentas"
