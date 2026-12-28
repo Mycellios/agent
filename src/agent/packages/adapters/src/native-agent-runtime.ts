@@ -1312,7 +1312,8 @@ export class NativeAgentRuntime implements AgentRuntime {
             try {
               started = await process.request(sessionId ? "thread/resume" : "thread/start", {
                 ...params,
-                ...(sessionId ? { threadId: sessionId } : {}),
+                // Resume the live session without serializing its entire history into one reply.
+                ...(sessionId ? { threadId: sessionId, excludeTurns: true } : {}),
               });
             } catch {
               if (!sessionId) throw new Error("Cannot start native Codex session");
