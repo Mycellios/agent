@@ -82,6 +82,8 @@ export async function jarvisAccess(db: Db, scope: Owner) {
       );
     }),
   );
+  // A token refresh replaces the secret row. The server revision changes on a
+  // new sign-in, disconnect or settings edit and stays stable during refresh.
   const hash = digest(
     userId,
     spaceId,
@@ -89,7 +91,6 @@ export async function jarvisAccess(db: Db, scope: Owner) {
     server.id,
     server.endpoint,
     server.revision,
-    server.secretId,
     server.allMicos,
     assignment?.id,
     assignment?.updatedAt,
@@ -291,7 +292,7 @@ export async function readJarvis(
     throw Error("Inactive grant");
   if (!(await readableSources(mcp, access, scope, signal)).includes(source))
     throw Error("Jarvis read permission missing");
-  const { server, hash } = access;
+  const { hash } = access;
   const oauthConnected = mcp.oauthConnected.bind(mcp);
   const guard = async () => {
     signal.throwIfAborted();
@@ -299,12 +300,13 @@ export async function readJarvis(
     if (current?.hash !== hash || !(await oauthConnected(current.server, context)))
       throw Error("Grant changed");
     signal.throwIfAborted();
+    return current.server;
   };
   const call = async (
     name: (typeof tools)[JarvisSource][number],
     args: Record<string, unknown>,
   ) => {
-    await guard();
+    const server = await guard();
     return payload(await withAbort(mcp.callServerTool(server, context, name, args), signal));
   };
   const start = review ? review.since : previous && jarvisSince(previous);

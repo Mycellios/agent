@@ -574,6 +574,32 @@ describe("private Jarvis looks", () => {
       expect((await f.poll(source)).event.outcome).toBe("unavailable");
     },
   );
+  it.each(["jmail", "jchat"] as const)(
+    "keeps the %s baseline through automatic OAuth rotation but stops on a new sign-in",
+    async (source) => {
+      const f = fixture();
+      expect(await f.save({ jarvisSources: [source] })).toEqual({ ok: true });
+      const baseline = await f.poll(source, undefined, f.base);
+      const rotated = { ...f.server, secretId: "rotated" };
+      const directory = await f.deps.mcp.listServerTools();
+      f.callServerTool.mockClear();
+      f.deps.mcp.listServerTools.mockImplementationOnce(async () => {
+        f.servers[0] = rotated;
+        return directory;
+      });
+      const next = await f.poll(source, baseline.snapshot);
+      expect(next.event.outcome).toBe("changed");
+      expect(next.snapshot?.grant).toBe(baseline.snapshot?.grant);
+      expect(f.callServerTool.mock.calls[0]?.[0]).toBe(rotated);
+      expect((await f.review(source, next.snapshot))?.source).toBe(source);
+      expect((await f.poll(source, next.snapshot)).event.outcome).toBe("unchanged");
+      rotated.revision++;
+      f.callServerTool.mockClear();
+      expect((await f.poll(source, next.snapshot)).event.outcome).toBe("unavailable");
+      expect(f.callServerTool).not.toHaveBeenCalled();
+    },
+  );
+
   it("catches a late mail delivery without replaying pre-activation or already seen mail", async () => {
     const f = fixture();
     await f.save({ jarvisSources: ["jmail"] });
