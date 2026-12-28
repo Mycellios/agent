@@ -4849,6 +4849,9 @@ receipt key separate. Check centinela-pre-identity.test.ts.
 The inactive PRE identity issuer requires a separately pinned enrollment,
 tenant-scoped ownership checks and two isolated SecretStore instances. Never
 derive trust from a model or message token. Check centinela-pre-issuer.test.ts.
+Keep attestPreOwner on the authoritative Mycellios side only. verifyPreOwnerNow
+uses a fresh signed challenge per operation. Never mount these capabilities or
+copy bot rows into the isolated PRE account database.
 Use preAccountConfig with authenticated inventory IDs and the read-only PRE
 owner registry. Never load Live rows or secrets for this check.
 Prepare enrollment only in the private administrator process with authenticated

@@ -1,4 +1,4 @@
-import { generateKeyPairSync, hash, randomBytes, randomUUID } from "node:crypto";
+import { generateKeyPairSync, hash, randomBytes, randomUUID, sign } from "node:crypto";
 import { mkdtemp, rename, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -12,7 +12,14 @@ import {
 } from "./centinela-pre-account.js";
 import { preAccountConfig } from "./centinela-pre-config.js";
 import { verifyPreMicoIdentity } from "./centinela-pre-identity.js";
-import { type PreIssuerHost, preMicoIssuer, preparePreEnrollment } from "./centinela-pre-issuer.js";
+import {
+  attestPreOwner,
+  type OwnerRequest,
+  type PreIssuerHost,
+  preMicoIssuer,
+  preparePreEnrollment,
+  verifyPreOwnerNow,
+} from "./centinela-pre-issuer.js";
 
 function pair() {
   const { privateKey, publicKey } = generateKeyPairSync("ed25519");
@@ -470,4 +477,100 @@ it("withholds the preview on foreign requests, stale sessions and absent ownersh
   session.session.createdAt = new Date(Date.now() - 121000);
   await expect(previewOwnerEnrollment(host, grant, read("same-origin"))).rejects.toThrow();
   expect(host.consumeOwnerApproval).not.toHaveBeenCalled();
+});
+
+async function ownerRegistry() {
+  const { admin, grant, findFirst } = await enrollmentFixture();
+  const issuer = pair();
+  grant.issuerKey = issuer.key;
+  const stop = new AbortController();
+  const pins = {
+    issuerKey: issuer.key,
+    reviewerKey: grant.reviewerKey,
+    grantDigest: hash("sha256", JSON.stringify(grant)),
+    stop: stop.signal,
+  };
+  const active = vi.fn(async () => true);
+  const signOwner = vi.fn(async (bytes: Buffer) =>
+    sign(null, bytes, issuer.privateKey).toString("base64"),
+  );
+  const source = { ...pins, prisma: admin.prisma, active, signOwner };
+  const query = vi.fn(async (q: OwnerRequest) => attestPreOwner(source, grant, q));
+  return { client: { ...pins, query }, grant, active, findFirst, signOwner, stop };
+}
+
+it("checks the original registry on each nonce without returning account or bot rows", async () => {
+  const { client, grant, findFirst } = await ownerRegistry();
+  await expect(verifyPreOwnerNow(client, grant)).resolves.toBeUndefined();
+  const [q] = client.query.mock.calls[0];
+  expect(Object.keys(q).sort()).toEqual(["grantDigest", "nonce"]);
+  const stale = await client.query.mock.results[0].value;
+  expect(Object.keys(stale).sort()).toEqual([
+    "active",
+    "expiresAt",
+    "grantDigest",
+    "issuedAt",
+    "nonce",
+    "signature",
+  ]);
+  await expect(verifyPreOwnerNow({ ...client, query: async () => stale }, grant)).rejects.toThrow();
+  findFirst.mockResolvedValueOnce(null);
+  await expect(verifyPreOwnerNow(client, grant)).rejects.toThrow();
+});
+
+it("denies a changed enrollment, foreign signature, extra fields and unsigned claims", async () => {
+  const { client, grant, signOwner } = await ownerRegistry();
+  for (const change of [
+    { spaceId: "other" },
+    { reviewer: "other" },
+    { generation: randomUUID() },
+    { issuerKey: pair().key },
+  ]) {
+    await expect(verifyPreOwnerNow(client, { ...grant, ...change })).rejects.toThrow();
+  }
+  expect(client.query).not.toHaveBeenCalled();
+  signOwner.mockImplementationOnce(async (bytes) =>
+    sign(null, bytes, pair().privateKey).toString("base64"),
+  );
+  await expect(verifyPreOwnerNow(client, grant)).rejects.toThrow();
+  for (const change of [
+    { active: false },
+    { agent: true },
+    { signature: "" },
+    { expiresAt: Date.now() - 1 },
+    { grantDigest: "0".repeat(64) },
+  ]) {
+    await expect(
+      verifyPreOwnerNow(
+        { ...client, query: async (q) => ({ ...(await client.query(q)), ...change }) },
+        grant,
+      ),
+    ).rejects.toThrow();
+  }
+});
+
+it("fails closed on withdrawal during signing, Stop and expired signed evidence", async () => {
+  const { client, grant, active, stop } = await ownerRegistry();
+  active.mockResolvedValueOnce(true).mockResolvedValueOnce(false);
+  await expect(verifyPreOwnerNow(client, grant)).rejects.toThrow();
+  vi.useFakeTimers({ toFake: ["Date"] });
+  try {
+    await expect(
+      verifyPreOwnerNow(
+        {
+          ...client,
+          query: async (q) => {
+            const r = await client.query(q);
+            vi.setSystemTime(r.expiresAt);
+            return r;
+          },
+        },
+        grant,
+      ),
+    ).rejects.toThrow();
+  } finally {
+    vi.useRealTimers();
+  }
+  stop.abort();
+  await expect(verifyPreOwnerNow(client, grant)).rejects.toThrow();
 });

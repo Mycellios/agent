@@ -306,3 +306,36 @@ consume la generación una sola vez y retiene el registro para su publicación
 administrativa por separado. La aprobación no habilita un turno. Para QA siguen
 siendo obligatorias la firma del emisor de Mycellios PRE, la prueba de posesión
 del Mico y la comprobación independiente de la reserva y de su retirada.
+
+### Consulta privada de titularidad entre almacenes
+
+La base aislada de cuentas de PRE debe permanecer sin filas de Micos. El
+registro de titularidad de Mycellios conserva la relación original. Solo ese
+registro ejecuta `attestPreOwner`, con su propio cliente Prisma de lectura,
+la propuesta fijada por el administrador, una consulta de revocación vigente
+y el firmante aislado del emisor. Se conserva `checkPreOwner` antes y después
+de firmar. La operación no crea ni aprueba altas.
+
+El proceso de cuentas puede llamar a `verifyPreOwnerNow` con la misma propuesta
+de confianza y las claves y huella fijadas independientemente. En cada operación
+genera un reto aleatorio de 32 bytes. La consulta transporta solo `grantDigest`
+y `nonce` en hexadecimal minúsculo. La huella es el SHA-256 del JSON canónico
+que utiliza el alta. El emisor firma este arreglo JSON compacto en UTF-8 sin
+salto final, con fechas enteras en milisegundos Unix.
+
+```text
+["mycellios-pre-centinela-owner-v1",grantDigest,nonce,true,issuedAt,expiresAt]
+```
+
+La respuesta contiene esos dos identificadores, `active`, ambas fechas y
+`signature` en base64 estándar. Exigir relojes sincronizados. La respuesta
+vence en diez segundos como máximo y nunca después de la propuesta. La
+verificación no devuelve datos personales ni un permiso reutilizable. Denegar
+ante indisponibilidad, Stop, cambio de titular, revocación o firma inválida.
+No reutilizar la respuesta ni aceptar un transporte elegido por el agente.
+
+Para poner en uso la consulta, Mycellios debe conectar su registro oficial
+a este contrato mediante un canal privado autenticado y con el emisor fijado
+por una vía independiente. Ambas funciones permanecen sin montar. No cambian
+la comprobación existente, la confirmación personal ni la prueba de posesión
+del Mico. No se consulta Live.
