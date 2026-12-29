@@ -240,7 +240,7 @@ export function createAuth(prisma: PrismaClient, env: AuthEnv) {
       ...rateLimit,
       customRules: {
         ...rateLimit.customRules,
-        "/get-session": sessionReadRule(prisma, ipAddress),
+        "/get-session": sessionReadRule(prisma, ipAddress, env.logger),
       },
     },
     advanced: {
