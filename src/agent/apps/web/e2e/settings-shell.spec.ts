@@ -172,7 +172,9 @@ test("settings shell is two-pane and deep-links Models Memory Voice Usage", asyn
 
   await openUserSettings(page, "voice");
   await expect(settings).toHaveAttribute("data-settings-section", "voice");
-  await expect(settings.getByTestId("voice-settings").getByRole("combobox", { name: "Voice source" })).toBeVisible();
+  await expect(settings.getByRole("combobox", { name: "Voice source" })).toBeVisible();
+  await settings.getByRole("button", { name: "Connected voice services", exact: true }).click();
+  await expect(settings.getByTestId("voice-settings")).toBeVisible();
   await captureScreenshot(page, testInfo, "settings-shell-voice");
 
   await page.getByRole("button", { name: "Close voice settings" }).click();
@@ -187,6 +189,7 @@ test("settings shell is two-pane and deep-links Models Memory Voice Usage", asyn
 test("Honcho memory settings empty and filled", async ({ page }, testInfo) => {
   // These screenshots never submit credentials or contact Honcho.
   const stamp = Date.now();
+  await page.setViewportSize({ width: 1280, height: 900 });
   await signup(page, `memory-honcho-${stamp}@mycellios.test`, "password12", "Memory settings");
   await completeOnboarding(page);
   const settings = await openUserSettings(page, "memory");
@@ -200,9 +203,8 @@ test("Honcho memory settings empty and filled", async ({ page }, testInfo) => {
   await expect(memory.getByLabel("Workspace", { exact: true })).toBeVisible();
   await expect(memory.getByLabel("User peer", { exact: true })).toHaveCount(0);
   await expect(memory.getByRole("button", { name: "Connect", exact: true })).toBeDisabled();
-  await page.setViewportSize({ width: 1280, height: 900 });
   await captureScreenshot(page, testInfo, "memory-honcho-empty");
-  await memory.getByLabel("Workspace", { exact: true }).fill("team-notes");
+  await memory.getByLabel("Workspace", { exact: true }).pressSequentially("team-notes");
   const userPeer = memory.getByLabel("User peer", { exact: true });
   const apiKey = memory.getByLabel("API key", { exact: true });
   await apiKey.pressSequentially("hch-test-key");
@@ -324,7 +326,7 @@ test("profile reports the main model and token usage by Mico", async ({ page }, 
 
   await page.goto("/app?settings=usage");
   const usage = page.getByTestId("usage-settings");
-  await expect(page.getByTestId("user-settings").getByText("settings-preview", { exact: true })).toBeVisible();
+  await expect(page.getByTestId("user-settings").getByRole("definition").filter({ hasText: /^settings-preview$/ })).toBeVisible();
   const coordinator = usage.getByTestId("agent-usage-row").filter({ hasText: "Coordinator" });
   await expect(coordinator.getByText("Total tokens", { exact: true })).toBeVisible();
   await expect(coordinator.locator("dd").first()).toHaveText(/^[1-9]/);
