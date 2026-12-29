@@ -35,12 +35,10 @@ import {
   FolderOpen,
   GripVertical,
   LayoutDashboard,
-  ListChecks,
   MessageCircle,
   Plus,
   RefreshCw,
   Send,
-  Target,
 } from "lucide-react";
 import {
   type CSSProperties,
@@ -60,11 +58,11 @@ import { useSpaceQueries } from "../lib/query";
 import type { RpcClient } from "../lib/rpc";
 import { DashboardBoard } from "./DashboardBoard";
 import { ChartExplorer, ChartSelection, ChartToggle, DashboardChart } from "./DashboardChart";
-import { EmptyField } from "./DashboardMotion";
 import { ink, monotone } from "./DashboardPlot";
 import { composeLayout, type Layout, nearestSize, readLayout, sizesFor } from "./dashboard-layout";
 import { useDashboardSync } from "./DashboardSync";
 import { DashboardSchedule } from "./DashboardSchedule";
+import { DashboardWelcome } from "./DashboardWelcome";
 import "./dashboard.css";
 
 type Props = DashboardChatProps & {
@@ -235,13 +233,6 @@ export function DashboardWorkspace(props: Props) {
 
   const root = useRef<HTMLElement>(null);
   const [available, setAvailable] = useState(0);
-  const [previewTopic, setPreviewTopic] = useState<number | null>(null);
-  const suggestions = [
-    { topic: t`Messages with my Mico`, icon: MessageCircle },
-    { topic: t`Open tasks`, icon: ListChecks },
-    { topic: t`My goals this month`, icon: Target },
-    { topic: t`A weekly report`, icon: FileText },
-  ];
   useLayoutEffect(() => {
     const el = root.current!;
     const observer = new ResizeObserver(() => {
@@ -745,57 +736,13 @@ export function DashboardWorkspace(props: Props) {
                 <span className="sr-only">{t`Loading…`}</span>
               </Skeleton>
             ) : !cards.length && !error ? (
-              <div className="panel-empty">
-                <div className="panel-empty-stage">
-                  <div className="panel-empty-copy">
-                    <h2 className="font-semibold">{t`What would you like to track?`}</h2>
-                    <p>{t`Ask your Mico for a chart, a number, a note or a report.`}</p>
-                    {!items.length && (
-                      <div className="panel-empty-actions">
-                        {defaultBotId && (
-                          <Button size="lg" onClick={(event) => createBoard(event.currentTarget)}>
-                            <LayoutDashboard />
-                            {t`Create full dashboard`}
-                          </Button>
-                        )}
-                        <Button
-                          ref={launch}
-                          size="lg"
-                          variant={defaultBotId ? "ghost" : "default"}
-                          onClick={(event) => ask(event.currentTarget)}
-                        >
-                          {defaultBotId ? <MessageCircle /> : <Plus />}
-                          {defaultBotId ? t`Ask Mico` : t`Create a Mico`}
-                        </Button>
-                      </div>
-                    )}
-                  </div>
-                  <EmptyField mode={previewTopic} />
-                </div>
-                {defaultBotId && (
-                  <div className="panel-suggestions">
-                    {suggestions.map(({ topic, icon: Icon }, i) => (
-                      <Button
-                        key={topic}
-                        variant="ghost"
-                        onPointerEnter={() => setPreviewTopic(i)}
-                        onPointerCancel={() => setPreviewTopic(null)}
-                        onFocus={() => setPreviewTopic(i)}
-                        onBlur={() => setPreviewTopic(null)}
-                        onPointerLeave={(event) => {
-                          if (!event.currentTarget.matches(":focus-visible")) setPreviewTopic(null);
-                        }}
-                        onClick={(event) => ask(event.currentTarget, undefined, topic)}
-                      >
-                        <span aria-hidden="true">
-                          <Icon />
-                        </span>
-                        {topic}
-                      </Button>
-                    ))}
-                  </div>
-                )}
-              </div>
+              <DashboardWelcome
+                hasMico={!!defaultBotId}
+                hasReports={items.length > 0}
+                launch={launch}
+                onAsk={(source, topic) => ask(source, undefined, topic)}
+                onCreate={createBoard}
+              />
             ) : (
               <div className="panel-grid">
                 {cards.map((item, index) => {

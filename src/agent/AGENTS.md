@@ -280,8 +280,10 @@
   to update the selected report family. Recheck ownership, Space, Mico, routine
   provenance and the current link at write time. Linking or unlinking must never
   run, resume or reschedule a routine, or move the public version of a report.
-  Keep the welcome illustration and chart dot fields bounded, pause them offscreen
-  and honor reduced motion. Empty-panel suggestions preview on hover or keyboard
+  Keep the welcome scene and chart dot fields bounded, pause them offscreen
+  and honor reduced motion. The scene (DashboardSpores.ts) also stops on request
+  and after a rest without input, draws fewer spores on weak graphics and keeps a
+  still drawing without WebGL2. Empty-panel suggestions preview on hover or keyboard
   focus and only prefill a draft on activation. Keep sample data in QA.
   Keep the selected interval when expanding charts. Compute the change, mean
   and maximum from non-null observations in the inclusive range of the primary

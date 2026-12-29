@@ -1,5 +1,5 @@
-import { type RefObject, useLayoutEffect, useRef } from "react";
-import { gardenInks, paintGarden } from "./DashboardGarden";
+import { type RefObject, useEffect, useEffectEvent, useLayoutEffect, useRef } from "react";
+import { type SporeForm, startSpores } from "./DashboardSpores";
 
 type Dot = { x: number; y: number; r: number };
 type Paint = (ctx: CanvasRenderingContext2D, t: number, x: number, y: number) => void;
@@ -11,8 +11,6 @@ function useField(
   height: number,
   duration: number,
   paint: Paint,
-  chart: boolean,
-  restart?: number | null,
   redraw?: string,
 ) {
   const repaint = useRef<() => void>(undefined);
@@ -22,23 +20,14 @@ function useField(
     latest.current = paint;
   });
   useLayoutEffect(() => {
-    if (restart !== undefined) elapsed.current = 0;
     const canvas = ref.current,
       ctx = canvas?.getContext("2d");
     if (!canvas || !ctx || !width || !height) return;
     const host = canvas.parentElement!;
-    function resize() {
-      // The welcome artwork scales with its container. Charts already use CSS pixels.
-      const box = chart ? { width, height } : canvas!.getBoundingClientRect();
-      const dpr = chart ? Math.min(2, window.devicePixelRatio) : window.devicePixelRatio;
-      const w = Math.round(box.width * dpr);
-      const h = Math.round(box.height * dpr);
-      if (!w || !h) return;
-      if (canvas!.width !== w) canvas!.width = w;
-      if (canvas!.height !== h) canvas!.height = h;
-      ctx!.setTransform(w / width, 0, 0, h / height, 0, 0);
-      refresh();
-    }
+    const dpr = Math.min(2, window.devicePixelRatio);
+    canvas.width = Math.round(width * dpr);
+    canvas.height = Math.round(height * dpr);
+    ctx.setTransform(canvas.width / width, 0, 0, canvas.height / height, 0, 0);
     const reduced = matchMedia("(prefers-reduced-motion: reduce)");
     let frame = 0,
       last = 0,
@@ -63,19 +52,10 @@ function useField(
       frame = requestAnimationFrame(draw);
     }
     function lens(e: PointerEvent) {
-      if (reduced.matches || (!chart && e.pointerType === "touch")) return;
+      if (reduced.matches) return;
       const box = canvas!.getBoundingClientRect();
-      if (!box.width || !box.height) return;
-      const outside =
-        e.type === "pointerleave" ||
-        (!chart &&
-          (e.clientX < box.left ||
-            e.clientX > box.right ||
-            e.clientY < box.top ||
-            e.clientY > box.bottom));
-      if (outside && x === -100) return;
-      x = outside ? -100 : (e.clientX - box.left) * (chart ? 1 : width / box.width);
-      y = outside ? -100 : (e.clientY - box.top) * (chart ? 1 : height / box.height);
+      x = e.type === "pointerleave" ? -100 : e.clientX - box.left;
+      y = e.clientY - box.top;
       if (!frame) frame = requestAnimationFrame(draw);
     }
     repaint.current = refresh;
@@ -84,16 +64,6 @@ function useField(
       refresh();
     });
     observer.observe(canvas);
-    const sizeObserver = chart ? null : new ResizeObserver(resize);
-    sizeObserver?.observe(canvas);
-    let density: MediaQueryList | undefined;
-    function watchDensity() {
-      density = matchMedia(`(resolution: ${window.devicePixelRatio}dppx)`);
-      density.addEventListener("change", watchDensity, { once: true });
-      resize();
-    }
-    if (chart) resize();
-    else watchDensity();
     document.addEventListener("visibilitychange", refresh);
     reduced.addEventListener("change", refresh);
     host.addEventListener("pointermove", lens);
@@ -101,15 +71,13 @@ function useField(
     return () => {
       repaint.current = undefined;
       observer.disconnect();
-      sizeObserver?.disconnect();
-      density?.removeEventListener("change", watchDensity);
       cancelAnimationFrame(frame);
       document.removeEventListener("visibilitychange", refresh);
       reduced.removeEventListener("change", refresh);
       host.removeEventListener("pointermove", lens);
       host.removeEventListener("pointerleave", lens);
     };
-  }, [ref, width, height, duration, chart, restart]);
+  }, [ref, width, height, duration]);
   useLayoutEffect(() => {
     repaint.current?.();
   }, [redraw]);
@@ -166,47 +134,30 @@ export function SporeField({
         ctx.fill();
       }
     },
-    true,
-    undefined,
     selection?.join(","),
   );
   return <canvas ref={ref} inert className="panel-field" style={{ width, height }} />;
 }
 
-export function EmptyField({ mode }: { mode: number | null }) {
+/** The welcome scene. `form` holds one shape. Null lets the scene play by itself. */
+export function EmptyField({
+  form,
+  paused,
+  onForm,
+}: {
+  form: SporeForm | null;
+  paused: boolean;
+  onForm: (form: SporeForm) => void;
+}) {
   const ref = useRef<HTMLCanvasElement>(null);
-  const inks = useRef<ReturnType<typeof gardenInks> | null>(null);
-  const lastTopic = useRef<number | null>(null);
-  const start = useRef(0);
-  const progress = useRef(0);
-  useLayoutEffect(() => {
-    if (ref.current) inks.current = gardenInks(ref.current);
-    if (mode !== null) lastTopic.current = mode;
-    start.current = mode === null ? progress.current : 0;
-    if (ref.current) ref.current.dataset.settled = "false";
-  }, [mode]);
-  const duration = mode !== null ? 350 : lastTopic.current === null ? 1800 : 180;
-  useField(
-    ref,
-    660,
-    460,
-    duration,
-    (ctx, t, x, y) => {
-      if (!inks.current) return;
-      const phase = t / duration;
-      progress.current = mode === null ? start.current * (1 - phase) : phase;
-      paintGarden(
-        ctx,
-        inks.current,
-        lastTopic.current === null ? phase : 1,
-        lastTopic.current,
-        progress.current,
-        x,
-        y,
-      );
-    },
-    false,
-    mode,
-  );
+  const scene = useRef<ReturnType<typeof startSpores>>(undefined);
+  const report = useEffectEvent(onForm);
+  useEffect(() => {
+    const started = startSpores(ref.current!, (next) => report(next));
+    scene.current = started;
+    return started.destroy;
+  }, []);
+  useEffect(() => scene.current?.pause(paused), [paused]);
+  useEffect(() => scene.current?.hold(form), [form]);
   return <canvas ref={ref} inert className="panel-empty-field" />;
 }

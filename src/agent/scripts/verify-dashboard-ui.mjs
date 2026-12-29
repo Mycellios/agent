@@ -487,27 +487,30 @@ try {
       await chat.getByText("This Mico is unavailable.").waitFor();
       assert.equal(await input.count(), 0);
       await fold.click();
+      await page.emulateMedia({ reducedMotion: "reduce" });
       await page.goto(base + "?empty&dark");
-      await page.locator(".panel-empty").waitFor();
+      const field = page.locator('.panel-empty-field[data-settled="true"]');
+      await field.waitFor();
       await page.evaluate(() => document.fonts.ready);
       await page.waitForFunction(() => {
-        const field = document.querySelector(".panel-empty-field");
-        if (field?.dataset.settled !== "true") return false;
-        const box = field.getBoundingClientRect();
+        const canvas = document.querySelector(".panel-empty-field");
+        const box = canvas.getBoundingClientRect();
+        const density = Math.min(2, devicePixelRatio);
         return (
-          field.width === Math.round(box.width * devicePixelRatio) &&
-          field.height === Math.round(box.height * devicePixelRatio)
+          canvas.width === Math.round(box.width * density) &&
+          canvas.height === Math.round(box.height * density)
         );
       });
-      await page.screenshot({
-        path: path.join(output, width + "-welcome.png"),
-        animations: "disabled",
-      });
+      const art = await page.locator(".panel-empty-art").boundingBox();
+      const artwork = async () => {
+        await field.waitFor();
+        await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+        return (await page.screenshot({ clip: art, animations: "disabled" })).toString("base64");
+      };
       const topics = page.locator(".panel-suggestions").getByRole("button");
       assert.equal(await topics.count(), 4);
-      const field = page.locator('.panel-empty-field[data-settled="true"]');
-      const artwork = () => field.evaluate((canvas) => canvas.toDataURL());
       const previews = new Set([await artwork()]);
+      await page.screenshot({ path: path.join(output, width + "-welcome.png"), animations: "disabled" });
       for (const topic of await topics.all()) {
         assert(
           await topic.evaluate(
@@ -516,13 +519,23 @@ try {
           "a suggestion must fit its label and have a touch-sized target",
         );
         await topic.focus();
-        // Let the canvas paint its first frame before waiting for the final one.
-        await page.evaluate(() => new Promise((done) => requestAnimationFrame(done)));
         previews.add(await artwork());
+        assert.equal(await topic.getAttribute("data-lit"), "true");
       }
-      assert.equal(previews.size, 5, "four distinct previews and the resting illustration");
+      assert.equal(previews.size, 5, "four distinct previews and the resting scene");
       assert.equal(await chat.isVisible(), false, "previewing a topic must not open a chat");
-      const goals = page.getByText("Mis objetivos del mes");
+      assert.equal(await page.locator(".panel-empty-pause").isVisible(), false);
+      await page.emulateMedia({ reducedMotion: "no-preference" });
+      await page.locator('.panel-empty-field[data-settled="false"]').waitFor();
+      await page.getByRole("button", { name: "Pausar animación" }).click();
+      await field.waitFor();
+      const frozen = await artwork();
+      await page.waitForTimeout(300);
+      assert.equal(await artwork(), frozen, "a paused scene must not move");
+      await page.getByRole("button", { name: "Reanudar animación" }).click();
+      await page.locator('.panel-empty-field[data-settled="false"]').waitFor();
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      const goals = topics.filter({ hasText: "Mis objetivos del mes" });
       if (mobile) await goals.tap();
       else await goals.press("Enter");
       await page.waitForFunction(() => document.querySelector(".rk-composer textarea")?.value.includes("Mis objetivos del mes"));
