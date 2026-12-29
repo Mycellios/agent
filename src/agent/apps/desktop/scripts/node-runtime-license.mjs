@@ -6,9 +6,12 @@ import { setTimeout } from "node:timers/promises";
 // https://github.com/nodejs/node/blob/v24.22.2/LICENSE, also shipped in the official tarball.
 const packagedVersion = "v24.22.2";
 const licenseDigest = "5888dbb9a1d2b18f2c3e6c5f6af1b39de658372b402a0577b002777f14c62ace";
+// The official Windows distribution ships exactly the same text with CRLF.
+const windowsLicenseDigest = "ed34dd8e3f0a78dbaf00d0444ce8e285b015b765379c2e17880455f70370f8e9";
 
-function verifyReleaseLicense(bytes) {
-  if (createHash("sha256").update(bytes).digest("hex") !== licenseDigest) {
+function verifyReleaseLicense(bytes, fromDistribution = false) {
+  const digest = createHash("sha256").update(bytes).digest("hex");
+  if (digest !== licenseDigest && !(fromDistribution && digest === windowsLicenseDigest)) {
     throw new Error(`Invalid Node runtime license for ${packagedVersion}`);
   }
   return bytes.toString("utf8");
@@ -26,7 +29,7 @@ export async function fetchNodeRuntimeLicense(
       process.platform === "win32" ? "LICENSE" : "../LICENSE",
     );
     try {
-      return verifyReleaseLicense(await read(licensePath));
+      return verifyReleaseLicense(await read(licensePath), true);
     } catch (error) {
       // Some tool caches contain only the executable. Keep the versioned download
       // for those installations, but fail on unreadable or altered license data.

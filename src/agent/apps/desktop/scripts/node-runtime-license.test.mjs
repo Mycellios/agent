@@ -1,9 +1,33 @@
 import assert from "node:assert/strict";
+import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 import { fetchNodeRuntimeLicense } from "./node-runtime-license.mjs";
 
 const valid = "Node.js is licensed for use as follows:\nFixture license";
+const distributionRoot =
+  process.platform === "win32"
+    ? path.dirname(process.execPath)
+    : path.dirname(path.dirname(process.execPath));
+const distributionFile = path.join(distributionRoot, "LICENSE");
+
+test("the pinned distribution keeps the original Unix and Windows license bytes offline", {
+  skip: process.version !== "v24.22.2" || !existsSync(distributionFile),
+}, async () => {
+  const unix = readFileSync(distributionFile, "utf8").replaceAll("\r\n", "\n");
+  const windows = unix.replaceAll("\n", "\r\n");
+  const request = async () => assert.fail("must not download an installed license");
+  for (const text of [unix, windows]) {
+    const read = async () => Buffer.from(text);
+    assert.equal(await fetchNodeRuntimeLicense(process.version, { read, request }), text);
+  }
+  const read = async () => Buffer.from(windows.replace("\r\n", "\n"));
+  await assert.rejects(
+    fetchNodeRuntimeLicense(process.version, { read, request }),
+    /Invalid Node runtime license/,
+  );
+});
+
 test("an altered or unreadable distribution license blocks packaging before any download", async () => {
   const request = async () => assert.fail("must not replace the distribution license");
   await assert.rejects(
@@ -19,11 +43,7 @@ test("an altered or unreadable distribution license blocks packaging before any 
     fetchNodeRuntimeLicense("v24.22.2", {
       request,
       read: async (file) => {
-        const root =
-          process.platform === "win32"
-            ? path.dirname(process.execPath)
-            : path.dirname(path.dirname(process.execPath));
-        assert.equal(file, path.join(root, "LICENSE"));
+        assert.equal(file, distributionFile);
         return Buffer.from(valid);
       },
     }),

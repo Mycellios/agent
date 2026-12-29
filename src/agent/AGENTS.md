@@ -2632,7 +2632,8 @@
   files. Keep standalone Node, its license, optional native modules and Windows
   Job ownership in packaging; never replace them with a renderer-selected runtime.
   When changing the Desktop build Node version, pin the matching upstream LICENSE
-  digest in node-runtime-license.mjs. Check node-runtime-license.test.mjs and compare
+  digests for Unix (LF) and Windows (CRLF) in node-runtime-license.mjs.
+  Check node-runtime-license.test.mjs and compare
   the packaged file with the official runtime distribution offline.
   Browser tests do not qualify microphones, model inference or native installers.
 
