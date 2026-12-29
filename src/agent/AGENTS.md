@@ -2631,6 +2631,10 @@
   Native speech preparation is explicit and verifies pinned
   files. Keep standalone Node, its license, optional native modules and Windows
   Job ownership in packaging; never replace them with a renderer-selected runtime.
+  When changing the Desktop build Node version, pin the matching upstream LICENSE
+  digests for Unix (LF) and Windows (CRLF) in node-runtime-license.mjs.
+  Check node-runtime-license.test.mjs and compare
+  the packaged file with the official runtime distribution offline.
   Browser tests do not qualify microphones, model inference or native installers.
 
 - Windows installers explicitly include Koffi's win32-x64 optional native module
