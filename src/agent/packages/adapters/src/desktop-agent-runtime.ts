@@ -4,6 +4,7 @@ import type { AdapterContext, AgentRunRequest, AgentRuntime, AgentRuntimeEvent }
 import { DEVICE_MODEL_OFFLINE_ERROR, isDeviceModelProvider } from "@mycellios/contracts";
 import { DESKTOP_HOME_OFFLINE_ERROR, DESKTOP_OWNER_UNRESOLVED_ERROR, DESKTOP_RUN_INTERRUPTED_ERROR, isUncertainDesktopRun } from "@mycellios/core";
 import { getLogger } from "@mycellios/logging";
+import { centinelaAdvisory } from "./centinela-review.js";
 import { sendWhenPcHasRoom } from "./desktop-callback-wait.js";
 import { DesktopAgentRpc, type AgentRpcMessage } from "./desktop-agent-rpc.js";
 import { desktopAgentFrames } from "./desktop-agent-stream.js";
@@ -216,6 +217,9 @@ export class DesktopAgentRuntime implements AgentRuntime {
       yield* this.options.fallback.run(request, context);
       return;
     }
+    // The PNGs stay in the server's per-attempt store. A Desktop would receive
+    // only capture indices. Reject before dispatch without changing computers.
+    if (centinelaAdvisory(context)) throw Error("Centinela QA requires a server workspace.");
     if (this.active.has(request.runId)) throw Error("Desktop run already active");
     const controller = new AbortController(), sessionId = randomUUID();
     const signal = AbortSignal.any([context.signal, controller.signal]);

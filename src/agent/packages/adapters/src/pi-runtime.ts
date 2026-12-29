@@ -1,3 +1,4 @@
+import { centinelaAdvisory } from "./centinela-review.js";
 import { isPausingAskTool, pausingQuestionnaire, studioTurnHint } from "./ask-user-questionnaire.js";
 import { magnitudeToolOptions } from "./magnitude-turn.js";
 import { isMagnitudeSplit, splitChatRequest } from "./magnitude-split.js";
@@ -400,7 +401,9 @@ export class PiAgentRuntime implements AgentRuntime {
       : controller.signal;
     const queue = createQueue();
 
-    const work = withPiTelemetry(request, async (span) => {
+    const advisory = centinelaAdvisory(context);
+    let advisoryAnswer: string | undefined;
+    const work = withPiTelemetry(advisory ? { ...request, privateContent: true } : request, async (span) => {
       let continuityFailure: Error | undefined;
       let trackedBudget: ToolCallBudget | undefined;
       let resumeHost: ToolHost | undefined;
@@ -579,8 +582,48 @@ export class PiAgentRuntime implements AgentRuntime {
         let sentContext: { context: Context; sourceLength: number } | undefined;
         let uncompactedSourceLength: number | undefined;
         const prepareContext = (ctx: Context, m: Model<Api>) => {
-          const prepared = contextPolicy.prepareContext(ctx, m);
-          sentContext = { context: prepared, sourceLength: uncompactedSourceLength ?? ctx.messages.length };
+          // Inject only into the budgeted model projection. Agent state, recording,
+          // tool callbacks and checkpoints retain the connector's metadata.
+          const captures = advisory?.images() ?? [];
+          const input = captures.length
+            ? {
+                ...ctx,
+                messages: ctx.messages.map((message) => {
+                  if (message.role !== "toolResult" || message.isError) return message;
+                  const capture = captures.find((c) => c.toolCallId === message.toolCallId);
+                  if (!capture) return message;
+                  return {
+                    ...message,
+                    content: [
+                      ...message.content,
+                      { type: "image" as const, mimeType: "image/png", data: capture.data },
+                    ],
+                  };
+                }),
+              }
+            : ctx;
+          const prepared = contextPolicy.prepareContext(input, m);
+          if (
+            captures.length &&
+            (!modelCanUseImages(activeStreamTarget) ||
+              captures.some(
+                (c) =>
+                  !c.toolCallId ||
+                  !prepared.messages.some(
+                    (message) =>
+                      message.role === "toolResult" &&
+                      message.toolCallId === c.toolCallId &&
+                      message.content.some(
+                        (part) => part.type === "image" && part.data === c.data,
+                      ),
+                  ),
+              ))
+          )
+            throw new ModelOutputError("QA evidence unavailable");
+          sentContext = {
+            context: captures.length ? ctx : prepared,
+            sourceLength: uncompactedSourceLength ?? ctx.messages.length,
+          };
           uncompactedSourceLength = undefined;
           // This hint is request-local. Including it in the checkpoint source
           // would move the offset past the assistant's new tool call.
@@ -671,7 +714,7 @@ export class PiAgentRuntime implements AgentRuntime {
           // A private turn (privateContent) never repeats, continues or enlarges a call either: one
           // request per inference, then its fixed failure (the failover stream below checks it too).
           selfRecoveries: request.usageOperationKind === "compaction" || request.privateContent ? MAX_SELF_RECOVERIES_PER_RUN : 0,
-          cutReplies: new WeakMap(),
+          cutReplies: advisory ? undefined : new WeakMap(),
           stream: (target, ctx, options) =>
             reliableModelStream(
               target.models,
@@ -716,8 +759,14 @@ export class PiAgentRuntime implements AgentRuntime {
                         compacting = false;
                       }
                     } : undefined,
-                    onProviderError: (message) => providerFailures.add(message.content),
-                    ...(request.privateContent ? { privateContent: true } : {}),
+                    onProviderError: (message) => {
+                      // Some providers echo rejected request bodies in errors.
+                      if (advisory?.images().length && message.errorMessage?.includes("iVBORw0KGgo"))
+                        message.errorMessage = "QA image request failed";
+                      providerFailures.add(message.content);
+                    },
+                    // Do not put the assigned QA evidence into the provider's prompt cache.
+                    ...(request.privateContent || advisory ? { privateContent: true } : {}),
                   },
                 ),
               target.config.cacheCapabilities?.retentionMode,
@@ -1497,6 +1546,21 @@ export class PiAgentRuntime implements AgentRuntime {
           }
           throw modelFailure(error, message);
         }
+        if (advisory && !host.pausePending) {
+          if (
+            budgetExceeded ||
+            signal.aborted ||
+            !advisory.complete ||
+            terminalMessage?.role !== "assistant" ||
+            terminalMessage.stopReason !== "stop" ||
+            messageHasToolCall(terminalMessage) ||
+            !assistantText(terminalMessage).trim()
+          )
+            throw new ModelOutputError("Incomplete QA advisory");
+          advisoryAnswer = assistantText(terminalMessage);
+          queue.push({ type: "done", text: advisoryAnswer });
+          return;
+        }
         if (!budgetExceeded && terminalMessage && !messageHasToolCall(terminalMessage)) {
           const completedText = assistantText(terminalMessage);
           const terminalText =
@@ -1573,7 +1637,17 @@ export class PiAgentRuntime implements AgentRuntime {
     running.set(request.runId, active);
 
     try {
-      yield* queue.iterate();
+      for await (const event of queue.iterate()) {
+        if (advisory && event.type === "text") continue;
+        if (advisory && event.type === "done") {
+          if (!advisoryAnswer || signal.aborted) {
+            yield { type: "done" };
+            continue;
+          }
+          yield { type: "text", text: advisoryAnswer };
+        }
+        yield event;
+      }
     } finally {
       controller.abort();
       await work;
@@ -2362,6 +2436,7 @@ function toAgentTool(tool: ConnectorTool, host: ToolHost, exposedName: string): 
                     ...(watch.signal ? { yieldSignal: watch.signal } : {}),
                   },
                 ).finally(watch.stop);
+                if (host.depth === 0) centinelaAdvisory(host.context)?.bindResult(result, toolCallId);
                 if (tool.name === "request_takeover" && (result as { ok?: boolean } | undefined)?.ok === true) {
                   if (host.pausePending)
                     return { content: [], details: { skipped: true }, terminate: true };
