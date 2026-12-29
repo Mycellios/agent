@@ -1,3 +1,5 @@
+import { once } from "node:events";
+import { createServer } from "node:http";
 import type { Locator, Page, TestInfo } from "@playwright/test";
 import { expect, test } from "@playwright/test";
 import { productBrand } from "@mycellios/contracts";
@@ -212,6 +214,7 @@ export async function openUserSettings(
   page: Page,
   section?:
     | "general"
+    | "appearance"
     | "models"
     | "memory"
     | "voice"
@@ -423,4 +426,50 @@ export async function openRunHistory(page: Page) {
   await rail.getByRole("button", { name: "More", exact: true }).click();
   await page.getByRole("menuitem", { name: "Run history", exact: true }).click();
   await expect(page.getByTestId("activity-list")).toBeVisible();
+}
+
+/** Local-only reply for appearance and usage assertions. No hosted model or credits. */
+export async function connectSettingsTestModel(page: Page) {
+  if (new URL(page.url()).hostname !== "127.0.0.1") throw new Error("Local test server required");
+  const id = "settings-preview";
+  const model = createServer(async (req, res) => {
+    if (req.url === "/v1/models") {
+      res.writeHead(200, { "content-type": "application/json" });
+      res.end(JSON.stringify({ data: [{ id, object: "model" }] }));
+      return;
+    }
+    for await (const _chunk of req) {
+      // Drain the request without retaining conversation data.
+    }
+    const content = "done. i handled: `shared/PROJECT_CHECKPOINT_WRAPUP.md`";
+    const reply = {
+      id: "preview",
+      model: id,
+      object: "chat.completion.chunk",
+      choices: [{ index: 0, delta: { role: "assistant", content }, finish_reason: "stop" }],
+      usage: { prompt_tokens: 10, completion_tokens: 5, total_tokens: 15 },
+    };
+    res.writeHead(200, { "content-type": "text/event-stream" });
+    res.end(`data: ${JSON.stringify(reply)}\n\ndata: [DONE]\n\n`);
+  });
+  model.listen(0, "127.0.0.1");
+  await once(model, "listening");
+  page.once("close", () => {
+    model.closeAllConnections();
+    model.close();
+  });
+  const address = model.address();
+  if (!address || typeof address === "string") throw new Error("Missing local model");
+  await rpc(page, "models/connect", {
+    provider: "openai-compatible",
+    scope: "account",
+    modelId: id,
+    apiKey: "fixture-only",
+    baseUrl: `http://127.0.0.1:${address.port}/v1`,
+    enabledModelIds: [id],
+    makeDefault: true,
+    maxTokens: 2048,
+    contextWindow: 32768,
+  });
+  await page.reload();
 }

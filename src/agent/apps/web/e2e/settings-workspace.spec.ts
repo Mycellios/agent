@@ -90,21 +90,34 @@ test("unified settings persist real local changes, guard drafts and keep every s
     const settings = page.getByTestId("user-settings");
     const nav = page.getByTestId("settings-nav");
     const desktopViewport = page.viewportSize()!;
-    for (const viewport of [desktopViewport, { width: 390, height: 700 }]) {
+    for (const viewport of [desktopViewport, { width: 1920, height: 1080 }, { width: 390, height: 700 }]) {
       await page.setViewportSize(viewport);
-      await expect.poll(() => settings.boundingBox()).toEqual({ x: 0, y: 0, ...viewport });
+      const width = viewport.width < 768 ? viewport.width : Math.min(1440, viewport.width - 32);
+      const height = viewport.width < 768 ? viewport.height : Math.min(1000, viewport.height - 32);
+      await expect.poll(() => settings.boundingBox()).toEqual({
+        x: (viewport.width - width) / 2, y: (viewport.height - height) / 2, width, height,
+      });
       await expect(settings.getByRole("button", { name: "Close user settings" })).toBeInViewport();
     }
     await page.setViewportSize(desktopViewport);
     for (const section of [
       "general",
+      "appearance",
       "profile",
       "agents",
       "models",
       "notifications",
       "voice",
       "confirmations",
-      "usage",
+      "proactivity",
+      "space-mcp",
+      "api-keys",
+      "api-plan",
+      "api-usage",
+      "transfer",
+      "app-behavior",
+      "dynamic-island",
+      "agent-dock",
       "computer",
       "mobile",
       "updates",
@@ -112,20 +125,22 @@ test("unified settings persist real local changes, guard drafts and keep every s
       await page.getByTestId(`settings-nav-${section}`).click();
       await expect(settings).toHaveAttribute("data-settings-section", section);
       await expect(page.getByTestId("settings-scroll")).not.toBeEmpty();
+      await expect(settings.locator(".rk-settings-intro")).not.toBeEmpty();
     }
-    await page.getByTestId("settings-search").fill("contraseña");
+    await page.getByTestId("settings-search").fill("costes uso");
     await expect(nav.locator("button[data-testid^='settings-nav-']")).toHaveCount(1);
     await page.getByTestId("settings-search").press("Enter");
     await expect(settings).toHaveAttribute("data-settings-section", "profile");
+    await expect(settings.getByTestId("usage-settings")).toBeVisible();
     await page.getByTestId("settings-search").press("Escape");
     await page.getByTestId("settings-nav-models").click();
     await expect(page.getByTestId("model-settings").locator('[data-slot="spinner"]')).toHaveCount(
       0,
     );
-    await settings.getByRole("button", { name: "OpenAI-compatible", exact: true }).click();
+    const providers = settings.getByTestId("model-providers");
+    await providers.locator('[data-testid^="model-provider-"] button').filter({ hasText: "Connected" }).click();
     const connection = page.getByTestId("model-connection");
-    const advanced = connection.getByRole("button", { name: "Advanced settings", exact: true });
-    if ((await advanced.getAttribute("aria-expanded")) === "false") await advanced.click();
+    await expect(connection.getByRole("heading", { name: "Advanced settings", exact: true })).toBeVisible();
     await connection.getByLabel("Maximum output tokens", { exact: true }).fill("4096");
     await page.getByTestId("settings-nav-general").click();
     await expect(page.getByRole("alertdialog")).toBeVisible();
@@ -153,6 +168,7 @@ test("unified settings persist real local changes, guard drafts and keep every s
       .getByRole("button", { name: "Discard changes", exact: true })
       .click();
     await openUserSettings(page, "voice");
+    await settings.getByRole("button", { name: "Connected voice services", exact: true }).click();
     await settings.getByLabel("API key", { exact: true }).fill("pending-voice-key-not-submitted");
     await page.getByTestId("settings-nav-general").click();
     await page
@@ -160,10 +176,7 @@ test("unified settings persist real local changes, guard drafts and keep every s
       .getByRole("button", { name: "Discard changes", exact: true })
       .click();
     await page.getByTestId("settings-nav-profile").click();
-    await page
-      .getByTestId("account-card")
-      .getByRole("button", { name: "Edit", exact: true })
-      .click();
+    await settings.getByRole("button", { name: "Edit profile", exact: true }).click();
     await settings.getByRole("textbox", { name: "Name", exact: true }).fill("Unsent profile edit");
     await page.getByTestId("settings-nav-updates").click();
     const discard = page.getByRole("alertdialog");
@@ -176,18 +189,16 @@ test("unified settings persist real local changes, guard drafts and keep every s
     await discard.getByRole("button", { name: "Discard changes", exact: true }).click();
     await expect(settings).toHaveAttribute("data-settings-section", "updates");
     await page.getByTestId("settings-nav-profile").click();
-    await page
-      .getByTestId("account-card")
-      .getByRole("button", { name: "Edit", exact: true })
-      .click();
+    await settings.getByRole("button", { name: "Edit profile", exact: true }).click();
     await settings
       .getByRole("textbox", { name: "Name", exact: true })
       .fill("Settings saved locally");
-    await settings.getByRole("button", { name: "Save", exact: true }).click();
-    await expect(page.getByTestId("account-card")).toContainText("Settings saved locally");
-    await page.getByTestId("settings-nav-general").click();
+    await settings.getByTestId("account-card").getByRole("button", { name: "Save", exact: true }).click();
+    await expect(settings.getByRole("heading", { name: "Settings saved locally" })).toBeVisible();
+    await page.getByTestId("settings-nav-appearance").click();
     await page.getByTestId("ui-appearance-dark").click();
     await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+    await page.getByTestId("settings-nav-general").click();
     await page.getByTestId("bots-sidebar-density-compact").click();
     await page.reload();
     await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
@@ -195,9 +206,10 @@ test("unified settings persist real local changes, guard drafts and keep every s
       "aria-pressed",
       "true",
     );
+    await page.getByTestId("settings-nav-appearance").click();
     await page.getByTestId("ui-appearance-light").click();
     await page.getByTestId("settings-nav-profile").click();
-    await expect(page.getByTestId("account-card")).toContainText("Settings saved locally");
+    await expect(settings.getByRole("heading", { name: "Settings saved locally" })).toBeVisible();
     await page.getByTestId("settings-nav-notifications").click();
     await page.getByTestId("notification-preview").click();
     await page.getByTestId("notification-enabled").click();
@@ -205,13 +217,32 @@ test("unified settings persist real local changes, guard drafts and keep every s
     await expect(page.getByTestId("notification-enabled")).toHaveAttribute("aria-checked", "false");
     await expect(page.getByTestId("notification-preview")).toHaveAttribute("aria-checked", "false");
     await page.getByTestId("notification-enabled").click();
-    const micoNotice = settings.getByRole("switch").last();
+    // A roster may arrive in a different order on reload. Follow the same Mico
+    // and check the stored value independently of the state shown by the switch.
+    const readActiveMico = async () => {
+      const { bots } = await rpc<{ bots: { id: string; name: string; notifyOnFinish: boolean }[] }>(
+        page,
+        "bootstrap",
+        {},
+      );
+      const selected = bots.find((bot) => bot.id === botId);
+      if (!selected) throw new Error("The active Mico is missing from the current Space");
+      return selected;
+    };
+    const activeMico = await readActiveMico();
+    expect(activeMico.notifyOnFinish).toBe(true);
+    const micoNotice = settings.getByRole("switch", {
+      name: `Task alerts: ${activeMico.name}`,
+      exact: true,
+    });
+    await expect(micoNotice).toHaveAttribute("aria-checked", "true");
     await micoNotice.click();
     await expect(micoNotice).toHaveAttribute("aria-checked", "false");
+    expect((await readActiveMico()).notifyOnFinish).toBe(false);
     await page.reload();
-    await expect(settings.getByRole("switch").last()).toHaveAttribute("aria-checked", "false");
+    await expect(micoNotice).toHaveAttribute("aria-checked", "false");
     await settings.getByRole("button", { name: "Send test", exact: true }).click();
-    await expect(settings.getByRole("status")).toContainText("Test notification sent.");
+    await expect(settings.getByRole("status").filter({ hasText: "Test requested." })).toBeVisible();
     expect(
       await page.evaluate(
         () =>
@@ -220,27 +251,43 @@ test("unified settings persist real local changes, guard drafts and keep every s
       ),
     ).toBe(1);
     await page.getByTestId("settings-nav-mobile").click();
-    await settings.getByRole("button", { name: "How to install", exact: true }).click();
+    await settings.getByRole("button", { name: /Permanent link/ }).click();
+    await page.getByRole("button", { name: "How to install", exact: true }).click();
     const guide = page.getByRole("dialog").last();
     await expect(
-      guide.getByText("Use your same account and Micos. Add the web app to your Home Screen."),
+      guide.getByText("First give this server an HTTPS address your phone can reach.", { exact: false }),
     ).toBeVisible();
     await page.keyboard.press("Escape");
     await page.getByTestId("settings-nav-updates").click();
-    await settings.getByRole("button", { name: "What's new", exact: true }).click();
+    await settings.getByRole("button", { name: "What's new in Mycellios", exact: true }).click();
     await expect(page.getByTestId("release-notes-dialog")).toBeVisible();
     await page.getByRole("button", { name: "Got it", exact: true }).click();
     await expect(composer).toHaveValue("Preserve settings draft.");
     await page.getByTestId("workspace-rail").getByRole("button", { name: "Settings", exact: true }).click();
     await page.getByTestId("settings-nav-agents").click();
-    await settings.getByRole("button", { name: "Manage", exact: true }).first().click();
+    await settings
+      .locator('[data-slot="settings-section"]')
+      .filter({ has: page.getByRole("heading", { name: "Customize by Mico", exact: true }) })
+      .getByRole("button", { name: "Manage", exact: true })
+      .first()
+      .click();
     await expect(page.getByTestId("user-settings")).not.toBeVisible();
     await expect(page.getByTestId("bot-settings")).toBeVisible();
     await page.goto(`/app/${botId}?settings=general`);
     await expect(settings).toBeVisible({ timeout: 60_000 });
     await page.getByTestId("ui-locale-select").click();
     await page.getByRole("option", { name: "Español", exact: true }).click();
-    await expect(page.getByTestId("settings-nav-profile")).toContainText("Perfil y seguridad");
+    await expect(page.getByTestId("settings-nav-profile")).toHaveText("Perfil");
+    const search = settings.getByTestId("settings-search");
+    await search.fill("Fondo del chat");
+    await search.press("Enter");
+    await expect(settings.locator("[data-settings-match]")).toContainText("Fondo del chat");
+    await expect(settings).toHaveAttribute("data-settings-section", "appearance");
+    await search.press("Escape");
+    await page.getByTestId("settings-nav-general").click();
+    await settings.getByTestId("settings-jump").click();
+    await page.getByRole("menuitem", { name: "Privacidad" }).click();
+    await expect(settings.getByRole("heading", { name: "Privacidad" })).toBeFocused();
     await page.getByTestId("settings-nav-updates").click();
     await page.screenshot({
       path: info.outputPath("settings-updates-es.png"),
@@ -333,7 +380,7 @@ test("Appearance previews and persists device colors and fonts", async ({ page }
   } finally {
     models.close();
   }
-  await page.goto(`/app/${activeBotId(page)}?settings=general`);
+  await page.goto(`/app/${activeBotId(page)}?settings=appearance`);
   const settings = await openUserSettings(page);
   const preview = settings.locator(".rk-appearance-preview");
   await expect(preview).toBeVisible();
@@ -348,7 +395,7 @@ test("Appearance previews and persists device colors and fonts", async ({ page }
       await item.click({ timeout: 5_000 });
     }).toPass({ timeout: 60_000 });
   };
-  await choose("Theme", "Light");
+  await settings.getByTestId("ui-appearance-light").click();
   const originalBackground = await preview.evaluate(node => getComputedStyle(node).backgroundColor);
   await choose("Chat background", "Blue");
   await expect(preview).not.toHaveCSS("background-color", originalBackground);
@@ -361,9 +408,9 @@ test("Appearance previews and persists device colors and fonts", async ({ page }
   await settings.getByRole("group", { name: "Logo color" }).getByRole("button", { name: "Green" }).click();
   await expect(preview.locator(".rk-personal-logo")).toHaveCSS("background-image", /^url\(/);
 
-  await choose("Theme", "Dark");
+  await settings.getByTestId("ui-appearance-dark").click();
   await choose("Chat background", "Purple");
-  await choose("Theme", "Light");
+  await settings.getByTestId("ui-appearance-light").click();
   await expect(settings.getByRole("combobox", { name: "Chat background" })).toHaveText("Blue");
   await page.reload();
   const reopened = await openUserSettings(page);
@@ -371,7 +418,9 @@ test("Appearance previews and persists device colors and fonts", async ({ page }
   await expect(reopened.getByRole("combobox", { name: "Chat color" })).toHaveText("Rose");
 
   await choose("Code font", "System default");
+  await reopened.getByTestId("settings-nav-general").click();
   await choose("Language", "Español");
+  await reopened.getByTestId("settings-nav-appearance").click();
   const codeFont = reopened.getByRole("combobox", { name: "Fuente del código" });
   await expect(codeFont).toHaveText("Predeterminado del sistema");
   const selectedFont = codeFont.locator('[data-slot="select-value"]');

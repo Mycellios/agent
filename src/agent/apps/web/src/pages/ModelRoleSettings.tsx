@@ -131,14 +131,14 @@ function AutomaticBackup({ read, write, automatic }: ReturnType<typeof useModelP
     return credits === 1 ? t`1 Credit/day` : t`${amount} Credits/day`;
   };
   return (
-    <div className="mt-3 grid gap-2">
-      <div className="flex items-center justify-between gap-3 px-1">
+    <div className="rk-model-backup">
+      <div className="flex items-center justify-between gap-3 px-3 py-2">
         <span className="text-sm">{label}</span>
         {read.data ? <Switch aria-label={label} checked={read.data.enabled}
           disabled={read.isFetching || read.isError || write.isPending}
           onCheckedChange={enabled => write.mutate({ revision: read.data.revision, patch: { automaticBackup: enabled } })} /> : null}
       </div>
-      {read.data?.enabled && <div className="flex w-full flex-wrap items-center justify-between gap-x-2 rounded-xl bg-muted/50 px-3 py-1.5 text-[13px] text-muted-foreground">
+      {read.data?.enabled && <div className="flex w-full flex-wrap items-center justify-between gap-2 px-3 py-2 text-sm">
         <span className="flex items-center gap-1">
           <Coins aria-hidden className="me-1 size-4" />
           {t`Use Credits for backups`}
@@ -147,7 +147,7 @@ function AutomaticBackup({ read, write, automatic }: ReturnType<typeof useModelP
           </InfoTooltip>
         </span>
         <DropdownMenu>
-          <DropdownMenuTrigger render={<Button variant="ghost" size="sm" className="gap-1 px-1.5 text-[13px] tabular-nums text-foreground" disabled={read.isFetching || read.isError || write.isPending} />}>
+          <DropdownMenuTrigger render={<Button variant="ghost" size="sm" className="h-auto min-h-7 gap-1 rounded-full bg-secondary px-2 text-sm font-normal tabular-nums text-secondary-foreground" disabled={read.isFetching || read.isError || write.isPending} />}>
             {read.data.limit ? dailyLabel(read.data.limit / 1_000_000) : t`Do not use Credits`}
             <ChevronDown className="size-3.5 text-muted-foreground" />
           </DropdownMenuTrigger>
@@ -414,30 +414,30 @@ export function ModelRoleSettings({
   return (
     <section className={advancedApproval ? "mb-0" : "mb-8"} data-testid={compactPrimary ? "default-provider" : `model-role-${role}`}>
       {compactPrimary ? <>
-        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h3 className="text-base font-medium">{title}</h3>
-            <p className="text-sm text-muted-foreground">{t`For all your Micos`}</p>
+        <h3 className="rk-settings-heading">{t`For all your Micos`}</h3>
+        <div data-slot="settings-group-content" className="rk-model-mode">
+          <div className="flex flex-wrap items-center justify-between gap-3 px-3 py-2">
+            <span className="text-sm">{title}</span>
+            <div role="group" aria-label={title} className="flex rounded-lg bg-muted p-1">
+              {[true, false].map(value => (
+                <Button key={String(value)} size="sm" variant="ghost"
+                  className="flex-1 rounded-md px-3 text-muted-foreground aria-pressed:bg-background aria-pressed:text-foreground aria-pressed:shadow-sm"
+                  aria-pressed={Boolean(settings && read.data && automatic === value)}
+                  disabled={busy || !read.data || read.isFetching || read.isError || write.isPending}
+                  onClick={() => {
+                    if (read.data && automatic !== value) write.mutate({ revision: read.data.revision, patch: { automaticModel: value } });
+                  }}>
+                  {value ? t`Automatic` : t`Custom`}
+                </Button>
+              ))}
+            </div>
           </div>
-          <div role="group" aria-label={title} className="flex rounded-lg bg-muted p-1">
-            {[true, false].map(value => (
-              <Button key={String(value)} size="sm" variant="ghost"
-                className="flex-1 rounded-md px-3 text-muted-foreground aria-pressed:bg-background aria-pressed:text-foreground aria-pressed:shadow-sm"
-                aria-pressed={Boolean(settings && read.data && automatic === value)}
-                disabled={busy || !read.data || read.isFetching || read.isError || write.isPending}
-                onClick={() => {
-                  if (read.data && automatic !== value) write.mutate({ revision: read.data.revision, patch: { automaticModel: value } });
-                }}>
-                {value ? t`Automatic` : t`Custom`}
-              </Button>
-            ))}
-          </div>
+          {settings && read.data && automatic ? (
+            <p className="px-3 pb-2 text-[13px] leading-[17px] text-muted-foreground">
+              {t`Mycellios chooses a model from your subscriptions based on the task and availability. Without a subscription, it keeps your default model. Your custom list stays saved.`}
+            </p>
+          ) : null}
         </div>
-        {settings && read.data && automatic ? (
-          <p className="rounded-xl bg-muted/50 px-4 py-3 text-sm text-muted-foreground">
-            {t`Mycellios chooses a model from your subscriptions based on the task and availability. Without a subscription, it keeps your default model. Your custom list stays saved.`}
-          </p>
-        ) : null}
         {read.isError ? <div role="alert" className="w-full text-sm text-destructive">
           {t`Could not load Mico preferences.`} <Button size="sm" variant="ghost" onClick={() => void read.refetch()}>{t`Retry`}</Button>
         </div> : write.isError ? <p role="alert" className="w-full text-sm text-destructive">{t`Could not save. Preferences may have changed elsewhere. Review them and try again.`}</p> : null}
@@ -463,7 +463,7 @@ export function ModelRoleSettings({
           <Trans>Use main model</Trans>
         </Button>
       )}
-      {compactPrimary && showList && <p className="mb-3 text-sm text-muted-foreground">
+      {compactPrimary && showList && <p className="my-3 text-[13px] text-muted-foreground">
         {t`Drag to reorder. If the first model fails, your Micos will try the next one.`}
       </p>}
       {showList && <ol className={compactPrimary ? "@container divide-y divide-border/60 overflow-hidden rounded-xl border border-border" : "divide-y divide-border rounded-xl border border-border"}>
@@ -671,16 +671,20 @@ export function ModelRoleSettings({
           </li>
         ) : null}
       </ol>}
-      {compactPrimary && settings && read.data && <AutomaticBackup {...preferences} automatic={automatic} />}
-      {compactPrimary && <p className="mt-2 flex items-center gap-2 px-1 text-xs text-muted-foreground">
-        <LockKeyhole aria-hidden className="size-3.5 shrink-0" />
-        {t`Your Micos will only use Credits with your permission.`}
-      </p>}
-      {compactPrimary && scope === "account" && onBackupSettings ? (
-        <Button variant="ghost" size="sm" className="mt-2 w-full justify-start gap-2 px-2 text-[13px] font-normal text-muted-foreground" onClick={onBackupSettings}>
-          <SlidersHorizontal aria-hidden className="size-3.5" /> {t`Customize by Mico`} <ChevronRight aria-hidden className="ms-auto size-3.5" />
-        </Button>
-      ) : null}
+      {compactPrimary && (
+        <div data-slot="settings-group-content" className="rk-model-options mt-3">
+          {settings && read.data && <AutomaticBackup {...preferences} automatic={automatic} />}
+          <p className="flex items-center gap-2 px-3 py-2 text-[13px] text-muted-foreground">
+            <LockKeyhole aria-hidden className="size-3.5 shrink-0" />
+            {t`Your Micos will only use Credits with your permission.`}
+          </p>
+          {scope === "account" && onBackupSettings ? (
+            <Button variant="ghost" size="sm" className="h-auto min-h-11 w-full justify-start gap-2 px-3 text-sm font-normal" onClick={onBackupSettings}>
+              <SlidersHorizontal aria-hidden className="size-3.5" /> {t`Customize by Mico`} <ChevronRight aria-hidden className="ms-auto size-3.5" />
+            </Button>
+          ) : null}
+        </div>
+      )}
       {!compactPrimary && suggestionDiffers ? (
         <div className="mt-2 flex flex-wrap items-center gap-3">
           <Button variant="outline" size="sm" disabled={busy} onClick={() => void commit(suggested)}>

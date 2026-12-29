@@ -69,10 +69,6 @@ vi.mock("@mycellios/ui-web", async (importOriginal) => ({
       {children}
     </button>
   ),
-  ToggleGroup: ({ children }: { children?: ReactNode }) => <div>{children}</div>,
-  ToggleGroupItem: ({ children }: { children?: ReactNode }) => (
-    <button type="button">{children}</button>
-  ),
   OptionSelect: ({ id, value, options, onValueChange, "data-testid": testId }: {
     id?: string;
     value: string | null;
@@ -305,18 +301,17 @@ it("updates the Enter preference from Settings and reflects external changes", a
     await act(async () => {
       root.render(<GeneralSettingsPanels name="Test" />);
     });
-    const select = container.querySelector<HTMLSelectElement>('[data-testid="composer-send-shortcut"]')!;
-    expect(container.querySelector(`label[for="${select.id}"]`)?.textContent).toBe("Send shortcut");
-    expect(select.value).toBe("enter");
-    await act(async () => {
-      select.value = "modified";
-      select.dispatchEvent(new Event("change", { bubbles: true }));
-    });
+    const group = container.querySelector<HTMLElement>('[data-testid="composer-send-shortcut"]')!;
+    expect(container.querySelector(`[id="${group.getAttribute("aria-labelledby")}"]`)?.textContent).toBe("Send shortcut");
+    const enter = group.querySelector<HTMLButtonElement>('[title="Enter to send"]')!;
+    const modified = group.querySelector<HTMLButtonElement>('[title="Ctrl/⌘ + Enter to send"]')!;
+    expect(enter.getAttribute("aria-pressed")).toBe("true");
+    await act(async () => modified.click());
     expect(getComposerEnterToSend()).toBe(false);
     expect(localStorage.getItem(COMPOSER_ENTER_TO_SEND_STORAGE_KEY)).toBe("0");
-    expect(select.value).toBe("modified");
+    expect(modified.getAttribute("aria-pressed")).toBe("true");
     await act(async () => setComposerEnterToSend(true));
-    expect(select.value).toBe("enter");
+    expect(enter.getAttribute("aria-pressed")).toBe("true");
   } finally {
     await act(async () => root.unmount());
     vi.unstubAllGlobals();

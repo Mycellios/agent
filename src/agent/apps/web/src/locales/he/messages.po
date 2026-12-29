@@ -9447,3 +9447,115 @@ msgstr "מתמשך"
 #: src/pages/shell/chat-header-model.tsx
 msgid "Persistent lets Codex work for hours and may use more quota."
 msgstr "במצב מתמשך Codex יכול לעבוד במשך שעות ועשוי לנצל יותר מהמכסה."
+
+#: src/pages/SettingsOverlay.tsx
+msgid "Micos and tools"
+msgstr "מיקואים וכלים"
+
+#: src/pages/SettingsOverlay.tsx
+msgid "API"
+msgstr "API"
+
+#: src/pages/settings/SettingsJumpMenu.tsx
+msgid "Jump to…"
+msgstr "מעבר אל…"
+
+#: src/pages/settings/GeneralPreferences.tsx
+msgid "How do I show “Mycellios” in the console?"
+msgstr "איך מציגים את ״Mycellios״ במסוף?"
+
+#: src/pages/settings/section-description.ts
+msgid "Choose your language and how you send and read messages."
+msgstr "בחירת השפה ואופן השליחה והקריאה של הודעות."
+
+#: src/pages/settings/section-description.ts
+msgid "Customize the theme, colors, fonts and interface size."
+msgstr "התאמה של ערכת הנושא, הצבעים, הגופנים וגודל הממשק."
+
+#: src/pages/settings/section-description.ts
+msgid "Choose which alerts you receive and how they sound."
+msgstr "בחירת ההתראות שיתקבלו והצלילים שלהן."
+
+#: src/pages/settings/section-description.ts
+msgid "Set up dictation, spoken replies and voice services."
+msgstr "הגדרת הכתבה, הקראת תשובות ושירותי קול."
+
+#: src/pages/settings/section-description.ts
+msgid "Set instructions and preferences for your Micos."
+msgstr "הגדרת הנחיות והעדפות למיקו שלך."
+
+#: src/pages/settings/section-description.ts
+msgid "Choose what your Micos follow up on and how much they can spend."
+msgstr "בחירת הנושאים למעקב ומגבלת ההוצאות של המיקו שלך."
+
+#: src/pages/settings/section-description.ts
+msgid "Choose how to select a model and connect your providers."
+msgstr "הגדרת אופן בחירת המודל וחיבור ספקים."
+
+#: src/pages/settings/section-description.ts
+msgid "Control what your Micos remember between conversations."
+msgstr "בחירת המידע שיישמר בזיכרון של המיקו בין שיחות."
+
+#: src/pages/settings/section-description.ts
+msgid "Connect MCP servers and manage access to their tools."
+msgstr "חיבור שרתי MCP וניהול הגישה לכלים שלהם."
+
+#: src/pages/settings/section-description.ts
+msgid "Decide when your Micos need to ask for permission."
+msgstr "קביעה מתי המיקו צריכים לבקש אישור."
+
+#: src/pages/settings/section-description.ts
+msgid "Manage your personal details, security and account activity."
+msgstr "ניהול הפרטים האישיים, האבטחה והפעילות בחשבון."
+
+#: src/pages/settings/section-description.ts
+msgid "Find conversations you removed from the chat list."
+msgstr "איתור שיחות שהוסרו מרשימת הצ׳אטים."
+
+#: src/pages/settings/section-description.ts
+msgid "Check your Credit balance and review your payments."
+msgstr "בדיקת יתרת הקרדיטים והתשלומים שלך."
+
+#: src/pages/settings/section-description.ts
+msgid "Import or export Micos and their conversations."
+msgstr "ייבוא או ייצוא של מיקו והשיחות שלהם."
+
+#: src/pages/settings/section-description.ts
+msgid "Add a phone or review connected devices."
+msgstr "הוספת טלפון או בדיקת המכשירים המחוברים."
+
+#: src/pages/settings/section-description.ts
+msgid "Create keys and manage which apps can use the API."
+msgstr "יצירת מפתחות וניהול הגישה של יישומים ל־API."
+
+#: src/pages/settings/section-description.ts
+msgid "Check your plan and the tokens included each month."
+msgstr "בדיקת המסלול ומספר הטוקנים הכלולים בכל חודש."
+
+#: src/pages/settings/section-description.ts
+msgid "Review API requests and token usage."
+msgstr "בדיקת בקשות API וצריכת טוקנים."
+
+#: src/pages/settings/section-description.ts
+msgid "Choose how Mycellios starts and runs in the background."
+msgstr "בחירת אופן ההפעלה של Mycellios והעבודה ברקע."
+
+#: src/pages/settings/section-description.ts
+msgid "Adjust the size of the island and when it appears."
+msgstr "התאמת גודל האי ומועד ההצגה שלו."
+
+#: src/pages/settings/section-description.ts
+msgid "Choose which Micos appear in the dock and where it sits."
+msgstr "בחירת המיקו שיופיעו בסרגל ומיקום הסרגל."
+
+#: src/pages/settings/section-description.ts
+msgid "Manage how your Micos use this computer."
+msgstr "ניהול אופן השימוש של המיקו במחשב הזה."
+
+#: src/pages/settings/section-description.ts
+msgid "Check the installed version and available updates."
+msgstr "בדיקת הגרסה המותקנת והעדכונים הזמינים."
+
+#: src/pages/settings/section-description.ts
+msgid "Inspect recent runs to troubleshoot issues."
+msgstr "בדיקת ההפעלות האחרונות לאיתור תקלות."

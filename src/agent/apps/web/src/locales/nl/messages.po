@@ -9646,3 +9646,115 @@ msgstr "Aanhoudend"
 #: src/pages/shell/chat-header-model.tsx
 msgid "Persistent lets Codex work for hours and may use more quota."
 msgstr "In deze modus kan Codex urenlang doorwerken en meer van je quotum gebruiken."
+
+#: src/pages/SettingsOverlay.tsx
+msgid "Micos and tools"
+msgstr "Micos en hulpmiddelen"
+
+#: src/pages/SettingsOverlay.tsx
+msgid "API"
+msgstr "API"
+
+#: src/pages/settings/SettingsJumpMenu.tsx
+msgid "Jump to…"
+msgstr "Ga naar…"
+
+#: src/pages/settings/GeneralPreferences.tsx
+msgid "How do I show “Mycellios” in the console?"
+msgstr "Hoe toon ik ‘Mycellios’ in de console?"
+
+#: src/pages/settings/section-description.ts
+msgid "Choose your language and how you send and read messages."
+msgstr "Kies je taal en hoe je berichten verstuurt en leest."
+
+#: src/pages/settings/section-description.ts
+msgid "Customize the theme, colors, fonts and interface size."
+msgstr "Pas het thema, de kleuren, de lettertypen en de interfacegrootte aan."
+
+#: src/pages/settings/section-description.ts
+msgid "Choose which alerts you receive and how they sound."
+msgstr "Kies welke meldingen je ontvangt en hoe ze klinken."
+
+#: src/pages/settings/section-description.ts
+msgid "Set up dictation, spoken replies and voice services."
+msgstr "Stel dicteren, voorlezen en spraakdiensten in."
+
+#: src/pages/settings/section-description.ts
+msgid "Set instructions and preferences for your Micos."
+msgstr "Stel instructies en voorkeuren in voor je Micos."
+
+#: src/pages/settings/section-description.ts
+msgid "Choose what your Micos follow up on and how much they can spend."
+msgstr "Kies wat je Micos opvolgen en hoeveel ze mogen uitgeven."
+
+#: src/pages/settings/section-description.ts
+msgid "Choose how to select a model and connect your providers."
+msgstr "Bepaal hoe het model wordt gekozen en verbind je aanbieders."
+
+#: src/pages/settings/section-description.ts
+msgid "Control what your Micos remember between conversations."
+msgstr "Bepaal wat je Micos onthouden tussen gesprekken."
+
+#: src/pages/settings/section-description.ts
+msgid "Connect MCP servers and manage access to their tools."
+msgstr "Verbind MCP-servers en beheer de toegang tot hun tools."
+
+#: src/pages/settings/section-description.ts
+msgid "Decide when your Micos need to ask for permission."
+msgstr "Bepaal wanneer je Micos om toestemming moeten vragen."
+
+#: src/pages/settings/section-description.ts
+msgid "Manage your personal details, security and account activity."
+msgstr "Beheer je persoonlijke gegevens, beveiliging en accountactiviteit."
+
+#: src/pages/settings/section-description.ts
+msgid "Find conversations you removed from the chat list."
+msgstr "Vind gesprekken die je uit de chatlijst hebt verwijderd."
+
+#: src/pages/settings/section-description.ts
+msgid "Check your Credit balance and review your payments."
+msgstr "Bekijk je Credits-saldo en betalingen."
+
+#: src/pages/settings/section-description.ts
+msgid "Import or export Micos and their conversations."
+msgstr "Importeer of exporteer Micos en hun gesprekken."
+
+#: src/pages/settings/section-description.ts
+msgid "Add a phone or review connected devices."
+msgstr "Voeg een telefoon toe of bekijk verbonden apparaten."
+
+#: src/pages/settings/section-description.ts
+msgid "Create keys and manage which apps can use the API."
+msgstr "Maak sleutels en bepaal welke apps de API mogen gebruiken."
+
+#: src/pages/settings/section-description.ts
+msgid "Check your plan and the tokens included each month."
+msgstr "Bekijk je abonnement en het aantal tokens per maand."
+
+#: src/pages/settings/section-description.ts
+msgid "Review API requests and token usage."
+msgstr "Bekijk API-verzoeken en tokengebruik."
+
+#: src/pages/settings/section-description.ts
+msgid "Choose how Mycellios starts and runs in the background."
+msgstr "Kies hoe Mycellios start en op de achtergrond werkt."
+
+#: src/pages/settings/section-description.ts
+msgid "Adjust the size of the island and when it appears."
+msgstr "Pas de grootte van het eiland aan en kies wanneer het verschijnt."
+
+#: src/pages/settings/section-description.ts
+msgid "Choose which Micos appear in the dock and where it sits."
+msgstr "Kies de Micos in het dock en de positie van het dock."
+
+#: src/pages/settings/section-description.ts
+msgid "Manage how your Micos use this computer."
+msgstr "Beheer hoe je Micos deze computer gebruiken."
+
+#: src/pages/settings/section-description.ts
+msgid "Check the installed version and available updates."
+msgstr "Controleer de geïnstalleerde versie en beschikbare updates."
+
+#: src/pages/settings/section-description.ts
+msgid "Inspect recent runs to troubleshoot issues."
+msgstr "Bekijk recente uitvoeringen om problemen op te sporen."

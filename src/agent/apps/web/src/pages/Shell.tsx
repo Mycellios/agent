@@ -2531,6 +2531,7 @@ function SpaceShell({ voiceSession, taskScope, newConversation = false, spaceId:
     () =>
       ([
         ["general", t`General`],
+        ["appearance", t`Appearance`],
         ["agents", t`Micos`],
         ["models", t`Models`],
         ["notifications", t`Notifications`],

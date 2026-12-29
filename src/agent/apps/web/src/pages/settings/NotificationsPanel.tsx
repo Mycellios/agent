@@ -1,20 +1,21 @@
 import "./notifications.css";
-import { LoadingSkeleton } from "../../components/LoadingSkeleton";
-import { SoundSettings } from "./SoundSettings";
 import { useLingui } from "@lingui/react/macro";
-import { NOTIFICATION_PAUSE_MINUTES, NOTIFICATIONS_PAUSED_UNTIL_RESUMED, NOTIFICATIONS_PAUSED_UNTIL_RESUMED_MS, notificationPauseIsIndefinite, type Bot, type NotificationSettings } from "@mycellios/contracts";
-import { BotAvatar, Button, Label, Switch, OptionSelect } from "@mycellios/ui-web";
-import { BellOff, BellPlus, BellRing, Hand, Moon, type LucideIcon } from "lucide-react";
-import { useCallback, useEffect, useId, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
+import { type Bot, NOTIFICATION_PAUSE_MINUTES, NOTIFICATIONS_PAUSED_UNTIL_RESUMED, NOTIFICATIONS_PAUSED_UNTIL_RESUMED_MS, type NotificationSettings, notificationPauseIsIndefinite } from "@mycellios/contracts";
+import { BotAvatar, Button, Input, Label, OptionSelect, Switch } from "@mycellios/ui-web";
+import { BellOff, BellPlus, BellRing, Hand, type LucideIcon, Moon } from "lucide-react";
+import { type CSSProperties, useCallback, useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
+import { LoadingSkeleton } from "../../components/LoadingSkeleton";
 import { SettingsGroup, SettingsRow } from "../../components/SettingsRows";
+import { rememberNotificationSettings } from "../../lib/account-notifications";
+import { type AndroidNotificationStatus, androidNotificationRequest, isAndroidHost } from "../../lib/android-host";
+import { requestBrowserNotificationPermission, showSystemNotification } from "../../lib/browser-notifications";
+import { desktopBridge } from "../../lib/desktop";
+import { notificationEnvironment } from "../../lib/notification-environment";
+import { notificationPreferences, notificationSnapshot, saveNotificationPreferences, subscribeNotifications } from "../../lib/notification-preferences";
 import { rpc } from "../../lib/rpc";
 import { enableWebPush, isInstalledWebApp, notificationClientId, pushSupported } from "../../lib/web-push";
-import { desktopBridge } from "../../lib/desktop";
-import { androidNotificationRequest, isAndroidHost, type AndroidNotificationStatus } from "../../lib/android-host";
-import { notificationEnvironment } from "../../lib/notification-environment";
-import { requestBrowserNotificationPermission, showSystemNotification } from "../../lib/browser-notifications";
-import { rememberNotificationSettings } from "../../lib/account-notifications";
-import { notificationPreferences, notificationSnapshot, saveNotificationPreferences, subscribeNotifications } from "../../lib/notification-preferences";
+import { settingsMatch } from "./navigation";
+import { SoundSettings } from "./SoundSettings";
 
 type Status = Awaited<ReturnType<typeof rpc.notifications.webStatus>>;
 type Level = NotificationSettings["level"];
@@ -41,7 +42,7 @@ function LevelPicker({ label, value, disabled, onChange }: { label: string; valu
     off: t`No alerts from this server. Everything stays in the app.`,
   };
   return <div className="rk-level">
-    <div role="group" aria-label={label} aria-busy={pending ? true : undefined} data-pending={pending ? "" : undefined} className="rk-level-picker"
+    <fieldset aria-label={label} aria-busy={pending ? true : undefined} data-pending={pending ? "" : undefined} className="rk-level-picker min-w-0"
       style={{ "--level-index": LEVELS.indexOf(shown) } as CSSProperties}>
       <span className="rk-level-picker-thumb" aria-hidden />
       {LEVELS.map(level => {
@@ -49,7 +50,7 @@ function LevelPicker({ label, value, disabled, onChange }: { label: string; valu
         return <Button key={level} type="button" variant="ghost" size="sm" aria-pressed={value === level} data-shown={shown === level || undefined} disabled={disabled}
           className="rk-level-picker-item" onClick={() => { if (level !== value) { setPending(level); onChange(level); } }}><Icon aria-hidden />{labels[level]}</Button>;
       })}
-    </div>
+    </fieldset>
     <p key={shown} className="rk-level-hint" aria-live="polite">{hints[shown]}</p>
   </div>;
 }
@@ -88,6 +89,7 @@ function NotificationControls({ scope, serverName, bots = [], onUpdate, onBusyCh
   const { t } = useLingui(), id = useId();
   useSyncExternalStore(useCallback(listener => subscribeNotifications(scope, listener), [scope]), useCallback(() => notificationSnapshot(scope), [scope]), () => "");
   const value = notificationPreferences(scope);
+  const [search, setSearch] = useState("");
   const [loaded, setLoaded] = useState<{ scope: string; state: Status }>();
   const push = loaded?.scope === scope ? loaded.state : undefined;
   const [loadError, setLoadError] = useState(false), [retry, setRetry] = useState(0);
@@ -151,7 +153,12 @@ function NotificationControls({ scope, serverName, bots = [], onUpdate, onBusyCh
   }, [now, value.mutedUntil, push?.settings.mutedUntil]);
   async function action(key: string, work: () => Promise<void>) {
     if (lock.current) return;
-    const owner = scope; lock.current = true; ++generation.current; setBusy(key); setError(""); setMessage("");
+    const owner = scope;
+    lock.current = true;
+    // A local test or a task switch can finish before the first account read.
+    // Only invalidate a refresh when there is already a snapshot to supersede.
+    if (push) ++generation.current;
+    setBusy(key); setError(""); setMessage("");
     setFeedbackAt(DEVICE_ACTIONS.has(key) ? "device" : "end");
     try { await work(); } catch { if (activeScope.current === owner) setError(t`Could not save or complete this action. Try again.`); }
     finally { lock.current = false; if (activeScope.current === owner) setBusy(null); }
@@ -170,7 +177,6 @@ function NotificationControls({ scope, serverName, bots = [], onUpdate, onBusyCh
       window.dispatchEvent(new Event("mycellios:notifications-changed"));
     });
   }
-  const eligibleBots = push?.bots ?? bots;
   const changeMico = (botId: string, level: NotificationSettings["level"] | null) => {
     if (!push) return;
     const next = { ...push.settings.bots }; if (level === null) delete next[botId]; else next[botId] = level;
@@ -202,8 +208,13 @@ function NotificationControls({ scope, serverName, bots = [], onUpdate, onBusyCh
     : deviceState === "blocked" && permission === "denied" ? t`Allow notifications in your browser or system settings, then return here.` : statusText;
   const feedback = error ? <p role="alert" className="rk-notification-feedback text-destructive">{error}</p>
     : message ? <p role="status" className="rk-notification-feedback text-muted-foreground">{message}</p> : null;
-  // Micos with an account level, a task-alert switch or both share one row each.
-  const micos = [...eligibleBots, ...bots.filter(bot => !eligibleBots.some(item => item.id === bot.id))];
+  // Keep the visible Space rows in place when the account response arrives.
+  // Additional account Micos have a level but no task switch in this Space.
+  const owned = new Map(bots.map(bot => [bot.id, bot]));
+  const eligible = new Set(push?.bots.map(bot => bot.id));
+  const micos = [...bots, ...(push?.bots.filter(bot => !owned.has(bot.id)) ?? [])];
+  const searchable = micos.length > 8;
+  const matchingMicos = searchable ? micos.filter(mico => settingsMatch({ label: mico.name }, search)) : micos;
   return <div className="rk-general-settings rk-notification-settings space-y-7">
     <SettingsGroup title={t`This device`}>
       <div className="rk-notification-status" data-state={deviceState}>
@@ -280,13 +291,18 @@ function NotificationControls({ scope, serverName, bots = [], onUpdate, onBusyCh
       </>}
     </SettingsGroup>
     {micos.length > 0 && <SettingsGroup title={t`Notifications by Mico`}>
-      {micos.map(mico => {
-        const own = bots.find(item => item.id === mico.id);
-        const level = push?.bots.some(item => item.id === mico.id) ? push.settings : undefined;
+      {searchable && <div className="py-3">
+        <Input type="search" aria-label={t`Search Micos`} placeholder={t`Search Micos…`}
+          value={search} onChange={event => setSearch(event.target.value)} />
+      </div>}
+      {!matchingMicos.length && <p role="status" className="py-3 text-sm text-muted-foreground">{t`No Micos match your search.`}</p>}
+      {matchingMicos.map(mico => {
+        const own = owned.get(mico.id);
+        const level = eligible.has(mico.id) ? push?.settings : undefined;
         const override = level?.bots[mico.id];
         const serverOff = level?.level === "off";
         const note = !level ? undefined : serverOff ? t`Server notifications are off.` : override === undefined ? t`Uses the server setting.` : undefined;
-        return <SettingsRow key={mico.id} layout="inline"
+        return <SettingsRow key={mico.id}
           label={<span className="rk-notification-mico"><BotAvatar color={own?.color ?? "green"} identity={mico.id} size={32} />
             <span className="min-w-0"><span className="block break-words">{mico.name}</span>{note && <span className="rk-settings-description block text-[13px] leading-[1.4] text-muted-foreground">{note}</span>}</span></span>}
           control={level && <MicoLevelSelect label={`${t`Notifications`}: ${mico.name}`} value={serverOff ? "off" : override ?? INHERIT}

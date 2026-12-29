@@ -3,6 +3,7 @@ import { expect, test } from "@playwright/test";
 import {
   captureScreenshot,
   completeOnboarding,
+  connectSettingsTestModel,
   openIntegrations,
   openMobileFooter,
   rpc,
@@ -14,9 +15,9 @@ async function captureSidebarSearchSelected(
   testInfo: Parameters<typeof captureScreenshot>[1],
   name: string,
 ) {
-  const aside = page.locator("aside").first();
+  const aside = page.getByTestId("bots-sidebar");
   const search = aside.getByTestId("sidebar-search");
-  const selected = aside.getByRole("button", { name: /^Chief/ }).first();
+  const selected = aside.getByRole("button", { name: /^Coordinator/ }).first();
   await expect(search).toBeVisible();
   await expect(selected).toBeVisible();
   await search.scrollIntoViewIfNeeded();
@@ -26,10 +27,9 @@ async function captureSidebarSearchSelected(
   expect(searchBox).toBeTruthy();
   expect(selectedBox).toBeTruthy();
   if (searchBox && selectedBox) {
-    expect(Math.abs(searchBox.x - selectedBox.x)).toBeLessThanOrEqual(1);
-    expect(
-      Math.abs(searchBox.x + searchBox.width - (selectedBox.x + selectedBox.width)),
-    ).toBeLessThanOrEqual(1);
+    // The search now shares its row with Back, Forward and Create.
+    expect(searchBox.x).toBeGreaterThanOrEqual(selectedBox.x - 1);
+    expect(searchBox.x + searchBox.width).toBeLessThanOrEqual(selectedBox.x + selectedBox.width + 1);
   }
 
   const box = await aside.boundingBox();
@@ -56,16 +56,19 @@ test("account settings appearance control switches to light mode", async ({ page
   const stamp = Date.now();
   await signup(page, `ui-appearance-${stamp}@mycellios.test`, "password12", "Appearance QA");
   await completeOnboarding(page, testInfo);
+  await connectSettingsTestModel(page);
 
   await page.getByTestId("workspace-rail").getByRole("button", { name: "Settings", exact: true }).click();
   const settings = page.getByTestId("user-settings");
   await expect(settings).toBeVisible();
 
+  await settings.getByTestId("settings-nav-appearance").press("Enter");
   const picker = settings.getByTestId("ui-appearance-select");
+  await expect(picker.getByRole("button", { name: "System", exact: true })).toBeVisible();
   await expect(picker).toBeVisible();
   await captureScreenshot(page, testInfo, "ui-appearance-control");
 
-  await settings.getByTestId("ui-appearance-dark").click();
+  await picker.getByRole("button", { name: "Dark", exact: true }).press("Space");
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
   await captureScreenshot(page, testInfo, "ui-appearance-dark-settings");
 
@@ -91,11 +94,12 @@ test("account settings appearance control switches to light mode", async ({ page
     .locator("code")
     .filter({ hasText: "shared/PROJECT_CHECKPOINT_WRAPUP.md" });
   await expect(inlinePath).toBeVisible({ timeout: 30_000 });
-  await expect(inlinePath).toHaveCSS("color", "rgb(28, 28, 28)");
+  await expect(inlinePath).toHaveCSS("color", "rgb(10, 10, 12)");
   await captureScreenshot(page, testInfo, "inline-code-light");
 
   await page.getByTestId("workspace-rail").getByRole("button", { name: "Settings", exact: true }).click();
   await expect(settings).toBeVisible();
+  await settings.getByTestId("settings-nav-appearance").click();
   await settings.getByTestId("ui-appearance-dark").click();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
   await settings.getByRole("button", { name: "Close user settings" }).click();

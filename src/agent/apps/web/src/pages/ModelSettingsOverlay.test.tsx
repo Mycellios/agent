@@ -1839,3 +1839,22 @@ it("retries failed provider reads on reconnect without writing a provider choice
     expect(view.container.querySelector('[role="alert"]')).toBeNull(); expect(models.setDefault).not.toHaveBeenCalled(); expect(models.connect).not.toHaveBeenCalled();
   } finally { visible.mockRestore(); await view.unmount(); }
 });
+
+it("reports no results only when a provider search misses both lists", async () => {
+  const view = await renderSettings(true, testQueryClient(), "account", true);
+  try {
+    const directory = providersSection();
+    const search = directory.querySelector<HTMLInputElement>('input[aria-label="Search providers"]')!;
+    expect(directory.textContent).not.toContain("No results");
+    await typeInto(search, "DeepSeek");
+    expect(directory.textContent).toContain("DeepSeek");
+    expect(directory.textContent).not.toContain("No results");
+    await typeInto(search, "unlisted-provider-xyz");
+    expect(directory.textContent?.match(/No results/g)).toHaveLength(1);
+    await typeInto(search, "");
+    expect(directory.textContent).toContain("Add provider");
+    expect(directory.textContent).not.toContain("No results");
+  } finally {
+    await view.unmount();
+  }
+});

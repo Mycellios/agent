@@ -355,7 +355,7 @@ describe("web palette", () => {
     const css = renderTokensCss();
     expect(css).toContain(`--muted-foreground: ${webDarkTokens.mutedForeground.toLowerCase()};`);
     expect(css).toContain(`--muted-foreground: ${webLightTokens.mutedForeground.toLowerCase()};`);
-    expect(webLightTokens.background).toBe(lightTokens.background);
+    expect(webLightTokens.background).toBe("#ffffff");
     expect(webLightTokens.chatCanvas).toBe(webLightTokens.background);
     expect(webDarkTokens.background).toBe("#0a0a0a");
     expect(webDarkTokens.chatCanvas).toBe("#0a0a0a");
@@ -364,13 +364,56 @@ describe("web palette", () => {
 
   it.each([
     ["dark", webDarkTokens, { primaryHover: "#d4d4d4", primaryDisabled: "#fafafa21" }],
-    ["light", webLightTokens, { primaryHover: "#344438", primaryDisabled: "#1E2A2226" }],
+    ["light", webLightTokens, { primaryHover: "#3f3f46", primaryDisabled: "#0a0a0c26" }],
   ] as const)("gives the %s primary fill web-only hover and disabled states", (_, web, states) => {
     expect(web).toMatchObject(states);
     const css = renderTokensCss();
     expect(css).toContain(`--primary-hover: ${states.primaryHover.toLowerCase()};`);
     expect(css).toContain(`--primary-disabled: ${states.primaryDisabled.toLowerCase()};`);
     expect("primaryHover" in darkTokens || "primaryHover" in lightTokens).toBe(false);
+  });
+});
+
+describe("web light chat and settings", () => {
+  it("uses white surfaces, distinct navigation states and neutral controls", () => {
+    expect(webLightTokens).toMatchObject({
+      background: "#ffffff",
+      dialog: "#ffffff",
+      card: "#ffffff",
+      popover: "#ffffff",
+      chatCanvas: "#ffffff",
+      chatComposer: "#ffffff",
+      chatComposerBorder: "#eaeaea",
+      chatTray: "#f9f9f9",
+      chatUser: "#f1f1f1",
+      chatUserForeground: "#0a0a0c",
+      foreground: "#0a0a0c",
+      primary: "#0a0a0c",
+      sidebar: "#fafafa",
+      sidebarForeground: "#424249",
+      sidebarAccent: "#ffffff",
+      sidebarSearch: "#efeff0",
+      settingsSelection: "#e8e8e8",
+      sidebarBorder: "#f1f1f1",
+      border: "#f1f1f1",
+      input: "#eaeaea",
+      muted: "#f1f1f1",
+      secondary: "#f1f1f1",
+      accent: "#f1f1f1",
+    });
+  });
+
+  it.each([
+    "sidebar",
+    "sidebarSearch",
+    "settingsSelection",
+    "secondary",
+    "muted",
+    "chatUser",
+  ] as const)("keeps secondary text readable on %s", (surface) => {
+    expect(
+      contrastRatio(webLightTokens.mutedForeground, webLightTokens[surface]),
+    ).toBeGreaterThanOrEqual(4.5);
   });
 });
 
@@ -393,9 +436,7 @@ describe.each([
   ["dark", webDarkTokens],
   ["light", webLightTokens],
 ] as const)("web %s palette contrast", (theme, palette: ColorTokens) => {
-  // Opaque text on the surfaces it is drawn on. The web palette copies the target design
-  // exactly, so in light mode success and warning text on cards and white on the red fill
-  // sit below 4.5:1 and are not listed.
+  // White on the light theme’s destructive fill is below 4.5:1.
   const pairs: [keyof ColorTokens, keyof ColorTokens][] = [
     ["foreground", "background"],
     ["foreground", "dialog"],
@@ -413,14 +454,10 @@ describe.each([
     ["destructive", "card"],
     ["success", "background"],
     ["warning", "background"],
-    ...(theme === "dark"
-      ? ([
-          ["success", "card"],
-          ["warning", "card"],
-          ["destructiveForeground", "destructiveFill"],
-        ] as [keyof ColorTokens, keyof ColorTokens][])
-      : []),
+    ["success", "card"],
+    ["warning", "card"],
   ];
+  if (theme === "dark") pairs.push(["destructiveForeground", "destructiveFill"]);
 
   it.each(pairs)("%s on %s meets WCAG AA (4.5:1)", (text, surface) => {
     expect(contrastRatio(palette[text], palette[surface])).toBeGreaterThanOrEqual(4.5);
