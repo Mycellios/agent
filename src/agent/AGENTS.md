@@ -3603,6 +3603,8 @@
   session. Skipping or cancelling must never grant OAuth consent.
   Profile → Sign-in methods also enrolls hosted passkeys. Use the verified
   primary email and subject from the signed-in authority, never a linked address.
+  The hosted OIDC proxy exposes OAuth and discovery only. Resolve the verified
+  subject and email at its /oauth/userinfo endpoint. Keep the bearer on the issuer.
   Require Turnstile and a fresh code without creating a user or replacing the
   current session. Recheck the account before completing WebAuthn. Keep the
   challenge script and frame scoped to the hosted web policy. Check
