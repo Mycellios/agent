@@ -78,7 +78,8 @@ it.each([false, true])("reviews a partial native Codex answer separately and con
   const events: AgentRuntimeEvent[] = [];
   for await (const event of test.runtime.run(test.request, test.context)) events.push(event);
   expect(test.executeTool.mock.calls.map(([, args]) => args.path)).toEqual(["notes.txt", "backup.txt"]);
-  expect(events.filter(event => event.type === "progress" && event.nativeTurnStart)).toHaveLength(persistent ? 2 : 0);
+  expect(events.flatMap(event => event.type === "progress" && event.nativeClock ? [event.nativeClock] : []))
+    .toEqual(persistent ? ["turn-start", "tool-finished", "turn-start", "tool-finished"] : []);
   expect(events.filter((event) => event.type === "done")).toHaveLength(1);
   expect(events.some((event) => event.type === "text" && event.text === "SECOND_SOURCE_FOUND")).toBe(true);
   expect(JSON.stringify(events)).not.toContain('"verdict"');
@@ -611,7 +612,7 @@ describe("native agent protocol integration", () => {
     let failure: unknown;
     try { for await (const event of test.runtime.run(test.request, test.context)) events.push(event); }
     catch (error) { failure = error; }
-    expect(events).toEqual(persistent ? [{ type: "progress", text: "", activity: true, nativeTurnStart: true }] : []);
+    expect(events).toEqual(persistent ? [{ type: "progress", text: "", activity: true, nativeClock: "turn-start" }] : []);
     expect(failure).toBeInstanceOf(Error);
     expect((failure as Error).message).toContain("usage limit");
     expect((failure as Error).message).not.toContain("synthetic-private-token");

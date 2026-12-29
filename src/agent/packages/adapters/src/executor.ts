@@ -12695,10 +12695,11 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
           };
           let takeoverBlocked = false;
           for await (const event of withRuntimeCleanup(runtimeEvents, runAbortController, stallWatch)) {
-            // The watchdog saw the clock marker. A provider can still reject turn/start.
-            // Do not count it as work or clear any evidence from an earlier turn.
-            if (event.type === "progress" && event.nativeTurnStart === true && event.text === "" &&
-                event.activity === true && !event.waiting && persistentCodexTurn()) continue;
+            // Only the watchdog consumes clock markers. A rejected turn/start still permits
+            // fallback. A tool result preserves the tool's evidence and repeated-call guards.
+            if (event.type === "progress" && event.text === "" && event.activity === true && !event.waiting &&
+                persistentCodexTurn() && (event.nativeClock === "turn-start" ||
+                  (event.nativeClock === "tool-finished" && turnStarted))) continue;
             turnStarted = true;
             // Retry notices are not model output. Never clear a previous sign of real work.
             if (event.type === "usage") {

@@ -1015,7 +1015,12 @@ export class NativeAgentRuntime implements AgentRuntime {
       return value ?? null;
     };
     const orderedCall = (name: string, args: Record<string, unknown>, id: string) => {
-      const next = serial.then(() => call(name, args, id));
+      const next = serial.then(() => call(name, args, id)).finally(() => {
+        // Codex can reason silently after either a tool result or a tool error.
+        // Signal the boundary before the next queued tool starts, never during a user pause.
+        if (engine === "codex" && request.nativeConfig?.thinkingLevel === "persistent" && !paused && !signal.aborted)
+          queue.push({ type: "progress", text: "", activity: true, nativeClock: "tool-finished" });
+      });
       serial = next.then(
         () => undefined,
         () => undefined,
@@ -1343,7 +1348,7 @@ export class NativeAgentRuntime implements AgentRuntime {
             // The PC and its process slot are ready. Start the silence clock even if Codex
             // does not emit a reasoning notification or text for the whole first day.
             if (request.nativeConfig?.thinkingLevel === "persistent")
-              queue.push({ type: "progress", text: "", activity: true, nativeTurnStart: true });
+              queue.push({ type: "progress", text: "", activity: true, nativeClock: "turn-start" });
             try {
               const reply = await process!.request<{ turn: { id: string } }>("turn/start", {
                 threadId: sessionId, ...selection, input,

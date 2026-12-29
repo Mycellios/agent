@@ -197,10 +197,10 @@ describe("stall cut", () => {
         request.fallbackModels = [{ provider: "fixture", id: "backup" }];
         request.resolveFallbackModel = async (provider, id) => ({ ...request.model, provider, id });
         request.onModelChange = switchModel;
-        yield { type: "progress", text: "", activity: true, nativeTurnStart: true };
+        yield { type: "progress", text: "", activity: true, nativeClock: "turn-start" };
         if (output) {
           yield { type: "text", text: "Already started." };
-          yield { type: "progress", text: "", activity: true, nativeTurnStart: true };
+          yield { type: "progress", text: "", activity: true, nativeClock: "turn-start" };
         }
         throw withNativeQuotaReset(nativeAgentProtocolError({ code: "insufficient_quota" }, "refused"), reset);
       }
@@ -223,9 +223,20 @@ describe("stall cut", () => {
     expect(aborted).toBe(true);
     expect(isStalledRunError(finalized?.error)).toBe(true);
   }, 6_000);
+  it("resumes persistent reasoning past the tool deadline after a tool finishes", async () => {
+    const { finalized, aborted } = await turn(async function* () {
+      yield { type: "tool", name: "shell", args: { command: "npm test" }, executionId: "call-1" };
+      yield { type: "progress", text: "", activity: true, nativeClock: "tool-finished" };
+      await new Promise(resolve => setTimeout(resolve, 2_150));
+      yield { type: "text", text: "Checked the results." };
+      yield { type: "done" };
+    }, true);
+    expect(aborted).toBe(false);
+    expect(JSON.stringify(finalized?.blocks)).toContain("Checked the results.");
+  }, 6_000);
   it("allows a persistent Codex turn to stay silent past the ordinary deadline", async () => {
     const { finalized, aborted } = await turn(async function* () {
-      yield { type: "progress", text: "", activity: true, nativeTurnStart: true };
+      yield { type: "progress", text: "", activity: true, nativeClock: "turn-start" };
       await new Promise(resolve => setTimeout(resolve, 150));
       yield { type: "text", text: "Verified." };
       yield { type: "done" };

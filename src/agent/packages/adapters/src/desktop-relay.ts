@@ -4,7 +4,7 @@ import { getLogger } from "@mycellios/logging";
 import { desktopLegacyFailureCode } from "@mycellios/contracts";
 import { ComputerUpdatingError, DesktopUnreachableError } from "./computer-errors.js";
 import type { DesktopAgentResume, DesktopExecutorBinding, DesktopExecutorOwner, DesktopExecutorPoll, DesktopPlatform } from "../../../../contracts/desktop-executor.js";
-import { HOST_COMPUTER_MAX_BYTES, hostComputerDeadlineMs, hostComputerRequest, type HostComputerRequest } from "./host-computer-protocol.js";
+import { HOST_COMPUTER_MAX_BYTES, MAX_DESKTOP_AGENT_RUN_MS, hostComputerDeadlineMs, hostComputerRequest, type HostComputerRequest } from "./host-computer-protocol.js";
 
 // Presence outlasts a stalled API: relay requests can wait 20-40 s for a busy
 // database, and Desktop keeps running work through stalls up to 85 s.
@@ -852,11 +852,12 @@ export class DesktopRelayBroker {
     if (!(control && this.sendOnChannel(op))) this.wake(binding, binding.deviceId);
     return response;
   }
-  private operation(id: string, binding: Binding, request: HostComputerRequest, requestBytes: number, resumable: boolean): Operation {
+  private operation(id: string, binding: Binding, request: HostComputerRequest, requestBytes: number, resumable: boolean,
+    deadlineMs = hostComputerDeadlineMs(request)): Operation {
     const op: Operation = {
       id, binding, request, method: request.method, runId: request.runId, requestBytes, claimed: false,
       controller: undefined as unknown as ReadableStreamDefaultController<Uint8Array>,
-      timer: setTimeout(() => this.fail(op, op.claimed ? "Desktop command timed out. Check results before retrying." : "The PC request timed out before dispatch. No command was started."), hostComputerDeadlineMs(request)),
+      timer: setTimeout(() => this.fail(op, op.claimed ? "Desktop command timed out. Check results before retrying." : "The PC request timed out before dispatch. No command was started."), deadlineMs),
       seq: -1, digest: "", closed: false, release: () => undefined,
       dispose: () => { clearTimeout(op.timer); op.release(); },
       ...(resumable ? { resumable: true } : {}),
@@ -962,7 +963,9 @@ export class DesktopRelayBroker {
       ...(input.segmentId ? { segmentId: input.segmentId } : {}), ...(input.projectSessionId ? { projectSessionId: input.projectSessionId } : {}),
       ...(input.targetDesktopDeviceKey ? { targetDesktopDeviceKey: input.targetDesktopDeviceKey } : {}),
       request: null, resumable: 1 };
-    const op = this.operation(input.operationId, binding, request, 0, true);
+    // A restarted relay has no original request. The PC still enforces its original
+    // deadline. Keep the reattached stream open for the longest possible turn.
+    const op = this.operation(input.operationId, binding, request, 0, true, MAX_DESKTOP_AGENT_RUN_MS);
     op.claimed = true; op.seq = input.fromSeq - 1; op.awaitingPcSince = this.now();
     this.operations.set(op.id, op);
     getLogger().info("desktop.relay.agent_run_resumed", { "desktop.operation.id": op.id, "run.id": op.runId, "desktop.from_sequence": input.fromSeq, "desktop.restarted": true });

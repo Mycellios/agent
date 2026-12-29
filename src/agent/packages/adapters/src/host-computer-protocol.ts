@@ -267,14 +267,15 @@ export type HostComputerFrame<T> =
   | { error: string; code?: "desktop_updating"; dispatched?: boolean }
   | { heartbeat: true };
 
+/** Longest possible agent operation, including dispatch and receipt delivery. */
+export const MAX_DESKTOP_AGENT_RUN_MS = CODEX_PERSISTENT_STALL_MS + 60 * 60_000;
+
 /** Leave time for the command timeout event and final response to cross the bridge. */
 export function hostComputerDeadlineMs(request: HostComputerRequest) {
   if (request.method === "nativeScreen")
     return request.screen.action === "open" || request.screen.action === "control" ? 45_000 : 8_000;
   if (request.method === "renderAnimation") return 30 * 60_000;
-  // Absolute transport cap, including dispatch and receipt delivery around a long model turn.
-  if (request.method === "agentRun") return request.persistentCodex === 1
-    ? CODEX_PERSISTENT_STALL_MS + 60 * 60_000 : 24 * 60 * 60_000;
+  if (request.method === "agentRun") return request.persistentCodex === 1 ? MAX_DESKTOP_AGENT_RUN_MS : 24 * 60 * 60_000;
   // A sign-in only starts on the PC; the person finishes it there or with a device code.
   if (request.method === "engineAccount") return 60_000;
   if (request.method === "engineUsage") return 30_000;

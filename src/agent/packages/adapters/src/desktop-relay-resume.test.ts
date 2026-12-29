@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { DesktopRelayBroker, DesktopRelayError, DesktopResumeConflict } from "./desktop-relay.js";
 
 // specs/desktop-relay-resume/spec.md: a resumable Desktop agent run survives a lost PC
@@ -148,7 +148,14 @@ describe("resumable Desktop agent runs", () => {
     // The PC has not reconnected yet: the worker asks again later.
     expect(() => next.resume(resume, context())).toThrow(expect.objectContaining({ code: "desktop_resume_pending", status: 503 }));
     connect(next);
-    const resumed = next.resume(resume, context());
+    const timers = vi.spyOn(globalThis, "setTimeout");
+    let resumed: Response;
+    try {
+      resumed = next.resume(resume, context());
+      expect(timers.mock.calls.some(([, ms]) => ms === 26 * 60 * 60_000)).toBe(true);
+    } finally {
+      timers.mockRestore();
+    }
     expect(resumed.headers.get("x-mycellios-desktop-resume")).toBe("1");
     const answer = lines(resumed);
     // It is never offered to the PC as a start; the PC sees it as its running operation.

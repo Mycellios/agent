@@ -1264,8 +1264,9 @@
   storeNativeCodexConfig and StoredNativeCodexConfigSchema for Micos and saved
   leases so older readers can ignore persistentEffort. A persistent model
   has a 25-hour silence limit inside a 26-hour Desktop transport cap. Keep
-  tool and backup timeouts unchanged. The clock marker before turn/start
-  is not evidence of work for quota fallback. The Mico's autoContinue
+  tool and backup timeouts unchanged. Restart the model silence clock after
+  a tool finishes. The clock marker before turn/start is not evidence of work
+  for quota fallback. The Mico's autoContinue
   switch controls follow-up turns independently of the selected effort.
   Fast requests priority and switching it off explicitly requests default.
   Preserve those fields through
