@@ -367,3 +367,32 @@ distintos. Cerrar con Stop al expirar o revocar la propuesta. El servicio
 no se inicia con la API pública. Las pruebas de transporte usan claves efímeras
 y titularidad sintética. No instalan un registro, no vinculan una cuenta
 personal ni acreditan una revisión de una candidata.
+
+### Montaje por proceso sin arranque automático
+
+El módulo privado `centinela-pre-owner-mount.ts` ofrece dos entradas. Ninguna
+lee variables de entorno, busca credenciales ni se carga al arrancar Agent.
+Cada supervisor recibe por separado la propuesta autenticada y la configuración
+estricta de PRE con `environment`, `grantDigest`, `issuerKey`, `reviewerKey`,
+`clientFingerprint` y `serverFingerprint`. Cada uno aporta únicamente su clave
+TLS, su certificado y la CA de PRE que lo firma directamente. La señal Stop
+debe incluir la retirada de custodia aunque no haya tráfico.
+
+- En el registro de origen, `mountPreOwnerSource(host, config, proposal)`
+  exige el lector Prisma oficial, la comprobación vigente `active` y el
+  firmante aislado `signOwner`. Comprueba la titularidad antes de escuchar.
+  Entrega solo el puerto y el cierre al supervisor. El supervisor debe comunicar
+  ese puerto ligado a la propuesta por su canal autenticado.
+- En cuentas, `mountPreOwnerAccounts(host, config, proposal, inventory)`
+  añade a la configuración el puerto autenticado del registro. Requiere el
+  inventario de recursos independiente, Better Auth privado del mismo origen,
+  el directorio persistente de generaciones y la función de retención. Rechaza
+  un cliente Prisma local. Tras verificar la titularidad remota devuelve la
+  vista previa interna, el router privado de confirmación y el cierre. El
+  anfitrión mantiene la propiedad del servidor de cuentas y de la sesión.
+
+Ambos cierres cancelan el trabajo del montaje sin publicar el alta. También
+se cierran al caducar la propuesta o los certificados locales. Los procesos
+deben compartir el alcance de red de bucle local. La biblioteca no proporciona
+un canal de distribución del puerto ni acceso al registro oficial. No sustituir
+esas dependencias por valores recibidos del navegador o del modelo.
