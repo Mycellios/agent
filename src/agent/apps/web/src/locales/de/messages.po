@@ -9647,3 +9647,7 @@ msgstr "Ausdauernd"
 #: src/pages/shell/chat-header-model.tsx
 msgid "Persistent lets Codex work for hours and may use more quota."
 msgstr "In diesem Modus kann Codex stundenlang arbeiten und mehr Kontingent verbrauchen."
+
+#: src/pages/DashboardChat.tsx
+msgid "Choose a model to send messages."
+msgstr "Wähle ein Modell aus, um Nachrichten zu senden."

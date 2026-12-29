@@ -22531,3 +22531,7 @@ msgstr "Print view or save as PDF"
 #: src/pages/DashboardWorkspace.tsx
 msgid "The link shows the saved report without your filters. It may include data you can’t see right now."
 msgstr "The link shows the saved report without your filters. It may include data you can’t see right now."
+
+#: src/pages/DashboardChat.tsx
+msgid "Choose a model to send messages."
+msgstr "Choose a model to send messages."

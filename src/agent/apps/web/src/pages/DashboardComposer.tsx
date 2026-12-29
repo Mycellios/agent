@@ -4,7 +4,7 @@ import {
   attachmentMaxBytes,
   type ThreadSnapshot,
 } from "@mycellios/contracts";
-import { inferAttachmentMimeType, resolveComposerSendPlan } from "@mycellios/core";
+import { inferAttachmentMimeType, isModelRequiredSendError, resolveComposerSendPlan } from "@mycellios/core";
 import { toast } from "@mycellios/ui-web";
 import { useEffect, useRef, useState } from "react";
 import { newClientId } from "../lib/client-id";
@@ -15,12 +15,13 @@ import { canPrepareImage, prepareImage } from "../lib/prepare-image";
 import type { RpcClient } from "../lib/rpc";
 import { forgetNewConversationRequest, newConversationRequest } from "../lib/thread-tabs";
 import { errorText } from "../lib/user-error";
-import type { DashboardChatTarget, DraftAttachments } from "./DashboardChat";
+import type { DashboardChatTarget, DashboardModelState, DraftAttachments } from "./DashboardChat";
 import { Composer } from "./shell/composer";
 
 export function DashboardComposer({
   client,
   name,
+  model,
   target,
   scope,
   draftKey,
@@ -35,6 +36,7 @@ export function DashboardComposer({
 }: {
   client: RpcClient;
   name: string;
+  model: DashboardModelState;
   target: DashboardChatTarget;
   scope: string;
   draftKey: string;
@@ -76,6 +78,7 @@ export function DashboardComposer({
         snapshot ? { botId, taskThreadId: task, mode: snapshot.approvalMode ?? null } : undefined
       }
       sending={sending}
+      sendBlocked={model.blocked}
       sendError={error}
       onDismissError={() => {
         setError(null);
@@ -123,9 +126,10 @@ export function DashboardComposer({
         }
       }}
       onSend={async (text, mentions, clientNonce, delivery) => {
-        if (!fresh && !snapshot) return false;
+        if (model.blocked || (!fresh && !snapshot)) return false;
         const plan = resolveComposerSendPlan({ text, mentions, hasAttachments: !!files.length });
         if (!plan.shouldSend || !draftAttachments.beginSend(attachmentKey)) return false;
+        model.onRetry();
         setError(null);
         try {
           const artifactIds: string[] = [];
@@ -180,6 +184,10 @@ export function DashboardComposer({
           draftAttachments.update(attachmentKey, current => current.filter(file => !sent.has(file.id)));
           return true;
         } catch (cause) {
+          if (isModelRequiredSendError(cause)) {
+            if (mounted.current) model.onRefusal();
+            return false;
+          }
           setError(errorText(cause, t`Could not send the message. Try again.`));
           return false;
         } finally {

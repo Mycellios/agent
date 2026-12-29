@@ -12,6 +12,18 @@ import { UI_LOCALES } from "./ui-locale";
 const readFileSync=(file:string|URL,encoding:"utf8")=>readCatalogFileSync(file,encoding).replace(/\r\n?/g,"\n");
 
 describe("lingui catalogs", () => {
+  it("explains missing model setup in the dashboard before sending", () => {
+    const hint = "Choose a model to send messages.";
+    for (const locale of UI_LOCALES) {
+      const catalog = readFileSync(new URL(`../locales/${locale}/messages.po`, import.meta.url), "utf8");
+      for (const message of [hint, "Connect a model"]) {
+        expect(catalog.split(`msgid "${message}"\n`)[1], locale).toMatch(/^msgstr ".+"/);
+      }
+    }
+    const spanish = setupI18n({ locale: "es", messages: { es: spanishMessages as Messages } });
+    expect(spanish._(generateMessageId(hint))).toBe("Elige un modelo para enviar mensajes.");
+  });
+
   it("includes the MCP import and connection actions in every locale", () => {
     const ids = [
       "Add and connect",

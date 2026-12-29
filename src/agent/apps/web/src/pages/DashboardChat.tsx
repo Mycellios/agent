@@ -1,5 +1,5 @@
 import { useLingui } from "@lingui/react/macro";
-import type { ThreadSnapshot } from "@mycellios/contracts";
+import type { Bot, Me, ThreadSnapshot } from "@mycellios/contracts";
 import {
   abortableDelay,
   answerableAskMessageIds,
@@ -21,11 +21,12 @@ import {
   DropdownMenuTrigger,
   Spinner,
 } from "@mycellios/ui-web";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, Check, ChevronDown, PanelRightClose, SquarePen } from "lucide-react";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { SideMessages } from "../components/SideConversationView";
 import { appendComposerDraft, readComposerDraft, setComposerUnsavedWork } from "../lib/composer-draft";
+import { fetchFresh, spaceQueries } from "../lib/query";
 import { getResponseStreamingEnabled } from "../lib/response-streaming";
 import { ReviewWorkspaceProvider } from "../lib/review-workspace";
 import { createSpaceRpc, type RpcClient } from "../lib/rpc";
@@ -41,6 +42,8 @@ import {
 import { pickerConversations } from "../lib/thread-tabs";
 import { DashboardComposer } from "./DashboardComposer";
 import { ResizableSidePanel } from "./ResizableSidePanel";
+import { ChatHeaderModel, type ChatModelPatch } from "./shell/chat-header-model";
+import { usesMainModel } from "./shell/free-setup";
 import type { PendingAttachment } from "./shell/chat-shared";
 
 export type DashboardChatTarget = {
@@ -52,7 +55,11 @@ export type DashboardChatTarget = {
 };
 export type DashboardChatProps = {
   spaceId: string;
-  bots: { id: string; name: string; color?: string; archivedAt?: string | null }[];
+  bots: (Bot | { id: string; name: string; color?: string; archivedAt?: string | null })[];
+  bootstrapMe?: Me | null;
+  /** Grows each time Settings covers the page. */
+  settingsVisits?: number;
+  onSaveModel?: (botId: string, patch: ChatModelPatch) => Promise<void>;
   owner?: string;
   enterToSend?: boolean;
   onSettings?: () => void;
@@ -77,6 +84,33 @@ export function DashboardChat(props: Props) {
   const space = props.spaceId;
   const bots = props.bots.filter((bot) => !bot.archivedAt);
   const bot = bots.find((item) => item.id === botId);
+  const { owner, bootstrapMe, onSaveModel, settingsVisits, onSettings } = props;
+  const selected = bot && "spaceId" in bot && bot.spaceId === space ? bot : undefined;
+  const queryClient = useQueryClient();
+  const queries = spaceQueries(owner ?? null, space);
+  const readAccount = Boolean(open && owner && selected && onSaveModel);
+  const account = useQuery({
+    ...queries.me.queryOptions(),
+    enabled: readAccount,
+    staleTime: 0,
+    refetchOnWindowFocus: true,
+    retry: false,
+  });
+  const seenVisits = useRef(settingsVisits);
+  useEffect(() => {
+    const returning = seenVisits.current !== settingsVisits;
+    seenVisits.current = settingsVisits;
+    if (!returning || !readAccount) return;
+    // A read that started before the connection was saved can still be in flight.
+    void fetchFresh(queryClient, queries.me.queryOptions()).catch(() => undefined);
+  }, [settingsVisits, readAccount, queryClient, queries]);
+  const candidate = account.data ?? bootstrapMe;
+  const me = owner && candidate?.userId === owner && candidate.spaceId === space ? candidate : null;
+  const missingModel = Boolean(me?.needsModel && selected && usesMainModel(selected));
+  const [refusedBot, setRefusedBot] = useState<string>();
+  useEffect(() => {
+    setRefusedBot(undefined);
+  }, [missingModel, settingsVisits, open, botId, selected?.modelProvider, selected?.modelId, selected?.agentEngine]);
   const history = useQuery({
     queryKey: ["dashboard-history", scope, botId],
     queryFn: () => client.development.list({ botId }),
@@ -145,7 +179,7 @@ export function DashboardChat(props: Props) {
   return (
     <ResizableSidePanel panel="dashboard-chat" open={open} reservedExtra={76}>
       <div className="dashboard-chat flex h-full min-h-0 flex-col">
-        <header className="flex h-14 shrink-0 items-center gap-1 border-b border-border px-3">
+        <header className="@container flex h-14 shrink-0 items-center gap-1 border-b border-border px-3">
           <Button
             ref={close}
             variant="ghost"
@@ -156,7 +190,7 @@ export function DashboardChat(props: Props) {
             className="max-md:w-auto max-md:gap-1 max-md:px-1 md:order-last"
           >
             <ArrowLeft className="md:hidden" />
-            <span className="md:hidden">{t`Dashboard`}</span>
+            <span className="md:hidden @max-[23rem]:hidden">{t`Dashboard`}</span>
             <PanelRightClose className="max-md:hidden" />
           </Button>
           <div className="flex min-w-0 flex-1 items-center gap-2">
@@ -224,6 +258,17 @@ export function DashboardChat(props: Props) {
               )}
             </div>
           </div>
+          {open && selected && me && onSaveModel && onSettings && (
+            <SpaceRpcProvider spaceId={space} client={client}>
+              <ChatHeaderModel
+                key={selected.id}
+                bot={selected}
+                me={me}
+                onConnections={onSettings}
+                onSave={(patch) => onSaveModel(selected.id, patch)}
+              />
+            </SpaceRpcProvider>
+          )}
           {bot && (
             <Button
               variant="ghost"
@@ -247,6 +292,16 @@ export function DashboardChat(props: Props) {
               <Conversation
                 {...props}
                 name={bot.name}
+                model={{
+                  blocked: missingModel || Boolean(onSaveModel && (!me || !selected)) ||
+                    (refusedBot === botId && account.isFetching),
+                  required: missingModel || refusedBot === botId,
+                  onRefusal: () => {
+                    setRefusedBot(botId);
+                    void account.refetch();
+                  },
+                  onRetry: () => setRefusedBot(undefined),
+                }}
                 draftAttachments={draftAttachments}
                 client={bound}
                 bind={(thread) =>
@@ -267,6 +322,13 @@ export function DashboardChat(props: Props) {
   );
 }
 
+export type DashboardModelState = {
+  blocked: boolean;
+  required: boolean;
+  onRefusal: () => void;
+  onRetry: () => void;
+};
+
 export type DraftAttachments = {
   files: Record<string, PendingAttachment[]>;
   update: (key: string, update: (files: PendingAttachment[]) => PendingAttachment[]) => void;
@@ -278,6 +340,7 @@ export type DraftAttachments = {
 function Conversation(
   props: Props & {
     name: string;
+    model: DashboardModelState;
     draftAttachments: DraftAttachments;
     bind: (thread: string) => RpcClient;
     onCreated: (thread: string) => void;
@@ -545,6 +608,16 @@ function Conversation(
               >{t`${name} is working…`}</p>
             )}
           </div>
+          {props.model.required && (
+            <div role="status" className="flex flex-wrap items-center gap-x-2 px-4 pb-2 text-xs text-muted-foreground">
+              <span>{t`Choose a model to send messages.`}</span>
+              {props.onSettings && (
+                <Button variant="ghost" size="sm" className="-ms-2 text-foreground" onClick={props.onSettings}>
+                  {t`Connect a model`}
+                </Button>
+              )}
+            </div>
+          )}
           <DashboardComposer {...props} snapshot={snapshot} draftKey={draftKey} running={working} />
         </>
       )}

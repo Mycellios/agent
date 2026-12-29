@@ -253,7 +253,11 @@
   Explain in the share dialog that viewer filters do not restrict a link.
   Check dashboard-board.test.ts and the --board-only mode of scripts/verify-dashboard-ui.mjs
   for comparisons, targets, filtered series, keyboard navigation, CSV and older reports.
-  The Dashboard uses the existing private chat and composer. Resolve card actions
+  The Dashboard uses the existing private chat, model picker and composer.
+  Check the selected Mico's own model and engine before requiring the account
+  model. When a model is missing, keep the draft editable, defer uploads and
+  conversation creation and wait for an explicit send after setup. Settings freezes the
+  covered page, so detect the visit with useCoverCount, never a boolean. Resolve card actions
   against the original Mico and conversation in the current Space. Never redirect
   a missing source to another chat or send a suggested draft automatically.
   Preserve the conversation and board state when folding chat or switching mobile views.
