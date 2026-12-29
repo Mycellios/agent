@@ -6,7 +6,9 @@ import unittest
 import subprocess
 from unittest.mock import Mock, patch
 from pathlib import Path
-from threading import Event, Timer
+from concurrent.futures import ThreadPoolExecutor
+from tempfile import TemporaryDirectory
+from threading import Barrier, Event, Timer
 from qa_pre_owner_launcher import Supervisor, supervise
 
 NODE = "/usr/local/bin/node"
@@ -37,13 +39,79 @@ class Launcher(unittest.TestCase):
     def setUp(self):
         if not Path('/.dockerenv').exists() or os.geteuid() != 0:
             self.skipTest('requires isolated test container')
+        self.directory = self.enterContext(TemporaryDirectory())
+        self.digest = hashlib.sha256(b"authenticated proposal").hexdigest()
         self.source = peer(41001, SOURCE)
         self.accounts = peer(41002, ACCOUNTS)
         self.stop = Event()
         self.end = int(time.time()*1000)+6000
 
     def run_pair(self):
-        supervise(self.source, self.accounts, stop=self.stop, expires_ms=self.end, node=NODE)
+        directory = os.open(self.directory, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+        try:
+            supervise(self.source, self.accounts, stop=self.stop, expires_ms=self.end,
+                      grant_digest=self.digest, custody_dir_fd=directory, node=NODE)
+            os.fstat(directory)  # The caller still owns the descriptor.
+        finally:
+            os.close(directory)
+
+    def test_concurrent_reservation(self):
+        gate = Barrier(2)
+
+        def attempt():
+            gate.wait(timeout=5)
+            try:
+                self.run_pair()
+            except FileExistsError:
+                return "reserved"
+            return "started"
+
+        def launch(peer, endpoint, node):
+            if peer == self.accounts:
+                self.stop.set()
+            return Mock()
+
+        with patch("qa_pre_owner_launcher._start", side_effect=launch) as start:
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                attempts = [pool.submit(attempt) for _ in range(2)]
+                self.assertCountEqual([a.result() for a in attempts], ["reserved", "started"])
+            self.assertEqual(start.call_count, 2)
+
+    def test_reopen_after_stop(self):
+        def launch(peer, endpoint, node):
+            if peer == self.accounts:
+                self.stop.set()
+            return Mock()
+
+        with patch("qa_pre_owner_launcher._start", side_effect=launch) as start:
+            self.run_pair()
+            self.stop.clear()
+            self.assertRaises(FileExistsError, self.run_pair)
+            self.digest = hashlib.sha256(b"another proposal").hexdigest()
+            self.run_pair()
+            self.assertEqual(start.call_count, 4)
+
+    def test_sync_failure_consumes_grant(self):
+        with patch("qa_pre_owner_launcher._start") as start:
+            for index in (0, 1):
+                self.digest = hashlib.sha256(bytes([index])).hexdigest()
+                with patch("os.fsync", side_effect=[None] * index + [OSError("sync")]):
+                    self.assertRaisesRegex(OSError, "sync", self.run_pair)
+                self.assertRaises(FileExistsError, self.run_pair)
+            start.assert_not_called()
+
+    def test_private_storage_and_digest_required(self):
+        with patch("qa_pre_owner_launcher._start") as start:
+            digest = self.digest
+            for self.digest in ("", "../" + digest, digest.upper(), digest + "\n"):
+                self.assertRaises(ValueError, self.run_pair)
+            self.digest = digest
+            os.chmod(self.directory, 0o750)
+            self.assertRaises(PermissionError, self.run_pair)
+            os.chmod(self.directory, 0o700)
+            with patch("os.geteuid", return_value=42000):
+                self.assertRaises(PermissionError, self.run_pair)
+            start.assert_not_called()
 
     def test_delivery_and_stop(self):
         trigger = Timer(2, self.stop.set)
@@ -95,6 +163,7 @@ class Launcher(unittest.TestCase):
         first.poll.side_effect = [None, 0]
         with patch("qa_pre_owner_launcher._start", side_effect=[first, OSError("failed")]):
             self.assertRaisesRegex(OSError, "failed", self.run_pair)
+            self.assertRaises(FileExistsError, self.run_pair)
         first.terminate.assert_called_once()
         first.wait.assert_called_once()
 

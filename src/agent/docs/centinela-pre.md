@@ -436,8 +436,23 @@ Usar intérpretes de Python 3.11+ y Node administrados por el sistema, una unida
 adicionales al ejecutar los hijos y aislamiento de todo el grupo de procesos.
 La custodia debe fijar dos UID y grupos distintos, sin administración ni
 acceso a los datos de la otra cuenta. Debe confirmar el despliegue y la
-vigencia del alta antes de arrancar. La custodia debe reservar de forma
-persistente un único par por propuesta antes de invocar al lanzador.
+vigencia del alta antes de arrancar. La custodia proporciona al lanzador
+la misma huella `grantDigest` verificada que reciben ambos supervisores
+(SHA-256 de la propuesta canónica en 64 caracteres hexadecimales minúsculos).
+No calcular otra huella a partir de la solicitud de arranque. Verificar la
+correspondencia entre la propuesta vigente y los dos módulos antes de llamar.
+
+Todos los arranques de la misma autoridad deben usar el mismo directorio
+privado persistente en un sistema de archivos local con creación exclusiva
+y sincronización duradera. Proteger también sus directorios superiores.
+Pasar la huella en `grant_digest` y el descriptor de lectura del directorio
+en `custody_dir_fd`. El directorio debe tener modo 0700 y pertenecer al
+usuario efectivo de custodia, distinto de ambos supervisores. La custodia
+conserva el descriptor y debe cerrarlo al terminar.
+El lanzador reserva la propuesta antes de iniciar el primer hijo. Conservar
+la reserva tras un error, Stop, caducidad o reinicio. Si se pierde el
+directorio o se restaura una copia anterior, suspender las aperturas hasta
+conciliar las reservas con la autoridad. Una reserva solo acredita un intento.
 El proceso padre necesita poder cambiar de usuario y grupo y detener ambos
 hijos (CAP_SETUID, CAP_SETGID y CAP_KILL en Linux). No trasladar esas
 capacidades a los hijos. Si falla la limpieza, la custodia debe cancelar el
