@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { SkillLearningMode } from "./learned-skills.js";
 
-export const MicoBehaviorKey = z.enum(["localScripts", "agentNewChat", "showPlan"]);
+export const MicoBehaviorKey = z.enum(["localScripts", "agentNewChat", "showPlan", "autoContinue"]);
 export type MicoBehaviorKey = z.infer<typeof MicoBehaviorKey>;
 /** Backup switches, kept apart from the behavior toggles because they have their own screen. */
 export const MicoBackupKey = z.enum(["automaticBackup", "paidBackup"]);
@@ -109,6 +109,7 @@ export const MicoOverrides = z.object({
   localScripts: z.boolean().optional(),
   agentNewChat: z.boolean().optional(),
   showPlan: z.boolean().optional(),
+  autoContinue: z.boolean().optional(),
   automaticBackup: z.boolean().optional(),
   paidBackup: z.boolean().optional(),
   /**
@@ -158,6 +159,8 @@ export const MicoDefaults = z.object({
   localScripts: z.boolean().default(false),
   agentNewChat: z.boolean().default(false),
   showPlan: z.boolean().default(true),
+  /** Extra turns to finish a request, independent of plan visibility and model effort. */
+  autoContinue: z.boolean().default(true),
   /**
    * Account-wide default; each Mico may override it. On unless turned off: most people do not
    * know models, so an unavailable provider moves on to the next backup without asking.

@@ -113,6 +113,78 @@ privada se usa dentro del proceso de confianza para un único dominio de firma.
 La clave de posesión pertenece a la identidad de servicio del Mico, nunca al
 modelo ni al supervisor de recibos.
 
+### Configuración previa del servicio de cuentas
+
+Usar `preAccountConfig(host, metadata, proposal)` en el proceso privado y
+antes de configurar Better Auth. La prueba de configuración de
+`centinela-pre-issuer.test.ts` contiene un ejemplo reproducible sin red.
+El administrador obtiene estos metadatos de un inventario autenticado vigente.
+
+- `environment` vale `PRE`. `deployment`, `ownerId` y `spaceId` identifican
+  el despliegue aislado, la cuenta personal y su espacio. `port` fija el puerto
+  HTTPS local entre 1024 y 65535.
+- `dedicated` contiene los identificadores canónicos de `database`, `sessions`,
+  `cookieScope` y `signingSecret`. Usar solo referencias opacas. Verificar en
+  el inventario que estos recursos son exclusivos de PRE. Los puertos por sí
+  solos no aíslan las cookies. Usar un perfil de navegador dedicado.
+- `sharedOrLive` enumera los identificadores canónicos de todos los recursos
+  compartidos o de producción que se deben excluir. Resolver alias antes de
+  comparar. Si el inventario es parcial o no se acredita su origen, detenerse.
+  La función detecta coincidencias, pero no certifica el inventario.
+
+El operador aporta a `host` las dos claves públicas verificadas por separado,
+Stop y Prisma de solo lectura del registro oficial de titularidad de PRE.
+La propuesta de alta procede del administrador. Se verifica el Centinela
+original, su fecha de creación, el motor Pi, el espacio activo y la membresía
+de propietario. Si esa relación no está disponible en PRE, detenerse hasta
+disponer de una acreditación oficial verificable. No importar filas de Live,
+crear una identidad sustitutiva ni usar una sesión de staging.
+
+El resultado contiene opciones de Better Auth sin secretos y referencias de
+recursos. El administrador debe cotejar los recursos efectivos con esas
+referencias antes de conectar el servicio. No exponer rutas de registro,
+emparejamiento o prueba. La preparación no inicia sesión ni aprueba el alta.
+
+### Confirmación del propietario
+
+Antes de publicar el alta, el administrador privado usa `preparePreEnrollment`
+con el registro propuesto, las dos claves públicas fijadas por separado y un
+directorio persistente privado para generaciones consumidas. El servicio de
+cuentas debe mostrar al propietario el espacio, Centinela, las claves, la
+generación y la vigencia del registro exacto. Por un canal autenticado,
+`consumeOwnerApproval` consume una decisión personal única y devuelve
+`action` igual a `centinela-pre-enroll`, `userId` de la cuenta autenticada,
+`grantDigest` del registro aprobado y `approvedAt` en UTC. Nunca aceptar estos
+datos de la candidata. La decisión debe tener menos de 120 segundos y ser
+posterior o igual al inicio de vigencia. Si se pierde la respuesta, conciliar
+con el servicio de cuentas antes de solicitar otra decisión.
+
+El resultado contiene el JSON canónico y su huella para cotejo. La función
+no publica el archivo, no fija la confianza del custodio y no da de alta
+ninguna conexión. El adaptador privado `approvePreEnrollment` está sin montar. El responsable
+de cuentas debe aportar una instancia de Better Auth exclusiva de PRE, el
+identificador personal del propietario acreditado y el origen HTTPS privado
+fijado en configuración. No usar cuentas de prueba, credenciales de Live ni
+el origen declarado por el cliente. El navegador debe mostrar el registro
+completo antes de confirmar y enviar a `/private/centinela-pre/enroll` un POST
+del mismo origen, JSON compacto con `action` y `grantDigest` en ese orden,
+con longitud explícita. Limitar el cuerpo antes de leerlo. La consulta local
+de cuenta exige correo verificado y sesión de menos de 120 segundos, sin
+caché ni renovación. No registrar cookies ni reenviar la petición. El proceso
+privado conserva el resultado para el administrador, sin devolverlo al navegador.
+El responsable de cuentas puede construir `privatePreApprovalRouter` en su
+proceso aislado. La ruta solo admite HTTPS sobre 127.0.0.1 con puerto explícito
+entre 1024 y 65535 y Better Auth bajo `/api/auth` del mismo origen. Comprobar
+antes la procedencia de la instancia, la base y la separación de cookies y
+secretos de PRE. El origen local por sí solo no acredita ese aislamiento.
+La función no abre puertos ni monta el inicio de sesión. Usar una instancia
+por propuesta y cerrar mediante Stop al retirar la autorización. El anfitrión
+debe conservar el registro aprobado mediante `retain` de forma exclusiva y
+duradera, respetando Stop. No publicar desde ese callback. El 204 solo confirma
+la recepción privada. Conciliar cualquier resultado incierto antes de continuar.
+Faltan la instalación en el servicio de cuentas y la decisión del propietario.
+La aprobación de este registro no sustituye la de cada objeto Git en Frame.
+
 Fijar `grantDigest` (SHA-256 hexadecimal de los bytes exactos) en configuración
 protegida independiente de `grantPath`. El archivo lo publica el administrador
 de Mycellios en un directorio de solo lectura para el servicio. Debe ser JSON
@@ -203,3 +275,95 @@ no acredita la retirada de la reserva en Jarvis.
 La validación del turno de Codex, la decisión individual sobre el objeto Git
 y el recibo de retirada corresponden a fuentes independientes. Este montaje
 no crea cuentas, no registra claves y no sustituye esas comprobaciones.
+
+### Acreditación personal antes de retener un alta
+
+El administrador debe identificar ante el servicio de cuentas de Mycellios la
+referencia oficial del espacio y del Centinela ya existente. La autoridad de
+cuentas debe exponer una consulta autenticada de solo lectura apta para PRE
+que confirme la identidad del titular, su rol de propietario, el espacio activo,
+el identificador del Mico Pi, su fecha de creación y que sigue sin archivar.
+El adaptador exige esas relaciones en el registro oficial. Si la cuenta
+está aislada, configurar la consulta firmada descrita abajo. No insertar un segundo
+Mico, importar filas de Live ni aceptar una URL, un correo o una declaración
+del administrador como prueba. La autoridad también debe vincular la cuenta
+personal verificada de PRE al identificador del titular.
+
+Una vez acreditado el registro, el administrador fija por canales independientes
+las claves públicas del emisor de identidad de Mycellios PRE y del Mico.
+El titular debe autenticarse personalmente en el origen HTTPS privado de PRE
+y revisar la propuesta dentro de los dos minutos siguientes. El proceso privado
+puede llamar a `previewOwnerEnrollment` con la petición del mismo origen y
+la propuesta de confianza. Mostrar al titular el entorno, el propietario, el
+espacio, el Mico, la fecha de creación, ambas claves, la generación, la vigencia
+y el resumen SHA-256 del registro. Mantener la respuesta fuera de cachés y
+registros. La función no publica una ruta ni consume la decisión.
+
+El titular confirma expresamente esa propuesta mediante la acción
+`centinela-pre-enroll` y su `grantDigest`. Si cambia algún dato, volver a
+mostrar la propuesta. El servicio comprueba de nuevo la sesión y la titularidad,
+consume la generación una sola vez y retiene el registro para su publicación
+administrativa por separado. La aprobación no habilita un turno. Para QA siguen
+siendo obligatorias la firma del emisor de Mycellios PRE, la prueba de posesión
+del Mico y la comprobación independiente de la reserva y de su retirada.
+
+### Consulta privada de titularidad entre almacenes
+
+La base aislada de cuentas de PRE debe permanecer sin filas de Micos. El
+registro de titularidad de Mycellios conserva la relación original. Solo ese
+registro ejecuta `attestPreOwner`, con su propio cliente Prisma de lectura,
+la propuesta fijada por el administrador, una consulta de revocación vigente
+y el firmante aislado del emisor. Se conserva `checkPreOwner` antes y después
+de firmar. La operación no crea ni aprueba altas.
+
+El proceso de cuentas puede llamar a `verifyPreOwnerNow` con la misma propuesta
+de confianza y las claves y huella fijadas independientemente. En cada operación
+genera un reto aleatorio de 32 bytes. La consulta transporta solo `grantDigest`
+y `nonce` en hexadecimal minúsculo. La huella es el SHA-256 del JSON canónico
+que utiliza el alta. El emisor firma este arreglo JSON compacto en UTF-8 sin
+salto final, con fechas enteras en milisegundos Unix.
+
+```text
+["mycellios-pre-centinela-owner-v1",grantDigest,nonce,true,issuedAt,expiresAt]
+```
+
+La respuesta contiene esos dos identificadores, `active`, ambas fechas y
+`signature` en base64 estándar. Exigir relojes sincronizados. La respuesta
+vence en diez segundos como máximo y nunca después de la propuesta. La
+verificación no devuelve datos personales ni un permiso reutilizable. Denegar
+ante indisponibilidad, Stop, cambio de titular, revocación o firma inválida.
+No reutilizar la respuesta ni aceptar un transporte elegido por el agente.
+
+Para poner en uso la consulta, Mycellios debe conectar su registro oficial
+a este contrato mediante un canal privado autenticado y con el emisor fijado
+por una vía independiente. El supervisor de cuentas entrega `registry` con `grantDigest` y `query`
+a la configuración, la vista previa y la aprobación, sin cliente Prisma.
+Cada paso verifica una respuesta nueva, incluida una última consulta tras
+consumir la generación. Si falla, no se entrega el alta. No mezclar ambas
+fuentes ni recurrir a la base local al fallar la consulta. El identificador
+personal de PRE debe coincidir con el titular acreditado. No se deduce una
+equivalencia entre cuentas por correo. El transporte permanece sin montar
+y la prueba de posesión sigue siendo independiente. No se consulta Live.
+
+### Canal privado de titularidad
+
+El supervisor del registro llama a `listenPreOwner` con la propuesta verificada,
+el lector de titularidad, el firmante aislado y el estado de revocación.
+El servicio escucha en un puerto efímero de 127.0.0.1. Solo admite POST
+a `/qa/pre/owner` por TLS 1.3 mutuo. Usar una CA exclusiva de PRE, certificados
+distintos para cliente y servidor y huellas SHA-256 verificadas por separado.
+El certificado del servidor debe incluir 127.0.0.1 como dirección IP.
+Las claves privadas se quedan en sus respectivos procesos.
+
+El supervisor de cuentas construye `registry` con `preOwnerRegistry` a partir
+del puerto autenticado, la huella del certificado servidor, la huella del alta
+y sus propios materiales TLS. El cliente no sigue redirecciones. Entregar el
+resultado a `preAccountConfig` y al controlador de aprobación. Solo
+`verifyPreOwnerNow` valida la respuesta firmada. No usar el resultado bruto
+de `query` como autorización.
+
+Cada servidor corresponde a una propuesta y admite como máximo 1024 retos
+distintos. Cerrar con Stop al expirar o revocar la propuesta. El servicio
+no se inicia con la API pública. Las pruebas de transporte usan claves efímeras
+y titularidad sintética. No instalan un registro, no vinculan una cuenta
+personal ni acreditan una revisión de una candidata.

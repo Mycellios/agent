@@ -23,7 +23,7 @@ import type {
   NativeCodingEngine,
   NativeEngineModels,
 } from "@mycellios/adapter-kit";
-import { finishCheckInput } from "./finish-check.js";
+import { requestsTimedFollowup } from "./finish-check.js";
 import { NATIVE_REVIEW_TIMEOUT_MS, reviewNativeCompletion } from "./native-finish-check.js";
 import { toolFailed, WorkContinuation, withWorkContinuation, workContinuationEnabled } from "./work-continuation.js";
 import { nativeAgentProtocolError, openCodeQuotaDiagnostic, withNativeQuotaReset } from "./native-agent-errors.js";
@@ -881,6 +881,35 @@ export class NativeAgentRuntime implements AgentRuntime {
       seenSteeringIds.push(...steering.map((item) => item.id));
       return steering;
     };
+    const slots = this.options.processSlots;
+    const timedFollowup = request.finishCheck === "interactive" &&
+      tools.some(({ name }) => name === "await_event" || name === "schedule_create") &&
+      requestsTimedFollowup(request.prompt);
+    const reviewCompletion = async (answer: string, questionCard = false) => {
+      const reviewWithoutTools = timedFollowup || request.finishCheck === "returned-work" || request.finishCheck === "task";
+      if (!request.finishCheck || (engine !== "codex" && engine !== "claude" && engine !== "opencode") ||
+          !continuity.canCheckFinish(answer, reviewWithoutTools, questionCard) ||
+          paused || signal.aborted || !await authorized()) return;
+      const releaseReviewSlot = slots?.tryAcquire();
+      if (slots && !releaseReviewSlot) return;
+      try {
+        const reviewSignal = AbortSignal.any([signal, AbortSignal.timeout(NATIVE_REVIEW_TIMEOUT_MS)]);
+        return await continuity.review(answer, {
+          request, signal: reviewSignal, reviewWithoutTools, questionCard,
+          tools: () => transcript.flatMap(message => message.role === "toolResult" ? [{
+            name: message.toolName, failed: message.isError,
+            result: message.content.map(part => part.type === "text" ? part.text : "").join(" "),
+          }] : []),
+          evaluate: async review => {
+            const result = await reviewNativeCompletion({ engine, command, cwd, review, codexModel: codex?.model,
+              claudeArgs: claudeReviewArgs, signal: reviewSignal, raw: true });
+            return result && !reviewSignal.aborted && await authorized() ? result : undefined;
+          },
+        });
+      } finally {
+        releaseReviewSlot?.();
+      }
+    };
     let serial = Promise.resolve();
     const call = async (
       name: string,
@@ -920,12 +949,19 @@ export class NativeAgentRuntime implements AgentRuntime {
       let value: unknown;
       if (isPausingAskTool(name)) {
         const questionnaire = pausingQuestionnaire(name, args, tools.some((item) => item.name === "render_animation"));
-        paused = true;
-        queue.push({
-          type: "ask",
-          executionId,
-          ...questionnaire,
-        });
+        const note = name === "ask_user"
+          ? await continuity.deferQuestion(await reviewCompletion(JSON.stringify(questionnaire), true)) : undefined;
+        signal.throwIfAborted();
+        if (note) {
+          value = { kind: "agent_tool_result", content: [{ type: "text", text: note }], details: { deferred: true } } satisfies AgentToolExecutionResult;
+        } else {
+          paused = true;
+          queue.push({
+            type: "ask",
+            executionId,
+            ...questionnaire,
+          });
+        }
       } else {
         // A message the person sends meanwhile moves a running shell to the background.
         const watch = watchSteeringDuringTool(request, signal);
@@ -979,7 +1015,12 @@ export class NativeAgentRuntime implements AgentRuntime {
       return value ?? null;
     };
     const orderedCall = (name: string, args: Record<string, unknown>, id: string) => {
-      const next = serial.then(() => call(name, args, id));
+      const next = serial.then(() => call(name, args, id)).finally(() => {
+        // Codex can reason silently after either a tool result or a tool error.
+        // Signal the boundary before the next queued tool starts, never during a user pause.
+        if (engine === "codex" && request.nativeConfig?.thinkingLevel === "persistent" && !paused && !signal.aborted)
+          queue.push({ type: "progress", text: "", activity: true, nativeClock: "tool-finished" });
+      });
       serial = next.then(
         () => undefined,
         () => undefined,
@@ -1035,7 +1076,6 @@ export class NativeAgentRuntime implements AgentRuntime {
           await Promise.all([this.discardIdleCodex(), this.discardIdleClaude()]);
         }
         // Above the PC's bound this turn waits here, with its reason shown, before anything runs.
-        const slots = this.options.processSlots;
         if (slots && !reusedCodex && !reusedClaude) {
           let waited = false;
           releaseSlot = await slots.acquire(signal, (reason) => {
@@ -1095,32 +1135,10 @@ export class NativeAgentRuntime implements AgentRuntime {
           if (continuity.canContinue(answerText)) await deliverFinishedShells(text => { finishedCommand = text; }, pendingShells, { toolResults: [] }, signal,
             () => queue.push(BACKGROUND_WAIT_PROGRESS));
           if (signal.aborted || paused) return;
-          let note = finishedCommand ? continuity.afterWait(finishedCommand) : continuity.next(answerText);
-          if (!note && continueTurn && request.finishCheck &&
-            (engine === "codex" || engine === "claude" || engine === "opencode") &&
-            continuity.canCheckFinish(answerText, request.finishCheck === "returned-work") &&
-            !await request.steeringPending?.().catch(() => true) && !signal.aborted && await authorized()) {
-            const releaseReviewSlot = slots?.tryAcquire();
-            if (!slots || releaseReviewSlot) {
-              const reviewSignal = AbortSignal.any([signal, AbortSignal.timeout(NATIVE_REVIEW_TIMEOUT_MS)]);
-              let gap: string | undefined;
-              try {
-                continuity.beginFinishCheck();
-                await continuity.flush();
-                const review = finishCheckInput({
-                  request: request.prompt, answer: answerText, history: request.history, plan: continuity.reviewPlan(),
-                  tools: transcript.flatMap((message) => message.role === "toolResult" ? [{
-                    name: message.toolName, failed: message.isError,
-                    result: message.content.map(part => part.type === "text" ? part.text : "").join(" "),
-                  }] : []),
-                });
-                gap = await reviewNativeCompletion({ engine, command, cwd, review, codexModel: codex?.model,
-                  claudeArgs: claudeReviewArgs, signal: reviewSignal }).catch(() => undefined);
-              } finally { releaseReviewSlot?.(); }
-              if (gap && !reviewSignal.aborted && !await request.steeringPending?.().catch(() => true) && await authorized())
-                note = continuity.afterFinishCheck(answerText, gap);
-            }
-          }
+          const note = finishedCommand ? continuity.afterWait(finishedCommand) : await continuity.finish(
+            answerText, async () => continueTurn ? reviewCompletion(answerText) : undefined,
+            timedFollowup || request.finishCheck === "task",
+          );
           await continuity.flush();
           if (signal.aborted || paused) return;
           if (note && continueTurn) {
@@ -1327,6 +1345,10 @@ export class NativeAgentRuntime implements AgentRuntime {
             signal.throwIfAborted();
             startingTurn = true;
             turnId = undefined;
+            // The PC and its process slot are ready. Start the silence clock even if Codex
+            // does not emit a reasoning notification or text for the whole first day.
+            if (request.nativeConfig?.thinkingLevel === "persistent")
+              queue.push({ type: "progress", text: "", activity: true, nativeClock: "turn-start" });
             try {
               const reply = await process!.request<{ turn: { id: string } }>("turn/start", {
                 threadId: sessionId, ...selection, input,
@@ -1743,9 +1765,9 @@ export class NativeAgentRuntime implements AgentRuntime {
         })();
         this.pendingSuggestions.add(pending);
         void pending.finally(() => this.pendingSuggestions.delete(pending));
-        return;
+      } else {
+        await settleProcess();
       }
-      await settleProcess();
     }
   }
 }

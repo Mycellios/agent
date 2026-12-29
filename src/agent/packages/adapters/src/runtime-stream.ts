@@ -5,6 +5,8 @@ import { runStalledError } from "@mycellios/core";
 export const RUN_STALL_MS = 15 * 60_000;
 /** The same inside one tool call, a background wait or a helper's work, which can take longer. */
 export const RUN_STALL_IN_TOOL_MS = 60 * 60_000;
+/** A persistent Codex turn can take 24 hours. Allow an hour for its final response. */
+export const CODEX_PERSISTENT_STALL_MS = 25 * 60 * 60_000;
 /** How often a silent turn's limit is looked at again: a pause or a helper can change it. */
 const STALL_RECHECK_MS = 30_000;
 

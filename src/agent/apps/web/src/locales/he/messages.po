@@ -9430,3 +9430,20 @@ msgstr "השרת נשמר. לא ניתן היה לרענן את הרשימה."
 #: src/pages/McpServersOverlay.tsx
 msgid "Paste an HTTPS URL without credentials or query parameters, or JSON for one HTTP server with an optional Bearer token."
 msgstr "יש להדביק כתובת HTTPS ללא פרטי כניסה או פרמטרים של שאילתה, או JSON של שרת HTTP אחד עם אסימון Bearer אופציונלי."
+
+#: src/pages/settings/MicoBehaviorSettings.tsx
+msgid "Continue unfinished tasks"
+msgstr "המשך משימות שלא הושלמו"
+
+#: src/pages/settings/MicoBehaviorSettings.tsx
+msgid "If a step is still open, the Mico can keep working without asking you to continue. It still waits for required approvals. Extra turns may use Credits."
+msgstr "אם נשארו שלבים לביצוע, ה־Mico יכול להמשיך בלי לשאול אם להמשיך. הוא עדיין ימתין לאישורים הנדרשים. סבבים נוספים עשויים לצרוך קרדיטים."
+
+#. js-lingui-explicit-id
+#: src/lib/model-catalog.ts
+msgid "Persistent"
+msgstr "מתמשך"
+
+#: src/pages/shell/chat-header-model.tsx
+msgid "Persistent lets Codex work for hours and may use more quota."
+msgstr "במצב מתמשך Codex יכול לעבוד במשך שעות ועשוי לנצל יותר מהמכסה."

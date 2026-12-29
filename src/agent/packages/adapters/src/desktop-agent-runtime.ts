@@ -293,7 +293,13 @@ export class DesktopAgentRuntime implements AgentRuntime {
       const wire = encodeRequest(await fitDesktopRequest(request));
       dispatched = true;
       context.onDesktopRunDispatched?.();
-      const response = await this.options.transport({ method: "agentRun", botId: request.botId, runId: request.runId, sessionId, segmentId, request: wire, ...(targetDesktopDeviceKey ? { targetDesktopDeviceKey } : {}), ...(context.projectSessionId ? { projectSessionId: context.projectSessionId } : {}), ...(reopen ? { resumable: 1 as const } : {}) }, owned);
+      const response = await this.options.transport({
+        method: "agentRun", botId: request.botId, runId: request.runId, sessionId, segmentId, request: wire,
+        ...(request.agentEngine === "codex" && request.nativeConfig?.thinkingLevel === "persistent" ? { persistentCodex: 1 as const } : {}),
+        ...(targetDesktopDeviceKey ? { targetDesktopDeviceKey } : {}),
+        ...(context.projectSessionId ? { projectSessionId: context.projectSessionId } : {}),
+        ...(reopen ? { resumable: 1 as const } : {}),
+      }, owned);
       // No fallback after dispatch: a lost response can conceal real local effects. A resumable
       // run reattaches to the same PC run instead; it never starts it again.
       for await (const raw of resumableAgentFrames(response, signal, { reopen, graceMs: this.options.resumeGraceMs, link, runId: request.runId })) {

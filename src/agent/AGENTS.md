@@ -27,6 +27,11 @@
   desktopModelAccess and never retry private or local-tool calls. Check pi-oauth,
   pi-runtime-fallback, desktop-model-access and desktop-agent-runtime tests.
 
+- Session reads and renewals share Better Auth's IP and budget. Keep the rolling
+  `/get-session` window atomic across API replicas and compatible with the previous
+  counter during handoff. Credential routes retain their own rules. Check
+  `session-read-limit.postgres.test.ts` on isolated PostgreSQL with `VERIFY_DATABASE=1`.
+
 - Release QA sign-in (`packages/auth/src/qa-sign-in.ts`) admits exactly one dedicated
   account: `MYCELLIOS_QA_ACCOUNT_EMAIL` with a password checked against the scrypt
   `MYCELLIOS_QA_ACCOUNT_PASSWORD_HASH` (never the password). Missing or malformed values keep
@@ -235,6 +240,10 @@
   Keep the chat tool schema compact for 32k contexts. Return examples on the
   help action and validate full writes with DashboardAction before saving.
   Keep panel versions bound to the original run, Mico, conversation, owner and Space.
+  The Dashboard uses the existing private chat and composer. Resolve card actions
+  against the original Mico and conversation in the current Space. Never redirect
+  a missing source to another chat or send a suggested draft automatically.
+  Preserve the conversation and board state when folding chat or switching mobile views.
   Only the owner shares a fixed report version through the artifact controls. Live
   counts for messages, completed runs, model calls and open task chats refresh
   without model calls or shell commands. Keep the dashboard snapshot header
@@ -338,6 +347,22 @@
   or native runtimes. Keep scripts, ephemeral setup/retrieval/compaction and
   one-shot internal generations outside that loop. Retain persisted continuation
   counts, Stop, approvals and ordinary Credit admission on every model call.
+  The owner's autoContinue default is on and each Mico may override it.
+  Store User.autoContinue and nullable Bot.autoContinue in their own columns.
+  Older servers require the existing preferences JSON to remain unchanged.
+  Turning it off disables extra completion turns and reviews, preserving command receipts,
+  checkpoint recovery, the plan and repeated-call guards. Private task threads
+  can check a text-only acknowledgement. A direct request from a teammate
+  may reconsider one bare acknowledgement before any tool use. Require
+  onlyAcknowledgesRequest and a concrete gap. Exclude FYIs and status replies.
+  A plain question during work or an ordinary ask_user card gets at most one
+  reconsideration within the same review budget. Skip extra calls for ordinary
+  text-only chat with no pending work. A bare invitation to continue keeps
+  the plan open even when a reviewer fails. An explicit hold still wins.
+  Require a concrete independent step and canProceedWithoutUser, never invent
+  an answer. Keep approval, credential, takeover, location, app and plan cards
+  outside this check. Check work-continuation, finish-check, pi-runtime-fallback,
+  native-agent-runtime, executor-agent-tasks and verify-mico-settings-db.ts.
   Pi shares the task tool budget across the parent and subagents. Plan updates
   and internal tool discovery use a separate cap of max(8, configured limit).
   Give the model the remaining task budget so it can prioritize verification and
@@ -1239,8 +1264,17 @@
   account identity or credentials. Keep stale measurements visibly unavailable.
   Codex model, effort and Fast preferences live in Bot.nativeConfig, separately
   from API model connections. Read the authenticated CLI catalog and validate
-  the selected model/effort/tier again in the executing CLI. Fast requests priority;
-  switching it off explicitly requests default. Preserve those fields through
+  the selected model/effort/tier again in the executing CLI. The persistent
+  effort belongs only to native Codex models that advertise it. Use
+  storeNativeCodexConfig and StoredNativeCodexConfigSchema for Micos and saved
+  leases so older readers can ignore persistentEffort. A persistent model
+  has a 25-hour silence limit inside a 26-hour Desktop transport cap. Keep
+  tool and backup timeouts unchanged. Restart the model silence clock after
+  a tool finishes. The clock marker before turn/start is not evidence of work
+  for quota fallback. The Mico's autoContinue
+  switch controls follow-up turns independently of the selected effort.
+  Fast requests priority and switching it off explicitly requests default.
+  Preserve those fields through
   Desktop dispatch and continuation turns; do not substitute an API model or
   lower reasoning effort to simulate speed. Verify native-codex-settings and
   native-agent-runtime regression tests.
@@ -4937,6 +4971,21 @@ receipt key separate. Check centinela-pre-identity.test.ts.
 The inactive PRE identity issuer requires a separately pinned enrollment,
 tenant-scoped ownership checks and two isolated SecretStore instances. Never
 derive trust from a model or message token. Check centinela-pre-issuer.test.ts.
+Keep listenPreOwner and preOwnerRegistry on separate private PRE processes with pinned mutual TLS. Never mount the owner listener in the public API.
+Keep attestPreOwner on the authoritative Mycellios side only. verifyPreOwnerNow
+uses a fresh signed challenge per operation. Never mount these capabilities or
+copy bot rows into the isolated PRE account database.
+For isolated accounts pass registry with a pinned grantDigest and authenticated query to enrollmentOwner. Never mix it with Prisma or fall back on failure.
+Use preAccountConfig with authenticated inventory IDs and the read-only PRE
+owner registry. Never load Live rows or secrets for this check.
+Prepare enrollment only in the private administrator process with authenticated
+owner approval for the exact grant and independent issuer and reviewer key pins.
+Use previewOwnerEnrollment for private read-only inspection of the canonical grant.
+Never mount it on the public API or use a preview as a decision.
+Keep approvePreEnrollment private to the PRE account service. Require a fresh
+owner session and an explicit same-origin decision. Never forward session cookies.
+Use privatePreApprovalRouter only on the isolated PRE account origin. Keep
+retention separate from enrollment publication and out of Agent startup.
 Keep the loopback PRE transport unmounted. Use separate signing processes and
 check centinela-pre-transport.test.ts with ephemeral certificates only.
 Use mountPreIdentity only from a private Linux PRE supervisor with authenticated

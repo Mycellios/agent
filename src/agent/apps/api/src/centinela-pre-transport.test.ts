@@ -1,5 +1,12 @@
 import { execFileSync, fork } from "node:child_process";
-import { generateKeyPairSync, hash, randomBytes, randomUUID, X509Certificate } from "node:crypto";
+import {
+  generateKeyPairSync,
+  hash,
+  randomBytes,
+  randomUUID,
+  sign,
+  X509Certificate,
+} from "node:crypto";
 import { once } from "node:events";
 import { access, lstat, mkdtemp, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { request } from "node:https";
@@ -9,9 +16,9 @@ import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { expect, it, onTestFinished, vi } from "vitest";
 import type { Claim } from "./centinela-pre-identity.js";
-import { type SplitHost, splitPreIssuer } from "./centinela-pre-issuer.js";
+import { enrollmentOwner, type SplitHost, splitPreIssuer } from "./centinela-pre-issuer.js";
 import { mountPreIdentity } from "./centinela-pre-mount.js";
-import { listenPreIdentity } from "./centinela-pre-transport.js";
+import { listenPreIdentity, listenPreOwner, preOwnerRegistry } from "./centinela-pre-transport.js";
 
 const nonce = () => randomBytes(32).toString("hex");
 const fingerprint = (pem: Buffer) => hash("sha256", new X509Certificate(pem).raw);
@@ -419,3 +426,45 @@ it.runIf(dir)(
   },
   100000,
 );
+
+it("binds ownership checks to the isolated registry over mutual TLS", async () => {
+  const { host, channel, client, stop, findFirst } = await setup(false, false);
+  const grant = JSON.parse(await readFile(host.grantPath, "utf8"));
+  const issuer = generateKeyPairSync("ed25519");
+  grant.issuerKey = issuer.publicKey.export({ format: "pem", type: "spki" }).toString();
+  const pins = { issuerKey: grant.issuerKey, reviewerKey: grant.reviewerKey, stop: stop.signal };
+  const grantDigest = hash("sha256", JSON.stringify(grant));
+  const active = vi.fn(async () => true);
+  const registry = await listenPreOwner(
+    {
+      ...pins,
+      grantDigest,
+      prisma: host.prisma,
+      active,
+      signOwner: async (bytes) => sign(null, bytes, issuer.privateKey).toString("base64"),
+    },
+    grant,
+    channel,
+  );
+  onTestFinished(registry.close);
+  const config = {
+    ...client,
+    port: registry.port,
+    serverFingerprint: fingerprint(channel.cert),
+    grantDigest,
+  };
+  const read = (options = config) =>
+    enrollmentOwner({ ...pins, registry: preOwnerRegistry(options) }, grant, stop.signal);
+  await expect(read({ ...config, serverFingerprint: nonce() })).rejects.toThrow();
+  await expect(read({ ...config, cert: channel.cert, key: channel.key })).rejects.toThrow();
+  expect(findFirst).not.toHaveBeenCalled();
+  await expect(read()).resolves.toEqual(grant);
+  const transport = preOwnerRegistry(config);
+  const q = { nonce: nonce(), grantDigest };
+  await transport.query(q, stop.signal);
+  await expect(transport.query(q, stop.signal)).rejects.toThrow();
+  active.mockResolvedValue(false);
+  await expect(read()).rejects.toThrow();
+  stop.abort();
+  await expect(read()).rejects.toThrow();
+});

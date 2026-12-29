@@ -4,7 +4,7 @@ import { isMagnitudeSplit, splitChatRequest } from "./magnitude-split.js";
 import { createHash, randomUUID } from "node:crypto";
 import { ADAPTIVE_REPLY_GUIDANCE, turnStyleReminder, withMicoConversationInstructions } from "./conversation-style.js";
 import { QUICK_CHAT_REACTION_TOOL } from "./quick-chat-reaction.js";
-import { finishCheckGap, finishCheckInput, requestsTimedFollowup } from "./finish-check.js";
+import { requestsTimedFollowup } from "./finish-check.js";
 import { WORK_PLAN_TOOL, WorkContinuation, withWorkContinuation, workContinuationEnabled } from "./work-continuation.js";
 import type { AgentTool, AgentToolResult } from "@earendil-works/pi-agent-core";
 import { Agent } from "@earendil-works/pi-agent-core";
@@ -814,6 +814,48 @@ export class PiAgentRuntime implements AgentRuntime {
           }
           return steering.length > 0;
         };
+        // A proposed question and a terminal reply share one tool-free reviewer and budget.
+        const reviewCompletion = async (answer: string, turnSignal?: AbortSignal, questionCard = false) => {
+          const reviewWithoutTools = timedFollowup || request.finishCheck === "returned-work" || request.finishCheck === "task";
+          if (!request.finishCheck || host.pausePending || !continuity.canCheckFinish(answer, reviewWithoutTools, questionCard)) return;
+          const reviewSignal = AbortSignal.any([signal, ...(turnSignal ? [turnSignal] : []), AbortSignal.timeout(30_000)]);
+          return continuity.review(answer, {
+            request, signal: reviewSignal, reviewWithoutTools, questionCard,
+            tools: () => agent.state.messages.flatMap(message => message.role === "toolResult"
+              ? [{ name: message.toolName, failed: message.isError, result: assistantText(message) }]
+              : []),
+            evaluate: async review => {
+              const target = activeStreamTarget;
+              const reviewContext: Context = {
+                systemPrompt: review.systemPrompt,
+                messages: [{ role: "user", content: review.prompt, timestamp: Date.now() }],
+                tools: [],
+              };
+              const message = await reliableModelStream(target.models, target.model, reviewContext, {
+                signal: reviewSignal,
+                maxTokens: 384,
+                maxRetries: 0,
+                fetch: this.modelFetch,
+              }, 384, () => target.credentials?.accessToken ?? target.apiKey,
+              (options) => observedPiStream(target.models, target.model, reviewContext,
+                withCloudflareAuth(target.config, options), (event) => {
+                  if (event.type === "usage") queue.push(event);
+                }, target.config.callObserver ?? this.modelCallObserver,
+                { operationKind: "answer", userId: context?.userId, runId: request.runId,
+                  allowPrivateEndpoint: target.config.allowPrivateEndpoint },
+                { recordUsage: request.onUsage, beforeModelCall: request.beforeModelCall }
+              )).result();
+              return !host.pausePending && message.stopReason === "stop" ? assistantText(message) : undefined;
+            },
+          });
+        };
+        host.reviewQuestion = question => {
+          // A question in a batch must pause immediately, before a sibling call can start.
+          const last = agent.state.messages.at(-1);
+          if (!request.finishCheck || request.autoContinue === false || request.turnCheckpoint ||
+              last?.role !== "assistant" || last.content.filter(part => part.type === "toolCall").length !== 1) return;
+          return reviewCompletion(question, undefined, true).then(decision => continuity.deferQuestion(decision));
+        };
         agent = new Agent({
           sessionId: conversationSessionId(request.threadId, request.botId),
           steeringMode: "all",
@@ -858,56 +900,11 @@ export class PiAgentRuntime implements AgentRuntime {
                 return;
               }
               const answer = assistantText(turn.message);
-              let note = continuity.next(answer);
-              // A closing check (a missing final report, an unbacked promise) has the answer rewritten.
+              const note = await continuity.finish(answer, () => reviewCompletion(answer, turnSignal),
+                timedFollowup || request.finishCheck === "task");
               if (note && continuity.takeReplacingNote()) {
                 streamed = streamed.slice(0, assistantMessageStart);
                 queue.push({ type: "text", text: "", replace: true });
-              }
-              if (!note && request.finishCheck &&
-                continuity.canCheckFinish(answer, timedFollowup || request.finishCheck === "returned-work") &&
-                !await request.steeringPending?.().catch(() => true) && !signal.aborted && !turnSignal?.aborted) {
-                continuity.beginFinishCheck();
-                await continuity.flush();
-                const evidence = agent.state.messages.flatMap((message) => message.role === "toolResult"
-                  ? [{ name: message.toolName, failed: message.isError, result: assistantText(message) }]
-                  : []);
-                const review = finishCheckInput({
-                  request: initialPrompt,
-                  answer,
-                  history: request.history,
-                  tools: evidence,
-                  plan: continuity.reviewPlan(),
-                });
-                const target = activeStreamTarget;
-                const reviewContext: Context = {
-                  systemPrompt: review.systemPrompt,
-                  messages: [{ role: "user", content: review.prompt, timestamp: Date.now() }],
-                  tools: [],
-                };
-                const reviewSignal = AbortSignal.any([signal, ...(turnSignal ? [turnSignal] : []), AbortSignal.timeout(30_000)]);
-                const gap = await Promise.resolve().then(() => reliableModelStream(target.models, target.model, reviewContext, {
-                  signal: reviewSignal,
-                  maxTokens: 384,
-                  maxRetries: 0,
-                  fetch: this.modelFetch,
-                }, 384, () => target.credentials?.accessToken ?? target.apiKey,
-                (options) => observedPiStream(target.models, target.model, reviewContext,
-                  withCloudflareAuth(target.config, options), (event) => {
-                    if (event.type === "usage") queue.push(event);
-                  }, target.config.callObserver ?? this.modelCallObserver,
-                  { operationKind: "answer", userId: context?.userId, runId: request.runId,
-                    allowPrivateEndpoint: target.config.allowPrivateEndpoint },
-                  { recordUsage: request.onUsage, beforeModelCall: request.beforeModelCall }
-                )).result()).then((message) => message.stopReason === "stop"
-                  ? finishCheckGap(assistantText(message)) : undefined).catch(() => undefined);
-                if (gap && !reviewSignal.aborted && !await request.steeringPending?.().catch(() => true)) {
-                  note = continuity.afterFinishCheck(answer, gap);
-                  if (note && timedFollowup) {
-                    streamed = streamed.slice(0, assistantMessageStart);
-                    queue.push({ type: "text", text: "", replace: true });
-                  }
-                }
               }
               await continuity.flush();
               if (note && !signal.aborted && !turnSignal?.aborted) {
@@ -2291,6 +2288,14 @@ function toAgentTool(tool: ConnectorTool, host: ToolHost, exposedName: string): 
               }
               if (isPausingAskTool(tool.name)) {
                 const questionnaire = pausingQuestionnaire(tool.name, args, host.request.tools.some((item) => item.name === "render_animation"));
+                const review = tool.name === "ask_user" && host.depth === 0
+                  ? host.reviewQuestion?.(JSON.stringify(questionnaire)) : undefined;
+                if (review) {
+                  const note = await review;
+                  if (host.pausePending || host.signal.aborted)
+                    return { content: [], details: { skipped: true }, terminate: true };
+                  if (note) return { content: [{ type: "text", text: note }], details: { deferred: true } };
+                }
                 host.pausePending = true;
                 host.queue.push({
                   type: "ask",
@@ -3349,6 +3354,7 @@ interface EventQueue {
 interface ToolHost {
   toolCatalog?: RuntimeToolCatalog;
   toolsForModel?: () => AgentTool[];
+  reviewQuestion?: (question: string) => Promise<string | undefined> | undefined;
   context?: Partial<AdapterContext>;
   maxEagerToolSchemas?: number;
   modelFetch?: typeof globalThis.fetch;

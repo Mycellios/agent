@@ -39,8 +39,10 @@ export function ResizableSidePanel({
   expanded?: boolean;
   reservedExtra?: number;
 }) {
-  const reservedLeadingPx = useBotsSidebarWidth() + reservedExtra;
-  const storageKey = panel === "review" ? `${STORAGE_KEY}:browser` : STORAGE_KEY;
+  const sidebarWidth = useBotsSidebarWidth();
+  const dashboard = panel === "dashboard-chat";
+  const reservedLeadingPx = (dashboard ? 0 : sidebarWidth) + reservedExtra;
+  const storageKey = dashboard ? `${STORAGE_KEY}:dashboard` : panel === "review" ? `${STORAGE_KEY}:browser` : STORAGE_KEY;
   const [preferredWidth, setPreferredWidth] = useState(() =>
     readPreferredWidth(storageKey, panel === "review" ? 640 : DEFAULT_WIDTH),
   );
@@ -81,13 +83,14 @@ export function ResizableSidePanel({
 
   return (
     <aside
+      inert={!open || undefined}
       data-testid="side-panel"
       data-panel={panel}
       data-expanded={expanded || undefined}
       data-panel-open={open || undefined}
       data-overlay={overlay || undefined}
       style={{ "--panel-width": `${width}px` } as CSSProperties}
-      className={`absolute inset-y-0 end-0 ${panel === "side-question" ? "z-40" : "z-20"} flex min-h-0 shrink-0 flex-col overflow-hidden bg-background ${overlay || expanded ? "md:absolute" : "md:relative"} ${dragging ? "" : panel === "review" ? "md:motion-safe:transition-[width] md:duration-150 md:ease-out" : "transition-[width] duration-150 ease-out"} ${open ? `w-full ${(panel === "review" || panel === "side-question" || panel === "settings") ? "md:border-s" : "max-w-[384px] border-s"} border-sidebar-border md:w-(--panel-width) md:max-w-none` : "pointer-events-none w-0"}`}
+      className={`absolute inset-y-0 end-0 ${panel === "side-question" ? "z-40" : "z-20"} flex min-h-0 shrink-0 flex-col overflow-hidden bg-background ${overlay || expanded ? "md:absolute" : "md:relative"} ${dragging ? "" : panel === "review" ? "md:motion-safe:transition-[width] md:duration-150 md:ease-out" : "transition-[width] duration-150 ease-out motion-reduce:transition-none"} ${open ? `w-full ${(panel === "review" || panel === "side-question" || panel === "settings" || dashboard) ? "md:border-s" : "max-w-[384px] border-s"} border-sidebar-border md:w-(--panel-width) md:max-w-none` : "pointer-events-none w-0"}`}
     >
       {open && !expanded ? (
         <hr

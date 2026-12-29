@@ -6,6 +6,10 @@
 .rk-settings-page .rk-settings-row > div:first-child { flex-wrap: nowrap; align-items: center; gap: 24px; }
 .rk-settings-page .rk-settings-row > div:first-child > div:first-child { flex: 1; min-width: 0; font-weight: 500; }
 .rk-settings-page .rk-settings-row > div:first-child > div:last-child:not(:first-child) { flex: 0 0 auto; max-width: 260px; }
+/* Each Mico default row has just one action. Keep one button and one keyboard stop. */
+.rk-settings-page .rk-settings-row:has(.rk-mico-default) { position: relative; }
+.rk-settings-page .rk-mico-default:active { translate: none; }
+.rk-settings-page .rk-mico-default::after { content: ""; position: absolute; inset: 0; }
 /* A row of choices needs its whole width: capping it would push the last choice off the card. */
 .rk-settings-page .rk-settings-row > div:first-child > div:last-child:not(:first-child):has([data-slot="toggle-group"]) { max-width: 100%; }
 .rk-settings-page [data-slot="label"] { color: var(--foreground); font-weight: 500; line-height: 1.35; }

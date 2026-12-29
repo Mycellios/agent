@@ -6,11 +6,17 @@ import { appendEventInTransaction, withTransactionRetry } from "@mycellios/db";
 type Store = Pick<Prisma.TransactionClient, "user" | "bot">;
 export async function micoSettingsState(db: Store, actor: Actor): Promise<MicoSettingsState> {
   const [user, bots] = await Promise.all([
-    db.user.findUniqueOrThrow({ where: { id: actor.userId }, select: { micoDefaults: true, automaticModel: true, micoSettingsVersion: true } }),
-    db.bot.findMany({ where: { userId: actor.userId, spaceId: actor.spaceId, archivedAt: null }, select: { id: true, micoPreferences: true } }),
+    db.user.findUniqueOrThrow({ where: { id: actor.userId }, select: { micoDefaults: true, automaticModel: true, autoContinue: true, micoSettingsVersion: true } }),
+    db.bot.findMany({ where: { userId: actor.userId, spaceId: actor.spaceId, archivedAt: null }, select: { id: true, micoPreferences: true, autoContinue: true } }),
   ]);
-  return { ownerId: actor.userId, spaceId: actor.spaceId, revision: user.micoSettingsVersion, defaults: { ...readMicoDefaults(user.micoDefaults), automaticModel: user.automaticModel },
-    bots: bots.map(bot => ({ id: bot.id, preferences: readMicoOverrides(bot.micoPreferences) })) };
+  return { ownerId: actor.userId, spaceId: actor.spaceId, revision: user.micoSettingsVersion,
+    defaults: { ...readMicoDefaults(user.micoDefaults), automaticModel: user.automaticModel, autoContinue: user.autoContinue },
+    bots: bots.map(bot => {
+      const preferences = readMicoOverrides(bot.micoPreferences);
+      if (bot.autoContinue == null) delete preferences.autoContinue;
+      else preferences.autoContinue = bot.autoContinue;
+      return { id: bot.id, preferences };
+    }) };
 }
 
 /** Owner settings are never part of update_bot or a model-facing tool. */
@@ -20,19 +26,19 @@ export function updateMicoSettings(db: PrismaClient, actor: Actor, input: MicoSe
       data: { micoSettingsVersion: { increment: 1 } } });
     if (locked.count !== 1) throw new ORPCError("CONFLICT", { message: "Preferences changed elsewhere. Reload and try again." });
     if (input.kind === "defaults") {
-      if (input.patch.automaticModel !== undefined && Object.keys(input.patch).length === 1) {
+      const { planAutoStartSeconds, automaticModel, autoContinue, ...patch } = input.patch;
+      const modes = { ...(automaticModel === undefined ? {} : { automaticModel }), ...(autoContinue === undefined ? {} : { autoContinue }) };
+      if (Object.keys(modes).length && planAutoStartSeconds === undefined && !Object.keys(patch).length) {
         // Switching modes never rewrites the strict JSON read by older servers.
-        await tx.user.update({ where: { id: actor.userId }, data: { automaticModel: input.patch.automaticModel } });
+        await tx.user.update({ where: { id: actor.userId }, data: modes });
         return micoSettingsState(tx, actor);
       }
       const user = await tx.user.findUniqueOrThrow({ where: { id: actor.userId }, select: { micoDefaults: true } });
-      const { planAutoStartSeconds, automaticModel, ...patch } = input.patch;
-      const { planAutoStartSeconds: savedWait, paidBackup, ...defaults } = { ...readMicoDefaults(user.micoDefaults), ...patch };
+      const { planAutoStartSeconds: savedWait, paidBackup, autoContinue: _mode, ...defaults } = { ...readMicoDefaults(user.micoDefaults), ...patch };
       // 0 is "start at once", the unset default: never store it, so older servers can read the row.
       const wait = planAutoStartSeconds === undefined ? savedWait : planAutoStartSeconds === 0 ? undefined : planAutoStartSeconds;
       await tx.user.update({ where: { id: actor.userId },
-        data: { ...(automaticModel === undefined ? {} : { automaticModel }), micoDefaults: { ...defaults, ...(wait !== undefined ? { planAutoStartSeconds: wait } : {}),
-          // Only stored when on, so older servers (which reject unknown keys) keep reading the row.
+        data: { ...modes, micoDefaults: { ...defaults, ...(wait !== undefined ? { planAutoStartSeconds: wait } : {}),
           ...(paidBackup ? { paidBackup: true } : {}) } } });
     } else {
       const bots = await tx.bot.findMany({ where: { userId: actor.userId, spaceId: actor.spaceId, archivedAt: null,
@@ -41,6 +47,10 @@ export function updateMicoSettings(db: PrismaClient, actor: Actor, input: MicoSe
         orderBy: { id: "asc" } });
       if (input.kind === "bot" && bots.length !== 1) throw new ORPCError("NOT_FOUND");
       for (const bot of bots) {
+        if (input.key === "autoContinue") {
+          await tx.bot.update({ where: { id: bot.id, userId: actor.userId, spaceId: actor.spaceId }, data: { autoContinue: input.value } });
+          continue;
+        }
         // Same row lock as the pending-review record, so a concurrent writer is not overwritten
         // by this read of the whole preferences object.
         await tx.$queryRaw`SELECT id FROM bots WHERE id = ${bot.id} FOR UPDATE`;

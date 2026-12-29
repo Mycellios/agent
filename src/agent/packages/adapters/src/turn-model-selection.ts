@@ -1,10 +1,10 @@
-import { AgentEngineSchema, NativeCodexConfigSchema, ThinkingLevelSchema } from "@mycellios/contracts";
+import { AgentEngineSchema, StoredNativeCodexConfigSchema, ThinkingLevelSchema } from "@mycellios/contracts";
 import * as z from "zod";
 import { FailoverRecordSchema } from "./server-failover.js";
 
 const TurnModelSelectionSchema = z.object({
   agentEngine: AgentEngineSchema,
-  nativeConfig: NativeCodexConfigSchema.nullable(),
+  nativeConfig: StoredNativeCodexConfigSchema.nullable(),
   provider: z.string().min(1),
   modelId: z.string().min(1),
   credentialId: z.string().min(1).nullable(),

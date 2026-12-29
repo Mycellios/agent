@@ -308,6 +308,7 @@ model User {
   pendingBackupMicros         Int                          @default(0)
   micoDefaults                Json                         @default("{}")
   automaticModel              Boolean                      @default(true)
+  autoContinue                Boolean                      @default(true)
   micoSettingsVersion         Int                          @default(0)
   /// IANA timezone such as "Pacific/Auckland". Null until set; bots then get UTC only.
   timezone                    String?
@@ -487,6 +488,8 @@ model RateLimit {
   key         String @unique
   count       Int
   lastRequest BigInt
+  /// Accepted /get-session timestamps within the current window. Empty on legacy rows.
+  sessionHits BigInt[] @default([])
 
   @@map("rateLimit")
 }
@@ -1106,6 +1109,8 @@ model Bot {
   nativeConfig Json?
   busyMessageMode String?
   micoPreferences Json @default("{}")
+  /// Null inherits the owner's continuation policy.
+  autoContinue Boolean?
   skillPins BotSkillPin[]
   screenGeneration Int @default(0)
   id                String            @id @default(cuid())

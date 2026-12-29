@@ -1,7 +1,7 @@
 import { useLingui } from "@lingui/react/macro";
 import { isMagnitudeLoopback, isMagnitudeSplitId, MAGNITUDE_MOE_ID } from "@mycellios/contracts";
-import type { AcpAgentEngine, Bot, Me, ModelCatalogEntry, ModelCredential, NativeAccountEngine, ThinkingLevel } from "@mycellios/contracts";
-import { compatibleConnectionName, isAcpAgentEngine, ThinkingLevelSchema, isMycelliosBaseUrl, MAGNITUDE_AUTO_MODEL_ID, OPENAI_COMPATIBLE_PROVIDER_ID, parsePairedAntseedModelId } from "@mycellios/contracts";
+import type { AcpAgentEngine, Bot, Me, ModelCatalogEntry, ModelCredential, NativeAccountEngine } from "@mycellios/contracts";
+import { CodexThinkingLevelSchema, compatibleConnectionName, isAcpAgentEngine, ThinkingLevelSchema, isMycelliosBaseUrl, MAGNITUDE_AUTO_MODEL_ID, OPENAI_COMPATIBLE_PROVIDER_ID, parsePairedAntseedModelId } from "@mycellios/contracts";
 import { chatModelChoices, connectedModelChoices, credentialForModel, modelOptionKey, parseModelOptionKey, resolveSelectableModelId } from "@mycellios/core";
 import { Button, OptionSelect, Popover, PopoverContent, PopoverTrigger, Spinner, Switch } from "@mycellios/ui-web";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -178,7 +178,13 @@ export function ChatHeaderModel({ bot, me: initialMe, onSave, onConnections, rec
   const effectiveId = provider && model ? resolveSelectableModelId(catalog, provider, model) : null;
   const entry = provider && model ? selectableCatalogEntry(catalog, provider, model) : undefined;
   const credential = credentialForModel(credentials, provider ?? null, effectiveId ?? null);
-  const levels = catalogEngine ? (nativeModel?.thinkingLevels ?? []).flatMap(level => { const parsed = ThinkingLevelSchema.safeParse(level); return parsed.success ? [parsed.data] : []; }) : nativeEngine ? [] : (credential?.thinkingLevels ?? entry?.thinkingLevels ?? []).filter(level => level !== "off");
+  const effortSchema = catalogEngine === "codex" ? CodexThinkingLevelSchema : ThinkingLevelSchema;
+  const levels = catalogEngine ? (nativeModel?.thinkingLevels ?? []).flatMap(level => {
+    const parsed = effortSchema.safeParse(level);
+    return parsed.success ? [parsed.data] : [];
+  }) : nativeEngine ? [] : (credential?.thinkingLevels ?? entry?.thinkingLevels ?? []).filter(level => level !== "off");
+  const persistentUnavailable = catalogEngine === "codex" && bot.nativeConfig?.thinkingLevel === "persistent" &&
+    !levels.some(level => level === "persistent") && !enginesQuery.isFetching && !nativeCatalog.isFetching;
   const value = nativeEngine ? modelOptionKey(`native-${nativeEngine}`, catalogEngine ? bot.nativeConfig?.modelId ?? nativeModel?.id ?? "default" : "default")
     : bot.modelProvider && bot.modelId ? modelOptionKey(bot.modelProvider, resolveSelectableModelId(catalog, bot.modelProvider, bot.modelId)) : "";
   const engineState = enginesQuery.data;
@@ -305,7 +311,7 @@ export function ChatHeaderModel({ bot, me: initialMe, onSave, onConnections, rec
   }), ...nativeChoices];
   const automatic = me?.automaticModel && !value;
   const label = recovery ? t`Change model` : automatic ? t`Automatic` : deviceSelected && !nativeEngine ? deviceName(bot.modelId!) : (catalogEngine ? nativeModel?.label ?? bot.nativeConfig?.modelId ?? nativeName : nativeName) ?? connected.find(choice => choice.key === (value || defaultKey))?.title ?? (model ? chatModelName(model, entry?.label) : entry?.label) ?? (me?.needsModel ? t`Choose a model` : t`Model`);
-  const headerEffort = ThinkingLevelSchema.safeParse(catalogEngine ? bot.nativeConfig?.thinkingLevel ?? nativeModel?.defaultThinkingLevel : nativeEngine ? undefined : bot.thinkingLevel);
+  const headerEffort = effortSchema.safeParse(catalogEngine ? bot.nativeConfig?.thinkingLevel ?? nativeModel?.defaultThinkingLevel : nativeEngine ? undefined : bot.thinkingLevel);
   const effortLabel = headerEffort.success && headerEffort.data !== "off" ? thinkingLevelLabel(headerEffort.data) : null;
   const queryError = credentialsQuery.error ?? catalogQuery.error;
 
@@ -486,29 +492,39 @@ export function ChatHeaderModel({ bot, me: initialMe, onSave, onConnections, rec
           {mycelliosConnection && (lastProvider ?? currentProvider) === "Mycellios" && mycelliosCatalog.isFetching ?<p role="status" className="px-4 py-2 text-xs text-muted-foreground">{t`Loading models…`}</p> : null}
           {mycelliosConnection && (lastProvider ?? currentProvider) === "Mycellios" && mycelliosCatalog.isError && !mycelliosCatalog.data?.length ? <p role="alert" className="px-4 py-2 text-xs text-destructive">{t`Could not load the catalog.`} <Button size="sm" variant="ghost" onClick={() => void mycelliosCatalog.refetch()}>{t`Retry`}</Button></p> : null}
           {mycelliosConnection && (lastProvider ?? currentProvider) === "Mycellios" && mycelliosCatalog.data?.length === 0 ? <p role="status" className="px-4 py-2 text-xs text-muted-foreground">{t`No Mycellios agent models are available right now. Retrying automatically.`}</p> : null}
-          {!recovery && (!lastProvider || lastProvider === currentProvider) && levels.length ? <label className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-t border-border px-4 py-3 text-sm">{t`Effort`}
+          {!recovery && (!lastProvider || lastProvider === currentProvider) && (levels.length || persistentUnavailable) ? <label htmlFor={`${id}-effort`} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-t border-border px-4 py-3 text-sm">{t`Effort`}
             <OptionSelect
+              id={`${id}-effort`}
               aria-label={t`Thinking`}
               className="w-48 min-w-48 shrink-0"
               value={(catalogEngine ? bot.nativeConfig?.thinkingLevel : bot.thinkingLevel) ?? ""}
               disabled={saving}
               options={[
                 { value: "", label: t`Default` },
+                ...(persistentUnavailable ? [{ value: "persistent", label: t`Unavailable`, disabled: true }] : []),
                 ...levels.map((level) => ({ value: level, label: thinkingLevelLabel(level) })),
               ]}
-              onValueChange={(value) => void save(() => onSave(catalogEngine
-                ? { agentEngine: catalogEngine, modelProvider: null, modelId: null, thinkingLevel: null, nativeConfig: { ...bot.nativeConfig, thinkingLevel: (value || null) as ThinkingLevel | null } }
-                : { modelProvider: bot.modelProvider, modelId: bot.modelId, thinkingLevel: (value || null) as ThinkingLevel | null }), false)}
+              onValueChange={value => {
+                const level = levels.find(item => item === value) ?? null;
+                if (value && !level) return;
+                if (catalogEngine) {
+                  void save(() => onSave({ agentEngine: catalogEngine, modelProvider: null, modelId: null, thinkingLevel: null, nativeConfig: { ...bot.nativeConfig, thinkingLevel: level } }), false);
+                } else if (level !== "persistent") {
+                  void save(() => onSave({ modelProvider: bot.modelProvider, modelId: bot.modelId, thinkingLevel: level }), false);
+                }
+              }}
             />
+            {catalogEngine === "codex" && levels.some(level => level === "persistent") &&
+              <span className="w-full text-xs text-muted-foreground">{t`Persistent lets Codex work for hours and may use more quota.`}</span>}
           </label> : null}
-          {!recovery && (!lastProvider || lastProvider === currentProvider) && nativeEngine === "codex" && nativeModel?.fast ? <label className="flex items-center justify-between gap-3 px-4 pb-3 text-sm">
+          {!recovery && (!lastProvider || lastProvider === currentProvider) && nativeEngine === "codex" && nativeModel?.fast ? <label htmlFor={`${id}-fast`} className="flex items-center justify-between gap-3 px-4 pb-3 text-sm">
             <span title={t`Uses priority processing and may use more quota.`}>{t`Fast`}</span>
-            <Switch aria-label={t`Fast`} checked={bot.nativeConfig?.fastMode === true} disabled={saving}
+            <Switch id={`${id}-fast`} aria-label={t`Fast`} checked={bot.nativeConfig?.fastMode === true} disabled={saving}
               onCheckedChange={fastMode => void save(() => onSave({ agentEngine: "codex", modelProvider: null, modelId: null, thinkingLevel: null, nativeConfig: { ...bot.nativeConfig, fastMode } }), false)} />
           </label> : null}
-          {!recovery && (!lastProvider || lastProvider === currentProvider) && nativeEngine === "claude" && enginesQuery.data?.computer === "desktop" ? <label className="flex items-center justify-between gap-3 border-t border-border px-4 py-3 text-sm">
+          {!recovery && (!lastProvider || lastProvider === currentProvider) && nativeEngine === "claude" && enginesQuery.data?.computer === "desktop" ? <label htmlFor={`${id}-claude-settings`} className="flex items-center justify-between gap-3 border-t border-border px-4 py-3 text-sm">
             <span title={t`Loads your instructions, hooks and skills from Claude Code on this PC.`}>{t`Use my Claude Code settings`}</span>
-            <Switch aria-label={t`Use my Claude Code settings`} checked={bot.nativeConfig?.userSettings === true} disabled={saving}
+            <Switch id={`${id}-claude-settings`} aria-label={t`Use my Claude Code settings`} checked={bot.nativeConfig?.userSettings === true} disabled={saving}
               onCheckedChange={userSettings => void save(() => onSave({ agentEngine: "claude", modelProvider: null, modelId: null, thinkingLevel: null, nativeConfig: { ...bot.nativeConfig, userSettings } }), false)} />
           </label> : null}
           {!recovery && accountEngine ? <NativeEngineAccount botId={bot.id} engine={accountEngine}

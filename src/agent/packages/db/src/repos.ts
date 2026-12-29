@@ -4,6 +4,7 @@ import {
   DEFAULT_COMPUTER_MODE,
   canonicalPiProviderId,
   InstructionVersionSchema,
+  StoredNativeCodexConfigSchema,
   initialBotMemory,
 } from "@mycellios/contracts";
 import {
@@ -287,7 +288,7 @@ function mapBot(
     updatedAt: updatedAt.toISOString(),
     voiceId: bot.voiceId ?? null,
     autoSpeak: bot.autoSpeak ?? false,
-    nativeConfig: (bot.nativeConfig ?? null) as Bot["nativeConfig"],
+    nativeConfig: bot.nativeConfig == null ? null : StoredNativeCodexConfigSchema.parse(bot.nativeConfig),
     agentEngine: (bot.agentEngine ?? "pi") as Bot["agentEngine"],
     modelProvider: bot.modelProvider ? canonicalPiProviderId(bot.modelProvider) : null,
     modelId: bot.modelId ?? null,

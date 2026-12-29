@@ -1,6 +1,6 @@
 import { mkdtemp, rm } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
-import { finishCheckGap, finishCheckInput } from "./finish-check.js";
+import { finishCheckGap, type finishCheckInput } from "./finish-check.js";
 import { NativeAgentProcess, type NativeCommand, type WireMessage } from "./native-agent-process.js";
 import { prepareOpenCodeProfile } from "./opencode-profile.js";
 import { runOpenCodeAuxiliary } from "./opencode-auxiliary.js";
@@ -31,7 +31,7 @@ export async function reviewNativeCompletion(options: {
       const answer = await runOpenCodeAuxiliary({
         command, directory, profile, prompt: `${review.systemPrompt}\n\n${review.prompt}`, signal, maxChars: 4096,
       });
-      return signal.aborted ? undefined : finishCheckGap(answer);
+      return signal.aborted ? undefined : options.raw ? answer : finishCheckGap(answer, review.mode);
     }
     const answer = await new Promise<string>((done, reject) => {
       if (signal.aborted) return reject(signal.reason);
@@ -63,7 +63,7 @@ export async function reviewNativeCompletion(options: {
         child.send({ type: "user", message: { role: "user", content: [{ type: "text", text: review.prompt }] } });
       }
     });
-    if (!signal.aborted) return options.raw ? answer : finishCheckGap(answer);
+    if (!signal.aborted) return options.raw ? answer : finishCheckGap(answer, review.mode);
   } finally {
     signal.removeEventListener("abort", stop);
     await child?.stop();
