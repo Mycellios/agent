@@ -1127,6 +1127,10 @@
   credentials must join output/error/log redaction. Omit tool names or schemas
   that contain those credentials rather than corrupting JSON Schema with replacement
   text. Verify `mcp-launch-secrets`, MCP connector and OAuth tests.
+  Use the explicit MCP client scope in the browser request even if a 401 or
+  resource metadata advertises a broader or partial list. Let the issuer
+  validate that selection. Keep provider-specific refresh handling and owner
+  consent. Check the configured permissions cases in mcp-oauth.test.ts.
   Browser MCP authorization URLs have a 16,384-character budget after added scopes
   and parameters; resource/fetch URL limits and private-egress authorization stay
   unchanged. Auto Review accepts one complete flat verdict (optionally JSON-fenced);
