@@ -1,3 +1,30 @@
+/* Sign-in keeps the warm Mycellios palette; dark mode uses the shared tokens. */
+:root[data-theme="light"] {
+  --background: #f8f5f0;
+  --foreground: #1e2a22;
+  --card: #ede8e1;
+  --card-foreground: #1e2a22;
+  --popover: #fffdf9;
+  --popover-foreground: #1e2a22;
+  --primary: #1e2a22;
+  --primary-foreground: #f8f5f0;
+  --primary-hover: #344438;
+  --muted: #eee9e2;
+  --muted-foreground: #596653;
+  --accent: #e4e9df;
+  --accent-foreground: #1e2a22;
+  --border: #1e2a2229;
+  --input: #70806d80;
+  --ring: #596653;
+}
+/* The launch mark is an opaque white PNG: blend its plate into the cream page.
+   The animated stage isolates blending, so it paints the page color itself. */
+:root[data-theme="light"] .brand-launch-stage {
+  background: var(--background);
+}
+:root[data-theme="light"] :is(.brand-launch-mark picture, .brand-launch-wordmark) img {
+  mix-blend-mode: multiply;
+}
 html,
 body,
 #root {
@@ -14,11 +41,12 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 .oauth-consent {
+  --login-column: clamp(440px, 42vw, 720px);
   box-sizing: border-box;
   min-height: 100svh;
   display: grid;
   position: relative;
-  grid-template-columns: 45% minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr) var(--login-column);
   align-items: center;
   padding: clamp(32px, 6vh, 80px) 0;
   font-family: inherit;
@@ -26,7 +54,7 @@ body {
 .oauth-consent section {
   grid-column: 2;
   justify-self: center;
-  width: min(calc(100% - 64px), 380px);
+  width: min(calc(100% - 64px), 400px);
   min-width: 0;
 }
 .login-recovery-link {
@@ -61,40 +89,45 @@ body {
 }
 .login-header {
   text-align: start;
-  margin-bottom: 28px;
+  margin-bottom: 32px;
 }
 .login-mark-tile {
   display: grid;
   place-items: center;
   flex: none;
-  width: 32px;
-  height: 32px;
+  width: 28px;
+  height: 28px;
 }
 .login-mark {
   display: block;
-  width: 30px;
-  height: 30px;
+  width: 28px;
+  height: 28px;
 }
+/* 44 px tall for touch, with the symbol itself 28 px from the top edge. */
 .login-brand {
+  position: absolute;
+  top: 20px;
+  inset-inline-start: 40px;
+  z-index: 1;
   display: inline-flex;
   align-items: center;
-  justify-content: center;
-  gap: 6px;
+  gap: 8px;
+  min-height: 44px;
   color: var(--foreground);
   font-family: inherit;
-  font-size: 22px;
+  font-size: 20px;
   font-weight: 600;
   line-height: 1.2;
   text-decoration: none;
   letter-spacing: -0.025em;
 }
 .oauth-consent h1 {
-  margin: 32px 0 0;
-  font-size: clamp(28px, 3vw, 38px);
+  margin: 0;
+  font-size: 32px;
   text-wrap: balance;
   font-weight: 600;
-  line-height: 1.2;
-  letter-spacing: -0.045em;
+  line-height: 1.15;
+  letter-spacing: -0.04em;
 }
 .login-subtitle {
   margin: 8px 0 0;
@@ -112,6 +145,7 @@ body {
 }
 .oauth-consent form > button[type="submit"] {
   margin-top: 4px;
+  font-size: 16px;
 }
 .login-captcha {
   display: grid;
@@ -180,7 +214,7 @@ body {
 .oauth-consent button,
 .login-button {
   box-sizing: border-box;
-  min-height: 48px;
+  min-height: 52px;
   width: 100%;
   padding: 12px 16px;
   border: 1px solid var(--border);
@@ -210,11 +244,9 @@ body {
   background: transparent;
   color: var(--foreground);
 }
-.login-options section {
-  max-width: 340px;
-}
 .login-options h1 {
-  font-size: clamp(26px, 3vw, 32px);
+  font-size: 40px;
+  line-height: 1.1;
 }
 .login-methods {
   display: grid;
@@ -224,19 +256,20 @@ body {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 10px;
+  gap: 12px;
   margin: 0;
-  font-size: 15px;
+  font-size: 16px;
 }
 .login-method svg {
   flex: none;
-  width: 18px;
-  height: 18px;
+  width: 20px;
+  height: 20px;
 }
-.login-method.login-secondary {
+.oauth-consent .login-method.login-secondary {
   border-color: var(--input);
+  background: var(--popover);
 }
-.login-method.login-external {
+.oauth-consent .login-method.login-external {
   min-height: 44px;
   padding: 8px;
   border: 0;
@@ -286,8 +319,13 @@ body {
   align-items: center;
 }
 .oauth-consent button:disabled {
-  opacity: 0.5;
+  color: var(--muted-foreground);
   cursor: wait;
+}
+/* Unavailable actions stay opaque and readable instead of fading out. */
+.oauth-consent button:disabled:not(.login-switch, .login-external) {
+  border-color: transparent;
+  background: var(--muted);
 }
 .oauth-consent :focus-visible {
   outline: none;
@@ -304,7 +342,7 @@ body {
   transition: background-color 150ms ease, color 150ms ease;
 }
 .oauth-consent input:focus-visible,
-.oauth-consent .login-secondary:focus-visible {
+.oauth-consent .login-secondary:focus-visible:enabled {
   background: var(--accent);
 }
 .login-method:not(.login-secondary, .login-external):is(:hover, :focus-visible):enabled,
@@ -318,7 +356,7 @@ body {
   text-underline-offset: 0.2em;
 }
 .oauth-consent .login-secondary:hover:enabled {
-  background: var(--muted);
+  background: var(--accent);
 }
 .oauth-consent .login-switch:is(:hover, :focus-visible):enabled,
 .oauth-consent a.login-switch:is(:hover, :focus-visible) {
@@ -332,53 +370,94 @@ body {
 /* The inset stone panel belongs to the page. Its header position in the DOM
    lets the same mushroom sit beside the wordmark on small screens. */
 .login-scene {
-  --scene-floor: color-mix(in srgb, var(--card) 88%, var(--muted-foreground));
-  --scene-rim: color-mix(in srgb, var(--card) 79%, var(--muted-foreground));
+  --scene-hill: #d6dccb;
+  --scene-contact: #bfc7b3;
   position: absolute;
-  inset: 16px 55% 16px 16px;
+  inset-block: 16px;
+  inset-inline: 16px var(--login-column);
   overflow: hidden;
+  box-sizing: border-box;
   display: grid;
-  place-items: center;
+  align-items: end;
+  justify-items: center;
+  padding-bottom: clamp(24px, 9svh, 112px);
   border-radius: 24px;
   background: var(--card);
   pointer-events: none;
   user-select: none;
 }
+:root[data-theme="dark"] .login-scene {
+  --scene-hill: #20261f;
+  --scene-contact: #151914;
+}
 .login-scene-stage {
   position: relative;
   isolation: isolate;
-  width: min(90%, 88svh, 660px);
-  aspect-ratio: 1.18;
+  width: min(88%, 100svh, 1040px);
+  aspect-ratio: 100 / 78;
 }
+/* One hill much wider than the panel, which clips it into a gentle horizon. */
 .login-scene-stage::before {
   content: "";
   position: absolute;
-  inset: 65% 0 4%;
-  background: var(--scene-floor);
+  top: 66%;
+  left: 50%;
+  width: 440%;
+  aspect-ratio: 22 / 7;
+  transform: translate(-50%, 0);
   border-radius: 50%;
-  box-shadow: 0 clamp(6px, 1.2vw, 18px) 0 var(--scene-rim);
+  background: var(--scene-hill);
 }
 .login-mico {
   position: absolute;
   display: block;
   overflow: visible;
 }
-.login-mico-sprout {
-  width: 42%;
-  left: 0;
-  bottom: 10%;
-  transform: rotate(-8deg);
+/* The ground stays level while each Mico leans. */
+.login-mico-contact {
+  fill: var(--scene-contact);
+  transform-box: fill-box;
+  transform-origin: center;
 }
 .login-mico-mushroom {
-  width: 66%;
-  left: 17%;
-  top: 3%;
+  width: 58%;
+  left: 21%;
+  top: 11.3%;
+}
+.login-mico-sprout {
+  width: 38%;
+  left: 3%;
+  top: 43.3%;
+  transform: rotate(-4deg);
+}
+.login-mico-sprout .login-mico-contact {
+  transform: rotate(4deg);
 }
 .login-mico-node {
-  width: 40%;
-  right: 1%;
-  bottom: 6%;
-  transform: rotate(7deg);
+  width: 37%;
+  left: 60%;
+  top: 49%;
+  transform: rotate(4deg);
+}
+.login-mico-node .login-mico-contact {
+  transform: rotate(-4deg);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .login-mico {
+    animation: login-mico-in 520ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+  }
+  .login-mico-sprout {
+    animation-delay: 70ms;
+  }
+  .login-mico-node {
+    animation-delay: 140ms;
+  }
+}
+@keyframes login-mico-in {
+  from {
+    opacity: 0;
+    translate: 0 8%;
+  }
 }
 .login-mico-gaze {
   transition: transform 200ms ease-out;
@@ -406,14 +485,16 @@ body {
     width: min(100%, 380px);
   }
   .login-header {
+    position: relative;
     display: grid;
     grid-template-columns: 56px minmax(0, 1fr);
     align-items: center;
     column-gap: 7px;
+    margin-bottom: 24px;
   }
   .login-brand {
+    position: static;
     justify-self: start;
-    min-height: 44px;
   }
   .login-mark-tile {
     display: none;
@@ -423,52 +504,69 @@ body {
     grid-column: 1 / -1;
   }
   .login-header h1 {
-    margin-top: 22px;
-    font-size: 30px;
+    margin-top: 20px;
+    font-size: clamp(28px, 7.6vw, 32px);
+  }
+  .oauth-consent.login-options {
+    padding: 12px 20px 20px;
+  }
+  .oauth-consent.login-options section {
+    width: min(100%, 480px);
   }
   .login-options .login-header {
     grid-template-columns: minmax(0, 1fr);
-    justify-items: center;
-    text-align: center;
-    margin-bottom: 22px;
   }
   .login-options .login-brand {
-    justify-self: center;
-    margin-top: 12px;
+    position: absolute;
+    top: 2px;
+    inset-inline-start: 8px;
   }
   .login-options .login-mark-tile {
     display: grid;
   }
-  .login-options h1 {
-    margin-top: 12px;
+  .login-options .login-header h1 {
+    margin-top: 28px;
+    font-size: clamp(28px, 8.8vw, 34px);
   }
   .login-scene {
     position: relative;
     inset: auto;
-    width: 100%;
+    height: clamp(200px, 100svh - 356px, 460px);
+    margin-inline: -8px;
+    padding-bottom: clamp(16px, (100svh - 640px) * 0.24, 48px);
     border-radius: 20px;
-    padding-block: 12px;
   }
   .login-scene-stage {
-    width: min(80%, 30svh, 240px);
+    width: min(92%, 480px, max(180px, (100svh - 356px) * 1.1));
   }
   /* Leave room for the fields and challenge on subsequent steps. */
   .oauth-consent:not(.login-options) .login-scene {
+    height: auto;
+    margin: 0;
     padding: 0;
+    border-radius: 0;
     background: transparent;
   }
   .oauth-consent:not(.login-options) .login-scene-stage {
     width: 100%;
     aspect-ratio: 1;
   }
+  /* Hidden, not removed: going back must not replay the entrance. */
   .oauth-consent:not(.login-options) .login-scene-stage::before,
+  .oauth-consent:not(.login-options) .login-mico-contact,
   .oauth-consent:not(.login-options) .login-mico-sprout,
   .oauth-consent:not(.login-options) .login-mico-node {
-    display: none;
+    visibility: hidden;
   }
   .oauth-consent:not(.login-options) .login-mico-mushroom {
     inset: 0;
     width: 100%;
+  }
+}
+/* On phones the panel starts at the top edge, as the page does on desktop. */
+@media (max-width: 480px) {
+  .oauth-consent.login-options {
+    justify-content: flex-start;
   }
 }
 @media (max-width: 420px) {
