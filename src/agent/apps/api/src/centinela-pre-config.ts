@@ -2,7 +2,7 @@
 import type { createAuth } from "@mycellios/auth";
 import { z } from "zod";
 import { publicKey } from "./centinela-pre-identity.js";
-import { checkPreOwner, type PreEnrollmentHost } from "./centinela-pre-issuer.js";
+import { type EnrollmentReader, enrollmentOwner } from "./centinela-pre-issuer.js";
 
 const ref = z.string().regex(/^[a-zA-Z0-9_-]{1,128}$/);
 const resources = z.strictObject({
@@ -25,7 +25,7 @@ const inventory = z.strictObject({
 // The trusted operator resolves canonical resource IDs from the authenticated
 // inventory. Names, aliases and browser input cannot establish isolation.
 export async function preAccountConfig(
-  host: Pick<PreEnrollmentHost, "prisma" | "issuerKey" | "reviewerKey" | "stop">,
+  host: EnrollmentReader,
   metadata: unknown,
   proposal: unknown,
 ) {
@@ -35,7 +35,7 @@ export async function preAccountConfig(
   if ([cfg.deployment, ...Object.values(cfg.dedicated)].some((id) => denied.has(id))) {
     throw Error("Shared PRE account resource");
   }
-  const grant = await checkPreOwner(host.prisma, proposal);
+  const grant = await enrollmentOwner(host, proposal, host.stop);
   host.stop.throwIfAborted();
   publicKey(grant.issuerKey);
   publicKey(grant.reviewerKey);

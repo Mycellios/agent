@@ -186,7 +186,12 @@ export function verifyPreOwnerNow(
 
 // Only the private PRE administrator supplies the proposed record and key pins.
 // The account service must authenticate personal approval of these exact bytes.
-export interface PreEnrollmentHost extends Pick<PreIssuerHost, "prisma" | "stop" | "ledger"> {
+export interface PreEnrollmentHost extends Pick<PreIssuerHost, "stop" | "ledger"> {
+  prisma?: PreIssuerHost["prisma"];
+  registry?: {
+    grantDigest: string;
+    query(request: OwnerRequest, signal: AbortSignal): Promise<unknown>;
+  };
   issuerKey: string;
   reviewerKey: string;
   consumeOwnerApproval(grantDigest: string, signal: AbortSignal): Promise<unknown>;
@@ -199,7 +204,35 @@ const approval = z.strictObject({
   approvedAt: claim.shape.issuedAt,
 });
 
-type EnrollmentReader = Pick<PreEnrollmentHost, "prisma" | "stop" | "issuerKey" | "reviewerKey">;
+export type EnrollmentReader = Omit<PreEnrollmentHost, "ledger" | "consumeOwnerApproval">;
+
+export async function enrollmentOwner(
+  host: EnrollmentReader,
+  proposal: unknown,
+  signal: AbortSignal,
+) {
+  signal.throwIfAborted();
+  const grant = enrollment.parse(proposal);
+  if (host.registry !== undefined) {
+    check(host.prisma === undefined);
+    const registry = host.registry;
+    await verifyPreOwnerNow(
+      {
+        grantDigest: registry.grantDigest,
+        issuerKey: host.issuerKey,
+        reviewerKey: host.reviewerKey,
+        stop: signal,
+        query: (request, stop) => registry.query(request, stop),
+      },
+      grant,
+    );
+  } else {
+    if (!host.prisma) throw new Error("Missing PRE registry");
+    await checkPreOwner(host.prisma, grant);
+  }
+  signal.throwIfAborted();
+  return grant;
+}
 
 async function inspectEnrollment(host: EnrollmentReader, proposal: unknown, signal: AbortSignal) {
   const g = enrollment.parse(proposal);
@@ -217,7 +250,7 @@ async function inspectEnrollment(host: EnrollmentReader, proposal: unknown, sign
   );
   const data = JSON.stringify(g);
   const digest = hash("sha256", data);
-  await checkPreOwner(host.prisma, g);
+  await enrollmentOwner(host, g, signal);
   signal.throwIfAborted();
   check(Date.now() < end);
   return { g, data, digest };
@@ -248,7 +281,7 @@ export function preparePreEnrollment(host: PreEnrollmentHost, proposal: unknown)
     );
     await consume(host.ledger, hash("sha256", `centinela-pre-enroll:${g.generation}`));
     signal.throwIfAborted();
-    await checkPreOwner(host.prisma, g);
+    await enrollmentOwner(host, g, signal);
     signal.throwIfAborted();
     check(Date.now() < Math.min(end, approved + 120000));
     return { data, digest };

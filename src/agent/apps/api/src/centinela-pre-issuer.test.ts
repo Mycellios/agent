@@ -574,3 +574,25 @@ it("fails closed on withdrawal during signing, Stop and expired signed evidence"
   stop.abort();
   await expect(verifyPreOwnerNow(client, grant)).rejects.toThrow();
 });
+
+it("uses only the pinned remote registry for account setup and enrollment", async () => {
+  const { client, grant, active } = await ownerRegistry();
+  const { host, request } = await accountFixture("https://127.0.0.1:7443");
+  const remote = {
+    ...host,
+    prisma: undefined,
+    registry: { grantDigest: client.grantDigest, query: client.query },
+    issuerKey: client.issuerKey,
+    reviewerKey: client.reviewerKey,
+  };
+  await expect(
+    preAccountConfig({ ...remote, prisma: host.prisma }, isolatedInventory, grant),
+  ).rejects.toThrow();
+  await preAccountConfig(remote, isolatedInventory, grant);
+  await expect(
+    approvePreEnrollment(remote, grant, request({}, client.grantDigest)),
+  ).resolves.toMatchObject({ digest: client.grantDigest });
+  expect(client.query).toHaveBeenCalledTimes(3);
+  active.mockResolvedValue(false);
+  await expect(preAccountConfig(remote, isolatedInventory, grant)).rejects.toThrow();
+});

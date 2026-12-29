@@ -283,8 +283,8 @@ referencia oficial del espacio y del Centinela ya existente. La autoridad de
 cuentas debe exponer una consulta autenticada de solo lectura apta para PRE
 que confirme la identidad del titular, su rol de propietario, el espacio activo,
 el identificador del Mico Pi, su fecha de creación y que sigue sin archivar.
-El adaptador actual exige esas relaciones en el registro de PRE mediante
-`checkPreOwner`. Una base vacía bloquea el proceso. No insertar un segundo
+El adaptador exige esas relaciones en el registro oficial. Si la cuenta
+está aislada, configurar la consulta firmada descrita abajo. No insertar un segundo
 Mico, importar filas de Live ni aceptar una URL, un correo o una declaración
 del administrador como prueba. La autoridad también debe vincular la cuenta
 personal verificada de PRE al identificador del titular.
@@ -336,6 +336,11 @@ No reutilizar la respuesta ni aceptar un transporte elegido por el agente.
 
 Para poner en uso la consulta, Mycellios debe conectar su registro oficial
 a este contrato mediante un canal privado autenticado y con el emisor fijado
-por una vía independiente. Ambas funciones permanecen sin montar. No cambian
-la comprobación existente, la confirmación personal ni la prueba de posesión
-del Mico. No se consulta Live.
+por una vía independiente. El supervisor de cuentas entrega `registry` con `grantDigest` y `query`
+a la configuración, la vista previa y la aprobación, sin cliente Prisma.
+Cada paso verifica una respuesta nueva, incluida una última consulta tras
+consumir la generación. Si falla, no se entrega el alta. No mezclar ambas
+fuentes ni recurrir a la base local al fallar la consulta. El identificador
+personal de PRE debe coincidir con el titular acreditado. No se deduce una
+equivalencia entre cuentas por correo. El transporte permanece sin montar
+y la prueba de posesión sigue siendo independiente. No se consulta Live.

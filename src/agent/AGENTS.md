@@ -4938,6 +4938,7 @@ derive trust from a model or message token. Check centinela-pre-issuer.test.ts.
 Keep attestPreOwner on the authoritative Mycellios side only. verifyPreOwnerNow
 uses a fresh signed challenge per operation. Never mount these capabilities or
 copy bot rows into the isolated PRE account database.
+For isolated accounts pass registry with a pinned grantDigest and authenticated query to enrollmentOwner. Never mix it with Prisma or fall back on failure.
 Use preAccountConfig with authenticated inventory IDs and the read-only PRE
 owner registry. Never load Live rows or secrets for this check.
 Prepare enrollment only in the private administrator process with authenticated
