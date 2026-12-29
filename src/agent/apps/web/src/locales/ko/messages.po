@@ -9448,3 +9448,115 @@ msgstr "지속"
 #: src/pages/shell/chat-header-model.tsx
 msgid "Persistent lets Codex work for hours and may use more quota."
 msgstr "지속 모드에서는 Codex가 몇 시간 동안 작업할 수 있으며 더 많은 할당량을 사용할 수 있습니다."
+
+#: src/pages/SettingsOverlay.tsx
+msgid "Micos and tools"
+msgstr "Micos 및 도구"
+
+#: src/pages/SettingsOverlay.tsx
+msgid "API"
+msgstr "API"
+
+#: src/pages/settings/SettingsJumpMenu.tsx
+msgid "Jump to…"
+msgstr "바로 가기…"
+
+#: src/pages/settings/GeneralPreferences.tsx
+msgid "How do I show “Mycellios” in the console?"
+msgstr "콘솔에 “Mycellios”를 표시하려면 어떻게 하나요?"
+
+#: src/pages/settings/section-description.ts
+msgid "Choose your language and how you send and read messages."
+msgstr "언어와 메시지를 보내고 읽는 방식을 선택하세요."
+
+#: src/pages/settings/section-description.ts
+msgid "Customize the theme, colors, fonts and interface size."
+msgstr "테마, 색상, 글꼴 및 인터페이스 크기를 조정하세요."
+
+#: src/pages/settings/section-description.ts
+msgid "Choose which alerts you receive and how they sound."
+msgstr "받을 알림과 알림음을 선택하세요."
+
+#: src/pages/settings/section-description.ts
+msgid "Set up dictation, spoken replies and voice services."
+msgstr "받아쓰기, 답변 읽어주기 및 음성 서비스를 설정하세요."
+
+#: src/pages/settings/section-description.ts
+msgid "Set instructions and preferences for your Micos."
+msgstr "Mico의 지침과 환경설정을 관리하세요."
+
+#: src/pages/settings/section-description.ts
+msgid "Choose what your Micos follow up on and how much they can spend."
+msgstr "Mico가 후속 확인할 항목과 지출 한도를 정하세요."
+
+#: src/pages/settings/section-description.ts
+msgid "Choose how to select a model and connect your providers."
+msgstr "모델 선택 방식을 정하고 제공업체를 연결하세요."
+
+#: src/pages/settings/section-description.ts
+msgid "Control what your Micos remember between conversations."
+msgstr "Mico가 대화 간에 기억할 내용을 정하세요."
+
+#: src/pages/settings/section-description.ts
+msgid "Connect MCP servers and manage access to their tools."
+msgstr "MCP 서버를 연결하고 도구 접근 권한을 관리하세요."
+
+#: src/pages/settings/section-description.ts
+msgid "Decide when your Micos need to ask for permission."
+msgstr "Mico가 언제 허가를 요청해야 하는지 정하세요."
+
+#: src/pages/settings/section-description.ts
+msgid "Manage your personal details, security and account activity."
+msgstr "개인 정보, 보안 및 계정 활동을 관리하세요."
+
+#: src/pages/settings/section-description.ts
+msgid "Find conversations you removed from the chat list."
+msgstr "채팅 목록에서 제거한 대화를 찾으세요."
+
+#: src/pages/settings/section-description.ts
+msgid "Check your Credit balance and review your payments."
+msgstr "크레딧 잔액과 결제 내역을 확인하세요."
+
+#: src/pages/settings/section-description.ts
+msgid "Import or export Micos and their conversations."
+msgstr "Mico와 대화를 가져오거나 내보내세요."
+
+#: src/pages/settings/section-description.ts
+msgid "Add a phone or review connected devices."
+msgstr "휴대폰을 추가하거나 연결된 기기를 확인하세요."
+
+#: src/pages/settings/section-description.ts
+msgid "Create keys and manage which apps can use the API."
+msgstr "키를 만들고 API를 사용할 수 있는 앱을 관리하세요."
+
+#: src/pages/settings/section-description.ts
+msgid "Check your plan and the tokens included each month."
+msgstr "요금제와 월별 포함 토큰을 확인하세요."
+
+#: src/pages/settings/section-description.ts
+msgid "Review API requests and token usage."
+msgstr "API 요청과 토큰 사용량을 확인하세요."
+
+#: src/pages/settings/section-description.ts
+msgid "Choose how Mycellios starts and runs in the background."
+msgstr "Mycellios 시작 및 백그라운드 실행 방식을 선택하세요."
+
+#: src/pages/settings/section-description.ts
+msgid "Adjust the size of the island and when it appears."
+msgstr "아일랜드 크기와 표시 시점을 조정하세요."
+
+#: src/pages/settings/section-description.ts
+msgid "Choose which Micos appear in the dock and where it sits."
+msgstr "Dock에 표시할 Mico와 Dock 위치를 선택하세요."
+
+#: src/pages/settings/section-description.ts
+msgid "Manage how your Micos use this computer."
+msgstr "Mico가 이 컴퓨터를 사용하는 방식을 관리하세요."
+
+#: src/pages/settings/section-description.ts
+msgid "Check the installed version and available updates."
+msgstr "설치된 버전과 사용 가능한 업데이트를 확인하세요."
+
+#: src/pages/settings/section-description.ts
+msgid "Inspect recent runs to troubleshoot issues."
+msgstr "최근 실행 기록을 확인하여 문제를 해결하세요."

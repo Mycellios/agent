@@ -2818,8 +2818,9 @@
   editor and its canonical skills editor. Keep Models, Voice, Approvals, Memory, Usage,
   Computer, Mobile and Updates connected to their existing services, with Billing
   and Logs gated by capability. Search matches field aliases and accents; Escape
-  clears a query before closing. Profile/model/voice/memory drafts use the shared
-  leave guard and saves block navigation while pending. Do not duplicate account
+  clears a query before closing. Profile, model, voice, memory, Mico, MCP and API
+  key drafts use the shared leave guard, including the one-time key display.
+  Saves block navigation while pending. Do not duplicate account
   connection editors or cross a Space boundary with the current Space's client.
   The account provider directory uses the existing main role for its compact
   default selector. A connection does not pick a default model. Keep host
@@ -2895,7 +2896,13 @@
   Web update checks share the existing guarded tracker; they never deploy servers
   or reload through open settings, unsaved work or calls. Desktop uses the installed package's
   real updater policy; do not fabricate channel/automatic-install permissions.
-  Account navigation shows all authorized sections directly. Models remain
+  Account navigation groups all authorized sections directly. Keep language in General
+  and theme, scale, fonts and chat colors in Appearance. Maintain the localized
+  section summaries in `apps/web/src/pages/settings/section-description.ts`. Use the actual
+  panel width at the current interface zoom for list/detail navigation. Back
+  restores focus to the opener. General, Appearance, Micos and Profile jump to visible
+  headings without replacing the form. Index translated field labels and
+  aliases, never account data, secrets or draft values. Models remain
   reachable from Micos, approvals from Computer use and usage from Billing.
   Settings sections stay visible under headings, including advanced fields,
   notification filters, account access, voice services, MCP and version details.
@@ -3578,9 +3585,9 @@
   browser (PERSON_DEVICE_BOUNDARY_INSTRUCTION); never ask for a password in chat.
 
 - This development fork presents Mycellios Agent. Shared product names, API origins and asset
-  paths live in `packages/contracts/src/product-brand.ts`; semantic forest/paper
-  colors remain in `packages/ui-tokens/src/index.ts`. Web and Desktop use the shared
-  forest/paper light palette and a deeper neutral dark palette with its own chat canvas.
+  paths live in `packages/contracts/src/product-brand.ts`; semantic colors live in
+  `packages/ui-tokens/src/index.ts`. Web and Desktop use `webLightOverrides` for white
+  surfaces and neutral gray navigation, and a deeper dark palette with its own chat canvas.
   Keep native appearance and custom chat color preferences independent. Generate its CSS with
   `npm run generate --workspace @mycellios/ui-tokens`. Preserve upstream license notices
   and internal storage/protocol identifiers when changing visible branding.
@@ -3733,8 +3740,7 @@
   hosted sign-in and mobile aligned, and preserve explicit light or dark choices.
   The Android host selects the native light or night theme through resources so
   WebView receives the device scheme. Keep both schemes declared in the app HTML.
-- The web fork uses the Mycellios forest/paper light palette and neutral dark
-  surfaces. Preserve semantic status colors.
+- The web fork uses neutral light and dark surfaces. Preserve semantic status colors.
   Marketplace, Tasks, Schedule and Usage inherit the same semantic surfaces
   as chat. Keep page-specific accents separate from the shared surfaces.
 - Keep horizontal scrolling inside wide code/table blocks, never on the whole

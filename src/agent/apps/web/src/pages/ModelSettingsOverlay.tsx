@@ -1,6 +1,3 @@
-import { VastModelSettings } from "./settings/VastModelSettings";
-import { LoadingSkeleton } from "../components/LoadingSkeleton";
-import { ExpandedSettings } from "@mycellios/ui-web/components/ui/disclosure";
 import { Trans, useLingui } from "@lingui/react/macro";
 import type { SettingsScope } from "@mycellios/contracts";
 import {
@@ -32,26 +29,29 @@ import {
   Disclosure,
   ModelThinkingOptions,
 } from "@mycellios/ui-web";
+import { ExpandedSettings } from "@mycellios/ui-web/components/ui/disclosure";
 import { X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { LoadingSkeleton } from "../components/LoadingSkeleton";
+import { localAntseedGateway } from "../lib/hosted-antseed-gateway";
 import type { ModelCredential } from "../lib/model-auth";
 import type { ModelRoleConnectIntent } from "./ModelRoleSettings";
 import { ModelRoleSettings } from "./ModelRoleSettings";
-import { CompatibleModelFields } from "./model-settings/compatible-model-fields";
 import { AntSeedProvider } from "./model-settings/antseed-provider";
+import { CompatibleModelFields } from "./model-settings/compatible-model-fields";
 import { CompatibleKeyControls, ConnectionControls, SaveCompatibleConnection } from "./model-settings/connection-controls";
 import { savedModelIds } from "./model-settings/enable-compatible-model";
+import { LocalModelsSettings } from "./model-settings/local-models-settings";
 import { isMycelliosProviderConnected, MycelliosProvider } from "./model-settings/mycellios-provider";
 import { OpenCodeProvider } from "./model-settings/open-code-provider";
+import { PromptCacheField } from "./model-settings/prompt-cache";
 import type { ProviderIntegration } from "./model-settings/provider-detail";
 import { ProviderDiscovery, ProviderRuntimeDetails, useProviderRuntimes } from "./model-settings/provider-runtime";
-import { PromptCacheField } from "./model-settings/prompt-cache";
-import { LocalModelsSettings } from "./model-settings/local-models-settings";
 import { ConnectionNameField, ProvidersSection } from "./model-settings/providers-section";
 import type { ConnectableProvider } from "./model-settings/role-model-picker";
 import { SpaceBotsModelNotice } from "./model-settings/space-bots-model";
 import { useModelSettings } from "./model-settings/use-model-settings";
-import { localAntseedGateway } from "../lib/hosted-antseed-gateway";
+import { VastModelSettings } from "./settings/VastModelSettings";
 
 export function ModelSettingsOverlay({
   onClose,
@@ -563,7 +563,7 @@ export function ModelSettingsOverlay({
 
   if (embedded) {
     return (
-      <div data-testid="model-settings" className={providersOnly ? "mx-auto w-full max-w-[720px]" : "max-w-[600px]"}>
+      <div data-testid="model-settings" className={providersOnly ? "mx-auto w-full min-w-0 max-w-[700px]" : "max-w-[600px]"}>
         <ExpandedSettings>{content}</ExpandedSettings>
       </div>
     );

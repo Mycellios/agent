@@ -37,7 +37,7 @@ function fullMico(error: unknown) {
   const data = error.data;
   if (!data || typeof data !== "object" || !("micoName" in data) || !("micoId" in data)) return null;
   return typeof data.micoName === "string" && typeof data.micoId === "string"
-    ? data.micoName + " (" + data.micoId + ")" : null;
+    ? `${data.micoName} (${data.micoId})` : null;
 }
 type Row =
   | { origin: "account"; id: string; createdAt: string; key: MycelliosApiKey }
@@ -49,13 +49,19 @@ function errorCode(error: unknown): string | undefined {
     : undefined;
 }
 
-const NO_MICO_KEYS: MicoApiKeyList = { available: [], keys: [] };
+// Only a rejected Space read uses this sentinel. An empty response is a successful read.
+const MICO_KEYS_UNAVAILABLE: MicoApiKeyList = { available: [], keys: [] };
 
 /** Settings → API keys: one list and one create flow for every key (specs/scoped-api-keys). */
 export function ApiKeysSettingsPanel({
   accountId,
   bots = [],
-}: { accountId?: string; bots?: ReadonlyArray<{ id: string; name: string }> }) {
+  onFormStateChange,
+}: {
+  accountId?: string;
+  bots?: ReadonlyArray<{ id: string; name: string }>;
+  onFormStateChange?: (state: { busy: boolean; dirty: boolean; oneTimeKey: boolean }) => void;
+}) {
   const { t, i18n } = useLingui();
   const rpc = useSpaceRpc();
   const [accountRpc] = useState(() => createSpaceRpc(null));
@@ -70,6 +76,16 @@ export function ApiKeysSettingsPanel({
   const [created, setCreated] = useState<Created | null>(null);
   const [revoking, setRevoking] = useState<Row | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [dirty, setDirty] = useState(false);
+  const secretInput = useRef<HTMLInputElement>(null);
+  const oneTimeKey = created !== null;
+  useEffect(() => {
+    onFormStateChange?.({ busy: busy !== null, dirty, oneTimeKey });
+  }, [busy, dirty, oneTimeKey, onFormStateChange]);
+  useEffect(() => () => onFormStateChange?.({ busy: false, dirty: false, oneTimeKey: false }), [onFormStateChange]);
+  useEffect(() => {
+    if (created) secretInput.current?.focus();
+  }, [created]);
   const live = useRef(true);
   useEffect(() => { live.current = true; return () => { live.current = false; }; }, []);
 
@@ -93,7 +109,7 @@ export function ApiKeysSettingsPanel({
     const abort = new AbortController();
     void rpc.micoApiKeys.list(undefined, { signal: abort.signal })
       .then((result) => { if (!abort.signal.aborted) setMicoKeys(result); })
-      .catch(() => { if (!abort.signal.aborted) setMicoKeys(NO_MICO_KEYS); });
+      .catch(() => { if (!abort.signal.aborted) setMicoKeys(MICO_KEYS_UNAVAILABLE); });
     if (!accountId) {
       setLoadError(t`API keys are available when you sign in with your Mycellios account.`);
       setKeys([]);
@@ -210,6 +226,8 @@ export function ApiKeysSettingsPanel({
       .map((key): Row => ({ origin: "account", id: key.id, createdAt: key.createdAt, key })),
     ...(micoKeys?.keys ?? []).map((key): Row => ({ origin: "mico", id: key.id, createdAt: key.createdAt, key })),
   ].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  const micoLoadFailed = micoKeys === MICO_KEYS_UNAVAILABLE;
+  const empty = !loadError && micoKeys !== null && !micoLoadFailed && rows.length === 0;
   const ready = keys !== null && (Boolean(accountId && !loadError) || micoKeys !== null);
 
   return (
@@ -217,29 +235,20 @@ export function ApiKeysSettingsPanel({
       <p className="px-1 text-sm text-muted-foreground">
         {t`Keys let your own apps, scripts and agents reach Mycellios. Choose what each key may do when you create it; it cannot be widened later.`}
       </p>
-      {loadError ? (
+      {loadError || micoLoadFailed ? (
         <div role="alert" className="space-y-2 px-1 text-sm text-destructive">
-          <p>{loadError}</p>
-          {accountId ? <Button variant="outline" size="sm" onClick={() => setAttempt((value) => value + 1)}>{t`Retry`}</Button> : null}
+          <p>{loadError ?? t`Could not load your API keys. Try again.`}</p>
+          {accountId || micoLoadFailed ? <Button variant="outline" size="sm" onClick={() => setAttempt((value) => value + 1)}>{t`Retry`}</Button> : null}
         </div>
       ) : null}
       {!ready ? (
         <LoadingSkeleton layout="settings" rows={3} label={t`Loading API keys…`} />
       ) : (
         <>
-          {apiBaseUrl ? (
-            <SettingsGroup>
-              <SettingsRow
-                label={t`API base URL`}
-                description={<code className="break-all text-[13px]">{apiBaseUrl}</code>}
-                control={<CopyButton value={apiBaseUrl} label={t`Copy URL`} />}
-              />
-            </SettingsGroup>
-          ) : null}
           {created ? (
             <section role="status" className="space-y-3 rounded-xl border border-border bg-muted p-4" aria-label={t`New key`}>
               <p className="text-sm font-medium">{t`Copy your new key now. You will not be able to see it again.`}</p>
-              <Input readOnly value={created.secret} aria-label={t`New key for ${created.name}`} className="font-mono text-xs" onFocus={(event) => event.currentTarget.select()} />
+              <Input ref={secretInput} readOnly value={created.secret} aria-label={t`New key for ${created.name}`} className="font-mono text-xs" onFocus={(event) => event.currentTarget.select()} />
               <div className="flex flex-wrap gap-2">
                 <CopyButton value={created.secret} label={t`Copy key`} />
                 <Button type="button" variant="ghost" size="sm" onClick={() => setCreated(null)}>{t`Done`}</Button>
@@ -249,7 +258,7 @@ export function ApiKeysSettingsPanel({
                   <summary className="cursor-pointer text-sm">{t`Mico IDs and Agent API URLs`}</summary>
                   <p className="my-2 text-sm">{t`Append /messages to send a message or /routines to list routines. Use the same key as a Bearer token.`}</p>
                   {created.micos.map(({ id, name }) => {
-                    const url = "https://www.mycellios.com/agent/api/v1/micos/" + encodeURIComponent(id);
+                    const url = `https://www.mycellios.com/agent/api/v1/micos/${encodeURIComponent(id)}`;
                     return (
                       <SettingsRow key={id} label={name}
                         description={<code className="break-all text-[13px]">{url}</code>}
@@ -264,20 +273,11 @@ export function ApiKeysSettingsPanel({
               ) : null}
             </section>
           ) : null}
-          <ApiKeyCreateForm
-            accountId={accountId && !loadError ? accountId : undefined}
-            accountWideAvailable={accountWideAvailable}
-            available={micoKeys?.available ?? NO_MICO_KEYS.available}
-            bots={bots}
-            busy={busy !== null}
-            onCreateAccountKey={createAccountKey}
-            onCreateMicoKey={createMicoKey}
-          />
           {actionError ? <p role="alert" className="px-1 text-sm text-destructive">{actionError}</p> : null}
           {notice ? <p role="status" className="px-1 text-sm text-muted-foreground">{notice}</p> : null}
-          {rows.length === 0 && !micoKeys ? null : rows.length === 0 ? (
+          {empty ? (
             <p className="px-1 text-sm text-muted-foreground">{t`You have no API keys yet.`}</p>
-          ) : (
+          ) : rows.length > 0 ? (
             <SettingsGroup title={t`Your keys`}>
               {rows.map((row) => {
                 const createdOn = date(row.createdAt);
@@ -331,7 +331,27 @@ export function ApiKeysSettingsPanel({
                 );
               })}
             </SettingsGroup>
-          )}
+          ) : null}
+          {apiBaseUrl ? (
+            <SettingsGroup>
+              <SettingsRow
+                label={t`API base URL`}
+                description={<code className="break-all text-[13px]">{apiBaseUrl}</code>}
+                control={<CopyButton value={apiBaseUrl} label={t`Copy URL`} />}
+              />
+            </SettingsGroup>
+          ) : null}
+          <ApiKeyCreateForm
+            onDirtyChange={setDirty}
+            accountId={accountId && !loadError ? accountId : undefined}
+            accountWideAvailable={accountWideAvailable}
+            available={micoKeys?.available ?? []}
+            bots={bots}
+            busy={busy !== null || oneTimeKey}
+            creating={busy === "create"}
+            onCreateAccountKey={createAccountKey}
+            onCreateMicoKey={createMicoKey}
+          />
           {micoKeys && (micoKeys.keys.length > 0 || micoKeys.available.includes("micos.message")) ? (
             <SettingsGroup title={t`Command-line tool`}>
               <SettingsRow
