@@ -3459,8 +3459,16 @@ describe("Centinela QA delivery", () => {
 
   it("emits only the complete final answer after tool narration", async () => {
     const { input, advisory, collect } = await setup(0);
+    const { DesktopAgentRuntime } = await import("./desktop-agent-runtime.js");
+    const runtime = new DesktopAgentRuntime({
+      fallback: new PiAgentRuntime(),
+      select: async () => ({ available: false, preferred: false }),
+      transport: async () => {
+        throw Error("Unexpected Desktop dispatch");
+      },
+    });
     input.executeTool = async () => advisory.accept({ id, challenge }, summary(0));
-    expect(await collect()).toEqual([
+    expect(await collect(runtime)).toEqual([
       { type: "text", text: answer },
       { type: "done", text: answer },
     ]);
@@ -3503,6 +3511,23 @@ describe("Centinela QA delivery", () => {
     delivery.mockResolvedValue(null);
     expect(await bindCentinelaAdvisory(db as never, scope, input.prompt, context)).toBeUndefined();
     expect(await collect()).toContainEqual({ type: "done", text: `Voy a comprobarlo.${answer}` });
+  });
+
+  it("rejects a Desktop route before dispatch or report delivery", async () => {
+    const { DesktopAgentRuntime } = await import("./desktop-agent-runtime.js");
+    const { collect, events } = await setup(1);
+    const transport = vi.fn(async () => {
+      throw Error("Unexpected Desktop dispatch");
+    });
+    const runtime = new DesktopAgentRuntime({
+      fallback: new PiAgentRuntime(),
+      select: async () => ({ available: true, preferred: true }),
+      transport,
+    });
+    await expect(collect(runtime)).rejects.toThrow("Centinela QA requires a server workspace");
+    expect(transport).not.toHaveBeenCalled();
+    expect(providerState.stream).not.toHaveBeenCalled();
+    expect(events).toEqual([]);
   });
 
   it("delivers three intact PNGs only to the model through the assigned MCP", async () => {
@@ -3582,11 +3607,13 @@ describe("Centinela QA delivery", () => {
       throw Error("Missing evidence");
     };
     try {
-      // The production worker copies the authenticated context before invoking Pi.
+      // Centinela uses an isolated computer even when a Desktop is online.
       const { DesktopAgentRuntime } = await import("./desktop-agent-runtime.js");
+      Object.assign(context, { isolatedWorkspace: true });
+      const select = vi.fn(async () => ({ available: true, preferred: true }));
       const runtime = new DesktopAgentRuntime({
         fallback: new PiAgentRuntime({ sessionRoot: "fixture-sessions" }),
-        select: async () => ({ available: false, preferred: false }),
+        select,
         transport: async () => {
           throw new Error("Unexpected desktop transport");
         },
@@ -3595,6 +3622,7 @@ describe("Centinela QA delivery", () => {
         { type: "text", text: answer },
         { type: "done", text: answer },
       ]);
+      expect(select).not.toHaveBeenCalled();
       const requests = providerState.stream.mock.calls.map((call) => call[1] as Context);
       expect(requests.map(countContextImages)).toEqual([0, 0, 1, 2, 3]);
       expect(

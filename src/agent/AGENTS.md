@@ -4976,6 +4976,8 @@ the linked Mico, owner, Space, conversation and request. Pass validated PNGs fro
 the assigned Jarvis MCP tool to the vision model without retaining their bytes in
 tool history, telemetry or checkpoints. Return the complete final assistant turn
 without progress messages. Never extract a JSON substring from a mixed response.
+Keep the PNGs and the final-answer check on the server. Reject a bound advisory
+before Desktop dispatch, without moving a Desktop turn to another computer.
 Check the model request, the final answer and unchanged ordinary script behavior.
 
 ### Centinela recovery reviews
