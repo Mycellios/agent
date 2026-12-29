@@ -19,6 +19,7 @@ import {
   type ThreadEvents,
 } from "@mycellios/db";
 import { getLogger } from "@mycellios/logging";
+import { BoatBudgetHold } from "./boat-budget.js";
 import {
   clearInactiveUserComputerControl,
   expireComputerControl,
@@ -920,6 +921,10 @@ export async function replaceComputer(
   }
   const handBackIdleTakeover =
     options?.handBackIdleTakeover === true && isIdleOwnComputerTakeover(existing, botId);
+  // Check before clearing a lease, handing back a screen or claiming a replacement.
+  if (existing.providerRef && deps.sandbox.checkReplacement) {
+    await deps.sandbox.checkReplacement(toComputerRef(existing), context);
+  }
   if (!handBackIdleTakeover && existing.controlLeaseId && !hasActiveComputerControl(existing)) {
     if (options?.handBackIdleTakeover && existing.controlRunId) throw new ComputerBusyError();
     const expired = await expireComputerControl(deps, existing.id, existing.controlLeaseId);
@@ -1091,6 +1096,7 @@ export async function replaceComputer(
   }
 
   const oldRef = existing.providerRef ? toComputerRef(existing) : null;
+  let previousIntact = true;
   try {
     // Retry the checkpoint even after an earlier update left the row in error.
     if (oldRef && (mode === "update" || (existing.state === "running" && mode === "recover"))) {
@@ -1115,13 +1121,18 @@ export async function replaceComputer(
         // the last recorded revision instead of failing the whole replacement.
         if (
           !isSandboxGoneError(error) &&
-          (mode !== "recover" || error instanceof ComputerBusyError)
+          (mode !== "recover" ||
+            error instanceof ComputerBusyError ||
+            error instanceof BoatBudgetHold)
         )
           throw error;
       }
     }
     await onProgress?.("recreating");
     if (oldRef) {
+      // Saving a checkpoint may have taken minutes. Preserve the old workspace on refusal.
+      await deps.sandbox.checkReplacement?.(oldRef, context);
+      previousIntact = false;
       await deps.sandbox.releaseScreen?.(oldRef, context).catch(() => undefined);
       try {
         await deps.sandbox.destroy(oldRef, context);
@@ -1158,7 +1169,9 @@ export async function replaceComputer(
           updatedAt: claimStamp,
           maintenanceId: existing.maintenanceId ?? null,
         },
-        data: { state: "error" },
+        data: {
+          state: previousIntact && error instanceof BoatBudgetHold ? previousState : "error",
+        },
       })
       .catch(() => undefined);
     throw error;

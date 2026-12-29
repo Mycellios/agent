@@ -6,6 +6,7 @@ import { SandboxUnavailableError } from "@mycellios/adapter-kit";
 import type { PrismaClient, ThreadEvents } from "@mycellios/db";
 import { createLogger, createTestSink, installLogger } from "@mycellios/logging";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { BoatBudgetHold } from "./boat-budget.js";
 import { boatError, FakeBoatApi, fakeBoatProvider } from "./boat-sandbox.test-support.js";
 import {
   BACKGROUND_WORK_LAUNCH,
@@ -285,6 +286,19 @@ describe("sandbox idle", () => {
       expect.objectContaining({ level: "warn", message: "computer.sleep_deferred" }),
     );
     expect(sink.events.some((event) => event.level === "error")).toBe(false);
+  });
+
+  it("defers sleep on a confirmed reserve but surfaces a failed limits read", async () => {
+    for (const reason of ["reserve", "unverified"] as const) {
+      const error = new BoatBudgetHold(reason);
+      const harness = idleHarness({ exportError: error });
+      const sleep = sleepComputerIfIdle(harness.deps, harness.computer.id);
+      if (reason === "reserve") await expect(sleep).resolves.toBeUndefined();
+      else await expect(sleep).rejects.toBe(error);
+      expect(harness.sandbox.stop).not.toHaveBeenCalled();
+      expect(harness.computer.providerRef).not.toBeNull();
+      expect(harness.jobs.enqueue).toHaveBeenCalledOnce();
+    }
   });
 
   it("keeps a computer only its provider's snapshot can bring back for the next use", async () => {

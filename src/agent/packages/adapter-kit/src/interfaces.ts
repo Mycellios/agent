@@ -106,6 +106,8 @@ export interface SandboxProvider {
   commandStatus?(computer: ComputerRef, commandId: string | undefined, context: AdapterContext): Promise<unknown>;
   /** True when every running minute is billed, so the active-lifetime cap applies. */
   billsWhileRunning?(computer: ComputerRef): boolean;
+  /** Check admission before releasing control or discarding the current computer. */
+  checkReplacement?(computer: ComputerRef, context: AdapterContext): Promise<void>;
   describe(): AdapterDescriptor<SandboxCapabilities>;
   /** Workspace directory operations for hosts without the standard Unix command tools. */
   workspaceDirectories?(
