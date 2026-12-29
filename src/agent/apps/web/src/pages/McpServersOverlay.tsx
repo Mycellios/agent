@@ -1177,7 +1177,7 @@ export function McpServersOverlay({
               <p
                 className={
                   embedded
-                    ? "py-3 text-sm text-muted-foreground"
+                    ? "p-3 text-sm text-muted-foreground"
                     : "rounded-xl border border-dashed border-border p-5 text-sm text-muted-foreground"
                 }
               >
