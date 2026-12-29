@@ -344,3 +344,26 @@ fuentes ni recurrir a la base local al fallar la consulta. El identificador
 personal de PRE debe coincidir con el titular acreditado. No se deduce una
 equivalencia entre cuentas por correo. El transporte permanece sin montar
 y la prueba de posesión sigue siendo independiente. No se consulta Live.
+
+### Canal privado de titularidad
+
+El supervisor del registro llama a `listenPreOwner` con la propuesta verificada,
+el lector de titularidad, el firmante aislado y el estado de revocación.
+El servicio escucha en un puerto efímero de 127.0.0.1. Solo admite POST
+a `/qa/pre/owner` por TLS 1.3 mutuo. Usar una CA exclusiva de PRE, certificados
+distintos para cliente y servidor y huellas SHA-256 verificadas por separado.
+El certificado del servidor debe incluir 127.0.0.1 como dirección IP.
+Las claves privadas se quedan en sus respectivos procesos.
+
+El supervisor de cuentas construye `registry` con `preOwnerRegistry` a partir
+del puerto autenticado, la huella del certificado servidor, la huella del alta
+y sus propios materiales TLS. El cliente no sigue redirecciones. Entregar el
+resultado a `preAccountConfig` y al controlador de aprobación. Solo
+`verifyPreOwnerNow` valida la respuesta firmada. No usar el resultado bruto
+de `query` como autorización.
+
+Cada servidor corresponde a una propuesta y admite como máximo 1024 retos
+distintos. Cerrar con Stop al expirar o revocar la propuesta. El servicio
+no se inicia con la API pública. Las pruebas de transporte usan claves efímeras
+y titularidad sintética. No instalan un registro, no vinculan una cuenta
+personal ni acreditan una revisión de una candidata.
