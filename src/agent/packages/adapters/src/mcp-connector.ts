@@ -1,5 +1,6 @@
-import { centinelaAdvisory } from "./centinela-review.js";
+import { centinelaAdvisory, centinelaAdvisoryEndpointSha256 } from "./centinela-review.js";
 import { directionProof } from "./mico-direction-proof.js";
+import { hash } from "node:crypto";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -842,7 +843,8 @@ export class McpConnector implements ConnectorProvider {
         assignment.server.accountWide ||
         assignment.server.allMicos ||
         assignment.server.transport !== "streamable_http" ||
-        assignment.server.endpoint !== "https://jarvis.nodecodex.io/api/v1/mcp/mico")
+        typeof assignment.server.endpoint !== "string" ||
+        hash("sha256", assignment.server.endpoint) !== centinelaAdvisoryEndpointSha256)
     ) {
       yield { type: "error", message: advisory.reject().error };
       return;

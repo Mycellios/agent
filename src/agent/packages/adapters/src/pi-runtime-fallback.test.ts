@@ -3388,6 +3388,17 @@ describe("Centinela QA delivery", () => {
   const id = "a".repeat(64);
   const challenge = "b".repeat(64);
   const answer = JSON.stringify({ id, findings: [], proposals: [] });
+  async function pinFixtureEndpoint() {
+    const { createHash } = await import("node:crypto");
+    const review = await import("./centinela-review.js");
+    const endpoint = "https://review.example.test/api/v1/mcp/mico";
+    const fingerprint = createHash("sha256").update(endpoint).digest("hex");
+    expect(review.centinelaAdvisoryEndpointSha256).toMatch(/^[a-f0-9]{64}$/);
+    expect(review.centinelaAdvisoryEndpointSha256).not.toBe(fingerprint);
+    vi.spyOn(review, "centinelaAdvisoryEndpointSha256", "get").mockReturnValue(fingerprint);
+    return endpoint;
+  }
+
   async function setup(count: number, stop: AssistantMessage["stopReason"] = "stop") {
     const context = {
       operationId: "run",
@@ -3550,7 +3561,7 @@ describe("Centinela QA delivery", () => {
       transport: "streamable_http",
       revision: 1,
       secretId: "key",
-      endpoint: "https://jarvis.nodecodex.io/api/v1/mcp/mico",
+      endpoint: await pinFixtureEndpoint(),
     };
     const assignment = {
       ...context,
@@ -3665,11 +3676,19 @@ describe("Centinela QA delivery", () => {
     const connect = vi
       .spyOn(McpSession.prototype, "connectRemote")
       .mockRejectedValue(Error("unexpected"));
-    const endpoint = "https://jarvis.nodecodex.io/api/v1/mcp/mico";
+    const endpoint = await pinFixtureEndpoint();
     const server = { id: "server", transport: "streamable_http", endpoint };
     const assignment = { ...context, server, serverId: server.id, allowAllTools: true };
     for (const invalid of [
-      { ...assignment, server: { ...server, endpoint: `${endpoint}/fake` } },
+      ...[
+        null,
+        endpoint.replace("review.", "other."),
+        endpoint.replace("https:", "http:"),
+        endpoint.replace(".test/", ".test:443/"),
+        `${endpoint}/fake`,
+        `${endpoint}?x=1`,
+      ].map((endpoint) => ({ ...assignment, server: { ...server, endpoint } })),
+      { ...assignment, server: { ...server, networkId: "private" } },
       { ...assignment, server: { ...server, allMicos: true } },
       { ...assignment, server: { ...server, accountWide: true } },
       { ...assignment, botId: "other" },

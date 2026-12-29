@@ -5,6 +5,10 @@ import { z } from "zod";
 import { readCentinelaOptIn } from "./centinela-owner.js";
 
 const centinela = "cmy4zjjjfpbqaqn1vlt4ehyxu";
+// Pin the exact UTF-8 endpoint from the approved connection, including its path.
+// Keep the deployment hostname out of the distributed application.
+export const centinelaAdvisoryEndpointSha256: string =
+  "2c9f8f49ec50a6360e85753282caa713083ef2e8cbbab69e1c6af5ade98b402b";
 const pontApi = "nucleus:pontpay:api";
 const pontWeb = "nucleus:pontpay:web";
 const sha = z.string().regex(/^[0-9a-f]{40}$/);
