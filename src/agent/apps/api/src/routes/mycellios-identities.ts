@@ -15,6 +15,12 @@ const AuthSettings = z.object({
   passkeys_enabled: z.boolean().optional(),
   external: z.object({ google: z.boolean().optional(), twitter: z.boolean().optional() }).partial().optional(),
 });
+const hostedIssuer = new URL("/agent/auth/v1", productBrand.apiBaseUrl).href;
+const UserInfo = z.object({
+  sub: z.string().trim().min(1).max(128),
+  email: z.string().max(320).nullish(),
+  email_verified: z.boolean().nullish(),
+});
 const AuthUser = z.object({
   id: z.string().min(1).max(128).nullish(),
   email: z.string().max(320).nullish(),
@@ -137,6 +143,26 @@ export function mycelliosIdentityRoutes({ authed, deps }: RouterContext) {
         ownedBy(input.expectedUserId, context.actor.userId);
         const base = authority();
         const token = await sessionToken(context.requestHeaders, context.actor.userId);
+        // The public OIDC proxy exposes OAuth and discovery only. Keep the bearer on
+        // that issuer. The web client checks passkey availability with the login provider
+        // before requesting an OTP and matches the fresh proof to this subject and email.
+        if (base === hostedIssuer) {
+          const profile = await read(
+            `${base}/oauth/userinfo`,
+            { authorization: `Bearer ${token}` },
+            UserInfo,
+            USER_RESPONSE_BYTES,
+            context.signal,
+          );
+          const email = z.string().email().safeParse(profile.email);
+          return {
+            available: { google: false, twitter: false },
+            identities: [],
+            ...(profile.email_verified === true && email.success
+              ? { passkeyEnrollment: { subject: profile.sub, email: email.data } }
+              : {}),
+          };
+        }
         const keyOnly = await publicHeaders(context.signal);
         const headers = { ...keyOnly, authorization: `Bearer ${token}` };
         const [settings, { user, identities }] = await Promise.all([
