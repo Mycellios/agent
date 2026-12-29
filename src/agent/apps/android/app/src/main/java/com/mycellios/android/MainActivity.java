@@ -20,6 +20,7 @@ import android.view.WindowManager;
 import android.widget.FrameLayout;
 import android.webkit.*;
 import androidx.webkit.JavaScriptReplyProxy;
+import androidx.webkit.WebSettingsCompat;
 import androidx.webkit.WebViewCompat;
 import androidx.webkit.WebViewFeature;
 import androidx.webkit.ServiceWorkerControllerCompat;
@@ -91,6 +92,14 @@ public class MainActivity extends Activity {
     if(!WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
       fatal("Update Android System WebView or Chrome to use Mycellios.");return;
     }
+    // App mode requires Digital Asset Links. Leave email sign-in available on older providers.
+    try {
+      if (android.os.Build.VERSION.SDK_INT >= 28 && WebViewFeature.isFeatureSupported(WebViewFeature.WEB_AUTHENTICATION)) {
+        WebSettingsCompat.setWebAuthenticationSupport(s, WebSettingsCompat.WEB_AUTHENTICATION_SUPPORT_FOR_APP);
+      }
+    } catch (RuntimeException ignored) {
+      // A provider may reject the optional setting. The page detects WebAuthn support itself.
+    }
     if(WebViewFeature.isFeatureSupported(WebViewFeature.SERVICE_WORKER_SHOULD_INTERCEPT_REQUEST)) {
       ServiceWorkerControllerCompat.getInstance().setServiceWorkerClient(new ServiceWorkerClientCompat(){
         @Override public WebResourceResponse shouldInterceptRequest(WebResourceRequest request){return NavigationPolicy.blockedWorker(request.getUrl().toString())?blockedWorker():null;}
@@ -153,7 +162,10 @@ public class MainActivity extends Activity {
       }
       @Override public WebResourceResponse shouldInterceptRequest(WebView v,WebResourceRequest request){
         String url=request.getUrl().toString();
-        if(!NavigationPolicy.trustedOrigin(url))return null;
+        // shouldOverrideUrlLoading is not called for POST navigations.
+        if(!NavigationPolicy.trustedOrigin(url))return request.isForMainFrame()
+          ? new WebResourceResponse("text/plain","UTF-8",403,"Forbidden",Collections.emptyMap(),new ByteArrayInputStream(new byte[0]))
+          : null;
         if(NavigationPolicy.blockedWorker(url))return blockedWorker();
         if(request.isForMainFrame() && NavigationPolicy.BOOTSTRAP.equals(url)){
           // This document is outside /agent/, so a prior PWA worker cannot replace it.
@@ -205,7 +217,13 @@ public class MainActivity extends Activity {
   }
   private WebResourceResponse blockedWorker(){return new WebResourceResponse("text/javascript","UTF-8",410,"Gone",responseHeaders(),new ByteArrayInputStream(new byte[0]));}
   private byte[] readAsset(String name) throws IOException {try(InputStream input=getAssets().open(name);ByteArrayOutputStream output=new ByteArrayOutputStream()){byte[] buffer=new byte[8192];int count;while((count=input.read(buffer))!=-1)output.write(buffer,0,count);return output.toByteArray();}}
-  private Map<String,String> responseHeaders(){Map<String,String> headers=new HashMap<>();headers.put("Cache-Control","no-store");headers.put("X-Content-Type-Options","nosniff");return headers;}
+  private Map<String,String> responseHeaders(){
+    Map<String,String> headers=new HashMap<>();
+    headers.put("Permissions-Policy","publickey-credentials-create=(self), publickey-credentials-get=(self)");
+    headers.put("Cache-Control","no-store");
+    headers.put("X-Content-Type-Options","nosniff");
+    return headers;
+  }
   private void openExternal(Uri uri){if(!canInteract())return;try{startActivity(new Intent(Intent.ACTION_VIEW,uri).addCategory(Intent.CATEGORY_BROWSABLE));}catch(Exception ignored){}}
   private void fatal(String message){new AlertDialog.Builder(this).setMessage(message).setPositiveButton("Close",(d,w)->finish()).show();}
   private void publishShortcut(){
