@@ -13,7 +13,7 @@ import type { RpcClient } from "../../lib/rpc";
 export function ProactiveLooksSettings({ bots }: { bots: Bot[] }) {
   const { t } = useLingui(), client = useSpaceRpc();
   const proactive = client.proactive;
-  const filterId = useId(), focusId = useId();
+  const filterId = useId(), focusId = useId(), jarvisId = useId();
   const [botId, setBotId] = useState(bots[0]?.id ?? "");
   const selected = bots.some((bot) => bot.id === botId) ? botId : bots[0]?.id ?? "";
   const [loaded, setLoaded] = useState<{ client: RpcClient; botId: string; state: ProactiveLookState } | null>(null);
@@ -58,9 +58,11 @@ export function ProactiveLooksSettings({ bots }: { bots: Bot[] }) {
   const focus = focusDraft ?? state?.focus ?? "";
   const focusDirty = state !== null && focusDraft !== null && focusDraft.trim() !== state.focus;
   const eventSources = state?.eventSources;
+  const jarvisSources = state?.jarvisSources ?? [];
+  const showJarvis = Boolean(state?.jarvisName || jarvisSources.length);
   const paused = !state?.enabled || !!state.pausedReason;
   const eventDisabled = saving || !available || !!state?.unreadable || paused;
-  const sourceNames = { gmail: t`Gmail`, calendar: t`Calendar` };
+  const sourceNames = { gmail: t`Gmail`, calendar: t`Calendar`, jmail: "JMail", jchat: "JChat" };
   const outcomeNames = {
     baseline: t`Starting point recorded`, changed: t`Change detected`, unchanged: t`No change`,
     unavailable: t`Source unavailable`, filtered: t`Skipped by filter`,
@@ -88,17 +90,32 @@ export function ProactiveLooksSettings({ bots }: { bots: Bot[] }) {
     <SettingsRow label={t`How often`}
       control={<OptionSelect aria-label={t`How often`} value={state?.every ?? "daily"} disabled={!state || saving || !available || state.unreadable}
         options={frequencies} onValueChange={(value) => { const every = frequencies.find((item) => item.value === value)?.value; if (every) void change({ every }); }} />} />
-    {eventSources && <>
+    {(eventSources || showJarvis) && <>
       <div className="space-y-1 px-4 py-3">
         <h4 className="text-sm font-medium">{t`Look when something changes`}</h4>
         <p className="text-sm text-muted-foreground">{paused ? t`Event checks are paused while proactive looks are off.` :
           t`Choose which sources this Mico can check for changes.`}</p>
       </div>
-      {(["gmail", "calendar"] as const).map(source => <SettingsRow key={source} layout="inline" label={sourceNames[source]} control={
+      {eventSources && (["gmail", "calendar"] as const).map(source => <SettingsRow key={source} layout="inline" label={sourceNames[source]} control={
         <Switch className="max-md:after:-inset-y-[13px]" aria-label={sourceNames[source]} checked={eventSources.includes(source)}
           disabled={eventDisabled} onCheckedChange={on => void change({
             eventSources: on ? [...eventSources, source] : eventSources.filter(current => current !== source),
           })} />} />)}
+      {showJarvis && <fieldset className="min-w-0 divide-y divide-border">
+        <legend className="w-full break-words px-4 py-2 text-sm font-medium" dir="auto">{state?.jarvisName || "Jarvis"}</legend>
+        {(["jmail", "jchat"] as const).map(source => {
+          const checked = jarvisSources.includes(source);
+          const hasAccess = state?.jarvisAvailable?.includes(source) ?? false;
+          const descriptionId = `${jarvisId}-${source}`;
+          return <SettingsRow key={source} layout="inline" label={sourceNames[source]}
+            description={!hasAccess && <span id={descriptionId}>{t`Check read access in Jarvis.`}</span>}
+            control={<Switch className="max-md:after:-inset-y-[13px]" aria-label={sourceNames[source]}
+              aria-describedby={hasAccess ? undefined : descriptionId} checked={checked}
+              disabled={eventDisabled || (!hasAccess && !checked)} onCheckedChange={on => void change({
+                jarvisSources: on ? [...jarvisSources, source] : jarvisSources.filter(current => current !== source),
+              })} />} />;
+        })}
+      </fieldset>}
       <div className="space-y-2 px-4 py-3">
         <label htmlFor={filterId} className="block text-sm">
           {t`Event filter (optional)`}

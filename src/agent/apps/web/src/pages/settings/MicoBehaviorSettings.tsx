@@ -58,6 +58,7 @@ export function MicoBehaviorSettings({ onProactivity, bots, onBusyChange, onDirt
     { key: "localScripts", title: t`Local scripts`, description: t`Allow scripts on an authorized computer to send messages, run routines, answer questions and allow or deny individual approval requests.` },
     { key: "agentNewChat", title: t`Mico starts new chats`, description: t`In a long personal chat, the Mico can save handoff notes and start fresh context after finishing its task. History is kept.` },
     { key: "showPlan", title: t`Show a plan before long tasks`, description: t`Before a long task, the Mico shows its plan and starts right away. Choose a wait below to get a card with Start and Cancel first. Simple replies stay direct.` },
+    { key: "autoContinue", title: t`Continue unfinished tasks`, description: t`If a step is still open, the Mico can keep working without asking you to continue. It still waits for required approvals. Extra turns may use Credits.` },
   ];
   const backupSettings: Record<MicoBackupKey, { title: string; description: string }> = {
     automaticBackup: { title: t`Switch models automatically`, description: t`When a Mico's provider is unavailable, try the backups saved in Models, then your other connections, one after another.` },
@@ -161,7 +162,7 @@ export function MicoBehaviorSettings({ onProactivity, bots, onBusyChange, onDirt
           const accountInstructions = instructionsDraft ?? savedInstructions;
           if (await save({ kind: "defaults", patch: { accountInstructions } })) setInstructionsDraft(current => current === accountInstructions ? null : current);
         }} />
-      <SettingsGroup title={t`Defaults`}>{settings.map(setting => {
+      <SettingsGroup title={t`Defaults`}>{settings.filter(setting => state.defaults[setting.key] !== undefined).map(setting => {
         const count = rows.filter(bot => effectiveMicoSettings(state.defaults, state.bots.find(item => item.id === bot.id)?.preferences)[setting.key]).length;
         return <SettingsRow key={setting.key} layout="inline" label={setting.title} description={state.defaults[setting.key] ? t`Default: Enabled` : t`Default: Disabled`}
           control={manageOverrides(setting.key, setting.title, count)} />;

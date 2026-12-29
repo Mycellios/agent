@@ -1,5 +1,82 @@
 import { describe, expect, it } from "vitest";
-import { promisesLaterReport, requestsTimedFollowup } from "./finish-check.js";
+import {
+  FINISH_REVIEW_VERSION,
+  finishCheckGap,
+  finishCheckInput,
+  promisesLaterReport,
+  requestsTimedFollowup,
+} from "./finish-check.js";
+
+describe("completion review of a proposed question", () => {
+  it("requires both a concrete gap and an explicit independent step, never an inferred user answer", () => {
+    const next = { verdict: "continue", gap: "Read the existing report." };
+    expect(finishCheckGap(JSON.stringify(next), "question")).toBeUndefined();
+    expect(
+      finishCheckGap(JSON.stringify({ ...next, canProceedWithoutUser: true }), "question"),
+    ).toBe(next.gap);
+    expect(
+      finishCheckGap(
+        JSON.stringify({ ...next, canProceedWithoutUser: true, asksApproval: true }),
+        "question",
+      ),
+    ).toBeUndefined();
+    for (const canProceedWithoutUser of [false, "true", 1, null]) {
+      expect(
+        finishCheckGap(JSON.stringify({ ...next, canProceedWithoutUser }), "question"),
+      ).toBeUndefined();
+    }
+    for (const verdict of ["done", "user", "blocked", "waiting", "unknown"]) {
+      expect(
+        finishCheckGap(
+          JSON.stringify({ ...next, verdict, canProceedWithoutUser: true }),
+          "question",
+        ),
+      ).toBeUndefined();
+    }
+    for (const gap of ["", "   ", "x".repeat(501), false]) {
+      expect(
+        finishCheckGap(JSON.stringify({ ...next, gap, canProceedWithoutUser: true }), "question"),
+      ).toBeUndefined();
+    }
+    expect(finishCheckGap("unreadable", "question")).toBeUndefined();
+  });
+
+  it("requires a bare acknowledgement and a concrete step before continuing a peer assignment", () => {
+    const next = { verdict: "continue", gap: "Read the report." };
+    expect(finishCheckGap(JSON.stringify(next), "acknowledgement")).toBeUndefined();
+    expect(
+      finishCheckGap(JSON.stringify({ ...next, onlyAcknowledgesRequest: true }), "acknowledgement"),
+    ).toBe(next.gap);
+    for (const proof of [
+      { onlyAcknowledgesRequest: false },
+      { onlyAcknowledgesRequest: "true" },
+      { onlyAcknowledgesRequest: true, waitsForUser: true },
+      { canProceedWithoutUser: true },
+    ]) {
+      expect(
+        finishCheckGap(JSON.stringify({ ...next, ...proof }), "acknowledgement"),
+      ).toBeUndefined();
+    }
+  });
+
+  it("provides bounded evidence and the latest steering without giving the reviewer any tools", () => {
+    const input = finishCheckInput({
+      request: "Read the report.",
+      answer: "Which file?",
+      history: [],
+      tools: [],
+      plan: [],
+      mode: "question",
+      availableTools: Array.from({ length: 200 }, (_, index) => `file_${index}`),
+      followUps: ["old", "one", "two", "three", "Stop here."],
+    });
+    const evidence = JSON.parse(input.prompt);
+    expect(evidence.version).toBe(FINISH_REVIEW_VERSION);
+    expect(evidence.availableTools).toHaveLength(96);
+    expect(evidence.followUps).toEqual(["one", "two", "three", "Stop here."]);
+    expect(evidence.tools).toEqual([]);
+  });
+});
 
 describe("requestsTimedFollowup", () => {
   it.each([

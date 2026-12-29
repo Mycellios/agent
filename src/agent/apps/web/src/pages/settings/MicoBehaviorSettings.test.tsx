@@ -26,7 +26,7 @@ import { ProactivitySettings } from "./ProactivitySettings";
 
 let root: Root, el: HTMLDivElement;
 const bots = [{ id: "one", name: "Mico One", color: "green" }, { id: "two", name: "Mico Two", color: "purple" }] as Bot[];
-const initial = (): MicoSettingsState => ({ ownerId: "owner", spaceId: "space", revision: 1, defaults: { localScripts: false, agentNewChat: false, showPlan: false, automaticBackup: false, paidBackup: false, gitCoauthor: true }, bots: [{ id: "one", preferences: {} }, { id: "two", preferences: { showPlan: true } }] });
+const initial = (): MicoSettingsState => ({ ownerId: "owner", spaceId: "space", revision: 1, defaults: { localScripts: false, agentNewChat: false, showPlan: false, autoContinue: true, automaticBackup: false, paidBackup: false, gitCoauthor: true }, bots: [{ id: "one", preferences: {} }, { id: "two", preferences: { showPlan: true } }] });
 beforeEach(() => { Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true }); el = document.createElement("div"); document.body.append(el); root = createRoot(el); delete window.mycelliosDesktop; });
 afterEach(async () => { await act(async () => root.unmount()); el.remove(); });
 const busy = vi.fn();
@@ -49,6 +49,27 @@ it("focuses the override page, explains an empty filter and returns to the same 
   expect(el.querySelector('[role="status"]')?.textContent).toBe("No Micos match your search.");
   await act(async () => back.click());
   expect(document.activeElement).toBe(el.querySelector('[data-mico-setting="showPlan"]'));
+});
+it("lets the owner turn off continuation and keep it on for one Mico", async () => {
+  let state = initial();
+  const updateMicos = vi.fn(async input => {
+    state = { ...state, revision: state.revision + 1, defaults: { ...state.defaults, ...input.patch } };
+    return state;
+  });
+  mocked.client = { preferences: { micos: async () => state, updateMicos } } as unknown as RpcClient;
+  await render();
+  await open("Continue unfinished tasks");
+  expect(document.activeElement?.textContent).toBe("Back to Micos");
+  const toggle = el.querySelector<HTMLButtonElement>('[role=switch][aria-label="Continue unfinished tasks"]')!;
+  expect(toggle.getAttribute("aria-checked")).toBe("true");
+  await act(async () => toggle.click());
+  expect(updateMicos).toHaveBeenLastCalledWith({ kind: "defaults", revision: 1, patch: { autoContinue: false } });
+  const select = el.querySelector<HTMLSelectElement>('[aria-label="Continue unfinished tasks · Mico One"]')!;
+  expect(select.selectedOptions[0]?.textContent).toBe("Default (Disabled)");
+  await act(async () => { select.value = "on"; select.dispatchEvent(new Event("change", { bubbles: true })); });
+  expect(updateMicos).toHaveBeenLastCalledWith({ kind: "bot", revision: 2, botId: "one", key: "autoContinue", value: true });
+  await act(async () => [...el.querySelectorAll("button")].find(button => button.textContent === "Back to Micos")!.click());
+  expect(document.activeElement?.getAttribute("aria-label")).toContain("Continue unfinished tasks");
 });
 it("saves defaults and inheritance with the loaded revision; bulk changes target one preference", async () => {
   let state = initial();
@@ -110,7 +131,7 @@ it("cannot show prior account/Space settings or accept late responses after a sc
   let resolve!: (state: MicoSettingsState) => void;
   mocked.client = { preferences: { micos: () => new Promise<MicoSettingsState>(r => { resolve = r; }) } } as unknown as RpcClient;
   await render();
-  mocked.client = { preferences: { micos: async () => ({ ...initial(), bots: [] }) } } as unknown as RpcClient;
+  mocked.client = { preferences: { micos: async () => ({ ...initial(), defaults: { ...initial().defaults, autoContinue: false }, bots: [] }) } } as unknown as RpcClient;
   await render(); await act(async () => resolve({ ...initial(), defaults: { ...initial().defaults, showPlan: true } }));
   expect(el.textContent).not.toContain("Default: Enabled");
 });

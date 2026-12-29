@@ -270,6 +270,18 @@ export function createApp(overrides: CreateAppOverrides = {}): Promise<AppHandle
   return runAsSystem("api startup and background work", () => buildApp(overrides));
 }
 
+// Desktop runs scheduled jobs in the API process. A wake-up and the later
+// verification of the same change must use the same owner-bound MCP connector.
+export function createApiJobRuntime(
+  mcp: McpConnector,
+  runs: Omit<Parameters<typeof createRunExecutor>[0], "mcp">,
+  handlers: Omit<Parameters<typeof createBackgroundJobHandlers>[0], "executor" | "mcp">,
+) {
+  const executor = createRunExecutor({ ...runs, mcp });
+  const jobHandlers = createBackgroundJobHandlers({ ...handlers, executor, mcp });
+  return { executor, jobHandlers };
+}
+
 type CreateAppOverrides = Partial<AppEnv> & {
   developmentDive?: Partial<Record<"MYCELLIOS_DIVE_USER_ID" | "MYCELLIOS_DIVE_API_KEY", string>>;
   prisma?: PrismaClient;
@@ -676,7 +688,7 @@ async function buildApp(overrides: CreateAppOverrides): Promise<AppHandles> {
   const codexCatalog = new CodexCatalogCache();
   // models.dev describes models newer than the bundled Pi list; warm it in the background.
   void modelsDevCatalog.read(0);
-  const executor = createRunExecutor({
+  const { executor, jobHandlers } = createApiJobRuntime(mcp, {
     // In-process runs (self-host) reach this API's own tab-sharing route.
     chromeTabs: process.env.MYCELLIOS_BROWSER_TABS_ENABLED !== "false"
       ? browserTabsClient(
@@ -735,10 +747,7 @@ async function buildApp(overrides: CreateAppOverrides): Promise<AppHandles> {
     web: createWebProvider(),
     cloudAgent,
     shutdownSignal: shutdown.signal,
-  });
-
-  const jobHandlers = createBackgroundJobHandlers({
-    executor,
+  }, {
     prisma,
     sandbox,
     home,

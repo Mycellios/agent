@@ -9426,8 +9426,14 @@ msgstr "Gmail"
 msgid "Calendar"
 msgstr "Agenda"
 
-msgid "Gmail and Calendar"
-msgstr "Gmail en Agenda"
+msgid "Multiple sources"
+msgstr "Meerdere bronnen"
+
+msgid "Check read access in Jarvis."
+msgstr "Controleer de leestoegang in Jarvis."
+
+msgid "Check a new chat message"
+msgstr "Bekijk een nieuw chatbericht"
 
 msgid "Starting point recorded"
 msgstr "Startpunt opgeslagen"
@@ -9623,6 +9629,23 @@ msgstr "Server opgeslagen. De lijst kon niet worden vernieuwd."
 #: src/pages/McpServersOverlay.tsx
 msgid "Paste an HTTPS URL without credentials or query parameters, or JSON for one HTTP server with an optional Bearer token."
 msgstr "Plak een HTTPS-URL zonder inloggegevens of queryparameters, of JSON voor één HTTP-server met een optioneel Bearer-token."
+
+#: src/pages/settings/MicoBehaviorSettings.tsx
+msgid "Continue unfinished tasks"
+msgstr "Onvoltooide taken voortzetten"
+
+#: src/pages/settings/MicoBehaviorSettings.tsx
+msgid "If a step is still open, the Mico can keep working without asking you to continue. It still waits for required approvals. Extra turns may use Credits."
+msgstr "Als er nog stappen openstaan, kan de Mico verder werken zonder te vragen of je door wilt gaan. De Mico wacht nog steeds op vereiste goedkeuringen. Extra beurten kunnen Credits kosten."
+
+#. js-lingui-explicit-id
+#: src/lib/model-catalog.ts
+msgid "Persistent"
+msgstr "Aanhoudend"
+
+#: src/pages/shell/chat-header-model.tsx
+msgid "Persistent lets Codex work for hours and may use more quota."
+msgstr "In deze modus kan Codex urenlang doorwerken en meer van je quotum gebruiken."
 
 #: src/pages/SettingsOverlay.tsx
 msgid "Micos and tools"

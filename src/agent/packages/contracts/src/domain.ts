@@ -72,6 +72,9 @@ export const ThinkingLevelSchema = z.enum([
   "max",
 ]);
 export type ThinkingLevel = z.infer<typeof ThinkingLevelSchema>;
+/** Only a native Codex model that advertises this effort can run a persistent turn. */
+export const CodexThinkingLevelSchema = ThinkingLevelSchema.or(z.literal("persistent"));
+export type CodexThinkingLevel = z.infer<typeof CodexThinkingLevelSchema>;
 
 export { AGENT_SECRET_NAME_PATTERN };
 
@@ -122,11 +125,23 @@ export function acpRegistryEngine(agentId: string): AcpAgentEngine | undefined {
 export const NativeCodexConfigSchema = z.object({
   /** Codex, Claude Code and OpenCode models, or one an ACP CLI's session listed (Gemini CLI, Cursor, Kimi Code). */
   modelId: z.string().trim().min(1).max(200).nullable().optional(),
-  thinkingLevel: ThinkingLevelSchema.nullable().optional(),
+  thinkingLevel: CodexThinkingLevelSchema.nullable().optional(),
   fastMode: z.boolean().optional(),
   /** Claude Code on the owner's PC loads their personal CLI configuration (instructions, hooks, skills). */
   userSettings: z.boolean().optional(),
 });
+
+// The previous release strips unknown fields but rejects an unfamiliar thinkingLevel
+// when listing Micos or restoring a lease. Only persisted JSON uses this representation.
+export const StoredNativeCodexConfigSchema = NativeCodexConfigSchema.extend({
+  persistentEffort: z.literal(true).optional(),
+}).transform(({ persistentEffort, ...config }) => persistentEffort && config.thinkingLevel == null
+  ? { ...config, thinkingLevel: "persistent" as const } : config);
+export function storeNativeCodexConfig(config: z.infer<typeof NativeCodexConfigSchema> | null | undefined) {
+  if (config?.thinkingLevel !== "persistent") return config ?? null;
+  const { thinkingLevel: _effort, ...rest } = config;
+  return { ...rest, persistentEffort: true as const };
+}
 
 /** One model a signed-in native CLI reported for its account. */
 export const NativeEngineModelSchema = z.object({

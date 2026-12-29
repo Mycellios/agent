@@ -14,6 +14,7 @@ run("--test", "scripts/production-preview.test.mjs", "scripts/production-preview
 run("node_modules/vitest/vitest.mjs", "run", "--maxWorkers=1",
   "apps/web/src/pages/DevPair.test.tsx", "apps/web/src/lib/sign-in-next.test.ts",
   "apps/web/src/hosted-login/passkey.test.ts", "packages/auth/src/oidc.test.ts",
+  "packages/auth/src/session-read-limit.test.ts",
   "apps/web/src/components/HelpMenu.test.tsx", "apps/web/src/lib/github-star-prompt.test.ts",
   "apps/web/src/lib/client-update.test.ts", "apps/desktop/src/release-workflow.test.ts",
   "apps/desktop/src/windows-update-policy.test.ts", "apps/desktop/src/update-preferences.test.ts",

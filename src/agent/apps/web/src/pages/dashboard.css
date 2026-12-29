@@ -1387,3 +1387,39 @@
     text-align: end;
   }
 }
+
+.dashboard-split {
+  & .mico-panel {
+    flex: 1;
+  }
+  & [data-panel="dashboard-chat"]:not([data-panel-open]) {
+    visibility: hidden;
+  }
+  & .dashboard-chat {
+    width: calc(var(--panel-width) - 1px);
+    min-width: 319px;
+    background: var(--background);
+  }
+  & .dashboard-chat .rk-composer {
+    padding-inline: 12px;
+    padding-bottom: max(12px, env(safe-area-inset-bottom));
+  }
+  & .dashboard-chat [data-message-role] {
+    overflow-wrap: anywhere;
+    flex-shrink: 0;
+  }
+  & .dashboard-chat [data-message-role="bot"] {
+    line-height: 1.6;
+  }
+}
+@media (width < 768px) {
+  .dashboard-split[data-chat-open] > .mico-panel {
+    visibility: hidden;
+    pointer-events: none;
+  }
+  .dashboard-split .dashboard-chat {
+    width: 100vw;
+    max-width: 100vw;
+    min-width: 0;
+  }
+}

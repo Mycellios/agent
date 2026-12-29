@@ -9229,8 +9229,14 @@ msgstr "Gmail"
 msgid "Calendar"
 msgstr "कैलेंडर"
 
-msgid "Gmail and Calendar"
-msgstr "Gmail और कैलेंडर"
+msgid "Multiple sources"
+msgstr "कई स्रोत"
+
+msgid "Check read access in Jarvis."
+msgstr "Jarvis में पढ़ने की अनुमति जाँचें।"
+
+msgid "Check a new chat message"
+msgstr "चैट में आया नया संदेश देखें"
 
 msgid "Starting point recorded"
 msgstr "शुरुआती स्थिति दर्ज की गई"
@@ -9426,6 +9432,23 @@ msgstr "सर्वर सहेज लिया गया। सूची र�
 #: src/pages/McpServersOverlay.tsx
 msgid "Paste an HTTPS URL without credentials or query parameters, or JSON for one HTTP server with an optional Bearer token."
 msgstr "बिना क्रेडेंशियल या क्वेरी पैरामीटर वाला HTTPS URL पेस्ट करें या किसी एक HTTP सर्वर का JSON पेस्ट करें। Bearer टोकन वैकल्पिक है।"
+
+#: src/pages/settings/MicoBehaviorSettings.tsx
+msgid "Continue unfinished tasks"
+msgstr "अधूरे काम जारी रखें"
+
+#: src/pages/settings/MicoBehaviorSettings.tsx
+msgid "If a step is still open, the Mico can keep working without asking you to continue. It still waits for required approvals. Extra turns may use Credits."
+msgstr "अगर कोई चरण बचा है तो Mico आपसे दोबारा पूछे बिना काम जारी रख सकता है। ज़रूरी मंज़ूरी के लिए वह अब भी इंतज़ार करेगा। अतिरिक्त चरणों में क्रेडिट खर्च हो सकते हैं।"
+
+#. js-lingui-explicit-id
+#: src/lib/model-catalog.ts
+msgid "Persistent"
+msgstr "निरंतर"
+
+#: src/pages/shell/chat-header-model.tsx
+msgid "Persistent lets Codex work for hours and may use more quota."
+msgstr "इस मोड में Codex कई घंटों तक काम कर सकता है और ज़्यादा कोटा इस्तेमाल कर सकता है।"
 
 #: src/pages/SettingsOverlay.tsx
 msgid "Micos and tools"

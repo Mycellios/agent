@@ -3,7 +3,7 @@ import { routineDashboardTargets, routineDashboardTool, updateRoutineDashboard }
 import { dashboardToolHelp, lookupDashboard, saveDashboardEntry } from "./dashboard.js";
 import { privateRoutineSummary } from "./routine-private-source.js";
 import { reviewChanges } from "./proactive-event-check.js";
-import { connectorSource, currentLook, immediateLook, LOOK_TRIAGE, lookFields, lookMayNotify, lookReceipt, type LookSource } from "./look-attention.js";
+import { connectorSource, currentLook, immediateLook, JARVIS_TRIAGE, jarvisLookFields, LOOK_TRIAGE, lookFields, lookMayNotify, lookReceipt, type LookSource } from "./look-attention.js";
 import { centinelaReviewInstruction } from "./centinela-review.js";
 import { followUpJob } from "@mycellios/adapter-kit";
 import { followUpContext, followUpsOn } from "./follow-ups.js";
@@ -27,9 +27,10 @@ import { taskSpecialty } from "./automatic-ranking.js";
 import { automaticBackupChain, automaticModeOrder, automaticMycelliosRoutes, loadBackupConnections, type AutomaticMycellios } from "./automatic-backups.js";
 import { DEFAULT_PLAN_AUTO_START_SECONDS, effectiveMicoSettings, readMicoOverrides, isMycelliosBaseUrl, isTaskConversation, readMicoDefaults, SHARED_MICO_PAYER_ERROR } from "@mycellios/contracts";
 import { reservePendingBackup } from "@mycellios/db";
+import { StoredNativeCodexConfigSchema, storeNativeCodexConfig } from "@mycellios/contracts";
 import { creditBackup } from "./pending-backup.js";
 import { pcSessionEngine, pcSessionRoutes, routeLabel } from "./pc-session.js";
-import { managedAutomaticIds, managedBackupIds, readMycelliosModelLimits } from "./mycellios-model-limits.js";
+import { type managedAutomaticIds, managedBackupIds, readMycelliosModelLimits } from "./mycellios-model-limits.js";
 import { boundedLateInput, recallDeadlineMsFromEnv, ttlMemo, WarmTurnContext, warmTurnContextOptionsFromEnv } from "./warm-turn-context.js";
 import { uncachedSecretStore, withSecretLoadCache } from "./secret-load-cache.js";
 import { executeHostedAppTool } from "./hosted-app-tools.js";
@@ -591,7 +592,7 @@ import { failoverCandidates, isBackupApprovalMessage, movesWithoutChoice, permit
 
 export { selectRunConnections } from "./connection-context.js";
 
-import { RUN_STALL_IN_TOOL_MS, RUN_STALL_MS, withRuntimeCleanup } from "./runtime-stream.js";
+import { CODEX_PERSISTENT_STALL_MS, RUN_STALL_IN_TOOL_MS, RUN_STALL_MS, withRuntimeCleanup } from "./runtime-stream.js";
 import { isNativeProcessWaitText } from "./native-process-slots.js";
 import {
   cancelScheduleFromTool,
@@ -4956,11 +4957,19 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
               )
             : Promise.resolve(null),
         );
-        const composioRows = storedConnections.filter(
+        const personRequestedRoutineRun = isPersonRequestedRoutineRun(run);
+        const scheduledLook = lookRun && !personRequestedRoutineRun;
+        const eventLook = scheduledLook && run.clientNonce?.startsWith("look-event:");
+        const selection = lookRun ? readMicoOverrides(bot.micoPreferences).proactive : undefined;
+        // Signal reviews receive only verified records. With just Jarvis selected,
+        // periodic looks can still follow up on notes without using a second inbox.
+        const fixedSources = eventLook || Boolean(selection?.jarvisSources?.length && !selection.eventSources?.length);
+        const runConnections = fixedSources ? [] : storedConnections;
+        const composioRows = runConnections.filter(
           (connection) => connection.connectorId === "composio",
         );
         const liveSlugsPromise = startedEarly(() =>
-          needsLivePluginSync(composioRows)
+          !fixedSources && needsLivePluginSync(composioRows)
             ? loadLivePluginSlugs(deps.listConnectedPluginSlugs, run.userId).then(async (listing) => {
                 if (!listing.ok) return [] as string[];
                 await persistLivePluginConnections(deps.prisma, run, composioRows, listing.slugs).catch(
@@ -5025,7 +5034,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
         detachShutdown = () => deps.shutdownSignal?.removeEventListener("abort", onShutdown);
         const connectedComposio = mergeConnectedPlugins(composioRows, await liveSlugsPromise);
         const connectedPlugins = selectRunConnections(
-          storedConnections,
+          runConnections,
           connectedComposio.map((connection) => connection.provider),
         );
         const { ownedRoutine, ownedWorkflow, externalWebhook } = await ownedThreadPromise;
@@ -5129,7 +5138,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
           }),
         );
         const micoOwnerPromise = startedEarly(() =>
-          deps.prisma.user.findUniqueOrThrow({ where: { id: run.userId }, select: { micoDefaults: true, automaticModel: true } }),
+          deps.prisma.user.findUniqueOrThrow({ where: { id: run.userId }, select: { micoDefaults: true, automaticModel: true, autoContinue: true } }),
         );
         const answerFieldsPromise = startedEarly(() =>
           ownedWorkflow ? workflowAnswerFields(deps.prisma, run, thread) : Promise.resolve(undefined),
@@ -5161,7 +5170,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
         observeLiveActivity(deps, { userId: run.userId, threadId: thread.id, runId });
 
         // A member's turn reaches none of the owner's connected accounts or tool servers.
-        const discoveredPromise = deps.connector && !memberRun && !reviewRun && !briefRun && !loopsRun
+        const discoveredPromise = deps.connector && !fixedSources && !memberRun && !reviewRun && !briefRun && !loopsRun
           ? deps.connector.discoverTools(context)
           : Promise.resolve([]);
         // Taken in the recall stage below; a setup step that fails first must not leave its
@@ -5248,15 +5257,14 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
           peerMessage?.intent,
           peerMessage?.repliesToRequest,
         );
-        const personRequestedRoutineRun = isPersonRequestedRoutineRun(run);
-        const scheduledLook = lookRun && !personRequestedRoutineRun;
         let lookUrgent = false;
-        const eventLook = scheduledLook && run.clientNonce?.startsWith("look-event:");
         const changes = eventLook ? await reviewChanges(deps,run).catch(()=>undefined) : null;
         if (eventLook && !changes) {
           await quietRunBeforeTurn(deps, run, {attemptId: attempt.id, workerId, fence, live:true, sourceUnavailable: changes === undefined});
           return;
         }
+        const hasJarvisMessages = changes?.hasJarvisMessages === true;
+        const attentionFields = hasJarvisMessages ? jarvisLookFields : lookFields;
         let lookSource: LookSource | undefined = changes?.source;
         // An evening check, scheduled or Run now, ends quiet on an exact NO_RESPONSE (phase 5).
         const allowSilentEmptyRun =
@@ -5266,7 +5274,10 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
           (runAllowsSilentEmpty(run.trigger) && !personRequestedRoutineRun);
         const finishCheck = memberRun || thread.groupId || thread.externalConversationId || messagingChannelRun
           ? undefined
+          : (run.trigger === "user" || run.trigger === "agent_task") && isTaskConversation(thread, bot.id) ? "task"
           : run.trigger === "user" ? "interactive"
+          : run.trigger === "bot_message" && peerMessage?.intent === "request" && peerMessage.returnToMessageId
+            ? "peer-request"
           : run.trigger === "task_return" || (run.trigger === "bot_message" && peerMessage?.repliesToRequest)
             ? "returned-work" : undefined;
         const emptyResponseText = peerMessage
@@ -5295,7 +5306,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
         // ACP CLIs (Gemini CLI, Cursor, Kimi Code) take only a model their session listed.
         const nativeConfig = agentEngine === "codex" || agentEngine === "claude" || agentEngine === "opencode" ||
           agentEngine === "gemini" || agentEngine === "cursor" || agentEngine === "kimi"
-          ? turnModel ? turnModel.nativeConfig : leaseTarget.nativeConfig as AgentRunRequest["nativeConfig"]
+          ? turnModel ? turnModel.nativeConfig : leaseTarget.nativeConfig == null ? null : StoredNativeCodexConfigSchema.parse(leaseTarget.nativeConfig)
           : null;
         const selected = turnModel
           ? { provider: turnModel.provider, id: turnModel.modelId, credential: overrideCredential, thinkingLevel: turnModel.thinkingLevel }
@@ -5685,7 +5696,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
             data: {
               ...(!run.modelPinned ? { modelProvider: runModelProvider, modelId: runModelId } : {}),
               ...(captureModel ? { modelExecution: {
-                agentEngine, nativeConfig: nativeConfig ?? null, provider: runModelProvider,
+                agentEngine, nativeConfig: storeNativeCodexConfig(nativeConfig), provider: runModelProvider,
                 modelId: runModelId, credentialId: resolved.ownCredential ? credential?.id ?? null : null,
                 thinkingLevel: effectiveThinkingLevel,
               } } : {}),
@@ -5734,9 +5745,10 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
         // member's words are never the owner's: their turn starts as outside content.
         const ownerStartedRun = !memberRun && isOwnerStartedRun(run.trigger, sourceMessage?.role === "user");
         const micoOwner = await micoOwnerPromise;
+        const micoSettings = effectiveMicoSettings(micoOwner.micoDefaults, bot.micoPreferences);
         // Account/Space default inherited by every Mico, unless the Mico overrides it.
         const automaticBackup = !restrictedRun && !thread.groupId && !thread.externalConversationId &&
-          effectiveMicoSettings(micoOwner.micoDefaults, bot.micoPreferences).automaticBackup === true;
+          micoSettings.automaticBackup === true;
 
         // The PC can disappear before provisionKind answers, even on a later lease. Only a
         // saved final segment can wait through an outage without spending setup attempts.
@@ -6288,10 +6300,10 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
           ...(answerFields?.length && !disabledBuiltinTools.has(workflowAnswerEffect) ? [workflowAnswerTool(answerFields)] : []),
           ...(canCreateWebhookRoutine && !disabledBuiltinTools.has("schedule_create")
             ? [createWebhookRoutineTool] : []),
-          ...(effectiveMicoSettings(micoOwner.micoDefaults, bot.micoPreferences).agentNewChat && run.trigger === "user" && thread.botId === bot.id && !thread.groupId && !disabledBuiltinTools.has("start_new_chat") ? [agentNewChatTool] : []),
+          ...(micoSettings.agentNewChat && run.trigger === "user" && thread.botId === bot.id && !thread.groupId && !disabledBuiltinTools.has("start_new_chat") ? [agentNewChatTool] : []),
           // The plan card follows the Mico's "Show a plan before long tasks" preference in direct user chats.
           // The pausing card only when the owner chose a wait; by default the plan never holds the work.
-          ...(effectiveMicoSettings(micoOwner.micoDefaults, bot.micoPreferences).showPlan && planWaitSeconds !== 0 &&
+          ...(micoSettings.showPlan && planWaitSeconds !== 0 &&
             run.trigger === "user" && thread.botId === bot.id && !thread.groupId ? [planCardTool] : []),
           ...(linkedCards.length ? [routineDashboardTool] : []),
           ...selectBuiltinToolsForRun({
@@ -6336,7 +6348,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
           .filter((tool) => !briefRun || MORNING_BRIEF_TOOL_NAMES.has(tool.name))
           .filter((tool) => !loopsRun || OPEN_LOOPS_TOOL_NAMES.has(tool.name))
           .map(tool => scheduledLook && (tool.name === "scratchpad_add" || tool.name === "scratchpad_update")
-            ? { ...tool, inputSchema: { ...tool.inputSchema, properties: { ...tool.inputSchema.properties as object, ...lookFields } } }
+            ? { ...tool, inputSchema: { ...tool.inputSchema, properties: { ...tool.inputSchema.properties as object, ...attentionFields } } }
             : tool)
           .map(tool => tool.name === "shell" && (desktopToolGrant || nativeNodeStdin) ? {
           ...tool,
@@ -6352,7 +6364,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
             },
           },
         } : tool);
-        const exposedConnectorTools = memberRun || briefRun || loopsRun || eventLook
+        const exposedConnectorTools = memberRun || briefRun || loopsRun || fixedSources
           ? []
           : discovered.filter(
               (tool) => !builtinAgentTools.some((builtin) => builtin.name === tool.name) &&
@@ -9529,7 +9541,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
               notes: args.notes !== undefined ? String(args.notes) : undefined,
             }, { openLoopOnly: loopsRun });
             if (scheduledLook && "item" in created && created.item?.status === "open")
-              lookUrgent ||= immediateLook(args, Date.now());
+              lookUrgent ||= immediateLook(args, Date.now(), hasJarvisMessages);
             if ("item" in created && ownerStartedRun)
               await ensurePendingReviewRoutine(deps, {
                 spaceId: run.spaceId,
@@ -9557,7 +9569,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
               notes: args.notes !== undefined ? String(args.notes) : undefined,
             }, { openLoopOnly: loopsRun });
             if (scheduledLook && "item" in updated && updated.item?.status === "open")
-              lookUrgent ||= immediateLook(args, Date.now());
+              lookUrgent ||= immediateLook(args, Date.now(), hasJarvisMessages);
             return finish(updated);
           }
           if (name === "scratchpad_complete") {
@@ -11420,6 +11432,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
             : undefined,
           changes?.prompt,
           scheduledLook ? LOOK_TRIAGE : undefined,
+          hasJarvisMessages ? JARVIS_TRIAGE : undefined,
           pcWaitNote,
           hostStopInstruction,
           ownerRequestSpanish
@@ -11523,7 +11536,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
         }
         const configuredBackups = fallbackModels;
         // "Allow paid backups": automatic routes that bill may be used without asking.
-        const allowPaidBackup = effectiveMicoSettings(micoOwner.micoDefaults, bot.micoPreferences).paidBackup === true;
+        const allowPaidBackup = micoSettings.paidBackup === true;
         if (automaticBackup && backupListKnown) {
           try {
             fallbackModels = automaticBackupChain({
@@ -12157,6 +12170,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
               workState: task.workPlan,
               waitingForTasks: awaitingDelegatedWork || awaitingEvent || awaitingPeerReplies,
               finishCheck,
+              ...((bot.autoContinue ?? micoOwner.autoContinue) === false ? { autoContinue: false } : {}),
               ...(closesOwnerRequest() ? { closingReport: true as const } : {}),
               saveWorkState: (state) => saveWorkState(deps.prisma, { ...run, leaseOwner: workerId, leaseFence: fence },
                 JSON.parse(redactSecrets(JSON.stringify(state), runSecrets))),
@@ -12667,6 +12681,8 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
           // Pauses wait without a limit, and so does a turn that waits for its PC: before anything
           // arrives from a PC-routed turn (the relay and the PC's engine slots) or while it waits
           // for a slot there. Inside a tool, a background wait or a helper's work it waits longer.
+          const persistentCodexTurn = () =>
+            agentEngine === "codex" && nativeConfig?.thinkingLevel === "persistent" && !startingBackupModel;
           const stallWatch = {
             limitMs: (last: AgentRuntimeEvent | undefined) => {
               if (approvalPausePending || restartPausePending || pcPausePending || desktopUpdateRequested) return null;
@@ -12674,11 +12690,16 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
               if (last.type === "progress" && isNativeProcessWaitText(last.text)) return null;
               if (last.type === "tool" || (last.type === "progress" && last.waiting === "background") || runningHelpers.size)
                 return RUN_STALL_IN_TOOL_MS;
-              return RUN_STALL_MS;
+              return persistentCodexTurn() ? CODEX_PERSISTENT_STALL_MS : RUN_STALL_MS;
             },
           };
           let takeoverBlocked = false;
           for await (const event of withRuntimeCleanup(runtimeEvents, runAbortController, stallWatch)) {
+            // Only the watchdog consumes clock markers. A rejected turn/start still permits
+            // fallback. A tool result preserves the tool's evidence and repeated-call guards.
+            if (event.type === "progress" && event.text === "" && event.activity === true && !event.waiting &&
+                persistentCodexTurn() && (event.nativeClock === "turn-start" ||
+                  (event.nativeClock === "tool-finished" && turnStarted))) continue;
             turnStarted = true;
             // Retry notices are not model output. Never clear a previous sign of real work.
             if (event.type === "usage") {
@@ -13665,7 +13686,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
                   data: {
                     status: "queued", wakeAt, leaseOwner: null, leaseExpiresAt: null,
                     modelExecution: {
-                      agentEngine, nativeConfig: nativeConfig ?? null, provider: runModelProvider, modelId: runModelId,
+                      agentEngine, nativeConfig: storeNativeCodexConfig(nativeConfig), provider: runModelProvider, modelId: runModelId,
                       credentialId: resolved.ownCredential ? credential?.id ?? null : null,
                       thinkingLevel: effectiveThinkingLevel,
                       quotaResume: { checkpoint: Boolean(snapshot), ...(channelIdentityId ? { channelIdentityId } : {}) },

@@ -1,4 +1,4 @@
-import type { AgentRuntimeEvent } from "@mycellios/adapter-kit";
+import type { AgentRunRequest, AgentRuntimeEvent } from "@mycellios/adapter-kit";
 import type { MessageBlock } from "@mycellios/contracts";
 import { isStalledRunError } from "@mycellios/core";
 import type { AppendEventInput, Prisma } from "@mycellios/db";
@@ -7,6 +7,7 @@ import { describe, expect, it, vi } from "vitest";
 import type * as ComputerLifecycleModule from "./computer-lifecycle.js";
 import type * as RuntimeStreamModule from "./runtime-stream.js";
 import { createRunExecutor } from "./executor.js";
+import { nativeAgentProtocolError, withNativeQuotaReset } from "./native-agent-errors.js";
 
 vi.mock("./computer-lifecycle.js", async (importOriginal) => ({
   ...(await importOriginal<typeof ComputerLifecycleModule>()),
@@ -22,7 +23,7 @@ vi.mock("./runtime-stream.js", async (importOriginal) => ({
 }));
 
 /** One person-started turn with a fake runtime; returns how it ended. */
-async function turn(events: (signal: AbortSignal) => AsyncGenerator<AgentRuntimeEvent>) {
+async function turn(events: (signal: AbortSignal, request: AgentRunRequest) => AsyncGenerator<AgentRuntimeEvent>, persistent = false) {
   const run = {
     id: "run-1",
     botId: "bot-1",
@@ -47,7 +48,7 @@ async function turn(events: (signal: AbortSignal) => AsyncGenerator<AgentRuntime
           : empty,
     });
   const prisma = withEmptyModels({
-    user: { findUniqueOrThrow: async () => ({ micoDefaults: {} }), findUnique: vi.fn(async () => null) },
+    user: { findUniqueOrThrow: async () => ({ micoDefaults: { automaticBackup: true } }), findUnique: vi.fn(async () => null) },
     run: {
       findUnique: vi.fn(async () => run),
       findUniqueOrThrow: vi.fn(async () => run),
@@ -62,12 +63,15 @@ async function turn(events: (signal: AbortSignal) => AsyncGenerator<AgentRuntime
     bot: {
       findUniqueOrThrow: vi.fn(async () => ({
         id: run.botId,
+        userId: run.userId,
+        spaceId: run.spaceId,
         name: "Assistant",
         title: "Assistant",
         description: "Test assistant",
         modelProvider: null,
         modelId: null,
         thinkingLevel: null,
+        ...(persistent ? { agentEngine: "codex", nativeConfig: { persistentEffort: true } } : {}),
         computerId: "computer-1",
         computerSwitching: false,
         memoryScope: null,
@@ -77,6 +81,7 @@ async function turn(events: (signal: AbortSignal) => AsyncGenerator<AgentRuntime
       findFirst: vi.fn(async () => ({ name: "Assistant", taskConcurrency: 4, agentEngine: "pi" })),
     },
     attempt: {
+      count: vi.fn(async () => 1),
       create: vi.fn(async () => ({ id: "attempt-1" })),
       update: vi.fn(),
       updateMany: vi.fn(async () => ({ count: 1 })),
@@ -150,9 +155,9 @@ async function turn(events: (signal: AbortSignal) => AsyncGenerator<AgentRuntime
     prisma,
     runtime: {
       describe: () => ({ capabilities: { scripted: false } }),
-      run: (_request: unknown, context: { signal: AbortSignal }) => {
+      run: (request: AgentRunRequest, context: { signal: AbortSignal }) => {
         context.signal.addEventListener("abort", () => { aborted = true; });
-        return events(context.signal);
+        return events(context.signal, request);
       },
     },
     sandbox: {
@@ -184,6 +189,62 @@ const never = (signal: AbortSignal) =>
   new Promise<void>((resolve) => signal.addEventListener("abort", () => resolve(), { once: true }));
 
 describe("stall cut", () => {
+  it.each([false, true])("allows a backup on a persistent Codex quota refusal only before real work (output %s)", async output => {
+    const reset = Date.now() + 3_600_000;
+    const switchModel = vi.fn(async () => undefined);
+    const { finalized } = await turn(async function* (_signal, request) {
+      if (request.agentEngine === "codex") {
+        request.fallbackModels = [{ provider: "fixture", id: "backup" }];
+        request.resolveFallbackModel = async (provider, id) => ({ ...request.model, provider, id });
+        request.onModelChange = switchModel;
+        yield { type: "progress", text: "", activity: true, nativeClock: "turn-start" };
+        if (output) {
+          yield { type: "text", text: "Already started." };
+          yield { type: "progress", text: "", activity: true, nativeClock: "turn-start" };
+        }
+        throw withNativeQuotaReset(nativeAgentProtocolError({ code: "insufficient_quota" }, "refused"), reset);
+      }
+      yield { type: "text", text: "Backup completed." };
+      yield { type: "done" };
+    }, true);
+    if (output) {
+      expect(switchModel).not.toHaveBeenCalled();
+      expect(finalized?.outcome).toBe("failed");
+    } else {
+      expect(switchModel).toHaveBeenCalledExactlyOnceWith("fixture", "backup", undefined, undefined, reset);
+      expect(JSON.stringify(finalized?.blocks)).toContain("Backup completed.");
+    }
+  });
+  it("keeps a stalled tool on the tool deadline even with persistent reasoning", async () => {
+    const { finalized, aborted } = await turn(async function* (signal) {
+      yield { type: "tool", name: "shell", args: { command: "npm test" }, executionId: "call-1" };
+      await never(signal);
+    }, true);
+    expect(aborted).toBe(true);
+    expect(isStalledRunError(finalized?.error)).toBe(true);
+  }, 6_000);
+  it("resumes persistent reasoning past the tool deadline after a tool finishes", async () => {
+    const { finalized, aborted } = await turn(async function* () {
+      yield { type: "tool", name: "shell", args: { command: "npm test" }, executionId: "call-1" };
+      yield { type: "progress", text: "", activity: true, nativeClock: "tool-finished" };
+      await new Promise(resolve => setTimeout(resolve, 2_150));
+      yield { type: "text", text: "Checked the results." };
+      yield { type: "done" };
+    }, true);
+    expect(aborted).toBe(false);
+    expect(JSON.stringify(finalized?.blocks)).toContain("Checked the results.");
+  }, 6_000);
+  it("allows a persistent Codex turn to stay silent past the ordinary deadline", async () => {
+    const { finalized, aborted } = await turn(async function* () {
+      yield { type: "progress", text: "", activity: true, nativeClock: "turn-start" };
+      await new Promise(resolve => setTimeout(resolve, 150));
+      yield { type: "text", text: "Verified." };
+      yield { type: "done" };
+    }, true);
+    expect(aborted).toBe(false);
+    expect(finalized?.outcome).not.toBe("failed");
+    expect(JSON.stringify(finalized?.blocks)).toContain("Verified.");
+  });
   it("fails a turn that sends nothing for too long, with a reason the next turn and the person can read", async () => {
     const { finalized, aborted } = await turn(async function* (signal) {
       yield { type: "text", text: "Checking the build." };

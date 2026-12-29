@@ -9228,8 +9228,14 @@ msgstr "Gmail"
 msgid "Calendar"
 msgstr "캘린더"
 
-msgid "Gmail and Calendar"
-msgstr "Gmail 및 캘린더"
+msgid "Multiple sources"
+msgstr "여러 출처"
+
+msgid "Check read access in Jarvis."
+msgstr "Jarvis에서 읽기 권한을 확인하세요."
+
+msgid "Check a new chat message"
+msgstr "새 채팅 메시지 확인"
 
 msgid "Starting point recorded"
 msgstr "초기 상태 저장됨"
@@ -9425,6 +9431,23 @@ msgstr "서버를 저장했지만 목록을 새로 고치지 못했습니다."
 #: src/pages/McpServersOverlay.tsx
 msgid "Paste an HTTPS URL without credentials or query parameters, or JSON for one HTTP server with an optional Bearer token."
 msgstr "인증 정보나 쿼리 매개변수가 없는 HTTPS URL 또는 HTTP 서버 하나의 JSON을 붙여넣으세요. Bearer 토큰은 선택 사항입니다."
+
+#: src/pages/settings/MicoBehaviorSettings.tsx
+msgid "Continue unfinished tasks"
+msgstr "미완료 작업 계속하기"
+
+#: src/pages/settings/MicoBehaviorSettings.tsx
+msgid "If a step is still open, the Mico can keep working without asking you to continue. It still waits for required approvals. Extra turns may use Credits."
+msgstr "남은 단계가 있으면 Mico가 계속할지 묻지 않고 작업을 이어갈 수 있습니다. 필수 승인은 계속 기다립니다. 추가 턴에는 크레딧이 사용될 수 있습니다."
+
+#. js-lingui-explicit-id
+#: src/lib/model-catalog.ts
+msgid "Persistent"
+msgstr "지속"
+
+#: src/pages/shell/chat-header-model.tsx
+msgid "Persistent lets Codex work for hours and may use more quota."
+msgstr "지속 모드에서는 Codex가 몇 시간 동안 작업할 수 있으며 더 많은 할당량을 사용할 수 있습니다."
 
 #: src/pages/SettingsOverlay.tsx
 msgid "Micos and tools"

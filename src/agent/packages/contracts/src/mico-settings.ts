@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { SkillLearningMode } from "./learned-skills.js";
 
-export const MicoBehaviorKey = z.enum(["localScripts", "agentNewChat", "showPlan"]);
+export const MicoBehaviorKey = z.enum(["localScripts", "agentNewChat", "showPlan", "autoContinue"]);
 export type MicoBehaviorKey = z.infer<typeof MicoBehaviorKey>;
 /** Backup switches, kept apart from the behavior toggles because they have their own screen. */
 export const MicoBackupKey = z.enum(["automaticBackup", "paidBackup"]);
@@ -12,13 +12,18 @@ export type ProactiveFrequency = z.infer<typeof ProactiveFrequency>;
 export const PROACTIVE_FOCUS_MAX_LENGTH = 200;
 export const ProactiveEventSource = z.enum(["gmail", "calendar"]);
 export type ProactiveEventSource = z.infer<typeof ProactiveEventSource>;
+export const JarvisSource = z.enum(["jmail", "jchat"]);
+export type JarvisSource = z.infer<typeof JarvisSource>;
+export const LookEventSource = z.union([ProactiveEventSource, JarvisSource]);
+export type LookEventSource = z.infer<typeof LookEventSource>;
+const JarvisSources = z.array(JarvisSource).max(2).refine(sources => new Set(sources).size === sources.length);
 const ProactiveEventSources = z.array(ProactiveEventSource).max(2)
   .refine((sources) => new Set(sources).size === sources.length, "Duplicate event source");
 export const PROACTIVE_EVENT_FILTER_MAX_LENGTH = 200;
 const ProactiveEventFilter = z.string().max(PROACTIVE_EVENT_FILTER_MAX_LENGTH);
 export const ProactiveRecentEvent = z.object({
   at: z.string().datetime(),
-  source: ProactiveEventSource,
+  source: LookEventSource,
   outcome: z.enum(["baseline", "changed", "unchanged", "unavailable", "filtered"]),
 });
 export type ProactiveRecentEvent = z.infer<typeof ProactiveRecentEvent>;
@@ -36,9 +41,11 @@ export const ProactiveSetting = z.object({
   every: ProactiveFrequency,
   focus: z.string().max(PROACTIVE_FOCUS_MAX_LENGTH).optional(),
   eventSources: ProactiveEventSources.optional(),
+  jarvisSources: JarvisSources.optional(),
   eventFilter: ProactiveEventFilter.optional(),
   pausedReason: ProactivePausedReason.optional(),
   since: z.string().optional(),
+  jarvisGrant: z.object({ serverId: z.string().min(1), revision: z.number().int(), hash: z.string().length(64) }).optional(),
   creatingAt: z.string().optional(),
 }).strict();
 export type ProactiveSetting = z.infer<typeof ProactiveSetting>;
@@ -102,6 +109,7 @@ export const MicoOverrides = z.object({
   localScripts: z.boolean().optional(),
   agentNewChat: z.boolean().optional(),
   showPlan: z.boolean().optional(),
+  autoContinue: z.boolean().optional(),
   automaticBackup: z.boolean().optional(),
   paidBackup: z.boolean().optional(),
   /**
@@ -151,6 +159,8 @@ export const MicoDefaults = z.object({
   localScripts: z.boolean().default(false),
   agentNewChat: z.boolean().default(false),
   showPlan: z.boolean().default(true),
+  /** Extra turns to finish a request, independent of plan visibility and model effort. */
+  autoContinue: z.boolean().default(true),
   /**
    * Account-wide default; each Mico may override it. On unless turned off: most people do not
    * know models, so an unavailable provider moves on to the next backup without asking.
@@ -204,7 +214,10 @@ export const ProactiveLookState = z.object({
   every: ProactiveFrequency,
   focus: z.string().max(PROACTIVE_FOCUS_MAX_LENGTH),
   eventSources: ProactiveEventSources.optional(),
+  jarvisSources: JarvisSources.optional(),
   eventFilter: ProactiveEventFilter.optional(),
+  jarvisAvailable: JarvisSources.optional(),
+  jarvisName: z.string().optional(),
   recentEvents: z.array(ProactiveRecentEvent).max(20).optional(),
   pausedReason: ProactivePausedReason.nullable(),
   /** Looks in the last 24 hours that count toward the daily limit, and that limit. */
@@ -222,9 +235,10 @@ export const ProactiveLookUpdate = z.object({
   every: ProactiveFrequency.optional(),
   focus: z.string().max(PROACTIVE_FOCUS_MAX_LENGTH).optional(),
   eventSources: ProactiveEventSources.optional(),
+  jarvisSources: JarvisSources.optional(),
   eventFilter: ProactiveEventFilter.optional(),
 }).strict().refine((value) => value.enabled !== undefined || value.every !== undefined || value.focus !== undefined ||
-  value.eventSources !== undefined || value.eventFilter !== undefined, {
+  value.jarvisSources !== undefined || value.eventSources !== undefined || value.eventFilter !== undefined, {
   message: "Nothing to update",
 });
 export type ProactiveLookUpdate = z.infer<typeof ProactiveLookUpdate>;

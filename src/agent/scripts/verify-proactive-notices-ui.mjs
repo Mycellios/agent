@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import path from "node:path";
-import { chromium } from "@playwright/test";
+import { chromium, expect } from "@playwright/test";
 import { createServer } from "vite";
 import { legacyEnvName } from "../packages/core/src/legacy-env.ts";
 
@@ -68,13 +68,49 @@ try {
         });
       if (mode === "settings") {
         const gmail = page.getByRole("switch", { name: "Gmail" });
+        const jarvis = page.getByRole("group", { name: "Jarvis" });
+        const jmail = jarvis.getByRole("switch", { name: "JMail" });
+        const jchat = jarvis.getByRole("switch", { name: "JChat" });
+        const lookUpdate = () => page.locator("body").getAttribute("data-look-update");
+        assert.equal(await lookUpdate(), null);
+        await expect(jmail).not.toBeChecked();
+        await expect(jchat).toBeChecked();
+        await page.getByRole("switch", { name: "Calendario" }).focus();
+        await page.keyboard.press("Tab");
+        await expect(jmail).toBeFocused();
+        await page.keyboard.press("Space");
+        await expect(jmail).toBeChecked();
+        await expect(jchat).toBeChecked();
+        await expect(gmail).toBeChecked();
+        assert.deepEqual(JSON.parse(await lookUpdate()), {
+          botId: "b1",
+          jarvisSources: ["jchat", "jmail"],
+        });
         await gmail.focus();
         await page.keyboard.press("Space");
-        await page.locator("[role=switch][aria-label=Gmail][aria-checked=false]").waitFor();
+        await expect(gmail).not.toBeChecked();
+        await expect(jmail).toBeChecked();
         await page.getByRole("button", { name: "Últimas comprobaciones" }).click();
-        await page.getByText(/Cambio detectado/).waitFor();
+        await expect(page.getByText("JMail · Cambio detectado", { exact: true })).toBeVisible();
+        await expect(page.getByText(/^JChat · /)).toBeVisible();
+        assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+
+        await page.goto(`${url}?settings&revoked`);
+        await expect(jchat).toBeChecked();
+        await expect(jchat).toHaveAccessibleDescription(/\S/);
+        if (width < 768) await jchat.tap();
+        else await jchat.click();
+        await expect(jchat).not.toBeChecked();
+        await expect(jchat).toBeDisabled();
+        assert.deepEqual(JSON.parse(await lookUpdate()), { botId: "b1", jarvisSources: [] });
       } else if (mode === "list") {
         const urgent = page.locator("[data-needs-you-level=now] [data-needs-you-item]");
+        const today = page.locator("[data-needs-you-level=today] [data-needs-you-item]");
+        await expect(urgent.filter({ hasText: "Luna · JMail" })).toBeVisible();
+        await expect(today.filter({ hasText: "Luna · JChat" })).toBeVisible();
+        await expect(
+          today.filter({ hasText: /Luna · (Multiple sources|Varias fuentes|Múltiples fuentes)/ }),
+        ).toBeVisible();
         await urgent.focus();
         await page.keyboard.press("Enter");
         assert.equal(await page.evaluate(() => document.body.dataset.chat), "/app/b1?look=urgent");
