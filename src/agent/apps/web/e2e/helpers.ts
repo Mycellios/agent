@@ -3,15 +3,17 @@ import { expect, test } from "@playwright/test";
 import { productBrand } from "@mycellios/contracts";
 import { signupRequiresEmailVerification } from "@mycellios/core";
 
-export async function useEnglishLocale(page: Page) {
+async function setEnglishLocale(page: Page) {
   await page.addInitScript(() => {
     localStorage.setItem("mycellios.uiLocale", "en");
     localStorage.setItem("mycellios.uiLocaleConfirmed", "en");
   });
 }
 
+export { setEnglishLocale as useEnglishLocale };
+
 export async function prepareSignedOutEntry(page: Page) {
-  await useEnglishLocale(page);
+  await setEnglishLocale(page);
   await page.route("**/mobile/v1/guest/config", route => route.fulfill({ json: { enabled: false } }));
   await page.route("**/api/auth/get-session**", route => route.fulfill({ contentType: "application/json", body: "null" }));
   await page.route("**/api/auth/capabilities", route =>
@@ -238,6 +240,23 @@ export async function openIntegrations(page: Page) {
     .getByRole("button", { name: "Integrations", exact: true })
     .click();
   await expect(page.getByTestId("marketplace-workspace")).toBeVisible();
+}
+
+/** The first connection starts in Add custom. Existing servers have a direct link. */
+export async function openMcpServers(page: Page, state: "first" | "registered") {
+  await openIntegrations(page);
+  if (state === "first") {
+    await page.getByRole("button", { name: "Add custom", exact: true }).click();
+  }
+  const source =
+    state === "first"
+      ? page.getByRole("dialog", { name: "Add custom", exact: true })
+      : page.getByTestId("registered-mcp-servers");
+  await source.getByRole("button", { name: "Manage MCP servers", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "MCP servers", exact: true });
+  await expect(dialog).toBeVisible();
+  await expect(page.getByRole("dialog", { name: "Add custom" })).toHaveCount(0);
+  return dialog;
 }
 
 /** Narrow screens keep the account footer in the navigation's More menu. */

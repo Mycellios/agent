@@ -1,12 +1,6 @@
 import { expect, test } from "@playwright/test";
 import type { McpServer } from "@mycellios/contracts";
-import {
-  captureScreenshot,
-  completeOnboarding,
-  expandAdvancedSection,
-  openIntegrations,
-  signup,
-} from "./helpers";
+import { captureScreenshot, completeOnboarding, openMcpServers, signup } from "./helpers";
 
 const credentialsTemplate = `{
   "installed": {
@@ -103,18 +97,15 @@ test("adds a stdio MCP server with encrypted environment variables", async ({ pa
     });
   });
 
-  await openIntegrations(page);
-  await expandAdvancedSection(page.getByTestId("integrations-advanced"));
-  await page.getByRole("button", { name: "Manage MCP servers", exact: true }).click();
+  const panel = await openMcpServers(page, "first");
 
-  await page.getByLabel("Server name").fill("Invoices");
-  await page.getByRole("tab", { name: "STDIO", exact: true }).click();
-  await page.getByLabel("Command").fill("npx");
-  await page.getByLabel("Arguments").fill("-y invoices-mcp@1.0.0");
-  await page.getByText("Advanced", { exact: true }).click();
-
-  const names = page.getByRole("textbox", { name: "Name", exact: true });
-  const values = page.getByLabel("Value", { exact: true });
+  await panel.getByLabel("Server name").fill("Invoices");
+  await panel.getByText("Advanced", { exact: true }).click();
+  await panel.getByRole("tab", { name: "STDIO", exact: true }).click();
+  await panel.getByLabel("Command").fill("npx");
+  await panel.getByLabel("Arguments").fill("-y invoices-mcp@1.0.0");
+  const names = panel.getByRole("textbox", { name: "Name", exact: true });
+  const values = panel.getByLabel("Value", { exact: true });
   // Names are normalized to the environment-variable form the server accepts.
   await names.nth(0).fill("123-key");
   await expect(names.nth(0)).toHaveValue("_123_KEY");
@@ -123,73 +114,75 @@ test("adds a stdio MCP server with encrypted environment variables", async ({ pa
   await values.nth(0).fill("id-value");
   await expect(values.nth(0)).toHaveAttribute("type", "password");
   await expect(values.nth(0)).toHaveAttribute("autocomplete", "new-password");
-  await page.getByRole("button", { name: "Add", exact: true }).click();
+  await panel.getByRole("button", { name: "Add", exact: true }).click();
   await names.nth(1).fill("invoices-api-id");
-  await expect(page.getByText("Each name can be used once.", { exact: true })).toHaveCount(2);
-  await expect(page.getByRole("button", { name: "Add server", exact: true })).toBeDisabled();
+  await expect(panel.getByText("Each name can be used once.", { exact: true })).toHaveCount(2);
+  await expect(panel.getByRole("button", { name: "Add server", exact: true })).toBeDisabled();
   await names.nth(1).fill("1password-token");
   await expect(names.nth(1)).toHaveValue("_1PASSWORD_TOKEN");
   await names.nth(1).fill("INVOICES_API_SECRET");
-  await expect(page.getByText("Each name can be used once.", { exact: true })).toHaveCount(0);
+  await expect(panel.getByText("Each name can be used once.", { exact: true })).toHaveCount(0);
   await values.nth(1).fill("secret-value");
-  await page.getByRole("button", { name: "Add", exact: true }).click();
+  await panel.getByRole("button", { name: "Add", exact: true }).click();
   await names.nth(2).fill("invoices-api-id");
-  await expect(page.getByText("Each name can be used once.", { exact: true })).toHaveCount(2);
-  await expect(page.getByRole("button", { name: "Add server", exact: true })).toBeDisabled();
+  await expect(panel.getByText("Each name can be used once.", { exact: true })).toHaveCount(2);
+  await expect(panel.getByRole("button", { name: "Add server", exact: true })).toBeDisabled();
   expect(servers).toHaveLength(0);
-  await page.getByRole("button", { name: "Remove", exact: true }).nth(2).click();
+  await panel.getByRole("button", { name: "Remove", exact: true }).nth(2).click();
   await expect(names).toHaveCount(2);
-  await expect(page.getByText("Each name can be used once.", { exact: true })).toHaveCount(0);
+  await expect(panel.getByText("Each name can be used once.", { exact: true })).toHaveCount(0);
 
   // The OAuth client is host-managed: the grant reaches the process through a visible reference.
-  await page.getByRole("button", { name: "Add", exact: true }).click();
+  await panel.getByRole("button", { name: "Add", exact: true }).click();
   await names.nth(2).fill("GOOGLE_ACCESS_TOKEN");
   await values.nth(2).fill("{{oauth.access_token}}");
   await expect(values.nth(2)).toHaveAttribute("type", "text");
   await expect(values.nth(0)).toHaveAttribute("type", "password");
   // A file row hands the process a path to a file holding the template (visible, multi-line).
-  await page.getByRole("button", { name: "Add", exact: true }).click();
+  await panel.getByRole("button", { name: "Add", exact: true }).click();
   await names.nth(3).fill("GOOGLE_ACCESS_TOKEN");
-  await page.getByRole("button", { name: "File", exact: true }).nth(3).click();
-  await expect(page.getByText("Each name can be used once.", { exact: true })).toHaveCount(2);
-  await expect(page.getByRole("button", { name: "Add server", exact: true })).toBeDisabled();
+  await panel.getByRole("button", { name: "File", exact: true }).nth(3).click();
+  await expect(panel.getByText("Each name can be used once.", { exact: true })).toHaveCount(2);
+  await expect(panel.getByRole("button", { name: "Add server", exact: true })).toBeDisabled();
   await captureScreenshot(page, testInfo, "mcp-stdio-duplicate-names");
   await names.nth(3).fill("GOOGLE_OAUTH_CREDENTIALS");
-  await expect(page.getByText("Each name can be used once.", { exact: true })).toHaveCount(0);
+  await expect(panel.getByText("Each name can be used once.", { exact: true })).toHaveCount(0);
   await expect(values.nth(3)).toHaveJSProperty("tagName", "TEXTAREA");
   await values.nth(3).fill(credentialsTemplate);
   await expect(values.nth(3)).toHaveAttribute("autocomplete", "off");
   await expect(values.nth(3)).toHaveAttribute("spellcheck", "false");
-  await expect(page.getByRole("button", { name: "File", exact: true }).nth(3)).toHaveAttribute(
+  await expect(panel.getByRole("button", { name: "File", exact: true }).nth(3)).toHaveAttribute(
     "aria-pressed",
     "true",
   );
-  await expect(page.getByRole("button", { name: "File", exact: true }).nth(0)).toHaveAttribute(
+  await expect(panel.getByRole("button", { name: "File", exact: true }).nth(0)).toHaveAttribute(
     "aria-pressed",
     "false",
   );
-  await expect(page.getByLabel("Redirect URI")).toHaveCount(0);
-  await page.getByLabel("OAuth client ID (optional)").fill("google-client");
-  await page.getByLabel("OAuth client secret (optional)").fill("google-secret");
-  await page.getByLabel("Authorization server").fill("https://accounts.google.com");
-  await page.getByLabel("Scopes (optional)").fill("openid email");
+  await expect(panel.getByLabel("Redirect URI")).toHaveCount(0);
+  await panel.getByLabel("OAuth client ID (optional)").fill("google-client");
+  await panel.getByLabel("OAuth client secret (optional)").fill("google-secret");
+  await panel.getByLabel("Authorization server").fill("https://accounts.google.com");
+  await panel.getByLabel("Scopes (optional)").fill("openid email");
   await page
     .getByLabel("Authorization parameters (optional)")
     .fill("access_type=offline&prompt=consent");
-  await expect(page.getByLabel("Redirect URI")).toHaveValue(/\/mcp\/oauth\/callback$/);
-  await expect(page.getByText("Use {{oauth.access_token}} for the access token.")).toBeVisible();
+  await expect(panel.getByLabel("Redirect URI")).toHaveValue(/\/mcp\/oauth\/callback$/);
+  await expect(panel.getByText("Use {{oauth.access_token}} for the access token.")).toBeVisible();
   await captureScreenshot(page, testInfo, "mcp-stdio-env-form");
 
-  await page.getByRole("button", { name: "Add server", exact: true }).click();
-  await expect(page.getByText("Invoices", { exact: true })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Connect OAuth", exact: true })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Disconnect", exact: true })).toHaveCount(0);
+  await panel.getByRole("button", { name: "Add server", exact: true }).click();
+  await expect(panel.getByText("Invoices", { exact: true })).toBeVisible();
+  await expect(panel.getByRole("button", { name: "Connect OAuth", exact: true })).toBeVisible();
+  await expect(panel.getByRole("button", { name: "Disconnect", exact: true })).toHaveCount(0);
+  await panel.getByText("Advanced", { exact: true }).click();
+  await panel.getByRole("tab", { name: "STDIO", exact: true }).click();
   await expect(names).toHaveCount(1);
   await expect(names.nth(0)).toHaveValue("");
   await expect(values.nth(0)).toHaveValue("");
   await expect(values.nth(0)).toHaveJSProperty("tagName", "INPUT");
-  await expect(page.getByLabel("OAuth client ID (optional)")).toHaveValue("");
-  await expect(page.getByLabel("Authorization server")).toHaveCount(0);
+  await expect(panel.getByLabel("OAuth client ID (optional)")).toHaveValue("");
+  await expect(panel.getByLabel("Authorization server")).toHaveCount(0);
 });
 
 test("shows MCP server health, error details, and tests the connection on demand", async ({
@@ -209,6 +202,10 @@ test("shows MCP server health, error details, and tests the connection on demand
     },
   });
   let testCalls = 0;
+  let finishTest = () => {};
+  const testing = new Promise<void>((resolve) => {
+    finishTest = resolve;
+  });
   await page.context().route("**/rpc/mcp/servers/list", async (route) => {
     await route.fulfill({
       contentType: "application/json",
@@ -219,8 +216,7 @@ test("shows MCP server health, error details, and tests the connection on demand
     testCalls += 1;
     const { json } = route.request().postDataJSON() as { json: { id: string } };
     expect(json).toEqual({ id: server.id });
-    // The first test is slow and finishes healthy, so the button's busy state is observable.
-    await new Promise((resolve) => setTimeout(resolve, 600));
+    await testing;
     server = {
       ...server,
       health: {
@@ -236,22 +232,17 @@ test("shows MCP server health, error details, and tests the connection on demand
     });
   });
 
-  await openIntegrations(page);
-  await expandAdvancedSection(page.getByTestId("integrations-advanced"));
-  await page.getByRole("button", { name: "Manage MCP servers", exact: true }).click();
+  const panel = await openMcpServers(page, "registered");
 
   // OAuth being connected must not read as "working": health is the primary status.
-  const health = page.getByTestId("mcp-health");
+  const health = panel.getByTestId("mcp-health");
   await expect(health).toHaveAttribute("data-status", "error");
   await expect(health).toContainText("Not working");
-  await expect(page.getByText("OAuth connected", { exact: true })).toBeVisible();
+  await expect(panel.getByText("OAuth connected", { exact: true })).toBeVisible();
 
-  // The raw log hides behind a disclosure, rendered left-to-right and scrollable.
-  const details = page.getByTestId("mcp-health-details");
-  const detailsTrigger = details.getByRole("button", { name: "Error details" });
-  await expect(detailsTrigger).toHaveAttribute("aria-expanded", "false");
-  await detailsTrigger.click();
-  await expect(detailsTrigger).toHaveAttribute("aria-expanded", "true");
+  // Settings expand the details under a heading. The log still reads left-to-right.
+  const details = panel.getByTestId("mcp-health-details");
+  await expect(details.getByRole("heading", { name: "Error details", exact: true })).toBeVisible();
   const log = details.locator("pre");
   await expect(log).toBeVisible();
   await expect(log).toHaveAttribute("dir", "ltr");
@@ -259,13 +250,18 @@ test("shows MCP server health, error details, and tests the connection on demand
   await captureScreenshot(page, testInfo, "mcp-health-error");
 
   // Test connection calls the RPC, shows a busy state, and swaps in the fresh health.
-  const testButton = page.getByRole("button", { name: "Test connection", exact: true });
+  const testButton = panel.getByRole("button", { name: "Test connection", exact: true });
   await testButton.click();
-  await expect(page.getByRole("button", { name: "Testing…", exact: true })).toBeDisabled();
+  try {
+    await expect(panel.getByRole("button", { name: "Testing…", exact: true })).toBeDisabled();
+    await expect(health).toHaveAttribute("data-status", "checking");
+  } finally {
+    finishTest();
+  }
   await expect(health).toHaveAttribute("data-status", "ok");
   await expect(health).toContainText(/Running\s*3 tools/);
-  await expect(page.getByTestId("mcp-health-details")).toHaveCount(0);
-  await expect(page.getByText("Gmail is running")).toBeVisible();
+  await expect(panel.getByTestId("mcp-health-details")).toHaveCount(0);
+  await expect(page.getByText("Gmail is running", { exact: true })).toBeVisible();
   await expect(testButton).toBeEnabled();
   expect(testCalls).toBe(1);
   await captureScreenshot(page, testInfo, "mcp-health-ok");
@@ -299,13 +295,11 @@ test("polls the server list while a stdio package is installing", async ({ page 
     });
   });
 
-  await openIntegrations(page);
-  await expandAdvancedSection(page.getByTestId("integrations-advanced"));
-  await page.getByRole("button", { name: "Manage MCP servers", exact: true }).click();
+  const panel = await openMcpServers(page, "registered");
 
-  const health = page.getByTestId("mcp-health");
+  const health = panel.getByTestId("mcp-health");
   await expect(health).toHaveAttribute("data-status", "installing");
-  await expect(page.getByRole("button", { name: "Test connection", exact: true })).toBeDisabled();
+  await expect(panel.getByRole("button", { name: "Test connection", exact: true })).toBeDisabled();
   const beforePoll = listCalls;
   installing = false;
   await expect(health).toHaveAttribute("data-status", "ok", { timeout: 15_000 });

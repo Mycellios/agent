@@ -1,14 +1,21 @@
 // @vitest-environment jsdom
 import type { McpServer } from "@mycellios/contracts";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import type { ReactNode } from "react";
+import type { ComponentProps, ReactNode } from "react";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { beforeEach, expect, it, vi } from "vitest";
+import { connectMcpOauth } from "../lib/mcp-connect";
 import { SpaceRpcProvider } from "../lib/space-rpc";
 import { McpServersOverlay } from "./McpServersOverlay";
 
-const mocks = vi.hoisted(() => ({ list: vi.fn(), test: vi.fn(), update: vi.fn(), share: vi.fn() }));
+const mocks = vi.hoisted(() => ({
+  create: vi.fn(),
+  list: vi.fn(),
+  test: vi.fn(),
+  update: vi.fn(),
+  share: vi.fn(),
+}));
 const access = vi.hoisted(() => ({
   all: vi.fn(),
   list: vi.fn(),
@@ -63,7 +70,6 @@ vi.mock("@mycellios/ui-web", async () => {
       "Field",
       "FieldError",
       "FieldGroup",
-      "FieldLabel",
       "FieldTitle",
       "Tabs",
       "TabsList",
@@ -105,7 +111,8 @@ vi.mock("@mycellios/ui-web", async () => {
           onClick: () => onCheckedChange(!checked),
         }),
     ],
-    ["Input", () => null],
+    ["FieldLabel", (props: ComponentProps<"label">) => createElement("label", props)],
+    ["Input", (props: ComponentProps<"input">) => createElement("input", props)],
     ["Textarea", () => null],
     ["toast", { success: vi.fn(), error: vi.fn() }],
   ]);
@@ -560,7 +567,9 @@ it("shares a server with every Mico from its switch", async () => {
     await act(async () => root.render(overlay()));
     await vi.waitFor(() => expect(host.textContent).toContain("Nereo"));
     const toggle = await vi.waitFor(() => {
-      const found = [...host.querySelectorAll('[role="switch"]')].at(-1) as HTMLButtonElement | undefined;
+      const found = host.querySelector<HTMLButtonElement>(
+        '[role="switch"][aria-label^="All Micos by default"]',
+      );
       expect(found?.disabled).toBe(false);
       return found;
     });
@@ -592,7 +601,9 @@ it("keeps every Mico's access when sharing is turned off", async () => {
   try {
     await act(async () => root.render(overlay()));
     const toggle = await vi.waitFor(() => {
-      const found = [...host.querySelectorAll('[role="switch"]')].at(-1) as HTMLButtonElement | undefined;
+      const found = host.querySelector<HTMLButtonElement>(
+        '[role="switch"][aria-label^="All Micos by default"]',
+      );
       expect(found?.disabled).toBe(false);
       return found;
     });
@@ -630,3 +641,234 @@ it("lets the person choose Micos for a new server by turning off All Micos", asy
     await act(async () => root.unmount());
   }
 });
+
+const url = "https://docs.example.org/mcp";
+const http = { ...server("docs"), transport: "streamable_http", endpoint: url } as McpServer;
+const config = { type: "http", url, headers: { Authorization: "Bearer MOCK_TOKEN" } };
+const json = JSON.stringify({ mcpServers: { docs: config } });
+
+async function addForm() {
+  mocks.list.mockReset().mockResolvedValue([]);
+  mocks.create.mockReset().mockImplementation(async () => {
+    mocks.list.mockResolvedValue([http]);
+    return http;
+  });
+  mocks.test.mockReset().mockResolvedValue({ ...http, health: { status: "ok" } });
+  vi.mocked(connectMcpOauth).mockReset().mockResolvedValue("connected");
+  const host = document.createElement("div");
+  const root = createRoot(host);
+  await act(async () => root.render(overlay()));
+  const input = (selector: string) => host.querySelector<HTMLInputElement>(selector)!;
+  const button = (label: string) =>
+    [...host.querySelectorAll("button")].find((item) => item.textContent === label)!;
+  const paste = async (text: string) => {
+    const event = new Event("paste", { bubbles: true, cancelable: true });
+    Object.defineProperty(event, "clipboardData", { value: { getData: () => text } });
+    await act(async () => {
+      input("#mcp-endpoint").dispatchEvent(event);
+    });
+    expect(event.defaultPrevented).toBe(true);
+  };
+  const change = async (selector: string, value: string) => {
+    const field = input(selector);
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(field, value);
+    await act(async () => {
+      field.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+  };
+  return { host, input, button, paste, change, close: () => act(async () => root.unmount()) };
+}
+
+it.each(["connected", "authorization_not_requested"] as const)(
+  "derives a name, connects once and tests after %s",
+  async (result) => {
+    const form = await addForm();
+    try {
+      vi.mocked(connectMcpOauth).mockResolvedValue(result);
+      await form.paste(url);
+      expect(form.input("#mcp-name").value).toBe("docs.example.org");
+      expect(mocks.create).not.toHaveBeenCalled();
+      const submit = form.button("Add and connect");
+      await act(async () => {
+        submit.click();
+        submit.click();
+      });
+      expect(mocks.create).toHaveBeenCalledTimes(1);
+      expect(mocks.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          endpoint: url,
+          name: "docs.example.org",
+          allMicos: true,
+          transport: "streamable_http",
+        }),
+      );
+      expect(connectMcpOauth).toHaveBeenCalledWith(http.id, api);
+      expect(mocks.test).toHaveBeenCalledWith({ id: http.id });
+    } finally {
+      await form.close();
+    }
+  },
+);
+
+it("imports a masked bearer token only on confirmation and tests without OAuth", async () => {
+  const form = await addForm();
+  try {
+    await form.paste(json);
+    expect(form.input("#mcp-endpoint").value).toBe(url);
+    expect(form.input("#mcp-name").value).toBe("docs");
+    expect(form.host.querySelectorAll('label[for="mcp-endpoint"]')).toHaveLength(1);
+    expect(form.host.querySelector('label[for="mcp-secret"]')?.textContent).toBe(
+      "Access token (optional)",
+    );
+    expect(form.input("#mcp-secret").type).toBe("password");
+    expect(form.input("#mcp-secret").value).toBe("MOCK_TOKEN");
+    expect(form.host.textContent).not.toContain("MOCK_TOKEN");
+    expect(mocks.create).not.toHaveBeenCalled();
+    await form.change("#mcp-name", "Team docs");
+    await act(async () => form.button("Add and connect").click());
+    expect(mocks.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        endpoint: url,
+        name: "Team docs",
+        secret: "MOCK_TOKEN",
+        headers: {},
+      }),
+    );
+    expect(connectMcpOauth).not.toHaveBeenCalled();
+    expect(mocks.test).toHaveBeenCalledWith({ id: http.id });
+  } finally {
+    await form.close();
+  }
+});
+
+it("keeps a manually entered local endpoint on the original save-only path", async () => {
+  const form = await addForm();
+  try {
+    const endpoint = "http://localhost:8765/mcp";
+    await form.change("#mcp-endpoint", endpoint);
+    await form.change("#mcp-name", "Local MCP");
+    await act(async () => form.button("Add server").click());
+    expect(mocks.create).toHaveBeenCalledWith(expect.objectContaining({ endpoint }));
+    expect(connectMcpOauth).not.toHaveBeenCalled();
+    expect(mocks.test).not.toHaveBeenCalled();
+  } finally {
+    await form.close();
+  }
+});
+
+it("handles JSON inserted without a clipboard event without displaying the token", async () => {
+  const form = await addForm();
+  try {
+    await form.change("#mcp-endpoint", json.slice(0, -1));
+    expect(form.input("#mcp-endpoint").value).toBe("");
+    expect(form.button("Add and connect").disabled).toBe(true);
+    await form.change("#mcp-endpoint", json);
+    expect(form.input("#mcp-endpoint").value).toBe(url);
+    expect(form.input("#mcp-secret").value).toBe("MOCK_TOKEN");
+    expect(form.host.textContent).not.toContain("MOCK_TOKEN");
+    expect(mocks.create).not.toHaveBeenCalled();
+  } finally {
+    await form.close();
+  }
+});
+
+it("drops an imported credential when the destination changes", async () => {
+  const form = await addForm();
+  try {
+    await form.paste(json);
+    await form.change("#mcp-endpoint", "https://other.example.org/mcp");
+    expect(form.input("#mcp-secret").value).toBe("");
+    await act(async () => form.button("Add and connect").click());
+    expect(mocks.create).toHaveBeenCalledWith(expect.objectContaining({ secret: undefined }));
+    expect(connectMcpOauth).toHaveBeenCalledTimes(1);
+  } finally {
+    await form.close();
+  }
+});
+
+it("blocks malformed, ambiguous, executable and credential-bearing URL pastes without echoing them", async () => {
+  const form = await addForm();
+  try {
+    for (const text of [
+      json.slice(0, -1),
+      JSON.stringify({ mcpServers: { docs: config, other: config } }),
+      json.replace('"type":', '"url":"https://other.example.org","type":'),
+      "https://user:MOCK_TOKEN@example.org/mcp",
+      `${url}?access_token=MOCK_TOKEN`,
+      "http://example.org/mcp",
+      ...[
+        { command: "node" },
+        { type: "stdio" },
+        { url: `${url}?key=MOCK_TOKEN` },
+        { url: `${url}#MOCK_TOKEN` },
+        { url: "http://example.org" },
+        { headers: { Authorization: "Basic MOCK_TOKEN" } },
+        { headers: { Authorization: "Bearer MOCK_TOKEN\nX: other" } },
+        { headers: { ...config.headers, Extra: "MOCK_TOKEN" } },
+      ].map((patch) => JSON.stringify({ mcpServers: { docs: { ...config, ...patch } } })),
+    ]) {
+      await form.paste(text);
+      expect(form.host.querySelector('[role="alert"]')).toBeTruthy();
+      expect(form.host.textContent).not.toContain("MOCK_TOKEN");
+      expect(form.input("#mcp-endpoint").value).toBe("");
+      expect(form.button("Add and connect").disabled).toBe(true);
+    }
+    await form.paste(url);
+    expect(form.button("Add and connect").disabled).toBe(false);
+    expect(mocks.create).not.toHaveBeenCalled();
+  } finally {
+    await form.close();
+  }
+});
+
+it("keeps the saved server available for manual OAuth after cancellation", async () => {
+  const form = await addForm();
+  try {
+    vi.mocked(connectMcpOauth).mockResolvedValueOnce("cancelled");
+    await form.paste(url);
+    await act(async () => form.button("Add and connect").click());
+    expect(mocks.test).not.toHaveBeenCalled();
+    expect(form.input("#mcp-endpoint").value).toBe("");
+    await vi.waitFor(() => expect(form.button("Connect OAuth")?.disabled).toBe(false));
+    await act(async () => form.button("Connect OAuth").click());
+    expect(connectMcpOauth).toHaveBeenCalledTimes(2);
+    expect(mocks.create).toHaveBeenCalledTimes(1);
+  } finally {
+    await form.close();
+  }
+});
+
+it.each(["refresh", "test", "assignment", "oauth"])(
+  "never recreates after a failed %s",
+  async (stage) => {
+    access.bots.mockResolvedValue([{ id: "a", name: "Ada" }]);
+    const form = await addForm();
+    try {
+      if (stage === "assignment") {
+        access.approve.mockRejectedValueOnce(new Error("offline"));
+        await vi.waitFor(() => expect(form.host.textContent).toContain("All Micos"));
+        await act(async () =>
+          form.host.querySelector<HTMLButtonElement>('[role="switch"]')!.click(),
+        );
+        await vi.waitFor(() => expect(form.button("Ada")?.disabled).toBe(false));
+        await act(async () => form.button("Ada").click());
+      }
+      if (stage === "refresh")
+        mocks.create.mockImplementationOnce(async () => {
+          mocks.list.mockRejectedValue(new Error("offline"));
+          return http;
+        });
+      if (stage === "test") mocks.test.mockRejectedValueOnce(new Error("offline"));
+      if (stage === "oauth") vi.mocked(connectMcpOauth).mockRejectedValueOnce(new Error("offline"));
+      await form.paste(url);
+      await act(async () => form.button("Add and connect").click());
+      await vi.waitFor(() => expect(form.button("Test connection")?.disabled).toBe(false));
+      expect(form.host.querySelector('[role="alert"]')).toBeTruthy();
+      expect(form.input("#mcp-endpoint").value).toBe("");
+      await act(async () => form.button("Test connection").click());
+      expect(mocks.create).toHaveBeenCalledTimes(1);
+    } finally {
+      await form.close();
+    }
+  },
+);

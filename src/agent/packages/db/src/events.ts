@@ -383,6 +383,8 @@ export interface SendUserMessageResult {
   seq: number;
   taskId: string | null;
   runId: string | null;
+  /** Voice follow-ups use the durable claim to find the worker that received them. */
+  steeringId?: string;
   scriptDeliveryId?: string;
 }
 
@@ -626,6 +628,7 @@ export async function sendUserMessage(
         activeRuns.find((run) => isConversationalRun(run.trigger)) ?? activeRuns[0] ?? null;
       let task = null;
       let run = null;
+      let steeringId: string | undefined;
       if (createRun && !busy) {
         task = await tx.task.create({
           data: {
@@ -664,7 +667,7 @@ export async function sendUserMessage(
         }
       } else if (createRun && busy) {
         const held = input.trigger === "webhook" || !isConversationalRun(busy.trigger);
-        await tx.steeringMessage.create({
+        const steering = await tx.steeringMessage.create({
           data: {
             messageId: message.id,
             botId: input.botId,
@@ -683,6 +686,9 @@ export async function sendUserMessage(
               : {}),
           },
         });
+        // Capture the id before commit. A fast worker can claim, answer and
+        // delete the steering row before the realtime notification returns.
+        if (callIdFromClientNonce(message.clientNonce)) steeringId = steering.id;
         await tx.message.update({ where: { id: message.id }, data: { runId: busy.id } });
       }
       const event = await appendEventInTransaction(tx, {
@@ -731,7 +737,7 @@ export async function sendUserMessage(
         const waiting = await appendEventInTransaction(tx, { ...target, type: "run.waiting_input", payload: {} });
         return { message, task, run, busy, event: waiting, delivery };
       }
-      return { message, task, run, busy, event, delivery };
+      return { message, task, run, busy, event, delivery, steeringId };
     });
   const committed = await commit().catch(async (error) => {
     const winner = await replay();
@@ -753,6 +759,7 @@ export async function sendUserMessage(
     seq: committed.message.seq,
     taskId: committed.task?.id ?? null,
     runId: committed.run?.id ?? committed.busy?.id ?? null,
+    ...(committed.steeringId ? { steeringId: committed.steeringId } : {}),
     ...(committed.delivery ? { scriptDeliveryId: committed.delivery.id } : {}),
   };
 }

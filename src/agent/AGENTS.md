@@ -231,13 +231,55 @@
   request. Verify hosted-app-presence, web-presence, preview-locator, TeamPresence
   tests and scripts/verify-hosted-webs-db.ts.
 
+- The personal Dashboard uses the dashboard tool in owner-initiated private chats.
+  Keep the chat tool schema compact for 32k contexts. Return examples on the
+  help action and validate full writes with DashboardAction before saving.
+  Keep panel versions bound to the original run, Mico, conversation, owner and Space.
+  Only the owner shares a fixed report version through the artifact controls. Live
+  counts for messages, completed runs, model calls and open task chats refresh
+  without model calls or shell commands. Keep the dashboard snapshot header
+  private when serving a shared report. Preserve family-scoped drafts when a new
+  version arrives and keep earlier comments attached to their source version.
+  Scope synced layout and drafts to the owner and Space. Import device state
+  only into an empty revision. Preserve unsent changes on a revision conflict
+  and keep open tabs local. Preserve manual order and sizes in responsive grids.
+  Scheduled connector reads require explicit opt-in and a currently authorized,
+  free, read-only operation. Keep the last successful result on failure and
+  discard results after the source or its permissions change.
+  An explicit link authorizes only future timer runs of a private recurring routine
+  to update the selected report family. Recheck ownership, Space, Mico, routine
+  provenance and the current link at write time. Linking or unlinking must never
+  run, resume or reschedule a routine, or move the public version of a report.
+  Keep the decorative dot fields bounded, pause them offscreen and honor reduced
+  motion. Empty-panel suggestions only prefill a draft. Keep sample data in QA.
+  Keep the selected interval when expanding charts. Compute the change, mean
+  and maximum from non-null observations in the inclusive range of the primary
+  series. Show no statistics for fewer than two values.
+  Check both dashboard.test.ts suites, dashboard-layout.test.ts,
+  dashboard-interval.test.ts, artifact-shares
+  and node scripts/verify-dashboard-ui.mjs. Run npx tsx scripts/verify-dashboard-db.ts
+  for the isolated PostgreSQL migration, protected shares and scheduled reads.
+
 - Artifact share links follow specs/artifact-share-links/spec.md. Only the owner
   creates, moves or revokes a link from the Library (`artifacts.share/unshare`);
   Micos have no share or publish tool. One unguessable token per artifact family,
   pinned to the version shared; revocation and artifact deletion end it. The
   public `/api/shared/<token>` route is sessionless, mounted before CORS/auth,
-  reads in system context and keeps every response under `SHARED_ARTIFACT_CSP`
-  (opaque origin, no network, no forms, noindex). Render inline only the listed
+  reads in system context and keeps artifact content under `SHARED_ARTIFACT_CSP`
+  (opaque origin, no network, no forms, noindex). Only the password prompt may
+  submit a same-origin form. Keep protected tokens out of the public share table
+  so older readers cannot serve them after rollback. Verify the password on
+  each access and never include report metadata in the prompt.
+  After rollback an owner can explicitly publish a separate public link from
+  the older app. While both links coexist their tokens must differ. Protecting
+  a public link when no protected link exists keeps the address and requires
+  the password on every subsequent access. On upgrade, show any public link,
+  retire it when reapplying protection or moving the protected pin without a
+  password, and revoke both links together.
+  Keep the legacy public table writable and the protected-table guard active.
+  scripts/verify-dashboard-db.ts exercises the previous public write queries
+  and the shared public reader on migrated PostgreSQL without starting the old binary.
+  Render inline only the listed
   safe types; everything else downloads. Verify artifact-shares and
   ArtifactShareButton tests plus scripts/verify-artifact-shares-db.ts.
 
@@ -379,9 +421,18 @@
   budget (Run now, nonce `routine-test:`, never counts), 14 days without the owner's own message and
   two raised looks in a row unanswered in the main chat; skipped looks make no model turn and are
   only logged, and the two safety stops pause the routine with the reason.
-  Optional Gmail and Google Calendar checks share the managed wake-up slot. Keep the five-minute
-  baseline and burst checks independent of the cron. Bind the fixed reads to the owner's granted
-  account and recheck changed items before the turn. Store only fingerprints, routing and outcome
+  Optional Gmail, Google Calendar, JMail and JChat checks share the managed wake-up slot. Keep
+  the five-minute baseline and burst checks independent of the cron. JMail and JChat require
+  explicit per-Mico selection and a single assigned OAuth Jarvis server in the personal Space.
+  Pin the grant, check the read-only tool list and revalidate before publication. Use only
+  jmail_sender_search_threads, jmail_sender_read_thread and jarvis_chat_incoming for these events.
+  Jarvis-only looks skip general connector discovery. Only verified personal replies may use
+  decision to notify through an open item, subject to the regular limits and notification settings.
+  Use the same MCP connector for in-process API jobs and their executor as for the worker.
+  Keep excess fingerprints pending across bounded reviews. Jarvis catch-up starts after
+  activation and reaches back at most 24 hours, including after a delayed wake-up.
+  Bind reads to the owner's granted account and recheck changed items before the turn.
+  Store only fingerprints, routing and outcome
   metadata in watchState. Never expose the batch tool to a look. Check proactive-event-check,
   proactive-event-scheduling, look-attention and scripts/verify-proactive-notices-ui.mjs.
   Managed routines (look, pending review, morning brief and the evening check of open loops) are classified once by provenance for every trigger
@@ -1062,6 +1113,10 @@
   MYCELLIOS_DIRECTION_CONFIG_FILE to one trusted worker assignment. Keep proofs
   per request and the private key outside the model, tool arguments and session.
   Verify the MCP connector, transport and OAuth tests before rollout.
+- The MCP form accepts an HTTPS URL or one declarative HTTP server in
+  `mcpServers`. Keep imported Bearer tokens in the masked secret field, clear
+  them on destination changes and never submit on paste. Verify the overlay
+  and the production Lingui catalogs before shipping.
 - Account-wide MCP sharing requires explicit consent on the reviewed revision of
   an owner’s remote Account connection. Recheck owner memberships, organization,
   Mico and current grant for discovery and execution. A project-local slug wins
@@ -2404,7 +2459,10 @@
   the full greeting, quiet speech onsets and all subsequent packets.
   Retry a transient upstream handshake only once before ready within the
   original deadline and hold. For OpenRouter reserve up to half the balance or
-  0.10 Credits, whichever is lower. Stop at the hold or 15 minutes. Settle
+  0.10 Credits, whichever is lower. Stop at the hold (4008) or the duration
+  on the reservation (4009), whichever comes first. Only a hosted receipt can
+  extend Qwen calls to 30 minutes. Keep 15 for standalone or older receipts.
+  Warn once at 80% of the reservation. Never open a new hold on reconnect. Settle
   the cumulative openrouter.session.cost once, capped at the hold, without
   margin. Never add cumulative reports. Missing totals stay pending.
   Keep the Qwen voice preference on the device. Validate aliases against the
@@ -2419,6 +2477,19 @@
   Route private data, live lookups and actions through the existing tools only
   with fresh speech from the same turn. Disable tools while voicing a result
   or notice and restore automatic selection on completion or interruption.
+  With serial delivery, acknowledge each result once, bind updates to their
+  originating tool and wait for local playback to drain before the next notice.
+  A missing heartbeat can detach a stalled socket (4100). Ignore old peer
+  messages after a resume. Active audio also keeps the connection alive.
+  Allow monitored reconnects beyond the 10 s idle deadline of a stale peer.
+  Resume with unacknowledged results followed by running tool IDs. Report
+  missing deliveries as uncertain and never resubmit the original request.
+  read_conversation with scope=call may only return bounded, sanitized earlier
+  speech from this call. Quotes never authorize new work or verify completion.
+  For a partial reply, keep only its position. A request for the next part
+  re-reads the same saved reply IDs from the original run and conversation.
+  For a queued follow-up, wait for its run.steering.claimed event and read
+  only saved replies from that run at or after the claim's nextMessageSeq.
   On Qwen hangup, save final user transcripts and completed spoken replies in
   a separate private task thread. Link it from an extractive recap in the owned
   Mico main chat in the same transaction. Never persist audio or tool payloads.
@@ -2459,15 +2530,24 @@
   Only the current recorder may reset the device recording mode.
   Live hang-up releases audio immediately. Track send, followUp and answer by call ID
   so the caller-side endCall RPC follows outstanding writes. Never retry uncertain
-  work or treat hang-up as consent. Check call-session and threads.endCall regressions.
+  work or treat hang-up as consent. Bound the permission probe during ringing
+  and stop late streams. Check call-pickup, call-session and threads.endCall regressions.
   Direct voice turns subscribe from the pre-send cursor. Events wake a scoped
   read of saved replies, never speech from unconfirmed drafts. Never announce a cancellation, pending input or missing result
   as success. Exclude progress and subagent drafts when recalling prior turns.
   Live calls return
   a still-working notice after a 900 ms wait and watch for completion.
+  Keep the live session outside task navigation and bound to its original
+  account, Space, Mico, thread and RPC. Follow only accepted run IDs, including
+  any later input on the same run. Never attribute queue-holder replies to it.
   Keep the paid live switch explicit and visible in the main Voice settings.
-  Verify voice-wallet, voice-qwen (including isolated PostgreSQL), voice-realtime, realtime-call(-tools), call-session and voice-scenarios tests;
+  Verify voice-wallet, voice-qwen and steering-replay (including isolated PostgreSQL),
+  threads-follow-up, voice-realtime, realtime-call(-tools), call-session and voice-scenarios tests;
   fixtures do not qualify a real provider session, microphone or latency.
+  Check the offline browser flow from src/agent with
+  `node --conditions=development --import tsx scripts/verify-live-call.mjs`.
+  Add `--soak` for a real-time 30-minute synthetic call or `--output=<dir>`
+  for local screenshots. Use isolated PostgreSQL for voice-qwen-wire.
   While a voice conversation is open and the main window is unfocused, minimized or
   hidden, Desktop shows a focus-less always-on-top pill (voice-overlay.ts) mirroring
   name, phase, mute and level, and turns off the main renderer's background
@@ -3521,6 +3601,12 @@
   local Better Auth credentials. Offer registration only after fresh email
   verification, before continuing OAuth. Both registration calls use that same
   session. Skipping or cancelling must never grant OAuth consent.
+  Profile → Sign-in methods also enrolls hosted passkeys. Use the verified
+  primary email and subject from the signed-in authority, never a linked address.
+  Require Turnstile and a fresh code without creating a user or replacing the
+  current session. Recheck the account before completing WebAuthn. Keep the
+  challenge script and frame scoped to the hosted web policy. Check
+  mycellios-identities, SignInMethodsSettings, passkey and content-security-policy tests.
   The fixed /oauth/consent?request_code=1 page
   only sends email codes. Keep verification, OAuth and consent in the original window.
   On hosted email-code sign-in, mount Turnstile only after an explicit send or

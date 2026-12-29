@@ -11,9 +11,12 @@ import {
   CALL_NOTICE_POLL_MS,
   ECHO_GUARD_MS,
   endCall,
+  finishAfterCallWrites,
   getSnapshot,
+  setCallMinimized,
   startCall,
   toggleMute,
+  trackLiveWrite,
 } from "./call-session";
 import { dictation } from "./dictation.js";
 import { primeLiveTranscription } from "./live-transcription.js";
@@ -65,6 +68,7 @@ vi.mock("./tts.js", () => ({
 
 vi.mock("./rpc.js", () => ({
   selectedSpaceId: () => "space-1",
+  withSpaceHeaders: (headers: HeadersInit) => new Headers(headers),
   rpc: {
     threads: {
       answer: vi.fn(),
@@ -251,6 +255,49 @@ describe("call session", () => {
     function controller() {
       return { setMuted: vi.fn(), notify: vi.fn(), close: vi.fn(), interrupt: vi.fn() };
     }
+
+    it("hands outgoing managed voice to the chat once with the ringing controls preserved", async () => {
+      preferences.realtimeCalls = true;
+      const status = { enabled: true, payer: "credits", qwen: true, maxMinutes: 30 };
+      vi.stubGlobal("fetch", vi.fn(async () => Response.json(status)));
+      const onManagedPickup = vi.fn();
+      try {
+        startCall({ botId: "call-bot", botName: "Ada", onManagedPickup });
+        toggleMute();
+        setCallMinimized(true);
+        await vi.advanceTimersByTimeAsync(0);
+        expect(onManagedPickup).toHaveBeenCalledExactlyOnceWith({
+          status, callId: expect.any(String), muted: true, minimized: true,
+        });
+        expect(getSnapshot()).toBeNull();
+        expect(endCallRpc).not.toHaveBeenCalled();
+        expect(connectRealtime).not.toHaveBeenCalled();
+        expect(listen).not.toHaveBeenCalled();
+        const id = onManagedPickup.mock.calls[0]![0].callId;
+        let finish!: () => void;
+        const write = trackLiveWrite(id, new Promise<void>(resolve => { finish = resolve; }));
+        const closeServer = vi.fn(async () => {});
+        finishAfterCallWrites(id, closeServer);
+        expect(closeServer).not.toHaveBeenCalled();
+        finish();
+        await write;
+        await flushMicrotasks();
+        expect(closeServer).toHaveBeenCalledOnce();
+      } finally { vi.unstubAllGlobals(); }
+    });
+
+    it("never transfers a cancelled pickup", async () => {
+      preferences.realtimeCalls = true;
+      vi.stubGlobal("fetch", vi.fn(async () => Response.json({ enabled: true, payer: "credits", qwen: true })));
+      const onManagedPickup = vi.fn();
+      try {
+        startCall({ botId: "call-bot", botName: "Ada", onManagedPickup });
+        endCall();
+        await vi.advanceTimersByTimeAsync(0);
+        expect(onManagedPickup).not.toHaveBeenCalled();
+        expect(connectRealtime).not.toHaveBeenCalled();
+      } finally { vi.unstubAllGlobals(); }
+    });
 
     it("stays on the standard voice unless the person turned realtime on", async () => {
       await answeredCall({ botId: "call-bot", botName: "Ada", transcribe: false });

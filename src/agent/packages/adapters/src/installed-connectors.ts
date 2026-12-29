@@ -1,3 +1,4 @@
+import {createHash} from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import type {
   AdapterContext,
@@ -78,6 +79,7 @@ const ApiOperationSchema = z.object({
     properties: {},
   }),
   readOnly: z.boolean().default(false),
+  costMicros: z.number().nonnegative().optional(),
   queryParameters: z.array(z.string().min(1).max(120)).default([]),
   headerParameters: z.array(ModelHeaderName).default([]),
 });
@@ -100,6 +102,17 @@ type InstalledRow = {
 
 export type RemoteConnectorDependencies = RemoteTransportDependencies;
 type RemoteRequestPolicy = RemoteConnectorDependencies & RemoteUrlPolicy;
+
+// A missing price is unknown, including for imported OpenAPI GETs.
+export function dashboardOperations(install:InstalledRow){
+  if(install.kind!=="api")return [];
+  const parsed=ApiConfigSchema.safeParse(install.config);
+  if(!parsed.success)return [];
+  const signature=createHash("sha256").update(JSON.stringify([install.id,install.source,install.secretId,install.config])).digest("hex");
+  return parsed.data.operations.filter(op=>op.method==="GET"&&op.readOnly&&op.costMicros===0&&
+    parsed.data.operations.filter(other=>other.id===op.id).length===1)
+    .map(op=>({install:install.id,tool:op.id,alias:op.name??op.id,label:install.name+" · "+(op.name??op.id),signature}));
+}
 
 export class InstalledConnectorProvider implements ConnectorProvider {
   constructor(
@@ -267,9 +280,21 @@ export class InstalledConnectorProvider implements ConnectorProvider {
       yield { type: "error", message: "Installed connector is unavailable" };
       return;
     }
+    const revision = call.route?.resourceRevision;
+    const scheduled = typeof revision === "string" && revision.startsWith("dashboard:");
+    if (scheduled && !dashboardOperations(install).some(
+      op => "dashboard:" + op.signature === revision && op.tool === call.route?.toolName,
+    )) {
+      yield { type: "error", message: "Dashboard source changed" };
+      return;
+    }
     let credential: string | undefined;
     try {
       credential = await this.loadCredential(install, context);
+      if (scheduled && install.secretId && !credential) {
+        yield { type: "error", message: "Dashboard access revoked" };
+        return;
+      }
       const remote = await this.remoteFor(context);
       if (install.kind === "mcp") {
         const config = McpConfigSchema.parse(install.config);
@@ -323,6 +348,7 @@ export class InstalledConnectorProvider implements ConnectorProvider {
         credential,
         context.signal,
         remote,
+        scheduled ? 65536 : 1_000_000,
       );
       yield {
         type: "result",
@@ -541,8 +567,12 @@ export function importOpenApiDocument(document: Record<string, unknown>): {
         properties.body = bodySchema;
         if (requestBody?.required === true) required.push("body");
       }
+      const cost = operation["x-mycellios-cost-micros"];
       operations.push({
         id,
+        ...(typeof cost === "number" && Number.isSafeInteger(cost) && cost >= 0
+          ? { costMicros: cost }
+          : {}),
         name: id,
         description:
           typeof operation.description === "string"
@@ -872,6 +902,7 @@ async function executeApiOperation(
   credential: string | undefined,
   signal: AbortSignal,
   remote: RemoteRequestPolicy,
+  maxBytes:number,
 ): Promise<unknown> {
   const consumed = new Set<string>();
   const path = operation.path.replace(/\{([^}]+)\}/g, (_match, name: string) => {
@@ -922,7 +953,7 @@ async function executeApiOperation(
       body,
       signal: combineSignals(signal, AbortSignal.timeout(30_000)),
     });
-    const { text, truncated } = await readBoundedText(response, 1_000_000);
+    const { text, truncated } = await readBoundedText(response, maxBytes);
     let data: unknown = text;
     try {
       data = text ? JSON.parse(text) : null;

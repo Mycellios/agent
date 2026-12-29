@@ -20,6 +20,9 @@ function fakeDb(artifacts: ArtifactRow[]) {
   const shares: ShareRow[] = [];
   const withArtifact = (row: ShareRow) => ({ ...row, artifact: artifacts.find((a) => a.id === row.artifactId)! });
   const db = {
+    $transaction: (fn: (tx: unknown)=>unknown):unknown => fn(db),
+    $queryRaw: async () => [],
+    artifactProtectedShare: { findUnique: async()=>null, deleteMany:async()=>({count:0}) },
     artifact: {
       findFirst: vi.fn(async ({ where }: { where: Partial<ArtifactRow> }) =>
         artifacts.find((a) => a.id === where.id && a.spaceId === where.spaceId && a.userId === where.userId) ?? null,
@@ -110,4 +113,13 @@ describe("public share route", () => {
       expect(response.headers.get("content-security-policy")).toBe(SHARED_ARTIFACT_CSP);
     }
   });
+});
+
+it("omits private dashboard definitions and file names from public responses",async()=>{
+ const {db}=fakeDb(family);
+ const {token}=await shareArtifact({prisma:db},owner,"a2");
+ const store={get:async()=>Buffer.from("<!doctype html><!--mico-panel:YWJj--><h1>Public</h1>")};
+ const response=await artifactShareHttp(db,store as never).request("/api/shared/"+token);
+ expect(await response.text()).toBe("<!doctype html><h1>Public</h1>");
+ expect(response.headers.get("content-disposition")).toContain("report.html");
 });

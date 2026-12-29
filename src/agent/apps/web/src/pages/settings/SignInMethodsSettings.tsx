@@ -17,6 +17,7 @@ import { SettingsGroup, SettingsRow } from "../../components/SettingsRows";
 import type { IdentityLinkReturn } from "../../lib/identity-link-return";
 import { beginIdentityLink, forgetIdentityLink, takeIdentityLinkReturn } from "../../lib/identity-link-return";
 import { useSpaceRpc } from "../../lib/space-rpc";
+import { PasskeyEnrollmentRow } from "./PasskeyEnrollmentRow";
 
 const PROVIDERS: { id: MycelliosLinkableProvider; name: string }[] = [
   { id: "google", name: "Google" },
@@ -34,7 +35,7 @@ function providerName(provider: MycelliosLinkableProvider): string {
 }
 
 /**
- * Google and X sign-in for the Mycellios account. Linking leaves for the provider and
+ * Hosted passkeys, Google and X sign-in for the Mycellios account. Linking leaves for the provider and
  * returns to this section; the last remaining sign-in method can never be unlinked.
  * Deployments without Mycellios sign-in show nothing.
  */
@@ -126,7 +127,7 @@ export function SignInMethodsSettings({
         return identity || methods.available[provider.id] ? [{ ...provider, identity }] : [];
       })
     : [];
-  if (methods && rows.length === 0 && !returned) return null;
+  if (methods && rows.length === 0 && !methods.passkeyEnrollment && !returned) return null;
   const onlyMethod = (methods?.identities.length ?? 0) < 2;
   const provider = returned ? providerName(returned.provider) : "";
   const unlinkName = unlinking ? providerName(unlinking.provider) : "";
@@ -149,7 +150,7 @@ export function SignInMethodsSettings({
         </div>
       ) : methods === null ? (
         <LoadingSkeleton layout="settings" rows={2} label={t`Loading sign-in methods…`} />
-      ) : rows.length > 0 ? (
+      ) : rows.length > 0 || methods.passkeyEnrollment ? (
         <SettingsGroup title={t`Sign-in methods`}>
           {rows.map(({ id, name, identity }) => {
             const email = identity?.email;
@@ -176,6 +177,8 @@ export function SignInMethodsSettings({
             />
             );
           })}
+          {methods.passkeyEnrollment && <PasskeyEnrollmentRow key={JSON.stringify([accountId, methods.passkeyEnrollment.subject, methods.passkeyEnrollment.email])}
+            accountId={accountId} identity={methods.passkeyEnrollment} />}
         </SettingsGroup>
       ) : null}
       {actionError ? <p role="alert" className="px-1 text-sm text-destructive">{actionError}</p> : null}

@@ -212,3 +212,18 @@ export function messageReplyPreview(
   const text = caption || (attachment?.kind === "file" ? attachment.name : "");
   return { role, botId, text, ...(attachment ? { attachment } : {}) };
 }
+
+// Snapshot output is deliberately inert. Drop raw HTML, URL attributes and
+// external resources while retaining readable Markdown structure.
+export function dashboardMarkdownHtml(source:string){
+ const tree=toHast(markdownParser.parse(source));
+ const tags=new Set(["p","h1","h2","h3","h4","h5","h6","table","thead","tbody","tr","td","th","ul","ol","li","del","strong","em","blockquote","code","pre","hr","br"]);
+ function render(node:{type:string;tagName?:string;value?:string;children?:unknown[]},depth:number):string{
+ if(depth>100)return "";
+ if(node.type==="text")return (node.value??"").replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;");
+ const body=node.children?.map(child=>render(child as typeof node,depth+1)).join("")??"";
+ const tag=node.tagName;
+ return tag&&tags.has(tag)?"<"+tag+">"+body+"</"+tag+">":body;
+ }
+ return render(tree,0);
+}

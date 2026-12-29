@@ -1,3 +1,4 @@
+import { PanelRoutines, PanelRoutineChange, DashboardReference, PanelSync, PanelSnapshot, PanelSource, PanelReading, PanelSources } from "./dashboard.js";
 import { AssistanceView, AssistanceUpdate } from "./assistance.js";
 import {
   HostedWebAgent,
@@ -1338,6 +1339,8 @@ export const appContract = {
         seq: z.number().int(),
         messageId: Id.optional(),
         runIds: z.array(Id).optional(),
+        /** Voice work can move off the run currently holding the queue. */
+        steeringId: Id.optional(),
       }),
     ),
     react: oc
@@ -1358,7 +1361,7 @@ export const appContract = {
           clientNonce: z.string().min(1).max(200).optional(),
         }),
       )
-      .output(z.object({ ok: z.literal(true) })),
+      .output(z.object({ ok: z.literal(true), runId: Id.optional(), steeringId: Id.optional() })),
     /** The client hung up: close the call card and let the bot finish what was asked on it. */
     endCall: oc
       // ":" separates the call id from the nonce suffix, so it can never appear inside one.
@@ -2195,6 +2198,15 @@ export const appContract = {
     })),
   },
   artifacts: {
+    dashboard: oc.output(z.array(DashboardReference)),
+    syncDashboard: oc.input(PanelSync).output(PanelSnapshot),
+    dashboardRoutines: oc.input(z.strictObject({ familyId: Id })).output(PanelRoutines),
+    linkDashboardRoutine: oc.input(PanelRoutineChange).output(z.object({ ok: z.boolean() })),
+    dashboardSources: oc.output(PanelSources),
+    dashboardReadings: oc.output(z.array(PanelReading)),
+    scheduleDashboard: oc.input(z.strictObject({familyId:Id,source:PanelSource.nullable()})).output(z.object({ok:z.boolean()})),
+    dashboardCard: oc.input(z.object({familyId:z.string().min(1).max(128)})).output(DashboardReference.nullable()),
+    hasDashboard: oc.output(z.boolean()),
     list: oc.input(botId).output(z.array(ArtifactSchema)),
     listSpace: oc
       .input(
@@ -2231,7 +2243,7 @@ export const appContract = {
     /** The family's share link, or null. Reading it never creates one. */
     getShare: oc.input(z.object({ artifactId: Id })).output(ArtifactShareSchema.nullable()),
     /** Share this exact version; an existing link keeps its address and moves to it. */
-    share: oc.input(z.object({ artifactId: Id })).output(ArtifactShareSchema),
+    share: oc.input(z.object({ artifactId: Id, password: z.string().max(512).normalize("NFC").min(8).max(128).nullable().optional() })).output(ArtifactShareSchema),
     /** Revoke the family's link: its address stops working for everyone. */
     unshare: oc.input(z.object({ artifactId: Id })).output(z.object({ ok: z.literal(true) })),
   },

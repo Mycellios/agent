@@ -23,7 +23,7 @@ export function proactiveRoutes(ctx: RouterContext) {
   const { deps, repos, authed } = ctx;
   const scopeOf = (actor: { spaceId: string; userId: string }, botId: string) => ({ spaceId: actor.spaceId, userId: actor.userId, botId });
   const status = async (actor: { spaceId: string; userId: string }, botId: string) => {
-    const state = await proactiveLookStatus(deps.prisma, scopeOf(actor, botId));
+    const state = await proactiveLookStatus(deps.prisma, scopeOf(actor, botId), process.env, new Date(), deps.mcp);
     if (!state) throw new ORPCError("NOT_FOUND", { message: REFUSALS.not_found[1] });
     return state;
   };

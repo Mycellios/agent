@@ -765,6 +765,7 @@ async function authRequest(
   path: string,
   body: Record<string, unknown>,
   expectedRefreshToken?: string,
+  persist = true,
 ): Promise<AuthSession> {
   assertAuthConfig(config);
   let response: Response;
@@ -773,6 +774,7 @@ async function authRequest(
       method: "POST",
       headers: { apikey: config.anonKey, "content-type": "application/json" },
       body: JSON.stringify(body),
+      ...(!persist && { credentials: "omit" as const, redirect: "error" as const }),
       signal: AbortSignal.timeout(20_000),
     });
   } catch (error) {
@@ -820,7 +822,7 @@ async function authRequest(
       email: typeof payload.user.email === "string" ? payload.user.email : null,
     },
   };
-  if (!expectedRefreshToken || storedAuthSession()?.refreshToken === expectedRefreshToken) {
+  if (persist && (!expectedRefreshToken || storedAuthSession()?.refreshToken === expectedRefreshToken)) {
     window.localStorage.setItem(SESSION_KEY, JSON.stringify(session));
   }
   return session;
@@ -845,6 +847,43 @@ export function canRegisterPasskey(config: PublicAuthConfig): boolean {
 
 /** Both calls use the same freshly verified hosted account, never Agent's local session. */
 export async function registerPasskey(config: PublicAuthConfig, session: AuthSession): Promise<void> {
+  const confirm = await prepareRegistration(config, session, () => {
+    if (storedAuthSession()?.accessToken !== session.accessToken) throw new Error("Sign-in changed");
+  });
+  await confirm();
+}
+
+export interface EnrollmentIdentity { subject: string; email: string }
+type EnrollmentProof = Pick<AuthSession, "accessToken" | "expiresAt" | "user">;
+
+export async function sendEnrollmentCode(config: PublicAuthConfig, email: string, captcha: string) {
+  assertAuthConfig(config);
+  if (!config.emailCodeEnabled || !config.turnstileSiteKey || !captcha) throw new Error("Email verification unavailable");
+  const response = await fetch(new URL("/auth/v1/otp", config.url), {
+    method: "POST", credentials: "omit", redirect: "error", cache: "no-store",
+    headers: { apikey: config.anonKey, "content-type": "application/json" },
+    body: JSON.stringify({ email, create_user: false, ...captchaPayload(config.turnstileSiteKey, captcha) }),
+    signal: AbortSignal.timeout(20_000),
+  });
+  if (!response.ok) throw new AuthServiceError("Could not send code", response.status);
+}
+
+export async function verifyEnrollmentCode(config: PublicAuthConfig, identity: EnrollmentIdentity, code: string): Promise<EnrollmentProof> {
+  const session = await authRequest(config, "/auth/v1/verify", { email: identity.email, token: code, type: "email" }, undefined, false);
+  if (session.user.id !== identity.subject || session.user.email?.toLowerCase() !== identity.email.toLowerCase()) {
+    throw new Error("Sign-in changed");
+  }
+  return { accessToken: session.accessToken, user: session.user, expiresAt: Math.min(session.expiresAt, Date.now() + 300_000) };
+}
+
+export function prepareSettingsPasskey(config: PublicAuthConfig, proof: EnrollmentProof, identity: EnrollmentIdentity,
+  checkAccount: () => Promise<void>, signal: AbortSignal) {
+  if (proof.user.id !== identity.subject || proof.user.email?.toLowerCase() !== identity.email.toLowerCase()) throw new Error("Sign-in changed");
+  return prepareRegistration(config, proof, checkAccount, signal);
+}
+
+async function prepareRegistration(config: PublicAuthConfig, session: EnrollmentProof,
+  checkAccount: () => void | Promise<void>, signal?: AbortSignal): Promise<() => Promise<void>> {
   assertAuthConfig(config);
   if (!canRegisterPasskey(config)) throw new Error("Passkeys unavailable");
   const origin = config.url;
@@ -854,14 +893,15 @@ export async function registerPasskey(config: PublicAuthConfig, session: AuthSes
     "content-type": "application/json",
   };
   async function post(step: "options" | "verify", body: object) {
-    if (!session.accessToken || session.expiresAt <= Date.now() ||
-      storedAuthSession()?.accessToken !== session.accessToken) {
+    await checkAccount();
+    signal?.throwIfAborted();
+    if (!session.accessToken || session.expiresAt <= Date.now()) {
       throw new Error("Sign-in changed");
     }
     const response = await fetch(new URL(`/auth/v1/passkeys/registration/${step}`, origin), {
       method: "POST", headers, body: JSON.stringify(body),
       redirect: "error", credentials: "omit", cache: "no-store",
-      signal: AbortSignal.timeout(20_000),
+      signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(20_000)]) : AbortSignal.timeout(20_000),
     });
     if (!response.ok) throw new AuthServiceError("Passkey registration failed", response.status);
     return response.json();
@@ -869,11 +909,16 @@ export async function registerPasskey(config: PublicAuthConfig, session: AuthSes
 
   const { challenge_id, options } = await post("options", {});
   if (typeof challenge_id !== "string" || !challenge_id) throw new Error("Missing challenge");
-  const credential = await navigator.credentials.create({
-    publicKey: PublicKeyCredential.parseCreationOptionsFromJSON(options),
-    signal: AbortSignal.timeout(120_000),
-  });
-  if (!(credential instanceof PublicKeyCredential)) throw new Error("No passkey created");
-  const result = await post("verify", { challenge_id, credential: credential.toJSON() });
-  if (typeof result?.id !== "string" || !result.id) throw new Error("Missing passkey confirmation");
+  const publicKey = PublicKeyCredential.parseCreationOptionsFromJSON(options);
+  return async () => {
+    signal?.throwIfAborted();
+    if (session.expiresAt <= Date.now()) throw new Error("Verification expired");
+    const credential = await navigator.credentials.create({
+      publicKey,
+      signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(120_000)]) : AbortSignal.timeout(120_000),
+    });
+    if (!(credential instanceof PublicKeyCredential)) throw new Error("No passkey created");
+    const result = await post("verify", { challenge_id, credential: credential.toJSON() });
+    if (typeof result?.id !== "string" || !result.id) throw new Error("Missing passkey confirmation");
+  };
 }

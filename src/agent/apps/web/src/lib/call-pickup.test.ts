@@ -37,9 +37,31 @@ it("stops ringing immediately on abort and releases a late microphone grant", as
   const pending = pickUp(controller.signal);
   controller.abort();
   expect(stopTone).toHaveBeenCalledOnce();
+  await pending;
+  expect(vi.getTimerCount()).toBe(0);
   const stopTrack = vi.fn();
   grant({ getTracks: () => [{ stop: stopTrack }] } as unknown as MediaStream);
-  await pending;
+  await Promise.resolve();
   expect(stopTrack).toHaveBeenCalledOnce();
   expect(close).toHaveBeenCalledOnce();
+});
+
+it.each([true, false])("bounds an unanswered microphone probe and releases all late tracks (ring: %s)", async ring => {
+  vi.useFakeTimers();
+  let grant!: (stream: MediaStream) => void;
+  vi.stubGlobal("navigator", {
+    mediaDevices: { getUserMedia: () => new Promise<MediaStream>(resolve => { grant = resolve; }) },
+  });
+  const connected = vi.fn();
+  const pending = pickUp(new AbortController().signal, { ring }).then(connected);
+  await vi.advanceTimersByTimeAsync(7999);
+  expect(connected).not.toHaveBeenCalled();
+  await vi.advanceTimersByTimeAsync(1);
+  await pending;
+  expect(connected).toHaveBeenCalledOnce();
+  expect(vi.getTimerCount()).toBe(0);
+  const stop = vi.fn();
+  grant({ getTracks: () => [{ stop }, { stop }] } as unknown as MediaStream);
+  await Promise.resolve();
+  expect(stop).toHaveBeenCalledTimes(2);
 });

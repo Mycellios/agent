@@ -140,6 +140,9 @@ export type SpaceSource =
   | "local_memory_reviews"
   | "hosted_webs"
   | "hosted_web_data"
+  | "dashboard_items"
+  | "dashboard_drafts"
+  | "dashboard_states"
   | "hosted_web_docs"
   | "hosted_web_snapshots"
   | "threads"
@@ -175,6 +178,9 @@ export const ROW_OWNER: Record<SpaceSource, string> = {
   local_memory_reviews:"userId",
   hosted_webs: "userId",
   hosted_web_data: "userId",
+  dashboard_items: "userId",
+  dashboard_drafts: "userId",
+  dashboard_states: "userId",
   // A db document is bound to its app, not to whoever wrote it last.
   hosted_web_docs: "siteId",
   hosted_web_snapshots: "userId",
@@ -196,6 +202,9 @@ const ROW_CONTEXT: Record<SpaceSource, string> = {
   local_memory_reviews:`SELECT "spaceId", "userId" AS owner FROM local_memory_reviews WHERE id = $1`,
   hosted_webs: `SELECT "spaceId", "userId" AS owner FROM hosted_webs WHERE id = $1`,
   hosted_web_data: `SELECT "spaceId", "userId" AS owner FROM hosted_web_data WHERE id = $1`,
+  dashboard_items: `SELECT "spaceId", "userId" AS owner FROM dashboard_items WHERE id = $1`,
+  dashboard_drafts: `SELECT "spaceId", "userId" AS owner FROM dashboard_drafts WHERE id = $1`,
+  dashboard_states: `SELECT "spaceId", "userId" AS owner FROM dashboard_states WHERE id = $1`,
   hosted_web_docs: `SELECT "spaceId", "siteId" AS owner FROM hosted_web_docs WHERE id = $1`,
   hosted_web_snapshots: `SELECT "spaceId", "userId" AS owner FROM hosted_web_snapshots WHERE id = $1`,
   threads: `SELECT "spaceId", "userId" AS owner FROM threads WHERE id = $1`,

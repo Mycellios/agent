@@ -10,6 +10,14 @@ export function routineDiagramSummary(routine: Routine, locale: string) {
   if (routine.githubEnabled) parts.push(t`Git event`);
   if (routine.messageProvider) parts.push(`${routine.messageProvider} · ${t`Message event`}`);
   if (routine.watch) parts.push(t`When something changes`);
+  return [...parts, ...routineScheduleParts(routine, locale)].join(", ") || t`No trigger`;
+}
+
+export function routineScheduleParts(
+  routine: Pick<Routine, "crons" | "timezone"> & Partial<Pick<Routine, "nextRunAt" | "lastRunAt">>,
+  locale: string,
+) {
+  const parts: string[] = [];
   for (const cron of routine.crons) {
     if (isOneShotRoutineCron(cron)) {
       const at = routine.nextRunAt ?? routine.lastRunAt;
@@ -20,5 +28,5 @@ export function routineDiagramSummary(routine: Routine, locale: string) {
       else { const summary = describeCronPresetLocalized(preset, locale); parts.push([summary.lead, summary.detail].filter(Boolean).join(" ")); }
     }
   }
-  return parts.join(", ") || t`No trigger`;
+  return parts;
 }

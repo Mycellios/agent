@@ -1074,7 +1074,9 @@ export function memoryNotePath(input: string): string | null {
   const parts = input
     .replace(/\\/g, "/")
     .split("/")
-    .map((part) => part.trim().replace(/[\u0000-\u001f\u007f<>:"|?*[\]#^]/g, ""))
+    .map((part) => Array.from(part.trim())
+      .filter((char) => char.charCodeAt(0) >= 32 && char.charCodeAt(0) !== 127)
+      .join("").replace(/[<>:"|?*[\]#^]/g, ""))
     .filter(Boolean);
   if (!parts.length || parts.some((part) => part === "." || part === ".." || part.startsWith("."))) return null;
   if (parts[0]!.toLowerCase() === "tasks") return null;
@@ -1332,8 +1334,9 @@ export const ArtifactVersionSchema = z.object({
 
 export type ArtifactVersion = z.infer<typeof ArtifactVersionSchema>;
 
-/** A live share link: the token is the whole capability, the version is the one it shows. */
+/** A share pins one version. Protected links also require a password on each visit. */
 export const ArtifactShareSchema = z.object({
+  protected: z.boolean().optional(),
   token: z.string(),
   artifactId: Id,
   version: z.number().int(),

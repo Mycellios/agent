@@ -148,3 +148,12 @@ export const SettingsIcon: RailIcon = (props) => (
     <circle cx="9.5" cy="17" r="2.5" fill="currentColor" fillOpacity={DUO} />
   </Icon>
 );
+
+export function DashboardIcon(props: RailIconProps) {
+  return <Icon {...props}>
+    <rect x="3" y="3" width="10" height="7" rx="2" fill="currentColor" fillOpacity={DUO} />
+    <rect x="17" y="3" width="4" height="7" rx="2" />
+    <rect x="3" y="14" width="5" height="7" rx="2" />
+    <rect x="12" y="14" width="9" height="7" rx="2" />
+  </Icon>;
+}

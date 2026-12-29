@@ -814,7 +814,10 @@ async function waitingPcNames(
     .then(() => prisma.desktopDevice.findMany({ where: { OR: waiting }, select: { deviceKey: true, name: true } }))
     .catch(() => []);
   return new Map(rows.flatMap((row) => {
-    const name = row.name?.replace(/[\u0000-\u001f\u007f]/g, " ").replace(/\s+/g, " ").trim().slice(0, 80);
+    const name = Array.from(row.name ?? "", (character) => {
+      const code = character.charCodeAt(0);
+      return code < 32 || code === 127 ? " " : character;
+    }).join("").replace(/\s+/g, " ").trim().slice(0, 80);
     return name ? [[row.deviceKey, name] as const] : [];
   }));
 }
@@ -1078,7 +1081,7 @@ export async function sendThreadMessage(
               where: { id: active.id, status: "queued", waitingForDevice: { not: null }, startedAt: null },
               data: { pcAwayBackup: true, wakeAt: new Date() },
             });
-          await tx.steeringMessage.create({
+          const steering = await tx.steeringMessage.create({
             data: {
               messageId: message.id,
               botId: target.botId,
@@ -1108,7 +1111,7 @@ export async function sendThreadMessage(
               replyPreview,
             },
           });
-          return { message, runs: [active], eventSeq: event.seq };
+          return { message, runs: [active], eventSeq: event.seq, steeringId: callId ? steering.id : undefined };
         }
         const task = await tx.task.create({
           data: {
@@ -1372,7 +1375,10 @@ export async function sendThreadMessage(
   // The message and its event already committed. A slow subscriber wake must
   // not delay the worker; subscribers read the durable events in sequence.
   await Promise.all([notification, enqueueRunsNeedingContinue(deps.jobs, committed.runs)]);
-  return sendResult(committed.message, committed.runs);
+  const result = sendResult(committed.message, committed.runs);
+  return "steeringId" in committed && committed.steeringId
+    ? { ...result, steeringId: committed.steeringId }
+    : result;
 }
 
 const REACTION_TURN_COOLDOWN_MS = 30_000;

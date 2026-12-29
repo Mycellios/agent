@@ -9229,8 +9229,14 @@ msgstr "Gmail"
 msgid "Calendar"
 msgstr "कैलेंडर"
 
-msgid "Gmail and Calendar"
-msgstr "Gmail और कैलेंडर"
+msgid "Multiple sources"
+msgstr "कई स्रोत"
+
+msgid "Check read access in Jarvis."
+msgstr "Jarvis में पढ़ने की अनुमति जाँचें।"
+
+msgid "Check a new chat message"
+msgstr "चैट में आया नया संदेश देखें"
 
 msgid "Starting point recorded"
 msgstr "शुरुआती स्थिति दर्ज की गई"
@@ -9274,3 +9280,155 @@ msgstr "ईमेल में नया अपडेट देखें"
 
 msgid "Check a calendar update"
 msgstr "कैलेंडर में बदलाव देखें"
+
+#: src/components/call/LiveCall.tsx
+msgid "Audio"
+msgstr "ऑडियो"
+
+#: src/components/call/LiveCall.tsx
+msgid "Check work in chat"
+msgstr "चैट में काम देखें"
+
+#: src/components/call/LiveCall.tsx
+msgid "Close transcript"
+msgstr "प्रतिलिपि बंद करें"
+
+#: src/components/call/LiveCall.tsx
+msgid "Could not play the sound. Check your audio output."
+msgstr "आवाज़ नहीं चल सकी। ऑडियो आउटपुट जाँचें।"
+
+#: src/components/call/LiveCall.tsx
+msgid "Credits"
+msgstr "क्रेडिट"
+
+#: src/components/call/LiveCall.tsx
+msgid "End call and open settings"
+msgstr "कॉल काटकर सेटिंग खोलें"
+
+#: src/components/call/LiveCall.tsx
+msgid "End voice conversation"
+msgstr "वॉइस बातचीत खत्म करें"
+
+#: src/components/call/LiveCall.tsx
+msgid "Interrupt reply"
+msgstr "जवाब रोकें"
+
+#: src/components/call/LiveCall.tsx
+msgid "Interrupted"
+msgstr "बीच में रोका गया"
+
+#: src/components/call/LiveCall.tsx
+msgid "Mute microphone"
+msgstr "माइक्रोफ़ोन म्यूट करें"
+
+#: src/components/call/LiveCall.tsx
+msgid "No transcript yet"
+msgstr "अभी कोई प्रतिलिपि नहीं है"
+
+#: src/components/call/LiveCall.tsx
+msgid "Open in chat"
+msgstr "चैट में खोलें"
+
+#: src/components/call/LiveCall.tsx
+msgid "Review in chat"
+msgstr "चैट में जाँचें"
+
+#: src/components/call/LiveCall.tsx
+msgid "Switch to standard voice"
+msgstr "मानक आवाज़ पर जाएँ"
+
+#: src/components/call/LiveCall.tsx
+msgid "Turn microphone on"
+msgstr "माइक्रोफ़ोन चालू करें"
+
+#: src/components/call/LiveCall.tsx
+msgid "Voice conversation"
+msgstr "वॉइस बातचीत"
+
+#: src/components/call/LiveCall.tsx
+msgid "Waiting for your input"
+msgstr "आपके जवाब का इंतज़ार है"
+
+#: src/components/call/LiveCall.tsx
+msgid "Work completed"
+msgstr "काम पूरा हुआ"
+
+#: src/components/call/LiveCall.tsx
+msgid "Work failed"
+msgstr "काम विफल रहा"
+
+#: src/components/call/LiveCall.tsx
+msgid "Working"
+msgstr "काम जारी है"
+
+#: src/components/call/LiveCall.tsx
+msgid "{0} left"
+msgstr "{0} शेष"
+
+#: src/components/call/VoiceConversation.tsx
+msgid "Call spending limit reached."
+msgstr "कॉल की खर्च सीमा पूरी हो गई।"
+
+#: src/components/call/VoiceConversation.tsx
+msgid "Call time limit reached."
+msgstr "कॉल की समय सीमा पूरी हो गई।"
+
+#: src/components/call/VoiceConversation.tsx
+msgid "Microphone off"
+msgstr "माइक्रोफ़ोन बंद है"
+
+#: src/components/call/VoiceConversation.tsx
+msgid "Starting voice…"
+msgstr "आवाज़ शुरू हो रही है…"
+
+#: src/components/call/VoiceConversation.tsx
+msgid "The live call was lost."
+msgstr "कॉल कट गई।"
+
+#: src/components/call/VoiceConversation.tsx
+msgid "Could not use the microphone. Check its permission and try again."
+msgstr "माइक्रोफ़ोन उपलब्ध नहीं है। अनुमति जाँचकर फिर कोशिश करें।"
+
+#: src/components/call/VoiceConversation.tsx
+msgid "Could not use the microphone."
+msgstr "माइक्रोफ़ोन उपलब्ध नहीं है।"
+
+#: src/components/call/VoiceConversation.tsx
+msgid "Live voice could not connect."
+msgstr "लाइव वॉइस कनेक्ट नहीं हो सकी।"
+
+#: src/components/call/VoiceConversation.tsx
+msgid "Qwen Omni · Up to {0} min · Up to 0.20 Credits including the 4% fee"
+msgstr "Qwen Omni · अधिकतम {0} मिनट · 4% शुल्क सहित अधिकतम 0.20 क्रेडिट"
+
+#: src/components/call/VoiceConversation.tsx
+msgid "Live voice answers as you speak. Uses your Credits at cost, up to {0} minutes per call."
+msgstr "लाइव वॉइस बोलते समय जवाब देती है। प्रति कॉल अधिकतम {0} मिनट के लिए वास्तविक लागत पर आपके क्रेडिट इस्तेमाल होते हैं।"
+
+#: src/components/call/LiveCall.tsx
+msgid "Disconnected"
+msgstr "कनेक्शन टूट गया"
+
+#: src/components/call/VoiceConversation.tsx
+msgid "This call has used at least 80% of its spending limit."
+msgstr "इस कॉल की खर्च सीमा का कम से कम 80% इस्तेमाल हो चुका है।"
+
+#: src/pages/McpServersOverlay.tsx
+msgid "Add and connect"
+msgstr "जोड़ें और कनेक्ट करें"
+
+#: src/pages/McpServersOverlay.tsx
+msgid "Paste an HTTPS URL or MCP JSON"
+msgstr "HTTPS URL या MCP JSON पेस्ट करें"
+
+#: src/pages/McpServersOverlay.tsx
+msgid "Advanced · Access token included"
+msgstr "उन्नत · ऐक्सेस टोकन शामिल है"
+
+#: src/pages/McpServersOverlay.tsx
+msgid "Server saved. Could not refresh the list."
+msgstr "सर्वर सहेज लिया गया। सूची रीफ़्रेश नहीं हो सकी।"
+
+#: src/pages/McpServersOverlay.tsx
+msgid "Paste an HTTPS URL without credentials or query parameters, or JSON for one HTTP server with an optional Bearer token."
+msgstr "बिना क्रेडेंशियल या क्वेरी पैरामीटर वाला HTTPS URL पेस्ट करें या किसी एक HTTP सर्वर का JSON पेस्ट करें। Bearer टोकन वैकल्पिक है।"
