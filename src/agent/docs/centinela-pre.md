@@ -419,3 +419,34 @@ desconexión, datos adicionales o una discrepancia cancelan el montaje.
 La escritura del puerto no confirma que cuentas haya completado el arranque.
 La señal Stop externa debe incluir la revocación de la propuesta. No usar
 entradas del navegador o del modelo como configuración.
+
+### Lanzador de los dos supervisores en Linux
+
+La custodia de confianza puede llamar a `supervise` en
+`scripts/qa_pre_owner_launcher.py`. Es una biblioteca sin entrada de terminal.
+No ejecutarla desde el modelo, el navegador o el servicio público. Antes de
+llamar, la custodia debe obtener de su inventario autenticado dos módulos Node
+ESM autocontenidos ya revisados, sus huellas SHA-256 independientes y sus
+identidades de servicio. Los módulos no deben contener secretos. Cada uno
+debe obtener sus dependencias oficiales dentro de su propia cuenta y llamar
+solo a la entrada privada de su función. No se aceptan datos de la candidata
+como origen de módulos, huellas, reloj, usuarios o autorizaciones.
+
+Usar un ejecutable Node de sistema administrado, una unidad sin privilegios
+adicionales al ejecutar los hijos y aislamiento de todo el grupo de procesos.
+La custodia debe fijar dos UID y grupos distintos, sin administración ni
+acceso a los datos de la otra cuenta. Debe confirmar el despliegue y la
+vigencia del alta antes de arrancar. El límite `expires_ms` es el instante UTC
+en milisegundos de la propuesta. La retirada externa debe activar el evento
+`stop` y cancelar el grupo completo si el lanzador se pierde.
+
+Los módulos verificados se entregan por la entrada estándar desde memoria
+sellada. Los procesos reciben el par Unix como descriptor 3, sin entorno
+heredado. Un fallo al iniciar o la salida de cualquiera detiene al otro.
+El cierre del lanzador no acredita una firma, una retirada persistente ni
+una conexión exitosa. El servicio de cuentas instalado para consultar permisos
+personales no es un módulo de titularidad.
+
+La prueba `scripts/qa_pre_owner_launcher_test.py` usa solo módulos sintéticos
+en un contenedor desechable sin red, sin volúmenes del host, con Python 3.11+
+y Node 24. No prueba las credenciales ni la titularidad reales.
