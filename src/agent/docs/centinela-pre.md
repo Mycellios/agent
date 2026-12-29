@@ -432,11 +432,17 @@ debe obtener sus dependencias oficiales dentro de su propia cuenta y llamar
 solo a la entrada privada de su función. No se aceptan datos de la candidata
 como origen de módulos, huellas, reloj, usuarios o autorizaciones.
 
-Usar un ejecutable Node de sistema administrado, una unidad sin privilegios
+Usar intérpretes de Python 3.11+ y Node administrados por el sistema, una unidad sin privilegios
 adicionales al ejecutar los hijos y aislamiento de todo el grupo de procesos.
 La custodia debe fijar dos UID y grupos distintos, sin administración ni
 acceso a los datos de la otra cuenta. Debe confirmar el despliegue y la
-vigencia del alta antes de arrancar. El límite `expires_ms` es el instante UTC
+vigencia del alta antes de arrancar. La custodia debe reservar de forma
+persistente un único par por propuesta antes de invocar al lanzador.
+El proceso padre necesita poder cambiar de usuario y grupo y detener ambos
+hijos (CAP_SETUID, CAP_SETGID y CAP_KILL en Linux). No trasladar esas
+capacidades a los hijos. Si falla la limpieza, la custodia debe cancelar el
+grupo completo y comprobar su cierre antes de cualquier nuevo intento.
+El límite `expires_ms` es el instante UTC
 en milisegundos de la propuesta. La retirada externa debe activar el evento
 `stop` y cancelar el grupo completo si el lanzador se pierde.
 

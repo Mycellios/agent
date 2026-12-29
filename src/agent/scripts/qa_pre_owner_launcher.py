@@ -37,7 +37,8 @@ class Supervisor:
 
 def _check(peer: Supervisor) -> None:
     if (type(peer.uid) is not int or type(peer.gid) is not int or
-            min(peer.uid, peer.gid) < 1 or type(peer.module) is not bytes or
+            min(peer.uid, peer.gid) < 1 or max(peer.uid, peer.gid) >= 2**32 - 1 or
+            type(peer.module) is not bytes or
             not peer.module or hashlib.sha256(peer.module).hexdigest() != peer.sha256):
         raise ValueError("Invalid PRE supervisor")
 
@@ -62,7 +63,7 @@ def _start(peer: Supervisor, endpoint: socket.socket, node: str):
 
 def supervise(source: Supervisor, accounts: Supervisor, *, stop: Event,
               expires_ms: int, node: str = "/usr/bin/node") -> None:
-    """One pair per grant. Returning means stopped, never approved or ready."""
+    """Custody enforces one pair per grant. Return is not proof of readiness."""
     _check(source)
     _check(accounts)
     if (source.uid == accounts.uid or source.gid == accounts.gid or
@@ -89,12 +90,33 @@ def supervise(source: Supervisor, accounts: Supervisor, *, stop: Event,
                 raise RuntimeError("PRE supervisor exited")
             stop.wait(0.05)
     finally:
-        for child in children:
+        _stop_all(children)
+
+
+def _stop_all(children):
+    errors = []
+    for child in children:
+        try:
             if child.poll() is None:
                 child.terminate()
-        for child in children:
-            try:
-                child.wait(timeout=2)
-            except subprocess.TimeoutExpired:
+        except OSError as error:
+            errors.append(error)
+
+    deadline = time.monotonic() + 2
+    for child in children:
+        try:
+            child.wait(timeout=max(0, deadline - time.monotonic()))
+        except subprocess.TimeoutExpired:
+            continue
+        except OSError as error:
+            errors.append(error)
+
+    for child in children:
+        try:
+            if child.poll() is None:
                 child.kill()
-                child.wait()
+                child.wait(timeout=2)
+        except (OSError, subprocess.TimeoutExpired) as error:
+            errors.append(error)
+    if errors:
+        raise ExceptionGroup("PRE supervisor shutdown incomplete", errors)

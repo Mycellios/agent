@@ -3,6 +3,8 @@ import hashlib
 import os
 import time
 import unittest
+import subprocess
+from unittest.mock import Mock, patch
 from pathlib import Path
 from threading import Event, Timer
 from qa_pre_owner_launcher import Supervisor, supervise
@@ -57,6 +59,54 @@ class Launcher(unittest.TestCase):
                                  for p in Path("/proc").glob("[0-9]*")))
         finally:
             trigger.cancel()
+
+    def test_reserved_ids(self):
+        with patch("qa_pre_owner_launcher._start", side_effect=AssertionError("started")):
+            for invalid in (2**32 - 1, 2**32):
+                for uid, gid in ((invalid, 41001), (41001, invalid)):
+                    with self.subTest(uid=uid, gid=gid):
+                        self.source = Supervisor(uid, gid, SOURCE, self.source.sha256)
+                        self.assertRaises(ValueError, self.run_pair)
+
+    def test_shutdown_failure(self):
+        first, second = Mock(), Mock()
+        first.poll.return_value = second.poll.return_value = None
+        first.terminate.side_effect = PermissionError("denied")
+        first.wait.side_effect = subprocess.TimeoutExpired("first", 2)
+        first.kill.side_effect = PermissionError("denied")
+        second.wait.side_effect = [subprocess.TimeoutExpired("second", 2), 0]
+
+        def launch(peer, endpoint, node):
+            if peer == self.source:
+                return first
+            self.stop.set()
+            return second
+
+        with patch("qa_pre_owner_launcher._start", launch):
+            with self.assertRaises(ExceptionGroup) as failure:
+                self.run_pair()
+        self.assertEqual(len(failure.exception.exceptions), 2)
+        second.terminate.assert_called_once()
+        second.kill.assert_called_once()
+        self.assertEqual(second.wait.call_count, 2)
+
+    def test_partial_launch(self):
+        first = Mock()
+        first.poll.side_effect = [None, 0]
+        with patch("qa_pre_owner_launcher._start", side_effect=[first, OSError("failed")]):
+            self.assertRaisesRegex(OSError, "failed", self.run_pair)
+        first.terminate.assert_called_once()
+        first.wait.assert_called_once()
+
+    def test_running_expiry(self):
+        self.source = peer(41001, b"process.on('SIGTERM',()=>{});setInterval(()=>{},1000)")
+        self.accounts = peer(41002, b"setInterval(()=>{},1000)")
+        self.end = int(time.time()*1000) + 1000
+        self.run_pair()
+        self.assertFalse(self.stop.is_set())
+        self.assertGreaterEqual(time.time()*1000, self.end)
+        self.assertFalse(any(p.stat().st_uid in (41001, 41002)
+                             for p in Path("/proc").glob("[0-9]*")))
 
     def test_pins(self):
         self.source = Supervisor(41001,41001,SOURCE+b' ',self.source.sha256)
