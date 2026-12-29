@@ -2,7 +2,8 @@ import { createRouterClient } from "@orpc/server";
 import { describe, expect, it, vi } from "vitest";
 import { createRouter, type RouterDeps } from "./router.js";
 
-const ISSUER = "https://www.mycellios.com/agent/auth/v1";
+const HOSTED_ISSUER = "https://www.mycellios.com/agent/auth/v1";
+const ISSUER = "https://identity.example.test/auth/v1";
 const STATE = "0123456789abcdef0123456789abcdef";
 const identity = (id: string, provider: string, email?: string) => ({
   identity_id: id,
@@ -13,6 +14,7 @@ const identity = (id: string, provider: string, email?: string) => ({
 
 function fixture({
   sso = true,
+  issuer = ISSUER,
   passkeys = false,
   confirmed = true,
   identities = [identity("id-email", "email", "owner@example.test"), identity("id-google", "google", "owner@gmail.test")],
@@ -38,7 +40,7 @@ function fixture({
     modelConnectionFetch: transport,
     env: {
       mycelliosSso: sso,
-      mycelliosIdentityIssuer: sso ? ISSUER : undefined,
+      mycelliosIdentityIssuer: sso ? issuer : undefined,
       webOrigin: "https://www.mycellios.com/agent",
       sandboxProvider: "fake",
     },
@@ -50,6 +52,50 @@ function fixture({
   const calls = (method: string) => transport.mock.calls.filter(([, init]) => (init?.method ?? "GET") === method);
   return { client, transport, token, calls };
 }
+
+describe("hosted passkey enrollment through the OAuth-only proxy", () => {
+  const profile = { sub: "oidc-owner", email: "primary@example.test", email_verified: true };
+
+  it("uses the issuer userinfo route even when the proxy hides user and settings", async () => {
+    const f = fixture({ issuer: HOSTED_ISSUER });
+    f.transport.mockImplementation(async (url) =>
+      String(url) === `${HOSTED_ISSUER}/oauth/userinfo`
+        ? Response.json(profile)
+        : new Response("Not found", { status: 404 }),
+    );
+    const result = await f.client.mycelliosIdentities.list({ expectedUserId: "owner" });
+    expect(result).toEqual({
+      available: { google: false, twitter: false },
+      identities: [],
+      passkeyEnrollment: { subject: profile.sub, email: profile.email },
+    });
+    expect(f.transport).toHaveBeenCalledOnce();
+    expect(f.transport.mock.calls[0]?.[1]).toMatchObject({
+      method: "GET",
+      redirect: "error",
+      cache: "no-store",
+      headers: { authorization: "Bearer fixture-oidc-session" },
+    });
+  });
+
+  it.each([{ email_verified: false }, { email_verified: null }, { email: null }, { email: "bad" }])(
+    "does not substitute the Agent address for invalid claims %o",
+    async (claims) => {
+      const f = fixture({ issuer: HOSTED_ISSUER });
+      f.transport.mockResolvedValue(Response.json({ ...profile, ...claims }));
+      const result = await f.client.mycelliosIdentities.list({ expectedUserId: "owner" });
+      expect(result.passkeyEnrollment).toBeUndefined();
+    },
+  );
+
+  it("rejects missing subjects and never retries against another host", async () => {
+    const f = fixture({ issuer: HOSTED_ISSUER });
+    f.transport.mockResolvedValue(Response.json({ ...profile, sub: "" }));
+    await expect(f.client.mycelliosIdentities.list({ expectedUserId: "owner" }))
+      .rejects.toMatchObject({ code: "SERVICE_UNAVAILABLE" });
+    expect(f.transport).toHaveBeenCalledOnce();
+  });
+});
 
 describe("Google and X sign-in in the Agent account", () => {
   it("lists sign-in methods with the owner's server-side session at the identity authority", async () => {

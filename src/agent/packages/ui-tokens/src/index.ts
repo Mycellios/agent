@@ -28,7 +28,7 @@ export type ColorTokens = {
   secondary: string;
   secondaryForeground: string;
   chatUser: string;
-  /** White in both themes: the user bubble is a solid fill (light grey in dark, near-black in light). */
+  /** Paired with the user bubble fill for each platform and theme. */
   chatUserForeground: string;
   muted: string;
   mutedForeground: string;
@@ -171,8 +171,7 @@ export type WebColorTokens = ColorTokens & {
 };
 
 /**
- * Web and Electron inherit the shared Mycellios palette.
- * Web and Electron also use their own dark surfaces, chat layers, and pointer states.
+ * Web and Electron override native surfaces, chat layers, and pointer states.
  */
 export const webDarkOverrides = {
   background: "#0a0a0a",
@@ -222,11 +221,49 @@ export const webDarkOverrides = {
   destructiveFill: "#CF2B35",
 } as const satisfies Partial<WebColorTokens>;
 
+type WebLightTokens = WebColorTokens & {
+  sidebarSearch: string;
+  settingsSelection: string;
+  chatTray: string;
+};
+
 export const webLightOverrides = {
-  chatCanvas: lightTokens.background,
+  background: "#ffffff",
+  dialog: "#ffffff",
+  foreground: "#0a0a0c",
+  card: "#ffffff",
+  cardForeground: "#0a0a0c",
+  popover: "#ffffff",
+  popoverForeground: "#0a0a0c",
+  primary: "#0a0a0c",
+  primaryForeground: "#ffffff",
+  secondary: "#f1f1f1",
+  secondaryForeground: "#424249",
+  chatCanvas: "#ffffff",
+  chatUser: "#f1f1f1",
+  chatUserForeground: "#0a0a0c",
   chatUserBorder: "transparent",
-  chatComposer: lightTokens.background,
-  chatComposerBorder: lightTokens.border,
+  chatComposer: "#ffffff",
+  chatComposerBorder: "#eaeaea",
+  chatTray: "#f9f9f9",
+  muted: "#f1f1f1",
+  mutedForeground: "#65656e",
+  faintForeground: "#71717a",
+  accent: "#f1f1f1",
+  accentForeground: "#0a0a0c",
+  border: "#f1f1f1",
+  input: "#eaeaea",
+  ring: "#65656e",
+  sidebar: "#fafafa",
+  sidebarForeground: "#424249",
+  sidebarBorder: "#f1f1f1",
+  sidebarAccent: "#ffffff",
+  sidebarAccentForeground: "#0a0a0c",
+  sidebarSearch: "#efeff0",
+  settingsSelection: "#e8e8e8",
+  link: "#3f3f46",
+  scrollbar: "#c8c8ca",
+  scrollbarHover: "#a8a8ac",
 
   workspaceTaskBlue: "#006ad4",
   skillCode: "#2465a7",
@@ -235,14 +272,12 @@ export const webLightOverrides = {
   skillDocument: "#7556d5",
   skillForeground: "#ffffff",
 
-  primaryHover: "#344438",
-  primaryDisabled: "#1E2A2226",
-  // Menus and popovers rise above the warm canvas instead of sharing its exact fill.
-  popover: "#FFFDF9",
-} as const satisfies Partial<WebColorTokens>;
+  primaryHover: "#3f3f46",
+  primaryDisabled: "#0a0a0c26",
+} as const satisfies Partial<WebLightTokens>;
 
 export const webDarkTokens: WebColorTokens = { ...darkTokens, ...webDarkOverrides };
-export const webLightTokens: WebColorTokens = { ...lightTokens, ...webLightOverrides };
+export const webLightTokens: WebLightTokens = { ...lightTokens, ...webLightOverrides };
 
 /** Dark palette. Prefer `tokensForAppearance` when theme-aware. */
 export const tokens = darkTokens;
@@ -357,7 +392,7 @@ function readStoredAppearance(storage: Pick<Storage, "getItem"> | null | undefin
 }
 
 /** `cardForeground` -> `--card-foreground` */
-export function cssVariableName(token: keyof WebColorTokens): string {
+export function cssVariableName(token: keyof WebLightTokens): string {
   return `--${token.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`)}`;
 }
 

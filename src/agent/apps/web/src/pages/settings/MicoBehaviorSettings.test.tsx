@@ -1,10 +1,12 @@
 // @vitest-environment jsdom
+
+import type { Bot, MicoSettingsState } from "@mycellios/contracts";
 import type { ReactNode } from "react";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import type { Bot, MicoSettingsState } from "@mycellios/contracts";
 import type { RpcClient } from "../../lib/rpc";
+
 const mocked = vi.hoisted(() => ({ client: {} as RpcClient }));
 vi.mock("../../lib/space-rpc", () => ({ useSpaceRpc: () => mocked.client }));
 vi.mock("@lingui/react/macro", () => ({ useLingui: () => ({ t: (strings: TemplateStringsArray, ...values: unknown[]) => strings.reduce((out, text, i) => out + text + (values[i] ?? ""), "") }) }));
@@ -17,9 +19,11 @@ vi.mock("@mycellios/ui-web", () => ({
   OptionSelect: ({ options, value, onValueChange, ...props }: Record<string, unknown> & { options: { value: string; label: string }[]; value: string; onValueChange: (value: string) => void }) => <select {...props} value={value} onChange={event => onValueChange(event.target.value)}>{options.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}</select>,
 }));
 vi.mock("../../components/SettingsRows", () => ({ SettingsGroup: ({ title, children }: { title?: ReactNode; children: ReactNode }) => <section>{title}{children}</section>, SettingsRow: ({ label, description, control }: { label: ReactNode; description: ReactNode; control: ReactNode }) => <div>{label}{description}{control}</div> }));
-import { ProactivitySettings } from "./ProactivitySettings";
-import {DEFAULT_FOLLOW_UP_SETTINGS,type AssistanceUpdate} from "@mycellios/contracts";
+
+import {type AssistanceUpdate, DEFAULT_FOLLOW_UP_SETTINGS} from "@mycellios/contracts";
 import { MicoBehaviorSettings } from "./MicoBehaviorSettings";
+import { ProactivitySettings } from "./ProactivitySettings";
+
 let root: Root, el: HTMLDivElement;
 const bots = [{ id: "one", name: "Mico One", color: "green" }, { id: "two", name: "Mico Two", color: "purple" }] as Bot[];
 const initial = (): MicoSettingsState => ({ ownerId: "owner", spaceId: "space", revision: 1, defaults: { localScripts: false, agentNewChat: false, showPlan: false, autoContinue: true, automaticBackup: false, paidBackup: false, gitCoauthor: true }, bots: [{ id: "one", preferences: {} }, { id: "two", preferences: { showPlan: true } }] });
@@ -28,6 +32,24 @@ afterEach(async () => { await act(async () => root.unmount()); el.remove(); });
 const busy = vi.fn();
 async function render() { await act(async () => root.render(<MicoBehaviorSettings bots={bots} onBusyChange={busy} />)); }
 async function open(text: string) { await act(async () => [...el.querySelectorAll("button")].find(button => button.parentElement?.textContent?.includes(text) && button.textContent?.startsWith("Enabled for"))!.click()); }
+it("focuses the override page, explains an empty filter and returns to the same row", async () => {
+  const state = initial();
+  const group = Array.from({ length: 6 }, (_, i) => ({ ...bots[0]!, id: String(i), name: `Mico ${i}` }));
+  state.bots = group.map(({ id }) => ({ id, preferences: {} }));
+  mocked.client = { preferences: { micos: async () => state } } as unknown as RpcClient;
+  await act(async () => root.render(<MicoBehaviorSettings bots={group} onBusyChange={busy} />));
+  await open("Show a plan");
+  const back = el.querySelector<HTMLButtonElement>("[data-mico-back]")!;
+  expect(document.activeElement).toBe(back);
+  const input = el.querySelector<HTMLInputElement>('input[aria-label="Search Micos"]')!;
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, "unknown");
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  expect(el.querySelector('[role="status"]')?.textContent).toBe("No Micos match your search.");
+  await act(async () => back.click());
+  expect(document.activeElement).toBe(el.querySelector('[data-mico-setting="showPlan"]'));
+});
 it("lets the owner turn off continuation and keep it on for one Mico", async () => {
   let state = initial();
   const updateMicos = vi.fn(async input => {
@@ -240,7 +262,7 @@ it("defaults to three follow-up topics and saves a global pause with the current
 });
 it("keeps edits in the open form and only sends the offer ID for a snooze",async()=>{
  const state={revision:4,noticeId:"n1",githubId:"git",watches:[{id:"org/repo#7",next:0,until:Date.now()+86400000,stopped:false}],canCheck:true,settings:DEFAULT_FOLLOW_UP_SETTINGS,zone:"UTC",available:true,primaryId:"one",bots:[{id:"one",name:"Mico",model:"Model"}],mailboxes:[],controls:{contact:false,limit:null,reserve:0},offers:[{id:"offer",draft:"Hello",title:"Meeting",sources:[{id:"m",quote:"Private quote",at:"2026-12-23T08:00Z"}]}],history:[]};
- state.watches.push(...[1,2,3,4,5].map(n=>({id:"org/repo#"+n,next:0,until:Date.now()+86400000,stopped:n===5})));
+ state.watches.push(...[1,2,3,4,5].map(n=>({id:`org/repo#${n}`,next:0,until:Date.now()+86400000,stopped:n===5})));
  const followUpNotice=vi.fn(async()=>null);
  const updateAssistance=vi.fn(async()=>state);
  mocked.client={preferences:{assistance:async()=>state,updateAssistance,followUpNotice}} as unknown as RpcClient;
@@ -260,6 +282,9 @@ it("keeps edits in the open form and only sends the offer ID for a snooze",async
  const field=el.querySelector("textarea")!;
  await act(async()=>{Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,"value")!.set!.call(field,"Local edit");field.dispatchEvent(new Event("input",{bubbles:true}))});
  expect(updateAssistance).not.toHaveBeenCalled();
+ await click("Topics");
+ await click("Follow-ups");
+ expect(el.querySelector("textarea")?.value).toBe("Local edit");
  const writeText=vi.fn(async()=>{});
  Object.defineProperty(navigator,"clipboard",{configurable:true,value:{writeText}});
  try{await click("Copy draft");expect(writeText).toHaveBeenCalledWith("Local edit")}finally{Reflect.deleteProperty(navigator,"clipboard")}
@@ -271,4 +296,38 @@ it("keeps edits in the open form and only sends the offer ID for a snooze",async
  expect(updateAssistance).toHaveBeenLastCalledWith({revision:4,change:{kind:"watch",id:"org/repo#7",enabled:false}});
  await click("Check now");
  expect(updateAssistance).toHaveBeenLastCalledWith({ revision:4, change:{kind:"check"} });
+});
+
+it("opens the linked follow-ups tab and leaves the deep link on tab change", async () => {
+  const state = { revision: 1, settings: DEFAULT_FOLLOW_UP_SETTINGS, zone: "UTC", available: true,
+    bots: [], mailboxes: [], controls: { contact: false }, offers: [], history: [] };
+  mocked.client = { preferences: { assistance: async () => state } } as unknown as RpcClient;
+  const leave = vi.fn();
+  await act(async () => root.render(<ProactivitySettings openList onLeaveList={leave} />));
+  const tabs = [...el.querySelectorAll<HTMLButtonElement>('[role="tab"]')];
+  expect(tabs).toHaveLength(4);
+  expect(tabs.find(tab => tab.getAttribute("aria-selected") === "true")?.textContent).toBe("Follow-ups");
+  expect(el.querySelector('[role="tabpanel"]:not([hidden])')?.textContent).toContain("Private follow-ups");
+  expect(leave).not.toHaveBeenCalled();
+  await act(async () => tabs.find(tab => tab.textContent === "Topics")!.click());
+  expect(leave).toHaveBeenCalledOnce();
+  expect(el.querySelector('[role="tab"][aria-selected="true"]')?.textContent).toBe("Topics");
+});
+
+it("puts conversation, instructions and defaults before backup models", async () => {
+  mocked.client = { preferences: { micos: async () => initial() } } as unknown as RpcClient;
+  await render();
+  expect(el.textContent).toMatch(/Conversation.*Instructions for all Micos.*Defaults.*Backup models/s);
+});
+
+it("opens the relevant Proactivity tab from search without marking follow-ups as read", async () => {
+  const followUpNotice = vi.fn();
+  const state = { revision: 1, settings: DEFAULT_FOLLOW_UP_SETTINGS, zone: "UTC", available: true,
+    noticeId: "notice", bots: [], mailboxes: [], controls: { contact: false }, offers: [], history: [] };
+  mocked.client = { preferences: { assistance: async () => state, followUpNotice } } as unknown as RpcClient;
+  await act(async () => root.render(<ProactivitySettings searchTarget="gmail" />));
+  expect(el.querySelector('[role="tab"][aria-selected="true"]')?.textContent).toBe("Sources");
+  await act(async () => root.render(<ProactivitySettings searchTarget="avisos" />));
+  expect(el.querySelector('[role="tab"][aria-selected="true"]')?.textContent).toBe("Alerts");
+  expect(followUpNotice).not.toHaveBeenCalled();
 });

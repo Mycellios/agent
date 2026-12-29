@@ -11,6 +11,7 @@ import type {
 } from "@mycellios/adapter-kit";
 import { clearThread, type PrismaClient, type ThreadEvents } from "@mycellios/db";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { BoatBudgetHold } from "./boat-budget.js";
 import {
   acquireComputerExecutionLease,
   acquireDedicatedScreenLeaseFence,
@@ -3325,6 +3326,66 @@ describe("computer replacement", () => {
     expect(updateMany).toHaveBeenCalledTimes(2);
     expect(prisma.run.findFirst).not.toHaveBeenCalled();
   });
+
+  it.each(["recover", "reset", "update"] as const)(
+    "refuses %s before handing back control or claiming the previous computer on low budget",
+    async (mode) => {
+      const updateMany = vi.fn();
+      const destroy = vi.fn();
+      const setScreenControl = vi.fn();
+      const prisma = {
+        computer: {
+          findUniqueOrThrow: vi.fn().mockResolvedValue(idleTakeoverComputer({ kind: "boat" })),
+          updateMany,
+        },
+      } as unknown as PrismaClient;
+      const deps = replaceDeps(prisma, { setScreenControl, destroy });
+      deps.sandbox.checkReplacement = vi.fn().mockRejectedValue(new BoatBudgetHold("reserve"));
+      await expect(
+        replaceComputer(deps, "computer-1", mode, context, "none", undefined, {
+          handBackIdleTakeover: true,
+        }),
+      ).rejects.toBeInstanceOf(BoatBudgetHold);
+      expect(updateMany).not.toHaveBeenCalled();
+      expect(setScreenControl).not.toHaveBeenCalled();
+      expect(destroy).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each(["checkpoint", "before destroy"])(
+    "preserves the existing computer on denial at %s",
+    async (step) => {
+      const row = idleTakeoverComputer({
+        kind: "boat",
+        controlHolder: "none",
+        controlLeaseId: null,
+        controlBotId: null,
+        controlLeaseExpiresAt: null,
+      });
+      const updateMany = vi.fn().mockResolvedValue({ count: 1 });
+      const destroy = vi.fn();
+      const prisma = {
+        computer: { findUniqueOrThrow: vi.fn().mockResolvedValue(row), updateMany },
+        run: { findFirst: vi.fn().mockResolvedValue(null) },
+      } as unknown as PrismaClient;
+      const deps = replaceDeps(prisma, { destroy });
+      const error = new BoatBudgetHold("reserve");
+      deps.sandbox.checkReplacement = vi
+        .fn()
+        .mockResolvedValueOnce(undefined)
+        .mockRejectedValue(error);
+      deps.sandbox.exportWorkspace = () => {
+        throw error;
+      };
+      await expect(
+        replaceComputer(deps, "computer-1", step === "checkpoint" ? "recover" : "reset", context),
+      ).rejects.toBe(error);
+      expect(destroy).not.toHaveBeenCalled();
+      expect(updateMany).toHaveBeenLastCalledWith(
+        expect.objectContaining({ data: { state: "running" } }),
+      );
+    },
+  );
 
   it("hands an idle takeover back only as part of the reset claim", async () => {
     const setScreenControl = vi.fn().mockRejectedValue(new Error("provider unavailable"));

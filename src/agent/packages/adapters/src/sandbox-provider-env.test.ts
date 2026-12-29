@@ -1,7 +1,37 @@
-import { describe, expect, it } from "vitest";
+import { SandboxRateLimitError } from "@mycellios/adapter-kit";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { createSandboxProvider } from "./sandbox-factory.js";
 import { resolveSandboxProvider, sandboxProviderOptionsFromEnv } from "./sandbox-provider-env.js";
 
 describe("resolveSandboxProvider", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it.each([undefined, " box_20 ", "", "unexpected"])(
+    "preserves explicit Boat budget policy %j through the provider factory",
+    async (policy) => {
+      const opts = sandboxProviderOptionsFromEnv({
+        BOAT_API_KEY: "test-key",
+        BOAT_BUDGET_POLICY: policy,
+      });
+      const provider = createSandboxProvider("boat", opts);
+      const network = vi.fn<typeof fetch>().mockRejectedValue(new Error("unavailable"));
+      vi.stubGlobal("fetch", network);
+      const check = provider.checkReplacement?.(
+        { id: "id", providerRef: "id", botId: "bot", kind: "boat" },
+        {
+          operationId: "test",
+          traceId: "test",
+          spaceId: "s",
+          userId: "u",
+          signal: new AbortController().signal,
+        },
+      );
+      if (policy === undefined) await expect(check).resolves.toBeUndefined();
+      else await expect(check).rejects.toBeInstanceOf(SandboxRateLimitError);
+      expect(network).toHaveBeenCalledTimes(policy?.trim() === "box_20" ? 1 : 0);
+    },
+  );
+
   it("defaults to docker", () => {
     expect(resolveSandboxProvider({})).toBe("docker");
   });
