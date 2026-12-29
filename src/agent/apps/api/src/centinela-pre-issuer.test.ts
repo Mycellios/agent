@@ -1,11 +1,25 @@
-import { generateKeyPairSync, hash, randomBytes, randomUUID } from "node:crypto";
+import { generateKeyPairSync, hash, randomBytes, randomUUID, sign } from "node:crypto";
 import { mkdtemp, rename, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { EncryptedSecretStore } from "@mycellios/adapters";
+import { createAuth } from "@mycellios/auth";
 import { expect, it, onTestFinished, vi } from "vitest";
+import {
+  approvePreEnrollment,
+  previewOwnerEnrollment,
+  privatePreApprovalRouter,
+} from "./centinela-pre-account.js";
+import { preAccountConfig } from "./centinela-pre-config.js";
 import { verifyPreMicoIdentity } from "./centinela-pre-identity.js";
-import { type PreIssuerHost, preMicoIssuer } from "./centinela-pre-issuer.js";
+import {
+  attestPreOwner,
+  type OwnerRequest,
+  type PreIssuerHost,
+  preMicoIssuer,
+  preparePreEnrollment,
+  verifyPreOwnerNow,
+} from "./centinela-pre-issuer.js";
 
 function pair() {
   const { privateKey, publicKey } = generateKeyPairSync("ed25519");
@@ -172,4 +186,413 @@ it("bounds a stalled ownership check and never loads a key after Stop", async ()
   });
   await expect(service.issue()).rejects.toThrow("PRE issuer unavailable");
   expect(load).not.toHaveBeenCalled();
+});
+
+async function enrollmentFixture() {
+  const { host, grantData, findFirst, service } = await setup();
+  const grant = JSON.parse(grantData);
+  const receipt = {
+    action: "centinela-pre-enroll",
+    userId: grant.userId,
+    grantDigest: host.grantDigest,
+    approvedAt: new Date().toISOString(),
+  };
+  const admin = {
+    prisma: host.prisma,
+    stop: host.stop,
+    ledger: host.ledger,
+    issuerKey: grant.issuerKey,
+    reviewerKey: grant.reviewerKey,
+    consumeOwnerApproval: vi.fn(async () => receipt),
+  };
+  return { admin, grant, receipt, grantData, findFirst, service };
+}
+
+it("prepares the exact issuer record once after personal approval and live ownership checks", async () => {
+  const { admin, grant, grantData, findFirst, service } = await enrollmentFixture();
+  const digest = hash("sha256", grantData);
+  expect(await preparePreEnrollment(admin, grant)).toEqual({ data: grantData, digest });
+  expect(admin.consumeOwnerApproval).toHaveBeenCalledWith(digest, expect.any(AbortSignal));
+  expect(findFirst).toHaveBeenCalledTimes(2);
+  await expect(preparePreEnrollment(admin, grant)).rejects.toThrow();
+  await expect(service.preflight()).resolves.toBeGreaterThan(Date.now());
+});
+
+it("rejects swapped keys, other Micos and inactive ownership before asking for approval", async () => {
+  const { admin, grant, findFirst } = await enrollmentFixture();
+  for (const change of [
+    { reviewerKey: pair().key },
+    { issuerKey: pair().key },
+    { reviewer: "other" },
+    { environment: "LIVE" },
+    { expiresAt: grant.notBefore },
+  ]) {
+    await expect(preparePreEnrollment(admin, { ...grant, ...change })).rejects.toThrow();
+  }
+  findFirst.mockResolvedValueOnce(null);
+  await expect(preparePreEnrollment(admin, grant)).rejects.toThrow();
+  expect(admin.consumeOwnerApproval).not.toHaveBeenCalled();
+});
+
+it("rejects approval for another account, record, action or time and withdrawal mid-enrollment", async () => {
+  const { admin, grant, receipt, findFirst } = await enrollmentFixture();
+  for (const change of [
+    { userId: "other" },
+    { grantDigest: "0".repeat(64) },
+    { action: "other" },
+    { approvedAt: new Date(Date.now() - 150000).toISOString() },
+  ]) {
+    admin.consumeOwnerApproval.mockResolvedValueOnce({ ...receipt, ...change });
+    await expect(preparePreEnrollment(admin, grant)).rejects.toThrow();
+  }
+  admin.consumeOwnerApproval.mockImplementationOnce(async () => {
+    findFirst.mockResolvedValueOnce(null);
+    return receipt;
+  });
+  await expect(preparePreEnrollment(admin, grant)).rejects.toThrow();
+  await expect(preparePreEnrollment(admin, grant)).rejects.toThrow();
+});
+
+async function accountFixture(origin = "https://pre.invalid") {
+  const { admin, grant, receipt, grantData } = await enrollmentFixture();
+  const session = {
+    user: { id: grant.userId, emailVerified: true },
+    session: {
+      userId: grant.userId,
+      createdAt: new Date(Date.now() - 1000),
+      expiresAt: new Date(Date.now() + 60000),
+    },
+  };
+  const getSession = vi.fn(async () => session);
+  const host = {
+    ...admin,
+    ownerId: grant.userId,
+    origin,
+    auth: { getSession } as unknown as Parameters<typeof approvePreEnrollment>[0]["auth"],
+  };
+  const request = (headers: Record<string, string> = {}, digest = receipt.grantDigest) => {
+    const body = JSON.stringify({ action: receipt.action, grantDigest: digest });
+    return new Request(`${origin}/private/centinela-pre/enroll`, {
+      method: "POST",
+      body,
+      headers: {
+        origin,
+        "sec-fetch-site": "same-origin",
+        "content-type": "application/json",
+        "content-length": String(body.length),
+        cookie: "fixture=1",
+        ...headers,
+      },
+    });
+  };
+  return { host, grant, request, session, getSession, grantData };
+}
+
+it("binds the exact PRE decision to a fresh account lookup without renewal or cached claims", async () => {
+  const { host, grant, request, getSession, grantData } = await accountFixture();
+  expect((await approvePreEnrollment(host, grant, request())).data).toBe(grantData);
+  expect(getSession).toHaveBeenCalledWith({
+    headers: expect.any(Headers),
+    query: { disableCookieCache: true, disableRefresh: true },
+  });
+  await expect(approvePreEnrollment(host, grant, request())).rejects.toThrow();
+});
+
+it("excludes foreign origins, demo and bearer channels and changed grants before account lookup", async () => {
+  const { host, grant, request, getSession } = await accountFixture();
+  for (const key of [
+    "origin",
+    "authorization",
+    "x-mycellios-demo-event",
+    "sec-fetch-site",
+    "content-length",
+  ]) {
+    await expect(approvePreEnrollment(host, grant, request({ [key]: "other" }))).rejects.toThrow();
+  }
+  await expect(approvePreEnrollment(host, grant, request({}, "0".repeat(64)))).rejects.toThrow();
+  expect(getSession).not.toHaveBeenCalled();
+});
+
+it("denies missing, wrong, expired and stale personal sessions", async () => {
+  const { host, grant, request, getSession, session } = await accountFixture();
+  for (const result of [
+    null,
+    { ...session, user: { ...session.user, id: "other" } },
+    { ...session, user: { ...session.user, emailVerified: false } },
+    { ...session, session: { ...session.session, expiresAt: new Date(0) } },
+    { ...session, session: { ...session.session, createdAt: new Date(0) } },
+  ]) {
+    getSession.mockResolvedValueOnce(result as typeof session);
+    await expect(approvePreEnrollment(host, grant, request())).rejects.toThrow();
+  }
+});
+
+async function routerFixture() {
+  const fixture = await accountFixture("https://127.0.0.1:7443");
+  const { host } = fixture;
+  const context = {
+    baseURL: `${host.origin}/api/auth`,
+    isTrustedOrigin: (v: string) => v === host.origin,
+  };
+  const auth = { api: host.auth, $context: Promise.resolve(context) } as unknown as Parameters<
+    typeof privatePreApprovalRouter
+  >[0]["auth"];
+  const retain = vi.fn(async () => {});
+  return { ...fixture, context, accounts: { ...host, auth, retain }, retain };
+}
+
+it("mounts no login or public routes and retains the approved record only in the private process", async () => {
+  const { accounts, grant, request, retain, grantData, getSession } = await routerFixture();
+  const router = await privatePreApprovalRouter(accounts, grant);
+  expect(getSession).not.toHaveBeenCalled();
+  expect(retain).not.toHaveBeenCalled();
+  expect((await router.request(`${accounts.origin}/api/auth`)).status).toBe(404);
+  expect((await router.request(request().url)).status).toBe(404);
+  expect((await router.request(request({ "content-length": "600" }))).status).toBe(413);
+  expect(getSession).not.toHaveBeenCalled();
+  const response = await router.request(request());
+  expect(response.status).toBe(204);
+  expect(await response.text()).toBe("");
+  expect(retain).toHaveBeenCalledWith(
+    { data: grantData, digest: hash("sha256", grantData) },
+    expect.any(AbortSignal),
+  );
+  expect((await router.request(request())).status).toBe(403);
+  expect(retain).toHaveBeenCalledTimes(1);
+});
+
+it("refuses an unrelated account origin, Stop and uncertain retention without retry", async () => {
+  const { accounts, grant, request, retain, context } = await routerFixture();
+  await expect(
+    privatePreApprovalRouter({ ...accounts, origin: "https://other.invalid" }, grant),
+  ).rejects.toThrow();
+  const stop = new AbortController();
+  const router = await privatePreApprovalRouter({ ...accounts, stop: stop.signal }, grant);
+  context.baseURL = "https://other.invalid/api/auth";
+  await expect(privatePreApprovalRouter(accounts, grant)).rejects.toThrow();
+  expect((await router.request(request())).status).toBe(403);
+  context.baseURL = `${accounts.origin}/api/auth`;
+  retain.mockRejectedValueOnce(new Error("private"));
+  const response = await router.request(request());
+  expect(response.status).toBe(403);
+  expect(await response.text()).toBe("");
+  expect((await router.request(request())).status).toBe(403);
+  expect(retain).toHaveBeenCalledTimes(1);
+  stop.abort();
+  expect((await router.request(request())).status).toBe(403);
+});
+
+it("accepts an isolated Better Auth configuration without signing in or opening a port", async () => {
+  const { accounts, grant, retain } = await routerFixture();
+  const auth = createAuth({} as never, {
+    secret: randomBytes(32).toString("hex"),
+    baseURL: accounts.origin,
+    webOrigin: accounts.origin,
+    signupsEnabled: "false",
+    signupAllowlist: "",
+  });
+  const router = await privatePreApprovalRouter({ ...accounts, auth }, grant);
+  expect(
+    (await router.request(`${accounts.origin}/private/centinela-pre/enroll`, { method: "POST" }))
+      .status,
+  ).toBe(403);
+  expect(retain).not.toHaveBeenCalled();
+});
+
+const isolatedInventory = {
+  deployment: "test-pre",
+  environment: "PRE",
+  port: 7443,
+  ownerId: "owner",
+  spaceId: "space",
+  dedicated: {
+    database: "db-pre",
+    sessions: "sessions-pre",
+    cookieScope: "cookies-pre",
+    signingSecret: "key-pre",
+  },
+  sharedOrLive: ["db-live", "key-live"],
+};
+
+it("derives a private auth configuration from isolated metadata and existing ownership only", async () => {
+  const { admin, grant, findFirst } = await enrollmentFixture();
+  const config = await preAccountConfig(admin, isolatedInventory, grant);
+  expect(config.origin).toBe("https://127.0.0.1:7443");
+  expect(config.options).toMatchObject({
+    webOrigin: config.origin,
+    baseURL: config.origin,
+    signupsEnabled: "false",
+    devPairing: false,
+  });
+  expect(config.options).not.toHaveProperty("secret");
+  expect(admin.consumeOwnerApproval).not.toHaveBeenCalled();
+  findFirst.mockResolvedValueOnce(null);
+  await expect(preAccountConfig(admin, isolatedInventory, grant)).rejects.toThrow();
+  await expect(
+    preAccountConfig(admin, { ...isolatedInventory, ownerId: "other" }, grant),
+  ).rejects.toThrow();
+  await expect(
+    preAccountConfig(admin, isolatedInventory, { ...grant, reviewerKey: pair().key }),
+  ).rejects.toThrow();
+});
+
+it("rejects shared inventory references and missing isolation evidence before database access", async () => {
+  const { admin, grant, findFirst } = await enrollmentFixture();
+  for (const change of [
+    { environment: "staging" },
+    { sharedOrLive: [] },
+    { port: 443 },
+    { origin: "https://other.invalid" },
+    ...Object.values(isolatedInventory.dedicated).map((id) => ({ sharedOrLive: [id] })),
+  ]) {
+    await expect(
+      preAccountConfig(admin, { ...isolatedInventory, ...change }, grant),
+    ).rejects.toThrow();
+  }
+  expect(findFirst).not.toHaveBeenCalled();
+});
+
+it("previews the same exact grant without consuming the owner's decision", async () => {
+  const { host, grant, grantData, request } = await accountFixture("https://127.0.0.1:18443");
+  const read = new Request(host.origin + "/private/centinela-pre/preview", {
+    headers: { cookie: "fixture=1", "sec-fetch-site": "same-origin" },
+  });
+  const preview = await previewOwnerEnrollment(host, grant, read);
+  expect(preview).toEqual({ grant, grantDigest: hash("sha256", grantData) });
+  expect(host.consumeOwnerApproval).not.toHaveBeenCalled();
+  expect((await approvePreEnrollment(host, grant, request())).digest).toBe(preview.grantDigest);
+});
+
+it("withholds the preview on foreign requests, stale sessions and absent ownership", async () => {
+  const { host, grant, getSession, session } = await accountFixture("https://127.0.0.1:18443");
+  const read = (site: string) =>
+    new Request(host.origin + "/private/centinela-pre/preview", {
+      headers: { cookie: "fixture=1", "sec-fetch-site": site },
+    });
+  await expect(previewOwnerEnrollment(host, grant, read("cross-site"))).rejects.toThrow();
+  expect(getSession).not.toHaveBeenCalled();
+  await expect(
+    previewOwnerEnrollment(host, { ...grant, userId: "other" }, read("same-origin")),
+  ).rejects.toThrow();
+  session.session.createdAt = new Date(Date.now() - 121000);
+  await expect(previewOwnerEnrollment(host, grant, read("same-origin"))).rejects.toThrow();
+  expect(host.consumeOwnerApproval).not.toHaveBeenCalled();
+});
+
+async function ownerRegistry() {
+  const { admin, grant, findFirst } = await enrollmentFixture();
+  const issuer = pair();
+  grant.issuerKey = issuer.key;
+  const stop = new AbortController();
+  const pins = {
+    issuerKey: issuer.key,
+    reviewerKey: grant.reviewerKey,
+    grantDigest: hash("sha256", JSON.stringify(grant)),
+    stop: stop.signal,
+  };
+  const active = vi.fn(async () => true);
+  const signOwner = vi.fn(async (bytes: Buffer) =>
+    sign(null, bytes, issuer.privateKey).toString("base64"),
+  );
+  const source = { ...pins, prisma: admin.prisma, active, signOwner };
+  const query = vi.fn(async (q: OwnerRequest) => attestPreOwner(source, grant, q));
+  return { client: { ...pins, query }, grant, active, findFirst, signOwner, stop };
+}
+
+it("checks the original registry on each nonce without returning account or bot rows", async () => {
+  const { client, grant, findFirst } = await ownerRegistry();
+  await expect(verifyPreOwnerNow(client, grant)).resolves.toBeUndefined();
+  const [q] = client.query.mock.calls[0];
+  expect(Object.keys(q).sort()).toEqual(["grantDigest", "nonce"]);
+  const stale = await client.query.mock.results[0].value;
+  expect(Object.keys(stale).sort()).toEqual([
+    "active",
+    "expiresAt",
+    "grantDigest",
+    "issuedAt",
+    "nonce",
+    "signature",
+  ]);
+  await expect(verifyPreOwnerNow({ ...client, query: async () => stale }, grant)).rejects.toThrow();
+  findFirst.mockResolvedValueOnce(null);
+  await expect(verifyPreOwnerNow(client, grant)).rejects.toThrow();
+});
+
+it("denies a changed enrollment, foreign signature, extra fields and unsigned claims", async () => {
+  const { client, grant, signOwner } = await ownerRegistry();
+  for (const change of [
+    { spaceId: "other" },
+    { reviewer: "other" },
+    { generation: randomUUID() },
+    { issuerKey: pair().key },
+  ]) {
+    await expect(verifyPreOwnerNow(client, { ...grant, ...change })).rejects.toThrow();
+  }
+  expect(client.query).not.toHaveBeenCalled();
+  signOwner.mockImplementationOnce(async (bytes) =>
+    sign(null, bytes, pair().privateKey).toString("base64"),
+  );
+  await expect(verifyPreOwnerNow(client, grant)).rejects.toThrow();
+  for (const change of [
+    { active: false },
+    { agent: true },
+    { signature: "" },
+    { expiresAt: Date.now() - 1 },
+    { grantDigest: "0".repeat(64) },
+  ]) {
+    await expect(
+      verifyPreOwnerNow(
+        { ...client, query: async (q) => ({ ...(await client.query(q)), ...change }) },
+        grant,
+      ),
+    ).rejects.toThrow();
+  }
+});
+
+it("fails closed on withdrawal during signing, Stop and expired signed evidence", async () => {
+  const { client, grant, active, stop } = await ownerRegistry();
+  active.mockResolvedValueOnce(true).mockResolvedValueOnce(false);
+  await expect(verifyPreOwnerNow(client, grant)).rejects.toThrow();
+  vi.useFakeTimers({ toFake: ["Date"] });
+  try {
+    await expect(
+      verifyPreOwnerNow(
+        {
+          ...client,
+          query: async (q) => {
+            const r = await client.query(q);
+            vi.setSystemTime(r.expiresAt);
+            return r;
+          },
+        },
+        grant,
+      ),
+    ).rejects.toThrow();
+  } finally {
+    vi.useRealTimers();
+  }
+  stop.abort();
+  await expect(verifyPreOwnerNow(client, grant)).rejects.toThrow();
+});
+
+it("uses only the pinned remote registry for account setup and enrollment", async () => {
+  const { client, grant, active } = await ownerRegistry();
+  const { host, request } = await accountFixture("https://127.0.0.1:7443");
+  const remote = {
+    ...host,
+    prisma: undefined,
+    registry: { grantDigest: client.grantDigest, query: client.query },
+    issuerKey: client.issuerKey,
+    reviewerKey: client.reviewerKey,
+  };
+  await expect(
+    preAccountConfig({ ...remote, prisma: host.prisma }, isolatedInventory, grant),
+  ).rejects.toThrow();
+  await preAccountConfig(remote, isolatedInventory, grant);
+  await expect(
+    approvePreEnrollment(remote, grant, request({}, client.grantDigest)),
+  ).resolves.toMatchObject({ digest: client.grantDigest });
+  expect(client.query).toHaveBeenCalledTimes(3);
+  active.mockResolvedValue(false);
+  await expect(preAccountConfig(remote, isolatedInventory, grant)).rejects.toThrow();
 });
