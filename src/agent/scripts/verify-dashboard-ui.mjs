@@ -283,7 +283,7 @@ await mkdir(output, { recursive: true });
 const root = path.resolve("apps/web");
 const font = await realpath("node_modules/@fontsource-variable/geist");
 process.chdir(root);
-process.env.RAKAZO_PROJECT_LOCAL = "1";
+process.env.MYCELLIOS_PROJECT_LOCAL = "1";
 const server = await createServer({
   root,
   configFile: path.join(root, "vite.config.ts"),
