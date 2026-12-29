@@ -1474,7 +1474,9 @@
   home and home-archive tests.
   On the shared personal Boat deployment, BOAT_BUDGET_POLICY=box_20 checks live
   limits before each start, resume, recovery and replacement. Leave it unset on
-  other accounts. Keep the external stop guard and Centinela PRE leases separate.
+  other accounts. Only the hosted Agent build selects the `hosted-boat` Docker
+  stage. Keep `self-host` last and inherit it directly from `runtime` so default
+  builds omit the variable. Keep the external stop guard and Centinela PRE leases separate.
   Verify boat-sandbox, sandbox-provider-env, host-aware-sandbox and computer-idle.
   A routine can opt into a headless browser only in its own conversation on a managed
   isolated Docker computer. Fresh routine runs that would use This PC or a shared
