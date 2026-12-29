@@ -368,7 +368,8 @@ export function DecisionList({ state, mobile = false, openChat, onSelect, openMi
       }
       case "raised_look": {
         if (item.level === "now") return t`A decision or risk needs your attention`;
-        if (item.source === "gmail") return t`Check a new email update`;
+        if (item.source === "gmail" || item.source === "jmail") return t`Check a new email update`;
+        if (item.source === "jchat") return t`Check a new chat message`;
         if (item.source === "calendar") return t`Check a calendar update`;
         return t`Its proactive look found something for you`;
       }
@@ -395,6 +396,7 @@ export function DecisionList({ state, mobile = false, openChat, onSelect, openMi
   const avatar = (botId: string, color: string) => <span aria-hidden="true" className="col-start-1 flex justify-center pt-0.5">
     <BotAvatar color={color} identity={botId} size={mobile ? 28 : 26} />
   </span>;
+  const sourceNames = { gmail: t`Gmail`, calendar: t`Calendar`, jmail: "JMail", jchat: "JChat", multiple: t`Multiple sources` };
   const renderItem = (item: NeedsYouItem, mode: "decision" | "fallback" | "held" | "update" | "repeat") => {
     const text = describe(item);
     const busy = pending?.key === item.key;
@@ -405,7 +407,7 @@ export function DecisionList({ state, mobile = false, openChat, onSelect, openMi
     const identity = mode !== "repeat";
     const actionsLabel = t`Actions for ${text}`;
     const canAct = data?.actions && mode !== "fallback";
-    const source = item.source === "gmail" ? t`Gmail` : item.source === "calendar" ? t`Calendar` : item.source === "multiple" ? t`Gmail and Calendar` : null;
+    const source = item.source && sourceNames[item.source];
     const origin = [item.botName, source].filter(Boolean).join(" · ");
     return <li key={item.key} className="group/entry relative">
       <button type="button" data-needs-you-item={item.kind} data-needs-you-bot={item.botId}

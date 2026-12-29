@@ -1,13 +1,18 @@
 import { createRouterClient } from "@orpc/server";
 import { PROACTIVE_LOOK_SOURCE } from "@mycellios/core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { createApiJobRuntime } from "./app.js";
 import { createRouter, type RouterDeps } from "./router.js";
 import { assertSpaceRoleAllows } from "./routes/context.js";
 
-const adapters = vi.hoisted(() => ({ updateProactiveLook: vi.fn() }));
+const adapters = vi.hoisted(() => ({
+  updateProactiveLook: vi.fn(),
+  createRunExecutor: vi.fn(),
+  createBackgroundJobHandlers: vi.fn(),
+}));
 vi.mock("@mycellios/adapters", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@mycellios/adapters")>()),
-  updateProactiveLook: adapters.updateProactiveLook,
+  ...adapters,
 }));
 const queued = vi.hoisted(() => ({ queueRoutineRun: vi.fn() }));
 vi.mock("./routine-rerun.js", async (importOriginal) => ({
@@ -41,6 +46,19 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllEnvs());
 
 describe("proactive look API", () => {
+  it("shares the API's MCP connection between in-memory wake-ups and reply verification", () => {
+    const mcp = { listServerTools: vi.fn(), callServerTool: vi.fn() };
+    const executor = { continueRun: vi.fn() };
+    adapters.createRunExecutor.mockReturnValueOnce(executor);
+    const jobs = { workerId: "api" };
+    createApiJobRuntime(mcp as never, {} as never, jobs as never);
+    expect(adapters.createRunExecutor.mock.calls.at(-1)?.[0].mcp).toBe(mcp);
+    const handlers = adapters.createBackgroundJobHandlers.mock.calls.at(-1)?.[0];
+    expect(handlers.mcp).toBe(mcp);
+    expect(handlers.executor).toBe(executor);
+    expect(handlers.workerId).toBe("api");
+  });
+
   it("reports unavailable while the operator switch is off, so the screen can say why", async () => {
     const f = fixture();
     vi.stubEnv("MYCELLIOS_PROACTIVE_LOOKS", "false");

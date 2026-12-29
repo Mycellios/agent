@@ -3,7 +3,7 @@ import { routineDashboardTargets, routineDashboardTool, updateRoutineDashboard }
 import { dashboardToolHelp, lookupDashboard, saveDashboardEntry } from "./dashboard.js";
 import { privateRoutineSummary } from "./routine-private-source.js";
 import { reviewChanges } from "./proactive-event-check.js";
-import { connectorSource, currentLook, immediateLook, LOOK_TRIAGE, lookFields, lookMayNotify, lookReceipt, type LookSource } from "./look-attention.js";
+import { connectorSource, currentLook, immediateLook, JARVIS_TRIAGE, jarvisLookFields, LOOK_TRIAGE, lookFields, lookMayNotify, lookReceipt, type LookSource } from "./look-attention.js";
 import { centinelaReviewInstruction } from "./centinela-review.js";
 import { followUpJob } from "@mycellios/adapter-kit";
 import { followUpContext, followUpsOn } from "./follow-ups.js";
@@ -4956,11 +4956,19 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
               )
             : Promise.resolve(null),
         );
-        const composioRows = storedConnections.filter(
+        const personRequestedRoutineRun = isPersonRequestedRoutineRun(run);
+        const scheduledLook = lookRun && !personRequestedRoutineRun;
+        const eventLook = scheduledLook && run.clientNonce?.startsWith("look-event:");
+        const selection = lookRun ? readMicoOverrides(bot.micoPreferences).proactive : undefined;
+        // Signal reviews receive only verified records. With just Jarvis selected,
+        // periodic looks can still follow up on notes without using a second inbox.
+        const fixedSources = eventLook || Boolean(selection?.jarvisSources?.length && !selection.eventSources?.length);
+        const runConnections = fixedSources ? [] : storedConnections;
+        const composioRows = runConnections.filter(
           (connection) => connection.connectorId === "composio",
         );
         const liveSlugsPromise = startedEarly(() =>
-          needsLivePluginSync(composioRows)
+          !fixedSources && needsLivePluginSync(composioRows)
             ? loadLivePluginSlugs(deps.listConnectedPluginSlugs, run.userId).then(async (listing) => {
                 if (!listing.ok) return [] as string[];
                 await persistLivePluginConnections(deps.prisma, run, composioRows, listing.slugs).catch(
@@ -5025,7 +5033,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
         detachShutdown = () => deps.shutdownSignal?.removeEventListener("abort", onShutdown);
         const connectedComposio = mergeConnectedPlugins(composioRows, await liveSlugsPromise);
         const connectedPlugins = selectRunConnections(
-          storedConnections,
+          runConnections,
           connectedComposio.map((connection) => connection.provider),
         );
         const { ownedRoutine, ownedWorkflow, externalWebhook } = await ownedThreadPromise;
@@ -5161,7 +5169,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
         observeLiveActivity(deps, { userId: run.userId, threadId: thread.id, runId });
 
         // A member's turn reaches none of the owner's connected accounts or tool servers.
-        const discoveredPromise = deps.connector && !memberRun && !reviewRun && !briefRun && !loopsRun
+        const discoveredPromise = deps.connector && !fixedSources && !memberRun && !reviewRun && !briefRun && !loopsRun
           ? deps.connector.discoverTools(context)
           : Promise.resolve([]);
         // Taken in the recall stage below; a setup step that fails first must not leave its
@@ -5248,15 +5256,14 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
           peerMessage?.intent,
           peerMessage?.repliesToRequest,
         );
-        const personRequestedRoutineRun = isPersonRequestedRoutineRun(run);
-        const scheduledLook = lookRun && !personRequestedRoutineRun;
         let lookUrgent = false;
-        const eventLook = scheduledLook && run.clientNonce?.startsWith("look-event:");
         const changes = eventLook ? await reviewChanges(deps,run).catch(()=>undefined) : null;
         if (eventLook && !changes) {
           await quietRunBeforeTurn(deps, run, {attemptId: attempt.id, workerId, fence, live:true, sourceUnavailable: changes === undefined});
           return;
         }
+        const hasJarvisMessages = changes?.hasJarvisMessages === true;
+        const attentionFields = hasJarvisMessages ? jarvisLookFields : lookFields;
         let lookSource: LookSource | undefined = changes?.source;
         // An evening check, scheduled or Run now, ends quiet on an exact NO_RESPONSE (phase 5).
         const allowSilentEmptyRun =
@@ -6336,7 +6343,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
           .filter((tool) => !briefRun || MORNING_BRIEF_TOOL_NAMES.has(tool.name))
           .filter((tool) => !loopsRun || OPEN_LOOPS_TOOL_NAMES.has(tool.name))
           .map(tool => scheduledLook && (tool.name === "scratchpad_add" || tool.name === "scratchpad_update")
-            ? { ...tool, inputSchema: { ...tool.inputSchema, properties: { ...tool.inputSchema.properties as object, ...lookFields } } }
+            ? { ...tool, inputSchema: { ...tool.inputSchema, properties: { ...tool.inputSchema.properties as object, ...attentionFields } } }
             : tool)
           .map(tool => tool.name === "shell" && (desktopToolGrant || nativeNodeStdin) ? {
           ...tool,
@@ -6352,7 +6359,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
             },
           },
         } : tool);
-        const exposedConnectorTools = memberRun || briefRun || loopsRun || eventLook
+        const exposedConnectorTools = memberRun || briefRun || loopsRun || fixedSources
           ? []
           : discovered.filter(
               (tool) => !builtinAgentTools.some((builtin) => builtin.name === tool.name) &&
@@ -9529,7 +9536,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
               notes: args.notes !== undefined ? String(args.notes) : undefined,
             }, { openLoopOnly: loopsRun });
             if (scheduledLook && "item" in created && created.item?.status === "open")
-              lookUrgent ||= immediateLook(args, Date.now());
+              lookUrgent ||= immediateLook(args, Date.now(), hasJarvisMessages);
             if ("item" in created && ownerStartedRun)
               await ensurePendingReviewRoutine(deps, {
                 spaceId: run.spaceId,
@@ -9557,7 +9564,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
               notes: args.notes !== undefined ? String(args.notes) : undefined,
             }, { openLoopOnly: loopsRun });
             if (scheduledLook && "item" in updated && updated.item?.status === "open")
-              lookUrgent ||= immediateLook(args, Date.now());
+              lookUrgent ||= immediateLook(args, Date.now(), hasJarvisMessages);
             return finish(updated);
           }
           if (name === "scratchpad_complete") {
@@ -11420,6 +11427,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
             : undefined,
           changes?.prompt,
           scheduledLook ? LOOK_TRIAGE : undefined,
+          hasJarvisMessages ? JARVIS_TRIAGE : undefined,
           pcWaitNote,
           hostStopInstruction,
           ownerRequestSpanish

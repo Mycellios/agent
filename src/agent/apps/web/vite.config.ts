@@ -539,6 +539,7 @@ export default defineConfig(async ({ command, mode }) => {
   // Invalid origins throw here, so the server refuses to start rather than serve a wider policy.
   const appPolicy = appContentSecurityPolicy({
     localProjectPreview: Boolean(desktopStackToken),
+    enrollmentHost: deploymentBase === "/agent/" && !desktopStackToken ? previewHost : undefined,
     // The hosted app (never the Desktop-managed stack) opens in the extension's side panel.
     browserExtensionFrames: !desktopStackToken,
     scriptSrc: parseContentSecuritySources(
@@ -568,7 +569,11 @@ export default defineConfig(async ({ command, mode }) => {
         },
       },
       react(),
-      babel({ plugins: [["@lingui/babel-plugin-lingui-macro", { descriptorFields: "message" }]] }),
+      babel({
+        // Rolldown passes Engine's .mts contracts to Babel but only infers TS for .ts and .tsx.
+        overrides: [{ include: /\.mts(?:$|\?)/, parserOpts: { plugins: ["typescript"] } }],
+        plugins: [["@lingui/babel-plugin-lingui-macro", { descriptorFields: "message" }]],
+      }),
       lingui(),
       tailwindcss(),
       mycelliosPwa(buildId, deploymentBase),

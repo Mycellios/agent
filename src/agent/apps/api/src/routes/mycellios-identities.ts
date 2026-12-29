@@ -12,9 +12,13 @@ const USER_RESPONSE_BYTES = 128 * 1024;
 
 const AuthConfig = z.object({ anonKey: z.string().min(1).max(4096).optional() });
 const AuthSettings = z.object({
+  passkeys_enabled: z.boolean().optional(),
   external: z.object({ google: z.boolean().optional(), twitter: z.boolean().optional() }).partial().optional(),
 });
 const AuthUser = z.object({
+  id: z.string().min(1).max(128).nullish(),
+  email: z.string().max(320).nullish(),
+  email_confirmed_at: z.string().nullish(),
   identities: z
     .array(
       z.object({
@@ -115,15 +119,16 @@ export function mycelliosIdentityRoutes({ authed, deps }: RouterContext) {
     return { ...(await publicHeaders(signal)), authorization: `Bearer ${token}` };
   }
 
-  async function identities(base: string, headers: Record<string, string>, signal?: AbortSignal) {
+  async function account(base: string, headers: Record<string, string>, signal?: AbortSignal) {
     const user = await read(`${base}/user`, headers, AuthUser, USER_RESPONSE_BYTES, signal);
-    return (user.identities ?? []).map((identity) => ({
+    const identities = (user.identities ?? []).map((identity) => ({
       id: identity.identity_id,
       provider: identity.provider,
       email: typeof identity.identity_data?.email === "string" && identity.identity_data.email.length <= 320
         ? identity.identity_data.email
         : null,
     }));
+    return { user, identities };
   }
 
   return {
@@ -134,9 +139,9 @@ export function mycelliosIdentityRoutes({ authed, deps }: RouterContext) {
         const token = await sessionToken(context.requestHeaders, context.actor.userId);
         const keyOnly = await publicHeaders(context.signal);
         const headers = { ...keyOnly, authorization: `Bearer ${token}` };
-        const [settings, methods] = await Promise.all([
+        const [settings, { user, identities }] = await Promise.all([
           read(`${base}/settings`, keyOnly, AuthSettings, SMALL_RESPONSE_BYTES, context.signal).catch(() => null),
-          identities(base, headers, context.signal),
+          account(base, headers, context.signal),
         ]);
         return {
           // Unknown availability offers nothing new to link; linked methods stay listed.
@@ -144,7 +149,11 @@ export function mycelliosIdentityRoutes({ authed, deps }: RouterContext) {
             google: settings?.external?.google === true,
             twitter: settings?.external?.twitter === true,
           },
-          identities: methods,
+          identities,
+          ...(settings?.passkeys_enabled && user.id && user.email_confirmed_at &&
+            user.email && z.string().email().safeParse(user.email).success
+            ? { passkeyEnrollment: { subject: user.id, email: user.email } }
+            : {}),
         };
       }),
       link: authed.mycelliosIdentities.link.handler(async ({ context, input }) => {
@@ -172,7 +181,7 @@ export function mycelliosIdentityRoutes({ authed, deps }: RouterContext) {
         const base = authority();
         const token = await sessionToken(context.requestHeaders, context.actor.userId);
         const headers = await userHeaders(token, context.signal);
-        const methods = await identities(base, headers, context.signal);
+        const { identities: methods } = await account(base, headers, context.signal);
         const target = methods.find((identity) => identity.id === input.identityId);
         if (!target) throw new ORPCError("NOT_FOUND");
         if (!LINKABLE.has(target.provider)) throw new ORPCError("FORBIDDEN");

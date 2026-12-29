@@ -425,9 +425,18 @@
   budget (Run now, nonce `routine-test:`, never counts), 14 days without the owner's own message and
   two raised looks in a row unanswered in the main chat; skipped looks make no model turn and are
   only logged, and the two safety stops pause the routine with the reason.
-  Optional Gmail and Google Calendar checks share the managed wake-up slot. Keep the five-minute
-  baseline and burst checks independent of the cron. Bind the fixed reads to the owner's granted
-  account and recheck changed items before the turn. Store only fingerprints, routing and outcome
+  Optional Gmail, Google Calendar, JMail and JChat checks share the managed wake-up slot. Keep
+  the five-minute baseline and burst checks independent of the cron. JMail and JChat require
+  explicit per-Mico selection and a single assigned OAuth Jarvis server in the personal Space.
+  Pin the grant, check the read-only tool list and revalidate before publication. Use only
+  jmail_sender_search_threads, jmail_sender_read_thread and jarvis_chat_incoming for these events.
+  Jarvis-only looks skip general connector discovery. Only verified personal replies may use
+  decision to notify through an open item, subject to the regular limits and notification settings.
+  Use the same MCP connector for in-process API jobs and their executor as for the worker.
+  Keep excess fingerprints pending across bounded reviews. Jarvis catch-up starts after
+  activation and reaches back at most 24 hours, including after a delayed wake-up.
+  Bind reads to the owner's granted account and recheck changed items before the turn.
+  Store only fingerprints, routing and outcome
   metadata in watchState. Never expose the batch tool to a look. Check proactive-event-check,
   proactive-event-scheduling, look-attention and scripts/verify-proactive-notices-ui.mjs.
   Managed routines (look, pending review, morning brief and the evening check of open loops) are classified once by provenance for every trigger
@@ -3596,6 +3605,12 @@
   local Better Auth credentials. Offer registration only after fresh email
   verification, before continuing OAuth. Both registration calls use that same
   session. Skipping or cancelling must never grant OAuth consent.
+  Profile → Sign-in methods also enrolls hosted passkeys. Use the verified
+  primary email and subject from the signed-in authority, never a linked address.
+  Require Turnstile and a fresh code without creating a user or replacing the
+  current session. Recheck the account before completing WebAuthn. Keep the
+  challenge script and frame scoped to the hosted web policy. Check
+  mycellios-identities, SignInMethodsSettings, passkey and content-security-policy tests.
   The fixed /oauth/consent?request_code=1 page
   only sends email codes. Keep verification, OAuth and consent in the original window.
   On hosted email-code sign-in, mount Turnstile only after an explicit send or

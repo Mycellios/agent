@@ -9,7 +9,7 @@ vi.mock("../../lib/space-rpc", () => ({ useSpaceRpc: () => client }));
 vi.mock("../../components/LoadingSkeleton", () => ({ LoadingSkeleton: () => <div role="status">Loading</div> }));
 vi.mock("../../components/SettingsRows", () => ({
   SettingsGroup: ({ title, children }: any) => <section><h3>{title}</h3>{children}</section>,
-  SettingsRow: ({ label, description, control }: any) => <div data-row={label}>{label}<p>{description}</p>{control}</div>,
+  SettingsRow: ({ label, description, control, children }: any) => <div data-row={label}>{label}<p>{description}</p>{control}{children}</div>,
 }));
 vi.mock("@lingui/react/macro", () => ({ useLingui: () => ({
   t: (s: TemplateStringsArray, ...v: unknown[]) => s.reduce((out, part, i) => out + part + (v[i] ?? ""), ""),
@@ -17,6 +17,7 @@ vi.mock("@lingui/react/macro", () => ({ useLingui: () => ({
 vi.mock("@mycellios/ui-web", () => {
   const Pass = ({ children }: any) => <>{children}</>;
   return {
+    Input: (props: any) => <input {...props} />,
     Button: ({ variant, size, ...props }: any) => <button {...props} />,
     AlertDialog: ({ open, children }: any) => (open ? <div role="alertdialog">{children}</div> : null),
     AlertDialogContent: Pass, AlertDialogHeader: Pass, AlertDialogFooter: Pass,
@@ -27,6 +28,14 @@ vi.mock("@mycellios/ui-web", () => {
 });
 import { IDENTITY_LINK_STORAGE_KEY } from "../../lib/identity-link-return";
 import { SignInMethodsSettings } from "./SignInMethodsSettings";
+
+import * as auth from "../../hosted-login/auth";
+import { mountTurnstile } from "../../../../../../contracts/browser-turnstile.mjs";
+vi.mock("../../hosted-login/auth", () => ({
+  canRegisterPasskey: vi.fn(), loadAuthConfig: vi.fn(), prepareSettingsPasskey: vi.fn(),
+  sendEnrollmentCode: vi.fn(), verifyEnrollmentCode: vi.fn(),
+}));
+vi.mock("../../../../../../contracts/browser-turnstile.mjs", () => ({ mountTurnstile: vi.fn() }));
 
 const methods = (identities: { id: string; provider: string; email: string | null }[]) => ({
   available: { google: true, twitter: true }, identities,
@@ -104,4 +113,51 @@ it("shows nothing where Mycellios sign-in is not available", async () => {
   rpc.list.mockRejectedValue(Object.assign(new Error("off"), { code: "PRECONDITION_FAILED" }));
   const div = await render(<SignInMethodsSettings accountId="owner" navigate={vi.fn()} />);
   expect(div.textContent).toBe("");
+});
+
+it("creates a passkey with fresh email verification and a separate confirmation gesture, even without OAuth providers", async () => {
+  const identity = { subject: "authority", email: "owner@example.test" };
+  rpc.list.mockResolvedValue({ identities: [], available: { google: false, twitter: false }, passkeyEnrollment: identity });
+  const config = { enabled: true, emailCodeEnabled: true, turnstileSiteKey: "site" };
+  vi.mocked(auth.loadAuthConfig).mockResolvedValue(config);
+  vi.mocked(auth.canRegisterPasskey).mockReturnValue(true);
+  vi.mocked(mountTurnstile).mockReturnValue(() => {});
+  const finish = vi.fn().mockResolvedValue(undefined);
+  vi.mocked(auth.prepareSettingsPasskey).mockResolvedValue(finish);
+  const div = await render(<SignInMethodsSettings accountId="owner" />);
+  await act(async () => button(div, "Create passkey")!.click());
+  expect(div.textContent).toContain(identity.email);
+  expect(button(div, "Send code")?.disabled).toBe(true);
+  await act(async () => vi.mocked(mountTurnstile).mock.lastCall![2]("captcha"));
+  await act(async () => button(div, "Send code")!.click());
+  expect(auth.sendEnrollmentCode).toHaveBeenCalledWith(config, identity.email, "captcha");
+  const field = div.querySelector("input")!;
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(field, "123456");
+    field.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  await act(async () => button(div, "Verify code")!.click());
+  expect(auth.verifyEnrollmentCode).toHaveBeenCalledWith(config, identity, "123456");
+  expect(finish).not.toHaveBeenCalled();
+  await act(async () => button(div, "Confirm passkey")!.click());
+  expect(finish).toHaveBeenCalledOnce();
+  expect(div.querySelector('[role="status"]')?.textContent).toBe("Passkey created.");
+});
+
+it("blocks sending if the verified account changed and lets the owner cancel", async () => {
+  const identity = { subject: "authority", email: "owner@example.test" };
+  rpc.list.mockResolvedValueOnce({ ...methods([]), passkeyEnrollment: identity })
+    .mockResolvedValue({ ...methods([]), passkeyEnrollment: { ...identity, subject: "other" } });
+  vi.mocked(auth.loadAuthConfig).mockResolvedValue({ enabled: true, emailCodeEnabled: true, turnstileSiteKey: "site" });
+  vi.mocked(auth.canRegisterPasskey).mockReturnValue(true);
+  vi.mocked(mountTurnstile).mockReturnValue(() => {});
+  const div = await render(<SignInMethodsSettings accountId="owner" />);
+  await act(async () => button(div, "Create passkey")!.click());
+  await act(async () => vi.mocked(mountTurnstile).mock.lastCall![2]("captcha"));
+  await act(async () => button(div, "Send code")!.click());
+  expect(auth.sendEnrollmentCode).not.toHaveBeenCalled();
+  expect(div.querySelector('[role="alert"]')).toBeTruthy();
+  await act(async () => button(div, "Cancel")!.click());
+  expect(button(div, "Create passkey")).toBeTruthy();
+  expect(div.querySelector("form")).toBeNull();
 });

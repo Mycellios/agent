@@ -21849,8 +21849,14 @@ msgstr "Gmail"
 msgid "Calendar"
 msgstr "Calendar"
 
-msgid "Gmail and Calendar"
-msgstr "Gmail and Calendar"
+msgid "Multiple sources"
+msgstr "Multiple sources"
+
+msgid "Check read access in Jarvis."
+msgstr "Check read access in Jarvis."
+
+msgid "Check a new chat message"
+msgstr "Check a new chat message"
 
 msgid "Starting point recorded"
 msgstr "Starting point recorded"
@@ -22392,3 +22398,43 @@ msgstr "Could not stop the run."
 #: src/pages/DashboardChat.tsx
 msgid "{name} is working…"
 msgstr "{name} is working…"
+
+#: src/pages/settings/PasskeyEnrollmentRow.tsx
+msgid "Verification failed. Try again."
+msgstr "Verification failed. Try again."
+
+#: src/pages/settings/PasskeyEnrollmentRow.tsx
+msgid "Passkey creation is unavailable in this browser or account."
+msgstr "Passkey creation is unavailable in this browser or account."
+
+#: src/pages/settings/PasskeyEnrollmentRow.tsx
+msgid "Could not verify the code. Try again."
+msgstr "Could not verify the code. Try again."
+
+#: src/pages/settings/PasskeyEnrollmentRow.tsx
+msgid "Could not create the passkey. Try again."
+msgstr "Could not create the passkey. Try again."
+
+#: src/pages/settings/PasskeyEnrollmentRow.tsx
+msgid "Create passkey"
+msgstr "Create passkey"
+
+#: src/pages/settings/PasskeyEnrollmentRow.tsx
+msgid "Email verification code"
+msgstr "Email verification code"
+
+#: src/pages/settings/PasskeyEnrollmentRow.tsx
+msgid "Send code"
+msgstr "Send code"
+
+#: src/pages/settings/PasskeyEnrollmentRow.tsx
+msgid "Verify code"
+msgstr "Verify code"
+
+#: src/pages/settings/PasskeyEnrollmentRow.tsx
+msgid "Confirm passkey"
+msgstr "Confirm passkey"
+
+#: src/pages/settings/PasskeyEnrollmentRow.tsx
+msgid "Passkey created."
+msgstr "Passkey created."

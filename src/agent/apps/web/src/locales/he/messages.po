@@ -9227,8 +9227,14 @@ msgstr "Gmail"
 msgid "Calendar"
 msgstr "יומן"
 
-msgid "Gmail and Calendar"
-msgstr "Gmail ויומן"
+msgid "Multiple sources"
+msgstr "כמה מקורות"
+
+msgid "Check read access in Jarvis."
+msgstr "יש לבדוק את הרשאת הקריאה ב־Jarvis."
+
+msgid "Check a new chat message"
+msgstr "בדיקת הודעה חדשה בצ׳אט"
 
 msgid "Starting point recorded"
 msgstr "נקודת ההתחלה נשמרה"

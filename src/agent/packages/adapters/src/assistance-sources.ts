@@ -10,7 +10,7 @@ import { sharedComposioEnabled } from "./shared-composio.js";
 
 export type ReaderDeps = {
   connector?: Pick<ConnectorProvider, "execute">;
-  mcp?: Pick<McpConnector, "callServerTool">;
+  mcp?: Pick<McpConnector, "callServerTool"> & Partial<Pick<McpConnector, "oauthConnected" | "listServerTools">>;
 };
 export type Account = {
   id: string;

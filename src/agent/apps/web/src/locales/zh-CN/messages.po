@@ -9426,8 +9426,14 @@ msgstr "Gmail"
 msgid "Calendar"
 msgstr "日历"
 
-msgid "Gmail and Calendar"
-msgstr "Gmail 和日历"
+msgid "Multiple sources"
+msgstr "多个来源"
+
+msgid "Check read access in Jarvis."
+msgstr "请检查 Jarvis 中的读取权限。"
+
+msgid "Check a new chat message"
+msgstr "查看新的聊天消息"
 
 msgid "Starting point recorded"
 msgstr "已记录初始状态"
