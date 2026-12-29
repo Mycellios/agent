@@ -27,6 +27,11 @@
   desktopModelAccess and never retry private or local-tool calls. Check pi-oauth,
   pi-runtime-fallback, desktop-model-access and desktop-agent-runtime tests.
 
+- Session reads and renewals share Better Auth's IP and budget. Keep the rolling
+  `/get-session` window atomic across API replicas and compatible with the previous
+  counter during handoff. Credential routes retain their own rules. Check
+  `session-read-limit.postgres.test.ts` on isolated PostgreSQL with `VERIFY_DATABASE=1`.
+
 - Release QA sign-in (`packages/auth/src/qa-sign-in.ts`) admits exactly one dedicated
   account: `MYCELLIOS_QA_ACCOUNT_EMAIL` with a password checked against the scrypt
   `MYCELLIOS_QA_ACCOUNT_PASSWORD_HASH` (never the password). Missing or malformed values keep
