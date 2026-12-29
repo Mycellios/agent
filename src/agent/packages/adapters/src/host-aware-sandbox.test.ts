@@ -29,6 +29,16 @@ describe("host-aware sandbox", () => {
 
   afterEach(() => vi.restoreAllMocks());
 
+  it("checks remote replacement admission without applying it to a local PC", async () => {
+    const isolated: SandboxProvider = new FakeSandboxProvider();
+    isolated.checkReplacement = vi.fn().mockRejectedValue(new Error("held"));
+    const sandbox = new HostAwareSandbox(isolated, new FakeSandboxProvider(), async () => true);
+    const ref = { id: "machine", providerRef: "machine", botId: "bot" };
+    await sandbox.checkReplacement({ ...ref, kind: "desktop" }, ctx);
+    await expect(sandbox.checkReplacement({ ...ref, kind: "boat" }, ctx)).rejects.toThrow("held");
+    expect(isolated.checkReplacement).toHaveBeenCalledTimes(1);
+  });
+
   it("keeps an explicitly isolated Mico off Desktop before and after reconnect", async () => {
     const isolated: SandboxProvider = new FakeSandboxProvider();
     isolated.isRunning = vi.fn(async () => true);

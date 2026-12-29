@@ -364,6 +364,10 @@ export class HostAwareSandbox implements SandboxProvider {
     return this.route(computer).billsWhileRunning?.(computer) ?? false;
   }
 
+  async checkReplacement(computer: ComputerRef, context: AdapterContext) {
+    await this.route(computer).checkReplacement?.(computer, context);
+  }
+
   keepAlive(computer: ComputerRef) {
     return this.route(computer).keepAlive?.(computer) ?? Promise.resolve();
   }

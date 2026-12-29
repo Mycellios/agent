@@ -47,6 +47,7 @@ export function sandboxProviderOptionsFromEnv(
   | "railwaySandboxRegion"
   | "boatApiKey"
   | "boatApiUrl"
+  | "boatBudgetPolicy"
 > {
   return {
     hostComputerUrl: source.SANDBOX_HOST_URL,
@@ -65,6 +66,7 @@ export function sandboxProviderOptionsFromEnv(
     railwaySandboxRegion: optional(source.RAILWAY_SANDBOX_REGION),
     boatApiKey: boatApiKeyFromEnv(source),
     boatApiUrl: boatApiUrlFromEnv(source),
+    boatBudgetPolicy: source.BOAT_BUDGET_POLICY?.trim(),
   };
 }
 
