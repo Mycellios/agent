@@ -1,5 +1,5 @@
 import { i18n } from "@lingui/core";
-import type { Me, ModelCatalogEntry, ModelCredential, ThinkingLevel } from "@mycellios/contracts";
+import type { CodexThinkingLevel, Me, ModelCatalogEntry, ModelCredential } from "@mycellios/contracts";
 import type { ConnectedModelChoice } from "@mycellios/core";
 import { connectedModelChoices, resolveSelectableModelId } from "@mycellios/core";
 
@@ -32,7 +32,8 @@ export function generalChatModel(me: Me | null | undefined, catalog: ModelCatalo
   return { provider, modelId, entry, label: entry?.label ?? modelId };
 }
 
-export function thinkingLevelLabel(level: ThinkingLevel) {
+export function thinkingLevelLabel(level: CodexThinkingLevel) {
+  if (level === "persistent") return i18n._({ id: "Persistent", message: "Persistent" });
   if (level === "xhigh") return i18n._({ id: "Extra high", message: "Extra high" });
   if (level === "low") return i18n._({ id: "Low", message: "Low" });
   if (level === "medium") return i18n._({ id: "Medium", message: "Medium" });

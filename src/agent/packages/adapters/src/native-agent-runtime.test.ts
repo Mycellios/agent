@@ -70,18 +70,44 @@ async function setup(engine: NonNullable<AgentRunRequest["agentEngine"]>, extra:
   return { runtime, request, context, executeTool, onCheckpoint, onUsage, dataDir };
 }
 
-it("reviews a partial native Codex answer separately and continues the original session", async () => {
+it.each([false, true])("reviews a partial native Codex answer separately and continues the original session (persistent %s)", async persistent => {
   const slots = new NativeProcessSlots(2);
-  const test = await setup("codex", ["--fixture-finish-check"], fixture, slots);
+  const test = await setup("codex", ["--fixture-finish-check", ...(persistent ? ["--fixture-persistent"] : [])], fixture, slots);
+  if (persistent) test.request.nativeConfig = { modelId: "fixture-model", thinkingLevel: "persistent" };
   test.request.finishCheck = "interactive";
   const events: AgentRuntimeEvent[] = [];
   for await (const event of test.runtime.run(test.request, test.context)) events.push(event);
   expect(test.executeTool.mock.calls.map(([, args]) => args.path)).toEqual(["notes.txt", "backup.txt"]);
+  expect(events.flatMap(event => event.type === "progress" && event.nativeClock ? [event.nativeClock] : []))
+    .toEqual(persistent ? ["turn-start", "tool-finished", "turn-start", "tool-finished"] : []);
   expect(events.filter((event) => event.type === "done")).toHaveLength(1);
   expect(events.some((event) => event.type === "text" && event.text === "SECOND_SOURCE_FOUND")).toBe(true);
   expect(JSON.stringify(events)).not.toContain('"verdict"');
   await test.runtime.releaseIdleNativeProcesses();
   expect(slots.state.running).toBe(0);
+});
+
+it.each(["--fixture-premature", "--fixture-premature-card"])("checks an avoidable Codex interruption with no tool access (%s)", async mode => {
+  const test = await setup("codex", ["--fixture-finish-check", mode], fixture, new NativeProcessSlots(2));
+  test.request.tools = [...test.request.tools, builtinAgentTools.find(tool => tool.name === "ask_user")!];
+  test.request.finishCheck = mode === "--fixture-premature" ? "task" : "interactive";
+  const events: AgentRuntimeEvent[] = [];
+  for await (const event of test.runtime.run(test.request, test.context)) events.push(event);
+  expect(test.executeTool.mock.calls.map(([, args]) => args.path)).toEqual(["backup.txt"]);
+  expect(events.some(event => event.type === "ask")).toBe(false);
+  if (mode === "--fixture-premature") expect(events).toContainEqual({ type: "text", text: "", replace: true });
+  expect(events.filter(event => event.type === "done")).toHaveLength(1);
+  expect(JSON.stringify(events)).not.toContain("canProceedWithoutUser");
+});
+
+it("keeps a real Codex question when no isolated review slot is available", async () => {
+  const test = await setup("codex", ["--fixture-finish-check", "--fixture-premature-card"], fixture, new NativeProcessSlots(1));
+  test.request.tools = [...test.request.tools, builtinAgentTools.find(tool => tool.name === "ask_user")!];
+  test.request.finishCheck = "interactive";
+  const events: AgentRuntimeEvent[] = [];
+  for await (const event of test.runtime.run(test.request, test.context)) events.push(event);
+  expect(events).toContainEqual(expect.objectContaining({ type: "ask", text: "Should I start?" }));
+  expect(test.executeTool).not.toHaveBeenCalled();
 });
 
 it("recognizes Claude Code authentication when only the assistant frame carries the error", async () => {
@@ -579,11 +605,14 @@ describe("native agent protocol integration", () => {
     expect(test.executeTool).not.toHaveBeenCalled();
     expect(test.onUsage).toHaveBeenCalledOnce();
   }, 25000);
-  it("explains a failed-turn quota refusal without exposing provider details or running tools", async () => {
-    const test = await setup("codex", ["--fixture-quota"]);
+  it.each([false, true])("explains a failed-turn quota refusal without exposing provider details or running tools (persistent %s)", async persistent => {
+    const test = await setup("codex", ["--fixture-quota", ...(persistent ? ["--fixture-persistent"] : [])]);
+    if (persistent) test.request.nativeConfig = { modelId: "fixture-model", thinkingLevel: "persistent" };
+    const events: AgentRuntimeEvent[] = [];
     let failure: unknown;
-    try { for await (const _event of test.runtime.run(test.request, test.context)) { /* drain */ } }
+    try { for await (const event of test.runtime.run(test.request, test.context)) events.push(event); }
     catch (error) { failure = error; }
+    expect(events).toEqual(persistent ? [{ type: "progress", text: "", activity: true, nativeClock: "turn-start" }] : []);
     expect(failure).toBeInstanceOf(Error);
     expect((failure as Error).message).toContain("usage limit");
     expect((failure as Error).message).not.toContain("synthetic-private-token");

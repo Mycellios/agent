@@ -14,6 +14,7 @@ import type * as Core from "@mycellios/core";
 import { normalizeRunError } from "@mycellios/core";
 import { getLogger } from "@mycellios/logging";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { builtinAgentTools } from "./builtin-tools.js";
 
 const providerState = vi.hoisted(() => ({
   models: new Map<string, Record<string, unknown>>(),
@@ -246,6 +247,111 @@ it("checks a partial terminal answer without tools and resumes the same Pi turn 
 });
 
 
+
+it("does not spend a review on an ordinary chat greeting ending in a question", async () => {
+  const input = request();
+  input.finishCheck = "interactive";
+  const greeting = "¡Hola! ¿En qué te ayudo?";
+  providerState.stream.mockImplementationOnce(() => stream(primary, message(primary, [{ type: "text", text: greeting }], "stop")));
+  const events = await run(input);
+  expect(events).toContainEqual(expect.objectContaining({ type: "text", text: greeting }));
+  expect(providerState.stream).toHaveBeenCalledOnce();
+});
+
+it("reconsiders a premature task question before any tools and replaces it with the completed work", async () => {
+  const input = request();
+  input.finishCheck = "task";
+  const say = (text: string) => message(primary, [{ type: "text", text }], "stop");
+  for (const response of [
+    say("Should I start writing the requested result?"),
+    say('{"verdict":"continue","canProceedWithoutUser":true,"gap":"Write the result already requested."}'),
+    message(primary, [{ type: "toolCall", id: "first", name: "write_effect", arguments: { value: "result" } }], "toolUse"),
+    say("The result is ready."), say('{"verdict":"done"}'),
+  ]) providerState.stream.mockImplementationOnce(() => stream(primary, response));
+  const events = await run(input);
+  expect(input.executeTool).toHaveBeenCalledTimes(1);
+  const review = providerState.stream.mock.calls[1]?.[1] as Context;
+  expect(review.tools).toEqual([]);
+  expect(JSON.stringify(review.messages)).toContain("write_effect");
+  expect(events.some(event => event.type === "text" && event.replace)).toBe(true);
+  expect(events.filter(event => event.type === "done")).toHaveLength(1);
+  expect(JSON.stringify(events)).not.toContain("canProceedWithoutUser");
+});
+
+describe("bounded completion before pausing a private task", () => {
+  const say = (text: string) => message(primary, [{ type: "text", text }], "stop");
+  const ask = (id: string, question: string) => message(primary, [
+    { type: "toolCall", id, name: "ask_user", arguments: { question } },
+  ], "toolUse");
+  const send = (...responses: AssistantMessage[]) => {
+    for (const response of responses) providerState.stream.mockImplementationOnce(() => stream(primary, response));
+  };
+  const withQuestion = () => {
+    const input = request();
+    input.finishCheck = "interactive";
+    input.tools = [...input.tools, builtinAgentTools.find(tool => tool.name === "ask_user")!];
+    return input;
+  };
+  it("defers an unnecessary card once without picking an answer, then pauses on a remaining decision", async () => {
+    const input = withQuestion();
+    send(ask("start", "Should I start?"),
+      say('{"verdict":"continue","canProceedWithoutUser":true,"gap":"Prepare the authorized first result."}'),
+      message(primary, [{ type: "toolCall", id: "write", name: "write_effect", arguments: { value: "first" } }], "toolUse"),
+      ask("decision", "Which account should I use?"));
+    const events = await run(input);
+    expect(events.filter(event => event.type === "ask")).toEqual([expect.objectContaining({ text: "Which account should I use?" })]);
+    expect(input.executeTool).toHaveBeenCalledTimes(1);
+    expect(providerState.stream).toHaveBeenCalledTimes(4);
+    expect(providerState.stream.mock.calls[1]?.[1]).toMatchObject({ tools: [] });
+    expect(JSON.stringify(events)).not.toContain("canProceedWithoutUser");
+  });
+  it.each(['{"verdict":"user"}', '{"verdict":"waiting"}', '{"verdict":"blocked"}',
+    '{"verdict":"continue","gap":"Choose for the user"}', 'invalid'])("preserves the real card on %s", async verdict => {
+    const input = withQuestion();
+    send(ask("account", "Which account?"), say(verdict));
+    const events = await run(input);
+    expect(events.filter(event => event.type === "ask")).toEqual([expect.objectContaining({ text: "Which account?" })]);
+    expect(input.executeTool).not.toHaveBeenCalled();
+    expect(providerState.stream).toHaveBeenCalledTimes(2);
+  });
+  it("leaves a location request and an opted-out question untouched", async () => {
+    const location = withQuestion();
+    location.tools = [...location.tools, builtinAgentTools.find(tool => tool.name === "ask_location")!];
+    send(message(primary, [{ type: "toolCall", id: "place", name: "ask_location", arguments: { reason: "Nearby stops" } }], "toolUse"));
+    expect(await run(location)).toContainEqual(expect.objectContaining({ type: "ask", location: true }));
+    const off = withQuestion();
+    off.autoContinue = false;
+    send(ask("start", "Should I start?"));
+    expect(await run(off)).toContainEqual(expect.objectContaining({ type: "ask", text: "Should I start?" }));
+    expect(providerState.stream).toHaveBeenCalledTimes(2);
+  });
+  it("finishes a teammate's acknowledged assignment once without rechecking the result", async () => {
+    const input = request();
+    input.finishCheck = "peer-request";
+    send(say("Understood."), say('{"verdict":"continue","onlyAcknowledgesRequest":true,"gap":"Write the result."}'),
+      message(primary, [{ type: "toolCall", id: "write", name: "write_effect", arguments: { value: "result" } }], "toolUse"),
+      say("Written."));
+    await run(input);
+    expect(input.executeTool).toHaveBeenCalledTimes(1);
+    expect(providerState.stream).toHaveBeenCalledTimes(4);
+    expect(providerState.stream.mock.calls[1]?.[1]).toMatchObject({
+      tools: [], systemPrompt: expect.stringContaining("onlyAcknowledgesRequest"),
+    });
+  });
+  it("reviews an acknowledgement in a task without reviewing every ordinary chat reply", async () => {
+    const input = request();
+    input.finishCheck = "task";
+    send(say("Understood."), say('{"verdict":"continue","gap":"Write the requested result."}'),
+      message(primary, [{ type: "toolCall", id: "write", name: "write_effect", arguments: { value: "result" } }], "toolUse"),
+      say("Written."), say('{"verdict":"done"}'));
+    await run(input);
+    expect(input.executeTool).toHaveBeenCalledTimes(1);
+    input.finishCheck = "interactive";
+    send(say("Understood."));
+    await run(input);
+    expect(providerState.stream).toHaveBeenCalledTimes(6);
+  });
+});
 
 describe("Pi runtime transient model retries", () => {
   it("keeps the turn open and retries a concurrency refusal wrapped as auth", async () => {

@@ -342,6 +342,22 @@
   or native runtimes. Keep scripts, ephemeral setup/retrieval/compaction and
   one-shot internal generations outside that loop. Retain persisted continuation
   counts, Stop, approvals and ordinary Credit admission on every model call.
+  The owner's autoContinue default is on and each Mico may override it.
+  Store User.autoContinue and nullable Bot.autoContinue in their own columns.
+  Older servers require the existing preferences JSON to remain unchanged.
+  Turning it off disables extra completion turns and reviews, preserving command receipts,
+  checkpoint recovery, the plan and repeated-call guards. Private task threads
+  can check a text-only acknowledgement. A direct request from a teammate
+  may reconsider one bare acknowledgement before any tool use. Require
+  onlyAcknowledgesRequest and a concrete gap. Exclude FYIs and status replies.
+  A plain question during work or an ordinary ask_user card gets at most one
+  reconsideration within the same review budget. Skip extra calls for ordinary
+  text-only chat with no pending work. A bare invitation to continue keeps
+  the plan open even when a reviewer fails. An explicit hold still wins.
+  Require a concrete independent step and canProceedWithoutUser, never invent
+  an answer. Keep approval, credential, takeover, location, app and plan cards
+  outside this check. Check work-continuation, finish-check, pi-runtime-fallback,
+  native-agent-runtime, executor-agent-tasks and verify-mico-settings-db.ts.
   Pi shares the task tool budget across the parent and subagents. Plan updates
   and internal tool discovery use a separate cap of max(8, configured limit).
   Give the model the remaining task budget so it can prioritize verification and
@@ -1243,8 +1259,17 @@
   account identity or credentials. Keep stale measurements visibly unavailable.
   Codex model, effort and Fast preferences live in Bot.nativeConfig, separately
   from API model connections. Read the authenticated CLI catalog and validate
-  the selected model/effort/tier again in the executing CLI. Fast requests priority;
-  switching it off explicitly requests default. Preserve those fields through
+  the selected model/effort/tier again in the executing CLI. The persistent
+  effort belongs only to native Codex models that advertise it. Use
+  storeNativeCodexConfig and StoredNativeCodexConfigSchema for Micos and saved
+  leases so older readers can ignore persistentEffort. A persistent model
+  has a 25-hour silence limit inside a 26-hour Desktop transport cap. Keep
+  tool and backup timeouts unchanged. Restart the model silence clock after
+  a tool finishes. The clock marker before turn/start is not evidence of work
+  for quota fallback. The Mico's autoContinue
+  switch controls follow-up turns independently of the selected effort.
+  Fast requests priority and switching it off explicitly requests default.
+  Preserve those fields through
   Desktop dispatch and continuation turns; do not substitute an API model or
   lower reasoning effort to simulate speed. Verify native-codex-settings and
   native-agent-runtime regression tests.

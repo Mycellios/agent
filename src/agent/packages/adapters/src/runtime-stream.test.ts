@@ -1,7 +1,7 @@
 import type { AgentRuntimeEvent } from "@mycellios/adapter-kit";
 import { describe, expect, it, vi } from "vitest";
 import { isStalledRunError, normalizeRunError } from "@mycellios/core";
-import { RUN_STALL_IN_TOOL_MS, RUN_STALL_MS, RunStalledError, withRuntimeCleanup } from "./runtime-stream.js";
+import { CODEX_PERSISTENT_STALL_MS, RUN_STALL_IN_TOOL_MS, RUN_STALL_MS, RunStalledError, withRuntimeCleanup } from "./runtime-stream.js";
 
 describe("executor runtime cleanup", () => {
   it.each(["cancelled", "lease lost", "pause", "consumer error"])(
@@ -124,6 +124,31 @@ describe("executor runtime cleanup", () => {
     release();
     expect(await consuming).toEqual(["tool", "done"]);
     expect(controller.signal.aborted).toBe(false);
+  });
+
+  it("keeps persistent Codex alive for a full day and aborts after 25 hours of silence", async () => {
+    vi.useFakeTimers();
+    const controller = new AbortController();
+    const hour = 60 * 60_000;
+    async function* runtime(): AsyncIterable<AgentRuntimeEvent> {
+      yield { type: "text", text: "Working." };
+      await new Promise<void>(resolve => controller.signal.addEventListener("abort", () => resolve()));
+    }
+    try {
+      const watch = { limitMs: () => CODEX_PERSISTENT_STALL_MS, recheckMs: hour };
+      const consume = async () => {
+        for await (const _event of withRuntimeCleanup(runtime(), controller, watch)) { /* consume */ }
+      };
+      const result = consume().catch((error: Error) => error);
+      await vi.advanceTimersByTimeAsync(25 * hour - 1);
+      expect(controller.signal.aborted).toBe(false);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(await result).toMatchObject({ name: "RunStalledError", limitMs: 25 * hour });
+      expect(controller.signal.aborted).toBe(true);
+      expect(isStalledRunError(new RunStalledError(CODEX_PERSISTENT_STALL_MS).message)).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("reports a stall as its own kind, with the minutes it waited", () => {

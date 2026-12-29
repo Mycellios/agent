@@ -26,7 +26,7 @@ import {
   validateBotModelChange,
 } from "@mycellios/adapters";
 import type { Actor, Bot, BotSecretMetadata, CreateBotInput } from "@mycellios/contracts";
-import { BotSecretAuth, isAcpAgentEngine } from "@mycellios/contracts";
+import { BotSecretAuth, isAcpAgentEngine, StoredNativeCodexConfigSchema, storeNativeCodexConfig } from "@mycellios/contracts";
 import { ACTIVE_RUN_STATUSES, agentEngineForProviderSelection, displayName, SidebarFolderError } from "@mycellios/core";
 import { Prisma } from "@mycellios/db";
 import { isXAgentSpawnKey } from "../../../../../contracts/browser-x.js";
@@ -441,7 +441,8 @@ export function botsRoutes(ctx: RouterContext) {
           });
           if (!section) throw new IsolationError();
         }
-        const configEngine = input.agentEngine ?? existing.agentEngine;
+        const selectedEngine = agentEngineForProviderSelection(input);
+        const configEngine = selectedEngine ?? existing.agentEngine;
         const acpEngine = isAcpAgentEngine(configEngine);
         if (input.nativeConfig && configEngine !== "codex" && configEngine !== "claude" && configEngine !== "opencode" && !acpEngine) {
           throw new ORPCError("BAD_REQUEST", { message: "Model preferences require Codex, Claude Code, OpenCode or an ACP CLI." });
@@ -459,6 +460,9 @@ export function botsRoutes(ctx: RouterContext) {
         }
         if (input.nativeConfig?.fastMode && configEngine !== "codex") {
           throw new ORPCError("BAD_REQUEST", { message: "Fast mode requires Codex." });
+        }
+        if (input.nativeConfig?.thinkingLevel === "persistent" && configEngine !== "codex") {
+          throw new ORPCError("BAD_REQUEST", { message: "Persistent effort requires Codex." });
         }
         const modelChange = await validateBotModelChange(botModelValidation(context.actor), {
           userId: context.actor.userId,
@@ -482,6 +486,8 @@ export function botsRoutes(ctx: RouterContext) {
           }
         }
         const thinkingLevel = input.thinkingLevel;
+        const clearPersistent = input.nativeConfig === undefined && selectedEngine && selectedEngine !== "codex" &&
+          StoredNativeCodexConfigSchema.safeParse(existing.nativeConfig).data?.thinkingLevel === "persistent";
         if (!existing.thread) throw new IsolationError();
         await commitBotUpdate({
           prisma: deps.prisma,
@@ -497,8 +503,9 @@ export function botsRoutes(ctx: RouterContext) {
             description: input.description,
             instructions: input.instructions,
             selfUpdateInstructions: input.selfUpdateInstructions,
-            agentEngine: agentEngineForProviderSelection(input),
-            ...(input.nativeConfig !== undefined ? { nativeConfig: input.nativeConfig ?? Prisma.JsonNull } : {}),
+            agentEngine: selectedEngine,
+            ...(input.nativeConfig !== undefined || clearPersistent
+              ? { nativeConfig: storeNativeCodexConfig(input.nativeConfig) ?? Prisma.JsonNull } : {}),
             notifyOnFinish: input.notifyOnFinish,
             ...(input.busyMessageMode !== undefined ? { busyMessageMode: input.busyMessageMode } : {}),
             color: input.color,
