@@ -1,6 +1,5 @@
-import { existsSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { createRequire } from "node:module";
-import { readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { parse } from "yaml";
@@ -144,7 +143,15 @@ function scanEnvReads(dirs: readonly string[]): Set<string> {
  * Read from the installed package, so a Pi upgrade that adds a provider fails here.
  */
 function piEnvKeys(): string[] {
-  const file = path.join(path.join(createRequire(path.join(repoRoot, "packages/adapters/package.json")).resolve.paths("@earendil-works/pi-ai")!.find((dir) => existsSync(path.join(dir, "@earendil-works/pi-ai/package.json")))!, "@earendil-works/pi-ai/dist"), "env-api-keys.js");
+  const file = path.join(
+    path.join(
+      createRequire(path.join(repoRoot, "packages/adapters/package.json"))
+        .resolve.paths("@earendil-works/pi-ai")!
+        .find((dir) => existsSync(path.join(dir, "@earendil-works/pi-ai/package.json")))!,
+      "@earendil-works/pi-ai/dist",
+    ),
+    "env-api-keys.js",
+  );
   const names = [...readFileSync(file, "utf8").matchAll(new RegExp(`"(${ENV_NAME})"`, "g"))];
   return names.map((match) => match[1] ?? "");
 }
@@ -181,7 +188,35 @@ function stackEnvironment(files: string[], service: string): Record<string, unkn
   return Object.assign({}, ...files.map((file) => loadServices(file)[service]?.environment ?? {}));
 }
 
+/** Compose builds the last stage. A FROM inherits its parent, never a sibling's ENV. */
+function imageEnvironment(dockerfile: string) {
+  const stages = new Map<string, Set<string>>();
+  let current = new Set<string>();
+  for (const line of dockerfile.split(/\r?\n/)) {
+    const from = /^\s*FROM\s+(?:--platform=\S+\s+)?(\S+)(?:\s+AS\s+(\S+))?/i.exec(line);
+    if (from) {
+      current = new Set(stages.get(from[1]!.toLowerCase()));
+      if (from[2]) stages.set(from[2].toLowerCase(), current);
+      continue;
+    }
+    const key = /^\s*ENV\s+([A-Za-z_][A-Za-z0-9_]*)=/i.exec(line)?.[1];
+    if (key) current.add(key);
+  }
+  return { stages, defaultImage: current };
+}
+
 describe("api and worker environment allowlists", () => {
+  const { stages, defaultImage } = imageEnvironment(
+    readFileSync(path.join(composeDir, "Dockerfile"), "utf8"),
+  );
+
+  it("inherits the runtime environment and keeps the shared Boat policy hosted-only", () => {
+    expect(defaultImage).toBe(stages.get("self-host"));
+    expect(stages.get("hosted-boat")).toContain("GIT_SHA");
+    expect(stages.get("hosted-boat")).toContain("BOAT_BUDGET_POLICY");
+    expect(defaultImage).not.toContain("BOAT_BUDGET_POLICY");
+  });
+
   it("finds the reads it is meant to find", () => {
     const api = expectedKeys("api");
     const worker = expectedKeys("worker");
@@ -212,7 +247,10 @@ describe("api and worker environment allowlists", () => {
         for (const file of files) expect(loadServices(file)[service]?.env_file).toBeUndefined();
         const keys = Object.keys(stackEnvironment(files, service)).sort();
         const expected = expectedKeys(service);
-        expect({ missing: expected.filter(key => !keys.includes(key)), extra: keys.filter(key => !expected.includes(key)) }).toEqual({ missing: [], extra: [] });
+        expect({
+          missing: expected.filter((key) => !keys.includes(key)),
+          extra: keys.filter((key) => !expected.includes(key)),
+        }).toEqual({ missing: [], extra: [] });
       }
     },
   );
@@ -241,14 +279,10 @@ describe("api and worker environment allowlists", () => {
     "%s never unsets a value the app image bakes in",
     (_name, files) => {
       // A key with no value is removed from the container when unset, image ENV included.
-      const dockerfile = readFileSync(path.join(composeDir, "Dockerfile"), "utf8");
-      const baked = [...dockerfile.matchAll(/^ENV\s+([A-Za-z_][A-Za-z0-9_]*)=/gm)].map(
-        (match) => match[1] ?? "",
-      );
-      expect(baked).toContain("GIT_SHA");
+      expect(defaultImage).toContain("GIT_SHA");
       for (const service of ["api", "worker"]) {
         const environment = stackEnvironment(files, service);
-        for (const key of baked) {
+        for (const key of defaultImage) {
           if (key in environment)
             expect({ key, value: environment[key] }).not.toEqual({ key, value: null });
         }
