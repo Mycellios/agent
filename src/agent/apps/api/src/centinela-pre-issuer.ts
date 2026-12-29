@@ -99,7 +99,7 @@ function ownerBytes(r: Omit<z.infer<typeof ownerResponse>, "signature">) {
   );
 }
 
-function ownerTarget(pins: OwnerPins, proposal: unknown) {
+export function ownerTarget(pins: OwnerPins, proposal: unknown) {
   const g = enrollment.parse(proposal);
   publicKey(pins.issuerKey);
   publicKey(pins.reviewerKey);
