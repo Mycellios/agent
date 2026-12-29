@@ -128,6 +128,35 @@ describe("resumable Desktop agent runs", () => {
     expect(() => broker.result({ ...owner, sessionId: "attacker" }, "device", id, 2, frame("{}\n"), false)).toThrow("Operation unavailable");
   });
 
+  it.each(["initial", "reattached"])("keeps an %s persistent session protected from replay beyond 24 hours", async stage => {
+    let now = 0;
+    const broker = relay(() => now);
+    connect(broker);
+    const request = { ...run(), persistentCodex: 1 as const };
+    const operationId = crypto.randomUUID();
+    const response = stage === "initial" ? broker.dispatch(request, context()) : broker.resume({
+      botId: "bot", runId: "run", sessionId: request.sessionId, operationId, fromSeq: 0,
+    }, context());
+    const id = stage === "initial" ? broker.poll(owner, "device").operations[0]!.id : operationId;
+    const answer = lines(response);
+    const message = broker.dispatch({
+      method: "agentMessage", botId: "bot", runId: "run", sessionId: request.sessionId, message: {},
+    }, context());
+    const callback = broker.poll(owner, "device").operations[0]!;
+    broker.result(owner, "device", callback.id, 0, frame('{"done":true}\n'), true);
+    await message.text();
+    const ending = broker.result(owner, "device", id, 0, frame('{"done":true}\n'), true, true);
+    expect(inner(await answer.next())).toBe('{"done":true}\n');
+    expect(await answer.next()).toBeUndefined();
+    await ending;
+    now = 25 * 60 * 60_000;
+    connect(broker);
+    expect(() => broker.dispatch(request, context())).toThrow("already dispatched");
+    now = 26 * 60 * 60_000 + 1;
+    connect(broker);
+    expect(() => broker.dispatch(request, context())).not.toThrow();
+  });
+
   it("resumes on a relay that restarted, from the PC that still runs it and from the worker's last frame", async () => {
     const first = relay(); connect(first);
     const sessionId = crypto.randomUUID();

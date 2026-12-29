@@ -831,7 +831,10 @@ export class DesktopRelayBroker {
         if (!reconnect) throw new DesktopRelayError("desktop_connection_changed", "This run belongs to a previous project connection. Start a new request.");
       }
       if (!previous && this.runs.size >= 4096) throw new DesktopRelayError("desktop_busy", "The PC request queue is full. Wait for current work to finish; this operation was not dispatched.", 429);
-      this.runs.set(runKey, { ...previous, generation: binding.generation, until: this.now() + 24 * 60 * 60_000,
+      // Keep the session fence at least as long as its turn. Shorter callback
+      // requests must not bring forward the expiry of a persistent run.
+      const keepMs = input.method === "agentRun" ? hostComputerDeadlineMs(input) : 24 * 60 * 60_000;
+      this.runs.set(runKey, { ...previous, generation: binding.generation, until: Math.max(previous?.until ?? 0, this.now() + keepMs),
         ...(!previous && !input.groupId && !input.groupFolders && this.agentAvailable(context, input.botId) ? {
           origin: this.runOrigin(binding, input.projectSessionId),
         } : {}),
@@ -954,7 +957,7 @@ export class DesktopRelayBroker {
       throw new DesktopRelayError("desktop_connection_changed", RESUME_REFUSED);
     if (!previous && this.runs.size >= 4096) throw new DesktopRelayError("desktop_busy", "The PC request queue is full. Wait for current work to finish; this operation was not dispatched.", 429);
     // The segment stays fenced on this relay as it was on the one that started it.
-    this.runs.set(runKey, { ...previous, generation: binding.generation, until: this.now() + 24 * 60 * 60_000,
+    this.runs.set(runKey, { ...previous, generation: binding.generation, until: this.now() + MAX_DESKTOP_AGENT_RUN_MS,
       // The relay may learn of the run through resume after an API restart.
       // Never recreate an origin removed by an explicit revocation.
       ...(!previous ? { origin: this.runOrigin(binding, input.projectSessionId) } : {}),
