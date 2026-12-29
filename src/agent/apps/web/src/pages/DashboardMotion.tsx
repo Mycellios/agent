@@ -26,10 +26,18 @@ function useField(
       ctx = canvas?.getContext("2d");
     if (!canvas || !ctx || !width || !height) return;
     const host = canvas.parentElement!;
-    const scale = Math.min(2, window.devicePixelRatio || 1);
-    canvas.width = width * scale;
-    canvas.height = height * scale;
-    ctx.scale(scale, scale);
+    function resize() {
+      // The welcome artwork scales with its container. Charts already use CSS pixels.
+      const box = interactive ? { width, height } : canvas!.getBoundingClientRect();
+      const dpr = interactive ? Math.min(2, window.devicePixelRatio) : window.devicePixelRatio;
+      const w = Math.round(box.width * dpr);
+      const h = Math.round(box.height * dpr);
+      if (!w || !h) return;
+      if (canvas!.width !== w) canvas!.width = w;
+      if (canvas!.height !== h) canvas!.height = h;
+      ctx!.setTransform(w / width, 0, 0, h / height, 0, 0);
+      refresh();
+    }
     const reduced = matchMedia("(prefers-reduced-motion: reduce)");
     let frame = 0,
       last = 0,
@@ -66,6 +74,16 @@ function useField(
       refresh();
     });
     observer.observe(canvas);
+    const sizeObserver = interactive ? null : new ResizeObserver(resize);
+    sizeObserver?.observe(canvas);
+    let density: MediaQueryList | undefined;
+    function watchDensity() {
+      density = matchMedia(`(resolution: ${window.devicePixelRatio}dppx)`);
+      density.addEventListener("change", watchDensity, { once: true });
+      resize();
+    }
+    if (interactive) resize();
+    else watchDensity();
     document.addEventListener("visibilitychange", refresh);
     reduced.addEventListener("change", refresh);
     if (interactive) {
@@ -75,6 +93,8 @@ function useField(
     return () => {
       repaint.current = undefined;
       observer.disconnect();
+      sizeObserver?.disconnect();
+      density?.removeEventListener("change", watchDensity);
       cancelAnimationFrame(frame);
       document.removeEventListener("visibilitychange", refresh);
       reduced.removeEventListener("change", refresh);

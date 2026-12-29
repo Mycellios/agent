@@ -29,7 +29,7 @@ import { appendComposerDraft, setComposerUnsavedWork } from "../lib/composer-dra
 import { getResponseStreamingEnabled } from "../lib/response-streaming";
 import { ReviewWorkspaceProvider } from "../lib/review-workspace";
 import { createSpaceRpc, type RpcClient } from "../lib/rpc";
-import { SpaceRpcProvider, useBoundSpaceId } from "../lib/space-rpc";
+import { SpaceRpcProvider } from "../lib/space-rpc";
 import { TaskThreadMismatch } from "../lib/task-thread-scope";
 import {
   activeThreadRuns,
@@ -51,6 +51,7 @@ export type DashboardChatTarget = {
   fresh?: boolean;
 };
 export type DashboardChatProps = {
+  spaceId: string;
   bots: { id: string; name: string; color?: string; archivedAt?: string | null }[];
   owner?: string;
   enterToSend?: boolean;
@@ -71,7 +72,8 @@ export function DashboardChat(props: Props) {
   const { t } = useLingui();
   const { target, open, onSelect, onClose, scope, client, bindChat } = props;
   const { botId, task, fresh } = target;
-  const space = useBoundSpaceId();
+  // The personal Space is resolved by Shell even when the window has no pinned Space.
+  const space = props.spaceId;
   const bots = props.bots.filter((bot) => !bot.archivedAt);
   const bot = bots.find((item) => item.id === botId);
   const history = useQuery({

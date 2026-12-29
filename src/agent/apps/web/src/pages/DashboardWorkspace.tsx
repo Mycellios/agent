@@ -26,7 +26,6 @@ import {
 import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ArrowLeft,
-  ArrowUpRight,
   Check,
   Code2,
   Ellipsis,
@@ -34,10 +33,12 @@ import {
   FolderOpen,
   GripVertical,
   LayoutDashboard,
+  ListChecks,
   MessageCircle,
   Plus,
   RefreshCw,
   Send,
+  Target,
 } from "lucide-react";
 import {
   type CSSProperties,
@@ -221,10 +222,10 @@ export function DashboardWorkspace(props: Props) {
   const [available, setAvailable] = useState(0);
   const [shape, setShape] = useState<number | null>(null);
   const suggestions = [
-    t`Messages with my Mico`,
-    t`Open tasks`,
-    t`My goals this month`,
-    t`A weekly report`,
+    { topic: t`Messages with my Mico`, icon: MessageCircle },
+    { topic: t`Open tasks`, icon: ListChecks },
+    { topic: t`My goals this month`, icon: Target },
+    { topic: t`A weekly report`, icon: FileText },
   ];
   useLayoutEffect(() => {
     const el = root.current!;
@@ -608,33 +609,6 @@ export function DashboardWorkspace(props: Props) {
                 ))}
             </TabsList>
           </div>
-          <Button
-            className="app-no-drag"
-            variant="ghost"
-            size="icon"
-            disabled={listing.isFetching}
-            aria-label={t`Refresh`}
-            title={t`Refresh`}
-            onClick={reload}
-          >
-            <RefreshCw className={listing.isFetching ? "motion-safe:animate-spin" : ""} />
-          </Button>
-          <Button
-            className="app-no-drag"
-            variant="ghost"
-            size="icon"
-            title={t`Open in a new window`}
-            aria-label={t`Open in a new window`}
-            onClick={() =>
-              window.open(
-                location.href,
-                "_blank",
-                "popup,noopener,noreferrer,width=1120,height=800",
-              )
-            }
-          >
-            <ArrowUpRight />
-          </Button>
           {items.length > 0 && (
             <Button ref={launch} className="app-no-drag" aria-expanded={open} onClick={event => open ? fold() : ask(event.currentTarget)} aria-label={t`Ask Mico`}>
               <MessageCircle />
@@ -668,7 +642,7 @@ export function DashboardWorkspace(props: Props) {
                 </div>
                 {bots.length > 0 && (
                   <div className="panel-suggestions">
-                    {suggestions.map((topic, i) => (
+                    {suggestions.map(({ topic, icon: Icon }, i) => (
                       <Button
                         key={topic}
                         variant="outline"
@@ -678,6 +652,7 @@ export function DashboardWorkspace(props: Props) {
                         onPointerLeave={() => setShape(null)}
                         onClick={event => ask(event.currentTarget, undefined, topic)}
                       >
+                        <Icon aria-hidden="true" />
                         {topic}
                       </Button>
                     ))}

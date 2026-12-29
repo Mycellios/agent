@@ -227,10 +227,11 @@ void bootstrapI18n(lang).then(() =>
   createRoot(document.getElementById("root")!).render(
     <I18nProvider i18n={i18n}>
       <QueryClientProvider client={cache}>
-        <SpaceRpcProvider client={client} spaceId="fixture">
+        <SpaceRpcProvider client={client} spaceId={null}>
           <BrowserRouter>
             <main style={{ height: "100dvh" }}>
               <DashboardWorkspace
+                spaceId="fixture"
                 client={client}
                 scope="fixture"
                 bots={[{ id: "mico", name: "Ada" }, { id: "other", name: "Leo" }]}

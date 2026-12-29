@@ -320,7 +320,7 @@ try {
       };
       const mobile = width === 390;
       const page = await browser.newPage({
-        viewport: { width, height: 850 }, hasTouch: mobile,
+        viewport: { width, height: 850 }, hasTouch: mobile, deviceScaleFactor: mobile ? 2 : 1,
         reducedMotion: mobile ? "reduce" : "no-preference",
       });
       page.on("pageerror", error => { errors.push(error.message); console.error(error.message); });
@@ -484,10 +484,19 @@ try {
       await chat.getByText("This Mico is unavailable.").waitFor();
       assert.equal(await input.count(), 0);
       await fold.click();
-      await page.goto(base + "?empty");
+      await page.goto(base + "?empty&dark");
+      await page.locator(".panel-empty").waitFor();
+      await page.evaluate(() => document.fonts.ready);
+      await page.waitForFunction(() => {
+        const field = document.querySelector(".panel-empty-field");
+        return field?.width === Math.round(field.getBoundingClientRect().width * devicePixelRatio);
+      });
+      await page.screenshot({ path: path.join(output, width + "-welcome.png"), animations: "disabled" });
       await page.getByText("Mis objetivos del mes").press("Enter");
       await page.waitForFunction(() => document.querySelector(".rk-composer textarea")?.value.includes("Mis objetivos del mes"));
       assert.equal(await page.evaluate(() => window.panelReply), undefined);
+      await input.fill("Prueba de escritura");
+      assert.equal(await input.inputValue(), "Prueba de escritura");
       await page.close();
     }
     assert.deepEqual(errors, []);
