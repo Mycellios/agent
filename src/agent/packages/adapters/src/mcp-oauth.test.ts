@@ -836,9 +836,14 @@ describe("MCP OAuth", () => {
   });
   it("accepts a long browser scope URL without relaxing MCP resource URL limits", async () => {
     const onAuthorization = vi.fn();
-    const provider = new StoredMcpOAuthProvider("server-1", {}, async () => undefined, { onAuthorization });
+    const provider = new StoredMcpOAuthProvider("server-1", {}, async () => undefined, {
+      onAuthorization,
+    });
     const url = new URL("https://auth.example.test/authorize");
-    url.searchParams.set("scope", Array.from({ length: 350 }, (_, i) => `permission.${i}`).join(" "));
+    url.searchParams.set(
+      "scope",
+      Array.from({ length: 350 }, (_, i) => `permission.${i}`).join(" "),
+    );
     expect(url.href.length).toBeGreaterThan(2048);
     await provider.redirectToAuthorization(url);
     expect(onAuthorization).toHaveBeenCalledWith(url);
@@ -846,18 +851,35 @@ describe("MCP OAuth", () => {
   });
   it("bounds browser authorization URLs before publishing a sign-in link", async () => {
     const onAuthorization = vi.fn();
-    const provider = new StoredMcpOAuthProvider("server-1", {}, async () => undefined, { onAuthorization });
-    await expect(provider.redirectToAuthorization(new URL(`https://auth.example.test/authorize?scope=${"x".repeat(17000)}`))).rejects.toThrow(/exceeds/);
+    const provider = new StoredMcpOAuthProvider("server-1", {}, async () => undefined, {
+      onAuthorization,
+    });
+    await expect(
+      provider.redirectToAuthorization(
+        new URL(`https://auth.example.test/authorize?scope=${"x".repeat(17000)}`),
+      ),
+    ).rejects.toThrow(/exceeds/);
     expect(onAuthorization).not.toHaveBeenCalled();
     expect(provider.authorizationUrl).toBeUndefined();
   });
   it("checks the final URL after configured authorization parameters are added", async () => {
     const onAuthorization = vi.fn();
-    const provider = new StoredMcpOAuthProvider("server-1", {
-      oauthClient: { client_id: "client", authorization_server: "https://auth.example.test", authorization_params: "prompt=consent" },
-    }, async () => undefined, { onAuthorization });
+    const provider = new StoredMcpOAuthProvider(
+      "server-1",
+      {
+        oauthClient: {
+          client_id: "client",
+          authorization_server: "https://auth.example.test",
+          authorization_params: "prompt=consent",
+        },
+      },
+      async () => undefined,
+      { onAuthorization },
+    );
     const prefix = "https://auth.example.test/authorize?scope=";
-    await expect(provider.redirectToAuthorization(new URL(prefix + "x".repeat(16380 - prefix.length)))).rejects.toThrow(/exceeds/);
+    await expect(
+      provider.redirectToAuthorization(new URL(prefix + "x".repeat(16380 - prefix.length))),
+    ).rejects.toThrow(/exceeds/);
     expect(onAuthorization).not.toHaveBeenCalled();
   });
 
@@ -1443,11 +1465,13 @@ describe("MCP OAuth", () => {
       onToken: (request: Request) => Promise<Response | undefined> | Response | undefined,
       {
         challenge = true,
+        challengeScope,
         metadataReads = Number.POSITIVE_INFINITY,
         resourceScopes,
         serverScopes,
       }: {
         challenge?: boolean;
+        challengeScope?: string;
         metadataReads?: number;
         /** `scopes_supported` the resource publishes (RFC 9728). */
         resourceScopes?: string[];
@@ -1482,7 +1506,8 @@ describe("MCP OAuth", () => {
               status: 401,
               headers: {
                 "WWW-Authenticate":
-                  'Bearer resource_metadata="https://mcp.example.test/.well-known/oauth-protected-resource/mcp"',
+                  'Bearer resource_metadata="https://mcp.example.test/.well-known/oauth-protected-resource/mcp"' +
+                  (challengeScope ? `, scope="${challengeScope}"` : ""),
               },
             });
           }
@@ -1973,6 +1998,41 @@ describe("MCP OAuth", () => {
       });
 
       expect(authorizationUrlOf(started).searchParams.get("scope")).toBe("mail.read mail.send");
+    });
+
+    describe("configured OAuth permissions", () => {
+      const scope = "mico.connect mico.qa.advisory.read";
+      const broad = [...scope.split(" "), "mico.qa.assigned.read", "mico.persistent"];
+      const begin = {
+        serverId: "server-1",
+        spaceId: "workspace-1",
+        userId: "user-1",
+        redirectUri: "https://app.example.test/mcp/oauth/callback",
+      };
+
+      it.each([
+        { source: "401 scope", options: { challengeScope: broad.join(" ") } },
+        { source: "resource metadata after a bare challenge", options: { resourceScopes: broad } },
+        { source: "open handshake", options: { challenge: false, resourceScopes: broad } },
+      ])("limits the $source to the configured permissions", async ({ options }) => {
+        nonRegisteringAuthServer(() => undefined, options);
+        const { broker } = brokerWithMaterial({ oauthClient: { ...oauthClient, scope } });
+
+        const url = authorizationUrlOf(await broker.begin(begin));
+
+        expect(url.searchParams.getAll("scope")).toEqual([scope]);
+      });
+
+      it("rejects a challenge missing a configured permission before storing a session", async () => {
+        nonRegisteringAuthServer(() => undefined, {
+          challengeScope: "mico.connect mico.qa.assigned.read",
+          resourceScopes: broad,
+        });
+        const { broker, prisma } = brokerWithMaterial({ oauthClient: { ...oauthClient, scope } });
+
+        await expect(broker.begin(begin)).rejects.toThrow("Could not start MCP OAuth");
+        expect(prisma.mcpOAuthSession.create).not.toHaveBeenCalled();
+      });
     });
 
     describe("offline_access", () => {
