@@ -111,6 +111,9 @@
   audition when its review panel closes.
 
 - The distributable Android host lives in apps/android and packages apps/web unchanged.
+  Use WebAuthn in app mode only on supported WebViews. Keep email access available.
+  The coordinator binds the official Android signing certificate to the Mycellios
+  domains through Digital Asset Links. Verify sign-in with a release-signed APK.
   Native push uses data-only Firebase HTTP v1 messages, the fixed first-party session
   registration endpoint and encrypted session-bound FCM device records. Keep Expo
   tokens separate. Build with the four MYCELLIOS_FIREBASE_* public client values;
