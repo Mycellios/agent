@@ -28,11 +28,13 @@ export function ArtifactShareButton({
   versionId,
   version,
   label,
+  scopeNote,
 }: {
   familyId: string;
   versionId: string;
   version: number;
   label?: string;
+  scopeNote?: string;
 }) {
   const { t } = useLingui();
   const passwordId = useId();
@@ -117,6 +119,7 @@ export function ArtifactShareButton({
             {current?.protected
               ? t`Password required for every visit.`
               : t`Anyone with the link can open the version you share, without signing in.`}
+            {scopeNote && <span className="mt-2 block text-foreground">{scopeNote}</span>}
           </DialogDescription>
           {share.isLoading ? null : url && current ? (
             <div className="space-y-3">

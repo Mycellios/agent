@@ -79,6 +79,15 @@ function isReport(item: DashboardEntry) {
   return item.content.kind === "markdown" || item.content.kind === "html";
 }
 
+function alignTabIndicator(panel: HTMLElement) {
+  const active = panel.querySelector<HTMLElement>('.panel-tabs [role="tab"][aria-selected="true"]');
+  const list = active?.parentElement;
+  if (!active || !list) return;
+  list.style.setProperty("--tab-left", active.offsetLeft + "px");
+  list.style.setProperty("--tab-width", active.offsetWidth + "px");
+  list.style.setProperty("--tab-height", active.offsetHeight + "px");
+}
+
 export function DashboardWorkspace(props: Props) {
   const { t, i18n } = useLingui();
   const { client, bots, scope } = props;
@@ -235,8 +244,14 @@ export function DashboardWorkspace(props: Props) {
   ];
   useLayoutEffect(() => {
     const el = root.current!;
-    const observer = new ResizeObserver(() => setAvailable(el.clientWidth));
+    const observer = new ResizeObserver(() => {
+      setAvailable(el.clientWidth);
+      alignTabIndicator(el);
+    });
     observer.observe(el);
+    // The font can change tab widths without resizing the workspace itself.
+    const list = el.querySelector(".panel-tabs [role=tablist]");
+    if (list) observer.observe(list);
     setAvailable(el.clientWidth);
     return () => observer.disconnect();
   }, []);
@@ -282,11 +297,7 @@ export function DashboardWorkspace(props: Props) {
       }
     }
     previous.current = next;
-    const active = panel.querySelector<HTMLElement>("[role=tab][aria-selected=true]");
-    if (active) {
-      active.parentElement!.style.setProperty("--tab-left", active.offsetLeft + "px");
-      active.parentElement!.style.setProperty("--tab-width", active.offsetWidth + "px");
-    }
+    alignTabIndicator(panel);
   });
   const tab = params.get("report") || "cards";
   const selected = reports.find((item) => item.familyId === tab || item.id === tab);
@@ -953,6 +964,11 @@ export function DashboardWorkspace(props: Props) {
                   </div>
                   <ArtifactShareButton
                     label={t`Share report`}
+                    scopeNote={
+                      board
+                        ? t`The link shows the saved report without your filters. It may include data you can’t see right now.`
+                        : undefined
+                    }
                     familyId={selected.familyId}
                     versionId={selected.id}
                     version={selected.version}

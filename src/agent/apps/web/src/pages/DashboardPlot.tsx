@@ -8,7 +8,8 @@ import {
 import { useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { SporeField } from "./DashboardMotion";
 
-export const ink = (i: number) => "var(--ink-" + (i % 6) + ")";
+export const ink = (i: number, themed = false) =>
+  themed ? `var(--board-series-${i % 6})` : `var(--ink-${i % 6})`;
 type Points = Chart["points"];
 // Piecewise cubic Hermite interpolation with sign-limited harmonic tangents.
 export function monotone(values: (number | null)[], x: (i: number) => number) {
@@ -63,6 +64,9 @@ type Props = {
   chart: Chart;
   feature: boolean;
   board?: boolean;
+  themed?: boolean;
+  formattedAxis?: boolean;
+  percentage?: Intl.NumberFormat;
   stacked?: boolean;
   current: number;
   select: (index: number) => void;
@@ -77,6 +81,9 @@ export function DashboardPlot({
   chart,
   feature,
   board = false,
+  themed = false,
+  formattedAxis = false,
+  percentage,
   stacked = false,
   current,
   select,
@@ -108,6 +115,7 @@ export function DashboardPlot({
     n = points.length;
   const series = ["bars", "bar", "area", "line", "mixed", "band"].includes(style);
   const expandedSeries = board && feature && series && rows.length > 1;
+  const tintedInterval = themed || expandedSeries;
   const bars = style === "bars" || style === "bar" || style === "mixed";
   const geometry = useMemo(
     () => (style === "bars" && stacked ? boardBarGeometry(chart, true) : undefined),
@@ -137,6 +145,7 @@ export function DashboardPlot({
   const high = geometry ? (min === max ? 1 : max) : Math.ceil(max / step) * step || (!low ? 1 : 0);
   const axisTicks = geometry ? [...new Set([0, min, max])] : [low, (low + high) / 2, high];
   const axisLabels = axisTicks.map((v) => {
+    if (formattedAxis) return fmt.format(v);
     const label = fmt.format(Number(v.toPrecision(5)));
     return board && label.length > 10 ? v.toExponential(3) : label;
   });
@@ -160,7 +169,8 @@ export function DashboardPlot({
   const windowRight = interval ? x(interval[1]) : 0;
   const selected = points[current]!;
   const axisCount = Math.min(n, 6, Math.max(2, Math.floor(w / 74)));
-  const color = (i: number) => (feature && !i ? (board ? "var(--lime)" : "#c8ee6e") : ink(i));
+  const color = (i: number) =>
+    feature && !i ? (board ? "var(--lime)" : "#c8ee6e") : ink(i, themed);
   const marks = useMemo(() => (series ? [] : dashboardPlot(chart)), [chart, series]);
   const total = points.reduce((sum, p) => sum + (p.value ?? 0), 0);
   const donut = style === "pie";
@@ -229,7 +239,7 @@ export function DashboardPlot({
             {interval && (
               <div
                 className="panel-window"
-                data-board-series={expandedSeries || undefined}
+                data-board-series={tintedInterval || undefined}
                 aria-hidden="true"
                 style={{
                   left: windowLeft,
@@ -239,7 +249,7 @@ export function DashboardPlot({
                 }}
               />
             )}
-            {series && feature && !bars && !expandedSeries && (
+            {series && feature && !bars && !tintedInterval && (
               <SporeField
                 key={JSON.stringify(points)}
                 width={w}
@@ -326,7 +336,7 @@ export function DashboardPlot({
                                       animationDelay: Math.min(i, 12) * 38 + "ms",
                                     }}
                                     fill={
-                                      feature ? color(j) : rows.length > 1 ? ink(j) : "var(--ink)"
+                                      feature || themed || rows.length > 1 ? color(j) : "var(--ink)"
                                     }
                                     opacity={i === current ? 1 : 0.62}
                                     d={`M0 0V${-height + r}q0 ${-r} ${r} ${-r}h${barWidth - 2 * r}q${r} 0 ${r} ${r}V0Z`}
@@ -424,7 +434,7 @@ export function DashboardPlot({
                       );
                     })}
                   </g>
-                  {interval && !geometry && !expandedSeries && (
+                  {interval && !geometry && !tintedInterval && (
                     <>
                       <defs>
                         <clipPath id={shapeId + "-clip"}>
@@ -516,7 +526,7 @@ export function DashboardPlot({
                         r={radius}
                         transform={`rotate(${start * 360 - 90})`}
                         fill="none"
-                        stroke={ink(i)}
+                        stroke={ink(i, themed)}
                         strokeWidth={Math.min(26, radius * 0.48)}
                         pathLength={length}
                         strokeDasharray={
@@ -648,9 +658,13 @@ export function DashboardPlot({
               <div className="panel-slices">
                 {points.map((p, i) => (
                   <div key={i} data-current={i === current} onPointerEnter={() => select(i)}>
-                    <i style={{ background: ink(i) }} />
+                    <i style={{ background: ink(i, themed) }} />
                     {p.label}
-                    <strong>{fmt.format(Number(((100 * p.value!) / total).toFixed(1)))}%</strong>
+                    <strong>
+                      {percentage
+                        ? percentage.format(p.value! / total)
+                        : fmt.format(Number(((100 * p.value!) / total).toFixed(1))) + "%"}
+                    </strong>
                   </div>
                 ))}
               </div>

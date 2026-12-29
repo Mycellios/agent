@@ -247,6 +247,10 @@
   For previous-period comparisons with a groupBy field, aggregate filtered rows
   per period in first-seen order. Without groupBy, compare adjacent rows.
   Use the same signed bar ranges for interactive charts and frozen reports.
+  Theme presets are scoped to one board and its expanded charts. Keep values
+  numeric for calculations and CSV. Use boardNumberOptions for display, with
+  fractional rates for percent and an explicit currency code for money.
+  Explain in the share dialog that viewer filters do not restrict a link.
   Check dashboard-board.test.ts and the --board-only mode of scripts/verify-dashboard-ui.mjs
   for comparisons, targets, filtered series, keyboard navigation, CSV and older reports.
   The Dashboard uses the existing private chat and composer. Resolve card actions

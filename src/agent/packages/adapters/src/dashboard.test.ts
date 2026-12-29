@@ -399,3 +399,69 @@ it("freezes grouped period totals across all regions when sharing a report", () 
   expect(html).toContain("<h2>Latest month</h2>160<p>Last month · +80 (100%)</p>");
   expect(readDashboardSnapshot(snapshot.toString("base64"))).toEqual(entry);
 });
+
+it("freezes formatted totals, deltas, targets and chart values without viewer filters", () => {
+  const sales = { dataset: "sales", field: "Amount" };
+  const entry = DashboardWrite.parse({
+    key: "formatted",
+    title: "Sales",
+    content: {
+      kind: "markdown",
+      body: "Summary",
+      board: {
+        theme: "indigo",
+        datasets: [
+          {
+            name: "sales",
+            columns: ["Region", "Amount", "Rate", "Internal"],
+            rows: [
+              ["East", 1000, 0.1, "hidden-a"],
+              ["<West>", 1250, 0.12, "hidden-b"],
+            ],
+          },
+        ],
+        filters: ["Region"],
+        filterOptions: [{ field: "Region", label: "Viewer only", initial: "East" }],
+        widgets: [
+          {
+            ...sales,
+            kind: "metric",
+            title: "Revenue",
+            format: "currency",
+            currency: "USD",
+            compare: "previous",
+          },
+          {
+            kind: "progress",
+            dataset: "sales",
+            field: "Rate",
+            title: "Conversion",
+            aggregate: "last",
+            format: "percent",
+            decimals: 1,
+            target: 0.15,
+          },
+          {
+            ...sales,
+            kind: "chart",
+            title: "Regions",
+            groupBy: "Region",
+            format: "compact",
+            unit: "<kg>",
+          },
+          { ...sales, kind: "metric", title: "Grouped", format: "number" },
+          { ...sales, kind: "metric", title: "Legacy" },
+          { kind: "table", title: "Visible", dataset: "sales", columns: ["Region"] },
+        ],
+      },
+    },
+  });
+  const snapshot = dashboardSnapshot(entry);
+  const html = snapshot.toString().split("-->")[1]!;
+  expect(html).toContain("<h2>Revenue</h2>$1,250.00<p>+$250.00 (25%)</p>");
+  expect(html).toContain("<p>12.0% / 15.0%</p>");
+  expect(html).toContain("<td>&lt;West&gt;</td><td>1.3K &lt;kg&gt;</td>");
+  expect(html).toContain("<h2>Grouped</h2>2,250<h2>Legacy</h2>2250");
+  expect(html).not.toMatch(/Viewer only|Internal|hidden-[ab]|<West>|<kg>|indigo/);
+  expect(readDashboardSnapshot(snapshot.toString("base64"))).toEqual(entry);
+});

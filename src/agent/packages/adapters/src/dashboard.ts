@@ -7,6 +7,7 @@ import {
   type BoardWidget,
   boardChart,
   boardComparison,
+  boardNumberOptions,
   boardProgress,
   boardTable,
   boardValue,
@@ -58,6 +59,8 @@ export function dashboardToolHelp() {
         "Up to 6 named datasets, each with 1-24 unique columns, 1-1000 rows of text, numbers or null. Up to 6 filter column names and 24 widgets. Keep content below 100000 JSON characters. Use numeric cells, never formatted strings for measures.",
       widgets:
         "Each widget needs title and dataset. Optional caption and width (quarter/half/full). For measurements: field and aggregate (sum by default, avg, min, max, first, last or count to count rows without field), optional unit and decimals (0-6). Use text with a plain body for narrative. Never sum ratios or identifiers.",
+      formatting:
+        "Optional board.theme: forest (green/ochre) or indigo (blue/violet). Metric, progress and chart widgets accept format: number (default), compact, currency or percent. Only currency requires currency (3 uppercase letters, e.g. EUR). Omit unit and count for currency or percent. Use fractions for percent (0.12 = 12%), with an explicit aggregate such as last or avg, never sum.",
       filters:
         "filters is an array of column names. Optional filterOptions entries: {field, label?, mode?: select/search, initial?}. Filters apply to the viewer only. Shared reports contain the unfiltered saved version, so exclude private columns and rows from the data itself.",
       metrics:
@@ -68,6 +71,7 @@ export function dashboardToolHelp() {
         kind: "markdown",
         body: "## Review\nCompare the regions.",
         board: {
+          theme: "forest",
           datasets: [
             {
               name: "orders",
@@ -85,7 +89,8 @@ export function dashboardToolHelp() {
               title: "Revenue",
               dataset: "orders",
               field: "Revenue",
-              unit: "EUR",
+              format: "currency",
+              currency: "EUR",
               compareField: "Previous",
             },
             { kind: "progress", title: "Goal", dataset: "orders", field: "Revenue", target: 80 },
@@ -123,9 +128,21 @@ function escapeHtml(text: string) {
     .replaceAll('"', "&quot;");
 }
 
+function snapshotFormatter(widget?: BoardWidget) {
+  const formatter = widget?.format ? new Intl.NumberFormat("en", boardNumberOptions(widget)) : null;
+  return (value: number | null) => {
+    if (value === null) return "—";
+    if (formatter) return formatter.format(value);
+    if (widget?.decimals != null) return value.toFixed(widget.decimals);
+    // Preserve legacy chart precision and suppress arithmetic noise in totals.
+    return widget && widget.kind !== "chart"
+      ? String(Number(value.toPrecision(15)))
+      : String(value);
+  };
+}
+
 function printChart(chart: DashboardChart, widget?: BoardWidget) {
-  const format = (value: number | null) =>
-    value == null ? "—" : widget?.decimals == null ? String(value) : value.toFixed(widget.decimals);
+  const format = snapshotFormatter(widget);
   const paths = dashboardPlot(chart, widget)
     .map(
       (m) =>
@@ -198,20 +215,15 @@ function printBoard(board: DashboardBoardSpec) {
           "</tbody></table>"
         );
       }
-      const format = (value: number | null) =>
-        value === null
-          ? "—"
-          : widget.decimals == null
-            ? String(Number(value.toPrecision(15)))
-            : value.toFixed(widget.decimals);
+      const format = snapshotFormatter(widget);
       const suffix = widget.unit ? " " + escapeHtml(widget.unit) : "";
       if (widget.kind === "progress") {
         const bars = boardProgress(data, widget).map(({ label, value, target }) => {
           const text =
             (label ? escapeHtml(label) + " · " : "") +
-            format(value) +
+            escapeHtml(format(value)) +
             " / " +
-            format(target) +
+            escapeHtml(format(target)) +
             suffix;
           return "<p>" + text + "</p>";
         });
@@ -219,7 +231,7 @@ function printBoard(board: DashboardBoardSpec) {
       }
       const value = boardValue(data, widget);
       const change = boardComparison(data, widget);
-      const total = format(value) + (value == null ? "" : suffix);
+      const total = escapeHtml(format(value)) + (value == null ? "" : suffix);
       if (!change) return heading + total;
       const percent = change.percent == null ? "" : " (" + Number(change.percent.toFixed(2)) + "%)";
       const label = widget.changeLabel ?? widget.compareField ?? "";
@@ -229,7 +241,7 @@ function printBoard(board: DashboardBoardSpec) {
         "<p>" +
         (label ? escapeHtml(label) + " · " : "") +
         (change.delta > 0 ? "+" : "") +
-        format(change.delta) +
+        escapeHtml(format(change.delta)) +
         suffix +
         percent +
         "</p>"

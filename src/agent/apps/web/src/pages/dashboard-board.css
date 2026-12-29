@@ -7,6 +7,81 @@
   overflow-wrap: anywhere;
 }
 
+/* Reuse the panel's ink colors without rebinding its status or legacy chart colors. */
+:is(.dashboard-board, .panel-explorer-body)[data-board-theme="forest"] {
+  --board-hue: var(--ink-0);
+  --board-secondary-ink: var(--ink-3);
+  --board-tertiary-ink: var(--ink-2);
+  --board-fourth-ink: var(--ink-1);
+  --board-fifth-ink: var(--ink-4);
+}
+
+:is(.dashboard-board, .panel-explorer-body)[data-board-theme="indigo"] {
+  --board-hue: var(--ink-2);
+  --board-secondary-ink: var(--ink-1);
+  --board-tertiary-ink: var(--ink-4);
+  --board-fourth-ink: var(--ink-0);
+  --board-fifth-ink: var(--ink-3);
+}
+
+:is(.dashboard-board, .panel-explorer-body)[data-board-theme] {
+  --board-ink-blend: white 12%;
+  --board-series-0: color-mix(in srgb, var(--board-hue), var(--board-ink-blend));
+  --board-series-1: color-mix(in srgb, var(--board-secondary-ink), var(--board-ink-blend));
+  --board-series-2: color-mix(in srgb, var(--board-tertiary-ink), var(--board-ink-blend));
+  --board-series-3: color-mix(in srgb, var(--board-fourth-ink), var(--board-ink-blend));
+  --board-series-4: color-mix(in srgb, var(--board-fifth-ink), var(--board-ink-blend));
+  --board-series-5: color-mix(in srgb, var(--ink-5), var(--board-ink-blend));
+}
+
+[data-theme="light"] .dashboard-board[data-board-theme] {
+  --board-ink-blend: black 24%;
+}
+
+.dashboard-board[data-board-theme="forest"] {
+  --board-radius: calc(var(--radius) + 12px);
+}
+
+.dashboard-board[data-board-theme="indigo"] {
+  --board-radius: calc(var(--radius) + 8px);
+}
+
+.dashboard-board[data-board-theme] .board-surface {
+  background: color-mix(in srgb, var(--card), var(--board-hue) 8%);
+}
+
+.panel-explorer-body.mico-panel[data-board-theme] {
+  --board-ink-blend: white 27%;
+  --lime: var(--board-series-0);
+  background: color-mix(in srgb, var(--moss), var(--board-hue) 24%);
+}
+
+@media (min-width: 640px) {
+  .panel-explorer[data-slot="dialog-content"]:has(> [data-board-theme="forest"]) {
+    border-radius: calc(var(--radius) + 20px);
+  }
+
+  .panel-explorer[data-slot="dialog-content"]:has(> [data-board-theme="indigo"]) {
+    border-radius: calc(var(--radius) + 12px);
+  }
+}
+
+:is(.dashboard-board, .panel-explorer-body) .panel-figure[data-board-format] {
+  overflow-wrap: anywhere;
+}
+
+.mico-panel .panel-figure[data-board-format] :is(figcaption > div, .panel-reading strong) {
+  min-inline-size: 0;
+}
+
+.mico-panel .panel-figure[data-board-format] figcaption > button {
+  flex-shrink: 0;
+}
+
+.mico-panel .panel-figure[data-board-format] .panel-slices > div {
+  flex-wrap: wrap;
+}
+
 .dashboard-board .board-toolbar {
   display: flex;
   flex-wrap: wrap;
@@ -90,7 +165,7 @@
 .dashboard-board .board-surface {
   min-inline-size: 0;
   border: 1px solid var(--border);
-  border-radius: var(--radius-xl);
+  border-radius: var(--board-radius, var(--radius-xl));
   background: var(--card);
   color: var(--card-foreground);
 }
@@ -208,8 +283,8 @@
   border: 0;
   border-radius: 1rem;
   background: var(--muted);
-  color: var(--primary);
-  accent-color: var(--primary);
+  color: var(--board-series-0, var(--primary));
+  accent-color: var(--board-series-0, var(--primary));
 }
 
 .dashboard-board .board-goal progress::-webkit-progress-bar {
@@ -218,12 +293,12 @@
 
 .dashboard-board .board-goal progress::-webkit-progress-value {
   border-radius: 1rem;
-  background: var(--primary);
+  background: var(--board-series-0, var(--primary));
 }
 
 .dashboard-board .board-goal progress::-moz-progress-bar {
   border-radius: 1rem;
-  background: var(--primary);
+  background: var(--board-series-0, var(--primary));
 }
 
 .dashboard-board .board-widget[data-kind="chart"] {

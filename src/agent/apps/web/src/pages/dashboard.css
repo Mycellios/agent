@@ -67,7 +67,7 @@
     position: absolute;
     left: var(--tab-left);
     width: var(--tab-width);
-    height: 32px;
+    height: var(--tab-height, 32px);
     background: var(--popover);
     box-shadow: 0 1px 4px var(--edge);
     border-radius: 32px;
@@ -635,6 +635,12 @@
   }
   .mico-panel [data-kind="number"] svg[role="img"] {
     height: 32%;
+  }
+}
+@media (pointer: coarse), (max-width: 767px) {
+  /* Fit the header's 44px touch target and the tab list's two 3px insets. */
+  .mico-panel .panel-tabs [data-slot="tabs-list"] {
+    min-height: 50px;
   }
 }
 @media (pointer: coarse) {

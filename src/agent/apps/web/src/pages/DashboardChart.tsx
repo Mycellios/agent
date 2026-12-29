@@ -1,5 +1,10 @@
 import { useLingui } from "@lingui/react/macro";
-import { type BoardWidget, type DashboardChart as Chart, chartSeries } from "@mycellios/contracts";
+import type {
+  BoardWidget,
+  DashboardBoardSpec,
+  DashboardChart as Chart,
+} from "@mycellios/contracts";
+import { boardNumberOptions, chartSeries } from "@mycellios/contracts";
 import {
   Button,
   Dialog,
@@ -38,13 +43,17 @@ export function ChartToggle({ table, toggle }: { table: boolean; toggle: () => v
     </Button>
   );
 }
-type BoardChartOptions = Pick<BoardWidget, "horizontal" | "stacked" | "decimals">;
+type BoardChartOptions = Pick<
+  BoardWidget,
+  "horizontal" | "stacked" | "decimals" | "format" | "currency"
+>;
 
 export function ChartExplorer({
   chart,
   title,
   options,
-}: Pick<ChartProps, "chart" | "title" | "options">) {
+  theme,
+}: Pick<ChartProps, "chart" | "title" | "options" | "theme">) {
   const { t } = useLingui();
   const [origin, setOrigin] = useState("inset(15% 15% 15% 15% round 24px)");
   const [table, setTable] = useState(false);
@@ -80,7 +89,7 @@ export function ChartExplorer({
         <Maximize2 />
       </DialogTrigger>
       <DialogContent className="panel-explorer" style={{ "--origin": origin } as CSSProperties}>
-        <div className="mico-panel panel-explorer-body">
+        <div className="mico-panel panel-explorer-body" data-board-theme={theme}>
           <header>
             <DialogTitle>{title}</DialogTitle>
             <ChartToggle table={table} toggle={() => setTable(!table)} />
@@ -89,6 +98,7 @@ export function ChartExplorer({
             chart={chart}
             title={title}
             options={options}
+            theme={theme}
             table={table}
             feature
             expanded
@@ -105,6 +115,7 @@ type ChartProps = {
   feature?: boolean;
   expanded?: boolean;
   options?: BoardChartOptions;
+  theme?: DashboardBoardSpec["theme"];
 };
 function useSelection(count: number, initialIndex: number) {
   const [index, setIndex] = useState(initialIndex);
@@ -144,6 +155,7 @@ function ChartFigure({
   feature = false,
   expanded = false,
   options,
+  theme,
 }: ChartProps) {
   const { t, i18n } = useLingui();
   const [shown, setShown] = useState(false);
@@ -152,14 +164,16 @@ function ChartFigure({
   const rows = chartSeries(chart);
   const horizontal = chart.style === "bars" && Boolean(options?.horizontal);
   const stacked = chart.style === "bars" && Boolean(options?.stacked);
-  const decimals = options?.decimals;
-
   const current = Math.min(index, chart.points.length - 1);
-  const format = new Intl.NumberFormat(i18n.locale || "en", {
-    ...(decimals === undefined
-      ? { maximumSignificantDigits: 15 }
-      : { minimumFractionDigits: decimals, maximumFractionDigits: decimals }),
-  });
+  const locale = i18n.locale || "en";
+  const format = new Intl.NumberFormat(
+    locale,
+    options ? boardNumberOptions(options) : { maximumSignificantDigits: 15 },
+  );
+  const percentage =
+    options?.format && chart.style === "pie"
+      ? new Intl.NumberFormat(locale, { style: "percent", maximumFractionDigits: 1 })
+      : undefined;
   const labels = {
     x: "x",
     low: t`Low`,
@@ -191,7 +205,7 @@ function ChartFigure({
   const [statsSeries, setStatsSeries] = useState(0);
   const expandedSeries = Boolean(options) && expanded && rows.length > 1 && intervalStyle;
   const multiStats = expandedSeries && windowed;
-  const palette = (i: number) => (expandedSeries && i === 0 ? "var(--lime)" : ink(i));
+  const palette = (i: number) => (expandedSeries && i === 0 ? "var(--lime)" : ink(i, !!theme));
   const visibleSeries = Math.min(statsSeries, rows.length - 1);
   const interval = range[1] < chart.points.length ? range : defaultInterval(chart.points.length);
   const statNames = [t`Interval change`, t`Average`, t`Maximum`];
@@ -262,12 +276,13 @@ function ChartFigure({
       data-style={chart.style}
       data-feature={feature}
       data-windowed={windowed}
+      data-board-format={options?.format}
       data-board-bars={horizontal ? "horizontal" : stacked ? "stacked" : undefined}
       data-board-series-stats={multiStats || undefined}
     >
       {table === undefined && (
         <div className="flex justify-end">
-          <ChartExplorer chart={chart} title={title} options={options} />
+          <ChartExplorer chart={chart} title={title} options={options} theme={theme} />
           <ChartToggle table={shown} toggle={() => setShown(!shown)} />
         </div>
       )}
@@ -414,6 +429,7 @@ function ChartFigure({
             {horizontal ? (
               <DashboardBars
                 chart={chart}
+                themed={Boolean(theme)}
                 stacked={stacked}
                 feature={feature}
                 current={current}
@@ -426,6 +442,9 @@ function ChartFigure({
             ) : (
               <DashboardPlot
                 board={Boolean(options)}
+                themed={Boolean(theme)}
+                formattedAxis={Boolean(options?.format)}
+                percentage={percentage}
                 chart={chart}
                 stacked={stacked}
                 feature={feature}

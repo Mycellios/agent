@@ -2,6 +2,7 @@ import { useLingui } from "@lingui/react/macro";
 import {
   boardChart,
   boardComparison,
+  boardNumberOptions,
   boardProgress,
   boardRows,
   boardTable,
@@ -138,6 +139,7 @@ export function DashboardBoard({
           key={JSON.stringify([index, widget.dataset, widget.kind])}
           dataset={dataset}
           widget={widget}
+          theme={board.theme}
           number={number}
           locale={locale}
           collator={collator}
@@ -150,7 +152,7 @@ export function DashboardBoard({
   }
 
   return (
-    <div className="dashboard-board">
+    <div className="dashboard-board" data-board-theme={board.theme}>
       <div className="board-toolbar" data-filters-expanded={showFilters}>
         <div className="board-search">
           <Search aria-hidden="true" />
@@ -298,6 +300,7 @@ function BoardFilter({
 function BoardWidgetView({
   dataset,
   widget,
+  theme,
   number,
   locale,
   collator,
@@ -307,6 +310,7 @@ function BoardWidgetView({
 }: {
   dataset: Dataset;
   widget: BoardWidget;
+  theme?: DashboardBoardSpec["theme"];
   number: Intl.NumberFormat;
   locale: string;
   collator: Intl.Collator;
@@ -316,11 +320,8 @@ function BoardWidgetView({
 }) {
   const { t } = useLingui();
   const titleId = useId();
-  const digits =
-    widget.decimals === undefined
-      ? { maximumSignificantDigits: 15 }
-      : { minimumFractionDigits: widget.decimals, maximumFractionDigits: widget.decimals };
-  const formatted = widget.decimals === undefined ? number : new Intl.NumberFormat(locale, digits);
+  const numberOptions = boardNumberOptions(widget);
+  const formatted = new Intl.NumberFormat(locale, numberOptions);
   const chart = widget.kind === "chart" ? boardChart(dataset, widget) : null;
   const table = useMemo(
     () => (widget.kind === "table" ? boardTable(dataset, widget) : null),
@@ -353,7 +354,8 @@ function BoardWidgetView({
               }
               lowerIsBetter={widget.lowerIsBetter}
               locale={locale}
-              digits={digits}
+              numberOptions={numberOptions}
+              formatValue={formatValue}
               withUnit={withUnit}
             />
           )}
@@ -382,7 +384,7 @@ function BoardWidgetView({
           print ? (
             <PrintChart chart={chart} widget={widget} number={formatted} />
           ) : (
-            <DashboardChart chart={chart} title={widget.title} options={widget} />
+            <DashboardChart chart={chart} title={widget.title} options={widget} theme={theme} />
           )
         ) : (
           <p className="board-widget-empty">{noData}</p>
@@ -433,25 +435,26 @@ function BoardChange({
   label,
   lowerIsBetter,
   locale,
-  digits,
+  numberOptions,
+  formatValue,
   withUnit,
 }: {
   comparison: NonNullable<ReturnType<typeof boardComparison>>;
   label: string;
   lowerIsBetter?: boolean;
   locale: string;
-  digits: Intl.NumberFormatOptions;
+  numberOptions: Intl.NumberFormatOptions;
+  formatValue: (value: number) => string;
   withUnit: (amount: string) => string;
 }) {
   const { t } = useLingui();
   const { baseline, delta, percent } = comparison;
-  const number = new Intl.NumberFormat(locale, { ...digits, signDisplay: "exceptZero" });
+  const number = new Intl.NumberFormat(locale, { ...numberOptions, signDisplay: "exceptZero" });
   const percentage = new Intl.NumberFormat(locale, {
     style: "percent",
     maximumFractionDigits: 2,
     signDisplay: "exceptZero",
   });
-  const reference = withUnit(new Intl.NumberFormat(locale, digits).format(baseline));
   const trend = lowerIsBetter ? -delta : delta;
   const meaning = trend > 0 ? t`Improved` : trend < 0 ? t`Worsened` : t`No change`;
   return (
@@ -462,7 +465,7 @@ function BoardChange({
         {percent !== null && <span>({percentage.format(percent / 100)})</span>}
       </p>
       <p>
-        {label} {reference}
+        {label} {formatValue(baseline)}
       </p>
     </div>
   );

@@ -12,6 +12,7 @@ import { type Interval } from "./dashboard-interval";
 
 type Props = {
   chart: Chart;
+  themed?: boolean;
   stacked: boolean;
   feature: boolean;
   current: number;
@@ -24,6 +25,7 @@ type Props = {
 
 export function DashboardBars({
   chart,
+  themed,
   stacked,
   feature,
   current,
@@ -96,7 +98,7 @@ export function DashboardBars({
                     width: Math.abs(position(to) - position(from)) + "%",
                     top: 12 + ((stacked ? 0 : series) * 76) / lanes + "%",
                     height: (stacked ? 76 : 60 / lanes) + "%",
-                    backgroundColor: feature && series === 0 ? "var(--lime)" : ink(series),
+                    backgroundColor: feature && series === 0 ? "var(--lime)" : ink(series, themed),
                   }}
                 />
               ))}

@@ -22,6 +22,11 @@ const widget = z.strictObject({
   dataset: name,
   caption: z.string().trim().min(1).max(500).optional(),
   width: z.enum(["quarter", "half", "full"]).optional(),
+  format: z.enum(["number", "compact", "currency", "percent"]).optional(),
+  currency: z
+    .string()
+    .regex(/^[A-Z]{3}$/)
+    .optional(),
   decimals: z.number().int().min(0).max(6).optional(),
   body: z.string().trim().min(1).max(4000).optional(),
   field: name.optional(),
@@ -47,7 +52,31 @@ const widget = z.strictObject({
 });
 export type BoardWidget = z.infer<typeof widget>;
 
-const measure = ["field", "aggregate", "unit", "decimals"];
+export function boardNumberOptions(
+  widget: Pick<BoardWidget, "format" | "currency" | "decimals">,
+): Intl.NumberFormatOptions {
+  const { format, currency, decimals } = widget;
+  const options: Intl.NumberFormatOptions = {};
+  if (format === "currency") {
+    options.style = "currency";
+    options.currency = currency;
+  } else if (format === "percent") {
+    options.style = "percent";
+    options.maximumFractionDigits = 2;
+  } else if (format === "compact") {
+    options.notation = "compact";
+    options.maximumFractionDigits = 1;
+  } else if (decimals === undefined) {
+    options.maximumSignificantDigits = 15;
+  }
+  if (decimals !== undefined) {
+    options.minimumFractionDigits = decimals;
+    options.maximumFractionDigits = decimals;
+  }
+  return options;
+}
+
+const measure = ["field", "aggregate", "unit", "decimals", "format", "currency"];
 const allowed: Record<BoardWidget["kind"], string[]> = {
   text: ["body"],
   table: ["columns", "sortBy", "descending", "limit", "decimals"],
@@ -84,6 +113,8 @@ function validWidget(d: Dataset, w: BoardWidget) {
     );
   }
   const count = w.aggregate === "count";
+  if ((w.format === "currency") !== (w.currency !== undefined)) return false;
+  if ((w.format === "currency" || w.format === "percent") && (w.unit || count)) return false;
   if (count ? w.field !== undefined : !numeric(w.field)) return false;
   if (w.kind === "metric") {
     if (w.groupBy) return w.compare === "previous" && !w.compareField && labels(w.groupBy, 120);
@@ -125,6 +156,7 @@ const filterOption = z.strictObject({
 
 export const DashboardBoardSpec = z
   .strictObject({
+    theme: z.enum(["forest", "indigo"]).optional(),
     datasets: z.array(dataset).min(1).max(6),
     filters: z.array(name).max(6).refine(unique),
     filterOptions: z.array(filterOption).max(6).optional(),
@@ -159,7 +191,7 @@ export const DashboardBoardSpec = z
         ctx.addIssue({
           code: "custom",
           path: ["widgets", i],
-          message: "Check dataset, numeric field, grouping and target",
+          message: "Check dataset, numeric field, format, grouping and target",
         });
     });
   });

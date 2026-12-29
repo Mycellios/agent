@@ -22896,3 +22896,7 @@ msgstr "Serie para las estadísticas del intervalo"
 #: src/pages/DashboardWorkspace.tsx
 msgid "Print view or save as PDF"
 msgstr "Imprimir vista o guardar en PDF"
+
+#: src/pages/DashboardWorkspace.tsx
+msgid "The link shows the saved report without your filters. It may include data you can’t see right now."
+msgstr "El enlace muestra el informe guardado sin tus filtros. Puede incluir datos que ahora no ves."

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { boardBarGeometry, dashboardPlot } from "./dashboard-plot.js";
 import {
   boardNarrative,
+  boardNumberOptions,
   boardRows,
   boardComparison,
   boardProgress,
@@ -24,6 +25,57 @@ const data = {
 const metric = { kind: "metric", title: "Price", dataset: "Sales", field: "Price" } as const;
 const chart = { ...metric, kind: "chart", groupBy: "Month" } as const;
 const board = { datasets: [data], filters: ["Region"], widgets: [metric, chart] };
+describe("board presentation", () => {
+  it("accepts only built-in palettes and compatible measure formats", () => {
+    const widgets = [
+      { ...metric, format: "number", unit: "kg" },
+      { ...metric, format: "currency", currency: "EUR" },
+      { ...metric, kind: "progress", format: "percent", aggregate: "last", target: 1 },
+      { ...chart, format: "compact", unit: "kg" },
+    ];
+    for (const theme of ["forest", "indigo"]) {
+      const input = { ...board, theme, widgets };
+      expect(DashboardBoardSpec.parse(input)).toEqual(input);
+    }
+    expect(DashboardBoardSpec.safeParse({ ...board, theme: "url(x)" }).success).toBe(false);
+    const count = { kind: "metric", title: "Rows", dataset: "Sales", aggregate: "count" };
+    for (const invalid of [
+      { ...metric, format: "custom" },
+      { ...metric, format: "currency" },
+      { ...metric, format: "currency", currency: "eur" },
+      { ...metric, format: "currency", currency: "EU" },
+      { ...metric, format: "currency", currency: "EUR", unit: "€" },
+      { ...metric, currency: "USD" },
+      { ...chart, format: "compact", currency: "USD" },
+      { ...chart, format: "percent", unit: "%" },
+      { ...count, format: "percent" },
+      { ...count, format: "currency", currency: "USD" },
+      { kind: "table", dataset: "Sales", title: "Data", format: "number" },
+      { kind: "text", dataset: "Sales", title: "Note", body: "Text", format: "compact" },
+    ]) {
+      expect(DashboardBoardSpec.safeParse({ ...board, widgets: [invalid] }).success).toBe(false);
+    }
+  });
+
+  it("formats raw measures with locale defaults and explicit decimal overrides", () => {
+    const format = (value: number, options: Parameters<typeof boardNumberOptions>[0]) =>
+      new Intl.NumberFormat("en", boardNumberOptions(options)).format(value);
+    expect(format(0.1 + 0.2, {})).toBe("0.3");
+    expect(format(1234, { format: "number", decimals: 2 })).toBe("1,234.00");
+    expect(format(1234567, { format: "compact" })).toBe("1.2M");
+    expect(format(1200, { format: "compact", decimals: 2 })).toBe("1.20K");
+    expect(format(12, { format: "currency", currency: "JPY" })).toBe("¥12");
+    expect(format(12, { format: "currency", currency: "USD" })).toBe("$12.00");
+    expect(format(12, { format: "currency", currency: "USD", decimals: 0 })).toBe("$12");
+    expect(format(0.12, { format: "percent" })).toBe("12%");
+    expect(format(0.125, { format: "percent", decimals: 2 })).toBe("12.50%");
+    const rates = { ...data, rows: [["Jan", "North", 0.12]] };
+    const options = { format: "percent", aggregate: "last" } as const;
+    expect(boardValue(rates, { ...metric, ...options })).toBe(0.12);
+    expect(boardChart(rates, { ...chart, ...options })?.points[0]?.value).toBe(0.12);
+  });
+});
+
 describe("interactive dashboard", () => {
   it("combines search and shared filters without modifying the report", () => {
     const north = {

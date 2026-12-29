@@ -67,6 +67,7 @@ function reports(snapshot) {
       "Seguimiento comercial",
       "## Próximos pasos\nRevisar los canales por debajo del objetivo.",
       {
+        theme: "forest",
         datasets: [monthly, goals],
         filters: ["Región", "Mes"],
         filterOptions: [
@@ -145,6 +146,35 @@ function reports(snapshot) {
   ];
 }
 
+function formattedReport(snapshot) {
+  const dataset = "traffic";
+  const money = { dataset, format: "currency", currency: "EUR", field: "Importe", decimals: 2 };
+  const ratio = { dataset, format: "percent", field: "Tasa", decimals: 1, aggregate: "last" };
+  return snapshot("traffic", "Resultados web", "## Tendencia\nEvolución por periodo.", {
+    theme: "indigo",
+    datasets: [
+      {
+        name: dataset,
+        columns: ["Mes", "Importe", "Tasa", "Visitas"],
+        rows: [
+          ["Abril", 90, 0.16, 20000],
+          ["Mayo", 160.25, 0.215, 40000],
+        ],
+      },
+    ],
+    filters: ["Mes"],
+    widgets: [
+      { ...money, kind: "metric", title: "Ingresos", compare: "previous" },
+      { ...ratio, kind: "metric", title: "Conversión" },
+      { dataset, field: "Visitas", format: "compact", kind: "metric", title: "Visitas" },
+      { ...ratio, kind: "progress", title: "Objetivo", target: 0.25 },
+      { ...money, kind: "chart", title: "Ingresos por mes", style: "bars", groupBy: "Mes" },
+      { ...ratio, kind: "chart", title: "Conversión por mes", style: "line", groupBy: "Mes" },
+      { dataset, kind: "table", title: "Desglose" },
+    ],
+  });
+}
+
 async function downloadCsv(page, board) {
   const [file] = await Promise.all([
     page.waitForEvent("download"),
@@ -197,11 +227,11 @@ async function printView(page, output, name, mobile) {
 }
 
 export async function verifyDashboardBoard({ browser, base, output, dashboardSnapshot }) {
-  const files = reports((key, title, body, board) =>
+  const snapshot = (key, title, body, board) =>
     dashboardSnapshot({ key, title, content: { kind: "markdown", body, board } }).toString(
       "base64",
-    ),
-  );
+    );
+  const files = { standard: reports(snapshot), formatted: [formattedReport(snapshot)] };
   const errors = [];
   for (const width of [1366, 390]) {
     const mobile = width === 390;
@@ -221,13 +251,34 @@ export async function verifyDashboardBoard({ browser, base, output, dashboardSna
         : route.abort(),
     );
     await page.addInitScript((data) => {
-      window.panelFiles = data;
+      window.panelFiles = new URLSearchParams(location.search).has("formats")
+        ? data.formatted
+        : data.standard;
     }, files);
     page.setDefaultNavigationTimeout(150_000);
     const board = page.locator(".dashboard-board");
     const metric = board.locator(".board-value").first();
     const capture = async (label) => {
       await page.evaluate(() => document.fonts.ready);
+      await page.waitForFunction(
+        (touch) => {
+          const active = document.querySelector('.panel-tabs [role=tab][aria-selected="true"]');
+          if (!active) return false;
+          const scroll = active.closest(".panel-tabs").getBoundingClientRect();
+          const button = active.getBoundingClientRect();
+          const marker = getComputedStyle(active.parentElement, "::before");
+          return (
+            (!touch || button.height >= 44) &&
+            button.top >= scroll.top - 1 &&
+            button.bottom <= scroll.bottom + 1 &&
+            Math.abs(Number.parseFloat(marker.left) - active.offsetLeft) <= 1 &&
+            Math.abs(Number.parseFloat(marker.width) - button.width) <= 1 &&
+            Math.abs(Number.parseFloat(marker.height) - button.height) <= 1
+          );
+        },
+        mobile,
+        { timeout: 5000 },
+      );
       await page.screenshot({
         path: path.join(output, width + "-" + label + ".png"),
         animations: "disabled",
@@ -242,6 +293,7 @@ export async function verifyDashboardBoard({ browser, base, output, dashboardSna
     await page.goto(base + "?report=0&lang=es" + theme);
     await metric.waitFor({ timeout: 90_000 });
     assert.equal(await metric.textContent(), "96 €");
+    assert.equal(await board.getAttribute("data-board-theme"), null);
     await capture("board");
     const allCsv = await downloadCsv(page, board);
     assert.ok(allCsv.includes("'=1+1") && allCsv.includes("Semana 18"));
@@ -259,6 +311,15 @@ export async function verifyDashboardBoard({ browser, base, output, dashboardSna
       () => document.querySelector(".board-value")?.textContent === "42 €",
     );
     assert.equal(await board.locator("tbody tr").count(), 2);
+    const share = page.locator(".panel-masthead").getByRole("button", { name: "Compartir" });
+    if (mobile) await share.tap();
+    else await share.press("Enter");
+    const sharing = page.getByRole("dialog", { name: "Enlace para compartir" });
+    await sharing.getByText(/sin tus filtros/).waitFor();
+    await sharing.getByRole("button", { name: "Crear enlace" }).waitFor();
+    await page.keyboard.press("Escape");
+    await sharing.waitFor({ state: "hidden" });
+    assert.equal(await metric.textContent(), "42 €");
     await board.locator(".board-sort").last().press("Enter");
     assert.ok((await board.locator("tbody tr").first().textContent()).includes("Marzo"));
     const csv = await downloadCsv(page, board);
@@ -286,6 +347,7 @@ export async function verifyDashboardBoard({ browser, base, output, dashboardSna
     assert.equal(await metric.textContent(), "34");
     await page.getByRole("tab", { name: "Seguimiento comercial" }).click();
     await page.locator('[data-version="2"] .board-value').first().waitFor();
+    assert.equal(await board.getAttribute("data-board-theme"), "forest");
     await capture("goals");
     assert.equal(await metric.textContent(), "350,00 €");
     assert.match(await board.locator(".board-change-values").first().innerText(), /\+30,00 €/);
@@ -327,6 +389,10 @@ export async function verifyDashboardBoard({ browser, base, output, dashboardSna
     await chart.getByRole("button", { name: "Ampliar" }).press("Enter");
     const dialog = page.getByRole("dialog");
     await dialog.waitFor();
+    assert.equal(
+      await dialog.locator(".panel-explorer-body").getAttribute("data-board-theme"),
+      "forest",
+    );
     await dialog.getByRole("slider", { name: "Inicio del intervalo" }).press("Home");
     const plot = dialog.locator("svg.panel-chart");
     await plot.locator(".board-line-dashed").waitFor();
@@ -399,6 +465,35 @@ export async function verifyDashboardBoard({ browser, base, output, dashboardSna
     await page.locator('[data-version="1"] .board-value').first().waitFor();
     assert.equal(await search.inputValue(), "febrero");
     assert.equal(await metric.textContent(), "34");
+
+    await page.goto(base + "?report=0&lang=es&formats" + theme);
+    await metric.waitFor();
+    assert.equal(await board.getAttribute("data-board-theme"), "indigo");
+    const euro = new Intl.NumberFormat("es", { style: "currency", currency: "EUR" });
+    const percent = new Intl.NumberFormat("es", { style: "percent", minimumFractionDigits: 1 });
+    const rate = percent.format(0.215);
+    assert.equal(await metric.textContent(), euro.format(160.25));
+    assert.equal(await board.locator(".board-value").nth(1).textContent(), rate);
+    assert.match(await board.locator(".board-value").nth(2).textContent(), /60\s*mil/i);
+    assert.match(await board.locator(".board-change-values").innerText(), /\+70,25\s*€/);
+    assert.equal(await board.getByRole("progressbar").getAttribute("aria-valuetext"), rate);
+    await capture("formats");
+    const raw = await downloadCsv(page, board);
+    assert.ok(raw.includes("0.215") && raw.includes("160.25") && !/[€%]/.test(raw));
+    const figures = await printView(page, output, "formats", mobile);
+    assert.match(figures.text, /21,5\s*%/);
+    assert.match(figures.text, /160,25\s*€/);
+    const rateChart = board.locator('[data-kind="chart"]').last();
+    await rateChart.getByRole("button", { name: "Ampliar" }).press("Enter");
+    await dialog.waitFor();
+    assert.equal(
+      await dialog.locator(".panel-explorer-body").getAttribute("data-board-theme"),
+      "indigo",
+    );
+    await dialog.getByRole("button", { name: "Ver datos" }).click();
+    assert.match(await dialog.locator("tbody").innerText(), /21,5\s*%/);
+    await page.keyboard.press("Escape");
+    await dialog.waitFor({ state: "hidden" });
 
     await page.goto(base + "?empty&dark&createBoard");
     const create = page.getByRole("button", { name: "Crear panel completo" });
