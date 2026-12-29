@@ -136,7 +136,25 @@
 .rk-settings-swatches button:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
 .rk-settings-swatches button span { background: var(--swatch-color, var(--primary)); width: 18px; height: 18px; border: 1px solid var(--border); border-radius: 50%; }
 .rk-settings-swatch-default { border: 2px solid var(--background); outline: 1px solid var(--border); }
-[data-theme="light"] .rk-chat-canvas { background-color: color-mix(in srgb, var(--custom-chat-background-light, var(--background)) 24%, var(--background)); }
+[data-theme="light"] .rk-chat-canvas {
+  background-color: color-mix(
+    in srgb,
+    var(--custom-chat-background-light, var(--chat-canvas)) 24%,
+    var(--chat-canvas)
+  );
+}
+[data-theme="light"]
+  .rk-composer
+  :is([data-testid="mention-picker"], [data-testid="slash-picker"]) {
+  background-color: var(--chat-tray);
+}
+[data-theme="light"] .rk-composer-surface:focus-within {
+  --muted-foreground: var(--sidebar-foreground);
+}
+[data-theme="light"] .rk-composer-utility:is(:hover, :focus-visible) {
+  background-color: var(--settings-selection);
+  color: var(--foreground);
+}
 [data-theme="dark"] :is(.rk-chat-canvas, .rk-parallel) {
   --chat-canvas-base: var(--chat-canvas);
   --chat-canvas-fill: color-mix(in srgb, var(--custom-chat-background-dark, var(--chat-canvas-base)) 16%, var(--chat-canvas-base));
@@ -170,7 +188,8 @@
     background-color: var(--chat-composer);
   }
 }
-[data-theme="dark"] :is(.rk-composer-surface, .rk-parallel [data-side-conversation] form) {
+:is([data-theme="light"], [data-theme="dark"])
+  :is(.rk-composer-surface, .rk-parallel [data-side-conversation] form) {
   background-color: var(--chat-composer);
   border-color: var(--chat-composer-border);
 }
@@ -185,7 +204,9 @@
   background-color: var(--primary);
   color: var(--primary-foreground);
 }
-[data-theme="dark"] .rk-composer-primary:hover:not(:disabled) { background-color: var(--primary-hover); }
+:is([data-theme="light"], [data-theme="dark"]) .rk-composer-primary:hover:not(:disabled) {
+  background-color: var(--primary-hover);
+}
 
 .rk-appearance-preview { background-color: var(--background); }
 .rk-appearance-preview code { overflow-wrap: anywhere; }
@@ -213,14 +234,26 @@
 
 /* Give sidebar search a distinct, readable surface in both appearances. */
 .rk-sidebar-search {
-  /* Same warm canvas as the selected Mico and the Credits card, so it sits in the sidebar's palette. */
   background-color: var(--background);
   border-color: transparent;
   transition: background-color 160ms ease;
 }
-.rk-sidebar-search:hover { background-color: color-mix(in srgb, var(--background) 94%, var(--foreground)); }
-[data-theme="light"] .rk-sidebar-search { --muted-foreground: #66635e; }
-[data-theme="light"] .rk-sidebar-search:focus-within { background-color: var(--background); --muted-foreground: #1e2a22; }
+.rk-sidebar-search:hover {
+  background-color: color-mix(in srgb, var(--background) 94%, var(--foreground));
+}
+[data-theme="light"] [data-testid="bots-sidebar"] {
+  background-color: var(--sidebar);
+}
+[data-theme="light"] .rk-sidebar-search {
+  background-color: var(--sidebar-search);
+}
+[data-theme="light"] .rk-sidebar-search:hover {
+  background-color: var(--settings-selection);
+}
+[data-theme="light"] .rk-sidebar-search:focus-within {
+  background-color: var(--background);
+  --muted-foreground: var(--foreground);
+}
 /* Focus shows as the lighter field, never as a ring or border change. */
 .rk-sidebar-search, .rk-sidebar-search:focus-within { box-shadow: none; }
 [data-theme="dark"] .rk-sidebar-search { background-color: var(--sidebar-accent); }

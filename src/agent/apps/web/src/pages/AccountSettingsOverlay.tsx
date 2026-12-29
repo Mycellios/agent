@@ -1,4 +1,3 @@
-import { AppearanceExtras, ConversationExtras, DevicePrivacySettings, ExternalLinksPreference } from "./settings/GeneralPreferences";
 import { Trans, useLingui } from "@lingui/react/macro";
 import type { AccountSecurity } from "@mycellios/contracts";
 import {
@@ -19,22 +18,16 @@ import {
   ToggleGroupItem,
 } from "@mycellios/ui-web";
 import { Disclosure } from "@mycellios/ui-web/components/ui/disclosure";
-
-import type { RefObject, ReactNode } from "react";
-import { useSignOut } from "../lib/sign-out";
-import { appPath } from "../lib/app-path";
-import { MobileSessions } from "./settings/MobileSessions";
-import { SignInMethodsSettings } from "./settings/SignInMethodsSettings";
+import { Monitor, Moon, Sun } from "lucide-react";
+import type { ReactNode, RefObject } from "react";
 import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 import { AccountAccess } from "../components/AccountAccess";
 import { SuccessPop } from "../components/ai/primitives";
 import { DesktopUpdateSection } from "../components/DesktopUpdates";
 import { PasskeySettings } from "../components/PasskeySettings";
-import { SettingsGroup, SettingsLabel, SettingsRow } from "../components/SettingsRows";
-import { AgentUsageSettings } from "./AgentUsageSettings";
-import { SkillLibrarySettings } from "./SkillLibrarySettings";
+import { SettingsGroup, SettingsRow } from "../components/SettingsRows";
+import { appPath } from "../lib/app-path";
 import { authClient } from "../lib/auth";
-import { useDeveloperMode } from "../lib/developer-mode";
 import type { BotsSidebarDensity } from "../lib/bots-sidebar-density-pref";
 import {
   getBotsSidebarDensity,
@@ -46,6 +39,7 @@ import {
   setComposerEnterToSend,
   subscribeComposerEnterToSend,
 } from "../lib/composer-enter-to-send-pref";
+import { useDeveloperMode } from "../lib/developer-mode";
 import { setUiLocale } from "../lib/i18n";
 import { getInterfaceSize, INTERFACE_SIZES, setInterfaceSize } from "../lib/interface-size";
 import { localTimezone, sameTimeZone, timezoneOptions } from "../lib/local-timezone";
@@ -59,6 +53,7 @@ import {
   getResponseStreamingPreference,
   setResponseStreamingPreference,
 } from "../lib/response-streaming";
+import { useSignOut } from "../lib/sign-out";
 import {
   getToolActivityPreference,
   setToolActivityPreference,
@@ -69,6 +64,11 @@ import { getUiAppearancePreference, setUiAppearance } from "../lib/ui-appearance
 import type { UiLocalePreference } from "../lib/ui-locale";
 import { readUiLocalePreference, UI_LOCALE_LABELS, UI_LOCALES } from "../lib/ui-locale";
 import { authErrorText } from "../lib/user-error";
+import { AgentUsageSettings } from "./AgentUsageSettings";
+import { SkillLibrarySettings } from "./SkillLibrarySettings";
+import { AppearanceExtras, ConversationExtras, DevicePrivacySettings, ExternalLinksPreference } from "./settings/GeneralPreferences";
+import { MobileSessions } from "./settings/MobileSessions";
+import { SignInMethodsSettings } from "./settings/SignInMethodsSettings";
 
 export type SettingsGeneralProps = {
   profileOverview?: (onEdit: () => void, busy: boolean) => ReactNode;
@@ -146,9 +146,6 @@ export function GeneralSettingsPanels({
   const developerModeId = useId();
   const [locale, setLocale] = useState<UiLocalePreference>(() => readUiLocalePreference());
   const localeRequestRef = useRef(0);
-  const [appearance, setAppearance] = useState<AppearancePreference>(() =>
-    getUiAppearancePreference(),
-  );
   const sidebarDensity = useSyncExternalStore(
     subscribeBotsSidebarDensity,
     getBotsSidebarDensity,
@@ -159,8 +156,6 @@ export function GeneralSettingsPanels({
     () => getResponseStreamingPreference() === "on",
   );
   const streamRepliesId = useId();
-  const [interfaceSize, updateInterfaceSize] = useState(getInterfaceSize);
-  const interfaceSizeId = useId();
   const toolActivity = useSyncExternalStore(
     subscribeToolActivity,
     getToolActivityPreference,
@@ -218,7 +213,7 @@ export function GeneralSettingsPanels({
   }
 
   return (
-    <div className={mode === "profile" ? "space-y-8" : "rk-general-settings space-y-6"}>
+    <div className={mode === "profile" ? "rk-profile-settings space-y-8" : "rk-general-settings space-y-6"}>
       {mode === "profile" && profileOverview?.(() => {
         setNameDraft(account.label === email ? "" : displayName(name, "")); setNameError(null); setEditingName(true);
       }, namePending || signingOut)}
@@ -259,7 +254,7 @@ export function GeneralSettingsPanels({
                 {nameError}
               </p>
             ) : null}
-            <div className="flex items-center gap-3">
+            <div className="flex flex-wrap items-center gap-3">
               <Button type="submit" disabled={namePending || !nameDraft.trim()}>
                 <Trans>Save</Trans>
               </Button>
@@ -312,41 +307,12 @@ export function GeneralSettingsPanels({
       {mode === "profile" && signOutError && <p role="alert" className="text-sm text-destructive">{signOutError}</p>}
       {mode === "profile" && accountId && <MobileSessions key={`sessions:${accountId}`} accountId={accountId} allDevices />}
 
-      {mode !== "profile" ? <><SettingsGroup title={<Trans>Appearance</Trans>}>
-        <SettingsRow
-          label={<Trans>Theme</Trans>}
-          description={t`Light or dark colors. System follows your device.`}
-          control={
-            <AppearancePicker
-              value={appearance}
-              onChange={(next) => {
-                setAppearance(next);
-                setUiAppearance(next);
-              }}
-            />
-          }
-        />
+      {mode === "all" && <AppearanceSettingsPanel />}
+      {mode !== "profile" ? <><SettingsGroup title={t`Preferences`}>
         <SettingsRow
           label={<Trans>Language</Trans>}
-          description={t`Menus, buttons and messages use this language.`}
           control={<UiLocalePicker value={locale} onChange={chooseLocale} />}
         />
-        <SettingsRow
-          label={<Label htmlFor={interfaceSizeId}>{t`Interface size`}</Label>}
-          description={t`The size of text and controls in Mycellios.`}
-          control={
-            <OptionSelect
-              id={interfaceSizeId}
-              value={interfaceSize}
-              options={INTERFACE_SIZES.map((value) => ({ value, label: `${value} %` }))}
-              onValueChange={(value) => {
-                updateInterfaceSize(value);
-                setInterfaceSize(value);
-              }}
-            />
-          }
-        />
-        <AppearanceExtras />
       </SettingsGroup>
 
       <SettingsGroup title={t`Conversations`}>
@@ -356,21 +322,22 @@ export function GeneralSettingsPanels({
           control={<Switch id={nextPromptId} data-testid="next-prompt-toggle" checked={nextPromptEnabled}
             onCheckedChange={enabled => setNextPromptPreference(accountId, enabled)} />}
         /> : null}
-          <SettingsRow
-            label={<Label htmlFor={enterToSendId}>{t`Send shortcut`}</Label>}
-            control={
-              <OptionSelect
-                id={enterToSendId}
-                data-testid="composer-send-shortcut"
-                value={enterToSend ? "enter" : "modified"}
-                options={[
-                  { value: "enter", label: t`Enter to send` },
-                  { value: "modified", label: t`Ctrl/⌘ + Enter to send` },
-                ]}
-                onValueChange={(value) => setComposerEnterToSend(value === "enter")}
-              />
-            }
-          />
+        <SettingsRow
+          label={<span id={enterToSendId}>{t`Send shortcut`}</span>}
+          control={
+            <ToggleGroup
+              aria-labelledby={enterToSendId}
+              data-testid="composer-send-shortcut"
+              value={[enterToSend ? "enter" : "modified"]}
+              onValueChange={([next]) => {
+                if (next) setComposerEnterToSend(next === "enter");
+              }}
+            >
+              <ToggleGroupItem value="enter" title={t`Enter to send`}>Enter</ToggleGroupItem>
+              <ToggleGroupItem value="modified" title={t`Ctrl/⌘ + Enter to send`}>Ctrl/⌘ + Enter</ToggleGroupItem>
+            </ToggleGroup>
+          }
+        />
         <SettingsRow label={<Label htmlFor={showToolActivityId}>{t`Show agent steps`}</Label>}
           description={t`Open the available steps and details of each turn by default.`}
           control={<Switch id={showToolActivityId} data-testid="tool-activity-toggle" checked={toolActivity === "expanded"}
@@ -738,11 +705,73 @@ function SettingsPasswordInput({
   );
 }
 
+export function AppearanceSettingsPanel() {
+  const { t } = useLingui();
+  const [appearance, setAppearance] = useState<AppearancePreference>(() =>
+    getUiAppearancePreference(),
+  );
+  const [interfaceSize, updateInterfaceSize] = useState(getInterfaceSize);
+  const interfaceSizeId = useId();
+  return (
+    <div className="rk-general-settings space-y-6">
+      <AppearanceExtras>
+        <SettingsRow
+          label={<Trans>Theme</Trans>}
+          description={t`Light or dark colors. System follows your device.`}
+          control={
+            <AppearancePicker
+              value={appearance}
+              onChange={(next) => {
+                setAppearance(next);
+                setUiAppearance(next);
+              }}
+            />
+          }
+        />
+        <SettingsRow
+          label={<Label htmlFor={interfaceSizeId}>{t`Interface size`}</Label>}
+          control={
+            <OptionSelect
+              id={interfaceSizeId}
+              value={interfaceSize}
+              options={INTERFACE_SIZES.map((value) => ({ value, label: `${value} %` }))}
+              onValueChange={(value) => {
+                updateInterfaceSize(value);
+                setInterfaceSize(value);
+              }}
+            />
+          }
+        />
+      </AppearanceExtras>
+    </div>
+  );
+}
+
 function AppearancePicker({ value, onChange }: { value: AppearancePreference; onChange: (next: AppearancePreference) => void }) {
   const { t } = useLingui();
-  return <OptionSelect aria-label={t`Theme`} data-testid="ui-appearance-select" value={value} className="w-44 max-w-full"
-    options={[{ value: "system", label: t`System` }, { value: "light", label: t`Light` }, { value: "dark", label: t`Dark` }]}
-    onValueChange={value => onChange(value as AppearancePreference)} />;
+  const themes = [
+    { id: "system", icon: Monitor, label: t`System` },
+    { id: "light", icon: Sun, label: t`Light` },
+    { id: "dark", icon: Moon, label: t`Dark` },
+  ] as const;
+  return (
+    <ToggleGroup
+      aria-label={t`Theme`}
+      data-testid="ui-appearance-select"
+      className="rk-theme-picker"
+      value={[value]}
+      onValueChange={([next]) => {
+        const theme = themes.find(item => item.id === next);
+        if (theme) onChange(theme.id);
+      }}
+    >
+      {themes.map(({ id, label, icon: Icon }) => (
+        <ToggleGroupItem key={id} value={id} aria-label={label} title={label} data-testid={`ui-appearance-${id}`}>
+          <Icon aria-hidden className="size-4" strokeWidth={1.6} />
+        </ToggleGroupItem>
+      ))}
+    </ToggleGroup>
+  );
 }
 
 function UiLocalePicker({

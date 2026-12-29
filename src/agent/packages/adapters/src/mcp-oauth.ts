@@ -228,7 +228,13 @@ function boundClient(
   return information;
 }
 
-type ServerRef = { id: string; endpoint: string | null; secretId: string | null; networkId?: string | null; networkOAuthOrigins?: unknown };
+type ServerRef = {
+  id: string;
+  endpoint: string | null;
+  secretId: string | null;
+  networkId?: string | null;
+  networkOAuthOrigins?: unknown;
+};
 type ActorRef = { spaceId: string; userId: string };
 
 class McpCredentialRefusedError extends Error {}
@@ -511,8 +517,14 @@ export class StoredMcpOAuthProvider implements OAuthClientProvider {
       const extra = this.material.oauthClient?.authorization_params;
       if (extra) {
         for (const [key, value] of Object.entries(parseMcpOAuthAuthorizationParams(extra)))
-          if (!authorizationUrl.searchParams.has(key)) authorizationUrl.searchParams.set(key, value);
+          if (!authorizationUrl.searchParams.has(key))
+            authorizationUrl.searchParams.set(key, value);
       }
+      // A 401 can describe a single operation and resource metadata can omit
+      // issuer scopes. Use the client's explicit selection in either case.
+      // The authorization server decides whether it can grant that selection.
+      const configured = this.configuredScope?.trim();
+      if (configured) authorizationUrl.searchParams.set("scope", configured);
       requestOfflineAccess(authorizationUrl, this.material.oauth?.discoveryState);
       // Added scopes/parameters must fit too. This larger budget is browser
       // authorization only; MCP resource and network fetch limits stay intact.
@@ -942,7 +954,9 @@ export class McpOAuthBroker {
   }
 
   private async networkFor(serverId: string, context: ActorRef) {
-    const server = await this.prisma.mcpServer.findFirst({ where: { id: serverId, spaceId: context.spaceId, userId: context.userId } });
+    const server = await this.prisma.mcpServer.findFirst({
+      where: { id: serverId, spaceId: context.spaceId, userId: context.userId },
+    });
     if (!server) throw new Error("MCP server is unavailable");
     if (!server.networkId) return this.network;
     if (!this.tailnets) throw new Error("Tailscale is unavailable");
@@ -1163,7 +1177,13 @@ export class McpOAuthBroker {
     // the one this flow started with, in case an overlapping flow bound the client first.
     const current = await this.prisma.mcpServer.findFirst({
       where: { id: pending.serverId, spaceId: input.spaceId, userId: input.userId },
-      select: { id: true, endpoint: true, secretId: true, networkId: true, networkOAuthOrigins: true },
+      select: {
+        id: true,
+        endpoint: true,
+        secretId: true,
+        networkId: true,
+        networkOAuthOrigins: true,
+      },
     });
     if (current) {
       const stored = await this.loadMaterial(current, input);
@@ -1308,7 +1328,12 @@ export class McpOAuthBroker {
   ): Promise<TokenGrant> {
     // Resolve the network before taking a connection for the lock.
     const route = await this.networkFor(serverId, context);
-    const network = oauthFetch(target, route, {}, this.allowPrivateEndpoint || Boolean(route.managedFetch));
+    const network = oauthFetch(
+      target,
+      route,
+      {},
+      this.allowPrivateEndpoint || Boolean(route.managedFetch),
+    );
     let stored: { id: string; ciphertext: string } | undefined;
     let rotated: { material: OAuthMaterial; grant: TokenGrant; spent: string } | undefined;
     try {

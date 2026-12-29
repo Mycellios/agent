@@ -1,15 +1,26 @@
-import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { useLingui } from "@lingui/react/macro";
 import type { Bot, UsageDashboard } from "@mycellios/contracts";
 import { BotAvatar, Button, Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@mycellios/ui-web";
-import { Download, Pencil, Share2 } from "lucide-react";
-import { useSpaceRpc } from "../../lib/space-rpc";
-import type { RpcClient } from "../../lib/rpc";
+import { ChevronDown, Download, Pencil, Share2 } from "lucide-react";
+import { type CSSProperties, useEffect, useRef, useState } from "react";
 import { localTimezone } from "../../lib/local-timezone";
+import type { RpcClient } from "../../lib/rpc";
+import { useSpaceRpc } from "../../lib/space-rpc";
 import { civilDate } from "../schedule/calendar-dates";
 import { providerColor, providerName } from "../usage/usage-chart";
 import { heatMonths, profileActivity, profileRange, profileShareSvg } from "./profile-activity";
 import "./profile.css";
+
+// Nullable token and cost fields mean unknown, even when all known totals are zero.
+function isEmptyReport(report: UsageDashboard) {
+  const { totals, sessions, userMessages, assistantMessages, activeRuns, missingRuns,
+    missingRunDays, unattributedCalls, unmappedCalls } = report;
+  return Object.values(totals).every(value => value === 0) &&
+    [sessions, userMessages, assistantMessages, activeRuns, missingRuns, missingRunDays.length,
+      unattributedCalls, unmappedCalls].every(value => value === 0) &&
+    [report.daily, report.providerDaily, report.byModel, report.byAgent, report.byProvider].every(rows =>
+      rows.every(row => row.calls === 0 && row.processed === 0 && row.knownProcessed === 0 && row.costUsd === 0));
+}
 
 export function ProfileOverview({ name, accountId, bots, timezone, onEdit, disabled = false }: {
   name: string; accountId: string; bots: Bot[]; timezone?: string | null; onEdit: () => void; disabled?: boolean;
@@ -28,6 +39,12 @@ export function ProfileOverview({ name, accountId, bots, timezone, onEdit, disab
   const visible = loaded?.client === client && loaded.scope === scope ? loaded : null;
   const failed = failure?.client === client && failure.scope === scope;
   const shared = share?.client === client && share.scope === scope ? share : null;
+  const stats = visible ? profileActivity(visible.report, visible.today) : null;
+  const activeDays = stats?.activeDays ?? 0;
+  const report = visible?.report;
+  const [showDetails, setShowDetails] = useState(false);
+  const empty = report && isEmptyReport(report);
+  const showReport = !empty || showDetails;
   const heatScroll = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const element = heatScroll.current;
@@ -38,7 +55,7 @@ export function ProfileOverview({ name, accountId, bots, timezone, onEdit, disab
     if (typeof ResizeObserver === "undefined") return;
     const observer = new ResizeObserver(showRecent); observer.observe(element);
     return () => observer.disconnect();
-  }, [visible?.client, visible?.scope, visible?.today]);
+  }, [visible?.client, visible?.scope, visible?.today, showReport]);
   useEffect(() => {
     let gone = false, timer: ReturnType<typeof setTimeout>;
     async function load() {
@@ -51,13 +68,10 @@ export function ProfileOverview({ name, accountId, bots, timezone, onEdit, disab
     if (accountId) void load();
     return () => { gone = true; clearTimeout(timer); };
   }, [client, scope, attempt, accountId, zone]);
-  useEffect(() => { setShare(null); setShareError(""); setSelectedDay(""); setFocusedDay(""); }, [client, scope]);
+  useEffect(() => { setShowDetails(false); setShare(null); setShareError(""); setSelectedDay(""); setFocusedDay(""); }, [client, scope]);
   useEffect(() => () => { if (share) URL.revokeObjectURL(share.url); }, [share]);
   const number = (value: number) => new Intl.NumberFormat(i18n.locale, { notation: "compact", maximumFractionDigits: 2 }).format(value);
   const date = (day: string) => new Intl.DateTimeFormat(i18n.locale, { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }).format(civilDate(day));
-  const stats = visible ? profileActivity(visible.report, visible.today) : null;
-  const activeDays = stats?.activeDays ?? 0;
-  const report = visible?.report;
   const none = t`No activity yet`;
   const dayCount = (count: number) => count === 1 ? t`1 day` : t`${count} days`;
   const tiles = stats && report ? [
@@ -92,20 +106,26 @@ export function ProfileOverview({ name, accountId, bots, timezone, onEdit, disab
     {shareError && <p role="alert" className="text-sm text-destructive">{shareError}</p>}
     {!stats && !failed && <p role="status" className="text-sm text-muted-foreground">{t`Loading your activity…`}</p>}
     {failed && <div role="alert" className="flex flex-wrap items-center gap-3 text-sm"><p>{visible ? t`Could not refresh. Showing the last loaded report.` : t`Could not load your activity.`}</p><Button variant="outline" size="sm" onClick={() => setAttempt(n => n + 1)}>{t`Retry`}</Button></div>}
-    {stats && report && <>
+    {empty && <section className="rk-profile-empty rk-profile-section">
+      <div><h3>{t`Activity here`}</h3><p className="rk-profile-caption">{t`${activeDays} active days in the past year`} · {zone}</p></div>
+      <Button size="sm" variant="ghost" aria-expanded={showDetails} onClick={() => setShowDetails(value => !value)}>
+        {t`View details`}<ChevronDown aria-hidden size={14} className={showDetails ? "rotate-180" : ""} />
+      </Button>
+    </section>}
+    {stats && report && showReport && <>
       <dl className="rk-profile-tiles">{tiles.map(tile => <div className="rk-profile-tile" key={tile.label}><dt>{tile.label}</dt><dd><strong>{tile.value}</strong><span>{tile.detail}</span></dd></div>)}</dl>
-      <section className="rk-profile-section"><h3>{t`Activity here`}</h3><p className="rk-profile-caption">{t`${activeDays} active days in the past year`} · {zone}</p>
+      <section className="rk-profile-section">{!empty && <><h3>{t`Activity here`}</h3><p className="rk-profile-caption">{t`${activeDays} active days in the past year`} · {zone}</p></>}
         <p className="rk-profile-caption">{t`Your account's recorded AI calls here, across devices. Tokens include cache usage.`}</p>
         {stats.partial && <p className="rk-profile-caption" role="status">{t`Some usage is missing. Token totals, rankings and costs show the recorded portion.`}</p>}
         <div className="rk-profile-calendar"><div ref={heatScroll} className="rk-profile-heat-scroll"><div className="rk-profile-months" aria-hidden="true" style={{ "--weeks": stats.cells.length / 7 } as CSSProperties}>{heatMonths(stats.cells).map(month => <span key={month.date} style={{ gridColumn: month.week }}>{new Intl.DateTimeFormat(i18n.locale, { month: "short", timeZone: "UTC" }).format(civilDate(month.date))}</span>)}</div>
-          <div className="rk-profile-heat" role="group" aria-label={t`Activity calendar`} style={{ "--weeks": stats.cells.length / 7 } as CSSProperties}>{stats.cells.map((day, i) => {
+          <fieldset className="rk-profile-heat" aria-label={t`Activity calendar`} style={{ "--weeks": stats.cells.length / 7 } as CSSProperties}>{stats.cells.map((day, i) => {
             const level = !day?.active ? 0 : day.tokens === 0 ? 1 : Math.min(4, Math.max(1, Math.ceil(day.tokens / Math.max(1, stats.peak?.tokens ?? 1) * 4)));
             const label = day ? `${date(day.date)} · ${number(day.tokens)} ${t`tokens`}${day.partial ? ` · ${t`Partial`}` : ""}` : "";
             return day ? <button type="button" key={day.date} className="rk-profile-cell" tabIndex={day.date === (focusedDay || visible!.today) ? 0 : -1} data-level={level} data-partial={day.partial || undefined} title={label} aria-label={label}
               onFocus={() => { setFocusedDay(day.date); setSelectedDay(label); }}
               onKeyDown={event => { const offset: Record<string, number> = { ArrowLeft: -7, ArrowRight: 7, ArrowUp: -1, ArrowDown: 1 }; if (event.key in offset) { event.preventDefault(); const target = event.currentTarget.parentElement?.children[i + offset[event.key]!] as HTMLButtonElement | undefined; target?.focus(); } }}
               onClick={event => { event.currentTarget.focus(); setSelectedDay(label); }} /> : <span key={`pad-${i}`} />;
-          })}</div></div><div className="rk-profile-legend" aria-hidden="true"><span>{t`Less`}</span>{[0, 1, 2, 3, 4].map(level => <i key={level} data-level={level} className="rk-profile-cell" />)}<span>{t`More`}</span></div><p className="rk-profile-day" role="status">{selectedDay}</p></div>
+          })}</fieldset></div><div className="rk-profile-legend" aria-hidden="true"><span>{t`Less`}</span>{[0, 1, 2, 3, 4].map(level => <i key={level} data-level={level} className="rk-profile-cell" />)}<span>{t`More`}</span></div><p className="rk-profile-day" role="status">{selectedDay}</p></div>
       </section>
       <div className="rk-profile-columns"><section className="rk-profile-section"><h3>{t`Statistics`}</h3><dl className="rk-profile-facts">
         <div><dt>{t`Most used provider`}</dt><dd>{stats.providers[0] ? `${providerName(stats.providers[0].id)} · ${percent(stats.providers[0].knownProcessed, stats.tokens)}` : "—"}</dd></div>

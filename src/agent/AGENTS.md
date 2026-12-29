@@ -123,6 +123,10 @@
   Android host. They clear only covered reply notices, while an answered
   request uses its separate close signal. Group notifications per Space and Mico
   or group conversation, preserving each child's chat target.
+  Android and browser notifications use local 96px BotAvatar snapshots keyed by
+  account, Space, Mico and appearance version. Keep image bytes out of push
+  payloads. Use the brand icon for missing snapshots, hidden previews and
+  groups. Retain the monochrome Android small icon and browser badge.
   Keep com.mycellios.android separate from the legacy Expo preview and use a durable
   release signing key, never the preview/debug certificate. Native capabilities use
   WebViewCompat messages with exact HTTPS origin, main-frame and packaged chat-route
@@ -1123,6 +1127,10 @@
   credentials must join output/error/log redaction. Omit tool names or schemas
   that contain those credentials rather than corrupting JSON Schema with replacement
   text. Verify `mcp-launch-secrets`, MCP connector and OAuth tests.
+  Use the explicit MCP client scope in the browser request even if a 401 or
+  resource metadata advertises a broader or partial list. Let the issuer
+  validate that selection. Keep provider-specific refresh handling and owner
+  consent. Check the configured permissions cases in mcp-oauth.test.ts.
   Browser MCP authorization URLs have a 16,384-character budget after added scopes
   and parameters; resource/fetch URL limits and private-egress authorization stay
   unchanged. Auto Review accepts one complete flat verdict (optionally JSON-fenced);
@@ -1466,7 +1474,9 @@
   home and home-archive tests.
   On the shared personal Boat deployment, BOAT_BUDGET_POLICY=box_20 checks live
   limits before each start, resume, recovery and replacement. Leave it unset on
-  other accounts. Keep the external stop guard and Centinela PRE leases separate.
+  other accounts. Only the hosted Agent build selects the `hosted-boat` Docker
+  stage. Keep `self-host` last and inherit it directly from `runtime` so default
+  builds omit the variable. Keep the external stop guard and Centinela PRE leases separate.
   Verify boat-sandbox, sandbox-provider-env, host-aware-sandbox and computer-idle.
   A routine can opt into a headless browser only in its own conversation on a managed
   isolated Docker computer. Fresh routine runs that would use This PC or a shared
@@ -2626,6 +2636,10 @@
   Native speech preparation is explicit and verifies pinned
   files. Keep standalone Node, its license, optional native modules and Windows
   Job ownership in packaging; never replace them with a renderer-selected runtime.
+  When changing the Desktop build Node version, pin the matching upstream LICENSE
+  digests for Unix (LF) and Windows (CRLF) in node-runtime-license.mjs.
+  Check node-runtime-license.test.mjs and compare
+  the packaged file with the official runtime distribution offline.
   Browser tests do not qualify microphones, model inference or native installers.
 
 - Windows installers explicitly include Koffi's win32-x64 optional native module
@@ -2819,8 +2833,9 @@
   editor and its canonical skills editor. Keep Models, Voice, Approvals, Memory, Usage,
   Computer, Mobile and Updates connected to their existing services, with Billing
   and Logs gated by capability. Search matches field aliases and accents; Escape
-  clears a query before closing. Profile/model/voice/memory drafts use the shared
-  leave guard and saves block navigation while pending. Do not duplicate account
+  clears a query before closing. Profile, model, voice, memory, Mico, MCP and API
+  key drafts use the shared leave guard, including the one-time key display.
+  Saves block navigation while pending. Do not duplicate account
   connection editors or cross a Space boundary with the current Space's client.
   The account provider directory uses the existing main role for its compact
   default selector. A connection does not pick a default model. Keep host
@@ -2896,7 +2911,13 @@
   Web update checks share the existing guarded tracker; they never deploy servers
   or reload through open settings, unsaved work or calls. Desktop uses the installed package's
   real updater policy; do not fabricate channel/automatic-install permissions.
-  Account navigation shows all authorized sections directly. Models remain
+  Account navigation groups all authorized sections directly. Keep language in General
+  and theme, scale, fonts and chat colors in Appearance. Maintain the localized
+  section summaries in `apps/web/src/pages/settings/section-description.ts`. Use the actual
+  panel width at the current interface zoom for list/detail navigation. Back
+  restores focus to the opener. General, Appearance, Micos and Profile jump to visible
+  headings without replacing the form. Index translated field labels and
+  aliases, never account data, secrets or draft values. Models remain
   reachable from Micos, approvals from Computer use and usage from Billing.
   Settings sections stay visible under headings, including advanced fields,
   notification filters, account access, voice services, MCP and version details.
@@ -3579,9 +3600,9 @@
   browser (PERSON_DEVICE_BOUNDARY_INSTRUCTION); never ask for a password in chat.
 
 - This development fork presents Mycellios Agent. Shared product names, API origins and asset
-  paths live in `packages/contracts/src/product-brand.ts`; semantic forest/paper
-  colors remain in `packages/ui-tokens/src/index.ts`. Web and Desktop use the shared
-  forest/paper light palette and a deeper neutral dark palette with its own chat canvas.
+  paths live in `packages/contracts/src/product-brand.ts`; semantic colors live in
+  `packages/ui-tokens/src/index.ts`. Web and Desktop use `webLightOverrides` for white
+  surfaces and neutral gray navigation, and a deeper dark palette with its own chat canvas.
   Keep native appearance and custom chat color preferences independent. Generate its CSS with
   `npm run generate --workspace @mycellios/ui-tokens`. Preserve upstream license notices
   and internal storage/protocol identifiers when changing visible branding.
@@ -3734,8 +3755,7 @@
   hosted sign-in and mobile aligned, and preserve explicit light or dark choices.
   The Android host selects the native light or night theme through resources so
   WebView receives the device scheme. Keep both schemes declared in the app HTML.
-- The web fork uses the Mycellios forest/paper light palette and neutral dark
-  surfaces. Preserve semantic status colors.
+- The web fork uses neutral light and dark surfaces. Preserve semantic status colors.
   Marketplace, Tasks, Schedule and Usage inherit the same semantic surfaces
   as chat. Keep page-specific accents separate from the shared surfaces.
 - Keep horizontal scrolling inside wide code/table blocks, never on the whole

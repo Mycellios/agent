@@ -116,3 +116,17 @@ it("deduplicates immediate notices for the same proactive look and keeps differe
   expect(sent[2]?.deliveryId).not.toBe(sent[0]?.deliveryId);
   expect(sent[3]).not.toHaveProperty("lookRunId");
 });
+
+it("sends only a bounded appearance fingerprint for private individual previews", async () => {
+  const sent: Record<string, string>[] = [];
+  const request = vi.fn(async (url: string | URL | Request, init?: RequestInit) => {
+    if (String(url).includes("oauth2")) return Response.json({ access_token: "token", expires_in: 3600 });
+    sent.push(JSON.parse(String(init?.body)).message.data);
+    return Response.json({ name: "projects/mycellios-test/messages/1" });
+  });
+  const sender = new AndroidFcm(config, request as typeof fetch);
+  const avatarVersion = "a".repeat(64);
+  for (const extra of [{}, { groupId: "group" }, { suggestion: true }, { avatarVersion: "https://example.org" }])
+    await sender.send("device", { ...message, avatarVersion, ...extra }, context);
+  expect(sent.map(data => data.avatarVersion)).toEqual([avatarVersion, undefined, undefined, undefined]);
+});

@@ -1,10 +1,12 @@
 // @vitest-environment jsdom
+
+import type { Bot } from "@mycellios/contracts";
 import { act, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import type { Bot } from "@mycellios/contracts";
-import { NotificationsPanel } from "./NotificationsPanel";
 import { notificationPreferences } from "../../lib/notification-preferences";
+import { NotificationsPanel } from "./NotificationsPanel";
+
 const api = vi.hoisted(() => ({ status: vi.fn(), save: vi.fn(), show: vi.fn(), android: false, androidRequest: vi.fn(), androidStatus: vi.fn(), native: null as any }));
 vi.mock("../../lib/rpc", () => ({ rpc: { notifications: { webStatus: api.status, saveSettings: api.save, androidStatus: api.androidStatus } } }));
 vi.mock("../../lib/web-push", () => ({ enableWebPush: vi.fn(), isInstalledWebApp: () => false, notificationClientId: () => "client", pushSupported: () => false }));
@@ -32,7 +34,7 @@ afterEach(async () => { await act(async () => root.unmount()); host.remove(); vi
 const render = async (scope = "owner") => { await act(async () => root.render(<NotificationsPanel scope={scope} />)); };
 const button = (label: string, within: ParentNode = host) => [...within.querySelectorAll("button")].find(b => b.textContent === label)!;
 it("saves a global filter with no optimistic success and preserves it on failure", async () => {
-  await render(); const group = host.querySelector('[role="group"][aria-label="Server notifications"]')!;
+  await render(); const group = host.querySelector('fieldset[aria-label="Server notifications"]')!;
   api.save.mockRejectedValueOnce(Error("offline"));
   await act(async () => button("If I’m needed", group).click());
   expect(api.save).toHaveBeenCalledWith(expect.objectContaining({ level: "needs_me", previews: false }));
@@ -81,7 +83,7 @@ it("shows the inherited level, saves a Mico exception and restores server inheri
   await choose("inherit");
   expect(api.save).toHaveBeenLastCalledWith(expect.objectContaining({ bots: {} }));
   expect(mico().value).toBe("inherit");
-  const server = host.querySelector('[role="group"][aria-label="Server notifications"]')!;
+  const server = host.querySelector('fieldset[aria-label="Server notifications"]')!;
   await act(async () => button("No alerts", server).click());
   expect(mico().disabled).toBe(true);
   expect(mico().value).toBe("off");
@@ -158,7 +160,7 @@ it("folds the device rows away while this device is off and explains each level 
   expect(button("Send test")).toBeUndefined();
   await act(async () => enabled().click());
   expect(folded().hasAttribute("data-open")).toBe(true);
-  const group = host.querySelector('[role="group"][aria-label="Server notifications"]')!;
+  const group = host.querySelector('fieldset[aria-label="Server notifications"]')!;
   expect(host.querySelector(".rk-level-hint")?.textContent).toContain("Every reply");
   await act(async () => button("If I’m needed", group).click());
   expect(host.querySelector(".rk-level-hint")?.textContent).toContain("Only questions");
@@ -173,10 +175,32 @@ it("keeps each Mico's level and task alerts in one row", async () => {
   await act(async () => rows[0]!.querySelector<HTMLElement>('[aria-label="Task alerts: Research"]')!.click());
   expect(onUpdate).toHaveBeenCalledWith("mico", false);
 });
+it("keeps Space rows stable and loads account controls after an early task toggle", async () => {
+  let finish!: (value: ReturnType<typeof state>) => void;
+  api.status.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+  const first = { id: "local", name: "Writing", notifyOnFinish: true };
+  const second = state().bots[0]!;
+  const bots = [first, second] as unknown as Bot[];
+  const onUpdate = vi.fn(async () => {});
+  await act(async () => root.render(<NotificationsPanel scope="owner" bots={bots} onUpdate={onUpdate} />));
+  const switches = () => [...host.querySelectorAll<HTMLElement>('[aria-label^="Task alerts:"]')];
+  const initial = switches()[0]!;
+  await act(async () => initial.click());
+  expect(onUpdate).toHaveBeenCalledWith("local", false);
+  await act(async () => finish({
+    ...state(),
+    bots: [second, { id: "other", name: "Notes", notifyOnFinish: true }, first],
+  }));
+  expect(switches()).toHaveLength(2);
+  expect(switches()[0]).toBe(initial);
+  expect(host.querySelectorAll(".rk-notification-mico")).toHaveLength(3);
+  expect(host.querySelector('select[aria-label="Notifications: Notes"]')).not.toBeNull();
+  expect(host.querySelector('select[aria-label="Notifications: Writing"]')).not.toBeNull();
+});
 it("slides the level thumb at once and back when the save fails, while aria-pressed waits for the server", async () => {
   await render(); let fail!: (error: Error) => void;
   api.save.mockImplementationOnce(() => new Promise((_, reject) => { fail = reject; }));
-  const group = host.querySelector<HTMLElement>('[role="group"][aria-label="Server notifications"]')!;
+  const group = host.querySelector<HTMLElement>('fieldset[aria-label="Server notifications"]')!;
   await act(async () => button("No alerts", group).click());
   expect(group.style.getPropertyValue("--level-index")).toBe("2");
   expect(button("All", group).getAttribute("aria-pressed")).toBe("true");
@@ -184,4 +208,26 @@ it("slides the level thumb at once and back when the save fails, while aria-pres
   await act(async () => fail(Error("offline")));
   expect(group.style.getPropertyValue("--level-index")).toBe("0");
   expect(host.querySelector(".rk-level-hint")?.textContent).toContain("Every reply");
+});
+
+it("filters more than eight Micos without changing notification preferences", async () => {
+  const bots = Array.from({ length: 9 }, (_, i) => ({ id: String(i), name: i === 8 ? "Ámbar" : `Ops ${i}` }));
+  api.status.mockResolvedValueOnce({ ...state(), bots: bots.slice(0, 8) });
+  await render();
+  expect(host.querySelector('[aria-label="Search Micos"]')).toBeNull();
+  api.status.mockResolvedValueOnce({ ...state(), bots });
+  await render("other");
+  const search = host.querySelector<HTMLInputElement>('[aria-label="Search Micos"]')!;
+  const filter = async (query: string) => act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(search, query);
+    search.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  await filter("ambar");
+  expect(host.querySelectorAll(".rk-notification-mico")).toHaveLength(1);
+  expect(host.textContent).toContain("Ámbar");
+  await filter("missing");
+  expect(host.textContent).toContain("No Micos match your search.");
+  await filter("");
+  expect(host.querySelectorAll(".rk-notification-mico")).toHaveLength(9);
+  expect(api.save).not.toHaveBeenCalled();
 });

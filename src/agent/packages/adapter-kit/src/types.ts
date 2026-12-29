@@ -1017,6 +1017,8 @@ export interface ArtifactPut {
 }
 
 export interface NotificationMessage {
+  /** Opaque fingerprint of an approved, non-photo preview. Never an image or URL. */
+  avatarVersion?: string;
   /** The run whose saved reply an immediate proactive look notice opens. */
   lookRunId?: string;
   /** A committed private follow-up message, never a synthetic model run. */
