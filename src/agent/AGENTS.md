@@ -4978,6 +4978,9 @@ tool history, telemetry or checkpoints. Return the complete final assistant turn
 without progress messages. Never extract a JSON substring from a mixed response.
 Keep the PNGs and the final-answer check on the server. Reject a bound advisory
 before Desktop dispatch, without moving a Desktop turn to another computer.
+Pin the full approved MCP URL as a SHA-256 digest of the exact UTF-8 string.
+Use a reserved test domain in fixtures. Check the deployed URL independently
+and run Engine's private-terms check on the prepared Agent tree before release.
 Check the model request, the final answer and unchanged ordinary script behavior.
 
 ### Centinela recovery reviews
