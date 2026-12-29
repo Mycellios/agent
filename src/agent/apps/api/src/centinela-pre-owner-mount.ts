@@ -5,6 +5,7 @@ import { z } from "zod";
 import { previewOwnerEnrollment, privatePreApprovalRouter } from "./centinela-pre-account.js";
 import { preAccountConfig } from "./centinela-pre-config.js";
 import { checkPreOwner, ownerTarget } from "./centinela-pre-issuer.js";
+import { inheritedOwnerSocket, ownerPortChannel } from "./centinela-pre-owner-channel.js";
 import { listenPreOwner, preOwnerRegistry } from "./centinela-pre-transport.js";
 
 const digest = z.string().regex(/^[a-f0-9]{64}$/);
@@ -130,7 +131,7 @@ export async function mountPreOwnerSource(host: Source, config: unknown, proposa
       { ...m.tls, clientFingerprint: m.clientFingerprint },
     );
     current();
-    return { port: listener.port, close };
+    return { port: listener.port, close, stop: identity.stop };
   } catch (error) {
     close();
     throw error;
@@ -172,6 +173,7 @@ export async function mountPreOwnerAccounts(
     current();
     return {
       close,
+      stop,
       router,
       preview(request: Request) {
         current();
@@ -184,6 +186,81 @@ export async function mountPreOwnerAccounts(
     };
   } catch (error) {
     close();
+    throw error;
+  }
+}
+
+// Launcher entry points: both accept the exact same port-free configuration.
+function inheritedBinding(
+  host: Local,
+  config: unknown,
+  proposal: unknown,
+  role: "source" | "accounts",
+) {
+  const socket = inheritedOwnerSocket();
+  try {
+    const binding = pins.parse(config);
+    const grant = ownerTarget({ ...binding, stop: host.stop }, proposal);
+    const channel = ownerPortChannel(socket, binding, Date.parse(grant.expiresAt), host.stop, role);
+    return { binding, grant, channel };
+  } catch (error) {
+    socket.destroy();
+    throw error;
+  }
+}
+
+export async function startPreOwnerSource(host: Source, config: unknown, proposal: unknown) {
+  const { binding, grant, channel } = inheritedBinding(host, config, proposal, "source");
+  try {
+    const mounted = await mountPreOwnerSource(
+      {
+        stop: channel.stop,
+        tls: host.tls,
+        prisma: host.prisma,
+        active: host.active.bind(host),
+        signOwner: host.signOwner.bind(host),
+      },
+      binding,
+      grant,
+    );
+    mounted.stop.addEventListener("abort", channel.close, { once: true });
+    mounted.stop.throwIfAborted();
+    await channel.publish(mounted.port);
+    return { close: channel.close, stop: channel.stop };
+  } catch (error) {
+    channel.close();
+    throw error;
+  }
+}
+
+export async function startPreOwnerAccounts(
+  host: Accounts,
+  config: unknown,
+  proposal: unknown,
+  inventory: unknown,
+) {
+  const { binding, grant, channel } = inheritedBinding(host, config, proposal, "accounts");
+  try {
+    requireMount(!("prisma" in host));
+    const port = await channel.receive();
+    const mounted = await mountPreOwnerAccounts(
+      {
+        stop: channel.stop,
+        tls: host.tls,
+        auth: host.auth,
+        ledger: host.ledger,
+        retain: host.retain.bind(host),
+      },
+      { ...binding, port },
+      grant,
+      inventory,
+    );
+    mounted.stop.addEventListener("abort", channel.close, { once: true });
+    mounted.stop.throwIfAborted();
+    channel.current();
+    return mounted;
+  } catch (error) {
+    channel.close();
     throw error;
   }
 }

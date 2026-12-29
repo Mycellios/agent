@@ -393,6 +393,29 @@ debe incluir la retirada de custodia aunque no haya tráfico.
 
 Ambos cierres cancelan el trabajo del montaje sin publicar el alta. También
 se cierran al caducar la propuesta o los certificados locales. Los procesos
-deben compartir el alcance de red de bucle local. La biblioteca no proporciona
-un canal de distribución del puerto ni acceso al registro oficial. No sustituir
-esas dependencias por valores recibidos del navegador o del modelo.
+deben compartir el alcance de red de bucle local. El acceso al registro oficial y la autenticación
+de los procesos corresponden al lanzador de confianza.
+
+### Entrega privada del puerto
+
+En Linux, el lanzador crea un par de sockets Unix de flujo exclusivo para
+cada propuesta. Autentica y aísla los dos procesos y entrega a cada uno
+solo su extremo como descriptor 3. Debe cerrar sus copias y evitar herencias
+adicionales. No usar un archivo, un socket público ni el canal IPC general.
+Cada proceso atiende una propuesta y reclama el descriptor una sola vez.
+
+Usar `startPreOwnerSource(host, config, proposal)` en origen y
+`startPreOwnerAccounts(host, config, proposal, inventory)` en cuentas.
+Ambos reciben la configuración estricta sin puerto. El origen transmite
+una vez el puerto efímero que acaba de abrir. Cuentas lo entrega al montaje
+interno tras verificar la huella de la propuesta, ambas huellas TLS y la
+caducidad. El mensaje de 34 bytes contiene el resumen SHA-256 de esos datos
+con el dominio `pre-owner-port-v1` y dos bytes de puerto en orden de red.
+El resumen vincula los datos. La autenticación procede del lanzador y el
+acceso posterior al registro exige además TLS mutuo.
+
+El canal permanece abierto como señal de continuidad. Stop, caducidad,
+desconexión, datos adicionales o una discrepancia cancelan el montaje.
+La escritura del puerto no confirma que cuentas haya completado el arranque.
+La señal Stop externa debe incluir la revocación de la propuesta. No usar
+entradas del navegador o del modelo como configuración.
