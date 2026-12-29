@@ -54,6 +54,7 @@ const recoveryIndex = process.argv.indexOf("--fixture-claude-mcp-recovery");
 const recoveryMode = recoveryIndex < 0 ? undefined : process.argv[recoveryIndex + 1];
 const recoveryLog = recoveryIndex < 0 ? undefined : process.argv[recoveryIndex + 2];
 const codexFileTool = "rakazo_0";
+let codexQuestionTool;
 if (engine === "claude") {
   const config = JSON.parse(process.argv[process.argv.indexOf("--mcp-config") + 1]);
   // The model catalog probe starts without MCP servers.
@@ -101,9 +102,13 @@ lines.on("line", (line) => {
         else if (process.argv.includes("--fixture-sample-slow"))
           setTimeout(() => reply(message, { text: "Check the mobile flow next." }), 3_500);
         else reply(message, { text: "Check the mobile flow next." });
-      } else if (message.method === "thread/start" || message.method === "thread/resume")
+      } else if (message.method === "thread/start" || message.method === "thread/resume") {
+        if (prematureCard) {
+          codexQuestionTool = message.params.dynamicTools?.find(tool => tool.description?.startsWith("ask_user:"))?.name;
+          if (!codexQuestionTool) throw new Error("The question fixture requires ask_user");
+        }
         reply(message, { thread: { id: "fixture-thread" } });
-      else if (message.method === "turn/start") {
+      } else if (message.method === "turn/start") {
         const input = message.params.input?.[0]?.text;
         if (logIndex >= 0 && input?.includes("fixture history marker")) appendFileSync(process.argv[logIndex + 1], "history handoff\n");
         if (process.argv.includes("--fixture-fast") && (message.params.model !== "fixture-model" || message.params.effort !== "medium" || message.params.serviceTier !== "priority")) throw new Error("Fast settings were not forwarded");
@@ -190,7 +195,7 @@ lines.on("line", (line) => {
             threadId: "fixture-thread",
             turnId: codexTurnId,
             callId: finishCheck ? codexTurnId : "call-1",
-            tool: prematureCard && codexTurnNumber === 1 ? "rakazo_1" : codexFileTool,
+            tool: prematureCard && codexTurnNumber === 1 ? codexQuestionTool : codexFileTool,
             arguments: prematureCard && codexTurnNumber === 1 ? { question: "Should I start?" }
               : finishCheck && codexTurnNumber > 1 ? { path: "backup.txt" } : toolArguments,
           },
