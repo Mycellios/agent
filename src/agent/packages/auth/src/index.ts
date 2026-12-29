@@ -38,12 +38,7 @@ import {
   signedBearer,
 } from "./account-security.js";
 import { breachedPasswordCheck } from "./breached-password.js";
-import {
-  devPairSessionProof,
-  devPairing,
-  devPairingConfig,
-  isDevPairPath,
-} from "./dev-pairing.js";
+import { devPairSessionProof, devPairing, devPairingConfig, isDevPairPath } from "./dev-pairing.js";
 import { passwordResetEmail, signInCodeEmail, verificationEmail } from "./email.js";
 import type { OidcConfig } from "./oidc.js";
 import { isCurrentOidcAccount, oidcDiscovery } from "./oidc.js";
@@ -51,6 +46,7 @@ import { passkeyRelyingParty } from "./passkey.js";
 import { dedicatedQaUser } from "./qa-account.js";
 import type { QaAccountConfig, QaSignInRejection } from "./qa-sign-in.js";
 import { QA_SIGN_IN_PATH, QA_SIGN_IN_RATE_LIMIT, qaPasswordSignIn } from "./qa-sign-in.js";
+import { sessionReadRule, withSessionReadLimit } from "./session-read-limit.js";
 import type { TokenKey } from "./token-storage.js";
 import { encryptStoredOAuthTokens, openIdToken, sealIdToken } from "./token-storage.js";
 
@@ -150,7 +146,12 @@ function isUnusedEmailCodePath(path: string, body: { type?: unknown } | undefine
 export const CLIENT_IP_HEADER = "x-rakazo-client-ip";
 
 /** Routes that end sessions other than the caller's own sign-out. Recorded per deleted session. */
-const REVOCATION_PATHS = new Set(["/revoke-session", "/revoke-sessions", "/revoke-other-sessions", "/revoke-owned-session"]);
+const REVOCATION_PATHS = new Set([
+  "/revoke-session",
+  "/revoke-sessions",
+  "/revoke-other-sessions",
+  "/revoke-owned-session",
+]);
 
 /** Successful account changes worth an audit row. Sign-in, sign-up, sign-out and deletion use hooks. */
 const ACCOUNT_EVENT_PATHS: Record<string, SecurityEventType> = {
@@ -210,13 +211,19 @@ export function createAuth(prisma: PrismaClient, env: AuthEnv) {
     !invite ||
     (signupInviteCodeMatches(inviteCode(headers), invite) &&
       (await signupInviteHasRoom(prisma, invite)));
+  const ipAddress = { ipAddressHeaders: [CLIENT_IP_HEADER] };
+  const rateLimit = authRateLimitOptions(process.env.NODE_ENV, pairing ? true : env.rateLimit);
   const auth = betterAuth({
     appName: productBrand.name,
     logger: env.logger,
     secret: env.secret,
     baseURL: env.baseURL,
     session: authSessionOptions(env.sessionDurationSeconds),
-    trustedOrigins: [...buildTrustedOrigins(env), LEGACY_NATIVE_AUTH_ORIGIN, ...NATIVE_AUTH_CALLBACKS],
+    trustedOrigins: [
+      ...buildTrustedOrigins(env),
+      LEGACY_NATIVE_AUTH_ORIGIN,
+      ...NATIVE_AUTH_CALLBACKS,
+    ],
     account: {
       accountLinking: { enabled: true, disableImplicitLinking: true, trustedProviders: [] },
       encryptOAuthTokens: true,
@@ -229,9 +236,15 @@ export function createAuth(prisma: PrismaClient, env: AuthEnv) {
         overrides: { "reset-password:": "hashed", "delete-account-": "hashed" },
       },
     },
-    rateLimit: authRateLimitOptions(process.env.NODE_ENV, pairing ? true : env.rateLimit),
+    rateLimit: {
+      ...rateLimit,
+      customRules: {
+        ...rateLimit.customRules,
+        "/get-session": sessionReadRule(prisma, ipAddress),
+      },
+    },
     advanced: {
-      ipAddress: { ipAddressHeaders: [CLIENT_IP_HEADER] },
+      ipAddress,
       defaultCookieAttributes: {
         path: new URL(env.baseURL).pathname.replace(/\/api\/auth\/?$/, "") || "/",
       },
@@ -722,7 +735,10 @@ export function createAuth(prisma: PrismaClient, env: AuthEnv) {
     },
   });
   authContext = auth.$context;
+  const handler = withSessionReadLimit(auth.handler);
   return Object.assign(auth, {
+    handler,
+    fetch: handler,
     emailCodeSignIn,
     /** Encrypts OAuth tokens stored before encryption was enabled. Safe to rerun. */
     encryptStoredOAuthTokens: async () => encryptStoredOAuthTokens(prisma, await tokenKey()),
@@ -739,7 +755,8 @@ export function createAuth(prisma: PrismaClient, env: AuthEnv) {
           const token = await auth.api.getAccessToken({ headers, body: { accountId: account.id } });
           return token.accessToken || null;
         } catch (error) {
-          if (error instanceof APIError && error.body?.code === "FAILED_TO_GET_ACCESS_TOKEN") return null;
+          if (error instanceof APIError && error.body?.code === "FAILED_TO_GET_ACCESS_TOKEN")
+            return null;
           throw error;
         }
       }

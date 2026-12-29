@@ -488,6 +488,8 @@ model RateLimit {
   key         String @unique
   count       Int
   lastRequest BigInt
+  /// Accepted /get-session timestamps within the current window. Empty on legacy rows.
+  sessionHits BigInt[] @default([])
 
   @@map("rateLimit")
 }
