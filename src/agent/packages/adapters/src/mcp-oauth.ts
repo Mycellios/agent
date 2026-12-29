@@ -520,20 +520,11 @@ export class StoredMcpOAuthProvider implements OAuthClientProvider {
           if (!authorizationUrl.searchParams.has(key))
             authorizationUrl.searchParams.set(key, value);
       }
-      // The SDK can prefer a 401 challenge or resource metadata over the client's
-      // selection. Never broaden that selection or silently drop a required scope.
+      // A 401 can describe a single operation and resource metadata can omit
+      // issuer scopes. Use the client's explicit selection in either case.
+      // The authorization server decides whether it can grant that selection.
       const configured = this.configuredScope?.trim();
-      if (configured) {
-        const proposed = authorizationUrl.searchParams.get("scope")?.trim();
-        if (proposed) {
-          const offered = new Set(proposed.split(/\s+/));
-          for (const scope of configured.split(/\s+/)) {
-            if (scope !== OFFLINE_ACCESS && !offered.has(scope))
-              throw new Error("MCP OAuth scopes are incompatible with the configured client");
-          }
-        }
-        authorizationUrl.searchParams.set("scope", configured);
-      }
+      if (configured) authorizationUrl.searchParams.set("scope", configured);
       requestOfflineAccess(authorizationUrl, this.material.oauth?.discoveryState);
       // Added scopes/parameters must fit too. This larger budget is browser
       // authorization only; MCP resource and network fetch limits stay intact.

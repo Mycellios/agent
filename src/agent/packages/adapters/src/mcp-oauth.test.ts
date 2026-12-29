@@ -2012,6 +2012,8 @@ describe("MCP OAuth", () => {
 
       it.each([
         { source: "401 scope", options: { challengeScope: broad.join(" ") } },
+        { source: "partial challenge", options: { challengeScope: "mico.connect" } },
+        { source: "other permission", options: { challengeScope: "mico.qa.assigned.read" } },
         { source: "resource metadata after a bare challenge", options: { resourceScopes: broad } },
         { source: "open handshake", options: { challenge: false, resourceScopes: broad } },
       ])("limits the $source to the configured permissions", async ({ options }) => {
@@ -2023,15 +2025,37 @@ describe("MCP OAuth", () => {
         expect(url.searchParams.getAll("scope")).toEqual([scope]);
       });
 
-      it("rejects a challenge missing a configured permission before storing a session", async () => {
-        nonRegisteringAuthServer(() => undefined, {
-          challengeScope: "mico.connect mico.qa.assigned.read",
-          resourceScopes: broad,
-        });
-        const { broker, prisma } = brokerWithMaterial({ oauthClient: { ...oauthClient, scope } });
+      it("keeps issuer scopes even when only resource permissions are advertised", async () => {
+        nonRegisteringAuthServer(() => undefined, { resourceScopes: ["mail.read", "mail.send"] });
+        const selected = "openid email mail.read";
+        const { broker } = brokerWithMaterial({ oauthClient: { ...oauthClient, scope: selected } });
 
-        await expect(broker.begin(begin)).rejects.toThrow("Could not start MCP OAuth");
-        expect(prisma.mcpOAuthSession.create).not.toHaveBeenCalled();
+        const url = authorizationUrlOf(await broker.begin(begin));
+
+        expect(url.searchParams.getAll("scope")).toEqual([selected]);
+      });
+
+      it("keeps the reconnect state when a runtime challenge lists other permissions", async () => {
+        const persist = vi.fn(async () => undefined);
+        const provider = new StoredMcpOAuthProvider(
+          "server-1",
+          {
+            oauthClient: { ...oauthClient, scope },
+            oauth: {
+              redirectUri: begin.redirectUri,
+              tokens: { access_token: "expired", token_type: "bearer" },
+            },
+          },
+          persist,
+        );
+
+        await expect(
+          provider.redirectToAuthorization(
+            new URL("https://auth.example.test/authorize?scope=other"),
+          ),
+        ).rejects.toThrow(McpReauthorizationRequiredError);
+        expect(await provider.tokens()).toBeUndefined();
+        expect(persist).toHaveBeenCalled();
       });
     });
 
