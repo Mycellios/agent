@@ -4968,6 +4968,16 @@
   Check node --import tsx --test scripts/rrhh/*.test.mjs from src/agent.
   This includes synthetic PGlite queries and the native approval card.
 
+### Centinela advisory QA
+
+Keep read-only Jarvis QA reviews separate from recovery decisions and signed QA.
+Only the assigned Centinela script delivery may use this report format. Preserve
+the linked Mico, owner, Space, conversation and request. Pass validated PNGs from
+the assigned Jarvis MCP tool to the vision model without retaining their bytes in
+tool history, telemetry or checkpoints. Return the complete final assistant turn
+without progress messages. Never extract a JSON substring from a mixed response.
+Check the model request, the final answer and unchanged ordinary script behavior.
+
 ### Centinela recovery reviews
 
 The temporary Boat review instruction is confined to the pinned Centinela bot,
