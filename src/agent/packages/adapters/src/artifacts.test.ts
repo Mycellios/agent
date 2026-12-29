@@ -15,6 +15,26 @@ afterEach(async () => {
 });
 
 describe("LocalArtifactStore", () => {
+  it("checks the byte limit before opening a file", async () => {
+    const store = new LocalArtifactStore("unused");
+    for (const limit of [0, -1, NaN, Infinity, 1.5, Number.MAX_SAFE_INTEGER + 1])
+      await expect(store.getBounded("missing", context, limit)).rejects.toThrow(RangeError);
+  });
+
+  it.each([false, true])("limits plaintext bytes with encryption=%s", async (encrypt) => {
+    const root = await mkdtemp(path.join(tmpdir(), "mycellios-artifacts-"));
+    dirs.push(root);
+    const store = new LocalArtifactStore(root, encrypt ? memoryKeys() : undefined);
+    const bytes = Buffer.alloc(8 * 1024 * 1024, 65);
+    const { id } = await store.put(
+      { name: "attachment.bin", mimeType: "application/octet-stream", bytes },
+      context,
+    );
+    expect(bytes.equals(await store.getBounded(id, context, bytes.length))).toBe(true);
+    await expect(store.getBounded(id, context, bytes.length - 1)).rejects.toThrow(/exceeds/);
+    expect(bytes.equals(await store.get(id, context))).toBe(true);
+  });
+
   it("creates artifact files with owner-only permissions", async () => {
     const root = await mkdtemp(path.join(tmpdir(), "mycellios-artifacts-"));
     dirs.push(root);
@@ -44,6 +64,7 @@ describe("LocalArtifactStore", () => {
     await symlink(target, file);
 
     await expect(store.get(stored.id, context)).rejects.toThrow();
+    await expect(store.getBounded(stored.id, context, 100)).rejects.toThrow();
   });
 });
 
@@ -216,5 +237,6 @@ describe("LocalArtifactStore with content keys", () => {
     sealed[sealed.length - 1]! ^= 1;
     await writeFile(file, sealed);
     await expect(store.get(stored.id, context)).rejects.toThrow(/authentication/);
+    await expect(store.getBounded(stored.id, context, 6)).rejects.toThrow(/authentication/);
   });
 });

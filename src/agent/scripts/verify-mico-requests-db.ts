@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
+import { crc32 } from "node:zlib";
 import EmbeddedPostgres from "embedded-postgres";
 import pg from "pg";
 
@@ -821,6 +822,236 @@ try {
   assert.equal(modelFailure.recoveryRunId, undefined, "a model failure is not an interruption");
   checks.push(
     "the sender turn that relays held answers starts again with the answers it read, never after a model failure",
+  );
+
+  // 13. The isolated inspection receives only a host policy and a leased run.
+  // This one-member Python ZipInfo fixture contains just a synthetic ftyp box.
+  const { inspectPrivateReel } = await import("../packages/adapters/src/private-reel-receipt.js");
+  const { LocalArtifactStore } = await import("../packages/adapters/src/artifacts.js");
+  const { attachWorkspaceFileToThread } = await import(
+    "../packages/adapters/src/thread-artifacts.js"
+  );
+  const store = new LocalArtifactStore(directory);
+  const archive = Buffer.from(
+    "UEsDBBQAAAAAAAAAIQDEF/OhEAAAABAAAABQAAAAcGFydC0xLW9mLTEtYWVjYTRlYzgxMTc5ZTkwNjQwMmIxNGI0YTU4ZjhmM2M4ZmJmMmQ3MTM1NmNkM2YxMTZiNDNkNzI1NTVlNzIwOC5iaW4AAAAQZnR5cGlzb20AAAAAUEsBAhQDFAAAAAAAAAAhAMQX86EQAAAAEAAAAFAAAAAAAAAAAAAAAIABAAAAAHBhcnQtMS1vZi0xLWFlY2E0ZWM4MTE3OWU5MDY0MDJiMTRiNGE1OGY4ZjNjOGZiZjJkNzEzNTZjZDNmMTE2YjQzZDcyNTU1ZTcyMDguYmluUEsFBgAAAAABAAEAfgAAAH4AAAAAAA==",
+    "base64",
+  );
+  const bytes = 16;
+  const sha256 = createHash("sha256")
+    .update(Buffer.from("000000106674797069736f6d00000000", "hex"))
+    .digest("hex");
+  const claim = (hash: string, size = bytes) =>
+    `FINAL_REEL SOLO_PRUEBA\nbytes=${size}\nsha256=${hash}`;
+  const testPolicy = { ...scope, senderId: lead.id, recipientId: scout.id };
+  const host = { prisma, artifacts: store, testPolicy };
+  const requestReel = async (
+    message: string,
+    raw: Buffer | Buffer[] = archive,
+    duplicate = false,
+  ) => {
+    const sender = await running(leadMain, lead.id, "user");
+    const attachments = [];
+    for (const [i, bytes] of (Array.isArray(raw) ? raw : [raw]).entries()) {
+      const { block } = await attachWorkspaceFileToThread(
+        { prisma, artifacts: store },
+        {
+          ...scope,
+          botId: sender.botId,
+          runId: sender.id,
+          filePath: `part-${i}.zip`,
+          bytes,
+          operationId: sender.id,
+        },
+      );
+      attachments.push(block);
+    }
+    if (duplicate) attachments.push(attachments[0]!);
+    const sent = await messageBot(deps, sourceOf(sender), lead, {
+      bot_id: scout.id,
+      message,
+      intent: "request",
+      attachments,
+      deliveryKey: sender.id,
+    });
+    assert.ok(sent.ok);
+    await prisma.run.update({ where: { id: sender.id }, data: { status: "completed" } });
+    const request = await prisma.botMessageRequest.findFirstOrThrow({
+      where: { senderRunId: sender.id },
+      include: { recipients: true },
+    });
+    const turn = await start(request.recipients[0]!.runId!);
+    return {
+      turn,
+      requestId: request.id,
+      senderRunId: sender.id,
+      artifactId: attachments[0]!.artifactId,
+      active: {
+        ...lease,
+        id: turn.id,
+        threadId: turn.threadId,
+        sourceMessageId: turn.sourceMessageId!,
+      },
+    };
+  };
+  const good = await requestReel(claim(sha256));
+  const counts = async () => [
+    await prisma.message.count(),
+    await prisma.run.count(),
+    queued.length,
+    notices.length,
+  ];
+  const baseline = await counts();
+  const expected = { mode: "SOLO_PRUEBA", bytes, sha256 };
+  assert.deepEqual(await inspectPrivateReel(host, good.active), expected);
+  assert.deepEqual(await inspectPrivateReel(host, good.active), expected);
+  assert.equal(await inspectPrivateReel({ ...host, testPolicy: undefined }, good.active), null);
+  assert.equal(await inspectPrivateReel({ ...host, artifacts: {} }, good.active), null);
+  for (const mismatch of [
+    { senderId: writer.id },
+    { recipientId: writer.id },
+    { userId: "other" },
+    { spaceId: "other" },
+  ]) {
+    assert.equal(
+      await inspectPrivateReel(
+        { ...host, testPolicy: { ...testPolicy, ...mismatch } },
+        good.active,
+      ),
+      null,
+    );
+  }
+  for (const mismatch of [
+    { sourceMessageId: indexMessage },
+    { threadId: leadMain },
+    { leaseFence: 2 },
+  ]) {
+    assert.equal(await inspectPrivateReel(host, { ...good.active, ...mismatch }), null);
+  }
+  assert.deepEqual(await counts(), baseline);
+  const moved = await cut(good.turn, DESKTOP_RUN_INTERRUPTED_ERROR);
+  assert.ok(moved.recoveryRunId);
+  const recovered = await start(moved.recoveryRunId);
+  assert.equal(await inspectPrivateReel(host, good.active), null);
+  const current = { ...good.active, id: recovered.id };
+  assert.deepEqual(await inspectPrivateReel(host, current), expected);
+  await prisma.artifact.update({ where: { id: good.artifactId }, data: { runId: ask4.id } });
+  assert.equal(await inspectPrivateReel(host, current), null);
+  const duplicate = await requestReel(claim(sha256), archive, true);
+  assert.equal(await inspectPrivateReel(host, duplicate.active), null);
+  const invalidMode = await requestReel(claim(sha256).replace("SOLO_PRUEBA", "OTHER"));
+  assert.equal(await inspectPrivateReel(host, invalidMode.active), null);
+  const falseHash = "0".repeat(64);
+  const forged = Buffer.from(archive.toString("latin1").replaceAll(sha256, falseHash), "latin1");
+  const falseClaim = await requestReel(claim(falseHash), forged);
+  assert.equal(await inspectPrivateReel(host, falseClaim.active), null);
+  const corrupt = Buffer.from(archive);
+  corrupt[14] = corrupt[14]! ^ 1;
+  corrupt[corrupt.length - 22 - 46 - 80 + 16] = corrupt[14]!;
+  const badCrc = await requestReel(claim(sha256), corrupt);
+  assert.equal(await inspectPrivateReel(host, badCrc.active), null);
+  // Two ZIP_STORED parts of the original file, delivered in reverse order like Floc.
+  // Keep the Python fixture's headers. Only the member name, size, CRC and offsets change.
+  const first = Buffer.alloc(7 * 1024 * 1024);
+  first.write("ftyp", 4);
+  const last = Buffer.alloc(12345, 251);
+  const whole = createHash("sha256").update(first).update(last).digest("hex");
+  const part = (index: number, chunk: Buffer) => {
+    const name = Buffer.from(`part-${index}-of-2-${whole}.bin`);
+    const local = Buffer.from(archive.subarray(0, 30));
+    const central = Buffer.from(
+      archive.subarray(30 + name.length + bytes, 30 + name.length + bytes + 46),
+    );
+    const end = Buffer.from(archive.subarray(-22));
+    for (const [header, offset] of [
+      [local, 14],
+      [central, 16],
+    ] as const) {
+      header.writeUInt32LE(crc32(chunk), offset);
+      header.writeUInt32LE(chunk.length, offset + 4);
+      header.writeUInt32LE(chunk.length, offset + 8);
+    }
+    end.writeUInt32LE(local.length + name.length + chunk.length, 16);
+    return Buffer.concat([local, name, chunk, central, name, end]);
+  };
+  const size = first.length + last.length;
+  const pieces = [part(2, last), part(1, first)];
+  const pair = await requestReel(claim(whole, size), pieces);
+  const beforePair = await counts();
+  assert.deepEqual(await inspectPrivateReel(host, pair.active), {
+    mode: "SOLO_PRUEBA",
+    bytes: size,
+    sha256: whole,
+  });
+  assert.deepEqual(await counts(), beforePair);
+  const incomplete = await requestReel(claim(whole, size), pieces[0]!);
+  assert.equal(await inspectPrivateReel(host, incomplete.active), null);
+  const changed = await requestReel(claim(whole, size), pieces);
+  const changedStore = {
+    getBounded: async (...args: Parameters<typeof store.getBounded>) => {
+      const data = await store.getBounded(...args);
+      await prisma.run.update({
+        where: { id: changed.turn.id },
+        data: { leaseFence: { increment: 1 } },
+      });
+      return data;
+    },
+  };
+  assert.equal(
+    await inspectPrivateReel({ ...host, artifacts: changedStore }, changed.active),
+    null,
+  );
+  checks.push(
+    "private reel inspection binds both chats, lease, recovery and files without sending or waking a Mico",
+  );
+
+  // 14. Exercise the existing automatic return separately, with the synthetic
+  // queue above. No real worker consumes this single sender wake-up.
+  const measured = await inspectPrivateReel(host, pair.active);
+  assert.ok(measured);
+  const receiptText = JSON.stringify(measured);
+  const original = await prisma.message.findFirstOrThrow({
+    where: { threadId: leadMain, runId: pair.senderRunId, role: "bot" },
+    select: { id: true },
+  });
+  await reply(pair.turn, receiptText);
+  const returnReceipt = () =>
+    returnBotMessageOutcome(deps, sourceOf(pair.turn), scout, receiptText);
+  const pending = queued.length;
+  assert.equal(await returnReceipt(), true);
+  const afterReceipt = await counts();
+  assert.equal(await returnReceipt(), true);
+  assert.equal(await inspectPrivateReel(host, pair.active), null);
+  assert.deepEqual(await counts(), afterReceipt);
+  const completedPair = await prisma.botMessageRequest.findUniqueOrThrow({
+    where: { id: pair.requestId },
+    include: { recipients: true },
+  });
+  assert.ok(completedPair.settledAt && completedPair.resumeRunId);
+  assert.deepEqual(queued.slice(pending), [completedPair.resumeRunId]);
+  assert.deepEqual(completedPair.recipients.map((r) => r.state), ["replied"]);
+  const receipts = await prisma.message.findMany({
+    where: { threadId: leadMain, replyToMessageId: original.id, role: "user" },
+    select: { id: true, runId: true, blocks: true },
+  });
+  assert.equal(receipts.length, 1);
+  const receipt = receipts[0]!;
+  assert.equal(receipt.id, completedPair.recipients[0]!.answerMessageId);
+  assert.equal(receipt.runId, completedPair.resumeRunId);
+  assert.ok(Array.isArray(receipt.blocks) && receipt.blocks.length === 1);
+  assert.deepEqual(receipt.blocks[0], {
+    kind: "bot_message_received",
+    fromBotId: scout.id,
+    fromBotName: scout.name,
+    intent: "result",
+    text: JSON.stringify({ mode: "SOLO_PRUEBA", bytes: size, sha256: whole }),
+    hop: 2,
+    returnToMessageId: (await prisma.message.findFirstOrThrow({
+      where: { runId: pair.turn.id, threadId: pair.turn.threadId, role: "bot" },
+      orderBy: { seq: "desc" },
+    })).id,
+  });
+  checks.push(
+    "the terminal return for a private reel sends one measurement to the original message and queues exactly one synthetic sender turn after replay",
   );
 
   const result = { passed: true, checks, productionAccess: false };
