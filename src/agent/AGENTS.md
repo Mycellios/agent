@@ -1798,6 +1798,11 @@
   Verify adapters/core bot-messages, group-mentions, message-visibility, thread-target,
   AwaitingReplies, CollaborationMarker, GroupPanel and SendToGroup tests and
   `node --import tsx scripts/verify-mico-requests-db.ts`.
+  The isolated database check uses `inspectPrivateReel` only with a host-supplied test
+  policy. It verifies the active lease, both private messages and bounded ZIP parts,
+  and returns only a size and digest. Keep it out of the executor and tool catalog.
+  Stores without `getBounded` cannot inspect a transfer. Never fall back to an
+  unbounded read or settle the sender's request from this check.
 
 - Group shared folders follow specs/group-shared-folders/spec.md (the reference product is a
   behavior reference only): up to 8 folders per group, chosen only with Desktop's native picker

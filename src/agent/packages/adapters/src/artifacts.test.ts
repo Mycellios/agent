@@ -8,13 +8,64 @@ import { afterEach, describe, expect, it } from "vitest";
 import { LocalArtifactStore } from "./artifacts.js";
 
 const dirs: string[] = [];
-const context = { spaceId: "space-1" } as never;
+const context = { spaceId: "space-1", signal: new AbortController().signal } as never;
 
 afterEach(async () => {
   await Promise.all(dirs.splice(0).map((dir) => rm(dir, { recursive: true, force: true })));
 });
 
 describe("LocalArtifactStore", () => {
+  it("checks the byte limit before opening a file", async () => {
+    const store = new LocalArtifactStore("unused");
+    for (const limit of [0, -1, NaN, Infinity, 1.5, Number.MAX_SAFE_INTEGER + 1])
+      await expect(store.getBounded("missing", context, limit)).rejects.toThrow(RangeError);
+  });
+
+  it("honors cancellation before opening the file for a bounded read", async () => {
+    const store = new LocalArtifactStore("unused");
+    const signal = AbortSignal.abort(new Error("already cancelled"));
+    await expect(
+      store.getBounded("missing", { spaceId: "space-1", signal } as never, 1),
+    ).rejects.toThrow("already cancelled");
+  });
+
+  it("does not return sealed data after cancellation during key lookup", async () => {
+    const root = await mkdtemp(path.join(tmpdir(), "mycellios-artifacts-"));
+    dirs.push(root);
+    const keys = memoryKeys();
+    const stop = new AbortController();
+    const store = new LocalArtifactStore(root, {
+      encryptWrites: true,
+      current: (spaceId) => keys.current(spaceId),
+      byId: async (id) => {
+        stop.abort();
+        return keys.byId(id);
+      },
+    });
+    const { id } = await store.put(
+      { name: "sealed", mimeType: "application/octet-stream", bytes: Buffer.alloc(128 * 1024) },
+      context,
+    );
+    const stopped = { spaceId: "space-1", signal: stop.signal } as never;
+    await expect(store.getBounded(id, stopped, 128 * 1024)).rejects.toThrow(/abort/i);
+    expect(stop.signal.aborted).toBe(true);
+    expect(await store.get(id, context)).toHaveLength(128 * 1024);
+  });
+
+  it.each([false, true])("limits plaintext bytes with encryption=%s", async (encrypt) => {
+    const root = await mkdtemp(path.join(tmpdir(), "mycellios-artifacts-"));
+    dirs.push(root);
+    const store = new LocalArtifactStore(root, encrypt ? memoryKeys() : undefined);
+    const bytes = Buffer.alloc(8 * 1024 * 1024, 65);
+    const { id } = await store.put(
+      { name: "attachment.bin", mimeType: "application/octet-stream", bytes },
+      context,
+    );
+    expect(bytes.equals(await store.getBounded(id, context, bytes.length))).toBe(true);
+    await expect(store.getBounded(id, context, bytes.length - 1)).rejects.toThrow(/exceeds/);
+    expect(bytes.equals(await store.get(id, context))).toBe(true);
+  });
+
   it("creates artifact files with owner-only permissions", async () => {
     const root = await mkdtemp(path.join(tmpdir(), "mycellios-artifacts-"));
     dirs.push(root);
@@ -44,6 +95,7 @@ describe("LocalArtifactStore", () => {
     await symlink(target, file);
 
     await expect(store.get(stored.id, context)).rejects.toThrow();
+    await expect(store.getBounded(stored.id, context, 100)).rejects.toThrow();
   });
 });
 
@@ -216,5 +268,6 @@ describe("LocalArtifactStore with content keys", () => {
     sealed[sealed.length - 1]! ^= 1;
     await writeFile(file, sealed);
     await expect(store.get(stored.id, context)).rejects.toThrow(/authentication/);
+    await expect(store.getBounded(stored.id, context, 6)).rejects.toThrow(/authentication/);
   });
 });

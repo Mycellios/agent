@@ -25,6 +25,28 @@ const HEAD_BYTES = 512;
 
 export type ArtifactKeys = Pick<ContentKeyRing, "current" | "byId" | "encryptWrites">;
 
+export function checkArtifactLimit(maxBytes: number) {
+  if (!Number.isSafeInteger(maxBytes) || maxBytes <= 0)
+    throw new RangeError("Invalid artifact byte limit");
+}
+
+export async function collectArtifact(chunks: AsyncIterable<Uint8Array>, maxBytes: number) {
+  let size = 0;
+  const parts: Uint8Array[] = [];
+  for await (const part of chunks) {
+    size += part.byteLength;
+    if (size > maxBytes) throw new RangeError("Artifact exceeds byte limit");
+    parts.push(part);
+  }
+  const bytes = new Uint8Array(size);
+  let offset = 0;
+  for (const part of parts) {
+    bytes.set(part, offset);
+    offset += part.byteLength;
+  }
+  return bytes;
+}
+
 async function* once(bytes: Uint8Array) {
   yield bytes;
 }
@@ -113,15 +135,38 @@ export class LocalArtifactStore implements ArtifactStore {
   }
 
   async get(id: string, context: AdapterContext) {
+    return this.read(id, context);
+  }
+
+  async getBounded(id: string, context: AdapterContext, maxBytes: number) {
+    checkArtifactLimit(maxBytes);
+    context.signal.throwIfAborted();
+    const bytes = await this.read(id, context, maxBytes);
+    context.signal.throwIfAborted();
+    return bytes;
+  }
+
+  private async read(id: string, context: AdapterContext, maxBytes?: number) {
+    const signal = maxBytes === undefined ? undefined : context.signal;
     const handle = await open(this.file(context.spaceId, id), constants.O_RDONLY | O_NOFOLLOW);
     try {
-      if (!isSealedArtifact(await readHead(handle))) return new Uint8Array(await handle.readFile());
+      signal?.throwIfAborted();
+      if (!isSealedArtifact(await readHead(handle))) {
+        if (maxBytes === undefined) return new Uint8Array(await handle.readFile());
+        if ((await handle.stat()).size > maxBytes)
+          throw new RangeError("Artifact exceeds byte limit");
+        // Inclusive end allows one extra byte to detect growth since stat.
+        return await collectArtifact(
+          handle.createReadStream({ start: 0, end: maxBytes, autoClose: false, signal }),
+          maxBytes,
+        );
+      }
       if (!this.keys) throw new Error("Artifact is encrypted but no content keys are configured");
-      const parts: Buffer[] = [];
-      const stream = handle.createReadStream({ start: 0, autoClose: false });
-      for await (const part of openArtifact(this.keyIn(context.spaceId), id, stream))
-        parts.push(part);
-      return new Uint8Array(Buffer.concat(parts));
+      const stream = handle.createReadStream({ start: 0, autoClose: false, signal });
+      return await collectArtifact(
+        openArtifact(this.keyIn(context.spaceId), id, stream),
+        maxBytes ?? Infinity,
+      );
     } finally {
       await handle.close();
     }
