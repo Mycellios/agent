@@ -28,6 +28,7 @@ export interface SandboxProviderOptions {
   railwaySandboxRegion?: string;
   boatApiKey?: string;
   boatApiUrl?: string;
+  boatBudgetPolicy?: string;
   dataDir?: string;
 }
 
@@ -66,7 +67,11 @@ export function createSandboxProvider(kind: string, opts: SandboxProviderOptions
       });
     case "boat":
       if (!opts.boatApiKey?.trim()) return missingRemoteKey("boat", "BOAT_API_KEY");
-      return new BoatSandboxProvider({ apiKey: opts.boatApiKey, apiUrl: opts.boatApiUrl });
+      return new BoatSandboxProvider({
+        apiKey: opts.boatApiKey,
+        apiUrl: opts.boatApiUrl,
+        budgetPolicy: opts.boatBudgetPolicy,
+      });
     case "railway":
       if (!opts.railwayApiToken?.trim()) return missingRemoteKey("railway", "RAILWAY_API_TOKEN");
       if (!opts.railwayEnvironmentId?.trim())
