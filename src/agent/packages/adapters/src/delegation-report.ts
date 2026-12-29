@@ -8,6 +8,9 @@ import type { MessageBlock } from "@mycellios/contracts";
  */
 
 const SPANISH_PUNCTUATION = /[¿¡]/u;
+// The panel's own Spanish suggestions are imperatives, often without a question mark.
+const SPANISH_PANEL_REQUEST =
+  /^\s*(?:(?:crea|genera|actualiza) (?:un|el) (?:panel|informe)|actualiza el elemento .+? del panel|usa la herramienta dashboard)\b/iu;
 const SPANISH_CUE = /\b(?:dime|dame|puedes|podr[ií]as|puedo|necesito|tengo|quiero|haz(?:lo)?|resuelve|encarga|comprueba|ay[uú]dame|env[ií]ame|cu[aá]ndo|cu[aá]l|quieres|borrador|fecha|el plan|espa[nñ]ol|pendientes?)\b/iu;
 const SPANISH_WORDS =
   /\b(?:el|la|los|las|que|de|del|por|para|con|una?|es|est[aá]|haz|hazlo|todo|todos|pendiente|pendientes|resuelve|puedes|mira|revisa|tengo|necesito|quiero|ahora|cuando|esto|eso)\b/giu;
@@ -15,7 +18,7 @@ const SPANISH_WORDS =
 /** Whether the person's own request reads as Spanish; anything else gets English. */
 export function requestReadsSpanish(text: string): boolean {
   const sample = text.slice(0, 2_000);
-  if (SPANISH_PUNCTUATION.test(sample)) return true;
+  if (SPANISH_PUNCTUATION.test(sample) || SPANISH_PANEL_REQUEST.test(sample)) return true;
   return SPANISH_CUE.test(sample) && new Set(sample.toLowerCase().match(SPANISH_WORDS)).size >= 2;
 }
 

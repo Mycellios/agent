@@ -119,7 +119,7 @@ export function DashboardWorkspace(props: Props) {
         const file = await client.artifacts.getById({ artifactId: ref.id });
         if (file.botId !== ref.botId || file.id !== ref.id)
           throw Error("Dashboard version mismatch");
-        return readDashboardSnapshot(file.contentBase64);
+        return { ...readDashboardSnapshot(file.contentBase64), runId: file.runId };
       },
     })),
   });
@@ -294,6 +294,46 @@ export function DashboardWorkspace(props: Props) {
     () => selected?.content.kind === "markdown" ? resolveDashboardBoard(selected.content) : undefined,
     [selected?.content],
   );
+  const printBoard = useRef<(() => void) | null>(null);
+  // Only follow a newly created dashboard from our own confirmed side-chat send.
+  // A background routine, another conversation or an old version must never switch tabs.
+  const [requested, setRequested] = useState<{
+    runId: string;
+    botId: string;
+    threadId: string;
+    task?: string;
+    scope: string;
+    tab: string;
+  }>();
+  useEffect(() => {
+    if (!requested) return;
+    if (
+      !chat ||
+      requested.scope !== scope ||
+      requested.tab !== tab ||
+      requested.botId !== chat.botId ||
+      requested.task !== chat.task ||
+      chat.fresh
+    ) {
+      setRequested(undefined);
+      return;
+    }
+    const created = refs.find((ref, index) => {
+      if (ref.version !== 1 || ref.botId !== requested.botId || ref.threadId !== requested.threadId)
+        return false;
+      const result = versions[index]?.data;
+      return (
+        result?.runId === requested.runId &&
+        result.content.kind === "markdown" &&
+        !!resolveDashboardBoard(result.content)
+      );
+    });
+    if (created) {
+      setRequested(undefined);
+      select(created.familyId);
+    }
+  }, [requested, scope, tab, chat, refs, versions]);
+
   // Seed from the listing, before individual report snapshots finish loading.
   const [seenFamilies, setSeenFamilies] = useState<Set<string>>();
   const selectedFamily = selected?.familyId;
@@ -448,7 +488,7 @@ export function DashboardWorkspace(props: Props) {
     setChat({
       ...chat,
       botId,
-      prompt: t`Create a complete dashboard with filters, metrics, charts and next steps. Use real data and ask if anything is missing. Check dashboard help first. If boards are unavailable, save a Markdown report with a category column and plain numeric columns in a table. Topic:` + " ",
+      prompt: t`Create a complete dashboard with filters, metrics, charts and a data table. Use real data and ask me for anything missing.`,
     });
     setOpen(true);
   }
@@ -506,6 +546,19 @@ export function DashboardWorkspace(props: Props) {
               >{t`Move later`}</DropdownMenuItem>
               <DropdownMenuItem onClick={() => closeTab(id)}>{t`Close tab`}</DropdownMenuItem>
             </>
+          )}
+          {index === undefined && item === selected && board && (
+            <DropdownMenuItem
+              onClick={() => {
+                // Let the menu close and return focus before opening the system dialog.
+                const print = printBoard.current;
+                requestAnimationFrame(() => {
+                  if (print && printBoard.current === print) print();
+                });
+              }}
+            >
+              {t`Print view or save as PDF`}
+            </DropdownMenuItem>
           )}
           <DropdownMenuItem onClick={() => ask(trigger(), item)}>{t`Talk to its Mico`}</DropdownMenuItem>
           {item.content.kind !== "live" && (
@@ -915,7 +968,12 @@ export function DashboardWorkspace(props: Props) {
                     )}
                 </header>
                 {selected.content.kind === "markdown" && board && (
-                  <DashboardBoard key={selected.id} board={board} />
+                  <DashboardBoard
+                    key={selected.id}
+                    board={board}
+                    report={selected}
+                    printRef={printBoard}
+                  />
                 )}
                 <ReportReply
                   item={selected}
@@ -970,6 +1028,12 @@ export function DashboardWorkspace(props: Props) {
       </Dialog>
     </section>
     {chat && <DashboardChat {...props} target={chat} open={open} onClose={fold} onSelect={setChat}
+      onSent={(runId, threadId) => {
+        setRequested({
+          runId, threadId, botId: chat.botId, scope, tab,
+          task: chat.fresh ? threadId : chat.task,
+        });
+      }}
       onActivity={() => {
         void cache.invalidateQueries({ queryKey: ["dashboard", scope] });
         void cache.invalidateQueries({ queryKey: ["dashboard-readings", scope] });

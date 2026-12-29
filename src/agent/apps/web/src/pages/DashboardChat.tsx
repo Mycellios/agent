@@ -25,7 +25,7 @@ import { useQuery } from "@tanstack/react-query";
 import { ArrowLeft, Check, ChevronDown, PanelRightClose, SquarePen } from "lucide-react";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { SideMessages } from "../components/SideConversationView";
-import { appendComposerDraft, setComposerUnsavedWork } from "../lib/composer-draft";
+import { appendComposerDraft, readComposerDraft, setComposerUnsavedWork } from "../lib/composer-draft";
 import { getResponseStreamingEnabled } from "../lib/response-streaming";
 import { ReviewWorkspaceProvider } from "../lib/review-workspace";
 import { createSpaceRpc, type RpcClient } from "../lib/rpc";
@@ -66,6 +66,7 @@ type Props = DashboardChatProps & {
   onClose: () => void;
   onSelect: (next: DashboardChatTarget) => void;
   onActivity: () => void;
+  onSent: (runId: string, threadId: string) => void;
 };
 
 export function DashboardChat(props: Props) {
@@ -306,7 +307,12 @@ function Conversation(
   useEffect(() => {
     if (!ready || failed || !target.prompt || consumed.current === target) return;
     consumed.current = target;
-    appendComposerDraft(draftKey, target.prompt);
+    // Reopening a suggestion must not duplicate it or replace the user's topic.
+    const prompt = target.prompt.trim();
+    const draft = readComposerDraft(draftKey);
+    if (!draft.split("\n\n").some((paragraph) => paragraph.startsWith(prompt))) {
+      appendComposerDraft(draftKey, prompt);
+    }
   }, [ready, failed, target, draftKey]);
   useEffect(() => {
     if (fresh) return;

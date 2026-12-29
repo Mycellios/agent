@@ -30,6 +30,7 @@ export function DashboardComposer({
   enterToSend = true,
   bind,
   onCreated,
+  onSent,
   onSettings,
 }: {
   client: RpcClient;
@@ -43,6 +44,7 @@ export function DashboardComposer({
   enterToSend?: boolean;
   bind: (thread: string) => RpcClient;
   onCreated: (thread: string) => void;
+  onSent: (runId: string, threadId: string) => void;
   onSettings?: () => void;
 }) {
   const { t } = useLingui();
@@ -146,8 +148,10 @@ export function DashboardComposer({
             mentions: plan.mentionPayload.length ? plan.mentionPayload : undefined,
             artifactIds: artifactIds.length ? artifactIds : undefined,
           };
-          if (!fresh) await client.threads.send({ botId, ...message });
-          else {
+          if (!fresh) {
+            const sent = await client.threads.send({ botId, ...message });
+            if (mounted.current && snapshot) onSent(sent.runId, snapshot.threadId);
+          } else {
             const requestScope = JSON.stringify(["dashboard", scope, botId]);
             const result = await sendFirstMessage({
               botId,
@@ -167,7 +171,10 @@ export function DashboardComposer({
               );
               writeComposerDraft(`bot:${botId}:task:${result.threadId}`, text);
             }
-            if (mounted.current) onCreated(result.threadId);
+            if (mounted.current) {
+              if (result.status === "sent") onSent(result.runId, result.threadId);
+              onCreated(result.threadId);
+            }
           }
           const sent = new Set(files.map(file => file.id));
           draftAttachments.update(attachmentKey, current => current.filter(file => !sent.has(file.id)));

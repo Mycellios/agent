@@ -242,12 +242,21 @@
   Keep panel versions bound to the original run, Mico, conversation, owner and Space.
   Complete dashboards use one Markdown report with a validated board of shared
   datasets and widgets. Filters affect only the viewer. Static shares show the
-  full saved version. Check dashboard-board.test.ts and the --board-only mode
-  of scripts/verify-dashboard-ui.mjs for filtering, CSV and older table reports.
+  saved version without viewer filters, respecting the authored column order and
+  row limits. Do not infer sums from identifiers, years, percentages or totals.
+  For previous-period comparisons with a groupBy field, aggregate filtered rows
+  per period in first-seen order. Without groupBy, compare adjacent rows.
+  Use the same signed bar ranges for interactive charts and frozen reports.
+  Check dashboard-board.test.ts and the --board-only mode of scripts/verify-dashboard-ui.mjs
+  for comparisons, targets, filtered series, keyboard navigation, CSV and older reports.
   The Dashboard uses the existing private chat and composer. Resolve card actions
   against the original Mico and conversation in the current Space. Never redirect
   a missing source to another chat or send a suggested draft automatically.
   Preserve the conversation and board state when folding chat or switching mobile views.
+  Follow a new board only for a confirmed send in this same Space, Mico,
+  conversation, tab and run. A background update must not take over the view.
+  Print only the requested board with the current filters and table order, across
+  all its pages. Exclude the private chat, feedback drafts and surrounding shell.
   Only the owner shares a fixed report version through the artifact controls. Live
   counts for messages, completed runs, model calls and open task chats refresh
   without model calls or shell commands. Keep the dashboard snapshot header
@@ -267,7 +276,8 @@
   motion. Empty-panel suggestions only prefill a draft. Keep sample data in QA.
   Keep the selected interval when expanding charts. Compute the change, mean
   and maximum from non-null observations in the inclusive range of the primary
-  series. Show no statistics for fewer than two values.
+  series. Expanded multi-series board charts compute that same interval for
+  each series. Show no statistics for fewer than two values.
   Check both dashboard.test.ts suites, dashboard-layout.test.ts,
   dashboard-interval.test.ts, artifact-shares
   and node scripts/verify-dashboard-ui.mjs. Run npx tsx scripts/verify-dashboard-db.ts

@@ -22834,8 +22834,8 @@ msgid "New dashboard"
 msgstr "Nuevo panel"
 
 #: src/pages/DashboardWorkspace.tsx
-msgid "Create a complete dashboard with filters, metrics, charts and next steps. Use real data and ask if anything is missing. Check dashboard help first. If boards are unavailable, save a Markdown report with a category column and plain numeric columns in a table. Topic:"
-msgstr "Crea un panel completo con filtros, métricas, gráficos y próximos pasos. Usa datos reales y pregúntame si falta algo. Consulta la ayuda de dashboard. Si no admite paneles completos, guarda un informe Markdown con una tabla de categorías y cifras sin formato. Tema:"
+msgid "Create a complete dashboard with filters, metrics, charts and a data table. Use real data and ask me for anything missing."
+msgstr "Crea un panel completo con filtros, métricas, gráficos y una tabla de datos. Usa datos reales y pregúntame si falta algo."
 
 #: src/pages/DashboardBoard.tsx
 msgid "Search board data"
@@ -22864,3 +22864,35 @@ msgstr "{first}–{last} de {total} filas"
 #: src/pages/DashboardBoard.tsx
 msgid "Export CSV"
 msgstr "Exportar CSV"
+
+#: src/pages/DashboardBoard.tsx
+msgid "Fewer filters"
+msgstr "Menos filtros"
+
+#: src/pages/DashboardBoard.tsx
+msgid "More filters"
+msgstr "Más filtros"
+
+#: src/pages/DashboardBoard.tsx
+msgid "vs. previous"
+msgstr "frente al valor anterior"
+
+#: src/pages/DashboardBoard.tsx
+msgid "vs. reference"
+msgstr "frente a la referencia"
+
+#: src/pages/DashboardBoard.tsx
+msgid "Worsened"
+msgstr "Empeora"
+
+#: src/pages/DashboardBoard.tsx
+msgid "No target"
+msgstr "Sin objetivo"
+
+#: src/pages/DashboardChart.tsx
+msgid "Series for interval statistics"
+msgstr "Serie para las estadísticas del intervalo"
+
+#: src/pages/DashboardWorkspace.tsx
+msgid "Print view or save as PDF"
+msgstr "Imprimir vista o guardar en PDF"
