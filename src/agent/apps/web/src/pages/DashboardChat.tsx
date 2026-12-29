@@ -1,10 +1,14 @@
 import { useLingui } from "@lingui/react/macro";
 import type { ThreadSnapshot } from "@mycellios/contracts";
 import {
+  abortableDelay,
   answerableAskMessageIds,
+  createRefreshCoalescer,
   dismissableAskMessageIds,
   isRunTerminalEvent,
   isRunWorking,
+  isRetryableError,
+  retryDelayMs,
   runThreadSubscription,
   withLiveStreamingProgress,
 } from "@mycellios/core";
@@ -19,13 +23,14 @@ import {
 } from "@mycellios/ui-web";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowLeft, Check, ChevronDown, PanelRightClose, SquarePen } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { SideMessages } from "../components/SideConversationView";
-import { appendComposerDraft } from "../lib/composer-draft";
+import { appendComposerDraft, setComposerUnsavedWork } from "../lib/composer-draft";
 import { getResponseStreamingEnabled } from "../lib/response-streaming";
 import { ReviewWorkspaceProvider } from "../lib/review-workspace";
 import { createSpaceRpc, type RpcClient } from "../lib/rpc";
 import { SpaceRpcProvider, useBoundSpaceId } from "../lib/space-rpc";
+import { TaskThreadMismatch } from "../lib/task-thread-scope";
 import {
   activeThreadRuns,
   isThreadSnapshotEvent,
@@ -36,6 +41,7 @@ import {
 import { pickerConversations } from "../lib/thread-tabs";
 import { DashboardComposer } from "./DashboardComposer";
 import { ResizableSidePanel } from "./ResizableSidePanel";
+import type { PendingAttachment } from "./shell/chat-shared";
 
 export type DashboardChatTarget = {
   botId: string;
@@ -88,6 +94,39 @@ export function DashboardChat(props: Props) {
     () => (bindChat ? bindChat(botId, task) : createSpaceRpc(space, taskScope)),
     [space, botId, task, taskScope, bindChat],
   );
+  const [attachments, setAttachments] = useState<Record<string, PendingAttachment[]>>({});
+  const sends = useRef(new Set<string>());
+  const [sendingCount, setSendingCount] = useState(0);
+  const workGuard = useId();
+  const unsavedWork = sendingCount > 0 || Object.keys(attachments).length > 0;
+  useEffect(() => {
+    setComposerUnsavedWork(unsavedWork, workGuard);
+    return () => setComposerUnsavedWork(false, workGuard);
+  }, [unsavedWork, workGuard]);
+
+  const draftAttachments: DraftAttachments = {
+    files: attachments,
+    update(key, update) {
+      setAttachments(current => {
+        const next = { ...current };
+        const files = update(current[key] ?? []);
+        if (files.length) next[key] = files;
+        else delete next[key];
+        return next;
+      });
+    },
+    isSending: key => sends.current.has(key),
+    beginSend(key) {
+      if (sends.current.has(key)) return false;
+      sends.current.add(key);
+      setSendingCount(sends.current.size);
+      return true;
+    },
+    endSend(key) {
+      sends.current.delete(key);
+      setSendingCount(sends.current.size);
+    },
+  };
   const close = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     if (!open) return;
@@ -205,6 +244,7 @@ export function DashboardChat(props: Props) {
               <Conversation
                 {...props}
                 name={bot.name}
+                draftAttachments={draftAttachments}
                 client={bound}
                 bind={(thread) =>
                   bindChat
@@ -224,9 +264,18 @@ export function DashboardChat(props: Props) {
   );
 }
 
+export type DraftAttachments = {
+  files: Record<string, PendingAttachment[]>;
+  update: (key: string, update: (files: PendingAttachment[]) => PendingAttachment[]) => void;
+  isSending: (key: string) => boolean;
+  beginSend: (key: string) => boolean;
+  endSend: (key: string) => void;
+};
+
 function Conversation(
   props: Props & {
     name: string;
+    draftAttachments: DraftAttachments;
     bind: (thread: string) => RpcClient;
     onCreated: (thread: string) => void;
   },
@@ -262,6 +311,11 @@ function Conversation(
     const abort = new AbortController();
     const { signal } = abort;
     current.current = null;
+    const fail = () => {
+      if (signal.aborted) return;
+      setFailed(true);
+      abort.abort();
+    };
     let invalidate: number | undefined;
     function changed() {
       if (invalidate !== undefined) return;
@@ -271,7 +325,10 @@ function Conversation(
       }, 120);
     }
     const refresh = async () => {
-      const next = await client.threads.get({ botId }, { signal });
+      const next = await client.threads.get({ botId }, { signal }).catch(error => {
+        if (error instanceof TaskThreadMismatch || !isRetryableError(error)) fail();
+        throw error;
+      });
       if (signal.aborted) return null;
       const previous = current.current;
       if (
@@ -281,17 +338,27 @@ function Conversation(
         (source !== undefined && next.threadId !== source) ||
         (task !== undefined && next.threadId !== task) ||
         (previous && previous.threadId !== next.threadId)
-      )
-        throw Error("Conversation mismatch");
+      ) {
+        fail();
+        return null;
+      }
       const merged = reconcileRefreshedThread(previous, next, null, true).snapshot;
       commit(merged);
       return merged;
     };
-    const fail = () => {
-      if (signal.aborted) return;
-      setFailed(true);
-      abort.abort();
-    };
+    const refreshAfterEvent = createRefreshCoalescer(async () => {
+      let backoff = 250;
+      while (!signal.aborted) {
+        try {
+          await refresh();
+          return;
+        } catch (error) {
+          if (signal.aborted) return;
+          await abortableDelay(retryDelayMs(error, backoff), signal);
+          backoff = Math.min(backoff * 2, 5_000);
+        }
+      }
+    });
     // A failed admission must never fall back to another thread or retry indefinitely.
     void refresh()
       .then((initial) =>
@@ -322,13 +389,14 @@ function Conversation(
               changed();
             if (isRunTerminalEvent(event) || event.type === "run.waiting_input") {
               changed();
-              void refresh().catch(fail);
+              void refreshAfterEvent.invalidate();
             }
           },
         }),
       )
       .then(fail, fail);
     return () => {
+      refreshAfterEvent.dispose();
       abort.abort();
       if (invalidate !== undefined) {
         window.clearTimeout(invalidate);
@@ -336,10 +404,40 @@ function Conversation(
       }
     };
   }, [client, botId, source, task, fresh, attempt]);
+  const threadId = failed ? undefined : snapshot?.threadId;
+  const newestReply = snapshot?.messages.findLast(
+    message => message.role === "bot" && !message.progress && !message.id.startsWith("progress:"),
+  )?.id;
+  const scheduleRead = useRef<() => void>(() => {});
   useEffect(() => {
-    if (open && snapshot && document.visibilityState === "visible" && document.hasFocus())
-      void client.threads.markRead({ botId }).catch(() => {});
-  }, [client, botId, open, snapshot?.threadId]);
+    if (!open || !threadId) return;
+    const abort = new AbortController();
+    const visible = () => document.visibilityState === "visible" && document.hasFocus();
+    const reads = createRefreshCoalescer(async () => {
+      if (visible()) await client.threads.markRead({ botId }, { signal: abort.signal });
+    });
+    let timer: number | undefined;
+    const markVisible = () => {
+      if (!visible() || timer !== undefined) return;
+      timer = window.setTimeout(() => {
+        timer = undefined;
+        void reads.invalidate().catch(() => {});
+      }, 120);
+    };
+    scheduleRead.current = markVisible;
+    markVisible();
+    window.addEventListener("focus", markVisible);
+    document.addEventListener("visibilitychange", markVisible);
+    return () => {
+      scheduleRead.current = () => {};
+      window.clearTimeout(timer);
+      reads.dispose();
+      abort.abort();
+      window.removeEventListener("focus", markVisible);
+      document.removeEventListener("visibilitychange", markVisible);
+    };
+  }, [client, botId, open, threadId]);
+  useEffect(() => scheduleRead.current(), [newestReply]);
   useEffect(() => {
     const el = scroller.current;
     if (open && el && follow.current) el.scrollTop = el.scrollHeight;
@@ -417,6 +515,7 @@ function Conversation(
             {snapshot && (
               <SideMessages
                 snapshot={snapshot}
+                actions={{ client, botId, task }}
                 answerable={answerableAskMessageIds(snapshot)}
                 dismissable={dismissableAskMessageIds(snapshot, owner)}
                 answer={async (message, text, username, dismiss) => {

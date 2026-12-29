@@ -32,23 +32,65 @@ const routine = { id: "weekly", name: "Resumen de lecturas", active: true, crons
 let family: string | undefined;
 function bindChat(botId: string, taskThreadId?: string) {
   const threadId = taskThreadId ?? "primary";
+  let cursor = 1;
+  let terminalRefreshFailed = false;
+  let finished = false;
+  const newMessages: { id: string; role: string; blocks: { kind: string; text: string }[] }[] = [];
   return {
     ...client,
+    artifacts: {
+      ...client.artifacts,
+      create: async () => ({ id: "fixture-attachment" }),
+    },
+    connections: {
+      begin: async () => ({ connectionId: "fixture" }),
+      complete: async () => ({ status: "connected" }),
+    },
+    onboarding: {
+      appConnected: async (input: unknown) => {
+        Object.assign(window, { panelAppConnection: { input, taskThreadId } });
+      },
+    },
+    mcp: {
+      assignments: {
+        approve: async (input: unknown) => {
+          Object.assign(window, { panelApproval: { input, taskThreadId } });
+        },
+      },
+    },
     threads: {
       queueState: async () => ({ messages: [] }),
       head: async () => ({ threadId, cursor: 1 }),
-      get: async () => ({
-        botId, threadId: document.body.dataset.mismatch ? "other" : threadId, cursor: 1,
-        messages: [
-          ...(!taskThreadId ? Array.from({ length: 30 }, (_, index) => ({
-            id: "earlier-" + index, role: "bot", blocks: [{ kind: "text", text: "Resumen de la edición " + (index + 1) }],
-          })) : []),
-          { id: "a", role: "user", blocks: [{ kind: "text", text: "¿Cómo va el boletín esta semana?" }] },
-          { id: "b", role: "bot", blocks: [{ kind: "text", text: "El domingo fue el día con más lecturas. He dejado el desglose en el panel." }] },
-        ],
-        activeRuns: [], run: null,
-      }),
-      markRead: async () => ({}),
+      get: async () => {
+        if (document.body.dataset.failChatRefresh && finished && !terminalRefreshFailed) {
+          terminalRefreshFailed = true;
+          throw new TypeError("Fixture connection lost");
+        }
+        return {
+          botId, threadId: document.body.dataset.mismatch ? "other" : threadId, cursor,
+          messages: [
+            ...(!taskThreadId ? Array.from({ length: 30 }, (_, index) => ({
+              id: "earlier-" + index, role: "bot", blocks: [{ kind: "text", text: "Resumen de la edición " + (index + 1) }],
+            })) : []),
+            { id: "a", role: "user", blocks: [{ kind: "text", text: "¿Cómo va el boletín esta semana?" }] },
+            { id: "b", role: "bot", blocks: [{ kind: "text", text: "El domingo fue el día con más lecturas. He dejado el desglose en el panel." }] },
+            ...(taskThreadId === "original" ? [{
+              id: "actions", threadId, role: "bot", blocks: [
+                { kind: "app_connect", connectorId: "fixture", provider: "fixture", name: "Fixture app", description: "Connect the fixture app.", logo: null, status: "pending" },
+                { kind: "mcp_approval", serverId: "fixture", name: "Fixture server", transport: "http", endpoint: null, needsOAuth: false, status: "pending" },
+                { kind: "import_setup", items: [] },
+              ],
+            }] : []),
+            ...(finished ? [{ id: "finished", role: "bot", blocks: [{ kind: "text", text: "Boletín actualizado." }] }] : []),
+            ...newMessages,
+          ],
+          activeRuns: [], run: null,
+        };
+      },
+      markRead: async () => {
+        document.body.dataset.chatReads = String(Number(document.body.dataset.chatReads ?? 0) + 1);
+        return {};
+      },
       subscribe: async function* (_: unknown, { signal }: { signal: AbortSignal }) {
         await new Promise<void>(resolve => {
           signal.addEventListener("abort", () => resolve(), { once: true });
@@ -63,7 +105,25 @@ function bindChat(botId: string, taskThreadId?: string) {
             resolve();
           } });
         });
-        if (!signal.aborted) yield { type: "agent.tool.completed", seq: 3, threadId, payload: { name: "dashboard", outcome: "succeeded" }, runId: "turn" };
+        if (signal.aborted) return;
+        yield { type: "agent.tool.completed", seq: 3, threadId, payload: { name: "dashboard", outcome: "succeeded" }, runId: "turn" };
+        cursor = 4;
+        finished = true;
+        yield { type: "run.completed", seq: cursor, threadId, payload: {}, runId: "turn" };
+        for (const text of ["Nuevo mensaje visible.", "Nuevo mensaje al volver."]) {
+          await new Promise<void>(resolve => {
+            signal.addEventListener("abort", () => resolve(), { once: true });
+            Object.assign(window, { pushChatMessage: resolve });
+          });
+          if (signal.aborted) return;
+          cursor++;
+          const message = { id: String(cursor), role: "bot", blocks: [{ kind: "text", text }] };
+          newMessages.push(message);
+          yield { type: "thread.message.created", seq: cursor, threadId, payload: {
+            messageId: message.id, role: message.role, blocks: message.blocks,
+          } };
+        }
+        await new Promise<void>(resolve => signal.addEventListener("abort", () => resolve(), { once: true }));
       },
       send: async (input: object) => {
         Object.assign(window, { panelReply: { ...input, taskThreadId } });

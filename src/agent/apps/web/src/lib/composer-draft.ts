@@ -1,5 +1,5 @@
 /** Per-thread composer draft persistence (survives tab reloads and discards). */
-import { hasUnsavedEditorWork } from "./unsaved-editor-work";
+import { hasUnsavedEditorWork, setUnsavedEditorWork } from "./unsaved-editor-work";
 
 export const COMPOSER_DRAFT_STORAGE_PREFIX = "mycellios.composerDraft.";
 
@@ -55,8 +55,9 @@ let unsavedWork = false;
  * The shell reports work a reload would lose: a send (typed or spoken) until the server answers,
  * or picked attachments, which live only in memory.
  */
-export function setComposerUnsavedWork(pending: boolean): void {
-  unsavedWork = pending;
+export function setComposerUnsavedWork(pending: boolean, key?: string): void {
+  if (key !== undefined) setUnsavedEditorWork(key, pending);
+  else unsavedWork = pending;
 }
 
 /** A send waiting for its answer, or attachments that only exist in memory. */

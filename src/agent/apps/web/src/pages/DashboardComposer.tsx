@@ -15,8 +15,7 @@ import { canPrepareImage, prepareImage } from "../lib/prepare-image";
 import type { RpcClient } from "../lib/rpc";
 import { forgetNewConversationRequest, newConversationRequest } from "../lib/thread-tabs";
 import { errorText } from "../lib/user-error";
-import type { DashboardChatTarget } from "./DashboardChat";
-import type { PendingAttachment } from "./shell/chat-shared";
+import type { DashboardChatTarget, DraftAttachments } from "./DashboardChat";
 import { Composer } from "./shell/composer";
 
 export function DashboardComposer({
@@ -25,6 +24,7 @@ export function DashboardComposer({
   target,
   scope,
   draftKey,
+  draftAttachments,
   snapshot,
   running,
   enterToSend = true,
@@ -37,6 +37,7 @@ export function DashboardComposer({
   target: DashboardChatTarget;
   scope: string;
   draftKey: string;
+  draftAttachments: DraftAttachments;
   snapshot: ThreadSnapshot | null;
   running: boolean;
   enterToSend?: boolean;
@@ -47,9 +48,10 @@ export function DashboardComposer({
   const { t } = useLingui();
   const { botId, task, fresh } = target;
   const [dismissed, setDismissed] = useState<string>();
-  const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [files, setFiles] = useState<PendingAttachment[]>([]);
+  const attachmentKey = JSON.stringify([scope, botId, task ?? null, snapshot?.threadId ?? null]);
+  const files = draftAttachments.files[attachmentKey] ?? [];
+  const sending = draftAttachments.isSending(attachmentKey);
   const input = useRef<HTMLInputElement>(null);
   const mounted = useRef(false);
   useEffect(() => {
@@ -90,9 +92,9 @@ export function DashboardComposer({
       pendingAttachments={files}
       attachmentNotice={null}
       onAttachmentPick={(list) => {
-        if (!list?.length || sending) return false;
-        if (input.current) input.current.value = "";
+        if (!list?.length || draftAttachments.isSending(attachmentKey)) return false;
         const next = Array.from(list);
+        if (input.current) input.current.value = "";
         if (
           next.length + files.length > ATTACHMENT_MAX_COUNT ||
           next.some(
@@ -104,14 +106,12 @@ export function DashboardComposer({
           setError(t`Skipped ${next.map((file) => file.name).join(", ")}`);
           return false;
         }
-        setFiles((current) => [
-          ...current,
-          ...next.map((file) => ({ id: newClientId(), threadKey: draftKey, file })),
-        ]);
+        const picked = next.map((file) => ({ id: newClientId(), threadKey: draftKey, file }));
+        draftAttachments.update(attachmentKey, current => [...current, ...picked]);
         return true;
       }}
       onRemoveAttachment={(file) =>
-        setFiles((current) => current.filter((item) => item.id !== file.id))
+        draftAttachments.update(attachmentKey, current => current.filter(item => item.id !== file.id))
       }
       onStop={async () => {
         try {
@@ -121,10 +121,9 @@ export function DashboardComposer({
         }
       }}
       onSend={async (text, mentions, clientNonce, delivery) => {
-        if (sending || (!fresh && !snapshot)) return false;
+        if (!fresh && !snapshot) return false;
         const plan = resolveComposerSendPlan({ text, mentions, hasAttachments: !!files.length });
-        if (!plan.shouldSend) return false;
-        setSending(true);
+        if (!plan.shouldSend || !draftAttachments.beginSend(attachmentKey)) return false;
         setError(null);
         try {
           const artifactIds: string[] = [];
@@ -170,13 +169,14 @@ export function DashboardComposer({
             }
             if (mounted.current) onCreated(result.threadId);
           }
-          setFiles([]);
+          const sent = new Set(files.map(file => file.id));
+          draftAttachments.update(attachmentKey, current => current.filter(file => !sent.has(file.id)));
           return true;
         } catch (cause) {
           setError(errorText(cause, t`Could not send the message. Try again.`));
           return false;
         } finally {
-          setSending(false);
+          draftAttachments.endSend(attachmentKey);
         }
       }}
     />

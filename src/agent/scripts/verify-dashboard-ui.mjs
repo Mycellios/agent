@@ -308,7 +308,16 @@ try {
   browser = await chromium.launch({ executablePath });
   const errors = [];
   if (process.argv.includes("--chat-only")) {
+    const regressions = [];
     for (const width of [1366, 390]) {
+      const check = async (label, verify) => {
+        try { await verify(); }
+        catch (error) {
+          const failure = width + " " + label + " — " + error.message;
+          regressions.push(failure);
+          console.error(failure);
+        }
+      };
       const mobile = width === 390;
       const page = await browser.newPage({
         viewport: { width, height: 850 }, hasTouch: mobile,
@@ -334,13 +343,41 @@ try {
       await page.waitForFunction(() => document.querySelector(".rk-composer textarea")?.value.includes("dashboard"));
       assert.equal(await page.evaluate(() => window.panelReply), undefined);
       assert.equal(await chat.locator("[data-side-conversation]").getAttribute("data-side-conversation"), "original");
+      await check("scoped action cards and original chat link", async () => {
+        const approval = chat.getByTestId("mcp-approval-card");
+        await approval.getByRole("button", { name: "Approve", exact: true }).click({ timeout: 2500 });
+        assert.deepEqual(await page.evaluate(() => window.panelApproval), {
+          input: { botId: "mico", threadId: "original", serverId: "fixture" }, taskThreadId: "original",
+        });
+        const appCard = chat.getByRole("group", { name: "Fixture app connection" });
+        await appCard.getByRole("button", { name: "Authorize" }).click({ timeout: 2500 });
+        await page.waitForFunction(() => window.panelAppConnection, null, { timeout: 2500 });
+        assert.deepEqual(await page.evaluate(() => window.panelAppConnection), {
+          input: { botId: "mico", threadId: "original", messageId: "actions", connectorId: "fixture", provider: "fixture" },
+          taskThreadId: "original",
+        });
+        assert.equal(
+          await chat.getByRole("link", { name: "Open in the chat" }).getAttribute("href", { timeout: 2500 }),
+          "/app/mico?task=original&m=actions",
+        );
+      });
       await input.fill("Task draft");
+      await input.evaluate(element => {
+        const data = new DataTransfer();
+        data.items.add(new File(["Task notes"], "task-notes.txt", { type: "text/plain" }));
+        element.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true }));
+      });
+      await chat.getByText("task-notes.txt").waitFor();
       await input.press("Escape");
       await page.waitForFunction(() => document.activeElement?.closest("[data-panel-id]")?.dataset.panelId === "0");
       await action(1, "Talk to its Mico");
       await input.waitFor();
       assert.equal(await input.inputValue(), "");
       assert.equal(await chat.locator("[data-side-conversation]").getAttribute("data-side-conversation"), "main");
+      await check("attachment remains guarded in another chat", async () => {
+        assert.equal(await chat.getByText("task-notes.txt").count(), 0);
+        assert.equal(await page.evaluate(() => window.dispatchEvent(new Event("beforeunload", { cancelable: true }))), false);
+      });
       await input.fill("Main draft");
       const messages = chat.locator(".rk-scroll").first();
       await messages.evaluate(el => { el.scrollTop = 64; });
@@ -371,28 +408,69 @@ try {
         await grip.press("ArrowLeft");
         await page.waitForFunction(() => localStorage.getItem("mycellios:right-panel-width:dashboard") === "384");
       }
+      await input.press("Enter");
+      await page.waitForFunction(() => window.panelReply?.text === "Main draft");
+      assert.equal(await page.evaluate(() => window.panelReply.artifactIds), undefined);
       await chat.getByRole("button", { name: "Conversation history" }).click();
       await page.getByRole("menuitem", { name: "Boletín semanal" }).click();
       await page.waitForFunction(() => document.querySelector(".rk-composer textarea")?.value === "Task draft");
       await page.getByRole("menu").waitFor({ state: "hidden" });
+      await check("attachment restored after switching", () => chat.getByText("task-notes.txt").waitFor({ timeout: 2500 }));
       await page.screenshot({ path: path.join(output, width + "-chat.png"), animations: "disabled" });
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
       await input.press("Enter");
       await page.waitForFunction(() => window.panelReply?.taskThreadId === "original");
+      await check("only original chat receives attachment", async () => {
+        assert.deepEqual(await page.evaluate(() => window.panelReply.artifactIds), ["fixture-attachment"]);
+        await chat.getByText("task-notes.txt").waitFor({ state: "detached", timeout: 2500 });
+        assert.equal(await page.evaluate(() => window.dispatchEvent(new Event("beforeunload", { cancelable: true }))), true);
+      });
       await fold.click();
       await page.evaluate(() => window.streamTurn());
       await ask.press("Enter");
       await chat.getByText("Revisando el boletín…").waitFor();
-      await page.evaluate(() => window.finishTurn());
+      await page.evaluate(() => {
+        document.body.dataset.failChatRefresh = "1";
+        window.finishTurn();
+      });
       await page.locator('[data-panel-id="1"][data-version="changed"]').waitFor({ state: "attached" });
+      await check("transient refresh keeps the chat live", async () => {
+        assert.equal(await input.isVisible(), true);
+        await chat.getByText("Boletín actualizado.").waitFor({ timeout: 3500 });
+      });
+      await check("visible new messages and refocus update read state", async () => {
+        const reads = () => page.evaluate(() => Number(document.body.dataset.chatReads ?? 0));
+        const before = await reads();
+        await page.evaluate(() => window.pushChatMessage?.());
+        await chat.getByText("Nuevo mensaje visible.").waitFor({ timeout: 2500 });
+        await page.waitForFunction(n => Number(document.body.dataset.chatReads) > n, before, { timeout: 2500 });
+        const visible = await reads();
+        await page.evaluate(() => {
+          document.hasFocus = () => false;
+          window.pushChatMessage();
+        });
+        await chat.getByText("Nuevo mensaje al volver.").waitFor({ timeout: 2500 });
+        assert.equal(await reads(), visible);
+        await page.evaluate(() => {
+          document.hasFocus = () => true;
+          for (let i = 0; i < 6; i++) window.dispatchEvent(new Event("focus"));
+        });
+        await page.waitForFunction(n => Number(document.body.dataset.chatReads) > n, visible, { timeout: 2500 });
+        assert.equal(await reads(), visible + 1);
+      });
       await chat.getByRole("button", { name: "Choose Mico" }).click();
       await page.getByRole("menuitem", { name: "Leo" }).click();
       await input.waitFor();
       assert.equal(await input.inputValue(), "");
       await chat.getByRole("button", { name: "New conversation" }).click();
       await input.fill("New conversation");
+      await chat.locator('input[type="file"]').setInputFiles({
+        name: "new-notes.txt", mimeType: "text/plain", buffer: Buffer.from("New conversation notes"),
+      });
+      await chat.getByText("new-notes.txt").waitFor();
       await input.press("Enter");
       await page.waitForFunction(() => window.panelReply?.taskThreadId === "created" && window.panelReply.botId === "other");
+      assert.deepEqual(await page.evaluate(() => window.panelReply.artifactIds), ["fixture-attachment"]);
       await fold.click();
       await page.evaluate(() => { document.body.dataset.mismatch = "1"; });
       await action(0, "Request update");
@@ -413,7 +491,8 @@ try {
       await page.close();
     }
     assert.deepEqual(errors, []);
-    console.log("Dashboard chat OK · keyboard, focus, resize, drafts, source, history, refresh, new chat, retry");
+    assert.equal(regressions.length, 0, regressions.join("\n"));
+    console.log("Dashboard chat OK · desktop 1366 and mobile 390 · scoped actions, drafts and files, refresh recovery, read on focus");
   } else if(process.argv.includes("--sync-only")){
     const rows=new Map();
     async function device(width){

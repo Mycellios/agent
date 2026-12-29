@@ -10,7 +10,7 @@ import type { ArtifactTarget } from "../../lib/artifact-open";
 import { chartViewport } from "../../lib/chart-viewport";
 import { connectMcpOauth } from "../../lib/mcp-connect";
 import { importChunk, lazyComponent } from "../../lib/preload-recovery";
-import { rpc } from "../../lib/rpc";
+import { rpc, type RpcClient } from "../../lib/rpc";
 import { useArtifactImage } from "../../lib/use-artifact-image";
 import { errorText } from "../../lib/user-error";
 
@@ -157,6 +157,7 @@ export function AppConnectCard(props: {
   botId: string;
   threadId: string;
   messageId?: string;
+  client?: RpcClient;
   block: Extract<MessageBlock, { kind: "app_connect" }>;
 }) {
   if (isComposioConnectBlock(props.block)) {
@@ -174,10 +175,12 @@ function ManagedAppConnectCard({
   threadId,
   messageId,
   block,
+  client = rpc,
 }: {
   botId: string;
   threadId: string;
   messageId?: string;
+  client?: RpcClient;
   block: Extract<MessageBlock, { kind: "app_connect" }>;
 }) {
   const { t } = useLingui();
@@ -195,7 +198,7 @@ function ManagedAppConnectCard({
     setBusy(true);
     setError(null);
     try {
-      const started = await rpc.connections.begin({
+      const started = await client.connections.begin({
         connectorId: block.connectorId,
         provider: block.provider,
         displayName: block.name,
@@ -205,13 +208,13 @@ function ManagedAppConnectCard({
       }
       const result = await waitForConnection(
         started.connectionId,
-        (input) => rpc.connections.complete(input, { signal: controller.signal }),
+        (input) => client.connections.complete(input, { signal: controller.signal }),
         { signal: controller.signal, attempts: 60 },
       );
       if (result.status === "aborted") return;
       if (result.status === "connected") {
         setLocalStatus("connected");
-        await rpc.onboarding
+        await client.onboarding
           .appConnected(appConnectedInput(botId, threadId, block, messageId))
           .catch(() => undefined);
         return;
@@ -359,9 +362,11 @@ export function McpApprovalCard({
   botId,
   threadId,
   block,
+  client = rpc,
 }: {
   botId: string | undefined;
   threadId: string | undefined;
+  client?: RpcClient;
   block: Extract<MessageBlock, { kind: "mcp_approval" }>;
 }) {
   const { t } = useLingui();
@@ -391,13 +396,13 @@ export function McpApprovalCard({
     setError(null);
     try {
       if (needsOAuth) {
-        const result = await connectMcpOauth(serverId);
+        const result = await connectMcpOauth(serverId, client);
         if (result === "cancelled") {
           setLocalStatus("pending");
           return;
         }
       }
-      await rpc.mcp.assignments.approve({ botId, serverId, threadId });
+      await client.mcp.assignments.approve({ botId, serverId, threadId });
       setLocalStatus("connected");
     } catch (err) {
       setError(errorText(err, t`Could not approve this server`));
@@ -413,7 +418,7 @@ export function McpApprovalCard({
     setError(null);
     try {
       if (botId) {
-        await rpc.mcp.assignments.dismiss({ botId, serverId, threadId });
+        await client.mcp.assignments.dismiss({ botId, serverId, threadId });
       }
       setLocalStatus("dismissed");
     } catch (err) {
