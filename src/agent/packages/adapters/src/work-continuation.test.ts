@@ -213,6 +213,38 @@ it("honors the opt-out without losing plan tracking, finished commands or the re
   for (let n = 0; n < 4; n++) await request.executeTool!("shell", {}, String(n));
   expect(executeTool).toHaveBeenCalledTimes(3);
 });
+it("continues generic prompts across plan updates when the completion reviewer is unavailable", async () => {
+  const state = new WorkContinuation();
+  const request = withWorkContinuation(closingRequest({ prompt: "Verify it", history: [], finishCheck: "interactive" }), state);
+  const evaluate = vi.fn().mockRejectedValueOnce(new Error("timeout")).mockResolvedValueOnce("invalid");
+  const options = { request, evaluate, signal: new AbortController().signal, tools: () => [] };
+  for (const [status, answer] of [["pending", "¿Quieres que continúe?"], ["running", "Should I continue?"]] as const) {
+    state.update(plan(status));
+    expect(await state.finish(answer, () => state.review(answer, options))).toContain("Pending steps");
+  }
+  expect(state.snapshot().questionChecked).not.toBe(true);
+  expect(await state.finish("¿Continúo?", async () => ({ verdict: "hold" }))).toBeUndefined();
+  expect(await state.finish("Necesito tu autorización.\n¿Continúo?", async () => undefined)).toBeUndefined();
+  expect(await state.finish("¿Continúo con el despliegue?", async () => undefined)).toBeUndefined();
+  expect(await state.finish("¿Autorizas el pago?\n¿Continúo?", async () => undefined)).toBeUndefined();
+  expect(state.snapshot().count).toBe(2);
+});
+it("continues a bare invitation directly without spending a question review", async () => {
+  const state = new WorkContinuation();
+  withWorkContinuation(closingRequest({ finishCheck: "interactive" }), state);
+  const review = vi.fn(async () => undefined);
+  expect(await state.finish("¿Continúo?", review)).toContain("authorized step");
+  expect(review).not.toHaveBeenCalled();
+});
+it("keeps the partial report when a non-question blocker leaves independent work", async () => {
+  const state = new WorkContinuation();
+  withWorkContinuation(closingRequest({ finishCheck: "interactive" }), state);
+  state.result({ error: "access denied" });
+  const note = await state.finish("First file verified. Access denied to the second.",
+    async () => ({ verdict: "continue", gap: "Read the third file." }));
+  expect(note).toContain("Read the third file.");
+  expect(state.takeReplacingNote()).toBe(false);
+});
 it("limits a proposed question to one reconsideration across recovery and holds a real stop", async () => {
   const state = new WorkContinuation();
   const request = withWorkContinuation(closingRequest({
@@ -220,6 +252,7 @@ it("limits a proposed question to one reconsideration across recovery and holds 
     claimSteering: async () => [{ id: "one", messageId: "one", text: "Stop" }],
   }), state);
   const evaluate = vi.fn(async () => '{"verdict":"continue","gap":"Check the first file.","canProceedWithoutUser":true}');
+  state.result({ ok: true });
   const options = { request, evaluate, signal: new AbortController().signal, tools: () => [] };
   expect(await state.finish("Can I check it?", () => state.review("Can I check it?", options))).toBeTruthy();
   expect(state.takeReplacingNote()).toBe(true);

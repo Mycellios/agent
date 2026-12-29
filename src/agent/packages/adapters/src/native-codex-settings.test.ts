@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { NativeCodexConfigSchema, ThinkingLevelSchema } from "@mycellios/contracts";
+import { NativeCodexConfigSchema, StoredNativeCodexConfigSchema, storeNativeCodexConfig, ThinkingLevelSchema } from "@mycellios/contracts";
 import { readTurnModelSelection } from "./turn-model-selection.js";
 import { claudeTurnArgs, codexTurnSettings, nativeClaudeModels, nativeCodexModels } from "./native-codex-settings.js";
 const models = nativeCodexModels({ data: [
@@ -7,6 +7,19 @@ const models = nativeCodexModels({ data: [
  { id: "model-standard", displayName: "Standard", supportedReasoningEfforts: [] },
 ] });
 describe("Codex speed and effort are separate real protocol settings", () => {
+ it("keeps Micos and saved leases readable by the previous release", () => {
+  const previous = NativeCodexConfigSchema.extend({ thinkingLevel: ThinkingLevelSchema.nullable().optional() });
+  const selected = { modelId: "long", thinkingLevel: "persistent" as const, fastMode: false };
+  const stored = storeNativeCodexConfig(selected);
+  expect(previous.parse(stored)).toEqual({ modelId: "long", fastMode: false });
+  expect(StoredNativeCodexConfigSchema.parse(stored)).toEqual(selected);
+  expect(NativeCodexConfigSchema.parse(stored)).not.toHaveProperty("persistentEffort");
+  const turn = { agentEngine: "codex", nativeConfig: stored, provider: "native-codex", modelId: "default", credentialId: null, thinkingLevel: null };
+  expect(readTurnModelSelection(turn)?.nativeConfig).toEqual(selected);
+  const ordinary = { modelId: "long", thinkingLevel: "high" as const };
+  expect(storeNativeCodexConfig(ordinary)).toEqual(ordinary);
+  expect(StoredNativeCodexConfigSchema.parse(ordinary)).toEqual(ordinary);
+ });
  it("allows persistent only for a Codex model that advertises it", () => {
   const selected = NativeCodexConfigSchema.parse({ thinkingLevel: "persistent" });
   const offered = nativeCodexModels({ data: [{ id: "long", isDefault: true, supportedReasoningEfforts: [{ reasoningEffort: "persistent" }] }] });

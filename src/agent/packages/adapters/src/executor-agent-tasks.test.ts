@@ -98,7 +98,7 @@ async function turn(
           : empty,
     });
   const prisma = withEmptyModels({
-    user: { findUniqueOrThrow: async () => ({ micoDefaults: { autoContinue: options.defaultContinuation } }), findUnique: vi.fn(async () => null) },
+    user: { findUniqueOrThrow: async () => ({ micoDefaults: {}, autoContinue: options.defaultContinuation ?? true }), findUnique: vi.fn(async () => null) },
     run: {
       findUnique: vi.fn(async () => run),
       findUniqueOrThrow: vi.fn(async () => run),
@@ -117,7 +117,8 @@ async function turn(
         name: "Assistant",
         title: "Assistant",
         description: "Test assistant",
-        micoPreferences: options.botContinuation === undefined ? {} : { autoContinue: options.botContinuation },
+        micoPreferences: {},
+        autoContinue: options.botContinuation ?? null,
         modelProvider: null,
         modelId: null,
         thinkingLevel: null,

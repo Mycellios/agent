@@ -248,9 +248,19 @@ it("checks a partial terminal answer without tools and resumes the same Pi turn 
 
 
 
-it("reconsiders a premature question before any tools and replaces it with the completed work", async () => {
+it("does not spend a review on an ordinary chat greeting ending in a question", async () => {
   const input = request();
   input.finishCheck = "interactive";
+  const greeting = "¡Hola! ¿En qué te ayudo?";
+  providerState.stream.mockImplementationOnce(() => stream(primary, message(primary, [{ type: "text", text: greeting }], "stop")));
+  const events = await run(input);
+  expect(events).toContainEqual(expect.objectContaining({ type: "text", text: greeting }));
+  expect(providerState.stream).toHaveBeenCalledOnce();
+});
+
+it("reconsiders a premature task question before any tools and replaces it with the completed work", async () => {
+  const input = request();
+  input.finishCheck = "task";
   const say = (text: string) => message(primary, [{ type: "text", text }], "stop");
   for (const response of [
     say("Should I start writing the requested result?"),

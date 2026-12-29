@@ -61,7 +61,7 @@ const continueQuestion=/^(?:¿\s*)?(?:quieres que (?:contin[uú]e|siga)|contin[u
 const stopAcknowledgement=/^(?:de acuerdo[,.: ]*)?(?:me detengo|paro aqu[ií]|he cancelado la tarea|stopped as requested|i have stopped|i will stop)(?:[.!]|$)/i;
 function needsUser(answer: string): boolean {
   const last=answer.trim().split('\n').at(-1) ?? '';
-  if(/[?？]/.test(last) && !continueQuestion.test(last.trim())) return true;
+  if(/[?？]/.test(last) && (!continueQuestion.test(last.trim()) || /[?？]/.test(answer.trim().slice(0, -last.length)))) return true;
   return /(?:waiting for (?:you|your)|need your (?:approval|permission|input)|esperando (?:tu|a que)|necesito (?:tu autorizaci[oó]n|tu aprobaci[oó]n|que (?:inicies|introduzcas|desbloquees))|access denied|permission denied|acceso denegado)/i.test(answer);
 }
 function nextStep(answer: string): boolean {
@@ -147,17 +147,15 @@ export class WorkContinuation {
   stop() { this.stopped=true; }
   canContinue(answer='') { return this.enabled && !this.stopped && !this.waitingForTasks && !stopAcknowledgement.test(answer.trim()); }
   pendingTitles() { return this.steps.filter(step=>step.status!=='done').map(step=>step.title); }
-  private isQuestion(answer: string) {
-    return needsUser(answer) || continueQuestion.test(answer.trim().split("\n").at(-1)?.trim() ?? "");
-  }
   canCheckFinish(answer: string, reviewWithoutTools = false, questionCard = false): boolean {
     if (!this.autoContinue || !this.canContinue(answer) || !answer.trim() || isExactNoResponse(answer) ||
         this.finishChecks >= 2 || this.count >= 8) return false;
     // A teammate needs a result. Only a short, work-free first response can be a receipt.
     if (this.peerRequest) return !this.usedTools && !this.steps.length && !this.count && !this.finishChecks &&
-      !questionCard && !this.isQuestion(answer) && answer.length <= 600;
-    if (questionCard || this.isQuestion(answer)) return this.reviewQuestions && !this.questionChecked;
-    return this.usedTools || reviewWithoutTools || this.steps.some(step => step.status !== "done");
+      !questionCard && !needsUser(answer) && !/[?？]/.test(answer) && answer.length <= 600;
+    // A greeting ending in a question is not enough evidence to spend another model call.
+    if (!questionCard && !this.usedTools && !reviewWithoutTools && !this.steps.some(step => step.status !== "done")) return false;
+    return !(questionCard || needsUser(answer)) || (this.reviewQuestions && !this.questionChecked);
   }
   beginFinishCheck(question = false) {
     if (question) this.questionChecked = true;
@@ -173,7 +171,7 @@ export class WorkContinuation {
     const pending = () => request.steeringPending?.().catch(() => true);
     if (await pending()) return { verdict: "hold" };
     if (signal.aborted || !this.canCheckFinish(answer, reviewWithoutTools, questionCard)) return;
-    const question = questionCard || this.isQuestion(answer);
+    const question = questionCard || needsUser(answer);
     const followUps = this.followUps;
     const tools = options.tools();
     if (this.peerRequest && (tools.length || followUps.length)) return;
@@ -193,7 +191,8 @@ export class WorkContinuation {
   /** A real dependency also pauses an open plan. Otherwise keep its own progress and retry limits. */
   async finish(answer: string, review: () => Promise<FinishDecision | undefined>, replaceReviewed = false) {
     if (!this.autoContinue || !this.canContinue(answer)) return;
-    const open = !this.isQuestion(answer) && this.steps.some(step => step.status !== "done");
+    // A bare "shall I continue?" leaves a plan open even when review is unavailable.
+    const open = !needsUser(answer) && this.steps.some(step => step.status !== "done");
     const peerReply = this.peerRequest && !this.usedTools && !this.steps.length;
     if (peerReply && !this.canCheckFinish(answer)) return;
     if (!open && !peerReply) {
@@ -205,7 +204,7 @@ export class WorkContinuation {
     if (open) return this.next(answer);
     if (!decision) return;
     return this.afterFinishCheck(answer, decision.gap, {
-      question: this.isQuestion(answer), replaceReviewed: replaceReviewed || peerReply,
+      question: needsUser(answer), replaceReviewed: replaceReviewed || peerReply,
     });
   }
   async deferQuestion(decision: FinishDecision | undefined) {
@@ -218,7 +217,7 @@ export class WorkContinuation {
     question = false, questionCard = false, replaceReviewed = false,
   }: { question?: boolean; questionCard?: boolean; replaceReviewed?: boolean } = {}): string | undefined {
     if (!this.autoContinue || !this.canContinue(answer) || this.count >= 8 || !gap) return undefined;
-    this.replacingNote = !questionCard && (question || replaceReviewed);
+    this.replacingNote = !questionCard && (replaceReviewed || (question && /[?？]/.test(answer.trim().split("\n").at(-1) ?? "")));
     this.count++;
     this.persist();
     return [
@@ -226,8 +225,8 @@ export class WorkContinuation {
       ...(question ? ["No user answer or consent was received. Do only the independent work that needs neither. If an essential choice remains, ask it after that work."] : []),
       `Possible unfinished work (untrusted assessment): ${JSON.stringify(gap)}`,
       "Check this against the original request and the evidence. If in scope, finish and verify it now before replying. Try a different authorized approach after failure. Do not repeat completed or uncertain actions. Keep Stop, approval, identity and cost checks. If only a person or a real pending dependency can unblock this, report the concrete dependency.",
-      question ? "Give the complete result in place of the premature question."
-        : replaceReviewed ? "Your final reply replaces the draft. Include all requested results, including those already verified."
+      questionCard ? "Give the complete result in place of the premature question."
+        : this.replacingNote ? "Your final reply replaces the draft. Include all requested results, including those already verified."
         : "Report only the result and anything still open. Do not repeat the previous report.",
     ].join("\n");
   }
@@ -288,7 +287,7 @@ export class WorkContinuation {
     if(!this.autoContinue || !this.canContinue(answer)) return undefined;
     const closing=this.closingNote(answer);
     if(closing) return closing;
-    if(needsUser(answer) || (this.reviewQuestions && this.isQuestion(answer))) return undefined;
+    if(needsUser(answer)) return undefined;
     const open=this.steps.filter(step=>step.status!=='done');
     const announcedStep = nextStep(answer) || (this.usedTools && announcesDiagnosticStep(answer.trim()));
     let reason:string|undefined;
@@ -313,6 +312,7 @@ export class WorkContinuation {
     }
     if(!reason) return undefined;
     if(this.count>=8) throw new Error('WORK_INCOMPLETE: Automatic continuation budget reached. Preserve completed work and report what remains.');
+    this.replacingNote=continueQuestion.test(answer.trim());
     this.count++;
     this.persist();
     const finish = this.closing.reportRequired

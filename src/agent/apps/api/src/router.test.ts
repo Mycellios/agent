@@ -6479,13 +6479,14 @@ describe("bot model auth on save", () => {
 
   it("saves persistent effort on Codex, preserves it on rename and clears it on a provider switch", async () => {
     const nativeConfig = { modelId: "native-model", thinkingLevel: "persistent" as const };
+    const stored = { modelId: "native-model", persistentEffort: true };
     const { botUpdate, handler } = saveDeps({
-      modelId: luna, native: { agentEngine: "codex", nativeConfig }, preferences: () => null,
+      modelId: luna, native: { agentEngine: "codex", nativeConfig: stored }, preferences: () => null,
     });
     const update = (patch: object) => call(handler, "bots/update", { botId: "bot-1", ...patch });
     expect((await update({ nativeConfig })).status).toBe(200);
     expect(botUpdate).toHaveBeenLastCalledWith(expect.objectContaining({
-      data: expect.objectContaining({ nativeConfig }),
+      data: expect.objectContaining({ nativeConfig: stored }),
     }));
     expect((await update({ name: "Ada renamed" })).status).toBe(200);
     expect(botUpdate).toHaveBeenLastCalledWith(expect.objectContaining({

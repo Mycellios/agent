@@ -9,7 +9,7 @@ import { desktopAgentSelection, desktopRelayKey } from "./desktop-relay.js";
 import { HostComputerSandbox } from "./host-computer-sandbox.js";
 import { startHostComputerServer } from "./host-computer-server.js";
 import { DesktopAgentRpc } from "./desktop-agent-rpc.js";
-import type { HostComputerRequest } from "./host-computer-protocol.js";
+import { hostComputerDeadlineMs, hostComputerRequest, type HostComputerRequest } from "./host-computer-protocol.js";
 import { desktopAgentFrames } from "./desktop-agent-stream.js";
 import { tmpdir } from "node:os";
 import { createServer } from "node:http";
@@ -23,6 +23,23 @@ const describe = () => ({ id: "fixture", contractVersion: "1", adapterVersion: "
 const hosts: Array<Awaited<ReturnType<typeof startHostComputerServer>>> = [];
 afterEach(async () => { for (const host of hosts.splice(0)) await host.close(); });
 const request = (): AgentRunRequest => ({ botId: "mico", threadId: "thread", runId: "run", instructions: "Owned Mico", prompt: "hello", history: [], tools: [], model: { provider: "openai", id: "gpt-4o", apiKey: "must-not-reach-desktop" } });
+
+it.each([
+  ["codex", "persistent", 26], ["codex", "high", 24], ["pi", "persistent", 24],
+] as const)("sets the total Desktop deadline for %s with %s effort", async (agentEngine, thinkingLevel, hours) => {
+  const fallback = { describe, abort: vi.fn(), run: vi.fn() };
+  const transport = vi.fn(async (input: HostComputerRequest) => {
+    expect(hostComputerDeadlineMs(hostComputerRequest.parse(input))).toBe(hours * 60 * 60_000);
+    return new Response(JSON.stringify({
+      value: { kind: "event", value: { kind: "object", value: [["type", "done"], ["text", "OK"]] } },
+    }) + '\n{"done":true}\n');
+  });
+  const runtime = new DesktopAgentRuntime({ fallback, transport, select: async () => ({ available: true, preferred: true }) });
+  const events: AgentRuntimeEvent[] = [];
+  for await (const event of runtime.run({ ...request(), agentEngine, nativeConfig: { thinkingLevel } }, context)) events.push(event);
+  expect(events.at(-1)?.type).toBe("done");
+  expect(transport).toHaveBeenCalledOnce();
+});
 
 it("gives a native sign-in backup its own stable Desktop receipt", () => {
   const backup = { nativeSignInBackup: true } as const;

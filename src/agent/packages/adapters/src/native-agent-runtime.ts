@@ -1343,7 +1343,7 @@ export class NativeAgentRuntime implements AgentRuntime {
             // The PC and its process slot are ready. Start the silence clock even if Codex
             // does not emit a reasoning notification or text for the whole first day.
             if (request.nativeConfig?.thinkingLevel === "persistent")
-              queue.push({ type: "progress", text: "", activity: true });
+              queue.push({ type: "progress", text: "", activity: true, nativeTurnStart: true });
             try {
               const reply = await process!.request<{ turn: { id: string } }>("turn/start", {
                 threadId: sessionId, ...selection, input,

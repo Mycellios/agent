@@ -824,6 +824,8 @@ export type AgentRuntimeEvent =
       text: string;
       /** Provider-generated tool status rather than assistant-authored narration. */
       activity?: true;
+      /** The CLI slot is ready. Start the silence timer before the provider accepts the turn. */
+      nativeTurnStart?: true;
       /** The turn waits for its own background work (a command still running) to finish. */
       waiting?: "background";
     }

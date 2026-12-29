@@ -7,6 +7,7 @@ import { z } from "zod";
 import type { NativeCodingEngine, NativeEngineModels } from "@mycellios/adapter-kit";
 import { appControlRequest } from "./app-control.js";
 import { passwordManagerRequest } from "./password-manager-host.js";
+import { CODEX_PERSISTENT_STALL_MS } from "./runtime-stream.js";
 import { t3CodeRequest } from "./t3-code.js";
 
 export const HOST_COMPUTER_MAX_BYTES = 12 * 1024 * 1024;
@@ -82,6 +83,7 @@ export const animationRequest = z.object({
 export const hostComputerRequest = z.discriminatedUnion("method", [
   z.object({ ...base, method: z.literal("nativeScreen"), screen: NativeScreenRequestSchema }),
   z.object({ ...base, method: z.literal("agentRun"), runId: z.string().min(1).max(256), sessionId: z.string().uuid(), segmentId: z.string().regex(/^[a-f0-9]{64}$/).optional(), request: z.unknown(),
+    persistentCodex: z.literal(1).optional(),
     targetDesktopDeviceKey: z.string().regex(/^[a-f0-9]{64}$/).optional(),
     pairedAntseedOwner: z.object({
       userId: z.string().min(1).max(256),
@@ -270,7 +272,9 @@ export function hostComputerDeadlineMs(request: HostComputerRequest) {
   if (request.method === "nativeScreen")
     return request.screen.action === "open" || request.screen.action === "control" ? 45_000 : 8_000;
   if (request.method === "renderAnimation") return 30 * 60_000;
-  if (request.method === "agentRun") return 24 * 60 * 60_000;
+  // Absolute transport cap, including dispatch and receipt delivery around a long model turn.
+  if (request.method === "agentRun") return request.persistentCodex === 1
+    ? CODEX_PERSISTENT_STALL_MS + 60 * 60_000 : 24 * 60 * 60_000;
   // A sign-in only starts on the PC; the person finishes it there or with a device code.
   if (request.method === "engineAccount") return 60_000;
   if (request.method === "engineUsage") return 30_000;

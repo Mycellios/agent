@@ -26,7 +26,7 @@ import {
   validateBotModelChange,
 } from "@mycellios/adapters";
 import type { Actor, Bot, BotSecretMetadata, CreateBotInput } from "@mycellios/contracts";
-import { BotSecretAuth, isAcpAgentEngine, NativeCodexConfigSchema } from "@mycellios/contracts";
+import { BotSecretAuth, isAcpAgentEngine, StoredNativeCodexConfigSchema, storeNativeCodexConfig } from "@mycellios/contracts";
 import { ACTIVE_RUN_STATUSES, agentEngineForProviderSelection, displayName, SidebarFolderError } from "@mycellios/core";
 import { Prisma } from "@mycellios/db";
 import { isXAgentSpawnKey } from "../../../../../contracts/browser-x.js";
@@ -487,7 +487,7 @@ export function botsRoutes(ctx: RouterContext) {
         }
         const thinkingLevel = input.thinkingLevel;
         const clearPersistent = input.nativeConfig === undefined && selectedEngine && selectedEngine !== "codex" &&
-          NativeCodexConfigSchema.safeParse(existing.nativeConfig).data?.thinkingLevel === "persistent";
+          StoredNativeCodexConfigSchema.safeParse(existing.nativeConfig).data?.thinkingLevel === "persistent";
         if (!existing.thread) throw new IsolationError();
         await commitBotUpdate({
           prisma: deps.prisma,
@@ -505,7 +505,7 @@ export function botsRoutes(ctx: RouterContext) {
             selfUpdateInstructions: input.selfUpdateInstructions,
             agentEngine: selectedEngine,
             ...(input.nativeConfig !== undefined || clearPersistent
-              ? { nativeConfig: input.nativeConfig ?? Prisma.JsonNull } : {}),
+              ? { nativeConfig: storeNativeCodexConfig(input.nativeConfig) ?? Prisma.JsonNull } : {}),
             notifyOnFinish: input.notifyOnFinish,
             ...(input.busyMessageMode !== undefined ? { busyMessageMode: input.busyMessageMode } : {}),
             color: input.color,

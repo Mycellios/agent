@@ -9,7 +9,7 @@ import path from "node:path";
 import { promisify } from "node:util";
 import EmbeddedPostgres from "embedded-postgres";
 import { asSystem, createDb, LocalKeyProvider, runAsTenant } from "@mycellios/db";
-import type { Actor } from "@mycellios/contracts";
+import { type Actor, MicoDefaults, MicoOverrides } from "@mycellios/contracts";
 import { applyMicoBusyMode, micoSettingsState, updateMicoSettings } from "../apps/api/src/mico-settings.js";
 import { requestAgentNewChat, finishAgentNewChat } from "../packages/adapters/src/agent-new-chat.js";
 process.env.RAKAZO_PROJECT_LOCAL = "1";
@@ -34,6 +34,8 @@ try {
   try {
     await sql.query('ALTER TABLE "user" DROP COLUMN "micoDefaults", DROP COLUMN "micoSettingsVersion"; ALTER TABLE bots DROP COLUMN "micoPreferences"; ALTER TABLE threads DROP COLUMN "agentContextReset"');
     await sql.query(await readFile("packages/db/prisma/migrations/20261112180000_mico_preferences/migration.sql", "utf8"));
+    await sql.query('ALTER TABLE "user" DROP COLUMN "autoContinue"; ALTER TABLE bots DROP COLUMN "autoContinue"');
+    await sql.query(await readFile("packages/db/prisma/migrations/20261229070000_mico_auto_continue/migration.sql", "utf8"));
   } finally { await sql.end(); }
   checks.push("actual additive migration applied on real PostgreSQL");
   db = createDb(url, { encryptContent: true, keyProvider: new LocalKeyProvider([{ id: "synthetic", key: randomBytes(32) }]) });
@@ -64,15 +66,23 @@ try {
     state = await updateMicoSettings(prisma, actor, { kind: "all", revision: state.revision, key: "showPlan", value: null });
     assert(state.bots.every(bot => !Object.hasOwn(bot.preferences, "showPlan"))); assert.equal(state.defaults.showPlan, true);
     assert.equal(state.defaults.autoContinue, true);
-    state = await updateMicoSettings(prisma, actor, { kind: "defaults", revision: state.revision, patch: { autoContinue: false } });
+    state = await updateMicoSettings(prisma, actor, { kind: "defaults", revision: state.revision, patch: { autoContinue: false, accountInstructions: "Keep this instruction" } });
     state = await updateMicoSettings(prisma, actor, { kind: "bot", revision: state.revision, botId: bots[0]!, key: "autoContinue", value: true });
     assert.equal(state.defaults.autoContinue, false);
     assert.equal(state.bots.find(bot => bot.id === bots[0])?.preferences.autoContinue, true);
     assert.equal(state.bots.find(bot => bot.id === bots[1])?.preferences.autoContinue, undefined);
+    const savedOwner = await prisma.user.findUniqueOrThrow({ where: { id: user }, select: { micoDefaults: true, autoContinue: true } });
+    const savedBot = await prisma.bot.findUniqueOrThrow({ where: { id: bots[0]! }, select: { micoPreferences: true, autoContinue: true } });
+    assert.equal(savedOwner.autoContinue, false);
+    assert.equal(savedBot.autoContinue, true);
+    assert.equal(MicoDefaults.omit({ autoContinue: true }).parse(savedOwner.micoDefaults).accountInstructions, "Keep this instruction");
+    MicoOverrides.omit({ autoContinue: true }).parse(savedBot.micoPreferences);
     state = await updateMicoSettings(prisma, actor, { kind: "all", revision: state.revision, key: "autoContinue", value: null });
     assert(state.bots.every(bot => bot.preferences.autoContinue === undefined));
     state = await updateMicoSettings(prisma, actor, { kind: "defaults", revision: state.revision, patch: { autoContinue: true } });
     assert.equal(state.defaults.autoContinue, true);
+    assert.deepEqual((await prisma.user.findUniqueOrThrow({ where: { id: user } })).micoDefaults, savedOwner.micoDefaults);
+    checks.push("previous strict JSON readers keep the owner's instructions and other preferences on rollback");
     assert.equal(state.defaults.showPlan, true);
     const concurrent = await Promise.allSettled([true, false].map(value => updateMicoSettings(prisma, actor, { kind: "bot", botId: bots[0]!, revision: state.revision, key: "localScripts", value })));
     assert.equal(concurrent.filter(result => result.status === "fulfilled").length, 1);

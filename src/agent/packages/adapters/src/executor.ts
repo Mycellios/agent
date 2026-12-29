@@ -27,6 +27,7 @@ import { taskSpecialty } from "./automatic-ranking.js";
 import { automaticBackupChain, automaticModeOrder, automaticMycelliosRoutes, loadBackupConnections, type AutomaticMycellios } from "./automatic-backups.js";
 import { DEFAULT_PLAN_AUTO_START_SECONDS, effectiveMicoSettings, readMicoOverrides, isMycelliosBaseUrl, isTaskConversation, readMicoDefaults, SHARED_MICO_PAYER_ERROR } from "@mycellios/contracts";
 import { reservePendingBackup } from "@mycellios/db";
+import { StoredNativeCodexConfigSchema, storeNativeCodexConfig } from "@mycellios/contracts";
 import { creditBackup } from "./pending-backup.js";
 import { pcSessionEngine, pcSessionRoutes, routeLabel } from "./pc-session.js";
 import { type managedAutomaticIds, managedBackupIds, readMycelliosModelLimits } from "./mycellios-model-limits.js";
@@ -5137,7 +5138,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
           }),
         );
         const micoOwnerPromise = startedEarly(() =>
-          deps.prisma.user.findUniqueOrThrow({ where: { id: run.userId }, select: { micoDefaults: true, automaticModel: true } }),
+          deps.prisma.user.findUniqueOrThrow({ where: { id: run.userId }, select: { micoDefaults: true, automaticModel: true, autoContinue: true } }),
         );
         const answerFieldsPromise = startedEarly(() =>
           ownedWorkflow ? workflowAnswerFields(deps.prisma, run, thread) : Promise.resolve(undefined),
@@ -5305,7 +5306,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
         // ACP CLIs (Gemini CLI, Cursor, Kimi Code) take only a model their session listed.
         const nativeConfig = agentEngine === "codex" || agentEngine === "claude" || agentEngine === "opencode" ||
           agentEngine === "gemini" || agentEngine === "cursor" || agentEngine === "kimi"
-          ? turnModel ? turnModel.nativeConfig : leaseTarget.nativeConfig as AgentRunRequest["nativeConfig"]
+          ? turnModel ? turnModel.nativeConfig : leaseTarget.nativeConfig == null ? null : StoredNativeCodexConfigSchema.parse(leaseTarget.nativeConfig)
           : null;
         const selected = turnModel
           ? { provider: turnModel.provider, id: turnModel.modelId, credential: overrideCredential, thinkingLevel: turnModel.thinkingLevel }
@@ -5695,7 +5696,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
             data: {
               ...(!run.modelPinned ? { modelProvider: runModelProvider, modelId: runModelId } : {}),
               ...(captureModel ? { modelExecution: {
-                agentEngine, nativeConfig: nativeConfig ?? null, provider: runModelProvider,
+                agentEngine, nativeConfig: storeNativeCodexConfig(nativeConfig), provider: runModelProvider,
                 modelId: runModelId, credentialId: resolved.ownCredential ? credential?.id ?? null : null,
                 thinkingLevel: effectiveThinkingLevel,
               } } : {}),
@@ -12169,7 +12170,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
               workState: task.workPlan,
               waitingForTasks: awaitingDelegatedWork || awaitingEvent || awaitingPeerReplies,
               finishCheck,
-              ...(!micoSettings.autoContinue ? { autoContinue: false } : {}),
+              ...((bot.autoContinue ?? micoOwner.autoContinue) === false ? { autoContinue: false } : {}),
               ...(closesOwnerRequest() ? { closingReport: true as const } : {}),
               saveWorkState: (state) => saveWorkState(deps.prisma, { ...run, leaseOwner: workerId, leaseFence: fence },
                 JSON.parse(redactSecrets(JSON.stringify(state), runSecrets))),
@@ -12680,20 +12681,24 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
           // Pauses wait without a limit, and so does a turn that waits for its PC: before anything
           // arrives from a PC-routed turn (the relay and the PC's engine slots) or while it waits
           // for a slot there. Inside a tool, a background wait or a helper's work it waits longer.
+          const persistentCodexTurn = () =>
+            agentEngine === "codex" && nativeConfig?.thinkingLevel === "persistent" && !startingBackupModel;
           const stallWatch = {
             limitMs: (last: AgentRuntimeEvent | undefined) => {
               if (approvalPausePending || restartPausePending || pcPausePending || desktopUpdateRequested) return null;
               if (!last) return nativeEngine || lightRun || computerKind === "desktop" ? null : RUN_STALL_IN_TOOL_MS;
               if (last.type === "progress" && isNativeProcessWaitText(last.text)) return null;
-              if (agentEngine === "codex" && nativeConfig?.thinkingLevel === "persistent" && !startingBackupModel)
-                return CODEX_PERSISTENT_STALL_MS;
               if (last.type === "tool" || (last.type === "progress" && last.waiting === "background") || runningHelpers.size)
                 return RUN_STALL_IN_TOOL_MS;
-              return RUN_STALL_MS;
+              return persistentCodexTurn() ? CODEX_PERSISTENT_STALL_MS : RUN_STALL_MS;
             },
           };
           let takeoverBlocked = false;
           for await (const event of withRuntimeCleanup(runtimeEvents, runAbortController, stallWatch)) {
+            // The watchdog saw the clock marker. A provider can still reject turn/start.
+            // Do not count it as work or clear any evidence from an earlier turn.
+            if (event.type === "progress" && event.nativeTurnStart === true && event.text === "" &&
+                event.activity === true && !event.waiting && persistentCodexTurn()) continue;
             turnStarted = true;
             // Retry notices are not model output. Never clear a previous sign of real work.
             if (event.type === "usage") {
@@ -13680,7 +13685,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
                   data: {
                     status: "queued", wakeAt, leaseOwner: null, leaseExpiresAt: null,
                     modelExecution: {
-                      agentEngine, nativeConfig: nativeConfig ?? null, provider: runModelProvider, modelId: runModelId,
+                      agentEngine, nativeConfig: storeNativeCodexConfig(nativeConfig), provider: runModelProvider, modelId: runModelId,
                       credentialId: resolved.ownCredential ? credential?.id ?? null : null,
                       thinkingLevel: effectiveThinkingLevel,
                       quotaResume: { checkpoint: Boolean(snapshot), ...(channelIdentityId ? { channelIdentityId } : {}) },

@@ -131,6 +131,18 @@ export const NativeCodexConfigSchema = z.object({
   userSettings: z.boolean().optional(),
 });
 
+// The previous release strips unknown fields but rejects an unfamiliar thinkingLevel
+// when listing Micos or restoring a lease. Only persisted JSON uses this representation.
+export const StoredNativeCodexConfigSchema = NativeCodexConfigSchema.extend({
+  persistentEffort: z.literal(true).optional(),
+}).transform(({ persistentEffort, ...config }) => persistentEffort && config.thinkingLevel == null
+  ? { ...config, thinkingLevel: "persistent" as const } : config);
+export function storeNativeCodexConfig(config: z.infer<typeof NativeCodexConfigSchema> | null | undefined) {
+  if (config?.thinkingLevel !== "persistent") return config ?? null;
+  const { thinkingLevel: _effort, ...rest } = config;
+  return { ...rest, persistentEffort: true as const };
+}
+
 /** One model a signed-in native CLI reported for its account. */
 export const NativeEngineModelSchema = z.object({
   id: z.string().min(1).max(200),
