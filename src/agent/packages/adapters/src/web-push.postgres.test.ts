@@ -353,6 +353,7 @@ suite("Web Push on isolated PostgreSQL", () => {
     const payload = JSON.parse(sender.mock.calls[0]![1] as string);
     // Saved raven artwork is migrated to bridge before it is sent to the worker.
     expect(payload.avatarArt).toBe("bridge");
+    expect(payload.avatarVersion).toMatch(/^[a-f0-9]{64}$/);
     expect(payload).not.toHaveProperty("avatar");
   });
   it("turning previews off while queued removes previously enabled content", async () => {
@@ -382,6 +383,7 @@ suite("Web Push on isolated PostgreSQL", () => {
       body: "Your Mico needs your answer.",
     });
     expect(payload).not.toHaveProperty("avatarArt");
+    expect(payload).not.toHaveProperty("avatarVersion");
   });
   it("executor cleanup does not invalidate an unanswered question", async () => {
     await register(); await service.enqueue(message, context); await due(); const [row] = await pending();

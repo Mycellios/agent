@@ -11,6 +11,24 @@ public class NotificationPolicyTest {
     value.put("version","1");value.put("accountId","owner");value.put("deliveryId","a".repeat(64));
     value.put("expiresAt","301000");value.put("botId","bot");value.put("threadId","thread");value.put("spaceId","space");return value;
   }
+  @Test public void avatarRequiresTheSameOwnerEpochSpaceBotAndAppearance() {
+    Map<String,String> data = payload();
+    assertNull(NotificationPolicy.previewKey(data, "owner", 1, true));
+    String version = "a".repeat(64);
+    data.put("avatarVersion", version);
+    String key = NotificationPolicy.previewKey(data, "owner", 1, true);
+    assertNotNull(key);
+    assertNull(NotificationPolicy.previewKey(data, "other", 1, true));
+    assertNull(NotificationPolicy.previewKey(data, "owner", 1, false));
+    assertNotEquals(key, NotificationPolicy.previewKey(data, "owner", 2, true));
+    assertNotEquals(key, NotificationPolicy.avatarKey("owner", 1, "other", "bot", version));
+    assertNotEquals(key, NotificationPolicy.avatarKey("owner", 1, "space", "other", version));
+    assertNotEquals(key, NotificationPolicy.avatarKey("owner", 1, "space", "bot", "b".repeat(64)));
+    assertNull(NotificationPolicy.avatarKey("owner", 1, "../space", "bot", version));
+    assertNull(NotificationPolicy.avatarKey("owner", 1, "space", "bot", "https://example.com"));
+    data.put("groupId", "group");
+    assertNull(NotificationPolicy.previewKey(data, "owner", 1, true));
+  }
   @Test public void bindsOwnerAndExpires(){
     assertNotNull(NotificationPolicy.target(payload(),"owner",1000));
     assertNull(NotificationPolicy.target(payload(),"other",1000));

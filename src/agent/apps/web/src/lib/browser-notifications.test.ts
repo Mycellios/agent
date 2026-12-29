@@ -57,6 +57,18 @@ describe("browser notifications", () => {
     expect(shouldNotifyBrowser(event({payload:{role:"bot",suggestion:true}}), context())).toBe(false);
     expect(shouldNotifyBrowser(event(), context())).toBe(true);
   });
+  it("uses a local PNG only, keeping remote URLs out of notification options", async () => {
+    const showNotification = vi.fn();
+    vi.stubGlobal("navigator", { serviceWorker: { getRegistration: async () => ({ active: {}, showNotification }) } });
+    try {
+      const png = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGAAAABgAAAA";
+      for (const icon of [png, "https://external.test/icon"]) {
+        await showSystemNotification("Mico", "Ready", "thread", "/app/mico", false, undefined, undefined, icon);
+      }
+      expect(showNotification.mock.calls[0]?.[1].icon).toBe(png);
+      expect(showNotification.mock.calls[1]?.[1].icon).toMatch(/mycellios\/app-icon-v2-192.png$/);
+    } finally { vi.unstubAllGlobals(); }
+  });
   it("uses native Desktop delivery without also posting a browser notification", async () => {
     const show = vi.fn(async () => undefined), browser = vi.fn();
     vi.stubGlobal("window", { mycelliosDesktop: { notifications: { show } } }); vi.stubGlobal("Notification", browser);

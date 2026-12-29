@@ -17,7 +17,7 @@ import {
   normalizedWebPushEndpoint,
 } from "@mycellios/contracts";
 import type { NotificationKind, NotificationSettings, WebPushSubscription } from "@mycellios/contracts";
-import { micoAvatarShape, parseBotAvatarValue } from "@mycellios/contracts";
+import { isBotAvatarValue, micoAvatarShape, parseBotAvatarValue } from "@mycellios/contracts";
 import { currentMicoAvatarValue } from "@mycellios/core";
 import type { PrismaClient } from "@mycellios/db";
 import { notStartedNoticeOpen, runAsSystem } from "@mycellios/db";
@@ -25,6 +25,11 @@ import { getLogger } from "@mycellios/logging";
 import webpush from "web-push";
 import { morningBriefRunSql } from "./needs-you.js";
 import { EncryptedSecretStore } from "./secrets.js";
+
+export function notificationAvatarVersion(color: string) {
+  return color.startsWith("#") && isBotAvatarValue(color)
+    ? createHash("sha256").update(color).digest("hex") : undefined;
+}
 
 export type VapidConfig = { publicKey: string; privateKey: string; subject: string };
 export function webPushConfig(env: NodeJS.ProcessEnv): VapidConfig | undefined {
@@ -144,6 +149,16 @@ export class WebPushService {
   /** Native channels close their copy of an answered request through this hook. */
   useNativeDismiss(dismiss: (request: NotificationDismissal) => Promise<void>) {
     this.nativeDismiss = dismiss;
+  }
+
+  async nativeAvatarVersion(message: NotificationMessage, context: AdapterContext) {
+    return system(async () => {
+      const bot = await this.db.bot.findFirst({
+        where: { id: message.botId, userId: context.userId, spaceId: context.spaceId, archivedAt: null },
+        select: { color: true },
+      });
+      return bot ? notificationAvatarVersion(bot.color) : undefined;
+    });
   }
 
   async settings(userId: string): Promise<NotificationSettings> {
@@ -342,6 +357,7 @@ export class WebPushService {
             message.lookRunId === runId && /^[a-zA-Z0-9_-]{1,160}$/.test(runId)
             ? { lookRunId: runId } : {}),
           preview: settings.previews,
+          avatarVersion: art && !message.suggestion && !run.thread.group ? notificationAvatarVersion(run.bot.color) : undefined,
           avatar: legacyArt ? art.id : undefined,
           avatarArt: art && !legacyArt ? art.id : undefined,
           botId: message.botId,
@@ -621,6 +637,7 @@ export class WebPushService {
             ...privateNotification({ ...saved, kind: row.kind }, currentSettings.previews),
             ...transportKind(row.kind),
             preview: currentSettings.previews && saved.preview !== false,
+            avatarVersion: currentSettings.previews && saved.preview === true ? saved.avatarVersion : undefined,
             avatar: currentSettings.previews && saved.preview === true ? saved.avatar : undefined,
             avatarArt: currentSettings.previews && saved.preview === true ? saved.avatarArt : undefined,
           });
@@ -784,7 +801,9 @@ export function notificationChannels(
   ): Promise<"delivered" | "undeliverable"> => {
     const settings = await web.settings(context.userId);
     if (!notificationAllowed(settings, message.botId, message.kind, Date.now(), { taskConversation: message.taskConversation })) return "undeliverable";
-    const safeMessage = { ...message, ...privateNotification(message, settings.previews) };
+    const avatarVersion = settings.previews && !message.groupId && !message.suggestion
+      ? await web.nativeAvatarVersion(message, context).catch(() => undefined) : undefined;
+    const safeMessage = { ...message, ...privateNotification(message, settings.previews), avatarVersion };
     if (native.deliver) return native.deliver(safeMessage, context);
     await native.send(safeMessage, context);
     return "delivered";

@@ -20,6 +20,7 @@ import { FreeSetupNotice, defaultTeamLead, failedFreeModel, useDeviceSetup, uses
 import { getGeneralPreferences, setGeneralPreferences } from "../lib/general-preferences";
 import { Meeting } from "./shell/meeting";
 import { SideQuestion, type SideQuestionTarget } from "./shell/side-question";
+import { pageNotificationIcon, useNotificationIcons } from "../lib/use-notification-icons";
 import { isInstalledWebApp, pushSupported, useWebPushPresence, usesServerPush } from "../lib/web-push";
 import { PcAwayNotice } from "../components/PcAwayNotice";
 import { PushPermissionPrompt } from "../components/PushPermissionPrompt";
@@ -935,6 +936,7 @@ function SpaceShell({ voiceSession, taskScope, newConversation = false, spaceId:
   const currentAccountSpaceId = currentSpaceId && spaces.some(space => space.id === currentSpaceId && space.isDefault)
     ? currentSpaceId : null;
   const implicitPersonalSpaceId = shellSpaceId === null ? currentAccountSpaceId : null;
+  useNotificationIcons(bootstrapMe?.userId === userId ? userId : undefined, currentSpaceId, bots);
   const creatingFolder = !!currentSpaceId && currentSpaceId === folderCreationSpace;
   const projectCollection = useProjects(rpc, userId ?? null, currentSpaceId);
   const directList = useQuery({
@@ -1354,6 +1356,7 @@ function SpaceShell({ voiceSession, taskScope, newConversation = false, spaceId:
     const chat = pending.groupId ? `/app/g/${encodeURIComponent(pending.groupId)}`
       : `/app/${encodeURIComponent(pending.botId ?? "")}`;
     const route = query.size ? `${chat}?${query}` : chat;
+    const preview = preferences.preview && (accountNotificationSettings(userId)?.previews ?? false);
     const result = deliverNativeBrowserNotification(
       pending.event,
       pending.groupId ? pending.botName : currentBot?.name || pending.botName,
@@ -1362,13 +1365,15 @@ function SpaceShell({ voiceSession, taskScope, newConversation = false, spaceId:
           accountNotificationAllowed(userId, pending.botId, pending.event, Date.now(), { taskConversation: pending.taskConversation }) &&
           Boolean(pending.groupId || currentBot?.notifyOnFinish) &&
           (!preferences.attentionOnly || requiresNotificationAttention(pending.event)),
-        preview: preferences.preview && (accountNotificationSettings(userId)?.previews ?? false),
+        preview,
         pageVisible: true,
         windowFocused: hasFocusedNotificationTab(userId),
         permission: Notification.permission,
         notifiedEventIds: notifiedBrowserEvents.current,
         show: (title, body, tag, requestRunId) =>
-          showSystemNotification(title, body, `mycellios:${userId}:${tag}`, route, preferences.sound, () => navigate(route), requestRunId),
+          showSystemNotification(title, body, `mycellios:${userId}:${tag}`, route, preferences.sound, () => navigate(route), requestRunId,
+            preview && !pending.groupId && currentBot && currentBot.spaceId === currentSpaceId
+              ? pageNotificationIcon(userId, currentSpaceId, currentBot.id, currentBot.color) : undefined),
       },
     );
     return result !== "pending";
@@ -5868,6 +5873,7 @@ function SpaceShell({ voiceSession, taskScope, newConversation = false, spaceId:
 
       <CallCard onSettings={() => openSettings("voice")} />
       <IncomingCall
+        accountId={userId}
         bots={bootstrapMe?.phoneCallsEnabled ? bots : []}
         transcribe={voiceStatus ? Boolean(voiceStatus.transcribe) : undefined}
         onAnswered={(botId) => navigate(`/app/${botId}`)}

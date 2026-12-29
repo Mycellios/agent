@@ -27,7 +27,7 @@ it("persists device preferences across worker restarts and clears them on sign-o
   const scope = { registration: { scope: "https://mycellios.test/", showNotification: shown, getNotifications: async () => [{ close }] },
     navigator: { language: "en" }, location: { origin: "https://mycellios.test" },
     addEventListener: (name: string, fn: any) => listeners.set(name, fn),
-    caches: { open: async (name: string) => {
+    caches: { delete: async (name: string) => caches.delete(name), open: async (name: string) => {
       const rows = caches.get(name) ?? new Map<string, Response>(); caches.set(name, rows);
       return { match: async (key: string) => rows.get(key)?.clone(), put: async (key: string, value: Response) => { rows.set(key, value.clone()); },
         delete: async (key: string) => rows.delete(key), keys: async () => [...rows.keys()] };
@@ -38,9 +38,24 @@ it("persists device preferences across worker restarts and clears them on sign-o
   installPushWorker(scope as unknown as ServiceWorkerGlobalScope);
   await dispatch("push", { data: { json: payload } });
   expect(shown).toHaveBeenCalledOnce(); expect(shown.mock.calls[0]).toEqual([expect.not.stringContaining("Private Mico"), expect.objectContaining({ silent: true, body: expect.not.stringContaining("Secret reply") })]);
+  const source = { url: "https://mycellios.test/app" };
+  await dispatch("message", { source, ports: [], data: { type: "mycellios:push-binding", accountId: "owner", preferences: { preview: true } } });
+  const png = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGAAAABgAAAA";
+  const avatarVersion = "a".repeat(64);
+  await dispatch("message", { source, data: { ...payload(), type: "mycellios:push-icon", avatarVersion, png } });
+  installPushWorker(scope as unknown as ServiceWorkerGlobalScope);
+  await dispatch("push", { data: { json: () => ({ ...payload(), id: "valid", avatarVersion }) } });
+  expect(shown).toHaveBeenLastCalledWith("Private Mico", expect.objectContaining({ icon: png }));
+  for (const change of [{ spaceId: "other" }, { botId: "other" }, { avatarVersion: "b".repeat(64) },
+    { avatarVersion: "../path" }, { groupId: "group" }, { preview: false }, { suggestion: true }]) {
+    await dispatch("push", { data: { json: () => ({ ...payload(), id: JSON.stringify(change), avatarVersion, ...change }) } });
+    expect(shown).toHaveBeenLastCalledWith(expect.any(String), expect.objectContaining({ icon: "https://mycellios.test/mycellios/app-icon-v2-192.png" }));
+  }
+  shown.mockClear();
   await dispatch("message", { data: { type: "mycellios:push-binding", accountId: null }, source: { url: "https://mycellios.test/app" }, ports: [] });
   await dispatch("push", { data: { json: () => ({ ...payload(), id: "next" }) } });
-  expect(shown).toHaveBeenCalledOnce(); expect(close).toHaveBeenCalled();
+  expect(shown).not.toHaveBeenCalled(); expect(close).toHaveBeenCalled();
+  expect(caches.has("mycellios-notification-icons-v1")).toBe(false);
 });
 it("keeps an indefinite device pause in force", () => {
   expect(devicePushNotification(payload(), "https://mycellios.test/", "en", { mutedUntil: Date.parse("9999-12-31T23:59:59.999Z") })).toBeNull();
@@ -55,7 +70,7 @@ it("closes only the answered request's notice when another device answers it", a
   const scope = { registration: { scope: "https://mycellios.test/", showNotification: shown, getNotifications },
     navigator: { language: "en" }, location: { origin: "https://mycellios.test" },
     addEventListener: (name: string, fn: any) => listeners.set(name, fn),
-    caches: { open: async () => ({ match: async (key: string) => rows.get(key)?.clone(), put: async (key: string, value: Response) => { rows.set(key, value.clone()); },
+    caches: { delete: async () => false, open: async () => ({ match: async (key: string) => rows.get(key)?.clone(), put: async (key: string, value: Response) => { rows.set(key, value.clone()); },
       delete: async (key: string) => rows.delete(key), keys: async () => [...rows.keys()] }) } };
   const dispatch = async (name: string, input: object) => { let work: Promise<void> = Promise.resolve(); listeners.get(name)!({ ...input, waitUntil: (promise: Promise<void>) => { work = promise; } }); await work; };
   installPushWorker(scope as unknown as ServiceWorkerGlobalScope);
