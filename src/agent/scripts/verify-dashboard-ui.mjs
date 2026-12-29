@@ -492,10 +492,39 @@ try {
       await page.evaluate(() => document.fonts.ready);
       await page.waitForFunction(() => {
         const field = document.querySelector(".panel-empty-field");
-        return field?.width === Math.round(field.getBoundingClientRect().width * devicePixelRatio);
+        if (field?.dataset.settled !== "true") return false;
+        const box = field.getBoundingClientRect();
+        return (
+          field.width === Math.round(box.width * devicePixelRatio) &&
+          field.height === Math.round(box.height * devicePixelRatio)
+        );
       });
-      await page.screenshot({ path: path.join(output, width + "-welcome.png"), animations: "disabled" });
-      await page.getByText("Mis objetivos del mes").press("Enter");
+      await page.screenshot({
+        path: path.join(output, width + "-welcome.png"),
+        animations: "disabled",
+      });
+      const topics = page.locator(".panel-suggestions").getByRole("button");
+      assert.equal(await topics.count(), 4);
+      const field = page.locator('.panel-empty-field[data-settled="true"]');
+      const artwork = () => field.evaluate((canvas) => canvas.toDataURL());
+      const previews = new Set([await artwork()]);
+      for (const topic of await topics.all()) {
+        assert(
+          await topic.evaluate(
+            (el) => el.getBoundingClientRect().height >= 44 && el.scrollWidth <= el.clientWidth + 1,
+          ),
+          "a suggestion must fit its label and have a touch-sized target",
+        );
+        await topic.focus();
+        // Let the canvas paint its first frame before waiting for the final one.
+        await page.evaluate(() => new Promise((done) => requestAnimationFrame(done)));
+        previews.add(await artwork());
+      }
+      assert.equal(previews.size, 5, "four distinct previews and the resting illustration");
+      assert.equal(await chat.isVisible(), false, "previewing a topic must not open a chat");
+      const goals = page.getByText("Mis objetivos del mes");
+      if (mobile) await goals.tap();
+      else await goals.press("Enter");
       await page.waitForFunction(() => document.querySelector(".rk-composer textarea")?.value.includes("Mis objetivos del mes"));
       assert.equal(await page.evaluate(() => window.panelReply), undefined);
       await input.fill("Prueba de escritura");
@@ -1005,9 +1034,11 @@ try {
   assert.equal(await page.getByRole("button", { name: "Actualizar", exact: true }).count(), 0);
   await page.evaluate(() => {
     document.body.dataset.listFail = "1";
-    document.dispatchEvent(new Event("visibilitychange"));
+    // Query's focus listener is on window. A real visibilitychange bubbles from document.
+    document.dispatchEvent(new Event("visibilitychange", { bubbles: true }));
   });
-  await page.getByRole("alert").waitFor();
+  // Require the focus refresh, not the next 30-second polling cycle.
+  await page.getByRole("alert").waitFor({ timeout: 5000 });
   assert.equal(
     await hard.locator(".panel-stats dd").last().textContent(),
     new Intl.NumberFormat("es", { maximumSignificantDigits: 15 }).format(

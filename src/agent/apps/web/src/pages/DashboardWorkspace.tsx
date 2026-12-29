@@ -235,7 +235,7 @@ export function DashboardWorkspace(props: Props) {
 
   const root = useRef<HTMLElement>(null);
   const [available, setAvailable] = useState(0);
-  const [shape, setShape] = useState<number | null>(null);
+  const [previewTopic, setPreviewTopic] = useState<number | null>(null);
   const suggestions = [
     { topic: t`Messages with my Mico`, icon: MessageCircle },
     { topic: t`Open tasks`, icon: ListChecks },
@@ -746,45 +746,54 @@ export function DashboardWorkspace(props: Props) {
               </Skeleton>
             ) : !cards.length && !error ? (
               <div className="panel-empty">
-                <h2 className="text-xl font-semibold">{t`What would you like to track?`}</h2>
-                <p className="text-muted-foreground">{t`Ask your Mico for a chart, a number, a note or a report.`}</p>
-                {!items.length && defaultBotId && (
-                  <Button size="lg" onClick={(event) => createBoard(event.currentTarget)}>
-                    <LayoutDashboard />
-                    {t`Create full dashboard`}
-                  </Button>
-                )}
                 <div className="panel-empty-stage">
-                  <EmptyField mode={shape} />
+                  <div className="panel-empty-copy">
+                    <h2 className="font-semibold">{t`What would you like to track?`}</h2>
+                    <p>{t`Ask your Mico for a chart, a number, a note or a report.`}</p>
+                    {!items.length && (
+                      <div className="panel-empty-actions">
+                        {defaultBotId && (
+                          <Button size="lg" onClick={(event) => createBoard(event.currentTarget)}>
+                            <LayoutDashboard />
+                            {t`Create full dashboard`}
+                          </Button>
+                        )}
+                        <Button
+                          ref={launch}
+                          size="lg"
+                          variant={defaultBotId ? "ghost" : "default"}
+                          onClick={(event) => ask(event.currentTarget)}
+                        >
+                          {defaultBotId ? <MessageCircle /> : <Plus />}
+                          {defaultBotId ? t`Ask Mico` : t`Create a Mico`}
+                        </Button>
+                      </div>
+                    )}
+                  </div>
+                  <EmptyField mode={previewTopic} />
                 </div>
                 {defaultBotId && (
                   <div className="panel-suggestions">
                     {suggestions.map(({ topic, icon: Icon }, i) => (
                       <Button
                         key={topic}
-                        variant="outline"
-                        onPointerEnter={() => setShape(i)}
-                        onFocus={() => setShape(i)}
-                        onBlur={() => setShape(null)}
-                        onPointerLeave={() => setShape(null)}
-                        onClick={event => ask(event.currentTarget, undefined, topic)}
+                        variant="ghost"
+                        onPointerEnter={() => setPreviewTopic(i)}
+                        onPointerCancel={() => setPreviewTopic(null)}
+                        onFocus={() => setPreviewTopic(i)}
+                        onBlur={() => setPreviewTopic(null)}
+                        onPointerLeave={(event) => {
+                          if (!event.currentTarget.matches(":focus-visible")) setPreviewTopic(null);
+                        }}
+                        onClick={(event) => ask(event.currentTarget, undefined, topic)}
                       >
-                        <Icon aria-hidden="true" />
+                        <span aria-hidden="true">
+                          <Icon />
+                        </span>
                         {topic}
                       </Button>
                     ))}
                   </div>
-                )}
-                {!items.length && (
-                  <Button
-                    ref={launch}
-                    size="lg"
-                    variant={defaultBotId ? "ghost" : "default"}
-                    onClick={(event) => ask(event.currentTarget)}
-                  >
-                    {defaultBotId ? <MessageCircle /> : <Plus />}
-                    {defaultBotId ? t`Ask Mico` : t`Create a Mico`}
-                  </Button>
                 )}
               </div>
             ) : (

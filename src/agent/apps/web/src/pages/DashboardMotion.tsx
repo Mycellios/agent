@@ -1,4 +1,5 @@
 import { type RefObject, useLayoutEffect, useRef } from "react";
+import { gardenInks, paintGarden } from "./DashboardGarden";
 
 type Dot = { x: number; y: number; r: number };
 type Paint = (ctx: CanvasRenderingContext2D, t: number, x: number, y: number) => void;
@@ -10,7 +11,7 @@ function useField(
   height: number,
   duration: number,
   paint: Paint,
-  interactive: boolean,
+  chart: boolean,
   restart?: number | null,
   redraw?: string,
 ) {
@@ -28,8 +29,8 @@ function useField(
     const host = canvas.parentElement!;
     function resize() {
       // The welcome artwork scales with its container. Charts already use CSS pixels.
-      const box = interactive ? { width, height } : canvas!.getBoundingClientRect();
-      const dpr = interactive ? Math.min(2, window.devicePixelRatio) : window.devicePixelRatio;
+      const box = chart ? { width, height } : canvas!.getBoundingClientRect();
+      const dpr = chart ? Math.min(2, window.devicePixelRatio) : window.devicePixelRatio;
       const w = Math.round(box.width * dpr);
       const h = Math.round(box.height * dpr);
       if (!w || !h) return;
@@ -62,10 +63,19 @@ function useField(
       frame = requestAnimationFrame(draw);
     }
     function lens(e: PointerEvent) {
-      if (reduced.matches) return;
+      if (reduced.matches || (!chart && e.pointerType === "touch")) return;
       const box = canvas!.getBoundingClientRect();
-      x = e.type === "pointerleave" ? -100 : e.clientX - box.left;
-      y = e.clientY - box.top;
+      if (!box.width || !box.height) return;
+      const outside =
+        e.type === "pointerleave" ||
+        (!chart &&
+          (e.clientX < box.left ||
+            e.clientX > box.right ||
+            e.clientY < box.top ||
+            e.clientY > box.bottom));
+      if (outside && x === -100) return;
+      x = outside ? -100 : (e.clientX - box.left) * (chart ? 1 : width / box.width);
+      y = outside ? -100 : (e.clientY - box.top) * (chart ? 1 : height / box.height);
       if (!frame) frame = requestAnimationFrame(draw);
     }
     repaint.current = refresh;
@@ -74,7 +84,7 @@ function useField(
       refresh();
     });
     observer.observe(canvas);
-    const sizeObserver = interactive ? null : new ResizeObserver(resize);
+    const sizeObserver = chart ? null : new ResizeObserver(resize);
     sizeObserver?.observe(canvas);
     let density: MediaQueryList | undefined;
     function watchDensity() {
@@ -82,14 +92,12 @@ function useField(
       density.addEventListener("change", watchDensity, { once: true });
       resize();
     }
-    if (interactive) resize();
+    if (chart) resize();
     else watchDensity();
     document.addEventListener("visibilitychange", refresh);
     reduced.addEventListener("change", refresh);
-    if (interactive) {
-      host.addEventListener("pointermove", lens);
-      host.addEventListener("pointerleave", lens);
-    }
+    host.addEventListener("pointermove", lens);
+    host.addEventListener("pointerleave", lens);
     return () => {
       repaint.current = undefined;
       observer.disconnect();
@@ -101,7 +109,7 @@ function useField(
       host.removeEventListener("pointermove", lens);
       host.removeEventListener("pointerleave", lens);
     };
-  }, [ref, width, height, duration, interactive, restart]);
+  }, [ref, width, height, duration, chart, restart]);
   useLayoutEffect(() => {
     repaint.current?.();
   }, [redraw]);
@@ -165,67 +173,37 @@ export function SporeField({
   return <canvas ref={ref} inert className="panel-field" style={{ width, height }} />;
 }
 
-function shape(mode: number, i: number) {
-  const a = (i * Math.PI) / 180;
-  const u = i % 30,
-    v = Math.floor(i / 30);
-  if (mode === 1)
-    return {
-      x: 36 + u * 11 + Math.floor(u / 5) * 6,
-      y: 207 - v * [7, 11, 6, 12, 9, 15][Math.floor(u / 5)]!,
-    };
-  if (mode === 2)
-    return {
-      x: 34 + i * 0.98,
-      y: 150 + 42 * Math.sin(i / 29) - 0.18 * i + 7 * (i % 3),
-    };
-  if (mode === 3)
-    return {
-      x: 210 + (77 + 7 * (i % 4)) * Math.sin(a),
-      y: 130 + (77 + 7 * (i % 4)) * Math.cos(a),
-    };
-  return {
-    x: 41 + u * 11 + (u >= 15 ? 18 : 0),
-    y: 44 + v * 14 + (u >= 15 && v >= 6 ? 18 : 0),
-  };
-}
 export function EmptyField({ mode }: { mode: number | null }) {
   const ref = useRef<HTMLCanvasElement>(null);
-  const positions = useRef(Array.from({ length: 360 }, (_, i) => shape(0, i)));
-  const start = useRef(positions.current);
-  const clock = useRef(0);
-  const initial = useRef(true);
+  const inks = useRef<ReturnType<typeof gardenInks> | null>(null);
+  const lastTopic = useRef<number | null>(null);
+  const start = useRef(0);
+  const progress = useRef(0);
   useLayoutEffect(() => {
-    if (mode !== null) initial.current = false;
-    start.current = positions.current;
-    clock.current = performance.now();
+    if (ref.current) inks.current = gardenInks(ref.current);
+    if (mode !== null) lastTopic.current = mode;
+    start.current = mode === null ? progress.current : 0;
+    if (ref.current) ref.current.dataset.settled = "false";
   }, [mode]);
-  const duration = mode === null && initial.current ? 4800 : 440;
+  const duration = mode !== null ? 350 : lastTopic.current === null ? 1800 : 180;
   useField(
     ref,
-    420,
-    260,
+    660,
+    460,
     duration,
-    (ctx, t) => {
-      const auto = initial.current && mode === null;
-      const step = Math.min(3, Math.floor(t / 1200));
-      const progress = auto
-        ? clamp((t - step * 1200 - 460) / 740)
-        : clamp((performance.now() - clock.current) / 420);
-      const mix = matchMedia("(prefers-reduced-motion: reduce)").matches
-        ? 1
-        : progress * progress * (3 - 2 * progress);
-      positions.current = start.current.map((origin, i) => {
-        const from = auto ? shape(step, i) : origin;
-        const to = shape(auto ? (step + 1) % 4 : (mode ?? 0), i);
-        const x = from.x + (to.x - from.x) * mix,
-          y = from.y + (to.y - from.y) * mix;
-        ctx.fillStyle = "#c8ee6e";
-        ctx.beginPath();
-        ctx.arc(x, y, 3.5, 0, Math.PI * 2);
-        ctx.fill();
-        return { x, y };
-      });
+    (ctx, t, x, y) => {
+      if (!inks.current) return;
+      const phase = t / duration;
+      progress.current = mode === null ? start.current * (1 - phase) : phase;
+      paintGarden(
+        ctx,
+        inks.current,
+        lastTopic.current === null ? phase : 1,
+        lastTopic.current,
+        progress.current,
+        x,
+        y,
+      );
     },
     false,
     mode,
