@@ -949,7 +949,7 @@ try {
   corrupt[corrupt.length - 22 - 46 - 80 + 16] = corrupt[14]!;
   const badCrc = await requestReel(claim(sha256), corrupt);
   assert.equal(await inspectPrivateReel(host, badCrc.active), null);
-  // Two ZIP_STORED parts of the original file, delivered in reverse order like Floc.
+  // Two ZIP_STORED parts of the original file, delivered in reverse order.
   // Keep the Python fixture's headers. Only the member name, size, CRC and offsets change.
   const first = Buffer.alloc(7 * 1024 * 1024);
   first.write("ftyp", 4);

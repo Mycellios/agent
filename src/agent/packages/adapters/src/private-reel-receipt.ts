@@ -22,7 +22,7 @@ function requireValid(ok: unknown): asserts ok {
   if (!ok) throw new Error("private_reel_rejected");
 }
 
-// Only the one-member ZIP_STORED layout emitted by nereo-transfer.py pack.
+// Only the one-member ZIP_STORED layout used for private video transfers.
 // Check both directories and the exact end offset. No decompressor or filesystem.
 function readPart(raw: Buffer, size: number, total: number, sha256: string) {
   const nameLength = `part-1-of-${total}-${sha256}.bin`.length;
