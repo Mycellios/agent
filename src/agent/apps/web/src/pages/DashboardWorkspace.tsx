@@ -34,6 +34,7 @@ import {
   FolderOpen,
   GripVertical,
   LayoutDashboard,
+  MessageCircle,
   Plus,
   RefreshCw,
   Send,
@@ -46,10 +47,10 @@ import {
   useRef,
   useState,
 } from "react";
-import { useNavigate, useSearchParams } from "react-router-dom";
+import { useSearchParams } from "react-router-dom";
 import { ArtifactShareButton } from "../components/ArtifactShareButton";
 import { newClientId } from "../lib/client-id";
-import { appendComposerDraft } from "../lib/composer-draft";
+import { DashboardChat, type DashboardChatTarget, type DashboardChatProps } from "./DashboardChat";
 import { desktopDragClass } from "../lib/desktop";
 import { useSpaceQueries } from "../lib/query";
 import type { RpcClient } from "../lib/rpc";
@@ -61,9 +62,8 @@ import { useDashboardSync } from "./DashboardSync";
 import { DashboardSchedule } from "./DashboardSchedule";
 import "./dashboard.css";
 
-type Props = {
+type Props = DashboardChatProps & {
   scope: string;
-  bots: { id: string; name: string }[];
   activeBotId?: string;
   client: RpcClient;
   onOpenNavigation: () => void;
@@ -78,7 +78,14 @@ export function DashboardWorkspace(props: Props) {
   const { t, i18n } = useLingui();
   const { client, bots, scope } = props;
   const [params, setParams] = useSearchParams();
-  const navigate = useNavigate();
+  const [chat, setChat] = useState<DashboardChatTarget>();
+  const [open, setOpen] = useState(false);
+  const origin = useRef<HTMLElement | null>(null);
+  const launch = useRef<HTMLButtonElement>(null);
+  function fold() {
+    setOpen(false);
+    requestAnimationFrame(() => (origin.current?.isConnected ? origin.current : launch.current)?.focus({ preventScroll: true }));
+  }
   const queries = useSpaceQueries();
   const cache = useQueryClient();
   const listing = useQuery({
@@ -109,9 +116,15 @@ export function DashboardWorkspace(props: Props) {
       },
     })),
   });
+  // Keep the previous, fully bound version mounted until its replacement is ready.
+  const previousItems = useRef(new Map<string, DashboardEntry>());
   const items = refs.flatMap((ref, index) => {
     const data = versions[index]?.data;
-    return data ? [{ ...data, ...ref }] : [];
+    const previous = previousItems.current.get(ref.familyId);
+    return data ? [{ ...data, ...ref }] : previous && previous.botId === ref.botId && versions[index]?.isPending ? [previous] : [];
+  });
+  useLayoutEffect(() => {
+    previousItems.current = new Map(items.map(item => [item.familyId, item]));
   });
   const layoutKey = "mycellios.dashboard:" + scope;
   const [layout, setLayout] = useState(() => readLayout(layoutKey));
@@ -190,6 +203,20 @@ export function DashboardWorkspace(props: Props) {
     select("cards");
   }
 
+  const split = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open || drag) return;
+    function onEscape(event: KeyboardEvent) {
+      if (event.key !== "Escape" || event.defaultPrevented || event.isComposing) return;
+      if (!(event.target instanceof Node) || !split.current?.contains(event.target)) return;
+      if (document.querySelector('[role="dialog"], [role="menu"]')) return;
+      event.preventDefault();
+      fold();
+    }
+    document.addEventListener("keydown", onEscape);
+    return () => document.removeEventListener("keydown", onEscape);
+  }, [open, drag]);
+
   const root = useRef<HTMLElement>(null);
   const [available, setAvailable] = useState(0);
   const [shape, setShape] = useState<number | null>(null);
@@ -212,6 +239,16 @@ export function DashboardWorkspace(props: Props) {
     available,
   );
   const cards = placement.map((p) => p.item);
+  const seenVersions = useRef(new WeakMap<HTMLElement, string>());
+  useLayoutEffect(() => {
+    for (const element of root.current!.querySelectorAll<HTMLElement>("[data-version]")) {
+      const before = seenVersions.current.get(element);
+      const version = element.dataset.version!;
+      seenVersions.current.set(element, version);
+      if (before && before !== version && !matchMedia("(prefers-reduced-motion: reduce)").matches)
+        element.animate([{ opacity: 0.55 }, { opacity: 1 }], { duration: 180, easing: "ease-out" });
+    }
+  });
   const previous = useRef(new Map<string, number[]>());
   useLayoutEffect(() => {
     const next = new Map<string, number[]>();
@@ -367,20 +404,20 @@ export function DashboardWorkspace(props: Props) {
     pointer.current = null;
     setDrag(undefined);
   }
-  function ask(item?: DashboardEntry, topic?: string) {
-    const id = item?.botId ?? bots.find((bot) => bot.id === props.activeBotId)?.id ?? bots[0]?.id;
-    if (!id) return props.onCreateBot();
+  function ask(source: HTMLElement | null, item?: DashboardEntry, topic?: string, update = false) {
+    origin.current = source;
+    if (!item && !topic && chat) {
+      setOpen(true);
+      return;
+    }
+    const availableBots = bots.filter(bot => !bot.archivedAt);
+    const botId = item?.botId ?? availableBots.find(bot => bot.id === props.activeBotId)?.id ?? availableBots[0]?.id;
+    if (!botId) return props.onCreateBot();
     const key = item?.key;
-    const draft = item
-      ? t`Update dashboard item “${key}” with the dashboard tool.`
-      : t`Use the dashboard tool to create a card or report about`;
-    const suffix = item?.task ? ":task:" + item.threadId : "";
-    appendComposerDraft("bot:" + id + suffix, topic ? draft + " " + topic : draft);
-    navigate(
-      "/app/" +
-        encodeURIComponent(id) +
-        (item?.task ? "?task=" + encodeURIComponent(item.threadId) : ""),
-    );
+    const prompt = update ? t`Update dashboard item “${key}” with the dashboard tool.`
+      : topic ? t`Use the dashboard tool to create a card or report about` + " " + topic : undefined;
+    setChat({ botId, task: item?.task ? item.threadId : undefined, source: item?.threadId, prompt });
+    setOpen(true);
   }
   async function remove() {
     if (!removing || busy) return;
@@ -412,10 +449,11 @@ export function DashboardWorkspace(props: Props) {
   }
   function menu(item: DashboardEntry, index?: number) {
     const id = item.familyId;
+    const trigger = () => root.current?.querySelector<HTMLElement>(`[data-chat-source="${CSS.escape(id)}"]`) ?? null;
     return (
       <DropdownMenu>
         <DropdownMenuTrigger
-          render={<Button size="icon" variant="ghost" aria-label={t`More options`} />}
+          render={<Button data-chat-source={id} size="icon" variant="ghost" aria-label={t`More options`} />}
         >
           <Ellipsis />
         </DropdownMenuTrigger>
@@ -436,8 +474,9 @@ export function DashboardWorkspace(props: Props) {
               <DropdownMenuItem onClick={() => closeTab(id)}>{t`Close tab`}</DropdownMenuItem>
             </>
           )}
+          <DropdownMenuItem onClick={() => ask(trigger(), item)}>{t`Talk to its Mico`}</DropdownMenuItem>
           {item.content.kind !== "live" && (
-            <DropdownMenuItem onClick={() => ask(item)}>{t`Ask Mico to update`}</DropdownMenuItem>
+            <DropdownMenuItem onClick={() => ask(trigger(), item, undefined, true)}>{t`Request update`}</DropdownMenuItem>
           )}
           {item.content.kind !== "live" && (
             <DropdownMenuItem onClick={() => setSchedule(item)}>{t`Scheduled refresh`}</DropdownMenuItem>
@@ -488,6 +527,7 @@ export function DashboardWorkspace(props: Props) {
   }
 
   return (
+    <div ref={split} className="dashboard-split relative flex min-h-0 h-full min-w-0 flex-1" data-chat-open={open || undefined}>
     <section ref={root} className="mico-panel" data-testid="dashboard">
       <Tabs value={selected?.familyId ?? "cards"} onValueChange={(id) => select(String(id))}>
         <header
@@ -596,9 +636,10 @@ export function DashboardWorkspace(props: Props) {
             <ArrowUpRight />
           </Button>
           {items.length > 0 && (
-            <Button className="app-no-drag" onClick={() => ask()} aria-label={t`Ask Mico`}>
-              <Plus />
-              <span className="max-sm:hidden">{t`Ask Mico`}</span>
+            <Button ref={launch} className="app-no-drag" aria-expanded={open} onClick={event => open ? fold() : ask(event.currentTarget)} aria-label={t`Ask Mico`}>
+              <MessageCircle />
+              <span className="max-md:hidden">{t`Ask Mico`}</span>
+              <span className="md:hidden">{t`Chat`}</span>
             </Button>
           )}
         </header>
@@ -635,14 +676,14 @@ export function DashboardWorkspace(props: Props) {
                         onFocus={() => setShape(i)}
                         onBlur={() => setShape(null)}
                         onPointerLeave={() => setShape(null)}
-                        onClick={() => ask(undefined, topic)}
+                        onClick={event => ask(event.currentTarget, undefined, topic)}
                       >
                         {topic}
                       </Button>
                     ))}
                   </div>
                 )}
-                <Button size="lg" onClick={() => ask()}>
+                <Button ref={launch} size="lg" onClick={event => ask(event.currentTarget)}>
                   <Plus />
                   {bots.length ? t`Ask Mico` : t`Create a Mico`}
                 </Button>
@@ -667,6 +708,7 @@ export function DashboardWorkspace(props: Props) {
                       tabIndex={-1}
                       className="panel-card"
                       data-panel-id={id}
+                      data-version={item.id}
                       data-target={drag?.target === id || target === id}
                       data-size={size}
                       data-kind={item.content.kind}
@@ -812,7 +854,7 @@ export function DashboardWorkspace(props: Props) {
           </TabsContent>
           {selected && (
             <TabsContent key={selected.familyId} value={selected.familyId}>
-              <article className="panel-report">
+              <article className="panel-report" data-version={selected.id}>
                 <header className="panel-masthead flex flex-wrap items-center gap-2">
                   <div className="panel-byline me-auto min-w-0">
                     <h2 className="text-xl font-semibold">{selected.title}</h2>
@@ -888,6 +930,13 @@ export function DashboardWorkspace(props: Props) {
         </DialogContent>
       </Dialog>
     </section>
+    {chat && <DashboardChat {...props} target={chat} open={open} onClose={fold} onSelect={setChat}
+      onActivity={() => {
+        void cache.invalidateQueries({ queryKey: ["dashboard", scope] });
+        void cache.invalidateQueries({ queryKey: ["dashboard-readings", scope] });
+        void cache.invalidateQueries({ queryKey: ["dashboard-live", scope] });
+      }} />}
+    </div>
   );
 }
 

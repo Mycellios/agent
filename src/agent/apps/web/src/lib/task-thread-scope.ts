@@ -1,3 +1,5 @@
+export class TaskThreadMismatch extends Error {}
+
 export type TaskThreadScope = Readonly<{ botId: string; taskThreadId: string }>;
 
 /** A pinned client cannot redirect an earlier task's request after navigation. */
@@ -9,7 +11,7 @@ export function taskThreadInput(path: readonly string[], input: unknown, scope?:
     return { ...value, botId: scope.botId, taskThreadId: scope.taskThreadId };
   if (value.botId !== scope.botId || value.groupId) return input;
   if (value.taskThreadId !== undefined && value.taskThreadId !== scope.taskThreadId)
-    throw new Error("This request belongs to a different task conversation.");
+    throw new TaskThreadMismatch("This request belongs to a different task conversation.");
   return { ...value, taskThreadId: scope.taskThreadId };
 }
 
@@ -19,6 +21,6 @@ export function taskThreadResult(path: readonly string[], input: unknown, result
   const value = result && typeof result === "object" ? result as Record<string, unknown> : {};
   const snapshot = path[0] === "bootstrap" ? value.thread : value;
   if (!snapshot || typeof snapshot !== "object" || !("threadId" in snapshot) || snapshot.threadId !== scope.taskThreadId)
-    throw new Error("The server did not return this task conversation. Update the server and retry.");
+    throw new TaskThreadMismatch("The server did not return this task conversation. Update the server and retry.");
   return result;
 }
