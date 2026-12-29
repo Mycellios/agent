@@ -67,13 +67,13 @@ const NOT_PASSED = [
   "AGENT_DESKTOP_HOME",
   "LOCALAPPDATA",
   "MYCELLIOS_GIT_BASH_PATH",
-  "RAKAZO_GIT_BASH_PATH",
+  legacyEnvName("GIT_BASH_PATH"),
   // Desktop password manager sessions and CLI selection stay on the host.
   "BW_SESSION",
   "MIGRATION_OP_BINARY",
   // Desktop local server owns its encryption key and diagnostics.
   "MYCELLIOS_LOCAL_DATA_KEY",
-  "RAKAZO_LOCAL_DATA_KEY",
+  legacyEnvName("LOCAL_DATA_KEY"),
   "MYCELLIOS_LOCAL_SERVER_CONFIG",
   "MYCELLIOS_LOCAL_SERVER_DIAGNOSTICS",
   // Private project preview isolation is separate from deployed Compose.
@@ -390,7 +390,7 @@ describe("api and worker environment allowlists", () => {
       "E2B_API_KEY",
       "SCREEN_PROXY_SECRET",
       "MYCELLIOS_LOCAL_MODELS",
-      "RAKAZO_LOCAL_MODELS",
+      legacyEnvName("LOCAL_MODELS"),
     ]) {
       expect(api).toContain(key);
       expect(worker).toContain(key);
