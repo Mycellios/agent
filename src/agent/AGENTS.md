@@ -123,6 +123,10 @@
   Android host. They clear only covered reply notices, while an answered
   request uses its separate close signal. Group notifications per Space and Mico
   or group conversation, preserving each child's chat target.
+  Android and browser notifications use local 96px BotAvatar snapshots keyed by
+  account, Space, Mico and appearance version. Keep image bytes out of push
+  payloads. Use the brand icon for missing snapshots, hidden previews and
+  groups. Retain the monochrome Android small icon and browser badge.
   Keep com.mycellios.android separate from the legacy Expo preview and use a durable
   release signing key, never the preview/debug certificate. Native capabilities use
   WebViewCompat messages with exact HTTPS origin, main-frame and packaged chat-route

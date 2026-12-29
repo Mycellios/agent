@@ -1,5 +1,6 @@
 /// <reference lib="webworker" />
-// Keep the classic worker self-contained and only allow artwork bundled with it.
+import { ICON_CACHE, iconKey, isNotificationPng, MAX_ICONS, readNotificationIcon } from "./notification-icons.js";
+// Preserve validation for legacy messages. Their approximate artwork isn't an identity.
 const NOTIFICATION_AVATARS = new Set([
   "mushroom", "sprout", "branch", "node", "spore", "colony",
   "hypha", "nexus", "bridge", "loop", "crest", "weave",
@@ -55,6 +56,7 @@ type PushPayload = {
   preview?: boolean;
   avatar?: string;
   avatarArt?: string;
+  avatarVersion?: string;
   botId: string;
   threadId: string;
   spaceId: string;
@@ -110,15 +112,13 @@ export function pushNotification(p: PushPayload, scopeUrl: string, language: str
   const copy = p.detail
     ? DETAIL_COPY[spanish ? "es" : "en"][p.detail]
     : NOTICE_COPY[spanish ? "es" : "en"][p.kind ?? "completion"];
-  const art = p.avatarArt ?? p.avatar;
-  const avatar = p.preview && art && NOTIFICATION_AVATARS.has(art) ? art : undefined;
   return {
     title: p.suggestion ? "Mycellios" : copy && !p.preview ? copy[0] : p.title,
     options: {
       body: p.suggestion ? (spanish ? "Tienes una sugerencia privada." : "You have a private suggestion.") : copy ? (p.preview && p.body.trim() ? p.body : copy[1]) : p.body,
       tag: p.tag,
       badge: new URL("mycellios/notification-badge.png", scopeUrl).href,
-      icon: new URL(`mycellios/notification-micos/${avatar ?? "mushroom"}.png`, scopeUrl).href,
+      icon: new URL("mycellios/app-icon-v2-192.png", scopeUrl).href,
       actions: [{ action: "open-chat", title: p.suggestion ? (spanish ? "Abrir" : "Open") : spanish ? "Abrir chat" : "Open chat" }],
       // noticeId lets an answer on another device close exactly this notice.
       data: { url: pushChatUrl(p, scopeUrl), pushAccountId: p.accountId, botId: p.botId, noticeId: p.id },
@@ -175,9 +175,11 @@ export function installPushWorker(scope: ServiceWorkerGlobalScope) {
   };
   const getAccount = async () =>
     (await (await scope.caches.open(bindingCache)).match(bindingUrl))?.text();
+  // Serialize account changes, icon writes and deliveries, including sign-out during a cache read.
+  let pending = Promise.resolve();
   scope.addEventListener("message", (event) => {
     const data = event.data;
-    if (!data || data.type !== "mycellios:push-binding") return;
+    if (!data || (data.type !== "mycellios:push-binding" && data.type !== "mycellios:push-icon")) return;
     const source = event.source;
     if (
       !source ||
@@ -186,40 +188,54 @@ export function installPushWorker(scope: ServiceWorkerGlobalScope) {
       !source.url.startsWith(scope.registration.scope)
     )
       return;
-    event.waitUntil(
-      (async () => {
-        const cache = await scope.caches.open(bindingCache);
-        const previous = await getAccount();
-        const oldPreferences = await getPreferences();
-        if (typeof data.accountId === "string" && ID.test(data.accountId)) {
-          await cache.put(bindingUrl, new Response(data.accountId));
-          if (data.preferences && typeof data.preferences === "object") {
-            const input = data.preferences;
-            const preferences: DeviceNotificationPreferences = { enabled: input.enabled !== false, preview: input.preview !== false, sound: input.sound !== false,
-              attentionOnly: input.attentionOnly === true, mutedUntil: typeof input.mutedUntil === "number" && Number.isFinite(input.mutedUntil) ? input.mutedUntil : 0 };
-            await cache.put(preferencesUrl, Response.json({ accountId: data.accountId, preferences }));
-          } else if (previous !== data.accountId) await cache.delete(preferencesUrl);
-        } else {
-          await cache.delete(bindingUrl);
-          await cache.delete(preferencesUrl);
+    const update = pending.then(async () => {
+      if (data.type === "mycellios:push-icon") {
+        const key = iconKey(scope.registration.scope, data);
+        if (!key || typeof data.png !== "string" || !isNotificationPng(data.png) ||
+            await getAccount() !== data.accountId) return;
+        const device = await getPreferences();
+        if (!device || device.accountId !== data.accountId || !device.preferences.preview || !device.preferences.enabled) return;
+        const icons = await scope.caches.open(ICON_CACHE);
+        await icons.put(key, new Response(data.png));
+        const entries = await icons.keys();
+        for (const entry of entries.slice(0, Math.max(0, entries.length - MAX_ICONS))) await icons.delete(entry);
+        return;
+      }
+      const cache = await scope.caches.open(bindingCache);
+      const previous = await getAccount();
+      const oldPreferences = await getPreferences();
+      if (typeof data.accountId === "string" && ID.test(data.accountId)) {
+        await cache.put(bindingUrl, new Response(data.accountId));
+        if (data.preferences && typeof data.preferences === "object") {
+          const input = data.preferences;
+          const preferences: DeviceNotificationPreferences = { enabled: input.enabled !== false, preview: input.preview !== false, sound: input.sound !== false,
+            attentionOnly: input.attentionOnly === true, mutedUntil: typeof input.mutedUntil === "number" && Number.isFinite(input.mutedUntil) ? input.mutedUntil : 0 };
+          await cache.put(preferencesUrl, Response.json({ accountId: data.accountId, preferences }));
+        } else if (previous !== data.accountId) await cache.delete(preferencesUrl);
+      } else {
+        await cache.delete(bindingUrl);
+        await cache.delete(preferencesUrl);
+      }
+      if (!data.accountId || previous !== data.accountId || data.preferences?.preview === false || data.preferences?.enabled === false)
+        await scope.caches.delete(ICON_CACHE).catch(() => false);
+      event.ports[0]?.postMessage("bound");
+      if (previous !== data.accountId || data.preferences?.enabled === false ||
+        data.preferences?.preview === false && oldPreferences?.preferences.preview !== false)
+        for (const notice of await scope.registration.getNotifications()) notice.close();
+      if (typeof data.botId === "string" && ID.test(data.botId)) {
+        for (const notice of await scope.registration.getNotifications()) {
+          if (notice.data?.botId === data.botId) notice.close();
         }
-        event.ports[0]?.postMessage("bound");
-        if (previous !== data.accountId || data.preferences?.enabled === false ||
-          data.preferences?.preview === false && oldPreferences?.preferences.preview !== false)
-          for (const notice of await scope.registration.getNotifications()) notice.close();
-        if (typeof data.botId === "string" && ID.test(data.botId)) {
-          for (const notice of await scope.registration.getNotifications()) {
-            if (notice.data?.botId === data.botId) notice.close();
-          }
-        }
-        if (typeof data.threadId === "string" && ID.test(data.threadId)) {
-          for (const notice of await scope.registration.getNotifications({
-            tag: `mycellios:${data.threadId}`,
-          }))
-            notice.close();
-        }
-      })(),
-    );
+      }
+      if (typeof data.threadId === "string" && ID.test(data.threadId)) {
+        for (const notice of await scope.registration.getNotifications({
+          tag: `mycellios:${data.threadId}`,
+        }))
+          notice.close();
+      }
+    });
+    pending = update.catch(() => undefined);
+    event.waitUntil(update);
   });
   const pushReceiptUrl = (path: string) => new URL(`__push_receipt/${path}`, scope.registration.scope).href;
   const closedRequestKey = (accountId: string, notice: string) =>
@@ -230,9 +246,8 @@ export function installPushWorker(scope: ServiceWorkerGlobalScope) {
       if (expiry < Date.now()) await receipts.delete(receipt);
     }
   };
-  let pendingPush: Promise<void> = Promise.resolve();
   scope.addEventListener("push", (event) => {
-    const delivery = pendingPush.then(async () => {
+    const delivery = pending.then(async () => {
       let value: unknown;
       try {
         value = event.data?.json();
@@ -265,11 +280,16 @@ export function installPushWorker(scope: ServiceWorkerGlobalScope) {
       const notice = devicePushNotification(p, scope.registration.scope, scope.navigator.language,
         device?.accountId === p.accountId ? device.preferences : undefined);
       if (!notice) return;
+      if (device?.accountId === p.accountId && device.preferences.preview === true) {
+        const icon = await readNotificationIcon(scope.caches, scope.registration.scope, p);
+        if (icon) notice.options.icon = icon;
+      }
+      if ((await getAccount()) !== p.accountId) return;
       await scope.registration.showNotification(notice.title, notice.options);
       await receipts.put(key, new Response(String(p.expiresAt)));
       await pruneReceipts(receipts);
     });
-    pendingPush = delivery.catch(() => undefined);
+    pending = delivery.catch(() => undefined);
     event.waitUntil(delivery);
   });
   return getAccount;

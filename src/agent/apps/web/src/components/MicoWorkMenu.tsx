@@ -15,6 +15,7 @@ import { ListTodo } from "lucide-react";
 import { useEffect, useState } from "react";
 import type { RpcClient } from "../lib/rpc";
 import { readTaskOverview } from "../lib/query";
+import { pageNotificationIcon } from "../lib/use-notification-icons";
 import { notificationPreferences } from "../lib/notification-preferences";
 import { useBoundSpaceId, useSpaceRpc } from "../lib/space-rpc";
 import { TaskControls } from "../pages/TaskControls";
@@ -94,7 +95,8 @@ export function MicoWorkMenu({
                 const route = `/app/${encodeURIComponent(row.botId)}?${query}`;
                 await showSystemNotification(preview ? t`Delegated task failed` : "Mycellios",
                   preview ? row.name : t`Open Mycellios to review the task.`, `mycellios:${userId}:${row.threadId}`, route, preference.sound,
-                  () => { if (document.documentElement.getAttribute("data-preview-owner") === userId) onOpenTask(row); });
+                  () => { if (document.documentElement.getAttribute("data-preview-owner") === userId) onOpenTask(row); }, undefined,
+                  preview && userId && spaceId ? pageNotificationIcon(userId, spaceId, row.botId) : undefined);
               } catch {
                 /* Some PWA runtimes require service-worker notifications. Keep the in-app alert. */
               }

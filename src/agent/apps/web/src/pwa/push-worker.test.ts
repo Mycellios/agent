@@ -48,7 +48,7 @@ describe("Web Push navigation", () => {
     expect(notice.title).toBe("Tu Mico espera una respuesta");
     expect(notice.options).toMatchObject({
       body: "Abre el chat para responder.",
-      icon: scope + "mycellios/notification-micos/mushroom.png",
+      icon: scope + "mycellios/app-icon-v2-192.png",
       actions: [{ action: "open-chat", title: "Abrir chat" }],
       data: { url: scope + "app/mico-1?noticeSpace=space", botId: "mico-1" },
     });
@@ -57,19 +57,19 @@ describe("Web Push navigation", () => {
     expect(parsePushPayload({ ...payload, avatar: id }, now)?.avatar).toBe(id);
     expect(existsSync(new URL(`../../public/mycellios/notification-micos/${id}.png`, import.meta.url))).toBe(true);
   });
-  it("uses extended bundled artwork on new workers and keeps private previews generic", () => {
+  it("accepts old extended artwork but falls back to the brand without a verified image", () => {
     const parsed = parsePushPayload({ ...payload, preview: true, avatarArt: "otter" }, now)!;
     expect(pushNotification(parsed, scope, "en-US").options.icon)
-      .toBe(scope + "mycellios/notification-micos/colony.png");
+      .toBe(scope + "mycellios/app-icon-v2-192.png");
     expect(pushNotification({ ...parsed, preview: false }, scope, "en-US").options.icon)
-      .toBe(scope + "mycellios/notification-micos/mushroom.png");
+      .toBe(scope + "mycellios/app-icon-v2-192.png");
     expect(parsePushPayload({ ...payload, avatarArt: "https://external.test/track" }, now)).toBeNull();
   });
-  it("shows the Mico on opt-in previews using only bundled artwork", () => {
+  it("never substitutes an approximate shape for a missing preview", () => {
     const preview = { ...payload, title: "Mico", body: "Draft ready", kind: "completion", preview: true };
     const parsed = parsePushPayload({ ...preview, avatar: "sprout" }, now)!;
     expect(pushNotification(parsed, scope, "en-US")).toMatchObject({
-      title: "Mico", options: { body: "Draft ready", icon: scope + "mycellios/notification-micos/sprout.png" },
+      title: "Mico", options: { body: "Draft ready", icon: scope + "mycellios/app-icon-v2-192.png" },
     });
     expect(parsePushPayload({ ...preview, avatar: "https://external.test/track" }, now)).toBeNull();
   });

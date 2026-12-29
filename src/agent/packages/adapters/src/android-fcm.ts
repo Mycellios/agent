@@ -67,6 +67,8 @@ export class AndroidFcm {
     const data: Record<string, string> = { version: "1", deliveryId: delivery, accountId: context.userId,
       botId: message.botId, threadId: message.threadId, spaceId: context.spaceId, kind: message.kind,
       title: message.title.slice(0, 100), body: message.body.slice(0, 180), expiresAt: String(Date.now() + 300_000) };
+    if (!message.groupId && !message.suggestion && message.avatarVersion && /^[a-f0-9]{64}$/.test(message.avatarVersion))
+      data.avatarVersion = message.avatarVersion;
     if (lookRunId) data.lookRunId = lookRunId;
     if (message.groupId) data.groupId = message.groupId;
     else if (message.taskThreadId) data.taskThreadId = message.taskThreadId;
