@@ -233,3 +233,14 @@ it("allows scoped list/read/show and validated full updates only", async () => {
     await pg.close();
   }
 });
+
+it("saves a complete interactive board in one version and escapes the static export", () => {
+  const content = dashboardToolHelp().board.example;
+  content.board.datasets[0]!.rows[0]![0] = "<img src=x>";
+  const entry = DashboardWrite.parse({ key: "sales", title: "Sales", content });
+  const bytes = dashboardSnapshot(entry);
+  expect(readDashboardSnapshot(bytes.toString("base64"))).toEqual(entry);
+  expect(bytes.toString()).toContain("60 / 80");
+  expect(bytes.toString()).toContain("&lt;img src=x&gt;");
+  expect(bytes.toString()).not.toContain("<img src=x>");
+});

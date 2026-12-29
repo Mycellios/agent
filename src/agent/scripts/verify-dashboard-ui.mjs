@@ -307,7 +307,74 @@ try {
   ].find((p) => existsSync(p));
   browser = await chromium.launch({ executablePath });
   const errors = [];
-  if (process.argv.includes("--chat-only")) {
+  if (process.argv.includes("--board-only")) {
+    const snapshot = (content) => dashboardSnapshot({ key: "sales", title: "Ventas por región", content }).toString("base64");
+    const sales = { name: "sales", columns: ["Mes", "Región", "Ventas"], rows: [
+      ["Enero", "Norte", 24], ["Febrero", "Sur", 36], ["Marzo", "Norte", 18],
+      ...Array.from({length: 18}, (_, i) => [i === 0 ? "=1+1" : "Semana " + (i + 1), "Este", 1]),
+    ] };
+    const content = { kind: "markdown", body: "## Resumen\nCompara los resultados por región.", board: {
+      datasets: [sales], filters: ["Región"],
+      widgets: [
+        { kind: "metric", title: "Ingresos", dataset: "sales", field: "Ventas", unit: "€" },
+        { kind: "metric", title: "Pedidos", dataset: "sales", aggregate: "count" },
+        { kind: "metric", title: "Mayor venta", dataset: "sales", field: "Ventas", aggregate:"max", unit: "€" },
+        { kind: "progress", title: "Objetivo anual", dataset: "sales", field: "Ventas", target: 120, unit: "€" },
+        { kind: "chart", title: "Ventas por región", dataset: "sales", groupBy: "Región", field: "Ventas", style: "bars" },
+        { kind: "chart", title: "Pedidos por región", dataset: "sales", groupBy: "Región", aggregate:"count", style: "pie" },
+        { kind: "table", title: "Detalle de ventas", dataset: "sales" },
+      ],
+    }};
+    const table = snapshot({kind:"markdown",body:"|Mes|Ventas|\n|---|---|\n|Enero|12|\n|Febrero|34|\n\n## Resumen\nDetalle mensual."});
+    for (const width of [1366,390]) {
+      const page = await browser.newPage({viewport:{width,height:900},hasTouch:width===390,reducedMotion:"reduce"});
+      page.on("pageerror", e=>{errors.push(e.message);console.error(e.message)});
+      await page.route("**/*",route=>new URL(route.request().url()).origin===new URL(base).origin ? route.continue():route.abort());
+      await page.addInitScript(data=>{window.panelFiles=data},[snapshot(content),table]);
+      page.setDefaultNavigationTimeout(150_000);
+      page.on("response", response => { if (response.status() >= 400) console.error(response.status(), response.url()); });
+      await page.goto(base+"?report=0&lang=es"+(width===1366?"&dark":""));
+      const board = page.locator(".dashboard-board");
+      const search = board.getByRole("searchbox");
+      const metric = board.locator(".board-value").first();
+      await metric.waitFor({timeout:90000});
+      assert.equal(await metric.textContent(),"96 €");
+      await page.evaluate(()=>document.fonts.ready);
+      await page.screenshot({path:path.join(output,width+"-board.png"),animations:"disabled"});
+      assert.ok(await board.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+      const [allRows] = await Promise.all([page.waitForEvent("download"), board.getByRole("button",{name:/CSV/}).click()]);
+      const allCsv = await (await import("node:fs/promises")).readFile(await allRows.path(),"utf8");
+      assert.ok(allCsv.includes("'=1+1") && allCsv.includes("Semana 18"));
+      await board.locator(".board-filter-trigger").click();
+      await page.getByRole("option",{name:"Norte"}).click();
+      await page.waitForFunction(()=>document.querySelector(".board-value")?.textContent==="42 €");
+      assert.equal(await board.locator("tbody tr").count(),2);
+      await board.locator(".board-sort").last().click();
+      assert.ok((await board.locator("tbody tr").first().textContent()).includes("Marzo"));
+      const [download]=await Promise.all([page.waitForEvent("download"),board.getByRole("button",{name:/CSV/}).click()]);
+      const csv=await (await import("node:fs/promises")).readFile(await download.path(),"utf8");
+      assert.ok(csv.includes("Norte")&&!csv.includes("Sur"));
+      await search.fill("enero");
+      assert.equal(await metric.textContent(),"24 €");
+      await search.fill("no-match");
+      await board.locator(".board-empty").waitFor();
+      await board.locator(".board-clear").click();
+      assert.equal(await metric.textContent(),"96 €");
+      await page.goto(base+"?report=1");
+      await metric.waitFor();
+      assert.equal(await metric.textContent(),"46");
+      assert.equal(await page.locator(".panel-report table").count(),1);
+      await page.goto(base+"?empty&dark");
+      await page.getByRole("button",{name:"Crear panel completo"}).click();
+      const input=page.locator(".rk-composer textarea");
+      await page.waitForFunction(()=>document.querySelector(".rk-composer textarea")?.value.includes("Crea un panel completo"));
+      assert.equal(await input.isEditable(),true);
+      assert.equal(await page.evaluate(()=>window.panelReply),undefined);
+      await page.close();
+    }
+    assert.deepEqual(errors,[]);
+    console.log("Dashboard board OK · desktop and mobile, linked filters, CSV, Markdown and editable creation");
+  } else if (process.argv.includes("--chat-only")) {
     const regressions = [];
     for (const width of [1366, 390]) {
       const check = async (label, verify) => {

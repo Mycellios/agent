@@ -240,6 +240,10 @@
   Keep the chat tool schema compact for 32k contexts. Return examples on the
   help action and validate full writes with DashboardAction before saving.
   Keep panel versions bound to the original run, Mico, conversation, owner and Space.
+  Complete dashboards use one Markdown report with a validated board of shared
+  datasets and widgets. Filters affect only the viewer. Static shares show the
+  full saved version. Check dashboard-board.test.ts and the --board-only mode
+  of scripts/verify-dashboard-ui.mjs for filtering, CSV and older table reports.
   The Dashboard uses the existing private chat and composer. Resolve card actions
   against the original Mico and conversation in the current Space. Never redirect
   a missing source to another chat or send a suggested draft automatically.

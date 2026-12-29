@@ -4,6 +4,8 @@ import {
   type DashboardEntry,
   dashboardSections,
   readDashboardSnapshot,
+  resolveDashboardBoard,
+  boardNarrative,
 } from "@mycellios/contracts";
 import { withSandboxedArtifactCsp } from "@mycellios/core";
 import {
@@ -45,6 +47,7 @@ import {
   type PointerEvent,
   useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
 } from "react";
@@ -55,6 +58,7 @@ import { DashboardChat, type DashboardChatTarget, type DashboardChatProps } from
 import { desktopDragClass } from "../lib/desktop";
 import { useSpaceQueries } from "../lib/query";
 import type { RpcClient } from "../lib/rpc";
+import { DashboardBoard } from "./DashboardBoard";
 import { ChartExplorer, ChartSelection, ChartToggle, DashboardChart } from "./DashboardChart";
 import { EmptyField } from "./DashboardMotion";
 import { ink, monotone } from "./DashboardPlot";
@@ -78,6 +82,8 @@ function isReport(item: DashboardEntry) {
 export function DashboardWorkspace(props: Props) {
   const { t, i18n } = useLingui();
   const { client, bots, scope } = props;
+  const availableBots = bots.filter((bot) => !bot.archivedAt);
+  const defaultBotId = availableBots.find((bot) => bot.id === props.activeBotId)?.id ?? availableBots[0]?.id;
   const [params, setParams] = useSearchParams();
   const [chat, setChat] = useState<DashboardChatTarget>();
   const [open, setOpen] = useState(false);
@@ -284,6 +290,22 @@ export function DashboardWorkspace(props: Props) {
   });
   const tab = params.get("report") || "cards";
   const selected = reports.find((item) => item.familyId === tab || item.id === tab);
+  const board = useMemo(
+    () => selected?.content.kind === "markdown" ? resolveDashboardBoard(selected.content) : undefined,
+    [selected?.content],
+  );
+  // Seed from the listing, before individual report snapshots finish loading.
+  const [seenFamilies, setSeenFamilies] = useState<Set<string>>();
+  const selectedFamily = selected?.familyId;
+  useEffect(() => {
+    if (!listing.data) return;
+    const entries = listing.data;
+    setSeenFamilies((seen) => {
+      if (!seen) return new Set(entries.map((entry) => entry.familyId));
+      if (!selectedFamily || seen.has(selectedFamily)) return seen;
+      return new Set(seen).add(selectedFamily);
+    });
+  }, [listing.data, selectedFamily]);
   const closed = reports.filter((r) => layout.closed.includes(r.familyId) && r !== selected);
   const cardTarget = params.get("card");
   const target = cards.find(
@@ -411,13 +433,23 @@ export function DashboardWorkspace(props: Props) {
       setOpen(true);
       return;
     }
-    const availableBots = bots.filter(bot => !bot.archivedAt);
-    const botId = item?.botId ?? availableBots.find(bot => bot.id === props.activeBotId)?.id ?? availableBots[0]?.id;
+    const botId = item?.botId ?? defaultBotId;
     if (!botId) return props.onCreateBot();
     const key = item?.key;
     const prompt = update ? t`Update dashboard item “${key}” with the dashboard tool.`
       : topic ? t`Use the dashboard tool to create a card or report about` + " " + topic : undefined;
     setChat({ botId, task: item?.task ? item.threadId : undefined, source: item?.threadId, prompt });
+    setOpen(true);
+  }
+  function createBoard(source: HTMLElement) {
+    const botId = chat?.botId ?? defaultBotId;
+    if (!botId) return props.onCreateBot();
+    origin.current = source;
+    setChat({
+      ...chat,
+      botId,
+      prompt: t`Create a complete dashboard with filters, metrics, charts and next steps. Use real data and ask if anything is missing. Check dashboard help first. If boards are unavailable, save a Markdown report with a category column and plain numeric columns in a table. Topic:` + " ",
+    });
     setOpen(true);
   }
   async function remove() {
@@ -605,16 +637,31 @@ export function DashboardWorkspace(props: Props) {
                   >
                     {report.content.kind === "html" ? <Code2 /> : <FileText />}
                     <span className="truncate max-w-56">{report.title}</span>
+                    {seenFamilies && !seenFamilies.has(report.familyId) && report !== selected && (
+                      <span className="panel-new-report">{t`New`}</span>
+                    )}
                   </TabsTrigger>
                 ))}
             </TabsList>
           </div>
           {items.length > 0 && (
-            <Button ref={launch} className="app-no-drag" aria-expanded={open} onClick={event => open ? fold() : ask(event.currentTarget)} aria-label={t`Ask Mico`}>
-              <MessageCircle />
-              <span className="max-md:hidden">{t`Ask Mico`}</span>
-              <span className="md:hidden">{t`Chat`}</span>
-            </Button>
+            <>
+              <Button
+                className="app-no-drag panel-new-board"
+                variant="ghost"
+                aria-label={t`New dashboard`}
+                title={t`New dashboard`}
+                onClick={(event) => createBoard(event.currentTarget)}
+              >
+                <Plus />
+                <span>{t`New dashboard`}</span>
+              </Button>
+              <Button ref={launch} className="app-no-drag" aria-expanded={open} onClick={event => open ? fold() : ask(event.currentTarget)} aria-label={t`Ask Mico`}>
+                <MessageCircle />
+                <span className="max-md:hidden">{t`Ask Mico`}</span>
+                <span className="md:hidden">{t`Chat`}</span>
+              </Button>
+            </>
           )}
         </header>
         <div className="panel-scroll" key={selected?.familyId ?? "cards"}>
@@ -637,10 +684,16 @@ export function DashboardWorkspace(props: Props) {
               <div className="panel-empty">
                 <h2 className="text-xl font-semibold">{t`What would you like to track?`}</h2>
                 <p className="text-muted-foreground">{t`Ask your Mico for a chart, a number, a note or a report.`}</p>
+                {!items.length && defaultBotId && (
+                  <Button size="lg" onClick={(event) => createBoard(event.currentTarget)}>
+                    <LayoutDashboard />
+                    {t`Create full dashboard`}
+                  </Button>
+                )}
                 <div className="panel-empty-stage">
                   <EmptyField mode={shape} />
                 </div>
-                {bots.length > 0 && (
+                {defaultBotId && (
                   <div className="panel-suggestions">
                     {suggestions.map(({ topic, icon: Icon }, i) => (
                       <Button
@@ -658,10 +711,17 @@ export function DashboardWorkspace(props: Props) {
                     ))}
                   </div>
                 )}
-                <Button ref={launch} size="lg" onClick={event => ask(event.currentTarget)}>
-                  <Plus />
-                  {bots.length ? t`Ask Mico` : t`Create a Mico`}
-                </Button>
+                {!items.length && (
+                  <Button
+                    ref={launch}
+                    size="lg"
+                    variant={defaultBotId ? "ghost" : "default"}
+                    onClick={(event) => ask(event.currentTarget)}
+                  >
+                    {defaultBotId ? <MessageCircle /> : <Plus />}
+                    {defaultBotId ? t`Ask Mico` : t`Create a Mico`}
+                  </Button>
+                )}
               </div>
             ) : (
               <div className="panel-grid">
@@ -845,7 +905,7 @@ export function DashboardWorkspace(props: Props) {
                     version={selected.version}
                   />
                   {menu(selected)}
-                  {selected.content.kind === "markdown" &&
+                  {!board && selected.content.kind === "markdown" &&
                     selected.content.panels?.find((p) => p.chart)?.chart && (
                       <DashboardChart
                         feature
@@ -854,8 +914,12 @@ export function DashboardWorkspace(props: Props) {
                       />
                     )}
                 </header>
+                {selected.content.kind === "markdown" && board && (
+                  <DashboardBoard key={selected.id} board={board} />
+                )}
                 <ReportReply
                   item={selected}
+                  hasBoard={!!board}
                   client={client}
                   scope={scope}
                   name={botName(selected)}
@@ -1100,6 +1164,7 @@ function blankReply(): DashboardReply {
   return { choices: [], notes: [], comment: "", nonce: newClientId() };
 }
 function ReportReply({
+  hasBoard,
   item,
   client,
   scope,
@@ -1109,6 +1174,7 @@ function ReportReply({
   client: RpcClient;
   scope: string;
   name: string;
+  hasBoard: boolean;
 }) {
   const { t } = useLingui();
   const c = item.content;
@@ -1121,7 +1187,10 @@ function ReportReply({
     item.familyId,
   ]);
   const options = c.kind === "markdown" || c.kind === "html" ? (c.choices ?? []) : [];
-  const sections = c.kind === "markdown" ? dashboardSections(c.body) : [{ title: "", body: "" }];
+  const sections = useMemo(
+    () => c.kind === "markdown" ? dashboardSections(hasBoard ? boardNarrative(c) : c.body) : [{ title: "", body: "" }],
+    [c, hasBoard],
+  );
   const [activeSection, setActiveSection] = useState(0);
   const indexRef = useRef<HTMLElement>(null);
   useLayoutEffect(() => {
@@ -1344,8 +1413,8 @@ function ReportReply({
               </div>
             )}
             {panel?.chart &&
-              panel.chart !==
-                (c.kind === "markdown" ? c.panels?.find((p) => p.chart)?.chart : undefined) && (
+              (hasBoard || panel.chart !==
+                (c.kind === "markdown" ? c.panels?.find((p) => p.chart)?.chart : undefined)) && (
                 <DashboardChart chart={panel.chart} title={section.title || title} />
               )}
             <div className="flex flex-wrap gap-2">

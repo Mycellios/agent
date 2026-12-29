@@ -22824,3 +22824,43 @@ msgstr "Persistente"
 #: src/pages/shell/chat-header-model.tsx
 msgid "Persistent lets Codex work for hours and may use more quota."
 msgstr "En modo persistente, Codex puede trabajar durante horas y consumir más cuota."
+
+#: src/pages/DashboardWorkspace.tsx
+msgid "Create full dashboard"
+msgstr "Crear panel completo"
+
+#: src/pages/DashboardWorkspace.tsx
+msgid "New dashboard"
+msgstr "Nuevo panel"
+
+#: src/pages/DashboardWorkspace.tsx
+msgid "Create a complete dashboard with filters, metrics, charts and next steps. Use real data and ask if anything is missing. Check dashboard help first. If boards are unavailable, save a Markdown report with a category column and plain numeric columns in a table. Topic:"
+msgstr "Crea un panel completo con filtros, métricas, gráficos y próximos pasos. Usa datos reales y pregúntame si falta algo. Consulta la ayuda de dashboard. Si no admite paneles completos, guarda un informe Markdown con una tabla de categorías y cifras sin formato. Tema:"
+
+#: src/pages/DashboardBoard.tsx
+msgid "Search board data"
+msgstr "Buscar en los datos del panel"
+
+#: src/pages/DashboardBoard.tsx
+msgid "All values"
+msgstr "Todos los valores"
+
+#: src/pages/DashboardBoard.tsx
+msgid "Empty value"
+msgstr "Valor vacío"
+
+#: src/pages/DashboardBoard.tsx
+msgid "No data"
+msgstr "Sin datos"
+
+#: src/pages/DashboardBoard.tsx
+msgid "Target: {goal}"
+msgstr "Objetivo: {goal}"
+
+#: src/pages/DashboardBoard.tsx
+msgid "{first}–{last} of {total} rows"
+msgstr "{first}–{last} de {total} filas"
+
+#: src/pages/DashboardBoard.tsx
+msgid "Export CSV"
+msgstr "Exportar CSV"

@@ -3,6 +3,9 @@ import { Prisma } from "@mycellios/db";
 import { createHash } from "node:crypto";
 import {
   type DashboardWrite,
+  type DashboardBoardSpec,
+  boardChart,
+  boardValue,
   dashboardChartStyles,
   dashboardLiveSources,
   type DashboardChart,
@@ -26,6 +29,25 @@ export function dashboardToolHelp() {
   } satisfies Record<DashboardWrite["content"]["kind"], DashboardWrite["content"]>;
   return {
     examples,
+    board: {
+      usage: "For a complete interactive dashboard, save ONE markdown report with a board and concise analysis in body. Use only authorized, verified data. Ask for missing inputs. Do not duplicate datasets in prose. Filters affect all datasets with the same column. Search, sortable tables and CSV are built in. Update the same key to refresh.",
+      limits: "Up to 6 named datasets, each with 1-24 unique columns, 1-1000 rows of text, numbers or null. Up to 6 filter column names and 24 widgets. Keep content below 100000 JSON characters. Use numeric cells, never formatted strings for measures.",
+      widgets: "metric, progress (requires positive target), chart (groupBy with up to 120 values, style bars/line/area/pie), table (title and dataset only). Aggregates: sum by default, avg, min, max or count (row count, omit field). Optional unit. Use actual goals only.",
+      example: {
+        kind: "markdown",
+        body: "## Review\nCompare the regions.",
+        board: {
+          datasets: [{name:"orders",columns:["Region","Revenue"],rows:[["East",24],["West",36]]}],
+          filters:["Region"],
+          widgets:[
+            {kind:"metric",title:"Revenue",dataset:"orders",field:"Revenue",unit:"EUR"},
+            {kind:"progress",title:"Goal",dataset:"orders",field:"Revenue",target:80},
+            {kind:"chart",title:"By region",dataset:"orders",groupBy:"Region",field:"Revenue",style:"bars"},
+            {kind:"table",title:"Orders",dataset:"orders"},
+          ],
+        },
+      } satisfies DashboardWrite["content"],
+    },
     chartStyles: dashboardChartStyles,
     liveSources: dashboardLiveSources,
     usage: "Use real data, never sample values. Omit action to save or use update for an existing key. Give a full replacement with a stable lowercase slug key (max 48), title and one content object. Link the returned open URL. Never publish.",
@@ -76,6 +98,25 @@ function printChart(chart: DashboardChart) {
   return '<svg viewBox="0 0 600 280" width="100%">' + paths + "</svg><table>" + rows + "</table>";
 }
 
+// Shared files are static. Render the same unfiltered values as the initial private view.
+function printBoard(board: DashboardBoardSpec) {
+  return board.widgets.map(w => {
+    const d = board.datasets.find(data => data.name === w.dataset)!;
+    const title = "<h2>" + escapeHtml(w.title) + "</h2>";
+    if (w.kind === "chart") {
+      const chart = boardChart(d, w);
+      return title + (chart ? printChart(chart) : "—");
+    }
+    if (w.kind === "table") {
+      const header = d.columns.map(c => "<th>" + escapeHtml(c) + "</th>").join("");
+      const rows = d.rows.map(row => "<tr>" + row.map(c => "<td>" + escapeHtml(String(c ?? "—")) + "</td>").join("") + "</tr>").join("");
+      return title + "<table><thead><tr>" + header + "</tr></thead><tbody>" + rows + "</tbody></table>";
+    }
+    const value = boardValue(d, w);
+    return title + escapeHtml(String(value ?? "—") + (w.target ? " / " + w.target : "") + " " + (w.unit ?? ""));
+  }).join("");
+}
+
 // An immutable, self-contained snapshot. Never include the thread, model context,
 // response drafts or the owner's identifiers in the shareable file.
 export function dashboardSnapshot(entry: DashboardWrite) {
@@ -92,7 +133,7 @@ export function dashboardSnapshot(entry: DashboardWrite) {
           '"></iframe>'
         );
       case "markdown":
-        return dashboardSections(content.body)
+        return (content.board ? printBoard(content.board) : "") + dashboardSections(content.body)
           .map((section, i) => {
             const chart = content.panels?.find((p) => p.section === i)?.chart;
             return (

@@ -48,6 +48,14 @@
     scrollbar-width: none;
     min-width: 0;
   }
+  & .panel-new-report {
+    background: var(--lime);
+    color: var(--moss);
+    padding: 2px 7px;
+    border-radius: 12px;
+    font-size: 12px;
+    font-weight: 600;
+  }
   & [data-slot="tabs-list"] {
     position: relative;
     isolation: isolate;
@@ -551,6 +559,15 @@
   }
   .mico-panel h1 {
     margin-inline-end: auto;
+  }
+  .mico-panel .panel-new-board {
+    width: 40px;
+    min-height: 40px;
+    padding: 0;
+    margin-inline-end: 4px;
+  }
+  .mico-panel .panel-new-board span {
+    display: none;
   }
   .mico-panel .panel-tabs {
     order: 2;

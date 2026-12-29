@@ -22455,3 +22455,43 @@ msgstr "Persistent"
 #: src/pages/shell/chat-header-model.tsx
 msgid "Persistent lets Codex work for hours and may use more quota."
 msgstr "Persistent lets Codex work for hours and may use more quota."
+
+#: src/pages/DashboardWorkspace.tsx
+msgid "Create full dashboard"
+msgstr "Create full dashboard"
+
+#: src/pages/DashboardWorkspace.tsx
+msgid "New dashboard"
+msgstr "New dashboard"
+
+#: src/pages/DashboardWorkspace.tsx
+msgid "Create a complete dashboard with filters, metrics, charts and next steps. Use real data and ask if anything is missing. Check dashboard help first. If boards are unavailable, save a Markdown report with a category column and plain numeric columns in a table. Topic:"
+msgstr "Create a complete dashboard with filters, metrics, charts and next steps. Use real data and ask if anything is missing. Check dashboard help first. If boards are unavailable, save a Markdown report with a category column and plain numeric columns in a table. Topic:"
+
+#: src/pages/DashboardBoard.tsx
+msgid "Search board data"
+msgstr "Search board data"
+
+#: src/pages/DashboardBoard.tsx
+msgid "All values"
+msgstr "All values"
+
+#: src/pages/DashboardBoard.tsx
+msgid "Empty value"
+msgstr "Empty value"
+
+#: src/pages/DashboardBoard.tsx
+msgid "No data"
+msgstr "No data"
+
+#: src/pages/DashboardBoard.tsx
+msgid "Target: {goal}"
+msgstr "Target: {goal}"
+
+#: src/pages/DashboardBoard.tsx
+msgid "{first}–{last} of {total} rows"
+msgstr "{first}–{last} of {total} rows"
+
+#: src/pages/DashboardBoard.tsx
+msgid "Export CSV"
+msgstr "Export CSV"
