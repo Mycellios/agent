@@ -1,6 +1,6 @@
 /* The header and independently scrolling form share a measure and symmetric gutters. */
 .rk-settings-detail {
-  --settings-measure: 624px;
+  --settings-measure: 880px;
   --settings-gutter: 24px;
   --settings-switch-on: rgb(47 117 195);
 }

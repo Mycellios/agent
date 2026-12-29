@@ -11,12 +11,12 @@
 }
 @media (min-width: 48rem) {
   .rk-settings-dialog {
-    width: min(1024px, max(48rem, 100% - 32px));
+    width: min(1440px, max(48rem, 100% - 32px));
     max-width: 100%;
-    height: min(826px, 100% - 32px);
+    height: min(1000px, 100% - 32px);
     border-radius: 24px;
   }
   .rk-settings-dialog[data-window-buttons="darwin"] {
-    height: min(826px, 100% - 64px);
+    height: min(1000px, 100% - 64px);
   }
 }

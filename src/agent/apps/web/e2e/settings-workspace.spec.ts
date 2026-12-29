@@ -90,10 +90,10 @@ test("unified settings persist real local changes, guard drafts and keep every s
     const settings = page.getByTestId("user-settings");
     const nav = page.getByTestId("settings-nav");
     const desktopViewport = page.viewportSize()!;
-    for (const viewport of [desktopViewport, { width: 390, height: 700 }]) {
+    for (const viewport of [desktopViewport, { width: 1920, height: 1080 }, { width: 390, height: 700 }]) {
       await page.setViewportSize(viewport);
-      const width = viewport.width < 768 ? viewport.width : Math.min(1024, viewport.width - 32);
-      const height = viewport.width < 768 ? viewport.height : Math.min(826, viewport.height - 32);
+      const width = viewport.width < 768 ? viewport.width : Math.min(1440, viewport.width - 32);
+      const height = viewport.width < 768 ? viewport.height : Math.min(1000, viewport.height - 32);
       await expect.poll(() => settings.boundingBox()).toEqual({
         x: (viewport.width - width) / 2, y: (viewport.height - height) / 2, width, height,
       });
