@@ -283,9 +283,12 @@ await mkdir(output, { recursive: true });
 const root = path.resolve("apps/web");
 const font = await realpath("node_modules/@fontsource-variable/geist");
 process.chdir(root);
+process.env.RAKAZO_PROJECT_LOCAL = "1";
 const server = await createServer({
   root,
   configFile: path.join(root, "vite.config.ts"),
+  envFile: false,
+  optimizeDeps: { entries: [path.join(root, "e2e/fixtures/dashboard.tsx")] },
   server: {
     host: "127.0.0.1",
     port: 0,
@@ -304,7 +307,193 @@ try {
   ].find((p) => existsSync(p));
   browser = await chromium.launch({ executablePath });
   const errors = [];
-  if(process.argv.includes("--sync-only")){
+  if (process.argv.includes("--chat-only")) {
+    const regressions = [];
+    for (const width of [1366, 390]) {
+      const check = async (label, verify) => {
+        try { await verify(); }
+        catch (error) {
+          const failure = width + " " + label + " — " + error.message;
+          regressions.push(failure);
+          console.error(failure);
+        }
+      };
+      const mobile = width === 390;
+      const page = await browser.newPage({
+        viewport: { width, height: 850 }, hasTouch: mobile,
+        reducedMotion: mobile ? "reduce" : "no-preference",
+      });
+      page.on("pageerror", error => { errors.push(error.message); console.error(error.message); });
+      await page.route("**/*", route => new URL(route.request().url()).origin === new URL(base).origin ? route.continue() : route.abort());
+      await page.addInitScript(data => { window.panelFiles = data; }, files);
+      page.setDefaultNavigationTimeout(150_000);
+      page.on("response", response => { if (response.status() >= 400) console.error(response.status(), response.url()); });
+      await page.goto(base + "?lang=en");
+      const ask = page.getByRole("button", { name: "Ask Mico", exact: true });
+      const chat = page.locator('[data-panel="dashboard-chat"]');
+      const input = chat.locator(".rk-composer textarea");
+      const trigger = id => page.locator('[data-panel-id="' + id + '"]').getByRole("button", { name: "More options" });
+      const action = async (id, name) => {
+        await trigger(id).press("Enter");
+        await page.getByRole("menuitem", { name }).click();
+      };
+      await ask.waitFor({ timeout: 90_000 });
+      assert.equal(await chat.isVisible(), false);
+      await action(0, "Request update");
+      await page.waitForFunction(() => document.querySelector(".rk-composer textarea")?.value.includes("dashboard"));
+      assert.equal(await page.evaluate(() => window.panelReply), undefined);
+      assert.equal(await chat.locator("[data-side-conversation]").getAttribute("data-side-conversation"), "original");
+      await check("scoped action cards and original chat link", async () => {
+        const approval = chat.getByTestId("mcp-approval-card");
+        await approval.getByRole("button", { name: "Approve", exact: true }).click({ timeout: 2500 });
+        assert.deepEqual(await page.evaluate(() => window.panelApproval), {
+          input: { botId: "mico", threadId: "original", serverId: "fixture" }, taskThreadId: "original",
+        });
+        const appCard = chat.getByRole("group", { name: "Fixture app connection" });
+        await appCard.getByRole("button", { name: "Authorize" }).click({ timeout: 2500 });
+        await page.waitForFunction(() => window.panelAppConnection, null, { timeout: 2500 });
+        assert.deepEqual(await page.evaluate(() => window.panelAppConnection), {
+          input: { botId: "mico", threadId: "original", messageId: "actions", connectorId: "fixture", provider: "fixture" },
+          taskThreadId: "original",
+        });
+        assert.equal(
+          await chat.getByRole("link", { name: "Open in the chat" }).getAttribute("href", { timeout: 2500 }),
+          "/app/mico?task=original&m=actions",
+        );
+      });
+      await input.fill("Task draft");
+      await input.evaluate(element => {
+        const data = new DataTransfer();
+        data.items.add(new File(["Task notes"], "task-notes.txt", { type: "text/plain" }));
+        element.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true }));
+      });
+      await chat.getByText("task-notes.txt").waitFor();
+      await input.press("Escape");
+      await page.waitForFunction(() => document.activeElement?.closest("[data-panel-id]")?.dataset.panelId === "0");
+      await action(1, "Talk to its Mico");
+      await input.waitFor();
+      assert.equal(await input.inputValue(), "");
+      assert.equal(await chat.locator("[data-side-conversation]").getAttribute("data-side-conversation"), "main");
+      await check("attachment remains guarded in another chat", async () => {
+        assert.equal(await chat.getByText("task-notes.txt").count(), 0);
+        assert.equal(await page.evaluate(() => window.dispatchEvent(new Event("beforeunload", { cancelable: true }))), false);
+      });
+      await input.fill("Main draft");
+      const messages = chat.locator(".rk-scroll").first();
+      await messages.evaluate(el => { el.scrollTop = 64; });
+      await page.waitForFunction(() => document.querySelector(".dashboard-chat .rk-scroll")?.scrollTop === 64);
+      await messages.evaluate(el => el.dispatchEvent(new Event("scroll")));
+      const fold = chat.getByRole("button", { name: "Back to dashboard" });
+      if (mobile) await fold.tap();
+      else await fold.click();
+      await ask.press("Enter");
+      await input.waitFor();
+      assert.equal(await input.inputValue(), "Main draft");
+      assert.equal(await messages.evaluate(el => el.scrollTop), 64);
+      if (mobile) {
+        assert.equal(await chat.evaluate(el => el.clientWidth), width);
+        assert.equal(await chat.evaluate(el => {
+          const css = getComputedStyle(el);
+          return css.transitionProperty === "none" || parseFloat(css.transitionDuration) === 0;
+        }), true);
+      }
+      if (!mobile) {
+        const grip = chat.getByRole("separator");
+        assert.equal(await grip.getAttribute("aria-valuenow"), "384");
+        await grip.press("ArrowLeft");
+        assert.equal(await grip.getAttribute("aria-valuenow"), "416");
+        await grip.press("Home");
+        assert.equal(await grip.getAttribute("aria-valuenow"), "320");
+        await grip.press("ArrowLeft");
+        await grip.press("ArrowLeft");
+        await page.waitForFunction(() => localStorage.getItem("mycellios:right-panel-width:dashboard") === "384");
+      }
+      await input.press("Enter");
+      await page.waitForFunction(() => window.panelReply?.text === "Main draft");
+      assert.equal(await page.evaluate(() => window.panelReply.artifactIds), undefined);
+      await chat.getByRole("button", { name: "Conversation history" }).click();
+      await page.getByRole("menuitem", { name: "Boletín semanal" }).click();
+      await page.waitForFunction(() => document.querySelector(".rk-composer textarea")?.value === "Task draft");
+      await page.getByRole("menu").waitFor({ state: "hidden" });
+      await check("attachment restored after switching", () => chat.getByText("task-notes.txt").waitFor({ timeout: 2500 }));
+      await page.screenshot({ path: path.join(output, width + "-chat.png"), animations: "disabled" });
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+      await input.press("Enter");
+      await page.waitForFunction(() => window.panelReply?.taskThreadId === "original");
+      await check("only original chat receives attachment", async () => {
+        assert.deepEqual(await page.evaluate(() => window.panelReply.artifactIds), ["fixture-attachment"]);
+        await chat.getByText("task-notes.txt").waitFor({ state: "detached", timeout: 2500 });
+        assert.equal(await page.evaluate(() => window.dispatchEvent(new Event("beforeunload", { cancelable: true }))), true);
+      });
+      await fold.click();
+      await page.evaluate(() => window.streamTurn());
+      await ask.press("Enter");
+      await chat.getByText("Revisando el boletín…").waitFor();
+      await page.evaluate(() => {
+        document.body.dataset.failChatRefresh = "1";
+        window.finishTurn();
+      });
+      await page.locator('[data-panel-id="1"][data-version="changed"]').waitFor({ state: "attached" });
+      await check("transient refresh keeps the chat live", async () => {
+        assert.equal(await input.isVisible(), true);
+        await chat.getByText("Boletín actualizado.").waitFor({ timeout: 3500 });
+      });
+      await check("visible new messages and refocus update read state", async () => {
+        const reads = () => page.evaluate(() => Number(document.body.dataset.chatReads ?? 0));
+        const before = await reads();
+        await page.evaluate(() => window.pushChatMessage?.());
+        await chat.getByText("Nuevo mensaje visible.").waitFor({ timeout: 2500 });
+        await page.waitForFunction(n => Number(document.body.dataset.chatReads) > n, before, { timeout: 2500 });
+        const visible = await reads();
+        await page.evaluate(() => {
+          document.hasFocus = () => false;
+          window.pushChatMessage();
+        });
+        await chat.getByText("Nuevo mensaje al volver.").waitFor({ timeout: 2500 });
+        assert.equal(await reads(), visible);
+        await page.evaluate(() => {
+          document.hasFocus = () => true;
+          for (let i = 0; i < 6; i++) window.dispatchEvent(new Event("focus"));
+        });
+        await page.waitForFunction(n => Number(document.body.dataset.chatReads) > n, visible, { timeout: 2500 });
+        assert.equal(await reads(), visible + 1);
+      });
+      await chat.getByRole("button", { name: "Choose Mico" }).click();
+      await page.getByRole("menuitem", { name: "Leo" }).click();
+      await input.waitFor();
+      assert.equal(await input.inputValue(), "");
+      await chat.getByRole("button", { name: "New conversation" }).click();
+      await input.fill("New conversation");
+      await chat.locator('input[type="file"]').setInputFiles({
+        name: "new-notes.txt", mimeType: "text/plain", buffer: Buffer.from("New conversation notes"),
+      });
+      await chat.getByText("new-notes.txt").waitFor();
+      await input.press("Enter");
+      await page.waitForFunction(() => window.panelReply?.taskThreadId === "created" && window.panelReply.botId === "other");
+      assert.deepEqual(await page.evaluate(() => window.panelReply.artifactIds), ["fixture-attachment"]);
+      await fold.click();
+      await page.evaluate(() => { document.body.dataset.mismatch = "1"; });
+      await action(0, "Request update");
+      await chat.getByRole("alert").waitFor();
+      assert.equal(await input.count(), 0);
+      await page.evaluate(() => { delete document.body.dataset.mismatch; });
+      await chat.getByRole("button", { name: "Retry" }).click();
+      await input.waitFor();
+      await page.goto(base + "?lang=en&missing");
+      await action(0, "Talk to its Mico");
+      await chat.getByText("This Mico is unavailable.").waitFor();
+      assert.equal(await input.count(), 0);
+      await fold.click();
+      await page.goto(base + "?empty");
+      await page.getByText("Mis objetivos del mes").press("Enter");
+      await page.waitForFunction(() => document.querySelector(".rk-composer textarea")?.value.includes("Mis objetivos del mes"));
+      assert.equal(await page.evaluate(() => window.panelReply), undefined);
+      await page.close();
+    }
+    assert.deepEqual(errors, []);
+    assert.equal(regressions.length, 0, regressions.join("\n"));
+    console.log("Dashboard chat OK · desktop 1366 and mobile 390 · scoped actions, drafts and files, refresh recovery, read on focus");
+  } else if(process.argv.includes("--sync-only")){
     const rows=new Map();
     async function device(width){
       const page=await browser.newPage({viewport:{width,height:850},reducedMotion:"reduce"});
@@ -543,6 +732,7 @@ try {
     const suggestion = page.getByText("Mis objetivos del mes");
     await suggestion.focus();
     await suggestion.press("Enter");
+    await page.waitForFunction(() => document.querySelector(".rk-composer textarea")?.value.includes("Mis objetivos del mes"));
     assert.match(
       await page.evaluate(() => localStorage.getItem("mycellios.composerDraft.bot:mico")),
       /Mis objetivos del mes/,

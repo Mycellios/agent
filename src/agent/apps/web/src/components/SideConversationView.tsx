@@ -1,10 +1,11 @@
 import { useLingui } from "@lingui/react/macro";
 import { ChatMarkdown } from "@mycellios/chat-ui/web";
-import type { ThreadMessage, ThreadSnapshot } from "@mycellios/contracts";
-import { answerableAskMessageIds, isRetryableError } from "@mycellios/core";
-import { Button, Spinner, Textarea } from "@mycellios/ui-web";
+import type { MessageBlock, ThreadMessage, ThreadSnapshot } from "@mycellios/contracts";
+import { answerableAskMessageIds, isComposioConnectBlock, isRetryableError } from "@mycellios/core";
+import { Button, buttonVariants, Spinner, Textarea } from "@mycellios/ui-web";
 import { ArrowUp, MessageCircle, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { Link } from "react-router-dom";
 import {
   beginComposerDraftSubmission,
   readComposerDraft,
@@ -14,7 +15,8 @@ import {
 } from "../lib/composer-draft";
 import type { RpcClient } from "../lib/rpc";
 import { errorText } from "../lib/user-error";
-import { AskCard, type AskBlock } from "./AskCard";
+import { AppConnectCard, McpApprovalCard } from "../pages/shell/message-cards";
+import { AskCard } from "./AskCard";
 
 /** How often an open conversation beside the chat checks for news. */
 const POLL_MS = 2_500;
@@ -150,23 +152,7 @@ export function SideConversationView({ botId, threadId, title, micoName, client,
     </div>}
     <div ref={scroller} className="rk-scroll flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto px-3 py-3" data-testid="side-conversation-messages">
       {!snapshot && !loadError ? <Spinner className="m-auto" aria-label={t`Loading…`} /> : null}
-      {snapshot?.messages.map(message => {
-        const blocks = message.blocks.filter(block => block.kind === "text" || block.kind === "ask" || block.kind === "progress"
-          || block.kind === "file" || block.kind === "image");
-        if (!blocks.length) return null;
-        return <div key={message.id} data-message-role={message.role}
-          className={message.role === "user" ? "ms-8 self-end rounded-2xl bg-chat-user px-3 py-2 text-sm text-chat-user-foreground" : "me-4 text-sm"}>
-          {blocks.map((block, index) => block.kind === "text"
-            ? <div key={index} dir="auto" className="wrap-anywhere"><ChatMarkdown>{block.text}</ChatMarkdown></div>
-            : block.kind === "progress" ? <p key={index} className="text-xs text-muted-foreground" dir="auto">{block.text}</p>
-            : block.kind === "ask" ? <AskCard key={index} block={block as AskBlock}
-                canAnswer={answerable.has(message.id) && block.status !== "answered"}
-                canDismiss={answerable.has(message.id) && block.status !== "answered" && block.input === "secret"}
-                onAnswer={(text, username) => answer(message, text, username)}
-                onDismiss={() => answer(message, "", undefined, true)} />
-            : <p key={index} className="text-xs text-muted-foreground" dir="auto">{"name" in block ? block.name : null}</p>)}
-        </div>;
-      })}
+      {snapshot && <SideMessages snapshot={snapshot} answerable={answerable} answer={answer} />}
       {working ? <p role="status" className="text-xs text-muted-foreground">{t`${micoName} is working…`}</p> : null}
       {loadError ? <p role="alert" className="text-xs text-destructive">{loadError}
         <Button size="xs" variant="ghost" onClick={() => setRevision(value => value + 1)}>{t`Retry`}</Button></p> : null}
@@ -187,4 +173,70 @@ export function SideConversationView({ botId, threadId, title, micoName, client,
       </div>
     </form>
   </div>;
+}
+
+export function SideMessages({ snapshot, answerable, dismissable, answer, actions }: {
+  snapshot: ThreadSnapshot;
+  answerable: Set<string>;
+  dismissable?: Set<string>;
+  answer: (message: ThreadMessage, text: string, username?: string, dismiss?: boolean) => Promise<void>;
+  actions?: { client: RpcClient; botId: string; task?: string };
+}) {
+  const { t } = useLingui();
+  const isComposio = (block: MessageBlock): boolean => isComposioConnectBlock(block);
+  return snapshot.messages.map(message => {
+    const scopedActions = message.threadId === snapshot.threadId ? actions : undefined;
+    const needsOriginalChat = (block: MessageBlock) =>
+      isComposio(block) ||
+      (block.kind === "choice" && !block.answerId) ||
+      (block.kind === "import_setup" && !block.undone) ||
+      (block.kind === "computer" && block.state === "Needs you") ||
+      block.kind === "skill_draft" ||
+      block.kind === "cloud_agent";
+    const blocks = message.blocks.map((block, index) => {
+      switch (block.kind) {
+        case "text":
+          return <div key={index} dir="auto" className="wrap-anywhere"><ChatMarkdown>{block.text}</ChatMarkdown></div>;
+        case "progress":
+          return <p key={index} className="text-xs text-muted-foreground" dir="auto">{block.text}</p>;
+        case "ask":
+          return <AskCard key={index} block={block}
+            canAnswer={answerable.has(message.id) && block.status !== "answered"}
+            messageId={message.id}
+            isRunUser={dismissable?.has(message.id)}
+            canDismiss={dismissable?.has(message.id) ?? (answerable.has(message.id) && block.status !== "answered" && block.input === "secret")}
+            onAnswer={(text, username) => answer(message, text, username)}
+            onDismiss={() => answer(message, "", undefined, true)} />;
+        case "app_connect":
+          return scopedActions && !isComposio(block)
+            ? <AppConnectCard key={index} botId={scopedActions.botId} client={scopedActions.client}
+                threadId={snapshot.threadId} messageId={message.id} block={block} />
+            : null;
+        case "mcp_approval":
+          return scopedActions ? <McpApprovalCard key={index} botId={scopedActions.botId} client={scopedActions.client}
+            threadId={snapshot.threadId} block={block} /> : null;
+        case "file":
+        case "image":
+          return <p key={index} className="text-xs text-muted-foreground" dir="auto">{block.name}</p>;
+        default:
+          return null;
+      }
+    });
+    const fallback = message.blocks.some(needsOriginalChat) ? scopedActions : undefined;
+    if (!fallback && blocks.every(block => block === null)) return null;
+    const query = fallback ? new URLSearchParams({
+      ...(fallback.task ? { task: fallback.task } : {}),
+      m: message.id,
+    }) : undefined;
+    return <div key={message.id} data-message-role={message.role}
+      className={message.role === "user" ? "ms-8 self-end rounded-2xl bg-chat-user px-3 py-2 text-sm text-chat-user-foreground" : "me-4 text-sm"}>
+      {blocks}
+      {fallback && (
+        <Link to={`/app/${encodeURIComponent(fallback.botId)}?${query}`} target="_blank" rel="noopener noreferrer"
+          className={buttonVariants({ size: "sm", variant: "ghost", className: "pointer-coarse:min-h-11" })}>
+          {t`Open in the chat`}
+        </Link>
+      )}
+    </div>;
+  });
 }
