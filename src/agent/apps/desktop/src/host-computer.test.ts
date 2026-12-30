@@ -4,6 +4,8 @@ import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { createCloudApps, type CloudAppsUI } from "./cloud-app-controller.js";
+import type { CloudAppCall, CloudAppMessage } from "../../../packages/adapters/src/cloud-app-session.js";
 import { computerConsentScope, prepareHostComputer } from "./host-computer.js";
 
 describe("desktop local computer consent", () => {
@@ -209,4 +211,123 @@ it("normalizes the server path and does not bind permission to a transient sessi
   const nextSession={userId:"owner",spaceId:"another-space",connectionId:"another-session"};
   expect(computerConsentScope("https://example.test/agent",nextSession)).toBe(scope);
   expect(computerConsentScope("https://example.test/other",nextSession)).not.toBe(scope);
+});
+
+describe("one local document for a cloud chat turn", () => {
+  function fixture(confirm: NonNullable<Awaited<ReturnType<CloudAppsUI["indicate"]>>>["confirm"]) {
+    const auth = new AbortController();
+    const binding = { userId: "owner", spaceId: "personal", botId: "mico", threadId: "chat",
+      sourceMessageId: "owner-turn", runId: "run", deviceKey: "pc", sessionId: "one", expiresAt: Date.now() + 60_000 };
+    const open: CloudAppMessage = { ...binding, kind: "open", botName: "Mico", deviceName: "PC", prompt: "Edit my note" };
+    const chosen = { id: "w-2", pid: 10, title: "Note", app: "Notepad.exe" };
+    const current = { ...chosen };
+    const snapshotOwner = { id: chosen.id, title: chosen.title };
+    const fields: { states?: string[]; value: string; id: string } = { value: "old", id: "RichEditBox" };
+    const writes: string[] = [];
+    const ctl = createCloudApps({
+      appControl: () => ({ available: true, enabled: true }), isEnabled: () => true,
+      acquireCloudApps: () => ({
+        release: () => auth.abort(), signal: auth.signal,
+        windows: async () => [{ ...chosen, title: "Other" }, current],
+        snapshot: async () => ({ ok: true, data: { app: chosen.app, window: snapshotOwner, complete: true, snapshot_id: "s1111",
+          tree: { role: "window", name: current.title, children: [{ role: "group", children: [{
+            role: "textfield", states: fields.states, native_id: { kind: "automation_id", value: fields.id },
+            available_actions: ["SetValue"], value: fields.value, ref_id: "@s1111:e1",
+          }] }] } } }),
+        setValue: async (_ref, text) => { writes.push(text); fields.value = text; return { ok: true, confirmed: true, data: {} }; },
+      }),
+    }, { choose: async (_open, windows) => windows[1], indicate: async () => ({ close() {}, confirm }) });
+    const lifetime = new AbortController();
+    const handle = (message: CloudAppMessage) => ctl.handle(message, lifetime.signal, () => {});
+    const call = (arg: CloudAppCall) => handle({ ...binding, kind: "call", call: arg });
+    async function select() {
+      expect(await handle(open)).toMatchObject({ ok: true, confirmed: true });
+      const list = await call({ op: "windows" });
+      expect(list).toMatchObject({ ok: true, data: [{ app: chosen.app, title: "Note" }] });
+      const rows = (list.ok && list.data) as { id: string }[];
+      return rows[0]!.id;
+    }
+    async function field(id: string) {
+      const read = await call({ op: "snapshot", windowId: id });
+      return ((read.ok && read.data) as { elements: { ref: string }[] }).elements[0]!.ref;
+    }
+    return { call, select, field, writes, fields, current, snapshotOwner, lifetime, handle, open };
+  }
+
+  it("exposes only the selected document, consumes a proposal once and confirms exact text", async () => {
+    const f = fixture(async (before, after) => before === "old" && after === "new");
+    try {
+      const id = await f.select();
+      expect(await f.call({ op: "snapshot", windowId: "w-2" })).toMatchObject({ ok: false });
+      const button = await f.field(id);
+      // @ts-expect-error Simulate an unexpected action even though it is absent from the wire format.
+      expect(await f.call({ op: "act", action: "click", ref: button })).toMatchObject({ ok: false });
+      const proposal = await f.field(id);
+      expect(await f.call({ op: "act", action: "set_value", text: "different", ref: proposal })).toMatchObject({ ok: false });
+      expect(f.writes).toEqual([]);
+      const ref = await f.field(id);
+      expect(await f.call({ op: "act", action: "set_value", text: "new", ref })).toMatchObject({ ok: true, confirmed: true });
+      expect(await f.call({ op: "act", action: "set_value", text: "new", ref })).toMatchObject({ ok: false });
+      expect(f.writes).toEqual(["new"]);
+      f.fields.id = "SearchBox";
+      expect(await f.call({ op: "snapshot", windowId: id })).toMatchObject({ data: { elements: [] } });
+      f.fields.id = "RichEditBox";
+      f.fields.states = ["secure"];
+      expect(await f.call({ op: "snapshot", windowId: id })).toMatchObject({ data: { elements: [] } });
+    } finally { f.lifetime.abort(); }
+  });
+
+  it("rejects a second Space and a replaced document while approval is open", async () => {
+    let release!: (approved: boolean) => void;
+    let prompt!: () => void;
+    const prompted = new Promise<void>(resolve => { prompt = resolve; });
+    const f = fixture(async () => { prompt(); return new Promise<boolean>(resolve => { release = resolve; }); });
+    try {
+      const id = await f.select();
+      expect(await f.handle({ ...f.open, spaceId: "other" })).toMatchObject({ ok: false });
+      const ref = await f.field(id);
+      const pending = f.call({ op: "act", action: "set_value", ref, text: "new" });
+      await prompted;
+      f.current.pid++;
+      release(true);
+      expect(await pending).toMatchObject({ ok: false });
+      expect(f.writes).toEqual([]);
+    } finally { f.lifetime.abort(); }
+  });
+
+  it("refuses a snapshot from another window with the same title both before and after approval", async () => {
+    const f = fixture(async () => { f.snapshotOwner.id = "w-7"; return true; });
+    try {
+      const id = await f.select();
+      const ref = await f.field(id);
+      expect(await f.call({ op: "act", action: "set_value", ref, text: "new" })).toMatchObject({ ok: false, code: "STALE_REF" });
+      expect(await f.call({ op: "snapshot", windowId: id })).toMatchObject({ data: { elements: [] } });
+      expect(f.writes).toEqual([]);
+    } finally { f.lifetime.abort(); }
+  });
+
+  it("does not overwrite a local edit made during the native confirmation", async () => {
+    const f = fixture(async () => { f.fields.value = "changed by the owner"; return true; });
+    try {
+      const ref = await f.field(await f.select());
+      expect(await f.call({ op: "act", action: "set_value", ref, text: "new" })).toMatchObject({ ok: false, code: "STALE_REF" });
+      expect(f.writes).toEqual([]);
+    } finally { f.lifetime.abort(); }
+  });
+
+  it("aborts the local confirmation on channel loss and invalidates every reference", async () => {
+    let prompt!: () => void;
+    const prompted = new Promise<void>(resolve => { prompt = resolve; });
+    const f = fixture(async (_before, _after, signal) => {
+      prompt();
+      return new Promise<boolean>(resolve => signal.addEventListener("abort", () => resolve(false), { once: true }));
+    });
+    const ref = await f.field(await f.select());
+    const pending = f.call({ op: "act", action: "set_value", ref, text: "new" });
+    await prompted;
+    f.lifetime.abort();
+    expect(await pending).toMatchObject({ ok: false });
+    expect(await f.call({ op: "windows" })).toMatchObject({ ok: false });
+    expect(f.writes).toEqual([]);
+  });
 });

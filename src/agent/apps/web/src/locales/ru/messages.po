@@ -9759,3 +9759,63 @@ msgstr "Проверьте установленную версию и досту
 #: src/pages/settings/section-description.ts
 msgid "Inspect recent runs to troubleshoot issues."
 msgstr "Изучите последние запуски для диагностики проблем."
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "Checking PC access…"
+msgstr "Проверка доступа к ПК…"
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "Confirm the Notepad window on your PC."
+msgstr "Подтвердите окно Блокнота на ПК."
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "PC access active. Review each change in chat."
+msgstr "Доступ к ПК активен. Проверяйте каждое изменение в чате."
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "Expires"
+msgstr "Доступ до"
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "Stop not confirmed. Try again."
+msgstr "Остановка не подтверждена. Повторите попытку."
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "Use apps on a PC"
+msgstr "Использовать приложения ПК"
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "Your Mico stays in the cloud. Confirm the Notepad window on your PC and review each change in chat."
+msgstr "Ваш Mico остаётся в облаке. Подтвердите окно Блокнота на ПК и проверяйте каждое изменение в чате."
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "Windows PC"
+msgstr "ПК с Windows"
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "Choose a PC"
+msgstr "Выберите ПК"
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "No compatible Windows PC is connected."
+msgstr "Нет подключённых совместимых ПК с Windows."
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "PC unavailable or request unconfirmed. Check chat and choose a PC again."
+msgstr "ПК недоступен или запрос не подтверждён. Проверьте чат и выберите ПК заново."
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "Notepad request"
+msgstr "Запрос для Блокнота"
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "PC access ended"
+msgstr "Доступ к ПК завершён"
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "Restore request as draft"
+msgstr "Вернуть запрос в черновик"
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "Send request"
+msgstr "Отправить запрос"

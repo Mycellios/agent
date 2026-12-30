@@ -22567,3 +22567,63 @@ msgstr "Check the installed version and available updates."
 #: src/pages/settings/section-description.ts
 msgid "Inspect recent runs to troubleshoot issues."
 msgstr "Inspect recent runs to troubleshoot issues."
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "Checking PC access…"
+msgstr "Checking PC access…"
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "Confirm the Notepad window on your PC."
+msgstr "Confirm the Notepad window on your PC."
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "PC access active. Review each change in chat."
+msgstr "PC access active. Review each change in chat."
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "Expires"
+msgstr "Expires"
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "Stop not confirmed. Try again."
+msgstr "Stop not confirmed. Try again."
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "Use apps on a PC"
+msgstr "Use apps on a PC"
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "Your Mico stays in the cloud. Confirm the Notepad window on your PC and review each change in chat."
+msgstr "Your Mico stays in the cloud. Confirm the Notepad window on your PC and review each change in chat."
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "Windows PC"
+msgstr "Windows PC"
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "Choose a PC"
+msgstr "Choose a PC"
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "No compatible Windows PC is connected."
+msgstr "No compatible Windows PC is connected."
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "PC unavailable or request unconfirmed. Check chat and choose a PC again."
+msgstr "PC unavailable or request unconfirmed. Check chat and choose a PC again."
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "Notepad request"
+msgstr "Notepad request"
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "PC access ended"
+msgstr "PC access ended"
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "Restore request as draft"
+msgstr "Restore request as draft"
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "Send request"
+msgstr "Send request"

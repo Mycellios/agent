@@ -9559,3 +9559,63 @@ msgstr "בדיקת הגרסה המותקנת והעדכונים הזמינים."
 #: src/pages/settings/section-description.ts
 msgid "Inspect recent runs to troubleshoot issues."
 msgstr "בדיקת ההפעלות האחרונות לאיתור תקלות."
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "Checking PC access…"
+msgstr "בודקים את הגישה למחשב…"
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "Confirm the Notepad window on your PC."
+msgstr "יש לאשר את חלון פנקס הרשימות במחשב."
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "PC access active. Review each change in chat."
+msgstr "הגישה למחשב פעילה. יש לבדוק כל שינוי בצ׳אט."
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "Expires"
+msgstr "בתוקף עד"
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "Stop not confirmed. Try again."
+msgstr "העצירה לא אושרה. יש לנסות שוב."
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "Use apps on a PC"
+msgstr "שימוש באפליקציות במחשב"
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "Your Mico stays in the cloud. Confirm the Notepad window on your PC and review each change in chat."
+msgstr "ה־Mico נשאר בענן. יש לאשר את חלון פנקס הרשימות במחשב ולבדוק כל שינוי בצ׳אט."
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "Windows PC"
+msgstr "מחשב Windows"
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "Choose a PC"
+msgstr "בחירת מחשב"
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "No compatible Windows PC is connected."
+msgstr "אין מחשב Windows תואם מחובר."
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "PC unavailable or request unconfirmed. Check chat and choose a PC again."
+msgstr "המחשב לא זמין או שהבקשה לא אושרה. יש לבדוק את הצ׳אט ולבחור שוב מחשב."
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "Notepad request"
+msgstr "בקשה לפנקס הרשימות"
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "PC access ended"
+msgstr "הגישה למחשב הסתיימה"
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "Restore request as draft"
+msgstr "שחזור הבקשה כטיוטה"
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "Send request"
+msgstr "שליחת בקשה"

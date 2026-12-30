@@ -331,6 +331,16 @@
   host-app-control, executor-readonly-approval and windows-installer tests; unit
   fixtures do not qualify a real installed Desktop session.
 
+- Cloud chat document sharing uses the separate, negotiated Desktop account
+  channel in `packages/adapters/src/cloud-app-session.ts`. Keep the pinned Engine
+  inputs untouched. One owner-authored main-chat Pi turn, one explicitly selected
+  Windows x64 PC and one locally chosen Notepad window. Never bind a Mico, route
+  through its general sandbox or grant access to routines. Keep the visible
+  native indicator, per-edit approvals and fixed expiry. The durable receipt
+  restores text only. Exercise this path with
+  `node --import tsx scripts/verify-simulated-pc.ts --cloud-apps` and the existing
+  relay and host suites. See `docs/cloud-chat-document.md` for installed QA.
+
 - The offline cloud-chat exercise uses only `FakeSandboxProvider.simulatedPc`.
   Keep the three application tools scoped to the owner's private interactive
   text turn and the fixture document. Device consent and one-time chat approval

@@ -9758,3 +9758,63 @@ msgstr "查看已安装的版本和可用更新。"
 #: src/pages/settings/section-description.ts
 msgid "Inspect recent runs to troubleshoot issues."
 msgstr "查看最近的运行记录以排查问题。"
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "Checking PC access…"
+msgstr "正在检查电脑访问权限…"
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "Confirm the Notepad window on your PC."
+msgstr "请在电脑上确认记事本窗口。"
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "PC access active. Review each change in chat."
+msgstr "已获得电脑访问权限。请在聊天中逐项审核更改。"
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "Expires"
+msgstr "到期时间"
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "Stop not confirmed. Try again."
+msgstr "未确认停止。请重试。"
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "Use apps on a PC"
+msgstr "使用电脑上的应用"
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "Your Mico stays in the cloud. Confirm the Notepad window on your PC and review each change in chat."
+msgstr "Mico 仍在云端运行。请在电脑上确认记事本窗口，并在聊天中逐项审核更改。"
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "Windows PC"
+msgstr "Windows 电脑"
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "Choose a PC"
+msgstr "选择电脑"
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "No compatible Windows PC is connected."
+msgstr "没有连接兼容的 Windows 电脑。"
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "PC unavailable or request unconfirmed. Check chat and choose a PC again."
+msgstr "电脑不可用或请求未确认。请检查聊天并重新选择电脑。"
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "Notepad request"
+msgstr "记事本请求"
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "PC access ended"
+msgstr "电脑访问已结束"
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "Restore request as draft"
+msgstr "将请求恢复为草稿"
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "Send request"
+msgstr "发送请求"

@@ -13,6 +13,7 @@ import EmbeddedPostgres from "embedded-postgres";
 const { values } = parseArgs({
   options: {
     interactive: { type: "boolean" },
+    "cloud-apps": { type: "boolean" },
     web: { type: "boolean" },
     "verify-web": { type: "boolean" },
   },
@@ -35,6 +36,7 @@ process.env = {
   MYCELLIOS_ISOLATED_DATABASE: "1",
   MYCELLIOS_LIVE_MODEL_CATALOG: "off",
   MYCELLIOS_BROWSER_TABS_ENABLED: "false",
+  MYCELLIOS_DESKTOP_RELAY_ENABLED: values["cloud-apps"] ? "true" : "false",
   ANALYTICS_PROVIDER: "none",
   LOG_LEVEL: "off",
   SANDBOX_PROVIDER: "fake",
@@ -123,6 +125,7 @@ try {
   terminal?.on("close", () => stop.abort());
   try {
     await runSimulatedPcChat(runtime, {
+      cloudApps: values["cloud-apps"],
       web: web && {
         serve: async (session) =>
           web.serveExample(session, webPort, assets, async (origin, exercise) => {

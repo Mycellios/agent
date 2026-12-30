@@ -178,6 +178,7 @@ import { hostedModelCreditObserver } from "@mycellios/adapters";
 import { createBrowserXAgent } from "./browser-x-agent.js";
 import { mountBrowserXRelay } from "./browser-x-relay.js";
 import { mountBrowserTabsRelay } from "./browser-tabs-relay.js";
+import { CloudAppSessions, mountCloudAppWorker } from "./cloud-apps.js";
 import { mountDirectChannel } from "./direct-channel.js";
 import { directChannelEnv } from "./direct-channel-signaling.js";
 import { browserTabsClient, browserTabsKey } from "../../../packages/adapters/src/browser-tabs-relay.js";
@@ -688,7 +689,10 @@ async function buildApp(overrides: CreateAppOverrides): Promise<AppHandles> {
   const codexCatalog = new CodexCatalogCache();
   // models.dev describes models newer than the bundled Pi list; warm it in the background.
   void modelsDevCatalog.read(0);
+  const desktopRelayEnabled = process.env.MYCELLIOS_DESKTOP_RELAY_ENABLED === "true";
+  const cloudApps = desktopRelayEnabled ? new CloudAppSessions({ prisma, events, sandbox, jobs }) : undefined;
   const { executor, jobHandlers } = createApiJobRuntime(mcp, {
+    cloudApps: cloudApps?.request,
     // In-process runs (self-host) reach this API's own tab-sharing route.
     chromeTabs: process.env.MYCELLIOS_BROWSER_TABS_ENABLED !== "false"
       ? browserTabsClient(
@@ -803,7 +807,6 @@ async function buildApp(overrides: CreateAppOverrides): Promise<AppHandles> {
   let pairedAntseedDevices: ReturnType<typeof mountDesktopRelay>["pairedAntseedDevices"] | undefined;
   let pairedAntseedRequest: ReturnType<typeof mountDesktopRelay>["pairedAntseedRequest"] | undefined;
   let desktopHomes: ReturnType<typeof mountDesktopRelay>["homes"] | undefined;
-  const desktopRelayEnabled = process.env.MYCELLIOS_DESKTOP_RELAY_ENABLED === "true";
   const serverEnrollment = createDesktopServerEnrollmentService({
     enabled: desktopRelayEnabled,
     webOrigin: env.webOrigin,
@@ -826,6 +829,7 @@ async function buildApp(overrides: CreateAppOverrides): Promise<AppHandles> {
     androidPushProjectId: androidCredentials?.projectId,
     webPush,
     liveActivities,
+    cloudApps,
     desktopAgentAvailable: (scope) => desktopHostProbe?.(scope) ?? false,
     pairedAntseedDevices: (scope) => pairedAntseedDevices?.(scope) ?? [],
     pairedAntseedRequest: (...args) => {
@@ -1272,6 +1276,10 @@ async function buildApp(overrides: CreateAppOverrides): Promise<AppHandles> {
   pairedAntseedDevices = stopDesktopRelay.pairedAntseedDevices;
   pairedAntseedRequest = stopDesktopRelay.pairedAntseedRequest;
   desktopHomes = stopDesktopRelay.homes;
+  if (cloudApps) {
+    cloudApps.connect(stopDesktopRelay);
+    mountCloudAppWorker(app, cloudApps, env.screenProxySecret);
+  }
   // Direct device channel (specs/direct-device-channel): off unless MYCELLIOS_DIRECT_CHANNEL=true
   // and a ticket key are configured; tickets and signaling only, never session content.
   const stopDirectChannel = mountDirectChannel(app, {
@@ -1821,6 +1829,7 @@ async function buildApp(overrides: CreateAppOverrides): Promise<AppHandles> {
     awaitIdle: inMemoryJobs ? () => inMemoryJobs.awaitIdle() : undefined,
     backgroundFailures: inMemoryJobs ? () => inMemoryJobs.failureCounts() : undefined,
     closeRelays: () => {
+      void cloudApps?.close();
       stopDesktopRelay();
       stopBrowserTabsRelay();
       stopDirectChannel();
@@ -1829,6 +1838,7 @@ async function buildApp(overrides: CreateAppOverrides): Promise<AppHandles> {
       liveTranscription.closeAll(1012);
     },
     stop: async () => {
+      await cloudApps?.close();
       stopDesktopRelay();
       stopBrowserTabsRelay();
       stopDirectChannel();

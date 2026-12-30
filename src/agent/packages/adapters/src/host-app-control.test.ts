@@ -52,3 +52,45 @@ it("rejects malformed requests before they reach the CLI", async () => {
   server.setAppControlAllowed(true);
   await expect(client.appControl(computer, { op: "act", ref: "--headed", action: "click" }, context)).rejects.toThrow();
 });
+
+it("keeps a cloud document lease exclusive and invalidates it immediately on local revocation", async () => {
+  expect(server.acquireCloudApps()).toBeUndefined();
+  server.setAppControlAllowed(true);
+  const first = server.acquireCloudApps()!;
+  expect(first.signal.aborted).toBe(false);
+  expect(server.hasActiveWork()).toBe(true);
+  expect(server.acquireCloudApps()).toBeUndefined();
+  server.setAppControlAllowed(false);
+  expect(first.signal.aborted).toBe(true);
+  first.release();
+  expect(server.acquireCloudApps()).toBeUndefined();
+
+  // A fresh owner opt-in cannot restore or release the previous session's references.
+  server.setAppControlAllowed(true);
+  const next = server.acquireCloudApps()!;
+  first.release();
+  await expect(first.windows()).rejects.toMatchObject({ name: "AbortError" });
+  expect(next.signal.aborted).toBe(false);
+  expect(server.acquireCloudApps()).toBeUndefined();
+  server.setEnabled(false, false);
+  expect(next.signal.aborted).toBe(true);
+  next.release();
+  expect(server.hasActiveWork()).toBe(false);
+  expect(server.acquireCloudApps()).toBeUndefined();
+});
+
+it("withdraws the cloud document lease on account cleanup and during an application update", async () => {
+  server.setAppControlAllowed(true);
+  const account = server.acquireCloudApps()!;
+  server.clearProjects();
+  expect(account.signal.aborted).toBe(true);
+  account.release();
+  const beforeUpdate = server.acquireCloudApps()!;
+  await server.prepareUpdate();
+  expect(beforeUpdate.signal.aborted).toBe(true);
+  beforeUpdate.release();
+  expect(server.acquireCloudApps()).toBeUndefined();
+  server.cancelUpdate();
+  expect(beforeUpdate.signal.aborted).toBe(true);
+  expect(server.hasActiveWork()).toBe(false);
+});

@@ -9759,3 +9759,63 @@ msgstr "Prüfe die installierte Version und verfügbare Updates."
 #: src/pages/settings/section-description.ts
 msgid "Inspect recent runs to troubleshoot issues."
 msgstr "Prüfe die letzten Ausführungen zur Fehlersuche."
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "Checking PC access…"
+msgstr "PC-Zugriff wird geprüft…"
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "Confirm the Notepad window on your PC."
+msgstr "Bestätige das Editor-Fenster auf deinem PC."
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "PC access active. Review each change in chat."
+msgstr "PC-Zugriff aktiv. Prüfe jede Änderung im Chat."
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "Expires"
+msgstr "Gültig bis"
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "Stop not confirmed. Try again."
+msgstr "Stopp nicht bestätigt. Versuche es erneut."
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "Use apps on a PC"
+msgstr "Apps auf einem PC nutzen"
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "Your Mico stays in the cloud. Confirm the Notepad window on your PC and review each change in chat."
+msgstr "Dein Mico bleibt in der Cloud. Bestätige das Editor-Fenster auf deinem PC und prüfe jede Änderung im Chat."
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "Windows PC"
+msgstr "Windows-PC"
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "Choose a PC"
+msgstr "PC auswählen"
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "No compatible Windows PC is connected."
+msgstr "Kein kompatibler Windows-PC verbunden."
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "PC unavailable or request unconfirmed. Check chat and choose a PC again."
+msgstr "PC nicht verfügbar oder Anfrage unbestätigt. Prüfe den Chat und wähle erneut einen PC."
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "Notepad request"
+msgstr "Anfrage für den Editor"
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "PC access ended"
+msgstr "PC-Zugriff beendet"
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "Restore request as draft"
+msgstr "Anfrage als Entwurf wiederherstellen"
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "Send request"
+msgstr "Anfrage senden"

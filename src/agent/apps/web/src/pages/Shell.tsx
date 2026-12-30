@@ -360,6 +360,7 @@ import { FALLBACK_BOT_COLOR } from "./shell/chat-shared";
 import { type CommandPaletteHandle, CommandPaletteHost, isCommandPaletteHotkey } from "./shell/command-palette";
 import { Composer } from "./shell/composer";
 import { ComputerOverlay } from "./shell/computer-overlay";
+import { CloudAppNotice, CloudAppPanel, useCloudApps } from "./shell/cloud-apps";
 import { ComputerPanel } from "./shell/computer-panel";
 import type { CreateBotDialogInput } from "./shell/create-bot-dialog";
 import { CreateBotDialog } from "./shell/create-bot-dialog";
@@ -2824,6 +2825,16 @@ function SpaceShell({ voiceSession, taskScope, newConversation = false, spaceId:
     navigate({ pathname: `/app/${encodeURIComponent(botId)}`, search: `?${params}` });
   }, [navigate, rpc, t]);
   const currentRuns = activeThreadRuns(activeSnapshot);
+  // cloudAppStatus verifies ownership and PC capabilities against this exact main chat.
+  const mainComputer = activeSnapshot?.computer;
+  const cloudApps = useCloudApps(rpc.threads,
+    userId && bootstrapMe?.userId === userId && currentAccountSpaceId && !guestMode &&
+    active && (!botId || botId === active.id) && active.spaceId === currentAccountSpaceId &&
+    !inGroup && !taskScope && !newConversation && !activeProject && !active.archivedAt &&
+    active.agentEngine === "pi" && activeSnapshot?.botId === active.id && activeSnapshot.threadId === active.threadId &&
+    mainComputer?.botId === active.id && (mainComputer.kind === "docker" || mainComputer.kind === "boat")
+      ? { userId, spaceId: active.spaceId, botId: active.id, threadId: active.threadId } : null,
+    panel === "computer", activeSnapshot?.run?.id);
   const waitingForAnswer = currentRuns.some(run => run.status === "waiting_input");
   const answerableAskIds = useMemo(() => answerableAskMessageIds(activeSnapshot), [activeSnapshot]);
   const composerQuestionId = activeSnapshot?.messages.findLast(message => answerableAskIds.has(message.id))?.id;
@@ -5726,6 +5737,11 @@ function SpaceShell({ voiceSession, taskScope, newConversation = false, spaceId:
             {(pendingTeam || connectedFailure && deviceSetup.available) &&
               <FreeSetupNotice {...freeSetup} device={deviceSetup} connectedFailure={connectedFailure && !pendingTeam}
                 settings={() => openSettings("models")} />}
+            {active && cloudApps?.active && (
+              <div className="mx-auto max-w-3xl px-3 pb-2">
+                <CloudAppNotice model={cloudApps} name={active.name} />
+              </div>
+            )}
             <Composer
               sendBlocked={waitingForModel}
               renderAwaitingReplies={awaitingReplies}
@@ -5980,6 +5996,7 @@ function SpaceShell({ voiceSession, taskScope, newConversation = false, spaceId:
             ) : null}
             {panel === "computer" && active ? (
               <ComputerPanel
+                cloudApps={cloudApps && <CloudAppPanel model={cloudApps} name={active.name} />}
                 bot={active}
                 onOpenBrowser={chatTools.onBrowser}
                 computer={computer}

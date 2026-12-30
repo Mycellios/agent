@@ -9560,3 +9560,63 @@ msgstr "Yüklü sürümü ve mevcut güncellemeleri kontrol edin."
 #: src/pages/settings/section-description.ts
 msgid "Inspect recent runs to troubleshoot issues."
 msgstr "Sorunları gidermek için son çalıştırmaları inceleyin."
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "Checking PC access…"
+msgstr "PC erişimi kontrol ediliyor…"
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "Confirm the Notepad window on your PC."
+msgstr "PC’nizde Not Defteri penceresini onaylayın."
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "PC access active. Review each change in chat."
+msgstr "PC erişimi etkin. Her değişikliği sohbette inceleyin."
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "Expires"
+msgstr "Bitiş"
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "Stop not confirmed. Try again."
+msgstr "Durdurma onaylanmadı. Tekrar deneyin."
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "Use apps on a PC"
+msgstr "PC uygulamalarını kullan"
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "Your Mico stays in the cloud. Confirm the Notepad window on your PC and review each change in chat."
+msgstr "Mico’nuz bulutta kalır. PC’nizde Not Defteri penceresini onaylayın ve her değişikliği sohbette inceleyin."
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "Windows PC"
+msgstr "Windows PC"
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "Choose a PC"
+msgstr "PC seçin"
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "No compatible Windows PC is connected."
+msgstr "Bağlı uyumlu Windows PC yok."
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "PC unavailable or request unconfirmed. Check chat and choose a PC again."
+msgstr "PC kullanılamıyor veya istek onaylanmadı. Sohbeti kontrol edip yeniden PC seçin."
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "Notepad request"
+msgstr "Not Defteri isteği"
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "PC access ended"
+msgstr "PC erişimi sona erdi"
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "Restore request as draft"
+msgstr "İsteği taslak olarak geri yükle"
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "Send request"
+msgstr "İsteği gönder"

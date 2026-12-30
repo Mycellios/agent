@@ -105,6 +105,15 @@ The disposable OS image is not a portable disk snapshot. System packages install
 
 Docker computers include `uv` for rootless Python CLI installs. Run `uv tool install <package>`; the tool environments, command shims, managed Python versions, and cache stay under the persistent home. This installs Python command-line tools, not system packages such as `apt` dependencies. The image also ships GitHub's `gh` CLI; bots authenticate the CLI through device flow, and gh stores that credential under the persistent home. `pdftotext`, `pandoc`, and `openpyxl` are available to extract text from PDFs, documents, and spreadsheets.
 
+## Sharing a document with a cloud Mico
+
+A private owner chat can request a temporary share of one Notepad window on a
+chosen Windows x64 PC. The Mico stays on its cloud computer. This route uses a
+separate negotiated message on the existing Desktop account channel. It does
+not move the Mico or expose the human screen route. See
+[Cloud chat document sharing](cloud-chat-document.md) for the consent flow,
+failure handling, local integration exercise and installed-Windows checklist.
+
 ## Local exercise for a cloud Mico and a simulated PC
 
 From a prepared Agent checkout with the Prisma client generated, run the following in

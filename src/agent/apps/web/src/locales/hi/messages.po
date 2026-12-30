@@ -9561,3 +9561,63 @@ msgstr "इंस्टॉल किया गया वर्शन और उ�
 #: src/pages/settings/section-description.ts
 msgid "Inspect recent runs to troubleshoot issues."
 msgstr "समस्याओं का पता लगाने के लिए हाल में चलाए गए काम देखें।"
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "Checking PC access…"
+msgstr "पीसी का ऐक्सेस जाँचा जा रहा है…"
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "Confirm the Notepad window on your PC."
+msgstr "पीसी पर नोटपैड विंडो की पुष्टि करें।"
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "PC access active. Review each change in chat."
+msgstr "पीसी का ऐक्सेस चालू है। चैट में हर बदलाव की समीक्षा करें।"
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "Expires"
+msgstr "समाप्ति समय"
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "Stop not confirmed. Try again."
+msgstr "रुकने की पुष्टि नहीं हुई। फिर कोशिश करें।"
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "Use apps on a PC"
+msgstr "पीसी के ऐप इस्तेमाल करें"
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "Your Mico stays in the cloud. Confirm the Notepad window on your PC and review each change in chat."
+msgstr "आपका Mico क्लाउड में ही रहेगा। पीसी पर नोटपैड विंडो की पुष्टि करें और चैट में हर बदलाव की समीक्षा करें।"
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "Windows PC"
+msgstr "Windows पीसी"
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "Choose a PC"
+msgstr "पीसी चुनें"
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "No compatible Windows PC is connected."
+msgstr "कोई संगत Windows पीसी कनेक्ट नहीं है।"
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "PC unavailable or request unconfirmed. Check chat and choose a PC again."
+msgstr "पीसी उपलब्ध नहीं है या अनुरोध की पुष्टि नहीं हुई है। चैट देखें और फिर से पीसी चुनें।"
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "Notepad request"
+msgstr "नोटपैड के लिए अनुरोध"
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "PC access ended"
+msgstr "पीसी का ऐक्सेस समाप्त हुआ"
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "Restore request as draft"
+msgstr "अनुरोध को ड्राफ़्ट में वापस लाएँ"
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "Send request"
+msgstr "अनुरोध भेजें"

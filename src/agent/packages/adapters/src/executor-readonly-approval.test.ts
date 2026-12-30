@@ -168,6 +168,7 @@ function fixture({
   routines = [] as { name: string; prompt: string }[],
   connectedApps = [] as string[],
   simulation,
+  cloudApps,
   pcAppControl,
   pcPasswords,
   pcT3,
@@ -211,6 +212,7 @@ function fixture({
   /** The browser that sent the source message (sessionKey) and whether it shares tabs now. */
   chromeTabs?: { sessionKey?: string; shared: boolean; read?: boolean; act?: boolean };
   simulation?: FakeSandboxProvider;
+  cloudApps?: import("./cloud-app-chat.js").CloudAppClient;
   /** A connected PC whose environment reports the owner's app control opt-in (or not). */
   pcAppControl?: boolean;
   /** The connected PC also reports the owner's password manager opt-in (needs pcAppControl set). */
@@ -414,7 +416,7 @@ function fixture({
         computerId: "computer-1",
         computer:
           pcAppControl === undefined
-            ? { id: "computer-1", scope: "dedicated", ...(simulation ? { kind: "fake" } : {}) }
+            ? { id: "computer-1", scope: "dedicated", ...(cloudApps ? { kind: "docker" } : simulation ? { kind: "fake" } : {}) }
             : { id: "computer-1", scope: "dedicated", kind: "desktop", homeKey: "bot-home", providerRef: "host:bot-home" },
       })),
       update: vi.fn(async ({ data }: { data: Record<string, unknown> }) =>
@@ -697,6 +699,7 @@ function fixture({
   });
   const enqueue = vi.fn(async (_job: unknown) => undefined);
   const executor = createRunExecutor({
+    cloudApps,
     ...(gym ? { mcp: gym } : {}),
     deploymentModelKey: "fixture-model-key",
     prisma: transactionalPrisma,
@@ -4718,6 +4721,42 @@ describe("an action another Mico asks for, in Never ask", () => {
     await f.run();
     expect(f.execute).not.toHaveBeenCalled();
     expect(f.pauseRunForInput).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("cloud chat document sharing", () => {
+  it.each(["routine", "webhook", "workflow"])("never asks for a device for a %s turn, even with a marked run", async trigger => {
+    const cloudApps = vi.fn(async () => ({ ok: true as const, data: {} }));
+    const f = fixture({
+      trigger, sourceRole: "user", simulation: new FakeSandboxProvider(), cloudApps,
+      runFields: { clientNonce: "chat-apps:source-1" },
+    });
+    await f.run(true, false);
+    expect(f.finalizeRun).toHaveBeenCalledWith(expect.objectContaining({ outcome: "failed" }));
+    expect(cloudApps).not.toHaveBeenCalled();
+    expect(f.runtimeRun).not.toHaveBeenCalled();
+    expect(f.execute).not.toHaveBeenCalled();
+  });
+
+  it("keeps the same explicit tool boundary on the live provider, including direct calls", async () => {
+    const sandbox = new FakeSandboxProvider();
+    const cloudApps = vi.fn(async () => ({ ok: true as const, data: {} }));
+    const f = fixture({
+      sourceRole: "user", simulation: sandbox, cloudApps,
+      runFields: { clientNonce: "chat-apps:source-1" },
+    });
+    f.setCalls(["shell", "write_file", "computer_act", "demo_get_item", "pc_windows"].map(name => ({
+      name, args: {}, executionId: name,
+    })));
+    await f.run();
+    expect(f.offeredTools().sort()).toEqual(["pc_act", "pc_snapshot", "pc_windows"]);
+    expect(f.results).toMatchObject([...Array(4).fill({ code: "unavailable" }), { ok: true }]);
+    expect(cloudApps).toHaveBeenCalledTimes(2);
+    expect(cloudApps).toHaveBeenLastCalledWith(expect.objectContaining({
+      runId: "run-1", sourceMessageId: "source-1", action: { op: "windows" },
+    }), expect.any(AbortSignal));
+    expect(f.execute).not.toHaveBeenCalled();
+    expect(sandbox.boxes.size).toBe(0);
   });
 });
 

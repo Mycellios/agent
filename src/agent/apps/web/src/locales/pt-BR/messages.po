@@ -9560,3 +9560,63 @@ msgstr "Confira a versão instalada e as atualizações disponíveis."
 #: src/pages/settings/section-description.ts
 msgid "Inspect recent runs to troubleshoot issues."
 msgstr "Analise as execuções recentes para identificar problemas."
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "Checking PC access…"
+msgstr "Verificando o acesso ao PC…"
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "Confirm the Notepad window on your PC."
+msgstr "Confirme a janela do Bloco de Notas no PC."
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "PC access active. Review each change in chat."
+msgstr "Acesso ao PC ativo. Revise cada alteração no chat."
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "Expires"
+msgstr "Expira às"
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "Stop not confirmed. Try again."
+msgstr "Parada não confirmada. Tente de novo."
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "Use apps on a PC"
+msgstr "Usar apps de um PC"
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "Your Mico stays in the cloud. Confirm the Notepad window on your PC and review each change in chat."
+msgstr "Seu Mico continua na nuvem. Confirme a janela do Bloco de Notas no PC e revise cada alteração no chat."
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "Windows PC"
+msgstr "PC com Windows"
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "Choose a PC"
+msgstr "Escolha um PC"
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "No compatible Windows PC is connected."
+msgstr "Nenhum PC com Windows compatível conectado."
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "PC unavailable or request unconfirmed. Check chat and choose a PC again."
+msgstr "PC indisponível ou solicitação sem confirmação. Confira o chat e escolha um PC novamente."
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "Notepad request"
+msgstr "Pedido para o Bloco de Notas"
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "PC access ended"
+msgstr "Acesso ao PC encerrado"
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "Restore request as draft"
+msgstr "Recuperar pedido como rascunho"
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "Send request"
+msgstr "Enviar pedido"

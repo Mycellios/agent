@@ -1,3 +1,5 @@
+import { appBinding, confirmedAppOpen, parseCloudAppFrame, parseCloudAppResult, sameAppBinding, type CloudAppResult } from "../../../packages/adapters/src/cloud-app-session.js";
+import { CLOUD_APP_TTL_MS, type CloudAppBinding, type CloudAppController, type CloudAppEnd } from "../../../packages/adapters/src/cloud-app-session.js";
 import { createHash, randomUUID } from "node:crypto";
 import { hostname } from "node:os";
 import { setImmediate as deferTurn } from "node:timers/promises";
@@ -147,6 +149,13 @@ export class DesktopRelayClient {
   private channelPausedUntil = 0;
   /** The server keeps resumable agent runs (specs/desktop-relay-resume/spec.md). */
   private resumeOffered = false;
+  private appsOffered = false;
+  private appSession?: {
+    binding: CloudAppBinding;
+    controller: AbortController;
+    pending: boolean;
+    end(reason: CloudAppEnd, report?: boolean): void;
+  };
   private pairedAntseedOffered = false;
   private nativeScreenOffered = false;
   /** The relay process that answered the last poll. */
@@ -167,6 +176,7 @@ export class DesktopRelayClient {
       agentExecution?: 1;
       nativeScreen?: 1;
       pairedAntseed?: PairedAntseedSecrets;
+      cloudApps?: CloudAppController;
       /** Keeps the OS from suspending the app while an operation runs; returns its release. */
       awake?: () => () => void;
       restoreUpdate?: (identity: {userId:string;spaceId:string;connectionId:string}, botId?: string) => Promise<UpdateResumeBinding | undefined>;
@@ -319,6 +329,7 @@ export class DesktopRelayClient {
    * A best effort; the lease still ends the session if the PC does not wake within it.
    */
   announceSleep(): Promise<void> | undefined {
+    this.appSession?.end("disconnected");
     if (this.stopped || this.lastContact <= 0 || !this.presenceOffered) return undefined;
     return this.notifyReleased(this.deviceId, "sleep");
   }
@@ -366,6 +377,7 @@ export class DesktopRelayClient {
   async beginUpdate() {
     recordDesktopDiagnostic("update_started", {active:this.active.size});
     this.updating = true;
+    this.appSession?.end("stopped");
     await Promise.all([...this.updateNotices.values()].map(notice => notice()));
   }
   cancelUpdate() { this.updating = false; }
@@ -394,6 +406,7 @@ export class DesktopRelayClient {
     this.channelOps.clear();
     this.resumeOffered=false;
     this.pairedAntseedOffered=false;
+    this.appsOffered=false;
     this.boot=undefined;
     this.resumable.clear();
   }
@@ -433,14 +446,16 @@ export class DesktopRelayClient {
       : undefined;
     // The PC's name and system, so the owner can tell the home PCs of their Micos apart.
     const device = this.accountGeneration && this.homesOffered ? desktopDeviceDescription(this.options.deviceName?.() || hostname()) : undefined;
+    const apps = device?.platform === "windows" && this.appsAvailable();
+    if (!apps) this.appSession?.end("revoked");
     const wake = this.accountGeneration && this.wakeOffered ? this.nextWake() : undefined;
     let advertised = this.lastContact > 0;
     try {
       executor?.throwIfAborted();
       advertised = true;
       const state = (await (
-        await this.post(this.accountGeneration ? "account" : "poll", { deviceId: this.deviceId,...(this.accountGeneration ? {generation:this.accountGeneration,identity:this.accountIdentity,...(this.options.agentExecution ? {agentExecution:this.options.agentExecution} : {}),...(agentResume ? {agentResume:1} : {}),...(this.nativeScreenOffered && this.options.nativeScreen ? { nativeScreen: 1 } : {}),...(pairedAntseedDeviceName ? {pairedAntseed:1,pairedAntseedDeviceName} : {}),...(workspaces ? {workspaces} : {}),...(device ?? {}),...(wake !== undefined ? {nextWakeAt:wake} : {})} : {}),...(wait ? {wait:true,active:[...previousActive].filter(id => !this.channelOps.has(id))} : {}) }, AbortSignal.any(signals))
-      ).json()) as DesktopExecutorPoll & { identity?: unknown };
+        await this.post(this.accountGeneration ? "account" : "poll", { deviceId: this.deviceId,...(this.accountGeneration ? {generation:this.accountGeneration,identity:this.accountIdentity,...(this.options.agentExecution ? {agentExecution:this.options.agentExecution} : {}),...(agentResume ? {agentResume:1} : {}),...(apps ? {cloudApps:1,arch:"x64"} : {}),...(this.nativeScreenOffered && this.options.nativeScreen ? { nativeScreen: 1 } : {}),...(pairedAntseedDeviceName ? {pairedAntseed:1,pairedAntseedDeviceName} : {}),...(workspaces ? {workspaces} : {}),...(device ?? {}),...(wake !== undefined ? {nextWakeAt:wake} : {})} : {}),...(wait ? {wait:true,active:[...previousActive].filter(id => !this.channelOps.has(id))} : {}) }, AbortSignal.any(signals))
+      ).json()) as DesktopExecutorPoll & { identity?: unknown; cloudApps?: 1 };
       if (this.stopped || intent !== this.intent) return;
       executor?.throwIfAborted();
       // Report Mico folders only to a server that asked for them, from its next poll on.
@@ -450,6 +465,8 @@ export class DesktopRelayClient {
       if (this.accountGeneration) this.upcomingOffered = state.upcoming === 1;
       if (this.accountGeneration) this.wakeOffered = state.wake === 1;
       if (this.accountGeneration) this.resumeOffered = state.agentResume === 1 && Boolean(this.options.agentExecution);
+      this.appsOffered = Boolean(this.accountGeneration && state.cloudApps === 1 && state.agentChannel === 1);
+      if (!this.appsOffered) this.appSession?.end("disconnected");
       this.pairedAntseedOffered = state.pairedAntseed === 1;
       this.nativeScreenOffered = state.nativeScreen === 1;
       this.boot = typeof state.boot === "string" && state.boot.length <= 64 ? state.boot : undefined;
@@ -564,6 +581,8 @@ export class DesktopRelayClient {
       if (refused !== undefined && refused < 500) {
         this.nativeScreenOffered = false;
         this.pairedAntseedOffered = false;
+        this.appsOffered = false;
+        this.appSession?.end("disconnected");
       }
       // After a failure (often an API restart) poll without waiting so lost bindings are listed first.
       this.serverHolds = false;
@@ -644,9 +663,12 @@ export class DesktopRelayClient {
         this.channelController = controller;
         try {
           const opening = setTimeout(() => controller.abort(), CHANNEL_IDLE_MS);
-          const response = await this.post("channel", { deviceId: this.deviceId }, controller.signal).finally(() => clearTimeout(opening));
+          const channelId = this.appsOffered && this.options.cloudApps ? randomUUID() : undefined;
+          const headers = channelId && this.accountGeneration ?
+            { "x-mycellios-app-channel": channelId, "x-mycellios-app-generation": this.accountGeneration } : undefined;
+          const response = await this.post("channel", { deviceId: this.deviceId }, controller.signal, headers).finally(() => clearTimeout(opening));
           failures = 0;
-          await this.readChannel(response, controller);
+          await this.readChannel(response, controller, channelId);
         } catch (error) {
           if (error instanceof ChannelHeldBack) {
             // Something between this PC and the server buffers the stream: keep to the poll.
@@ -664,7 +686,8 @@ export class DesktopRelayClient {
       }
     } finally { this.channelRunning = false; }
   }
-  private async readChannel(response: Response, controller: AbortController) {
+  private async readChannel(response: Response, controller: AbortController, channelId?: string) {
+    const seen = new Set<string>();
     if (!response.body) throw Error("Agent channel unavailable");
     const reader = response.body.getReader();
     let idle: ReturnType<typeof setTimeout> | undefined;
@@ -690,6 +713,10 @@ export class DesktopRelayClient {
           pending = pending.subarray(end + 1);
           if (!line.trim()) continue;
           const message = JSON.parse(line) as { keepalive?: unknown; pairedAntseed?: unknown } & Partial<DesktopExecutorOperation>;
+          if ("cloudApps" in message) {
+            if (channelId && !controller.signal.aborted) this.handleAppFrame(message, channelId, controller, seen);
+            continue;
+          }
           if (message.keepalive === 1) continue;
           if (message.pairedAntseed === 1) {
             void this.handlePairedAntseed(message, controller.signal);
@@ -704,6 +731,81 @@ export class DesktopRelayClient {
       clearTimeout(idle);
       await reader.cancel().catch(() => undefined);
     }
+  }
+  private appsAvailable() {
+    try {
+      return this.appsOffered && !this.updating && !this.stopped && this.options.agentExecution === 1 &&
+        process.platform === "win32" && process.arch === "x64" && this.options.cloudApps?.available() === true;
+    } catch { return false; }
+  }
+  private handleAppFrame(raw: unknown, channelId: string, channel: AbortController, seen: Set<string>) {
+    let frame: ReturnType<typeof parseCloudAppFrame>;
+    try { frame = parseCloudAppFrame(raw); } catch { return; }
+    const { route, message } = frame;
+    const identity = this.accountIdentity;
+    const local = this.options.cloudApps;
+    if (!identity || !local || route.channelId !== channelId || route.deviceId !== this.deviceId ||
+        route.connectionId !== identity.connectionId || route.generation !== this.accountGeneration ||
+        message.userId !== identity.userId || message.spaceId !== identity.spaceId ||
+        message.deviceKey !== createHash("sha256").update(`mycellios-desktop-device-v1\n${this.deviceId}`).digest("hex") ||
+        seen.has(route.id)) return;
+    // The set dies with this channel. Never evict an id while a duplicate could still arrive.
+    if (seen.size >= 4096) { channel.abort(); return; }
+    seen.add(route.id);
+    const report = async (result: CloudAppResult) => {
+      try {
+        parseCloudAppResult(result);
+        await this.post("cloud-app-result", result, AbortSignal.any([channel.signal, AbortSignal.timeout(10_000)]));
+      } catch (error) {
+        // An uncertain result cannot be replayed or leave the PC accessible.
+        if (!channel.signal.aborted && this.appSession?.binding.sessionId === route.sessionId)
+          this.appSession.end("disconnected", false);
+        if (!channel.signal.aborted && relayStatus(error) !== 409) channel.abort();
+      }
+    };
+    let active = this.appSession;
+    if (message.kind === "close") {
+      if (active && sameAppBinding(active.binding, message)) active.end(message.reason, false);
+      return;
+    }
+    const ttl = message.expiresAt - (this.options.now ?? Date.now)();
+    if (!this.appsAvailable() || ttl <= 0 || ttl > CLOUD_APP_TTL_MS) {
+      if (active && sameAppBinding(active.binding, message)) active.end(ttl <= 0 ? "expired" : "revoked");
+      else void report({ ...route, reply: { ok: false, code: "unavailable", error: "Desktop unavailable.", ended: "unavailable" } });
+      return;
+    }
+    if (message.kind === "open") {
+      if (active || seen.has(`session:${message.sessionId}`)) return;
+      seen.add(`session:${message.sessionId}`);
+      const controller = new AbortController();
+      const disconnected = () => session.end("disconnected", false);
+      const timer = setTimeout(() => session.end("expired"), ttl);
+      timer.unref();
+      const session = { binding: appBinding(message), controller, pending: false,
+        end: (reason: CloudAppEnd, notify = true) => {
+          if (this.appSession !== session) return;
+          this.appSession = undefined;
+          clearTimeout(timer);
+          channel.signal.removeEventListener("abort", disconnected);
+          controller.abort(reason);
+          if (notify && !channel.signal.aborted) void report({ ...route, end: reason });
+        } };
+      channel.signal.addEventListener("abort", disconnected, { once: true });
+      active = this.appSession = session;
+    }
+    if (!active || active.pending || !sameAppBinding(active.binding, message)) return;
+    const session = active;
+    session.pending = true;
+    void (async () => {
+      try {
+        const reply = await local.handle(message, session.controller.signal, reason => session.end(reason));
+        if (this.appSession !== session) return;
+        session.pending = false;
+        if (!reply.ok && (reply.ended || message.kind === "open")) session.end(reply.ended ?? "declined", false);
+        if (message.kind === "open" && reply.ok && !confirmedAppOpen(reply)) session.end("declined", false);
+        await report({ ...route, reply });
+      } catch { session.end("unavailable"); }
+    })();
   }
   private async handlePairedAntseed(
     message: { id?: unknown; action?: unknown; reference?: unknown; apiKey?: unknown },

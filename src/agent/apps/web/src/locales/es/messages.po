@@ -22936,3 +22936,63 @@ msgstr "Consulta la versión instalada y las actualizaciones disponibles."
 #: src/pages/settings/section-description.ts
 msgid "Inspect recent runs to troubleshoot issues."
 msgstr "Revisa las ejecuciones recientes para diagnosticar problemas."
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "Checking PC access…"
+msgstr "Comprobando el acceso al PC…"
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "Confirm the Notepad window on your PC."
+msgstr "Confirma la ventana del Bloc de notas en tu PC."
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "PC access active. Review each change in chat."
+msgstr "Acceso al PC activo. Revisa cada cambio en el chat."
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "Expires"
+msgstr "Caduca a las"
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "Stop not confirmed. Try again."
+msgstr "No se pudo confirmar la detención. Vuelve a intentarlo."
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "Use apps on a PC"
+msgstr "Usar apps de un PC"
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "Your Mico stays in the cloud. Confirm the Notepad window on your PC and review each change in chat."
+msgstr "Tu Mico sigue en la nube. Confirma la ventana del Bloc de notas en tu PC y revisa cada cambio en el chat."
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "Windows PC"
+msgstr "PC con Windows"
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "Choose a PC"
+msgstr "Elige un PC"
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "No compatible Windows PC is connected."
+msgstr "No hay ningún PC con Windows compatible conectado."
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "PC unavailable or request unconfirmed. Check chat and choose a PC again."
+msgstr "El PC no está disponible o falta confirmar el envío. Revisa el chat y vuelve a elegir un PC."
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "Notepad request"
+msgstr "Petición para el Bloc de notas"
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "PC access ended"
+msgstr "Acceso al PC finalizado"
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "Restore request as draft"
+msgstr "Recuperar petición como borrador"
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "Send request"
+msgstr "Enviar petición"

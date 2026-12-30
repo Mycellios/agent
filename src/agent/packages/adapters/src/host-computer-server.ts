@@ -139,6 +139,7 @@ export async function startHostComputerServer(options: {
 }) {
   if (!/^[a-f0-9]{64}$/.test(options.token)) throw new Error("Invalid local computer credential");
   let enabled = false;
+  let cloudLease: AbortController | undefined;
   let appControlAllowed = false;
   const commandSandboxAvailable = commandSandboxFeatureEnabled();
   let commandSandbox = parseCommandSandboxSettings(options.commandSandbox ?? DEFAULT_COMMAND_SANDBOX_SETTINGS);
@@ -482,16 +483,16 @@ export async function startHostComputerServer(options: {
   ): AsyncIterable<unknown> {
     if (input.method === "nativeScreen") {
       const screen = options.nativeScreen;
-      if (!screen || input.runId || input.projectSessionId || input.groupId) {
+      if (cloudLease || !screen || input.runId || input.projectSessionId || input.groupId) {
         yield { state: "unsupported" };
       } else {
         yield await screen.handle(input.botId, input.screen, context.signal, () =>
-          [...active.values()].some(work => canChangeDesktop(work?.method)) ||
+          Boolean(cloudLease) || [...active.values()].some(work => canChangeDesktop(work?.method)) ||
           [...providers.values()].some(provider => provider.hasActiveCommands()));
       }
       return;
     }
-    if (options.nativeScreen?.controlling() && canChangeDesktop(input.method)) {
+    if ((cloudLease || options.nativeScreen?.controlling()) && canChangeDesktop(input.method)) {
       throw new Error("Release remote control before running work on this PC.");
     }
     if (input.method === "passwordManager") options.nativeScreen?.stop();
@@ -1116,7 +1117,26 @@ export async function startHostComputerServer(options: {
       if (!granted.size) groupFolders.delete(groupId);
     },
     isEnabled: () => enabled && !updating,
+    acquireCloudApps() {
+      if (!enabled || updating || !appControlAllowed || !appControl || cloudLease ||
+          options.nativeScreen?.controlling() ||
+          [...active.values()].some(work => !work || canChangeDesktop(work.method) || work.method === "nativeScreen") ||
+          [...providers.values()].some(provider => provider.hasActiveCommands())) return;
+      const lease = new AbortController();
+      cloudLease = lease;
+      return {
+        signal: lease.signal,
+        windows: () => appControl.localWindows(lease.signal),
+        snapshot: (windowId: string) => appControl.run({ op: "snapshot", windowId }, lease.signal),
+        setValue: (ref: string, text: string) => appControl.run({ op: "act", ref, action: "set_value", text }, lease.signal),
+        release() {
+          lease.abort();
+          if (cloudLease === lease) cloudLease = undefined;
+        },
+      };
+    },
     setAppControlAllowed(value: boolean) {
+      if (!value) cloudLease?.abort();
       appControlAllowed = value;
     },
     appControlAvailable: () => Boolean(appControl),
@@ -1165,6 +1185,7 @@ export async function startHostComputerServer(options: {
     },
     async prepareUpdate() {
       updating = true;
+      cloudLease?.abort();
       options.nativeScreen?.stop();
       for (const [controller, notice] of updateNotices)
         if (!isFileWrite(active.get(controller)?.method)) notice();
@@ -1185,6 +1206,7 @@ export async function startHostComputerServer(options: {
     },
     cancelUpdate() { updating = false; },
     clearProjects() {
+      cloudLease?.abort();
       options.nativeScreen?.stop();
       for (const observation of observations.values()) observation.close();
       for (const provider of providers.values()) provider.cancelAllCommands();
@@ -1195,13 +1217,14 @@ export async function startHostComputerServer(options: {
       groupFolders.clear();
       passwords?.forgetAll();
     },
-    hasActiveWork: () =>
+    hasActiveWork: () => Boolean(cloudLease) ||
       [...providers.values()].some(provider => provider.hasActiveCommands()) ||
       [...active.values()].some(
         (work) => work?.method === "execute" || work?.method === "renderAnimation" || isFileWrite(work?.method) || work?.method === "agentRun" || work?.method === "agentMessage",
       ),
     setEnabled(value: boolean, interrupt = true) {
       enabled = value;
+      if (!value) cloudLease?.abort();
       if (!value) options.nativeScreen?.stop();
       if (!value) void options.agentRuntime?.releaseIdleNativeProcesses?.();
       if (!value) passwords?.forgetAll();
@@ -1212,6 +1235,7 @@ export async function startHostComputerServer(options: {
       }
     },
     async close() {
+      cloudLease?.abort();
       listener.stopRecovery();
       enabled = false;
       options.nativeScreen?.stop();

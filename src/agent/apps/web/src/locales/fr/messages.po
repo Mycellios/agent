@@ -9561,3 +9561,63 @@ msgstr "Vérifiez la version installée et les mises à jour disponibles."
 #: src/pages/settings/section-description.ts
 msgid "Inspect recent runs to troubleshoot issues."
 msgstr "Examinez les exécutions récentes pour identifier les problèmes."
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "Checking PC access…"
+msgstr "Vérification de l’accès au PC…"
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "Confirm the Notepad window on your PC."
+msgstr "Confirmez la fenêtre du Bloc-notes sur votre PC."
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "PC access active. Review each change in chat."
+msgstr "Accès au PC actif. Vérifiez chaque modification dans le chat."
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "Expires"
+msgstr "Expire à"
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "Stop not confirmed. Try again."
+msgstr "Arrêt non confirmé. Réessayez."
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "Use apps on a PC"
+msgstr "Utiliser les applis d’un PC"
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "Your Mico stays in the cloud. Confirm the Notepad window on your PC and review each change in chat."
+msgstr "Votre Mico reste dans le cloud. Confirmez la fenêtre du Bloc-notes sur votre PC et vérifiez chaque modification dans le chat."
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "Windows PC"
+msgstr "PC Windows"
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "Choose a PC"
+msgstr "Choisir un PC"
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "No compatible Windows PC is connected."
+msgstr "Aucun PC Windows compatible connecté."
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "PC unavailable or request unconfirmed. Check chat and choose a PC again."
+msgstr "PC indisponible ou demande non confirmée. Vérifiez le chat et choisissez à nouveau un PC."
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "Notepad request"
+msgstr "Demande pour le Bloc-notes"
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "PC access ended"
+msgstr "Accès au PC terminé"
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "Restore request as draft"
+msgstr "Récupérer la demande en brouillon"
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "Send request"
+msgstr "Envoyer la demande"

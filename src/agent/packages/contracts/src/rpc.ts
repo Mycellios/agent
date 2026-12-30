@@ -1239,6 +1239,24 @@ export const appContract = {
     branch: oc.input(BranchConversationInputSchema).output(BranchConversationOutputSchema),
   },
   threads: {
+    // A PC request cannot be downgraded to an ordinary send by an older server.
+    cloudAppStatus: oc.input(botId.extend({ threadId: Id }).strict()).output(z.object({
+      available: z.boolean(),
+      devices: z.array(z.object({ deviceKey: z.string(), name: z.string() })),
+      session: z.object({
+        runId: Id, deviceKey: z.string(), deviceName: z.string(), expiresAt: z.number(),
+        prompt: z.string().optional(),
+        state: z.enum(["pending", "active", "revoked", "expired", "stopped", "disconnected", "completed", "declined", "unavailable"]),
+      }).nullable(),
+    })),
+    cloudAppSend: oc.input(botId.extend({
+      threadId: Id,
+      deviceKey: z.string().regex(/^[a-f0-9]{64}$/),
+      text: z.string().trim().min(1).max(4000),
+      previousRunId: Id.optional(),
+      clientNonce: z.uuid(),
+    }).strict()).output(z.object({ runId: Id })),
+    cloudAppStop: oc.input(botId.extend({ threadId: Id, runId: Id }).strict()).output(z.object({ ok: z.literal(true) })),
     pinned: oc.input(threadTarget).output(z.object({threadId:Id,pins:z.array(MessagePinSchema)})),
     setPin: oc.input(threadTarget.safeExtend({messageId:Id,pinned:z.boolean()})).output(z.object({ok:z.literal(true)})),
     /** This conversation's approval mode; null follows the account or Space choice. */

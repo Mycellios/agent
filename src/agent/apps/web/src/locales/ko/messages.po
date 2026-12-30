@@ -9560,3 +9560,63 @@ msgstr "설치된 버전과 사용 가능한 업데이트를 확인하세요."
 #: src/pages/settings/section-description.ts
 msgid "Inspect recent runs to troubleshoot issues."
 msgstr "최근 실행 기록을 확인하여 문제를 해결하세요."
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "Checking PC access…"
+msgstr "PC 접근 확인 중…"
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "Confirm the Notepad window on your PC."
+msgstr "PC에서 메모장 창을 확인하세요."
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "PC access active. Review each change in chat."
+msgstr "PC 접근이 활성화되었습니다. 채팅에서 변경 사항을 하나씩 검토하세요."
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "Expires"
+msgstr "만료 시간"
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "Stop not confirmed. Try again."
+msgstr "중지를 확인하지 못했습니다. 다시 시도하세요."
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "Use apps on a PC"
+msgstr "PC 앱 사용"
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "Your Mico stays in the cloud. Confirm the Notepad window on your PC and review each change in chat."
+msgstr "Mico는 클라우드에서 계속 실행됩니다. PC에서 메모장 창을 확인하고 채팅에서 변경 사항을 하나씩 검토하세요."
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "Windows PC"
+msgstr "Windows PC"
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "Choose a PC"
+msgstr "PC 선택"
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "No compatible Windows PC is connected."
+msgstr "연결된 호환 Windows PC가 없습니다."
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "PC unavailable or request unconfirmed. Check chat and choose a PC again."
+msgstr "PC를 사용할 수 없거나 요청이 확인되지 않았습니다. 채팅을 확인하고 PC를 다시 선택하세요."
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "Notepad request"
+msgstr "메모장 요청"
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "PC access ended"
+msgstr "PC 접근 종료"
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "Restore request as draft"
+msgstr "요청을 초안으로 복원"
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "Send request"
+msgstr "요청 보내기"

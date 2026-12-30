@@ -127,6 +127,7 @@ export type SimulatedPcChat = {
 export async function runSimulatedPcChat(
   databaseUrl: string,
   controls: {
+    cloudApps?: boolean;
     web?: { serve: (session: SimulatedPcChat) => Promise<void> };
     report?: (message: string) => void;
     question?: (message: string, deadline: number) => Promise<string>;
@@ -219,6 +220,20 @@ export async function runSimulatedPcChat(
     });
     const { id: threadId } = await db.thread.findUniqueOrThrow({ where: { botId } });
     const scope = { userId, spaceId, botId, threadId };
+    if (controls.cloudApps) {
+      const { exerciseCloudChat } = await import("./cloud-app-chat.js");
+      await exerciseCloudChat({
+        db, scope, rpc, model, steps, report,
+        desktop: (action, input, extra) => Promise.resolve(handles.app.request(`/api/desktop-relay/${action}`, {
+          method: "POST",
+          headers: { "content-type": "application/json", cookie, "x-mycellios-desktop": "1", ...extra },
+          body: JSON.stringify(input),
+        })),
+      });
+      assert.equal(provisionAttempts, 0);
+      assert.equal(sandbox.boxes.size, 0);
+      return;
+    }
     let elapsed = 0;
     const pc = new SimulatedPc(scope, () => Date.now() + elapsed);
     sandbox.simulatedPc = pc;
