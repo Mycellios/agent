@@ -33,6 +33,7 @@ try {
   let needsModel = false, unavailable = false, oldServer = false, interrupted = false;
   const codexOnly = [{ id: "codex", name: "Codex", available: true }];
   let engineList = codexOnly, installs = 0;
+  let failAccountRead = false;
   let bots = [], connects = 0, creates = [], normalCreates = 0, mycelliosModels = [], enables = [], roles = [];
   const mycelliosConnection = { id: "fixture-mycellios", provider: "openai-compatible", label: "Mycellios", baseUrl: "https://www.mycellios.com/v1", modelId: "fixture-paid", enabledModelIds: ["fixture-paid"], hasKey: true };
   await page.route("**/*", async route => {
@@ -46,7 +47,11 @@ try {
     }
     const result = json => route.fulfill({ json: { json } });
     switch (rpc) {
-      case "me": return result({ userId: "fixture-owner", spaceId: "fixture-space", needsSignupSurvey: false, needsModel, billingEnabled: false, defaultProvider: needsModel ? null : "fixture-personal", defaultModel: needsModel ? null : "fixture-model" });
+      case "me":
+        if (failAccountRead) return route.fulfill({ status: 503, json: { json: {
+          code: "SERVICE_UNAVAILABLE", status: 503, message: "Synthetic outage",
+        } } });
+        return result({ userId: "fixture-owner", spaceId: "fixture-space", needsSignupSurvey: false, needsModel, billingEnabled: false, defaultProvider: needsModel ? null : "fixture-personal", defaultModel: needsModel ? null : "fixture-model" });
       case "models/list": return result([
         { provider: "openai-codex", providerName: "ChatGPT", id: "fixture-codex", label: "Fixture Codex", billing: "Subscription", auth: "oauth", subscription: true, signIn: "device-code", oauthLabel: "Sign in with ChatGPT" },
         { provider: "anthropic", providerName: "Anthropic", id: "fixture-claude", label: "Fixture Claude", billing: "Subscription", auth: "both", subscription: true, signIn: "auth-url", oauthLabel: "Sign in with Claude" },
@@ -104,10 +109,28 @@ try {
   }
   async function gallery() { await page.getByRole("button", { name: "Or start from a role", exact: true }).click(); }
   async function createSEO() { await gallery(); await page.getByRole("button", { name: "Create and open this team: SEO", exact: true }).click(); }
-  // Direct entry creates the entire team before trying the free-only connection.
-  needsModel = true; unavailable = true;
+  // A failed read is not an empty account or an invitation to bypass first run.
+  failAccountRead = true;
   await page.goto(origin + "/__onboarding_team?lang=es");
+  await expect(page.getByRole("alert")).toContainText(
+    "No se han podido cargar tu cuenta y tus Micos",
+  );
+  await expect(page.getByTestId("team-created")).toHaveCount(0);
+  assert.deepEqual(creates, []);
+  assert.equal(connects, 0);
+  await page.screenshot({ path: path.join(output, "account-read-error.png") });
+  failAccountRead = false;
+  // Direct entry creates the entire team before trying the free-only connection.
+  needsModel = true;
+  unavailable = true;
+  await page.getByRole("button", { name: "Reintentar", exact: true }).evaluate((button) => {
+    button.click();
+    button.click();
+  });
   await expect(page.getByTestId("team-created")).toBeVisible();
+  assert.equal(creates.length, 3);
+  assert.equal(new Set(creates.map((input) => input.spawnKey)).size, 3);
+  proof.accountReadRecovered = true;
   await expect(page.getByRole("status").first()).toContainText("La IA gratuita no está disponible");
   assert.deepEqual(welcomes, []);
   await page.evaluate(() => localStorage.clear());

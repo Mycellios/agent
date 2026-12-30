@@ -40,6 +40,47 @@ describe("mobile typing intent", () => {
     document.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", bubbles: true }));
     search.focus(); expect(document.activeElement).toBe(search);
   });
+  it("redirects only a matching touch on a password field, never a cancel or keyboard action", () => {
+    setup();
+    document.body.innerHTML =
+      '<form data-credential-form><div data-slot="input-reveal"><input type="password"><button type="button">Show</button></div></form>';
+    const field = document.querySelector("input")!;
+    const reveal = document.querySelector("button")!;
+    const clicked = vi.fn();
+    reveal.addEventListener("click", clicked);
+    const originalHitTest = Object.getOwnPropertyDescriptor(document, "elementFromPoint");
+    Object.defineProperty(document, "elementFromPoint", { configurable: true, value: () => field });
+    const touch = (type: string, pointerId = 5) =>
+      reveal.dispatchEvent(
+        new PointerEvent(type, {
+          bubbles: true,
+          cancelable: true,
+          pointerType: "touch",
+          pointerId,
+          detail: 1,
+        }),
+      );
+    try {
+      touch("pointerdown");
+      expect(document.activeElement).not.toBe(field);
+      expect(touch("click")).toBe(false);
+      expect(document.activeElement).toBe(field);
+      expect(clicked).not.toHaveBeenCalled();
+      field.blur();
+      touch("pointerdown");
+      touch("pointercancel");
+      expect(touch("click")).toBe(true);
+      touch("pointerdown");
+      expect(touch("click", 6)).toBe(true);
+      touch("pointerdown");
+      reveal.click();
+      expect(clicked).toHaveBeenCalledTimes(3);
+      expect(document.activeElement).not.toBe(field);
+    } finally {
+      if (originalHitTest) Object.defineProperty(document, "elementFromPoint", originalHitTest);
+      else Reflect.deleteProperty(document, "elementFromPoint");
+    }
+  });
   it("preserves desktop autofocus", () => {
     const { field } = setup(false);
     field.focus(); expect(document.activeElement).toBe(field);

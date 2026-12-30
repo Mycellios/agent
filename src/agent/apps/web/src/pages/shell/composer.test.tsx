@@ -1385,6 +1385,30 @@ it("separates microphone dictation from the voice conversation control", () => {
   expect(container!.querySelector('[aria-label="Send"]')).toBeNull();
   act(() => voice.click()); expect(open).toHaveBeenCalledOnce(); expect(send).not.toHaveBeenCalled();
 });
+it("opens the group voice target without enabling a private side question", async () => {
+  const open = vi.fn();
+  const send = vi.fn();
+  renderComposer(send, {
+    artifactTarget: { groupId: "team" },
+    draftKey: "group:team",
+    onOpenVoice: open,
+  });
+  act(() =>
+    container!.querySelector<HTMLButtonElement>('[aria-label="Start voice conversation"]')!.click(),
+  );
+  expect(open).toHaveBeenCalledOnce();
+  await act(async () =>
+    container!.querySelector<HTMLButtonElement>('[aria-label="Add to message"]')!.click(),
+  );
+  const items = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')];
+  expect(
+    items.find((item) => item.textContent?.trim() === "Ask aside")?.getAttribute("aria-disabled"),
+  ).toBe("true");
+  await act(async () => items.find((item) => item.textContent?.trim() === "Voice")!.click());
+  expect(open).toHaveBeenCalledTimes(2);
+  expect(send).not.toHaveBeenCalled();
+});
+
 it("uses Send for text and attachments and returns to Voice when the draft is empty", () => {
   const field = renderComposer(vi.fn(), { onOpenVoice: vi.fn() });
   type(field, "A written instruction");
@@ -1403,6 +1427,27 @@ it("ends an active voice conversation through its owner and blocks the dictation
   act(() => container!.querySelector<HTMLButtonElement>('[aria-label="End voice conversation"]')!.click());
   expect(close).toHaveBeenCalledOnce(); expect(open).not.toHaveBeenCalled();
 });
+it("accepts one Stop at a time and allows a later retry", async () => {
+  let release!: () => void;
+  const pending = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const stop = vi.fn(() => pending);
+  renderComposer(vi.fn(), { running: true, busyMessages: true, onStop: stop });
+  const button = container!.querySelector<HTMLButtonElement>('[aria-label="Stop"]')!;
+  act(() => {
+    button.click();
+    button.click();
+  });
+  expect(stop).toHaveBeenCalledOnce();
+  await act(async () => {
+    release();
+    await pending;
+  });
+  await act(async () => button.click());
+  expect(stop).toHaveBeenCalledTimes(2);
+});
+
 it("gives Stop priority when the Mico is working and the draft is empty", () => {
   const stop = vi.fn(async () => {}), open = vi.fn();
   renderComposer(vi.fn(), { running: true, busyMessages: true, onStop: stop, onOpenVoice: open });

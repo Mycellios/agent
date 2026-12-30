@@ -26,6 +26,9 @@ import {
   X,
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { AttachmentFeedback } from "../../components/composer/AttachmentFeedback";
+import { type AttachmentNotice, selectAttachments } from "../../lib/attachment-selection";
+import { newClientId } from "../../lib/client-id";
 import { desktopDragClass } from "../../lib/desktop";
 import { readFileAsBase64 } from "../../lib/pending-attachments";
 import type { RpcClient } from "../../lib/rpc";
@@ -76,6 +79,7 @@ export function TasksWorkspace({
   scope,
   bots,
   initialBotId,
+  maxUploadSizeBytes = ATTACHMENT_MAX_BYTES,
   selectedId,
   onSelect,
   onExit,
@@ -88,6 +92,7 @@ export function TasksWorkspace({
   scope: string;
   bots: Bot[];
   initialBotId: string;
+  maxUploadSizeBytes?: number;
   selectedId: string | null;
   onSelect: (id: string | null) => void;
   onExit: () => void;
@@ -99,17 +104,22 @@ export function TasksWorkspace({
 }) {
   const { t } = useLingui();
   const state = useTaskInbox(client, scope, initialBotId || bots[0]?.id || "");
+  const { files, setFiles } = state;
   const [query, setQuery] = useState(""),
     [search, showSearch] = useState(false),
     [allArchived, showArchived] = useState(false),
     [expanded, expand] = useState(false),
-    [files, setFiles] = useState<Array<{ id: string; name: string }>>([]),
     [uploading, setUploading] = useState(false),
+    [attachmentNotice, setAttachmentNotice] = useState<AttachmentNotice | null>(null),
     [uploadError, setUploadError] = useState("");
   const selected = state.items.find((item) => item.id === selectedId);
   const body = useRef<HTMLDivElement>(null);
   const panel = useTaskPanelWidth(body);
   const mounted = useRef(true);
+  const uploadInFlight = useRef(false);
+  const restoreAfterUpload = useRef<HTMLElement | null>(null);
+  const missingAgent = !bots.some((bot) => bot.id === state.botId);
+  const locked = state.available !== true || Boolean(state.pending) || uploading;
   useEffect(() => {
     mounted.current = true;
     return () => {
@@ -117,7 +127,20 @@ export function TasksWorkspace({
     };
   }, []);
   useEffect(() => {
-    if (state.receipt) setFiles([]);
+    if (uploading) return;
+    const trigger = restoreAfterUpload.current;
+    restoreAfterUpload.current = null;
+    // Disabling the file button temporarily sends keyboard focus back to the document.
+    // Leave a later choice alone if the person has already moved to another control.
+    if (trigger?.isConnected && document.activeElement === document.body) {
+      trigger.focus({ preventScroll: true });
+    }
+  }, [uploading]);
+  useEffect(() => {
+    if (state.receipt) {
+      setAttachmentNotice(null);
+      setUploadError("");
+    }
   }, [state.receipt?.id]);
   const labels: Record<TaskSection, string> = {
     pinned: t`Pinned conversations`,
@@ -161,26 +184,62 @@ export function TasksWorkspace({
     if (started && mounted.current) onSelect(started.id);
   }
   async function attach(incoming: File[]) {
-    if (state.available !== true || state.pending || uploading) return;
-    setUploading(true);
+    if (locked || missingAgent || uploadInFlight.current) return;
+    const { accepted, notice } = selectAttachments(incoming, files.length, maxUploadSizeBytes, {
+      maxCount: 10,
+      prepareImages: false,
+    });
+    setAttachmentNotice(notice);
     setUploadError("");
+    if (!accepted.length) return;
+    uploadInFlight.current = true;
+    const focused = document.activeElement;
+    if (
+      focused instanceof HTMLElement &&
+      body.current?.contains(focused) &&
+      focused.closest(".rk-task-composer")
+    ) {
+      restoreAfterUpload.current = focused;
+    }
+    let uploaded = 0;
+    setUploading(true);
     try {
-      if (files.length + incoming.length > 10) throw new Error(t`You can attach up to 10 files.`);
-      for (const file of incoming) {
-        if (file.size > ATTACHMENT_MAX_BYTES) throw new Error(t`This file is too large.`);
+      for (const file of accepted) {
+        if (!mounted.current) return;
+        const contentBase64 = await readFileAsBase64(file);
+        if (!mounted.current) return;
         const saved = await client.artifacts.create({
           botId: state.botId,
           name: file.name,
           mimeType: inferAttachmentMimeType(file.name, file.type),
-          contentBase64: await readFileAsBase64(file),
-          clientNonce: crypto.randomUUID(),
+          contentBase64,
+          clientNonce: newClientId(),
         });
+        uploaded++;
         setFiles((current) => [...current, { id: saved.id, name: file.name }]);
       }
     } catch (cause) {
-      setUploadError(errorText(cause));
+      if (mounted.current) {
+        // Stop after a transport failure. Name every file still missing from the draft.
+        setAttachmentNotice({
+          accepted: uploaded,
+          maxBytes: maxUploadSizeBytes,
+          maxCount: 10,
+          skipped: [
+            ...(notice?.skipped ?? []),
+            ...accepted.slice(uploaded).map(({ name }) => ({ name, reason: "upload" as const })),
+          ],
+        });
+        const fallback = t`Could not upload the file. Try again.`;
+        setUploadError(
+          cause instanceof TypeError || cause instanceof DOMException
+            ? fallback
+            : errorText(cause, fallback),
+        );
+      }
     } finally {
-      setUploading(false);
+      uploadInFlight.current = false;
+      if (mounted.current) setUploading(false);
     }
   }
   const pending = state.pending;
@@ -258,6 +317,7 @@ export function TasksWorkspace({
                   value={state.draft}
                   onChange={state.setDraft}
                   onSubmit={(text) => {
+                    if (locked || missingAgent || uploadInFlight.current) return;
                     state.start(
                       text,
                       files.map((file) => file.id),
@@ -266,30 +326,45 @@ export function TasksWorkspace({
                   bots={bots}
                   botId={state.botId}
                   onAgent={(id) => {
-                    if (!files.length) state.setBotId(id);
-                    else setUploadError(t`Remove the attachments before changing Mico.`);
+                    if (locked || uploadInFlight.current || !bots.some((bot) => bot.id === id))
+                      return;
+                    if (files.length)
+                      setUploadError(t`Remove the attachments before changing Mico.`);
+                    else {
+                      setUploadError("");
+                      setAttachmentNotice(null);
+                      state.setBotId(id);
+                    }
                   }}
-                  disabled={
-                    state.available !== true ||
-                    Boolean(pending) ||
-                    uploading ||
-                    !bots.some((bot) => bot.id === state.botId)
-                  }
+                  disabled={locked || missingAgent}
+                  agentDisabled={locked || !bots.length}
                   transcribe={transcribe}
                   onFiles={(incoming) => void attach(incoming)}
                 />
+                {missingAgent && state.available && !pending ? (
+                  <p
+                    role="alert"
+                    className="px-1 pt-1 text-xs text-destructive"
+                  >{t`This Mico is unavailable.`}</p>
+                ) : null}
+                {!uploading && <AttachmentFeedback notice={attachmentNotice} />}
                 {files.length ? (
                   <div className="rk-task-files">
                     {files.map((file) => (
                       <span key={file.id}>
-                        {file.name}
+                        <bdi className="truncate" title={file.name}>
+                          {file.name}
+                        </bdi>
                         <Button
                           variant="ghost"
                           size="icon-xs"
-                          aria-label={t`Remove attachment`}
-                          onClick={() =>
-                            setFiles((current) => current.filter((item) => item.id !== file.id))
-                          }
+                          aria-label={t`Remove ${file.name}`}
+                          disabled={Boolean(pending)}
+                          onClick={() => {
+                            setAttachmentNotice(null);
+                            setUploadError("");
+                            setFiles((current) => current.filter((item) => item.id !== file.id));
+                          }}
                         >
                           <X size={12} />
                         </Button>

@@ -26,7 +26,18 @@ export function mcpOAuthRedirectUri(): string {
 /** `signal` lets the person give up while the sign-in window is open: the window closes and the result is "cancelled". */
 export async function connectMcpOauth(serverId: string, client: RpcClient = rpc, signal?: AbortSignal): Promise<McpOauthResult> {
   if (signal?.aborted) return "cancelled";
-  const started = await client.mcp.oauth.begin({ serverId, redirectUri: mcpOAuthRedirectUri() });
+  let started: Awaited<ReturnType<typeof client.mcp.oauth.begin>>;
+  try {
+    started = await client.mcp.oauth.begin(
+      { serverId, redirectUri: mcpOAuthRedirectUri() },
+      { signal },
+    );
+  } catch (error) {
+    if (signal?.aborted) return "cancelled";
+    throw error;
+  }
+  // The provider may finish despite cancellation. Never open a popup or redirect afterwards.
+  if (signal?.aborted) return "cancelled";
   if (started.status !== "authorization_required") return started.status;
   const popup = window.open(
     started.authorizationUrl,

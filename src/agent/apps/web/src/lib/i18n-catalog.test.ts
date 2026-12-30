@@ -12,6 +12,75 @@ import { UI_LOCALES } from "./ui-locale";
 const readFileSync=(file:string|URL,encoding:"utf8")=>readCatalogFileSync(file,encoding).replace(/\r\n?/g,"\n");
 
 describe("lingui catalogs", () => {
+  it("keeps upload feedback, failed setup and the server chooser translatable", () => {
+    const labels = [
+      "Added {accepted} of {total}.",
+      "{0} (max {maxCount} attachments)",
+      "{0} (empty file)",
+      "{0} (use a name of 1 to {ARTIFACT_NAME_MAX_LENGTH} characters)",
+      "These files were skipped",
+      "{0} (not uploaded)",
+      "Attach files",
+      "Upload files to {target}",
+      "This browser could not save your draft.",
+      "Could not upload the file. Try again.",
+      "Could not load your account and Micos. Check your connection and try again.",
+      "This Mico is unavailable.",
+      "Server color",
+      "Green",
+      "Orange",
+      "Blue",
+      "Purple",
+      "Red",
+      "Grey",
+      "Custom",
+      "Interface size",
+      "Theme",
+      "Send shortcut",
+      "Mycellios on Telegram",
+      "Create your account and get {SPORE_WELCOME_REWARD} Spore and 0.20 Credits.",
+      "Your data is used only to provide Mycellios. We never sell it.",
+      "By continuing, you accept the <0>Terms of Service</0> and confirm you have read the <1>Privacy Policy</1>.",
+    ];
+    for (const locale of UI_LOCALES) {
+      const catalog = readFileSync(
+        new URL(`../locales/${locale}/messages.po`, import.meta.url),
+        "utf8",
+      );
+      for (const label of labels) {
+        const parts = catalog.split(`msgid "${label}"\nmsgstr "`);
+        expect(parts, `${locale} / ${label}`).toHaveLength(2);
+        const value = parts[1]!.split('"', 1)[0]!;
+        expect(value.length).toBeGreaterThan(0);
+        for (const placeholder of label.match(/\{\w+\}/g) ?? [])
+          expect(value).toContain(placeholder);
+        if (label.includes("<0>")) {
+          expect(value).toMatch(/<0>[^<]+<\/0>/);
+          expect(value).toMatch(/<1>[^<]+<\/1>/);
+        }
+      }
+    }
+    const en = setupI18n({ locale: "en", messages: { en: englishMessages as Messages } });
+    const es = setupI18n({ locale: "es", messages: { es: spanishMessages as Messages } });
+    expect(en._(generateMessageId(labels[0]!), { accepted: 2, total: 3 })).toBe("Added 2 of 3.");
+    expect(en._(generateMessageId(labels[1]!), { 0: "A.pdf", maxCount: 20 })).toBe(
+      "A.pdf (max 20 attachments)",
+    );
+    expect(en._(generateMessageId(labels[3]!), { 0: "B", ARTIFACT_NAME_MAX_LENGTH: 255 })).toBe(
+      "B (use a name of 1 to 255 characters)",
+    );
+    expect(es._(generateMessageId("Upload files to {target}"), { target: "Ada" })).toBe(
+      "Subir archivos a Ada",
+    );
+    expect(es._(generateMessageId("Mycellios on Telegram"))).toBe("Mycellios en Telegram");
+    expect(es._(generateMessageId(labels[0]!), { accepted: 1, total: 2 })).toBe(
+      "Se añadió 1 de 2.",
+    );
+    expect(es._(generateMessageId(labels[0]!), { accepted: 2, total: 3 })).toBe(
+      "Se añadieron 2 de 3.",
+    );
+  });
+
   it("includes the MCP import and connection actions in every locale", () => {
     const ids = [
       "Add and connect",

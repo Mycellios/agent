@@ -51,6 +51,8 @@ it("keeps the six-second undo window without sending and restores text and attac
     state.setDraft("Do this");
   });
   await act(async () => state.start(undefined, ["file"]));
+  await act(async () => state.reassignPending("b"));
+  expect(state.pending?.botId).toBe("a");
   await act(async () => vi.advanceTimersByTimeAsync(5999));
   expect(api.start).not.toHaveBeenCalled();
   let restored: ReturnType<typeof state.undo>;

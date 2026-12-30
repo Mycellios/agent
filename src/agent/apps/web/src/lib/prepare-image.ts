@@ -12,13 +12,18 @@ export function canPrepareImage(file: File): boolean {
 }
 
 /** Best effort: unsupported browsers and unreadable images retain the original upload. */
-export async function prepareImage(file: File): Promise<File> {
+export async function prepareImage(file: File, maxBytes = Infinity): Promise<File> {
   if (!canPrepareImage(file)) return file;
   let image: ImageBitmap | undefined;
   try {
     image = await createImageBitmap(file);
     const edge = Math.max(image.width, image.height);
-    if (edge <= ATTACHMENT_IMAGE_MAX_EDGE && file.size < IMAGE_RECOMPRESS_BYTES) return file;
+    if (
+      edge <= ATTACHMENT_IMAGE_MAX_EDGE &&
+      file.size < IMAGE_RECOMPRESS_BYTES &&
+      file.size <= maxBytes
+    )
+      return file;
     const scale = Math.min(1, ATTACHMENT_IMAGE_MAX_EDGE / edge);
     const canvas = document.createElement("canvas");
     canvas.width = Math.max(1, Math.round(image.width * scale));

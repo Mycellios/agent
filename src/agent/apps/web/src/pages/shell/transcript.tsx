@@ -245,7 +245,7 @@ export const Transcript = memo(function Transcript({
   onAddRoutine: (name: string, prompt: string) => void;
   voiceReady: boolean;
   speakingMessageId: string | null;
-  onSpeak: (message: ThreadMessage) => void;
+  onSpeak?: (message: ThreadMessage, text: string) => void;
   onOpenComputer: (botId?: string, handoffRunId?: string) => void;
   onOpenImportSetup?: (target: ImportSetupTarget) => void;
   onOpenModels?: () => void;
@@ -301,6 +301,10 @@ export const Transcript = memo(function Transcript({
     [messages],
   );
   const earlierNotes = useMemo(() => earlierProgressNotes(messages), [messages]);
+  const reader = useMemo(
+    () => onSpeak && { speak: onSpeak, provider: voiceReady, speakingMessageId },
+    [onSpeak, voiceReady, speakingMessageId],
+  );
   // A reply the reader watched arrive must not shrink when its durable message replaces progress.
   // Keys include the thread; the bounded set never changes another conversation's presentation.
   const [streamedTextRuns, setStreamedTextRuns] = useState<ReadonlySet<string>>(() => new Set());
@@ -1009,10 +1013,13 @@ export const Transcript = memo(function Transcript({
                 <div className="mt-2"><RunExecutionDetails run={lastRun} cost={taskCosts.get(lastRun.id)} /></div>
               </details>
             ) : null;
+          const playback = peerReceipt || (running && (!activeRun || activeRun.id === message.runId))
+            ? undefined
+            : reader;
           const wrapMessage = (content: ReactNode) =>
             compactMessages && !peerReceipt && !message.id.startsWith("progress:") &&
             message.blocks.some((block) => block.kind === "text" || block.kind === "file" || block.kind === "image" || block.kind === "image_generation" || block.kind === "ask")
-              ? <MessageTouchActions message={message} onReply={onReply} onMarkUnread={onMarkUnread}
+              ? <MessageTouchActions message={message} playback={playback} onReply={onReply} onMarkUnread={onMarkUnread}
                   markedUnread={message.id === markedUnreadMessageId} onReact={onReact} onDelete={deleteMessage}
                   onAddRoutine={"botId" in artifactTarget ? onAddRoutine : undefined}>{content}</MessageTouchActions>
               : content;
@@ -1087,9 +1094,7 @@ export const Transcript = memo(function Transcript({
                       onRefresh={onRefresh}
                       onBotChanged={onBotChanged}
                       onAddRoutine={onAddRoutine}
-                      voiceReady={voiceReady}
-                      speaking={speakingMessageId === message.id}
-                      onSpeak={onSpeak}
+                      playback={playback}
                       onOpenComputer={onOpenComputer}
                       onOpenImportSetup={onOpenImportSetup}
                       onOpenModels={onOpenModels}

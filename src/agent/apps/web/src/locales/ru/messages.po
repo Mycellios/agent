@@ -9759,3 +9759,223 @@ msgstr "Проверьте установленную версию и досту
 #: src/pages/settings/section-description.ts
 msgid "Inspect recent runs to troubleshoot issues."
 msgstr "Изучите последние запуски для диагностики проблем."
+
+#: src/components/composer/AttachmentFeedback.tsx
+msgid "Added {accepted} of {total}."
+msgstr "Добавлено {accepted} из {total}."
+
+#: src/components/composer/AttachmentFeedback.tsx
+msgid "{0} (empty file)"
+msgstr "{0} (пустой файл)"
+
+#: src/components/composer/AttachmentFeedback.tsx
+msgid "{0} (use a name of 1 to {ARTIFACT_NAME_MAX_LENGTH} characters)"
+msgstr "{0} (укажите имя длиной от 1 до {ARTIFACT_NAME_MAX_LENGTH} символов)"
+
+#: src/components/composer/AttachmentFeedback.tsx
+msgid "These files were skipped"
+msgstr "Эти файлы пропущены"
+
+#: src/pages/tasks/use-task-inbox.ts
+msgid "This browser could not save your draft."
+msgstr "Не удалось сохранить черновик в этом браузере."
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "Could not upload the file. Try again."
+msgstr "Не удалось загрузить файл. Попробуйте ещё раз."
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "This Mico is unavailable."
+msgstr "Этот Mico недоступен."
+
+#: src/pages/Onboarding.tsx
+msgid "Could not load your account and Micos. Check your connection and try again."
+msgstr "Не удалось загрузить аккаунт и Micos. Проверьте подключение и попробуйте ещё раз."
+
+#: src/pages/Onboarding.tsx
+msgid "Could not create your team. Try again."
+msgstr "Не удалось создать команду. Попробуйте ещё раз."
+
+#: src/pages/Shell.tsx
+msgid "We could not confirm delivery. Check the conversation before sending the message again."
+msgstr "Не удалось подтвердить доставку. Проверьте чат, прежде чем снова отправлять сообщение."
+
+#: src/pages/SettingsOverlay.tsx
+msgid "Theme"
+msgstr "Тема"
+
+#: src/pages/SettingsOverlay.tsx
+msgid "Interface size"
+msgstr "Размер интерфейса"
+
+#: src/pages/SettingsOverlay.tsx
+msgid "Send shortcut"
+msgstr "Сочетание клавиш для отправки"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Green"
+msgstr "Зелёный"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Orange"
+msgstr "Оранжевый"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Blue"
+msgstr "Синий"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Purple"
+msgstr "Фиолетовый"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Red"
+msgstr "Красный"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Grey"
+msgstr "Серый"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Custom"
+msgstr "Свой вариант"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Server settings"
+msgstr "Настройки сервера"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Server color"
+msgstr "Цвет сервера"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Identity"
+msgstr "Идентификация"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Search settings"
+msgstr "Поиск настроек"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "No settings found."
+msgstr "Настройки не найдены."
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Could not save this preference."
+msgstr "Не удалось сохранить эту настройку."
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "How this connection appears on this device."
+msgstr "Как это подключение отображается на устройстве."
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Recognize each connection at a glance."
+msgstr "Различайте подключения с первого взгляда."
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Connection names and colors stay on this device."
+msgstr "Названия и цвета подключений хранятся только на этом устройстве."
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Discard unsaved connection changes?"
+msgstr "Сбросить несохранённые изменения подключения?"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Keep editing"
+msgstr "Продолжить редактирование"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Discard changes"
+msgstr "Отменить изменения"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Server notifications"
+msgstr "Уведомления сервера"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Show message previews"
+msgstr "Показывать текст сообщений"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Show push previews"
+msgstr "Показывать текст push-уведомлений"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Notification sound"
+msgstr "Звук уведомления"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Pause on this device"
+msgstr "Приостановить на этом устройстве"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Pause on all devices"
+msgstr "Приостановить на всех устройствах"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Connect to this server to manage notifications."
+msgstr "Подключитесь к этому серверу, чтобы управлять уведомлениями."
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Current server"
+msgstr "Текущий сервер"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Saved server"
+msgstr "Сохранённый сервер"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Manage connection"
+msgstr "Управление подключением"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Each server keeps its own sign-in, conversations and permissions."
+msgstr "На каждом сервере свои данные входа, чаты и разрешения."
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Changing a connection never moves or deletes your conversations."
+msgstr "При изменении подключения чаты не перемещаются и не удаляются."
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Finish active tasks, save drafts and end calls before changing servers."
+msgstr "Перед сменой сервера завершите активные задачи и звонки, сохраните черновики."
+
+#: src/components/composer/AttachmentFeedback.tsx
+msgid "{0} (max {maxCount} attachments)"
+msgstr "{0} (макс. {maxCount} вложений)"
+
+#: src/components/HelpMenu.tsx
+msgid "Mycellios on Telegram"
+msgstr "Mycellios в Telegram"
+
+#: src/pages/tasks/TaskComposer.tsx
+msgid "Upload files to {target}"
+msgstr "Загрузить файлы для {target}"
+
+#: src/pages/tasks/TaskComposer.tsx
+msgid "Attach files"
+msgstr "Прикрепить файлы"
+
+#: src/components/composer/AttachmentFeedback.tsx
+msgid "{0} (not uploaded)"
+msgstr "{0} (не загружен)"
+
+#: src/lib/tts.ts
+msgid "No device voice is available. You can still read the reply."
+msgstr "На устройстве нет доступных голосов. Ответ можно прочитать в чате."
+
+#: src/lib/tts.ts
+msgid "The device could not read this reply."
+msgstr "Устройство не смогло озвучить ответ."
+
+#: src/pages/Auth.tsx
+msgid "Create your account and get {SPORE_WELCOME_REWARD} Spore and 0.20 Credits."
+msgstr "Создайте аккаунт и получите {SPORE_WELCOME_REWARD} Spore и 0,20 кредита."
+
+#: src/pages/Auth.tsx
+msgid "Your data is used only to provide Mycellios. We never sell it."
+msgstr "Мы используем ваши данные только для работы Mycellios и никогда их не продаём."
+
+#: src/pages/Auth.tsx
+msgid "By continuing, you accept the <0>Terms of Service</0> and confirm you have read the <1>Privacy Policy</1>."
+msgstr "Продолжая, вы принимаете <0>Условия использования</0> и подтверждаете, что прочитали <1>Политику конфиденциальности</1>."

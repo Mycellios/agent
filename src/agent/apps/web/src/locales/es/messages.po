@@ -8186,8 +8186,8 @@ msgstr "Ocultar invitación a la comunidad"
 msgid "Share ideas and follow Mycellios on Discord and X."
 msgstr "Comparte ideas y sigue las novedades de Mycellios en Discord y X."
 
-msgid "Open Discord"
-msgstr "Abrir Discord"
+msgid "Mycellios on Telegram"
+msgstr "Mycellios en Telegram"
 
 msgid "Follow Mycellios on X"
 msgstr "Seguir a Mycellios en X"
@@ -22936,3 +22936,55 @@ msgstr "Consulta la versión instalada y las actualizaciones disponibles."
 #: src/pages/settings/section-description.ts
 msgid "Inspect recent runs to troubleshoot issues."
 msgstr "Revisa las ejecuciones recientes para diagnosticar problemas."
+
+#: src/components/composer/AttachmentFeedback.tsx
+msgid "Added {accepted} of {total}."
+msgstr "{accepted, plural, one {Se añadió {accepted} de {total}.} other {Se añadieron {accepted} de {total}.}}"
+
+#: src/components/composer/AttachmentFeedback.tsx
+msgid "{0} (empty file)"
+msgstr "{0} (archivo vacío)"
+
+#: src/components/composer/AttachmentFeedback.tsx
+msgid "{0} (use a name of 1 to {ARTIFACT_NAME_MAX_LENGTH} characters)"
+msgstr "{0} (usa un nombre de 1 a {ARTIFACT_NAME_MAX_LENGTH} caracteres)"
+
+#: src/components/composer/AttachmentFeedback.tsx
+msgid "These files were skipped"
+msgstr "Se omitieron estos archivos"
+
+#: src/pages/tasks/use-task-inbox.ts
+msgid "This browser could not save your draft."
+msgstr "No se ha podido guardar el borrador en este navegador."
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "Could not upload the file. Try again."
+msgstr "No se ha podido subir el archivo. Vuelve a intentarlo."
+
+#: src/pages/Onboarding.tsx
+msgid "Could not load your account and Micos. Check your connection and try again."
+msgstr "No se han podido cargar tu cuenta y tus Micos. Comprueba la conexión e inténtalo de nuevo."
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Orange"
+msgstr "Naranja"
+
+#: src/components/composer/AttachmentFeedback.tsx
+msgid "{0} (max {maxCount} attachments)"
+msgstr "{0} (máx. {maxCount} archivos adjuntos)"
+
+#: src/pages/tasks/TaskComposer.tsx
+msgid "Upload files to {target}"
+msgstr "Subir archivos a {target}"
+
+#: src/components/composer/AttachmentFeedback.tsx
+msgid "{0} (not uploaded)"
+msgstr "{0} (no se ha subido)"
+
+#: src/lib/tts.ts
+msgid "No device voice is available. You can still read the reply."
+msgstr "No hay voces instaladas en este dispositivo. Puedes leer la respuesta en el chat."
+
+#: src/lib/tts.ts
+msgid "The device could not read this reply."
+msgstr "El dispositivo no pudo leer esta respuesta en voz alta."

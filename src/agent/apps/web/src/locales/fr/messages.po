@@ -9561,3 +9561,223 @@ msgstr "Vérifiez la version installée et les mises à jour disponibles."
 #: src/pages/settings/section-description.ts
 msgid "Inspect recent runs to troubleshoot issues."
 msgstr "Examinez les exécutions récentes pour identifier les problèmes."
+
+#: src/components/composer/AttachmentFeedback.tsx
+msgid "Added {accepted} of {total}."
+msgstr "{accepted, plural, one {{accepted} fichier ajouté sur {total}.} other {{accepted} fichiers ajoutés sur {total}.}}"
+
+#: src/components/composer/AttachmentFeedback.tsx
+msgid "{0} (empty file)"
+msgstr "{0} (fichier vide)"
+
+#: src/components/composer/AttachmentFeedback.tsx
+msgid "{0} (use a name of 1 to {ARTIFACT_NAME_MAX_LENGTH} characters)"
+msgstr "{0} (utilisez un nom de 1 à {ARTIFACT_NAME_MAX_LENGTH} caractères)"
+
+#: src/components/composer/AttachmentFeedback.tsx
+msgid "These files were skipped"
+msgstr "Ces fichiers ont été ignorés"
+
+#: src/pages/tasks/use-task-inbox.ts
+msgid "This browser could not save your draft."
+msgstr "Ce navigateur n’a pas pu enregistrer votre brouillon."
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "Could not upload the file. Try again."
+msgstr "Impossible d’envoyer le fichier. Réessayez."
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "This Mico is unavailable."
+msgstr "Ce Mico n’est pas disponible."
+
+#: src/pages/Onboarding.tsx
+msgid "Could not load your account and Micos. Check your connection and try again."
+msgstr "Impossible de charger votre compte et vos Micos. Vérifiez votre connexion et réessayez."
+
+#: src/pages/Onboarding.tsx
+msgid "Could not create your team. Try again."
+msgstr "Impossible de créer votre équipe. Réessayez."
+
+#: src/pages/Shell.tsx
+msgid "We could not confirm delivery. Check the conversation before sending the message again."
+msgstr "Envoi non confirmé. Vérifiez la conversation avant de renvoyer le message."
+
+#: src/pages/SettingsOverlay.tsx
+msgid "Theme"
+msgstr "Thème"
+
+#: src/pages/SettingsOverlay.tsx
+msgid "Interface size"
+msgstr "Taille de l’interface"
+
+#: src/pages/SettingsOverlay.tsx
+msgid "Send shortcut"
+msgstr "Raccourci d’envoi"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Green"
+msgstr "Vert"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Orange"
+msgstr "Orange"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Blue"
+msgstr "Bleu"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Purple"
+msgstr "Violet"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Red"
+msgstr "Rouge"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Grey"
+msgstr "Gris"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Custom"
+msgstr "Personnalisé"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Server settings"
+msgstr "Paramètres du serveur"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Server color"
+msgstr "Couleur du serveur"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Identity"
+msgstr "Identité"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Search settings"
+msgstr "Rechercher un paramètre"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "No settings found."
+msgstr "Aucun paramètre trouvé."
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Could not save this preference."
+msgstr "Impossible d’enregistrer cette préférence."
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "How this connection appears on this device."
+msgstr "Nom de cette connexion sur cet appareil."
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Recognize each connection at a glance."
+msgstr "Identifiez chaque connexion en un coup d’œil."
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Connection names and colors stay on this device."
+msgstr "Les noms et couleurs des connexions restent sur cet appareil."
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Discard unsaved connection changes?"
+msgstr "Abandonner les modifications non enregistrées de la connexion ?"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Keep editing"
+msgstr "Continuer à modifier"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Discard changes"
+msgstr "Abandonner les modifications"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Server notifications"
+msgstr "Notifications du serveur"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Show message previews"
+msgstr "Afficher les aperçus des messages"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Show push previews"
+msgstr "Afficher les aperçus des notifications push"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Notification sound"
+msgstr "Son des notifications"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Pause on this device"
+msgstr "Suspendre sur cet appareil"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Pause on all devices"
+msgstr "Suspendre sur tous les appareils"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Connect to this server to manage notifications."
+msgstr "Connectez-vous à ce serveur pour gérer les notifications."
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Current server"
+msgstr "Serveur actuel"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Saved server"
+msgstr "Serveur enregistré"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Manage connection"
+msgstr "Gérer la connexion"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Each server keeps its own sign-in, conversations and permissions."
+msgstr "Chaque serveur conserve sa propre session, ses conversations et ses autorisations."
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Changing a connection never moves or deletes your conversations."
+msgstr "Modifier une connexion ne déplace ni ne supprime vos conversations."
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Finish active tasks, save drafts and end calls before changing servers."
+msgstr "Terminez les tâches en cours, enregistrez vos brouillons et raccrochez avant de changer de serveur."
+
+#: src/components/composer/AttachmentFeedback.tsx
+msgid "{0} (max {maxCount} attachments)"
+msgstr "{0} (max {maxCount} pièces jointes)"
+
+#: src/components/HelpMenu.tsx
+msgid "Mycellios on Telegram"
+msgstr "Mycellios sur Telegram"
+
+#: src/pages/tasks/TaskComposer.tsx
+msgid "Upload files to {target}"
+msgstr "Importer des fichiers pour {target}"
+
+#: src/pages/tasks/TaskComposer.tsx
+msgid "Attach files"
+msgstr "Joindre des fichiers"
+
+#: src/components/composer/AttachmentFeedback.tsx
+msgid "{0} (not uploaded)"
+msgstr "{0} (non importé)"
+
+#: src/lib/tts.ts
+msgid "No device voice is available. You can still read the reply."
+msgstr "Aucune voix n’est disponible sur cet appareil. Vous pouvez lire la réponse dans le chat."
+
+#: src/lib/tts.ts
+msgid "The device could not read this reply."
+msgstr "L’appareil n’a pas pu lire cette réponse à voix haute."
+
+#: src/pages/Auth.tsx
+msgid "Create your account and get {SPORE_WELCOME_REWARD} Spore and 0.20 Credits."
+msgstr "Créez votre compte et recevez {SPORE_WELCOME_REWARD} Spore et 0,20 crédit."
+
+#: src/pages/Auth.tsx
+msgid "Your data is used only to provide Mycellios. We never sell it."
+msgstr "Vos données servent uniquement à vous fournir Mycellios. Nous ne les vendons jamais."
+
+#: src/pages/Auth.tsx
+msgid "By continuing, you accept the <0>Terms of Service</0> and confirm you have read the <1>Privacy Policy</1>."
+msgstr "En continuant, vous acceptez les <0>Conditions d’utilisation</0> et confirmez avoir lu la <1>Politique de confidentialité</1>."

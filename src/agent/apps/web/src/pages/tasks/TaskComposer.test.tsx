@@ -36,18 +36,20 @@ vi.mock("../../lib/dictation", () => ({
   },
 }));
 const submit = vi.fn();
+const attach = vi.fn();
 let root: ReturnType<typeof createRoot>, container: HTMLDivElement;
-function Harness() {
+function Harness({ agent = "a", disabled = false }: { agent?: string; disabled?: boolean }) {
   const [value, setValue] = useState("draft");
   return (
     <TaskComposer
       value={value}
       onChange={setValue}
       onSubmit={submit}
+      onFiles={attach}
       bots={[{ id: "a", name: "Mico", color: "#9B5CF6" } as Bot]}
-      botId="a"
+      botId={agent}
       onAgent={() => {}}
-      disabled={false}
+      disabled={disabled}
     />
   );
 }
@@ -79,6 +81,34 @@ afterEach(async () => {
   container.remove();
   vi.unstubAllGlobals();
 });
+it("picks several files for the named Mico without submitting and resets after cancellation", async () => {
+  const picker = container.querySelector<HTMLInputElement>('input[type="file"]')!;
+  const data = [new File(["one"], "one.txt"), new File(["two"], "two.txt")];
+  const select = (files: File[]) => {
+    Object.defineProperty(picker, "files", { configurable: true, value: files });
+    picker.dispatchEvent(new Event("change", { bubbles: true }));
+  };
+  expect(picker.multiple).toBe(true);
+  await click("Upload files to Mico");
+  act(() => select([]));
+  expect(attach).not.toHaveBeenCalled();
+  for (const iteration of [1, 2]) {
+    await click("Upload files to Mico");
+    act(() => select(data));
+    expect(attach).toHaveBeenCalledTimes(iteration);
+    expect(attach).toHaveBeenLastCalledWith(data);
+    expect(picker.value).toBe("");
+  }
+  await click("Upload files to Mico");
+  await act(async () => root.render(<Harness agent="b" />));
+  await act(async () => root.render(<Harness agent="a" />));
+  act(() => select(data));
+  expect(attach).toHaveBeenCalledTimes(2);
+  await click("Dictate task");
+  expect(picker.disabled).toBe(true);
+  expect(submit).not.toHaveBeenCalled();
+});
+
 it("dictates into the task draft without automatically submitting", async () => {
   await click("Dictate task");
   expect(dictation.listen).toHaveBeenCalledWith(expect.objectContaining({ mode: "hold" }));
@@ -140,6 +170,32 @@ it("installs only the dictation model on Desktop versions that support separate 
   expect(native.prepareModel).toHaveBeenCalledWith("asr");
   expect(native.prepare).not.toHaveBeenCalled();
   expect(dictation.listen).toHaveBeenCalledOnce();
+});
+
+it("ignores a late device check after switching Micos", async () => {
+  let done!: (status: { ready: boolean }) => void;
+  const status = vi.fn(
+    () =>
+      new Promise<{ ready: boolean }>((resolve) => {
+        done = resolve;
+      }),
+  );
+  vi.stubGlobal("mycelliosDesktop", { localVoice: { status } });
+  await click("Dictate task");
+  await act(async () => root.render(<Harness agent="b" />));
+  await act(async () => done({ ready: true }));
+  expect(dictation.listen).not.toHaveBeenCalled();
+  expect(submit).not.toHaveBeenCalled();
+});
+
+it("drops late speech if a task becomes unavailable before capture finishes", async () => {
+  await click("Dictate task");
+  const late = finish;
+  await act(async () => root.render(<Harness disabled />));
+  await act(async () => late?.("old transcript"));
+  expect(dictation.stop).toHaveBeenCalledWith("cancel");
+  expect(container.querySelector("textarea")?.value).toBe("draft");
+  expect(submit).not.toHaveBeenCalled();
 });
 
 describe("Mico picker", () => {

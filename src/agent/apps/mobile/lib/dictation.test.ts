@@ -121,16 +121,15 @@ describe("mobile dictation", () => {
     expect(onFinal).toHaveBeenCalledWith("hello there friend");
   });
 
-  it("gives up after restarts that hear nothing", async () => {
+  it("keeps carried words pending until silence even after repeated end events", async () => {
     const onFinal = vi.fn();
     await listen({ onFinal });
     fake.hear("half a sentence");
-    for (let attempt = 0; attempt < 6; attempt += 1) {
-      fake.end();
-      vi.advanceTimersByTime(RESTART_CAP_MS);
-    }
-    expect(onFinal).toHaveBeenCalledTimes(1);
-    expect(onFinal).toHaveBeenCalledWith("half a sentence");
+    for (let attempt = 0; attempt < 6; attempt += 1) fake.end();
+    vi.advanceTimersByTime(ENDPOINT_SILENCE_MS - 1);
+    expect(onFinal).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(1);
+    expect(onFinal).toHaveBeenCalledExactlyOnceWith("half a sentence");
   });
 
   it("notifies the caller when empty restarts give up", async () => {
@@ -150,17 +149,19 @@ describe("mobile dictation", () => {
   });
 
   it.each([
-    "not-allowed",
-    "service-not-allowed",
-    "audio-capture",
-    "language-not-supported",
-    "bad-grammar",
-  ])("notifies the caller when recognition fails with %s", async (error) => {
+    ["not-allowed", "denied"],
+    ["service-not-allowed", "denied"],
+    ["audio-capture", "failed"],
+    ["interrupted", "failed"],
+    ["aborted", "failed"],
+    ["language-not-supported", "unavailable"],
+    ["bad-grammar", "unavailable"],
+  ])("reports %s as %s before any speech", async (error, reason) => {
     const onFinal = vi.fn();
     const onGiveUp = vi.fn();
     await listen({ onFinal, onGiveUp });
     fake.fail(error);
-    expect(onGiveUp).toHaveBeenCalledExactlyOnceWith("failed");
+    expect(onGiveUp).toHaveBeenCalledExactlyOnceWith(reason);
     expect(reportMobileError).toHaveBeenCalledExactlyOnceWith(
       new Error(`Speech recognition stopped: ${error}`),
       "voice.microphone",
@@ -172,15 +173,21 @@ describe("mobile dictation", () => {
     expect(fake.start).toHaveBeenCalledOnce();
   });
 
-  it.each(["no-speech", "speech-timeout", "interrupted", "aborted"])(
-    "restarts after routine %s without disabling recognition",
+  it.each(["no-speech", "speech-timeout", "client"])(
+    "carries the words already heard across a recoverable %s restart",
     async (error) => {
       const onGiveUp = vi.fn();
-      await listen({ onFinal: vi.fn(), onGiveUp });
+      const onFinal = vi.fn();
+      await listen({ onFinal, onGiveUp });
+      fake.hear("hello there");
       fake.fail(error);
       fake.end();
       vi.advanceTimersByTime(250);
       expect(fake.start).toHaveBeenCalledTimes(2);
+      expect(onFinal).not.toHaveBeenCalled();
+      fake.hear("friend");
+      vi.advanceTimersByTime(ENDPOINT_SILENCE_MS);
+      expect(onFinal).toHaveBeenCalledExactlyOnceWith("hello there friend");
       expect(onGiveUp).not.toHaveBeenCalled();
     },
   );
@@ -204,7 +211,7 @@ describe("mobile dictation", () => {
   );
 
   it.each(["network", "client", "busy", "unknown", "too-many-requests"])(
-    "fails after empty restarts ending in transient %s errors",
+    "allows fallback after empty restarts ending in transient %s errors",
     async (error) => {
       const onFinal = vi.fn();
       const onGiveUp = vi.fn();
@@ -216,7 +223,7 @@ describe("mobile dictation", () => {
         vi.advanceTimersByTime(RESTART_CAP_MS);
       }
       expect(fake.start).toHaveBeenCalledTimes(6);
-      expect(onGiveUp).toHaveBeenCalledExactlyOnceWith("failed");
+      expect(onGiveUp).toHaveBeenCalledExactlyOnceWith("unavailable");
       expect(onFinal).not.toHaveBeenCalled();
       expect(reportMobileError).toHaveBeenCalledExactlyOnceWith(
         new Error("Speech recognition stopped: transient-restarts"),
@@ -245,7 +252,7 @@ describe("mobile dictation", () => {
     },
   );
 
-  it("notifies the caller when start throws on restart", async () => {
+  it("allows fallback when start throws on an empty restart", async () => {
     const onFinal = vi.fn();
     const onGiveUp = vi.fn();
     await listen({ onFinal, onGiveUp });
@@ -254,35 +261,69 @@ describe("mobile dictation", () => {
     });
     fake.end();
     vi.advanceTimersByTime(RESTART_CAP_MS);
-    expect(onGiveUp).toHaveBeenCalledExactlyOnceWith("failed");
+    expect(onGiveUp).toHaveBeenCalledExactlyOnceWith("unavailable");
     expect(onFinal).not.toHaveBeenCalled();
   });
 
-  it("never finalizes an aborted session", async () => {
+  it.each(["stop", "abort"])("discards pending words on explicit %s", async (action) => {
     const onFinal = vi.fn();
+    const onGiveUp = vi.fn();
     const controller = new AbortController();
-    await listen({ onFinal, signal: controller.signal });
+    await listen({ onFinal, onGiveUp, signal: controller.signal });
     fake.hear("cancel this");
 
-    controller.abort();
+    if (action === "stop") stop();
+    else controller.abort();
     expect(fake.abort).toHaveBeenCalled();
     fake.hear("and this", true);
     fake.end();
     vi.advanceTimersByTime(10_000);
 
     expect(onFinal).not.toHaveBeenCalled();
+    expect(onGiveUp).not.toHaveBeenCalled();
   });
 
-  it("ends the turn on a permission error instead of hanging on the mic", async () => {
+  it.each([
+    "not-allowed",
+    "service-not-allowed",
+    "audio-capture",
+    "interrupted",
+    "aborted",
+    "language-not-supported",
+    "bad-grammar",
+  ])("discards carried and interim words on %s even if end arrives late", async (error) => {
     const onFinal = vi.fn();
-    await listen({ onFinal });
+    const onGiveUp = vi.fn();
+    await listen({ onFinal, onGiveUp });
+    fake.hear("yes", true);
     fake.hear("open the door");
-    fake.fail("not-allowed");
-    expect(onFinal).toHaveBeenCalledWith("open the door");
+    fake.fail(error);
+    fake.hear("late result", true);
+    fake.end();
+    vi.advanceTimersByTime(RESTART_CAP_MS);
+    expect(onFinal).not.toHaveBeenCalled();
+    expect(onGiveUp).toHaveBeenCalledExactlyOnceWith(
+      error.endsWith("not-allowed") ? "denied" : "failed",
+    );
+    expect(fake.start).toHaveBeenCalledOnce();
     expect(reportMobileError).toHaveBeenCalledExactlyOnceWith(
-      new Error("Speech recognition stopped: not-allowed"),
+      new Error(`Speech recognition stopped: ${error}`),
       "voice.microphone",
       { source: "dictation" },
     );
+  });
+
+  it("discards words carried across end when the next start fails", async () => {
+    const onFinal = vi.fn();
+    const onGiveUp = vi.fn();
+    await listen({ onFinal, onGiveUp });
+    fake.hear("yes");
+    fake.end();
+    fake.start.mockImplementationOnce(() => {
+      throw new Error("recognizer unavailable");
+    });
+    vi.advanceTimersByTime(RESTART_CAP_MS);
+    expect(onGiveUp).toHaveBeenCalledExactlyOnceWith("failed");
+    expect(onFinal).not.toHaveBeenCalled();
   });
 });

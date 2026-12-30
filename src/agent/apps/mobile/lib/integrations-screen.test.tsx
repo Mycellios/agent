@@ -309,7 +309,12 @@ it("persists a completed connection before refreshing", async () => {
   const add = [...container.querySelectorAll("button")].find(
     (button) => button.textContent === "Add",
   );
-  await act(async () => add?.click());
+  await act(async () => {
+    add?.click();
+    add?.click();
+  });
+  expect(state.rpc.mock.calls.filter(([proc]) => proc === "connections/begin")).toHaveLength(1);
+  expect(state.rpc.mock.calls.filter(([proc]) => proc === "connections/complete")).toHaveLength(1);
   expect(state.write).toHaveBeenLastCalledWith(expect.anything(), {
     catalog: [item],
     connections: [account],
@@ -485,6 +490,7 @@ it.each(["rename", "revoke", "uninstall", "connect"])(
           ? "connections/complete"
           : "connections/revoke",
       expect.anything(),
+      ...(action === "connect" ? [{ signal: expect.any(AbortSignal) }] : []),
     );
     state.current = false;
     state.scope.mockImplementation(async () => {

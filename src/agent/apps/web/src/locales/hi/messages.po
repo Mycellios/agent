@@ -9561,3 +9561,223 @@ msgstr "इंस्टॉल किया गया वर्शन और उ�
 #: src/pages/settings/section-description.ts
 msgid "Inspect recent runs to troubleshoot issues."
 msgstr "समस्याओं का पता लगाने के लिए हाल में चलाए गए काम देखें।"
+
+#: src/components/composer/AttachmentFeedback.tsx
+msgid "Added {accepted} of {total}."
+msgstr "{accepted, plural, one {{total} में से {accepted} जोड़ी गई।} other {{total} में से {accepted} जोड़ी गईं।}}"
+
+#: src/components/composer/AttachmentFeedback.tsx
+msgid "{0} (empty file)"
+msgstr "{0} (खाली फ़ाइल)"
+
+#: src/components/composer/AttachmentFeedback.tsx
+msgid "{0} (use a name of 1 to {ARTIFACT_NAME_MAX_LENGTH} characters)"
+msgstr "{0} (नाम में 1 से {ARTIFACT_NAME_MAX_LENGTH} वर्ण रखें)"
+
+#: src/components/composer/AttachmentFeedback.tsx
+msgid "These files were skipped"
+msgstr "ये फ़ाइलें छोड़ दी गईं"
+
+#: src/pages/tasks/use-task-inbox.ts
+msgid "This browser could not save your draft."
+msgstr "इस ब्राउज़र में ड्राफ़्ट सेव नहीं हो सका।"
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "Could not upload the file. Try again."
+msgstr "फ़ाइल अपलोड नहीं हुई। फिर कोशिश करें।"
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "This Mico is unavailable."
+msgstr "यह Mico उपलब्ध नहीं है।"
+
+#: src/pages/Onboarding.tsx
+msgid "Could not load your account and Micos. Check your connection and try again."
+msgstr "आपका खाता और Micos लोड नहीं हो सके। कनेक्शन जाँचें और फिर कोशिश करें।"
+
+#: src/pages/Onboarding.tsx
+msgid "Could not create your team. Try again."
+msgstr "आपकी टीम नहीं बन सकी। फिर कोशिश करें।"
+
+#: src/pages/Shell.tsx
+msgid "We could not confirm delivery. Check the conversation before sending the message again."
+msgstr "डिलीवरी की पुष्टि नहीं हो सकी। संदेश दोबारा भेजने से पहले बातचीत देखें।"
+
+#: src/pages/SettingsOverlay.tsx
+msgid "Theme"
+msgstr "थीम"
+
+#: src/pages/SettingsOverlay.tsx
+msgid "Interface size"
+msgstr "इंटरफ़ेस का आकार"
+
+#: src/pages/SettingsOverlay.tsx
+msgid "Send shortcut"
+msgstr "भेजने का शॉर्टकट"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Green"
+msgstr "हरा"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Orange"
+msgstr "नारंगी"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Blue"
+msgstr "नीला"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Purple"
+msgstr "बैंगनी"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Red"
+msgstr "लाल"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Grey"
+msgstr "धूसर"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Custom"
+msgstr "कस्टम"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Server settings"
+msgstr "सर्वर सेटिंग"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Server color"
+msgstr "सर्वर का रंग"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Identity"
+msgstr "पहचान"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Search settings"
+msgstr "सेटिंग खोजें"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "No settings found."
+msgstr "कोई सेटिंग नहीं मिली।"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Could not save this preference."
+msgstr "यह सेटिंग सेव नहीं हो सकी।"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "How this connection appears on this device."
+msgstr "यह कनेक्शन इस डिवाइस पर इस नाम से दिखता है।"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Recognize each connection at a glance."
+msgstr "हर कनेक्शन को एक नज़र में पहचानें।"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Connection names and colors stay on this device."
+msgstr "कनेक्शन के नाम और रंग इसी डिवाइस पर रहते हैं।"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Discard unsaved connection changes?"
+msgstr "कनेक्शन में किए गए बदलाव सेव किए बिना हटाएँ?"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Keep editing"
+msgstr "संपादन जारी रखें"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Discard changes"
+msgstr "बदलाव हटाएँ"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Server notifications"
+msgstr "सर्वर की सूचनाएँ"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Show message previews"
+msgstr "संदेश का प्रीव्यू दिखाएँ"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Show push previews"
+msgstr "पुश सूचनाओं का प्रीव्यू दिखाएँ"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Notification sound"
+msgstr "सूचना की ध्वनि"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Pause on this device"
+msgstr "इस डिवाइस पर रोकें"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Pause on all devices"
+msgstr "सभी डिवाइस पर रोकें"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Connect to this server to manage notifications."
+msgstr "सूचनाएँ प्रबंधित करने के लिए इस सर्वर से कनेक्ट करें।"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Current server"
+msgstr "मौजूदा सर्वर"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Saved server"
+msgstr "सेव किया गया सर्वर"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Manage connection"
+msgstr "कनेक्शन प्रबंधित करें"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Each server keeps its own sign-in, conversations and permissions."
+msgstr "हर सर्वर का साइन-इन, बातचीत और अनुमतियाँ अलग होती हैं।"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Changing a connection never moves or deletes your conversations."
+msgstr "कनेक्शन बदलने से आपकी बातचीत न तो कहीं जाती है और न ही मिटती है।"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Finish active tasks, save drafts and end calls before changing servers."
+msgstr "सर्वर बदलने से पहले चल रहे काम पूरे करें, ड्राफ़्ट सेव करें और कॉल खत्म करें।"
+
+#: src/components/composer/AttachmentFeedback.tsx
+msgid "{0} (max {maxCount} attachments)"
+msgstr "{0} (अधिकतम {maxCount} अटैचमेंट)"
+
+#: src/components/HelpMenu.tsx
+msgid "Mycellios on Telegram"
+msgstr "Telegram पर Mycellios"
+
+#: src/pages/tasks/TaskComposer.tsx
+msgid "Upload files to {target}"
+msgstr "{target} के लिए फ़ाइलें अपलोड करें"
+
+#: src/pages/tasks/TaskComposer.tsx
+msgid "Attach files"
+msgstr "फ़ाइलें अटैच करें"
+
+#: src/components/composer/AttachmentFeedback.tsx
+msgid "{0} (not uploaded)"
+msgstr "{0} (अपलोड नहीं हुई)"
+
+#: src/lib/tts.ts
+msgid "No device voice is available. You can still read the reply."
+msgstr "इस डिवाइस पर कोई आवाज़ उपलब्ध नहीं है। आप चैट में जवाब पढ़ सकते हैं।"
+
+#: src/lib/tts.ts
+msgid "The device could not read this reply."
+msgstr "डिवाइस इस जवाब को ज़ोर से नहीं पढ़ सका।"
+
+#: src/pages/Auth.tsx
+msgid "Create your account and get {SPORE_WELCOME_REWARD} Spore and 0.20 Credits."
+msgstr "खाता बनाएं और {SPORE_WELCOME_REWARD} Spore और 0.20 क्रेडिट पाएं।"
+
+#: src/pages/Auth.tsx
+msgid "Your data is used only to provide Mycellios. We never sell it."
+msgstr "आपके डेटा का इस्तेमाल सिर्फ़ Mycellios की सेवा देने के लिए किया जाता है। हम इसे कभी नहीं बेचते।"
+
+#: src/pages/Auth.tsx
+msgid "By continuing, you accept the <0>Terms of Service</0> and confirm you have read the <1>Privacy Policy</1>."
+msgstr "जारी रखकर आप <0>सेवा की शर्तें</0> स्वीकार करते हैं और पुष्टि करते हैं कि आपने <1>निजता नीति</1> पढ़ ली है।"

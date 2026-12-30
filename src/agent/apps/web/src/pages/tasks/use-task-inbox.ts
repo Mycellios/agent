@@ -1,5 +1,8 @@
+import { t } from "@lingui/core/macro";
 import type { InboxTask } from "@mycellios/contracts";
 import { useEffect, useRef, useState } from "react";
+import { useTaskDraftFiles } from "../../lib/chat-attachments";
+import { newClientId } from "../../lib/client-id";
 import type { RpcClient } from "../../lib/rpc";
 import { errorText } from "../../lib/user-error";
 
@@ -23,6 +26,7 @@ export function useTaskInbox(client: RpcClient, scope: string, initialBotId: str
   const key = `mycellios:task-inbox:${scope}`;
   const [draft, setDraft] = useState(() => read(`${key}:draft`, "")),
     [botId, setBotId] = useState(() => read(`${key}:agent`, initialBotId));
+  const { files, setFiles } = useTaskDraftFiles(scope, botId);
   const [pending, setPending] = useState<PendingTask | null>(() => {
     const saved = read<PendingTask | null>(`${key}:pending`, null);
     return saved
@@ -48,7 +52,7 @@ export function useTaskInbox(client: RpcClient, scope: string, initialBotId: str
       localStorage.setItem(`${key}:draft`, JSON.stringify(draft));
       localStorage.setItem(`${key}:agent`, JSON.stringify(botId));
     } catch {
-      setError("No se puede guardar el borrador en este navegador.");
+      setError(t`This browser could not save your draft.`);
     }
   }, [key, draft, botId]);
   function storePending(value: PendingTask | null) {
@@ -122,6 +126,9 @@ export function useTaskInbox(client: RpcClient, scope: string, initialBotId: str
         artifactIds: value.artifactIds,
       });
       storePending(null);
+      if (value.artifactIds?.length) {
+        setFiles((current) => current.filter((file) => !value.artifactIds?.includes(file.id)));
+      }
       if (alive.current) {
         setReceipt(result);
         setError("");
@@ -171,6 +178,8 @@ export function useTaskInbox(client: RpcClient, scope: string, initialBotId: str
   return {
     draft,
     setDraft,
+    files,
+    setFiles,
     botId,
     setBotId,
     pending,
@@ -188,7 +197,7 @@ export function useTaskInbox(client: RpcClient, scope: string, initialBotId: str
       storePending({
         text: text.trim(),
         botId,
-        clientNonce: crypto.randomUUID(),
+        clientNonce: newClientId(),
         deadline: Date.now() + UNDO_MS,
         phase: "scheduled",
         artifactIds,
@@ -207,7 +216,8 @@ export function useTaskInbox(client: RpcClient, scope: string, initialBotId: str
     },
     reassignPending: (id: string) => {
       const value = pendingRef.current;
-      if (value?.phase === "scheduled") storePending({ ...value, botId: id });
+      if (value?.phase === "scheduled" && !value.artifactIds?.length)
+        storePending({ ...value, botId: id });
     },
     retry: () => {
       const value = pendingRef.current;

@@ -22,14 +22,16 @@ test.describe("touch composer", () => {
     await composer.fill("saved draft");
     await page.getByTestId("workspace-rail").getByRole("button", { name: "Settings", exact: true }).click();
     const settings = page.getByTestId("user-settings");
-    await settings.getByTestId("advanced-settings").locator("button[aria-expanded]").click();
-    const preference = settings.getByRole("switch", { name: "Send with Enter", exact: true });
-    await expect(preference).toBeChecked({ checked: false });
-    await preference.click();
-    await expect(preference).toBeChecked({ checked: true });
-    await settings
-      .getByTestId("advanced-settings")
-      .evaluate((element) => element.scrollIntoView({ block: "center" }));
+    const shortcut = settings.getByTestId("composer-send-shortcut");
+    await expect(shortcut).toHaveAccessibleName("Send shortcut");
+    const enter = shortcut.getByRole("button", { name: "Enter", exact: true });
+    const modified = shortcut.getByRole("button", { name: "Ctrl/⌘ + Enter", exact: true });
+    await expect(modified).toHaveAttribute("aria-pressed", "true");
+    await expect(enter).toHaveAttribute("aria-pressed", "false");
+    await enter.tap();
+    await expect(enter).toHaveAttribute("aria-pressed", "true");
+    await expect(modified).toHaveAttribute("aria-pressed", "false");
+    await shortcut.scrollIntoViewIfNeeded();
     await captureScreenshot(page, testInfo, "composer-enter-preference-touch");
     await settings.getByRole("button", { name: "Close user settings" }).click();
     await expect(composer).toHaveValue("saved draft");

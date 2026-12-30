@@ -24,3 +24,37 @@ it("does not open a window when the signal is already aborted", async () => {
   expect(await connectMcpOauth("server", client, controller.signal)).toBe("cancelled");
   expect(open).not.toHaveBeenCalled();
 });
+
+it("does not launch sign-in when the person cancels while the provider is responding", async () => {
+  const open = vi.spyOn(window, "open").mockImplementation(() => {
+    throw new Error("Unexpected sign-in window");
+  });
+  const controller = new AbortController();
+  const result = connectMcpOauth("server", client, controller.signal);
+  controller.abort();
+  expect(await result).toBe("cancelled");
+  expect(open).not.toHaveBeenCalled();
+});
+
+it("does not continue setup on a late already-connected result after cancellation", async () => {
+  vi.mocked(client.mcp.oauth.begin).mockResolvedValueOnce({ status: "already_connected" });
+  const controller = new AbortController();
+  const result = connectMcpOauth("server", client, controller.signal);
+  controller.abort();
+  expect(await result).toBe("cancelled");
+});
+
+it("treats a provider request interrupted by an abort as a cancellation", async () => {
+  const controller = new AbortController();
+  vi.mocked(client.mcp.oauth.begin).mockRejectedValueOnce(
+    new DOMException("Stopped", "AbortError"),
+  );
+  const result = connectMcpOauth("server", client, controller.signal);
+  controller.abort();
+  await expect(result).resolves.toBe("cancelled");
+});
+
+it("keeps a provider error visible if the person did not cancel", async () => {
+  vi.mocked(client.mcp.oauth.begin).mockRejectedValueOnce(new Error("Provider unavailable"));
+  await expect(connectMcpOauth("server", client)).rejects.toThrow("Provider unavailable");
+});

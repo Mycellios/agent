@@ -41,9 +41,11 @@ function accountConfig(app: BuiltinIntegration, existing: McpServer | undefined,
  * account is reused; `options` signs in again to one account or adds another. */
 export async function connectBuiltinIntegration(app: BuiltinIntegration, client: RpcClient, key?: string,
   authorize = connectMcpOauth, options: BuiltinConnectOptions = {}) {
+  if (options.signal?.aborted) return false;
   if (app.auth === "key" && !key?.trim()) throw new Error("An API key is required.");
   const typed = app.auth !== "oauth" ? key?.trim() : undefined;
   const registered = ownServers(app, await client.mcp.servers.list());
+  if (options.signal?.aborted) return false;
   const adding = Boolean(options.addAccount);
   if (adding && registered.length >= BUILTIN_ACCOUNT_LIMIT) throw new Error(`At most ${BUILTIN_ACCOUNT_LIMIT} accounts can be connected.`);
   const existing = adding ? undefined : options.serverId ? registered.find(server => server.id === options.serverId) : registered[0];
@@ -63,14 +65,30 @@ export async function connectBuiltinIntegration(app: BuiltinIntegration, client:
   // A new account that never got authorized is removed again, so a cancelled attempt leaves nothing half-registered.
   const discard = async () => { if (adding) { try { await client.mcp.servers.remove({ id: server!.id }); } catch { /* The next list shows what is left. */ } } };
   try {
+    if (options.signal?.aborted) {
+      await discard();
+      return false;
+    }
     if (!typed) {
       const result = await authorize(server.id, client, options.signal);
-      if (result === "cancelled") { await discard(); return false; }
-      if (result === "authorization_not_requested") throw new Error("The provider did not complete authorization.");
+      if (options.signal?.aborted || result === "cancelled") {
+        await discard();
+        return false;
+      }
+      if (result === "authorization_not_requested")
+        throw new Error("The provider did not complete authorization.");
     }
     const tested = await client.mcp.servers.test({ id: server.id });
-    if (tested.health.status !== "ok") throw new Error(tested.health.message || "The connection could not be verified.");
-  } catch (error) { await discard(); throw error; }
+    if (options.signal?.aborted) {
+      await discard();
+      return false;
+    }
+    if (tested.health.status !== "ok")
+      throw new Error(tested.health.message || "The connection could not be verified.");
+  } catch (error) {
+    await discard();
+    throw error;
+  }
   return true;
 }
 

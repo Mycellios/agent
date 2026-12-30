@@ -1558,7 +1558,7 @@ describe("Dictation web speech", () => {
     expect(fetchMock).toHaveBeenCalledOnce();
   });
 
-  it("submits retained speech when the microphone fails after fallback", async () => {
+  it.each([false, true])("keeps speech on temporary fallback errors but never after denial (denied %s)", async (denied) => {
     type ResultEvent = {
       resultIndex: number;
       results: ArrayLike<ArrayLike<{ transcript: string }>>;
@@ -1582,7 +1582,8 @@ describe("Dictation web speech", () => {
     vi.stubGlobal("navigator", {
       mediaDevices: {
         getUserMedia: vi.fn(async () => {
-          throw new Error("Microphone denied");
+          if (denied) throw new DOMException("Denied", "NotAllowedError");
+          throw new Error("Microphone unavailable");
         }),
       },
       language: "en-US",
@@ -1598,6 +1599,13 @@ describe("Dictation web speech", () => {
     });
     rec?.onerror?.({ error: "service-not-allowed" });
 
+    if (denied) {
+      await vi.waitFor(() => expect(dictation.state.status).toBe("idle"));
+      expect(dictation.state.transcript).toBe("");
+      expect(dictation.state.error).toContain("Check its permission");
+      expect(onFinal).not.toHaveBeenCalled();
+      return;
+    }
     await vi.waitFor(() => expect(onFinal).toHaveBeenCalledWith("call me later"));
     expect(onFinal).toHaveBeenCalledOnce();
     expect(dictation.state.status).toBe("idle");
@@ -1833,7 +1841,9 @@ describe("Dictation web speech", () => {
     const dictation = new Dictation();
     await dictation.listen({ mode: "hold", transcribe: true, onFinal: () => undefined });
     instances[0]?.onerror?.({ error: "not-allowed" });
-    expect(dictation.state.error).toBe("Dictation failed: not-allowed");
+    expect(dictation.state.error).toBe(
+      "Could not use the microphone. Check its permission and try again.",
+    );
     expect(started).not.toHaveBeenCalled();
 
     const offline = new Dictation();

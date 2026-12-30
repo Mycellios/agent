@@ -24,6 +24,7 @@ import {
   productBrand,
 } from "@mycellios/contracts";
 import {
+  anySignal,
   COMPATIBLE_THINKING_LEVELS,
   clampCatalogThinkingLevel,
   createModelProbe,
@@ -69,6 +70,7 @@ import {
   unavailableSelectedModel,
 } from "../lib/model-connection-preflight";
 import { rpc, rpcForSpace } from "../lib/rpc";
+import { STARTUP_READ_TIMEOUT_MS } from "../lib/startup-fetch";
 import { useModelOAuthSignIn } from "../lib/use-model-oauth-signin";
 import { errorText } from "../lib/user-error";
 import { CompatibleKeyField } from "./model-settings/compatible-key-field";
@@ -138,6 +140,8 @@ export function OnboardingPage() {
   const [billingEnabled, setBillingEnabled] = useState(false);
   // The step after the survey; null until me loads.
   const [afterSurvey, setAfterSurvey] = useState<"start" | "bot" | null>(null);
+  const [setupAttempt, setSetupAttempt] = useState(0);
+  const [readError, setReadError] = useState(false);
   const [teamError, setTeamError] = useState(false);
   const startingTeam = useRef(false);
   const teamCopy = useTeamCopy();
@@ -220,8 +224,11 @@ export function OnboardingPage() {
 
   useEffect(() => {
     let active = true;
-    setupAbortRef.current = new AbortController();
-    void Promise.all([rpc.me(), rpc.bots.list()])
+    const setup = new AbortController();
+    setupAbortRef.current = setup;
+    // Only bound the reads. Creating profiles keeps its own lifetime and stable spawn keys.
+    const signal = anySignal([setup.signal, AbortSignal.timeout(STARTUP_READ_TIMEOUT_MS)]);
+    void Promise.all([rpc.me(undefined, { signal }), rpc.bots.list(undefined, { signal })])
       .then(([me, bots]) => {
         if (!active) return;
         newTeamNeedsModel.current = !bots.length && me.needsModel;
@@ -233,15 +240,15 @@ export function OnboardingPage() {
       })
       .catch(() => {
         if (!active) return;
-        setAfterSurvey("bot");
-        if (!linkedStep) goTo("bot");
+        setup.abort();
+        setReadError(true);
       });
     return () => {
       active = false;
-      setupAbortRef.current.abort();
+      setup.abort();
       modelProbe.invalidate();
     };
-  }, []);
+  }, [setupAttempt]);
 
   useEffect(() => {
     if (!surveyDone || !afterSurvey) return;
@@ -690,13 +697,24 @@ export function OnboardingPage() {
       />
     </CompatibleKeyField>
   );
+  if (readError) return (
+    <div className="mx-auto max-w-md px-4 py-10">
+      <p role="alert"><Trans>Could not load your account and Micos. Check your connection and try again.</Trans></p>
+      <Button className="mt-4" onClick={() => {
+        setReadError(false);
+        setSetupAttempt(setupAttempt + 1);
+      }}>
+        <Trans>Retry</Trans>
+      </Button>
+    </div>
+  );
   if (teamError) return (
     <div className="mx-auto max-w-md px-4 py-10">
       <p role="alert"><Trans>Could not create your team. Try again.</Trans></p>
       <Button className="mt-4" onClick={() => goTo("start")}><Trans>Retry</Trans></Button>
     </div>
   );
-  if (step === "loading" || startingTeam.current) return <PageLoading />;
+  if (!afterSurvey || step === "loading" || startingTeam.current) return <PageLoading />;
 
   return (
     <div className="min-h-full bg-background px-4 py-10 sm:px-6 sm:py-14" data-qa="onboarding">

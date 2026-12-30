@@ -9559,3 +9559,223 @@ msgstr "בדיקת הגרסה המותקנת והעדכונים הזמינים."
 #: src/pages/settings/section-description.ts
 msgid "Inspect recent runs to troubleshoot issues."
 msgstr "בדיקת ההפעלות האחרונות לאיתור תקלות."
+
+#: src/components/composer/AttachmentFeedback.tsx
+msgid "Added {accepted} of {total}."
+msgstr "{accepted, plural, one {נוסף {accepted} מתוך {total}.} other {נוספו {accepted} מתוך {total}.}}"
+
+#: src/components/composer/AttachmentFeedback.tsx
+msgid "{0} (empty file)"
+msgstr "{0} (קובץ ריק)"
+
+#: src/components/composer/AttachmentFeedback.tsx
+msgid "{0} (use a name of 1 to {ARTIFACT_NAME_MAX_LENGTH} characters)"
+msgstr "{0} (יש לבחור שם באורך 1 עד {ARTIFACT_NAME_MAX_LENGTH} תווים)"
+
+#: src/components/composer/AttachmentFeedback.tsx
+msgid "These files were skipped"
+msgstr "המערכת דילגה על הקבצים הבאים"
+
+#: src/pages/tasks/use-task-inbox.ts
+msgid "This browser could not save your draft."
+msgstr "הדפדפן לא הצליח לשמור את הטיוטה."
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "Could not upload the file. Try again."
+msgstr "העלאת הקובץ נכשלה. יש לנסות שוב."
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "This Mico is unavailable."
+msgstr "ה-Mico הזה אינו זמין."
+
+#: src/pages/Onboarding.tsx
+msgid "Could not load your account and Micos. Check your connection and try again."
+msgstr "לא הצלחנו לטעון את החשבון ואת ה-Micos שלך. יש לבדוק את החיבור ולנסות שוב."
+
+#: src/pages/Onboarding.tsx
+msgid "Could not create your team. Try again."
+msgstr "לא הצלחנו ליצור את הצוות שלך. יש לנסות שוב."
+
+#: src/pages/Shell.tsx
+msgid "We could not confirm delivery. Check the conversation before sending the message again."
+msgstr "המסירה לא אושרה. יש לבדוק את השיחה לפני שליחת ההודעה שוב."
+
+#: src/pages/SettingsOverlay.tsx
+msgid "Theme"
+msgstr "ערכת נושא"
+
+#: src/pages/SettingsOverlay.tsx
+msgid "Interface size"
+msgstr "גודל הממשק"
+
+#: src/pages/SettingsOverlay.tsx
+msgid "Send shortcut"
+msgstr "קיצור מקשים לשליחה"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Green"
+msgstr "ירוק"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Orange"
+msgstr "כתום"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Blue"
+msgstr "כחול"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Purple"
+msgstr "סגול"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Red"
+msgstr "אדום"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Grey"
+msgstr "אפור"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Custom"
+msgstr "מותאם אישית"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Server settings"
+msgstr "הגדרות השרת"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Server color"
+msgstr "צבע השרת"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Identity"
+msgstr "זהות"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Search settings"
+msgstr "חיפוש בהגדרות"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "No settings found."
+msgstr "לא נמצאו הגדרות."
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Could not save this preference."
+msgstr "לא ניתן לשמור את ההעדפה הזו."
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "How this connection appears on this device."
+msgstr "כך החיבור מוצג במכשיר הזה."
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Recognize each connection at a glance."
+msgstr "כך קל לזהות כל חיבור במבט אחד."
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Connection names and colors stay on this device."
+msgstr "שמות החיבורים והצבעים שלהם נשמרים רק במכשיר הזה."
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Discard unsaved connection changes?"
+msgstr "למחוק שינויים שלא נשמרו בחיבור?"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Keep editing"
+msgstr "המשך עריכה"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Discard changes"
+msgstr "ביטול השינויים"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Server notifications"
+msgstr "התראות השרת"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Show message previews"
+msgstr "הצגת תצוגה מקדימה של הודעות"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Show push previews"
+msgstr "הצגת תצוגה מקדימה של התראות דחיפה"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Notification sound"
+msgstr "צליל התראה"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Pause on this device"
+msgstr "השהיה במכשיר הזה"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Pause on all devices"
+msgstr "השהיה בכל המכשירים"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Connect to this server to manage notifications."
+msgstr "יש להתחבר לשרת הזה כדי לנהל את ההתראות."
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Current server"
+msgstr "השרת הנוכחי"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Saved server"
+msgstr "שרת שמור"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Manage connection"
+msgstr "ניהול החיבור"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Each server keeps its own sign-in, conversations and permissions."
+msgstr "לכל שרת יש כניסה, שיחות והרשאות משלו."
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Changing a connection never moves or deletes your conversations."
+msgstr "שינוי חיבור אינו מעביר או מוחק את השיחות שלך."
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Finish active tasks, save drafts and end calls before changing servers."
+msgstr "לפני מעבר לשרת אחר יש לסיים משימות פעילות, לשמור טיוטות ולסיים שיחות קוליות."
+
+#: src/components/composer/AttachmentFeedback.tsx
+msgid "{0} (max {maxCount} attachments)"
+msgstr "{0} (עד {maxCount} קבצים מצורפים)"
+
+#: src/components/HelpMenu.tsx
+msgid "Mycellios on Telegram"
+msgstr "Mycellios בטלגרם"
+
+#: src/pages/tasks/TaskComposer.tsx
+msgid "Upload files to {target}"
+msgstr "העלאת קבצים עבור {target}"
+
+#: src/pages/tasks/TaskComposer.tsx
+msgid "Attach files"
+msgstr "צירוף קבצים"
+
+#: src/components/composer/AttachmentFeedback.tsx
+msgid "{0} (not uploaded)"
+msgstr "{0} (לא הועלה)"
+
+#: src/lib/tts.ts
+msgid "No device voice is available. You can still read the reply."
+msgstr "אין קול זמין במכשיר הזה. עדיין אפשר לקרוא את התשובה בצ'אט."
+
+#: src/lib/tts.ts
+msgid "The device could not read this reply."
+msgstr "המכשיר לא הצליח להקריא את התשובה הזו."
+
+#: src/pages/Auth.tsx
+msgid "Create your account and get {SPORE_WELCOME_REWARD} Spore and 0.20 Credits."
+msgstr "עם יצירת החשבון יתווספו אליו {SPORE_WELCOME_REWARD} Spore ו־0.20 קרדיטים."
+
+#: src/pages/Auth.tsx
+msgid "Your data is used only to provide Mycellios. We never sell it."
+msgstr "הנתונים שלך משמשים רק למתן שירותי Mycellios. לעולם לא נמכור אותם."
+
+#: src/pages/Auth.tsx
+msgid "By continuing, you accept the <0>Terms of Service</0> and confirm you have read the <1>Privacy Policy</1>."
+msgstr "המשך השימוש מהווה הסכמה ל<0>תנאי השירות</0> ואישור שקראת את <1>מדיניות הפרטיות</1>."

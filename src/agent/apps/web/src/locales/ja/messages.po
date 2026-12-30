@@ -9758,3 +9758,223 @@ msgstr "インストール済みのバージョンと利用可能な更新を確
 #: src/pages/settings/section-description.ts
 msgid "Inspect recent runs to troubleshoot issues."
 msgstr "最近の実行履歴を調べて問題の原因を探ります。"
+
+#: src/components/composer/AttachmentFeedback.tsx
+msgid "Added {accepted} of {total}."
+msgstr "{total} 件中 {accepted} 件を追加しました。"
+
+#: src/components/composer/AttachmentFeedback.tsx
+msgid "{0} (empty file)"
+msgstr "{0}（空のファイル）"
+
+#: src/components/composer/AttachmentFeedback.tsx
+msgid "{0} (use a name of 1 to {ARTIFACT_NAME_MAX_LENGTH} characters)"
+msgstr "{0}（名前は1～{ARTIFACT_NAME_MAX_LENGTH}文字にしてください）"
+
+#: src/components/composer/AttachmentFeedback.tsx
+msgid "These files were skipped"
+msgstr "次のファイルは追加されませんでした"
+
+#: src/pages/tasks/use-task-inbox.ts
+msgid "This browser could not save your draft."
+msgstr "このブラウザーに下書きを保存できませんでした。"
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "Could not upload the file. Try again."
+msgstr "ファイルをアップロードできませんでした。もう一度お試しください。"
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "This Mico is unavailable."
+msgstr "この Mico は利用できません。"
+
+#: src/pages/Onboarding.tsx
+msgid "Could not load your account and Micos. Check your connection and try again."
+msgstr "アカウントと Mico を読み込めませんでした。接続を確認してもう一度お試しください。"
+
+#: src/pages/Onboarding.tsx
+msgid "Could not create your team. Try again."
+msgstr "チームを作成できませんでした。もう一度お試しください。"
+
+#: src/pages/Shell.tsx
+msgid "We could not confirm delivery. Check the conversation before sending the message again."
+msgstr "送信を確認できませんでした。再送する前に会話を確認してください。"
+
+#: src/pages/SettingsOverlay.tsx
+msgid "Theme"
+msgstr "テーマ"
+
+#: src/pages/SettingsOverlay.tsx
+msgid "Interface size"
+msgstr "表示サイズ"
+
+#: src/pages/SettingsOverlay.tsx
+msgid "Send shortcut"
+msgstr "送信のショートカット"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Green"
+msgstr "緑"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Orange"
+msgstr "オレンジ"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Blue"
+msgstr "青"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Purple"
+msgstr "紫"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Red"
+msgstr "赤"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Grey"
+msgstr "グレー"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Custom"
+msgstr "カスタム"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Server settings"
+msgstr "サーバー設定"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Server color"
+msgstr "サーバーの色"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Identity"
+msgstr "識別情報"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Search settings"
+msgstr "設定を検索"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "No settings found."
+msgstr "設定が見つかりません。"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Could not save this preference."
+msgstr "この設定を保存できませんでした。"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "How this connection appears on this device."
+msgstr "このデバイスで表示する接続名です。"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Recognize each connection at a glance."
+msgstr "接続をひと目で見分けられます。"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Connection names and colors stay on this device."
+msgstr "接続名と色はこのデバイスだけに保存されます。"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Discard unsaved connection changes?"
+msgstr "接続への未保存の変更を破棄しますか？"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Keep editing"
+msgstr "編集を続ける"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Discard changes"
+msgstr "変更を破棄"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Server notifications"
+msgstr "サーバーの通知"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Show message previews"
+msgstr "メッセージのプレビューを表示"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Show push previews"
+msgstr "プッシュ通知のプレビューを表示"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Notification sound"
+msgstr "通知音"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Pause on this device"
+msgstr "このデバイスで一時停止"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Pause on all devices"
+msgstr "すべてのデバイスで一時停止"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Connect to this server to manage notifications."
+msgstr "通知を管理するにはこのサーバーに接続してください。"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Current server"
+msgstr "現在のサーバー"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Saved server"
+msgstr "保存済みサーバー"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Manage connection"
+msgstr "接続を管理"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Each server keeps its own sign-in, conversations and permissions."
+msgstr "ログイン、会話、権限はサーバーごとに管理されます。"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Changing a connection never moves or deletes your conversations."
+msgstr "接続を変更しても会話が移動したり削除されたりすることはありません。"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Finish active tasks, save drafts and end calls before changing servers."
+msgstr "実行中のタスクを完了し、下書きを保存して通話を終了してからサーバーを切り替えてください。"
+
+#: src/components/composer/AttachmentFeedback.tsx
+msgid "{0} (max {maxCount} attachments)"
+msgstr "{0}（添付ファイルは最大{maxCount}個）"
+
+#: src/components/HelpMenu.tsx
+msgid "Mycellios on Telegram"
+msgstr "Telegram の Mycellios"
+
+#: src/pages/tasks/TaskComposer.tsx
+msgid "Upload files to {target}"
+msgstr "{target} にファイルをアップロード"
+
+#: src/pages/tasks/TaskComposer.tsx
+msgid "Attach files"
+msgstr "ファイルを添付"
+
+#: src/components/composer/AttachmentFeedback.tsx
+msgid "{0} (not uploaded)"
+msgstr "{0}（未アップロード）"
+
+#: src/lib/tts.ts
+msgid "No device voice is available. You can still read the reply."
+msgstr "この端末で利用できる音声がありません。返信はチャットで読めます。"
+
+#: src/lib/tts.ts
+msgid "The device could not read this reply."
+msgstr "端末でこの返信を読み上げられませんでした。"
+
+#: src/pages/Auth.tsx
+msgid "Create your account and get {SPORE_WELCOME_REWARD} Spore and 0.20 Credits."
+msgstr "アカウントを作成すると、{SPORE_WELCOME_REWARD} Spore と 0.20 クレジットを受け取れます。"
+
+#: src/pages/Auth.tsx
+msgid "Your data is used only to provide Mycellios. We never sell it."
+msgstr "お客様のデータは Mycellios の提供にのみ使用します。販売することはありません。"
+
+#: src/pages/Auth.tsx
+msgid "By continuing, you accept the <0>Terms of Service</0> and confirm you have read the <1>Privacy Policy</1>."
+msgstr "続行すると、<0>利用規約</0>に同意し、<1>プライバシーポリシー</1>を読んだことを確認したものとみなされます。"

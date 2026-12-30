@@ -29,8 +29,10 @@ import { CONNECTION_LABEL_MAX_LENGTH } from "@mycellios/contracts";
 import {
   CONNECTION_CATALOG_PAGE_SIZE,
   catalogItemAccounts,
+  type CatalogAttempt,
   catalogItemKey,
   connectCatalogItem,
+  startCatalogAttempt,
   humanizeToolName,
   isCatalogItemConnected,
 } from "@mycellios/core";
@@ -159,7 +161,8 @@ export function PluginsOverlay({
     connectorId: string;
     slug: string;
   } | null>(null);
-  const connectionAttempt = useRef<AbortController | null>(null);
+  const connectionAttempt = useRef<CatalogAttempt | null>(null);
+  const builtinSignIn = useRef<AbortController | null>(null);
   const [editingAccountId, setEditingAccountId] = useState<string | null>(null);
   const queries = useSpaceQueries();
   const queryClient = useQueryClient();
@@ -254,8 +257,11 @@ export function PluginsOverlay({
   }
 
   useEffect(() => {
-    return () => connectionAttempt.current?.abort();
-  }, []);
+    return () => {
+      connectionAttempt.current?.controller.abort();
+      builtinSignIn.current?.abort();
+    };
+  }, [rpc]);
 
   useEffect(() => {
     if (catalogLoaded) onConnectedAppsChange?.(connectedAppMarks(catalog, connections));
@@ -352,21 +358,32 @@ export function PluginsOverlay({
     }));
   }
 
-  const builtinSignIn = useRef<AbortController | null>(null);
   /** Gives up a running browser sign-in (closes its window) so a key can be used instead. */
   function cancelBuiltinSignIn() { builtinSignIn.current?.abort(); }
   async function connectBuiltin(app: BuiltinIntegration, key?: string, options: BuiltinConnectOptions = {}) {
-    if (pending) return;
+    if (pending || builtinSignIn.current || connectionAttempt.current) return;
     setPending(`${BUILTIN_CONNECTOR}:${app.slug}`);
     setSigningIn(key === undefined);
     setCatalogError(null);
     const controller = new AbortController();
     builtinSignIn.current = controller;
     try {
-      await connectBuiltinIntegration(app, rpc, key, undefined, { ...options, signal: controller.signal });
+      const connected = await connectBuiltinIntegration(app, rpc, key, undefined, {
+        ...options,
+        signal: controller.signal,
+      });
+      if (!connected || controller.signal.aborted) return;
       setKeyApp(null); setKeyTarget({}); setAppKey("");
-    } catch (err) { setCatalogError(errorText(err, t`Could not connect`)); }
-    finally { if (builtinSignIn.current === controller) builtinSignIn.current = null; setPending(null); setSigningIn(false); void mcpQuery.refetch(); }
+    } catch (err) {
+      if (!controller.signal.aborted) setCatalogError(errorText(err, t`Could not connect`));
+    } finally {
+      if (builtinSignIn.current === controller) {
+        builtinSignIn.current = null;
+        setPending(null);
+        setSigningIn(false);
+        if (!controller.signal.aborted) void mcpQuery.refetch();
+      }
+    }
   }
   /** Removes one registered account, or every account of the app when none is given. Each removal drops that
    * account's saved sign-in or key, and any Mico's access to it. */
@@ -418,22 +435,24 @@ export function PluginsOverlay({
       else await connectBuiltin(app);
       return;
     }
-    connectionAttempt.current?.abort();
-    const controller = new AbortController();
-    connectionAttempt.current = controller;
+    if (builtinSignIn.current) return;
+    const attempt = startCatalogAttempt(connectionAttempt.current, item);
+    if (!attempt) return;
+    connectionAttempt.current = attempt;
+    const { controller, key } = attempt;
     setCatalogError(null);
-    const key = catalogItemKey(item);
     setPending(key);
     try {
       const result = await connectCatalogItem(item, connections, {
-        begin: (input) => rpc.connections.begin(input),
-        complete: (input) => rpc.connections.complete(input),
+        begin: (input) => rpc.connections.begin(input, { signal: controller.signal }),
+        complete: (input) => rpc.connections.complete(input, { signal: controller.signal }),
         openUrl: (url) => window.open(url, "_blank", "noopener,noreferrer"),
         signal: controller.signal,
       });
-      if (result.status === "aborted") return;
+      if (controller.signal.aborted || result.status === "aborted") return;
       if (result.status === "connected") {
         await setItemConnected(item, true);
+        if (controller.signal.aborted) return;
         void notifyAppConnected(item);
         await refresh().catch(() => undefined);
         refreshTools();
@@ -447,7 +466,7 @@ export function PluginsOverlay({
       if (controller.signal.aborted) return;
       setCatalogError(errorText(err, t`Could not connect`));
     } finally {
-      if (connectionAttempt.current === controller) {
+      if (connectionAttempt.current === attempt) {
         connectionAttempt.current = null;
         setPending(null);
       }

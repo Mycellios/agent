@@ -23,13 +23,13 @@ import {
 } from "@mycellios/ui-web";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowLeft, Check, ChevronDown, PanelRightClose, SquarePen } from "lucide-react";
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { SideMessages } from "../components/SideConversationView";
-import { appendComposerDraft, setComposerUnsavedWork } from "../lib/composer-draft";
+import { appendComposerDraft } from "../lib/composer-draft";
 import { getResponseStreamingEnabled } from "../lib/response-streaming";
 import { ReviewWorkspaceProvider } from "../lib/review-workspace";
 import { createSpaceRpc, type RpcClient } from "../lib/rpc";
-import { SpaceRpcProvider, useBoundSpaceId } from "../lib/space-rpc";
+import { SpaceRpcProvider } from "../lib/space-rpc";
 import { TaskThreadMismatch } from "../lib/task-thread-scope";
 import {
   activeThreadRuns,
@@ -41,7 +41,6 @@ import {
 import { pickerConversations } from "../lib/thread-tabs";
 import { DashboardComposer } from "./DashboardComposer";
 import { ResizableSidePanel } from "./ResizableSidePanel";
-import type { PendingAttachment } from "./shell/chat-shared";
 
 export type DashboardChatTarget = {
   botId: string;
@@ -51,9 +50,12 @@ export type DashboardChatTarget = {
   fresh?: boolean;
 };
 export type DashboardChatProps = {
+  /** Resolved by the shell, including when no Space was explicitly selected. */
+  spaceId: string;
   bots: { id: string; name: string; color?: string; archivedAt?: string | null }[];
   owner?: string;
   enterToSend?: boolean;
+  maxUploadSizeBytes?: number;
   onSettings?: () => void;
   bindChat?: (botId: string, task?: string) => RpcClient;
 };
@@ -71,7 +73,7 @@ export function DashboardChat(props: Props) {
   const { t } = useLingui();
   const { target, open, onSelect, onClose, scope, client, bindChat } = props;
   const { botId, task, fresh } = target;
-  const space = useBoundSpaceId();
+  const space = props.spaceId;
   const bots = props.bots.filter((bot) => !bot.archivedAt);
   const bot = bots.find((item) => item.id === botId);
   const history = useQuery({
@@ -94,39 +96,6 @@ export function DashboardChat(props: Props) {
     () => (bindChat ? bindChat(botId, task) : createSpaceRpc(space, taskScope)),
     [space, botId, task, taskScope, bindChat],
   );
-  const [attachments, setAttachments] = useState<Record<string, PendingAttachment[]>>({});
-  const sends = useRef(new Set<string>());
-  const [sendingCount, setSendingCount] = useState(0);
-  const workGuard = useId();
-  const unsavedWork = sendingCount > 0 || Object.keys(attachments).length > 0;
-  useEffect(() => {
-    setComposerUnsavedWork(unsavedWork, workGuard);
-    return () => setComposerUnsavedWork(false, workGuard);
-  }, [unsavedWork, workGuard]);
-
-  const draftAttachments: DraftAttachments = {
-    files: attachments,
-    update(key, update) {
-      setAttachments(current => {
-        const next = { ...current };
-        const files = update(current[key] ?? []);
-        if (files.length) next[key] = files;
-        else delete next[key];
-        return next;
-      });
-    },
-    isSending: key => sends.current.has(key),
-    beginSend(key) {
-      if (sends.current.has(key)) return false;
-      sends.current.add(key);
-      setSendingCount(sends.current.size);
-      return true;
-    },
-    endSend(key) {
-      sends.current.delete(key);
-      setSendingCount(sends.current.size);
-    },
-  };
   const close = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     if (!open) return;
@@ -244,7 +213,6 @@ export function DashboardChat(props: Props) {
               <Conversation
                 {...props}
                 name={bot.name}
-                draftAttachments={draftAttachments}
                 client={bound}
                 bind={(thread) =>
                   bindChat
@@ -264,18 +232,9 @@ export function DashboardChat(props: Props) {
   );
 }
 
-export type DraftAttachments = {
-  files: Record<string, PendingAttachment[]>;
-  update: (key: string, update: (files: PendingAttachment[]) => PendingAttachment[]) => void;
-  isSending: (key: string) => boolean;
-  beginSend: (key: string) => boolean;
-  endSend: (key: string) => void;
-};
-
 function Conversation(
   props: Props & {
     name: string;
-    draftAttachments: DraftAttachments;
     bind: (thread: string) => RpcClient;
     onCreated: (thread: string) => void;
   },

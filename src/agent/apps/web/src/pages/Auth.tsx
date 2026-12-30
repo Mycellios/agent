@@ -21,10 +21,14 @@ import { signInDestination } from "../lib/sign-in-next";
 import { runSsoFlow } from "../lib/sso-flow";
 import { authErrorText, credentialIssueText } from "../lib/user-error";
 import { PRIVACY_URL, TERMS_URL } from "../lib/legal-links";
+import "./auth.css";
 
 type AuthMode = "in" | "up" | "forgot";
 
-const fieldClass = "mt-2 h-12 rounded-xl px-4 text-base md:text-base";
+// When zoom leaves too little room for hints, show the translated field labels instead.
+const fieldLabelClass = "wrap-anywhere leading-snug @min-[13rem]:sr-only";
+const fieldClass =
+  "mt-2 h-12 rounded-xl px-4 text-base md:text-base @max-[13rem]:placeholder:opacity-0";
 const CODE_LENGTH = 6;
 export const submitClass = "mt-3 h-12 w-full rounded-xl text-base";
 
@@ -42,6 +46,8 @@ export function AuthPage({ mode }: { mode: AuthMode }) {
   const [pending, setPending] = useState(false);
   const sharedSignInStarted = useRef(false);
   const entering = useRef(false);
+  // A second submit or OTP completion can arrive before React disables the form.
+  const submitting = useRef(false);
   const [resetSent, setResetSent] = useState(false);
   // Signup triggers a session refresh that remounts the anonymous auth page.
   const sent = resetSent || searchParams.get("verify") === "email";
@@ -88,7 +94,7 @@ export function AuthPage({ mode }: { mode: AuthMode }) {
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
-    if (!reset?.passwordAuth) return;
+    if (!reset?.passwordAuth || submitting.current || entering.current) return;
     if (codeStep) {
       // An unfinished code would spend one of the code's three attempts.
       if (code.length === CODE_LENGTH) await verifyCode(code);
@@ -102,6 +108,7 @@ export function AuthPage({ mode }: { mode: AuthMode }) {
       setError(credentialIssueText(issue));
       return;
     }
+    submitting.current = true;
     setPending(true);
     setError(null);
     try {
@@ -155,12 +162,14 @@ export function AuthPage({ mode }: { mode: AuthMode }) {
     } catch {
       setError(t`Could not reach the server`);
     } finally {
+      submitting.current = false;
       if (!entering.current) setPending(false);
     }
   }
 
   async function verifyCode(otp: string) {
-    if (pending) return;
+    if (submitting.current || entering.current) return;
+    submitting.current = true;
     setPending(true);
     setError(null);
     try {
@@ -180,6 +189,7 @@ export function AuthPage({ mode }: { mode: AuthMode }) {
     } catch {
       setError(t`Could not reach the server`);
     } finally {
+      submitting.current = false;
       if (!entering.current) setPending(false);
     }
   }
@@ -258,7 +268,7 @@ export function AuthPage({ mode }: { mode: AuthMode }) {
   }
 
   return (
-    <AuthFrame onSubmit={submit} title={title}>
+    <AuthFrame credentials onSubmit={submit} title={title}>
       {sent ? (
         <div className="w-full text-center">
           <Link to="/sign-in" className="font-medium text-foreground">
@@ -305,7 +315,7 @@ export function AuthPage({ mode }: { mode: AuthMode }) {
             <>
               {mode === "up" && !codeStep ? (
                 <div className="mb-4 w-full">
-                  <Label htmlFor="name" className="sr-only">
+                  <Label htmlFor="name" className={fieldLabelClass}>
                     <Trans>Name</Trans>
                   </Label>
                   <Input
@@ -320,8 +330,9 @@ export function AuthPage({ mode }: { mode: AuthMode }) {
                 </div>
               ) : null}
               {codeStep ? (
-                <div className="flex w-full justify-center">
+                <div dir="ltr" className="flex w-full justify-center">
                   <InputOTP
+                    containerClassName="w-[calc(100%+1rem)] min-w-0 max-w-72 flex-none"
                     aria-label={t({ message: "Code", context: "email sign-in" })}
                     maxLength={CODE_LENGTH}
                     pattern={"^\\d+$"}
@@ -332,12 +343,12 @@ export function AuthPage({ mode }: { mode: AuthMode }) {
                     onChange={setCode}
                     onComplete={(value: string) => void verifyCode(value)}
                   >
-                    <InputOTPGroup>
+                    <InputOTPGroup className="grid w-full grid-cols-6">
                       {[0, 1, 2, 3, 4, 5].map((index) => (
                         <InputOTPSlot
                           key={index}
                           index={index}
-                          className="size-12 text-lg first:rounded-l-xl last:rounded-r-xl"
+                          className="h-12 w-full min-w-0 text-lg first:rounded-l-xl last:rounded-r-xl"
                         />
                       ))}
                     </InputOTPGroup>
@@ -345,7 +356,7 @@ export function AuthPage({ mode }: { mode: AuthMode }) {
                 </div>
               ) : (
                 <div className="w-full">
-                  <Label htmlFor="email" className="sr-only">
+                  <Label htmlFor="email" className={fieldLabelClass}>
                     <Trans>Email</Trans>
                   </Label>
                   <Input
@@ -363,7 +374,7 @@ export function AuthPage({ mode }: { mode: AuthMode }) {
               )}
               {mode !== "forgot" && !codeStep ? (
                 <div className="mt-4 w-full">
-                  <Label htmlFor={passwordFieldId} className="sr-only">
+                  <Label htmlFor={passwordFieldId} className={fieldLabelClass}>
                     <Trans>Password</Trans>
                   </Label>
                   <Input
@@ -501,7 +512,7 @@ export function PasswordResetPage() {
   const [password, setPassword] = useState("");
   const [confirmation, setConfirmation] = useState("");
   const [pending, setPending] = useState(false);
-  const sharedSignInStarted = useRef(false);
+  const submitting = useRef(false);
   const [complete, setComplete] = useState(false);
   const [error, setError] = useState<string | null>(
     params.get("error") || !params.get("token") ? t`This reset link is invalid or expired` : null,
@@ -510,11 +521,12 @@ export function PasswordResetPage() {
   async function submit(event: React.FormEvent) {
     event.preventDefault();
     const token = params.get("token");
-    if (!token) return;
+    if (!token || submitting.current || complete) return;
     if (password !== confirmation) {
       setError(t`Passwords do not match`);
       return;
     }
+    submitting.current = true;
     setPending(true);
     setError(null);
     try {
@@ -527,12 +539,13 @@ export function PasswordResetPage() {
     } catch {
       setError(t`Could not reach the server`);
     } finally {
+      submitting.current = false;
       setPending(false);
     }
   }
 
   return (
-    <AuthFrame onSubmit={submit} title={<Trans>Choose a new password</Trans>}>
+    <AuthFrame credentials onSubmit={submit} title={<Trans>Choose a new password</Trans>}>
       {complete ? (
         <div role="status" className="w-full text-center">
           <p className="text-lg">
@@ -580,18 +593,25 @@ export function PasswordResetPage() {
 }
 
 export function AuthFrame({
+  credentials,
   title,
   onSubmit,
   children,
 }: {
+  credentials?: boolean;
   title: React.ReactNode;
   onSubmit: (event: React.FormEvent) => void;
   children: React.ReactNode;
 }) {
   return (
     <div className="flex min-h-full items-center justify-center bg-background px-6 py-16 text-foreground">
-      <form data-mycellios-surface="auth" onSubmit={onSubmit} className="flex w-full min-w-0 max-w-[380px] flex-col items-center">
-        <div className="flex items-center gap-4">
+      <form
+        data-mycellios-surface="auth"
+        data-credential-form={credentials || undefined}
+        onSubmit={onSubmit}
+        className="flex w-full min-w-0 max-w-[380px] flex-col items-center"
+      >
+        <div data-auth-brand className="flex items-center gap-4">
           <div className="flex size-[72px] items-center justify-center rounded-[20px] bg-[#3f9f78]/15" aria-hidden="true">
             <AuthMushroomMark />
           </div>
@@ -621,7 +641,7 @@ function PasswordField({
 }) {
   return (
     <div className={`w-full ${className}`}>
-      <Label htmlFor={id} className="text-muted-foreground">
+      <Label htmlFor={id} className="wrap-anywhere leading-snug text-muted-foreground">
         {label}
       </Label>
       <Input

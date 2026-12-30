@@ -7,7 +7,14 @@ import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 const api = vi.hoisted(() => ({
-  connections: { catalog: vi.fn(), list: vi.fn(), accounts: vi.fn(), tools: vi.fn() },
+  connections: {
+    catalog: vi.fn(),
+    list: vi.fn(),
+    accounts: vi.fn(),
+    tools: vi.fn(),
+    begin: vi.fn(),
+    complete: vi.fn(),
+  },
   capabilities: { list: vi.fn(), catalogSearch: vi.fn() },
   mcp: {
     servers: { list: vi.fn(), create: vi.fn(), update: vi.fn(), test: vi.fn(), remove: vi.fn() },
@@ -263,6 +270,35 @@ it("shows an access error and leaves the switch as it was when saving fails", as
 });
 
 const gmail = { connectorId: "composio", slug: "gmail", name: "Gmail", logo: null, connected: false, noAuth: false };
+it("starts one managed authorization and ignores an answer after leaving Integrations", async () => {
+  api.connections.catalog.mockResolvedValue([gmail]);
+  api.connections.accounts.mockReset().mockResolvedValue([]);
+  api.connections.tools.mockReset().mockResolvedValue([]);
+  let finish!: (result: { connectionId: string; authorizationUrl: string | null }) => void;
+  api.connections.begin.mockReset().mockReturnValue(
+    new Promise((resolve) => {
+      finish = resolve;
+    }),
+  );
+  api.connections.complete.mockReset();
+  await mount({ initialIntegration: gmail.slug });
+  await vi.waitFor(() => expect(byId("connection-detail-connect")).toBeTruthy());
+  const connect = byId("connection-detail-connect")!;
+  act(() => {
+    connect.click();
+    connect.click();
+  });
+  expect(api.connections.begin).toHaveBeenCalledTimes(1);
+  expect(connect.disabled).toBe(true);
+  const signal = api.connections.begin.mock.calls[0]?.[1].signal as AbortSignal;
+  expect(signal.aborted).toBe(false);
+  act(() => root!.unmount());
+  root = undefined;
+  expect(signal.aborted).toBe(true);
+  await act(async () => finish({ connectionId: "offline", authorizationUrl: null }));
+  expect(api.connections.complete).not.toHaveBeenCalled();
+});
+
 it("opens a page for a managed app that is not connected yet, with a Connect action and its information", async () => {
   api.connections.catalog.mockResolvedValue([gmail]);
   api.connections.accounts.mockReset().mockResolvedValue([]);

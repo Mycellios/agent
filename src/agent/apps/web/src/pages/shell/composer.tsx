@@ -1,3 +1,5 @@
+import { AttachmentFeedback } from "../../components/composer/AttachmentFeedback";
+import type { AttachmentNotice } from "../../lib/attachment-selection";
 import type { RenderAwaitingReplies } from "../../components/AwaitingReplies";
 import { useGeneralPreferences } from "../../lib/general-preferences";
 import { isAndroidHost } from "../../lib/android-host";
@@ -30,7 +32,7 @@ import { captureDrop, droppedAgent, mightBeAgent } from "../../lib/agent-drop";
 import type { ArtifactTarget } from "../../lib/artifact-open";
 import { attachmentPickerAccept } from "../../lib/attachment-picker-accept";
 import { useCallSession } from "../../lib/call-session";
-import { newClientId } from "../../lib/client-id";
+import { useComposerSendAttempts } from "../../lib/chat-attachments";
 import type { SendOrigin } from "../../lib/pending-thread-sends";
 import { useReviewWorkspace } from "../../lib/review-workspace";
 import {
@@ -106,6 +108,7 @@ export const Composer = memo(function Composer({
   onSlashOpen,
   onSlashAction,
   draftKey,
+  retryKey = draftKey,
   enterToSend,
   onImportAgent,
   onOpenVoice,
@@ -129,7 +132,7 @@ export const Composer = memo(function Composer({
   disabled?: boolean;
   sendBlocked?: boolean;
   pendingAttachments: PendingAttachment[];
-  attachmentNotice: string | null;
+  attachmentNotice: AttachmentNotice | null;
   sendError: string | null;
   onOpenModels: () => void;
   onOpenConnections: () => void;
@@ -166,6 +169,7 @@ export const Composer = memo(function Composer({
   onSlashOpen?: () => void;
   onSlashAction?: (action: SlashActionId) => void;
   draftKey: string;
+  retryKey?: string;
   enterToSend: boolean;
   /** When set, a dropped OpenClaw or Hermes folder or backup offers Import or Attach. */
   onImportAgent?: (agent: AgentImportReader) => void;
@@ -270,17 +274,17 @@ export const Composer = memo(function Composer({
   );
   // Shared content from the phone lands here as editable text; Send stays explicit.
   useEffect(() => subscribeComposerDraftReplaced(draftKey, setDraft), [draftKey]);
-  const retryNonce = useRef<string | null>(null);
+  const attempts = useComposerSendAttempts();
   const replyId = replyTarget?.id ?? null;
   const quote = replyTarget ? (replyQuote ?? null) : null;
   const previousReply = useRef({ id: replyId, quote });
   useEffect(() => {
     if (previousReply.current.id !== replyId || previousReply.current.quote !== quote) {
       editRevision.current += 1;
-      retryNonce.current = null;
+      attempts.forget(retryKey);
       previousReply.current = { id: replyId, quote };
     }
-  }, [replyId, quote]);
+  }, [attempts, retryKey, replyId, quote]);
   const mobileVoice = useIsMobile();
   const desktopVoice = voice.state !== null && !mobileVoice;
   const {
@@ -350,7 +354,7 @@ export const Composer = memo(function Composer({
 
   function markEdited() {
     editRevision.current += 1;
-    retryNonce.current = null;
+    attempts.forget(retryKey);
   }
 
   const draftKeyRef = useRef(draftKey);
@@ -477,12 +481,21 @@ export const Composer = memo(function Composer({
     mentionQuery === null &&
     (skillPickerOnly || slashSkillOptions.length > 0 || slashActionOptions.length > 0);
 
+  // A second activation can arrive before the parent disables the button.
+  async function stop() {
+    if (submitting.current || sending) return;
+    submitting.current = true;
+    try {
+      await onStop();
+    } finally {
+      submitting.current = false;
+    }
+  }
+
   async function send() {
     if (sendBlocked || !canSend || submitting.current || sending || disabled || voice.state || reviewedVoice.stage !== "closed") return;
     submitting.current = true;
     const revision = editRevision.current;
-    const clientNonce = retryNonce.current ?? newClientId();
-    retryNonce.current = null;
     const field = textareaRef.current;
     const bounds = field?.getBoundingClientRect();
     const fieldStyle = field && field.ownerDocument.defaultView?.getComputedStyle(field);
@@ -490,6 +503,16 @@ export const Composer = memo(function Composer({
       ? { x: bounds.left + (parseFloat(fieldStyle.paddingLeft) || 0), y: bounds.top + (parseFloat(fieldStyle.paddingTop) || 0) }
       : undefined;
     const text = serializeComposerPrompt(draft, selectedSkill, selectedMentions);
+    const clientNonce = attempts.start(
+      retryKey,
+      JSON.stringify([
+        text,
+        selectedMentions.map(mentionChipKey),
+        pendingAttachments.map((file) => file.id),
+        replyId,
+        quote,
+      ]),
+    );
     const submission = beginComposerDraftSubmission(draftKey, draft);
     setDraft("");
     setMentionQuery(null);
@@ -506,7 +529,10 @@ export const Composer = memo(function Composer({
       const accepted = (await result) !== false;
       if (accepted && mode) setAcceptedMode(mode);
       settleComposerDraftSubmission(draftKey, submission, accepted);
-      if (accepted) return;
+      if (accepted) {
+        attempts.forget(retryKey, clientNonce);
+        return;
+      }
     } catch {
       settleComposerDraftSubmission(draftKey, submission, false);
       // A rejected callback leaves acceptance unknown; do not restore a possible send.
@@ -516,7 +542,6 @@ export const Composer = memo(function Composer({
     }
     // Restore only an untouched draft, retaining its nonce for an unchanged retry.
     if (editRevision.current !== revision) return;
-    retryNonce.current = clientNonce;
     setDraft(draft);
     setSelectedSkill(selectedSkill);
     setSelectedMentions(mentions);
@@ -756,18 +781,14 @@ export const Composer = memo(function Composer({
           </Button>
         </div>
       ) : null}
-      {attachmentNotice ? (
-        <div className="mb-3 rounded-[14px] border border-warning/40 bg-warning/10 px-4 py-2 text-[13px] text-warning-text">
-          {attachmentNotice}
-        </div>
-      ) : null}
+      <AttachmentFeedback notice={attachmentNotice} />
       {voice.error ? <p role="alert" className="mb-2 px-3 text-sm text-destructive">{voice.error}</p> : null}
       {pendingAttachments.length ? (
-        <div className="mb-3 flex flex-wrap gap-2">
+        <div className="mb-2 flex max-h-[min(12rem,25dvh)] flex-wrap gap-2 overflow-y-auto p-0.5">
           {pendingAttachments.map((attachment) => (
             <div
               key={attachment.id}
-              className={`flex min-w-0 items-center gap-2 rounded-full border border-border bg-muted px-3 py-1.5 text-[13px] text-foreground/75 ${isAttachmentAudioMimeType(attachment.file.type) ? "w-full" : ""}`}
+              className={`flex min-w-0 max-w-full items-center gap-2 rounded-full border border-border bg-muted ps-3 text-[13px] text-foreground/75 ${isAttachmentAudioMimeType(attachment.file.type) ? "w-full" : ""}`}
             >
               {isAttachmentAudioMimeType(attachment.file.type) ? <DraftAudioPreview file={attachment.file} /> : attachment.previewUrl ? (
                 <img
@@ -788,9 +809,9 @@ export const Composer = memo(function Composer({
                   markEdited();
                   onRemoveAttachment(attachment);
                 }}
-                className="text-muted-foreground hover:text-foreground"
+                className="grid size-8 shrink-0 place-items-center rounded-full text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring pointer-coarse:size-11"
               >
-                <X size={13} strokeWidth={2} />
+                <X size={14} strokeWidth={2} />
               </button>
             </div>
           ))}
@@ -931,7 +952,7 @@ export const Composer = memo(function Composer({
           <DropdownMenuItem className="min-h-8 gap-2" disabled={!sideQuestionBotId || !onAskAside} onClick={askAside}>
             <MessageCircleQuestion aria-hidden="true" />{t`Ask aside`}
           </DropdownMenuItem>
-          {onOpenVoice && sideQuestionBotId ? (
+          {onOpenVoice ? (
             <DropdownMenuItem className="min-h-8 gap-2"
               disabled={disabled || sending || onCall || voice.state !== null || reviewedVoice.stage !== "closed"}
               onClick={() => { setAddMenuOpen(false); onOpenVoice(); }}>
@@ -1113,11 +1134,11 @@ export const Composer = memo(function Composer({
           )}
           {!voice.state ? running && busyMessages && !canSend ? (
             <Button type="button" variant="ghost" size="icon" aria-label={t`Stop`} data-guest-allowed
-              title={t`Stop`} disabled={sending} onClick={() => void onStop()}
+              title={t`Stop`} disabled={sending} onClick={() => void stop()}
               className="rk-chat-control rk-composer-primary size-10 shrink-0 rounded-full bg-foreground text-background hover:bg-foreground/85 hover:text-background md:size-7">
               <Square size={12} strokeWidth={0} fill="currentColor" className="max-md:size-3.5" aria-hidden />
             </Button>
-          ) : !running && !canSend && onOpenVoice && sideQuestionBotId && !sending && !disabled && (!onCall || voiceConversationActive) ? (
+          ) : !running && !canSend && onOpenVoice && !sending && !disabled && (!onCall || voiceConversationActive) ? (
             <Button type="button" variant="ghost" size="icon"
               data-testid="composer-voice-conversation"
               aria-label={voiceConversationActive ? t`End voice conversation` : t`Start voice conversation`}

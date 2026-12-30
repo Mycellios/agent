@@ -152,11 +152,17 @@
   font-size: 12px;
   color: var(--foreground);
 }
+:where(.rk-task-composer-bottom) .rk-task-agent {
+  min-height: 28px;
+}
 .rk-task-agent:hover {
   background: var(--accent);
 }
-.rk-task-agent:focus-visible {
-  outline: 2px solid var(--ring);
+.rk-task-composer-bottom button:focus-visible,
+.rk-task-files button:focus-visible,
+.rk-task-receipt button:focus-visible {
+  background: var(--foreground);
+  color: var(--background);
 }
 .rk-task-agent svg:last-child {
   color: var(--muted-foreground);
@@ -164,6 +170,7 @@
 .rk-task-agent [data-avatar] {
   animation: rk-task-avatar-in 260ms ease-out;
 }
+.rk-task-upload,
 .rk-task-mic,
 .rk-task-send {
   width: 28px;
@@ -208,12 +215,29 @@
 }
 .rk-task-files > span {
   display: flex;
+  min-width: 0;
+  max-width: 100%;
   gap: 4px;
   align-items: center;
   padding-inline-start: 6px;
   border: 1px solid var(--border);
   border-radius: 5px;
   font-size: 11px;
+}
+@media (any-pointer: coarse), (hover: none) {
+  .rk-task-composer-bottom .rk-task-agent,
+  .rk-task-composer-bottom .rk-task-upload,
+  .rk-task-composer-bottom .rk-task-mic,
+  .rk-task-composer-bottom .rk-task-send,
+  .rk-task-files button {
+    min-width: 44px;
+    min-height: 44px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .rk-task-agent [data-avatar] {
+    animation: none;
+  }
 }
 .rk-task-examples {
   position: relative;
@@ -513,6 +537,12 @@ span.rk-task-spinner {
     transform: translateX(8px);
   }
 }
+/* Keep the first attachment and its remove action close to the composer, even at larger text sizes. */
+@media (max-width: 767px), (pointer: coarse) and (orientation: landscape) and (max-height: 480px) {
+  .rk-tasks-column-empty {
+    padding-top: clamp(16px, 24svh - 120px, 96px);
+  }
+}
 @media (max-width: 767px) {
   .rk-tasks-header > button[data-task-forward],
   .rk-tasks-header-divider {
@@ -520,9 +550,6 @@ span.rk-task-spinner {
   }
   .rk-tasks-scroll {
     padding: 0 16px 24px;
-  }
-  .rk-tasks-column-empty {
-    padding-top: max(96px, calc(37dvh - 110px));
   }
   .rk-task-pitch h1 {
     font-size: 25px;

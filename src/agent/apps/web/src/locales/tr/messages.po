@@ -9560,3 +9560,223 @@ msgstr "Yüklü sürümü ve mevcut güncellemeleri kontrol edin."
 #: src/pages/settings/section-description.ts
 msgid "Inspect recent runs to troubleshoot issues."
 msgstr "Sorunları gidermek için son çalıştırmaları inceleyin."
+
+#: src/components/composer/AttachmentFeedback.tsx
+msgid "Added {accepted} of {total}."
+msgstr "{total} dosyadan {accepted} tanesi eklendi."
+
+#: src/components/composer/AttachmentFeedback.tsx
+msgid "{0} (empty file)"
+msgstr "{0} (boş dosya)"
+
+#: src/components/composer/AttachmentFeedback.tsx
+msgid "{0} (use a name of 1 to {ARTIFACT_NAME_MAX_LENGTH} characters)"
+msgstr "{0} (1 ile {ARTIFACT_NAME_MAX_LENGTH} karakter arasında bir ad kullanın)"
+
+#: src/components/composer/AttachmentFeedback.tsx
+msgid "These files were skipped"
+msgstr "Şu dosyalar atlandı"
+
+#: src/pages/tasks/use-task-inbox.ts
+msgid "This browser could not save your draft."
+msgstr "Bu tarayıcı taslağınızı kaydedemedi."
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "Could not upload the file. Try again."
+msgstr "Dosya yüklenemedi. Tekrar deneyin."
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "This Mico is unavailable."
+msgstr "Bu Mico kullanılamıyor."
+
+#: src/pages/Onboarding.tsx
+msgid "Could not load your account and Micos. Check your connection and try again."
+msgstr "Hesabınız ve Mico’larınız yüklenemedi. Bağlantınızı kontrol edip tekrar deneyin."
+
+#: src/pages/Onboarding.tsx
+msgid "Could not create your team. Try again."
+msgstr "Ekibiniz oluşturulamadı. Tekrar deneyin."
+
+#: src/pages/Shell.tsx
+msgid "We could not confirm delivery. Check the conversation before sending the message again."
+msgstr "Teslimat doğrulanamadı. Mesajı yeniden göndermeden önce sohbeti kontrol edin."
+
+#: src/pages/SettingsOverlay.tsx
+msgid "Theme"
+msgstr "Tema"
+
+#: src/pages/SettingsOverlay.tsx
+msgid "Interface size"
+msgstr "Arayüz boyutu"
+
+#: src/pages/SettingsOverlay.tsx
+msgid "Send shortcut"
+msgstr "Gönderme kısayolu"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Green"
+msgstr "Yeşil"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Orange"
+msgstr "Turuncu"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Blue"
+msgstr "Mavi"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Purple"
+msgstr "Mor"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Red"
+msgstr "Kırmızı"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Grey"
+msgstr "Gri"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Custom"
+msgstr "Özel"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Server settings"
+msgstr "Sunucu ayarları"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Server color"
+msgstr "Sunucu rengi"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Identity"
+msgstr "Kimlik"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Search settings"
+msgstr "Ayarlarda ara"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "No settings found."
+msgstr "Ayar bulunamadı."
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Could not save this preference."
+msgstr "Bu tercih kaydedilemedi."
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "How this connection appears on this device."
+msgstr "Bağlantı bu cihazda bu adla görünür."
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Recognize each connection at a glance."
+msgstr "Her bağlantıyı bir bakışta ayırt edin."
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Connection names and colors stay on this device."
+msgstr "Bağlantı adları ve renkleri bu cihazda kalır."
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Discard unsaved connection changes?"
+msgstr "Bağlantıda kaydedilmemiş değişiklikler silinsin mi?"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Keep editing"
+msgstr "Düzenlemeye devam et"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Discard changes"
+msgstr "Değişiklikleri sil"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Server notifications"
+msgstr "Sunucu bildirimleri"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Show message previews"
+msgstr "Mesaj önizlemelerini göster"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Show push previews"
+msgstr "Anlık bildirim önizlemelerini göster"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Notification sound"
+msgstr "Bildirim sesi"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Pause on this device"
+msgstr "Bu cihazda duraklat"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Pause on all devices"
+msgstr "Tüm cihazlarda duraklat"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Connect to this server to manage notifications."
+msgstr "Bildirimleri yönetmek için bu sunucuya bağlanın."
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Current server"
+msgstr "Geçerli sunucu"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Saved server"
+msgstr "Kayıtlı sunucu"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Manage connection"
+msgstr "Bağlantıyı yönet"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Each server keeps its own sign-in, conversations and permissions."
+msgstr "Her sunucunun oturumu, sohbetleri ve izinleri ayrıdır."
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Changing a connection never moves or deletes your conversations."
+msgstr "Bağlantıyı değiştirmek sohbetlerinizi taşımaz veya silmez."
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Finish active tasks, save drafts and end calls before changing servers."
+msgstr "Sunucuyu değiştirmeden önce etkin görevleri bitirin, taslakları kaydedin ve aramaları sonlandırın."
+
+#: src/components/composer/AttachmentFeedback.tsx
+msgid "{0} (max {maxCount} attachments)"
+msgstr "{0} (en fazla {maxCount} ek)"
+
+#: src/components/HelpMenu.tsx
+msgid "Mycellios on Telegram"
+msgstr "Telegram’da Mycellios"
+
+#: src/pages/tasks/TaskComposer.tsx
+msgid "Upload files to {target}"
+msgstr "{target} için dosya yükle"
+
+#: src/pages/tasks/TaskComposer.tsx
+msgid "Attach files"
+msgstr "Dosya ekle"
+
+#: src/components/composer/AttachmentFeedback.tsx
+msgid "{0} (not uploaded)"
+msgstr "{0} (yüklenmedi)"
+
+#: src/lib/tts.ts
+msgid "No device voice is available. You can still read the reply."
+msgstr "Bu cihazda kullanılabilir ses yok. Yanıtı sohbette okuyabilirsiniz."
+
+#: src/lib/tts.ts
+msgid "The device could not read this reply."
+msgstr "Cihaz bu yanıtı sesli okuyamadı."
+
+#: src/pages/Auth.tsx
+msgid "Create your account and get {SPORE_WELCOME_REWARD} Spore and 0.20 Credits."
+msgstr "Hesabını oluştur ve {SPORE_WELCOME_REWARD} Spore ile 0,20 kredi kazan."
+
+#: src/pages/Auth.tsx
+msgid "Your data is used only to provide Mycellios. We never sell it."
+msgstr "Verilerini yalnızca Mycellios hizmetini sunmak için kullanırız. Asla satmayız."
+
+#: src/pages/Auth.tsx
+msgid "By continuing, you accept the <0>Terms of Service</0> and confirm you have read the <1>Privacy Policy</1>."
+msgstr "Devam ederek <0>Hizmet Şartları</0>’nı kabul ettiğini ve <1>Gizlilik Politikası</1>’nı okuduğunu onaylarsın."

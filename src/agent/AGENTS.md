@@ -251,6 +251,8 @@
   against the original Mico and conversation in the current Space. Never redirect
   a missing source to another chat or send a suggested draft automatically.
   Preserve the conversation and board state when folding chat or switching mobile views.
+  Bind Dashboard chat to the Space resolved by the shell. The personal Space
+  does not require an explicit selection. Keep that case in the dashboard fixture.
   Only the owner shares a fixed report version through the artifact controls. Live
   counts for messages, completed runs, model calls and open task chats refresh
   without model calls or shell commands. Keep the dashboard snapshot header
@@ -855,6 +857,11 @@
   The packaged renderer's scheme handler is suspended while a main window is
   outside its origin/basePath (`renderer-interception.ts`): proxied sign-in pages
   fail Cloudflare Turnstile with 600010. Never proxy /oauth/consent or OAuth pages.
+- If the entry module stalls, only the original web startup screen may offer
+  manual reload after 15 seconds. Keep callbacks, native hosts and mounted
+  forms out of this recovery path. Check startup-reload and auth-lifecycle.
+  Keep the external bootstrap ahead of the production chunks. Verify Zod
+  starts without probing eval under the web CSP, including on a cold load.
 - Cold-start session/bootstrap/navigation reads use startup-fetch with a 15-second
   deadline so a stalled connection reaches existing retry/error handling. Preserve
   caller cancellation and keep auth writes, paid requests and event streams outside
@@ -1090,7 +1097,10 @@
 
 - Conversation pending sends are local presentation scoped to account/Space/thread.
   Match durable echoes by client nonce or acknowledged message ID, never by
-  text. Preserve existing draft/attachment recovery and nonce reuse on retries.
+  text. Keep per-file selection feedback and pending files scoped to the draft.
+  Preserve the submission and file nonces for an unchanged retry across views.
+  Keep browser files in memory only and clear them when the account or Space changes.
+  Check upload-limit, composer-send-failure and the task and mobile picker tests.
   Send receipt message IDs are independent of event cursors; do not alter transcript
   ordering or use a colliding sequence number to infer acknowledgement.
   Coalesce only progress presentation to animation frames; reduce all events in
@@ -2589,7 +2599,7 @@
   work or treat hang-up as consent. Bound the permission probe during ringing
   and stop late streams. Check call-pickup, call-session and threads.endCall regressions.
   Direct voice turns subscribe from the pre-send cursor. Events wake a scoped
-  read of saved replies, never speech from unconfirmed drafts. Never announce a cancellation, pending input or missing result
+  read of saved replies from the accepted run, never speech from unconfirmed drafts. Never announce a cancellation, pending input or missing result
   as success. Exclude progress and subagent drafts when recalling prior turns.
   Live calls return
   a still-working notice after a 900 ms wait and watch for completion.
@@ -2636,6 +2646,10 @@
   message, preferring a member that message named; never member-to-member turns,
   and not while a voice conversation is open. Verify group-voice
   and VoiceConversation tests.
+  Manual playback reads only the visible final answer in the author's voice.
+  Disclose a provider before starting, respect local speech selection and keep
+  Stop available through preparation and playback. Check reply-playback, tts,
+  voice and group-chats. Do not interrupt a call or dictation with narration.
   Native speech preparation is explicit and verifies pinned
   files. Keep standalone Node, its license, optional native modules and Windows
   Job ownership in packaging; never replace them with a renderer-selected runtime.
@@ -4086,6 +4100,7 @@
   Keep calls and note recording on their configured transcription paths and
   fence capture by composer scope. Wait for onReady before starting the composer
   timer or enabling Stop. Keep Discard available during microphone setup.
+  A permission denial needs a new user action. Discard incomplete dictation on capture failure.
   Inline dictation appends to the editable
   draft. A voice note attaches playable audio through the existing upload
   path. Both require Send. Inline composer capture continues when the window is

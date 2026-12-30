@@ -510,7 +510,7 @@ test.describe("touch message actions", () => {
     await expect(page.getByRole("dialog")).toHaveCount(0);
     await captureScreenshot(page, testInfo, "mobile-compact-transcript");
     const actions = await holdMessage(page, bot);
-    await expect(actions.getByRole("button", { name: "Reply" })).toBeVisible();
+    await expect(actions.getByRole("button", { name: "Reply", exact: true })).toBeVisible();
     await expect(actions.getByRole("button", { name: "Copy", exact: true })).toBeVisible();
     await expect(actions.getByRole("group", { name: "Reactions" })).toBeVisible();
     await captureScreenshot(page, testInfo, "mobile-message-actions");

@@ -100,14 +100,22 @@ it("connects with a pasted key, lets this Mico use Composio and wakes it", async
   openKeyDisclosure();
   type(host.querySelector('input[type="password"]') as HTMLInputElement, "ck_personal");
   calls.list.mockResolvedValueOnce([]).mockResolvedValue([calls.server]);
-  await act(async () => connectButton().click());
+  await act(async () => {
+    connectButton().click();
+    connectButton().click();
+  });
+  expect(calls.create).toHaveBeenCalledOnce();
   expect(calls.create).toHaveBeenCalledWith(
     expect.objectContaining({
       endpoint: "https://connect.composio.dev/mcp",
       headers: { "x-consumer-api-key": "ck_personal" },
     }),
   );
-  expect(calls.approve).toHaveBeenCalledWith({ botId: "bot", serverId: "server", threadId: "chat" });
+  expect(calls.approve).toHaveBeenCalledOnce();
+  expect(calls.approve).toHaveBeenCalledWith(
+    { botId: "bot", serverId: "server", threadId: "chat" },
+    { signal: expect.any(AbortSignal) },
+  );
   expect(calls.mark).toHaveBeenCalledWith({
     botId: "bot",
     threadId: "chat",
@@ -117,6 +125,27 @@ it("connects with a pasted key, lets this Mico use Composio and wakes it", async
   });
   expect(host.textContent).toContain("Connected");
   expect(host.querySelector('input[type="password"]')).toBeNull();
+});
+
+it("does not approve after leaving while the connected server is being located", async () => {
+  mount();
+  openKeyDisclosure();
+  type(host.querySelector('input[type="password"]') as HTMLInputElement, "ck_fixture");
+  let finish!: () => void;
+  calls.list.mockResolvedValueOnce([]).mockImplementationOnce(
+    () =>
+      new Promise((resolve) => {
+        finish = () => resolve([calls.server]);
+      }),
+  );
+  await act(async () => connectButton().click());
+  expect(calls.test).toHaveBeenCalledOnce();
+  expect(calls.list).toHaveBeenCalledTimes(2);
+  act(() => root!.unmount());
+  root = undefined;
+  await act(async () => finish());
+  expect(calls.approve).not.toHaveBeenCalled();
+  expect(calls.mark).not.toHaveBeenCalled();
 });
 
 it("refuses a project key without calling the server", () => {

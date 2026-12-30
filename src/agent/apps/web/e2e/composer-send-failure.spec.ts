@@ -49,6 +49,54 @@ test("a failed send keeps the message and its attachment in the composer", async
   await expect(page.getByTestId("composer-error")).toBeHidden();
 });
 
+test("an interrupted upload keeps its identity after a visit to Tasks", async ({
+  page,
+}, testInfo) => {
+  const composer = await openComposer(page, "upload-retry");
+  const uploads: { key: string; id: string }[] = [];
+  const sent: string[][] = [];
+  await page.route("**/rpc/artifacts/create", async (route) => {
+    const response = await route.fetch();
+    expect(response.ok()).toBe(true);
+    uploads.push({
+      key: route.request().postDataJSON().json.clientNonce,
+      id: (await response.json()).json.id,
+    });
+    if (uploads.length === 1) await route.abort("internetdisconnected");
+    else await route.fulfill({ response });
+  });
+  page.on("request", (request) => {
+    if (request.url().endsWith("/rpc/threads/send"))
+      sent.push(request.postDataJSON().json.artifactIds);
+  });
+  await page.locator('.rk-composer input[type="file"]').setInputFiles({
+    name: "minutes.txt",
+    mimeType: "text/plain",
+    buffer: Buffer.from("Team minutes"),
+  });
+  const text = "Summarize the meeting";
+  await composer.fill(text);
+  await composer.press("Enter");
+  await expect(page.getByTestId("composer-error")).toBeVisible();
+  await expect(composer).toHaveValue(text);
+  await page
+    .getByTestId("workspace-rail")
+    .getByRole("button", { name: "Tasks", exact: true })
+    .click();
+  await page.getByTestId("tasks-workspace").getByRole("button", { name: "Back to chat" }).click();
+  await expect(composer).toHaveValue(text);
+  const remove = page.getByRole("button", { name: "Remove minutes.txt" });
+  await expect(remove).toBeVisible();
+  expect(sent).toEqual([]);
+  await captureScreenshot(page, testInfo, "attachment-after-return");
+  await composer.press("Enter");
+  await expect(remove).toBeHidden();
+  expect(uploads).toHaveLength(2);
+  expect(uploads[0]?.key).toBeTruthy();
+  expect(uploads[1]).toEqual(uploads[0]);
+  expect(sent).toEqual([[uploads[0]?.id]]);
+});
+
 test("the missing-model send error opens model settings", async ({ page }, testInfo) => {
   const composer = await openComposer(page, "send-needs-model");
   await page.route("**/rpc/threads/send", (route) =>
@@ -74,11 +122,9 @@ test("the missing-model send error opens model settings", async ({ page }, testI
   await link.click();
   const settings = page.getByTestId("bot-settings");
   await expect(settings).toBeVisible();
-  await expect(settings.getByRole("button", { name: "Advanced", exact: true })).toHaveAttribute(
-    "aria-expanded",
-    "true",
-  );
-  await expect(settings.getByRole("combobox", { name: "Model", exact: true })).toBeFocused();
+  const model = settings.getByTestId("bot-model-settings").getByLabel("Model", { exact: true });
+  await expect(model).toBeVisible();
+  await expect(model).toBeFocused();
   await page.getByRole("button", { name: "Close panel", exact: true }).click();
   await expect(settings).toBeHidden();
   await expect(composer).toHaveValue("what can you do?");
@@ -176,6 +222,15 @@ for (const target of ["bot", "group"] as const) {
   test(`an unchanged ${target} retry after a lost response creates only one message`, async ({
     page,
   }) => {
+    // Withhold the subscription too. An independent, durable echo would make a retry unnecessary.
+    let resume = () => {};
+    const paused = new Promise<void>((resolve) => {
+      resume = resolve;
+    });
+    await page.route("**/rpc/threads/subscribe", async (route) => {
+      await paused;
+      await route.continue();
+    });
     const composer = await openComposer(page, `send-lost-${target}`);
     const botId = activeBotId(page);
     const threadTarget =
@@ -203,15 +258,19 @@ for (const target of ["bot", "group"] as const) {
       if (nonces.length === 1) await route.abort("internetdisconnected");
       else await route.fulfill({ response });
     });
-    await composer.fill("retry after a lost response");
-    await composer.press("Enter");
-    await expect(page.getByTestId("composer-error")).toBeVisible();
-    await expect(composer).toHaveValue("retry after a lost response");
-    const retryResponse = page.waitForResponse(
-      (response) => response.url().includes("/rpc/threads/send") && response.ok(),
-    );
-    await composer.press("Enter");
-    await retryResponse;
+    try {
+      await composer.fill("retry after a lost response");
+      await composer.press("Enter");
+      await expect(page.getByTestId("composer-error")).toBeVisible();
+      await expect(composer).toHaveValue("retry after a lost response");
+      const retryResponse = page.waitForResponse(
+        (response) => response.url().includes("/rpc/threads/send") && response.ok(),
+      );
+      await composer.press("Enter");
+      await retryResponse;
+    } finally {
+      resume();
+    }
     await expect(page.getByTestId("composer-error")).toBeHidden();
     expect(nonces).toHaveLength(2);
     expect(nonces[1]).toBe(nonces[0]);
@@ -228,6 +287,37 @@ for (const target of ["bot", "group"] as const) {
     ).toHaveLength(1);
   });
 }
+
+test("a durable echo confirms the message even when its HTTP response is lost", async ({
+  page,
+}) => {
+  const composer = await openComposer(page, "send-echo-first");
+  const text = "already delivered by the subscription";
+  const transcript = page.getByTestId("transcript");
+  let attempts = 0;
+  await page.route("**/rpc/threads/send", async (route) => {
+    attempts++;
+    const response = await route.fetch();
+    expect(response.ok()).toBe(true);
+    const { messageId } = (await response.json()).json;
+    await expect(transcript.locator(`[data-message-id="${messageId}"]`)).toContainText(text);
+    await route.abort("internetdisconnected");
+  });
+  const lost = page.waitForEvent("requestfailed", (request) =>
+    request.url().endsWith("/rpc/threads/send"),
+  );
+  await composer.fill(text);
+  await composer.press("Enter");
+  await lost;
+  await expect(transcript.getByText(text, { exact: true })).toHaveCount(1);
+  await expect(page.getByTestId("pending-message")).toHaveCount(0);
+  await expect(page.getByTestId("composer-error")).toBeHidden();
+  await expect(composer).toHaveValue("");
+  await page.reload();
+  await expect(transcript.getByText(text, { exact: true })).toHaveCount(1);
+  await expect(composer).toHaveValue("");
+  expect(attempts).toBe(1);
+});
 
 test("an unchanged routine retry after a lost response reuses the run", async ({ page }) => {
   const composer = await openComposer(page, "send-lost-routine");
@@ -261,10 +351,16 @@ test("an unchanged routine retry after a lost response reuses the run", async ({
 
 test("an accepted send clears recovered text after returning to the thread", async ({ page }) => {
   await openComposer(page, "pending-return");
+  const id = activeBotId(page);
+  const initial = (await rpc<{ id: string; name: string }[]>(page, "bots/list", {})).find(
+    (bot) => bot.id === id,
+  );
+  if (!initial) throw new Error("Missing first Mico");
   await createNamedBot(page, "Other thread");
-  const sidebar = page.locator("aside").first();
-  await sidebar.getByRole("button", { name: /^Chief/ }).click();
-  const composer = page.getByRole("combobox", { name: "Message Chief", exact: true });
+  const sidebar = page.getByTestId("bots-sidebar");
+  const original = sidebar.getByText(initial.name, { exact: true }).first();
+  await original.click();
+  const composer = page.getByRole("combobox", { name: `Message ${initial.name}`, exact: true });
   let releaseSend = () => {};
   const released = new Promise<void>((resolve) => {
     releaseSend = resolve;
@@ -278,8 +374,8 @@ test("an accepted send clears recovered text after returning to the thread", asy
   await composer.press("Enter");
   await request;
   await expect(composer).toHaveValue("");
-  await sidebar.getByRole("button", { name: /^Other thread/ }).click();
-  await sidebar.getByRole("button", { name: /^Chief/ }).click();
+  await sidebar.getByText("Other thread", { exact: true }).first().click();
+  await original.click();
   await expect(composer).toHaveValue("pending accepted message");
   releaseSend();
   await expect(composer).toHaveValue("");

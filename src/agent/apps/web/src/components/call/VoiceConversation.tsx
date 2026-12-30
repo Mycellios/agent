@@ -70,7 +70,7 @@ export function VoiceConversation({ pickup, reveal = 0, hidden = false, closing 
   const abort = useRef(new AbortController());
   const openingFeed = useRef<AbortController | null>(null);
   const spoken = useRef("");
-  const preparing = useRef(false);
+  const preparing = useRef<Promise<unknown> | null>(null);
   const preparationTimer = useRef<ReturnType<typeof setInterval> | undefined>(undefined);
   const seen = useRef(new Set<string>());
   const native = desktopBridge()?.localVoice;
@@ -153,10 +153,24 @@ export function VoiceConversation({ pickup, reveal = 0, hidden = false, closing 
   const networkReplies = Boolean(accountId && preferences.networkSpeechAccount === accountId);
   const antseedReplies = networkReplies && preferences.networkAntseedSpeechAccount === accountId;
   const localReplies = !networkReplies && preferences.speechEngine === "local";
-  const modelsReady = (status: LocalVoiceStatus | null) => localReplies
-    ? (networkDictation ? Boolean(status?.models?.tts.ready ?? status?.ready) : status?.ready === true)
-    : canCapture || Boolean(status?.models?.asr.ready ?? status?.ready);
-  const refresh = async () => { if (native) { const status = await native.status(); if (alive.current) setModel(status); } };
+  const modelsReady = (status: LocalVoiceStatus | null) =>
+    localReplies
+      ? networkDictation
+        ? Boolean(status?.models?.tts.ready ?? status?.ready)
+        : status?.ready === true
+      : canCapture || Boolean(status?.models?.asr.ready ?? status?.ready);
+  const currentStandard = (own: number) =>
+    alive.current && !wantsLive.current && generation.current === own;
+  const refresh = async (own: number) => {
+    if (!native || !currentStandard(own)) return;
+    const status = await native.status();
+    if (currentStandard(own)) setModel(status);
+    return status;
+  };
+  function stopPreparationPolling() {
+    clearInterval(preparationTimer.current);
+    preparationTimer.current = undefined;
+  }
   useEffect(() => {
     alive.current = true;
     const opener = document.activeElement;
@@ -198,7 +212,7 @@ export function VoiceConversation({ pickup, reveal = 0, hidden = false, closing 
       if (!alive.current) return;
       generation.current++;
       live.current?.close(); live.current = null;
-      clearInterval(preparationTimer.current);
+      stopPreparationPolling();
       clearTimeout(retryTimer.current);
       connecting.current?.abort();
       alive.current = false; enabled.current = false; generation.current++; abort.current.abort(); openingFeed.current?.abort();
@@ -228,11 +242,18 @@ export function VoiceConversation({ pickup, reveal = 0, hidden = false, closing 
     else void startTurnBased();
   }, [realtime]);
   async function startTurnBased() {
+    const own = ++generation.current;
     try {
-      if (native) { const status = await native.status(); if (!alive.current) return; setModel(status); if (modelsReady(status)) await start(); else setPhase("ready"); }
-      else if (canCapture) await start();
+      if (native) {
+        const status = await refresh(own);
+        if (!status || !currentStandard(own)) return;
+        if (modelsReady(status)) await start();
+        else setPhase("ready");
+      } else if (canCapture) await start();
       else setPhase("ready");
-    } catch { if (alive.current) setError(t`Could not check local voice. Try again.`); }
+    } catch {
+      if (currentStandard(own)) setError(t`Could not check local voice. Try again.`);
+    }
   }
   /** The pill's own switch: change between live and standard voice without closing. */
   function toggleLive() {
@@ -286,6 +307,7 @@ export function VoiceConversation({ pickup, reveal = 0, hidden = false, closing 
     return t`Live voice could not connect.`;
   }
   async function startLive() {
+    stopPreparationPolling();
     setPhase("starting"); setHint(null); setError(null); setReconnecting(false); setNearLimit(false);
     const own = ++generation.current;
     let interruptibleLine = false;
@@ -616,7 +638,7 @@ export function VoiceConversation({ pickup, reveal = 0, hidden = false, closing 
     }
   }
   async function start() {
-    if (!alive.current) return;
+    if (!alive.current || wantsLive.current) return;
     const own = ++generation.current;
     retries.current = 0;
     setError(null); setPhase("starting"); endCall();
@@ -630,19 +652,32 @@ export function VoiceConversation({ pickup, reveal = 0, hidden = false, closing 
     } catch { if (alive.current && own === generation.current) stopWithError(t`Could not open this chat for voice. Try again.`); }
   }
   async function prepare() {
-    if (!native || preparing.current) return;
-    preparing.current = true;
+    if (!native || !alive.current || wantsLive.current || preparationTimer.current !== undefined)
+      return;
+    const own = ++generation.current;
     setPhase("preparing"); setError(null);
-    preparationTimer.current = setInterval(() => void refresh().catch(() => {}), 1000);
+    const timer = setInterval(() => void refresh(own).catch(() => {}), 1000);
+    preparationTimer.current = timer;
     try {
-      if (networkDictation && localReplies && native.prepareModel) await native.prepareModel("tts");
-      else if (!localReplies && native.prepareModel) await native.prepareModel("asr");
-      else await native.prepare();
-      await refresh();
-      if (alive.current) await start();
+      // Returning to standard voice can reuse a download, never its previous permission to listen.
+      preparing.current ??= (
+        networkDictation && localReplies && native.prepareModel
+          ? native.prepareModel("tts")
+          : !localReplies && native.prepareModel
+            ? native.prepareModel("asr")
+            : native.prepare()
+      ).finally(() => {
+        preparing.current = null;
+      });
+      await preparing.current;
+      if (!currentStandard(own)) return;
+      await refresh(own);
+      if (currentStandard(own)) await start();
+    } catch {
+      if (currentStandard(own)) stopWithError(t`Could not prepare local voice. Try again.`);
+    } finally {
+      if (preparationTimer.current === timer) stopPreparationPolling();
     }
-    catch { if (alive.current) stopWithError(t`Could not prepare local voice. Try again.`); }
-    finally { clearInterval(preparationTimer.current); preparationTimer.current = undefined; preparing.current = false; }
   }
   // While live (or connecting to it) nothing on this PC is needed.
   const waitingForStatus = !group && !realtime;
@@ -653,8 +688,37 @@ export function VoiceConversation({ pickup, reveal = 0, hidden = false, closing 
   const download = localReplies ? model : model?.models?.asr ?? model;
   const listening = phase === "listening" && !muted;
   const audible = listening || phase === "speaking";
-  function toggleMute() { mute.current = !mute.current; setMuted(mute.current); if (live.current) { live.current.setMuted(mute.current); return; } if (retryLive || waitingForStatus || (wantsLive.current && phase === "starting")) return; silence(); if (!mute.current) void listen(); }
-  const status = phase === "listening" ? (muted ? t`Microphone off` : t`Listening`) : phase === "speaking" ? t`Speaking` : phase === "thinking" ? t`Thinking` : phase === "preparing" ? t`Preparing local voice…` : phase === "starting" ? t`Starting voice…` : t`Voice`;
+  function toggleMute() {
+    mute.current = !mute.current;
+    setMuted(mute.current);
+    if (live.current) {
+      live.current.setMuted(mute.current);
+      return;
+    }
+    if (
+      !enabled.current ||
+      retryLive ||
+      waitingForStatus ||
+      (wantsLive.current && phase === "starting")
+    )
+      return;
+    silence();
+    if (!mute.current) void listen();
+  }
+  const status =
+    phase === "listening"
+      ? muted
+        ? t`Microphone off`
+        : t`Listening`
+      : phase === "speaking"
+        ? t`Speaking`
+        : phase === "thinking"
+          ? t`Thinking`
+          : phase === "preparing"
+            ? t`Preparing local voice…`
+            : phase === "starting"
+              ? t`Starting voice…`
+              : t`Voice`;
   const downloaded = download?.total ? Math.min(1, (download.downloaded ?? 0) / download.total) : 0;
   const note = needsModels && phase !== "preparing"
     ? (localReplies ? t`Parakeet and Supertonic 3. Download once, then process audio on this computer without credits.` : t`Download Parakeet to transcribe on this computer.`)

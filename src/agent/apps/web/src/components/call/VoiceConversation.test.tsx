@@ -242,11 +242,89 @@ it("prepares local models once and never starts the microphone after the panel c
   const activate=[...host.querySelectorAll("button")].find(b=>b.textContent==="Activate local voice")!;
   await act(async()=>{activate.click();activate.click();}); expect(prepare).toHaveBeenCalledOnce();
   await act(async()=>root!.unmount());root=undefined;
+  native.status.mockClear();
   await act(async()=>complete()); expect(get).not.toHaveBeenCalled(); expect(audio.listen).not.toHaveBeenCalled();
+  expect(native.status).not.toHaveBeenCalled();
   expect(native.stop).toHaveBeenCalled();
  } finally {delete window.mycelliosDesktop;}
 });
 
+it.each(["status", "failed status", "prepare", "refresh", "failed prepare"] as const)(
+  "keeps live voice in control after a mode switch (local %s)",
+  async (stage) => {
+    vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => Response.json({ enabled: true, payer: "credits", qwen: true })),
+    );
+    const ready = { ready: true, preparing: false, downloaded: 200, total: 200 };
+    const checking = stage.endsWith("status");
+    let finish!: () => void;
+    const pending = new Promise<typeof ready>((resolve, reject) => {
+      finish = () =>
+        stage.startsWith("failed") ? reject(new Error("Local voice stopped")) : resolve(ready);
+    });
+    const status = vi.fn().mockResolvedValue(ready);
+    const prepare = vi.fn().mockResolvedValue(undefined);
+    if (!checking) status.mockResolvedValueOnce({ ...ready, ready: false, downloaded: 0 });
+    if (checking || stage === "refresh") status.mockReturnValueOnce(pending);
+    else prepare.mockReturnValueOnce(pending);
+    vi.stubGlobal("mycelliosDesktop", {
+      localVoice: { status, prepare, stop: vi.fn(async () => {}) },
+    });
+    const controller = { setMuted: vi.fn(), close: vi.fn() };
+    realtime.connect.mockResolvedValueOnce(controller);
+    const get = vi.fn().mockResolvedValue({ messages: [] });
+    const host = document.createElement("div");
+    root = createRoot(host);
+    setGeneralPreferences({ realtimeCalls: false });
+    try {
+      await act(async () =>
+        root!.render(
+          <VoiceConversation
+            rpc={{ threads: { get } } as unknown as RpcClient}
+            bot={{ id: "mico", name: "Mico", color: "#3F9F78" }}
+            onClose={() => {}}
+            onSettings={() => {}}
+          />,
+        ),
+      );
+      if (stage === "prepare") vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+      if (!checking) {
+        const activate = [...host.querySelectorAll("button")].find(
+          (b) => b.textContent === "Activate local voice",
+        )!;
+        await act(async () => activate.click());
+        expect(prepare).toHaveBeenCalledOnce();
+      }
+      await act(async () =>
+        host.querySelector<HTMLButtonElement>('[aria-label="Live voice"]')!.click(),
+      );
+      const hooks = realtime.connect.mock.calls[0]![0].hooks;
+      await act(async () => hooks.phase("speaking"));
+      expect(status).toHaveBeenCalled();
+      status.mockClear();
+      if (stage === "prepare")
+        await act(async () => {
+          await vi.advanceTimersByTimeAsync(1000);
+        });
+      await act(async () => finish());
+      expect(audio.listen).not.toHaveBeenCalled();
+      expect(get).not.toHaveBeenCalled();
+      expect(status).not.toHaveBeenCalled();
+      expect(host.querySelector("[role=alert]")).toBeNull();
+      expect(host.querySelector(".mico-live")?.getAttribute("data-phase")).toBe("speaking");
+      await act(async () => hooks.phase("listening"));
+      expect(host.querySelector(".mico-live")?.getAttribute("data-phase")).toBe("listening");
+      await act(async () => root!.unmount());
+      root = undefined;
+      expect(controller.close).toHaveBeenCalledOnce();
+    } finally {
+      vi.useRealTimers();
+      setGeneralPreferences({ realtimeCalls: false });
+    }
+  },
+);
 
 it.each([true, false])("reads confirmed text before completion without repeating it (AntSeed: %s)", async (antseed) => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);

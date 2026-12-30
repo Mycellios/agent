@@ -60,8 +60,7 @@ export function ComposioConnectCard({
   if (!app) return null;
 
   async function connect(key?: string) {
-    if (!app) return;
-    attempt.current?.abort();
+    if (!app || attempt.current) return;
     const controller = new AbortController();
     attempt.current = controller;
     setBusy(true);
@@ -75,9 +74,14 @@ export function ComposioConnectCard({
       const server = (await rpc.mcp.servers.list()).find(
         (item) => item.endpoint === app.endpoint && item.enabled,
       );
-      if (!server) throw new Error("Composio is not connected yet.");
+      if (controller.signal.aborted) return;
+      if (!server) throw new Error(t`Could not connect Composio`);
       // Pressing Connect on this card is the person's choice to let this Mico use Composio.
-      await rpc.mcp.assignments.approve({ botId, serverId: server.id, threadId });
+      await rpc.mcp.assignments.approve(
+        { botId, serverId: server.id, threadId },
+        { signal: controller.signal },
+      );
+      if (controller.signal.aborted) return;
       setAppKey("");
       setLocalStatus("connected");
       await rpc.onboarding

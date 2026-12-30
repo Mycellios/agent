@@ -13,8 +13,16 @@ import { ResponseStyleContext } from "../../lib/response-style";
 import { MessageHoverActions } from "./message-hover-actions";
 import { MessageView } from "./message-view";
 
+const appConnected = vi.hoisted(() => vi.fn(async () => ({ ok: true })));
 vi.mock("../../lib/rpc", () => ({
-  rpc: { artifacts: { get: () => new Promise(() => undefined) } },
+  rpc: {
+    artifacts: { get: () => new Promise(() => undefined) },
+    connections: {
+      begin: async () => ({ connectionId: "example", authorizationUrl: null }),
+      complete: async () => ({ status: "connected" }),
+    },
+    onboarding: { appConnected },
+  },
 }));
 
 vi.mock("@lingui/react/macro", () => ({
@@ -91,9 +99,6 @@ function renderMessage(
         onRefresh={vi.fn()}
         onBotChanged={vi.fn()}
         onAddRoutine={vi.fn()}
-        voiceReady={false}
-        speaking={false}
-        onSpeak={vi.fn()}
         onOpenComputer={vi.fn()}
         showToolActivity={options.showToolActivity ?? false}
         runEnded={options.runEnded}
@@ -112,6 +117,37 @@ function renderMessage(
   if (mention) act(() => mention.click());
   return { mention, onShowBot };
 }
+
+it("identifies an app card even when the message is outside the recent thread window", async () => {
+  renderMessage(
+    [
+      {
+        kind: "app_connect",
+        connectorId: "fixture",
+        provider: "fixture",
+        name: "Agenda",
+        description: "",
+        logo: null,
+        status: "pending",
+      },
+    ],
+    missingBot,
+    undefined,
+    { id: "old-card" },
+  );
+  const authorize = Array.from(container.querySelectorAll("button")).find(
+    (button) => button.textContent === "Authorize",
+  );
+  expect(authorize).toBeDefined();
+  await act(async () => authorize?.click());
+  expect(appConnected).toHaveBeenCalledWith({
+    botId: "parent",
+    threadId: "thread",
+    messageId: "old-card",
+    connectorId: "fixture",
+    provider: "fixture",
+  });
+});
 
 it("keeps the timestamp and the accessible note count in the reply actions", () => {
   const show = vi.fn();
@@ -400,9 +436,6 @@ function renderInRouter(message: ThreadMessage) {
             onRefresh={vi.fn()}
             onBotChanged={vi.fn()}
             onAddRoutine={vi.fn()}
-            voiceReady={false}
-            speaking={false}
-            onSpeak={vi.fn()}
             onOpenComputer={vi.fn()}
             showToolActivity={false}
             onReply={vi.fn()}

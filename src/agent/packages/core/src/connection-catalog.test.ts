@@ -5,6 +5,7 @@ import {
   connectCatalogItem,
   isCatalogItemConnected,
   nextCatalogAccountLabel,
+  startCatalogAttempt,
   waitForConnection,
 } from "./connection-catalog.js";
 
@@ -37,6 +38,19 @@ describe("connection catalog", () => {
   it("numbers additional accounts", () => {
     expect(nextCatalogAccountLabel([], item)).toBe("Gmail");
     expect(nextCatalogAccountLabel([account("a", "connected")], item)).toBe("Gmail 2");
+  });
+
+  it("ignores the same pending app and allows another app or a retry after cancellation", () => {
+    const first = startCatalogAttempt(null, item)!;
+    expect(startCatalogAttempt(first, { ...item })).toBeNull();
+    expect(first.controller.signal.aborted).toBe(false);
+    const next = startCatalogAttempt(first, { ...item, connectorId: "other" })!;
+    expect(first.controller.signal.aborted).toBe(true);
+    expect(next.controller.signal.aborted).toBe(false);
+    next.controller.abort();
+    const retry = startCatalogAttempt(next, { ...item, connectorId: "other" })!;
+    expect(retry.key).toBe(next.key);
+    expect(retry.controller.signal.aborted).toBe(false);
   });
 
   it("opens authorization and resolves once the connection completes", async () => {

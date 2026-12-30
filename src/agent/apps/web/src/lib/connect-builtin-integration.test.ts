@@ -19,6 +19,35 @@ it("does not approve or report a cancelled or failed connection as connected", a
  auth.mockResolvedValue("connected"); servers.test.mockResolvedValue({ health: { status: "error", message: "Connection failed" } });
  await expect(connectBuiltinIntegration(app, client, undefined, auth)).rejects.toThrow("Connection failed");
 });
+it("does not register an account after the person leaves while the list is loading", async () => {
+  const app = BUILTIN_INTEGRATIONS.find((item) => item.slug === "linear")!;
+  const controller = new AbortController();
+  const result = connectBuiltinIntegration(app, client, undefined, auth, {
+    signal: controller.signal,
+  });
+  controller.abort();
+  expect(await result).toBe(false);
+  expect(servers.create).not.toHaveBeenCalled();
+  expect(servers.update).not.toHaveBeenCalled();
+  expect(auth).not.toHaveBeenCalled();
+});
+
+it("stops before testing if the person cancels while the sign-in result is pending", async () => {
+  const app = BUILTIN_INTEGRATIONS.find((item) => item.slug === "linear")!;
+  const controller = new AbortController();
+  auth.mockImplementationOnce(async () => {
+    controller.abort();
+    return "connected";
+  });
+  const result = await connectBuiltinIntegration(app, client, undefined, auth, {
+    signal: controller.signal,
+    addAccount: true,
+  });
+  expect(result).toBe(false);
+  expect(servers.test).not.toHaveBeenCalled();
+  expect(servers.remove).toHaveBeenCalledExactlyOnceWith({ id: "owned" });
+});
+
 it("reuses the existing app and sends keys only through the encrypted server configuration", async () => {
  const app = BUILTIN_INTEGRATIONS.find(app => app.slug === "github")!;
  await expect(connectBuiltinIntegration(app, client, undefined, auth)).rejects.toThrow("API key"); expect(servers.create).not.toHaveBeenCalled();

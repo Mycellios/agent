@@ -1,4 +1,5 @@
 import { canAutomaticallyUseCohere, type LocalDictationOptions } from "@mycellios/contracts";
+import { microphoneAccessDenied, microphoneAccessMessage } from "./microphone-access.js";
 import { desktopBridge } from "./desktop";
 import { authClient } from "./auth";
 import { speaker } from "./tts";
@@ -603,6 +604,11 @@ export class Dictation {
     rec.onerror = (event) => {
       if (!live || this.token !== mine) return;
       if (event.error === "aborted" || event.error === "no-speech" || this.finishingSpeech) return;
+      if (event.error === "not-allowed") {
+        live = false;
+        this.denyCapture(mine);
+        return;
+      }
       if (webSpeechNeedsServerFallback(event.error, transcribe)) {
         live = false;
         this.fallbackToServer(rec, mine, mode, endpointMs, spaceId);
@@ -735,7 +741,8 @@ export class Dictation {
         audio: { echoCancellation: true, noiseSuppression: true },
       });
     } catch (error) {
-      this.failListening(mine, errorText(error, "Microphone failed"));
+      if (microphoneAccessDenied(error)) this.denyCapture(mine);
+      else this.failListening(mine, errorText(error, "Microphone failed"));
       return;
     }
     if (this.token !== mine) {
@@ -1377,6 +1384,13 @@ export class Dictation {
       clearInterval(timer);
     }
     return this.token === mine;
+  }
+
+  private denyCapture(mine: number) {
+    if (this.token !== mine) return;
+    // A prefix retained during a fallback is not a completed utterance after denial.
+    this.stop("cancel");
+    this.set({ ...IDLE, error: microphoneAccessMessage() });
   }
 
   private failListening(mine: number, message: string, showError = false) {

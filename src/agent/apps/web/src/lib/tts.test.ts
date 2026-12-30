@@ -53,6 +53,37 @@ describe("Speaker", () => {
     expect(localSpeak).not.toHaveBeenCalled();
   });
 
+  it("does not prefetch another billable reply clip after a provider failure", async () => {
+    const speaker = new Speaker();
+    const instance = speaker as unknown as {
+      prepare: () => Promise<string[]>;
+      render: (text: string) => Promise<Blob>;
+    };
+    vi.spyOn(instance, "prepare").mockResolvedValue(["first", "second"]);
+    const render = vi.spyOn(instance, "render").mockRejectedValue(new Error("No credit"));
+    await expect(
+      speaker.speak("reply", { readReply: true, messageId: "m1" }),
+    ).resolves.toBeTruthy();
+    expect(render).toHaveBeenCalledTimes(1);
+    expect(speaker.readingMessageId).toBeUndefined();
+  });
+
+  it("closing a chat cannot stop another source sharing the speaker", async () => {
+    const speaker = new Speaker();
+    vi.spyOn(
+      speaker as unknown as { prepare: () => Promise<string[]> },
+      "prepare",
+    ).mockImplementation(() => new Promise<string[]>(() => {}));
+    const first = speaker.speak("read", { readReply: true, messageId: "reply" });
+    expect(speaker.readingMessageId).toBe("reply");
+    const call = speaker.speak("call", { messageId: "call-turn" });
+    await first;
+    speaker.stopReading();
+    expect(speaker.state).toMatchObject({ status: "preparing", messageId: "call-turn" });
+    speaker.stop();
+    await call;
+  });
+
   it("reads manually with a device voice and makes no network request", async () => {
     const fetchMock = vi.fn();
     const cancel = vi.fn();
@@ -403,8 +434,9 @@ it.each([false, true])("waits for installed voices on first use (hang up: %s)", 
   vi.stubGlobal("SpeechSynthesisUtterance", class {});
   vi.stubGlobal("window", { speechSynthesis: synth });
   const speaker = new Speaker();
-  const pending = speaker.speak("Hola", { browser: true });
-  if (hangUp) speaker.stop();
+  const pending = speaker.speak("Hola", { browser: true, readReply: true, messageId: "cold" });
+  expect(speaker.readingMessageId).toBe("cold");
+  if (hangUp) speaker.stopReading();
   synth.dispatchEvent(new Event("voiceschanged"));
   await expect(pending).resolves.toBeUndefined();
   expect(synth.speak).toHaveBeenCalledTimes(hangUp ? 0 : 1);

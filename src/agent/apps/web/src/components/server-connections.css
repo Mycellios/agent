@@ -1,13 +1,83 @@
-.rk-server-mark { display:inline-block; width:16px; height:16px; flex-shrink:0; border-radius:5px; background:#476b5c; }
-.rk-server-settings { display:grid; grid-template-columns:240px minmax(0,1fr); width:min(1080px,calc(100vw - 40px)); max-width:none; height:min(740px,calc(100dvh - 48px)); gap:0; padding:0; overflow:hidden; }
-.rk-server-settings-nav { padding:20px 12px; background:var(--sidebar); border-inline-end:1px solid var(--border); overflow:auto; }
-.rk-server-settings-nav [aria-current=page] { background:var(--accent); }
-.rk-server-settings-body { display:flex; flex-direction:column; min-width:0; min-height:0; }
-.rk-server-settings-scroll { padding:32px clamp(20px,4vw,60px); overflow:auto; }
-.rk-server-swatch { width:24px; height:24px; border-radius:50%; border:3px solid transparent; background-clip:padding-box; }
-.rk-server-swatch[aria-pressed=true] { box-shadow:0 0 0 1px var(--foreground); }
+.rk-server-mark {
+  display: inline-block;
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+  border-radius: 5px;
+  background: #476b5c;
+}
+.rk-server-settings {
+  display: grid;
+  grid-template-columns: 240px minmax(0, 1fr);
+  width: min(1080px, calc(100vw - 40px));
+  max-width: none;
+  height: min(740px, calc(100dvh - 48px));
+  gap: 0;
+  padding: 0;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+.rk-server-settings-nav {
+  min-width: 0;
+  padding: 20px 12px;
+  background: var(--sidebar);
+  border-inline-end: 1px solid var(--border);
+  overflow: auto;
+}
+.rk-server-settings-nav [data-slot="dialog-title"] {
+  overflow-wrap: anywhere;
+}
+.rk-server-settings-nav [aria-current="page"] {
+  background: var(--accent);
+}
+.rk-server-settings-body {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+.rk-server-settings-scroll {
+  padding: 32px clamp(20px, 4vw, 60px);
+  overflow: auto;
+}
+.rk-server-strip button {
+  flex-shrink: 0;
+}
+.rk-server-actions button,
+.rk-server-settings-nav nav button,
+.rk-server-settings .rk-setting-control > button:not(:where(.rk-notification-settings *)) {
+  height: auto;
+  min-height: 32px;
+  max-width: 100%;
+  white-space: normal;
+}
+/* Wrap whole targets. The global theme suppresses focus outlines and shadows. */
+.rk-server-settings .rk-settings-swatches {
+  display: flex;
+  flex-wrap: wrap;
+  width: fit-content;
+}
+.rk-server-settings .rk-settings-swatches button {
+  flex: none;
+}
+.rk-server-settings .rk-settings-swatches button:focus-visible {
+  background: var(--foreground);
+}
+.rk-server-settings :is(.rk-server-settings-nav, header, .rk-server-actions) button:focus-visible {
+  color:var(--foreground); background:color-mix(in srgb, var(--foreground) 16%, var(--background));
+}
+@media (max-width:640px), (hover:none), (any-pointer:coarse) {
+  .rk-server-settings .rk-settings-swatches { gap:4px; }
+  .rk-server-settings :is([data-slot=button], [data-slot=input]):not(.rk-notification-settings *) {
+    min-width:44px; min-height:44px;
+  }
+}
+@media (prefers-reduced-motion:reduce) {
+  .rk-server-settings :is([data-slot=button], [data-slot=input]):not(.rk-notification-settings *) {
+    translate:none; transition:none;
+  }
+}
 .rk-server-strip { display:flex; flex-direction:column; align-items:center; gap:4px; max-height:240px; overflow:auto; padding:4px 0; }
-.rk-server-strip button { flex-shrink:0; }
 .rk-server-row { display:flex; align-items:center; gap:8px; min-height:34px; padding-inline:12px 4px; border-radius:6px; }
 .rk-server-row:not([data-current]) { padding-inline-start:0; }
 .rk-server-row:not([data-current]):hover { background:var(--accent); }
@@ -22,9 +92,9 @@
 .rk-mobile-servers .rk-server-options { width:44px; opacity:1; }
 .rk-mobile-servers :is(.rk-server-options, .rk-server-switch):focus-visible { background:var(--accent); color:var(--foreground); }
 @media(max-width:640px) {
-  .rk-server-settings { width:calc(100vw - 16px); height:calc(100dvh - 24px); grid-template-columns:1fr; grid-template-rows:auto minmax(0,1fr); }
+  .rk-server-settings { width:calc(100vw - 16px); height:calc(100dvh - 24px); grid-template-columns:minmax(0,1fr); grid-template-rows:fit-content(45%) minmax(0,1fr); }
   .rk-server-settings-nav { padding:12px; border-inline-end:0; border-bottom:1px solid var(--border); }
-  .rk-server-settings-nav nav { display:flex; gap:4px; overflow:auto; }
-  .rk-server-settings-nav nav button { width:auto; flex-shrink:0; }
+  .rk-server-settings-nav nav { display:flex; flex-wrap:wrap; gap:4px; }
+  .rk-server-settings-nav nav button { width:auto; }
   .rk-server-settings-scroll { padding:20px; }
 }

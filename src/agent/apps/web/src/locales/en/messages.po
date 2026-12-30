@@ -8927,8 +8927,8 @@ msgid "Open development"
 msgstr "Open development"
 
 #: components/HelpMenu.tsx
-msgid "Open Discord"
-msgstr "Open Discord"
+msgid "Mycellios on Telegram"
+msgstr "Mycellios on Telegram"
 
 #: components/ReviewWorkspacePanel.tsx
 msgid "Open in browser"
@@ -22567,3 +22567,67 @@ msgstr "Check the installed version and available updates."
 #: src/pages/settings/section-description.ts
 msgid "Inspect recent runs to troubleshoot issues."
 msgstr "Inspect recent runs to troubleshoot issues."
+
+#: src/components/composer/AttachmentFeedback.tsx
+msgid "Added {accepted} of {total}."
+msgstr "Added {accepted} of {total}."
+
+#: src/components/composer/AttachmentFeedback.tsx
+msgid "{0} (empty file)"
+msgstr "{0} (empty file)"
+
+#: src/components/composer/AttachmentFeedback.tsx
+msgid "{0} (use a name of 1 to {ARTIFACT_NAME_MAX_LENGTH} characters)"
+msgstr "{0} (use a name of 1 to {ARTIFACT_NAME_MAX_LENGTH} characters)"
+
+#: src/components/composer/AttachmentFeedback.tsx
+msgid "These files were skipped"
+msgstr "These files were skipped"
+
+#: src/pages/tasks/use-task-inbox.ts
+msgid "This browser could not save your draft."
+msgstr "This browser could not save your draft."
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "Could not upload the file. Try again."
+msgstr "Could not upload the file. Try again."
+
+#: src/pages/Onboarding.tsx
+msgid "Could not load your account and Micos. Check your connection and try again."
+msgstr "Could not load your account and Micos. Check your connection and try again."
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Orange"
+msgstr "Orange"
+
+#: src/components/composer/AttachmentFeedback.tsx
+msgid "{0} (max {maxCount} attachments)"
+msgstr "{0} (max {maxCount} attachments)"
+
+#: src/pages/tasks/TaskComposer.tsx
+msgid "Upload files to {target}"
+msgstr "Upload files to {target}"
+
+#: src/components/composer/AttachmentFeedback.tsx
+msgid "{0} (not uploaded)"
+msgstr "{0} (not uploaded)"
+
+#: src/lib/tts.ts
+msgid "No device voice is available. You can still read the reply."
+msgstr "No device voice is available. You can still read the reply."
+
+#: src/lib/tts.ts
+msgid "The device could not read this reply."
+msgstr "The device could not read this reply."
+
+#: src/pages/Auth.tsx
+msgid "Create your account and get {SPORE_WELCOME_REWARD} Spore and 0.20 Credits."
+msgstr "Create your account and get {SPORE_WELCOME_REWARD} Spore and 0.20 Credits."
+
+#: src/pages/Auth.tsx
+msgid "Your data is used only to provide Mycellios. We never sell it."
+msgstr "Your data is used only to provide Mycellios. We never sell it."
+
+#: src/pages/Auth.tsx
+msgid "By continuing, you accept the <0>Terms of Service</0> and confirm you have read the <1>Privacy Policy</1>."
+msgstr "By continuing, you accept the <0>Terms of Service</0> and confirm you have read the <1>Privacy Policy</1>."

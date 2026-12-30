@@ -114,6 +114,53 @@ describe("call session", () => {
     vi.useRealTimers();
   });
 
+  it("waits for an explicit unmute after the browser denies the pickup probe", async () => {
+    vi.mocked(pickUp).mockResolvedValueOnce("denied");
+    await answeredCall({ botId: "call-bot", botName: "Ada", transcribe: true });
+    expect(getSnapshot()).toMatchObject({
+      muted: true,
+      microphoneError: expect.stringContaining("permission"),
+    });
+    expect(listen).not.toHaveBeenCalled();
+    expect(connectRealtime).not.toHaveBeenCalled();
+    toggleMute();
+    await flushMicrotasks();
+    expect(listen).toHaveBeenCalledOnce();
+    expect(getSnapshot()?.microphoneError).toBeUndefined();
+    expect(getSnapshot()?.openingMicrophone).toBe(true);
+    listen.mock.calls.at(-1)?.[0]?.onReady?.();
+    expect(getSnapshot()?.openingMicrophone).toBe(false);
+  });
+
+  it("does not start the paid voice transport after a denied probe", async () => {
+    preferences.realtimeCalls = true;
+    vi.mocked(pickUp).mockResolvedValueOnce("denied");
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        Response.json({
+          enabled: true,
+          payer: "credits",
+          qwen: true,
+          maxMinutes: 30,
+        }),
+      ),
+    );
+    const onManagedPickup = vi.fn();
+    try {
+      startCall({ botId: "call-bot", botName: "Ada", onManagedPickup });
+      await vi.advanceTimersByTimeAsync(0);
+      expect(onManagedPickup).not.toHaveBeenCalled();
+      expect(listen).not.toHaveBeenCalled();
+      expect(connectRealtime).not.toHaveBeenCalled();
+      endCall();
+      await answeredCall({ botId: "other", botName: "Ana" });
+      expect(onManagedPickup).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("starts listening for the bot on the call", async () => {
     await answeredCall({ botId: "call-bot", botName: "Ada", transcribe: true });
     await Promise.resolve();
@@ -134,15 +181,18 @@ describe("call session", () => {
     const error = "The browser keeps dropping the microphone. Start dictation again to retry.";
     watcher?.({ status: "idle", transcript: "", error });
 
-    expect(getSnapshot()?.caption).toBe(error);
+    expect(getSnapshot()).toMatchObject({ muted: true, microphoneError: error });
     await vi.advanceTimersByTimeAsync(5_000);
     expect(listen).toHaveBeenCalledOnce();
     expect(send).not.toHaveBeenCalled();
 
-    // Playback requests the microphone again without resetting its guard first.
+    // Playback cannot reopen a failed capture. Only the caller can.
     const speech = vi.mocked(speaker.subscribe).mock.calls.at(-1)?.[0];
     speech?.({ status: "speaking", caption: "Are you there?" });
     await Promise.resolve();
+    expect(listen).toHaveBeenCalledOnce();
+    expect(getSnapshot()?.microphoneError).toBe(error);
+    toggleMute();
     expect(listen).toHaveBeenCalledTimes(2);
   });
 
@@ -233,6 +283,20 @@ describe("call session", () => {
       await waitingApproval();
       await heard("No, mejor no.");
       expect(answer).toHaveBeenCalledWith(expect.objectContaining({ answer: "deny" }));
+    });
+
+    it("reads the resumed reply without repeating the approval it just answered", async () => {
+      await waitingApproval();
+      await heard("yes");
+      expect(answer).toHaveBeenCalledWith(expect.objectContaining({ answer: "allow" }));
+      expect(speak).not.toHaveBeenCalled();
+
+      getThread.mockResolvedValue(snapshot([botMessage("sent", "Sent to Ana.")]) as never);
+      await vi.mocked(runThreadSubscription).mock.calls.at(-1)![0].refresh();
+      expect(speak).toHaveBeenCalledExactlyOnceWith(
+        "Sent to Ana.",
+        expect.objectContaining({ messageId: "sent" }),
+      );
     });
 
     it.each([["Always allow"], ["sí, pero antes dime a quién"], ["Gracias por ver el vídeo"]])(
@@ -506,6 +570,36 @@ describe("call session", () => {
     expect(listen.mock.calls.length).toBe(listensAfter);
   });
 
+  it.each(["feed", "post-send"])(
+    "drops an old %s read after redialing the same Mico",
+    async (source) => {
+      const call = { botId: "call-bot", botName: "Ada" };
+      await answeredCall(call);
+      const stale = deferred<ThreadSnapshot>();
+      getThread.mockReturnValueOnce(stale.promise as never);
+      if (source === "feed") void vi.mocked(runThreadSubscription).mock.calls.at(-1)![0].refresh();
+      else await heard("First question");
+
+      endCall();
+      await answeredCall(call);
+      stale.resolve(snapshot([], runningRun));
+      await flushMicrotasks();
+      await heard("New question");
+      expect(send).toHaveBeenLastCalledWith(expect.objectContaining({ text: "New question" }));
+      expect(followUp).not.toHaveBeenCalled();
+    },
+  );
+
+  it("ignores a final transcript from the previous call to the same Mico", async () => {
+    const call = { botId: "call-bot", botName: "Ada" };
+    await answeredCall(call);
+    const previous = listen.mock.calls.at(-1)![0];
+    await answeredCall(call);
+    previous.onFinal("Old question");
+    await heard("New question");
+    expect(send).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ text: "New question" }));
+  });
+
   it("tags every message in one call with the same call id", async () => {
     await answeredCall({ botId: "call-bot", botName: "Ada", transcribe: false });
     await heard("book the flight");
@@ -516,6 +610,104 @@ describe("call session", () => {
     expect(nonces[0]?.startsWith("call:")).toBe(true);
     expect(callIdFromClientNonce(nonces[0])).toBe(callIdFromClientNonce(nonces[1]));
     expect(nonces[0]).not.toBe(nonces[1]);
+  });
+
+  it("waits for the accepted run and skips unrelated messages before and after it finishes", async () => {
+    await answeredCall({ botId: "call-bot", botName: "Ada" });
+    const feed = vi.mocked(runThreadSubscription).mock.calls.at(-1)![0];
+    const receipt = deferred<{ runId: string; taskId: string }>();
+    send.mockReturnValueOnce(receipt.promise as never);
+    const other = { ...botMessage("old", "Unrelated answer"), runId: "old-run" };
+    getThread.mockResolvedValue(snapshot([other], runningRun) as never);
+    listen.mock.calls.at(-1)![0].onFinal("Which day?");
+    await feed.refresh();
+    expect(speak).not.toHaveBeenCalled();
+
+    receipt.resolve({ runId: "run-1", taskId: "task-1" });
+    await flushMicrotasks();
+    expect(getSnapshot()?.exchanges).toEqual([{ role: "user", text: "Which day?" }]);
+    const reply = botMessage("reply", "Friday.");
+    getThread.mockResolvedValue({ ...snapshot([reply]), activeRuns: [runningRun] } as never);
+    await feed.refresh();
+    expect(speak).not.toHaveBeenCalled();
+
+    getThread.mockResolvedValue(snapshot([reply, other]) as never);
+    await feed.refresh();
+    await feed.refresh();
+    expect(speak).toHaveBeenCalledExactlyOnceWith(
+      "Friday.",
+      expect.objectContaining({ messageId: "reply" }),
+    );
+  });
+
+  it("waits for a queued follow-up claim and never reads earlier output from its run", async () => {
+    await answeredCall({ botId: "call-bot", botName: "Ada" });
+    const feed = vi.mocked(runThreadSubscription).mock.calls.at(-1)![0];
+    getThread.mockResolvedValue(snapshot([], runningRun) as never);
+    await feed.refresh();
+    const claim: ProductEvent = {
+      id: "claim",
+      seq: 5,
+      spaceId: "space-1",
+      botId: "call-bot",
+      threadId: "thread-1",
+      type: "run.steering.claimed",
+      runId: "accepted",
+      createdAt: "2026-12-01T00:00:00Z",
+      payload: { steeringIds: ["ticket"], nextMessageSeq: 6 },
+    };
+    const subscribe = vi.mocked(rpc.threads.subscribe);
+    subscribe.mockRejectedValueOnce(new Error("lost stream")).mockResolvedValueOnce(
+      (async function* () {
+        yield { ...claim, runId: "previous", seq: 2 };
+        yield { ...claim, runId: "previous", threadId: "another" };
+        yield claim;
+      })() as never,
+    );
+    followUp.mockResolvedValueOnce({ ok: true, steeringId: "ticket" });
+    const earlier = { ...botMessage("earlier", "Old work"), runId: "accepted", seq: 5 };
+    getThread.mockResolvedValue(snapshot([earlier]) as never);
+    await heard("And the time?");
+    await vi.advanceTimersByTimeAsync(0);
+    expect(subscribe).toHaveBeenCalledTimes(2);
+    expect(subscribe).toHaveBeenLastCalledWith({ botId: "call-bot", cursor: 3 }, expect.anything());
+    expect(speak).not.toHaveBeenCalled();
+    getThread.mockResolvedValue(
+      snapshot([
+        earlier,
+        {
+          ...botMessage("new", "At noon."),
+          runId: "accepted",
+          seq: 6,
+        },
+      ]) as never,
+    );
+    await feed.refresh();
+    expect(speak).toHaveBeenCalledExactlyOnceWith(
+      "At noon.",
+      expect.objectContaining({ messageId: "new" }),
+    );
+    expect(followUp).toHaveBeenCalledOnce();
+  });
+
+  it("follows the run accepted for a follow-up even when the prior run finishes first", async () => {
+    await answeredCall({ botId: "call-bot", botName: "Ada" });
+    const feed = vi.mocked(runThreadSubscription).mock.calls.at(-1)![0];
+    getThread.mockResolvedValue(snapshot([], runningRun) as never);
+    await feed.refresh();
+    followUp.mockResolvedValueOnce({ runId: "next-run", taskId: "next-task" } as never);
+    getThread.mockResolvedValue(snapshot([botMessage("prior", "Earlier work")]) as never);
+    await heard("And the train?");
+    expect(followUp).toHaveBeenCalledOnce();
+    expect(speak).not.toHaveBeenCalled();
+
+    const reply = { ...botMessage("train", "At noon."), runId: "next-run" };
+    getThread.mockResolvedValue(snapshot([reply]) as never);
+    await feed.refresh();
+    expect(speak).toHaveBeenCalledExactlyOnceWith(
+      "At noon.",
+      expect.objectContaining({ messageId: "train" }),
+    );
   });
 
   it("speaks a reply from the call's own feed, then listens again", async () => {
@@ -1319,7 +1511,7 @@ describe("call pickup", () => {
   });
 
   it("rings without listening or speaking until the call picks up", async () => {
-    const ring = deferred<void>();
+    const ring = deferred<undefined>();
     vi.mocked(pickUp).mockReturnValueOnce(ring.promise);
     getThread.mockResolvedValue(snapshot([botMessage("old-1", "Earlier reply")]) as never);
     startCall({ botId: "call-bot", botName: "Ada", transcribe: false });
@@ -1330,7 +1522,7 @@ describe("call pickup", () => {
     expect(listen).not.toHaveBeenCalled();
     expect(speak).not.toHaveBeenCalled();
 
-    ring.resolve();
+    ring.resolve(undefined);
     await flushMicrotasks();
 
     expect(getSnapshot()).toMatchObject({ phase: "listening" });
@@ -1339,13 +1531,13 @@ describe("call pickup", () => {
   });
 
   it("stops ringing when the caller hangs up before pickup", async () => {
-    const ring = deferred<void>();
+    const ring = deferred<undefined>();
     vi.mocked(pickUp).mockReturnValueOnce(ring.promise);
     startCall({ botId: "call-bot", botName: "Ada", transcribe: false });
     const signal = vi.mocked(pickUp).mock.calls.at(-1)?.[0];
 
     endCall();
-    ring.resolve();
+    ring.resolve(undefined);
     await flushMicrotasks();
 
     expect(signal?.aborted).toBe(true);

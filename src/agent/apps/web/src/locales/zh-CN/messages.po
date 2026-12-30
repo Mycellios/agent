@@ -9758,3 +9758,223 @@ msgstr "查看已安装的版本和可用更新。"
 #: src/pages/settings/section-description.ts
 msgid "Inspect recent runs to troubleshoot issues."
 msgstr "查看最近的运行记录以排查问题。"
+
+#: src/components/composer/AttachmentFeedback.tsx
+msgid "Added {accepted} of {total}."
+msgstr "已添加 {accepted} 个，共 {total} 个。"
+
+#: src/components/composer/AttachmentFeedback.tsx
+msgid "{0} (empty file)"
+msgstr "{0}（空文件）"
+
+#: src/components/composer/AttachmentFeedback.tsx
+msgid "{0} (use a name of 1 to {ARTIFACT_NAME_MAX_LENGTH} characters)"
+msgstr "{0}（名称需包含 1 到 {ARTIFACT_NAME_MAX_LENGTH} 个字符）"
+
+#: src/components/composer/AttachmentFeedback.tsx
+msgid "These files were skipped"
+msgstr "已跳过以下文件"
+
+#: src/pages/tasks/use-task-inbox.ts
+msgid "This browser could not save your draft."
+msgstr "此浏览器未能保存草稿。"
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "Could not upload the file. Try again."
+msgstr "未能上传文件。请重试。"
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "This Mico is unavailable."
+msgstr "此 Mico 暂不可用。"
+
+#: src/pages/Onboarding.tsx
+msgid "Could not load your account and Micos. Check your connection and try again."
+msgstr "未能加载你的账号和 Mico。请检查网络连接后重试。"
+
+#: src/pages/Onboarding.tsx
+msgid "Could not create your team. Try again."
+msgstr "未能创建团队。请重试。"
+
+#: src/pages/Shell.tsx
+msgid "We could not confirm delivery. Check the conversation before sending the message again."
+msgstr "未能确认消息是否送达。请先查看对话，再决定是否重新发送。"
+
+#: src/pages/SettingsOverlay.tsx
+msgid "Theme"
+msgstr "主题"
+
+#: src/pages/SettingsOverlay.tsx
+msgid "Interface size"
+msgstr "界面大小"
+
+#: src/pages/SettingsOverlay.tsx
+msgid "Send shortcut"
+msgstr "发送快捷键"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Green"
+msgstr "绿色"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Orange"
+msgstr "橙色"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Blue"
+msgstr "蓝色"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Purple"
+msgstr "紫色"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Red"
+msgstr "红色"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Grey"
+msgstr "灰色"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Custom"
+msgstr "自定义"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Server settings"
+msgstr "服务器设置"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Server color"
+msgstr "服务器颜色"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Identity"
+msgstr "标识"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Search settings"
+msgstr "搜索设置"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "No settings found."
+msgstr "未找到设置。"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Could not save this preference."
+msgstr "无法保存此偏好设置。"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "How this connection appears on this device."
+msgstr "此连接在当前设备上的显示名称。"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Recognize each connection at a glance."
+msgstr "一眼区分各个连接。"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Connection names and colors stay on this device."
+msgstr "连接名称和颜色仅保存在此设备上。"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Discard unsaved connection changes?"
+msgstr "放弃尚未保存的连接更改吗？"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Keep editing"
+msgstr "继续编辑"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Discard changes"
+msgstr "放弃更改"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Server notifications"
+msgstr "服务器通知"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Show message previews"
+msgstr "显示消息预览"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Show push previews"
+msgstr "显示推送预览"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Notification sound"
+msgstr "通知声音"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Pause on this device"
+msgstr "在此设备上暂停"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Pause on all devices"
+msgstr "在所有设备上暂停"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Connect to this server to manage notifications."
+msgstr "请连接此服务器以管理通知。"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Current server"
+msgstr "当前服务器"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Saved server"
+msgstr "已保存的服务器"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Manage connection"
+msgstr "管理连接"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Each server keeps its own sign-in, conversations and permissions."
+msgstr "每台服务器分别管理登录状态、对话和权限。"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Changing a connection never moves or deletes your conversations."
+msgstr "更改连接不会移动或删除你的对话。"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Finish active tasks, save drafts and end calls before changing servers."
+msgstr "更换服务器之前，请完成正在进行的任务、保存草稿并结束通话。"
+
+#: src/components/composer/AttachmentFeedback.tsx
+msgid "{0} (max {maxCount} attachments)"
+msgstr "{0}（最多 {maxCount} 个附件）"
+
+#: src/components/HelpMenu.tsx
+msgid "Mycellios on Telegram"
+msgstr "Telegram 上的 Mycellios"
+
+#: src/pages/tasks/TaskComposer.tsx
+msgid "Upload files to {target}"
+msgstr "为 {target} 上传文件"
+
+#: src/pages/tasks/TaskComposer.tsx
+msgid "Attach files"
+msgstr "添加附件"
+
+#: src/components/composer/AttachmentFeedback.tsx
+msgid "{0} (not uploaded)"
+msgstr "{0}（未上传）"
+
+#: src/lib/tts.ts
+msgid "No device voice is available. You can still read the reply."
+msgstr "此设备上没有可用的语音。你仍可在聊天中阅读回复。"
+
+#: src/lib/tts.ts
+msgid "The device could not read this reply."
+msgstr "设备无法朗读此回复。"
+
+#: src/pages/Auth.tsx
+msgid "Create your account and get {SPORE_WELCOME_REWARD} Spore and 0.20 Credits."
+msgstr "创建账户即可获得 {SPORE_WELCOME_REWARD} Spore 和 0.20 点数。"
+
+#: src/pages/Auth.tsx
+msgid "Your data is used only to provide Mycellios. We never sell it."
+msgstr "你的数据仅用于提供 Mycellios 服务。我们绝不会出售你的数据。"
+
+#: src/pages/Auth.tsx
+msgid "By continuing, you accept the <0>Terms of Service</0> and confirm you have read the <1>Privacy Policy</1>."
+msgstr "继续即表示你接受<0>服务条款</0>并确认已阅读<1>隐私政策</1>。"
