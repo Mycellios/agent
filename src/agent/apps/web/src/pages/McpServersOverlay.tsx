@@ -163,7 +163,12 @@ export function McpServersOverlay({
   const { t } = useLingui();
   const rpc = useSpaceRpc();
   const [editing, setEditing] = useState<McpServer | null>(null);
-  const [confirmingDelete, setConfirmingDelete] = useState<string | null>(null);
+  const [confirmingDelete, setConfirmingDelete] = useState<Pick<
+    McpServer,
+    "id" | "revision"
+  > | null>(null);
+  const deleting = (server: McpServer) =>
+    confirmingDelete?.id === server.id && confirmingDelete.revision === server.revision;
   const [selectedBotIds, setSelectedBotIds] = useState<string[]>([]);
   // A new connector is shared with every Mico unless the person limits it.
   const [shareWithAll, setShareWithAll] = useState(true);
@@ -588,18 +593,19 @@ export function McpServersOverlay({
   }
 
   async function deleteServer(server: McpServer) {
-    if (confirmingDelete !== server.id) {
-      setConfirmingDelete(server.id);
+    if (!deleting(server)) {
+      setConfirmingDelete({ id: server.id, revision: server.revision });
       return;
     }
     setConfirmingDelete(null);
     setError(null);
     try {
-      await rpc.mcp.servers.remove({ id: server.id });
+      await rpc.mcp.servers.remove({ id: server.id, revision: server.revision });
       if (editing?.id === server.id) resetForm();
       await refresh();
     } catch (err) {
       setError(errorText(err, t`Could not delete MCP server`));
+      await refresh().catch(() => undefined);
     }
   }
 
@@ -1377,16 +1383,12 @@ export function McpServersOverlay({
                         </Button>
                         <Button
                           type="button"
-                          variant={confirmingDelete === server.id ? "destructive" : "outline"}
+                          variant={deleting(server) ? "destructive" : "outline"}
                           size="sm"
                           className="ms-auto"
                           onClick={() => void deleteServer(server)}
                         >
-                          {confirmingDelete === server.id ? (
-                            <Trans>Confirm delete</Trans>
-                          ) : (
-                            <Trans>Delete</Trans>
-                          )}
+                          {deleting(server) ? <Trans>Confirm delete</Trans> : <Trans>Delete</Trans>}
                         </Button>
                       </div>
                     </CardContent>

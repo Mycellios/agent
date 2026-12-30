@@ -93,7 +93,9 @@ let bargedIn = false;
 /** A resumed run can already contain replies and the question just answered. */
 type CallTurn = {
   runId: string | null;
-  receipt?: { messageId: string; seq: number };
+  receipt?:
+    | { role: "user"; messageId: string; seq: number }
+    | { role: "bot"; messageId: string; threadId: string };
   before: Set<string>;
   waiting: boolean;
   minSeq?: number;
@@ -686,7 +688,9 @@ async function handleTranscript(text: string, presented?: ApprovalPlayback) {
       own.runId =
         accepted && "runId" in accepted ? (accepted.runId ?? null) : (askMessage?.runId ?? null);
       if (accepted && "messageId" in accepted && accepted.messageId)
-        own.receipt = { messageId: accepted.messageId, seq: accepted.seq };
+        own.receipt = { role: "user", messageId: accepted.messageId, seq: accepted.seq };
+      else if (askMessage && accepted && "ok" in accepted && accepted.ok)
+        own.receipt = { role: "bot", messageId: askMessage.id, threadId: askMessage.threadId };
     }
   } catch (error) {
     if (!current()) return;
@@ -781,8 +785,9 @@ function reactToThread(saved = false) {
   }
   const { botId } = state;
   const messages = thread?.messages ?? [];
-  // The saved user row and the active runs come from one database read.
-  // A live user event alone can still precede run.started.
+  // Answer acknowledges the write without returning a message ID. Its exact
+  // answered card, like a sent user row, proves delivery only in a saved
+  // snapshot taken with the active runs. Live events can precede run.started.
   if (
     !run &&
     saved &&
@@ -790,11 +795,15 @@ function reactToThread(saved = false) {
     messages.some(
       (message) =>
         message.id === receipt.messageId &&
-        message.seq === receipt.seq &&
-        message.role === "user" &&
+        message.role === receipt.role &&
         message.runId === runId &&
         message.threadId === thread?.threadId &&
-        (!message.callId || message.callId === callId),
+        (!message.callId || message.callId === callId) &&
+        (receipt.role === "user"
+          ? message.seq === receipt.seq
+          : message.threadId === receipt.threadId &&
+            (!message.botId || message.botId === botId) &&
+            message.blocks.some((block) => block.kind === "ask" && block.status === "answered")),
     )
   )
     turn.observed = true;
@@ -807,6 +816,7 @@ function reactToThread(saved = false) {
         !before.has(message.id) &&
         (!message.callId || message.callId === callId) &&
         !message.progress &&
+        !message.interrupted &&
         (minSeq === undefined || message.seq >= minSeq) &&
         !message.id.startsWith("progress:") &&
         !message.id.startsWith("subagent:"),
@@ -871,6 +881,7 @@ function pendingApprovalKey() {
     message?.role !== "bot" ||
     message.blocks.length !== 1 ||
     message.progress ||
+    message.interrupted ||
     message.threadId !== thread?.threadId ||
     (message.botId && message.botId !== state?.botId) ||
     block?.kind !== "ask" ||

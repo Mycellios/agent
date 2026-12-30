@@ -13,13 +13,17 @@ type ComposerContent = {
   scope: string;
   mentions: ComposerMention[];
   routineNonce?: string;
+  messageNonce?: string;
   skill?: Pick<AgentSkillCatalogEntry, "id" | "name"> | null;
 };
 type DraftInput = string | ComposerContent;
 const draftMarker = "\u0000mycellios:mentions:1:";
 
 function encodeDraft(input: DraftInput): string {
-  if (typeof input === "string" || (!input.mentions.length && !input.skill)) {
+  if (
+    typeof input === "string" ||
+    (!input.mentions.length && !input.skill && !input.messageNonce)
+  ) {
     const text = typeof input === "string" ? input : input.text;
     // Even a paste of an encoded record is just text.
     return text.startsWith(draftMarker) ? draftMarker + JSON.stringify(text) : text;
@@ -29,12 +33,21 @@ function encodeDraft(input: DraftInput): string {
     JSON.stringify({
       text: input.text,
       scope: input.scope,
+      messageNonce: input.messageNonce,
       routineNonce: input.mentions.some((mention) => mention.kind === "routine")
         ? input.routineNonce
         : undefined,
       skill: input.skill ? { id: input.skill.id, name: input.skill.name } : undefined,
       mentions: input.mentions.map(({ kind, id, name }) => ({ kind, id, name })),
     })
+  );
+}
+
+function validNonce(value: unknown): boolean {
+  return (
+    value === undefined ||
+    (typeof value === "string" &&
+      /^[\da-f]{8}-[\da-f]{4}-4[\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}$/i.test(value))
   );
 }
 
@@ -46,13 +59,10 @@ function decodeDraft(raw: string): DraftInput {
     if (
       typeof saved?.text === "string" &&
       typeof saved.scope === "string" &&
-      (saved.routineNonce === undefined ||
-        (typeof saved.routineNonce === "string" &&
-          /^[\da-f]{8}-[\da-f]{4}-4[\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}$/i.test(
-            saved.routineNonce,
-          ))) &&
+      validNonce(saved.routineNonce) &&
+      validNonce(saved.messageNonce) &&
       Array.isArray(saved.mentions) &&
-      (saved.mentions.length || saved.skill) &&
+      (saved.mentions.length || saved.skill || saved.messageNonce) &&
       (saved.skill === undefined ||
         (typeof saved.skill?.id === "string" && typeof saved.skill.name === "string")) &&
       saved.mentions.every(
@@ -95,6 +105,27 @@ export function scheduleComposerDraft(threadKey: string, draft: DraftInput): voi
   draftWriteTimer ??= setTimeout(() => { draftWriteTimer = undefined; flushComposerDrafts(); }, 150);
 }
 
+// The catalogue can rename a chip while the draft is closed. Only its kind
+// and ID address a routine or group. Never reuse a receipt after retargeting.
+function sameDraft(saved: ComposerContent, draft: ComposerContent): boolean {
+  return (
+    saved.scope === draft.scope &&
+    saved.text === draft.text &&
+    saved.skill?.id === draft.skill?.id &&
+    saved.skill?.name === draft.skill?.name &&
+    saved.mentions.length === draft.mentions.length &&
+    saved.mentions.every(
+      ({ kind, id }, index) =>
+        draft.mentions[index]?.kind === kind && draft.mentions[index]?.id === id,
+    )
+  );
+}
+
+export function savedMessageNonce(threadKey: string, draft: ComposerContent): string | undefined {
+  const previous = readComposerContent(threadKey, draft.scope);
+  return sameDraft(previous, draft) ? previous.messageNonce : undefined;
+}
+
 export function beginComposerDraftSubmission(
   threadKey: string,
   draft: DraftInput,
@@ -103,10 +134,10 @@ export function beginComposerDraftSubmission(
     // The task can already exist when an HTTP reply is lost. This key identifies
     // only the routine batch, independently of the message and its local files.
     const previous = readComposerContent(threadKey, draft.scope);
-    const sameDraft = encodeDraft({ ...previous, routineNonce: undefined }) === encodeDraft(draft);
     draft = {
       ...draft,
-      routineNonce: sameDraft && previous.routineNonce ? previous.routineNonce : newClientId(),
+      routineNonce:
+        sameDraft(previous, draft) && previous.routineNonce ? previous.routineNonce : newClientId(),
     };
   }
   writeComposerDraft(threadKey, draft);
@@ -318,7 +349,12 @@ export function appendComposerDraft(threadKey: string, text: string, scope = "")
   const current = stored.text;
   if (!threadKey || !addition) return current;
   const next = current.trim() ? `${current.replace(/\s+$/, "")}\n\n${addition}` : addition;
-  writeComposerDraft(threadKey, { ...stored, text: next, routineNonce: undefined });
+  writeComposerDraft(threadKey, {
+    ...stored,
+    text: next,
+    routineNonce: undefined,
+    messageNonce: undefined,
+  });
   for (const listener of replacedListeners.get(threadKey) ?? []) listener(next);
   return next;
 }

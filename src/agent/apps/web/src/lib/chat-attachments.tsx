@@ -43,9 +43,10 @@ function createSendAttempts() {
     { signature: string; nonce: string; pending: boolean; editedDuringSend: boolean }
   >();
   return {
-    start(key: string, signature: string) {
+    start(key: string, signature: string, savedNonce?: string) {
       const previous = attempts.get(key);
-      const nonce = previous?.signature === signature ? previous.nonce : newClientId();
+      const nonce =
+        previous?.signature === signature ? previous.nonce : (savedNonce ?? newClientId());
       attempts.set(key, { signature, nonce, pending: true, editedDuringSend: false });
       return nonce;
     },

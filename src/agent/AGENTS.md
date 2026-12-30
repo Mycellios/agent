@@ -625,7 +625,10 @@
   image, or code, indented code included) left unanswered
   2 h or followed by a topic change, plus marked items older than 3 h. `claimOpenLoopsRun` claims the occurrence and writes run and day in one transaction;
   Run now (`queueManualOpenLoops`, nonce suffix `:manual`) never spends the day and starts nothing when nothing is
-  open. Runs carry `mycellios:open-loops:<botId>:<instant>`; they never replace a failure in Needs you or the sidebar
+  open. A manual check started with a client nonce keeps its request digest after the admission instant
+  and before `:manual`. Both reads look up that check first, scoped to the owner, Space, Mico and routine,
+  even after the overlap window. Cancelled checks are excluded. Verify `open-loops.postgres.test.ts`.
+  Runs carry `mycellios:open-loops:<botId>:<instant>`; they never replace a failure in Needs you or the sidebar
   and are never retried: an attempt that finds the run's `startedAt` already stamped (an earlier lease expired) ends
   it quiet before any reservation or model call. The check runs only on the server's Pi loop (`serverLoop`, no PC
   away check, presence or workspace; a Mico whose model is on its PC ends quiet). `prepareOpenLoopsTurn` runs before
@@ -4753,8 +4756,10 @@
   roster. Preserve Base UI focus/dismissal, RTL and reduced motion. Navigation
   motion never delays cached messages or subscriptions. On coarse mobile pointers,
   focus-input keeps text focus tied to a field/label tap, controls in the same
-  fieldset/form, or keyboard navigation; taps elsewhere dismiss it without clearing
-  drafts or preventing the action. Composer drafts persist in a short batched write
+  fieldset/form, an explicit inline edit or keyboard navigation. Use focusInlineEditor
+  only when the person opens the editor. Opening a chat or search still leaves the
+  keyboard closed. Taps elsewhere dismiss it without clearing drafts or preventing
+  the action. Composer drafts persist in a short batched write
   and flush on hide, send and conversation change. Verify focus-input, composer,
   MicoTaskTabs and mobile-navigation-motion browser cases.
   Desktop, web and mobile follow-up suggestions start on and respect an

@@ -23180,3 +23180,7 @@ msgstr "Más de 1.000 apps con tu propia cuenta de Composio"
 #: src/pages/tasks/use-task-inbox.ts
 msgid "Could not send the task. You can edit the draft."
 msgstr "No se pudo enviar la tarea. Puedes editar el borrador."
+
+#: src/lib/user-error.ts
+msgid "The connection changed. Check the account and try again."
+msgstr "La conexión ha cambiado. Revisa la cuenta y vuelve a intentarlo."

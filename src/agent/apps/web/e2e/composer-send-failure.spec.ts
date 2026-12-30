@@ -769,31 +769,131 @@ test("a routine that already ran is not put back when the thread refresh fails",
   await expect(composer).toHaveValue("");
 });
 
-test("a message is not put back when one of its routines already ran", async ({ page }) => {
-  const composer = await openComposer(page, "send-failure-routines");
-  await createRoutine(page, "daily-digest");
-  const failing = await createRoutine(page, "weekly-review");
-  await page.reload();
-  await mentionRoutine(page, composer, "daily-digest");
-  await mentionRoutine(page, composer, "weekly-review");
-  await expect(page.getByTestId("mention-chip")).toHaveCount(2);
-
-  await page.route("**/rpc/routines/testRun", (route) => {
-    const input = route.request().postDataJSON() as { json: { routineId: string } };
-    return input.json.routineId === failing.id
-      ? route.abort("internetdisconnected")
-      : route.continue();
+for (const target of ["bot", "group"] as const) {
+  test(`a partial routine failure keeps only the undelivered ${target} text and unfinished routine`, async ({
+    page,
+  }, testInfo) => {
+    const composer = await openComposer(page, `mixed-routines-${target}`);
+    const botId = activeBotId(page);
+    const first = await createRoutine(page, "daily-digest");
+    const failing = await createRoutine(page, "weekly-review");
+    const destination =
+      target === "group"
+        ? {
+            groupId: (
+              await rpc<{ id: string }>(page, "groups/create", {
+                name: "Our team",
+                botIds: [botId, await createNamedBot(page, "Other Mico")],
+              })
+            ).id,
+          }
+        : { botId };
+    if ("groupId" in destination) await page.goto(`/app/g/${destination.groupId}`);
+    else await page.reload();
+    await mentionRoutine(page, composer, "daily-digest");
+    await mentionRoutine(page, composer, "weekly-review");
+    const chips = page.getByTestId("mention-chip").locator('[dir="auto"]');
+    await expect(chips).toHaveCount(2);
+    const runs: string[] = [];
+    const messages: { groupId?: string; botId?: string; text: string }[] = [];
+    await page.route("**/rpc/routines/testRun", (route) => {
+      const { routineId } = route.request().postDataJSON().json;
+      runs.push(routineId);
+      return routineId === failing.id && runs.filter((id) => id === failing.id).length === 1
+        ? route.abort("internetdisconnected")
+        : route.continue();
+    });
+    await page.route("**/rpc/threads/send", (route) => {
+      messages.push(route.request().postDataJSON().json);
+      return route.continue();
+    });
+    await composer.fill("and the notes");
+    await composer.press("Enter");
+    await expect(page.getByTestId("composer-error")).toBeVisible();
+    await captureScreenshot(page, testInfo, `partial-routines-${target}`);
+    expect(messages).toHaveLength(0);
+    expect(runs.sort()).toEqual([first.id, failing.id].sort());
+    await expect(chips).toHaveText(["weekly-review"], { timeout: 3000 });
+    await expect(composer).toHaveValue("and the notes");
+    await page.reload();
+    await expect(chips).toHaveText(["weekly-review"]);
+    await expect(composer).toHaveValue("and the notes");
+    await expect(
+      page.locator(".rk-composer").getByRole("button", {
+        name: /^(Send|Add to queue|Update current task)$/,
+      }),
+    ).toBeEnabled();
+    const accepted = page.waitForResponse(
+      (response) => response.url().includes("/rpc/threads/send") && response.ok(),
+    );
+    await composer.press("Enter");
+    await accepted;
+    expect(messages).toHaveLength(1);
+    expect(messages[0]).toMatchObject({ ...destination, text: "and the notes" });
+    expect(runs.filter((id) => id === first.id)).toHaveLength(1);
+    expect(runs.filter((id) => id === failing.id)).toHaveLength(2);
+    await expect(chips).toHaveCount(0);
+    await expect(composer).toHaveValue("");
   });
-  const accepted = page.waitForResponse(
-    (response) => response.url().includes("/rpc/routines/testRun") && response.ok(),
-  );
-  await composer.fill("and the notes");
-  await composer.press("Enter");
-  await accepted;
+}
 
+test("an accepted group delivery after a routine survives a lost receipt and reload", async ({
+  page,
+}, testInfo) => {
+  const composer = await openComposer(page, "lost-group-routine");
+  const botId = activeBotId(page);
+  await createRoutine(page, "daily-digest");
+  const { id: groupId } = await rpc<{ id: string }>(page, "groups/create", {
+    name: "Design",
+    botIds: [botId, await createNamedBot(page, "Other Mico")],
+  });
+  await page.goto(`/app/${botId}`);
+  await mentionRoutine(page, composer, "daily-digest");
+  await composer.fill("@Design");
+  await expect(page.getByTestId("mention-picker")).toContainText("Design");
+  await composer.press("Enter");
+  const text = "One group delivery";
+  await composer.fill(text);
+  let routineRuns = 0;
+  page.on("request", (request) => {
+    if (request.url().endsWith("/rpc/routines/testRun")) routineRuns++;
+  });
+  const deliveries: { nonce: string; messageId: string }[] = [];
+  await page.route("**/rpc/threads/send", async (route) => {
+    const input = route.request().postDataJSON().json;
+    if (input.groupId !== groupId || input.botId) return route.abort();
+    const response = await route.fetch();
+    expect(response.ok()).toBe(true);
+    const { messageId } = (await response.json()).json;
+    deliveries.push({ nonce: input.clientNonce, messageId });
+    if (deliveries.length === 1) await route.abort("internetdisconnected");
+    else await route.fulfill({ response });
+  });
+  await composer.press("Enter");
   await expect(page.getByTestId("composer-error")).toBeVisible();
-  await expect(page.getByTestId("mention-chip")).toHaveCount(0);
-  await expect(composer).toHaveValue("");
+  await page.reload();
+  await expect(page.getByTestId("mention-chip").locator('[dir="auto"]')).toHaveText(["Design"]);
+  await expect(composer).toHaveValue(text);
+  await expect(
+    page.locator(".rk-composer").getByRole("button", {
+      name: /^(Send|Add to queue|Update current task)$/,
+    }),
+  ).toBeEnabled();
+  await captureScreenshot(page, testInfo, "group-routine-after-lost-receipt");
+  await composer.press("Enter");
+  await expect(page).toHaveURL(new RegExp(`/app/g/${groupId}`));
+  await captureScreenshot(page, testInfo, "group-routine-after-retry");
+  expect(routineRuns).toBe(1);
+  expect(deliveries).toHaveLength(2);
+  const snapshot = await rpc<{ messages: ThreadMessage[] }>(page, "threads/get", { groupId });
+  const saved = snapshot.messages.filter(
+    (message) =>
+      message.role === "user" &&
+      message.blocks.some((block) => block.kind === "text" && block.text === text),
+  );
+  expect.soft(saved).toHaveLength(1);
+  expect(deliveries[0]?.messageId).toBeTruthy();
+  expect(deliveries[1]).toEqual(deliveries[0]);
 });
 
 for (const target of ["bot", "group"] as const) {

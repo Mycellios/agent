@@ -38,6 +38,7 @@ import { useReviewWorkspace } from "../../lib/review-workspace";
 import {
   beginComposerDraftSubmission,
   readComposerContent,
+  savedMessageNonce,
   settleComposerDraftSubmission,
   subscribeComposerDraftAccepted,
   subscribeComposerDraftReplaced,
@@ -586,6 +587,13 @@ export const Composer = memo(function Composer({
     // A routine has its own request key. Retiring a completed routine must
     // not change the identity of an undelivered message or its uploads.
     const messageMentions = mentions.filter((item) => item.kind !== "routine");
+    const content = { text: draft, scope, mentions, skill: selectedSkill };
+    // Only persist a receipt when the entire group message survives reload.
+    // Files and reply context have a shorter, in-memory lifetime.
+    const recoverableGroup =
+      !pendingAttachments.length &&
+      !replyId &&
+      ("groupId" in artifactTarget || messageMentions.some((item) => item.kind === "group"));
     const clientNonce = attempts.start(
       retryKey,
       JSON.stringify([
@@ -595,12 +603,11 @@ export const Composer = memo(function Composer({
         replyId,
         quote,
       ]),
+      recoverableGroup ? savedMessageNonce(draftKey, content) : undefined,
     );
     const submission = beginComposerDraftSubmission(draftKey, {
-      text: draft,
-      scope,
-      mentions,
-      skill: selectedSkill,
+      ...content,
+      messageNonce: recoverableGroup ? clientNonce : undefined,
     });
     setDraft("");
     setMentionQuery(null);

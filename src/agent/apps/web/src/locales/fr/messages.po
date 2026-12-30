@@ -10348,3 +10348,23 @@ msgstr "Connecter votre propre compte Composio pour les autres apps"
 #: src/pages/XReplies.tsx
 msgid "Allow x.com in the extension"
 msgstr "Autoriser x.com dans l’extension"
+
+#: src/lib/user-error.ts
+msgid "The connection changed. Check the account and try again."
+msgstr "La connexion a changé. Vérifiez le compte et réessayez."
+
+#: src/pages/shell/transcript.tsx
+msgid "What shall we work on?"
+msgstr "Sur quoi allons-nous travailler ?"
+
+#: src/pages/shell/transcript.tsx
+msgid "Start with a question, an idea, or something you want to get done."
+msgstr "Commencez par une question, une idée ou une tâche à réaliser."
+
+#: src/pages/shell/transcript.tsx
+msgid "The last run failed before saving a message."
+msgstr "La dernière tentative a échoué avant l’enregistrement d’un message."
+
+#: src/pages/shell/sidebar-header.tsx
+msgid "Workspace navigation"
+msgstr "Navigation dans l’espace de travail"

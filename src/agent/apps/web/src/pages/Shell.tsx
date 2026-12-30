@@ -885,6 +885,15 @@ function SpaceShell({ voiceSession, taskScope, newConversation = false, spaceId:
   const focusPromptBotIdRef = useRef<string | null>(null);
   const isMobileSidebar = useIsMobile();
   const mobileBrowserTrigger = useRef<HTMLButtonElement>(null);
+  const mobileTitleTrigger = useRef<HTMLButtonElement>(null);
+  const mobilePanelClose = useRef<HTMLButtonElement>(null);
+  const mobilePanelBody = useRef<HTMLDivElement>(null);
+  const closeHeaderPanel = useCallback(() => {
+    setPanel(null);
+    const trigger = panel === "tools" ? mobileBrowserTrigger : mobileTitleTrigger;
+    if (isMobileSidebar || panel === "tools")
+      requestAnimationFrame(() => trigger.current?.focus({ preventScroll: true }));
+  }, [isMobileSidebar, panel, setPanel]);
   const [mobileMessageTool, setMobileMessageTool] = useState<"search" | "pins" | null>(null);
   const { collapsedSidebarSections, toggleSidebarSection } = useSidebarExpansion(userId, isMobileSidebar);
   const miniSidebar = botsSidebarCollapsed && !isMobileSidebar;
@@ -1158,6 +1167,30 @@ function SpaceShell({ voiceSession, taskScope, newConversation = false, spaceId:
     setScreenLoadError(null);
   }, [computerBot?.id, screenUrl]);
   const activeGroup = groups.find((group) => group.id === groupId);
+  const headerPanel =
+    isMobileSidebar && (active || activeGroup) && (panel === "settings" || panel === "tools")
+      ? panel
+      : null;
+  useLayoutEffect(() => {
+    if (!headerPanel) return;
+    mobilePanelClose.current?.focus({ preventScroll: true });
+    // Wait for nested controls to handle Escape first. A portal is outside this panel.
+    function onEscape(event: KeyboardEvent) {
+      if (event.key !== "Escape" || event.defaultPrevented || event.isComposing) return;
+      const target = event.target;
+      if (!(target instanceof HTMLElement) || !mobilePanelBody.current?.contains(target)) return;
+      if (
+        target.closest(
+          'input, textarea, select, [contenteditable="true"], [role="dialog"], [aria-expanded="true"]',
+        )
+      )
+        return;
+      event.preventDefault();
+      closeHeaderPanel();
+    }
+    document.addEventListener("keydown", onEscape);
+    return () => document.removeEventListener("keydown", onEscape);
+  }, [headerPanel, closeHeaderPanel]);
   const openChat = activityView ? null : groupId ? `group:${groupId}` : active ? `bot:${active.id}` : null;
   if (readVisit.current.chat !== openChat) {
     readVisit.current = { chat: openChat, visit: readVisit.current.visit + 1 };
@@ -2029,6 +2062,10 @@ function SpaceShell({ voiceSession, taskScope, newConversation = false, spaceId:
     }
     if (snapshot.run && ["running", "queued", "leased"].includes(snapshot.run.status)) return;
     if (!lastBot || lastBot.id === autoSpoken.current) return;
+    if (lastBot.interrupted || lastBot.progress) {
+      autoSpoken.current = lastBot.id;
+      return;
+    }
     const text = speechFromBlocks(lastBot.blocks);
     if (!text) return;
     autoSpoken.current = lastBot.id;
@@ -3349,7 +3386,7 @@ function SpaceShell({ voiceSession, taskScope, newConversation = false, spaceId:
     }
     const element = messageScroll.current;
     if (!element) return;
-    element.scrollTop = element.scrollHeight;
+    if (!element.hasAttribute("data-empty-chat")) element.scrollTop = element.scrollHeight;
     initiallyScrolledThread.current = snapshot.threadId;
   }, [active, groupId, inGroup, snapshot?.botId, snapshot?.groupId, snapshot?.threadId]);
 
@@ -3562,13 +3599,10 @@ function SpaceShell({ voiceSession, taskScope, newConversation = false, spaceId:
           const completed = plan.routineIds.filter(
             (_, index) => runs[index]?.status === "fulfilled",
           );
-          // Keep the existing batch behavior for a partially completed routine
-          // command, but never drop an undelivered destination or attachment.
-          const keepMessage =
-            plan.shouldSend &&
-            (completed.length === runs.length || !!plan.rerouteGroupId || attachments.length > 0);
-          if (keepMessage) batch?.confirm(completed);
-          accepted = !keepMessage && completed.length > 0;
+          // A routine receipt cannot acknowledge the text or the other routines.
+          // Keep everything not yet delivered, including in the current group.
+          accepted = !plan.shouldSend && completed.length === runs.length;
+          if (!accepted) batch?.confirm(completed);
           for (const run of runs) if (run.status === "rejected") throw run.reason;
         }
         if (!plan.shouldSend) {
@@ -5221,6 +5255,9 @@ function SpaceShell({ voiceSession, taskScope, newConversation = false, spaceId:
   const activitySpace = !guestMode && !floatingChat && userId ? currentSpaceId : null;
   const [decisionSpace, setDecisionSpace] = useState<string | null>(null);
   const decisionPanelOpen = !!activitySpace && decisionSpace === activitySpace;
+  const chatCovered =
+    mobileSidebarOpen ||
+    (isMobileSidebar && (reviewWorkspace?.open || decisionPanelOpen || !!headerPanel));
   useEffect(() => {
     if (!decisionPanelOpen || panel || toolsOpen || computerOpen || reviewWorkspace?.open || asideVisible) setDecisionSpace(null);
   }, [decisionPanelOpen, panel, toolsOpen, computerOpen, reviewWorkspace?.open, asideVisible]);
@@ -5374,7 +5411,7 @@ function SpaceShell({ voiceSession, taskScope, newConversation = false, spaceId:
         data-collapsed={miniSidebar ? "true" : "false"}
         className={
           isMobileSidebar
-            ? `absolute inset-0 z-40 flex w-full max-w-none shrink-0 flex-col bg-background transition-transform duration-150 ease-out dark:bg-sidebar motion-reduce:transition-none ${mobileSidebarOpen ? "translate-x-0" : "-translate-x-full rtl:translate-x-full"}`
+            ? `rk-mobile-roster absolute inset-0 z-40 flex w-full max-w-none shrink-0 flex-col bg-background transition-transform duration-150 ease-out dark:bg-sidebar motion-reduce:transition-none ${mobileSidebarOpen ? "translate-x-0" : "-translate-x-full rtl:translate-x-full"}`
             : "h-full overflow-hidden border-sidebar-border"
         }
       >
@@ -5529,8 +5566,8 @@ function SpaceShell({ voiceSession, taskScope, newConversation = false, spaceId:
         data-shell-main
         data-workspace-page={(!directView && (networkView || dashboardView || libraryView || memoryView || marketplaceView ||
           usageView || scheduleView || taskView || workflowView || routineView)) || undefined}
-        aria-hidden={(mobileSidebarOpen || (isMobileSidebar && (reviewWorkspace?.open || decisionPanelOpen))) || undefined}
-        inert={mobileSidebarOpen || (isMobileSidebar && (reviewWorkspace?.open || decisionPanelOpen))}
+        aria-hidden={chatCovered || undefined}
+        inert={chatCovered}
         className="rk-chat-canvas relative isolate flex min-w-0 flex-1 flex-col bg-background"
       >
         {/* Inside main so the composer and its menus stay above it. */}
@@ -5563,7 +5600,7 @@ function SpaceShell({ voiceSession, taskScope, newConversation = false, spaceId:
           editorOpen={Boolean(panel)}
         /> : null}</RoutinesAvailability> : <>
         {/* The header floats so the transcript scrolls under its buttons. */}
-        <div className="relative flex min-h-0 flex-1 flex-col">
+        <div className="relative flex min-h-0 flex-1 flex-col" data-window-chat={!floatingChat && !desktopChatTabs || undefined}>
           <div data-testid="conversation-header" data-chat-tab-bar={desktopChatTabs || undefined}
             className={`${desktopDragClass()} rk-conversation-header rk-window-buttons-clear @container relative z-10 flex shrink-0 items-center [&_button]:pointer-events-auto ${desktopChatTabs
               ? "h-8! gap-0 px-1.5"
@@ -5600,6 +5637,8 @@ function SpaceShell({ voiceSession, taskScope, newConversation = false, spaceId:
             ) : <Button
               variant="floating"
               data-testid="bot-settings-trigger"
+              ref={mobileTitleTrigger}
+              data-chat-title={active || inGroup ? "avatar" : "label"}
               aria-label={(taskScope || newConversation) && !activeProject && !inGroup ? t`Main chat` : undefined}
               onClick={() => {
                 if ((taskScope || newConversation) && active && !activeProject && !inGroup) {
@@ -5981,7 +6020,9 @@ function SpaceShell({ voiceSession, taskScope, newConversation = false, spaceId:
         panel={panel ?? "closed"}
       >
         {panel && (active || activeGroup || panel === "import-agent") ? (
-          <div className={(panel === "computer" || panel === "tools" || panel === "conversations") ? "rk-scroll flex h-full w-full flex-col overflow-y-auto" : "rk-scroll h-full w-full overflow-y-auto px-5 py-[17px]"}>
+          <div
+            ref={mobilePanelBody}
+            className={(panel === "computer" || panel === "tools" || panel === "conversations") ? "rk-scroll flex h-full w-full flex-col overflow-y-auto" : "rk-scroll h-full w-full overflow-y-auto px-5 py-[17px]"}>
             {panel === "conversations" && active && !inGroup && conversationScope ? <ConversationsPane
               botName={active.name}
               rows={conversationRows}
@@ -6009,7 +6050,8 @@ function SpaceShell({ voiceSession, taskScope, newConversation = false, spaceId:
               onConversations={active && !inGroup && !activeProject ? () => setPanel("conversations") : undefined}
               conversationsWaiting={conversationsWaiting}
               onBrowser={reviewWorkspace ? chatTools.onBrowser : openComputerWorkspace}
-              onClose={() => { setPanel(null); requestAnimationFrame(() => mobileBrowserTrigger.current?.focus({ preventScroll: true })); }}>
+              closeRef={mobilePanelClose}
+              onClose={closeHeaderPanel}>
               {renderToolsExtras}
             </ChatToolsPanel> : null}
             {panel === "computer" && workAreaHeader("computer")}
@@ -6043,7 +6085,9 @@ function SpaceShell({ voiceSession, taskScope, newConversation = false, spaceId:
                     variant="ghost"
                     size="icon-sm"
                     aria-label={t`Close panel`}
-                    onClick={() => setPanel(null)}
+                    data-header-panel-close
+                    ref={mobilePanelClose}
+                    onClick={closeHeaderPanel}
                   >
                     <X size={16} strokeWidth={1.8} />
                   </Button>

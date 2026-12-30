@@ -1,3 +1,16 @@
+// Only an editor mounted by an explicit Rename/Edit action gets this one focus.
+// Restoring a dialog, a search box or a conversation must still leave the keyboard closed.
+const openingEditors = new WeakSet<HTMLElement>();
+export function focusInlineEditor(field: HTMLInputElement | null) {
+  if (!field) return;
+  openingEditors.add(field);
+  try {
+    field.focus();
+  } finally {
+    openingEditors.delete(field);
+  }
+}
+
 /** Keep keyboard orientation without leaving pointer-triggered focus halos behind. */
 export function installFocusInput() {
   const root = document.documentElement;
@@ -66,6 +79,7 @@ export function installFocusInput() {
   // keyboard. A direct field/label tap or hardware keyboard navigation still can.
   const focus = (event: FocusEvent) => {
     const field = textField(event.target);
+    if (field && openingEditors.has(field)) intendedField = field;
     if (mobile() && root.dataset.focusInput !== "keyboard" && field && field !== intendedField) field.blur();
   };
   const keyboard = (event: KeyboardEvent) => {

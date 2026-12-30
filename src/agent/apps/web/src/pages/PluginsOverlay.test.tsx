@@ -43,7 +43,7 @@ import { BUILTIN_INTEGRATIONS } from "./marketplace/builtin-integrations";
 import { PluginsOverlay } from "./PluginsOverlay";
 
 const composio = BUILTIN_INTEGRATIONS.find(app => app.slug === "composio-connect")!;
-const connectedComposio = { id: "srv-composio", slug: "app-composio-connect", name: "Composio", createdAt: "2026-01-01T00:00:00Z", description: "", endpoint: composio.endpoint, enabled: true, oauthStatus: "connected", hasSecret: false, health: { status: "ok" }, headerKeys: [] } as unknown as McpServer;
+const connectedComposio = { id: "srv-composio", spaceId: "space-1", revision: 1, slug: "app-composio-connect", name: "Composio", createdAt: "2026-01-01T00:00:00Z", description: "", endpoint: composio.endpoint, enabled: true, oauthStatus: "connected", hasSecret: false, health: { status: "ok" }, headerKeys: [] } as unknown as McpServer;
 let root: ReturnType<typeof createRoot> | undefined;
 let host: HTMLDivElement;
 beforeEach(() => {
@@ -53,10 +53,12 @@ beforeEach(() => {
   api.capabilities.catalogSearch.mockReset().mockResolvedValue({ enabled: false, results: [] });
   api.mcp.servers.list.mockReset().mockResolvedValue([]);
   api.mcp.servers.remove.mockReset().mockResolvedValue(undefined);
-  api.mcp.servers.create.mockReset().mockResolvedValue({ id: "srv-new", slug: "app-composio-connect-2", name: "Composio 2" });
-  api.mcp.servers.update.mockReset().mockImplementation(async (input: { id: string }) => ({ id: input.id }));
+  api.mcp.servers.create.mockReset().mockResolvedValue({ id: "srv-new", spaceId: "space-1", revision: 1, slug: "app-composio-connect-2", name: "Composio 2" });
+  api.mcp.servers.update.mockReset().mockImplementation(async (input: { id: string }) => ({ id: input.id, spaceId: "space-1", revision: 2 }));
   api.mcp.servers.test.mockReset().mockImplementation(async ({ id }: { id: string }) => ({
     id,
+    spaceId: "space-1",
+    revision: 2,
     health: { status: "ok" },
   }));
   api.mcp.assignments.all.mockReset().mockResolvedValue([]);
@@ -122,7 +124,7 @@ it("opens the same page for a connected app and disconnects it after a confirmat
   expect(api.mcp.servers.remove).not.toHaveBeenCalled();
   api.mcp.servers.list.mockResolvedValue([]);
   await act(async () => byId("builtin-disconnect-confirm-srv-composio")!.click());
-  expect(api.mcp.servers.remove).toHaveBeenCalledWith({ id: "srv-composio" });
+  expect(api.mcp.servers.remove).toHaveBeenCalledWith({ id: "srv-composio", revision: 1 });
   await vi.waitFor(() => expect(byId("builtin-status")!.textContent).toBe("Not connected"));
   expect(byId("builtin-accounts")).toBeNull();
 });
@@ -174,7 +176,7 @@ it("removes the account it just added when the sign-in is cancelled", async () =
   await openComposioPage();
   await act(async () => byId("builtin-add-account")!.click());
   await act(async () => (document.body.querySelector('[data-testid="builtin-sign-in"]') as HTMLButtonElement).click());
-  expect(api.mcp.servers.remove).toHaveBeenCalledWith({ id: "srv-new" });
+  expect(api.mcp.servers.remove).toHaveBeenCalledWith({ id: "srv-new", revision: 1 });
 });
 
 it("signs in again to one account and renames it, leaving the other alone", async () => {
@@ -197,7 +199,7 @@ it("disconnects one of two accounts, and every account from the confirmation sec
   await act(async () => byId("builtin-disconnect-srv-two")!.click());
   await act(async () => byId("builtin-disconnect-confirm-srv-two")!.click());
   expect(api.mcp.servers.remove).toHaveBeenCalledTimes(1);
-  expect(api.mcp.servers.remove).toHaveBeenCalledWith({ id: "srv-two" });
+  expect(api.mcp.servers.remove).toHaveBeenCalledWith({ id: "srv-two", revision: 1 });
   api.mcp.servers.remove.mockClear();
   await act(async () => byId("builtin-disconnect-all")!.click());
   await act(async () => byId("builtin-disconnect-all-confirm")!.click());
@@ -415,15 +417,45 @@ it("requires a new decision after changing accounts, leaving the detail or refre
   expect(api.connections.revoke).not.toHaveBeenCalled();
 });
 
+it("pins every reviewed grant and removes only successful ones from the next precondition", async () => {
+  const home = { ...managedAccount("Home"), revokeRevision: "a".repeat(64) };
+  const work = { ...managedAccount("Work"), revokeRevision: "b".repeat(64) };
+  const client = await showAccounts([home, work]);
+  await act(async () => action("Disconnect all").click());
+  const stale = action("Confirm disconnect");
+  const replacement = { ...work, revokeRevision: "c".repeat(64) };
+  await act(async () => {
+    client.setQueryData(spaceQueries(null, "space-1").connections.accounts.queryKey({
+      input: { connectorId: gmail.connectorId, provider: gmail.slug },
+    }), [home, replacement]);
+    stale.click();
+  });
+  expect(api.connections.revoke).not.toHaveBeenCalled();
+  await vi.waitFor(() => expect(byId("connection-disconnect-confirmation")).toBeNull());
+  await act(async () => action("Disconnect all").click());
+  await act(async () => action("Confirm disconnect").click());
+  expect(api.connections.revoke.mock.calls).toEqual([
+    [{ connectionId: home.id, expectedRevisions: [home.revokeRevision, replacement.revokeRevision] }],
+    [{ connectionId: work.id, expectedRevisions: [replacement.revokeRevision] }],
+  ]);
+});
+
 it("shows only the remaining account after a partial disconnection and allows a retry", async () => {
   const work = managedAccount("Work");
   await showAccounts([managedAccount("Home"), work]);
   await act(async () => action("Disconnect all").click());
-  api.connections.accounts.mockResolvedValue([work]);
+  let release!: () => void;
+  api.connections.accounts.mockReturnValueOnce(new Promise((resolve) => {
+    release = () => resolve([work]);
+  }));
   api.connections.revoke
     .mockResolvedValueOnce({ ok: true })
     .mockRejectedValueOnce(new Error("Try again"));
   await act(async () => action("Confirm disconnect").click());
+  await vi.waitFor(() => expect(api.connections.accounts).toHaveBeenCalledTimes(2));
+  expect(action("Disconnect").disabled).toBe(true);
+  expect(byId("connection-disconnect-all")!.querySelector("button")!.disabled).toBe(true);
+  await act(async () => release());
   await vi.waitFor(() => expect(byId("connection-disconnect-all")).toBeNull());
   expect(host.querySelector('[role="alert"]')?.textContent).toBeTruthy();
   expect(byId("connection-accounts")!.textContent).toContain("Work");
@@ -452,6 +484,53 @@ it("cancels a pending authorization once without a second prompt", async () => {
   expect(api.connections.revoke).toHaveBeenCalledExactlyOnceWith({ connectionId: "Waiting" });
   expect(byId("connection-disconnect-confirmation")).toBeNull();
   await vi.waitFor(() => expect(byId("pending-connections")).toBeNull());
+});
+
+it("cancels the active browser sign-in once and ignores a late completion", async () => {
+  const home = { ...managedAccount("Home"), revokeRevision: "a".repeat(64) };
+  const waiting = { ...managedAccount("Work", "pending"), revokeRevision: "b".repeat(64) };
+  await showAccounts([home]);
+  const open = vi.spyOn(window, "open").mockReturnValue(null);
+  try {
+    let finish!: () => void;
+    let removed!: () => void;
+    api.connections.revoke.mockReturnValueOnce(new Promise((resolve) => {
+      removed = () => resolve({ ok: true });
+    }));
+    api.connections.begin.mockReset().mockResolvedValue({
+      connectionId: waiting.id, authorizationUrl: "https://auth.example.test/", pending: waiting,
+    });
+    api.connections.complete.mockReset().mockReturnValue(new Promise((resolve) => {
+      finish = () => resolve({ ...waiting, status: "connected" });
+    }));
+    await act(async () => action("Add another").click());
+    await vi.waitFor(() => expect(byId("pending-connections")).toBeTruthy());
+    const signal = api.connections.complete.mock.calls[0]![1].signal as AbortSignal;
+    expect(signal.aborted).toBe(false);
+    expect(action("Disconnect").disabled).toBe(true);
+    await act(async () => byId("pending-connections")!.querySelector("button")!.click());
+    const cancel = action("Cancel");
+    expect(cancel.disabled).toBe(false);
+    api.connections.accounts.mockResolvedValue([home]);
+    await act(async () => {
+      cancel.click();
+      cancel.click();
+    });
+    expect(signal.aborted).toBe(true);
+    expect(api.connections.revoke).toHaveBeenCalledExactlyOnceWith({
+      connectionId: waiting.id, expectedRevisions: [home.revokeRevision, waiting.revokeRevision],
+    });
+    await act(async () => finish());
+    expect(action("Add another").disabled).toBe(true);
+    await act(async () => removed());
+    await vi.waitFor(() => expect(action("Add another").disabled).toBe(false));
+    expect(byId("connection-disconnect-confirmation")).toBeNull();
+    expect(byId("pending-connections")).toBeNull();
+    expect(byId("connection-accounts")!.textContent).not.toContain(waiting.id);
+    expect(api.connections.complete).toHaveBeenCalledOnce();
+  } finally {
+    open.mockRestore();
+  }
 });
 
 it("keeps a verified account during a stale refresh and adds another only by explicit choice", async () => {

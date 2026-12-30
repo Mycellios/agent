@@ -2,7 +2,7 @@ import { Trans, useLingui } from "@lingui/react/macro";
 import type { McpServer } from "@mycellios/contracts";
 import { Badge, Button } from "@mycellios/ui-web";
 import { ChevronLeft } from "lucide-react";
-import { Fragment, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import type { MicoAccessModel } from "../../lib/use-mico-access";
 import { appCategory, appDescription } from "./catalog";
 import { builtinConnection, builtinGuide, builtinPrompts, builtinServer, type BuiltinIntegration } from "./builtin-integrations";
@@ -43,7 +43,22 @@ export function BuiltinDetail({ app, servers, busy, signingIn, access, onBack, o
   onStartChat?: ((prompt: string) => void) | undefined;
 }) {
   const { t, i18n } = useLingui();
-  const [confirmingAll, setConfirmingAll] = useState(false);
+  // A refresh may replace an account under the same id, or add one to the batch.
+  // Keep the question open only for the exact accounts that the person saw.
+  const accounts = JSON.stringify([
+    app.slug,
+    [...servers]
+      .sort((a, b) => a.id.localeCompare(b.id))
+      .map(({ spaceId, id, revision, name }) => [spaceId, id, revision, name]),
+  ]);
+  const [pendingDisconnect, setPendingDisconnect] = useState<{
+    accounts: string;
+    id: string | null;
+  } | null>(null);
+  const confirming = !busy && pendingDisconnect?.accounts === accounts ? pendingDisconnect : null;
+  useEffect(() => {
+    if (pendingDisconnect && !confirming) setPendingDisconnect(null);
+  }, [pendingDisconnect, confirming]);
   const state = builtinConnection(app, builtinServer(app, servers));
   const guide = builtinGuide(app);
   const prompts = builtinPrompts(app);
@@ -86,7 +101,18 @@ export function BuiltinDetail({ app, servers, busy, signingIn, access, onBack, o
       <section className="space-y-2" aria-labelledby="builtin-connection-title" data-testid="builtin-connection">
         <h2 id="builtin-connection-title" className="text-sm font-medium">{servers.length ? <Trans>Accounts</Trans> : <Trans>Connection</Trans>}</h2>
         {servers.length ? (
-          <BuiltinAccounts app={app} servers={servers} busy={busy} signingIn={signingIn} onReconnect={onReconnect} onAdd={onAddAccount} onRename={onRename} onDisconnect={onDisconnect} />
+          <BuiltinAccounts
+            app={app}
+            servers={servers}
+            busy={busy}
+            signingIn={signingIn}
+            confirming={confirming?.id ?? undefined}
+            setConfirming={(id) => setPendingDisconnect(id === null ? null : { accounts, id })}
+            onReconnect={onReconnect}
+            onAdd={onAddAccount}
+            onRename={onRename}
+            onDisconnect={onDisconnect}
+          />
         ) : (
           <div className="rounded-xl border border-border bg-card p-3"><p className="text-sm text-muted-foreground">{idleText}</p></div>
         )}
@@ -121,13 +147,42 @@ export function BuiltinDetail({ app, servers, busy, signingIn, access, onBack, o
           <h2 id="builtin-disconnect-title" className="text-sm font-medium"><Trans>Disconnect {name}</Trans></h2>
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-card p-3">
             <p className="min-w-0 flex-1 text-sm text-muted-foreground"><Trans>Removes the saved sign-in or key. Micos lose access to {name} until you connect it again.</Trans></p>
-            {confirmingAll ? (
+            {confirming?.id === null ? (
               <div className="flex items-center gap-2">
-                <Button type="button" variant="ghost" size="sm" disabled={busy} onClick={() => setConfirmingAll(false)}><Trans>Cancel</Trans></Button>
-                <Button type="button" variant="destructive" size="sm" data-testid="builtin-disconnect-all-confirm" disabled={busy} onClick={() => { setConfirmingAll(false); onDisconnectAll(); }}><Trans>Confirm disconnect</Trans></Button>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  disabled={busy}
+                  onClick={() => setPendingDisconnect(null)}
+                >
+                  <Trans>Cancel</Trans>
+                </Button>
+                <Button
+                  type="button"
+                  variant="destructive"
+                  size="sm"
+                  data-testid="builtin-disconnect-all-confirm"
+                  disabled={busy}
+                  onClick={() => {
+                    setPendingDisconnect(null);
+                    onDisconnectAll();
+                  }}
+                >
+                  <Trans>Confirm disconnect</Trans>
+                </Button>
               </div>
             ) : (
-              <Button type="button" variant="outline" size="sm" data-testid="builtin-disconnect-all" disabled={busy} onClick={() => setConfirmingAll(true)}><Trans>Disconnect all</Trans></Button>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                data-testid="builtin-disconnect-all"
+                disabled={busy}
+                onClick={() => setPendingDisconnect({ accounts, id: null })}
+              >
+                <Trans>Disconnect all</Trans>
+              </Button>
             )}
           </div>
         </section>

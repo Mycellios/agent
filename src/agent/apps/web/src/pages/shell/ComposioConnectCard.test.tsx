@@ -47,6 +47,7 @@ vi.mock("@lingui/react/macro", () => ({
   Trans: ({ children }: { children?: ReactNode }) => <>{children}</>,
 }));
 
+import { MCP_OAUTH_CHANNEL } from "../../lib/mcp-connect";
 import { ComposioConnectCard } from "./ComposioConnectCard";
 
 const block = {
@@ -136,10 +137,24 @@ it("connects with a pasted key, lets this Mico use Composio and wakes it", async
   expect(host.querySelector('input[type="password"]')).toBeNull();
 });
 
-it("approves only the verified account when the Composio accounts change order", async () => {
+it("does not approve an already-connected account replaced during verification", async () => {
+  // begin reuses revision 1. Both the probe and the next list see the healthy replacement.
   calls.list
-    .mockResolvedValueOnce([{ ...calls.server, revision: 1 }, other])
-    .mockResolvedValue([other, calls.server]);
+    .mockResolvedValueOnce([{ ...calls.server, revision: 1 }])
+    .mockResolvedValue([calls.server]);
+  mount();
+  await act(async () => signIn());
+  expect(calls.begin).toHaveBeenCalledOnce();
+  expect(calls.test).toHaveBeenCalledOnce();
+  expect(calls.approve).not.toHaveBeenCalled();
+  expect(calls.mark).not.toHaveBeenCalled();
+  expect(host.querySelector('[role="alert"]')?.textContent).toContain(
+    "The connection changed. Check the account and try again.",
+  );
+});
+
+it("approves only the verified account when the Composio accounts change order", async () => {
+  calls.list.mockResolvedValueOnce([calls.server, other]).mockResolvedValue([other, calls.server]);
   mount();
   await act(async () => signIn());
   expect(calls.begin).toHaveBeenCalledExactlyOnceWith(
@@ -156,6 +171,55 @@ it("approves only the verified account when the Composio accounts change order",
   );
   expect(calls.mark).toHaveBeenCalledOnce();
 });
+
+async function completeSignIn(testedRevision: number) {
+  const started = {
+    status: "authorization_required",
+    sessionId: "composio-sign-in",
+    authorizationUrl: "https://provider.example/authorize",
+  };
+  const tested = { ...calls.server, revision: testedRevision };
+  calls.begin.mockResolvedValueOnce(started);
+  const initial = { ...calls.server, revision: 1 };
+  calls.list.mockResolvedValueOnce([initial, other]).mockResolvedValue([other, tested]);
+  calls.test.mockResolvedValueOnce(tested);
+  const open = vi
+    .spyOn(window, "open")
+    .mockReturnValue({ closed: false, close: vi.fn() } as unknown as Window);
+  const channel = new BroadcastChannel(MCP_OAUTH_CHANNEL);
+  try {
+    mount();
+    await act(async () => signIn());
+    expect(open).toHaveBeenCalledOnce();
+    expect(calls.test).not.toHaveBeenCalled();
+    await act(async () => {
+      channel.postMessage({ type: "mcp-oauth-complete", sessionId: started.sessionId });
+      await vi.waitFor(() => expect(calls.test).toHaveBeenCalledOnce());
+    });
+  } finally {
+    channel.close();
+    open.mockRestore();
+  }
+}
+
+it("approves the revision created by this account's OAuth completion after a reorder", async () => {
+  await completeSignIn(2);
+  expect(calls.approve).toHaveBeenCalledExactlyOnceWith(
+    { botId: "bot", serverId: "server", threadId: "chat", revision: 2 },
+    { signal: expect.any(AbortSignal) },
+  );
+  expect(calls.mark).toHaveBeenCalledOnce();
+});
+
+it.each([1, 3])(
+  "rejects revision %i when this OAuth completion advanced 1 to 2",
+  async (revision) => {
+    await completeSignIn(revision);
+    expect(calls.approve).not.toHaveBeenCalled();
+    expect(calls.mark).not.toHaveBeenCalled();
+    expect(host.querySelector('[role="alert"]')).not.toBeNull();
+  },
+);
 
 it.each([
   { reason: "removed", current: [] },
@@ -244,7 +308,10 @@ it("refuses a project key without calling the server", () => {
 it("shows the failure and grants nothing when the key does not work", async () => {
   mount();
   openKeyDisclosure();
-  calls.test.mockResolvedValueOnce({ health: { status: "error", message: "Invalid key" } } as never);
+  calls.test.mockResolvedValueOnce({
+    ...calls.server,
+    health: { status: "error", message: "Invalid key" },
+  } as never);
   type(host.querySelector('input[type="password"]') as HTMLInputElement, "ck_bad");
   await act(async () => connectButton().click());
   expect(host.textContent).toContain("Invalid key");

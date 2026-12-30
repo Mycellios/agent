@@ -8,6 +8,8 @@ export type AutoSpeakMessage = {
   role: string;
   callId?: string;
   runId?: string;
+  progress?: boolean;
+  interrupted?: boolean;
   blocks: MessageBlock[];
 };
 
@@ -42,6 +44,7 @@ export function nextAutoSpeakAction(input: {
     return { action: "wait" };
   }
   if (!lastBot || lastBot.id === input.lastSpokenMessageId) return { action: "wait" };
+  if (lastBot.interrupted || lastBot.progress) return { action: "seed", messageId: lastBot.id };
   // The server can append a reply or a follow-up after the voice_call marker.
   // Leave narration off until a typed turn, including for a paged-out caller.
   const preceding = input.messages.slice(0, input.messages.lastIndexOf(lastBot));

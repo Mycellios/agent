@@ -15,6 +15,7 @@ const mocks = vi.hoisted(() => ({
   test: vi.fn(),
   update: vi.fn(),
   share: vi.fn(),
+  remove: vi.fn(),
 }));
 const access = vi.hoisted(() => ({
   all: vi.fn(),
@@ -166,6 +167,33 @@ function server(id: string, status = "unknown") {
     enabled: true,
   } as McpServer;
 }
+
+it("asks again before removing a replaced configuration and sends the reviewed revision", async () => {
+  const original = { ...server("account"), revision: 1 };
+  const replacement = { ...original, revision: 2 };
+  mocks.list.mockReset().mockResolvedValueOnce([original]).mockResolvedValue([replacement]);
+  mocks.remove.mockReset().mockResolvedValue({ ok: true });
+  const host = document.createElement("div");
+  const root = createRoot(host);
+  const button = (text: string) =>
+    Array.from(host.querySelectorAll("button")).find((item) => item.textContent?.trim() === text);
+  try {
+    await act(async () => root.render(overlay()));
+    await vi.waitFor(() => expect(button("Delete")).toBeTruthy());
+    await act(async () => button("Delete")!.click());
+    expect(button("Confirm delete")).toBeTruthy();
+    await act(async () => {
+      await client.invalidateQueries();
+    });
+    await vi.waitFor(() => expect(button("Delete")).toBeTruthy());
+    expect(mocks.remove).not.toHaveBeenCalled();
+    await act(async () => button("Delete")!.click());
+    await act(async () => button("Confirm delete")!.click());
+    expect(mocks.remove).toHaveBeenCalledExactlyOnceWith({ id: "account", revision: 2 });
+  } finally {
+    await act(async () => root.unmount());
+  }
+});
 
 it("runs embedded MCP actions in the edited space", async () => {
   const endpoint = server("edited-space-server");

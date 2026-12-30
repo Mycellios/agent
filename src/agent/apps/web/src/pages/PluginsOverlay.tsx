@@ -15,6 +15,7 @@ import { BuiltinConnectBody } from "./marketplace/BuiltinConnectBody";
 import { connectBuiltinIntegration, removeBuiltinAccount, renameBuiltinAccount, type BuiltinConnectOptions } from "../lib/connect-builtin-integration";
 import { appCategory, appDescription, appPriority, appSearchTerms, COMPOSIO_APPS, composioAppForQuery, groupByCategory, loadComposioApps, matches, searchComposioApps, type ComposioApp } from "./marketplace/catalog";
 import { CategoryName, ConnectorIcon } from "./marketplace/parts";
+import { focusInlineEditor } from "../lib/focus-input";
 import { useSpaceRpc } from "../lib/space-rpc";
 import { Plural, Trans, useLingui } from "@lingui/react/macro";
 import type {
@@ -112,8 +113,9 @@ function withVerifiedAccount(
 
 function accountSignature(accounts: readonly Connection[]) {
   return JSON.stringify(
-    accounts.map(({ id, status, identity, displayName, createdAt }) => [
+    accounts.map(({ id, status, identity, displayName, createdAt, revokeRevision }) => [
       id,
+      revokeRevision,
       status,
       identity?.label,
       displayName,
@@ -219,6 +221,11 @@ export function PluginsOverlay({
     slug: string;
   } | null>(null);
   const connectionAttempt = useRef<CatalogAttempt | null>(null);
+  const [browserSignIn, setBrowserSignIn] = useState<{
+    attempt: CatalogAttempt;
+    id: string;
+    revision?: string;
+  } | null>(null);
   const builtinSignIn = useRef<AbortController | null>(null);
   const [editingAccountId, setEditingAccountId] = useState<string | null>(null);
   const queries = useSpaceQueries();
@@ -322,7 +329,7 @@ export function PluginsOverlay({
     );
   }
 
-  function accountOptions(row: Connection) {
+  function accountOptions(row: Pick<Connection, "connectorId" | "provider">) {
     return queries.connections.accounts.queryOptions({
       input: { connectorId: row.connectorId, provider: row.provider },
     });
@@ -338,7 +345,11 @@ export function PluginsOverlay({
           withVerifiedAccount(await queryFn(context), verified, queryClient.getQueryData(queryKey)),
       }).catch(() => undefined);
     } else {
-      void queryClient.invalidateQueries({ queryKey: queries.connections.accounts.key() });
+      // A failed batch may already have removed some grants. Keep retry disabled
+      // until the account list, not just the catalog, has caught up.
+      const queryKey = queries.connections.accounts.key();
+      await queryClient.cancelQueries({ queryKey });
+      await queryClient.invalidateQueries({ queryKey });
     }
     void fetchFresh(queryClient, mcpOptions).catch(() => undefined);
     await fetchFresh(queryClient, {
@@ -556,12 +567,34 @@ export function PluginsOverlay({
     const attempt = startCatalogAttempt(connectionAttempt.current, item);
     if (!attempt) return;
     connectionAttempt.current = attempt;
+    setBrowserSignIn(null);
     const { controller, key } = attempt;
     setCatalogError(null);
     setPending(key);
     try {
       const result = await connectCatalogItem(item, connections, {
-        begin: (input) => rpc.connections.begin(input, { signal: controller.signal }),
+        begin: async (input) => {
+          const started = await rpc.connections.begin(input, { signal: controller.signal });
+          if (started.authorizationUrl && !controller.signal.aborted) {
+            const grant = started.pending;
+            setBrowserSignIn({
+              attempt,
+              id: started.connectionId,
+              revision: grant?.revokeRevision,
+            });
+            const options = accountOptions(input);
+            if (grant) {
+              await writeSaved(queryClient, options.queryKey, (current) => {
+                const rows = current ?? catalogItemAccounts(connections, item);
+                if (controller.signal.aborted) return rows;
+                return [...rows.filter((row) => row.id !== grant.id), grant];
+              });
+            } else {
+              void fetchFresh(queryClient, options).catch(() => undefined);
+            }
+          }
+          return started;
+        },
         complete: (input) => rpc.connections.complete(input, { signal: controller.signal }),
         openUrl: (url) => window.open(url, "_blank", "noopener,noreferrer"),
         signal: controller.signal,
@@ -587,13 +620,32 @@ export function PluginsOverlay({
     } finally {
       if (connectionAttempt.current === attempt) {
         connectionAttempt.current = null;
+        setBrowserSignIn(null);
         setPending(null);
       }
     }
   }
 
+  function activeSignIn(item: ConnectionCatalogItem, row?: Connection) {
+    return browserSignIn &&
+      row?.status === "pending" &&
+      row.id === browserSignIn.id &&
+      !browserSignIn.attempt.controller.signal.aborted &&
+      browserSignIn.attempt.key === catalogItemKey(item) &&
+      pending === browserSignIn.attempt.key
+      ? browserSignIn.attempt
+      : null;
+  }
+
   async function disconnectAccounts(item: ConnectionCatalogItem, row?: Connection) {
-    if (pending || revoking.current || connectionAttempt.current || builtinSignIn.current) return;
+    const live = activeSignIn(item, row);
+    if (
+      revoking.current ||
+      builtinSignIn.current ||
+      connectionAttempt.current !== live ||
+      (pending && !live)
+    )
+      return;
     setRemoval(null);
     const first = detailAccounts[0];
     if (!first) return;
@@ -602,11 +654,26 @@ export function PluginsOverlay({
     if (accountSignature(catalogItemAccounts(latest, item)) !== signature) return;
     const targets = row ? [row] : detailAccounts;
     revoking.current = true;
+    if (live) {
+      // Its finally must not unlock the UI while cancellation is still in flight.
+      connectionAttempt.current = null;
+      setBrowserSignIn(null);
+      live.controller.abort();
+    }
     setCatalogError(null);
     setPending(row?.id ?? `uninstall:${catalogItemKey(item)}`);
     try {
-      for (const target of targets) {
-        await rpc.connections.revoke({ connectionId: target.id });
+      // A reused id must not turn Cancel into a revoke of a different sign-in.
+      if (live && browserSignIn?.revision && browserSignIn.revision !== row?.revokeRevision)
+        throw new Error("Accounts changed. Review them again.");
+      const revisions = detailAccounts.flatMap((account) => account.revokeRevision ?? []);
+      if (revisions.length && revisions.length !== detailAccounts.length)
+        throw new Error("Accounts changed. Review them again.");
+      for (const [index, target] of targets.entries()) {
+        await rpc.connections.revoke({
+          connectionId: target.id,
+          ...(revisions.length ? { expectedRevisions: revisions.slice(index) } : {}),
+        });
       }
       if (
         !row ||
@@ -912,7 +979,7 @@ export function PluginsOverlay({
             ) : null}
             {editing ? (
               <Input
-                autoFocus
+                ref={focusInlineEditor}
                 value={labelDrafts[row.id] ?? row.displayName}
                 aria-label={t`Account label`}
                 maxLength={CONNECTION_LABEL_MAX_LENGTH}
@@ -925,6 +992,7 @@ export function PluginsOverlay({
                   setEditingAccountId(null);
                 }}
                 onKeyDown={(event) => {
+                  if (event.nativeEvent.isComposing) return;
                   if (event.key === "Enter") event.currentTarget.blur();
                   if (event.key === "Escape") {
                     event.preventDefault();
@@ -951,7 +1019,7 @@ export function PluginsOverlay({
               type="button"
               variant="ghost"
               size="sm"
-              disabled={accountBusy}
+              disabled={accountsQuery.isError || (pending !== null && !activeSignIn(item, row))}
               onClick={(event) => {
                 if (authorizing) void disconnectAccounts(item, row);
                 else askToDisconnect(event.currentTarget, row.id);

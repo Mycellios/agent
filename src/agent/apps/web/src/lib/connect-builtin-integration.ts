@@ -103,13 +103,14 @@ async function registerAndVerify(
   )
     throw new Error("This account is no longer connected.");
   // A new account that never got authorized is removed again, so a cancelled attempt leaves nothing half-registered.
-  const serverId = server.id;
-  let discarded = false;
+  const { id: serverId, spaceId, revision } = server;
+  let canDiscard = adding && Number.isSafeInteger(revision) && revision >= 1;
+  let expectedRevision = revision;
   const discard = async () => {
-    if (!adding || discarded) return;
-    discarded = true;
+    if (!canDiscard) return;
+    canDiscard = false;
     try {
-      await client.mcp.servers.remove({ id: serverId });
+      await client.mcp.servers.remove({ id: serverId, revision: expectedRevision });
     } catch {
       /* The next list shows what is left. */
     }
@@ -129,6 +130,8 @@ async function registerAndVerify(
       }
       if (result === "authorization_not_requested")
         throw new Error("The provider did not complete authorization.");
+      // Only this session's completed callback bumps the revision once. Reusing a grant does not.
+      if (result === "connected") expectedRevision += 1;
     }
     const tested = options.signal
       ? await client.mcp.servers.test({ id: serverId }, { signal: options.signal })
@@ -137,15 +140,19 @@ async function registerAndVerify(
       await discard();
       return null;
     }
-    if (tested.health.status !== "ok")
-      throw new Error(tested.health.message || "The connection could not be verified.");
-    // Completing OAuth can advance the revision. A pasted key was already saved before testing.
     if (
       tested.id !== serverId ||
-      tested.spaceId !== server.spaceId ||
-      (typed && tested.revision !== server.revision)
-    )
+      tested.spaceId !== spaceId ||
+      !Number.isSafeInteger(revision) ||
+      revision < 1 ||
+      tested.revision !== expectedRevision
+    ) {
+      // Another tab may now own the configuration. Never delete its account by ID.
+      canDiscard = false;
       throw new Error("This account is no longer connected.");
+    }
+    if (tested.health.status !== "ok")
+      throw new Error(tested.health.message || "The connection could not be verified.");
     return tested;
   } catch (error) {
     await discard();
@@ -164,5 +171,5 @@ export async function renameBuiltinAccount(app: BuiltinIntegration, client: RpcC
 
 /** Removes one registered account: its saved sign-in or key goes with it, and so does any Mico's access to it. */
 export async function removeBuiltinAccount(client: RpcClient, server: McpServer): Promise<void> {
-  await client.mcp.servers.remove({ id: server.id });
+  await client.mcp.servers.remove({ id: server.id, revision: server.revision });
 }

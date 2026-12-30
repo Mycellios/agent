@@ -123,6 +123,11 @@ describe("lingui catalogs", () => {
       "Check the same message",
       "Back to tasks",
       "Could not load tasks",
+      "What shall we work on?",
+      "Start with a question, an idea, or something you want to get done.",
+      "The last run failed before saving a message.",
+      "Workspace navigation",
+      "The connection changed. Check the account and try again.",
     ];
     for (const locale of UI_LOCALES) {
       const catalog = readFileSync(

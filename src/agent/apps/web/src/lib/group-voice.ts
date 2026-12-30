@@ -13,7 +13,10 @@ import {
   speechFromBlocks,
 } from "@mycellios/core";
 
-type ReplyMessage = Pick<ThreadMessage, "id" | "role" | "blocks" | "botId" | "runId" | "progress">;
+type ReplyMessage = Pick<
+  ThreadMessage,
+  "id" | "role" | "blocks" | "botId" | "runId" | "progress" | "interrupted"
+>;
 type RunRef = Pick<Run, "id" | "botId" | "status">;
 
 /**
@@ -25,6 +28,7 @@ export async function followGroupVoiceRuns(
   subscribe: () => Promise<AsyncIterable<ProductEvent>>,
   scope: {
     before: ThreadSnapshot;
+    read: () => Promise<ThreadSnapshot>;
     sent: { messageId?: string; runId: string; runIds?: string[]; seq: number };
     clientNonce: string;
     signal: AbortSignal;
@@ -38,14 +42,41 @@ export async function followGroupVoiceRuns(
   for (const run of [before.run, ...(before.activeRuns ?? [])]) if (run) earlier.add(run.id);
   const answers = new Map<string, string>();
   let receipt: ProductEvent | undefined;
+  let cursor = before.cursor;
+  let awaitingReplay = false;
   try {
     for await (const event of await subscribe()) {
       if (signal.aborted) return;
       if (event.threadId !== before.threadId) continue;
-      // The receipt was committed before we subscribed. Silence without it
-      // means the replay cannot establish which turn this was.
-      if (event.type === "heartbeat" && !receipt) return;
-      if (event.seq <= before.cursor || event.type === "heartbeat") continue;
+      if (event.type === "heartbeat") {
+        // A superseded queue entry may disappear without ever starting. Only
+        // retire it after a saved read, never on a heartbeat alone.
+        if (!receipt) return;
+        const snapshot = await scope.read().catch(() => null);
+        if (signal.aborted || (snapshot && snapshot.threadId !== before.threadId)) return;
+        if (!snapshot || snapshot.cursor < cursor) continue;
+        const runs = [snapshot.run, ...(snapshot.activeRuns ?? [])];
+        if (runs.some((run) => run && pending.has(run.id) && isRunWorking(run.status))) continue;
+        // The read can overtake the live stream. Give an already saved reply
+        // one replay interval to prove its start, without trusting it by ID.
+        if (
+          !awaitingReplay &&
+          snapshot.cursor > cursor &&
+          snapshot.messages.some(
+            (message) =>
+              message.runId &&
+              pending.has(message.runId) &&
+              message.seq > sent.seq &&
+              isReply(message),
+          )
+        ) {
+          awaitingReplay = true;
+          continue;
+        }
+        return;
+      }
+      if (event.seq <= before.cursor) continue;
+      cursor = Math.max(cursor, event.seq);
       if (event.type === "thread.cleared") return;
       const { payload, runId, botId } = event;
       if (!receipt) {
@@ -85,6 +116,7 @@ export async function followGroupVoiceRuns(
             answers.set(runId, botId);
         }
       } else if (event.seq > receipt.seq && runId && pending.has(runId)) {
+        awaitingReplay = false;
         if (event.type === "run.started") {
           pending.delete(runId);
           const owner = answers.get(runId);
@@ -106,6 +138,7 @@ function isReply(message: ReplyMessage): message is ReplyMessage & { botId: stri
     message.role === "bot" &&
     Boolean(message.botId) &&
     !message.progress &&
+    !message.interrupted &&
     !message.id.startsWith("progress:") &&
     !message.id.startsWith("subagent:")
   );

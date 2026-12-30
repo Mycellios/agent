@@ -621,7 +621,13 @@ export function VoiceConversation({ pickup, reveal = 0, hidden = false, closing 
         void followGroupVoiceRuns(
           () =>
             rpc.threads.subscribe({ ...target, cursor: before.cursor }, { signal: feed.signal }),
-          { before, sent, clientNonce, signal: feed.signal },
+          {
+            before,
+            sent,
+            clientNonce,
+            signal: feed.signal,
+            read: () => rpc.threads.get(target, { signal: feed.signal }),
+          },
           (id, botId, cursor) => {
             if (feed.signal.aborted || !speakers.current.has(botId)) return;
             groupSpeakers.set(id, botId);
@@ -703,6 +709,7 @@ export function VoiceConversation({ pickup, reveal = 0, hidden = false, closing 
                 (!m.replyToMessageId || m.replyToMessageId === sent.messageId))) &&
             !(run?.id === m.runId && (run.status === "cancelled" || run.status === "failed")) &&
             !m.progress &&
+            !m.interrupted &&
             !m.id.startsWith("progress:") &&
             !m.id.startsWith("subagent:") &&
             (!m.callId || m.callId === sessionCallId.current) &&

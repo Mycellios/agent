@@ -22852,3 +22852,7 @@ msgstr "Productivity"
 #: src/pages/XReplies.tsx
 msgid "Other apps"
 msgstr "Other apps"
+
+#: src/lib/user-error.ts
+msgid "The connection changed. Check the account and try again."
+msgstr "The connection changed. Check the account and try again."

@@ -4,6 +4,7 @@ import {
   captureScreenshot,
   completeOnboarding,
   connectSettingsTestModel,
+  createNamedBot,
   openIntegrations,
   openMobileFooter,
   rpc,
@@ -393,6 +394,29 @@ test.describe("mobile Marketplace navigation", () => {
     await expect(panel).toBeHidden();
     await page.setViewportSize({ width: 390, height: 844 });
     const home = detail.getByRole("group", { name: "Home", exact: true });
+    const renames: string[] = [];
+    await page.route("**/rpc/connections/rename", (route) => {
+      const { connectionId, displayName } = route.request().postDataJSON().json;
+      renames.push(connectionId);
+      accounts = accounts.map((row) => (row.id === connectionId ? { ...row, displayName } : row));
+      return route.fulfill({ json: { json: accounts.find((row) => row.id === connectionId) } });
+    });
+    const rename = home.getByRole("button", { name: "Rename", exact: true });
+    await rename.tap();
+    const account = home.getByRole("textbox", { name: "Account label", exact: true });
+    await captureScreenshot(page, testInfo, "touch-account-title");
+    await expect(account).toBeFocused({ timeout: 2000 });
+    await account.fill("Discard this label");
+    await account.press("Escape");
+    await expect(account).toHaveCount(0);
+    await expect(home).not.toContainText("Discard this label");
+    expect(renames).toEqual([]);
+    await rename.tap();
+    await expect(account).toBeFocused();
+    await account.fill("Personal");
+    await account.press("Enter");
+    await expect(home).toContainText("Personal");
+    expect(renames).toEqual(["Home"]);
     const removeOne = home.getByRole("button", { name: "Disconnect", exact: true });
     await removeOne.tap();
     await expect(panel).toContainText("Disconnect Home");
@@ -412,9 +436,7 @@ test.describe("mobile Marketplace navigation", () => {
   });
 });
 
-test("mobile navigation footer keeps the account identity readable and a ready desktop update installs", async ({
-  page,
-}, testInfo) => {
+async function simulateMacDesktop(page: Page) {
   await page.addInitScript(() => {
     const state = {
       phase: "ready",
@@ -448,6 +470,240 @@ test("mobile navigation footer keeps the account identity readable and a ready d
       },
     });
   });
+}
+
+test.describe("macOS chat header", () => {
+  test.use({ hasTouch: true });
+
+  test("keeps navigation, the Mico and chat tools separate in a narrow desktop window", async ({
+    page,
+  }, testInfo) => {
+    await simulateMacDesktop(page);
+    await signup(page, `mac-header-${Date.now()}@mycellios.test`, "password12", "Desktop QA");
+    await completeOnboarding(page);
+    const name = "Coordinator for the international product launch";
+    await createNamedBot(page, name);
+    const header = page.getByTestId("conversation-header");
+    const settings = header.getByTestId("bot-settings-trigger");
+    const navigation = header.locator("button[data-guest-allowed]").first();
+    const tools = header.locator('button[aria-controls="chat-tools-sidebar"]');
+    for (const [width, zoom, locale] of [
+      [320, 100, "en"],
+      [390, 125, "es"],
+      [767, 100, "he"],
+      [320, 200, "en"],
+      [390, 175, "he"],
+      [320, 67, "en"],
+    ] as const) {
+      const size = `${width}-${zoom}-${locale}`;
+      await page.evaluate(
+        ({ zoom, locale }) => {
+          localStorage.setItem("mycellios.interfaceSize", String(zoom));
+          localStorage.setItem("mycellios.uiLocale", locale);
+          localStorage.setItem("mycellios.uiLocaleConfirmed", locale);
+        },
+        { zoom, locale },
+      );
+      await page.setViewportSize({ width, height: 900 });
+      await page.reload();
+      await expect(page.locator("html")).toHaveCSS("zoom", String(zoom / 100));
+      await expect(header).toHaveCSS("direction", locale === "he" ? "rtl" : "ltr");
+      await expect(settings).toHaveAccessibleName(name);
+      await expect(navigation).toBeVisible();
+      await expect(tools).toBeVisible();
+      await page.evaluate(() => document.fonts.ready.then(() => undefined));
+      await settings.focus();
+      await page.keyboard.press("Shift+Tab");
+      await expect(navigation).toBeFocused();
+      await expect
+        .poll(() =>
+          navigation.evaluate((button) => {
+            const probe = document.createElement("span");
+            probe.style.color = "var(--foreground)";
+            button.appendChild(probe);
+            const painted =
+              getComputedStyle(button).backgroundColor === getComputedStyle(probe).color;
+            probe.remove();
+            return painted;
+          }),
+        )
+        .toBe(true);
+      await captureScreenshot(page, testInfo, `mac-navigation-${size}`);
+      const boxes = await Promise.all(
+        [navigation, settings, tools].map((control) =>
+          control.evaluate((button) => {
+            const rect = button.getBoundingClientRect();
+            const hit = document.elementFromPoint(
+              rect.left + rect.width / 2,
+              rect.top + rect.height / 2,
+            );
+            return {
+              left: rect.left,
+              right: rect.right,
+              top: rect.top,
+              hit: button.contains(hit),
+              width: button instanceof HTMLElement ? button.offsetWidth : 0,
+              height: button instanceof HTMLElement ? button.offsetHeight : 0,
+            };
+          }),
+        ),
+      );
+      boxes.sort((a, b) => a.left - b.left);
+      const [left, middle, right] = boxes;
+      expect
+        .soft(
+          boxes.every((b) => b.hit && b.width >= 44 && b.height >= 44),
+          size,
+        )
+        .toBe(true);
+      expect.soft(left!.top >= 51 || left!.left >= 77, size).toBe(true);
+      expect.soft(left!.right, size).toBeLessThanOrEqual(middle!.left);
+      expect.soft(middle!.right, size).toBeLessThanOrEqual(right!.left);
+      expect.soft(right!.right, size).toBeLessThanOrEqual(width + 1);
+      expect
+        .soft(await header.evaluate((el) => el.scrollWidth - el.clientWidth), size)
+        .toBeLessThanOrEqual(1);
+      if (zoom >= 175) {
+        const editor = page.getByTestId("composer-bar");
+        const intro = page.getByTestId("transcript").locator("h2").first();
+        await expect.soft(intro, size).toBeInViewport({ ratio: 0.98, timeout: 1500 });
+        if (locale === "he")
+          await expect.soft(intro).not.toHaveText("What shall we work on?", { timeout: 500 });
+        const escaped = await editor.evaluate((bar) => {
+          const bounds = bar.getBoundingClientRect();
+          return [...bar.querySelectorAll("button,textarea")].flatMap((element) => {
+            const rect = element.getBoundingClientRect();
+            if (!rect.width || !rect.height) return [];
+            return rect.left < bounds.left - 1 || rect.right > bounds.right + 1
+              ? [element.getAttribute("aria-label")]
+              : [];
+          });
+        });
+        expect.soft(escaped, size).toEqual([]);
+        const sidebar = page.getByTestId("bots-sidebar");
+        await expect(sidebar).toHaveAttribute("aria-hidden", "true");
+        const top = sidebar.getByTestId("sidebar-topbar");
+        await navigation.tap();
+        const close = top.getByRole("button", {
+          name: locale === "he" ? "סגירת הניווט" : "Close navigation",
+          exact: true,
+        });
+        await expect(close).toBeVisible();
+        await expect.soft(close, size).toBeInViewport({ ratio: 0.98, timeout: 1500 });
+        await captureScreenshot(page, testInfo, `mac-sidebar-${size}`);
+        expect
+          .soft(await top.evaluate((el) => el.scrollWidth - el.clientWidth), size)
+          .toBeLessThanOrEqual(1);
+        const activeRow = sidebar.locator('[data-roster-bot-id][aria-current="page"]').first();
+        await activeRow.scrollIntoViewIfNeeded();
+        const label = activeRow.locator("[data-roster-bot-name]");
+        await expect(label).toHaveText(name);
+        expect.soft(await label.evaluate((el) => el.clientWidth), size).toBeGreaterThanOrEqual(44);
+        const row = activeRow.locator("..");
+        const actions = row.locator("[data-roster-actions]");
+        const expand = row.locator("[data-roster-expand]");
+        for (const control of [activeRow, actions, expand]) {
+          const box = await control.evaluate((el) => {
+            const rect = el.getBoundingClientRect();
+            return {
+              width: el instanceof HTMLElement ? el.offsetWidth : 0,
+              height: el instanceof HTMLElement ? el.offsetHeight : 0,
+              left: rect.left,
+              right: rect.right,
+            };
+          });
+          expect.soft(box.width, size).toBeGreaterThanOrEqual(44);
+          expect.soft(box.height, size).toBeGreaterThanOrEqual(44);
+          expect.soft(box.left, size).toBeGreaterThanOrEqual(-1);
+          expect.soft(box.right, size).toBeLessThanOrEqual(width + 1);
+        }
+        await activeRow.focus();
+        await page.keyboard.press("Tab");
+        await expect(actions).toBeFocused();
+        await captureScreenshot(page, testInfo, `mac-roster-${size}`);
+        await page.keyboard.press("Enter");
+        await expect(page.getByRole("menu").last()).toBeVisible();
+        await page.keyboard.press("Escape");
+        await expect(actions).toBeFocused();
+        await page.keyboard.press("Tab");
+        await expect(expand).toBeFocused();
+        const expanded = await expand.getAttribute("aria-expanded");
+        await page.keyboard.press("Enter");
+        await expect(expand).toHaveAttribute(
+          "aria-expanded",
+          expanded === "true" ? "false" : "true",
+        );
+        await close.tap({ timeout: 2500 });
+        await expect(sidebar).toHaveAttribute("aria-hidden", "true");
+      }
+      if (locale === "en" && zoom === 100) {
+        await page.keyboard.press("Enter");
+        const close = page
+          .getByTestId("bots-sidebar")
+          .getByRole("button", { name: "Close navigation", exact: true });
+        await close.tap();
+        await settings.tap();
+        const panel = page.getByTestId("bot-settings");
+        await expect(panel).toBeVisible();
+        const editName = panel.getByRole("button", { name: "Edit name", exact: true });
+        const field = panel.getByRole("textbox", { name: "Name", exact: true });
+        for (const method of ["click", "tap"] as const) {
+          await editName[method]();
+          await expect(field).toBeFocused({ timeout: 2000 });
+          await field.fill("Discard this change");
+          await field.dispatchEvent("keydown", { key: "Enter", isComposing: true });
+          await expect(field).toHaveValue("Discard this change");
+          if (method === "tap") await captureScreenshot(page, testInfo, "touch-mico-name");
+          await page.keyboard.press("Escape");
+          await expect(editName).toHaveText(name);
+          await expect(editName).toBeFocused();
+        }
+        await editName.dispatchEvent("keydown", { key: "Escape", isComposing: true });
+        await expect(panel).toBeVisible();
+        await page.keyboard.press("Escape");
+        await expect(page.getByTestId("bot-settings")).toBeHidden();
+        await expect(settings).toBeFocused();
+        await tools.tap();
+        const toolPanel = page.getByTestId("chat-tools-panel");
+        await expect(toolPanel).toBeVisible();
+        const closeTools = toolPanel.locator("[data-header-panel-close]");
+        await expect(closeTools).toBeFocused();
+        await page.keyboard.press("Tab");
+        await page.keyboard.press("Shift+Tab");
+        await expect(closeTools).toBeFocused();
+        await captureScreenshot(page, testInfo, `tools-close-focus-${size}`);
+        await page.keyboard.press("Shift+Tab");
+        // The conversation is fully covered here. Tabbing back must not reach its composer.
+        await expect
+          .soft(page.locator("[data-shell-main] :focus"))
+          .toHaveCount(0, { timeout: 500 });
+        await closeTools.focus();
+        await page.keyboard.press("Escape");
+        await expect(page.getByTestId("chat-tools-panel")).toBeHidden();
+        await expect(tools).toBeFocused();
+      }
+    }
+  });
+});
+
+test("mobile navigation footer keeps the account identity readable and a ready desktop update installs", async ({
+  page,
+}, testInfo) => {
+  await simulateMacDesktop(page);
+  // Keep the mark-width bands independent of which providers are configured.
+  await page.route("**/rpc/connections/catalog", (route) =>
+    route.fulfill({
+      json: {
+        json: ["Mail", "Calendar", "Tasks"].map((name) => ({
+          connectorId: "demo",
+          slug: name.toLowerCase(),
+          name,
+          connected: false,
+          noAuth: false,
+        })),
+      },
+    }),
+  );
   const email = `footer-${Date.now()}@mycellios.test`;
   await signup(page, email, "password12", "Footer Demo");
   await completeOnboarding(page);
@@ -486,15 +742,17 @@ test("mobile navigation footer keeps the account identity readable and a ready d
   const boxes = await Promise.all([avatar, pill].map((control) => control.boundingBox()));
   expect(boxes.every((box) => box?.height === 36 && box.y === boxes[0]?.y)).toBe(true);
   expect(await footer.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+  // Keep focus inside More so its content stays mounted across resize checks.
   await avatar.click();
   await avatar.click();
   expect(await avatar.evaluate((el) => el.matches(":focus-visible"))).toBe(false);
   await pill.focus();
   expect(await pill.evaluate((el) => el.matches(":focus-visible"))).toBe(false);
+  await page.keyboard.press("Shift+Tab");
+  await expect(avatar).toBeFocused();
   await page.keyboard.press("Tab");
-  await pill.focus();
+  await expect(pill).toBeFocused();
   expect(await pill.evaluate((el) => el.matches(":focus-visible"))).toBe(true);
-  await pill.evaluate((el) => el.blur());
 
   // Width changes must drop marks before taking space from the label or padding.
   // Measure the fixed controls and label, then target the middle of each band.
@@ -520,6 +778,7 @@ test("mobile navigation footer keeps the account identity readable and a ready d
     await footer.evaluate((el, width) => {
       el.style.width = `${width}px`;
     }, width);
+    await expect(footer).toBeVisible();
     const marks = footer.locator('span[aria-hidden="true"] > span');
     await expect(marks).toHaveCount(count!);
     expect(await label.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
@@ -534,11 +793,11 @@ test("mobile navigation footer keeps the account identity readable and a ready d
   await footer.evaluate((el) => el.style.removeProperty("width"));
   // A translation wider than the pill must still truncate inside the footer.
   await label.evaluate((el) => {
-    el.textContent = "Connecter des applications";
+    el.textContent = "Connecter des applications au nouvel espace de travail";
   });
   await expect(footer.locator('span[aria-hidden="true"] > span')).toHaveCount(0);
   const translatedPill = footer.getByRole("button", {
-    name: "Connecter des applications",
+    name: "Connecter des applications au nouvel espace de travail",
     exact: true,
   });
   const translatedLabel = translatedPill.locator("span").first();
@@ -642,15 +901,16 @@ test("mobile footer app marks follow the integrations overlay", async ({ page })
   // Disconnected catalog entries remain available as suggestions.
   await expectFooterMark(logo);
   failCatalog = true;
+  const roster = page.getByTestId("bots-sidebar");
   const failedRefresh = page.waitForResponse(
     (response) => response.url().includes("connections/catalog") && response.status() === 503,
   );
-  await page
-    .getByRole("button", { name: /^Chief/ })
+  await roster
+    .getByRole("button", { name: /^Coordinator/ })
     .first()
     .click({ button: "right" });
   await page.getByRole("menuitem", { name: "Duplicate", exact: true }).click();
-  await expect(page.getByRole("button", { name: /^Chief copy/ }).first()).toBeVisible();
+  await expect(roster.getByRole("button", { name: /^Coordinator copy/ }).first()).toBeVisible();
   await failedRefresh;
   await expectFooterMark(logo);
   failCatalog = false;
@@ -658,17 +918,19 @@ test("mobile footer app marks follow the integrations overlay", async ({ page })
   const failedConnections = page.waitForResponse(
     (response) => response.url().includes("connections/list") && response.status() === 503,
   );
-  await page
-    .getByRole("button", { name: /^Chief copy/ })
+  await roster
+    .getByRole("button", { name: /^Coordinator copy/ })
     .first()
     .click({ button: "right" });
   await page.getByRole("menuitem", { name: "Duplicate", exact: true }).click();
-  await expect(page.getByRole("button", { name: /^Chief copy copy/ }).first()).toBeVisible();
+  await expect(
+    roster.getByRole("button", { name: /^Coordinator copy copy/ }).first(),
+  ).toBeVisible();
   await failedConnections;
   await expectFooterMark(logo);
   failConnections = false;
-  for (const name of [/^Chief copy copy/, /^Chief copy/, /^Chief/]) {
-    const bot = page.getByRole("button", { name }).first();
+  for (const name of [/^Coordinator copy copy/, /^Coordinator copy/, /^Coordinator/]) {
+    const bot = roster.getByRole("button", { name }).first();
     await bot.click({ button: "right" });
     await page.getByRole("menuitem", { name: "Archive", exact: true }).click();
     await expect(bot).toBeHidden();

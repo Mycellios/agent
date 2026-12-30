@@ -1346,6 +1346,51 @@ describe("threadSnapshot", () => {
     expect(snapshot.activeRuns).toEqual([]);
   });
 
+  it("keeps an interrupted group reply out of speech after another member completes", async () => {
+    const member = (id: string, status: string, time: number) => ({
+      id,
+      status,
+      trigger: "user",
+      createdAt: new Date(0),
+      completedAt: new Date(time),
+    });
+    const reply = (id: string, runId: string, seq: number, clientNonce: string | null) => ({
+      id,
+      runId,
+      seq,
+      clientNonce,
+      role: "bot",
+      botId: runId,
+      threadId: "thread-1",
+      blocks: [{ kind: "text", text: id }],
+      createdAt: new Date(seq),
+    });
+    const rows = [
+      reply("Finished.", "sales", 3, null),
+      reply("Cut sh", "chief", 2, "partial-reply:chief"),
+      reply("Earlier.", "chief", 1, null),
+      { ...reply("Request", "chief", 0, callClientNonce("voice-test")), role: "user" },
+    ];
+    const prisma = groupPrisma(
+      groupRunFindMany({
+        terminals: [member("sales", "completed", 4), member("chief", "failed", 3)],
+      }),
+      rows,
+    );
+    const snapshot = await threadSnapshot({ prisma }, groupTarget());
+    expect(snapshot.run).toBeNull();
+    expect(snapshot.lastCompletedUserRunId).toBe("sales");
+    expect(snapshot.messages.map((m) => [m.id, m.interrupted])).toEqual([
+      ["Request", undefined],
+      ["Earlier.", undefined],
+      ["Cut sh", true],
+      ["Finished.", undefined],
+    ]);
+    expect(snapshot.messages[2]?.progress).toBeUndefined();
+    expect(snapshot.messages[2]?.blocks).toEqual(rows[1]?.blocks);
+    expect(JSON.stringify(snapshot)).not.toContain("partial-reply:");
+  });
+
   it("does not revive a failure when a newer cancelled run has null completedAt", async () => {
     const failed = {
       id: "run-old-failed",
@@ -1619,11 +1664,14 @@ function groupRunFindMany(input: { active?: unknown[]; terminals?: unknown[] }) 
   );
 }
 
-function groupPrisma(findManyRuns: ReturnType<typeof groupRunFindMany>) {
+function groupPrisma(
+  findManyRuns: ReturnType<typeof groupRunFindMany>,
+  messages: Array<{ threadId: string; clientNonce: string | null }> = [],
+) {
   const tx = {
     secret: { deleteMany: vi.fn(async () => ({ count: 0 })) },
     $queryRaw: vi.fn().mockResolvedValue([{ id: "thread-1" }]),
-    message: { findMany: vi.fn().mockResolvedValue([]) },
+    message: { findMany: vi.fn().mockResolvedValue(messages) },
     event: {
       findFirst: vi.fn().mockResolvedValue(null),
       findMany: vi.fn().mockResolvedValue([]),

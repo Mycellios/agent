@@ -6,6 +6,7 @@ import {
   composerDraftStorageKey,
   readComposerContent,
   readComposerDraft,
+  savedMessageNonce,
   settleComposerDraftSubmission,
   submittedRoutines,
   writeComposerDraft,
@@ -102,6 +103,51 @@ describe("composer drafts", () => {
     settleComposerDraftSubmission(key, sent, true);
     expect(readComposerDraft(key)).toBe("");
     writeComposerDraft(key, "", memoryStorage());
+  });
+
+  it("keeps the message receipt after the last routine, scoped to the exact pending delivery", () => {
+    const key = "group:reload";
+    const messageNonce = "6e473351-a028-4c4e-989e-e41543a92f37";
+    const draft = { text: "Review this", scope: "owner/space", mentions: [] };
+    const submission = beginComposerDraftSubmission(key, {
+      ...draft,
+      messageNonce,
+      mentions: [{ kind: "routine", id: "digest", name: "Daily" }],
+    });
+    submittedRoutines(key, draft.scope)!.confirm(["digest"]);
+    settleComposerDraftSubmission(key, submission, false);
+    expect(savedMessageNonce(key, draft)).toBe(messageNonce);
+    expect(savedMessageNonce(key, { ...draft, scope: "other/space" })).toBeUndefined();
+    expect(savedMessageNonce(key, { ...draft, text: "A different request" })).toBeUndefined();
+    expect(
+      savedMessageNonce(key, {
+        ...draft,
+        mentions: [{ kind: "group", id: "team", name: "Design" }],
+      }),
+    ).toBeUndefined();
+    expect(savedMessageNonce("group:else", draft)).toBeUndefined();
+    const next = appendComposerDraft(key, "Notes", draft.scope);
+    expect(savedMessageNonce(key, { ...draft, text: next })).toBeUndefined();
+    writeComposerDraft(key, "", memoryStorage());
+  });
+
+  it("keeps a routine request when a saved label changes, never when its target changes", () => {
+    const key = "bot:renamed";
+    const routine = { kind: "routine" as const, id: "one", name: "Daily" };
+    const draft = { text: "Review this", scope: "owner/space", mentions: [routine] };
+    const initial = beginComposerDraftSubmission(key, draft);
+    const nonce = submittedRoutines(key, draft.scope)!.nonce;
+    settleComposerDraftSubmission(key, initial, false);
+    const renamed = { ...routine, name: "Morning" };
+    const retry = beginComposerDraftSubmission(key, { ...draft, mentions: [renamed] });
+    expect(submittedRoutines(key, draft.scope)!.nonce).toBe(nonce);
+    settleComposerDraftSubmission(key, retry, false);
+    const other = beginComposerDraftSubmission(key, {
+      ...draft,
+      mentions: [{ ...renamed, id: "two" }],
+    });
+    expect(submittedRoutines(key, draft.scope)!.nonce).not.toBe(nonce);
+    settleComposerDraftSubmission(key, other, true);
   });
 
   it("does not turn pasted serialized text into recipients or routine actions", () => {

@@ -1,6 +1,7 @@
 import { t } from "@lingui/core/macro";
 import { Trans, useLingui } from "@lingui/react/macro";
 import { BotBrowserReset } from "../../components/BotBrowserReset";
+import { focusInlineEditor } from "../../lib/focus-input";
 import { MicoHomePc } from "../../components/MicoHomePc";
 import { MicoPcFolder } from "../../components/MicoPcFolder";
 import { PrivateMicoSwitch } from "../../components/PrivateMicoSwitch";
@@ -1109,6 +1110,7 @@ function InlineProfileField({
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(value);
   const cancelled = useRef(false);
+  const restoreFocus = useRef(false);
   function commit() {
     if (cancelled.current) return;
     setEditing(false);
@@ -1116,7 +1118,7 @@ function InlineProfileField({
   }
   return editing ? (
     <Input
-      autoFocus
+      ref={focusInlineEditor}
       aria-label={label}
       value={draft}
       maxLength={maxLength}
@@ -1124,11 +1126,15 @@ function InlineProfileField({
       onChange={(event) => setDraft(event.target.value)}
       onBlur={commit}
       onKeyDown={(event) => {
+        if (event.nativeEvent.isComposing) return;
         if (event.key === "Enter") {
           event.preventDefault();
+          restoreFocus.current = true;
           commit();
         }
         if (event.key === "Escape") {
+          event.preventDefault();
+          restoreFocus.current = true;
           cancelled.current = true;
           setEditing(false);
         }
@@ -1138,6 +1144,12 @@ function InlineProfileField({
     <button
       type="button"
       aria-label={editLabel}
+      ref={(button) => {
+        if (button && restoreFocus.current) {
+          restoreFocus.current = false;
+          button.focus({ preventScroll: true });
+        }
+      }}
       className={`min-w-0 max-w-full cursor-text break-words rounded px-2 outline-none focus-visible:ring-2 focus-visible:ring-ring ${className}`}
       onClick={() => {
         cancelled.current = false;

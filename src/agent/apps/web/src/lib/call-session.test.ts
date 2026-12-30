@@ -506,6 +506,81 @@ describe("call session", () => {
       expect(answer).toHaveBeenCalledWith(expect.objectContaining({ answer: "deny" }));
     });
 
+    it.each(["stopped", "stopped on refresh", "late reply"])(
+      "reconciles a spoken approval before observing the resumed run (%s)",
+      async (scenario) => {
+        const { ask, question, feed } = await waitingApproval();
+        const read = deferred<ThreadSnapshot>();
+        getThread.mockReturnValueOnce(read.promise);
+        const captures = listen.mock.calls.length;
+        await heard("yes");
+        expect(answer).toHaveBeenCalledExactlyOnceWith(
+          expect.objectContaining({ messageId: ask.id, runId: ask.runId, answer: "allow" }),
+        );
+        const callId = callIdFromClientNonce(answer.mock.calls[0]![0].clientNonce)!;
+        const utterance = {
+          ...botMessage("utterance", "allow"),
+          role: "user" as const,
+          seq: 5,
+          callId,
+        };
+        const answered = {
+          ...ask,
+          blocks: [{ ...question, status: "answered" as const, answer: "allow" }],
+        };
+        // The two events can arrive before the read, and neither proves that work stopped.
+        feed.applyEvent({
+          ...userMessageEvent(callId),
+          runId: ask.runId,
+          payload: { messageId: utterance.id, role: "user", blocks: utterance.blocks, callId },
+        });
+        feed.applyEvent({
+          ...callEndedEvent(callId),
+          type: "thread.message.updated",
+          payload: { messageId: ask.id, role: "bot", blocks: answered.blocks },
+        });
+        expect(getSnapshot()?.phase).toBe("thinking");
+        const idle = { ...snapshot([answered, utterance]), cursor: 9, activeRuns: [] };
+        if (scenario !== "late reply") {
+          // Stop removed the run and its event was lost. answer only returned { ok: true }.
+          if (scenario === "stopped") {
+            read.resolve(idle);
+            await flushMicrotasks();
+          } else {
+            read.resolve({
+              ...idle,
+              cursor: 7,
+              messages: [{ ...answered, id: "other-ask", runId: "other-run" }],
+            });
+            await flushMicrotasks();
+            expect(getSnapshot()?.phase).toBe("thinking");
+            getThread.mockResolvedValue(idle);
+            await feed.refresh();
+          }
+          expect(getSnapshot()?.phase).toBe("listening");
+          expect(listen).toHaveBeenCalledTimes(captures + 1);
+          expect(speak).not.toHaveBeenCalled();
+        } else {
+          read.resolve({ ...snapshot([ask]), cursor: 6, activeRuns: [] });
+          await flushMicrotasks();
+          expect(getSnapshot()?.phase).toBe("thinking");
+          getThread.mockResolvedValueOnce({ ...idle, activeRuns: [runningRun!] });
+          await feed.refresh();
+          expect(getSnapshot()?.phase).toBe("thinking");
+          const reply = { ...botMessage("sent", "Sent to Ana."), seq: 6 };
+          getThread.mockResolvedValue({ ...idle, cursor: 11, messages: [...idle.messages, reply] });
+          await feed.refresh();
+          expect(speak).toHaveBeenCalledExactlyOnceWith(
+            "Sent to Ana.",
+            expect.objectContaining({ messageId: reply.id }),
+          );
+        }
+        expect(send).not.toHaveBeenCalled();
+        expect(followUp).not.toHaveBeenCalled();
+        expect(answer).toHaveBeenCalledOnce();
+      },
+    );
+
     it("reads the resumed reply without repeating the approval it just answered", async () => {
       await waitingApproval();
       await heard("yes");

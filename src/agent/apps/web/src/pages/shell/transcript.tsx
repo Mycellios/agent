@@ -594,6 +594,8 @@ export const Transcript = memo(function Transcript({
   const followGeometry = useCallback(() => {
     const viewport = scrollRef.current;
     if (!viewport || !following.current || autoScrolling.current || jumpScrolling.current) return;
+    // There is no tail to follow until the first message. Keep the welcome title in view.
+    if (viewport.hasAttribute("data-empty-chat")) return;
     const distance = transcriptDistanceFromEnd(viewport);
     const top = viewport.scrollTop;
     if (distance > 1 && lastScrollTop.current !== null && top < lastScrollTop.current - 1) {
@@ -817,11 +819,17 @@ export const Transcript = memo(function Transcript({
     [],
   );
 
+  const showEmptyChat =
+    reactionView.visibleMessages.length === 0 &&
+    !pendingMessages.length &&
+    !running &&
+    olderCursor == null;
   return (
     <div className="rk-transcript-viewport relative flex min-h-0 min-w-0 flex-1">
       <div
         ref={scrollRef}
         data-testid="transcript"
+        data-empty-chat={showEmptyChat || undefined}
         onPointerDown={(event) => {
           lastScrollTop.current = event.currentTarget.scrollTop;
           if (autoScrolling.current && transcriptDistanceFromEnd(event.currentTarget) > 1) following.current = false;
@@ -880,8 +888,8 @@ export const Transcript = memo(function Transcript({
           </Button>
         ) : null}
         {banner}
-        {reactionView.visibleMessages.length === 0 && !pendingMessages.length && !running && olderCursor == null ? (
-          <div className="m-auto flex max-w-sm flex-col items-center gap-3 px-4 py-12 text-center">
+        {showEmptyChat ? (
+          <div className="rk-chat-empty m-auto flex max-w-sm flex-col items-center gap-3 px-4 py-12 text-center">
             <TranscriptEmptyAvatar bot={conversationBot} />
             <h2 className="font-display text-2xl tracking-tight">
               {lastRun?.status === "failed"

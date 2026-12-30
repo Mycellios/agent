@@ -10348,3 +10348,23 @@ msgstr "अन्य ऐप्स के लिए अपना Composio खा�
 #: src/pages/XReplies.tsx
 msgid "Allow x.com in the extension"
 msgstr "एक्सटेंशन में x.com की अनुमति दें"
+
+#: src/lib/user-error.ts
+msgid "The connection changed. Check the account and try again."
+msgstr "कनेक्शन बदल गया है। खाते की जाँच करें और फिर से कोशिश करें।"
+
+#: src/pages/shell/transcript.tsx
+msgid "What shall we work on?"
+msgstr "हम किस पर काम करें?"
+
+#: src/pages/shell/transcript.tsx
+msgid "Start with a question, an idea, or something you want to get done."
+msgstr "किसी सवाल, विचार या काम से शुरुआत करें।"
+
+#: src/pages/shell/transcript.tsx
+msgid "The last run failed before saving a message."
+msgstr "पिछला प्रयास कोई संदेश सहेजने से पहले ही विफल हो गया।"
+
+#: src/pages/shell/sidebar-header.tsx
+msgid "Workspace navigation"
+msgstr "वर्कस्पेस में नेविगेशन"

@@ -32,6 +32,11 @@ export function errorText(error: unknown, fallback = t`Something went wrong. Try
   if (message && Object.hasOwn(SPACE_ERRORS, message)) return SPACE_ERRORS[message]!();
   if (message && Object.hasOwn(MANAGED_REFUSAL_ERRORS, message))
     return MANAGED_REFUSAL_ERRORS[message]!();
+  if (
+    message === "This account is no longer connected." ||
+    message === "Accounts changed. Review them again."
+  )
+    return t`The connection changed. Check the account and try again.`;
   if (message === "You can pin up to 100 messages per conversation.") return t`You can pin up to 100 messages per conversation.`;
   if (message === "Folders support up to three levels.") return t`Folders support up to three levels.`;
   if (message === "A folder cannot be moved into itself or one of its subfolders.") return t`A folder cannot be moved into itself or one of its subfolders.`;

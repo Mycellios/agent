@@ -12,6 +12,7 @@ vi.mock("@lingui/react/macro", () => ({
   }),
   Trans: ({ children }: { children?: ReactNode }) => <>{children}</>,
 }));
+import { installFocusInput } from "../../lib/focus-input";
 import type { MicoAccessModel } from "../../lib/use-mico-access";
 import { BuiltinDetail } from "./BuiltinDetail";
 import { BUILTIN_INTEGRATIONS, type BuiltinIntegration } from "./builtin-integrations";
@@ -94,6 +95,76 @@ it("asks for confirmation before disconnecting one account", () => {
   expect(byId("builtin-disconnect-confirm-srv-composio-connect")).toBeNull();
   expect(byId("builtin-disconnect-srv-composio-connect")).toBeTruthy();
   expect(byId("builtin-disconnect")).toBeNull(); // One account: the account's own Disconnect is the only one.
+});
+
+it.each(["one", "all"] as const)(
+  "withdraws a pending disconnect (%s) if an account is replaced during a refresh",
+  (scope) => {
+    const first = server("linear", { revision: 2, oauthStatus: "connected" });
+    const second = server("linear", { id: "second", revision: 1, oauthStatus: "connected" });
+    const handlers = mount("linear", [first, second]);
+    const open = scope === "one" ? "builtin-disconnect-srv-linear" : "builtin-disconnect-all";
+    const confirm =
+      scope === "one" ? "builtin-disconnect-confirm-srv-linear" : "builtin-disconnect-all-confirm";
+    const refresh = (current: McpServer[]) =>
+      act(() =>
+        root!.render(
+          <BuiltinDetail
+            app={app("linear")}
+            servers={current}
+            busy={false}
+            signingIn={false}
+            {...handlers}
+          />,
+        ),
+      );
+    act(() => byId(open)!.click());
+    refresh([{ ...second }, { ...first }]);
+    expect(byId(confirm)).toBeTruthy();
+    refresh([second, { ...first, revision: 3 }]);
+    expect(byId(confirm)).toBeNull();
+    expect(handlers.onDisconnect).not.toHaveBeenCalled();
+    expect(handlers.onDisconnectAll).not.toHaveBeenCalled();
+    act(() => byId(open)!.click());
+    act(() => byId(confirm)!.click());
+    if (scope === "one")
+      expect(handlers.onDisconnect).toHaveBeenCalledWith(
+        expect.objectContaining({ id: first.id, revision: 3 }),
+      );
+    else expect(handlers.onDisconnectAll).toHaveBeenCalledTimes(1);
+  },
+);
+
+it("does not include a newly added account in a disconnect-all confirmation", () => {
+  const first = server("github", { revision: 1 });
+  const second = server("github", { id: "second", revision: 1 });
+  const handlers = mount("github", [first, second]);
+  act(() => byId("builtin-disconnect-all")!.click());
+  act(() =>
+    root!.render(
+      <BuiltinDetail
+        app={app("github")}
+        servers={[first, second, { ...first, id: "third" }]}
+        busy={false}
+        signingIn={false}
+        {...handlers}
+      />,
+    ),
+  );
+  expect(byId("builtin-disconnect-all-confirm")).toBeNull();
+  act(() =>
+    root!.render(
+      <BuiltinDetail
+        app={app("github")}
+        servers={[first, second]}
+        busy={false}
+        signingIn={false}
+        {...handlers}
+      />,
+    ),
+  );
+  expect(byId("builtin-disconnect-all-confirm")).toBeNull();
+  expect(handlers.onDisconnectAll).not.toHaveBeenCalled();
 });
 
 it("tells an expired sign-in apart from a disconnected app", () => {
@@ -200,6 +271,26 @@ it("hides the add action at the account limit and while busy", () => {
   mount("linear", many.slice(0, 1), { busy: true });
   expect(byId("builtin-add-account")!.disabled).toBe(true);
   expect(byId("builtin-reconnect-srv-a")!.disabled).toBe(true);
+});
+
+it("keeps the account name ready to type after a touch opens its inline editor", () => {
+  const { onRename } = mount("linear", server("linear", { oauthStatus: "connected" }));
+  vi.stubGlobal("matchMedia", () => ({ matches: true }));
+  const dispose = installFocusInput();
+  try {
+    const rename = byId("builtin-rename-srv-linear")!;
+    act(() => {
+      rename.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+      rename.click();
+    });
+    const input = host.querySelector("input");
+    expect(input).not.toBeNull();
+    expect(document.activeElement === input).toBe(true);
+    expect(onRename).not.toHaveBeenCalled();
+  } finally {
+    dispose();
+    vi.unstubAllGlobals();
+  }
 });
 
 it("renames an account from its row and keeps the page otherwise unchanged", () => {

@@ -10347,3 +10347,23 @@ msgstr "다른 앱에 사용할 내 Composio 계정 연결"
 #: src/pages/XReplies.tsx
 msgid "Allow x.com in the extension"
 msgstr "확장 프로그램에서 x.com 허용"
+
+#: src/lib/user-error.ts
+msgid "The connection changed. Check the account and try again."
+msgstr "연결이 변경되었습니다. 계정을 확인한 후 다시 시도하세요."
+
+#: src/pages/shell/transcript.tsx
+msgid "What shall we work on?"
+msgstr "무엇을 함께 해 볼까요?"
+
+#: src/pages/shell/transcript.tsx
+msgid "Start with a question, an idea, or something you want to get done."
+msgstr "질문이나 아이디어, 하고 싶은 일을 알려 주세요."
+
+#: src/pages/shell/transcript.tsx
+msgid "The last run failed before saving a message."
+msgstr "지난번에는 메시지를 저장하기 전에 오류가 발생했어요."
+
+#: src/pages/shell/sidebar-header.tsx
+msgid "Workspace navigation"
+msgstr "워크스페이스 탐색"

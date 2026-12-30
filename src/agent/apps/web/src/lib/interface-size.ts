@@ -14,6 +14,7 @@ export function getInterfaceSize(): InterfaceSize {
 }
 
 export function applyInterfaceSize(size = getInterfaceSize()): void {
+  document.documentElement.style.setProperty("--rk-interface-zoom", String(Number(size) / 100));
   document.documentElement.style.setProperty("zoom", size === "100" ? "" : `${size}%`);
 }
 

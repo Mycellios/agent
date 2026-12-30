@@ -1940,11 +1940,23 @@ export const appContract = {
         )
         .output(McpServerSchema),
       /** Share the connector with every Mico, or only with those assigned. No restart: the revision stays. */
-      share: oc.input(z.object({
-        id: Id, allMicos: z.boolean(), accountWide: z.boolean().optional(),
-        revision: z.number().int().positive().optional(),
-      }).refine(input => !input.accountWide || (input.allMicos && input.revision !== undefined))).output(McpServerSchema),
-      remove: oc.input(z.object({ id: Id })).output(z.object({ ok: z.literal(true) })),
+      share: oc
+        .input(
+          z
+            .object({
+              id: Id,
+              allMicos: z.boolean(),
+              accountWide: z.boolean().optional(),
+              revision: z.number().int().positive().optional(),
+            })
+            .refine(
+              (input) => !input.accountWide || (input.allMicos && input.revision !== undefined),
+            ),
+        )
+        .output(McpServerSchema),
+      remove: oc
+        .input(z.object({ id: Id, revision: z.number().int().positive().optional() }))
+        .output(z.object({ ok: z.literal(true) })),
       /** Launch the server once (installing a stdio package if needed), list its tools, close it. */
       test: oc.input(z.object({ id: Id })).output(McpServerSchema),
     },
@@ -2050,7 +2062,13 @@ export const appContract = {
           displayName: z.string(),
         }),
       )
-      .output(z.object({ connectionId: Id, authorizationUrl: z.string().nullable() })),
+      .output(
+        z.object({
+          connectionId: Id,
+          authorizationUrl: z.string().nullable(),
+          pending: ConnectionSchema.optional(),
+        }),
+      ),
     complete: oc
       .input(z.object({ connectionId: Id, code: z.string().optional() }))
       .output(ConnectionSchema),
@@ -2062,7 +2080,14 @@ export const appContract = {
         }),
       )
       .output(ConnectionSchema),
-    revoke: oc.input(z.object({ connectionId: Id })).output(z.object({ ok: z.literal(true) })),
+    revoke: oc
+      .input(
+        z.object({
+          connectionId: Id,
+          expectedRevisions: z.array(z.string().length(64)).min(1).optional(),
+        }),
+      )
+      .output(z.object({ ok: z.literal(true) })),
     /** Tools the connected provider exposes. Read-only; no per-tool allowlist yet. */
     tools: oc.input(z.object({ connectorId: z.string(), provider: z.string() })).output(
       z.array(
