@@ -8,6 +8,7 @@ import {
   preparePreEnrollment,
   previewPreEnrollment,
 } from "./centinela-pre-issuer.js";
+import { centinelaOwnerPage } from "./centinela-pre-page.js";
 
 type AccountHost = Omit<PreEnrollmentHost, "consumeOwnerApproval"> & {
   auth: Pick<Auth["api"], "getSession">;
@@ -57,7 +58,7 @@ export async function previewOwnerEnrollment(
       origin.protocol === "https:" &&
       origin.hostname === "127.0.0.1" &&
       Number(origin.port) >= 1024 &&
-      request.url === host.origin + "/private/centinela-pre/preview" &&
+      request.url === `${host.origin}/private/centinela-pre/preview` &&
       request.method === "GET" &&
       request.headers.get("sec-fetch-site") === "same-origin" &&
       !request.headers.has("authorization") &&
@@ -151,6 +152,45 @@ export async function privatePreApprovalRouter(accounts: PrivateAccounts, propos
   const host = { ...config, origin, auth: auth.api };
   const app = new Hono();
   app.onError(() => new Response(null, { status: 403, headers: { "Cache-Control": "no-store" } }));
+  app.get("/private/centinela-pre/confirmar", async (c) => {
+    checkOrigin();
+    const received = Date.now();
+    const request = c.req.raw;
+    const { headers } = request;
+    const cookie = headers.get("cookie");
+    const site = headers.get("sec-fetch-site");
+    requireApproval(
+      request.method === "GET" &&
+        request.url === `${origin}/private/centinela-pre/confirmar` &&
+        (site === "same-origin" || site === "none") &&
+        headers.get("sec-fetch-mode") === "navigate" &&
+        headers.get("sec-fetch-dest") === "document" &&
+        !headers.has("authorization") &&
+        !headers.has("x-mycellios-demo-event") &&
+        cookie,
+    );
+    const stop = AbortSignal.any([config.stop, request.signal, AbortSignal.timeout(10000)]);
+    stop.throwIfAborted();
+    const session = await requireOwnerSession(auth.api, config.ownerId, cookie, received, stop);
+    stop.throwIfAborted();
+    checkOrigin();
+    return centinelaOwnerPage(
+      Math.min(session.createdAt.getTime() + 120000, session.expiresAt.getTime()),
+    );
+  });
+  app.get("/private/centinela-pre/preview", async (c) => {
+    checkOrigin();
+    const request = c.req.raw;
+    const preview = await previewOwnerEnrollment(host, record, request);
+    config.stop.throwIfAborted();
+    request.signal.throwIfAborted();
+    checkOrigin();
+    return c.json(preview, 200, {
+      "Cache-Control": "private, no-store",
+      "Cross-Origin-Resource-Policy": "same-origin",
+      "X-Content-Type-Options": "nosniff",
+    });
+  });
   app.post(
     "/private/centinela-pre/enroll",
     bodyLimit({ maxSize: 256, onError: () => new Response(null, { status: 413 }) }),

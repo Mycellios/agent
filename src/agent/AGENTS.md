@@ -5043,12 +5043,20 @@ Keep scripts/qa_pre_owner_launcher.py private to trusted Linux custody. Use inde
 Keep attestPreOwner on the authoritative Mycellios side only. verifyPreOwnerNow
 uses a fresh signed challenge per operation. Never mount these capabilities or
 copy bot rows into the isolated PRE account database.
+Keep preOwnerSigner inside the isolated issuer behind the authenticated registry
+channel. Pin its grant, validity and public keys independently. Pass a dedicated
+signed registry reader to mountPreIdentity for isolated accounts. Deny mixed
+sources and withdraw the listener when a live ownership check fails.
 For isolated accounts pass registry with a pinned grantDigest and authenticated query to enrollmentOwner. Never mix it with Prisma or fall back on failure.
 Use preAccountConfig with authenticated inventory IDs and the read-only PRE
 owner registry. Never load Live rows or secrets for this check.
 Prepare enrollment only in the private administrator process with authenticated
 owner approval for the exact grant and independent issuer and reviewer key pins.
-Use previewOwnerEnrollment for private read-only inspection of the canonical grant.
+Use previewOwnerEnrollment for private read-only inspection of the canonical grant
+on the same-origin GET /private/centinela-pre/preview in privatePreApprovalRouter.
+Serve the confirmation page only at /private/centinela-pre/confirmar on that
+private router. Require a fresh owner session for the document, preview and
+decision. Do not embed the grant in HTML or retry an uncertain decision.
 Never mount it on the public API or use a preview as a decision.
 Keep approvePreEnrollment private to the PRE account service. Require a fresh
 owner session and an explicit same-origin decision. Never forward session cookies.
