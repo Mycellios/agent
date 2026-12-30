@@ -24,7 +24,7 @@ import type { Actor, Bot, NativeScreenRequest, ProductEvent } from "@mycellios/c
 import { MODEL_KEY_FORMAT_ERROR, REPLY_QUOTE_MAX_LENGTH } from "@mycellios/contracts";
 import { openScreenCapability } from "@mycellios/core/node/screen-capability";
 import type { PrismaClient } from "@mycellios/db";
-import { AnswerTooLongError, Prisma, runProviderTransaction } from "@mycellios/db";
+import { AnswerTooLongError, gymBot, Prisma, runProviderTransaction } from "@mycellios/db";
 import { createLogger, createTestSink, installLogger } from "@mycellios/logging";
 import { createRouterClient } from "@orpc/server";
 import { RPCHandler } from "@orpc/server/fetch";
@@ -869,7 +869,7 @@ describe("model setup gate", () => {
 });
 
 describe("thread answer delivery", () => {
-  it("accepts a durable answer when the immediate worker wake fails", async () => {
+  it.each(["bot-1", gymBot])("accepts a durable answer when the immediate worker wake fails (%s)", async botId => {
     const answerRunInput = vi.fn().mockResolvedValue(true);
     const enqueue = vi.fn().mockRejectedValue(new Error("job broker unavailable"));
     const sink = createTestSink();
@@ -877,7 +877,7 @@ describe("thread answer delivery", () => {
     const prisma = {
       bot: {
         findFirst: vi.fn().mockResolvedValue({
-          id: "bot-1",
+          id: botId,
           thread: { id: "thread-1" },
           computer: null,
         }),
@@ -910,11 +910,11 @@ describe("thread answer delivery", () => {
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
           json: {
-            botId: "bot-1",
+            botId,
             runId: "run-1",
             messageId: "message-1",
             answer: "Paris",
-            clientNonce: "call:call-1:spoken-answer",
+            ...(botId === gymBot ? {} : { clientNonce: "call:call-1:spoken-answer" }),
           },
         }),
       }),
@@ -929,7 +929,7 @@ describe("thread answer delivery", () => {
         spaceId: "workspace-1",
         threadId: "thread-1",
         runId: "run-1",
-        clientNonce: "call:call-1:spoken-answer",
+        ...(botId === gymBot ? { nativeAnswer: "card" } : { clientNonce: "call:call-1:spoken-answer" }),
       }),
     );
     expect(enqueue).toHaveBeenCalledOnce();
