@@ -323,7 +323,8 @@ antes de volver a intentarlo.
 
 El titular confirma expresamente esa propuesta mediante la acción
 `centinela-pre-enroll` y su `grantDigest`. Si cambia algún dato, volver a
-mostrar la propuesta. El servicio comprueba de nuevo la sesión y la titularidad,
+mostrar la propuesta. Antes de consultar el registro, el servicio comprueba la
+decisión exacta y la sesión del titular. Tras la consulta vuelve a validar la sesión,
 consume la generación una sola vez y retiene el registro para su publicación
 administrativa por separado. La aprobación no habilita un turno. Para QA siguen
 siendo obligatorias la firma del emisor de Mycellios PRE, la prueba de posesión

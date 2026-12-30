@@ -5058,8 +5058,9 @@ Serve the confirmation page only at /private/centinela-pre/confirmar on that
 private router. Require a fresh owner session for the document, preview and
 decision. Do not embed the grant in HTML or retry an uncertain decision.
 Never mount it on the public API or use a preview as a decision.
-Keep approvePreEnrollment private to the PRE account service. Require a fresh
-owner session and an explicit same-origin decision. Never forward session cookies.
+Keep approvePreEnrollment private to the PRE account service. Check the exact
+same-origin decision and fresh owner session before querying the registry.
+Recheck the session before consuming approval. Never forward session cookies.
 Use privatePreApprovalRouter only on the isolated PRE account origin. Keep
 retention separate from enrollment publication and out of Agent startup.
 Keep the loopback PRE transport unmounted. Use separate signing processes and
