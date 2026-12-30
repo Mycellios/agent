@@ -57,7 +57,7 @@ export async function previewOwnerEnrollment(
       origin.protocol === "https:" &&
       origin.hostname === "127.0.0.1" &&
       Number(origin.port) >= 1024 &&
-      request.url === host.origin + "/private/centinela-pre/preview" &&
+      request.url === `${host.origin}/private/centinela-pre/preview` &&
       request.method === "GET" &&
       request.headers.get("sec-fetch-site") === "same-origin" &&
       !request.headers.has("authorization") &&
@@ -151,6 +151,19 @@ export async function privatePreApprovalRouter(accounts: PrivateAccounts, propos
   const host = { ...config, origin, auth: auth.api };
   const app = new Hono();
   app.onError(() => new Response(null, { status: 403, headers: { "Cache-Control": "no-store" } }));
+  app.get("/private/centinela-pre/preview", async (c) => {
+    checkOrigin();
+    const request = c.req.raw;
+    const preview = await previewOwnerEnrollment(host, record, request);
+    config.stop.throwIfAborted();
+    request.signal.throwIfAborted();
+    checkOrigin();
+    return c.json(preview, 200, {
+      "Cache-Control": "private, no-store",
+      "Cross-Origin-Resource-Policy": "same-origin",
+      "X-Content-Type-Options": "nosniff",
+    });
+  });
   app.post(
     "/private/centinela-pre/enroll",
     bodyLimit({ maxSize: 256, onError: () => new Response(null, { status: 413 }) }),

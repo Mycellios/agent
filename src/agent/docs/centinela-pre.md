@@ -133,7 +133,8 @@ El administrador obtiene estos metadatos de un inventario autenticado vigente.
   La función detecta coincidencias, pero no certifica el inventario.
 
 El operador aporta a `host` las dos claves públicas verificadas por separado,
-Stop y Prisma de solo lectura del registro oficial de titularidad de PRE.
+Stop y una única fuente de titularidad. Con cuentas aisladas se usa el lector
+firmado `registry`. Solo el registro oficial puede usar Prisma de lectura.
 La propuesta de alta procede del administrador. Se verifica el Centinela
 original, su fecha de creación, el motor Pi, el espacio activo y la membresía
 de propietario. Si esa relación no está disponible en PRE, detenerse hasta
@@ -196,8 +197,8 @@ revocar. No restaurar altas retiradas ni reutilizar generaciones. No calcular
 el pin desde la entrada recibida. Aislar el registro persistente de retos del
 directorio de altas y compartirlo entre las réplicas de este emisor.
 
-`issue()` consulta el Mico con Prisma en el espacio del propietario, exige
-membresía de propietario y motor Pi y contrasta la fecha de creación. Reserva
+`issue()` comprueba en el registro oficial el espacio del propietario, la
+membresía de propietario, el motor Pi y la fecha de creación del Mico. Reserva
 el reto antes de firmar y comprueba la autorización entre ambas firmas y al
 final. El resultado solo contiene el sobre público. Una retirada, revocación
 de membresía o cambio de generación invalida `lookup(claim, signal)`, también
@@ -256,6 +257,15 @@ Debe fijar la huella de la reserva completa de Jarvis antes de proyectar los
 campos de Agent, las huellas de ambos certificados y la del alta de Mycellios.
 Nunca construir esa referencia a partir de una petición del operador.
 
+En un supervisor sin acceso al registro original, pasar a `mountPreIdentity`
+un lector `registry` creado con `preOwnerRegistry` para esa misma huella del
+alta y con un canal propio autenticado. Mantener las claves TLS de cuentas
+fuera del supervisor. Se rechazan una huella distinta, la ausencia de lector
+o la combinación con Prisma. Se exige una acreditación nueva antes de escuchar,
+al reservar el reto, antes de cada firma, al terminar y en cada consulta de
+vigencia. Si falla la acreditación, el montaje cierra el canal y se debe
+conciliar la reserva con Jarvis.
+
 El supervisor autentica los PID y UID del núcleo de dos procesos de firma
 aislados y entrega sus canales ya vinculados. Cada proceso solo tiene acceso
 a su propia clave. Los PID y UID declarados por el llamante no son prueba
@@ -297,7 +307,10 @@ puede llamar a `previewOwnerEnrollment` con la petición del mismo origen y
 la propuesta de confianza. Mostrar al titular el entorno, el propietario, el
 espacio, el Mico, la fecha de creación, ambas claves, la generación, la vigencia
 y el resumen SHA-256 del registro. Mantener la respuesta fuera de cachés y
-registros. La función no publica una ruta ni consume la decisión.
+registros. El router privado de cuentas ofrece esta lectura en
+`GET /private/centinela-pre/preview` con una sesión verificada del mismo
+origen. Devuelve únicamente `grant` y `grantDigest` con caché prohibida.
+La lectura no consume la decisión ni retiene el alta.
 
 El titular confirma expresamente esa propuesta mediante la acción
 `centinela-pre-enroll` y su `grantDigest`. Si cambia algún dato, volver a
@@ -315,6 +328,16 @@ registro ejecuta `attestPreOwner`, con su propio cliente Prisma de lectura,
 la propuesta fijada por el administrador, una consulta de revocación vigente
 y el firmante aislado del emisor. Se conserva `checkPreOwner` antes y después
 de firmar. La operación no crea ni aprueba altas.
+
+En el proceso aislado del emisor, `preOwnerSigner` construye la función de
+firma para el canal privado del registro. La custodia autentica al proceso
+de origen y aporta la huella, las dos claves públicas y los límites UTC
+`notBefore` y `expiresAt` de la propuesta, la referencia protegida del emisor,
+Stop y una consulta de vigencia independiente. El firmante solo recibe los
+bytes de la consulta canónica. Comprueba el dominio, el plazo y el reto de
+un uso antes de cargar la clave del emisor, y comprueba la vigencia antes y
+después de firmar. Usar una instancia por propuesta. No exportar la clave,
+compartirla con cuentas o recibir propuestas desde el cliente.
 
 El proceso de cuentas puede llamar a `verifyPreOwnerNow` con la misma propuesta
 de confianza y las claves y huella fijadas independientemente. En cada operación
