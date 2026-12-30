@@ -260,10 +260,10 @@ describe("MCP connector session cache", () => {
     }
   });
 
-  it("binds JGym to the active owner turn or an exact main-chat receipt, keeping routines read-only", async () => {
+  it.each([false, true])("binds JGym to the active owner turn or an exact main-chat receipt, keeping routines read-only (private: %s)", async (dedicated) => {
     const dir = mkdtempSync(join(tmpdir(), "gym-proof-"));
     const file = join(dir, "worker.json");
-    const state = { failNext: false, initializations: 0, proofs: [] as unknown[], calls: [] as string[],
+    const state = { sessionNotFound: 0, failNext: false, initializations: 0, proofs: [] as unknown[], calls: [] as string[],
       receipts: [] as Record<string, unknown>[] };
     const tenant = { spaceId: "w1", userId: "u1", botId: gymBot };
     const main = {
@@ -279,11 +279,17 @@ describe("MCP connector session cache", () => {
       requestDigest: hash("sha256", JSON.stringify(["message", text, "main"])) };
     const run = vi.fn().mockResolvedValue(main);
     const receipt = vi.fn().mockResolvedValue(delivery);
-    const server = { ...SERVER, spaceId: "w1", userId: "u1", enabled: true, secretId: "test" };
+    const server = { ...SERVER, spaceId: "w1", userId: "u1", enabled: true, secretId: "test",
+      networkId: null, allMicos: false, accountWide: false };
+    const assignment = { ...ASSIGNMENT, ...tenant, server };
+    const assignments = vi.fn().mockResolvedValue([assignment]);
+    const mainId = dedicated ? "main-server" : SERVER.id;
+    const connection = dedicated ? "da187ee8-8f59-449a-ade0-f0a8250346d5" : "test";
+    const gym = { server: SERVER.id, connection };
     const material = { oauth: { redirectUri: "https://app.example.test/callback",
       tokens: { token_type: "Bearer", access_token: "test-only-token" }, obtainedAt: Date.now() } };
     const connector = new McpConnector({
-      botMcpServer: { findFirst: async () => ({ ...ASSIGNMENT, ...tenant, server }) },
+      botMcpServer: { findFirst: async () => assignment, findMany: assignments },
       run: { findFirst: run }, micoScriptDelivery: { findFirst: receipt },
       message: { findMany: async () => [] }, event: { findMany: async () => [] },
       secret: { findFirst: async () => ({ id: "test", ciphertext: "ref" }) },
@@ -291,23 +297,63 @@ describe("MCP connector session cache", () => {
     { providerFor: async () => new StoredMcpOAuthProvider(SERVER.id, material as OAuthMaterial, async () => undefined) } as never);
     try {
       vi.stubGlobal("fetch", mcpFetch(state));
-      vi.stubEnv("MYCELLIOS_DIRECTION_SERVER_ID", SERVER.id);
+      vi.stubEnv("MYCELLIOS_DIRECTION_SERVER_ID", mainId);
       vi.stubEnv("MYCELLIOS_DIRECTION_CONFIG_FILE", file);
       const { publicKey, privateKey } = generateKeyPairSync("ed25519");
-      writeFileSync(file, JSON.stringify({
-        server: SERVER.id, endpoint: SERVER.endpoint, user: "u1", connection: "test",
+      const configure = (mapping: unknown) => writeFileSync(file, JSON.stringify({
+        server: mainId, endpoint: SERVER.endpoint, user: "u1", gym: mapping,
+        connection: dedicated ? "cbb51ca4-58a3-49fc-bb82-2804a7f1fd18" : connection,
         privateKey: privateKey.export({ type: "pkcs8", format: "pem" }),
       }), { mode: 0o600 });
+      configure(dedicated ? gym : undefined);
       const context = { ...tenant, runId: "run", operationId: "op", traceId: "trace", signal: new AbortController().signal };
       bindGymRun(context, { leaseOwner: "worker", leaseFence: 7, threadId: "main", sourceMessageId: "message",
         trigger: "user", prompt: "hello" });
-      const invoke = async (toolName = "jarvis_jgym_mutate", actor = context) => {
+      const invoke = async (toolName = "jarvis_jgym_mutate", actor = context, resourceId = SERVER.id, resourceRevision = 1) => {
         const events = [];
         const call = { tool: "mcp__demo__" + toolName, args: { revision: 3 },
-          route: { connectorId: "mcp", resourceId: SERVER.id, toolName } };
+          route: { connectorId: "mcp", resourceId, resourceRevision, toolName } };
         for await (const event of connector.execute(call as never, actor)) events.push(event.type);
         return events;
       };
+      if (dedicated) {
+        for (const mapping of [null, [], {}, { ...gym, server: mainId }, { ...gym, connection: "invalid" },
+          { ...gym, connection: "CBB51CA4-58A3-49FC-BB82-2804A7F1FD18" },
+          { ...gym, endpoint: SERVER.endpoint }, { ...gym, privateKey: "ignored" }]) {
+          configure(mapping);
+          expect(await connector.prepareGym(context)).toBeUndefined();
+          expect(await invoke()).toEqual(["error"]);
+          expect(await invoke(undefined, context, mainId)).toEqual(["error"]);
+        }
+        configure(gym);
+        expect(await invoke(undefined, context, "unknown")).toEqual(["error"]);
+        expect(await invoke(undefined, context, mainId)).toEqual(["error"]);
+        expect(await invoke(undefined, context, SERVER.id, 2)).toEqual(["error"]);
+        expect(await invoke(undefined, { ...context, botId: "other" })).toEqual(["error"]);
+        expect(await invoke("jarvis_direction_read")).toEqual(["error"]);
+        for (const rows of [[], [assignment, { ...assignment, botId: "other" }], [{ ...assignment, inherited: true }],
+          [{ ...assignment, botId: "other" }], [{ ...assignment, allowAllTools: false, allowedTools: ["jarvis_jgym_read"] }],
+          ...[{ enabled: false }, { accountWide: true }, { allMicos: true }, { networkId: "private" },
+            { transport: "sse" }, { userId: "other" }, { spaceId: "other" }, { id: "spoof" },
+            { endpoint: SERVER.endpoint + "/other" }].map(fields => [{ ...assignment, server: { ...server, ...fields } }])]) {
+          assignments.mockResolvedValueOnce(rows);
+          expect(await invoke()).toEqual(["error"]);
+        }
+        expect(state.initializations).toBe(0);
+        material.oauth.tokens.access_token = "";
+        expect(await connector.prepareGym(context)).toBeUndefined();
+        expect(await invoke()).toEqual(["error"]);
+        material.oauth.tokens.access_token = "test-only-token";
+        expect(state.calls).toEqual([]);
+        expect(await connector.prepareGym(context)).toMatchObject({ serverId: SERVER.id, revision: 1 });
+        // The grant disappears between an expired session and its automatic retry.
+        assignments.mockResolvedValueOnce([assignment]).mockResolvedValueOnce([assignment]).mockResolvedValueOnce([]);
+        state.sessionNotFound = 1;
+        expect(await invoke()).toEqual(["error"]);
+        expect(state.sessionNotFound).toBe(0);
+        expect(state.calls).toEqual([]);
+        state.sessionNotFound = 1;
+      }
       expect(await invoke()).toEqual(["result"]);
       expect(run).toHaveBeenCalledWith(expect.objectContaining({ where: expect.objectContaining({
         ...tenant, id: "run", status: "running", requestedByUserId: null,
@@ -315,7 +361,7 @@ describe("MCP connector session cache", () => {
       }) }));
       const proof = state.proofs[0] as { at: number; nonce: string; signature: string };
       expect(proof).toMatchObject({ mico: tenant.botId, turn: ["owner", "run"] });
-      const payload = ["mycellios.jgym.v1", "test", SERVER.id, tenant.userId, tenant.botId,
+      const payload = ["mycellios.jgym.v1", connection, SERVER.id, tenant.userId, tenant.botId,
         proof.at, proof.nonce, "jarvis_jgym_mutate", { revision: 3 }, ["owner", "run"]];
       expect(verify(null, Buffer.from(JSON.stringify(payload)), publicKey,
         Buffer.from(proof.signature, "base64url"))).toBe(true);
@@ -377,7 +423,7 @@ describe("MCP connector session cache", () => {
       expect(new Set(signed.map(item => item.nonce)).size).toBe(3);
       signed.forEach((item, i) => {
         expect(item).toMatchObject({ turn });
-        const wire = ["mycellios.jgym.v1", "test", SERVER.id, tenant.userId, tenant.botId,
+        const wire = ["mycellios.jgym.v1", connection, SERVER.id, tenant.userId, tenant.botId,
           item.at, item.nonce, state.calls.at(i - 3), i === 2 ? { revision: 3 } : {}, turn];
         expect(verify(null, Buffer.from(JSON.stringify(wire)), publicKey, Buffer.from(item.signature, "base64url"))).toBe(true);
       });
@@ -403,7 +449,7 @@ describe("MCP connector session cache", () => {
       vi.stubEnv("MYCELLIOS_DIRECTION_CONFIG_FILE", file);
       const { privateKey } = generateKeyPairSync("ed25519");
       writeFileSync(file, JSON.stringify({
-        server: SERVER.id, endpoint: SERVER.endpoint, user: "u1", connection: "test",
+        server: SERVER.id, endpoint: SERVER.endpoint, user: "u1", connection: "test", gym: { server: SERVER.id, invalid: true },
         privateKey: privateKey.export({ type: "pkcs8", format: "pem" }),
       }), { mode: 0o600 });
       const toolName = "jarvis_direction_read";

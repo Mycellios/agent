@@ -1101,6 +1101,7 @@ describe("connector read-only metadata and approval enforcement", () => {
         const file = join(dir, "worker.json");
         const actor = { spaceId: "space-1", userId: "user-1", botId: gymBot };
         const server = { id: "resource-1", ...actor, enabled: true, revision: 1, slug: "gym", secretId: "test",
+          networkId: null, accountWide: false, allMicos: false,
           transport: "streamable_http", endpoint: "https://gym.example.test/mcp" };
         const assignment = { ...actor, server, serverId: server.id, allowAllTools: true, allowedTools: [] };
         const delivery = { id: "receipt", keyDigest: "a".repeat(64),
@@ -1131,10 +1132,12 @@ describe("connector read-only metadata and approval enforcement", () => {
           content: [], structuredContent: { verified: true, deliveryId: delivery.id, runId: "run-1", access: "manage", canPropose: true },
         } : { content: [] });
         try {
-          vi.stubEnv("MYCELLIOS_DIRECTION_SERVER_ID", server.id);
+          const mainId = mode === "both" ? "direction-main" : server.id;
+          vi.stubEnv("MYCELLIOS_DIRECTION_SERVER_ID", mainId);
           vi.stubEnv("MYCELLIOS_DIRECTION_CONFIG_FILE", file);
           const { privateKey } = generateKeyPairSync("ed25519");
-          writeFileSync(file, JSON.stringify({ server: server.id, endpoint: server.endpoint, user: actor.userId,
+          writeFileSync(file, JSON.stringify({ server: mainId, endpoint: server.endpoint, user: actor.userId,
+            gym: mode === "both" ? { server: server.id, connection: "da187ee8-8f59-449a-ade0-f0a8250346d5" } : undefined,
             connection: "fixture", privateKey: privateKey.export({ type: "pkcs8", format: "pem" }) }), { mode: 0o600 });
           const f = setup({ name: "mcp__gym__jarvis_jgym_mutate", prompt: resumed,
             gym: { connector, original: prompt, latest: hasComposer ? "Noon" : undefined, prepareGym: connector.prepareGym.bind(connector) } });

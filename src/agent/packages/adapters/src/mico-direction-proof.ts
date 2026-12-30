@@ -1,6 +1,7 @@
 import { hash, createPrivateKey, randomUUID, sign } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { isDeepStrictEqual } from "node:util";
+import { z } from "zod";
 import type { AdapterContext } from "@mycellios/adapter-kit";
 import { MessageBlock, QUESTION_SKIPPED, encodeQuestionnaireAnswers, readQuestionnaireAnswers } from "@mycellios/contracts";
 import { callIdFromClientNonce, isApprovalAskBlock, messageReaction, resolveAskChoice, scriptDeliveryText } from "@mycellios/core";
@@ -206,43 +207,98 @@ export async function gymOrigin(prisma: PrismaClient, context: AdapterContext, n
   return ["script", delivery.id, runId, delivery.keyDigest, delivery.requestDigest] as const;
 }
 
-function directionConfig(server: { id: string; endpoint?: string | null }, context: AdapterContext) {
-  if (!process.env.MYCELLIOS_DIRECTION_CONFIG_FILE) throw Error();
-  const config = JSON.parse(readFileSync(process.env.MYCELLIOS_DIRECTION_CONFIG_FILE, "utf8"));
-  if (server.id !== config.server || context.userId !== config.user) throw Error();
+const privateGym = z.strictObject({
+  server: z.string().regex(/^\S+$/),
+  connection: z.uuid(),
+});
+
+const workerSchema = z.object({
+  server: z.string().min(1), connection: z.string().min(1), user: z.string().min(1),
+  endpoint: z.string(), privateKey: z.string().min(1), gym: z.unknown().optional(),
+});
+
+function workerConfig() {
+  const file = process.env.MYCELLIOS_DIRECTION_CONFIG_FILE;
+  if (!file) throw Error();
+  const config = workerSchema.parse(JSON.parse(readFileSync(file, "utf8")));
+  if (config.server !== process.env.MYCELLIOS_DIRECTION_SERVER_ID) throw Error();
+  return config;
+}
+
+// Only gym callers parse the optional assignment. A broken mapping must neither
+// fall back to the shared connection nor disable unrelated Dirección calls.
+function gymTarget(config: ReturnType<typeof workerConfig>) {
+  if (!Object.hasOwn(config, "gym")) return { server: config.server, connection: config.connection };
+  const target = privateGym.parse(config.gym);
+  if (target.server === config.server || target.connection.toLowerCase() === config.connection.toLowerCase()) throw Error();
+  return target;
+}
+
+export function gymServerId(): string {
+  return gymTarget(workerConfig()).server;
+}
+
+function directionConfig(server: { id: string; endpoint?: string | null }, context: AdapterContext, gym: boolean) {
+  const config = workerConfig();
+  const target = gym ? gymTarget(config) : config;
+  if (server.id !== target.server || context.userId !== config.user || (gym && context.botId !== gymBot)) throw Error();
   if (!context.botId || !server.endpoint || server.endpoint !== config.endpoint ||
-      new URL(server.endpoint).protocol !== "https:" || !config.connection) throw Error();
+      new URL(server.endpoint).protocol !== "https:") throw Error();
   const key = createPrivateKey(config.privateKey);
   if (key.asymmetricKeyType !== "ed25519") throw Error();
-  return { config, key };
+  return { connection: target.connection, key };
 }
 
 export function checkDirectionServer(server: { id: string; endpoint?: string | null }, context: AdapterContext) {
-  directionConfig(server, context);
+  directionConfig(server, context, true);
+}
+
+export async function privateGymAssignment(prisma: PrismaClient, context: AdapterContext, serverId: string) {
+  if (context.botId !== gymBot || serverId === process.env.MYCELLIOS_DIRECTION_SERVER_ID) throw Error();
+  const rows = await prisma.botMcpServer.findMany({
+    where: { serverId, userId: context.userId, spaceId: context.spaceId }, include: { server: true }, take: 2,
+  });
+  const row = rows[0];
+  if (rows.length !== 1 || !row || "inherited" in row || row.botId !== gymBot || row.serverId !== serverId ||
+      row.userId !== context.userId || row.spaceId !== context.spaceId) throw Error();
+  const { server } = row;
+  if (server.id !== serverId || server.userId !== context.userId || server.spaceId !== context.spaceId ||
+      !server.enabled || server.allMicos !== false || server.accountWide !== false || server.networkId !== null ||
+      server.transport !== "streamable_http" || !server.secretId) throw Error();
+  checkDirectionServer(server, context);
+  return row;
 }
 
 // Only the trusted worker config selects the endpoint, connector and signing key.
 // Neither the model's arguments nor a shared session can supply the acting bot.
 export async function directionProof(
-  server: { id: string; spaceId: string; revision?: number; endpoint?: string | null },
+  server: { id: string; spaceId: string; revision?: number; endpoint?: string | null; secretId?: string | null },
   context: AdapterContext,
   name: string,
   args: unknown,
   prisma: PrismaClient,
+  hasPrivateOAuth: () => boolean,
 ) {
   const gym = gymTools.has(name) || name === verifyDelivery;
-  if ((!gym && !tools.has(name)) || server.id !== process.env.MYCELLIOS_DIRECTION_SERVER_ID) return;
+  const main = process.env.MYCELLIOS_DIRECTION_SERVER_ID;
+  if (!main || (!gym && (!tools.has(name) || server.id !== main))) return;
   try {
     if (gym && server.spaceId !== context.spaceId) throw Error();
     const binding = gym ? verified.get(context) : undefined;
     if (binding && (binding.serverId !== server.id || binding.revision !== server.revision ||
         !binding.allowed.includes(name))) throw Error();
     const turn = gym ? await gymOrigin(prisma, context, name) : undefined;
-    const { config, key } = directionConfig(server, context);
+    if (server.id !== main) {
+      const current = await privateGymAssignment(prisma, context, server.id);
+      if (!hasPrivateOAuth() || current.server.revision !== server.revision || current.server.secretId !== server.secretId ||
+          (!current.allowAllTools && (!Array.isArray(current.allowedTools) || !current.allowedTools.includes(name)))) throw Error();
+    }
+    const { connection, key } = directionConfig(server, context, gym);
+    if (context.signal.aborted) throw Error();
     const at = Date.now();
     const nonce = randomUUID();
     const payload = [turn ? "mycellios.jgym.v1" : "mycellios.direction.v1",
-      config.connection, server.id, context.userId, context.botId, at, nonce, name, args ?? {},
+      connection, server.id, context.userId, context.botId, at, nonce, name, args ?? {},
       ...(turn ? [turn] : [])];
     return {
       mico: context.botId, at, nonce, ...(turn ? { turn } : {}),
