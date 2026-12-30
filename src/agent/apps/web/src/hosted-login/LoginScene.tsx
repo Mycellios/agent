@@ -12,7 +12,7 @@ const micos = [
   { name: "node", face: [37.4333, 40.4333], scale: 1, contact: [38, 53.8, 19, 2.8], body: node },
 ] as const;
 
-// login.css keeps the visible Micos breathing and blinking on every step.
+// login.css keeps the visible Micos breathing, blinking and glancing on every step.
 export function LoginScene() {
   return (
     <div className="login-scene" aria-hidden="true">
@@ -24,7 +24,7 @@ export function LoginScene() {
               {/* Leans from the point where it touches the ground, so the base never slides. */}
               <g className="login-mico-body" style={{ transformOrigin: `${contact[0]}px ${contact[1]}px` }}>
                 <image href={body} width="64" height="64" />
-                <g className="login-mico-gaze" fill="#F4F0E4">
+                <g className="login-mico-gaze" fill="#0d0f0d">
                   {[-1, 1].map(side => (
                     <rect key={side} className="login-mico-eye"
                       x={face[0] + (side * 4 - 1.6) * scale}

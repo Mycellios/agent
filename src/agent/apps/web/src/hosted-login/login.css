@@ -459,7 +459,8 @@ body {
     translate: 0 8%;
   }
 }
-/* On every step each Mico breathes and blinks at its own pace. */
+/* On every step each Mico breathes, blinks and glances at its own pace.
+   The node looks the opposite way, so the glances meet. */
 .login-mico-body {
   transform-box: view-box;
 }
@@ -467,16 +468,25 @@ body {
   --breath: 5.2s;
   --blink: 6.1s;
   --rest: 700ms;
+  --look: 9.2s;
+  --look-delay: 600ms;
+  --glance: 1.8px;
 }
 .login-mico-sprout {
   --breath: 4.3s;
   --blink: 7.3s;
   --rest: 1s;
+  --look: 10.7s;
+  --look-delay: 1.5s;
+  --glance: 1.6px;
 }
 .login-mico-node {
   --breath: 4.7s;
   --blink: 8.3s;
   --rest: 1.4s;
+  --look: 12.1s;
+  --look-delay: 2.5s;
+  --glance: -1.6px;
 }
 @media (prefers-reduced-motion: no-preference) {
   .login-mico-body {
@@ -484,6 +494,13 @@ body {
   }
   .login-mico-eye {
     animation: login-mico-blink var(--blink) ease-in-out var(--rest) infinite;
+  }
+  .login-mico-gaze {
+    animation: login-mico-glance var(--look) ease-in-out var(--look-delay) infinite;
+  }
+  /* A focused field takes over the gaze. */
+  .oauth-consent:has(input:focus) .login-mico-gaze {
+    animation: none;
   }
 }
 @keyframes login-mico-breathe {
@@ -494,6 +511,11 @@ body {
 @keyframes login-mico-blink {
   0%, 20%, 23.2%, 100% { transform: none; }
   21.4% { transform: scaleY(0.1); }
+}
+@keyframes login-mico-glance {
+  0%, 6%, 22%, 52%, 66%, 100% { translate: 0 0; }
+  9%, 19% { translate: var(--glance) 0; }
+  55%, 63% { translate: calc(var(--glance) * -0.85) 0; }
 }
 .login-mico-gaze {
   transition: transform 200ms ease-out;

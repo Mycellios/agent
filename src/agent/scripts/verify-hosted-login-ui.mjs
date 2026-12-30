@@ -55,11 +55,32 @@ const settled=target=>target.evaluate(()=>Promise.allSettled(document.getAnimati
 // Continuous animations only: the finite entrance and transitions are left out.
 const motionStates=(target,selector)=>target.locator(selector).evaluateAll(nodes=>nodes.flatMap(node=>node.getAnimations())
   .filter(item=>item instanceof CSSAnimation&&item.effect.getComputedTiming().iterations===Infinity).map(item=>item.playState));
-const assertMotion=async(target,{blinking=true}={})=>{
+const assertMotion=async(target,{blinking=true,glancing=true}={})=>{
   assert.deepEqual(await motionStates(target,'.login-mico-body'),Array(3).fill('running'));
   assert.deepEqual(await motionStates(target,'.login-mico-eye'),Array(blinking?6:0).fill('running'));
+  assert.deepEqual(await motionStates(target,'.login-mico-gaze'),Array(glancing?3:0).fill('running'));
   assert.equal(await target.locator('.login-scene').getAttribute('aria-hidden'),'true');
   assert.equal(await target.locator('.login-motion, .login-scene :is(button, a, input, [role="button"], [tabindex])').count(),0);
+};
+// Samples both glances of the cycle and restores the clocks, so the check needs no waiting.
+const assertGlances=async target=>{
+  const gaze=await target.locator('.login-mico-gaze').evaluateAll(nodes=>{
+    const looks=nodes.map(node=>node.getAnimations().find(item=>item.animationName==='login-mico-glance'));
+    const times=looks.map(item=>item.currentTime);
+    const at=progress=>looks.map((item,index)=>{
+      const {delay,duration}=item.effect.getTiming();
+      item.currentTime=delay+duration*progress;
+      return Number.parseFloat(getComputedStyle(nodes[index]).translate);
+    });
+    const first=at(0.15),second=at(0.59);
+    looks.forEach((item,index)=>{item.currentTime=times[index];});
+    return {first,second,colors:nodes.map(node=>getComputedStyle(node).fill)};
+  });
+  assert.deepEqual(gaze.colors,Array(3).fill('rgb(13, 15, 13)'));
+  // Mushroom and sprout look one way while the node looks back; then all three swap sides.
+  assert.deepEqual(gaze.first.map(Math.sign),[1,1,-1]);
+  assert.deepEqual(gaze.second.map(Math.sign),[-1,-1,1]);
+  assert.ok([...gaze.first,...gaze.second].every(offset=>Math.abs(offset)<2));
 };
 // The illustration never covers the wordmark, the copy or the actions, and nothing leaves the page.
 const assertMethodsLayout=async target=>{
@@ -110,7 +131,7 @@ try {
   await page.getByLabel('Email address',{exact:true}).focus();
   await page.keyboard.press('Tab');
   assert.ok(await page.getByLabel('Password',{exact:true}).evaluate(node=>node===document.activeElement));
-  await assertMotion(page,{blinking:false});
+  await assertMotion(page,{blinking:false,glancing:false});
   emailCodeEnabled=true;
   await page.addInitScript(() => {
     window.turnstile = {
@@ -158,8 +179,9 @@ try {
   await page.emulateMedia({colorScheme:'light'});
   // The Micos always move, without any control, unless reduced motion is requested.
   await assertMotion(page);
+  await assertGlances(page);
   await page.emulateMedia({reducedMotion:'reduce'});
-  assert.deepEqual(await motionStates(page,'.login-mico-body, .login-mico-eye'),[]);
+  assert.deepEqual(await motionStates(page,'.login-mico-body, .login-mico-eye, .login-mico-gaze'),[]);
   await page.emulateMedia({reducedMotion:'no-preference'});
   await page.setViewportSize({width:390,height:844});
   await page.route('**/auth/v1/settings',route=>route.fulfill({json:{}}));
@@ -202,7 +224,7 @@ try {
   await page.getByRole('heading',{name:'Continue with email',exact:true}).waitFor();
   await page.getByLabel('Email address',{exact:true}).focus();
   await settled(page);
-  await assertMotion(page);
+  await assertMotion(page,{glancing:false});
   assert.notEqual(await page.locator('.login-mico-mushroom .login-mico-gaze').evaluate(node=>getComputedStyle(node).transform),'none');
   assert.equal(await page.getByLabel('Password',{exact:true}).count(),0);
   assert.equal(await page.getByRole('button',{name:/password|create account|google|continue with x/i}).count(),0);
@@ -222,9 +244,9 @@ try {
   assert.equal(await field.count(),1);
   assert.equal(await field.getAttribute('autocomplete'),'one-time-code');
   assert.ok(await field.evaluate(node=>node===document.activeElement));
-  assert.deepEqual(await motionStates(page,'.login-mico-body, .login-mico-eye'),[]);
+  assert.deepEqual(await motionStates(page,'.login-mico-body, .login-mico-eye, .login-mico-gaze'),[]);
   await page.emulateMedia({reducedMotion:'no-preference'});
-  await assertMotion(page,{blinking:false});
+  await assertMotion(page,{blinking:false,glancing:false});
   await page.emulateMedia({reducedMotion:'reduce'});
   assert.deepEqual(sent,{email:'fixture@example.test',create_user:true,gotrue_meta_security:{captcha_token:'fixture-token'}});
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
