@@ -57,7 +57,7 @@ const assertMethodsLayout=async target=>{
   await settled(target);
   const layout=await target.evaluate(()=>{
     const box=selector=>{const {left,top,right,bottom}=document.querySelector(selector).getBoundingClientRect();return {left,top,right,bottom};};
-    return {scene:box('.login-scene'),heading:box('.oauth-consent h1'),methods:box('.login-methods'),brand:box('.login-brand > span:last-child'),
+    return {scene:box('.login-scene'),heading:box('.oauth-consent h1'),methods:box('.login-methods'),brand:box('.login-brand > span:last-child'),motion:box('.login-motion'),
       micos:[...document.querySelectorAll('.login-mico image')].map(node=>{const {left,top,right,bottom}=node.getBoundingClientRect();return {left,top,right,bottom};}),
       overflow:document.documentElement.scrollWidth>innerWidth,width:innerWidth};
   });
@@ -67,6 +67,7 @@ const assertMethodsLayout=async target=>{
   assert.ok(layout.methods.left>=0&&layout.methods.right<=layout.width);
   for(const mico of layout.micos){
     assert.ok(mico.left>=layout.scene.left&&mico.right<=layout.scene.right);
+    assert.ok(apart(mico,layout.motion));
     // The crops keep a transparent margin of about 10% above each silhouette.
     assert.ok(apart({...mico,top:mico.top+(mico.bottom-mico.top)*0.1},layout.brand));
   }
@@ -146,6 +147,20 @@ try {
     await page.screenshot({path:path.join(output,'methods-'+name+'.png')});
   }
   await page.emulateMedia({colorScheme:'light'});
+  // Continuous motion runs only here, can be paused and disappears with reduced motion.
+  const motionStates=selector=>page.locator(selector).evaluateAll(nodes=>nodes.flatMap(node=>node.getAnimations())
+    .filter(item=>item instanceof CSSAnimation).map(item=>item.playState));
+  assert.deepEqual(await motionStates('.login-mico-body'),['running','running','running']);
+  assert.equal((await motionStates('.login-mico-eye')).length,6);
+  await page.getByRole('button',{name:'Pausar animación',exact:true}).click();
+  assert.deepEqual(await motionStates('.login-mico-body'),['paused','paused','paused']);
+  assert.deepEqual(await motionStates('.login-mico-eye'),[]);
+  await page.getByRole('button',{name:'Reanudar animación',exact:true}).click();
+  assert.deepEqual(await motionStates('.login-mico-body'),['running','running','running']);
+  await page.emulateMedia({reducedMotion:'reduce'});
+  assert.deepEqual(await motionStates('.login-mico-body, .login-mico-eye'),[]);
+  assert.equal(await page.locator('.login-motion:visible').count(),0);
+  await page.emulateMedia({reducedMotion:'no-preference'});
   await page.setViewportSize({width:390,height:844});
   await page.route('**/auth/v1/settings',route=>route.fulfill({json:{}}));
   await page.reload();
@@ -185,6 +200,8 @@ try {
   await page.getByRole('button',{name:'Back',exact:true}).click();
   await methods.nth(1).click();
   await page.getByRole('heading',{name:'Continue with email',exact:true}).waitFor();
+  assert.deepEqual(await motionStates('.login-mico-body'),['paused','paused','paused']);
+  assert.equal(await page.locator('.login-motion:visible').count(),0);
   assert.equal(await page.getByLabel('Password',{exact:true}).count(),0);
   assert.equal(await page.getByRole('button',{name:/password|create account|google|continue with x/i}).count(),0);
   assert.equal(await page.getByLabel('Email address',{exact:true}).getAttribute('autocomplete'),'username');

@@ -432,7 +432,7 @@ export function OAuthConsent() {
     <main className={choosing || pendingEnrollment ? "oauth-consent login-options" : "oauth-consent"} lang={locale === "es" ? "es" : "en"}>
       <section>
         <header className="login-header">
-        <LoginScene />
+        <LoginScene es={locale === "es"} />
         <a className="login-brand" href="/" aria-label="Mycellios">
           <span className="login-mark-tile" aria-hidden="true">
             {/* The same mushroom geometry as public/mycellios/loader.svg, at rest. */}

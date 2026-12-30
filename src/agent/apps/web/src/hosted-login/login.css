@@ -459,6 +459,69 @@ body {
     translate: 0 8%;
   }
 }
+/* On the options screen each Mico breathes and blinks at its own pace. */
+.login-mico-body {
+  transform-box: view-box;
+}
+.login-mico {
+  --breath: 5.2s;
+  --blink: 6.1s;
+  --rest: 700ms;
+}
+.login-mico-sprout {
+  --breath: 4.3s;
+  --blink: 7.3s;
+  --rest: 1s;
+}
+.login-mico-node {
+  --breath: 4.7s;
+  --blink: 8.3s;
+  --rest: 1.4s;
+}
+.oauth-consent .login-motion {
+  display: none;
+  position: absolute;
+  top: 4px;
+  inset-inline-end: 8px;
+  place-items: center;
+  width: 44px;
+  min-height: 44px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--muted-foreground);
+  pointer-events: auto;
+}
+.oauth-consent .login-motion:is(:hover, :focus-visible) {
+  background: color-mix(in srgb, var(--foreground) 12%, transparent);
+  color: var(--foreground);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .login-options .login-motion {
+    display: grid;
+  }
+  /* Paused, not removed: other steps and the pause button hold the pose. */
+  .login-mico-body {
+    animation: login-mico-breathe var(--breath) ease-in-out var(--rest) infinite paused;
+  }
+  .login-options .login-scene:not([data-paused]) .login-mico-body {
+    animation-play-state: running;
+  }
+  /* Removed when still, so a pause never leaves the eyes shut. */
+  .login-options .login-scene:not([data-paused]) .login-mico-eye {
+    animation: login-mico-blink var(--blink) ease-in-out var(--rest) infinite;
+  }
+}
+@keyframes login-mico-breathe {
+  0%, 100% { transform: none; }
+  35% { transform: skewX(-1.2deg) scale(0.992, 1.02); }
+  70% { transform: skewX(0.8deg) scale(1.004, 0.994); }
+}
+@keyframes login-mico-blink {
+  0%, 20%, 23.2%, 100% { transform: none; }
+  21.4% { transform: scaleY(0.1); }
+}
 .login-mico-gaze {
   transition: transform 200ms ease-out;
 }
@@ -535,6 +598,10 @@ body {
     margin-inline: -8px;
     padding-bottom: clamp(16px, (100svh - 640px) * 0.24, 48px);
     border-radius: 20px;
+  }
+  .oauth-consent .login-motion {
+    top: 2px;
+    inset-inline-end: 4px;
   }
   .login-scene-stage {
     width: min(92%, 480px, max(180px, (100svh - 356px) * 1.1));
