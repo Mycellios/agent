@@ -1,4 +1,4 @@
-import { generateKeyPairSync } from "node:crypto";
+import { generateKeyPairSync, verify } from "node:crypto";
 import { writeFileSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -221,6 +221,76 @@ function mcpFetch(
 }
 
 describe("MCP connector session cache", () => {
+  it("binds JGym to the active owner turn or an exact main-chat receipt, keeping routines read-only", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "gym-proof-"));
+    const file = join(dir, "worker.json");
+    const state = { failNext: false, initializations: 0, proofs: [] as unknown[] };
+    const tenant = { spaceId: "w1", userId: "u1", botId: "bot-1" };
+    const main = {
+      trigger: "user", threadId: "main", routineId: null, sourceMessageId: "message",
+      thread: { ...tenant, groupId: null, taskBotId: null, deleteAfter: null, memberUserId: null, externalConversationId: null },
+      sourceMessage: { role: "user", threadId: "main", authorUserId: null },
+    };
+    const run = vi.fn().mockResolvedValue(main);
+    const receipt = vi.fn().mockResolvedValue({ id: "receipt" });
+    const connector = new McpConnector({
+      botMcpServer: { findFirst: async () => ({ ...ASSIGNMENT, server: { ...SERVER, spaceId: "w1" } }) },
+      run: { findFirst: run }, micoScriptDelivery: { findFirst: receipt },
+    } as never, {} as never, { network: TEST_NETWORK });
+    try {
+      vi.stubGlobal("fetch", mcpFetch(state));
+      vi.stubEnv("MYCELLIOS_DIRECTION_SERVER_ID", SERVER.id);
+      vi.stubEnv("MYCELLIOS_DIRECTION_CONFIG_FILE", file);
+      const { publicKey, privateKey } = generateKeyPairSync("ed25519");
+      writeFileSync(file, JSON.stringify({
+        server: SERVER.id, endpoint: SERVER.endpoint, user: "u1", connection: "test",
+        privateKey: privateKey.export({ type: "pkcs8", format: "pem" }),
+      }), { mode: 0o600 });
+      const invoke = async (toolName = "jarvis_jgym_mutate") => {
+        const events = [];
+        const call = { tool: "mcp__demo__" + toolName, args: { revision: 3 },
+          route: { connectorId: "mcp", resourceId: SERVER.id, toolName } };
+        for await (const event of connector.execute(call as never, {
+          ...tenant, runId: "run", operationId: "op", traceId: "trace", signal: new AbortController().signal,
+        })) events.push(event.type);
+        return events;
+      };
+      expect(await invoke()).toEqual(["result"]);
+      expect(run).toHaveBeenCalledWith(expect.objectContaining({ where: expect.objectContaining({
+        ...tenant, id: "run", status: "running", requestedByUserId: null,
+        leaseOwner: { not: null }, leaseExpiresAt: { gt: expect.any(Date) },
+      }) }));
+      const proof = state.proofs[0] as { at: number; nonce: string; signature: string };
+      expect(proof).toMatchObject({ mico: tenant.botId, turn: ["owner", "run"] });
+      const payload = ["mycellios.jgym.v1", "test", SERVER.id, tenant.userId, tenant.botId,
+        proof.at, proof.nonce, "jarvis_jgym_mutate", { revision: 3 }, ["owner", "run"]];
+      expect(verify(null, Buffer.from(JSON.stringify(payload)), publicKey,
+        Buffer.from(proof.signature, "base64url"))).toBe(true);
+      run.mockResolvedValueOnce({ ...main, trigger: "webhook" });
+      expect(await invoke()).toEqual(["result"]);
+      expect(receipt).toHaveBeenCalledWith({ where: {
+        ...tenant, threadId: "main", messageId: "message", kind: "message", routineId: null,
+      }, select: { id: true } });
+      expect(state.proofs[1]).toMatchObject({ turn: ["script", "receipt"] });
+      const scheduled = { ...main, trigger: "routine", routineId: "daily" };
+      run.mockResolvedValueOnce(scheduled);
+      expect(await invoke("jarvis_jgym_read")).toEqual(["result"]);
+      expect(state.proofs[2]).toMatchObject({ turn: ["routine", "daily"] });
+      receipt.mockResolvedValueOnce(null);
+      for (const denied of [null, scheduled, { ...main, trigger: "webhook" },
+        { ...main, trigger: "agent_task" }, { ...main, thread: { ...main.thread, groupId: "foreign" } },
+        { ...main, sourceMessage: { ...main.sourceMessage, authorUserId: "member" } }]) {
+        run.mockResolvedValueOnce(denied);
+        expect(await invoke()).toEqual(["error"]);
+      }
+      expect(state.proofs).toHaveLength(3);
+    } finally {
+      vi.unstubAllEnvs();
+      rmSync(dir, { recursive: true, force: true });
+      await connector.close();
+    }
+  });
+
   it("signs each assigned Mico separately over the same connection", async () => {
     const dir = mkdtempSync(join(tmpdir(), "direction-"));
     const file = join(dir, "worker.json");

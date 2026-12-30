@@ -852,10 +852,10 @@ export class McpConnector implements ConnectorProvider {
     const sessionKey = this.sessionKey(assignment.server, source);
     try {
       const toolName = call.route.toolName;
-      const invoke = () => this.withSession(assignment.server, source, (session) => {
+      const invoke = () => this.withSession(assignment.server, source, async (session) => {
         material = this.sessions.get(sessionKey)?.material;
         launchSecrets = this.sessions.get(sessionKey)?.launchSecrets ?? [];
-        const proof = directionProof(assignment.server, context, toolName, call.args);
+        const proof = await directionProof(assignment.server, context, toolName, call.args, this.prisma);
         return session.callTool(toolName, call.args, {
           signal: context.signal, ...(proof ? { directionProof: proof } : {}),
         });

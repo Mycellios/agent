@@ -1149,6 +1149,9 @@
   MYCELLIOS_DIRECTION_CONFIG_FILE to one trusted worker assignment. Keep proofs
   per request and the private key outside the model, tool arguments and session.
   Verify the MCP connector, transport and OAuth tests before rollout.
+- For JGym, sign the server-observed origin of the active turn separately.
+  Only a private owner turn or a main-chat delivery verified again by Jarvis
+  can edit. Keep script payloads untrusted and routine calls read-only.
 - The MCP form accepts an HTTPS URL or one declarative HTTP server in
   `mcpServers`. Keep imported Bearer tokens in the masked secret field, clear
   them on destination changes and never submit on paste. Verify the overlay
