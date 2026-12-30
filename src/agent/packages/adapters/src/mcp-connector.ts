@@ -3,6 +3,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { scriptDeliveryText } from "@mycellios/core";
 import { bindGymScope, checkDirectionServer, directionProof, gymBot, gymOrigin, gymRun, gymServerId, gymTools, privateGymAssignment, verifyDelivery, type GymScope } from "./mico-direction-proof.js";
 import { hash } from "node:crypto";
+import { isDeepStrictEqual } from "node:util";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -70,6 +71,8 @@ import type { McpServerHealthUpdate } from "./mcp-server-health.js";
 import { recordMcpServerHealth } from "./mcp-server-health.js";
 import { isAllowedStdioCommand, McpSession } from "./mcp-transport.js";
 import type { RemoteTransportDependencies } from "./remote-mcp.js";
+
+type PrivateGymAssignment = Awaited<ReturnType<typeof privateGymAssignment>>;
 
 type SessionEntry = {
   session: McpSession;
@@ -380,7 +383,7 @@ function withSource<T>(source: AdapterContext, context: AdapterContext, work: ()
 }
 
 export class McpConnector implements ConnectorProvider {
-  private readonly oauthEndpoints = new WeakMap<McpSession, string>();
+  private readonly oauthSessions = new WeakMap<McpSession, { endpoint: string; previousId?: string }>();
   private readonly sessions = new Map<string, SessionEntry>();
   private readonly connecting = new Map<string, PendingSession>();
   private readonly probes = new Map<string, Promise<McpServerHealthUpdate>>();
@@ -528,13 +531,30 @@ export class McpConnector implements ConnectorProvider {
     }
   }
 
-  private hasPrivateOAuth(server: McpServer, context: AdapterContext, session: McpSession) {
+  private validatePrivateOAuth(
+    assignment: PrivateGymAssignment | { inherited: boolean },
+    current: PrivateGymAssignment | undefined,
+    context: AdapterContext,
+    session: McpSession,
+  ) {
+    if (!current || "inherited" in assignment) return false;
+    const { server } = assignment;
     const entry = this.sessions.get(this.sessionKey(server, context));
+    const oauth = this.oauthSessions.get(session);
     const material = entry?.material;
-    return entry?.session === session && entry.revision === server.revision &&
-      entry.recordId === server.secretId && this.oauthEndpoints.get(session) === server.endpoint &&
-      !material?.secret && !Object.keys(material?.headers ?? {}).some(key => key.toLowerCase() === "authorization") &&
-      Boolean(material?.oauth?.tokens?.access_token?.trim());
+    if (assignment.id !== current.id || !isDeepStrictEqual(assignment.updatedAt, current.updatedAt) ||
+        assignment.allowAllTools !== current.allowAllTools ||
+        !isDeepStrictEqual(assignment.allowedTools, current.allowedTools) ||
+        server.revision !== current.server.revision || server.endpoint !== current.server.endpoint ||
+        entry?.session !== session || entry.revision !== server.revision ||
+        !oauth || oauth.endpoint !== server.endpoint || entry.recordId !== current.server.secretId ||
+        (server.secretId !== entry.recordId && server.secretId !== oauth.previousId) ||
+        material?.secret || Object.keys(material?.headers ?? {}).some(key => key.toLowerCase() === "authorization") ||
+        !material?.oauth?.tokens?.access_token?.trim()) return false;
+    // Advance only the request's snapshot for receipt polling and session-expiry retries.
+    // A different record is valid only across this session's committed broker callback.
+    server.secretId = current.server.secretId;
+    return true;
   }
 
   private async authorizedTools(context: AdapterContext): Promise<ConnectorTool[]> {
@@ -627,6 +647,14 @@ export class McpConnector implements ConnectorProvider {
             // (credential digest, which reads the secret store) and, past the window, a new
             // tools/list run behind it, so a rotated credential or a changed list reaches the
             // next turn. Running a tool still checks the session before every call.
+            const dedicated = gym?.dedicated && gym.id === server.id;
+            const recheck = async (session: McpSession) => this.validatePrivateOAuth(assignment,
+              await privateGymAssignment(this.prisma, context, server.id).catch(() => undefined), context, session);
+            const connected = dedicated ? this.sessions.get(key) : undefined;
+            // Discovery may have read its assignment before preparation finished renewing.
+            if (connected && connected.recordId !== server.secretId &&
+                this.oauthSessions.get(connected.session)?.previousId === server.secretId &&
+                !(await recheck(connected.session))) return [];
             const ready = this.reusableListing(key, server, ttl);
             if (ready) {
               entry = ready;
@@ -649,6 +677,7 @@ export class McpConnector implements ConnectorProvider {
               }),
               this.options.discoveryTimeoutMs ?? DEFAULT_MCP_DISCOVERY_TIMEOUT_MS,
             );
+            if (dedicated && (!entry || !(await recheck(entry.session)))) return [];
             this.discoveryBackoff.delete(key);
             this.unavailable.delete(key);
             mark(reused ? "cached" : "listed");
@@ -837,7 +866,8 @@ export class McpConnector implements ConnectorProvider {
       const scope: GymScope = { serverId, revision: server.revision, allowed };
       if (!text) {
         if (gym.dedicated && !(await this.withSession(server, context, async session =>
-          this.hasPrivateOAuth(server, context, session)))) return;
+          this.validatePrivateOAuth(assignment, await privateGymAssignment(this.prisma, context, serverId),
+            context, session)))) return;
         if ((await gymOrigin(this.prisma, context, "owner"))[0] !== "owner") return;
       } else {
         if (!this.oauth) return;
@@ -846,7 +876,7 @@ export class McpConnector implements ConnectorProvider {
             const entry = this.sessions.get(this.sessionKey(server, context));
             if (entry?.session !== session || !entry.material?.oauth?.tokens?.access_token) return;
             const proof = await directionProof(server, context, verifyDelivery, {}, this.prisma,
-              () => this.hasPrivateOAuth(server, context, session));
+              current => this.validatePrivateOAuth(assignment, current, context, session));
             if (proof?.turn?.[0] !== "script") return;
             const [, id, runId, keyDigest, requestDigest] = proof.turn;
             const result = await session.callTool(verifyDelivery, {}, {
@@ -977,7 +1007,7 @@ export class McpConnector implements ConnectorProvider {
         material = this.sessions.get(sessionKey)?.material;
         launchSecrets = this.sessions.get(sessionKey)?.launchSecrets ?? [];
         const proof = await directionProof(assignment.server, context, toolName, call.args, this.prisma,
-          () => Boolean(dedicated) && this.hasPrivateOAuth(assignment.server, context, session));
+          current => Boolean(dedicated) && this.validatePrivateOAuth(assignment, current, context, session));
         if (proof?.turn?.[0] === "script" && !material?.oauth?.tokens?.access_token)
           throw new Error("Direction identity unavailable");
         return session.callTool(toolName, call.args, {
@@ -1486,6 +1516,8 @@ export class McpConnector implements ConnectorProvider {
       const args = Array.isArray(server.args) ? server.args.map(String) : [];
       const env = { ...(material.env ?? {}) };
       const onPersisted = (record: { id: string; ref: string; material: OAuthMaterial }) => {
+        const oauth = this.oauthSessions.get(session);
+        if (oauth && recordId !== undefined && recordId !== record.id) oauth.previousId = recordId;
         ref = record.ref;
         recordId = record.id;
         digest = credentialDigest(JSON.stringify(record.material));
@@ -1625,7 +1657,7 @@ export class McpConnector implements ConnectorProvider {
             ? await this.oauth.providerFor(server, context, loaded, onPersisted)
             : undefined;
         if (authProvider && !allowPrivateEndpoint && server.transport === "streamable_http")
-          this.oauthEndpoints.set(session, server.endpoint);
+          this.oauthSessions.set(session, { endpoint: server.endpoint });
         const staticToken = material.secret
           ? material.secret.startsWith("Bearer ")
             ? material.secret

@@ -277,7 +277,7 @@ export async function directionProof(
   name: string,
   args: unknown,
   prisma: PrismaClient,
-  hasPrivateOAuth: () => boolean,
+  hasPrivateOAuth: (current: Awaited<ReturnType<typeof privateGymAssignment>>) => boolean,
 ) {
   const gym = gymTools.has(name) || name === verifyDelivery;
   const main = process.env.MYCELLIOS_DIRECTION_SERVER_ID;
@@ -290,7 +290,7 @@ export async function directionProof(
     const turn = gym ? await gymOrigin(prisma, context, name) : undefined;
     if (server.id !== main) {
       const current = await privateGymAssignment(prisma, context, server.id);
-      if (!hasPrivateOAuth() || current.server.revision !== server.revision || current.server.secretId !== server.secretId ||
+      if (!hasPrivateOAuth(current) || current.server.revision !== server.revision || current.server.secretId !== server.secretId ||
           (!current.allowAllTools && (!Array.isArray(current.allowedTools) || !current.allowedTools.includes(name)))) throw Error();
     }
     const { connection, key } = directionConfig(server, context, gym);

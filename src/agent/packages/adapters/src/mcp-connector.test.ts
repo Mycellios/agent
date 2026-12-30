@@ -11,8 +11,7 @@ import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
 import { TemporaryMcpFailure } from "./connector-safety.js";
 import { InfisicalSecretStore } from "./infisical-secret-store.js";
 import { allowlistDrift, McpConnector } from "./mcp-connector.js";
-import type { McpOAuthBroker, OAuthMaterial } from "./mcp-oauth.js";
-import { StoredMcpOAuthProvider } from "./mcp-oauth.js";
+import { McpOAuthBroker, type OAuthMaterial, StoredMcpOAuthProvider } from "./mcp-oauth.js";
 import { McpSession } from "./mcp-transport.js";
 import { InMemoryRealtimeFanout } from "./realtime.js";
 import { migrateSecrets } from "./secret-migration.js";
@@ -257,6 +256,114 @@ describe("MCP connector session cache", () => {
       { steeringMessages: [{ ...tenant, originTrigger: "webhook", message: source }] }]) {
       findFirst.mockResolvedValueOnce({ ...run, ...changed });
       await expect(gymOrigin(db, context, "jarvis_jgym_mutate")).rejects.toThrow();
+    }
+  });
+
+  it.each([
+    ["user", "renew"], ["webhook", "renew"], ["user", "foreign"], ["webhook", "owner"],
+    ["webhook", "swap"], ["user", "permissions"], ["webhook", "replacement"],
+  ] as const)("rechecks private JGym after cold OAuth refresh (%s, %s)", async (trigger, change) => {
+    const tenant = { spaceId: "w1", userId: "u1", botId: gymBot };
+    const context = { ...tenant, runId: "run", operationId: "op", traceId: "trace", signal: new AbortController().signal };
+    const text = "Read my training";
+    const script = trigger === "webhook";
+    const prompt = script ? formatUntrustedDeliveryPayload("[Mico Script message]", { text }) : text;
+    const turn = { trigger, prompt, threadId: "main", sourceMessageId: "message" };
+    bindGymRun(context, { ...turn, leaseOwner: "worker", leaseFence: 7 });
+    const run = { ...turn, task: { prompt }, thread: tenant, steeringMessages: [], routineId: null,
+      sourceMessage: { seq: 1, role: "user", threadId: "main", authorUserId: null, botId: null,
+        clientNonce: script ? "mico-script:receipt" : null, blocks: [{ kind: "text", text: prompt }] } };
+    const delivery = { id: "receipt", keyDigest: "a".repeat(64),
+      requestDigest: hash("sha256", JSON.stringify(["message", text, "main"])) };
+    const read = "jarvis_jgym_read";
+    const server = { ...SERVER, spaceId: "w1", userId: "u1", enabled: true, secretId: "old",
+      networkId: null, allMicos: false, accountWide: false };
+    const assignment = { ...ASSIGNMENT, ...tenant, id: "assignment", server, allowAllTools: false,
+      allowedTools: [read, verifyDelivery] };
+    const issuer = "https://auth.example.test";
+    const stored = new Map([["old", JSON.stringify({ oauth: {
+      tokens: { token_type: "Bearer", access_token: "expired-token", refresh_token: "old-refresh", expires_in: 60 },
+      obtainedAt: 0, clientInformation: { client_id: "client" },
+      discoveryState: { authorizationServerUrl: issuer, authorizationServerMetadata: {
+        issuer, authorization_endpoint: issuer + "/authorize", token_endpoint: issuer + "/token",
+        response_types_supported: ["code"],
+      }, resourceMetadata: { resource: SERVER.endpoint, authorization_servers: [issuer] } },
+    } })]]);
+    const secrets = {
+      load: async (ref: string) => stored.get(ref),
+      put: async (value: string) => {
+        stored.set("renewed", value);
+        return { id: "renewed", ciphertext: "renewed" };
+      },
+    };
+    const tables = {
+      botMcpServer: { findMany: async () => [structuredClone(assignment)] },
+      run: { findFirst: async () => run }, micoScriptDelivery: { findFirst: async () => delivery },
+      message: { findMany: async () => [] }, event: { findMany: async () => [] },
+      mcpServer: { findMany: async () => [], findFirst: async () => ({ ...server }), updateMany: async () => ({ count: 1 }) },
+      secret: { findFirst: async ({ where }: { where: { id: string } }) =>
+        where.id === server.secretId ? { id: where.id, ciphertext: where.id } : null,
+        create: async () => ({}), deleteMany: async () => ({ count: 1 }) },
+    };
+    const db = { ...tables, $transaction: async (commit: (tx: unknown) => Promise<unknown>) => {
+      let next = server.secretId;
+      const result = await commit({ ...tables, $executeRaw: async () => 1, $queryRaw: async () => [],
+        mcpServer: { ...tables.mcpServer, update: async ({ data }: { data: { secretId: string } }) => {
+          next = data.secretId;
+        } } });
+      // Commit before the real broker notifies its provider. Every caller holds a separate snapshot.
+      server.secretId = change === "swap" ? "external" : next;
+      if (change === "foreign") assignment.botId = "other";
+      if (change === "owner") server.userId = "other";
+      if (change === "permissions") assignment.allowedTools = [verifyDelivery];
+      if (change === "replacement") assignment.id = "other";
+      return result;
+    } };
+    const state = { failNext: false, initializations: 0, calls: [] as string[], proofs: [] as unknown[],
+      tools: [read, verifyDelivery].map(name => ({ name, inputSchema: { type: "object" } })),
+      receipts: [{ verified: false, pending: true },
+        { verified: true, deliveryId: delivery.id, runId: "run", access: "read", canPropose: false }] };
+    const refresh = vi.fn(async () => Response.json({ token_type: "Bearer", access_token: "new-access",
+      refresh_token: "new-refresh", expires_in: 3600 }));
+    const broker = new McpOAuthBroker(db as never, secrets as never, { ...TEST_NETWORK, fetch: refresh });
+    const connector = new McpConnector(db as never, secrets as never, { network: TEST_NETWORK }, broker);
+    const dir = mkdtempSync(join(tmpdir(), "gym-renew-"));
+    try {
+      const file = join(dir, "worker.json");
+      vi.stubGlobal("fetch", mcpFetch(state));
+      vi.stubEnv("MYCELLIOS_DIRECTION_SERVER_ID", "main-server");
+      vi.stubEnv("MYCELLIOS_DIRECTION_CONFIG_FILE", file);
+      writeFileSync(file, JSON.stringify({
+        server: "main-server", endpoint: server.endpoint, user: "u1", connection: "cbb51ca4-58a3-49fc-bb82-2804a7f1fd18",
+        gym: { server: server.id, connection: "da187ee8-8f59-449a-ade0-f0a8250346d5" },
+        privateKey: generateKeyPairSync("ed25519").privateKey.export({ type: "pkcs8", format: "pem" }),
+      }), { mode: 0o600 });
+      const [scope, tools] = await Promise.all([connector.prepareGym(context), connector.discoverTools(context)]);
+      expect(refresh).toHaveBeenCalledTimes(1);
+      expect(stored.has("renewed")).toBe(true);
+      if (change !== "renew") {
+        expect(scope).toBeUndefined();
+        expect(tools).toEqual([]);
+        expect(state.calls).toEqual([]);
+        return;
+      }
+      expect(scope).toMatchObject({ allowed: [read], ...(script ? { delivery: { ...delivery, text } } : {}) });
+      expect(tools).toHaveLength(1);
+      const tool = tools[0];
+      if (!tool?.route) throw new Error("Missing JGym read route");
+      const events = [];
+      for await (const event of connector.execute({ tool: tool.name, route: tool.route, args: {},
+        executionId: "read" }, context)) events.push(event.type);
+      expect(events).toEqual(["result"]);
+      expect(state.calls).toEqual(script ? [verifyDelivery, verifyDelivery, read] : [read]);
+      expect(state.proofs.at(-1)).toMatchObject({ turn: script
+        ? ["script", delivery.id, "run", delivery.keyDigest, delivery.requestDigest] : ["owner", "run"] });
+      expect(state.initializations).toBe(1);
+      expect(refresh).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.unstubAllEnvs();
+      rmSync(dir, { recursive: true, force: true });
+      await connector.close();
     }
   });
 
