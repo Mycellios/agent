@@ -1,8 +1,10 @@
+import type { ThreadSnapshot } from "@mycellios/contracts";
 import { expect, type Page, test } from "@playwright/test";
 import {
   activeBotId,
   captureScreenshot,
   completeOnboarding,
+  createNamedBot,
   openUserSettings,
   rpc,
   signup,
@@ -233,6 +235,80 @@ test("voice settings connect a key, open a call and disconnect", async ({ page }
   await expect(rpc<Array<{ provider: string }>>(page, "voice/credentials", {})).resolves.toEqual(
     [],
   );
+});
+
+test("a group speaks the reply to its confirmed voice message", async ({ page }, testInfo) => {
+  await page.addInitScript(() => {
+    // Only the two device APIs are simulated. Send, subscribe and read use the real group.
+    Object.defineProperty(window, "SpeechRecognition", {
+      value: class {
+        onstart?: () => void;
+        onresult?: (event: unknown) => void;
+        heard = () => {
+          this.onresult?.({
+            resultIndex: 0,
+            results: [{ isFinal: true, 0: { transcript: "Remember the review is on Tuesday." } }],
+          });
+        };
+        start() {
+          document.documentElement.dataset.listening = "yes";
+          window.addEventListener("voice-input", this.heard);
+          this.onstart?.();
+        }
+        abort() {
+          delete document.documentElement.dataset.listening;
+          window.removeEventListener("voice-input", this.heard);
+        }
+      },
+    });
+    Object.defineProperty(window, "SpeechSynthesisUtterance", {
+      value: class {
+        constructor(public text: string) {}
+      },
+    });
+    Object.defineProperty(window, "speechSynthesis", {
+      value: {
+        getVoices: () => [{ localService: true, lang: "en-US", voiceURI: "installed" }],
+        speak: (utterance: { text: string; onend: (event: { charIndex: number }) => void }) => {
+          const data = document.documentElement.dataset;
+          data.spoken = (data.spoken ?? "") + utterance.text;
+          utterance.onend({ charIndex: utterance.text.length });
+        },
+        cancel: () => {},
+      },
+    });
+  });
+  await signup(page, `group-turn-${Date.now()}@mycellios.test`, "password12", "Group Voice");
+  await completeOnboarding(page);
+  await page.goto("/app");
+  await page.waitForURL(/\/app\/[^/]+$/);
+  const lead = await createNamedBot(page, "Note taker");
+  const second = await createNamedBot(page, "Reviewer");
+  const group = await rpc<{ id: string }>(page, "groups/create", {
+    name: "Team",
+    botIds: [lead, second],
+    leadBotId: lead,
+  });
+  await page.goto(`/app/g/${group.id}`);
+  await page.getByRole("button", { name: "Start voice conversation" }).click();
+  const voice = page.getByRole("dialog", { name: "Voice conversation" });
+  const device = page.locator("html");
+  await expect(device).toHaveAttribute("data-listening", "yes");
+  const accepted = page.waitForResponse("**/rpc/threads/send");
+  await page.evaluate(() => window.dispatchEvent(new Event("voice-input")));
+  const response = await accepted;
+  expect(response.ok()).toBe(true);
+  const { messageId, runId } = (await response.json()).json;
+  await expect(device).toHaveAttribute("data-spoken", /noted.*memory/i);
+  await expect(voice.getByText("Listening", { exact: true })).toBeVisible();
+  await expect(voice.getByRole("alert")).toHaveCount(0);
+  const { messages } = await rpc<ThreadSnapshot>(page, "threads/get", { groupId: group.id });
+  expect(messages.filter((m) => m.role === "user")).toMatchObject([{ id: messageId, runId }]);
+  expect(messages).toContainEqual(expect.objectContaining({ runId, botId: lead, role: "bot" }));
+  await captureScreenshot(page, testInfo, "group-voice-answered");
+  await voice.getByRole("button", { name: "End voice conversation" }).click();
+  await expect(voice).toHaveCount(0);
+  await expect(device).not.toHaveAttribute("data-listening");
 });
 
 async function askForReply(page: Page, touch = false) {

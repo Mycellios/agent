@@ -1,4 +1,4 @@
-import type { Locator, Page } from "@playwright/test";
+import type { Locator, Page, TestInfo } from "@playwright/test";
 import { expect, test } from "@playwright/test";
 import type { Routine, ThreadMessage } from "@mycellios/contracts";
 import {
@@ -185,22 +185,184 @@ test("a task keeps its attachment and confirmation after leaving Tasks and losin
   expect(rows.filter((row) => row.id === starts[0]?.id)).toHaveLength(1);
 });
 
+test.describe(() => {
+  test.use({ hasTouch: true });
+  test("can edit a recovered task after a refusal arrives outside Tasks", async ({
+    page,
+  }, testInfo) => {
+    await openComposer(page, "task-return-refused");
+    const tasks = page
+      .getByTestId("workspace-rail")
+      .getByRole("button", { name: "Tasks", exact: true });
+    await tasks.click();
+    const workspace = page.getByTestId("tasks-workspace");
+    const field = workspace.getByRole("textbox", { name: "What would you like done?" });
+    const pending = page.getByTestId("task-pending");
+    const text = "Review the project notes";
+    const attempts: { clientNonce: string; artifactIds: string[] }[] = [];
+    let release!: () => void;
+    const paused = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await page.route("**/rpc/taskInbox/start", async (route) => {
+      const input = route.request().postDataJSON().json;
+      attempts.push(input);
+      if (attempts.length === 1) return route.abort("internetdisconnected");
+      // Ask the real API to refuse an incomplete request without creating a task.
+      const response = await route.fetch({ postData: { json: { ...input, text: "" } } });
+      expect(response.status()).toBe(400);
+      await paused;
+      await route.fulfill({ response });
+    });
+    try {
+      await field.fill(text);
+      const chooser = page.waitForEvent("filechooser");
+      await workspace.getByRole("button", { name: /^Upload files to / }).click();
+      await (await chooser).setFiles({
+        name: "review.txt",
+        mimeType: "text/plain",
+        buffer: Buffer.from("Review notes"),
+      });
+      await expect(workspace.getByRole("button", { name: "Remove review.txt" })).toBeVisible();
+      await field.press("Enter");
+      await pending.getByRole("button", { name: "Open" }).press("Enter");
+      await expect(pending.getByRole("status")).toContainText("Delivery unconfirmed");
+      await page.reload();
+      const retry = pending.getByRole("button", { name: "Retry sending" });
+      await expect(retry).toBeEnabled();
+      await retry.press("Enter");
+      await expect.poll(() => attempts.length).toBe(2);
+      await workspace.getByRole("button", { name: "Back to chat" }).click();
+      await expect(workspace).toHaveCount(0);
+      const refused = page.waitForResponse("**/rpc/taskInbox/start");
+      release();
+      expect((await refused).status()).toBe(400);
+    } finally {
+      release();
+    }
+    expect(attempts[0]?.artifactIds).toHaveLength(1);
+    expect(attempts[1]).toEqual(attempts[0]);
+    await tasks.click();
+    await expect(field).toHaveValue(text);
+    await expect(field).toBeEnabled();
+    const remove = workspace.getByRole("button", { name: "Remove Attachment 1" });
+    await expect(remove).toBeEnabled();
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(remove).toBeVisible();
+    expect(await page.evaluate(() => matchMedia("(any-pointer: coarse)").matches)).toBe(true);
+    const size = await remove.boundingBox();
+    expect(size?.width).toBeGreaterThanOrEqual(44);
+    expect(size?.height).toBeGreaterThanOrEqual(44);
+    const alert = workspace.getByRole("alert");
+    await expect(alert).toHaveText("Could not send the task. You can edit the draft.");
+    await captureScreenshot(page, testInfo, "refused-task-recovered");
+    await remove.tap({ position: { x: 3, y: 22 } });
+    await expect(remove).toHaveCount(0);
+    await expect(alert).toHaveCount(0);
+    await expect(field).toHaveValue(text);
+    expect(attempts).toHaveLength(2);
+    await expect(rpc(page, "taskInbox/list", undefined)).resolves.toEqual([]);
+  });
+});
+
+test("opens the exact draft from the embedded split view using the keyboard", async ({
+  page,
+}, testInfo) => {
+  const composer = await openComposer(page, "split-review");
+  const id = activeBotId(page);
+  const bots = await rpc<{ id: string; name: string }[]>(page, "bots/list", {});
+  const original = bots.find((bot) => bot.id === id)!;
+  await createNamedBot(page, "Draft reviewer");
+  await page.goto(`/app/${id}`);
+  await composer.fill("@Draft");
+  await expect(page.getByRole("option", { name: "@Draft reviewer" })).toBeVisible();
+  await composer.press("Enter");
+  await composer.fill("Keep this note for the reviewer");
+  await page
+    .getByTestId("bots-sidebar")
+    .getByText("Draft reviewer", { exact: true })
+    .first()
+    .click();
+  await expect(composer).toHaveValue("");
+  await page.getByRole("button", { name: "Split view", exact: true }).first().press("Enter");
+  const split = page.getByRole("complementary", { name: "Parallel chats" });
+  await split.getByRole("button", { name: original.name }).first().press("Enter");
+  const action = split.getByText("Open in the chat", { exact: true });
+  await expect(action).toBeVisible();
+  const close = split.getByRole("button", { name: "Close", exact: true });
+  for (const theme of ["light", "dark"]) {
+    await page.evaluate((value) => {
+      document.documentElement.dataset.theme = value;
+    }, theme);
+    for (const [button, key] of [
+      [close, "Shift+Tab"],
+      [action, "Tab"],
+    ] as const) {
+      if (button === close) await action.focus();
+      await page.keyboard.press(key);
+      await expect(button).toBeFocused();
+      await expect
+        .poll(
+          () =>
+            button.evaluate((node) => {
+              const style = getComputedStyle(node);
+              return (
+                node.matches(":focus-visible") &&
+                style.backgroundColor !== "rgba(0, 0, 0, 0)" &&
+                style.backgroundColor !== getComputedStyle(node.parentElement!).backgroundColor &&
+                style.backgroundColor !== style.color
+              );
+            }),
+          { timeout: 2000 },
+        )
+        .toBe(true);
+    }
+    await captureScreenshot(page, testInfo, `split-open-with-keyboard-${theme}`);
+  }
+  await page.keyboard.press("Enter");
+  await expect(split).toHaveCount(0);
+  await expect(page).toHaveURL(new RegExp(`/app/${id}(?:[?#]|$)`));
+  await expect(composer).toHaveValue("Keep this note for the reviewer");
+  await expect(page.getByTestId("mention-chip").locator('[dir="auto"]')).toHaveText(
+    "Draft reviewer",
+  );
+  await captureScreenshot(page, testInfo, "split-original-draft");
+});
+
 test("keeps the selected group and the same file after a failed send and a visit to Tasks", async ({
   page,
 }, testInfo) => {
-  const composer = await openComposer(page, "group-return");
+  await retryGroupSend(page, testInfo, false);
+});
+
+test("keeps the group, file and text without repeating a confirmed routine after a visit to Tasks", async ({
+  page,
+}, testInfo) => {
+  await retryGroupSend(page, testInfo, true);
+});
+
+async function retryGroupSend(page: Page, testInfo: TestInfo, withRoutine: boolean) {
+  const composer = await openComposer(page, withRoutine ? "routine-group-return" : "group-return");
   const botId = activeBotId(page);
+  if (withRoutine) await createRoutine(page, "daily-digest");
   const peer = await createNamedBot(page, "Other Mico");
   const { id: groupId } = await rpc<{ id: string }>(page, "groups/create", {
     name: "Design",
     botIds: [botId, peer],
   });
   await page.goto(`/app/${botId}`);
+  let routineRuns = 0;
+  if (withRoutine) {
+    await mentionRoutine(page, composer, "daily-digest");
+    page.on("request", (request) => {
+      if (request.url().endsWith("/rpc/routines/testRun")) routineRuns++;
+    });
+  }
   await composer.fill("@Design");
   await expect(page.getByTestId("mention-picker")).toContainText("Design");
   await composer.press("Enter");
   const chip = page.getByTestId("mention-chip").locator('[dir="auto"]');
-  await expect(chip).toHaveText("Design");
+  await expect(chip).toHaveText(withRoutine ? ["daily-digest", "Design"] : ["Design"]);
   await composer.fill("Review the attached document");
   await page.locator('.rk-composer input[type="file"]').setInputFiles({
     name: "team-only.txt",
@@ -231,7 +393,11 @@ test("keeps the selected group and the same file after a failed send and a visit
   await expect(chip).toHaveText("Design");
   await expect(composer).toHaveValue("Review the attached document");
   await expect(page.getByRole("button", { name: "Remove team-only.txt" })).toBeVisible();
-  await captureScreenshot(page, testInfo, "attachment-group-after-return");
+  await captureScreenshot(
+    page,
+    testInfo,
+    withRoutine ? "routine-group-after-return" : "attachment-group-after-return",
+  );
   await composer.press("Enter");
   await expect(page).toHaveURL(new RegExp(`/app/g/${groupId}`));
   expect(deliveries).toHaveLength(2);
@@ -239,7 +405,8 @@ test("keeps the selected group and the same file after a failed send and a visit
   expect(deliveries[0]?.botId).toBeUndefined();
   expect(deliveries[0]?.artifactIds).toHaveLength(1);
   expect(deliveries[1]).toEqual(deliveries[0]);
-});
+  expect(routineRuns).toBe(withRoutine ? 1 : 0);
+}
 
 test("reuses a first conversation opened by the dashboard after a lost response in the chat", async ({
   page,
@@ -731,7 +898,15 @@ test("a durable echo confirms the message even when its HTTP response is lost", 
 });
 
 test("an unchanged routine retry after a lost response reuses the run", async ({ page }) => {
-  const composer = await openComposer(page, "send-lost-routine");
+  await retryLostRoutine(page, false);
+});
+
+test("a routine retry after losing the response and reloading reuses the run", async ({ page }) => {
+  await retryLostRoutine(page, true);
+});
+
+async function retryLostRoutine(page: Page, reload: boolean) {
+  const composer = await openComposer(page, reload ? "send-reload-routine" : "send-lost-routine");
   await createRoutine(page, "daily-digest");
   await page.reload();
   await mentionRoutine(page, composer, "daily-digest");
@@ -748,6 +923,15 @@ test("an unchanged routine retry after a lost response reuses the run", async ({
   await composer.press("Enter");
   await expect(page.getByTestId("composer-error")).toBeVisible();
   await expect(page.getByTestId("mention-chip")).toHaveText("daily-digest");
+  if (reload) {
+    await page.reload();
+    await expect(page.getByTestId("mention-chip")).toHaveText("daily-digest");
+    await expect(
+      page
+        .locator(".rk-composer")
+        .getByRole("button", { name: /^(Send|Add to queue|Update current task)$/ }),
+    ).toBeEnabled();
+  }
   const retryResponse = page.waitForResponse(
     (response) => response.url().includes("/rpc/routines/testRun") && response.ok(),
   );
@@ -758,7 +942,7 @@ test("an unchanged routine retry after a lost response reuses the run", async ({
   expect(nonces).toHaveLength(2);
   expect(nonces[1]).toBe(nonces[0]);
   expect(runIds[1]).toBe(runIds[0]);
-});
+}
 
 test("an accepted send clears recovered text after returning to the thread", async ({ page }) => {
   await openComposer(page, "pending-return");

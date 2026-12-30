@@ -10314,3 +10314,168 @@ msgstr "Herinnering opslaan"
 #: src/pages/tasks/TaskFollowUp.tsx
 msgid "Saved with this conversation. Device alerts follow your notification settings."
 msgstr "Opgeslagen bij dit gesprek. Meldingen op je apparaat volgen je meldingsinstellingen."
+
+#: src/pages/marketplace/catalog.ts
+msgid "Repositories and change tracking"
+msgstr "Repository’s en het bijhouden van wijzigingen"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Projects and issue tracking"
+msgstr "Projecten en het bijhouden van issues"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Application error diagnosis"
+msgstr "Diagnose van applicatiefouten"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Repositories, issues, and pipelines"
+msgstr "Repository’s, issues en pipelines"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Projects and documents in Jira and Confluence"
+msgstr "Projecten en documenten in Jira en Confluence"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Tasks, lists, and reminders"
+msgstr "Taken, lijsten en herinneringen"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Boards, cards, and projects"
+msgstr "Borden, kaarten en projecten"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Tasks and project tracking"
+msgstr "Taken en het bijhouden van projecten"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Web projects and deployments"
+msgstr "Webprojecten en implementaties"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Web services, domains, and storage"
+msgstr "Webdiensten, domeinen en opslag"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Projects, data, and backend services"
+msgstr "Projecten, gegevens en backenddiensten"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Projects and Postgres databases"
+msgstr "Projecten en Postgres-databases"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Databases and project management"
+msgstr "Databases en projectbeheer"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Websites and deployments"
+msgstr "Websites en implementaties"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Projects, services, and deployments"
+msgstr "Projecten, diensten en implementaties"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Application services and deployments"
+msgstr "Applicatieservices en implementaties"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Projects, issues, and tasks"
+msgstr "Projecten, issues en taken"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Designs and content assets"
+msgstr "Ontwerpen en materialen voor content"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Design files and prototypes"
+msgstr "Ontwerpbestanden en prototypes"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Interface design"
+msgstr "Interfaceontwerp"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Databases, tables, and records"
+msgstr "Databases, tabellen en records"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Product analytics and events"
+msgstr "Productanalyse en gebeurtenissen"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Spreadsheets and data"
+msgstr "Spreadsheets en gegevens"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Search results"
+msgstr "Zoekresultaten"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Gmail messages and conversations"
+msgstr "E-mail en gesprekken in Gmail"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Calendars, events, and availability"
+msgstr "Agenda’s, afspraken en beschikbaarheid"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Files and documents in Drive"
+msgstr "Bestanden en documenten in Drive"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Google documents"
+msgstr "Google-documenten"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Conversations and workspaces"
+msgstr "Gesprekken en werkruimten"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Pages and knowledge bases"
+msgstr "Pagina’s en kennisbanken"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Microsoft email and calendar"
+msgstr "E-mail en agenda van Microsoft"
+
+#: src/pages/marketplace/catalog.ts
+msgid "X account and content"
+msgstr "Account en content op X"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Contacts and sales processes"
+msgstr "Contacten en verkoopprocessen"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Communities and conversations"
+msgstr "Community’s en gesprekken"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Chats and groups"
+msgstr "Chats en groepen"
+
+#: src/pages/marketplace/catalog.ts
+msgid "WhatsApp conversations"
+msgstr "WhatsApp-gesprekken"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Web content extraction"
+msgstr "Webinhoud extraheren"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Catalog of tools and connections"
+msgstr "Catalogus van tools en verbindingen"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Over 1,000 apps with your own Composio account"
+msgstr "Meer dan 1.000 apps met je eigen Composio-account"
+
+#: src/components/call/VoiceConversation.tsx
+#: src/lib/call-session.ts
+msgid "Could not follow the Mico’s response. Check the chat."
+msgstr "Het antwoord van de Mico kon niet worden gevolgd. Bekijk de chat."
+
+#: src/pages/tasks/use-task-inbox.ts
+msgid "Could not send the task. You can edit the draft."
+msgstr "De taak kon niet worden verzonden. Je kunt het concept bewerken."

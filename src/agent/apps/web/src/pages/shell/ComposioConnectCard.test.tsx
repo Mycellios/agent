@@ -7,6 +7,9 @@ import { afterEach, expect, it, vi } from "vitest";
 const calls = vi.hoisted(() => {
   const server = {
     id: "server",
+    spaceId: "space",
+    revision: 2,
+    health: { status: "ok" },
     slug: "app-composio-connect",
     name: "Composio",
     endpoint: "https://connect.composio.dev/mcp",
@@ -19,8 +22,9 @@ const calls = vi.hoisted(() => {
     list: vi.fn(async () => [] as unknown[]),
     create: vi.fn(async () => server),
     update: vi.fn(async () => server),
-    test: vi.fn(async () => ({ health: { status: "ok" } })),
-    approve: vi.fn(async () => ({})),
+    test: vi.fn(async () => server),
+    begin: vi.fn(async () => ({ status: "already_connected" })),
+    approve: vi.fn(async () => ({ botId: "bot", serverId: server.id })),
     mark: vi.fn(async () => ({ ok: true })),
   };
 });
@@ -28,6 +32,7 @@ vi.mock("../../lib/rpc", () => ({
   rpc: {
     mcp: {
       servers: { list: calls.list, create: calls.create, update: calls.update, test: calls.test },
+      oauth: { begin: calls.begin },
       assignments: { approve: calls.approve },
     },
     onboarding: { appConnected: calls.mark },
@@ -54,6 +59,7 @@ const block = {
   status: "pending" as const,
   forApp: { name: "Discord", logo: "https://logos.composio.dev/api/discord" },
 };
+const other = { ...calls.server, id: "other", slug: "app-composio-connect-2" };
 let root: ReturnType<typeof createRoot> | undefined;
 let host: HTMLDivElement;
 afterEach(() => {
@@ -61,6 +67,7 @@ afterEach(() => {
   root = undefined;
   host?.remove();
   vi.clearAllMocks();
+  calls.list.mockReset().mockResolvedValue([]);
 });
 function mount(props: Partial<Parameters<typeof ComposioConnectCard>[0]> = {}) {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -78,6 +85,8 @@ function type(input: HTMLInputElement, value: string) {
     input.dispatchEvent(new Event("input", { bubbles: true }));
   });
 }
+const signIn = () =>
+  host.querySelector<HTMLButtonElement>('[data-testid="builtin-sign-in"]')!.click();
 const connectButton = () =>
   [...host.querySelectorAll("button")].find((button) => button.textContent === "Connect with key")!;
 function openKeyDisclosure() {
@@ -99,7 +108,7 @@ it("connects with a pasted key, lets this Mico use Composio and wakes it", async
   mount({ messageId: "message" });
   openKeyDisclosure();
   type(host.querySelector('input[type="password"]') as HTMLInputElement, "ck_personal");
-  calls.list.mockResolvedValueOnce([]).mockResolvedValue([calls.server]);
+  calls.list.mockResolvedValueOnce([]).mockResolvedValue([other, calls.server]);
   await act(async () => {
     connectButton().click();
     connectButton().click();
@@ -113,7 +122,7 @@ it("connects with a pasted key, lets this Mico use Composio and wakes it", async
   );
   expect(calls.approve).toHaveBeenCalledOnce();
   expect(calls.approve).toHaveBeenCalledWith(
-    { botId: "bot", serverId: "server", threadId: "chat" },
+    { botId: "bot", serverId: "server", threadId: "chat", revision: calls.server.revision },
     { signal: expect.any(AbortSignal) },
   );
   expect(calls.mark).toHaveBeenCalledWith({
@@ -125,6 +134,81 @@ it("connects with a pasted key, lets this Mico use Composio and wakes it", async
   });
   expect(host.textContent).toContain("Connected");
   expect(host.querySelector('input[type="password"]')).toBeNull();
+});
+
+it("approves only the verified account when the Composio accounts change order", async () => {
+  calls.list
+    .mockResolvedValueOnce([{ ...calls.server, revision: 1 }, other])
+    .mockResolvedValue([other, calls.server]);
+  mount();
+  await act(async () => signIn());
+  expect(calls.begin).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({ serverId: "server" }),
+    { signal: expect.any(AbortSignal) },
+  );
+  expect(calls.test).toHaveBeenCalledExactlyOnceWith(
+    { id: "server" },
+    { signal: expect.any(AbortSignal) },
+  );
+  expect(calls.approve).toHaveBeenCalledExactlyOnceWith(
+    { botId: "bot", serverId: "server", threadId: "chat", revision: calls.server.revision },
+    { signal: expect.any(AbortSignal) },
+  );
+  expect(calls.mark).toHaveBeenCalledOnce();
+});
+
+it.each([
+  { reason: "removed", current: [] },
+  { reason: "disabled", current: [{ ...calls.server, enabled: false }] },
+  { reason: "unhealthy", current: [{ ...calls.server, health: { status: "error" } }] },
+  { reason: "redirected", current: [{ ...calls.server, endpoint: "https://other.example/mcp" }] },
+  { reason: "reconfigured", current: [{ ...calls.server, revision: 3 }] },
+  { reason: "in another Space", current: [{ ...calls.server, spaceId: "elsewhere" }] },
+])("never substitutes another account when the verified one is $reason", async ({ current }) => {
+  calls.list.mockResolvedValueOnce([calls.server]).mockResolvedValue([other, ...current]);
+  mount();
+  await act(async () => signIn());
+  expect(calls.test).toHaveBeenCalledOnce();
+  expect(calls.approve).not.toHaveBeenCalled();
+  expect(calls.mark).not.toHaveBeenCalled();
+  expect(host.querySelector('[role="alert"]')).not.toBeNull();
+});
+
+it("ignores a late health check from a cancelled sign-in after another attempt", async () => {
+  let finish!: () => void;
+  calls.list.mockResolvedValueOnce([calls.server]).mockResolvedValue([other]);
+  calls.test.mockImplementationOnce(
+    () =>
+      new Promise((resolve) => {
+        finish = () => resolve(calls.server);
+      }),
+  );
+  mount();
+  await act(async () => signIn());
+  expect(calls.test).toHaveBeenCalledOnce();
+  await act(async () => signIn()); // Cancel while the first check is still pending.
+  calls.test.mockResolvedValueOnce(other);
+  calls.approve.mockResolvedValueOnce({ botId: "bot", serverId: other.id });
+  await act(async () => signIn());
+  await act(async () => finish());
+  expect(calls.approve).toHaveBeenCalledExactlyOnceWith(
+    { botId: "bot", serverId: other.id, threadId: "chat", revision: other.revision },
+    { signal: expect.any(AbortSignal) },
+  );
+  expect(calls.mark).toHaveBeenCalledOnce();
+});
+
+it.each([
+  { botId: "bot", serverId: other.id },
+  { botId: "another-bot", serverId: calls.server.id },
+])("does not wake the Mico on an unrelated approval for $botId and $serverId", async (receipt) => {
+  calls.list.mockResolvedValue([calls.server]);
+  calls.approve.mockResolvedValueOnce(receipt);
+  mount();
+  await act(async () => signIn());
+  expect(calls.approve).toHaveBeenCalledOnce();
+  expect(calls.mark).not.toHaveBeenCalled();
+  expect(host.querySelector('[role="alert"]')).not.toBeNull();
 });
 
 it("does not approve after leaving while the connected server is being located", async () => {

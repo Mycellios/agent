@@ -237,6 +237,7 @@ import {
   appendComposerDraft,
   setComposerUnsavedWork,
   submittedComposerContent,
+  submittedRoutines,
   writeComposerDraft,
 } from "../lib/composer-draft";
 import {
@@ -3542,22 +3543,32 @@ function SpaceShell({ voiceSession, taskScope, newConversation = false, spaceId:
           cancelFocusPrompt();
         }
       };
-      // Keep the draft cleared once any part of the submission is confirmed accepted.
+      // Routines have their own receipts. A group and its files still belong
+      // to the pending message until that message is accepted.
       let accepted = false;
       let messageAccepted = false;
       let messageDispatched = false;
       try {
         if (plan.shouldRunRoutines) {
-          // Settle every run first so one that was accepted is never repeated.
+          const batch = submittedRoutines(composerDraftKey, draftAttachments.scope);
           const runs = await Promise.allSettled(
             plan.routineIds.map((routineId) =>
               rpc.routines.testRun({
                 routineId,
-                clientNonce: `routine-mention:${clientNonce}:${routineId}`,
+                clientNonce: `routine-mention:${batch?.nonce ?? clientNonce}:${routineId}`,
               }),
             ),
           );
-          accepted = runs.some((run) => run.status === "fulfilled");
+          const completed = plan.routineIds.filter(
+            (_, index) => runs[index]?.status === "fulfilled",
+          );
+          // Keep the existing batch behavior for a partially completed routine
+          // command, but never drop an undelivered destination or attachment.
+          const keepMessage =
+            plan.shouldSend &&
+            (completed.length === runs.length || !!plan.rerouteGroupId || attachments.length > 0);
+          if (keepMessage) batch?.confirm(completed);
+          accepted = !keepMessage && completed.length > 0;
           for (const run of runs) if (run.status === "rejected") throw run.reason;
         }
         if (!plan.shouldSend) {
@@ -3647,6 +3658,7 @@ function SpaceShell({ voiceSession, taskScope, newConversation = false, spaceId:
       activeReplyTarget?.id,
       activeReplyQuote,
       activeSnapshot?.threadId,
+      composerDraftKey,
       composerQuestionId,
       pendingSendScope,
       beginPendingSend,

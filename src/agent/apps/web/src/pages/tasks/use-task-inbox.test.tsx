@@ -99,6 +99,9 @@ it("restores a definitively refused request as a draft instead of reporting a ta
   expect(state.pending).toBeNull();
   expect(state.draft).toBe("Do this");
   expect(state.receipt).toBeNull();
+  expect(state.error).toContain("Model required");
+  await act(async () => state.setDraft("Updated task"));
+  expect(state.error).toBe("");
 });
 it("commits an authorized pending start when leaving the page", async () => {
   await act(async () => state.start("Do this"));

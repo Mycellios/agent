@@ -1,4 +1,9 @@
-import type { ProductEvent, ThreadMessage, ThreadSnapshot } from "@mycellios/contracts";
+import {
+  type ProductEvent,
+  type ThreadMessage,
+  type ThreadSnapshot,
+  ThreadSnapshotSchema,
+} from "@mycellios/contracts";
 import {
   callIdFromClientNonce,
   groupVoiceChats,
@@ -37,7 +42,14 @@ vi.mock("@mycellios/core", async (importOriginal) => ({
 }));
 
 const preferences = vi.hoisted(() => ({ realtimeCalls: false }));
-vi.mock("./general-preferences", () => ({ getGeneralPreferences: () => preferences }));
+vi.mock("./general-preferences", () => ({
+  getGeneralPreferences: () => ({
+    ...preferences,
+    dictationEngine: "device",
+    dictationLanguage: "auto",
+  }),
+  networkDictationByDefault: () => false,
+}));
 vi.mock("./realtime-call.js", () => ({ connectRealtimeCall: vi.fn() }));
 
 vi.mock("./call-pickup.js", () => ({
@@ -288,7 +300,19 @@ describe("call session", () => {
         return scenario !== "cancelled";
       });
       speak.mockImplementationOnce((text, options) => player.speak(text, options));
+      if (scenario === "streamed") getThread.mockResolvedValueOnce(snapshot([], runningRun));
       await heard("Draft a message.");
+      if (scenario === "streamed") {
+        await flushMicrotasks();
+        const event = { ...callEndedEvent("unused"), runId: ask.runId };
+        feed.applyEvent({
+          ...event,
+          type: "thread.message.created",
+          seq: 18,
+          payload: { messageId: ask.id, role: ask.role, blocks: ask.blocks },
+        });
+        feed.applyEvent({ ...event, type: "run.waiting_input", seq: 19, payload: {} });
+      }
       await vi.advanceTimersByTimeAsync(0);
       await vi.advanceTimersByTimeAsync(scenario === "early" ? 749 : 750);
       send.mockClear();
@@ -298,6 +322,102 @@ describe("call session", () => {
   }
 
   describe("a pending approval", () => {
+    it.each(["yes", "no", "mixed", "restart", "corrected after restart", "continued"])(
+      "requires final Web Speech for an approval (%s)",
+      async (scenario) => {
+        await waitingApproval();
+        // Drive the actual endpoint timer with the recorder options opened after playback.
+        const { Dictation } =
+          await vi.importActual<typeof import("./dictation.js")>("./dictation.js");
+        const capture = new Dictation();
+        let recognition!: Recognition;
+        class Recognition {
+          onresult?: ((event: unknown) => void) | null;
+          onend?: (() => void) | null;
+          onspeechstart?: (() => void) | null;
+          start() {
+            recognition = this;
+          }
+          stop = vi.fn();
+          abort = vi.fn();
+        }
+        const say = (...parts: [string, boolean][]) =>
+          recognition.onresult?.({
+            resultIndex: 0,
+            results: parts.map(([transcript, isFinal]) =>
+              Object.assign([{ transcript }], { isFinal }),
+            ),
+          });
+        vi.stubGlobal("window", { SpeechRecognition: Recognition });
+        vi.stubGlobal("navigator", { language: "en-US" });
+        try {
+          capture.subscribe(vi.mocked(dictation.subscribe).mock.calls.at(-1)![0]);
+          await capture.listen(listen.mock.calls.at(-1)![0]);
+          if (scenario === "continued") {
+            say(["yes", true]);
+            await vi.advanceTimersByTimeAsync(1_100);
+            recognition.onspeechstart?.();
+          } else if (scenario === "mixed") say(["yes", true], ["please", false]);
+          else say([scenario === "no" ? "no" : "yes", false]);
+          expect(getSnapshot()?.heard).toBe(
+            scenario === "mixed" ? "yes please" : scenario === "no" ? "no" : "yes",
+          );
+          if (scenario === "restart" || scenario === "corrected after restart") {
+            recognition.onend?.();
+            // An unconfirmed "yes" must not become "yes please" in the next session.
+            if (scenario === "restart") say(["please", true]);
+          }
+          await vi.advanceTimersByTimeAsync(1_500);
+          expect(answer).not.toHaveBeenCalled();
+          expect(send).not.toHaveBeenCalled();
+          expect(followUp).not.toHaveBeenCalled();
+          if (scenario === "restart" || scenario === "continued") return;
+          if (scenario === "mixed") say(["yes", true], ["please", true]);
+          else say([scenario === "no" ? "yes" : "no", true]);
+          await vi.advanceTimersByTimeAsync(1_200);
+          expect(answer).toHaveBeenCalledExactlyOnceWith(
+            expect.objectContaining({
+              messageId: "ask-1",
+              answer: scenario === "mixed" || scenario === "no" ? "allow" : "deny",
+            }),
+          );
+        } finally {
+          capture.stop();
+          vi.unstubAllGlobals();
+        }
+      },
+    );
+
+    it.each(["same", "changed action", "changed effect"])(
+      "matches a streamed approval after rehydration (%s)",
+      async (scenario) => {
+        const { ask, waiting, question, feed } = await waitingApproval("streamed");
+        // Event 18 and stored message 4 are the very same card. Parsing also
+        // reconstructs object keys in schema order, unlike the raw event payload.
+        const block = {
+          ...question,
+          ...(scenario === "changed effect" && { approvalEffectId: "different-effect" }),
+          ...(scenario === "changed action" && {
+            actions: question.actions.map((action) => ({ ...action, label: `${action.label}!` })),
+          }),
+        };
+        const saved = ThreadSnapshotSchema.parse({
+          ...snapshot([{ ...ask, botId: "call-bot", blocks: [block] }], waiting),
+          cursor: 19,
+        });
+        getThread.mockResolvedValue(saved);
+        await feed.refresh();
+        await heard("yes");
+        if (scenario === "same") {
+          expect(answer).toHaveBeenCalledExactlyOnceWith(
+            expect.objectContaining({ messageId: ask.id, runId: ask.runId, answer: "allow" }),
+          );
+        } else expect(answer).not.toHaveBeenCalled();
+        expect(send).not.toHaveBeenCalled();
+        expect(speak).not.toHaveBeenCalled();
+      },
+    );
+
     it.each([
       "unheard",
       "cancelled",
@@ -804,6 +924,45 @@ describe("call session", () => {
     expect(speak).not.toHaveBeenCalled();
     expect(send).toHaveBeenCalledOnce();
   });
+
+  it.each(["after send", "after refresh"])(
+    "recovers a missed Stop before the first matching read (%s)",
+    async (when) => {
+      await answeredCall({ botId: "call-bot", botName: "Ada" });
+      const feed = vi.mocked(runThreadSubscription).mock.calls.at(-1)![0];
+      await feed.refresh();
+      send.mockResolvedValueOnce({ runId: "run-1", taskId: "task-1", messageId: "voice", seq: 4 });
+      const read = deferred<ThreadSnapshot>();
+      getThread.mockReturnValueOnce(read.promise as never);
+      await heard("When is it?");
+      const callId = callIdFromClientNonce(send.mock.calls[0]![0].clientNonce)!;
+      const user = { ...botMessage("voice", "When is it?"), role: "user" as const, callId };
+      // The live user event alone is not a snapshot of the run: run.started may follow.
+      feed.applyEvent({
+        ...userMessageEvent(callId),
+        runId: user.runId,
+        seq: user.seq,
+        payload: { messageId: user.id, role: user.role, blocks: user.blocks, callId },
+      });
+      expect(getSnapshot()?.phase).toBe("thinking");
+      const stopped = { ...snapshot([user]), cursor: 17, activeRuns: [] };
+      if (when === "after send") {
+        read.resolve(stopped);
+        await flushMicrotasks();
+      } else {
+        // A different user row, even with a high event cursor, proves nothing.
+        read.resolve({ ...snapshot([{ ...user, id: "previous" }]), cursor: 16, activeRuns: [] });
+        await flushMicrotasks();
+        expect(getSnapshot()?.phase).toBe("thinking");
+        getThread.mockResolvedValue(stopped);
+        await feed.refresh();
+      }
+      expect(getSnapshot()?.phase).toBe("listening");
+      expect(listen).toHaveBeenCalledTimes(2);
+      expect(speak).not.toHaveBeenCalled();
+      expect(send).toHaveBeenCalledOnce();
+    },
+  );
 
   it("remembers Stop before the receipt and never reads the interrupted draft", async () => {
     await answeredCall({ botId: "call-bot", botName: "Ada" });

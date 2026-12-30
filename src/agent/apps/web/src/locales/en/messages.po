@@ -22663,3 +22663,163 @@ msgstr "Task sent"
 #: src/pages/tasks/TasksWorkspace.tsx
 msgid "Retry sending"
 msgstr "Retry sending"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Repositories and change tracking"
+msgstr "Repositories and change tracking"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Projects and issue tracking"
+msgstr "Projects and issue tracking"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Application error diagnosis"
+msgstr "Application error diagnosis"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Repositories, issues, and pipelines"
+msgstr "Repositories, issues, and pipelines"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Projects and documents in Jira and Confluence"
+msgstr "Projects and documents in Jira and Confluence"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Tasks, lists, and reminders"
+msgstr "Tasks, lists, and reminders"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Boards, cards, and projects"
+msgstr "Boards, cards, and projects"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Tasks and project tracking"
+msgstr "Tasks and project tracking"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Web projects and deployments"
+msgstr "Web projects and deployments"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Web services, domains, and storage"
+msgstr "Web services, domains, and storage"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Projects, data, and backend services"
+msgstr "Projects, data, and backend services"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Projects and Postgres databases"
+msgstr "Projects and Postgres databases"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Databases and project management"
+msgstr "Databases and project management"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Websites and deployments"
+msgstr "Websites and deployments"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Projects, services, and deployments"
+msgstr "Projects, services, and deployments"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Application services and deployments"
+msgstr "Application services and deployments"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Projects, issues, and tasks"
+msgstr "Projects, issues, and tasks"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Designs and content assets"
+msgstr "Designs and content assets"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Design files and prototypes"
+msgstr "Design files and prototypes"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Interface design"
+msgstr "Interface design"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Databases, tables, and records"
+msgstr "Databases, tables, and records"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Product analytics and events"
+msgstr "Product analytics and events"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Spreadsheets and data"
+msgstr "Spreadsheets and data"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Search results"
+msgstr "Search results"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Gmail messages and conversations"
+msgstr "Gmail messages and conversations"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Calendars, events, and availability"
+msgstr "Calendars, events, and availability"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Files and documents in Drive"
+msgstr "Files and documents in Drive"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Google documents"
+msgstr "Google documents"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Conversations and workspaces"
+msgstr "Conversations and workspaces"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Pages and knowledge bases"
+msgstr "Pages and knowledge bases"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Microsoft email and calendar"
+msgstr "Microsoft email and calendar"
+
+#: src/pages/marketplace/catalog.ts
+msgid "X account and content"
+msgstr "X account and content"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Contacts and sales processes"
+msgstr "Contacts and sales processes"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Communities and conversations"
+msgstr "Communities and conversations"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Chats and groups"
+msgstr "Chats and groups"
+
+#: src/pages/marketplace/catalog.ts
+msgid "WhatsApp conversations"
+msgstr "WhatsApp conversations"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Web content extraction"
+msgstr "Web content extraction"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Catalog of tools and connections"
+msgstr "Catalog of tools and connections"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Over 1,000 apps with your own Composio account"
+msgstr "Over 1,000 apps with your own Composio account"
+
+#: src/pages/tasks/use-task-inbox.ts
+msgid "Could not send the task. You can edit the draft."
+msgstr "Could not send the task. You can edit the draft."

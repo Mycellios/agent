@@ -616,6 +616,7 @@ export function mcpRoutes(ctx: RouterContext) {
                     userId: context.actor.userId,
                     enabled: true,
                     memoryConnection: null,
+                    revision: input.revision,
                   },
                   select: { id: true },
                 }),

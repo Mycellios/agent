@@ -117,6 +117,7 @@ it("shows a short page for apps without a guide, with the facts and a way back",
   const { onBack } = mount("linear", undefined);
   expect(byId("integration-guide")).toBeNull();
   expect(host.querySelector('[data-testid="integration-prompts"]')).toBeNull();
+  expect(text()).toContain("Projects and issue tracking");
   expect(text()).toContain("Sign in with Linear in your browser to connect it.");
   expect(byId("builtin-information")!.textContent).toContain("mcp.linear.app");
   expect(byId("builtin-information")!.textContent).toContain("Sign-in");

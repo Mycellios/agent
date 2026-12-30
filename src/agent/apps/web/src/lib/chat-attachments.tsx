@@ -31,6 +31,7 @@ type TaskDraft = {
   upload?: symbol;
   notice?: AttachmentNotice | null;
   error?: string;
+  refused?: boolean;
 };
 const emptyTask: TaskDraft = { files: [] };
 type TaskFiles = Map<string, TaskDraft>;
@@ -210,7 +211,8 @@ function useTaskDraft(scope: string, botId: string) {
   const current = () => latest.current.get(key) ?? emptyTask;
   function update(task: TaskDraft) {
     const next = new Map(latest.current);
-    if (task.files.length || task.upload || task.notice || task.error) next.set(key, task);
+    if (task.files.length || task.upload || task.notice || task.error || task.refused)
+      next.set(key, task);
     else if (!next.delete(key)) return;
     // A second drop or submit can precede React's next render.
     latest.current = next;
@@ -227,7 +229,12 @@ export function useTaskDraftFiles(scope: string, botId: string) {
     const files = typeof value === "function" ? value(task.files) : value;
     update({ ...task, files });
   }
-  return { files: draft.files, setFiles };
+  // Remember a refusal across navigation without storing a server message or file names on disk.
+  function setRefused(refused: boolean) {
+    const task = current();
+    if (Boolean(task.refused) !== refused) update({ ...task, refused });
+  }
+  return { files: draft.files, setFiles, refused: draft.refused, setRefused };
 }
 
 export function useTaskUpload(scope: string, botId: string) {

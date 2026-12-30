@@ -10115,3 +10115,168 @@ msgstr "שמירת התזכורת"
 #: src/pages/tasks/TaskFollowUp.tsx
 msgid "Saved with this conversation. Device alerts follow your notification settings."
 msgstr "התזכורת נשמרה עם השיחה. ההתראות במכשיר תלויות בהגדרות ההתראות שלך."
+
+#: src/pages/marketplace/catalog.ts
+msgid "Repositories and change tracking"
+msgstr "מאגרי קוד ומעקב אחר שינויים"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Projects and issue tracking"
+msgstr "פרויקטים ומעקב אחר כרטיסים"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Application error diagnosis"
+msgstr "אבחון שגיאות באפליקציות"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Repositories, issues, and pipelines"
+msgstr "מאגרי קוד, כרטיסים ופייפליינים"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Projects and documents in Jira and Confluence"
+msgstr "פרויקטים ומסמכים ב-Jira וב-Confluence"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Tasks, lists, and reminders"
+msgstr "משימות, רשימות ותזכורות"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Boards, cards, and projects"
+msgstr "לוחות, כרטיסים ופרויקטים"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Tasks and project tracking"
+msgstr "משימות ומעקב אחר פרויקטים"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Web projects and deployments"
+msgstr "פרויקטים ופריסות של אתרי אינטרנט"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Web services, domains, and storage"
+msgstr "שירותי אינטרנט, דומיינים ואחסון"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Projects, data, and backend services"
+msgstr "פרויקטים, נתונים ושירותי צד שרת"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Projects and Postgres databases"
+msgstr "פרויקטים ומסדי נתונים של Postgres"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Databases and project management"
+msgstr "מסדי נתונים וניהול פרויקטים"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Websites and deployments"
+msgstr "אתרי אינטרנט ופריסות"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Projects, services, and deployments"
+msgstr "פרויקטים, שירותים ופריסות"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Application services and deployments"
+msgstr "שירותים ופריסות של אפליקציות"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Projects, issues, and tasks"
+msgstr "פרויקטים, כרטיסים ומשימות"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Designs and content assets"
+msgstr "עיצובים ומשאבים ליצירת תוכן"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Design files and prototypes"
+msgstr "קובצי עיצוב ואבות טיפוס"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Interface design"
+msgstr "עיצוב ממשקים"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Databases, tables, and records"
+msgstr "מסדי נתונים, טבלאות ורשומות"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Product analytics and events"
+msgstr "ניתוח נתוני מוצר ואירועים"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Spreadsheets and data"
+msgstr "גיליונות אלקטרוניים ונתונים"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Search results"
+msgstr "תוצאות חיפוש"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Gmail messages and conversations"
+msgstr "הודעות דוא״ל ושיחות ב-Gmail"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Calendars, events, and availability"
+msgstr "יומנים, אירועים וזמינות"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Files and documents in Drive"
+msgstr "קבצים ומסמכים ב-Drive"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Google documents"
+msgstr "מסמכי Google"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Conversations and workspaces"
+msgstr "שיחות וסביבות עבודה"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Pages and knowledge bases"
+msgstr "עמודים ומאגרי ידע"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Microsoft email and calendar"
+msgstr "דוא״ל ולוח שנה של Microsoft"
+
+#: src/pages/marketplace/catalog.ts
+msgid "X account and content"
+msgstr "חשבון ותוכן ב-X"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Contacts and sales processes"
+msgstr "אנשי קשר ותהליכי מכירה"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Communities and conversations"
+msgstr "קהילות ושיחות"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Chats and groups"
+msgstr "צ׳אטים וקבוצות"
+
+#: src/pages/marketplace/catalog.ts
+msgid "WhatsApp conversations"
+msgstr "שיחות ב-WhatsApp"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Web content extraction"
+msgstr "חילוץ תוכן מאתרי אינטרנט"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Catalog of tools and connections"
+msgstr "קטלוג כלים וחיבורים"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Over 1,000 apps with your own Composio account"
+msgstr "יותר מ-1,000 אפליקציות עם חשבון Composio משלך"
+
+#: src/components/call/VoiceConversation.tsx
+#: src/lib/call-session.ts
+msgid "Could not follow the Mico’s response. Check the chat."
+msgstr "לא ניתן היה לעקוב אחר התשובה של ה-Mico. בדקו את הצ׳אט."
+
+#: src/pages/tasks/use-task-inbox.ts
+msgid "Could not send the task. You can edit the draft."
+msgstr "לא ניתן לשלוח את המשימה. אפשר לערוך את הטיוטה."

@@ -25,8 +25,18 @@ import { isAndroidHost } from "../../lib/android-host";
 import { translateRunError } from "../../lib/run-error";
 import { errorText } from "../../lib/user-error";
 import { LIVE_TRANSCRIPTION_STOPPED, primeLiveTranscription } from "../../lib/live-transcription";
-import { finishedGroupReplies, groupRepliesBySpeaker, groupVoiceMember, workingRunIds } from "../../lib/group-voice";
-import { followVoiceOpening, firstVoiceSentence, VOICE_REPLY_INSTRUCTIONS } from "../../lib/voice-opening";
+import {
+  finishedGroupReplies,
+  followGroupVoiceRuns,
+  groupRepliesBySpeaker,
+  groupVoiceMember,
+  workingRunIds,
+} from "../../lib/group-voice";
+import {
+  followVoiceOpening,
+  firstVoiceSentence,
+  VOICE_REPLY_INSTRUCTIONS,
+} from "../../lib/voice-opening";
 
 type VoiceMico = { id: string; name: string; color: string; busyMessageMode?: "queue" | "steer" | null };
 export type VoiceGroup = { id: string; name: string; members: GroupMember[]; leadBotId?: string | null };
@@ -498,7 +508,26 @@ export function VoiceConversation({ pickup, reveal = 0, hidden = false, closing 
     const feed = new AbortController();
     let durableReply = false;
     let wakeSnapshot: (() => void) | undefined;
-    let opening: { text: string; confirm: (value: VoiceOpeningConfirmation) => void; playback: Promise<void> } | undefined;
+    const changed = () => {
+      durableReply = true;
+      wakeSnapshot?.();
+    };
+    const waitForSnapshot = () =>
+      new Promise<void>((resolve) => {
+        const timer = setTimeout(() => wakeSnapshot?.(), 250);
+        wakeSnapshot = () => {
+          clearTimeout(timer);
+          wakeSnapshot = undefined;
+          resolve();
+        };
+      });
+    let opening:
+      | {
+          text: string;
+          confirm: (value: VoiceOpeningConfirmation) => void;
+          playback: Promise<void>;
+        }
+      | undefined;
     const readReply = async (text: string) => {
       if (antseedReplies) feed.abort();
       if (!opening) {
@@ -529,10 +558,11 @@ export function VoiceConversation({ pickup, reveal = 0, hidden = false, closing 
       const busy = workingRunIds(priorRuns);
       for (const run of priorRuns) if (run?.status === "waiting_takeover") busy.add(run.id);
       const quickReply = !group && !busy.size;
+      const clientNonce = callClientNonce(sessionCallId.current);
       const sent = await rpc.threads.send({
         ...target,
         text,
-        clientNonce: callClientNonce(sessionCallId.current),
+        clientNonce,
         ...(quickReply && taskThreadId ? { taskInstructions: VOICE_REPLY_INSTRUCTIONS } : {}),
         ...(busyMessageMode === "steer" ? { delivery: "steer" } : {}),
       }, {
@@ -542,9 +572,11 @@ export function VoiceConversation({ pickup, reveal = 0, hidden = false, closing 
       if (!alive.current || own !== generation.current) return;
       failureMessage = t`Could not follow the Mico’s response. Check the chat.`;
       const deadline = Date.now() + 5 * 60_000;
-      // A busy member's receipt names the queue holder. Group sends do not provide
-      // a claim for each member, so keep only the independently confirmed runs.
+      // A group receipt can name a queue holder that wasn't busy at the first read.
       const runIds = new Set([sent.runId, ...(sent.runIds ?? [])].filter((id) => !busy.has(id)));
+      const groupSpeakers = new Map<string, string>();
+      let groupCursor = before.cursor;
+      let checkingGroup = false;
       let claim: Awaited<ReturnType<typeof claimedCallRun>>;
       if (sent.steeringId) {
         runIds.delete(sent.runId);
@@ -572,11 +604,35 @@ export function VoiceConversation({ pickup, reveal = 0, hidden = false, closing 
           stopWithError(failureMessage);
           return;
         }
+        if (group) {
+          runIds.clear();
+          groupSpeakers.set(claim.runId, memberId);
+        }
         runIds.add(claim.runId);
       }
       if (!runIds.size) {
         stopWithError(failureMessage);
         return;
+      }
+      if (group && !claim) {
+        runIds.clear();
+        checkingGroup = true;
+        openingFeed.current = feed;
+        void followGroupVoiceRuns(
+          () =>
+            rpc.threads.subscribe({ ...target, cursor: before.cursor }, { signal: feed.signal }),
+          { before, sent, clientNonce, signal: feed.signal },
+          (id, botId, cursor) => {
+            if (feed.signal.aborted || !speakers.current.has(botId)) return;
+            groupSpeakers.set(id, botId);
+            groupCursor = Math.max(groupCursor, cursor);
+            runIds.add(id);
+            changed();
+          },
+        ).finally(() => {
+          checkingGroup = false;
+          changed();
+        });
       }
       let spoke = false;
       const newRun = !claim && !priorRuns.some((run) => run?.id === sent.runId);
@@ -592,20 +648,44 @@ export function VoiceConversation({ pickup, reveal = 0, hidden = false, closing 
             const playback = speak(text, own, bot.id, confirmOpening);
             opening = { text, confirm, playback };
           } : undefined,
-          () => {
-            durableReply = true;
-            wakeSnapshot?.();
-          },
+          changed,
         );
       }
       if (!claim) void listen(true);
       while (alive.current && own === generation.current && Date.now() < deadline) {
         durableReply = false;
+        if (!runIds.size) {
+          if (!checkingGroup || feed.signal.aborted) {
+            stopWithError(failureMessage);
+            return;
+          }
+          await waitForSnapshot();
+          continue;
+        }
         const snapshot = await rpc.threads.get(target, { signal: abort.current.signal });
         if (!alive.current || own !== generation.current) return;
         if (snapshot.threadId !== before.threadId) {
           stopWithError(failureMessage);
           return;
+        }
+        if (group && !claim) {
+          if (snapshot.cursor < groupCursor) {
+            if (!durableReply) await waitForSnapshot();
+            continue;
+          }
+          const accepted = snapshot.messages.some(
+            (m) =>
+              m.role === "user" &&
+              m.threadId === before.threadId &&
+              m.id === sent.messageId &&
+              m.seq === sent.seq &&
+              m.callId === sessionCallId.current &&
+              m.runId === sent.runId,
+          );
+          if (!accepted) {
+            stopWithError(failureMessage);
+            return;
+          }
         }
         const matchesRun = (run: { id: string }) => runIds.has(run.id);
         const run = snapshot.run && matchesRun(snapshot.run) ? snapshot.run : null;
@@ -616,6 +696,11 @@ export function VoiceConversation({ pickup, reveal = 0, hidden = false, closing 
             !seen.current.has(m.id) &&
             m.runId &&
             runIds.has(m.runId) &&
+            (!group ||
+              (m.threadId === before.threadId &&
+                m.seq > sent.seq &&
+                m.botId === groupSpeakers.get(m.runId) &&
+                (!m.replyToMessageId || m.replyToMessageId === sent.messageId))) &&
             !(run?.id === m.runId && (run.status === "cancelled" || run.status === "failed")) &&
             !m.progress &&
             !m.id.startsWith("progress:") &&
@@ -623,8 +708,13 @@ export function VoiceConversation({ pickup, reveal = 0, hidden = false, closing 
             (!m.callId || m.callId === sessionCallId.current) &&
             (!claim || m.runId !== claim.runId || m.seq >= claim.minSeq),
         );
-        const waitingForInput = run?.status === "waiting_input" || activeRuns.some(active => active.status === "waiting_input");
-        const stillWorking = isRunWorking(run?.status) || activeRuns.some(active => isRunWorking(active.status));
+        const waitingForInput =
+          run?.status === "waiting_input" ||
+          activeRuns.some((active) => active.status === "waiting_input");
+        const stillWorking =
+          checkingGroup ||
+          isRunWorking(run?.status) ||
+          activeRuns.some((active) => isRunWorking(active.status));
         // In a group one member can fail while another answers; stop only when nobody did.
         if ((run?.status === "failed" || run?.status === "cancelled") && (!group || (!stillWorking && !spoke && !messages.length))) {
           stopWithError(run.error
@@ -689,7 +779,8 @@ export function VoiceConversation({ pickup, reveal = 0, hidden = false, closing 
             sent.messageId &&
             snapshot.messages.some((m) => m.id === sent.messageId));
         if (
-          snapshot.cursor >= sent.seq &&
+          (group ? snapshot.cursor >= groupCursor : snapshot.cursor >= sent.seq) &&
+          !checkingGroup &&
           (waitingForInput || (!stillWorking && (finished || messages.length || spoke)))
         ) {
           messages.forEach((m) => {
@@ -710,14 +801,7 @@ export function VoiceConversation({ pickup, reveal = 0, hidden = false, closing 
           if (own === generation.current) { setCaption(""); setLevel(0); await listen(); }
           return;
         }
-        if (!durableReply) await new Promise<void>(resolve => {
-          const timer = setTimeout(() => wakeSnapshot?.(), 250);
-          wakeSnapshot = () => {
-            clearTimeout(timer);
-            wakeSnapshot = undefined;
-            resolve();
-          };
-        });
+        if (!durableReply) await waitForSnapshot();
       }
       if (alive.current && own === generation.current) stopWithError(failureMessage);
     } catch { if (alive.current && own === generation.current) stopWithError(failureMessage); }

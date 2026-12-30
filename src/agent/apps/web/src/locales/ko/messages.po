@@ -10116,3 +10116,168 @@ msgstr "알림 저장"
 #: src/pages/tasks/TaskFollowUp.tsx
 msgid "Saved with this conversation. Device alerts follow your notification settings."
 msgstr "이 대화와 함께 저장됩니다. 기기 알림은 알림 설정에 따릅니다."
+
+#: src/pages/marketplace/catalog.ts
+msgid "Repositories and change tracking"
+msgstr "저장소 및 변경 사항 추적"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Projects and issue tracking"
+msgstr "프로젝트 및 이슈 추적"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Application error diagnosis"
+msgstr "애플리케이션 오류 진단"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Repositories, issues, and pipelines"
+msgstr "저장소, 이슈 및 파이프라인"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Projects and documents in Jira and Confluence"
+msgstr "Jira 및 Confluence의 프로젝트와 문서"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Tasks, lists, and reminders"
+msgstr "작업, 목록 및 알림"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Boards, cards, and projects"
+msgstr "보드, 카드 및 프로젝트"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Tasks and project tracking"
+msgstr "작업 및 프로젝트 진행 상황 추적"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Web projects and deployments"
+msgstr "웹 프로젝트 및 배포"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Web services, domains, and storage"
+msgstr "웹 서비스, 도메인 및 스토리지"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Projects, data, and backend services"
+msgstr "프로젝트, 데이터 및 백엔드 서비스"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Projects and Postgres databases"
+msgstr "프로젝트 및 Postgres 데이터베이스"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Databases and project management"
+msgstr "데이터베이스 및 프로젝트 관리"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Websites and deployments"
+msgstr "웹사이트 및 배포"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Projects, services, and deployments"
+msgstr "프로젝트, 서비스 및 배포"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Application services and deployments"
+msgstr "애플리케이션 서비스 및 배포"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Projects, issues, and tasks"
+msgstr "프로젝트, 이슈 및 작업"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Designs and content assets"
+msgstr "디자인 및 콘텐츠 리소스"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Design files and prototypes"
+msgstr "디자인 파일 및 프로토타입"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Interface design"
+msgstr "인터페이스 디자인"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Databases, tables, and records"
+msgstr "데이터베이스, 테이블 및 레코드"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Product analytics and events"
+msgstr "제품 분석 및 이벤트"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Spreadsheets and data"
+msgstr "스프레드시트 및 데이터"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Search results"
+msgstr "검색 결과"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Gmail messages and conversations"
+msgstr "Gmail 이메일 및 대화"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Calendars, events, and availability"
+msgstr "캘린더, 일정 및 가능한 시간"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Files and documents in Drive"
+msgstr "Drive 파일 및 문서"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Google documents"
+msgstr "Google 문서"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Conversations and workspaces"
+msgstr "대화 및 워크스페이스"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Pages and knowledge bases"
+msgstr "페이지 및 지식 베이스"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Microsoft email and calendar"
+msgstr "Microsoft 이메일 및 일정"
+
+#: src/pages/marketplace/catalog.ts
+msgid "X account and content"
+msgstr "X 콘텐츠 및 계정"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Contacts and sales processes"
+msgstr "연락처 및 영업 프로세스"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Communities and conversations"
+msgstr "커뮤니티 및 대화"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Chats and groups"
+msgstr "채팅 및 그룹"
+
+#: src/pages/marketplace/catalog.ts
+msgid "WhatsApp conversations"
+msgstr "WhatsApp 대화"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Web content extraction"
+msgstr "웹 콘텐츠 추출"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Catalog of tools and connections"
+msgstr "도구 및 연결 카탈로그"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Over 1,000 apps with your own Composio account"
+msgstr "본인 Composio 계정으로 이용할 수 있는 1,000개가 넘는 앱"
+
+#: src/components/call/VoiceConversation.tsx
+#: src/lib/call-session.ts
+msgid "Could not follow the Mico’s response. Check the chat."
+msgstr "Mico의 응답을 추적하지 못했습니다. 채팅을 확인하세요."
+
+#: src/pages/tasks/use-task-inbox.ts
+msgid "Could not send the task. You can edit the draft."
+msgstr "작업을 보내지 못했습니다. 초안을 수정할 수 있습니다."

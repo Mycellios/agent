@@ -291,6 +291,51 @@ async function leaveTasks() {
   expect(host.querySelector("[data-files]")).toBeNull();
 }
 
+it("keeps recovered attachments when a retry is refused while Tasks is closed", async () => {
+  await act(async () => root.unmount());
+  const pending = {
+    clientNonce: "recover-retry",
+    botId: "fixture",
+    text: "Review the document",
+    phase: "uncertain",
+    artifactIds: ["uploaded"],
+    deadline: Date.now() - 1,
+  };
+  localStorage.setItem("mycellios:task-inbox:owner/space:pending", JSON.stringify(pending));
+  root = createRoot(host);
+  await render(null);
+  const file = () =>
+    host.querySelector<HTMLButtonElement>('button[aria-label="Remove Attachment 1"]');
+  expect(file()?.disabled).toBe(true);
+  let refuse!: () => void;
+  api.start.mockReturnValueOnce(
+    new Promise((_, reject) => {
+      refuse = () => reject(Object.assign(new Error("Invalid input"), { code: "BAD_REQUEST" }));
+    }),
+  );
+  const retry = [...host.querySelectorAll("button")].find(
+    (el) => el.textContent === "Retry sending",
+  )!;
+  await act(async () => retry.click());
+  expect(api.start).toHaveBeenCalledTimes(1);
+  expect(api.start.mock.calls[0]![0]).toMatchObject({
+    artifactIds: ["uploaded"],
+    botId: "fixture",
+  });
+  await leaveTasks();
+  await act(async () => refuse());
+  await render(null);
+  expect(host.querySelector<HTMLInputElement>("[data-draft]")?.value).toBe(pending.text);
+  expect(file()?.disabled).toBe(false);
+  expect(host.querySelector('[role="alert"]')?.textContent).toBe(
+    "Could not send the task. You can edit the draft.",
+  );
+  await act(async () => file()!.click());
+  expect(host.querySelector('[role="alert"]')).toBeNull();
+  expect(host.querySelector(".rk-task-files")).toBeNull();
+  expect(api.start).toHaveBeenCalledTimes(1);
+});
+
 function deferUpload() {
   let resolve!: (value: { id: string }) => void;
   let reject!: (cause: Error) => void;

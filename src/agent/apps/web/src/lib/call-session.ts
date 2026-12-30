@@ -93,6 +93,7 @@ let bargedIn = false;
 /** A resumed run can already contain replies and the question just answered. */
 type CallTurn = {
   runId: string | null;
+  receipt?: { messageId: string; seq: number };
   before: Set<string>;
   waiting: boolean;
   minSeq?: number;
@@ -418,7 +419,7 @@ function watchThread(botId: string) {
   feed = controller;
   const load = async () => {
     const next = await rpc.threads.get({ botId }, { signal: controller.signal });
-    return controller.signal.aborted ? null : commit(next);
+    return controller.signal.aborted ? null : commit(next, "read");
   };
   void runThreadSubscription({
     signal: controller.signal,
@@ -440,7 +441,7 @@ function watchThread(botId: string) {
         turn.ended ??= new Map();
         turn.ended.set(event.runId, event.type);
       }
-      commit(reduceThreadSnapshot(thread, event));
+      commit(reduceThreadSnapshot(thread, event), "event");
     },
     onEvent: (event) => {
       // The bot hung up: speak the farewell it wrote and stop there — the rest of its
@@ -480,7 +481,7 @@ function speakFarewell(payload: Record<string, unknown>) {
   void speaker.speak(farewell, { botId: state.botId, messageId });
 }
 
-function commit(next: ThreadSnapshot | null) {
+function commit(next: ThreadSnapshot | null, source: "read" | "event") {
   if (!next) return null;
   if (thread && thread.threadId === next.threadId && thread.cursor > next.cursor) return thread;
   thread = next;
@@ -489,7 +490,7 @@ function commit(next: ThreadSnapshot | null) {
     approval = undefined;
     if (speaker.isSpeaking(messageId)) speaker.stop();
   }
-  reactToThread();
+  reactToThread(source === "read");
   return next;
 }
 
@@ -539,6 +540,7 @@ async function openMic() {
     await dictation.listen({
       botId: state.botId,
       mode: "endpoint",
+      requireFinalResult: Boolean(presented),
       transcribe,
       preferServer: transcribe,
       liveTranscription: true,
@@ -683,6 +685,8 @@ async function handleTranscript(text: string, presented?: ApprovalPlayback) {
     } else {
       own.runId =
         accepted && "runId" in accepted ? (accepted.runId ?? null) : (askMessage?.runId ?? null);
+      if (accepted && "messageId" in accepted && accepted.messageId)
+        own.receipt = { messageId: accepted.messageId, seq: accepted.seq };
     }
   } catch (error) {
     if (!current()) return;
@@ -705,7 +709,7 @@ async function handleTranscript(text: string, presented?: ApprovalPlayback) {
   reactToThread();
   try {
     const next = await rpc.threads.get({ botId }, { signal: callFeed?.signal });
-    if (current()) commit(next);
+    if (current()) commit(next, "read");
   } catch {
     if (!current() || !own.waiting) return;
     // The write succeeded. The live feed can still deliver its reply after a failed refresh.
@@ -747,7 +751,7 @@ function clearInterim() {
  * Speak only the accepted turn's reply. A call never speaks tool activity: the
  * card's phase indicator is the only feedback, so nothing talks over the caller.
  */
-function reactToThread() {
+function reactToThread(saved = false) {
   // Nothing is spoken before the call picks up, or over the bot's opening.
   if (!state || state.phase === "ringing" || openingPending) return;
   // A realtime call speaks for itself; its tools read the thread.
@@ -761,7 +765,7 @@ function reactToThread() {
   }
   // A turn sent back to listening mid-flight must not drop the reply it is waiting for.
   if (!turn?.runId || (state.phase === "listening" && !turn.waiting)) return;
-  const { runId, before, minSeq } = turn;
+  const { runId, before, minSeq, receipt } = turn;
   const run = [thread?.run, ...(thread?.activeRuns ?? [])].find((item) => item?.id === runId);
   const ended = turn.ended?.get(runId);
   if (run && RUN_ACTIVE.includes(run.status)) turn.observed = true;
@@ -777,6 +781,23 @@ function reactToThread() {
   }
   const { botId } = state;
   const messages = thread?.messages ?? [];
+  // The saved user row and the active runs come from one database read.
+  // A live user event alone can still precede run.started.
+  if (
+    !run &&
+    saved &&
+    receipt &&
+    messages.some(
+      (message) =>
+        message.id === receipt.messageId &&
+        message.seq === receipt.seq &&
+        message.role === "user" &&
+        message.runId === runId &&
+        message.threadId === thread?.threadId &&
+        (!message.callId || message.callId === callId),
+    )
+  )
+    turn.observed = true;
   const lastBot = [...messages]
     .reverse()
     .find(
@@ -860,16 +881,25 @@ function pendingApprovalKey() {
   )
     return;
   const plain = ["kind", "text", "approvalEffectId", "status", "actions"];
-  if (Object.entries(block).some(([name, value]) => value !== undefined && !plain.includes(name)))
+  if (
+    Object.entries(block).some(([name, value]) => value !== undefined && !plain.includes(name)) ||
+    block.actions?.some((action) =>
+      Object.keys(action).some((name) => !["id", "label", "outcome"].includes(name)),
+    )
+  )
     return;
+  // A live row uses the event sequence, a reload the stored message sequence.
+  // Compare the full card in schema order, independent of JSON key order.
   return JSON.stringify([
     message.threadId,
     message.botId,
     message.callId,
     message.runId,
     message.id,
-    message.seq,
-    block,
+    block.text,
+    block.approvalEffectId,
+    block.status,
+    block.actions?.map(({ id, label, outcome }) => [id, label, outcome]),
   ]);
 }
 

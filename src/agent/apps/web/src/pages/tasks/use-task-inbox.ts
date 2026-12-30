@@ -38,7 +38,6 @@ export function useTaskInbox(client: RpcClient, scope: string, initialBotId: str
   const key = `mycellios:task-inbox:${scope}`;
   const [draft, setDraft] = useState(() => read(`${key}:draft`, "")),
     [botId, setBotId] = useState(() => read(`${key}:agent`, initialBotId));
-  const { files, setFiles } = useTaskDraftFiles(scope, botId);
   const [resuming] = useState(() => activeStarts.get(key));
   const [pending, setPending] = useState<PendingTask | null>(() => {
     if (resuming) return resuming.value;
@@ -47,6 +46,10 @@ export function useTaskInbox(client: RpcClient, scope: string, initialBotId: str
       ? { ...saved, phase: saved.phase === "sending" ? "uncertain" : saved.phase }
       : null;
   });
+  const { files, setFiles, refused, setRefused } = useTaskDraftFiles(
+    scope,
+    pending?.botId ?? botId,
+  );
   const [items, setItems] = useState<InboxTask[]>([]),
     [available, setAvailable] = useState<boolean | null>(null),
     [error, setError] = useState("");
@@ -137,11 +140,15 @@ export function useTaskInbox(client: RpcClient, scope: string, initialBotId: str
         },
     );
   }
+  function clearRefusal() {
+    if (!refused) return;
+    setRefused(false);
+    if (!loadingError.current) setError("");
+  }
   function restore(value: PendingTask, text: string) {
     setDraft(text);
     setBotId(value.botId);
-    if (value.botId === botId && value.artifactIds?.length)
-      setFiles((current) => attached(value, current));
+    if (value.artifactIds?.length) setFiles((current) => attached(value, current));
   }
   function observe(start: TaskStart) {
     const request = start.done.then((outcome) => {
@@ -150,7 +157,10 @@ export function useTaskInbox(client: RpcClient, scope: string, initialBotId: str
         setPending(pendingRef.current);
         setBusy(false);
         setError(outcome.error);
-        if (outcome.restored !== undefined) restore(start.value, outcome.restored);
+        if (outcome.restored !== undefined) {
+          setRefused(true);
+          restore(start.value, outcome.restored);
+        }
         const item = outcome.receipt;
         if (item) {
           setReceipt(item);
@@ -169,6 +179,9 @@ export function useTaskInbox(client: RpcClient, scope: string, initialBotId: str
     if (sending.current) return sending.current;
     const previous = activeStarts.get(key);
     if (previous) return observe(previous);
+    // After a reload the pending start may be the only copy of the upload IDs.
+    // Keep them in this Mico's draft if a refusal arrives after Tasks closes.
+    if (value.artifactIds?.length && !files.length) setFiles((current) => attached(value, current));
     const next = { ...value, phase: "sending" as const };
     storePending(next);
     if (alive.current) {
@@ -210,6 +223,7 @@ export function useTaskInbox(client: RpcClient, scope: string, initialBotId: str
     } catch (cause) {
       const code = cause && typeof cause === "object" && "code" in cause ? String(cause.code) : "";
       if (["BAD_REQUEST", "FORBIDDEN", "UNAUTHORIZED", "NOT_FOUND", "CONFLICT"].includes(code)) {
+        setRefused(true);
         persistPending(null);
         const restored = [value.text, draftRef.current].filter(Boolean).join("\n\n");
         try {
@@ -257,23 +271,34 @@ export function useTaskInbox(client: RpcClient, scope: string, initialBotId: str
   }, [resuming]);
   return {
     draft,
-    setDraft,
+    setDraft: (text: string) => {
+      clearRefusal();
+      setDraft(text);
+    },
     files: pending ? attached(pending, files) : files,
-    setFiles,
+    setFiles: (value: Parameters<typeof setFiles>[0]) => {
+      clearRefusal();
+      setFiles(value);
+    },
     botId: pending?.botId ?? botId,
-    setBotId,
+    setBotId: (id: string) => {
+      clearRefusal();
+      setBotId(id);
+    },
     pending,
     receipt,
     items,
     available,
     unsupported,
     busy,
-    error,
+    error:
+      error || (refused && !pending ? t`Could not send the task. You can edit the draft.` : ""),
     reload,
     refresh: () => setRefresh((value) => value + 1),
     dismissReceipt: () => setReceipt(null),
     start: (text = draftRef.current, artifactIds?: string[]) => {
       if (!text.trim() || !botId || available !== true || pendingRef.current) return false;
+      clearRefusal();
       storePending({
         text: text.trim(),
         botId,

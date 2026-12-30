@@ -55,7 +55,10 @@ beforeEach(() => {
   api.mcp.servers.remove.mockReset().mockResolvedValue(undefined);
   api.mcp.servers.create.mockReset().mockResolvedValue({ id: "srv-new", slug: "app-composio-connect-2", name: "Composio 2" });
   api.mcp.servers.update.mockReset().mockImplementation(async (input: { id: string }) => ({ id: input.id }));
-  api.mcp.servers.test.mockReset().mockResolvedValue({ health: { status: "ok" } });
+  api.mcp.servers.test.mockReset().mockImplementation(async ({ id }: { id: string }) => ({
+    id,
+    health: { status: "ok" },
+  }));
   api.mcp.assignments.all.mockReset().mockResolvedValue([]);
   api.mcp.assignments.list.mockReset().mockResolvedValue([]);
   api.mcp.assignments.approve.mockReset().mockImplementation(async (input: { botId: string; serverId: string }) => ({ id: "a", ...input, allowAllTools: true, allowedTools: [] }));

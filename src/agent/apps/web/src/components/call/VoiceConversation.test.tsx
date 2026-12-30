@@ -2,6 +2,7 @@
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, expect, it, vi } from "vitest";
+import { callIdFromClientNonce } from "@mycellios/core";
 import type { RpcClient } from "../../lib/rpc";
 import { setGeneralPreferences } from "../../lib/general-preferences";
 import type { VoiceOpeningConfirmation } from "../../lib/tts";
@@ -167,22 +168,45 @@ it.each(["voice-run", "continuation"])("follows the second turn claimed by %s in
   );
 });
 
+// Group sends persist just the first run on the user row. The event carries all
+// routing receipts, including any queue holders, in a separate sequence space.
+function groupTurn(clientNonce: string, seq: number, runIds: string[]) {
+  const callId = callIdFromClientNonce(clientNonce);
+  const user = { threadId: "thread", id: "voice", role: "user", runId: runIds[0], seq, callId, blocks: [] };
+  const receipt = { taskId: "t1", runId: user.runId, runIds, messageId: user.id, seq };
+  const created = {
+    type: "thread.message.created", threadId: user.threadId, seq: 23, botId: "chief", runId: user.runId,
+    payload: { role: "user", messageId: user.id, seq, runIds, clientNonce, callId },
+  };
+  const started = (runId: string, botId: string, seq: number) => ({
+    type: "run.started", threadId: user.threadId, seq, runId, botId, payload: { trigger: "user" },
+  });
+  return { user, receipt, created, started };
+}
+
 it("talks to a group and reads each member's answer in its own voice as it finishes", async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   const chief = { botId: "chief", name: "Chief", color: "#3F9F78" }, sales = { botId: "sales", name: "Sales", color: "#9B5CF6" };
-  const first = { id: "a", runId: "r1", botId: "chief", role: "bot", blocks: [{ kind: "text", text: "Reparto las tareas." }] };
-  const second = { id: "b", runId: "r2", botId: "sales", role: "bot", blocks: [{ kind: "text", text: "Cerró un 12% por encima." }] };
-  const get = vi.fn().mockResolvedValue({ cursor: 3, messages: [] });
-  const send = vi.fn(async (_input: unknown) => {
-    get.mockResolvedValueOnce({ cursor: 3, messages: [] })
-      .mockResolvedValueOnce({ cursor: 6, run: null, messages: [first],
+  const first = { threadId: "thread", seq: 5, id: "a", runId: "r1", botId: "chief", role: "bot", blocks: [{ kind: "text", text: "Reparto las tareas." }] };
+  const second = { threadId: "thread", seq: 6, id: "b", runId: "r2", botId: "sales", role: "bot", blocks: [{ kind: "text", text: "Cerró un 12% por encima." }] };
+  const before = { threadId: "thread", cursor: 22, messages: [] };
+  const get = vi.fn().mockResolvedValue(before), subscribe = vi.fn();
+  const send = vi.fn(async ({ clientNonce }: { clientNonce: string }) => {
+    const { user, receipt, created, started } = groupTurn(clientNonce, 4, ["r1", "r2"]);
+    subscribe.mockResolvedValue((async function* () {
+      yield created;
+      yield started("r1", "chief", 24);
+      yield started("r2", "sales", 25);
+    })());
+    get.mockResolvedValueOnce(before)
+      .mockResolvedValueOnce({ threadId: "thread", cursor: 27, run: null, messages: [user, first],
         activeRuns: [{ id: "r2", taskId: "t2", botId: "sales", status: "running" }] })
-      .mockResolvedValue({ cursor: 8, run: null, activeRuns: [], messages: [first, second] });
-    return { taskId: "t1", runId: "r1", runIds: ["r1", "r2"], seq: 4 };
+      .mockResolvedValue({ threadId: "thread", cursor: 29, run: null, activeRuns: [], messages: [user, first, second] });
+    return receipt;
   });
   const host = document.createElement("div");
   root = createRoot(host);
-  await act(async () => root!.render(<VoiceConversation rpc={{ threads: { get, send } } as unknown as RpcClient} spaceId="owned-space"
+  await act(async () => root!.render(<VoiceConversation rpc={{ threads: { get, send, subscribe } } as unknown as RpcClient} spaceId="owned-space"
     bot={{ id: "chief", name: "Chief", color: "#3F9F78" }} group={{ id: "team", name: "Project room", members: [chief, sales], leadBotId: "chief" }}
     onClose={() => {}} onSettings={() => {}} transcribe />));
   expect(host.querySelector("[data-testid=voice-panel-header]")?.textContent).toContain("Project room");
@@ -207,21 +231,28 @@ it.each([true, false])("never reads the queue holder in a group (another member 
   const chief = { botId: "chief", name: "Chief", color: "#3F9F78" };
   const sales = { botId: "sales", name: "Sales", color: "#9B5CF6" };
   const busy = { id: "busy", taskId: "old-task", botId: chief.botId, status: "running" };
-  const get = vi.fn().mockResolvedValue({ threadId: "thread", cursor: 2, messages: [], activeRuns: [busy] });
-  const send = vi.fn(async () => {
+  const get = vi.fn().mockResolvedValue({ threadId: "thread", cursor: 22, messages: [], activeRuns: [busy] });
+  const subscribe = vi.fn();
+  const send = vi.fn(async ({ clientNonce }: { clientNonce: string }) => {
+    const { user, receipt, created, started } = groupTurn(clientNonce, 3, mixed ? [busy.id, "accepted"] : [busy.id]);
+    subscribe.mockResolvedValue((async function* () {
+      yield created;
+      if (mixed) yield started("accepted", "sales", 24);
+    })());
     get.mockResolvedValue({
-      threadId: "thread", cursor: 7, run: { ...busy, status: "completed" }, activeRuns: [],
+      threadId: "thread", cursor: 28, run: { ...busy, status: "completed" }, activeRuns: [],
       messages: [
-        { id: "previous", seq: 4, runId: busy.id, botId: chief.botId, role: "bot", blocks: [{ kind: "text", text: "Unrelated reply." }] },
-        { id: "new", seq: 5, runId: "accepted", botId: sales.botId, role: "bot", blocks: [{ kind: "text", text: "Sales replied." }] },
+        user,
+        { threadId: "thread", id: "previous", seq: 4, runId: busy.id, botId: chief.botId, role: "bot", blocks: [{ kind: "text", text: "Unrelated reply." }] },
+        { threadId: "thread", id: "new", seq: 5, runId: "accepted", botId: sales.botId, role: "bot", blocks: [{ kind: "text", text: "Sales replied." }] },
       ],
     });
-    return { runId: busy.id, taskId: busy.taskId, runIds: mixed ? [busy.id, "accepted"] : [busy.id], seq: 3 };
+    return { ...receipt, taskId: busy.taskId };
   });
   const host = document.createElement("div");
   root = createRoot(host);
   await act(async () => root!.render(<VoiceConversation
-    rpc={{ threads: { get, send } } as unknown as RpcClient}
+    rpc={{ threads: { get, send, subscribe } } as unknown as RpcClient}
     bot={{ id: chief.botId, name: chief.name, color: chief.color }}
     group={{ id: "team", name: "Project room", members: [chief, sales] }}
     onClose={() => {}} onSettings={() => {}} transcribe
@@ -236,6 +267,88 @@ it.each([true, false])("never reads the queue holder in a group (another member 
     expect(host.querySelector("[role=alert]")?.textContent).toContain("Check the chat");
   }
 });
+
+it.each([
+  "concurrent", "mixed", "other receipt", "other nonce", "other call", "no start",
+  "wrong member", "non-user", "resumed", "other answer",
+])(
+  "checks each group run against the voice receipt (%s)",
+  async (scenario) => {
+    vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+    const chief = { botId: "chief", name: "Chief", color: "#3F9F78" };
+    const sales = { botId: "sales", name: "Sales", color: "#9B5CF6" };
+    const resuming = scenario === "resumed" || scenario === "other answer";
+    const prior = { id: "held", botId: "chief", status: "waiting_input" };
+    const get = vi.fn().mockResolvedValue({
+      threadId: "thread", cursor: 20, messages: [], activeRuns: resuming ? [prior] : [],
+    });
+    const subscribe = vi.fn();
+    const send = vi.fn(async ({ clientNonce }: { clientNonce: string }) => {
+      const mixed = scenario === "mixed";
+      const { user, receipt, created, started } = groupTurn(clientNonce, 4, mixed ? ["held", "new"] : ["held"]);
+      subscribe.mockResolvedValue((async function* () {
+        // The pre-send snapshot was idle. Another send put Chief behind an older
+        // turn as a secondary recipient. Even its run.started may arrive after ours.
+        if (mixed || scenario === "concurrent") {
+          yield {
+            ...created, seq: 21, runId: "other", botId: "sales",
+            payload: { role: "user", messageId: "typed", seq: 3, runIds: ["other", "held"] },
+          };
+          if (scenario === "concurrent") yield started("held", "chief", 22);
+          else yield { ...started("other", "sales", 22), type: "run.completed", payload: {} };
+        }
+        if (resuming) {
+          const answerMessageId = scenario === "resumed" ? user.id : "other";
+          yield {
+            type: "thread.message.updated", threadId: "thread", seq: 22, runId: prior.id, botId: prior.botId,
+            payload: { messageId: "ask", role: "bot", blocks: [{ kind: "ask", status: "answered", answerMessageId }] },
+          };
+        }
+        yield {
+          ...created,
+          payload: {
+            ...created.payload,
+            ...(scenario === "other receipt" && { messageId: "other" }),
+            ...(scenario === "other nonce" && { clientNonce: "another-send" }),
+          },
+        };
+        if (scenario !== "concurrent" && scenario !== "no start") {
+          const start = started("held", scenario === "wrong member" ? "sales" : "chief", 24);
+          yield scenario === "non-user" ? { ...start, payload: { trigger: "routine" } } : start;
+        }
+        if (mixed) yield started("new", "sales", 25);
+      })());
+      get.mockResolvedValue({
+        threadId: "thread", cursor: 29, run: null, activeRuns: [],
+        messages: [
+          scenario === "other call" ? { ...user, callId: "other" } : user,
+          { threadId: "thread", id: "old", seq: 5, runId: "held", botId: "chief", role: "bot", blocks: [{ kind: "text", text: resuming ? "Updated." : "Previous work." }] },
+          ...(mixed ? [{ threadId: "thread", id: "answer", seq: 6, runId: "new", botId: "sales", role: "bot", blocks: [{ kind: "text", text: "Confirmed." }] }] : []),
+        ],
+      });
+      return receipt;
+    });
+    const host = document.createElement("div");
+    root = createRoot(host);
+    await act(async () => root!.render(<VoiceConversation
+      rpc={{ threads: { get, send, subscribe } } as unknown as RpcClient}
+      bot={{ id: chief.botId, name: chief.name, color: chief.color }}
+      group={{ id: "team", name: "Project room", members: [chief, sales] }}
+      onClose={() => {}} onSettings={() => {}} transcribe
+    />));
+    await act(async () => { audio.listen.mock.calls[0]![0].onFinal("Chief and Sales, update please."); });
+    expect(send).toHaveBeenCalledOnce();
+    if (scenario === "mixed" || scenario === "resumed") {
+      expect(audio.speak).toHaveBeenCalledExactlyOnceWith(scenario === "mixed" ? "Confirmed." : "Updated.",
+        expect.objectContaining({ botId: scenario === "mixed" ? "sales" : "chief" }));
+      expect(host.querySelector("[role=alert]")).toBeNull();
+    } else {
+      expect(audio.speak).not.toHaveBeenCalled();
+      expect(host.querySelector("[role=alert]")?.textContent).toContain("Check the chat");
+    }
+    expect(subscribe).toHaveBeenCalledWith({ groupId: "team", cursor: 20 }, expect.objectContaining({ signal: expect.any(AbortSignal) }));
+  },
+);
 
 it("resumes listening after Stop removes an accepted turn without a reply", async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);

@@ -7,6 +7,7 @@ import {
   readComposerContent,
   readComposerDraft,
   settleComposerDraftSubmission,
+  submittedRoutines,
   writeComposerDraft,
 } from "./composer-draft.js";
 
@@ -56,6 +57,50 @@ describe("composer drafts", () => {
     expect(readComposerContent(key, "one")).toEqual(redirected);
     expect(appendComposerDraft(key, "Other", "two")).toBe("Other");
     expect(readComposerContent(key, "two").mentions).toEqual([]);
+    writeComposerDraft(key, "", memoryStorage());
+  });
+
+  it("retains only unconfirmed routines and scopes their retry to the original draft", () => {
+    const key = "bot:multiple";
+    const group = { kind: "group" as const, id: "team", name: "Design" };
+    const first = { kind: "routine" as const, id: "one", name: "Daily" };
+    const second = { kind: "routine" as const, id: "two", name: "Weekly" };
+    const draft = { text: "Report", scope: "owner/space", mentions: [first, group, second] };
+    const submission = beginComposerDraftSubmission(key, draft);
+    const batch = submittedRoutines(key, draft.scope)!;
+    expect(batch.nonce).toBeTruthy();
+    expect(submittedRoutines(key, "another/space")).toBeUndefined();
+    batch.confirm([first.id]);
+    settleComposerDraftSubmission(key, submission, false);
+    const remaining = { ...draft, mentions: [group, second] };
+    expect(readComposerContent(key, draft.scope)).toEqual({
+      ...remaining,
+      routineNonce: batch.nonce,
+    });
+    const retry = beginComposerDraftSubmission(key, remaining);
+    const again = submittedRoutines(key, draft.scope)!;
+    expect(again.nonce).toBe(batch.nonce);
+    again.confirm([second.id]);
+    settleComposerDraftSubmission(key, retry, false);
+    expect(readComposerContent(key, draft.scope)).toEqual({ ...draft, mentions: [group] });
+    writeComposerDraft(key, "", memoryStorage());
+  });
+
+  it("never lets a late routine receipt rewrite the next draft", () => {
+    const key = "bot:concurrent";
+    const routine = { kind: "routine" as const, id: "one", name: "Daily" };
+    const draft = { text: "A", scope: "owner/space", mentions: [routine] };
+    const old = beginComposerDraftSubmission(key, draft);
+    const batch = submittedRoutines(key, draft.scope)!;
+    const next = { ...draft, text: "B" };
+    writeComposerDraft(key, next);
+    batch.confirm([routine.id]);
+    settleComposerDraftSubmission(key, old, true);
+    expect(readComposerContent(key, draft.scope)).toEqual(next);
+    const sent = beginComposerDraftSubmission(key, next);
+    expect(submittedRoutines(key, next.scope)?.nonce).not.toBe(batch.nonce);
+    settleComposerDraftSubmission(key, sent, true);
+    expect(readComposerDraft(key)).toBe("");
     writeComposerDraft(key, "", memoryStorage());
   });
 

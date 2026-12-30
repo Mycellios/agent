@@ -332,7 +332,7 @@ export function PluginsOverlay({
       catalog.filter((item) =>
         matches(query, item.name, item.slug, item.connectorId, appDescription(item.slug), appSearchTerms(item.slug)),
       ),
-    [catalog, query],
+    [catalog, query, i18n.locale],
   );
   // Apps that now come only through the person's own Composio account (the shared one is retired) point there.
   const composioItem = catalog.find((item) => item.slug === "composio-connect");

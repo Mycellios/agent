@@ -10314,3 +10314,168 @@ msgstr "保存提醒"
 #: src/pages/tasks/TaskFollowUp.tsx
 msgid "Saved with this conversation. Device alerts follow your notification settings."
 msgstr "提醒已随此对话保存。设备会按照你的通知设置发出提醒。"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Repositories and change tracking"
+msgstr "代码仓库与变更跟踪"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Projects and issue tracking"
+msgstr "项目与问题跟踪"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Application error diagnosis"
+msgstr "应用错误诊断"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Repositories, issues, and pipelines"
+msgstr "代码仓库、问题与流水线"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Projects and documents in Jira and Confluence"
+msgstr "Jira 和 Confluence 中的项目与文档"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Tasks, lists, and reminders"
+msgstr "任务、列表与提醒"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Boards, cards, and projects"
+msgstr "看板、卡片与项目"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Tasks and project tracking"
+msgstr "任务与项目进度跟踪"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Web projects and deployments"
+msgstr "网站项目与部署"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Web services, domains, and storage"
+msgstr "网络服务、域名与存储"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Projects, data, and backend services"
+msgstr "项目、数据与后端服务"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Projects and Postgres databases"
+msgstr "项目与 Postgres 数据库"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Databases and project management"
+msgstr "数据库与项目管理"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Websites and deployments"
+msgstr "网站与部署"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Projects, services, and deployments"
+msgstr "项目、服务与部署"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Application services and deployments"
+msgstr "应用服务与部署"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Projects, issues, and tasks"
+msgstr "项目、问题与任务"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Designs and content assets"
+msgstr "设计作品与内容素材"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Design files and prototypes"
+msgstr "设计文件与原型"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Interface design"
+msgstr "界面设计"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Databases, tables, and records"
+msgstr "数据库、表与记录"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Product analytics and events"
+msgstr "产品分析与事件"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Spreadsheets and data"
+msgstr "电子表格与数据"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Search results"
+msgstr "搜索结果"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Gmail messages and conversations"
+msgstr "Gmail 邮件与会话"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Calendars, events, and availability"
+msgstr "日历、活动与空闲时间"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Files and documents in Drive"
+msgstr "Drive 中的文件与文档"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Google documents"
+msgstr "Google 文档"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Conversations and workspaces"
+msgstr "对话与工作区"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Pages and knowledge bases"
+msgstr "页面与知识库"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Microsoft email and calendar"
+msgstr "Microsoft 邮箱与日历"
+
+#: src/pages/marketplace/catalog.ts
+msgid "X account and content"
+msgstr "X 内容与账号"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Contacts and sales processes"
+msgstr "联系人与销售流程"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Communities and conversations"
+msgstr "社区与对话"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Chats and groups"
+msgstr "聊天与群组"
+
+#: src/pages/marketplace/catalog.ts
+msgid "WhatsApp conversations"
+msgstr "WhatsApp 对话"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Web content extraction"
+msgstr "网页内容提取"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Catalog of tools and connections"
+msgstr "工具与连接目录"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Over 1,000 apps with your own Composio account"
+msgstr "使用自己的 Composio 账号可访问 1,000 多款应用"
+
+#: src/components/call/VoiceConversation.tsx
+#: src/lib/call-session.ts
+msgid "Could not follow the Mico’s response. Check the chat."
+msgstr "无法跟踪 Mico 的回复。请查看聊天记录。"
+
+#: src/pages/tasks/use-task-inbox.ts
+msgid "Could not send the task. You can edit the draft."
+msgstr "无法发送任务。你可以编辑草稿。"

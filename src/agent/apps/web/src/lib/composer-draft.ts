@@ -1,6 +1,7 @@
 /** Per-thread composer draft persistence (survives tab reloads and discards). */
 import type { AgentSkillCatalogEntry } from "@mycellios/contracts";
 import { COMPOSER_MENTION_KINDS, type ComposerMention } from "@mycellios/core";
+import { newClientId } from "./client-id";
 import { hasUnsavedEditorWork, setUnsavedEditorWork } from "./unsaved-editor-work";
 
 export const COMPOSER_DRAFT_STORAGE_PREFIX = "mycellios.composerDraft.";
@@ -11,6 +12,7 @@ type ComposerContent = {
   text: string;
   scope: string;
   mentions: ComposerMention[];
+  routineNonce?: string;
   skill?: Pick<AgentSkillCatalogEntry, "id" | "name"> | null;
 };
 type DraftInput = string | ComposerContent;
@@ -27,6 +29,9 @@ function encodeDraft(input: DraftInput): string {
     JSON.stringify({
       text: input.text,
       scope: input.scope,
+      routineNonce: input.mentions.some((mention) => mention.kind === "routine")
+        ? input.routineNonce
+        : undefined,
       skill: input.skill ? { id: input.skill.id, name: input.skill.name } : undefined,
       mentions: input.mentions.map(({ kind, id, name }) => ({ kind, id, name })),
     })
@@ -41,6 +46,11 @@ function decodeDraft(raw: string): DraftInput {
     if (
       typeof saved?.text === "string" &&
       typeof saved.scope === "string" &&
+      (saved.routineNonce === undefined ||
+        (typeof saved.routineNonce === "string" &&
+          /^[\da-f]{8}-[\da-f]{4}-4[\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}$/i.test(
+            saved.routineNonce,
+          ))) &&
       Array.isArray(saved.mentions) &&
       (saved.mentions.length || saved.skill) &&
       (saved.skill === undefined ||
@@ -61,7 +71,7 @@ function decodeDraft(raw: string): DraftInput {
   return "";
 }
 
-type ComposerDraftSubmission = { text: string; stored: string };
+type ComposerDraftSubmission = { text: string; stored: string; completedRoutines?: string[] };
 const pendingSubmissions = new Map<string, ComposerDraftSubmission>();
 const failedDraftWrites = new Map<string, string>();
 const acceptedListeners = new Map<string, Set<(text: string) => void>>();
@@ -89,6 +99,16 @@ export function beginComposerDraftSubmission(
   threadKey: string,
   draft: DraftInput,
 ): ComposerDraftSubmission {
+  if (typeof draft !== "string" && draft.mentions.some((mention) => mention.kind === "routine")) {
+    // The task can already exist when an HTTP reply is lost. This key identifies
+    // only the routine batch, independently of the message and its local files.
+    const previous = readComposerContent(threadKey, draft.scope);
+    const sameDraft = encodeDraft({ ...previous, routineNonce: undefined }) === encodeDraft(draft);
+    draft = {
+      ...draft,
+      routineNonce: sameDraft && previous.routineNonce ? previous.routineNonce : newClientId(),
+    };
+  }
   writeComposerDraft(threadKey, draft);
   const submission = {
     text: typeof draft === "string" ? draft : draft.text,
@@ -109,6 +129,34 @@ export function submittedComposerContent(
   if (!submitted) return text;
   const saved = decodeDraft(submitted.stored);
   return typeof saved === "object" && saved.scope === scope ? saved : text;
+}
+
+/** Capture the routine receipt before the person can switch to a different draft. */
+export function submittedRoutines(threadKey: string, scope: string) {
+  const submission = pendingSubmissions.get(threadKey);
+  if (!submission) return;
+  const draft = decodeDraft(submission.stored);
+  if (typeof draft === "string" || draft.scope !== scope || !draft.routineNonce) return;
+  return {
+    nonce: draft.routineNonce,
+    confirm(ids: string[]) {
+      if (!ids.length || pendingSubmissions.get(threadKey) !== submission) return;
+      submission.completedRoutines = ids;
+      if (readStoredDraft(threadKey) !== submission.stored) return;
+      const remaining = {
+        ...draft,
+        mentions: draft.mentions.filter(
+          (item) => item.kind !== "routine" || !ids.includes(item.id),
+        ),
+      };
+      // The message still awaits its own receipt. Retire only acknowledged chips,
+      // including in a composer remounted while the routines were starting.
+      writeComposerDraft(threadKey, remaining);
+      submission.stored = encodeDraft(remaining);
+      pendingSubmissions.set(threadKey, submission);
+      for (const listener of replacedListeners.get(threadKey) ?? []) listener(draft.text, ids);
+    },
+  };
 }
 
 export function settleComposerDraftSubmission(
@@ -257,7 +305,8 @@ export function flushComposerDrafts(): boolean {
   return true;
 }
 
-const replacedListeners = new Map<string, Set<(text: string) => void>>();
+type DraftReplacement = (text: string, completedRoutines?: string[]) => void;
+const replacedListeners = new Map<string, Set<DraftReplacement>>();
 
 /**
  * Adds outside text (a phone share) after the saved draft, never replacing typed text,
@@ -269,14 +318,14 @@ export function appendComposerDraft(threadKey: string, text: string, scope = "")
   const current = stored.text;
   if (!threadKey || !addition) return current;
   const next = current.trim() ? `${current.replace(/\s+$/, "")}\n\n${addition}` : addition;
-  writeComposerDraft(threadKey, { ...stored, text: next });
+  writeComposerDraft(threadKey, { ...stored, text: next, routineNonce: undefined });
   for (const listener of replacedListeners.get(threadKey) ?? []) listener(next);
   return next;
 }
 
 export function subscribeComposerDraftReplaced(
   threadKey: string,
-  listener: (text: string) => void,
+  listener: DraftReplacement,
 ): () => void {
   let listeners = replacedListeners.get(threadKey);
   if (!listeners) {

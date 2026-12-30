@@ -10117,3 +10117,168 @@ msgstr "रिमाइंडर सेव करें"
 #: src/pages/tasks/TaskFollowUp.tsx
 msgid "Saved with this conversation. Device alerts follow your notification settings."
 msgstr "इस बातचीत के साथ सेव किया गया। डिवाइस पर अलर्ट आपकी सूचना सेटिंग के अनुसार मिलेंगे।"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Repositories and change tracking"
+msgstr "रिपॉज़िटरी और बदलावों की ट्रैकिंग"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Projects and issue tracking"
+msgstr "प्रोजेक्ट और समस्याओं की ट्रैकिंग"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Application error diagnosis"
+msgstr "ऐप की गड़बड़ियों का निदान"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Repositories, issues, and pipelines"
+msgstr "रिपॉज़िटरी, समस्याएँ और पाइपलाइन"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Projects and documents in Jira and Confluence"
+msgstr "Jira और Confluence के प्रोजेक्ट और दस्तावेज़"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Tasks, lists, and reminders"
+msgstr "काम, सूचियाँ और रिमाइंडर"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Boards, cards, and projects"
+msgstr "बोर्ड, कार्ड और प्रोजेक्ट"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Tasks and project tracking"
+msgstr "काम और प्रोजेक्ट की प्रगति पर नज़र"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Web projects and deployments"
+msgstr "वेब प्रोजेक्ट और डिप्लॉयमेंट"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Web services, domains, and storage"
+msgstr "वेब सेवाएँ, डोमेन और स्टोरेज"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Projects, data, and backend services"
+msgstr "प्रोजेक्ट, डेटा और बैकएंड सेवाएँ"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Projects and Postgres databases"
+msgstr "प्रोजेक्ट और Postgres डेटाबेस"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Databases and project management"
+msgstr "डेटाबेस और प्रोजेक्ट प्रबंधन"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Websites and deployments"
+msgstr "वेबसाइटें और डिप्लॉयमेंट"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Projects, services, and deployments"
+msgstr "प्रोजेक्ट, सेवाएँ और डिप्लॉयमेंट"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Application services and deployments"
+msgstr "ऐप की सेवाएँ और डिप्लॉयमेंट"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Projects, issues, and tasks"
+msgstr "प्रोजेक्ट, समस्याएँ और काम"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Designs and content assets"
+msgstr "डिज़ाइन और कॉन्टेंट के लिए संसाधन"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Design files and prototypes"
+msgstr "डिज़ाइन फ़ाइलें और प्रोटोटाइप"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Interface design"
+msgstr "इंटरफ़ेस डिज़ाइन"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Databases, tables, and records"
+msgstr "डेटाबेस, टेबल और रिकॉर्ड"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Product analytics and events"
+msgstr "प्रोडक्ट का विश्लेषण और इवेंट"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Spreadsheets and data"
+msgstr "स्प्रेडशीट और डेटा"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Search results"
+msgstr "खोज के नतीजे"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Gmail messages and conversations"
+msgstr "Gmail के ईमेल और बातचीत"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Calendars, events, and availability"
+msgstr "कैलेंडर, इवेंट और उपलब्धता"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Files and documents in Drive"
+msgstr "Drive की फ़ाइलें और दस्तावेज़"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Google documents"
+msgstr "Google के दस्तावेज़"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Conversations and workspaces"
+msgstr "बातचीत और वर्कस्पेस"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Pages and knowledge bases"
+msgstr "पेज और नॉलेज बेस"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Microsoft email and calendar"
+msgstr "Microsoft के ईमेल और कैलेंडर"
+
+#: src/pages/marketplace/catalog.ts
+msgid "X account and content"
+msgstr "X खाता और कॉन्टेंट"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Contacts and sales processes"
+msgstr "संपर्क और बिक्री की प्रक्रियाएँ"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Communities and conversations"
+msgstr "कम्युनिटी और बातचीत"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Chats and groups"
+msgstr "चैट और ग्रुप"
+
+#: src/pages/marketplace/catalog.ts
+msgid "WhatsApp conversations"
+msgstr "WhatsApp पर बातचीत"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Web content extraction"
+msgstr "वेब से कॉन्टेंट निकालना"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Catalog of tools and connections"
+msgstr "टूल और कनेक्शन की सूची"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Over 1,000 apps with your own Composio account"
+msgstr "अपने Composio खाते से 1,000 से ज़्यादा ऐप"
+
+#: src/components/call/VoiceConversation.tsx
+#: src/lib/call-session.ts
+msgid "Could not follow the Mico’s response. Check the chat."
+msgstr "Mico के जवाब को ट्रैक नहीं किया जा सका। चैट देखें।"
+
+#: src/pages/tasks/use-task-inbox.ts
+msgid "Could not send the task. You can edit the draft."
+msgstr "काम नहीं भेजा जा सका। आप ड्राफ़्ट में बदलाव कर सकते हैं।"

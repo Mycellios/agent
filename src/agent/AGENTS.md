@@ -1101,7 +1101,9 @@
   Preserve the submission and file nonces for an unchanged retry across views,
   even while the next draft is edited. Keep mentions and skills with the draft,
   verify their current identities and block delivery from a view that cannot
-  resolve them. Keep pending task uploads scoped across workspace remounts.
+  resolve them. Keep the routine attempt key with an unchanged scoped draft
+  across reloads. Confirming a routine cannot acknowledge a group message.
+  Keep pending task uploads scoped across workspace remounts.
   Keep browser files in memory only and clear them when the account or Space changes.
   Check upload-limit, composer-send-failure and the task and mobile picker tests.
   Send receipt message IDs are independent of event cursors; do not alter transcript
@@ -1147,8 +1149,9 @@
   resource metadata advertises a broader or partial list. Let the issuer
   validate that selection. Keep provider-specific refresh handling and owner
   consent. Match a browser callback to the initiating session before assigning
-  its server. Check simultaneous cards in message-cards and mcp-connect, and
-  the configured permissions cases in mcp-oauth.test.ts.
+  its server. Keep each MCP popup in the original Desktop session, including
+  the per-attempt UUID v4 name. Check simultaneous cards in message-cards,
+  mcp-connect, window-open and the configured permissions cases in mcp-oauth.test.ts.
   Browser MCP authorization URLs have a 16,384-character budget after added scopes
   and parameters; resource/fetch URL limits and private-egress authorization stay
   unchanged. Auto Review accepts one complete flat verdict (optionally JSON-fenced);
@@ -1892,8 +1895,9 @@
   `connectApp` shows the Composio card (`composioConnectCard`, `forApp` names the app and
   its logo), or the ordinary `mcp_approval` card when their Composio exists but this Mico
   has no assignment, or only says Composio is ready. The web card (`ComposioConnectCard`)
-  reuses the sign-in-first `BuiltinConnectBody`, then assigns the Mico and calls
-  `onboarding.appConnected`; the server paints the card only when an enabled Composio server
+  reuses the sign-in-first `BuiltinConnectBody`, then assigns only the verified
+  server ID and revision to the Mico. Check that revision in the approval transaction
+  before calling `onboarding.appConnected`. The server paints the card only when an enabled Composio server
   is usable by that Mico and queues one wake-up run (`queueMcpConnectedRun`) the first time.
   Mobile has no key step and points to the web or desktop app. Verify connect-app,
   app-connect, onboarding, ComposioConnectCard, message-cards and mobile app-connect tests.
@@ -2586,6 +2590,8 @@
   Qwen must signal audio_complete and drain the local queue. Use on-screen
   review for additional card details. In turn-based calls, require the player's
   completion signal and a fresh recording. An idle player can also mean Stop.
+  Never decide from interim Web Speech, even after a pause. Match a reloaded
+  request by message ID, owner and exact content across event cursor changes.
   A failed WebRTC start can continue on a turn-based call, except after a
   microphone denial, which always requires a new user action.
   For Qwen in VoiceConversation, offer a manual live retry and switch to standard
@@ -2652,9 +2658,10 @@
   chat failure cannot stop the microphone or speak an unrelated reply.
   Groups get the same voice conversation, as the reference app's channels do
   (behavior reference only): it sends to the group target, so the server's
-  deterministic routing picks the members, and tracks every run id the send
-  returned. Each member's reply is read in that member's voice once its own run
-  ends (lib/group-voice.ts); one member failing stops voice only when nobody
+  deterministic routing picks the members. A returned run ID can belong to
+  earlier work. Confirm each member's start against the voice message and
+  nonce before reading their answer. Each member's reply uses their own voice
+  once their run ends (lib/group-voice.ts). A failed member stops voice only when nobody
   answered. The panel shows the member speaking or working, else the lead, and
   dictation is authorized for the lead. "Read new replies aloud" (or a member's
   autoSpeak) reads, once, the first finished answer to the person's newest group

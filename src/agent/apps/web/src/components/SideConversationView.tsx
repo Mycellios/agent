@@ -167,7 +167,7 @@ export function SideConversationView({ botId, threadId, title, micoName, client,
     </div>
     {needsChat ? (
       <div className="shrink-0 border-t border-border p-2">
-        {embedded ? <Button size="sm" variant="ghost" onClick={onOpenInChat}>{t`Open in the chat`}</Button> :
+        {embedded ? <Button size="sm" variant="ghost" data-open-draft="" onClick={onOpenInChat}>{t`Open in the chat`}</Button> :
           <p role="status" className="text-xs text-muted-foreground">{t`Review this draft in the chat before sending.`}</p>}
       </div>
     ) : <form className="shrink-0 border-t border-border p-2" onSubmit={event => { event.preventDefault(); void send(); }}>

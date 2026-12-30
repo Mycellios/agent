@@ -10116,3 +10116,168 @@ msgstr "Hatırlatmayı kaydet"
 #: src/pages/tasks/TaskFollowUp.tsx
 msgid "Saved with this conversation. Device alerts follow your notification settings."
 msgstr "Bu konuşmayla birlikte kaydedildi. Cihaz uyarıları bildirim ayarlarınıza göre gösterilir."
+
+#: src/pages/marketplace/catalog.ts
+msgid "Repositories and change tracking"
+msgstr "Kod depoları ve değişiklik takibi"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Projects and issue tracking"
+msgstr "Projeler ve sorun takibi"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Application error diagnosis"
+msgstr "Uygulama hatalarının teşhisi"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Repositories, issues, and pipelines"
+msgstr "Kod depoları, sorunlar ve işlem hatları"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Projects and documents in Jira and Confluence"
+msgstr "Jira ve Confluence projeleri ve belgeleri"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Tasks, lists, and reminders"
+msgstr "Görevler, listeler ve hatırlatıcılar"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Boards, cards, and projects"
+msgstr "Panolar, kartlar ve projeler"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Tasks and project tracking"
+msgstr "Görevler ve proje takibi"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Web projects and deployments"
+msgstr "Web projeleri ve dağıtımları"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Web services, domains, and storage"
+msgstr "Web hizmetleri, alan adları ve depolama"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Projects, data, and backend services"
+msgstr "Projeler, veriler ve arka uç hizmetleri"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Projects and Postgres databases"
+msgstr "Projeler ve Postgres veritabanları"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Databases and project management"
+msgstr "Veritabanları ve proje yönetimi"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Websites and deployments"
+msgstr "Web siteleri ve dağıtımlar"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Projects, services, and deployments"
+msgstr "Projeler, hizmetler ve dağıtımlar"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Application services and deployments"
+msgstr "Uygulama hizmetleri ve dağıtımları"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Projects, issues, and tasks"
+msgstr "Projeler, sorunlar ve görevler"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Designs and content assets"
+msgstr "Tasarımlar ve içerik kaynakları"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Design files and prototypes"
+msgstr "Tasarım dosyaları ve prototipler"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Interface design"
+msgstr "Arayüz tasarımı"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Databases, tables, and records"
+msgstr "Veritabanları, tablolar ve kayıtlar"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Product analytics and events"
+msgstr "Ürün analizi ve etkinlikler"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Spreadsheets and data"
+msgstr "E-tablolar ve veriler"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Search results"
+msgstr "Arama sonuçları"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Gmail messages and conversations"
+msgstr "Gmail iletileri ve ileti dizileri"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Calendars, events, and availability"
+msgstr "Takvimler, etkinlikler ve uygunluk durumu"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Files and documents in Drive"
+msgstr "Drive dosyaları ve belgeleri"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Google documents"
+msgstr "Google dokümanları"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Conversations and workspaces"
+msgstr "Sohbetler ve çalışma alanları"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Pages and knowledge bases"
+msgstr "Sayfalar ve bilgi tabanları"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Microsoft email and calendar"
+msgstr "Microsoft e-postası ve takvimi"
+
+#: src/pages/marketplace/catalog.ts
+msgid "X account and content"
+msgstr "X içeriği ve hesabı"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Contacts and sales processes"
+msgstr "Kişiler ve satış süreçleri"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Communities and conversations"
+msgstr "Topluluklar ve sohbetler"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Chats and groups"
+msgstr "Sohbetler ve gruplar"
+
+#: src/pages/marketplace/catalog.ts
+msgid "WhatsApp conversations"
+msgstr "WhatsApp sohbetleri"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Web content extraction"
+msgstr "Web içeriği çıkarma"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Catalog of tools and connections"
+msgstr "Araç ve bağlantı kataloğu"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Over 1,000 apps with your own Composio account"
+msgstr "Kendi Composio hesabınızla 1.000'den fazla uygulama"
+
+#: src/components/call/VoiceConversation.tsx
+#: src/lib/call-session.ts
+msgid "Could not follow the Mico’s response. Check the chat."
+msgstr "Mico'nun yanıtı takip edilemedi. Sohbeti kontrol edin."
+
+#: src/pages/tasks/use-task-inbox.ts
+msgid "Could not send the task. You can edit the draft."
+msgstr "Görev gönderilemedi. Taslağı düzenleyebilirsiniz."

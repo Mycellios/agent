@@ -10314,3 +10314,168 @@ msgstr "リマインダーを保存"
 #: src/pages/tasks/TaskFollowUp.tsx
 msgid "Saved with this conversation. Device alerts follow your notification settings."
 msgstr "この会話と一緒に保存されます。端末での通知には通知設定が適用されます。"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Repositories and change tracking"
+msgstr "リポジトリと変更の追跡"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Projects and issue tracking"
+msgstr "プロジェクトと課題の追跡"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Application error diagnosis"
+msgstr "アプリのエラー診断"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Repositories, issues, and pipelines"
+msgstr "リポジトリ、課題、パイプライン"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Projects and documents in Jira and Confluence"
+msgstr "Jira と Confluence のプロジェクトとドキュメント"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Tasks, lists, and reminders"
+msgstr "タスク、リスト、リマインダー"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Boards, cards, and projects"
+msgstr "ボード、カード、プロジェクト"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Tasks and project tracking"
+msgstr "タスクとプロジェクトの進捗管理"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Web projects and deployments"
+msgstr "Web プロジェクトとデプロイ"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Web services, domains, and storage"
+msgstr "Web サービス、ドメイン、ストレージ"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Projects, data, and backend services"
+msgstr "プロジェクト、データ、バックエンドサービス"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Projects and Postgres databases"
+msgstr "プロジェクトと Postgres データベース"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Databases and project management"
+msgstr "データベースとプロジェクト管理"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Websites and deployments"
+msgstr "Web サイトとデプロイ"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Projects, services, and deployments"
+msgstr "プロジェクト、サービス、デプロイ"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Application services and deployments"
+msgstr "アプリのサービスとデプロイ"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Projects, issues, and tasks"
+msgstr "プロジェクト、課題、タスク"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Designs and content assets"
+msgstr "デザインとコンテンツ素材"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Design files and prototypes"
+msgstr "デザインファイルとプロトタイプ"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Interface design"
+msgstr "インターフェースデザイン"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Databases, tables, and records"
+msgstr "データベース、テーブル、レコード"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Product analytics and events"
+msgstr "プロダクト分析とイベント"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Spreadsheets and data"
+msgstr "スプレッドシートとデータ"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Search results"
+msgstr "検索結果"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Gmail messages and conversations"
+msgstr "Gmail のメールとスレッド"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Calendars, events, and availability"
+msgstr "カレンダー、予定、空き時間"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Files and documents in Drive"
+msgstr "Drive のファイルとドキュメント"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Google documents"
+msgstr "Google ドキュメント"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Conversations and workspaces"
+msgstr "会話とワークスペース"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Pages and knowledge bases"
+msgstr "ページとナレッジベース"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Microsoft email and calendar"
+msgstr "Microsoft のメールとカレンダー"
+
+#: src/pages/marketplace/catalog.ts
+msgid "X account and content"
+msgstr "X のコンテンツとアカウント"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Contacts and sales processes"
+msgstr "連絡先と営業プロセス"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Communities and conversations"
+msgstr "コミュニティと会話"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Chats and groups"
+msgstr "チャットとグループ"
+
+#: src/pages/marketplace/catalog.ts
+msgid "WhatsApp conversations"
+msgstr "WhatsApp のチャット"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Web content extraction"
+msgstr "Web コンテンツの抽出"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Catalog of tools and connections"
+msgstr "ツールと接続のカタログ"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Over 1,000 apps with your own Composio account"
+msgstr "自分の Composio アカウントで使える 1,000 超のアプリ"
+
+#: src/components/call/VoiceConversation.tsx
+#: src/lib/call-session.ts
+msgid "Could not follow the Mico’s response. Check the chat."
+msgstr "Mico の返信を追跡できませんでした。チャットを確認してください。"
+
+#: src/pages/tasks/use-task-inbox.ts
+msgid "Could not send the task. You can edit the draft."
+msgstr "タスクを送信できませんでした。下書きを編集できます。"

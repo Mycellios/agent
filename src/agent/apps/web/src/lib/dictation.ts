@@ -246,6 +246,7 @@ export class Dictation {
   private meterStream: MediaStream | null = null;
   private vadTimer: ReturnType<typeof setInterval> | undefined;
   private onFinal: ((text: string) => void) | null = null;
+  private requireFinalResult = false;
   private onSpeechStart: (() => void) | undefined;
   private onReady: (() => void) | undefined;
   /**
@@ -350,6 +351,7 @@ export class Dictation {
     }
     this.chunks = [];
     this.onFinal = null;
+    this.requireFinalResult = false;
     this.onRecording = undefined;
     this.skipRecordingTranscription = false;
     this.useLocalTranscription = false;
@@ -372,6 +374,8 @@ export class Dictation {
     transcribe?: boolean;
     preferServer?: boolean;
     endpointMs?: number;
+    /** A spoken approval cannot use a browser guess, even after a long silence. */
+    requireFinalResult?: boolean;
     onFinal: (text: string) => void;
     onSpeechStart?: () => void;
     /** The microphone is recording: words said from now on are heard. */
@@ -390,6 +394,7 @@ export class Dictation {
     const mine = this.token;
     const spaceId = opts.spaceId !== undefined ? opts.spaceId : selectedSpaceId();
     this.onFinal = opts.onFinal;
+    this.requireFinalResult = opts.mode === "endpoint" && opts.requireFinalResult === true;
     this.onSpeechStart = opts.onSpeechStart;
     this.onReady = opts.onReady;
     this.onRecording = opts.onRecording;
@@ -568,7 +573,22 @@ export class Dictation {
     rec.interimResults = true;
     rec.lang = recognitionLanguage();
     rec.onstart = () => { if (live) this.ready(mine); };
-    rec.onspeechstart = () => { if (live && this.token === mine) this.onSpeechStart?.(); };
+    let incomplete = false;
+    rec.onspeechstart = () => {
+      if (!live || this.token !== mine) return;
+      if (this.requireFinalResult) {
+        clearTimeout(this.silenceTimer);
+        incomplete = true;
+      }
+      this.onSpeechStart?.();
+    };
+    // A restart numbers results from zero. An interim prefix must never
+    // become part of a later final, including after a recorder fallback.
+    const discardIncomplete = () => {
+      if (!incomplete) return;
+      incomplete = false;
+      this.set({ status: "listening", transcript: "" });
+    };
     // Chrome numbers results per session, so a restart starts over: keep the earlier text.
     let carried = "";
     let sessionStartedAt = Date.now();
@@ -579,8 +599,9 @@ export class Dictation {
       this.ready(mine);
       // Each result index is a separate phrase. Matching text within this session
       // may be a real repetition; only deduplicate against a previous session.
+      const results = Array.from(event.results);
       const session = normalizedTranscript(
-        Array.from(event.results, (result) => result?.[0]?.transcript ?? "").join(" "),
+        results.map((result) => result?.[0]?.transcript ?? "").join(" "),
       );
       if (session.trim()) {
         sessionHeardSpeech = true;
@@ -596,7 +617,10 @@ export class Dictation {
       // An empty correction withdraws the interim words. Its old timer
       // must not finish an empty turn and strand the call without a recorder.
       clearTimeout(this.silenceTimer);
-      if (!transcript) return;
+      incomplete =
+        this.requireFinalResult &&
+        (!results.length || results.some((result) => result?.isFinal !== true));
+      if (!transcript || incomplete) return;
       this.silenceTimer = setTimeout(() => {
         if (!live || this.token !== mine) return;
         this.finish(this.snapshot.transcript, mine);
@@ -620,6 +644,7 @@ export class Dictation {
       }
       if (webSpeechNeedsServerFallback(event.error, transcribe)) {
         live = false;
+        discardIncomplete();
         this.fallbackToServer(rec, mine, mode, endpointMs, spaceId);
         return;
       }
@@ -642,6 +667,7 @@ export class Dictation {
       // says nothing about whether the caller finished. Only the silence window above
       // ends an utterance; here we just pick the microphone back up — unless it keeps
       // ending straight away, which means the browser cannot hold the microphone at all.
+      discardIncomplete();
       carried = this.snapshot.transcript;
       shortSessions =
         !sessionHeardSpeech && Date.now() - sessionStartedAt < RESTART_SHORT_SESSION_MS
@@ -1355,6 +1381,7 @@ export class Dictation {
   }
 
   submitHold() {
+    if (this.requireFinalResult) return;
     if (this.nativeCapture) { this.nativeCapture.finish(); return; }
     if (this.media && this.media.state !== "inactive") {
       this.media.stop();

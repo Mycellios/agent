@@ -6,6 +6,7 @@ import { ParallelTasks, recentTasks } from "../../components/ParallelTasks";
 import { ParallelChats } from "./parallel-chats";
 import { openParallelChat, PARALLEL_EVENT, toggleParallelChats } from "../../lib/parallel-chats";
 import { createSpaceRpc } from "../../lib/rpc";
+import { readComposerContent, writeComposerDraft } from "../../lib/composer-draft";
 
 vi.mock("@lingui/react/macro",()=>({useLingui:()=>({i18n:{locale:"es"},t:(s: TemplateStringsArray,...v:unknown[])=>String.raw(s,...v)})}));
 vi.mock("@lingui/core/macro",()=>({t:(s: TemplateStringsArray,...v:unknown[])=>String.raw(s,...v)}));
@@ -51,6 +52,62 @@ it("opens only selected chats in this Space and keeps their independent drafts a
     await act(async()=>toggleParallelChats());
     expect(fields()[0]?.value).toBe("draft 1");
   }finally{await act(async()=>root.unmount());host.remove();localStorage.clear();vi.unstubAllGlobals();}
+});
+
+it("opens a structured draft from the embedded chat in the full composer", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  const open = vi.fn();
+  const draft = {
+    text: "Review the document",
+    scope: "u/s",
+    mentions: [{ kind: "group" as const, id: "team", name: "Design" }],
+  };
+  writeComposerDraft("bot:b", draft);
+  const bots = ["a", "b"].map((id) => ({
+    id,
+    name: id,
+    color: "blue",
+    spaceId: "s",
+    status: "idle",
+  }));
+  try {
+    await act(async () =>
+      root.render(
+        <ParallelChats
+          user="u"
+          space="s"
+          bots={bots as never}
+          activeId="a"
+          main={{ botId: "a" }}
+          projects={[]}
+          rows={[]}
+          direct={[]}
+          blocked={false}
+          reveal={() => {}}
+          open={open}
+          connect={() => {}}
+        />,
+      ),
+    );
+    await act(async () => toggleParallelChats());
+    await act(async () => openParallelChat("b"));
+    const action = [...host.querySelectorAll("article button")].find(
+      (button) => button.textContent === "Open in the chat",
+    ) as HTMLButtonElement;
+    expect(action).toBeTruthy();
+    await act(async () => action.click());
+    expect(open).toHaveBeenCalledExactlyOnceWith({ botId: "b" });
+    expect(host.querySelector("article")).toBeNull();
+    expect(readComposerContent("bot:b", draft.scope)).toEqual(draft);
+  } finally {
+    await act(async () => root.unmount());
+    host.remove();
+    localStorage.clear();
+    vi.unstubAllGlobals();
+  }
 });
 
 it("shows recent completed Mico tasks alongside active work and opens the finished thread", async () => {

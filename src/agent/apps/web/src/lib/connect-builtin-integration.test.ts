@@ -6,13 +6,47 @@ import { BUILTIN_INTEGRATIONS } from "../pages/marketplace/builtin-integrations"
 const servers = { list: vi.fn(), create: vi.fn(), update: vi.fn(), test: vi.fn(), remove: vi.fn() };
 const client = { mcp: { servers } } as unknown as RpcClient;
 const auth = vi.fn();
-beforeEach(() => { for (const mock of Object.values(servers)) mock.mockReset(); servers.list.mockResolvedValue([]); servers.create.mockResolvedValue({ id: "owned" }); servers.test.mockResolvedValue({ health: { status: "ok" } }); auth.mockReset().mockResolvedValue("connected"); });
+beforeEach(() => {
+  for (const mock of Object.values(servers)) mock.mockReset();
+  servers.list.mockResolvedValue([]);
+  servers.create.mockResolvedValue({ id: "owned" });
+  servers.test.mockImplementation(async ({ id }: { id: string }) => ({
+    id,
+    health: { status: "ok" },
+  }));
+  auth.mockReset().mockResolvedValue("connected");
+});
 it("uses the bound Space client for authorization and verifies before reporting success", async () => {
  const app = BUILTIN_INTEGRATIONS.find(app => app.slug === "linear")!;
  expect(await connectBuiltinIntegration(app, client, undefined, auth)).toBe(true);
  expect(servers.create).toHaveBeenCalledWith(expect.objectContaining({ endpoint: app.endpoint, headers: {} }));
  expect(auth).toHaveBeenCalledExactlyOnceWith("owned", client, undefined); expect(servers.test).toHaveBeenCalledWith({ id: "owned" });
 });
+it.each([
+  { id: "other", spaceId: "space", revision: 1 },
+  { id: "owned", spaceId: "elsewhere", revision: 1 },
+  { id: "owned", spaceId: "space", revision: 2 },
+])(
+  "rejects a stale key verification for $id in $spaceId at revision $revision",
+  async (receipt) => {
+    const app = BUILTIN_INTEGRATIONS.find((item) => item.slug === "composio-connect")!;
+    servers.create.mockResolvedValueOnce({ id: "owned", spaceId: "space", revision: 1 });
+    servers.test.mockResolvedValueOnce({ ...receipt, health: { status: "ok" } });
+    await expect(connectBuiltinIntegration(app, client, "ck_fixture", auth)).rejects.toThrow();
+    expect(servers.test).toHaveBeenCalledExactlyOnceWith({ id: "owned" });
+  },
+);
+
+it("does not follow an update receipt to another account", async () => {
+  const app = BUILTIN_INTEGRATIONS.find((item) => item.slug === "composio-connect")!;
+  servers.list.mockResolvedValue([registered(app.slug, "first"), registered(app.slug, "second")]);
+  servers.update.mockResolvedValueOnce({ id: "second" });
+  await expect(connectBuiltinIntegration(app, client, "ck_fixture", auth)).rejects.toThrow();
+  expect(servers.update).toHaveBeenCalledWith(expect.objectContaining({ id: "first" }));
+  expect(servers.test).not.toHaveBeenCalled();
+  expect(servers.remove).not.toHaveBeenCalled();
+});
+
 it("does not approve or report a cancelled or failed connection as connected", async () => {
  const app = BUILTIN_INTEGRATIONS.find(app => app.slug === "linear")!;
  auth.mockResolvedValue("cancelled"); expect(await connectBuiltinIntegration(app, client, undefined, auth)).toBe(false); expect(servers.test).not.toHaveBeenCalled();

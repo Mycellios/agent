@@ -321,7 +321,19 @@ export const Composer = memo(function Composer({
     [draftKey],
   );
   // Shared content from the phone lands here as editable text; Send stays explicit.
-  useEffect(() => subscribeComposerDraftReplaced(draftKey, setDraft), [draftKey]);
+  useEffect(
+    () =>
+      subscribeComposerDraftReplaced(draftKey, (text, completed) => {
+        if (completed) {
+          setSelectedMentions((current) =>
+            current.filter((item) => item.kind !== "routine" || !completed.includes(item.id)),
+          );
+        } else {
+          setDraft(text);
+        }
+      }),
+    [draftKey],
+  );
   const replyId = replyTarget?.id ?? null;
   const quote = replyTarget ? (replyQuote ?? null) : null;
   const previousReply = useRef({ id: replyId, quote });
@@ -571,11 +583,14 @@ export const Composer = memo(function Composer({
       ? { x: bounds.left + (parseFloat(fieldStyle.paddingLeft) || 0), y: bounds.top + (parseFloat(fieldStyle.paddingTop) || 0) }
       : undefined;
     const text = serializeComposerPrompt(draft, selectedSkill, mentions);
+    // A routine has its own request key. Retiring a completed routine must
+    // not change the identity of an undelivered message or its uploads.
+    const messageMentions = mentions.filter((item) => item.kind !== "routine");
     const clientNonce = attempts.start(
       retryKey,
       JSON.stringify([
-        text,
-        selectedMentions.map(mentionChipKey),
+        serializeComposerPrompt(draft, selectedSkill, messageMentions),
+        messageMentions.map(mentionChipKey),
         pendingAttachments.map((file) => file.id),
         replyId,
         quote,
@@ -593,8 +608,11 @@ export const Composer = memo(function Composer({
     setSlashQuery(null);
     setSelectedSkill(null);
     // While the files are still in the field, keep their destination visible too.
-    if (!pendingAttachments.length || !mentions.some((mention) => mention.kind === "group"))
-      setSelectedMentions([]);
+    setSelectedMentions(
+      pendingAttachments.length && messageMentions.some((item) => item.kind === "group")
+        ? messageMentions
+        : [],
+    );
     try {
       const mode = busyMessages ? delivery : undefined;
       const result = origin
@@ -619,7 +637,11 @@ export const Composer = memo(function Composer({
     if (editRevision.current !== revision) return;
     setDraft(draft);
     setSelectedSkill(selectedSkill);
-    setSelectedMentions(mentions);
+    setSelectedMentions(
+      mentions.filter(
+        (item) => item.kind !== "routine" || !submission.completedRoutines?.includes(item.id),
+      ),
+    );
   }
 
   function handleDragEnter(event: DragEvent<HTMLFieldSetElement>) {

@@ -3,7 +3,7 @@ import type { MessageBlock } from "@mycellios/contracts";
 import { appConnectedInput, COMPOSIO_CONNECT_ID } from "@mycellios/core";
 import { useEffect, useRef, useState } from "react";
 import { BuiCard, SuccessPop } from "../../components/ai/primitives";
-import { connectBuiltinIntegration } from "../../lib/connect-builtin-integration";
+import { connectBuiltinAccount } from "../../lib/connect-builtin-integration";
 import { connectMcpOauth } from "../../lib/mcp-connect";
 import { rpc } from "../../lib/rpc";
 import { errorText } from "../../lib/user-error";
@@ -67,21 +67,32 @@ export function ComposioConnectCard({
     setSigningIn(!key);
     setError(null);
     try {
-      const done = await connectBuiltinIntegration(app, rpc, key, connectMcpOauth, {
+      const verified = await connectBuiltinAccount(app, rpc, key, connectMcpOauth, {
         signal: controller.signal,
       });
-      if (!done || controller.signal.aborted) return;
-      const server = (await rpc.mcp.servers.list()).find(
-        (item) => item.endpoint === app.endpoint && item.enabled,
-      );
+      if (!verified || controller.signal.aborted) return;
+      // Several accounts can share the endpoint. Only the verified revision has consent.
+      const servers = await rpc.mcp.servers.list(undefined, { signal: controller.signal });
       if (controller.signal.aborted) return;
-      if (!server) throw new Error(t`Could not connect Composio`);
+      const current = servers.find((item) => item.id === verified.id);
+      if (
+        !verified.enabled ||
+        verified.endpoint !== app.endpoint ||
+        !current?.enabled ||
+        current.endpoint !== app.endpoint ||
+        current.spaceId !== verified.spaceId ||
+        current.revision !== verified.revision ||
+        current.health.status !== "ok"
+      )
+        throw new Error(t`Could not connect Composio`);
       // Pressing Connect on this card is the person's choice to let this Mico use Composio.
-      await rpc.mcp.assignments.approve(
-        { botId, serverId: server.id, threadId },
+      const assignment = await rpc.mcp.assignments.approve(
+        { botId, serverId: verified.id, threadId, revision: verified.revision },
         { signal: controller.signal },
       );
       if (controller.signal.aborted) return;
+      if (assignment.botId !== botId || assignment.serverId !== verified.id)
+        throw new Error(t`Could not connect Composio`);
       setAppKey("");
       setLocalStatus("connected");
       await rpc.onboarding
