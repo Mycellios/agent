@@ -12,15 +12,14 @@ import {
   FakeSandboxProvider,
   SimulatedPc,
 } from "@mycellios/adapters";
-import { asSystem, describeRowSecurity } from "@mycellios/db";
+import { asSystem, describeRowSecurity, type PrismaClient } from "@mycellios/db";
 import { createApp } from "../../../../apps/api/src/app.js";
 import { discardBotIntroRun } from "../discard-bot-intro.js";
 import { sessionCookieHeader } from "../index.js";
 import type { ModelEmulatorRequest, ModelEmulatorStep } from "../model-emulator.js";
 import { startModelEmulator } from "../model-emulator.js";
 
-const origin = "http://127.0.0.1:5173";
-const replacement = "Reunión de equipo · viernes a las 10:30";
+export const replacement = "Reunión de equipo · viernes a las 10:30";
 const scenarios = [
   "sin permiso",
   "ausente",
@@ -35,15 +34,100 @@ const scenarios = [
 ] as const;
 type Scenario = (typeof scenarios)[number] | "aplicar";
 
-function result(request: ModelEmulatorRequest, id: string) {
+export function result(request: ModelEmulatorRequest, id: string) {
   const message = request.messages.findLast((m) => m.role === "tool");
   assert.equal(message?.tool_call_id, id);
   return JSON.parse(String(message?.content));
 }
 
+/** One deterministic Pi turn shared by the console and the disposable web fixture. */
+export function planDocumentEdit(
+  steps: ModelEmulatorStep[],
+  proposal: string,
+  before: ReturnType<SimulatedPc["readDocument"]>,
+  previousRef?: string,
+) {
+  const id = (step: string) => `pc-${steps.length}-${step}`;
+  const list = id("windows"),
+    snapshot = id("snapshot"),
+    edit = id("edit");
+  let ref: string | undefined;
+  let release!: () => void;
+  const deviceReady = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  steps.push({
+    async expect(request) {
+      // Pi can also maintain its own plan. Only these three tools may reach the executor.
+      assert.deepEqual(
+        request.tools
+          ?.map((t) => t.function.name)
+          .filter((name) => name !== "update_work_plan")
+          .sort(),
+        ["pc_act", "pc_snapshot", "pc_windows"],
+      );
+      assert.ok(JSON.stringify(request.messages).includes(JSON.stringify(proposal).slice(1, -1)));
+      await deviceReady;
+    },
+    response: { type: "tool", id: list, name: "pc_windows", arguments: {} },
+  });
+  return {
+    list,
+    edit,
+    release,
+    get ref() {
+      return ref;
+    },
+    propose() {
+      steps.push(
+        {
+          expect(request) {
+            const windows = result(request, list);
+            assert.equal(windows.simulated, true);
+            assert.equal(windows.data.windows.length, 1);
+          },
+          response: (request) => ({
+            type: "tool",
+            id: snapshot,
+            name: "pc_snapshot",
+            arguments: { window_id: result(request, list).data.windows[0].windowId },
+          }),
+        },
+        {
+          expect(request) {
+            const view = result(request, snapshot);
+            assert.equal(view.simulated, true);
+            assert.equal(view.data.text, before.text);
+            assert.equal(view.data.version, before.version);
+            ref = view.data.ref;
+            assert.ok(ref);
+            assert.notEqual(ref, previousRef);
+          },
+          response: () => ({
+            type: "tool",
+            id: edit,
+            name: "pc_act",
+            arguments: { action: "set_value", ref, text: proposal },
+          }),
+        },
+      );
+    },
+  };
+}
+
+export type SimulatedPcChat = {
+  db: Pick<PrismaClient, "run" | "message" | "externalEffect">;
+  scope: { userId: string; spaceId: string; botId: string; threadId: string };
+  pc: SimulatedPc;
+  model: Awaited<ReturnType<typeof startModelEmulator>>;
+  steps: ModelEmulatorStep[];
+  rpc<T>(route: string, input: unknown): Promise<T>;
+};
+
 export async function runSimulatedPcChat(
   databaseUrl: string,
   controls: {
+    web?: { serve: (session: SimulatedPcChat) => Promise<void> };
     report?: (message: string) => void;
     question?: (message: string, deadline: number) => Promise<string>;
   } = {},
@@ -55,6 +139,8 @@ export async function runSimulatedPcChat(
   assert.equal(target.username, "fixture_app");
   assert.equal(target.search, "");
   const { report = () => {}, question } = controls;
+  // Only in-process app requests use the testkit origin, including discardBotIntroRun.
+  const origin = "http://127.0.0.1:5173";
   const steps: ModelEmulatorStep[] = [];
   // Use the emulator's loopback-only fixture identifier for Pi's main and auxiliary calls.
   const apiKey = "local";
@@ -133,6 +219,15 @@ export async function runSimulatedPcChat(
     });
     const { id: threadId } = await db.thread.findUniqueOrThrow({ where: { botId } });
     const scope = { userId, spaceId, botId, threadId };
+    let elapsed = 0;
+    const pc = new SimulatedPc(scope, () => Date.now() + elapsed);
+    sandbox.simulatedPc = pc;
+    if (controls.web) {
+      await controls.web.serve({ db, scope, pc, model, steps, rpc });
+      assert.equal(provisionAttempts, 0);
+      assert.equal(sandbox.boxes.size, 0);
+      return;
+    }
     await db.userActionAutoReviewPreference.upsert({
       where: { userId },
       create: { userId, skipApprovals: true },
@@ -154,9 +249,6 @@ export async function runSimulatedPcChat(
       }
     };
 
-    let elapsed = 0;
-    const pc = new SimulatedPc(scope, () => Date.now() + elapsed);
-    sandbox.simulatedPc = pc;
     report(`PC simulado · Texto original «${pc.readDocument().text}»`);
     let interrupted: { id: string; runId: string } | undefined;
     // The last automatic turn and an optional second interactive turn recover only the
@@ -199,30 +291,8 @@ export async function runSimulatedPcChat(
         report(`Chat · ${prompt}`);
       if (pc.status().state === "disconnected") pc.reconnect();
       const before = pc.readDocument();
-      const id = (step: string) => `pc-${steps.length}-${step}`;
-      const list = id("windows"),
-        snapshot = id("snapshot"),
-        edit = id("edit");
-      let ref: string | undefined;
-      let release!: () => void;
-      const deviceReady = new Promise<void>((resolve) => {
-        release = resolve;
-      });
-      steps.push({
-        async expect(request) {
-          // Pi can also maintain its own plan. Only these three tools may reach the executor.
-          assert.deepEqual(
-            request.tools
-              ?.map((t) => t.function.name)
-              .filter((name) => name !== "update_work_plan")
-              .sort(),
-            ["pc_act", "pc_snapshot", "pc_windows"],
-          );
-          assert.ok(JSON.stringify(request.messages).includes(proposal));
-          await deviceReady;
-        },
-        response: { type: "tool", id: list, name: "pc_windows", arguments: {} },
-      });
+      const planned = planDocumentEdit(steps, proposal, before, previousRef);
+      const { list, release } = planned;
       const { runId } = await rpc<{ runId: string }>("threads/send", { botId, text: prompt });
       assert.ok(runId);
       const turn = { ...scope, id: runId };
@@ -268,44 +338,14 @@ export async function runSimulatedPcChat(
       report(
         `PC simulado · Acceso activo hasta ${new Date(deadline - elapsed).toISOString().slice(11, 19)} UTC · Stop disponible`,
       );
-      steps.push(
-        {
-          expect(request) {
-            const windows = result(request, list);
-            assert.equal(windows.simulated, true);
-            assert.equal(windows.data.windows.length, 1);
-          },
-          response: (request) => ({
-            type: "tool",
-            id: snapshot,
-            name: "pc_snapshot",
-            arguments: { window_id: result(request, list).data.windows[0].windowId },
-          }),
-        },
-        {
-          expect(request) {
-            const view = result(request, snapshot);
-            assert.equal(view.simulated, true);
-            assert.equal(view.data.text, before.text);
-            assert.equal(view.data.version, before.version);
-            ref = view.data.ref;
-            assert.ok(ref);
-            assert.notEqual(ref, previousRef);
-          },
-          response: () => ({
-            type: "tool",
-            id: edit,
-            name: "pc_act",
-            arguments: { action: "set_value", ref, text: proposal },
-          }),
-        },
-      );
+      planned.propose();
+      const { edit } = planned;
       release();
       await waitFor(runId, "waiting_input");
       model.assertComplete();
       const effect = await db.externalEffect.findFirstOrThrow({ where: { runId, kind: "pc_act" } });
       assert.equal(effect.status, "intended");
-      assert.deepEqual(effect.request, { action: "set_value", ref, text: proposal });
+      assert.deepEqual(effect.request, { action: "set_value", ref: planned.ref, text: proposal });
       const card = await db.message.findFirstOrThrow({
         where: { runId, role: "bot" },
         orderBy: { seq: "desc" },

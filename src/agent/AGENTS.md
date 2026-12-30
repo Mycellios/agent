@@ -337,6 +337,9 @@
   are separate. Invalidate references on Stop, revocation, expiry or disconnect.
   Never substitute a sandbox, native relay, real file or command for the fixture.
   Run `node --import tsx scripts/verify-simulated-pc.ts` from `src/agent`.
+  Add `--web` for the native chat exercise or `--verify-web` for Chromium.
+  Keep both on loopback with a disposable account, outside the shipped app.
+  Recovery must refill only the draft, never restore access or resend it.
 
 - Native PC screen sharing (`specs/native-pc-screen/spec.md`) is a human-only
   route for an owned Mico. Negotiate it on the existing account Desktop relay.

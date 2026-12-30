@@ -10,11 +10,20 @@ import { createInterface } from "node:readline/promises";
 import { parseArgs, promisify } from "node:util";
 import EmbeddedPostgres from "embedded-postgres";
 
-const { values } = parseArgs({ options: { interactive: { type: "boolean" } } });
+const { values } = parseArgs({
+  options: {
+    interactive: { type: "boolean" },
+    web: { type: "boolean" },
+    "verify-web": { type: "boolean" },
+  },
+});
+assert.ok(Object.values(values).filter(Boolean).length <= 1, "Elige solo una modalidad de prueba.");
+const webMode = values.web || values["verify-web"];
 const interactive = values.interactive === true;
 const temporary = await mkdtemp(join(tmpdir(), "mico-simulated-pc-"));
 const key = () => randomBytes(32).toString("hex");
-const { PATH, SystemRoot, TMPDIR, TMP, TEMP } = process.env;
+const { PATH, SystemRoot, TMPDIR, TMP, TEMP, PLAYWRIGHT_BROWSERS_PATH, HOME, XDG_CACHE_HOME } =
+  process.env;
 process.env = {
   PATH,
   SystemRoot,
@@ -40,7 +49,26 @@ process.env = {
 const { freeLocalPort } = await import("../apps/api/src/desktop-local-server.js");
 const port = await freeLocalPort();
 const password = key();
-const postgres = new EmbeddedPostgres({
+// The embedded server has its own SIGINT/SIGTERM hook, which exits as soon
+// as stop() resolves. Join both shutdown paths so the chat finishes before
+// PostgreSQL, and the hook also waits for the private directory to disappear.
+let webDrained: Promise<void> | undefined;
+let finishDrain: (() => void) | undefined;
+class TemporaryDatabase extends EmbeddedPostgres {
+  private closing?: Promise<void>;
+
+  override stop() {
+    this.closing ??= this.disposeExercise();
+    return this.closing;
+  }
+
+  private async disposeExercise() {
+    await webDrained;
+    await super.stop();
+    await rm(temporary, { recursive: true, force: true, maxRetries: 3 });
+  }
+}
+const postgres = new TemporaryDatabase({
   databaseDir: join(temporary, "postgres"),
   port,
   user: "postgres",
@@ -53,12 +81,21 @@ const postgres = new EmbeddedPostgres({
   onLog: () => {},
   onError: () => {},
 });
-let started = false;
 try {
   console.log("Mycellios · Prueba local con un Mico en la nube y un PC simulado");
+  const assets = join(temporary, "web");
+  const web = webMode ? await import("../packages/testkit/src/cli/simulated-pc-web.js") : undefined;
+  if (web) {
+    const isolated = process.env;
+    try {
+      process.env = { ...isolated, MYCELLIOS_PROJECT_LOCAL: "1" };
+      await web.buildExample(process.cwd(), assets);
+    } finally {
+      process.env = isolated;
+    }
+  }
   await postgres.initialise();
   await postgres.start();
-  started = true;
   const owner = `postgresql://postgres:${password}@127.0.0.1:${port}/postgres`;
   const runtime = `postgresql://fixture_app:${key()}@127.0.0.1:${port}/postgres`;
   process.env.DATABASE_URL = runtime;
@@ -77,6 +114,7 @@ try {
   const { warning } = await provisionRuntimeRole(owner, runtime);
   assert.equal(warning, undefined);
   const { runSimulatedPcChat } = await import("../packages/testkit/src/cli/simulated-pc-chat.js");
+  const webPort = web ? await freeLocalPort() : 0;
   const terminal = interactive
     ? createInterface({ input: process.stdin, output: process.stdout })
     : undefined;
@@ -85,6 +123,42 @@ try {
   terminal?.on("close", () => stop.abort());
   try {
     await runSimulatedPcChat(runtime, {
+      web: web && {
+        serve: async (session) =>
+          web.serveExample(session, webPort, assets, async (origin, exercise) => {
+            if (values["verify-web"]) {
+              if (PLAYWRIGHT_BROWSERS_PATH)
+                process.env.PLAYWRIGHT_BROWSERS_PATH = PLAYWRIGHT_BROWSERS_PATH;
+              else if (process.platform === "linux" && HOME)
+                process.env.PLAYWRIGHT_BROWSERS_PATH = join(
+                  XDG_CACHE_HOME ?? join(HOME, ".cache"),
+                  "ms-playwright",
+                );
+              const { verifyExample } = await import(
+                "../packages/testkit/src/cli/simulated-pc-browser.js"
+              );
+              await verifyExample(origin, exercise);
+              return;
+            }
+            console.log(
+              `Abre el chat de prueba en ${origin}/ · Cierre en 15 minutos o con Ctrl+C.`,
+            );
+            webDrained = new Promise<void>((resolve) => {
+              finishDrain = resolve;
+            });
+            await new Promise<void>((resolve) => {
+              const done = () => {
+                clearTimeout(timer);
+                process.off("SIGINT", done);
+                process.off("SIGTERM", done);
+                resolve();
+              };
+              const timer = setTimeout(done, 15 * 60_000);
+              process.once("SIGINT", done);
+              process.once("SIGTERM", done);
+            });
+          }),
+      },
       report: console.log,
       question:
         terminal &&
@@ -107,6 +181,6 @@ try {
   }
   console.log("Prueba terminada. El PC simulado se ha cerrado.");
 } finally {
-  if (started) await postgres.stop();
-  await rm(temporary, { recursive: true, force: true, maxRetries: 3 });
+  finishDrain?.();
+  await postgres.stop();
 }
