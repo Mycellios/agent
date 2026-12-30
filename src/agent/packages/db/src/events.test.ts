@@ -1410,8 +1410,9 @@ describe("pauseRunForTakeover", () => {
 });
 
 describe("answerRunInput", () => {
-  it.each(["card", "composer", "script", "member", "reaction", "other bot", "shared"] as const)(
+  it.each(["card", "composer", "script", "member", "reaction", "other bot", "shared", "user", "follow_up"] as const)(
     "records only native private JGym answer provenance (%s)", async origin => {
+      const nativeTurn = origin === "user" || origin === "follow_up";
       const scope = { botId: origin === "other bot" ? "other" : gymBot, userId: "owner", spaceId: "space" };
       const question = { id: "ask", blocks: [{ kind: "ask", text: "Day?", status: "pending", gymAnswer: "card" }] };
       const tx = {
@@ -1420,7 +1421,7 @@ describe("answerRunInput", () => {
         micoScriptDelivery: { findFirst: async () => ({ ...scope, messageId: "source", threadId: "thread" }) },
         message: { findFirst: async () => question, findMany: async () => [question], update: vi.fn() },
         run: {
-          findFirst: async () => ({ ...scope, trigger: "webhook", sourceMessageId: "source",
+          findFirst: async () => ({ ...scope, trigger: nativeTurn ? origin : "webhook", sourceMessageId: "source",
             requestedByUserId: null, routineId: null, task: { prompt: "original" },
             thread: { ...scope, memberUserId: origin === "shared" ? "member" : null, groupId: null,
               taskBotId: null, externalConversationId: null, deleteAfter: null } }),
@@ -1446,7 +1447,7 @@ describe("answerRunInput", () => {
         })).toBe(true);
       }
       expect(tx.task.updateMany).toHaveBeenCalledWith(expect.objectContaining({
-        data: { prompt: "original\n\nDay?\nAnswer: Friday" },
+        data: { prompt: nativeTurn ? "Friday" : "original\n\nDay?\nAnswer: Friday" },
       }));
       expect(tx.event.create.mock.calls[0]![0].data.payload.gymAnswer)
         .toBe(origin === "card" || origin === "composer" ? origin : undefined);

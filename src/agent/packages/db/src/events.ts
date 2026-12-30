@@ -1326,7 +1326,7 @@ async function commitAnswerRunInput(
   const thread = run.thread;
   const gymAnswer = run.botId === gymBot && input.nativeAnswer && !input.script && !input.autoStart &&
     !input.dismiss && !input.clientNonce && !modelSwitch && !run.routineId && !run.requestedByUserId &&
-    run.sourceMessageId && ["webhook", "user", "follow_up"].includes(run.trigger) &&
+    run.sourceMessageId && run.trigger === "webhook" &&
     run.userId === input.answeredByUserId && thread?.userId === run.userId &&
     thread.spaceId === input.spaceId && thread.botId === gymBot && !thread.memberUserId &&
     !thread.deleteAfter && !thread.groupId && !thread.taskBotId && !thread.externalConversationId &&

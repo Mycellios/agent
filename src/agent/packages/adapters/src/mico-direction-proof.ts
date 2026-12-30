@@ -132,8 +132,7 @@ async function nativeAnswers(
     prompt = resumePrompt({ trigger, task: { prompt } }, ask.text, answer.resume);
     pairs.push(...answer.pairs);
   }
-  if (cursor !== receipts.length || (trigger === "webhook" && replies.size) ||
-      ((trigger === "webhook" || cursor) && prompt !== bound.prompt)) throw Error();
+  if (trigger !== "webhook" || cursor !== receipts.length || replies.size || prompt !== bound.prompt) throw Error();
   if (bound.clarifications && !isDeepStrictEqual(bound.clarifications, pairs)) throw Error();
   bound.clarifications = pairs;
 }
@@ -179,9 +178,9 @@ export async function gymOrigin(prisma: PrismaClient, context: AdapterContext, n
     if (name === verifyDelivery || !fromOwner(sourceMessage) || run.steeringMessages.some(item =>
         item.botId !== botId || item.userId !== userId ||
         (item.originTrigger !== null && item.originTrigger !== "queued_user") || !fromOwner(item.message))) throw Error();
-    if (run.task?.prompt !== bound.prompt) throw Error();
-    await nativeAnswers(prisma, bound, { botId, spaceId, runId }, bound.prompt, sourceMessage.seq);
-    if (context.signal.aborted) throw Error();
+    // A native turn resumes with just the answer (including voice, files and reactions).
+    // Script credentials can answer only their own delivery's source message.
+    if (run.task?.prompt !== bound.prompt || context.signal.aborted) throw Error();
     return ["owner", runId] as const;
   }
   if (run.trigger !== "webhook" || sourceMessage.botId !== null ||

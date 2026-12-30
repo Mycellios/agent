@@ -1,5 +1,5 @@
 import { formatUntrustedDeliveryPayload } from "@mycellios/core";
-import { bindGymRun, gymBot, verifyDelivery } from "./mico-direction-proof.js";
+import { bindGymRun, gymBot, gymOrigin, verifyDelivery } from "./mico-direction-proof.js";
 import { hash, generateKeyPairSync, verify } from "node:crypto";
 import { writeFileSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -226,6 +226,40 @@ function mcpFetch(
 }
 
 describe("MCP connector session cache", () => {
+  it.each([
+    ["user", "Here is a photo", true],
+    ["follow_up", "👍", false],
+    ["user", "Start the plan", false],
+    ["follow_up", "Voice reply", false],
+  ] as const)("preserves native JGym access after a private %s answer (%s)", async (trigger, prompt, attachment) => {
+    const tenant = { spaceId: "w1", userId: "u1", botId: gymBot };
+    const context = { ...tenant, runId: "run", operationId: "op", traceId: "trace", signal: new AbortController().signal };
+    const source = { seq: 1, role: "user", threadId: "main", authorUserId: null, botId: null,
+      blocks: [{ kind: "text", text: "Review my routine" }] };
+    const run = { trigger, task: { prompt }, threadId: "main", routineId: null, sourceMessageId: "source",
+      thread: { ...tenant, groupId: null, taskBotId: null, deleteAfter: null, memberUserId: null, externalConversationId: null },
+      sourceMessage: source, steeringMessages: [] };
+    const findFirst = vi.fn().mockResolvedValue(run);
+    const history = vi.fn().mockResolvedValue([
+      { id: "ask", role: "bot", botId: gymBot, threadId: "main", runId: "run", seq: 2,
+        blocks: [{ kind: "ask", text: "Continue?", status: "answered", answer: prompt,
+          ...(attachment ? { answerMessageId: "reply" } : {}) }] },
+      ...(attachment ? [{ ...source, id: "reply", seq: 3, runId: "run",
+        blocks: [{ kind: "text", text: prompt }, { kind: "file", name: "routine.jpg" }] }] : []),
+    ]);
+    const db = { run: { findFirst }, message: { findMany: history }, event: { findMany: async () => [] } } as never;
+    bindGymRun(context, { trigger, prompt, leaseOwner: "worker", leaseFence: 7, threadId: "main", sourceMessageId: "source" });
+    for (const tool of ["jarvis_jgym_read", "jarvis_jgym_mutate"]) {
+      expect(await gymOrigin(db, context, tool)).toEqual(["owner", "run"]);
+    }
+    expect(history).not.toHaveBeenCalled();
+    for (const changed of [{ task: { prompt: "different" } },
+      { steeringMessages: [{ ...tenant, originTrigger: "webhook", message: source }] }]) {
+      findFirst.mockResolvedValueOnce({ ...run, ...changed });
+      await expect(gymOrigin(db, context, "jarvis_jgym_mutate")).rejects.toThrow();
+    }
+  });
+
   it("binds JGym to the active owner turn or an exact main-chat receipt, keeping routines read-only", async () => {
     const dir = mkdtempSync(join(tmpdir(), "gym-proof-"));
     const file = join(dir, "worker.json");
