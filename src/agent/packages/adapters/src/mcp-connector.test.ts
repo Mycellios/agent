@@ -233,13 +233,13 @@ describe("MCP connector session cache", () => {
       receipts: [] as Record<string, unknown>[] };
     const tenant = { spaceId: "w1", userId: "u1", botId: gymBot };
     const main = {
-      trigger: "user", threadId: "main", routineId: null, sourceMessageId: "message", steeringMessages: [],
+      trigger: "user", task: { prompt: "hello" }, threadId: "main", routineId: null, sourceMessageId: "message", steeringMessages: [],
       thread: { ...tenant, groupId: null, taskBotId: null, deleteAfter: null, memberUserId: null, externalConversationId: null },
-      sourceMessage: { role: "user", threadId: "main", authorUserId: null, botId: null, blocks: [{ kind: "text", text: "hello" }] },
+      sourceMessage: { seq: 1, role: "user", threadId: "main", authorUserId: null, botId: null, blocks: [{ kind: "text", text: "hello" }] },
     };
     const text = "Edit <test> & &lt; only";
     const prompt = formatUntrustedDeliveryPayload("[Mico Script message]", { text });
-    const script = { ...main, trigger: "webhook", sourceMessage: { ...main.sourceMessage,
+    const script = { ...main, trigger: "webhook", task: { prompt }, sourceMessage: { ...main.sourceMessage,
       clientNonce: "mico-script:receipt", blocks: [{ kind: "text", text: prompt }] } };
     const delivery = { id: "receipt", keyDigest: "a".repeat(64),
       requestDigest: hash("sha256", JSON.stringify(["message", text, "main"])) };
@@ -251,6 +251,7 @@ describe("MCP connector session cache", () => {
     const connector = new McpConnector({
       botMcpServer: { findFirst: async () => ({ ...ASSIGNMENT, ...tenant, server }) },
       run: { findFirst: run }, micoScriptDelivery: { findFirst: receipt },
+      message: { findMany: async () => [] }, event: { findMany: async () => [] },
       secret: { findFirst: async () => ({ id: "test", ciphertext: "ref" }) },
     } as never, { load: async () => JSON.stringify(material) } as never, { network: TEST_NETWORK },
     { providerFor: async () => new StoredMcpOAuthProvider(SERVER.id, material as OAuthMaterial, async () => undefined) } as never);

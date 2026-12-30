@@ -3,7 +3,7 @@ import { runContinueJob } from "@mycellios/adapter-kit";
 import type { Actor, MessageBlock } from "@mycellios/contracts";
 import { callClientNonce } from "@mycellios/core";
 import type * as MessageQuoteModule from "@mycellios/core/message-quote";
-import type { PrismaClient } from "@mycellios/db";
+import { gymBot, type PrismaClient } from "@mycellios/db";
 import { describe, expect, it, vi } from "vitest";
 import { loadMessagePage } from "./thread-message-pages.js";
 import type { ThreadTarget } from "./thread-target.js";
@@ -1806,7 +1806,7 @@ describe("sendThreadMessage", () => {
     expect((await send({})).data).not.toHaveProperty("pcAwayBackup");
   });
 
-  it("wakes a waiting question on a free-text answer while the chat notification is pending", async () => {
+  it.each(["bot-1", gymBot])("wakes a waiting question on a free-text answer while the chat notification is pending (%s)", async botId => {
     const tx = {
       secret: { deleteMany: vi.fn(async () => ({ count: 0 })) },
       $queryRaw: vi.fn().mockResolvedValue([{ id: "thread-1" }]),
@@ -1845,7 +1845,10 @@ describe("sendThreadMessage", () => {
           .mockResolvedValue([
             { id: "run-waiting", taskId: "task-1", status: "waiting_input", trigger: "user" },
           ]),
-        findFirst: vi.fn().mockResolvedValue({ botId: "bot-1", userId: "user-1" }),
+        findFirst: vi.fn().mockResolvedValue({ botId, userId: "user-1", trigger: "user", sourceMessageId: "source",
+          requestedByUserId: null, routineId: null,
+          thread: { botId, userId: "user-1", spaceId: "workspace-1", taskBotId: null, memberUserId: null,
+            groupId: null, deleteAfter: null, externalConversationId: null } }),
         updateMany: vi.fn().mockResolvedValue({ count: 1 }),
         findUnique: vi.fn().mockResolvedValue({ status: "queued" }),
       },
@@ -1860,7 +1863,7 @@ describe("sendThreadMessage", () => {
     const actor = { spaceId: "workspace-1", userId: "user-1" } as Actor;
     const target = {
       kind: "bot",
-      botId: "bot-1",
+      botId,
       threadId: "thread-1",
       bot: { computer: null },
     } as ThreadTarget;
@@ -1878,6 +1881,7 @@ describe("sendThreadMessage", () => {
       {
         text: "Paris",
         clientNonce: "nonce-ask",
+        nativeComposer: botId === gymBot,
       },
     );
     try {
@@ -1901,6 +1905,11 @@ describe("sendThreadMessage", () => {
         data: { status: "queued" },
       }),
     );
+    if (botId === gymBot) expect(tx.event.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({ type: "thread.message.updated", payload: expect.objectContaining({
+        gymAnswer: "composer", blocks: [expect.objectContaining({ answer: "Paris", answerMessageId: "msg-1" })],
+      }) }),
+    });
     expect(tx.steeringMessage.create).not.toHaveBeenCalled();
     expect(tx.task.create).not.toHaveBeenCalled();
     expect(tx.event.create).toHaveBeenCalledWith({

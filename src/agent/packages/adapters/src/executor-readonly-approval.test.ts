@@ -192,7 +192,7 @@ function fixture({
   agentEngine?: string;
   /** Extra fields of the run row (its nonce, an earlier attempt's start, ...). */
   runFields?: Record<string, unknown>;
-  gym?: { prepareGym: McpConnector["prepareGym"]; server?: string; mixed?: boolean; connector?: McpConnector };
+  gym?: { original?: string; latest?: string; prepareGym: McpConnector["prepareGym"]; server?: string; mixed?: boolean; connector?: McpConnector };
   /** The Mico's own model provider (e.g. a model that lives on its PC). */
   botModelProvider?: string;
   botModelId?: string;
@@ -452,9 +452,12 @@ function fixture({
       findUnique: vi.fn(async () =>
         sourceRole ? { role: sourceRole, blocks: [{ kind: "text", text: prompt }], ...(botModelProvider ? { threadId: run.threadId } : {}), ...(chromeTabs?.sessionKey ? { browserSessionKey: chromeTabs.sessionKey } : {}) } : null,
       ),
-      findMany: vi.fn(async () => gym ? [{
+      findMany: vi.fn(async () => gym ? [...(gym.latest ? [{
+        id: "reply", role: "user", threadId: run.threadId, runId: run.id, seq: 4, createdAt: new Date(),
+        blocks: [{ kind: "text", text: gym.latest }],
+      }] : []), {
         id: run.sourceMessageId, role: "user", threadId: run.threadId, seq: 1, createdAt: new Date(),
-        blocks: [{ kind: "text", text: prompt }, ...(gym.mixed ? [{ kind: "text", text: "extra" }] : [])],
+        blocks: [{ kind: "text", text: gym.original ?? prompt }, ...(gym.mixed ? [{ kind: "text", text: "extra" }] : [])],
       }] : []),
       create: vi.fn(async ({ data }: { data: Record<string, unknown> }) => ({
         id: "message-1",
@@ -1067,61 +1070,126 @@ describe("connector read-only metadata and approval enforcement", () => {
       prompt, gym: { prepareGym: vi.fn(async () => scope) }, ...options,
     });
 
-    it("verifies a queued script over the assigned session before the model can preview", async () => {
-      const dir = mkdtempSync(join(tmpdir(), "gym-executor-"));
-      const file = join(dir, "worker.json");
-      const actor = { spaceId: "space-1", userId: "user-1", botId: gymBot };
-      const server = { id: "resource-1", ...actor, enabled: true, revision: 1, slug: "gym", secretId: "test",
-        transport: "streamable_http", endpoint: "https://gym.example.test/mcp" };
-      const assignment = { ...actor, server, serverId: server.id, allowAllTools: true, allowedTools: [] };
-      const delivery = { id: "receipt", keyDigest: "a".repeat(64),
-        requestDigest: hash("sha256", JSON.stringify(["message", text, "main"])) };
-      const connector = new McpConnector({
-        botMcpServer: { findFirst: async () => assignment, findMany: async () => [assignment] },
-        mcpServer: { findMany: async () => [], updateMany: async () => ({ count: 1 }) },
-        secret: { findFirst: async () => ({ id: "test", ciphertext: "ref" }) },
-        run: { findFirst: async () => ({
-          trigger: "webhook", routineId: null, threadId: "thread-1", sourceMessageId: "source-1",
-          thread: { ...actor, memberUserId: null, taskBotId: null, deleteAfter: null, groupId: null, externalConversationId: null },
-          sourceMessage: { role: "user", threadId: "thread-1", botId: null, authorUserId: null,
-            blocks: [{ kind: "text", text: prompt }], clientNonce: "mico-script:receipt" },
-          steeringMessages: [{ ...actor, messageId: "source-1", originTrigger: "webhook" }],
-        }) },
-        micoScriptDelivery: { findFirst: async () => delivery },
-      } as never, { load: async () => JSON.stringify({ oauth: { tokens: { access_token: "fixture-access-token" } } }) } as never,
-      {}, { providerFor: async () => ({}) } as never);
-      const connect = vi.spyOn(McpSession.prototype, "connectRemote").mockResolvedValue({ transport: "streamable-http", usedFallback: false });
-      const list = vi.spyOn(McpSession.prototype, "listTools").mockResolvedValue({
-        tools: ["jarvis_jgym_mutate", "jarvis_jgym_verify_delivery"].map(name => ({ name, inputSchema: { type: "object" as const } })),
-      });
-      const call = vi.spyOn(McpSession.prototype, "callTool").mockResolvedValueOnce({
-        content: [], structuredContent: { verified: true, deliveryId: delivery.id, runId: "run-1", access: "manage", canPropose: true },
-      }).mockResolvedValue({ content: [] });
-      try {
-        vi.stubEnv("MYCELLIOS_DIRECTION_SERVER_ID", server.id);
-        vi.stubEnv("MYCELLIOS_DIRECTION_CONFIG_FILE", file);
-        const { privateKey } = generateKeyPairSync("ed25519");
-        writeFileSync(file, JSON.stringify({ server: server.id, endpoint: server.endpoint, user: actor.userId,
-          connection: "fixture", privateKey: privateKey.export({ type: "pkcs8", format: "pem" }) }), { mode: 0o600 });
-        const f = setup({ name: "mcp__gym__jarvis_jgym_mutate", gym: { connector, prepareGym: connector.prepareGym.bind(connector) } });
-        f.setCalls([{ args: { dryRun: true }, executionId: "preview" }]);
-        await f.run();
-        expect(f.lastRequest()?.prompt).toContain("Verified owner request for JGym only");
-        expect(f.offeredTools()).not.toContain("mcp__gym__jarvis_jgym_verify_delivery");
-        expect(call.mock.calls.map(([name, args]) => [name, args])).toEqual([
-          ["jarvis_jgym_verify_delivery", {}], ["jarvis_jgym_mutate", { dryRun: true }],
-        ]);
-        expect(call.mock.invocationCallOrder[0]).toBeLessThan(f.runtimeRun.mock.invocationCallOrder[0]!);
-        expect(f.pauseRunForInput).not.toHaveBeenCalled();
-      } finally {
-        connect.mockRestore();
-        list.mockRestore();
-        call.mockRestore();
-        await connector.close();
-        vi.unstubAllEnvs();
-        rmSync(dir, { recursive: true, force: true });
-      }
-    });
+    it.each(["initial", "card", "composer", "both", "script", "changed", "origin", "suffix", "member", "order", "questionnaire"] as const)(
+      "verifies the exact queued script and native answers before preview and save (%s)", async mode => {
+        const questionnaire = mode === "questionnaire";
+        const answers = [{ questionId: "day", values: ["Friday"] }];
+        const card = { id: "ask1", seq: 2, role: "bot", botId: gymBot, blocks: [
+          { kind: "ask", status: "answered", text: "Day?", answer: questionnaire ? "Day?\nFriday" : "Friday",
+            ...(questionnaire ? { questions: [{ id: "day", question: "Day?", options: [] }], questionnaireAnswers: answers } : {}) },
+        ] };
+        const composer = { id: "ask2", seq: 3, role: "bot", botId: gymBot, blocks: [
+          { kind: "ask", status: "answered", text: "Time?", answer: "Noon", answerMessageId: "reply" },
+        ] };
+        const reply = { id: "reply", seq: 4, role: "user", botId: null, authorUserId: mode === "member" ? "member" : null,
+          clientNonce: "native", blocks: [{ kind: "text", text: mode === "changed" ? "Night" : "Noon" }] };
+        const hasCard = mode !== "composer" && mode !== "initial";
+        const hasComposer = mode !== "card" && mode !== "initial" && !questionnaire;
+        const messages: Array<Record<string, unknown>> = [...(hasCard ? [card] : []), ...(hasComposer ? [composer, reply] : [])]
+          .map(row => ({ ...row, threadId: "thread-1", runId: "run-1" }));
+        const updates: Array<{ payload: { messageId: string; role: string; blocks: unknown[]; gymAnswer?: string } }> = [
+          ...(hasCard ? [{ payload: { messageId: card.id, role: "bot", blocks: card.blocks,
+            ...(mode === "script" ? {} : { gymAnswer: "card" }) } }] : []),
+          ...(hasComposer ? [{ payload: { messageId: composer.id, role: "bot", blocks: composer.blocks,
+            gymAnswer: mode === "origin" ? "card" : "composer" } }] : []),
+        ];
+        if (mode === "order") updates.reverse();
+        const day = questionnaire ? JSON.stringify({ questionnaireAnswers: [{ ...answers[0], question: "Day?" }] }) : "Friday";
+        const resumed = prompt + (hasCard ? "\n\nDay?\nAnswer: " + day : "") +
+          (hasComposer ? "\n\nTime?\nAnswer: Noon" : "") + (mode === "suffix" ? " extra" : "");
+        const dir = mkdtempSync(join(tmpdir(), "gym-executor-"));
+        const file = join(dir, "worker.json");
+        const actor = { spaceId: "space-1", userId: "user-1", botId: gymBot };
+        const server = { id: "resource-1", ...actor, enabled: true, revision: 1, slug: "gym", secretId: "test",
+          transport: "streamable_http", endpoint: "https://gym.example.test/mcp" };
+        const assignment = { ...actor, server, serverId: server.id, allowAllTools: true, allowedTools: [] };
+        const delivery = { id: "receipt", keyDigest: "a".repeat(64),
+          requestDigest: hash("sha256", JSON.stringify(["message", text, "main"])) };
+        const connector = new McpConnector({
+          botMcpServer: { findFirst: async () => assignment, findMany: async () => [assignment] },
+          mcpServer: { findMany: async () => [], updateMany: async () => ({ count: 1 }) },
+          secret: { findFirst: async () => ({ id: "test", ciphertext: "ref" }) },
+          run: { findFirst: async () => ({
+            trigger: "webhook", task: { prompt: resumed }, routineId: null, threadId: "thread-1", sourceMessageId: "source-1",
+            thread: { ...actor, memberUserId: null, taskBotId: null, deleteAfter: null, groupId: null, externalConversationId: null },
+            sourceMessage: { seq: 1, role: "user", threadId: "thread-1", botId: null, authorUserId: null,
+              blocks: [{ kind: "text", text: prompt }], clientNonce: "mico-script:receipt" },
+            steeringMessages: [{ ...actor, messageId: "source-1", originTrigger: "webhook" }],
+          }) },
+          message: { findMany: async () => messages },
+          event: { findMany: async () => updates },
+          micoScriptDelivery: { findFirst: async () => delivery },
+        } as never, { load: async () => JSON.stringify({ oauth: { tokens: { access_token: "fixture-access-token" } } }) } as never,
+        {}, { providerFor: async () => ({}) } as never);
+        const connect = vi.spyOn(McpSession.prototype, "connectRemote").mockResolvedValue({ transport: "streamable-http", usedFallback: false });
+        const list = vi.spyOn(McpSession.prototype, "listTools").mockResolvedValue({
+          tools: ["jarvis_jgym_read", "jarvis_jgym_mutate", "jarvis_jgym_verify_delivery"].map(name => ({
+            name, inputSchema: { type: "object" as const }, annotations: { readOnlyHint: name === "jarvis_jgym_read" },
+          })),
+        });
+        const call = vi.spyOn(McpSession.prototype, "callTool").mockImplementation(async name => name === "jarvis_jgym_verify_delivery" ? {
+          content: [], structuredContent: { verified: true, deliveryId: delivery.id, runId: "run-1", access: "manage", canPropose: true },
+        } : { content: [] });
+        try {
+          vi.stubEnv("MYCELLIOS_DIRECTION_SERVER_ID", server.id);
+          vi.stubEnv("MYCELLIOS_DIRECTION_CONFIG_FILE", file);
+          const { privateKey } = generateKeyPairSync("ed25519");
+          writeFileSync(file, JSON.stringify({ server: server.id, endpoint: server.endpoint, user: actor.userId,
+            connection: "fixture", privateKey: privateKey.export({ type: "pkcs8", format: "pem" }) }), { mode: 0o600 });
+          const f = setup({ name: "mcp__gym__jarvis_jgym_mutate", prompt: resumed,
+            gym: { connector, original: prompt, latest: hasComposer ? "Noon" : undefined, prepareGym: connector.prepareGym.bind(connector) } });
+          const args = { dryRun: false, id: "plan" };
+          f.setCalls([
+            ...(mode === "both" ? [{ name: "mcp__gym__jarvis_jgym_read", args: {}, executionId: "read" }] : []),
+            { args: { dryRun: true }, executionId: "preview" },
+            ...(mode === "both" ? [{ args, executionId: "save" }] : []),
+          ]);
+          await f.run();
+          if (["script", "changed", "origin", "suffix", "member", "order"].includes(mode)) {
+            expect(f.lastRequest()?.prompt).not.toContain("Verified owner request for JGym only");
+            expect(call).not.toHaveBeenCalled();
+            return;
+          }
+          expect(f.lastRequest()?.prompt).toContain("Verified owner request for JGym only");
+          if (hasCard) expect(f.lastRequest()?.prompt).toContain(JSON.stringify({
+            question: "Day?", answer: questionnaire ? ["Friday"] : "Friday",
+          }));
+          if (hasComposer) expect(f.lastRequest()?.prompt).toContain("Noon");
+          expect(f.offeredTools()).not.toContain("mcp__gym__jarvis_jgym_verify_delivery");
+          expect(call.mock.calls.map(([name, args]) => [name, args])).toEqual([
+            ["jarvis_jgym_verify_delivery", {}],
+            ...(mode === "both" ? [["jarvis_jgym_read", {}]] : []),
+            ["jarvis_jgym_mutate", { dryRun: true }],
+          ]);
+          expect(call.mock.invocationCallOrder[0]).toBeLessThan(f.runtimeRun.mock.invocationCallOrder[0]!);
+          expect(f.pauseRunForInput).toHaveBeenCalledTimes(mode === "both" ? 1 : 0);
+          if (mode === "both") {
+            f.setCalls([{ args, executionId: "save" }]);
+            const effect = f.effects.find(item => item.status === "intended")!;
+            effect.status = "approved";
+            updates.push({ payload: { messageId: "approval", role: "bot", blocks: [{
+              kind: "ask", status: "answered", text: "Save?", answer: "allow", approvalEffectId: effect.id,
+              actions: [{ id: "allow", label: "Once" }, { id: "deny", label: "Deny" }],
+            }] } });
+            messages.push({ ...card, id: "approval", seq: 5, blocks: updates.at(-1)!.payload.blocks,
+              threadId: "thread-1", runId: "run-1" });
+            await f.run();
+            expect(effect.status).toBe("completed");
+            expect(call.mock.calls.filter(([name]) => name === "jarvis_jgym_verify_delivery")).toHaveLength(2);
+            expect(f.pauseRunForInput).toHaveBeenCalledOnce();
+            expect(call.mock.calls.filter(([name]) => name === "jarvis_jgym_mutate").map(([, value]) => value))
+              .toEqual([{ dryRun: true }, args]);
+          }
+        } finally {
+          connect.mockRestore();
+          list.mockRestore();
+          call.mockRestore();
+          await connector.close();
+          vi.unstubAllEnvs();
+          rmSync(dir, { recursive: true, force: true });
+        }
+      },
+    );
 
     it("retains the mandatory owner approval for a script save despite an allow rule", async () => {
       const f = setup({ rules: [{ effect: "always_allow", matchKind: "tool", matchValue: "jarvis_jgym_mutate" }] });

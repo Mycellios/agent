@@ -788,7 +788,7 @@ export class McpConnector implements ConnectorProvider {
     if (!run) return;
     const { trigger, prompt } = run;
     const serverId = process.env.MYCELLIOS_DIRECTION_SERVER_ID;
-    const text = trigger === "webhook" ? scriptDeliveryText(prompt) : undefined;
+    const text = trigger === "webhook" ? scriptDeliveryText(run.original ?? prompt) : undefined;
     if (!serverId || context.botId !== gymBot || !context.runId || context.signal.aborted ||
         (!text && trigger !== "user" && trigger !== "follow_up")) return;
     try {
@@ -835,6 +835,7 @@ export class McpConnector implements ConnectorProvider {
         }
         if (!scope.delivery) return;
       }
+      if (run.clarifications?.length) scope.clarifications = run.clarifications;
       bindGymScope(context, scope);
       return scope;
     } catch {

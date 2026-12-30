@@ -10,6 +10,7 @@ import type { PrismaClient } from "./client.js";
 import { CrossSpaceCommunicationBlockedError } from "./cross-space-communication.js";
 import {
   AnswerTooLongError,
+  gymBot,
   answerRunInput,
   answerWaitingRunWithTextInTransaction,
   appendEvent,
@@ -527,6 +528,15 @@ describe("finalizeRun", () => {
 });
 
 describe("followThreadEvents", () => {
+  it("keeps the server answer provenance out of the product stream", async () => {
+    const row = { ...event(0), type: "thread.message.updated", botId: gymBot,
+      payload: { messageId: "ask", gymAnswer: "card" } };
+    const stream = followThreadEvents({ event: { findMany: async () => [row] } } as unknown as PrismaClient,
+      row.threadId, -1);
+    expect((await stream.next()).value?.payload).toEqual({ messageId: "ask" });
+    await stream.return(undefined);
+  });
+
   it("does not lose a notification that arrives while querying", async () => {
     const fanout = new TestFanout();
     const findMany = vi
@@ -1400,6 +1410,49 @@ describe("pauseRunForTakeover", () => {
 });
 
 describe("answerRunInput", () => {
+  it.each(["card", "composer", "script", "member", "reaction", "other bot", "shared"] as const)(
+    "records only native private JGym answer provenance (%s)", async origin => {
+      const scope = { botId: origin === "other bot" ? "other" : gymBot, userId: "owner", spaceId: "space" };
+      const question = { id: "ask", blocks: [{ kind: "ask", text: "Day?", status: "pending", gymAnswer: "card" }] };
+      const tx = {
+        $queryRaw: vi.fn().mockResolvedValue([{ id: "thread" }]),
+        micoScriptToken: { findFirst: async () => ({ settings: {} }) },
+        micoScriptDelivery: { findFirst: async () => ({ ...scope, messageId: "source", threadId: "thread" }) },
+        message: { findFirst: async () => question, findMany: async () => [question], update: vi.fn() },
+        run: {
+          findFirst: async () => ({ ...scope, trigger: "webhook", sourceMessageId: "source",
+            requestedByUserId: null, routineId: null, task: { prompt: "original" },
+            thread: { ...scope, memberUserId: origin === "shared" ? "member" : null, groupId: null,
+              taskBotId: null, externalConversationId: null, deleteAfter: null } }),
+          updateMany: async () => ({ count: 1 }), findUnique: async () => ({ status: "queued" }),
+        },
+        task: { updateMany: vi.fn().mockResolvedValue({ count: 1 }) },
+        thread: { update: async () => ({ nextEventSeq: 4 }) },
+        event: { create: vi.fn(async ({ data }: { data: { payload: Record<string, unknown> } }) => data) },
+      };
+      const db = { $transaction: async (work: (client: typeof tx) => unknown) => work(tx) } as unknown as PrismaClient;
+      const input = { spaceId: scope.spaceId, threadId: "thread", runId: "run",
+        answeredByUserId: origin === "member" ? "member" : scope.userId, answer: "Friday" };
+      if (origin === "composer" || origin === "reaction") {
+        expect(await answerWaitingRunWithTextInTransaction(tx as never, {
+          ...input, ...(origin === "composer"
+            ? { nativeAnswer: "composer" as const, answerMessageId: "reply", beforeMessageSeq: 3 }
+            : { messageId: question.id }),
+        })).toBeTruthy();
+      } else {
+        expect(await answerRunInput(db, {
+          ...input, messageId: question.id, nativeAnswer: "card",
+          ...(origin === "script" ? { script: { credential: { ...scope, id: "token" }, deliveryId: "receipt" } } : {}),
+        })).toBe(true);
+      }
+      expect(tx.task.updateMany).toHaveBeenCalledWith(expect.objectContaining({
+        data: { prompt: "original\n\nDay?\nAnswer: Friday" },
+      }));
+      expect(tx.event.create.mock.calls[0]![0].data.payload.gymAnswer)
+        .toBe(origin === "card" || origin === "composer" ? origin : undefined);
+    },
+  );
+
   it("records answers against the original question IDs and resumes with structured values", async () => {
     const question = { kind: "ask", text: "Trip details", status: "pending", questions: [
       { id: "city", question: "Which city?", options: [] },
@@ -4891,17 +4944,17 @@ describe("answerRunInput plan card", () => {
     const tx = planTx(new Date(Date.now() - 1_000).toISOString());
     const prisma = { $transaction: vi.fn(async (callback: (client: typeof tx) => unknown) => callback(tx)) } as unknown as PrismaClient;
     await expect(answerRunInput(prisma, input)).resolves.toBe(true);
-    const prompt = (tx.task.updateMany.mock.calls[0]?.[0] as { data: { prompt: string } }).data.prompt;
+    const prompt = (tx.task.updateMany.mock.calls[0]?.[0] as { data: { prompt: string } } | undefined)?.data.prompt;
     expect(prompt).toContain("started by itself");
-    const blocks = (tx.message.update.mock.calls[0]?.[0] as { data: { blocks: Array<{ answer?: string; plan?: { autoStarted?: true } }> } }).data.blocks;
-    expect(blocks[0]).toMatchObject({ answer: "start", plan: { autoStarted: true } });
+    const blocks = (tx.message.update.mock.calls[0]?.[0] as { data: { blocks: Array<{ answer?: string; plan?: { autoStarted?: true } }> } } | undefined)?.data.blocks;
+    expect(blocks?.[0]).toMatchObject({ answer: "start", plan: { autoStarted: true } });
   });
 
   it("tells the Mico not to start when the user cancels", async () => {
     const tx = planTx(new Date(Date.now() + 60_000).toISOString());
     const prisma = { $transaction: vi.fn(async (callback: (client: typeof tx) => unknown) => callback(tx)) } as unknown as PrismaClient;
     await expect(answerRunInput(prisma, { ...input, answer: "cancel", autoStart: undefined })).resolves.toBe(true);
-    const prompt = (tx.task.updateMany.mock.calls[0]?.[0] as { data: { prompt: string } }).data.prompt;
+    const prompt = (tx.task.updateMany.mock.calls[0]?.[0] as { data: { prompt: string } } | undefined)?.data.prompt;
     expect(prompt).toContain("Do not start the work");
   });
 });

@@ -1,18 +1,22 @@
 import { hash, createPrivateKey, randomUUID, sign } from "node:crypto";
 import { readFileSync } from "node:fs";
+import { isDeepStrictEqual } from "node:util";
 import type { AdapterContext } from "@mycellios/adapter-kit";
-import { scriptDeliveryText } from "@mycellios/core";
-import type { PrismaClient } from "@mycellios/db";
+import { MessageBlock, QUESTION_SKIPPED, encodeQuestionnaireAnswers, readQuestionnaireAnswers } from "@mycellios/contracts";
+import { callIdFromClientNonce, isApprovalAskBlock, messageReaction, resolveAskChoice, scriptDeliveryText } from "@mycellios/core";
+import { gymBot, isOrdinaryMicoScriptQuestion, resumePrompt, type PrismaClient } from "@mycellios/db";
+
+export { gymBot };
 
 const tools = new Set(["jarvis_direction_read", "jarvis_tasks_create", "jarvis_tasks_transition"]);
 const gymReads = new Set(["jarvis_jgym_read", "jarvis_jgym_exercises"]);
-export const gymBot = "cmwt9a3hchxohy4v0wsr14hsx";
 export const verifyDelivery = "jarvis_jgym_verify_delivery";
 export const gymTools = new Set([...gymReads, "jarvis_jgym_inspect", "jarvis_jgym_propose", "jarvis_jgym_mutate"]);
 
 type GymRun = {
   leaseOwner: string; leaseFence: number; threadId: string; sourceMessageId: string;
-  trigger: string; prompt: string;
+  trigger: string; prompt: string; original?: string;
+  clarifications?: GymClarification[];
 };
 const active = new WeakMap<AdapterContext, GymRun>();
 export function bindGymRun(context: AdapterContext, run: GymRun) {
@@ -25,7 +29,10 @@ export function gymRun(context: AdapterContext) {
   return active.get(context);
 }
 
+type GymClarification = { question: string; answer: string | string[] };
+
 export type GymScope = {
+  clarifications?: GymClarification[];
   serverId: string; revision: number; allowed: string[];
   delivery?: { text: string; id: string; keyDigest: string; requestDigest: string };
 };
@@ -47,6 +54,90 @@ export function gymAction(
   if ((gymReads.has(route.toolName) || route.toolName === "jarvis_jgym_inspect") && readOnly === true) return "read";
 }
 
+// Replay the same prompt transformation as commitAnswerRunInput. An approval changes
+// its external effect, never the task prompt. Generated labels stay on the question side.
+function clarification(ask: Extract<MessageBlock, { kind: "ask" }>, composerText?: string) {
+  if (!isOrdinaryMicoScriptQuestion(ask) || ask.media || ask.appLaunch || ask.connector ||
+      ask.dismissed || !ask.answer?.trim() || ask.answer === QUESTION_SKIPPED) throw Error();
+  if (ask.questionnaireAnswers) {
+    if (!ask.questions) throw Error();
+    const entries = readQuestionnaireAnswers(composerText ?? encodeQuestionnaireAnswers(ask.questionnaireAnswers), ask.questions);
+    if (!entries || !isDeepStrictEqual(entries, ask.questionnaireAnswers)) throw Error();
+    const questionnaireAnswers = entries.map((entry, index) => ({ ...entry, question: ask.questions![index]!.question }));
+    if (ask.answer !== questionnaireAnswers.map(entry =>
+      `${entry.question}\n${entry.values.join("; ") || QUESTION_SKIPPED}`).join("\n\n")) throw Error();
+    return { resume: JSON.stringify({ questionnaireAnswers }),
+      pairs: questionnaireAnswers.map(({ question, values }) => ({ question, answer: values })) };
+  }
+  const choice = resolveAskChoice(composerText ?? ask.answer, ask.actions);
+  if ((choice && choice.id !== ask.answer) || (!choice && composerText !== undefined && composerText !== ask.answer)) throw Error();
+  return {
+    resume: choice ? `Selected choice ${choice.id}: ${choice.label}` : ask.answer,
+    pairs: [{ question: choice ? `${ask.text} (${choice.id}: ${choice.label})` : ask.text, answer: ask.answer }],
+  };
+}
+
+async function nativeAnswers(
+  prisma: PrismaClient, bound: GymRun, scope: { botId: string; spaceId: string; runId: string },
+  original: string, sourceSeq: number,
+) {
+  const { threadId, sourceMessageId, trigger } = bound;
+  const [messages, updates] = await Promise.all([
+    prisma.message.findMany({
+      where: { threadId, runId: scope.runId, role: { in: ["bot", "user"] } }, orderBy: { seq: "asc" },
+      select: { id: true, threadId: true, runId: true, role: true, seq: true, blocks: true,
+        botId: true, authorUserId: true, clientNonce: true, replyToMessageId: true },
+    }),
+    prisma.event.findMany({
+      where: { ...scope, threadId, type: "thread.message.updated" }, orderBy: { seq: "asc" },
+      select: { payload: true },
+    }),
+  ]);
+  const receipts = updates.flatMap(({ payload }) => {
+    if (!payload || typeof payload !== "object" || !("gymAnswer" in payload)) return [];
+    if (!("messageId" in payload) || !("blocks" in payload) || !("role" in payload) || payload.role !== "bot") throw Error();
+    return [payload];
+  });
+  let prompt = original;
+  let cursor = 0;
+  let lastSeq = sourceSeq;
+  const pairs: GymClarification[] = [];
+  const replies = new Map(messages.filter(row => row.role === "user" && row.id !== sourceMessageId)
+    .map(row => [row.id, row]));
+  for (const row of messages) {
+    if (row.runId !== scope.runId || row.threadId !== threadId) throw Error();
+    if (row.role !== "bot") continue;
+    const asks = MessageBlock.array().parse(row.blocks).filter(block => block.kind === "ask");
+    if (!asks.length) continue;
+    const ask = asks[0]!;
+    if (asks.length !== 1 || row.botId !== scope.botId || row.seq <= lastSeq || ask.status !== "answered") throw Error();
+    lastSeq = row.seq;
+    if (isApprovalAskBlock(ask)) continue;
+    const receipt = receipts[cursor++];
+    if (!receipt || receipt.messageId !== row.id || !isDeepStrictEqual(receipt.blocks, row.blocks) ||
+        receipt.gymAnswer !== (ask.answerMessageId ? "composer" : "card")) throw Error();
+    let text: string | undefined;
+    if (ask.answerMessageId) {
+      const reply = replies.get(ask.answerMessageId);
+      if (!reply || reply.seq <= lastSeq || reply.authorUserId !== null || reply.botId !== null ||
+          callIdFromClientNonce(reply.clientNonce) || reply.clientNonce?.startsWith("mico-script:")) throw Error();
+      const blocks = MessageBlock.array().parse(reply.blocks);
+      if (blocks.length !== 1 || blocks[0]?.kind !== "text" || !blocks[0].text.trim() ||
+          messageReaction({ role: reply.role, blocks, replyToMessageId: reply.replyToMessageId })) throw Error();
+      text = blocks[0].text.trim();
+      lastSeq = reply.seq;
+      replies.delete(reply.id);
+    }
+    const answer = clarification(ask, text);
+    prompt = resumePrompt({ trigger, task: { prompt } }, ask.text, answer.resume);
+    pairs.push(...answer.pairs);
+  }
+  if (cursor !== receipts.length || (trigger === "webhook" && replies.size) ||
+      ((trigger === "webhook" || cursor) && prompt !== bound.prompt)) throw Error();
+  if (bound.clarifications && !isDeepStrictEqual(bound.clarifications, pairs)) throw Error();
+  bound.clarifications = pairs;
+}
+
 // A shared OAuth connection identifies its owner, not the author of a turn.
 // Resolve the origin from the current lease, never a tool argument or message text.
 export async function gymOrigin(prisma: PrismaClient, context: AdapterContext, name: string) {
@@ -63,10 +154,10 @@ export async function gymOrigin(prisma: PrismaClient, context: AdapterContext, n
       bot: { archivedAt: null, userId, spaceId },
     },
     select: {
-      trigger: true, routineId: true, threadId: true, sourceMessageId: true,
+      trigger: true, routineId: true, threadId: true, sourceMessageId: true, task: { select: { prompt: true } },
       thread: { select: { botId: true, spaceId: true, userId: true, memberUserId: true,
         deleteAfter: true, groupId: true, taskBotId: true, externalConversationId: true } },
-      sourceMessage: { select: { role: true, threadId: true, authorUserId: true, botId: true, clientNonce: true, blocks: true } },
+      sourceMessage: { select: { seq: true, role: true, threadId: true, authorUserId: true, botId: true, clientNonce: true, blocks: true } },
       steeringMessages: { select: { messageId: true, originTrigger: true, botId: true, userId: true,
         message: { select: { role: true, threadId: true, authorUserId: true, botId: true, clientNonce: true, blocks: true } } } },
     },
@@ -75,11 +166,12 @@ export async function gymOrigin(prisma: PrismaClient, context: AdapterContext, n
   if (run.trigger === "routine" && run.routineId && gymReads.has(name))
     return ["routine", run.routineId] as const;
   const { thread, sourceMessage } = run;
-  if (!bound || run.routineId || thread.botId !== botId || thread.spaceId !== spaceId || thread.userId !== userId ||
+  if (!bound || run.trigger !== bound.trigger || run.threadId !== bound.threadId ||
+      run.sourceMessageId !== bound.sourceMessageId || run.routineId || thread.botId !== botId || thread.spaceId !== spaceId || thread.userId !== userId ||
       thread.memberUserId || thread.deleteAfter || thread.groupId || thread.taskBotId || thread.externalConversationId ||
       !run.sourceMessageId || sourceMessage?.threadId !== run.threadId || sourceMessage.role !== "user" ||
       sourceMessage.authorUserId !== null) throw Error();
-  const fromOwner = (message: NonNullable<typeof sourceMessage>) => message.role === "user" &&
+  const fromOwner = (message: Omit<NonNullable<typeof sourceMessage>, "seq">) => message.role === "user" &&
     message.threadId === run.threadId && message.authorUserId === null && message.botId === null &&
     !message.clientNonce?.startsWith("mico-script:") && Array.isArray(message.blocks) &&
     !message.blocks.some(block => block && typeof block === "object" && "kind" in block && block.kind === "channel_message");
@@ -87,6 +179,9 @@ export async function gymOrigin(prisma: PrismaClient, context: AdapterContext, n
     if (name === verifyDelivery || !fromOwner(sourceMessage) || run.steeringMessages.some(item =>
         item.botId !== botId || item.userId !== userId ||
         (item.originTrigger !== null && item.originTrigger !== "queued_user") || !fromOwner(item.message))) throw Error();
+    if (run.task?.prompt !== bound.prompt) throw Error();
+    await nativeAnswers(prisma, bound, { botId, spaceId, runId }, bound.prompt, sourceMessage.seq);
+    if (context.signal.aborted) throw Error();
     return ["owner", runId] as const;
   }
   if (run.trigger !== "webhook" || sourceMessage.botId !== null ||
@@ -94,9 +189,11 @@ export async function gymOrigin(prisma: PrismaClient, context: AdapterContext, n
       run.steeringMessages.some(item => item.messageId !== run.sourceMessageId ||
         item.originTrigger !== "webhook" || item.botId !== botId || item.userId !== userId)) throw Error();
   const block = sourceMessage.blocks[0];
-  const text = scriptDeliveryText(bound.prompt);
+  const original = bound.original ?? bound.prompt;
+  const text = scriptDeliveryText(original);
   if (!text || !block || typeof block !== "object" || !("kind" in block) || block.kind !== "text" ||
-      !("text" in block) || block.text !== bound.prompt) throw Error();
+      !("text" in block) || block.text !== original || run.task?.prompt !== bound.prompt) throw Error();
+  await nativeAnswers(prisma, bound, { botId, spaceId, runId }, original, sourceMessage.seq);
   const delivery = await prisma.micoScriptDelivery.findFirst({
     where: { ...scope, messageId: run.sourceMessageId, threadId: run.threadId, kind: "message", routineId: null },
     select: { id: true, keyDigest: true, requestDigest: true },
