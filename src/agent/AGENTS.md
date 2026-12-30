@@ -5020,7 +5020,7 @@ tenant-scoped ownership checks and two isolated SecretStore instances. Never
 derive trust from a model or message token. Check centinela-pre-issuer.test.ts.
 Keep listenPreOwner and preOwnerRegistry on separate private PRE processes with pinned mutual TLS. Never mount the owner listener in the public API.
 Use startPreOwnerSource and startPreOwnerAccounts in separate private supervisors with launcher-authenticated fd 3. Keep mountPreOwnerSource and mountPreOwnerAccounts as lower-level wiring. Propagate Stop and withdrawal. Check centinela-pre-owner-channel.test.ts for port delivery.
-Keep scripts/qa_pre_owner_launcher.py private to trusted Linux custody. Use independently pinned supervisor bundles and distinct service identities. Run qa_pre_owner_launcher_test.py only inside a disposable offline container.
+Keep scripts/qa_pre_owner_launcher.py private to trusted Linux custody. Use independently pinned supervisor bundles and distinct service identities. Use the authenticated grantDigest and a single persistent custody directory across restarts. Run qa_pre_owner_launcher_test.py only inside a disposable offline container.
 Keep attestPreOwner on the authoritative Mycellios side only. verifyPreOwnerNow
 uses a fresh signed challenge per operation. Never mount these capabilities or
 copy bot rows into the isolated PRE account database.
