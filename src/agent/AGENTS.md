@@ -5054,6 +5054,9 @@ Prepare enrollment only in the private administrator process with authenticated
 owner approval for the exact grant and independent issuer and reviewer key pins.
 Use previewOwnerEnrollment for private read-only inspection of the canonical grant
 on the same-origin GET /private/centinela-pre/preview in privatePreApprovalRouter.
+Serve the confirmation page only at /private/centinela-pre/confirmar on that
+private router. Require a fresh owner session for the document, preview and
+decision. Do not embed the grant in HTML or retry an uncertain decision.
 Never mount it on the public API or use a preview as a decision.
 Keep approvePreEnrollment private to the PRE account service. Require a fresh
 owner session and an explicit same-origin decision. Never forward session cookies.

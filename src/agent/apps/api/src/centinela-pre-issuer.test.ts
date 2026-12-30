@@ -363,6 +363,52 @@ it("mounts no login or public routes and retains the approved record only in the
   expect(retain).toHaveBeenCalledTimes(1);
 });
 
+it("shows only the signed-in owner's private confirmation document without embedding the grant", async () => {
+  const { accounts, grant, retain, getSession, session } = await routerFixture();
+  const stop = new AbortController();
+  const router = await privatePreApprovalRouter({ ...accounts, stop: stop.signal }, grant);
+  const url = `${accounts.origin}/private/centinela-pre/confirmar`;
+  const headers = {
+    "sec-fetch-site": "none",
+    "sec-fetch-mode": "navigate",
+    "sec-fetch-dest": "document",
+    cookie: "fixture=1",
+  };
+  const open = (extra: Record<string, string> = {}) =>
+    router.request(url, { headers: { ...headers, ...extra } });
+  for (const extra of [
+    { "sec-fetch-site": "cross-site" },
+    { "sec-fetch-mode": "cors" },
+    { "sec-fetch-dest": "iframe" },
+    { authorization: "fixture" },
+    { cookie: "" },
+  ]) {
+    expect((await open(extra)).status).toBe(403);
+  }
+  expect((await router.request(`${url}?digest=untrusted`, { headers })).status).toBe(403);
+  expect(getSession).not.toHaveBeenCalled();
+  const first = await open();
+  expect(first.status).toBe(200);
+  expect(first.headers.get("content-type")).toContain("text/html");
+  expect(first.headers.get("cache-control")).toContain("no-store");
+  const policy = first.headers.get("content-security-policy");
+  expect(policy).toContain("frame-ancestors 'none'");
+  expect(policy).toContain("connect-src 'self'");
+  expect(policy).not.toContain("unsafe-inline");
+  const page = await first.text();
+  expect(page).not.toContain(grant.issuerKey);
+  expect(page).not.toContain(grant.generation);
+  expect(page).not.toContain("fixture=1");
+  const second = await open({ "sec-fetch-site": "same-origin" });
+  expect(second.status).toBe(200);
+  expect(second.headers.get("content-security-policy")).not.toBe(policy);
+  session.session.createdAt = new Date(Date.now() - 120000);
+  expect((await open()).status).toBe(403);
+  stop.abort();
+  expect((await open()).status).toBe(403);
+  expect(retain).not.toHaveBeenCalled();
+});
+
 it("serves only the exact private preview without retaining or consuming the decision", async () => {
   const { accounts, grant, grantData, getSession, retain, request, context } =
     await routerFixture();

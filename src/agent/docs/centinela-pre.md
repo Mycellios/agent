@@ -312,6 +312,15 @@ registros. El router privado de cuentas ofrece esta lectura en
 origen. Devuelve únicamente `grant` y `grantDigest` con caché prohibida.
 La lectura no consume la decisión ni retiene el alta.
 
+En el mismo origen privado, abrir `/private/centinela-pre/confirmar` desde
+una ventana principal después de iniciar sesión. Esta página de administración
+no ofrece una vía de acceso ni de registro. El documento exige una sesión
+reciente del titular. La página recupera la propuesta mediante la vista previa,
+coteja su huella y muestra los campos completos. La caducidad de la sesión o
+de la propuesta retira los datos y la opción de confirmar. Cancelar no envía
+una decisión. Si la respuesta se pierde, comprobar la retención administrativa
+antes de volver a intentarlo.
+
 El titular confirma expresamente esa propuesta mediante la acción
 `centinela-pre-enroll` y su `grantDigest`. Si cambia algún dato, volver a
 mostrar la propuesta. El servicio comprueba de nuevo la sesión y la titularidad,
