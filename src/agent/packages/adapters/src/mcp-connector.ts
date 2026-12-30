@@ -1,8 +1,9 @@
 import { centinelaAdvisory, centinelaAdvisoryEndpointSha256 } from "./centinela-review.js";
 import { setTimeout as delay } from "node:timers/promises";
 import { scriptDeliveryText } from "@mycellios/core";
-import { bindGymScope, checkDirectionServer, directionProof, gymBot, gymOrigin, gymRun, gymTools, verifyDelivery, type GymScope } from "./mico-direction-proof.js";
+import { bindGymScope, checkDirectionServer, directionProof, gymBot, gymOrigin, gymRun, gymServerId, gymTools, privateGymAssignment, verifyDelivery, type GymScope } from "./mico-direction-proof.js";
 import { hash } from "node:crypto";
+import { isDeepStrictEqual } from "node:util";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -70,6 +71,8 @@ import type { McpServerHealthUpdate } from "./mcp-server-health.js";
 import { recordMcpServerHealth } from "./mcp-server-health.js";
 import { isAllowedStdioCommand, McpSession } from "./mcp-transport.js";
 import type { RemoteTransportDependencies } from "./remote-mcp.js";
+
+type PrivateGymAssignment = Awaited<ReturnType<typeof privateGymAssignment>>;
 
 type SessionEntry = {
   session: McpSession;
@@ -380,6 +383,7 @@ function withSource<T>(source: AdapterContext, context: AdapterContext, work: ()
 }
 
 export class McpConnector implements ConnectorProvider {
+  private readonly oauthSessions = new WeakMap<McpSession, { endpoint: string; previousId?: string }>();
   private readonly sessions = new Map<string, SessionEntry>();
   private readonly connecting = new Map<string, PendingSession>();
   private readonly probes = new Map<string, Promise<McpServerHealthUpdate>>();
@@ -516,6 +520,43 @@ export class McpConnector implements ConnectorProvider {
     }));
   }
 
+  private gymRoute() {
+    const main = process.env.MYCELLIOS_DIRECTION_SERVER_ID;
+    if (!main) return;
+    try {
+      const id = gymServerId();
+      return { id, dedicated: id !== main };
+    } catch {
+      return { id: null, dedicated: false };
+    }
+  }
+
+  private validatePrivateOAuth(
+    assignment: PrivateGymAssignment | { inherited: boolean },
+    current: PrivateGymAssignment | undefined,
+    context: AdapterContext,
+    session: McpSession,
+  ) {
+    if (!current || "inherited" in assignment) return false;
+    const { server } = assignment;
+    const entry = this.sessions.get(this.sessionKey(server, context));
+    const oauth = this.oauthSessions.get(session);
+    const material = entry?.material;
+    if (assignment.id !== current.id || !isDeepStrictEqual(assignment.updatedAt, current.updatedAt) ||
+        assignment.allowAllTools !== current.allowAllTools ||
+        !isDeepStrictEqual(assignment.allowedTools, current.allowedTools) ||
+        server.revision !== current.server.revision || server.endpoint !== current.server.endpoint ||
+        entry?.session !== session || entry.revision !== server.revision ||
+        !oauth || oauth.endpoint !== server.endpoint || entry.recordId !== current.server.secretId ||
+        (server.secretId !== entry.recordId && server.secretId !== oauth.previousId) ||
+        material?.secret || Object.keys(material?.headers ?? {}).some(key => key.toLowerCase() === "authorization") ||
+        !material?.oauth?.tokens?.access_token?.trim()) return false;
+    // Advance only the request's snapshot for receipt polling and session-expiry retries.
+    // A different record is valid only across this session's committed broker callback.
+    server.secretId = current.server.secretId;
+    return true;
+  }
+
   private async authorizedTools(context: AdapterContext): Promise<ConnectorTool[]> {
     if (!context.botId) return [];
     const assigned = await this.prisma.botMcpServer.findMany({
@@ -535,12 +576,19 @@ export class McpConnector implements ConnectorProvider {
     // Per server, how long its tools took and how they came: reused list (cached), a fresh
     // tools/list (listed), a server in backoff or still installing (skipped), or a failure.
     const serverMarks: string[] = [];
+    const gym = this.gymRoute();
     const authorizedAssignments = [];
     for (const assignment of assignments) {
       // Keep the override in the shared-server exclusion list above, but do
       // not open a connection, refresh credentials or list tools for this Mico.
       if (!assignment.allowAllTools &&
           (!Array.isArray(assignment.allowedTools) || assignment.allowedTools.length === 0)) continue;
+      if (gym?.dedicated && gym.id && assignment.serverId === gym.id) {
+        try {
+          authorizedAssignments.push(await privateGymAssignment(this.prisma, context, gym.id));
+        } catch { /* Never discover a shared or invalid private assignment. */ }
+        continue;
+      }
       if (assignment.server.networkId) {
         try {
           if (!this.options.tailnets) continue;
@@ -599,6 +647,14 @@ export class McpConnector implements ConnectorProvider {
             // (credential digest, which reads the secret store) and, past the window, a new
             // tools/list run behind it, so a rotated credential or a changed list reaches the
             // next turn. Running a tool still checks the session before every call.
+            const dedicated = gym?.dedicated && gym.id === server.id;
+            const recheck = async (session: McpSession) => this.validatePrivateOAuth(assignment,
+              await privateGymAssignment(this.prisma, context, server.id).catch(() => undefined), context, session);
+            const connected = dedicated ? this.sessions.get(key) : undefined;
+            // Discovery may have read its assignment before preparation finished renewing.
+            if (connected && connected.recordId !== server.secretId &&
+                this.oauthSessions.get(connected.session)?.previousId === server.secretId &&
+                !(await recheck(connected.session))) return [];
             const ready = this.reusableListing(key, server, ttl);
             if (ready) {
               entry = ready;
@@ -621,6 +677,7 @@ export class McpConnector implements ConnectorProvider {
               }),
               this.options.discoveryTimeoutMs ?? DEFAULT_MCP_DISCOVERY_TIMEOUT_MS,
             );
+            if (dedicated && (!entry || !(await recheck(entry.session)))) return [];
             this.discoveryBackoff.delete(key);
             this.unavailable.delete(key);
             mark(reused ? "cached" : "listed");
@@ -642,6 +699,8 @@ export class McpConnector implements ConnectorProvider {
                   // could create an invalid model tool. Omit a credential-bearing
                   // definition instead, while keeping its server assignment intact.
                   tool.name !== verifyDelivery &&
+                  (gymTools.has(tool.name) ? !gym || gym.id === assignment.serverId
+                    : !gym?.dedicated || gym.id !== assignment.serverId) &&
                   !containsSecret({ name: tool.name, inputSchema: tool.inputSchema }, visibleSecrets) &&
                   (assignment.allowAllTools ||
                     (assignment.allowedTools as unknown[]).includes(tool.name)),
@@ -781,27 +840,34 @@ export class McpConnector implements ConnectorProvider {
     })) ?? (await this.sharedConnectors(context, { serverId }))[0];
   }
 
-  // A local owner turn needs no network preflight. A script must first match
-  // a Jarvis submission, using the same assigned server and OAuth as execution.
+  // Dedicated owner turns also require a live OAuth session. A script must
+  // first match a Jarvis submission on the same server used for execution.
   async prepareGym(context: AdapterContext): Promise<GymScope | undefined> {
     const run = gymRun(context);
     if (!run) return;
     const { trigger, prompt } = run;
-    const serverId = process.env.MYCELLIOS_DIRECTION_SERVER_ID;
+    const gym = this.gymRoute();
+    const serverId = gym?.id;
     const text = trigger === "webhook" ? scriptDeliveryText(run.original ?? prompt) : undefined;
-    if (!serverId || context.botId !== gymBot || !context.runId || context.signal.aborted ||
+    if (!gym || !serverId || context.botId !== gymBot || !context.runId || context.signal.aborted ||
         (!text && trigger !== "user" && trigger !== "follow_up")) return;
     try {
-      const assignment = await this.assignment(context, serverId);
+      const assignment = gym.dedicated ? await privateGymAssignment(this.prisma, context, serverId)
+        : await this.assignment(context, serverId);
       if (!assignment || ("inherited" in assignment && assignment.inherited)) return;
       const { server, allowedTools, allowAllTools } = assignment;
       if (server.id !== serverId || !server.enabled || server.userId !== context.userId ||
           server.spaceId !== context.spaceId || server.transport !== "streamable_http") return;
       const allowed = [...gymTools].filter(name => allowAllTools || (Array.isArray(allowedTools) && allowedTools.includes(name)));
       if (!allowed.length) return;
+      if (gym.dedicated && text && !allowAllTools &&
+          (!Array.isArray(allowedTools) || !allowedTools.includes(verifyDelivery))) return;
       checkDirectionServer(server, context);
       const scope: GymScope = { serverId, revision: server.revision, allowed };
       if (!text) {
+        if (gym.dedicated && !(await this.withSession(server, context, async session =>
+          this.validatePrivateOAuth(assignment, await privateGymAssignment(this.prisma, context, serverId),
+            context, session)))) return;
         if ((await gymOrigin(this.prisma, context, "owner"))[0] !== "owner") return;
       } else {
         if (!this.oauth) return;
@@ -809,7 +875,8 @@ export class McpConnector implements ConnectorProvider {
           const outcome = await this.withSession(server, context, async session => {
             const entry = this.sessions.get(this.sessionKey(server, context));
             if (entry?.session !== session || !entry.material?.oauth?.tokens?.access_token) return;
-            const proof = await directionProof(server, context, verifyDelivery, {}, this.prisma);
+            const proof = await directionProof(server, context, verifyDelivery, {}, this.prisma,
+              current => this.validatePrivateOAuth(assignment, current, context, session));
             if (proof?.turn?.[0] !== "script") return;
             const [, id, runId, keyDigest, requestDigest] = proof.turn;
             const result = await session.callTool(verifyDelivery, {}, {
@@ -869,7 +936,21 @@ export class McpConnector implements ConnectorProvider {
       yield { type: "error", message: "MCP tools require a bot context" };
       return;
     }
-    const assignment = await this.assignment(context, call.route.resourceId);
+    const gym = this.gymRoute();
+    const dedicated = gym?.dedicated && gym.id === call.route.resourceId;
+    const isGym = gymTools.has(call.route.toolName);
+    if ((isGym && gym && gym.id !== call.route.resourceId) || (dedicated && !isGym)) {
+      yield { type: "error", message: "Direction identity unavailable" };
+      return;
+    }
+    const assignment = dedicated
+      ? await privateGymAssignment(this.prisma, context, call.route.resourceId).catch(() => undefined)
+      : await this.assignment(context, call.route.resourceId);
+    if (isGym && gym && (!assignment || assignment.server.id !== call.route.resourceId ||
+        (dedicated && assignment.server.revision !== call.route.resourceRevision))) {
+      yield { type: "error", message: "Direction identity unavailable" };
+      return;
+    }
     const source = assignment ? connectorSource(assignment, context) : context;
     if (assignment && !assignment.allowAllTools &&
         (!Array.isArray(assignment.allowedTools) || assignment.allowedTools.length === 0)) {
@@ -925,7 +1006,8 @@ export class McpConnector implements ConnectorProvider {
       const invoke = () => this.withSession(assignment.server, source, async (session) => {
         material = this.sessions.get(sessionKey)?.material;
         launchSecrets = this.sessions.get(sessionKey)?.launchSecrets ?? [];
-        const proof = await directionProof(assignment.server, context, toolName, call.args, this.prisma);
+        const proof = await directionProof(assignment.server, context, toolName, call.args, this.prisma,
+          current => Boolean(dedicated) && this.validatePrivateOAuth(assignment, current, context, session));
         if (proof?.turn?.[0] === "script" && !material?.oauth?.tokens?.access_token)
           throw new Error("Direction identity unavailable");
         return session.callTool(toolName, call.args, {
@@ -1434,6 +1516,8 @@ export class McpConnector implements ConnectorProvider {
       const args = Array.isArray(server.args) ? server.args.map(String) : [];
       const env = { ...(material.env ?? {}) };
       const onPersisted = (record: { id: string; ref: string; material: OAuthMaterial }) => {
+        const oauth = this.oauthSessions.get(session);
+        if (oauth && recordId !== undefined && recordId !== record.id) oauth.previousId = recordId;
         ref = record.ref;
         recordId = record.id;
         digest = credentialDigest(JSON.stringify(record.material));
@@ -1563,7 +1647,8 @@ export class McpConnector implements ConnectorProvider {
         if (!server.endpoint) throw new Error("MCP endpoint is required");
         const endpoint = new URL(server.endpoint);
         const localHttp = endpoint.protocol === "http:" && isLocalMcpHost(endpoint.hostname);
-        const allowPrivateEndpoint = Boolean(server.networkId) || this.options.allowPrivateEndpoint === true;
+        const allowPrivateEndpoint = Boolean(server.networkId) ||
+          (this.options.allowPrivateEndpoint === true && (server.id === process.env.MYCELLIOS_DIRECTION_SERVER_ID || this.gymRoute()?.id !== server.id));
         const network = server.networkId
           ? await this.options.tailnets!.transport(server.networkId, context, server)
           : this.options.network;
@@ -1571,6 +1656,8 @@ export class McpConnector implements ConnectorProvider {
           !localHttp && this.oauth
             ? await this.oauth.providerFor(server, context, loaded, onPersisted)
             : undefined;
+        if (authProvider && !allowPrivateEndpoint && server.transport === "streamable_http")
+          this.oauthSessions.set(session, { endpoint: server.endpoint });
         const staticToken = material.secret
           ? material.secret.startsWith("Bearer ")
             ? material.secret

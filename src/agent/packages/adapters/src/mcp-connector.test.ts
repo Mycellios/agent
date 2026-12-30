@@ -11,8 +11,7 @@ import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
 import { TemporaryMcpFailure } from "./connector-safety.js";
 import { InfisicalSecretStore } from "./infisical-secret-store.js";
 import { allowlistDrift, McpConnector } from "./mcp-connector.js";
-import type { McpOAuthBroker, OAuthMaterial } from "./mcp-oauth.js";
-import { StoredMcpOAuthProvider } from "./mcp-oauth.js";
+import { McpOAuthBroker, type OAuthMaterial, StoredMcpOAuthProvider } from "./mcp-oauth.js";
 import { McpSession } from "./mcp-transport.js";
 import { InMemoryRealtimeFanout } from "./realtime.js";
 import { migrateSecrets } from "./secret-migration.js";
@@ -260,10 +259,118 @@ describe("MCP connector session cache", () => {
     }
   });
 
-  it("binds JGym to the active owner turn or an exact main-chat receipt, keeping routines read-only", async () => {
+  it.each([
+    ["user", "renew"], ["webhook", "renew"], ["user", "foreign"], ["webhook", "owner"],
+    ["webhook", "swap"], ["user", "permissions"], ["webhook", "replacement"],
+  ] as const)("rechecks private JGym after cold OAuth refresh (%s, %s)", async (trigger, change) => {
+    const tenant = { spaceId: "w1", userId: "u1", botId: gymBot };
+    const context = { ...tenant, runId: "run", operationId: "op", traceId: "trace", signal: new AbortController().signal };
+    const text = "Read my training";
+    const script = trigger === "webhook";
+    const prompt = script ? formatUntrustedDeliveryPayload("[Mico Script message]", { text }) : text;
+    const turn = { trigger, prompt, threadId: "main", sourceMessageId: "message" };
+    bindGymRun(context, { ...turn, leaseOwner: "worker", leaseFence: 7 });
+    const run = { ...turn, task: { prompt }, thread: tenant, steeringMessages: [], routineId: null,
+      sourceMessage: { seq: 1, role: "user", threadId: "main", authorUserId: null, botId: null,
+        clientNonce: script ? "mico-script:receipt" : null, blocks: [{ kind: "text", text: prompt }] } };
+    const delivery = { id: "receipt", keyDigest: "a".repeat(64),
+      requestDigest: hash("sha256", JSON.stringify(["message", text, "main"])) };
+    const read = "jarvis_jgym_read";
+    const server = { ...SERVER, spaceId: "w1", userId: "u1", enabled: true, secretId: "old",
+      networkId: null, allMicos: false, accountWide: false };
+    const assignment = { ...ASSIGNMENT, ...tenant, id: "assignment", server, allowAllTools: false,
+      allowedTools: [read, verifyDelivery] };
+    const issuer = "https://auth.example.test";
+    const stored = new Map([["old", JSON.stringify({ oauth: {
+      tokens: { token_type: "Bearer", access_token: "expired-token", refresh_token: "old-refresh", expires_in: 60 },
+      obtainedAt: 0, clientInformation: { client_id: "client" },
+      discoveryState: { authorizationServerUrl: issuer, authorizationServerMetadata: {
+        issuer, authorization_endpoint: issuer + "/authorize", token_endpoint: issuer + "/token",
+        response_types_supported: ["code"],
+      }, resourceMetadata: { resource: SERVER.endpoint, authorization_servers: [issuer] } },
+    } })]]);
+    const secrets = {
+      load: async (ref: string) => stored.get(ref),
+      put: async (value: string) => {
+        stored.set("renewed", value);
+        return { id: "renewed", ciphertext: "renewed" };
+      },
+    };
+    const tables = {
+      botMcpServer: { findMany: async () => [structuredClone(assignment)] },
+      run: { findFirst: async () => run }, micoScriptDelivery: { findFirst: async () => delivery },
+      message: { findMany: async () => [] }, event: { findMany: async () => [] },
+      mcpServer: { findMany: async () => [], findFirst: async () => ({ ...server }), updateMany: async () => ({ count: 1 }) },
+      secret: { findFirst: async ({ where }: { where: { id: string } }) =>
+        where.id === server.secretId ? { id: where.id, ciphertext: where.id } : null,
+        create: async () => ({}), deleteMany: async () => ({ count: 1 }) },
+    };
+    const db = { ...tables, $transaction: async (commit: (tx: unknown) => Promise<unknown>) => {
+      let next = server.secretId;
+      const result = await commit({ ...tables, $executeRaw: async () => 1, $queryRaw: async () => [],
+        mcpServer: { ...tables.mcpServer, update: async ({ data }: { data: { secretId: string } }) => {
+          next = data.secretId;
+        } } });
+      // Commit before the real broker notifies its provider. Every caller holds a separate snapshot.
+      server.secretId = change === "swap" ? "external" : next;
+      if (change === "foreign") assignment.botId = "other";
+      if (change === "owner") server.userId = "other";
+      if (change === "permissions") assignment.allowedTools = [verifyDelivery];
+      if (change === "replacement") assignment.id = "other";
+      return result;
+    } };
+    const state = { failNext: false, initializations: 0, calls: [] as string[], proofs: [] as unknown[],
+      tools: [read, verifyDelivery].map(name => ({ name, inputSchema: { type: "object" } })),
+      receipts: [{ verified: false, pending: true },
+        { verified: true, deliveryId: delivery.id, runId: "run", access: "read", canPropose: false }] };
+    const refresh = vi.fn(async () => Response.json({ token_type: "Bearer", access_token: "new-access",
+      refresh_token: "new-refresh", expires_in: 3600 }));
+    const broker = new McpOAuthBroker(db as never, secrets as never, { ...TEST_NETWORK, fetch: refresh });
+    const connector = new McpConnector(db as never, secrets as never, { network: TEST_NETWORK }, broker);
+    const dir = mkdtempSync(join(tmpdir(), "gym-renew-"));
+    try {
+      const file = join(dir, "worker.json");
+      vi.stubGlobal("fetch", mcpFetch(state));
+      vi.stubEnv("MYCELLIOS_DIRECTION_SERVER_ID", "main-server");
+      vi.stubEnv("MYCELLIOS_DIRECTION_CONFIG_FILE", file);
+      writeFileSync(file, JSON.stringify({
+        server: "main-server", endpoint: server.endpoint, user: "u1", connection: "cbb51ca4-58a3-49fc-bb82-2804a7f1fd18",
+        gym: { server: server.id, connection: "da187ee8-8f59-449a-ade0-f0a8250346d5" },
+        privateKey: generateKeyPairSync("ed25519").privateKey.export({ type: "pkcs8", format: "pem" }),
+      }), { mode: 0o600 });
+      const [scope, tools] = await Promise.all([connector.prepareGym(context), connector.discoverTools(context)]);
+      expect(refresh).toHaveBeenCalledTimes(1);
+      expect(stored.has("renewed")).toBe(true);
+      if (change !== "renew") {
+        expect(scope).toBeUndefined();
+        expect(tools).toEqual([]);
+        expect(state.calls).toEqual([]);
+        return;
+      }
+      expect(scope).toMatchObject({ allowed: [read], ...(script ? { delivery: { ...delivery, text } } : {}) });
+      expect(tools).toHaveLength(1);
+      const tool = tools[0];
+      if (!tool?.route) throw new Error("Missing JGym read route");
+      const events = [];
+      for await (const event of connector.execute({ tool: tool.name, route: tool.route, args: {},
+        executionId: "read" }, context)) events.push(event.type);
+      expect(events).toEqual(["result"]);
+      expect(state.calls).toEqual(script ? [verifyDelivery, verifyDelivery, read] : [read]);
+      expect(state.proofs.at(-1)).toMatchObject({ turn: script
+        ? ["script", delivery.id, "run", delivery.keyDigest, delivery.requestDigest] : ["owner", "run"] });
+      expect(state.initializations).toBe(1);
+      expect(refresh).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.unstubAllEnvs();
+      rmSync(dir, { recursive: true, force: true });
+      await connector.close();
+    }
+  });
+
+  it.each([false, true])("binds JGym to the active owner turn or an exact main-chat receipt, keeping routines read-only (private: %s)", async (dedicated) => {
     const dir = mkdtempSync(join(tmpdir(), "gym-proof-"));
     const file = join(dir, "worker.json");
-    const state = { failNext: false, initializations: 0, proofs: [] as unknown[], calls: [] as string[],
+    const state = { sessionNotFound: 0, failNext: false, initializations: 0, proofs: [] as unknown[], calls: [] as string[],
       receipts: [] as Record<string, unknown>[] };
     const tenant = { spaceId: "w1", userId: "u1", botId: gymBot };
     const main = {
@@ -279,11 +386,17 @@ describe("MCP connector session cache", () => {
       requestDigest: hash("sha256", JSON.stringify(["message", text, "main"])) };
     const run = vi.fn().mockResolvedValue(main);
     const receipt = vi.fn().mockResolvedValue(delivery);
-    const server = { ...SERVER, spaceId: "w1", userId: "u1", enabled: true, secretId: "test" };
+    const server = { ...SERVER, spaceId: "w1", userId: "u1", enabled: true, secretId: "test",
+      networkId: null, allMicos: false, accountWide: false };
+    const assignment = { ...ASSIGNMENT, ...tenant, server };
+    const assignments = vi.fn().mockResolvedValue([assignment]);
+    const mainId = dedicated ? "main-server" : SERVER.id;
+    const connection = dedicated ? "da187ee8-8f59-449a-ade0-f0a8250346d5" : "test";
+    const gym = { server: SERVER.id, connection };
     const material = { oauth: { redirectUri: "https://app.example.test/callback",
       tokens: { token_type: "Bearer", access_token: "test-only-token" }, obtainedAt: Date.now() } };
     const connector = new McpConnector({
-      botMcpServer: { findFirst: async () => ({ ...ASSIGNMENT, ...tenant, server }) },
+      botMcpServer: { findFirst: async () => assignment, findMany: assignments },
       run: { findFirst: run }, micoScriptDelivery: { findFirst: receipt },
       message: { findMany: async () => [] }, event: { findMany: async () => [] },
       secret: { findFirst: async () => ({ id: "test", ciphertext: "ref" }) },
@@ -291,23 +404,63 @@ describe("MCP connector session cache", () => {
     { providerFor: async () => new StoredMcpOAuthProvider(SERVER.id, material as OAuthMaterial, async () => undefined) } as never);
     try {
       vi.stubGlobal("fetch", mcpFetch(state));
-      vi.stubEnv("MYCELLIOS_DIRECTION_SERVER_ID", SERVER.id);
+      vi.stubEnv("MYCELLIOS_DIRECTION_SERVER_ID", mainId);
       vi.stubEnv("MYCELLIOS_DIRECTION_CONFIG_FILE", file);
       const { publicKey, privateKey } = generateKeyPairSync("ed25519");
-      writeFileSync(file, JSON.stringify({
-        server: SERVER.id, endpoint: SERVER.endpoint, user: "u1", connection: "test",
+      const configure = (mapping: unknown) => writeFileSync(file, JSON.stringify({
+        server: mainId, endpoint: SERVER.endpoint, user: "u1", gym: mapping,
+        connection: dedicated ? "cbb51ca4-58a3-49fc-bb82-2804a7f1fd18" : connection,
         privateKey: privateKey.export({ type: "pkcs8", format: "pem" }),
       }), { mode: 0o600 });
+      configure(dedicated ? gym : undefined);
       const context = { ...tenant, runId: "run", operationId: "op", traceId: "trace", signal: new AbortController().signal };
       bindGymRun(context, { leaseOwner: "worker", leaseFence: 7, threadId: "main", sourceMessageId: "message",
         trigger: "user", prompt: "hello" });
-      const invoke = async (toolName = "jarvis_jgym_mutate", actor = context) => {
+      const invoke = async (toolName = "jarvis_jgym_mutate", actor = context, resourceId = SERVER.id, resourceRevision = 1) => {
         const events = [];
         const call = { tool: "mcp__demo__" + toolName, args: { revision: 3 },
-          route: { connectorId: "mcp", resourceId: SERVER.id, toolName } };
+          route: { connectorId: "mcp", resourceId, resourceRevision, toolName } };
         for await (const event of connector.execute(call as never, actor)) events.push(event.type);
         return events;
       };
+      if (dedicated) {
+        for (const mapping of [null, [], {}, { ...gym, server: mainId }, { ...gym, connection: "invalid" },
+          { ...gym, connection: "CBB51CA4-58A3-49FC-BB82-2804A7F1FD18" },
+          { ...gym, endpoint: SERVER.endpoint }, { ...gym, privateKey: "ignored" }]) {
+          configure(mapping);
+          expect(await connector.prepareGym(context)).toBeUndefined();
+          expect(await invoke()).toEqual(["error"]);
+          expect(await invoke(undefined, context, mainId)).toEqual(["error"]);
+        }
+        configure(gym);
+        expect(await invoke(undefined, context, "unknown")).toEqual(["error"]);
+        expect(await invoke(undefined, context, mainId)).toEqual(["error"]);
+        expect(await invoke(undefined, context, SERVER.id, 2)).toEqual(["error"]);
+        expect(await invoke(undefined, { ...context, botId: "other" })).toEqual(["error"]);
+        expect(await invoke("jarvis_direction_read")).toEqual(["error"]);
+        for (const rows of [[], [assignment, { ...assignment, botId: "other" }], [{ ...assignment, inherited: true }],
+          [{ ...assignment, botId: "other" }], [{ ...assignment, allowAllTools: false, allowedTools: ["jarvis_jgym_read"] }],
+          ...[{ enabled: false }, { accountWide: true }, { allMicos: true }, { networkId: "private" },
+            { transport: "sse" }, { userId: "other" }, { spaceId: "other" }, { id: "spoof" },
+            { endpoint: SERVER.endpoint + "/other" }].map(fields => [{ ...assignment, server: { ...server, ...fields } }])]) {
+          assignments.mockResolvedValueOnce(rows);
+          expect(await invoke()).toEqual(["error"]);
+        }
+        expect(state.initializations).toBe(0);
+        material.oauth.tokens.access_token = "";
+        expect(await connector.prepareGym(context)).toBeUndefined();
+        expect(await invoke()).toEqual(["error"]);
+        material.oauth.tokens.access_token = "test-only-token";
+        expect(state.calls).toEqual([]);
+        expect(await connector.prepareGym(context)).toMatchObject({ serverId: SERVER.id, revision: 1 });
+        // The grant disappears between an expired session and its automatic retry.
+        assignments.mockResolvedValueOnce([assignment]).mockResolvedValueOnce([assignment]).mockResolvedValueOnce([]);
+        state.sessionNotFound = 1;
+        expect(await invoke()).toEqual(["error"]);
+        expect(state.sessionNotFound).toBe(0);
+        expect(state.calls).toEqual([]);
+        state.sessionNotFound = 1;
+      }
       expect(await invoke()).toEqual(["result"]);
       expect(run).toHaveBeenCalledWith(expect.objectContaining({ where: expect.objectContaining({
         ...tenant, id: "run", status: "running", requestedByUserId: null,
@@ -315,7 +468,7 @@ describe("MCP connector session cache", () => {
       }) }));
       const proof = state.proofs[0] as { at: number; nonce: string; signature: string };
       expect(proof).toMatchObject({ mico: tenant.botId, turn: ["owner", "run"] });
-      const payload = ["mycellios.jgym.v1", "test", SERVER.id, tenant.userId, tenant.botId,
+      const payload = ["mycellios.jgym.v1", connection, SERVER.id, tenant.userId, tenant.botId,
         proof.at, proof.nonce, "jarvis_jgym_mutate", { revision: 3 }, ["owner", "run"]];
       expect(verify(null, Buffer.from(JSON.stringify(payload)), publicKey,
         Buffer.from(proof.signature, "base64url"))).toBe(true);
@@ -377,7 +530,7 @@ describe("MCP connector session cache", () => {
       expect(new Set(signed.map(item => item.nonce)).size).toBe(3);
       signed.forEach((item, i) => {
         expect(item).toMatchObject({ turn });
-        const wire = ["mycellios.jgym.v1", "test", SERVER.id, tenant.userId, tenant.botId,
+        const wire = ["mycellios.jgym.v1", connection, SERVER.id, tenant.userId, tenant.botId,
           item.at, item.nonce, state.calls.at(i - 3), i === 2 ? { revision: 3 } : {}, turn];
         expect(verify(null, Buffer.from(JSON.stringify(wire)), publicKey, Buffer.from(item.signature, "base64url"))).toBe(true);
       });
@@ -403,7 +556,7 @@ describe("MCP connector session cache", () => {
       vi.stubEnv("MYCELLIOS_DIRECTION_CONFIG_FILE", file);
       const { privateKey } = generateKeyPairSync("ed25519");
       writeFileSync(file, JSON.stringify({
-        server: SERVER.id, endpoint: SERVER.endpoint, user: "u1", connection: "test",
+        server: SERVER.id, endpoint: SERVER.endpoint, user: "u1", connection: "test", gym: { server: SERVER.id, invalid: true },
         privateKey: privateKey.export({ type: "pkcs8", format: "pem" }),
       }), { mode: 0o600 });
       const toolName = "jarvis_direction_read";

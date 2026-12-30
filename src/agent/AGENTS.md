@@ -1160,6 +1160,10 @@
   Match composer messages and the complete task prompt. Keep generated questions
   separate from owner answers and the external effect approval. Check events,
   thread-target, router, MCP connector and executor-readonly-approval tests.
+  An optional `gym` mapping in the trusted worker file selects a separate
+  local OAuth server assigned privately to Rubén. It contains only `server`
+  and `connection`. Verify the dedicated Jarvis binding first. Keep Dirección
+  on the original server and fail closed on an invalid private mapping.
 - The MCP form accepts an HTTPS URL or one declarative HTTP server in
   `mcpServers`. Keep imported Bearer tokens in the masked secret field, clear
   them on destination changes and never submit on paste. Verify the overlay
