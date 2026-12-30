@@ -1,4 +1,6 @@
+import { centinelaAdvisory, centinelaAdvisoryEndpointSha256 } from "./centinela-review.js";
 import { directionProof } from "./mico-direction-proof.js";
+import { hash } from "node:crypto";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -827,6 +829,26 @@ export class McpConnector implements ConnectorProvider {
     // oauthMaterialSecrets(material) so in-place token refresh stays covered.
     let material: OAuthMaterial | undefined;
     let launchSecrets: string[] = [];
+    const advisory =
+      call.route.toolName === "jarvis_qa_advisory" ? centinelaAdvisory(context) : undefined;
+    if (
+      advisory &&
+      (!advisory.matches(call.args) ||
+        "inherited" in assignment ||
+        assignment.botId !== context.botId ||
+        assignment.userId !== context.userId ||
+        assignment.spaceId !== context.spaceId ||
+        assignment.server.id !== call.route.resourceId ||
+        assignment.server.networkId ||
+        assignment.server.accountWide ||
+        assignment.server.allMicos ||
+        assignment.server.transport !== "streamable_http" ||
+        typeof assignment.server.endpoint !== "string" ||
+        hash("sha256", assignment.server.endpoint) !== centinelaAdvisoryEndpointSha256)
+    ) {
+      yield { type: "error", message: advisory.reject().error };
+      return;
+    }
     const sessionKey = this.sessionKey(assignment.server, source);
     try {
       const toolName = call.route.toolName;
@@ -840,12 +862,21 @@ export class McpConnector implements ConnectorProvider {
       });
       const result = await withSource(source, context, invoke);
       const secrets = [...(material ? oauthMaterialSecrets(material) : []), ...launchSecrets];
-      yield { type: "result", data: redactConnectorPayload(result, secrets) };
+      const data = redactConnectorPayload(result, secrets);
+      if (advisory) {
+        const projected = material?.oauth?.tokens?.access_token
+          ? await advisory.accept(call.args, data)
+          : advisory.reject();
+        if ("error" in projected) yield { type: "error", message: projected.error };
+        else yield { type: "result", data: projected };
+        return;
+      }
+      yield { type: "result", data };
     } catch (error) {
       // A thrown call means the transport or auth broke; drop the session so the next call reconnects.
       const secrets = [...(material ? oauthMaterialSecrets(material) : []), ...launchSecrets];
       await this.evict(sessionKey);
-      yield { type: "error", message: sanitizeConnectorError(error, secrets) };
+      yield { type: "error", message: advisory ? advisory.reject().error : sanitizeConnectorError(error, secrets) };
     }
   }
 

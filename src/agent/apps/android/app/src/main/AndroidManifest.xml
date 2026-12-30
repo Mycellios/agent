@@ -11,6 +11,7 @@
   <uses-feature android:name="android.hardware.location" android:required="false" />
   <queries><intent><action android:name="android.speech.RecognitionService" /></intent></queries>
   <application android:name=".MycelliosApplication" android:label="Mycellios" android:icon="@drawable/ic_mycellios" android:theme="@style/MycelliosTheme" android:allowBackup="false" android:usesCleartextTraffic="false" android:supportsRtl="true">
+    <meta-data android:name="asset_statements" android:resource="@string/asset_statements" />
     <activity android:name=".MainActivity" android:exported="true" android:launchMode="singleTask" android:windowSoftInputMode="adjustResize">
       <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
       <!-- Share sheet: the content opens as an editable draft for a chosen Mico; it is never sent automatically. -->

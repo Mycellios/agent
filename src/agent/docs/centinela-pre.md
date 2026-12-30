@@ -367,3 +367,107 @@ distintos. Cerrar con Stop al expirar o revocar la propuesta. El servicio
 no se inicia con la API pública. Las pruebas de transporte usan claves efímeras
 y titularidad sintética. No instalan un registro, no vinculan una cuenta
 personal ni acreditan una revisión de una candidata.
+
+### Montaje por proceso sin arranque automático
+
+El módulo privado `centinela-pre-owner-mount.ts` ofrece dos entradas. Ninguna
+lee variables de entorno, busca credenciales ni se carga al arrancar Agent.
+Cada supervisor recibe por separado la propuesta autenticada y la configuración
+estricta de PRE con `environment`, `grantDigest`, `issuerKey`, `reviewerKey`,
+`clientFingerprint` y `serverFingerprint`. Cada uno aporta únicamente su clave
+TLS, su certificado y la CA de PRE que lo firma directamente. La señal Stop
+debe incluir la retirada de custodia aunque no haya tráfico.
+
+- En el registro de origen, `mountPreOwnerSource(host, config, proposal)`
+  exige el lector Prisma oficial, la comprobación vigente `active` y el
+  firmante aislado `signOwner`. Comprueba la titularidad antes de escuchar.
+  Entrega solo el puerto y el cierre al supervisor. El supervisor debe comunicar
+  ese puerto ligado a la propuesta por su canal autenticado.
+- En cuentas, `mountPreOwnerAccounts(host, config, proposal, inventory)`
+  añade a la configuración el puerto autenticado del registro. Requiere el
+  inventario de recursos independiente, Better Auth privado del mismo origen,
+  el directorio persistente de generaciones y la función de retención. Rechaza
+  un cliente Prisma local. Tras verificar la titularidad remota devuelve la
+  vista previa interna, el router privado de confirmación y el cierre. El
+  anfitrión mantiene la propiedad del servidor de cuentas y de la sesión.
+
+Ambos cierres cancelan el trabajo del montaje sin publicar el alta. También
+se cierran al caducar la propuesta o los certificados locales. Los procesos
+deben compartir el alcance de red de bucle local. El acceso al registro oficial y la autenticación
+de los procesos corresponden al lanzador de confianza.
+
+### Entrega privada del puerto
+
+En Linux, el lanzador crea un par de sockets Unix de flujo exclusivo para
+cada propuesta. Autentica y aísla los dos procesos y entrega a cada uno
+solo su extremo como descriptor 3. Debe cerrar sus copias y evitar herencias
+adicionales. No usar un archivo, un socket público ni el canal IPC general.
+Cada proceso atiende una propuesta y reclama el descriptor una sola vez.
+
+Usar `startPreOwnerSource(host, config, proposal)` en origen y
+`startPreOwnerAccounts(host, config, proposal, inventory)` en cuentas.
+Ambos reciben la configuración estricta sin puerto. El origen transmite
+una vez el puerto efímero que acaba de abrir. Cuentas lo entrega al montaje
+interno tras verificar la huella de la propuesta, ambas huellas TLS y la
+caducidad. El mensaje de 34 bytes contiene el resumen SHA-256 de esos datos
+con el dominio `pre-owner-port-v1` y dos bytes de puerto en orden de red.
+El resumen vincula los datos. La autenticación procede del lanzador y el
+acceso posterior al registro exige además TLS mutuo.
+
+El canal permanece abierto como señal de continuidad. Stop, caducidad,
+desconexión, datos adicionales o una discrepancia cancelan el montaje.
+La escritura del puerto no confirma que cuentas haya completado el arranque.
+La señal Stop externa debe incluir la revocación de la propuesta. No usar
+entradas del navegador o del modelo como configuración.
+
+### Lanzador de los dos supervisores en Linux
+
+La custodia de confianza puede llamar a `supervise` en
+`scripts/qa_pre_owner_launcher.py`. Es una biblioteca sin entrada de terminal.
+No ejecutarla desde el modelo, el navegador o el servicio público. Antes de
+llamar, la custodia debe obtener de su inventario autenticado dos módulos Node
+ESM autocontenidos ya revisados, sus huellas SHA-256 independientes y sus
+identidades de servicio. Los módulos no deben contener secretos. Cada uno
+debe obtener sus dependencias oficiales dentro de su propia cuenta y llamar
+solo a la entrada privada de su función. No se aceptan datos de la candidata
+como origen de módulos, huellas, reloj, usuarios o autorizaciones.
+
+Usar intérpretes de Python 3.11+ y Node administrados por el sistema, una unidad sin privilegios
+adicionales al ejecutar los hijos y aislamiento de todo el grupo de procesos.
+La custodia debe fijar dos UID y grupos distintos, sin administración ni
+acceso a los datos de la otra cuenta. Debe confirmar el despliegue y la
+vigencia del alta antes de arrancar. La custodia proporciona al lanzador
+la misma huella `grantDigest` verificada que reciben ambos supervisores
+(SHA-256 de la propuesta canónica en 64 caracteres hexadecimales minúsculos).
+No calcular otra huella a partir de la solicitud de arranque. Verificar la
+correspondencia entre la propuesta vigente y los dos módulos antes de llamar.
+
+Todos los arranques de la misma autoridad deben usar el mismo directorio
+privado persistente en un sistema de archivos local con creación exclusiva
+y sincronización duradera. Proteger también sus directorios superiores.
+Pasar la huella en `grant_digest` y el descriptor de lectura del directorio
+en `custody_dir_fd`. El directorio debe tener modo 0700 y pertenecer al
+usuario efectivo de custodia, distinto de ambos supervisores. La custodia
+conserva el descriptor y debe cerrarlo al terminar.
+El lanzador reserva la propuesta antes de iniciar el primer hijo. Conservar
+la reserva tras un error, Stop, caducidad o reinicio. Si se pierde el
+directorio o se restaura una copia anterior, suspender las aperturas hasta
+conciliar las reservas con la autoridad. Una reserva solo acredita un intento.
+El proceso padre necesita poder cambiar de usuario y grupo y detener ambos
+hijos (CAP_SETUID, CAP_SETGID y CAP_KILL en Linux). No trasladar esas
+capacidades a los hijos. Si falla la limpieza, la custodia debe cancelar el
+grupo completo y comprobar su cierre antes de cualquier nuevo intento.
+El límite `expires_ms` es el instante UTC
+en milisegundos de la propuesta. La retirada externa debe activar el evento
+`stop` y cancelar el grupo completo si el lanzador se pierde.
+
+Los módulos verificados se entregan por la entrada estándar desde memoria
+sellada. Los procesos reciben el par Unix como descriptor 3, sin entorno
+heredado. Un fallo al iniciar o la salida de cualquiera detiene al otro.
+El cierre del lanzador no acredita una firma, una retirada persistente ni
+una conexión exitosa. El servicio de cuentas instalado para consultar permisos
+personales no es un módulo de titularidad.
+
+La prueba `scripts/qa_pre_owner_launcher_test.py` usa solo módulos sintéticos
+en un contenedor desechable sin red, sin volúmenes del host, con Python 3.11+
+y Node 24. No prueba las credenciales ni la titularidad reales.

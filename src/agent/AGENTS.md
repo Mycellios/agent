@@ -111,6 +111,9 @@
   audition when its review panel closes.
 
 - The distributable Android host lives in apps/android and packages apps/web unchanged.
+  Use WebAuthn in app mode only on supported WebViews. Keep email access available.
+  The coordinator binds the official Android signing certificate to the Mycellios
+  domains through Digital Asset Links. Verify sign-in with a release-signed APK.
   Native push uses data-only Firebase HTTP v1 messages, the fixed first-party session
   registration endpoint and encrypted session-bound FCM device records. Keep Expo
   tokens separate. Build with the four MYCELLIOS_FIREBASE_* public client values;
@@ -4968,6 +4971,21 @@
   Check node --import tsx --test scripts/rrhh/*.test.mjs from src/agent.
   This includes synthetic PGlite queries and the native approval card.
 
+### Centinela advisory QA
+
+Keep read-only Jarvis QA reviews separate from recovery decisions and signed QA.
+Only the assigned Centinela script delivery may use this report format. Preserve
+the linked Mico, owner, Space, conversation and request. Pass validated PNGs from
+the assigned Jarvis MCP tool to the vision model without retaining their bytes in
+tool history, telemetry or checkpoints. Return the complete final assistant turn
+without progress messages. Never extract a JSON substring from a mixed response.
+Keep the PNGs and the final-answer check on the server. Reject a bound advisory
+before Desktop dispatch, without moving a Desktop turn to another computer.
+Pin the full approved MCP URL as a SHA-256 digest of the exact UTF-8 string.
+Use a reserved test domain in fixtures. Check the deployed URL independently
+and run Engine's private-terms check on the prepared Agent tree before release.
+Check the model request, the final answer and unchanged ordinary script behavior.
+
 ### Centinela recovery reviews
 
 The temporary Boat review instruction is confined to the pinned Centinela bot,
@@ -5004,6 +5022,8 @@ The inactive PRE identity issuer requires a separately pinned enrollment,
 tenant-scoped ownership checks and two isolated SecretStore instances. Never
 derive trust from a model or message token. Check centinela-pre-issuer.test.ts.
 Keep listenPreOwner and preOwnerRegistry on separate private PRE processes with pinned mutual TLS. Never mount the owner listener in the public API.
+Use startPreOwnerSource and startPreOwnerAccounts in separate private supervisors with launcher-authenticated fd 3. Keep mountPreOwnerSource and mountPreOwnerAccounts as lower-level wiring. Propagate Stop and withdrawal. Check centinela-pre-owner-channel.test.ts for port delivery.
+Keep scripts/qa_pre_owner_launcher.py private to trusted Linux custody. Use independently pinned supervisor bundles and distinct service identities. Use the authenticated grantDigest and a single persistent custody directory across restarts. Run qa_pre_owner_launcher_test.py only inside a disposable offline container.
 Keep attestPreOwner on the authoritative Mycellios side only. verifyPreOwnerNow
 uses a fresh signed challenge per operation. Never mount these capabilities or
 copy bot rows into the isolated PRE account database.
