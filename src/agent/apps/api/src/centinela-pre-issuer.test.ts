@@ -265,7 +265,7 @@ async function accountFixture(origin = "https://pre.invalid") {
       expiresAt: new Date(Date.now() + 60000),
     },
   };
-  const getSession = vi.fn(async () => session);
+  const getSession = vi.fn(async (): Promise<typeof session | null> => session);
   const host = {
     ...admin,
     ownerId: grant.userId,
@@ -324,7 +324,7 @@ it("denies missing, wrong, expired and stale personal sessions", async () => {
     { ...session, session: { ...session.session, expiresAt: new Date(0) } },
     { ...session, session: { ...session.session, createdAt: new Date(0) } },
   ]) {
-    getSession.mockResolvedValueOnce(result as typeof session);
+    getSession.mockResolvedValueOnce(result);
     await expect(approvePreEnrollment(host, grant, request())).rejects.toThrow();
   }
 });
@@ -646,6 +646,38 @@ it("fails closed on withdrawal during signing, Stop and expired signed evidence"
   }
   stop.abort();
   await expect(verifyPreOwnerNow(client, grant)).rejects.toThrow();
+});
+
+it("requires the exact decision and a current owner session before contacting the registry", async () => {
+  const { client, grant, signOwner } = await ownerRegistry();
+  const { accounts, request, getSession, session, retain } = await routerFixture();
+  const router = await privatePreApprovalRouter(
+    {
+      ...accounts,
+      prisma: undefined,
+      registry: { grantDigest: client.grantDigest, query: client.query },
+      issuerKey: client.issuerKey,
+      reviewerKey: client.reviewerKey,
+    },
+    grant,
+  );
+  const submit = () => router.request(request({}, client.grantDigest));
+  expect((await router.request(request({}, "0".repeat(64)))).status).toBe(403);
+  expect(getSession).not.toHaveBeenCalled();
+  getSession.mockResolvedValueOnce(null);
+  expect((await submit()).status).toBe(403);
+  getSession.mockResolvedValueOnce({ ...session, user: { ...session.user, id: "other" } });
+  expect((await submit()).status).toBe(403);
+  expect(client.query).not.toHaveBeenCalled();
+  expect(signOwner).not.toHaveBeenCalled();
+  expect(retain).not.toHaveBeenCalled();
+
+  getSession.mockResolvedValueOnce(session).mockResolvedValueOnce(null);
+  expect((await submit()).status).toBe(403);
+  expect(client.query).toHaveBeenCalledTimes(1);
+  expect(retain).not.toHaveBeenCalled();
+  expect((await submit()).status).toBe(204);
+  expect(retain).toHaveBeenCalledTimes(1);
 });
 
 it("uses only the pinned remote registry for account setup and enrollment", async () => {

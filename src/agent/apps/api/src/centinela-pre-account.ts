@@ -106,12 +106,7 @@ export async function approvePreEnrollment(host: AccountHost, proposal: unknown,
       ...host,
       stop,
       async consumeOwnerApproval(digest, signal) {
-        signal.throwIfAborted();
-        const expected = JSON.stringify({ action: "centinela-pre-enroll", grantDigest: digest });
-        requireApproval(
-          headers.get("content-length") === String(expected.length) &&
-            (await request.text()) === expected,
-        );
+        // The registry lookup may have outlived the owner's session.
         signal.throwIfAborted();
         await requireOwnerSession(auth, ownerId, cookie, received, signal);
         return {
@@ -123,6 +118,17 @@ export async function approvePreEnrollment(host: AccountHost, proposal: unknown,
       },
     },
     proposal,
+    async (proposedOwner, digest, signal) => {
+      signal.throwIfAborted();
+      const expected = JSON.stringify({ action: "centinela-pre-enroll", grantDigest: digest });
+      requireApproval(
+        proposedOwner === ownerId &&
+          headers.get("content-length") === String(expected.length) &&
+          (await request.text()) === expected,
+      );
+      signal.throwIfAborted();
+      await requireOwnerSession(auth, ownerId, cookie, received, signal);
+    },
   );
 }
 

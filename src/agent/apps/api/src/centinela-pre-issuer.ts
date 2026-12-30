@@ -289,7 +289,14 @@ export async function enrollmentOwner(
   return grant;
 }
 
-async function inspectEnrollment(host: EnrollmentReader, proposal: unknown, signal: AbortSignal) {
+type VerifyDecision = (ownerId: string, digest: string, signal: AbortSignal) => Promise<void>;
+
+async function inspectEnrollment(
+  host: EnrollmentReader,
+  proposal: unknown,
+  signal: AbortSignal,
+  verifyDecision?: VerifyDecision,
+) {
   const g = enrollment.parse(proposal);
   publicKey(g.issuerKey);
   publicKey(g.reviewerKey);
@@ -305,6 +312,10 @@ async function inspectEnrollment(host: EnrollmentReader, proposal: unknown, sign
   );
   const data = JSON.stringify(g);
   const digest = hash("sha256", data);
+  // Browser decisions must authenticate before the first registry challenge.
+  if (verifyDecision) await verifyDecision(g.userId, digest, signal);
+  signal.throwIfAborted();
+  check(Date.now() < end);
   await enrollmentOwner(host, g, signal);
   signal.throwIfAborted();
   check(Date.now() < end);
@@ -319,9 +330,13 @@ export function previewPreEnrollment(host: EnrollmentReader, proposal: unknown) 
   });
 }
 
-export function preparePreEnrollment(host: PreEnrollmentHost, proposal: unknown) {
+export function preparePreEnrollment(
+  host: PreEnrollmentHost,
+  proposal: unknown,
+  verifyDecision?: VerifyDecision,
+) {
   return guarded([host.stop], async (signal) => {
-    const { g, data, digest } = await inspectEnrollment(host, proposal, signal);
+    const { g, data, digest } = await inspectEnrollment(host, proposal, signal, verifyDecision);
     const start = Date.parse(g.notBefore);
     const end = Date.parse(g.expiresAt);
     const receipt = approval.parse(await host.consumeOwnerApproval(digest, signal));
