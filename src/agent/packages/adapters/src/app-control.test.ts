@@ -4,6 +4,7 @@ import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { actionResult, appControlInvocation, appControlRequest, boundedTreeResult, failureResult, forbiddenApp } from "./app-control.js";
 import { AppControlRunner, type AppControlExec } from "./app-control-runner.js";
+import { SimulatedPc } from "./simulated-pc.js";
 
 const REF = "@s34h3jfj94wwtx:e1";
 
@@ -116,4 +117,73 @@ describe("app control pin", () => {
     const sidecar = path.resolve(import.meta.dirname, "../../../node_modules/agent-desktop/bin", `${pin.file}.sha256`);
     expect((await readFile(sidecar, "utf8")).trim().split(/\s+/)[0]).toBe(pin.sha256);
   });
+});
+
+describe("offline simulated PC", () => {
+  const scope = { id: "turn", userId: "owner", botId: "bot", spaceId: "space", threadId: "main" };
+  const signal = new AbortController().signal;
+  const snapshot = { op: "snapshot", windowId: "w-1" } as const;
+  function proposal(pc: SimulatedPc) {
+    const result = pc.execute(scope, snapshot, signal);
+    if (!result.ok) throw new Error(result.code);
+    return {
+      op: "act",
+      ref: (result.data as { ref: string }).ref,
+      action: "set_value",
+      text: "Cambio",
+    } as const;
+  }
+
+  it("requires device confirmation and one current ref, then reads back exactly one edit", () => {
+    const pc = new SimulatedPc(scope);
+    const other = { ...scope, userId: "visitor" };
+    expect(pc.confirm(other)).toBe(false);
+    for (const ttl of [0, -1, Number.NaN, 300_001]) expect(pc.confirm(scope, ttl)).toBe(false);
+    expect(pc.execute(scope, snapshot, signal)).toMatchObject({ ok: false, code: "pending" });
+    pc.confirm(scope);
+    expect(pc.execute(other, snapshot, signal)).toMatchObject({ ok: false, code: "wrong_scope" });
+    expect(pc.execute({ ...scope, id: "another-turn" }, snapshot, signal)).toMatchObject({
+      ok: false,
+      code: "wrong_turn",
+    });
+    const old = proposal(pc);
+    const edit = proposal(pc);
+    expect(pc.execute(scope, old, signal)).toMatchObject({ code: "stale_ref" });
+    expect(pc.execute(scope, edit, AbortSignal.abort())).toMatchObject({ code: "aborted" });
+    expect(pc.execute(scope, { ...edit, action: "click" }, signal)).toMatchObject({ ok: false });
+    expect(pc.execute(scope, { ...edit, text: "é".repeat(8193) }, signal)).toMatchObject({
+      ok: false,
+    });
+    expect(pc.execute(scope, edit, signal)).toMatchObject({
+      simulated: true,
+      ok: true,
+      confirmed: true,
+    });
+    expect(pc.execute(scope, edit, signal)).toMatchObject({ code: "stale_ref" });
+    expect(pc.readDocument()).toEqual({ text: "Cambio", version: 2 });
+  });
+
+  it.each(["stop", "revoke", "disconnect", "expiry"] as const)(
+    "invalidates approval on %s",
+    (reason) => {
+      let now = 0;
+      const pc = new SimulatedPc(scope, () => now);
+      pc.confirm(scope, 5);
+      const edit = proposal(pc);
+      if (reason === "expiry") now = 5;
+      else pc[reason]();
+      expect(pc.execute(scope, edit, signal)).toMatchObject({ ok: false });
+      if (reason === "disconnect") {
+        expect(pc.confirm(scope)).toBe(false);
+        pc.reconnect();
+        expect(pc.execute(scope, snapshot, signal)).toMatchObject({ code: "pending" });
+      }
+      expect(pc.confirm(scope)).toBe(true);
+      expect(pc.execute(scope, edit, signal)).toMatchObject({ code: "stale_ref" });
+      expect(pc.readDocument()).toEqual({
+        text: "Reunión de equipo · jueves a las 09:00",
+        version: 1,
+      });
+    },
+  );
 });

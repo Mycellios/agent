@@ -105,6 +105,32 @@ The disposable OS image is not a portable disk snapshot. System packages install
 
 Docker computers include `uv` for rootless Python CLI installs. Run `uv tool install <package>`; the tool environments, command shims, managed Python versions, and cache stay under the persistent home. This installs Python command-line tools, not system packages such as `apt` dependencies. The image also ships GitHub's `gh` CLI; bots authenticate the CLI through device flow, and gh stores that credential under the persistent home. `pdftotext`, `pandoc`, and `openpyxl` are available to extract text from PDFs, documents, and spreadsheets.
 
+## Local exercise for a cloud Mico and a simulated PC
+
+From a prepared Agent checkout with the Prisma client generated, run the following in
+`src/agent` with Node 24 as a regular user.
+
+```sh
+node --import tsx scripts/verify-simulated-pc.ts --interactive
+```
+
+The terminal represents the device owner and shows the pending chat action separately.
+Enter `permitir` at the device prompt to open a two-minute session. Review the exact
+replacement text in the chat. Only `aplicar` approves that edit. Enter `denegar`,
+`stop`, `revocar` or `desconectar` to leave the document unchanged. An expired
+session requires fresh consent and a new document reference. After a disconnect,
+enter `retomar` to retrieve the saved proposal in the same chat. A new message,
+fresh device consent and a new one-time approval are required to apply it.
+
+Omit `--interactive` to exercise the approval races automatically. The check uses the
+application's chat RPCs, Pi, a local model emulator and disposable PostgreSQL with
+row-level security. It compares the document before and after each request and checks
+that the cloud workspace stayed unused. The model responses are scripted. The only
+window is an in-memory example document. The test discards its data when it exits.
+
+This exercise has no account setting, device enrollment or Desktop transport. It
+provides no evidence about an installed desktop, physical input or the relay.
+
 ## Verification
 
 The [agent verification guide](agent-verification.md) also describes a deterministic

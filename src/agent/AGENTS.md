@@ -331,6 +331,13 @@
   host-app-control, executor-readonly-approval and windows-installer tests; unit
   fixtures do not qualify a real installed Desktop session.
 
+- The offline cloud-chat exercise uses only `FakeSandboxProvider.simulatedPc`.
+  Keep the three application tools scoped to the owner's private interactive
+  text turn and the fixture document. Device consent and one-time chat approval
+  are separate. Invalidate references on Stop, revocation, expiry or disconnect.
+  Never substitute a sandbox, native relay, real file or command for the fixture.
+  Run `node --import tsx scripts/verify-simulated-pc.ts` from `src/agent`.
+
 - Native PC screen sharing (`specs/native-pc-screen/spec.md`) is a human-only
   route for an owned Mico. Negotiate it on the existing account Desktop relay.
   Keep separate native approvals, a single expiring viewer on the PC, an

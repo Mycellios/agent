@@ -710,6 +710,7 @@ import type { BrowserTabsClient } from "./browser-tabs-relay.js";
 import { chromePageRoute } from "./chrome-page-route.js";
 import { chromeMico } from "./chrome-mico.js";
 import { browserTabsRefusedAddress, parseBrowserTabsRequest } from "../../../../contracts/browser-tabs-bridge.js";
+import { FakeSandboxProvider } from "./fake-sandbox.js";
 import { APP_CONTROL_TOOL_NAMES, appControlRequest } from "./app-control.js";
 import { PASSWORD_MANAGER_TOOL_NAMES, passwordManagerRequest } from "./password-manager-host.js";
 import { runIdOf, T3_CODE_TOOL_ERRORS, T3_CODE_TOOL_NAMES, t3CodeToolRequest } from "./t3-code.js";
@@ -5095,7 +5096,16 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
           (run.trigger === "user" || run.trigger === "follow_up") && run.sourceMessageId
             ? deps.prisma.message.findUnique({
                 where: { id: run.sourceMessageId },
-                select: { clientNonce: true, role: true, blocks: true, threadId: true, browserSessionKey: true },
+                select: {
+                  id: true,
+                  authorUserId: true,
+                  botId: true,
+                  clientNonce: true,
+                  role: true,
+                  blocks: true,
+                  threadId: true,
+                  browserSessionKey: true,
+                },
               })
             : Promise.resolve(null),
         );
@@ -6079,14 +6089,62 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
             if (!DEVICE_MODEL_TOOL_NAMES.has(name)) disabledBuiltinTools.add(name);
           }
         }
-        // App control needs the owner's separate consent on the connected PC (reported by
-        // its environment). Never offer it to unattended, channel or isolated work: snapshots
-        // carry the owner's private window content.
-        const appControlAllowed =
-          computerKind === "desktop" && hostEnvironment?.appControl === true && !routineConversation &&
-          !isolatedProjectRun && !heldForTakeover && !context.projectSessionId && run.trigger !== "webhook" &&
-          !restrictedRun && !isBackgroundRunTrigger(run.trigger);
-        if (!appControlAllowed) for (const name of APP_CONTROL_TOOL_NAMES) disabledBuiltinTools.add(name);
+        // Only the offline harness can supply this device. Even for that fixture, bind
+        // the main, owner-authored text turn and keep every other tool out of the run.
+        const simulatedPc =
+          deps.sandbox instanceof FakeSandboxProvider ? deps.sandbox.simulatedPc : undefined;
+        const simulationAllowed =
+          simulatedPc?.matches(run) &&
+          ownerPrivateChat &&
+          run.trigger === "user" &&
+          agentEngine === "pi" &&
+          !lightRun &&
+          !voiceCall &&
+          !routineConversation &&
+          !restrictedRun &&
+          !heldForTakeover &&
+          !takeoverResume &&
+          !resumeHeldLease &&
+          !isolatedProjectRun &&
+          !context.projectSessionId &&
+          !thread.projectKey &&
+          !thread.taskKey &&
+          !thread.taskBotId &&
+          !thread.branchedFromThreadId &&
+          computerKind === "fake" &&
+          storedComputer.kind === "fake" &&
+          !run.cloudComputerId &&
+          !awayPc &&
+          bot.id === run.botId &&
+          bot.userId === run.userId &&
+          bot.spaceId === run.spaceId &&
+          thread.id === run.threadId &&
+          thread.botId === bot.id &&
+          thread.spaceId === run.spaceId &&
+          (!run.requestedByUserId || run.requestedByUserId === run.userId) &&
+          run.sourceMessageId &&
+          sourceMessage?.id === run.sourceMessageId &&
+          sourceMessage.threadId === thread.id &&
+          sourceMessage.role === "user" &&
+          sourceMessage.authorUserId === null &&
+          sourceMessage.botId === null &&
+          currentTurnMessage?.id === run.sourceMessageId &&
+          turnBlocks?.length &&
+          turnBlocks.every((block) => block.kind === "text");
+        // Native app control still requires separate consent in the connected PC's environment.
+        const appControlAllowed = simulatedPc
+          ? simulationAllowed
+          : computerKind === "desktop" &&
+            hostEnvironment?.appControl === true &&
+            !routineConversation &&
+            !isolatedProjectRun &&
+            !heldForTakeover &&
+            !context.projectSessionId &&
+            run.trigger !== "webhook" &&
+            !restrictedRun &&
+            !isBackgroundRunTrigger(run.trigger);
+        if (!appControlAllowed)
+          for (const name of APP_CONTROL_TOOL_NAMES) disabledBuiltinTools.add(name);
         // Password manager items (specs/agent-command-sandbox/spec.md): only the owner's own
         // turn with their own Mico on This PC, after the PC's separate opt-in. Never routines,
         // webhooks, channels, members, groups, tasks or other unattended work; each use still
@@ -6580,10 +6638,20 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
         const edit = admittedNote?.kind === "edit" ? admittedNote : undefined;
         // The creation intro only asks what the bot is for (see selectBuiltinToolsForRun),
         // so it gets no connector tools either.
-        const tools =
-          noteRequest ? builtins.filter(tool => (note && tool.name === "write_file") || (edit && tool.name === "edit_file"))
-            : workflowCorrection ? builtins.filter(tool => tool.name === workflowAnswerEffect)
-            : run.trigger === "created" ? builtins : [...builtins, ...exposedConnectorTools];
+        const tools = simulatedPc
+          ? simulationAllowed && !(await receivedOutsideMessage())
+            ? simulatedPc.tools(builtins, MAX_APPROVAL_DETAIL_LENGTH)
+            : []
+          : noteRequest
+            ? builtins.filter(
+                (tool) =>
+                  (note && tool.name === "write_file") || (edit && tool.name === "edit_file"),
+              )
+            : workflowCorrection
+              ? builtins.filter((tool) => tool.name === workflowAnswerEffect)
+              : run.trigger === "created"
+                ? builtins
+                : [...builtins, ...exposedConnectorTools];
         const taskCatalogInstruction = tools.some((tool) => tool.name === "task_catalog")
           ? TASK_CATALOG_GUIDANCE
           : undefined;
@@ -7105,7 +7173,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
               return { error: ROUTINE_FAILURE_SURFACE_ERROR };
             return { error: "This tool is disabled for this bot." };
           }
-          if (COMPUTER_REQUIRED_TOOL_NAMES.has(name)) {
+          if (!simulatedPc && COMPUTER_REQUIRED_TOOL_NAMES.has(name)) {
             const busy = await tryEnterComputer();
             if (busy) return busy;
           }
@@ -7546,7 +7614,28 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
             ));
           // A gated read still fails closed when its review errors, and keeps its approval key.
           const gated = requiresApprovalByDefault || connectorReadGated;
+          const simulatedWrite = Boolean(simulatedPc && name === "pc_act");
+          // Never offer an approval card that omits part of the replacement or describes
+          // a shortcut or click as a document edit.
+          if (
+            simulatedWrite &&
+            (args.action !== "set_value" ||
+              typeof args.ref !== "string" ||
+              Object.keys(args).some((key) => !["action", "ref", "text"].includes(key)) ||
+              typeof args.text !== "string" ||
+              !args.text ||
+              args.text.length > MAX_APPROVAL_DETAIL_LENGTH ||
+              redactSecrets(args.text, runSecrets) !== args.text)
+          ) {
+            return {
+              simulated: true,
+              ok: false,
+              code: "unsupported",
+              error: "Only a complete text replacement is supported.",
+            };
+          }
           const requiresMandatoryApproval =
+            simulatedWrite ||
             gmailSend ||
             pricedMediaSubmission ||
             privateApproval ||
@@ -7571,9 +7660,10 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
             unidentifiedAction && resolvedRules.decision === "allow"
               ? { ...resolvedRules, decision: "ask" as const }
               : resolvedRules;
-          const mode = gmailSend || privateApproval || pricedMediaSubmission
-            ? "ask"
-            : approvalModeFromPreference(await loadAutoReviewPreference());
+          const mode =
+            simulatedWrite || gmailSend || privateApproval || pricedMediaSubmission
+              ? "ask"
+              : approvalModeFromPreference(await loadAutoReviewPreference());
           const reviewable = mode === "auto" && !requiresMandatoryApproval;
           const injectedReview = reviewable ? deps.autoReview : undefined;
           const reviewSettings = !reviewable || injectedReview ? null : await loadApprovalModel();
@@ -8114,9 +8204,14 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
                     runSecrets,
                     {
                       reviewReason,
-                      summary: gmailSend
-                        ? { title: "Send Gmail message?", lines: [gmailApprovalDetail] }
-                        : fleetSummary,
+                      summary: simulatedWrite
+                        ? {
+                            title: "¿Cambiar el documento de ejemplo del PC simulado?",
+                            lines: [String(args.text)],
+                          }
+                        : gmailSend
+                          ? { title: "Send Gmail message?", lines: [gmailApprovalDetail] }
+                          : fleetSummary,
                       requireOnce: privateApproval,
                       media: mediaCard,
                       connector: connectorApproval,
@@ -8156,6 +8251,24 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
           // A Credit-funded generation asks with its live catalog and a real quote. With no model
           // to offer, nothing is asked, submitted or charged.
           const askApproval = async () => {
+            // Stale or guessed refs must not produce an actionable approval card.
+            // The device checks again at execution, including after a delayed answer.
+            if (
+              simulatedWrite &&
+              simulatedPc &&
+              applied &&
+              !simulatedPc.canPropose(run, args.ref)
+            ) {
+              const blocked = {
+                simulated: true,
+                ok: false,
+                code: "stale_ref",
+                error: "No current document reference.",
+              };
+              return (await completeEffect(deps, applied.effect.id, "intended", blocked))
+                ? blocked
+                : uncertainEffectResult(name, args);
+            }
             if (pricedMediaSubmission && !approvalRequest && name === "make_demo_video") {
               // The card describes exactly the recording that will run, with a quote for it.
               const input = demoVideoToolInputSchema.safeParse(args);
@@ -8442,7 +8555,8 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
               return { error: DESKTOP_HELD_FOR_TAKEOVER_MESSAGE };
             }
             const appControl = deps.sandbox.appControl;
-            if (!appControl) return { error: "App control is only available on a connected PC." };
+            if (!appControl && !simulatedPc)
+              return { error: "App control is only available on a connected PC." };
             const request = appControlRequest.safeParse(
               name === "pc_windows"
                 ? { op: "windows", ...(args.app ? { app: args.app } : {}) }
@@ -8454,8 +8568,26 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
             );
             if (!request.success)
               return { error: name === "pc_act" ? "pc_act needs ref and action, or keys and window_id." : `Invalid ${name} arguments.` };
+            if (simulatedPc) {
+              if (
+                (simulatedWrite && (!needsApproval || !claimedEffect)) ||
+                (await receivedOutsideMessage()) ||
+                heldForTakeover ||
+                !(deps.sandbox instanceof FakeSandboxProvider) ||
+                deps.sandbox.simulatedPc !== simulatedPc
+              )
+                return finish({
+                  simulated: true,
+                  ok: false,
+                  error: "Simulated PC unavailable.",
+                  code: "unavailable",
+                });
+              return finish(simulatedPc.execute(run, request.data, context.signal));
+            }
             if (name === "pc_act") workspaceCheckpoint.markDirty();
-            return finish(await appControl(await getRunComputer("tool", name), request.data, context));
+            return finish(
+              await appControl!(await getRunComputer("tool", name), request.data, context),
+            );
           }
           if (name === "computer_observe") {
             if (heldForTakeover) {
@@ -11156,6 +11288,19 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
           }
         };
         const applyTool = async (...params: Parameters<typeof dispatchTool>) => {
+          if (
+            simulatedPc &&
+            (params[3] ||
+              connectorTools.has(params[0]) ||
+              !tools.some((tool) => tool.name === params[0]) ||
+              (await receivedOutsideMessage()))
+          )
+            return {
+              simulated: true,
+              ok: false,
+              error: "Tool unavailable in this simulation.",
+              code: "unavailable",
+            };
           turnStarted = true;
           desktopWorkStarted = true;
           progressOnly = false;
@@ -11164,9 +11309,12 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
           // While its PC is away, a server turn's first computer call pauses it before any effect
           // (specs/pc-away-work); the saved turn runs that call on the PC once it is back.
           // A turn whose PC was here asks again first; one that left meanwhile pauses the same way.
-          const awayNow = COMPUTER_REQUIRED_TOOL_NAMES.has(params[0]) && !disabledBuiltinTools.has(params[0])
-            ? awayPc ?? (pcPause ? pcPauseDevice : await pcLeftAgain?.())
-            : undefined;
+          const awayNow =
+            !simulatedPc &&
+            COMPUTER_REQUIRED_TOOL_NAMES.has(params[0]) &&
+            !disabledBuiltinTools.has(params[0])
+              ? (awayPc ?? (pcPause ? pcPauseDevice : await pcLeftAgain?.()))
+              : undefined;
           if (awayNow) {
             const paused = await pauseForPc(params[0], params[2], awayNow);
             return paused ?? {
