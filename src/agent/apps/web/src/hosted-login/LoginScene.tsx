@@ -1,4 +1,3 @@
-import { useState } from "react";
 import mushroom from "./mico-mushroom.png";
 import node from "./mico-node.png";
 import sprout from "./mico-sprout.png";
@@ -13,15 +12,11 @@ const micos = [
   { name: "node", face: [37.4333, 40.4333], scale: 1, contact: [38, 53.8, 19, 2.8], body: node },
 ] as const;
 
-// Only the options screen moves; login.css holds the Micos still on every other step.
-export function LoginScene({ es }: { es: boolean }) {
-  const [paused, setPaused] = useState(false);
-  const label = paused
-    ? es ? "Reanudar animación" : "Resume animation"
-    : es ? "Pausar animación" : "Pause animation";
+// login.css keeps the visible Micos breathing and blinking on every step.
+export function LoginScene() {
   return (
-    <div className="login-scene" data-paused={paused || undefined}>
-      <div className="login-scene-stage" aria-hidden="true">
+    <div className="login-scene" aria-hidden="true">
+      <div className="login-scene-stage">
         {micos.map(({ name, face, scale, contact, body }) => {
           return (
             <svg key={name} className={`login-mico login-mico-${name}`} viewBox="0 0 64 64" focusable="false">
@@ -45,13 +40,6 @@ export function LoginScene({ es }: { es: boolean }) {
           );
         })}
       </div>
-      <button type="button" className="login-motion" aria-label={label} title={label}
-        onClick={() => setPaused(value => !value)}>
-        <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none"
-          stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-          <path d={paused ? "M8 5l11 7-11 7z" : "M9 5v14M15 5v14"} />
-        </svg>
-      </button>
     </div>
   );
 }

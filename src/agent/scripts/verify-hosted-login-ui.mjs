@@ -52,12 +52,21 @@ await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
 // Let the finite entrance and state transitions finish, so every image shows the resting layout.
 const settled=target=>target.evaluate(()=>Promise.allSettled(document.getAnimations()
   .filter(item=>Number.isFinite(item.effect?.getComputedTiming().endTime)).map(item=>item.finished)).then(()=>undefined));
+// Continuous animations only: the finite entrance and transitions are left out.
+const motionStates=(target,selector)=>target.locator(selector).evaluateAll(nodes=>nodes.flatMap(node=>node.getAnimations())
+  .filter(item=>item instanceof CSSAnimation&&item.effect.getComputedTiming().iterations===Infinity).map(item=>item.playState));
+const assertMotion=async(target,{blinking=true}={})=>{
+  assert.deepEqual(await motionStates(target,'.login-mico-body'),Array(3).fill('running'));
+  assert.deepEqual(await motionStates(target,'.login-mico-eye'),Array(blinking?6:0).fill('running'));
+  assert.equal(await target.locator('.login-scene').getAttribute('aria-hidden'),'true');
+  assert.equal(await target.locator('.login-motion, .login-scene :is(button, a, input, [role="button"], [tabindex])').count(),0);
+};
 // The illustration never covers the wordmark, the copy or the actions, and nothing leaves the page.
 const assertMethodsLayout=async target=>{
   await settled(target);
   const layout=await target.evaluate(()=>{
     const box=selector=>{const {left,top,right,bottom}=document.querySelector(selector).getBoundingClientRect();return {left,top,right,bottom};};
-    return {scene:box('.login-scene'),heading:box('.oauth-consent h1'),methods:box('.login-methods'),brand:box('.login-brand > span:last-child'),motion:box('.login-motion'),
+    return {scene:box('.login-scene'),heading:box('.oauth-consent h1'),methods:box('.login-methods'),brand:box('.login-brand > span:last-child'),
       micos:[...document.querySelectorAll('.login-mico image')].map(node=>{const {left,top,right,bottom}=node.getBoundingClientRect();return {left,top,right,bottom};}),
       overflow:document.documentElement.scrollWidth>innerWidth,width:innerWidth};
   });
@@ -67,7 +76,6 @@ const assertMethodsLayout=async target=>{
   assert.ok(layout.methods.left>=0&&layout.methods.right<=layout.width);
   for(const mico of layout.micos){
     assert.ok(mico.left>=layout.scene.left&&mico.right<=layout.scene.right);
-    assert.ok(apart(mico,layout.motion));
     // The crops keep a transparent margin of about 10% above each silhouette.
     assert.ok(apart({...mico,top:mico.top+(mico.bottom-mico.top)*0.1},layout.brand));
   }
@@ -102,6 +110,7 @@ try {
   await page.getByLabel('Email address',{exact:true}).focus();
   await page.keyboard.press('Tab');
   assert.ok(await page.getByLabel('Password',{exact:true}).evaluate(node=>node===document.activeElement));
+  await assertMotion(page,{blinking:false});
   emailCodeEnabled=true;
   await page.addInitScript(() => {
     window.turnstile = {
@@ -147,19 +156,10 @@ try {
     await page.screenshot({path:path.join(output,'methods-'+name+'.png')});
   }
   await page.emulateMedia({colorScheme:'light'});
-  // Continuous motion runs only here, can be paused and disappears with reduced motion.
-  const motionStates=selector=>page.locator(selector).evaluateAll(nodes=>nodes.flatMap(node=>node.getAnimations())
-    .filter(item=>item instanceof CSSAnimation).map(item=>item.playState));
-  assert.deepEqual(await motionStates('.login-mico-body'),['running','running','running']);
-  assert.equal((await motionStates('.login-mico-eye')).length,6);
-  await page.getByRole('button',{name:'Pausar animación',exact:true}).click();
-  assert.deepEqual(await motionStates('.login-mico-body'),['paused','paused','paused']);
-  assert.deepEqual(await motionStates('.login-mico-eye'),[]);
-  await page.getByRole('button',{name:'Reanudar animación',exact:true}).click();
-  assert.deepEqual(await motionStates('.login-mico-body'),['running','running','running']);
+  // The Micos always move, without any control, unless reduced motion is requested.
+  await assertMotion(page);
   await page.emulateMedia({reducedMotion:'reduce'});
-  assert.deepEqual(await motionStates('.login-mico-body, .login-mico-eye'),[]);
-  assert.equal(await page.locator('.login-motion:visible').count(),0);
+  assert.deepEqual(await motionStates(page,'.login-mico-body, .login-mico-eye'),[]);
   await page.emulateMedia({reducedMotion:'no-preference'});
   await page.setViewportSize({width:390,height:844});
   await page.route('**/auth/v1/settings',route=>route.fulfill({json:{}}));
@@ -200,8 +200,10 @@ try {
   await page.getByRole('button',{name:'Back',exact:true}).click();
   await methods.nth(1).click();
   await page.getByRole('heading',{name:'Continue with email',exact:true}).waitFor();
-  assert.deepEqual(await motionStates('.login-mico-body'),['paused','paused','paused']);
-  assert.equal(await page.locator('.login-motion:visible').count(),0);
+  await page.getByLabel('Email address',{exact:true}).focus();
+  await settled(page);
+  await assertMotion(page);
+  assert.notEqual(await page.locator('.login-mico-mushroom .login-mico-gaze').evaluate(node=>getComputedStyle(node).transform),'none');
   assert.equal(await page.getByLabel('Password',{exact:true}).count(),0);
   assert.equal(await page.getByRole('button',{name:/password|create account|google|continue with x/i}).count(),0);
   assert.equal(await page.getByLabel('Email address',{exact:true}).getAttribute('autocomplete'),'username');
@@ -220,6 +222,10 @@ try {
   assert.equal(await field.count(),1);
   assert.equal(await field.getAttribute('autocomplete'),'one-time-code');
   assert.ok(await field.evaluate(node=>node===document.activeElement));
+  assert.deepEqual(await motionStates(page,'.login-mico-body, .login-mico-eye'),[]);
+  await page.emulateMedia({reducedMotion:'no-preference'});
+  await assertMotion(page,{blinking:false});
+  await page.emulateMedia({reducedMotion:'reduce'});
   assert.deepEqual(sent,{email:'fixture@example.test',create_user:true,gotrue_meta_security:{captcha_token:'fixture-token'}});
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
   await settled(page);
@@ -328,7 +334,8 @@ try {
       onPrepare: listener => { prepare = listener; return () => { prepare = undefined; }; },
       install: async () => {
         window.updateRestartAcknowledged = await prepare?.() === true;
-        return state = { ...state, installPending: window.updateRestartAcknowledged };
+        state = { ...state, installPending: window.updateRestartAcknowledged };
+        return state;
       },
     } };
   });

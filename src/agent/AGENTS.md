@@ -3678,8 +3678,9 @@
   On hosted email-code sign-in, mount Turnstile only after an explicit send or
   resend. Editing the address cancels the pending request. Keep the single OTP
   field, automatic six-digit verification and the Micos' focus-only reactions.
-  Only the options screen (`.login-options`) moves the Micos continuously, always with
-  its pause button; other steps hold the pose and reduced motion shows neither.
+  The visible Micos breathe and blink continuously on every step, without a motion
+  control. Password and code focus close their eyes and suspend only the blink;
+  reduced motion stops both.
   Check the standalone bundle with node scripts/verify-hosted-login-ui.mjs.
   Follow `specs/agent-integration-auth/email-code.md` for identity policy, mail
   templates and qualification before enabling it.
