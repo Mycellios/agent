@@ -7491,7 +7491,7 @@ msgstr ""
 
 #: src/pages/memory-providers/PersonalMemoryConnections.tsx
 msgid "Unreachable"
-msgstr ""
+msgstr "接続できません"
 
 #: src/pages/memory-providers/PersonalMemoryConnections.tsx
 msgid "Not checked"
@@ -10479,3 +10479,69 @@ msgstr "Mico の返信を追跡できませんでした。チャットを確認�
 #: src/pages/tasks/use-task-inbox.ts
 msgid "Could not send the task. You can edit the draft."
 msgstr "タスクを送信できませんでした。下書きを編集できます。"
+
+#: src/pages/PluginsOverlay.tsx
+msgid "Connect the tools and services your Micos work with."
+msgstr "Mico が使うツールやサービスを接続しましょう。"
+
+#: src/pages/PluginsOverlay.tsx
+msgid "Add custom"
+msgstr "カスタム連携を追加"
+
+#: src/pages/marketplace/MarketplaceWorkspace.tsx
+msgid "Marketplace sections"
+msgstr "Marketplace のセクション"
+
+#: src/pages/marketplace/MarketplaceWorkspace.tsx
+msgid "Expand Marketplace menu"
+msgstr "Marketplace のメニューを展開"
+
+#: src/pages/marketplace/MarketplaceWorkspace.tsx
+msgid "Collapse Marketplace menu"
+msgstr "Marketplace のメニューを折りたたむ"
+
+#: src/pages/marketplace/MarketplaceWorkspace.tsx
+#: src/pages/PluginsOverlay.tsx
+msgid "Micos"
+msgstr "Micos"
+
+#: src/pages/marketplace/parts.tsx
+msgid "Programming"
+msgstr "プログラミング"
+
+#: src/pages/marketplace/parts.tsx
+msgid "Design"
+msgstr "デザイン"
+
+#: src/pages/marketplace/parts.tsx
+msgid "Data and analytics"
+msgstr "データと分析"
+
+#: src/pages/marketplace/parts.tsx
+msgid "Documents"
+msgstr "ドキュメント"
+
+#: src/pages/marketplace/parts.tsx
+msgid "Productivity"
+msgstr "仕事効率化"
+
+#: src/pages/marketplace/parts.tsx
+#: src/pages/XReplies.tsx
+msgid "Other apps"
+msgstr "その他のアプリ"
+
+#: src/pages/XReplies.tsx
+msgid "Could not create Mico"
+msgstr "Mico を作成できませんでした"
+
+#: src/pages/XReplies.tsx
+msgid "Mention @mycellios in a reply on x.com to send that post to your X Mico. It only reads; it never posts for you."
+msgstr "x.com で投稿への返信に @mycellios をメンションすると、その投稿があなたの X Mico に送られます。X Mico は読むだけで、あなたに代わって投稿することはありません。"
+
+#: src/pages/XReplies.tsx
+msgid "Other apps: connect your own Composio"
+msgstr "その他のアプリ用に自分の Composio アカウントを接続"
+
+#: src/pages/XReplies.tsx
+msgid "Allow x.com in the extension"
+msgstr "拡張機能で x.com を許可"

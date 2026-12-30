@@ -22823,3 +22823,32 @@ msgstr "Over 1,000 apps with your own Composio account"
 #: src/pages/tasks/use-task-inbox.ts
 msgid "Could not send the task. You can edit the draft."
 msgstr "Could not send the task. You can edit the draft."
+
+#: src/pages/PluginsOverlay.tsx
+msgid "Connect the tools and services your Micos work with."
+msgstr "Connect the tools and services your Micos work with."
+
+#: src/pages/PluginsOverlay.tsx
+msgid "Add custom"
+msgstr "Add custom"
+
+#: src/pages/marketplace/parts.tsx
+msgid "Programming"
+msgstr "Programming"
+
+#: src/pages/marketplace/parts.tsx
+msgid "Design"
+msgstr "Design"
+
+#: src/pages/marketplace/parts.tsx
+msgid "Data and analytics"
+msgstr "Data and analytics"
+
+#: src/pages/marketplace/parts.tsx
+msgid "Productivity"
+msgstr "Productivity"
+
+#: src/pages/marketplace/parts.tsx
+#: src/pages/XReplies.tsx
+msgid "Other apps"
+msgstr "Other apps"

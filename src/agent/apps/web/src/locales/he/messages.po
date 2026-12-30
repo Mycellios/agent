@@ -7490,7 +7490,7 @@ msgstr ""
 
 #: src/pages/memory-providers/PersonalMemoryConnections.tsx
 msgid "Unreachable"
-msgstr ""
+msgstr "לא ניתן להתחבר"
 
 #: src/pages/memory-providers/PersonalMemoryConnections.tsx
 msgid "Not checked"
@@ -10280,3 +10280,69 @@ msgstr "לא ניתן היה לעקוב אחר התשובה של ה-Mico. בדק
 #: src/pages/tasks/use-task-inbox.ts
 msgid "Could not send the task. You can edit the draft."
 msgstr "לא ניתן לשלוח את המשימה. אפשר לערוך את הטיוטה."
+
+#: src/pages/PluginsOverlay.tsx
+msgid "Connect the tools and services your Micos work with."
+msgstr "חברו את הכלים והשירותים שבהם משתמשים ה-Micos שלכם."
+
+#: src/pages/PluginsOverlay.tsx
+msgid "Add custom"
+msgstr "הוספה מותאמת אישית"
+
+#: src/pages/marketplace/MarketplaceWorkspace.tsx
+msgid "Marketplace sections"
+msgstr "מדורי Marketplace"
+
+#: src/pages/marketplace/MarketplaceWorkspace.tsx
+msgid "Expand Marketplace menu"
+msgstr "הרחבת תפריט Marketplace"
+
+#: src/pages/marketplace/MarketplaceWorkspace.tsx
+msgid "Collapse Marketplace menu"
+msgstr "כיווץ תפריט Marketplace"
+
+#: src/pages/marketplace/MarketplaceWorkspace.tsx
+#: src/pages/PluginsOverlay.tsx
+msgid "Micos"
+msgstr "Micos"
+
+#: src/pages/marketplace/parts.tsx
+msgid "Programming"
+msgstr "תכנות"
+
+#: src/pages/marketplace/parts.tsx
+msgid "Design"
+msgstr "עיצוב"
+
+#: src/pages/marketplace/parts.tsx
+msgid "Data and analytics"
+msgstr "נתונים וניתוחם"
+
+#: src/pages/marketplace/parts.tsx
+msgid "Documents"
+msgstr "מסמכים"
+
+#: src/pages/marketplace/parts.tsx
+msgid "Productivity"
+msgstr "פרודוקטיביות"
+
+#: src/pages/marketplace/parts.tsx
+#: src/pages/XReplies.tsx
+msgid "Other apps"
+msgstr "אפליקציות נוספות"
+
+#: src/pages/XReplies.tsx
+msgid "Could not create Mico"
+msgstr "לא ניתן ליצור את ה-Mico"
+
+#: src/pages/XReplies.tsx
+msgid "Mention @mycellios in a reply on x.com to send that post to your X Mico. It only reads; it never posts for you."
+msgstr "הזכירו את ‎@mycellios בתגובה לפוסט ב-x.com כדי לשלוח אותו ל-Mico שלכם ב-X. הוא רק קורא ולעולם לא מפרסם בשמכם."
+
+#: src/pages/XReplies.tsx
+msgid "Other apps: connect your own Composio"
+msgstr "חיבור חשבון Composio משלכם לאפליקציות נוספות"
+
+#: src/pages/XReplies.tsx
+msgid "Allow x.com in the extension"
+msgstr "אישור x.com בתוסף"

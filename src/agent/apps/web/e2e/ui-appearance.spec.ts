@@ -160,6 +160,258 @@ test("workspace rail footer follows the reference app and reaches integrations f
   await expect(settings).toBeInViewport();
 });
 
+test.describe("mobile Marketplace navigation", () => {
+  test.use({ hasTouch: true });
+
+  test("keeps enlarged section names whole and shows the requested integration first", async ({
+    page,
+  }, testInfo) => {
+    await page.route("https://linear.app/favicon.ico", (route) =>
+      route.abort("internetdisconnected"),
+    );
+    await signup(page, `market-zoom-${Date.now()}@mycellios.test`, "password12", "App Search");
+    await completeOnboarding(page);
+    const url = new URL(page.url());
+    url.searchParams.set("view", "marketplace");
+    url.searchParams.set("market", "apps");
+    const market = page.getByTestId("marketplace-workspace");
+    const nav = market.locator(".rk-market-nav nav");
+    const tabs = nav.getByRole("button");
+    const selected = nav.locator('[aria-current="page"]');
+    const catalog = market.getByTestId("marketplace-apps");
+    for (const [locale, zoom, width, height] of [
+      ["es", 125, 390, 844],
+      ["es", 200, 320, 640],
+      ["he", 175, 360, 780],
+    ] as const) {
+      await page.evaluate(
+        ({ locale, zoom }) => {
+          localStorage.setItem("mycellios.uiLocale", locale);
+          localStorage.setItem("mycellios.uiLocaleConfirmed", locale);
+          localStorage.setItem("mycellios.interfaceSize", String(zoom));
+        },
+        { locale, zoom },
+      );
+      await page.setViewportSize({ width, height });
+      await page.goto(url.href);
+      await expect(page.locator("html")).toHaveCSS("zoom", String(zoom / 100));
+      await expect(nav).toHaveCSS("direction", locale === "he" ? "rtl" : "ltr");
+      await expect(tabs).toHaveCount(4);
+      await expect(catalog.locator(".rk-market-rows").first()).toBeVisible();
+      await page.evaluate(() => document.fonts.ready.then(() => undefined));
+      const overflow = () =>
+        market
+          .locator(".rk-market-content")
+          .evaluate((element) => element.scrollWidth - element.clientWidth);
+      expect.soft(await overflow(), `list at ${zoom}%`).toBeLessThanOrEqual(1);
+      const clipped = await catalog
+        .locator(".rk-market-search > button, [data-testid=x-replies] button")
+        .evaluateAll((buttons) =>
+          buttons
+            .filter(
+              (el) =>
+                (el instanceof HTMLElement && el.offsetHeight < 44) ||
+                el.scrollWidth > el.clientWidth + 1 ||
+                el.scrollHeight > el.clientHeight + 1,
+            )
+            .map((el) => el.textContent),
+        );
+      expect.soft(clipped, `controls at ${zoom}%`).toEqual([]);
+      if (locale === "he") {
+        await expect(catalog).not.toContainText(
+          "Connect the tools and services your Micos work with.",
+        );
+        await expect(catalog).not.toContainText("Add custom");
+      }
+      await captureScreenshot(page, testInfo, `integrations-${locale}-${zoom}`);
+      const broken = await tabs.evaluateAll((buttons) =>
+        buttons.flatMap((button) => {
+          const label = button.querySelector("span")!;
+          const text = document.createRange();
+          text.selectNodeContents(label);
+          return text.getClientRects().length === 1 &&
+            label.scrollWidth <= label.clientWidth + 1 &&
+            button.getBoundingClientRect().height >= 44
+            ? []
+            : [label.textContent];
+        }),
+      );
+      expect.soft(broken, `${locale} at ${zoom}%`).toEqual([]);
+      await expect.soft(selected).toBeInViewport({ ratio: 0.98, timeout: 1800 });
+      await selected.focus();
+      for (const index of [2, 3]) {
+        await page.keyboard.press("Tab");
+        const tab = tabs.nth(index);
+        await expect(tab).toBeFocused();
+        await expect.soft(tab).toBeInViewport({ ratio: 0.98, timeout: 1800 });
+        await expect.soft
+          .poll(
+            () =>
+              tab.evaluate((button) => {
+                const style = getComputedStyle(button);
+                return (
+                  button.matches(":focus-visible") &&
+                  style.backgroundColor !== "rgba(0, 0, 0, 0)" &&
+                  style.backgroundColor !== style.color &&
+                  style.backgroundColor !== getComputedStyle(button.parentElement!).backgroundColor
+                );
+              }),
+            { timeout: 1200 },
+          )
+          .toBe(true);
+      }
+      await captureScreenshot(page, testInfo, `sections-${locale}-${zoom}`);
+      await page.keyboard.press("Shift+Tab");
+      await page.keyboard.press("Shift+Tab");
+      await expect(selected).toBeFocused();
+      await expect.soft(selected).toBeInViewport({ ratio: 0.98, timeout: 1800 });
+      await tabs.last().tap();
+      await expect(tabs.last()).toHaveAttribute("aria-current", "page");
+      await tabs.nth(1).tap();
+      await expect(tabs.nth(1)).toHaveAttribute("aria-current", "page");
+      const search = catalog.locator(".rk-market-search input");
+      await search.fill(width === 390 ? "seguimiento de incidencias" : "Linear");
+      const linear = catalog
+        .locator(".rk-market-rows")
+        .getByText("Linear", { exact: true })
+        .first();
+      await expect(linear).toBeVisible();
+      if (width === 390) {
+        await expect.soft(linear).toBeInViewport({ ratio: 0.99, timeout: 1800 });
+      } else {
+        await linear.scrollIntoViewIfNeeded();
+      }
+      await captureScreenshot(page, testInfo, `integration-search-${zoom}`);
+      expect.soft(await overflow(), `results at ${zoom}%`).toBeLessThanOrEqual(1);
+      expect
+        .soft(await linear.evaluate((el) => el.scrollWidth - el.clientWidth))
+        .toBeLessThanOrEqual(1);
+      const row = catalog
+        .locator(".rk-market-rows > div")
+        .filter({ has: page.getByText("Linear", { exact: true }) })
+        .first();
+      const connect = row.getByRole("button").last();
+      await expect(connect).toBeVisible();
+      expect(
+        await connect.evaluate((el) => (el instanceof HTMLElement ? el.offsetHeight : 0)),
+      ).toBeGreaterThanOrEqual(44);
+      await expect(row.locator(".rk-connector-icon")).toHaveText("L");
+      await row.getByRole("button").first().press("Enter");
+      const detail = catalog.getByTestId("builtin-detail");
+      await expect(detail.locator("h1")).toHaveText("Linear");
+      await expect(detail.locator(".rk-connector-icon")).toHaveText("L");
+      expect.soft(await overflow(), `detail at ${zoom}%`).toBeLessThanOrEqual(1);
+      const back = detail.locator(".rk-integration-identity button");
+      await back.focus();
+      await page.keyboard.press("Tab");
+      const start = detail.getByTestId("builtin-detail-connect");
+      await expect(start).toBeFocused();
+      await expect(start).toHaveCSS("text-decoration-line", "underline");
+      expect(
+        await start.evaluate((el) => (el instanceof HTMLElement ? el.offsetHeight : 0)),
+      ).toBeGreaterThanOrEqual(44);
+      await captureScreenshot(page, testInfo, `integration-detail-${zoom}`);
+      await page.keyboard.press("Shift+Tab");
+      await expect(back).toBeFocused();
+      await page.keyboard.press("Space");
+      await expect(catalog.locator(".rk-market-search input")).toBeVisible();
+      expect(
+        await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
+      ).toBe(true);
+    }
+  });
+
+  test("confirms managed account removal once and returns focus on cancellation", async ({
+    page,
+  }, testInfo) => {
+    await signup(
+      page,
+      `review-accounts-${Date.now()}@mycellios.test`,
+      "password12",
+      "Tool Accounts",
+    );
+    await completeOnboarding(page);
+    let accounts = ["Home", "Work", "Waiting"].map((id) => ({
+      id,
+      connectorId: "demo",
+      provider: "linear",
+      displayName: id,
+      identity: { label: id },
+      status: id === "Waiting" ? "pending" : "connected",
+      capabilities: [],
+      createdAt: "2026-01-01T00:00:00Z",
+    }));
+    const revoked: string[] = [];
+    await page.route("**/rpc/connections/catalog", (route) =>
+      route.fulfill({
+        json: {
+          json: [
+            {
+              connectorId: "demo",
+              slug: "linear",
+              name: "Linear",
+              logo: null,
+              connected: accounts.length > 0,
+              noAuth: false,
+            },
+          ],
+        },
+      }),
+    );
+    for (const path of ["list", "accounts", "tools"]) {
+      await page.route(`**/rpc/connections/${path}`, (route) =>
+        route.fulfill({ json: { json: path === "tools" ? [] : accounts } }),
+      );
+    }
+    await page.route("**/rpc/connections/revoke", (route) => {
+      const id = route.request().postDataJSON().json.connectionId;
+      revoked.push(id);
+      accounts = accounts.filter((account) => account.id !== id);
+      return route.fulfill({ json: { json: { ok: true } } });
+    });
+    await openIntegrations(page);
+    const catalog = page.getByTestId("marketplace-apps");
+    await catalog.locator(".rk-market-search input").fill("Linear");
+    await catalog.locator(".rk-market-rows").getByText("Linear", { exact: true }).first().click();
+    const detail = catalog.getByTestId("connection-detail");
+    const all = detail.getByRole("button", { name: "Disconnect all", exact: true });
+    const panel = detail.getByTestId("connection-disconnect-confirmation");
+    const cancel = panel.getByRole("button", { name: "Cancel", exact: true });
+    const confirm = panel.getByRole("button", { name: "Confirm disconnect", exact: true });
+    await expect(detail.getByTestId("connection-disconnect-all")).toContainText(
+      "Connected accounts (2)",
+    );
+    await expect(detail.getByTestId("connection-disconnect-all")).toContainText(
+      "1 pending connection",
+    );
+    await all.dblclick();
+    expect(revoked).toEqual([]);
+    await expect(cancel).toBeFocused({ timeout: 3000 });
+    await captureScreenshot(page, testInfo, "review-bulk-disconnect");
+    await page.keyboard.press("Escape");
+    await expect(all).toBeFocused();
+    await expect(panel).toBeHidden();
+    await page.setViewportSize({ width: 390, height: 844 });
+    const home = detail.getByRole("group", { name: "Home", exact: true });
+    const removeOne = home.getByRole("button", { name: "Disconnect", exact: true });
+    await removeOne.tap();
+    await expect(panel).toContainText("Disconnect Home");
+    await expect(cancel).toBeFocused();
+    await cancel.tap();
+    await expect(removeOne).toBeFocused({ timeout: 3000 });
+    expect(revoked).toEqual([]);
+    await all.press("Space");
+    await expect(cancel).toBeFocused();
+    await page.keyboard.press("Tab");
+    await expect(confirm).toBeFocused();
+    await expect(confirm).toHaveCSS("text-decoration-line", "underline");
+    await captureScreenshot(page, testInfo, "review-bulk-mobile");
+    await page.keyboard.press("Enter");
+    await expect(detail).toBeHidden();
+    expect(revoked).toEqual(["Home", "Work", "Waiting"]);
+  });
+});
+
 test("mobile navigation footer keeps the account identity readable and a ready desktop update installs", async ({
   page,
 }, testInfo) => {

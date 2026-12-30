@@ -563,7 +563,7 @@ msgstr ""
 
 #: src/pages/PluginsOverlay.tsx
 msgid "Added"
-msgstr ""
+msgstr "Eklendi"
 
 #: src/pages/McpServersOverlay.tsx
 #: src/pages/PluginsOverlay.tsx
@@ -1315,7 +1315,7 @@ msgstr ""
 
 #: src/pages/RoutineEditor.tsx
 msgid "Coming soon"
-msgstr ""
+msgstr "Yakında"
 
 #: src/pages/McpServersOverlay.tsx
 #: src/pages/RoutineEditor.tsx
@@ -7491,7 +7491,7 @@ msgstr ""
 
 #: src/pages/memory-providers/PersonalMemoryConnections.tsx
 msgid "Unreachable"
-msgstr ""
+msgstr "Ulaşılamıyor"
 
 #: src/pages/memory-providers/PersonalMemoryConnections.tsx
 msgid "Not checked"
@@ -10281,3 +10281,69 @@ msgstr "Mico'nun yanıtı takip edilemedi. Sohbeti kontrol edin."
 #: src/pages/tasks/use-task-inbox.ts
 msgid "Could not send the task. You can edit the draft."
 msgstr "Görev gönderilemedi. Taslağı düzenleyebilirsiniz."
+
+#: src/pages/PluginsOverlay.tsx
+msgid "Connect the tools and services your Micos work with."
+msgstr "Mico’larının kullandığı araçları ve hizmetleri bağla."
+
+#: src/pages/PluginsOverlay.tsx
+msgid "Add custom"
+msgstr "Özel entegrasyon ekle"
+
+#: src/pages/marketplace/MarketplaceWorkspace.tsx
+msgid "Marketplace sections"
+msgstr "Marketplace bölümleri"
+
+#: src/pages/marketplace/MarketplaceWorkspace.tsx
+msgid "Expand Marketplace menu"
+msgstr "Marketplace menüsünü genişlet"
+
+#: src/pages/marketplace/MarketplaceWorkspace.tsx
+msgid "Collapse Marketplace menu"
+msgstr "Marketplace menüsünü daralt"
+
+#: src/pages/marketplace/MarketplaceWorkspace.tsx
+#: src/pages/PluginsOverlay.tsx
+msgid "Micos"
+msgstr "Micos"
+
+#: src/pages/marketplace/parts.tsx
+msgid "Programming"
+msgstr "Programlama"
+
+#: src/pages/marketplace/parts.tsx
+msgid "Design"
+msgstr "Tasarım"
+
+#: src/pages/marketplace/parts.tsx
+msgid "Data and analytics"
+msgstr "Veri ve analiz"
+
+#: src/pages/marketplace/parts.tsx
+msgid "Documents"
+msgstr "Belgeler"
+
+#: src/pages/marketplace/parts.tsx
+msgid "Productivity"
+msgstr "Üretkenlik"
+
+#: src/pages/marketplace/parts.tsx
+#: src/pages/XReplies.tsx
+msgid "Other apps"
+msgstr "Diğer uygulamalar"
+
+#: src/pages/XReplies.tsx
+msgid "Could not create Mico"
+msgstr "Mico oluşturulamadı"
+
+#: src/pages/XReplies.tsx
+msgid "Mention @mycellios in a reply on x.com to send that post to your X Mico. It only reads; it never posts for you."
+msgstr "x.com’da bir gönderiyi X Mico’na iletmek için gönderiye verdiğin yanıtta @mycellios hesabını etiketle. Mico yalnızca okur ve senin adına asla paylaşım yapmaz."
+
+#: src/pages/XReplies.tsx
+msgid "Other apps: connect your own Composio"
+msgstr "Diğer uygulamalar için kendi Composio hesabını bağla"
+
+#: src/pages/XReplies.tsx
+msgid "Allow x.com in the extension"
+msgstr "Uzantıda x.com’a izin ver"

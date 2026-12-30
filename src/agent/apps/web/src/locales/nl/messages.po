@@ -7491,7 +7491,7 @@ msgstr ""
 
 #: src/pages/memory-providers/PersonalMemoryConnections.tsx
 msgid "Unreachable"
-msgstr ""
+msgstr "Niet bereikbaar"
 
 #: src/pages/memory-providers/PersonalMemoryConnections.tsx
 msgid "Not checked"
@@ -10479,3 +10479,69 @@ msgstr "Het antwoord van de Mico kon niet worden gevolgd. Bekijk de chat."
 #: src/pages/tasks/use-task-inbox.ts
 msgid "Could not send the task. You can edit the draft."
 msgstr "De taak kon niet worden verzonden. Je kunt het concept bewerken."
+
+#: src/pages/PluginsOverlay.tsx
+msgid "Connect the tools and services your Micos work with."
+msgstr "Koppel de tools en diensten die je Micos gebruiken."
+
+#: src/pages/PluginsOverlay.tsx
+msgid "Add custom"
+msgstr "Eigen integratie toevoegen"
+
+#: src/pages/marketplace/MarketplaceWorkspace.tsx
+msgid "Marketplace sections"
+msgstr "Onderdelen van Marketplace"
+
+#: src/pages/marketplace/MarketplaceWorkspace.tsx
+msgid "Expand Marketplace menu"
+msgstr "Marketplace-menu uitklappen"
+
+#: src/pages/marketplace/MarketplaceWorkspace.tsx
+msgid "Collapse Marketplace menu"
+msgstr "Marketplace-menu inklappen"
+
+#: src/pages/marketplace/MarketplaceWorkspace.tsx
+#: src/pages/PluginsOverlay.tsx
+msgid "Micos"
+msgstr "Micos"
+
+#: src/pages/marketplace/parts.tsx
+msgid "Programming"
+msgstr "Programmeren"
+
+#: src/pages/marketplace/parts.tsx
+msgid "Design"
+msgstr "Ontwerp"
+
+#: src/pages/marketplace/parts.tsx
+msgid "Data and analytics"
+msgstr "Gegevens en analyse"
+
+#: src/pages/marketplace/parts.tsx
+msgid "Documents"
+msgstr "Documenten"
+
+#: src/pages/marketplace/parts.tsx
+msgid "Productivity"
+msgstr "Productiviteit"
+
+#: src/pages/marketplace/parts.tsx
+#: src/pages/XReplies.tsx
+msgid "Other apps"
+msgstr "Andere apps"
+
+#: src/pages/XReplies.tsx
+msgid "Could not create Mico"
+msgstr "Het aanmaken van de Mico is mislukt"
+
+#: src/pages/XReplies.tsx
+msgid "Mention @mycellios in a reply on x.com to send that post to your X Mico. It only reads; it never posts for you."
+msgstr "Vermeld @mycellios in een reactie op x.com om het bericht naar je X-Mico te sturen. Je X-Mico leest alleen en plaatst nooit iets namens jou."
+
+#: src/pages/XReplies.tsx
+msgid "Other apps: connect your own Composio"
+msgstr "Je eigen Composio-account koppelen voor andere apps"
+
+#: src/pages/XReplies.tsx
+msgid "Allow x.com in the extension"
+msgstr "x.com toestaan in de extensie"

@@ -11,6 +11,8 @@
 - If the connection drops while a new conversation opens, retrying from the other view reuses that conversation. You can also leave Tasks during an upload and return to the same pending files.
 - The buttons for removing mentions, skills and attachments are easier to reach by touch and keyboard. Removing one with the keyboard returns you to your draft.
 - Task examples, controls, results, reminders and integration descriptions follow the language you chose.
+- Find a matching integration before unrelated X setup steps. Marketplace sections stay readable and accessible by keyboard when you enlarge the interface. If the logo is unavailable, the app shows its initial.
+- Review which accounts you are disconnecting before you confirm. Repeated taps no longer disconnect the same account twice.
 - Tasks now distinguishes waiting, sending and confirmed delivery. Returning during a slow send follows the same request. If confirmation never arrives, you can retry without creating another task.
 - Reloading an unconfirmed task shows the attachments that will be sent again. If a task is refused while you’re away, you can see the notice and edit the text and attachments when you return.
 - Keyboard focus stays visible during sign-in, account creation and password recovery. The button to show or hide a password is easier to tap.

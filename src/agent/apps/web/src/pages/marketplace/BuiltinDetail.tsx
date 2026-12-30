@@ -9,7 +9,7 @@ import { builtinConnection, builtinGuide, builtinPrompts, builtinServer, type Bu
 import { BuiltinAccounts } from "./BuiltinAccounts";
 import { BuiltinMicoAccess } from "./BuiltinMicoAccess";
 import { ExamplePrompts, GuideSections } from "./IntegrationGuideSections";
-import { CategoryName } from "./parts";
+import { CategoryName, ConnectorIcon } from "./parts";
 
 function addressHost(endpoint: string): string {
   try { return new URL(endpoint).host; } catch { return endpoint; }
@@ -59,17 +59,13 @@ export function BuiltinDetail({ app, servers, busy, signingIn, access, onBack, o
     app.termsUrl ? { label: t`Terms`, href: app.termsUrl } : null,
   ].filter((link): link is { label: string; href: string } => link !== null);
   return (
-    <div data-testid="builtin-detail" className="space-y-6">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="flex min-w-0 items-start gap-3">
+    <div data-testid="builtin-detail" className="rk-integration-detail space-y-6">
+      <div className="rk-integration-header flex flex-wrap items-start justify-between gap-3">
+        <div className="rk-integration-identity flex min-w-0 items-start gap-3">
           <Button type="button" variant="ghost" size="icon-sm" className="mt-1 text-muted-foreground" aria-label={t`Back`} onClick={onBack}>
             <ChevronLeft />
           </Button>
-          {app.logo ? (
-            <img src={app.logo} alt="" loading="lazy" decoding="async" className="h-12 w-12 shrink-0 rounded-xl bg-accent object-contain dark:bg-favicon-plate" />
-          ) : (
-            <div className="grid h-12 w-12 shrink-0 place-items-center rounded-xl bg-accent text-base font-semibold text-foreground">{name[0]}</div>
-          )}
+          <ConnectorIcon name={name} logo={app.logo} large />
           <div className="min-w-0 space-y-1">
             <div className="flex flex-wrap items-center gap-2">
               <h1 className="truncate text-[17px] font-medium text-foreground">{name}</h1>

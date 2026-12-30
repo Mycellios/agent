@@ -563,7 +563,7 @@ msgstr ""
 
 #: src/pages/PluginsOverlay.tsx
 msgid "Added"
-msgstr ""
+msgstr "Adicionado"
 
 #: src/pages/McpServersOverlay.tsx
 #: src/pages/PluginsOverlay.tsx
@@ -1315,7 +1315,7 @@ msgstr ""
 
 #: src/pages/RoutineEditor.tsx
 msgid "Coming soon"
-msgstr ""
+msgstr "Em breve"
 
 #: src/pages/McpServersOverlay.tsx
 #: src/pages/RoutineEditor.tsx
@@ -7491,7 +7491,7 @@ msgstr ""
 
 #: src/pages/memory-providers/PersonalMemoryConnections.tsx
 msgid "Unreachable"
-msgstr ""
+msgstr "Inacessível"
 
 #: src/pages/memory-providers/PersonalMemoryConnections.tsx
 msgid "Not checked"
@@ -10281,3 +10281,69 @@ msgstr "Não foi possível acompanhar a resposta do Mico. Confira a conversa."
 #: src/pages/tasks/use-task-inbox.ts
 msgid "Could not send the task. You can edit the draft."
 msgstr "Não foi possível enviar a tarefa. Você pode editar o rascunho."
+
+#: src/pages/PluginsOverlay.tsx
+msgid "Connect the tools and services your Micos work with."
+msgstr "Conecte as ferramentas e os serviços que seus Micos usam."
+
+#: src/pages/PluginsOverlay.tsx
+msgid "Add custom"
+msgstr "Adicionar personalizada"
+
+#: src/pages/marketplace/MarketplaceWorkspace.tsx
+msgid "Marketplace sections"
+msgstr "Seções do Marketplace"
+
+#: src/pages/marketplace/MarketplaceWorkspace.tsx
+msgid "Expand Marketplace menu"
+msgstr "Expandir menu do Marketplace"
+
+#: src/pages/marketplace/MarketplaceWorkspace.tsx
+msgid "Collapse Marketplace menu"
+msgstr "Recolher menu do Marketplace"
+
+#: src/pages/marketplace/MarketplaceWorkspace.tsx
+#: src/pages/PluginsOverlay.tsx
+msgid "Micos"
+msgstr "Micos"
+
+#: src/pages/marketplace/parts.tsx
+msgid "Programming"
+msgstr "Programação"
+
+#: src/pages/marketplace/parts.tsx
+msgid "Design"
+msgstr "Design"
+
+#: src/pages/marketplace/parts.tsx
+msgid "Data and analytics"
+msgstr "Dados e análises"
+
+#: src/pages/marketplace/parts.tsx
+msgid "Documents"
+msgstr "Documentos"
+
+#: src/pages/marketplace/parts.tsx
+msgid "Productivity"
+msgstr "Produtividade"
+
+#: src/pages/marketplace/parts.tsx
+#: src/pages/XReplies.tsx
+msgid "Other apps"
+msgstr "Outros apps"
+
+#: src/pages/XReplies.tsx
+msgid "Could not create Mico"
+msgstr "Não foi possível criar o Mico"
+
+#: src/pages/XReplies.tsx
+msgid "Mention @mycellios in a reply on x.com to send that post to your X Mico. It only reads; it never posts for you."
+msgstr "Mencione @mycellios em uma resposta no x.com para enviar a publicação ao seu Mico do X. Ele só lê e nunca publica em seu nome."
+
+#: src/pages/XReplies.tsx
+msgid "Other apps: connect your own Composio"
+msgstr "Conectar sua própria conta do Composio para usar outros apps"
+
+#: src/pages/XReplies.tsx
+msgid "Allow x.com in the extension"
+msgstr "Permitir x.com na extensão"

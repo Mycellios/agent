@@ -1905,7 +1905,13 @@
   provider is configured. Preserve managed-provider entries and deduplicate by
   app slug. Bind creation, OAuth and health checks to the edited Space; do not
   mark registration or cancelled authorization as connected, and do not approve
-  a Mico's tool access implicitly from a catalog connection.
+  a Mico's tool access implicitly from a catalog connection. Keep the X setup
+  card mounted after unrelated search results so its pending state survives
+  typing. At larger interface sizes, scroll only the section strip horizontally
+  and keep the active or keyboard-focused section in view. Confirm managed
+  disconnects against the displayed accounts and their current identities.
+  On any account change, discard the decision. Cancelling an unfinished
+  authorization stays direct. Verify PluginsOverlay and ui-appearance.
 
 - Models on the person's PC (specs/local-models/spec.md) are the one exception to cloud-owned
   model requests. The provider `device` carries only a model id: no connection, key, endpoint

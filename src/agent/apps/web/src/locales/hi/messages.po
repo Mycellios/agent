@@ -563,7 +563,7 @@ msgstr ""
 
 #: src/pages/PluginsOverlay.tsx
 msgid "Added"
-msgstr ""
+msgstr "जोड़ा गया"
 
 #: src/pages/McpServersOverlay.tsx
 #: src/pages/PluginsOverlay.tsx
@@ -1316,7 +1316,7 @@ msgstr ""
 
 #: src/pages/RoutineEditor.tsx
 msgid "Coming soon"
-msgstr ""
+msgstr "जल्द उपलब्ध होगा"
 
 #: src/pages/McpServersOverlay.tsx
 #: src/pages/RoutineEditor.tsx
@@ -7492,7 +7492,7 @@ msgstr ""
 
 #: src/pages/memory-providers/PersonalMemoryConnections.tsx
 msgid "Unreachable"
-msgstr ""
+msgstr "संपर्क नहीं हो सका"
 
 #: src/pages/memory-providers/PersonalMemoryConnections.tsx
 msgid "Not checked"
@@ -10282,3 +10282,69 @@ msgstr "Mico के जवाब को ट्रैक नहीं किय�
 #: src/pages/tasks/use-task-inbox.ts
 msgid "Could not send the task. You can edit the draft."
 msgstr "काम नहीं भेजा जा सका। आप ड्राफ़्ट में बदलाव कर सकते हैं।"
+
+#: src/pages/PluginsOverlay.tsx
+msgid "Connect the tools and services your Micos work with."
+msgstr "वे टूल और सेवाएँ कनेक्ट करें जिनका इस्तेमाल आपके Micos करते हैं।"
+
+#: src/pages/PluginsOverlay.tsx
+msgid "Add custom"
+msgstr "कस्टम जोड़ें"
+
+#: src/pages/marketplace/MarketplaceWorkspace.tsx
+msgid "Marketplace sections"
+msgstr "Marketplace के सेक्शन"
+
+#: src/pages/marketplace/MarketplaceWorkspace.tsx
+msgid "Expand Marketplace menu"
+msgstr "Marketplace मेन्यू खोलें"
+
+#: src/pages/marketplace/MarketplaceWorkspace.tsx
+msgid "Collapse Marketplace menu"
+msgstr "Marketplace मेन्यू समेटें"
+
+#: src/pages/marketplace/MarketplaceWorkspace.tsx
+#: src/pages/PluginsOverlay.tsx
+msgid "Micos"
+msgstr "Micos"
+
+#: src/pages/marketplace/parts.tsx
+msgid "Programming"
+msgstr "प्रोग्रामिंग"
+
+#: src/pages/marketplace/parts.tsx
+msgid "Design"
+msgstr "डिज़ाइन"
+
+#: src/pages/marketplace/parts.tsx
+msgid "Data and analytics"
+msgstr "डेटा और विश्लेषण"
+
+#: src/pages/marketplace/parts.tsx
+msgid "Documents"
+msgstr "दस्तावेज़"
+
+#: src/pages/marketplace/parts.tsx
+msgid "Productivity"
+msgstr "उत्पादकता"
+
+#: src/pages/marketplace/parts.tsx
+#: src/pages/XReplies.tsx
+msgid "Other apps"
+msgstr "अन्य ऐप्स"
+
+#: src/pages/XReplies.tsx
+msgid "Could not create Mico"
+msgstr "Mico नहीं बनाया जा सका"
+
+#: src/pages/XReplies.tsx
+msgid "Mention @mycellios in a reply on x.com to send that post to your X Mico. It only reads; it never posts for you."
+msgstr "x.com पर किसी पोस्ट के जवाब में @mycellios का ज़िक्र करें और वह पोस्ट आपके X Mico को भेज दी जाएगी। वह सिर्फ़ पढ़ता है और आपकी ओर से कभी पोस्ट नहीं करता।"
+
+#: src/pages/XReplies.tsx
+msgid "Other apps: connect your own Composio"
+msgstr "अन्य ऐप्स के लिए अपना Composio खाता कनेक्ट करें"
+
+#: src/pages/XReplies.tsx
+msgid "Allow x.com in the extension"
+msgstr "एक्सटेंशन में x.com की अनुमति दें"

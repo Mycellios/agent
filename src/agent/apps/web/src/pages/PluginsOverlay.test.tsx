@@ -35,7 +35,7 @@ vi.mock("@lingui/react/macro", () => ({
     t: (parts: TemplateStringsArray, ...values: unknown[]) => parts.reduce((out, part, index) => out + part + (values[index] ?? ""), ""),
   }),
 }));
-vi.mock("./XReplies", () => ({ XReplies: () => null }));
+vi.mock("./XReplies", () => ({ XReplies: () => <section data-testid="x-replies" /> }));
 vi.mock("./TailscaleConnections", () => ({ TailscaleConnections: () => null }));
 import { spaceQueries } from "../lib/query";
 import { SpaceRpcProvider } from "../lib/space-rpc";
@@ -305,6 +305,155 @@ it("starts one managed authorization and ignores an answer after leaving Integra
   expect(api.connections.complete).not.toHaveBeenCalled();
 });
 
+const managedAccount = (id: string, status: "connected" | "pending" = "connected") => ({
+  id,
+  status,
+  provider: gmail.slug,
+  connectorId: gmail.connectorId,
+  displayName: id,
+  identity: { label: id },
+  capabilities: [],
+  createdAt: "2026-01-01T00:00:00Z",
+});
+
+async function showAccounts(rows: ReturnType<typeof managedAccount>[]) {
+  api.connections.catalog.mockResolvedValue([gmail]);
+  api.connections.accounts.mockReset().mockResolvedValue(rows);
+  api.connections.tools.mockReset().mockResolvedValue([]);
+  api.connections.revoke.mockReset().mockResolvedValue({ ok: true });
+  const client = await mount({ initialIntegration: gmail.slug });
+  await vi.waitFor(() => expect(byId("connection-status")?.textContent).toBe("Connected"));
+  return client;
+}
+
+const action = (text: string) =>
+  [...host.querySelectorAll("button")].find((button) => button.textContent === text)!;
+
+it("does not revoke every managed account on a repeated activation before confirmation", async () => {
+  await showAccounts([managedAccount("Home"), managedAccount("Work")]);
+  const all = action("Disconnect all");
+  await act(async () => {
+    all.click();
+    all.click();
+  });
+  expect(document.activeElement).toBe(action("Cancel"));
+  await act(async () => {
+    action("Cancel").dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+  });
+  expect(action("Confirm disconnect")).toBeUndefined();
+  expect(document.activeElement).toBe(all);
+  await act(async () => all.click());
+  await act(async () => action("Cancel").click());
+  expect(document.activeElement).toBe(all);
+  expect(api.connections.revoke).not.toHaveBeenCalled();
+});
+
+it("guards a managed account against two rapid disconnect clicks", async () => {
+  await showAccounts([managedAccount("Home"), managedAccount("Work")]);
+  const one = action("Disconnect");
+  await act(async () => {
+    one.click();
+    one.click();
+  });
+  expect(byId("connection-disconnect-confirmation")?.textContent).toContain("Home");
+  expect(document.activeElement).toBe(action("Cancel"));
+  await act(async () => action("Cancel").click());
+  expect(document.activeElement).toBe(one);
+  expect(api.connections.revoke).not.toHaveBeenCalled();
+});
+
+it("requests only the reviewed accounts once, including an outstanding connection", async () => {
+  await showAccounts([managedAccount("Home"), managedAccount("Pending", "pending")]);
+  const group = byId("connection-disconnect-all")!;
+  expect(group.textContent).toContain("Connected accounts (1)");
+  await act(async () => action("Disconnect all").click());
+  const confirm = action("Confirm disconnect");
+  await act(async () => {
+    confirm.click();
+    confirm.click();
+  });
+  expect(api.connections.revoke.mock.calls).toEqual([
+    [{ connectionId: "Home" }],
+    [{ connectionId: "Pending" }],
+  ]);
+  await vi.waitFor(() => expect(byId("connection-detail")).toBeNull());
+});
+
+it("requires a new decision after changing accounts, leaving the detail or refreshing an identity", async () => {
+  const home = managedAccount("Home");
+  const work = managedAccount("Work");
+  const client = await showAccounts([home, work]);
+  const key = spaceQueries(null, "space-1").connections.accounts.queryKey({
+    input: { connectorId: gmail.connectorId, provider: gmail.slug },
+  });
+  const confirmation = () => byId("connection-disconnect-confirmation");
+  await act(async () => action("Disconnect all").click());
+  expect(confirmation()).toBeTruthy();
+  await act(async () => {
+    client.setQueryData(key, [home, managedAccount("Work", "pending")]);
+  });
+  await vi.waitFor(() => expect(confirmation()).toBeNull());
+  await act(async () => {
+    client.setQueryData(key, [home, work]);
+  });
+  await vi.waitFor(() => expect(byId("pending-connections")).toBeNull());
+  expect(confirmation()).toBeNull();
+  await act(async () => action("Disconnect").click());
+  const stale = action("Confirm disconnect");
+  await act(async () => {
+    client.setQueryData(key, [{ ...home, identity: { label: "Different" } }, work]);
+    stale.click();
+  });
+  await vi.waitFor(() => expect(confirmation()).toBeNull());
+  await act(async () => action("Disconnect all").click());
+  await act(async () =>
+    host.querySelector<HTMLButtonElement>('button[aria-label="Back"]')!.click(),
+  );
+  await act(async () => tile("Gmail").querySelector("button")!.click());
+  await vi.waitFor(() => expect(byId("connection-accounts")).toBeTruthy());
+  expect(confirmation()).toBeNull();
+  expect(api.connections.revoke).not.toHaveBeenCalled();
+});
+
+it("shows only the remaining account after a partial disconnection and allows a retry", async () => {
+  const work = managedAccount("Work");
+  await showAccounts([managedAccount("Home"), work]);
+  await act(async () => action("Disconnect all").click());
+  api.connections.accounts.mockResolvedValue([work]);
+  api.connections.revoke
+    .mockResolvedValueOnce({ ok: true })
+    .mockRejectedValueOnce(new Error("Try again"));
+  await act(async () => action("Confirm disconnect").click());
+  await vi.waitFor(() => expect(byId("connection-disconnect-all")).toBeNull());
+  expect(host.querySelector('[role="alert"]')?.textContent).toBeTruthy();
+  expect(byId("connection-accounts")!.textContent).toContain("Work");
+  expect(byId("connection-accounts")!.textContent).not.toContain("Home");
+  await act(async () => action("Disconnect").click());
+  api.connections.accounts.mockResolvedValue([]);
+  await act(async () => action("Confirm disconnect").click());
+  expect(api.connections.revoke.mock.calls.map(([data]) => data.connectionId)).toEqual([
+    "Home",
+    "Work",
+    "Work",
+  ]);
+  await vi.waitFor(() => expect(byId("connection-detail-connect")).toBeTruthy());
+});
+
+it("cancels a pending authorization once without a second prompt", async () => {
+  await showAccounts([managedAccount("Home"), managedAccount("Waiting", "pending")]);
+  const disclosure = byId("pending-connections")!;
+  await act(async () => disclosure.querySelector("button")!.click());
+  api.connections.accounts.mockResolvedValue([managedAccount("Home")]);
+  const cancel = action("Cancel");
+  await act(async () => {
+    cancel.click();
+    cancel.click();
+  });
+  expect(api.connections.revoke).toHaveBeenCalledExactlyOnceWith({ connectionId: "Waiting" });
+  expect(byId("connection-disconnect-confirmation")).toBeNull();
+  await vi.waitFor(() => expect(byId("pending-connections")).toBeNull());
+});
+
 it("keeps a verified account during a stale refresh and adds another only by explicit choice", async () => {
   const input = { connectorId: gmail.connectorId, provider: gmail.slug };
   const first = {
@@ -377,6 +526,12 @@ it("keeps a verified account during a stale refresh and adds another only by exp
     (button) => button.textContent === "Disconnect",
   )[1]!;
   await act(async () => disconnect.click());
+  expect(api.connections.revoke).not.toHaveBeenCalled();
+  const confirm = action("Confirm disconnect");
+  await act(async () => {
+    confirm.click();
+    confirm.click();
+  });
   expect(api.connections.revoke).toHaveBeenCalledExactlyOnceWith({ connectionId: second.id });
   await vi.waitFor(() => expect(client.getQueryData(key)).toEqual([identified]));
 });
@@ -421,6 +576,48 @@ async function search(text: string) {
   const setValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
   await act(async () => { setValue.call(input, text); input.dispatchEvent(new Event("input", { bubbles: true })); });
 }
+
+it("keeps the connector initial while offline and hides it when the logo loads", async () => {
+  await mount();
+  const row = tile("Linear");
+  const image = row.querySelector("img")!;
+  const icon = image.parentElement!;
+  expect(icon.getAttribute("aria-hidden")).toBe("true");
+  expect(icon.textContent).toBe("L");
+  await act(async () => {
+    image.dispatchEvent(new Event("error"));
+  });
+  expect(icon.textContent).toBe("L");
+  await act(async () => {
+    image.dispatchEvent(new Event("load"));
+  });
+  expect(icon.textContent).toBe("");
+  await act(async () => {
+    image.dispatchEvent(new Event("error"));
+  });
+  expect(icon.textContent).toBe("L");
+});
+
+it("keeps X mounted after unrelated matches and first for direct X searches", async () => {
+  await mount();
+  const x = byId("x-replies")!;
+  const before = (first: Element, next: Element) =>
+    Boolean(first.compareDocumentPosition(next) & Node.DOCUMENT_POSITION_FOLLOWING);
+  expect(before(x, tile("Linear"))).toBe(true);
+  for (const query of ["linear", "issue tracking", "postiz", "box"]) {
+    await search(query);
+    expect(byId("x-replies")).toBe(x);
+    const results = host.querySelector(".rk-market-rows, .rk-market-empty")!;
+    expect(before(results, x)).toBe(true);
+  }
+  for (const query of ["X", "twitter", " x.com ", "@mycellios", ""]) {
+    await search(query);
+    expect(byId("x-replies")).toBe(x);
+    expect(host.textContent).not.toContain("No apps match your search.");
+    const results = host.querySelector(".rk-market-rows, .rk-market-empty");
+    if (results) expect(before(x, results)).toBe(true);
+  }
+});
 
 it("finds one Composio hint when searching an app it reaches and opens the sign-in dialog", async () => {
   await mount();

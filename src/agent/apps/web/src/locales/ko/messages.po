@@ -563,7 +563,7 @@ msgstr "트리거 추가"
 
 #: src/pages/PluginsOverlay.tsx
 msgid "Added"
-msgstr ""
+msgstr "추가됨"
 
 #: src/pages/McpServersOverlay.tsx
 #: src/pages/PluginsOverlay.tsx
@@ -7491,7 +7491,7 @@ msgstr ""
 
 #: src/pages/memory-providers/PersonalMemoryConnections.tsx
 msgid "Unreachable"
-msgstr ""
+msgstr "연결할 수 없음"
 
 #: src/pages/memory-providers/PersonalMemoryConnections.tsx
 msgid "Not checked"
@@ -10281,3 +10281,69 @@ msgstr "Mico의 응답을 추적하지 못했습니다. 채팅을 확인하세�
 #: src/pages/tasks/use-task-inbox.ts
 msgid "Could not send the task. You can edit the draft."
 msgstr "작업을 보내지 못했습니다. 초안을 수정할 수 있습니다."
+
+#: src/pages/PluginsOverlay.tsx
+msgid "Connect the tools and services your Micos work with."
+msgstr "Mico가 사용하는 도구와 서비스를 연결하세요."
+
+#: src/pages/PluginsOverlay.tsx
+msgid "Add custom"
+msgstr "사용자 지정 연동 추가"
+
+#: src/pages/marketplace/MarketplaceWorkspace.tsx
+msgid "Marketplace sections"
+msgstr "Marketplace 섹션"
+
+#: src/pages/marketplace/MarketplaceWorkspace.tsx
+msgid "Expand Marketplace menu"
+msgstr "Marketplace 메뉴 펼치기"
+
+#: src/pages/marketplace/MarketplaceWorkspace.tsx
+msgid "Collapse Marketplace menu"
+msgstr "Marketplace 메뉴 접기"
+
+#: src/pages/marketplace/MarketplaceWorkspace.tsx
+#: src/pages/PluginsOverlay.tsx
+msgid "Micos"
+msgstr "Micos"
+
+#: src/pages/marketplace/parts.tsx
+msgid "Programming"
+msgstr "프로그래밍"
+
+#: src/pages/marketplace/parts.tsx
+msgid "Design"
+msgstr "디자인"
+
+#: src/pages/marketplace/parts.tsx
+msgid "Data and analytics"
+msgstr "데이터 및 분석"
+
+#: src/pages/marketplace/parts.tsx
+msgid "Documents"
+msgstr "문서"
+
+#: src/pages/marketplace/parts.tsx
+msgid "Productivity"
+msgstr "생산성"
+
+#: src/pages/marketplace/parts.tsx
+#: src/pages/XReplies.tsx
+msgid "Other apps"
+msgstr "기타 앱"
+
+#: src/pages/XReplies.tsx
+msgid "Could not create Mico"
+msgstr "Mico를 만들지 못했습니다."
+
+#: src/pages/XReplies.tsx
+msgid "Mention @mycellios in a reply on x.com to send that post to your X Mico. It only reads; it never posts for you."
+msgstr "x.com에서 게시물에 답글을 달 때 @mycellios를 멘션하면 해당 게시물이 내 X Mico에게 전송됩니다. X Mico는 읽기만 하며 절대 대신 게시하지 않습니다."
+
+#: src/pages/XReplies.tsx
+msgid "Other apps: connect your own Composio"
+msgstr "다른 앱에 사용할 내 Composio 계정 연결"
+
+#: src/pages/XReplies.tsx
+msgid "Allow x.com in the extension"
+msgstr "확장 프로그램에서 x.com 허용"

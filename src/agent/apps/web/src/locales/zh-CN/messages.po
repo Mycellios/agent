@@ -563,7 +563,7 @@ msgstr "添加触发器"
 
 #: src/pages/PluginsOverlay.tsx
 msgid "Added"
-msgstr ""
+msgstr "已添加"
 
 #: src/pages/McpServersOverlay.tsx
 #: src/pages/PluginsOverlay.tsx
@@ -7491,7 +7491,7 @@ msgstr ""
 
 #: src/pages/memory-providers/PersonalMemoryConnections.tsx
 msgid "Unreachable"
-msgstr ""
+msgstr "无法连接"
 
 #: src/pages/memory-providers/PersonalMemoryConnections.tsx
 msgid "Not checked"
@@ -10479,3 +10479,69 @@ msgstr "无法跟踪 Mico 的回复。请查看聊天记录。"
 #: src/pages/tasks/use-task-inbox.ts
 msgid "Could not send the task. You can edit the draft."
 msgstr "无法发送任务。你可以编辑草稿。"
+
+#: src/pages/PluginsOverlay.tsx
+msgid "Connect the tools and services your Micos work with."
+msgstr "连接你的 Mico 使用的工具和服务。"
+
+#: src/pages/PluginsOverlay.tsx
+msgid "Add custom"
+msgstr "添加自定义集成"
+
+#: src/pages/marketplace/MarketplaceWorkspace.tsx
+msgid "Marketplace sections"
+msgstr "Marketplace 分区"
+
+#: src/pages/marketplace/MarketplaceWorkspace.tsx
+msgid "Expand Marketplace menu"
+msgstr "展开 Marketplace 菜单"
+
+#: src/pages/marketplace/MarketplaceWorkspace.tsx
+msgid "Collapse Marketplace menu"
+msgstr "收起 Marketplace 菜单"
+
+#: src/pages/marketplace/MarketplaceWorkspace.tsx
+#: src/pages/PluginsOverlay.tsx
+msgid "Micos"
+msgstr "Micos"
+
+#: src/pages/marketplace/parts.tsx
+msgid "Programming"
+msgstr "编程"
+
+#: src/pages/marketplace/parts.tsx
+msgid "Design"
+msgstr "设计"
+
+#: src/pages/marketplace/parts.tsx
+msgid "Data and analytics"
+msgstr "数据与分析"
+
+#: src/pages/marketplace/parts.tsx
+msgid "Documents"
+msgstr "文档"
+
+#: src/pages/marketplace/parts.tsx
+msgid "Productivity"
+msgstr "效率工具"
+
+#: src/pages/marketplace/parts.tsx
+#: src/pages/XReplies.tsx
+msgid "Other apps"
+msgstr "其他应用"
+
+#: src/pages/XReplies.tsx
+msgid "Could not create Mico"
+msgstr "无法创建 Mico"
+
+#: src/pages/XReplies.tsx
+msgid "Mention @mycellios in a reply on x.com to send that post to your X Mico. It only reads; it never posts for you."
+msgstr "在 x.com 的帖子下回复时提及 @mycellios，即可将该帖发送给你的 X Mico。它只会阅读，绝不会代你发帖。"
+
+#: src/pages/XReplies.tsx
+msgid "Other apps: connect your own Composio"
+msgstr "为其他应用连接你自己的 Composio 账号"
+
+#: src/pages/XReplies.tsx
+msgid "Allow x.com in the extension"
+msgstr "在扩展程序中允许 x.com"
