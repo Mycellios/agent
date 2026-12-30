@@ -208,6 +208,8 @@ export function AuthPage({ mode }: { mode: AuthMode }) {
   }
 
   const signInWithSso = useCallback(async () => {
+    // A manual retry consumes the automatic redirect before clearing a callback error.
+    sharedSignInStarted.current = true;
     setError(null);
     try {
       const pairing = searchParams.get("next") === "dev-pair";
@@ -243,7 +245,6 @@ export function AuthPage({ mode }: { mode: AuthMode }) {
       reset.sso?.availability !== "available"
     )
       return;
-    sharedSignInStarted.current = true;
     void signInWithSso();
   }, [error, reset, signInWithSso]);
 

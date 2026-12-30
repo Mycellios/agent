@@ -9781,3 +9781,339 @@ msgstr "Vos données servent uniquement à vous fournir Mycellios. Nous ne les v
 #: src/pages/Auth.tsx
 msgid "By continuing, you accept the <0>Terms of Service</0> and confirm you have read the <1>Privacy Policy</1>."
 msgstr "En continuant, vous acceptez les <0>Conditions d’utilisation</0> et confirmez avoir lu la <1>Politique de confidentialité</1>."
+
+#: src/pages/shell/composer.tsx
+msgid "Check the mentions in the chat or remove them before sending."
+msgstr "Vérifiez les mentions dans le chat ou retirez-les avant l’envoi."
+
+#: src/lib/call-session.ts
+msgid "Review the full request on screen."
+msgstr "Vérifiez la demande complète à l’écran."
+
+#: src/lib/dictation.ts
+msgid "Dictation stopped. Try again when you’re ready."
+msgstr "La dictée s’est interrompue. Réessayez quand vous le souhaitez."
+
+#: src/pages/shell/composer.tsx
+msgid "Check the skill in the chat or remove it before sending."
+msgstr "Vérifiez la compétence dans le chat ou retirez-la avant l’envoi."
+
+#: src/components/SideConversationView.tsx
+msgid "Review this draft in the chat before sending."
+msgstr "Vérifiez ce brouillon dans le chat avant l’envoi."
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "Delivery unconfirmed"
+msgstr "Envoi non confirmé"
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "Task sent"
+msgstr "Tâche envoyée"
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "Retry sending"
+msgstr "Réessayer l’envoi"
+
+#: src/pages/tasks/TaskEmpty.tsx
+msgid "Summarize the open hiring processes for the support position"
+msgstr "Résume l’avancement des recrutements en cours pour le poste au support"
+
+#: src/pages/tasks/TaskEmpty.tsx
+msgid "Reviewing applications"
+msgstr "Examen des candidatures"
+
+#: src/pages/tasks/TaskEmpty.tsx
+msgid "Find recent papers about document retrieval"
+msgstr "Trouve des articles récents sur la recherche documentaire"
+
+#: src/pages/tasks/TaskEmpty.tsx
+msgid "Searching arxiv.org"
+msgstr "Recherche sur arxiv.org"
+
+#: src/pages/tasks/TaskEmpty.tsx
+msgid "Prepare the call notes with Northwind Traders"
+msgstr "Prépare les notes de l’appel avec Northwind Traders"
+
+#: src/pages/tasks/TaskEmpty.tsx
+msgid "Preparing notes"
+msgstr "Préparation des notes"
+
+#: src/pages/tasks/TaskEmpty.tsx
+msgid "Plan the next team offsite"
+msgstr "Organise le prochain séminaire d’équipe"
+
+#: src/pages/tasks/TaskEmpty.tsx
+msgid "Comparing options"
+msgstr "Comparaison des options"
+
+#: src/pages/tasks/TaskEmpty.tsx
+msgid "Review this paper and summarize its findings"
+msgstr "Lis cet article et résume ses conclusions"
+
+#: src/pages/tasks/TaskEmpty.tsx
+msgid "Reading the paper"
+msgstr "Lecture de l’article"
+
+#: src/pages/tasks/TaskEmpty.tsx
+msgid "Organize the contacts from the last meeting"
+msgstr "Classe les contacts de la dernière réunion"
+
+#: src/pages/tasks/TaskEmpty.tsx
+msgid "Organizing contacts"
+msgstr "Classement des contacts"
+
+#: src/pages/tasks/TaskEmpty.tsx
+msgid "Example tasks — these are not running."
+msgstr "Ces tâches sont des exemples. Elles ne sont pas en cours d’exécution."
+
+#: src/pages/tasks/TaskEmpty.tsx
+msgid "Waiting"
+msgstr "En attente"
+
+#: src/pages/tasks/TaskComposer.tsx
+msgid "Assign task to Mico"
+msgstr "Confier la tâche à un Mico"
+
+#: src/pages/tasks/TaskComposer.tsx
+msgid "Search Micos"
+msgstr "Rechercher des Micos"
+
+#: src/pages/tasks/TaskComposer.tsx
+msgid "Search Micos…"
+msgstr "Rechercher des Micos…"
+
+#: src/pages/tasks/TaskComposer.tsx
+msgid "Could not prepare local voice. Try again."
+msgstr "Impossible de configurer la voix sur cet appareil. Réessayez."
+
+#: src/pages/tasks/TaskComposer.tsx
+msgid "Cancel recording"
+msgstr "Annuler l’enregistrement"
+
+#: src/pages/tasks/TaskComposer.tsx
+msgid "What would you like done?"
+msgstr "Que souhaitez-vous faire réaliser ?"
+
+#: src/pages/tasks/TaskComposer.tsx
+msgid "Finish dictation"
+msgstr "Terminer la dictée"
+
+#: src/pages/tasks/TaskComposer.tsx
+msgid "Dictate task"
+msgstr "Dicter une tâche"
+
+#: src/pages/tasks/TaskComposer.tsx
+msgid "Send task"
+msgstr "Envoyer la tâche"
+
+#: src/pages/tasks/TaskComposer.tsx
+msgid "Preparing local voice…"
+msgstr "Configuration de la voix sur cet appareil…"
+
+#: src/pages/tasks/TaskComposer.tsx
+msgid "Prepare voice on this device without an API key."
+msgstr "Configurez la voix sur cet appareil sans clé API."
+
+#: src/pages/tasks/TaskComposer.tsx
+msgid "Prepare local voice"
+msgstr "Configurer la voix sur cet appareil"
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "Pinned conversations"
+msgstr "Conversations épinglées"
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "New replies"
+msgstr "Nouvelles réponses"
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "To continue"
+msgstr "À reprendre"
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "Reminder due"
+msgstr "Rappel arrivé à échéance"
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "Needs your answer"
+msgstr "Votre réponse est attendue"
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "Stopped"
+msgstr "Arrêtée"
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "New reply"
+msgstr "Nouvelle réponse"
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "Not started"
+msgstr "Non démarrée"
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "Mico"
+msgstr "Mico"
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "Tasks"
+msgstr "Tâches"
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "Back to chat"
+msgstr "Retour au chat"
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "Forward"
+msgstr "Avancer"
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "Hide Micos"
+msgstr "Masquer les Micos"
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "Show Micos"
+msgstr "Afficher les Micos"
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "Find tasks"
+msgstr "Rechercher des tâches"
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "Find tasks…"
+msgstr "Rechercher des tâches…"
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "Task conversations from all your Micos in this view. They stay here until you archive them."
+msgstr "Les conversations liées aux tâches de tous les Micos de cette vue restent ici jusqu’à ce que vous les archiviez."
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "Remove the attachments before changing Mico."
+msgstr "Retirez les pièces jointes avant de changer de Mico."
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "Uploading…"
+msgstr "Envoi en cours…"
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "This server needs the Tasks update. Your draft stays in this browser."
+msgstr "Ce serveur doit être mis à jour pour prendre en charge les tâches. Votre brouillon reste dans ce navigateur."
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "Could not load tasks"
+msgstr "Impossible de charger les tâches"
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "Loading tasks…"
+msgstr "Chargement des tâches…"
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "Show less"
+msgstr "Afficher moins"
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "Show all archived tasks"
+msgstr "Afficher toutes les tâches archivées"
+
+#: src/pages/tasks/TaskDetail.tsx
+msgid "This browser cannot preserve the message receipt. Retry when storage is available."
+msgstr "Ce navigateur ne peut pas enregistrer l’accusé de réception du message. Réessayez lorsque le stockage sera disponible."
+
+#: src/pages/tasks/TaskDetail.tsx
+msgid "Task conversation"
+msgstr "Conversation de la tâche"
+
+#: src/pages/tasks/TaskDetail.tsx
+msgid "Back to tasks"
+msgstr "Retour aux tâches"
+
+#: src/pages/tasks/TaskDetail.tsx
+msgid "Stop task"
+msgstr "Arrêter la tâche"
+
+#: src/pages/tasks/TaskDetail.tsx
+msgid "Restore task"
+msgstr "Restaurer la tâche"
+
+#: src/pages/tasks/TaskDetail.tsx
+msgid "Archive task"
+msgstr "Archiver la tâche"
+
+#: src/pages/tasks/TaskDetail.tsx
+msgid "Expand conversation"
+msgstr "Agrandir la conversation"
+
+#: src/pages/tasks/TaskDetail.tsx
+msgid "Open conversation"
+msgstr "Ouvrir la conversation"
+
+#: src/pages/tasks/TaskDetail.tsx
+msgid "Close task"
+msgstr "Fermer la tâche"
+
+#: src/pages/tasks/TaskDetail.tsx
+msgid "Load older messages"
+msgstr "Charger les messages précédents"
+
+#: src/pages/tasks/TaskDetail.tsx
+msgid "This message is awaiting confirmation."
+msgstr "Ce message est en attente de confirmation."
+
+#: src/pages/tasks/TaskDetail.tsx
+msgid "Check the same message"
+msgstr "Vérifier ce même message"
+
+#: src/pages/tasks/TaskFollowUp.tsx
+msgid "Unpin conversation"
+msgstr "Désépingler la conversation"
+
+#: src/pages/tasks/TaskFollowUp.tsx
+msgid "Pin conversation"
+msgstr "Épingler la conversation"
+
+#: src/pages/tasks/TaskFollowUp.tsx
+msgid "Remind me"
+msgstr "Me le rappeler"
+
+#: src/pages/tasks/TaskFollowUp.tsx
+msgid "Time to continue"
+msgstr "Il est temps de reprendre"
+
+#: src/pages/tasks/TaskFollowUp.tsx
+msgid "Reminder set"
+msgstr "Rappel programmé"
+
+#: src/pages/tasks/TaskFollowUp.tsx
+msgid "Dismiss reminder"
+msgstr "Supprimer le rappel"
+
+#: src/pages/tasks/TaskFollowUp.tsx
+msgid "Choose a future date and time."
+msgstr "Choisissez une date et une heure à venir."
+
+#: src/pages/tasks/TaskFollowUp.tsx
+msgid "When should we remind you?"
+msgstr "Quand souhaitez-vous recevoir le rappel ?"
+
+#: src/pages/tasks/TaskFollowUp.tsx
+msgid "In 10 minutes"
+msgstr "Dans 10 minutes"
+
+#: src/pages/tasks/TaskFollowUp.tsx
+msgid "In 1 hour"
+msgstr "Dans 1 heure"
+
+#: src/pages/tasks/TaskFollowUp.tsx
+msgid "Tomorrow at 9"
+msgstr "Demain à 9 h"
+
+#: src/pages/tasks/TaskFollowUp.tsx
+msgid "Or choose a date and time"
+msgstr "Ou choisissez une date et une heure"
+
+#: src/pages/tasks/TaskFollowUp.tsx
+msgid "Save reminder"
+msgstr "Enregistrer le rappel"
+
+#: src/pages/tasks/TaskFollowUp.tsx
+msgid "Saved with this conversation. Device alerts follow your notification settings."
+msgstr "Enregistré avec cette conversation. Les alertes sur l’appareil dépendent de vos paramètres de notification."

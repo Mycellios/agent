@@ -38,6 +38,8 @@ interface SpeakOptions {
   /** A prefetched sentence and its continuation may play once the chat confirms the reply. */
   confirmOpening?: Promise<VoiceOpeningConfirmation>;
   prefetchFollowups?: boolean;
+  /** Only natural completion reports the actual words played. A silent stop is not a receipt. */
+  onPlayed?: (text: string) => void;
 }
 
 type TtsErrorBody = { error?: string; code?: string };
@@ -230,6 +232,7 @@ export class Speaker {
         if (this.request === controller) this.request = null;
         return;
       }
+      if (i === utterances.length - 1) opts.onPlayed?.(utterances.join(" "));
       // Other paid voice routes start the next clip only when playback succeeds.
       if ((network || opts.readReply) && upcoming && !next) next = render(upcoming);
     }
@@ -260,6 +263,7 @@ export class Speaker {
         this.finishLocal = undefined; await context.close().catch(() => {}); this.localContext = undefined;
         if (mine !== this.token) return;
       }
+      if (text) opts.onPlayed?.(text);
       this.set(IDLE);
     } catch (error) { if (mine === this.token) { const failure = errorText(error); this.set({...IDLE,error:failure}); return failure; } }
     finally { if (mine === this.token) { this.localActive = false; void this.localContext?.close().catch(() => {}); this.localContext = undefined; this.finishLocal = undefined; } }
@@ -318,7 +322,12 @@ export class Speaker {
       };
       const cancel = () => finish();
       this.settleBrowser = cancel;
-      utterance.onend = () => finish();
+      utterance.onend = (event) => {
+        // Engines that cannot confirm the end of the text leave approvals on the card.
+        if (!settled && this.token === mine && event?.charIndex >= text.length)
+          opts.onPlayed?.(text);
+        finish();
+      };
       utterance.onerror = () => finish(t`The device could not read this reply.`);
       try {
         window.speechSynthesis.speak(utterance);

@@ -15,6 +15,37 @@ function stubSelectedSpace(id: string) {
 }
 
 describe("Speaker", () => {
+  it.each([true, false])(
+    "confirms the spoken text only after the final clip ends successfully (%s)",
+    async (finished) => {
+      const speaker = new Speaker();
+      const instance = speaker as unknown as {
+        prepare: () => Promise<string[]>;
+        render: () => Promise<Blob>;
+        play: () => Promise<boolean>;
+      };
+      vi.spyOn(instance, "prepare").mockResolvedValue(["Ready?", "Answer now."]);
+      vi.spyOn(instance, "render").mockResolvedValue(new Blob(["audio"]));
+      let release = (_ok: boolean) => {};
+      vi.spyOn(instance, "play")
+        .mockResolvedValueOnce(true)
+        .mockImplementationOnce(
+          () =>
+            new Promise((resolve) => {
+              release = resolve;
+            }),
+        );
+      const onPlayed = vi.fn();
+      const pending = speaker.speak("Ready? Answer now.", { onPlayed });
+      await vi.waitFor(() => expect(instance.play).toHaveBeenCalledTimes(2));
+      expect(onPlayed).not.toHaveBeenCalled();
+      release(finished);
+      await pending;
+      if (finished) expect(onPlayed).toHaveBeenCalledExactlyOnceWith("Ready? Answer now.");
+      else expect(onPlayed).not.toHaveBeenCalled();
+    },
+  );
+
   it("keeps the first AntSeed clip short and batches later sentences after playback", async () => {
     const speaker = new Speaker();
     const instance = speaker as unknown as {

@@ -1,3 +1,4 @@
+import { t } from "@lingui/core/macro";
 import { canAutomaticallyUseCohere, type LocalDictationOptions } from "@mycellios/contracts";
 import { microphoneAccessDenied, microphoneAccessMessage } from "./microphone-access.js";
 import { desktopBridge } from "./desktop";
@@ -603,7 +604,15 @@ export class Dictation {
     };
     rec.onerror = (event) => {
       if (!live || this.token !== mine) return;
-      if (event.error === "aborted" || event.error === "no-speech" || this.finishingSpeech) return;
+      // Our own cancel detaches these callbacks first. An abort delivered here is
+      // external, even while Stop is waiting for the recognizer's last result.
+      if (event.error === "aborted") {
+        live = false;
+        this.stop("cancel");
+        this.set({ ...IDLE, error: t`Dictation stopped. Try again when you’re ready.` });
+        return;
+      }
+      if (event.error === "no-speech" || this.finishingSpeech) return;
       if (event.error === "not-allowed") {
         live = false;
         this.denyCapture(mine);
@@ -671,8 +680,13 @@ export class Dictation {
     try {
       sessionStartedAt = Date.now();
       rec.start();
-    } catch {
+    } catch (error) {
       if (!live || this.token !== mine) return;
+      if (microphoneAccessDenied(error)) {
+        live = false;
+        this.denyCapture(mine);
+        return;
+      }
       if (transcribe) {
         live = false;
         this.fallbackToServer(rec, mine, mode, endpointMs, spaceId);

@@ -8,6 +8,8 @@ import { callClientNonce, isEchoOfSpeech, isRunWorking, isSecretAskBlock, normal
 import { BotAvatar, Button } from "@mycellios/ui-web";
 import { LiquidDrop } from "./LiquidDrop";
 import { connectRealtimeCall, type RealtimeCallController } from "../../lib/realtime-call";
+import { claimedCallRun } from "../../lib/call-steering";
+import { microphoneAccessDenied } from "../../lib/microphone-access";
 import type { RealtimeCallRpc, RealtimeWorkState } from "../../lib/realtime-call-tools";
 import { IconTooltip } from "../IconTooltip";
 import { Mic, MicOff, PhoneOff, Settings2, Square, X, Zap } from "lucide-react";
@@ -274,13 +276,13 @@ export function VoiceConversation({ pickup, reveal = 0, hidden = false, closing 
     setIsLive(false); setLevel(0);
     void startTurnBased();
   }
-  function leaveLive(reason: string) {
+  function leaveLive(reason: string, microphone = false) {
     generation.current++;
     live.current?.close(); live.current = null;
     setIsLive(false); setLevel(0);
     if (!alive.current) return;
-    if (realtime?.qwen) {
-      // A saved standard provider may have different credentials and billing.
+    if (realtime?.qwen || microphone) {
+      // Never retry denied capture. A saved provider may also have different billing.
       setReconnecting(false);
       setCaption("");
       setHint(reason);
@@ -369,11 +371,22 @@ export function VoiceConversation({ pickup, reveal = 0, hidden = false, closing 
           level: value => { if (current()) { if (!mute.current && value > HEARD_LEVEL) heardSound(); setLevel(mute.current ? 0 : value); } },
           ended: reason => {
             if (!current()) return;
-            if (reason === "hang_up") { generation.current++; live.current = null; setEnding(true); return; }
-            leaveLive(reason === "credits" ? t`Call spending limit reached.`
-              : reason === "duration" ? t`Call time limit reached.`
-              : reason === "microphone" ? t`Could not use the microphone. Check its permission and try again.`
-              : t`The live call was lost.`);
+            if (reason === "hang_up") {
+              generation.current++;
+              live.current = null;
+              setEnding(true);
+              return;
+            }
+            leaveLive(
+              reason === "credits"
+                ? t`Call spending limit reached.`
+                : reason === "duration"
+                  ? t`Call time limit reached.`
+                  : reason === "microphone"
+                    ? t`Could not use the microphone. Check its permission and try again.`
+                    : t`The live call was lost.`,
+              reason === "microphone",
+            );
           },
         },
       });
@@ -383,7 +396,10 @@ export function VoiceConversation({ pickup, reveal = 0, hidden = false, closing 
       controller.setMuted(mute.current);
       setIsLive(true); setPhase(previous => previous === "starting" ? "listening" : previous);
     } catch (failure) {
-      if (alive.current && own === generation.current) leaveLive(liveFailure(failure));
+      if (!current()) return;
+      if (microphoneAccessDenied(failure))
+        leaveLive(t`Could not use the microphone. Check its permission and try again.`, true);
+      else leaveLive(liveFailure(failure));
     }
   }
   function silence() {
@@ -509,8 +525,10 @@ export function VoiceConversation({ pickup, reveal = 0, hidden = false, closing 
       before.messages.forEach(m => { seen.current.add(m.id); });
       const { busyMessageMode: defaultBusyMessageMode, dictationLanguage } = getGeneralPreferences();
       const busyMessageMode = bot.busyMessageMode ?? defaultBusyMessageMode;
-      const alreadyWorking = workingRunIds([before.run, ...(before.activeRuns ?? [])]).size > 0;
-      const quickReply = !group && !alreadyWorking;
+      const priorRuns = [before.run, ...(before.activeRuns ?? [])];
+      const busy = workingRunIds(priorRuns);
+      for (const run of priorRuns) if (run?.status === "waiting_takeover") busy.add(run.id);
+      const quickReply = !group && !busy.size;
       const sent = await rpc.threads.send({
         ...target,
         text,
@@ -522,11 +540,46 @@ export function VoiceConversation({ pickup, reveal = 0, hidden = false, closing 
         context: { responseLocale: dictationLanguage === "auto" ? undefined : dictationLanguage },
       });
       if (!alive.current || own !== generation.current) return;
-      const runIds = new Set([sent.runId, ...(sent.runIds ?? [])]);
       failureMessage = t`Could not follow the Mico’s response. Check the chat.`;
       const deadline = Date.now() + 5 * 60_000;
+      // A busy member's receipt names the queue holder. Group sends do not provide
+      // a claim for each member, so keep only the independently confirmed runs.
+      const runIds = new Set([sent.runId, ...(sent.runIds ?? [])].filter((id) => !busy.has(id)));
+      let claim: Awaited<ReturnType<typeof claimedCallRun>>;
+      if (sent.steeringId) {
+        runIds.delete(sent.runId);
+        const memberId = group ? priorRuns.find((run) => run?.id === sent.runId)?.botId : bot.id;
+        if (!memberId) {
+          stopWithError(failureMessage);
+          return;
+        }
+        openingFeed.current = feed;
+        void listen(true);
+        const timer = setTimeout(() => feed.abort(), 15_000);
+        try {
+          claim = await claimedCallRun(
+            ({ cursor }, options) => rpc.threads.subscribe({ ...target, cursor }, options),
+            memberId,
+            before,
+            sent.steeringId,
+            feed.signal,
+          );
+        } finally {
+          clearTimeout(timer);
+        }
+        if (!alive.current || own !== generation.current) return;
+        if (!claim) {
+          stopWithError(failureMessage);
+          return;
+        }
+        runIds.add(claim.runId);
+      }
+      if (!runIds.size) {
+        stopWithError(failureMessage);
+        return;
+      }
       let spoke = false;
-      const newRun = sent.runId !== before.run?.id && !before.activeRuns?.some(run => run.id === sent.runId);
+      const newRun = !claim && !priorRuns.some((run) => run?.id === sent.runId);
       if (quickReply && sent.runId && newRun) {
         openingFeed.current = feed;
         void followVoiceOpening(
@@ -545,19 +598,30 @@ export function VoiceConversation({ pickup, reveal = 0, hidden = false, closing 
           },
         );
       }
-      void listen(true);
+      if (!claim) void listen(true);
       while (alive.current && own === generation.current && Date.now() < deadline) {
         durableReply = false;
         const snapshot = await rpc.threads.get(target, { signal: abort.current.signal });
         if (!alive.current || own !== generation.current) return;
-        const matchesRun = (run: { id: string; taskId: string }) =>
-          runIds.has(run.id) || run.taskId === sent.taskId;
+        if (snapshot.threadId !== before.threadId) {
+          stopWithError(failureMessage);
+          return;
+        }
+        const matchesRun = (run: { id: string }) => runIds.has(run.id);
         const run = snapshot.run && matchesRun(snapshot.run) ? snapshot.run : null;
         const activeRuns = snapshot.activeRuns?.filter(matchesRun) ?? [];
-        for (const active of activeRuns) runIds.add(active.id);
-        if (run) runIds.add(run.id);
-        const messages = snapshot.messages.filter(m =>
-          m.role === "bot" && !seen.current.has(m.id) && m.runId && runIds.has(m.runId),
+        const messages = snapshot.messages.filter(
+          (m) =>
+            m.role === "bot" &&
+            !seen.current.has(m.id) &&
+            m.runId &&
+            runIds.has(m.runId) &&
+            !(run?.id === m.runId && (run.status === "cancelled" || run.status === "failed")) &&
+            !m.progress &&
+            !m.id.startsWith("progress:") &&
+            !m.id.startsWith("subagent:") &&
+            (!m.callId || m.callId === sessionCallId.current) &&
+            (!claim || m.runId !== claim.runId || m.seq >= claim.minSeq),
         );
         const waitingForInput = run?.status === "waiting_input" || activeRuns.some(active => active.status === "waiting_input");
         const stillWorking = isRunWorking(run?.status) || activeRuns.some(active => isRunWorking(active.status));
@@ -575,7 +639,7 @@ export function VoiceConversation({ pickup, reveal = 0, hidden = false, closing 
             !spoke && !waitingForInput && snapshot.cursor >= sent.seq) {
           // The live projections in this snapshot can be rewritten by model retries.
           // Only synthesize a short, already committed text reply before the run ends.
-          const first = messages.find(message => !message.id.startsWith("progress:") && !message.id.startsWith("subagent:"));
+          const first = messages[0];
           const text = first?.blocks.every(block => block.kind === "text")
             ? speakable(speechFromBlocks(first.blocks)) : "";
           const [clip, ...rest] = toUtterances(text, { maxChars: 160 });
@@ -591,8 +655,15 @@ export function VoiceConversation({ pickup, reveal = 0, hidden = false, closing 
         }
         if (group) {
           // Read each member's answer as soon as its own turn ends, in that member's voice.
-          const ready = finishedGroupReplies(snapshot.messages, runIds, seen.current, workingRunIds([run, ...activeRuns]));
-          ready.forEach(m => { seen.current.add(m.id); });
+          const ready = finishedGroupReplies(
+            messages,
+            runIds,
+            seen.current,
+            workingRunIds([run, ...activeRuns]),
+          );
+          ready.forEach((m) => {
+            seen.current.add(m.id);
+          });
           for (const part of groupRepliesBySpeaker(ready)) {
             showMember(group.members.find(member => member.botId === part.botId));
             failureMessage = t`Could not play the reply. You can read it in the chat.`;
@@ -608,9 +679,28 @@ export function VoiceConversation({ pickup, reveal = 0, hidden = false, closing 
             if (native && localReplies) void listen(true);
           }
         }
-        if (snapshot.cursor >= sent.seq && (waitingForInput || (!stillWorking && (run?.status === "completed" || messages.length || spoke)))) {
-          messages.forEach(m => { seen.current.add(m.id); });
-          const text = group ? "" : messages.map(m => speechFromBlocks(m.blocks)).filter(Boolean).join("\n\n");
+        // Stop removes the run from the snapshot. Only retire an empty turn once
+        // this snapshot actually contains our accepted message or completion.
+        const finished =
+          run?.status === "completed" ||
+          (snapshot.lastCompletedUserRunId && runIds.has(snapshot.lastCompletedUserRunId)) ||
+          (!run &&
+            !activeRuns.length &&
+            sent.messageId &&
+            snapshot.messages.some((m) => m.id === sent.messageId));
+        if (
+          snapshot.cursor >= sent.seq &&
+          (waitingForInput || (!stillWorking && (finished || messages.length || spoke)))
+        ) {
+          messages.forEach((m) => {
+            seen.current.add(m.id);
+          });
+          const text = group
+            ? ""
+            : messages
+                .map((m) => speechFromBlocks(m.blocks))
+                .filter(Boolean)
+                .join("\n\n");
           failureMessage = t`Could not play the reply. You can read it in the chat.`;
           // The Mico hung up (end_call): read its farewell and close, as a call does.
           const farewell = messages.flatMap(m => m.blocks).find(b => b.kind === "voice_call");
@@ -681,7 +771,7 @@ export function VoiceConversation({ pickup, reveal = 0, hidden = false, closing 
   }
   // While live (or connecting to it) nothing on this PC is needed.
   const waitingForStatus = !group && !realtime;
-  const retryLive = liveChosen && realtime?.qwen && phase === "ready" && hint ? () => void startLive() : undefined;
+  const retryLive = liveChosen && phase === "ready" && hint ? () => void startLive() : undefined;
   const turnBased = !retryLive && !waitingForStatus && !isLive && !(wantsLive.current && phase === "starting");
   const needsModels = turnBased && Boolean(native && !modelsReady(model));
   const canStart = native ? modelsReady(model) : canCapture;

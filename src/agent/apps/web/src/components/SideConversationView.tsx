@@ -9,6 +9,7 @@ import { Link } from "react-router-dom";
 import {
   beginComposerDraftSubmission,
   readComposerDraft,
+  requiresFullComposer,
   settleComposerDraftSubmission,
   subscribeComposerDraftAccepted,
   writeComposerDraft,
@@ -44,6 +45,12 @@ export function SideConversationView({ botId, threadId, title, micoName, client,
   const [snapshot, setSnapshot] = useState<ThreadSnapshot | null>(null);
   const [loadError, setLoadError] = useState("");
   const [draft, setDraft] = useState(() => readComposerDraft(draftKey));
+  const [needsChat, setNeedsChat] = useState(() => requiresFullComposer(draftKey));
+  function needsFullComposer() {
+    if (!requiresFullComposer(draftKey)) return false;
+    setNeedsChat(true);
+    return true;
+  }
   const [nonce, setNonce] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
   /** Set synchronously, so a second submit before the next render sends nothing. */
@@ -57,6 +64,7 @@ export function SideConversationView({ botId, threadId, title, micoName, client,
   useEffect(
     () => subscribeComposerDraftAccepted(draftKey, text => {
       setDraft(current => current === text ? "" : current);
+      setNeedsChat(false);
     }),
     [draftKey],
   );
@@ -119,7 +127,7 @@ export function SideConversationView({ botId, threadId, title, micoName, client,
 
   async function send() {
     const text = draft.trim();
-    if (!snapshot || loadError || !text || sendingRef.current) return;
+    if (!snapshot || loadError || !text || sendingRef.current || needsFullComposer()) return;
     const request = nonce ?? crypto.randomUUID();
     sendingRef.current = true;
     const submission = beginComposerDraftSubmission(draftKey, draft);
@@ -157,13 +165,18 @@ export function SideConversationView({ botId, threadId, title, micoName, client,
       {loadError ? <p role="alert" className="text-xs text-destructive">{loadError}
         <Button size="xs" variant="ghost" onClick={() => setRevision(value => value + 1)}>{t`Retry`}</Button></p> : null}
     </div>
-    <form className="shrink-0 border-t border-border p-2" onSubmit={event => { event.preventDefault(); void send(); }}>
+    {needsChat ? (
+      <div className="shrink-0 border-t border-border p-2">
+        {embedded ? <Button size="sm" variant="ghost" onClick={onOpenInChat}>{t`Open in the chat`}</Button> :
+          <p role="status" className="text-xs text-muted-foreground">{t`Review this draft in the chat before sending.`}</p>}
+      </div>
+    ) : <form className="shrink-0 border-t border-border p-2" onSubmit={event => { event.preventDefault(); void send(); }}>
       {sendError ? <p role="alert" className="mb-1 text-xs text-destructive">{sendError}</p> : null}
       <div className="flex items-end gap-1.5">
         <Textarea value={draft} rows={embedded ? 1 : 2} aria-label={t`Message ${micoName} in this conversation`}
           placeholder={embedded ? t`Message ${name}` : t`Message ${micoName} in this conversation`}
           className="max-h-40 min-h-10 flex-1 resize-none text-sm"
-          onChange={event => { setDraft(event.target.value); writeComposerDraft(draftKey, event.target.value); setNonce(null); }}
+          onChange={event => { if (needsFullComposer()) return; setDraft(event.target.value); writeComposerDraft(draftKey, event.target.value); setNonce(null); }}
           onKeyDown={event => {
             if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); void send(); }
           }} />
@@ -171,7 +184,7 @@ export function SideConversationView({ botId, threadId, title, micoName, client,
           {sending ? <Spinner aria-hidden="true" /> : <ArrowUp size={15} aria-hidden="true" />}
         </Button>
       </div>
-    </form>
+    </form>}
   </div>;
 }
 

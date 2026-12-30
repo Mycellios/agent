@@ -229,7 +229,8 @@
   .rk-task-composer-bottom .rk-task-upload,
   .rk-task-composer-bottom .rk-task-mic,
   .rk-task-composer-bottom .rk-task-send,
-  .rk-task-files button {
+  .rk-task-files button,
+  .rk-task-receipt button {
     min-width: 44px;
     min-height: 44px;
   }
@@ -259,10 +260,6 @@
   right: 0;
   animation: rk-task-example-in 620ms ease-out both;
   color: var(--muted-foreground);
-}
-.rk-task-receipt > span {
-  flex: 1;
-  min-width: 0;
 }
 .rk-task-row {
   display: grid;
@@ -364,13 +361,32 @@ button.rk-task-row:focus-visible {
   opacity: 0.55;
 }
 .rk-task-receipt {
-  display: flex;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
   align-items: center;
-  gap: 6px;
+  gap: 4px 8px;
   min-width: 0;
   padding: 0 3px 8px;
   font-size: 12px;
   color: var(--muted-foreground);
+  overflow-wrap: anywhere;
+}
+.rk-task-receipt strong {
+  display: block;
+  color: var(--foreground);
+  font-weight: 500;
+}
+.rk-task-receipt-actions {
+  grid-column: 2;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.rk-task-receipt-actions button {
+  white-space: normal;
+  max-width: 100%;
+  height: auto;
+  padding-block: 4px;
 }
 .rk-task-load-error {
   padding: 8px 3px;

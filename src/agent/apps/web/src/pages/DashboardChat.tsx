@@ -25,10 +25,12 @@ import { useQuery } from "@tanstack/react-query";
 import { ArrowLeft, Check, ChevronDown, PanelRightClose, SquarePen } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { SideMessages } from "../components/SideConversationView";
+import { useChatAttachments } from "../lib/chat-attachments";
 import { appendComposerDraft } from "../lib/composer-draft";
 import { getResponseStreamingEnabled } from "../lib/response-streaming";
 import { ReviewWorkspaceProvider } from "../lib/review-workspace";
 import { createSpaceRpc, type RpcClient } from "../lib/rpc";
+import { micoConversationScope } from "../lib/sidebar-conversations";
 import { SpaceRpcProvider } from "../lib/space-rpc";
 import { TaskThreadMismatch } from "../lib/task-thread-scope";
 import {
@@ -54,6 +56,7 @@ export type DashboardChatProps = {
   spaceId: string;
   bots: { id: string; name: string; color?: string; archivedAt?: string | null }[];
   owner?: string;
+  implicitPersonalSpaceId?: string | null;
   enterToSend?: boolean;
   maxUploadSizeBytes?: number;
   onSettings?: () => void;
@@ -241,6 +244,7 @@ function Conversation(
 ) {
   const { t } = useLingui();
   const { target, client, name, open, owner } = props;
+  const { scope: draftScope } = useChatAttachments();
   const { botId, task, fresh, source } = target;
   const draftKey = `bot:${botId}${task ? `:task:${task}` : fresh ? ":new-conversation" : ""}`;
   const [snapshot, setSnapshot] = useState<ThreadSnapshot | null>(null);
@@ -263,8 +267,8 @@ function Conversation(
   useEffect(() => {
     if (!ready || failed || !target.prompt || consumed.current === target) return;
     consumed.current = target;
-    appendComposerDraft(draftKey, target.prompt);
-  }, [ready, failed, target, draftKey]);
+    appendComposerDraft(draftKey, target.prompt, draftScope);
+  }, [ready, failed, target, draftKey, draftScope]);
   useEffect(() => {
     if (fresh) return;
     const abort = new AbortController();
@@ -496,7 +500,18 @@ function Conversation(
               >{t`${name} is working…`}</p>
             )}
           </div>
-          <DashboardComposer {...props} snapshot={snapshot} draftKey={draftKey} running={working} />
+          <DashboardComposer
+            {...props}
+            snapshot={snapshot}
+            draftKey={draftKey}
+            conversationScope={micoConversationScope(
+              owner,
+              props.spaceId,
+              botId,
+              props.implicitPersonalSpaceId,
+            )}
+            running={working}
+          />
         </>
       )}
     </div>

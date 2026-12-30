@@ -8801,7 +8801,7 @@ msgid "Could not prepare local voice. Try again."
 msgstr "No se ha podido preparar la voz local. Reinténtalo."
 
 msgid "Prepare voice on this device without an API key."
-msgstr "Prepara la voz en este equipo sin una API key."
+msgstr "Configura la voz en este dispositivo sin una clave de API."
 
 msgid "Could not load tasks"
 msgstr "No se han podido cargar las tareas"
@@ -22988,3 +22988,35 @@ msgstr "No hay voces instaladas en este dispositivo. Puedes leer la respuesta en
 #: src/lib/tts.ts
 msgid "The device could not read this reply."
 msgstr "El dispositivo no pudo leer esta respuesta en voz alta."
+
+#: src/pages/shell/composer.tsx
+msgid "Check the mentions in the chat or remove them before sending."
+msgstr "Revisa las menciones en el chat o quítalas antes de enviar."
+
+#: src/lib/call-session.ts
+msgid "Review the full request on screen."
+msgstr "Revisa la solicitud completa en pantalla."
+
+#: src/lib/dictation.ts
+msgid "Dictation stopped. Try again when you’re ready."
+msgstr "El dictado se ha interrumpido. Vuelve a intentarlo cuando quieras."
+
+#: src/pages/shell/composer.tsx
+msgid "Check the skill in the chat or remove it before sending."
+msgstr "Revisa la habilidad en el chat o quítala antes de enviar."
+
+#: src/components/SideConversationView.tsx
+msgid "Review this draft in the chat before sending."
+msgstr "Revisa el borrador en el chat antes de enviarlo."
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "Delivery unconfirmed"
+msgstr "Envío sin confirmar"
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "Task sent"
+msgstr "Tarea enviada"
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "Retry sending"
+msgstr "Reintentar envío"

@@ -9781,3 +9781,339 @@ msgstr "आपके डेटा का इस्तेमाल सिर्�
 #: src/pages/Auth.tsx
 msgid "By continuing, you accept the <0>Terms of Service</0> and confirm you have read the <1>Privacy Policy</1>."
 msgstr "जारी रखकर आप <0>सेवा की शर्तें</0> स्वीकार करते हैं और पुष्टि करते हैं कि आपने <1>निजता नीति</1> पढ़ ली है।"
+
+#: src/pages/shell/composer.tsx
+msgid "Check the mentions in the chat or remove them before sending."
+msgstr "भेजने से पहले चैट में मेंशन जाँचें या उन्हें हटा दें।"
+
+#: src/lib/call-session.ts
+msgid "Review the full request on screen."
+msgstr "स्क्रीन पर पूरा अनुरोध देखें।"
+
+#: src/lib/dictation.ts
+msgid "Dictation stopped. Try again when you’re ready."
+msgstr "डिक्टेशन रुक गया है। तैयार होने पर फिर कोशिश करें।"
+
+#: src/pages/shell/composer.tsx
+msgid "Check the skill in the chat or remove it before sending."
+msgstr "भेजने से पहले चैट में स्किल जाँचें या उसे हटा दें।"
+
+#: src/components/SideConversationView.tsx
+msgid "Review this draft in the chat before sending."
+msgstr "भेजने से पहले चैट में यह ड्राफ़्ट जाँचें।"
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "Delivery unconfirmed"
+msgstr "भेजने की पुष्टि नहीं हुई"
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "Task sent"
+msgstr "काम भेज दिया गया"
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "Retry sending"
+msgstr "फिर से भेजें"
+
+#: src/pages/tasks/TaskEmpty.tsx
+msgid "Summarize the open hiring processes for the support position"
+msgstr "सहायता टीम के पद के लिए चल रही भर्ती प्रक्रियाओं का सार बताओ"
+
+#: src/pages/tasks/TaskEmpty.tsx
+msgid "Reviewing applications"
+msgstr "आवेदनों की समीक्षा जारी है"
+
+#: src/pages/tasks/TaskEmpty.tsx
+msgid "Find recent papers about document retrieval"
+msgstr "दस्तावेज़ खोजने के तरीकों पर हाल के शोधपत्र ढूँढो"
+
+#: src/pages/tasks/TaskEmpty.tsx
+msgid "Searching arxiv.org"
+msgstr "arxiv.org पर खोज जारी है"
+
+#: src/pages/tasks/TaskEmpty.tsx
+msgid "Prepare the call notes with Northwind Traders"
+msgstr "Northwind Traders के साथ कॉल के नोट्स तैयार करो"
+
+#: src/pages/tasks/TaskEmpty.tsx
+msgid "Preparing notes"
+msgstr "नोट्स तैयार हो रहे हैं"
+
+#: src/pages/tasks/TaskEmpty.tsx
+msgid "Plan the next team offsite"
+msgstr "ऑफ़िस के बाहर टीम की अगली बैठक की योजना बनाओ"
+
+#: src/pages/tasks/TaskEmpty.tsx
+msgid "Comparing options"
+msgstr "विकल्पों की तुलना जारी है"
+
+#: src/pages/tasks/TaskEmpty.tsx
+msgid "Review this paper and summarize its findings"
+msgstr "इस शोधपत्र की समीक्षा करके इसके निष्कर्षों का सार बताओ"
+
+#: src/pages/tasks/TaskEmpty.tsx
+msgid "Reading the paper"
+msgstr "शोधपत्र पढ़ा जा रहा है"
+
+#: src/pages/tasks/TaskEmpty.tsx
+msgid "Organize the contacts from the last meeting"
+msgstr "पिछली बैठक के संपर्क व्यवस्थित करो"
+
+#: src/pages/tasks/TaskEmpty.tsx
+msgid "Organizing contacts"
+msgstr "संपर्क व्यवस्थित हो रहे हैं"
+
+#: src/pages/tasks/TaskEmpty.tsx
+msgid "Example tasks — these are not running."
+msgstr "ये काम सिर्फ़ उदाहरण हैं। ये अभी चल नहीं रहे हैं।"
+
+#: src/pages/tasks/TaskEmpty.tsx
+msgid "Waiting"
+msgstr "प्रतीक्षा में"
+
+#: src/pages/tasks/TaskComposer.tsx
+msgid "Assign task to Mico"
+msgstr "Mico को काम सौंपें"
+
+#: src/pages/tasks/TaskComposer.tsx
+msgid "Search Micos"
+msgstr "Micos खोजें"
+
+#: src/pages/tasks/TaskComposer.tsx
+msgid "Search Micos…"
+msgstr "Micos खोजें…"
+
+#: src/pages/tasks/TaskComposer.tsx
+msgid "Could not prepare local voice. Try again."
+msgstr "इस डिवाइस पर आवाज़ की सुविधा तैयार नहीं हो सकी। फिर कोशिश करें।"
+
+#: src/pages/tasks/TaskComposer.tsx
+msgid "Cancel recording"
+msgstr "रिकॉर्डिंग रद्द करें"
+
+#: src/pages/tasks/TaskComposer.tsx
+msgid "What would you like done?"
+msgstr "आप क्या काम करवाना चाहते हैं?"
+
+#: src/pages/tasks/TaskComposer.tsx
+msgid "Finish dictation"
+msgstr "बोलकर लिखना बंद करें"
+
+#: src/pages/tasks/TaskComposer.tsx
+msgid "Dictate task"
+msgstr "बोलकर काम बताएँ"
+
+#: src/pages/tasks/TaskComposer.tsx
+msgid "Send task"
+msgstr "काम भेजें"
+
+#: src/pages/tasks/TaskComposer.tsx
+msgid "Preparing local voice…"
+msgstr "स्थानीय आवाज़ की सुविधा तैयार हो रही है…"
+
+#: src/pages/tasks/TaskComposer.tsx
+msgid "Prepare voice on this device without an API key."
+msgstr "इस डिवाइस पर बिना API कुंजी के आवाज़ की सुविधा तैयार करें।"
+
+#: src/pages/tasks/TaskComposer.tsx
+msgid "Prepare local voice"
+msgstr "स्थानीय आवाज़ की सुविधा तैयार करें"
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "Pinned conversations"
+msgstr "पिन की गई बातचीत"
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "New replies"
+msgstr "नए जवाब"
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "To continue"
+msgstr "आगे जारी रखें"
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "Reminder due"
+msgstr "रिमाइंडर का समय हो गया"
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "Needs your answer"
+msgstr "आपका जवाब चाहिए"
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "Stopped"
+msgstr "रोक दिया गया"
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "New reply"
+msgstr "नया जवाब"
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "Not started"
+msgstr "अभी शुरू नहीं हुआ"
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "Mico"
+msgstr "Mico"
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "Tasks"
+msgstr "काम"
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "Back to chat"
+msgstr "चैट पर वापस जाएँ"
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "Forward"
+msgstr "आगे जाएँ"
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "Hide Micos"
+msgstr "Micos छिपाएँ"
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "Show Micos"
+msgstr "Micos दिखाएँ"
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "Find tasks"
+msgstr "काम खोजें"
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "Find tasks…"
+msgstr "काम खोजें…"
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "Task conversations from all your Micos in this view. They stay here until you archive them."
+msgstr "इस व्यू में सभी Micos के काम से जुड़ी बातचीत यहाँ दिखती है। जब तक आप इसे संग्रह में नहीं भेजते, यह यहीं रहती है।"
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "Remove the attachments before changing Mico."
+msgstr "Mico बदलने से पहले अटैचमेंट हटाएँ।"
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "Uploading…"
+msgstr "अपलोड हो रहा है…"
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "This server needs the Tasks update. Your draft stays in this browser."
+msgstr "इस सर्वर पर काम की सुविधा के लिए अपडेट ज़रूरी है। आपका ड्राफ़्ट इसी ब्राउज़र में रहेगा।"
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "Could not load tasks"
+msgstr "काम लोड नहीं हो सके"
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "Loading tasks…"
+msgstr "काम लोड हो रहे हैं…"
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "Show less"
+msgstr "कम दिखाएँ"
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "Show all archived tasks"
+msgstr "संग्रह में रखे सभी काम दिखाएँ"
+
+#: src/pages/tasks/TaskDetail.tsx
+msgid "This browser cannot preserve the message receipt. Retry when storage is available."
+msgstr "यह ब्राउज़र संदेश मिलने की पुष्टि सेव नहीं कर सकता। स्टोरेज उपलब्ध होने पर फिर कोशिश करें।"
+
+#: src/pages/tasks/TaskDetail.tsx
+msgid "Task conversation"
+msgstr "काम से जुड़ी बातचीत"
+
+#: src/pages/tasks/TaskDetail.tsx
+msgid "Back to tasks"
+msgstr "काम की सूची पर वापस जाएँ"
+
+#: src/pages/tasks/TaskDetail.tsx
+msgid "Stop task"
+msgstr "काम रोकें"
+
+#: src/pages/tasks/TaskDetail.tsx
+msgid "Restore task"
+msgstr "काम वापस लाएँ"
+
+#: src/pages/tasks/TaskDetail.tsx
+msgid "Archive task"
+msgstr "काम को संग्रह में भेजें"
+
+#: src/pages/tasks/TaskDetail.tsx
+msgid "Expand conversation"
+msgstr "बातचीत का दृश्य बड़ा करें"
+
+#: src/pages/tasks/TaskDetail.tsx
+msgid "Open conversation"
+msgstr "बातचीत खोलें"
+
+#: src/pages/tasks/TaskDetail.tsx
+msgid "Close task"
+msgstr "काम बंद करें"
+
+#: src/pages/tasks/TaskDetail.tsx
+msgid "Load older messages"
+msgstr "पुराने संदेश लोड करें"
+
+#: src/pages/tasks/TaskDetail.tsx
+msgid "This message is awaiting confirmation."
+msgstr "इस संदेश की पुष्टि का इंतज़ार है।"
+
+#: src/pages/tasks/TaskDetail.tsx
+msgid "Check the same message"
+msgstr "इसी संदेश की जाँच करें"
+
+#: src/pages/tasks/TaskFollowUp.tsx
+msgid "Unpin conversation"
+msgstr "बातचीत अनपिन करें"
+
+#: src/pages/tasks/TaskFollowUp.tsx
+msgid "Pin conversation"
+msgstr "बातचीत पिन करें"
+
+#: src/pages/tasks/TaskFollowUp.tsx
+msgid "Remind me"
+msgstr "मुझे याद दिलाएँ"
+
+#: src/pages/tasks/TaskFollowUp.tsx
+msgid "Time to continue"
+msgstr "आगे बढ़ने का समय है"
+
+#: src/pages/tasks/TaskFollowUp.tsx
+msgid "Reminder set"
+msgstr "रिमाइंडर सेट हो गया"
+
+#: src/pages/tasks/TaskFollowUp.tsx
+msgid "Dismiss reminder"
+msgstr "रिमाइंडर हटाएँ"
+
+#: src/pages/tasks/TaskFollowUp.tsx
+msgid "Choose a future date and time."
+msgstr "आने वाली तारीख और समय चुनें।"
+
+#: src/pages/tasks/TaskFollowUp.tsx
+msgid "When should we remind you?"
+msgstr "आपको कब याद दिलाएँ?"
+
+#: src/pages/tasks/TaskFollowUp.tsx
+msgid "In 10 minutes"
+msgstr "10 मिनट में"
+
+#: src/pages/tasks/TaskFollowUp.tsx
+msgid "In 1 hour"
+msgstr "1 घंटे में"
+
+#: src/pages/tasks/TaskFollowUp.tsx
+msgid "Tomorrow at 9"
+msgstr "कल सुबह 9 बजे"
+
+#: src/pages/tasks/TaskFollowUp.tsx
+msgid "Or choose a date and time"
+msgstr "या तारीख और समय चुनें"
+
+#: src/pages/tasks/TaskFollowUp.tsx
+msgid "Save reminder"
+msgstr "रिमाइंडर सेव करें"
+
+#: src/pages/tasks/TaskFollowUp.tsx
+msgid "Saved with this conversation. Device alerts follow your notification settings."
+msgstr "इस बातचीत के साथ सेव किया गया। डिवाइस पर अलर्ट आपकी सूचना सेटिंग के अनुसार मिलेंगे।"

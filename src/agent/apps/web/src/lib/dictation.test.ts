@@ -1284,6 +1284,62 @@ describe("Dictation web speech", () => {
     dictation.stop();
   });
 
+  it.each(["endpoint", "restart", "hold"] as const)(
+    "discards partial speech and all pending timers on an external abort (%s)",
+    async (scenario) => {
+      vi.useFakeTimers();
+      const dictation = new Dictation();
+      const onFinal = vi.fn();
+      await dictation.listen({
+        mode: scenario === "hold" ? "hold" : "endpoint",
+        transcribe: true,
+        waitForSpeechEnd: true,
+        onFinal,
+      });
+      const rec = instances[0]!;
+      said(rec, "send it");
+      if (scenario === "hold") dictation.submitHold();
+      if (scenario === "restart") {
+        rec.onend?.();
+        rec.onend?.();
+        rec.onend?.();
+      }
+      const starts = rec.start.mock.calls.length;
+      const lateEnd = rec.onend;
+      rec.onerror?.({ error: "aborted" });
+      lateEnd?.();
+      expect(vi.getTimerCount()).toBe(0);
+      await vi.advanceTimersByTimeAsync(5_000);
+      expect(onFinal).not.toHaveBeenCalled();
+      expect(rec.start).toHaveBeenCalledTimes(starts);
+      expect(dictation.state).toMatchObject({
+        status: "idle",
+        transcript: "",
+        error: expect.any(String),
+      });
+      expect(dictation.owns(onFinal)).toBe(false);
+    },
+  );
+
+  it("does not open the recorder if recognition.start rejects microphone permission", async () => {
+    const getUserMedia = vi.fn().mockRejectedValue(new Error("unexpected recorder"));
+    vi.stubGlobal("navigator", { language: "en-US", mediaDevices: { getUserMedia } });
+    vi.stubGlobal("window", {
+      SpeechRecognition: class extends FakeRecognition {
+        constructor() {
+          super();
+          this.start.mockImplementation(() => {
+            throw new DOMException("Denied", "NotAllowedError");
+          });
+        }
+      },
+    });
+    const dictation = new Dictation();
+    await dictation.listen({ mode: "endpoint", transcribe: true, onFinal: vi.fn() });
+    expect(getUserMedia).not.toHaveBeenCalled();
+    expect(dictation.state.error).toContain("permission");
+  });
+
   it("cancels a pending restart when stopped", async () => {
     vi.useFakeTimers();
     const dictation = new Dictation();

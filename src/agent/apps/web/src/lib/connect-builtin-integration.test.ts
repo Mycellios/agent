@@ -32,6 +32,69 @@ it("does not register an account after the person leaves while the list is loadi
   expect(auth).not.toHaveBeenCalled();
 });
 
+it.each(["list", "create", "update", "authorize", "test", "remove"] as const)(
+  "releases the dialog on abort even if %s has not answered",
+  async (step) => {
+    const app = BUILTIN_INTEGRATIONS.find((item) => item.slug === "linear")!;
+    const controller = new AbortController();
+    if (step === "update")
+      servers.list.mockResolvedValue([registered("linear", "first", { enabled: false })]);
+    if (step === "remove") auth.mockResolvedValue("cancelled");
+    const delayed = step === "authorize" ? auth : servers[step];
+    const replies = {
+      list: [],
+      create: { id: "owned" },
+      update: { id: "first" },
+      authorize: "connected",
+      test: { health: { status: "ok" } },
+      remove: undefined,
+    };
+    let finish!: () => void;
+    const started = new Promise<void>((start) => {
+      delayed.mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            finish = () => resolve(replies[step]);
+            start();
+          }),
+      );
+    });
+    const request = connectBuiltinIntegration(app, client, undefined, auth, {
+      signal: controller.signal,
+      addAccount: step !== "update",
+    });
+    await started;
+    controller.abort();
+    // Only wait for queued continuations, never for the delayed server response.
+    const nextTurn = () => new Promise<void>((resolve) => setImmediate(resolve));
+    const result = await Promise.race([request, nextTurn()]);
+    if (step === "test" || step === "authorize") {
+      expect(servers.remove).toHaveBeenCalledExactlyOnceWith({ id: "owned" });
+    }
+    finish();
+    await nextTurn();
+    expect(result).toBe(false);
+    expect(servers.list).toHaveBeenCalledExactlyOnceWith(undefined, { signal: controller.signal });
+    if (step === "test") {
+      expect(servers.test).toHaveBeenCalledExactlyOnceWith(
+        { id: "owned" },
+        { signal: controller.signal },
+      );
+    } else {
+      expect(servers.test).not.toHaveBeenCalled();
+    }
+    if (step === "list" || step === "create" || step === "update")
+      expect(auth).not.toHaveBeenCalled();
+    if (step === "list" || step === "update") {
+      expect(servers.create).not.toHaveBeenCalled();
+      expect(servers.remove).not.toHaveBeenCalled();
+    } else {
+      expect(servers.create).toHaveBeenCalledOnce();
+      expect(servers.remove).toHaveBeenCalledExactlyOnceWith({ id: "owned" });
+    }
+  },
+);
+
 it("stops before testing if the person cancels while the sign-in result is pending", async () => {
   const app = BUILTIN_INTEGRATIONS.find((item) => item.slug === "linear")!;
   const controller = new AbortController();

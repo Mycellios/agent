@@ -936,6 +936,36 @@ it("blocks malformed, ambiguous, executable and credential-bearing URL pastes wi
   }
 });
 
+it("keeps this server busy when another OAuth session finishes", async () => {
+  const form = await addForm();
+  const channel = new BroadcastChannel("test");
+  let finish: (() => void) | undefined;
+  vi.mocked(connectMcpOauth).mockImplementationOnce(
+    () =>
+      new Promise((resolve) => {
+        finish = () => resolve("cancelled");
+      }),
+  );
+  try {
+    await form.paste(url);
+    await act(async () => form.button("Add and connect").click());
+    await vi.waitFor(() => expect(form.button("Connecting…")?.disabled).toBe(true));
+    const reads = mocks.list.mock.calls.length;
+    await act(async () => {
+      channel.postMessage({ type: "mcp-oauth-complete", sessionId: "a-different-session" });
+      await vi.waitFor(() => expect(mocks.list.mock.calls.length).toBeGreaterThan(reads));
+    });
+    expect(form.button("Connecting…")?.disabled).toBe(true);
+    expect(mocks.test).not.toHaveBeenCalled();
+    await act(async () => finish?.());
+    await vi.waitFor(() => expect(form.button("Connect OAuth")?.disabled).toBe(false));
+  } finally {
+    channel.close();
+    await act(async () => finish?.());
+    await form.close();
+  }
+});
+
 it("keeps the saved server available for manual OAuth after cancellation", async () => {
   const form = await addForm();
   try {

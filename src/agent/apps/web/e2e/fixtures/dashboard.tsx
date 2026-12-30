@@ -161,10 +161,17 @@ function bindChat(botId: string, taskThreadId?: string) {
     },
   } as unknown as RpcClient;
 }
+// A lost open response must deduplicate by the actual request, like the API.
+const opened = new Map<string, string>();
 const client = {
   development: {
     list: async () => [{ threadId: "original", title: "Boletín semanal" }],
-    open: async () => ({ threadId: "created" }),
+    open: async ({ taskKey }: { taskKey: string }) => {
+      if (!taskKey) throw new Error("Missing conversation request");
+      if (!opened.has(taskKey))
+        opened.set(taskKey, opened.size ? `created-${opened.size + 1}` : "created");
+      return { threadId: opened.get(taskKey)! };
+    },
   },
   artifacts: {
     getShare: async () => link,
@@ -265,6 +272,8 @@ void bootstrapI18n(lang).then(() =>
                 spaceId="fixture"
                 client={client}
                 scope="fixture"
+                owner="fixture-user"
+                implicitPersonalSpaceId="fixture"
                 maxUploadSizeBytes={params.has("smallUploads") ? 1024 ** 2 : undefined}
                 bots={[{ id: "mico", name: "Ada" }, { id: "other", name: "Leo" }]}
                 bindChat={bindChat}

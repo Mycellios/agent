@@ -26,6 +26,18 @@ describe("lingui catalogs", () => {
       "Could not upload the file. Try again.",
       "Could not load your account and Micos. Check your connection and try again.",
       "This Mico is unavailable.",
+      "Waiting to send",
+      "Sending…",
+      "Delivery unconfirmed",
+      "Task sent",
+      "Retry sending",
+      "Check the mentions in the chat or remove them before sending.",
+      "Check the skill in the chat or remove it before sending.",
+      "Review this draft in the chat before sending.",
+      "Review the full request on screen.",
+      "Dictation stopped. Try again when you’re ready.",
+      "No device voice is available. You can still read the reply.",
+      "The device could not read this reply.",
       "Server color",
       "Green",
       "Orange",
@@ -79,6 +91,44 @@ describe("lingui catalogs", () => {
     expect(es._(generateMessageId(labels[0]!), { accepted: 2, total: 3 })).toBe(
       "Se añadieron 2 de 3.",
     );
+  });
+
+  it("keeps the first task, its confirmation and its result in the selected language", () => {
+    const actions = [
+      "Tasks",
+      "Back to chat",
+      "Hand a task to a Mico.",
+      "Example tasks — these are not running.",
+      "What would you like done?",
+      "Assign task to Mico",
+      "Dictate task",
+      "Send task",
+      "Task conversations from all your Micos in this view. They stay here until you archive them.",
+      "Undo",
+      "Waiting",
+      "New reply",
+      "Task conversation",
+      "Open conversation",
+      "Pin conversation",
+      "Remind me",
+      "This message is awaiting confirmation.",
+      "Check the same message",
+      "Back to tasks",
+      "Could not load tasks",
+    ];
+    for (const locale of UI_LOCALES) {
+      const catalog = readFileSync(
+        new URL(`../locales/${locale}/messages.po`, import.meta.url),
+        "utf8",
+      );
+      for (const label of actions) {
+        const entries = catalog.split(`msgid "${label}"\nmsgstr "`);
+        expect(entries, `${locale} / ${label}`).toHaveLength(2);
+        const text = entries[1]!.split('"', 1)[0]!.trim();
+        expect(text.length).toBeGreaterThan(0);
+        if (locale !== "en") expect(text, `${locale} / ${label}`).not.toBe(label);
+      }
+    }
   });
 
   it("includes the MCP import and connection actions in every locale", () => {

@@ -281,8 +281,13 @@ export function OnboardingPage() {
     const { signal } = setupAbortRef.current;
     const first = await createOnboardingTeam(members, {
       agentEngine,
-      list: () => scoped.bots.list(undefined, { signal }),
-      create: (input) => scoped.bots.createProfile({ ...input, expectedUserId: owner.userId }, { signal }),
+      list: () =>
+        scoped.bots.list(undefined, {
+          // Start a fresh deadline inside the lock, without timing out profile writes or retries.
+          signal: anySignal([signal, AbortSignal.timeout(STARTUP_READ_TIMEOUT_MS)]),
+        }),
+      create: (input) =>
+        scoped.bots.createProfile({ ...input, expectedUserId: owner.userId }, { signal }),
       lock: withFirstBotLock,
       signal,
     });

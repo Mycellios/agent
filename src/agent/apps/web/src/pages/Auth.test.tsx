@@ -144,7 +144,7 @@ it.each(["in", "up", "forgot"] as const)(
   },
 );
 
-it("keeps a rejected central callback on the retry screen", async () => {
+it("starts only one delayed sign-in per manual retry after a rejected central callback", async () => {
   vi.mocked(fetchAuthCapabilities).mockResolvedValue({
     ...capabilities,
     passwordAuth: false,
@@ -155,6 +155,23 @@ it("keeps a rejected central callback on the retry screen", async () => {
   expect(authClient.signIn.social).not.toHaveBeenCalled();
   expect(host.querySelector('[role="alert"]')).not.toBeNull();
   expect(host.textContent).toContain("Continue with Mycellios");
+
+  let fail!: () => void;
+  vi.mocked(authClient.signIn.social)
+    .mockReturnValueOnce(
+      new Promise<never>((_, reject) => {
+        fail = () => reject(new Error("offline"));
+      }),
+    )
+    .mockRejectedValueOnce(new Error("offline"));
+  await act(async () => button("Continue with Mycellios").click());
+  // Clearing the callback error renders the launch screen while the request is still pending.
+  expect(authClient.signIn.social).toHaveBeenCalledOnce();
+  expect(host.querySelector('[role="status"]')).not.toBeNull();
+  await act(async () => fail());
+  expect(host.querySelector('[role="alert"]')).not.toBeNull();
+  await act(async () => button("Continue with Mycellios").click());
+  expect(authClient.signIn.social).toHaveBeenCalledTimes(2);
 });
 
 it("starts first-party Desktop login in the main window without an intermediate button", async () => {

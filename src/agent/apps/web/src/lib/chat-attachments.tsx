@@ -1,6 +1,15 @@
 import { inferAttachmentMimeType } from "@mycellios/core";
 import type { ReactNode, SetStateAction } from "react";
-import { createContext, useContext, useEffect, useId, useMemo, useRef, useState } from "react";
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import type { PendingAttachment } from "../pages/shell/chat-shared";
 import { type AttachmentNotice, selectAttachments } from "./attachment-selection";
 import { newClientId } from "./client-id";
@@ -17,26 +26,47 @@ type Draft = {
 };
 const empty: Draft = { files: [], notice: null, sending: false };
 type TaskFile = { id: string; name: string };
-type TaskFiles = Map<string, TaskFile[]>;
+type TaskDraft = {
+  files: TaskFile[];
+  upload?: symbol;
+  notice?: AttachmentNotice | null;
+  error?: string;
+};
+const emptyTask: TaskDraft = { files: [] };
+type TaskFiles = Map<string, TaskDraft>;
 
 /** An explicit retry can come from a different chat surface, even after an upload was accepted. */
 function createSendAttempts() {
-  const attempts = new Map<string, { signature: string; nonce: string }>();
+  const attempts = new Map<
+    string,
+    { signature: string; nonce: string; pending: boolean; editedDuringSend: boolean }
+  >();
   return {
     start(key: string, signature: string) {
       const previous = attempts.get(key);
-      if (previous?.signature === signature) return previous.nonce;
-      const nonce = newClientId();
-      attempts.set(key, { signature, nonce });
+      const nonce = previous?.signature === signature ? previous.nonce : newClientId();
+      attempts.set(key, { signature, nonce, pending: true, editedDuringSend: false });
       return nonce;
     },
-    forget(key: string, nonce?: string) {
-      if (!nonce || attempts.get(key)?.nonce === nonce) attempts.delete(key);
+    edited(key: string) {
+      const attempt = attempts.get(key);
+      if (!attempt) return;
+      // When editing ahead, keep the first receipt until the next explicit send.
+      // Only an exact match (text, files, recipients, reply and quote) reuses it.
+      if (attempt.pending) attempt.editedDuringSend = true;
+      else if (!attempt.editedDuringSend) attempts.delete(key);
+    },
+    settled(key: string, nonce: string) {
+      const attempt = attempts.get(key);
+      if (attempt?.nonce === nonce) attempt.pending = false;
+    },
+    forget(key: string, nonce: string) {
+      if (attempts.get(key)?.nonce === nonce) attempts.delete(key);
     },
     move(key: string, destination: string) {
       const attempt = attempts.get(key);
       if (!attempt || attempts.has(destination)) return;
-      attempts.set(destination, attempt);
+      attempts.set(destination, { ...attempt, pending: false, editedDuringSend: false });
       attempts.delete(key);
     },
     clear: () => attempts.clear(),
@@ -44,9 +74,9 @@ function createSendAttempts() {
 }
 
 /** One in-memory collection per account and Space, above the task and dashboard remounts. */
-function useDraftCollection() {
+function useDraftCollection(scope: string) {
   const [drafts, setDrafts] = useState(() => new Map<string, Draft>());
-  const [tasks, setTasks] = useState<TaskFiles>(() => new Map());
+  const tasks = useTaskDraftStore();
   // Several paste/drop events or clicks can arrive before React renders the first update.
   const latest = useRef(drafts);
   const [attempts] = useState(createSendAttempts);
@@ -65,7 +95,7 @@ function useDraftCollection() {
     [attempts],
   );
   const unsaved =
-    tasks.size > 0 ||
+    Array.from(tasks.drafts.values()).some((task) => task.upload || task.files.length) ||
     files.length > 0 ||
     Array.from(drafts.values()).some((draft) => draft.sending);
   useEffect(() => {
@@ -136,46 +166,101 @@ function useDraftCollection() {
   return useMemo(
     () => ({
       ...actions,
+      scope,
       attempts,
       tasks,
-      setTasks,
       get: (key: string) => drafts.get(key) ?? empty,
     }),
-    [actions, attempts, drafts, tasks],
+    [actions, scope, attempts, drafts, tasks],
   );
 }
 
 const ChatAttachments = createContext<ReturnType<typeof useDraftCollection> | null>(null);
 
-export function ChatAttachmentProvider({ children }: { children: ReactNode }) {
-  const collection = useDraftCollection();
+export function ChatAttachmentProvider({
+  children,
+  scope = "",
+}: {
+  children: ReactNode;
+  scope?: string;
+}) {
+  const collection = useDraftCollection(scope);
   return <ChatAttachments.Provider value={collection}>{children}</ChatAttachments.Provider>;
 }
 
-/** Task uploads already have server IDs. Keep only their labels and IDs in this session. */
-export function useTaskDraftFiles(scope: string, botId: string) {
-  const shared = useContext(ChatAttachments);
-  const [local, setLocal] = useState<TaskFiles>(() => new Map());
-  const key = JSON.stringify([scope, botId]);
-  const setDrafts = shared?.setTasks ?? setLocal;
-  const files = (shared?.tasks ?? local).get(key) ?? [];
-  function setFiles(value: SetStateAction<TaskFile[]>) {
-    setDrafts((drafts) => {
-      const items = typeof value === "function" ? value(drafts.get(key) ?? []) : value;
-      if (!items.length && !drafts.has(key)) return drafts;
-      const next = new Map(drafts);
-      if (items.length) next.set(key, items);
-      else next.delete(key);
-      return next;
-    });
-  }
-  return { files, setFiles };
+/** A Tasks view can disappear mid-read. Only the account/Space provider owns the batch. */
+function useTaskDraftStore() {
+  const [drafts, setDrafts] = useState<TaskFiles>(() => new Map());
+  const latest = useRef(drafts);
+  useLayoutEffect(
+    () => () => {
+      // Revoke outstanding uploads before another owner can issue requests.
+      latest.current = new Map();
+    },
+    [],
+  );
+  return useMemo(() => ({ drafts, latest, setDrafts }), [drafts]);
 }
 
-export function useComposerSendAttempts() {
+function useTaskDraft(scope: string, botId: string) {
+  const shared = useContext(ChatAttachments);
+  const local = useTaskDraftStore();
+  const { drafts, latest, setDrafts } = shared?.tasks ?? local;
+  const key = JSON.stringify([scope, botId]);
+  const current = () => latest.current.get(key) ?? emptyTask;
+  function update(task: TaskDraft) {
+    const next = new Map(latest.current);
+    if (task.files.length || task.upload || task.notice || task.error) next.set(key, task);
+    else if (!next.delete(key)) return;
+    // A second drop or submit can precede React's next render.
+    latest.current = next;
+    setDrafts(next);
+  }
+  return { draft: drafts.get(key) ?? emptyTask, current, update };
+}
+
+/** Keep only uploaded file labels and server IDs, never file contents, in the draft. */
+export function useTaskDraftFiles(scope: string, botId: string) {
+  const { draft, current, update } = useTaskDraft(scope, botId);
+  function setFiles(value: SetStateAction<TaskFile[]>) {
+    const task = current();
+    const files = typeof value === "function" ? value(task.files) : value;
+    update({ ...task, files });
+  }
+  return { files: draft.files, setFiles };
+}
+
+export function useTaskUpload(scope: string, botId: string) {
+  const { draft, current, update } = useTaskDraft(scope, botId);
+  return {
+    uploading: Boolean(draft.upload),
+    notice: draft.notice ?? null,
+    error: draft.error ?? "",
+    inFlight: () => Boolean(current().upload),
+    feedback(notice: AttachmentNotice | null, error = "") {
+      const task = current();
+      if (!task.upload) update({ files: task.files, notice, error });
+    },
+    begin() {
+      const task = current();
+      if (task.upload) return null;
+      const upload = Symbol();
+      update({ files: task.files, upload });
+      const active = () => current().upload === upload;
+      return {
+        active,
+        finish(notice: AttachmentNotice | null, error: string) {
+          if (active()) update({ files: current().files, notice, error });
+        },
+      };
+    },
+  };
+}
+
+export function useComposerIdentity() {
   const shared = useContext(ChatAttachments);
   const [local] = useState(createSendAttempts);
-  return shared?.attempts ?? local;
+  return { attempts: shared?.attempts ?? local, scope: shared?.scope ?? "" };
 }
 
 export function useChatAttachments() {

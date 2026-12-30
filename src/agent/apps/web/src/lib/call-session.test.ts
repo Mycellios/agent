@@ -4,6 +4,7 @@ import {
   groupVoiceChats,
   INTERIM_BARGE_IN_MS,
   runThreadSubscription,
+  toUtterances,
 } from "@mycellios/core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { pickUp } from "./call-pickup.js";
@@ -101,6 +102,7 @@ describe("call session", () => {
     vi.useFakeTimers();
     isSpeaking.mockReturnValue(false);
     listen.mockResolvedValue(undefined);
+    speak.mockReset().mockResolvedValue(undefined);
     answer.mockResolvedValue({ ok: true } as never);
     listRuns.mockResolvedValue({ runs: [] } as never);
     preferences.realtimeCalls = false;
@@ -233,30 +235,129 @@ describe("call session", () => {
     expect(callIdFromClientNonce(String(answer.mock.calls[0]?.[0]?.clientNonce))).toBeDefined();
   });
 
-  describe("a pending approval", () => {
-    async function waitingApproval() {
-      const ask = {
-        ...botMessage("ask-1", ""),
-        blocks: [
-          {
-            kind: "ask" as const,
-            text: "Send the email to Ana?",
-            status: "pending" as const,
-            approvalEffectId: "effect-1",
-            actions: [
-              { id: "allow", label: "Allow once" },
-              { id: "always", label: "Always allow" },
-              { id: "deny", label: "Deny" },
-            ],
-          },
-        ],
-      } as ThreadMessage;
-      const waitingRun = { ...runningRun, status: "waiting_input" } as ThreadSnapshot["run"];
-      getThread.mockResolvedValue(snapshot([ask], waitingRun) as never);
-      await answeredCall({ botId: "call-bot", botName: "Ada", transcribe: false });
-      const feed = vi.mocked(runThreadSubscription).mock.calls.at(-1)?.[0];
-      await feed?.refresh();
+  async function waitingApproval(scenario = "complete") {
+    const question = {
+      kind: "ask" as const,
+      text: "Send the email to Ana?",
+      status: "pending" as const,
+      approvalEffectId: "effect-1",
+      actions: [
+        { id: "allow", label: "Allow once" },
+        { id: "always", label: "Always allow" },
+        { id: "deny", label: "Deny" },
+      ],
+      ...(scenario === "unsupported" ? { actions: [{ id: "always", label: "Always allow" }] } : {}),
+      ...(scenario === "detail" ? { detail: "Also send the attachment." } : {}),
+    };
+    const ask = { ...botMessage("ask-1", ""), blocks: [question] };
+    const waiting = { ...runningRun, status: "waiting_input" } as ThreadSnapshot["run"];
+    await answeredCall({ botId: "call-bot", botName: "Ada", transcribe: false });
+    const feed = vi.mocked(runThreadSubscription).mock.calls.at(-1)![0];
+    getThread.mockResolvedValue(snapshot([ask], waiting) as never);
+    if (scenario === "unheard") {
+      await feed.refresh();
+    } else {
+      const speech = vi.mocked(speaker.subscribe).mock.calls.at(-1)![0];
+      // Exercise the production playback loop: even a failed play() can emit
+      // "speaking", "idle" and resolve speak() with no error.
+      const { Speaker } = await vi.importActual<typeof import("./tts.js")>("./tts.js");
+      const player = new Speaker();
+      player.subscribe(speech);
+      const audio = player as unknown as {
+        prepare: (text: string) => Promise<string[]>;
+        render: () => Promise<Blob>;
+        play: () => Promise<boolean>;
+      };
+      vi.spyOn(audio, "prepare").mockImplementation(async (text) => {
+        if (scenario === "single") return [text.split("?")[0]!];
+        const clips = toUtterances(text);
+        if (scenario === "mismatch") clips[0] = "Another request?";
+        return clips;
+      });
+      const render = vi.spyOn(audio, "render").mockResolvedValue(new Blob(["audio"]));
+      if (scenario === "failure")
+        render.mockRejectedValueOnce(new Error("Could not play the request."));
+      let started = 0;
+      vi.spyOn(audio, "play").mockImplementation(async () => {
+        if (scenario === "last-cancelled" && ++started > 1) return false;
+        if (scenario === "interrupted") {
+          interim("wait a second");
+          await new Promise<void>((resolve) => setTimeout(resolve, INTERIM_BARGE_IN_MS + 1));
+          return false;
+        }
+        return scenario !== "cancelled";
+      });
+      speak.mockImplementationOnce((text, options) => player.speak(text, options));
+      await heard("Draft a message.");
+      await vi.advanceTimersByTimeAsync(0);
+      await vi.advanceTimersByTimeAsync(scenario === "early" ? 749 : 750);
+      send.mockClear();
+      speak.mockClear();
     }
+    return { ask, question, waiting, feed };
+  }
+
+  describe("a pending approval", () => {
+    it.each([
+      "unheard",
+      "cancelled",
+      "last-cancelled",
+      "mismatch",
+      "failure",
+      "single",
+      "early",
+      "interrupted",
+      "detail",
+      "unsupported",
+    ])("does not authorize a request without confirmed playback (%s)", async (scenario) => {
+      await waitingApproval(scenario);
+      await heard("yes please");
+      expect(answer).not.toHaveBeenCalled();
+      expect(send).not.toHaveBeenCalled();
+      expect(followUp).not.toHaveBeenCalled();
+    });
+
+    it.each(["changed", "replaced", "cancelled", "muted", "other call"])(
+      "invalidates the exact spoken request when it is %s",
+      async (scenario) => {
+        const { ask, question, waiting, feed } = await waitingApproval();
+        if (scenario === "muted") {
+          toggleMute();
+          toggleMute();
+        } else if (scenario === "other call") {
+          await answeredCall({ botId: "call-bot", botName: "Ada" });
+          await vi.mocked(runThreadSubscription).mock.calls.at(-1)![0].refresh();
+        } else {
+          const next =
+            scenario === "changed"
+              ? {
+                  ...ask,
+                  blocks: [
+                    {
+                      ...question,
+                      text: "Send it to somebody else?",
+                      approvalEffectId: "effect-2",
+                    },
+                  ],
+                }
+              : { ...ask, id: "ask-2" };
+          getThread.mockResolvedValueOnce(
+            (scenario === "cancelled" ? snapshot([]) : snapshot([next], waiting)) as never,
+          );
+          await feed.refresh();
+        }
+        await heard("yes");
+        expect(answer).not.toHaveBeenCalled();
+        expect(send).not.toHaveBeenCalled();
+      },
+    );
+
+    it("never consumes a delayed final from the recorder that heard playback", async () => {
+      await waitingApproval();
+      listen.mock.calls[1]![0].onFinal("yes");
+      await flushMicrotasks();
+      expect(answer).not.toHaveBeenCalled();
+    });
 
     it.each([["Sí, hazlo."], ["yes please"], ["Vale"]])(
       "allows it once on a clear yes (%s)",
@@ -397,6 +498,39 @@ describe("call session", () => {
       expect(listen).not.toHaveBeenCalled();
       endCall();
       expect(realtime.close).toHaveBeenCalledOnce();
+    });
+
+    it("does not fall back after getUserMedia denies WebRTC capture, and retries only on unmute", async () => {
+      preferences.realtimeCalls = true;
+      const actual =
+        await vi.importActual<typeof import("./realtime-call.js")>("./realtime-call.js");
+      const getUserMedia = vi.fn().mockRejectedValue(new DOMException("Denied", "NotAllowedError"));
+      vi.stubGlobal("navigator", { mediaDevices: { getUserMedia } });
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(async () => Response.json({ enabled: true, payer: "own_key" })),
+      );
+      connectRealtime.mockImplementationOnce(actual.connectRealtimeCall);
+      try {
+        await answeredCall({ botId: "call-bot", botName: "Ada", transcribe: true });
+        await vi.advanceTimersByTimeAsync(5_000);
+        expect(getUserMedia).toHaveBeenCalledOnce();
+        expect(connectRealtime).toHaveBeenCalledOnce();
+        expect(listen).not.toHaveBeenCalled();
+        expect(getSnapshot()).toMatchObject({
+          connectedAt: null,
+          muted: true,
+          microphoneError: expect.stringContaining("permission"),
+        });
+        connectRealtime.mockResolvedValueOnce(controller());
+        toggleMute();
+        await flushMicrotasks();
+        expect(connectRealtime).toHaveBeenCalledTimes(2);
+        expect(getSnapshot()).toMatchObject({ muted: false, connectedAt: expect.any(Number) });
+        expect(listen).not.toHaveBeenCalled();
+      } finally {
+        vi.unstubAllGlobals();
+      }
     });
 
     it("falls back to the standard voice and says why", async () => {
@@ -638,6 +772,54 @@ describe("call session", () => {
       "Friday.",
       expect.objectContaining({ messageId: "reply" }),
     );
+  });
+
+  it.each(["run.cancelled", "run.failed", "run.completed"] as const)(
+    "returns to listening when the accepted run ends without an answer (%s)",
+    async (type) => {
+      await answeredCall({ botId: "call-bot", botName: "Ada" });
+      const feed = vi.mocked(runThreadSubscription).mock.calls.at(-1)![0];
+      getThread.mockResolvedValue(snapshot([], runningRun) as never);
+      await heard("When is it?");
+      const terminal = { ...callEndedEvent("unused"), type, payload: {} };
+      feed.applyEvent({ ...terminal, runId: "unrelated", seq: 5 });
+      expect(getSnapshot()?.phase).toBe("thinking");
+      feed.applyEvent(terminal);
+      expect(getSnapshot()?.phase).toBe("listening");
+      expect(listen).toHaveBeenCalledTimes(2);
+      expect(speak).not.toHaveBeenCalled();
+      expect(send).toHaveBeenCalledOnce();
+    },
+  );
+
+  it("retires a running turn dropped by a refresh after Stop", async () => {
+    await answeredCall({ botId: "call-bot", botName: "Ada" });
+    getThread.mockResolvedValue(snapshot([], runningRun) as never);
+    await heard("When is it?");
+    await flushMicrotasks();
+    expect(getSnapshot()?.phase).toBe("thinking");
+    getThread.mockResolvedValue({ ...snapshot([]), cursor: 7 } as never);
+    await vi.mocked(runThreadSubscription).mock.calls.at(-1)![0].refresh();
+    expect(getSnapshot()?.phase).toBe("listening");
+    expect(speak).not.toHaveBeenCalled();
+    expect(send).toHaveBeenCalledOnce();
+  });
+
+  it("remembers Stop before the receipt and never reads the interrupted draft", async () => {
+    await answeredCall({ botId: "call-bot", botName: "Ada" });
+    const feed = vi.mocked(runThreadSubscription).mock.calls.at(-1)![0];
+    await feed.refresh();
+    const receipt = deferred<{ runId: string; taskId: string }>();
+    send.mockReturnValueOnce(receipt.promise as never);
+    await heard("When is it?");
+    getThread.mockResolvedValue(snapshot([botMessage("draft", "Unfinished")], runningRun) as never);
+    await feed.refresh();
+    feed.applyEvent({ ...callEndedEvent("unused"), type: "run.cancelled", payload: {} });
+    receipt.resolve({ runId: "run-1", taskId: "task-1" });
+    await flushMicrotasks();
+    expect(getSnapshot()?.phase).toBe("listening");
+    expect(speak).not.toHaveBeenCalled();
+    expect(send).toHaveBeenCalledOnce();
   });
 
   it("waits for a queued follow-up claim and never reads earlier output from its run", async () => {
@@ -1225,27 +1407,7 @@ describe("call session", () => {
     });
 
     it("answers an approval only from the final words, never from a partial yes", async () => {
-      const ask = {
-        ...botMessage("ask-1", ""),
-        blocks: [
-          {
-            kind: "ask" as const,
-            text: "Send the email to Ana?",
-            status: "pending" as const,
-            approvalEffectId: "effect-1",
-            actions: [
-              { id: "allow", label: "Allow once" },
-              { id: "deny", label: "Deny" },
-            ],
-          },
-        ],
-      } as ThreadMessage;
-      getThread.mockResolvedValue(
-        snapshot([ask], { ...runningRun, status: "waiting_input" } as ThreadSnapshot["run"]) as never,
-      );
-      await answeredCall({ botId: "call-bot", botName: "Ada", transcribe: false });
-      await vi.mocked(runThreadSubscription).mock.calls.at(-1)?.[0]?.refresh();
-
+      await waitingApproval();
       interim("yes");
       interim("yes please");
       await vi.advanceTimersByTimeAsync(5_000);

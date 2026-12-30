@@ -1,9 +1,67 @@
 /** Per-thread composer draft persistence (survives tab reloads and discards). */
+import type { AgentSkillCatalogEntry } from "@mycellios/contracts";
+import { COMPOSER_MENTION_KINDS, type ComposerMention } from "@mycellios/core";
 import { hasUnsavedEditorWork, setUnsavedEditorWork } from "./unsaved-editor-work";
 
 export const COMPOSER_DRAFT_STORAGE_PREFIX = "mycellios.composerDraft.";
 
-type ComposerDraftSubmission = { text: string };
+// Mentions change routing and can run a routine. Save them atomically with
+// the text, without storing files, provider details or credentials.
+type ComposerContent = {
+  text: string;
+  scope: string;
+  mentions: ComposerMention[];
+  skill?: Pick<AgentSkillCatalogEntry, "id" | "name"> | null;
+};
+type DraftInput = string | ComposerContent;
+const draftMarker = "\u0000mycellios:mentions:1:";
+
+function encodeDraft(input: DraftInput): string {
+  if (typeof input === "string" || (!input.mentions.length && !input.skill)) {
+    const text = typeof input === "string" ? input : input.text;
+    // Even a paste of an encoded record is just text.
+    return text.startsWith(draftMarker) ? draftMarker + JSON.stringify(text) : text;
+  }
+  return (
+    draftMarker +
+    JSON.stringify({
+      text: input.text,
+      scope: input.scope,
+      skill: input.skill ? { id: input.skill.id, name: input.skill.name } : undefined,
+      mentions: input.mentions.map(({ kind, id, name }) => ({ kind, id, name })),
+    })
+  );
+}
+
+function decodeDraft(raw: string): DraftInput {
+  if (!raw.startsWith(draftMarker)) return raw;
+  try {
+    const saved = JSON.parse(raw.slice(draftMarker.length));
+    if (typeof saved === "string") return saved;
+    if (
+      typeof saved?.text === "string" &&
+      typeof saved.scope === "string" &&
+      Array.isArray(saved.mentions) &&
+      (saved.mentions.length || saved.skill) &&
+      (saved.skill === undefined ||
+        (typeof saved.skill?.id === "string" && typeof saved.skill.name === "string")) &&
+      saved.mentions.every(
+        (item: ComposerMention) =>
+          COMPOSER_MENTION_KINDS.includes(item?.kind) &&
+          typeof item.id === "string" &&
+          item.id.length > 0 &&
+          typeof item.name === "string",
+      )
+    ) {
+      return saved;
+    }
+  } catch {
+    // Never recover a partial message with a missing or malformed destination.
+  }
+  return "";
+}
+
+type ComposerDraftSubmission = { text: string; stored: string };
 const pendingSubmissions = new Map<string, ComposerDraftSubmission>();
 const failedDraftWrites = new Map<string, string>();
 const acceptedListeners = new Map<string, Set<(text: string) => void>>();
@@ -12,10 +70,10 @@ let draftWriteTimer: ReturnType<typeof setTimeout> | undefined;
 let lifecycleInstalled = false;
 
 /** Keep keystrokes in memory immediately; batch synchronous storage off the input event. */
-export function scheduleComposerDraft(threadKey: string, draft: string): void {
+export function scheduleComposerDraft(threadKey: string, draft: DraftInput): void {
   if (!threadKey) return;
   pendingSubmissions.delete(threadKey);
-  queuedDraftWrites.set(threadKey, draft);
+  queuedDraftWrites.set(threadKey, encodeDraft(draft));
   if (!lifecycleInstalled && typeof window !== "undefined") {
     lifecycleInstalled = true;
     window.addEventListener("pagehide", flushComposerDrafts);
@@ -29,12 +87,28 @@ export function scheduleComposerDraft(threadKey: string, draft: string): void {
 
 export function beginComposerDraftSubmission(
   threadKey: string,
-  text: string,
+  draft: DraftInput,
 ): ComposerDraftSubmission {
-  writeComposerDraft(threadKey, text);
-  const submission = { text };
+  writeComposerDraft(threadKey, draft);
+  const submission = {
+    text: typeof draft === "string" ? draft : draft.text,
+    stored: encodeDraft(draft),
+  };
   pendingSubmissions.set(threadKey, submission);
   return submission;
+}
+
+/** Capture the first submitted prompt before the person can start the next draft.
+ * Its serialized text alone cannot restore the chosen mentions or skill for a retry. */
+export function submittedComposerContent(
+  threadKey: string,
+  scope: string,
+  text: string,
+): DraftInput {
+  const submitted = pendingSubmissions.get(threadKey);
+  if (!submitted) return text;
+  const saved = decodeDraft(submitted.stored);
+  return typeof saved === "object" && saved.scope === scope ? saved : text;
 }
 
 export function settleComposerDraftSubmission(
@@ -44,7 +118,7 @@ export function settleComposerDraftSubmission(
 ): void {
   if (pendingSubmissions.get(threadKey) !== submission) return;
   pendingSubmissions.delete(threadKey);
-  if (!accepted || readComposerDraft(threadKey) !== submission.text) return;
+  if (!accepted || readStoredDraft(threadKey) !== submission.stored) return;
   writeComposerDraft(threadKey, "");
   for (const listener of acceptedListeners.get(threadKey) ?? []) listener(submission.text);
 }
@@ -111,7 +185,26 @@ export function composerDraftStorageKey(threadKey: string): string {
   return `${COMPOSER_DRAFT_STORAGE_PREFIX}${threadKey}`;
 }
 
+/** Plain-text views must never submit a draft with recipients they cannot display. */
 export function readComposerDraft(
+  threadKey: string,
+  storage: DraftStorage | null = getLocalStorage(),
+): string {
+  const draft = decodeDraft(readStoredDraft(threadKey, storage));
+  return typeof draft === "string" ? draft : "";
+}
+
+export function requiresFullComposer(threadKey: string): boolean {
+  return typeof decodeDraft(readStoredDraft(threadKey)) !== "string";
+}
+
+export function readComposerContent(threadKey: string, scope: string): ComposerContent {
+  const saved = decodeDraft(readStoredDraft(threadKey));
+  if (typeof saved === "object" && saved.scope === scope) return saved;
+  return { text: typeof saved === "string" ? saved : "", scope, mentions: [] };
+}
+
+function readStoredDraft(
   threadKey: string,
   storage: DraftStorage | null = getLocalStorage(),
 ): string {
@@ -127,9 +220,10 @@ export function readComposerDraft(
 
 export function writeComposerDraft(
   threadKey: string,
-  draft: string,
+  input: DraftInput,
   storage: DraftStorage | null = getLocalStorage(),
 ): void {
+  const draft = encodeDraft(input);
   pendingSubmissions.delete(threadKey);
   queuedDraftWrites.delete(threadKey);
   if (!threadKey) return;
@@ -169,12 +263,13 @@ const replacedListeners = new Map<string, Set<(text: string) => void>>();
  * Adds outside text (a phone share) after the saved draft, never replacing typed text,
  * and tells a composer already showing that draft. It never submits anything.
  */
-export function appendComposerDraft(threadKey: string, text: string): string {
+export function appendComposerDraft(threadKey: string, text: string, scope = ""): string {
   const addition = text.trim();
-  const current = readComposerDraft(threadKey);
+  const stored = readComposerContent(threadKey, scope);
+  const current = stored.text;
   if (!threadKey || !addition) return current;
   const next = current.trim() ? `${current.replace(/\s+$/, "")}\n\n${addition}` : addition;
-  writeComposerDraft(threadKey, next);
+  writeComposerDraft(threadKey, { ...stored, text: next });
   for (const listener of replacedListeners.get(threadKey) ?? []) listener(next);
   return next;
 }

@@ -97,6 +97,417 @@ test("an interrupted upload keeps its identity after a visit to Tasks", async ({
   expect(sent).toEqual([[uploads[0]?.id]]);
 });
 
+test("a task keeps its attachment and confirmation after leaving Tasks and losing the reply", async ({
+  page,
+}, testInfo) => {
+  await openComposer(page, "task-receipt");
+  const tasks = page
+    .getByTestId("workspace-rail")
+    .getByRole("button", { name: "Tasks", exact: true });
+  await tasks.click();
+  const workspace = page.getByTestId("tasks-workspace");
+  const field = workspace.getByRole("textbox", { name: "What would you like done?" });
+  const pending = page.getByTestId("task-pending");
+  const remove = workspace.getByRole("button", { name: "Remove agenda.txt" });
+  const text = "Put the project notes in order";
+  const starts: { key: string; id: string; files: string[] }[] = [];
+  let release!: () => void;
+  const paused = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route("**/rpc/taskInbox/start", async (route) => {
+    const input = route.request().postDataJSON().json;
+    const response = await route.fetch();
+    expect(response.ok()).toBe(true);
+    starts.push({
+      key: input.clientNonce,
+      id: (await response.json()).json.id,
+      files: input.artifactIds,
+    });
+    if (starts.length === 1) {
+      await paused;
+      await route.abort("internetdisconnected");
+    } else await route.fulfill({ response });
+  });
+  try {
+    await field.fill(text);
+    const picker = workspace.getByRole("button", { name: /^Upload files to / });
+    const chooser = page.waitForEvent("filechooser");
+    await picker.click();
+    await (await chooser).setFiles({
+      name: "agenda.txt",
+      mimeType: "text/plain",
+      buffer: Buffer.from("Project notes"),
+    });
+    await expect(remove).toBeVisible();
+    await expect(field).toBeEnabled();
+    await field.press("Enter");
+    const undo = pending.getByRole("button", { name: "Undo" });
+    await expect(undo).toBeFocused();
+    await expect(pending.getByRole("status")).toContainText("Waiting to send");
+    await page.keyboard.press("Space");
+    await expect(field).toBeFocused();
+    await expect(field).toHaveValue(text);
+    await expect(remove).toBeVisible();
+    expect(starts).toHaveLength(0);
+    await field.press("Enter");
+    await pending.getByRole("button", { name: "Open" }).press("Enter");
+    await expect.poll(() => starts.length).toBe(1);
+    await workspace.getByRole("button", { name: "Back to chat" }).click();
+    await expect(workspace).toHaveCount(0);
+    await tasks.click();
+    await expect(pending.getByRole("status")).toContainText("Sending…");
+    await expect(pending.getByRole("button", { name: "Retry sending" })).toHaveCount(0);
+  } finally {
+    release();
+  }
+  await expect(pending.getByRole("status")).toContainText("Delivery unconfirmed");
+  await expect(pending.getByRole("status")).toContainText(text);
+  await captureScreenshot(page, testInfo, "unconfirmed-task-with-attachment");
+  await page.reload();
+  await expect(pending.getByRole("status")).toContainText("Delivery unconfirmed");
+  const recoveredFile = workspace.getByRole("button", { name: /^Remove Attachment/ });
+  await expect(recoveredFile).toBeVisible();
+  await expect(recoveredFile).toBeDisabled();
+  await captureScreenshot(page, testInfo, "unconfirmed-task-after-reload");
+  expect(starts).toHaveLength(1);
+  await pending.getByRole("button", { name: "Retry sending" }).press("Enter");
+  const receipt = page.getByTestId("task-receipt");
+  await expect(receipt.getByRole("status")).toContainText("Task sent");
+  await expect(receipt.getByRole("button", { name: "Open" })).toBeFocused();
+  await expect(recoveredFile).toHaveCount(0);
+  expect(starts).toHaveLength(2);
+  expect(starts[0]?.key).toBeTruthy();
+  expect(starts[0]?.id).toBeTruthy();
+  expect(starts[0]?.files).toHaveLength(1);
+  expect(starts[1]).toEqual(starts[0]);
+  const rows = await rpc<{ id: string }[]>(page, "taskInbox/list", undefined);
+  expect(rows.filter((row) => row.id === starts[0]?.id)).toHaveLength(1);
+});
+
+test("keeps the selected group and the same file after a failed send and a visit to Tasks", async ({
+  page,
+}, testInfo) => {
+  const composer = await openComposer(page, "group-return");
+  const botId = activeBotId(page);
+  const peer = await createNamedBot(page, "Other Mico");
+  const { id: groupId } = await rpc<{ id: string }>(page, "groups/create", {
+    name: "Design",
+    botIds: [botId, peer],
+  });
+  await page.goto(`/app/${botId}`);
+  await composer.fill("@Design");
+  await expect(page.getByTestId("mention-picker")).toContainText("Design");
+  await composer.press("Enter");
+  const chip = page.getByTestId("mention-chip").locator('[dir="auto"]');
+  await expect(chip).toHaveText("Design");
+  await composer.fill("Review the attached document");
+  await page.locator('.rk-composer input[type="file"]').setInputFiles({
+    name: "team-only.txt",
+    mimeType: "text/plain",
+    buffer: Buffer.from("Team only"),
+  });
+  const deliveries: {
+    groupId?: string;
+    botId?: string;
+    clientNonce: string;
+    artifactIds: string[];
+  }[] = [];
+  await page.route("**/rpc/threads/send", async (route) => {
+    const input = route.request().postDataJSON().json;
+    deliveries.push(input);
+    // Even on a regression, never forward this test message to another target.
+    if (deliveries.length === 1 || input.groupId !== groupId)
+      await route.abort("internetdisconnected");
+    else await route.continue();
+  });
+  await composer.press("Enter");
+  await expect(page.getByTestId("composer-error")).toBeVisible();
+  await page
+    .getByTestId("workspace-rail")
+    .getByRole("button", { name: "Tasks", exact: true })
+    .click();
+  await page.getByTestId("tasks-workspace").getByRole("button", { name: "Back to chat" }).click();
+  await expect(chip).toHaveText("Design");
+  await expect(composer).toHaveValue("Review the attached document");
+  await expect(page.getByRole("button", { name: "Remove team-only.txt" })).toBeVisible();
+  await captureScreenshot(page, testInfo, "attachment-group-after-return");
+  await composer.press("Enter");
+  await expect(page).toHaveURL(new RegExp(`/app/g/${groupId}`));
+  expect(deliveries).toHaveLength(2);
+  expect(deliveries[0]?.groupId).toBe(groupId);
+  expect(deliveries[0]?.botId).toBeUndefined();
+  expect(deliveries[0]?.artifactIds).toHaveLength(1);
+  expect(deliveries[1]).toEqual(deliveries[0]);
+});
+
+test("reuses a first conversation opened by the dashboard after a lost response in the chat", async ({
+  page,
+}) => {
+  await openComposer(page, "first-open-retry");
+  const composer = page.getByRole("combobox", { name: /Start a new conversation with/ });
+  const botId = activeBotId(page);
+  await page.goto(`/app/${botId}?view=dashboard`);
+  await page.getByRole("button", { name: "Ask Mico", exact: true }).first().click();
+  const panel = page.locator(".dashboard-chat");
+  await panel.getByRole("button", { name: "New conversation", exact: true }).click();
+  const requests: { key: string; thread: string }[] = [];
+  await page.route("**/rpc/development/open", async (route) => {
+    const response = await route.fetch();
+    expect(response.ok()).toBe(true);
+    requests.push({
+      key: route.request().postDataJSON().json.taskKey,
+      thread: (await response.json()).json.threadId,
+    });
+    if (requests.length === 1) await route.abort("internetdisconnected");
+    else await route.fulfill({ response });
+  });
+  const text = "One conversation only";
+  await panel.locator(".rk-composer textarea").fill(text);
+  await panel.locator(".rk-composer textarea").press("Enter");
+  await expect(panel.getByTestId("composer-error")).toBeVisible();
+  await page.goto(`/app/${botId}?draft=1`);
+  await expect(composer).toHaveValue(text);
+  const posted = page.waitForResponse(
+    (response) => response.url().endsWith("/rpc/threads/send") && response.ok(),
+  );
+  await composer.press("Enter");
+  await posted;
+  expect(requests).toHaveLength(2);
+  expect(requests[0]?.key).toBeTruthy();
+  expect(requests[0]?.thread).toBeTruthy();
+  expect(requests[1]).toEqual(requests[0]);
+  const conversations = await rpc<{ threadId: string }[]>(page, "development/list", { botId });
+  expect(
+    conversations.filter((row) => requests.some((request) => row.threadId === request.thread)),
+  ).toHaveLength(1);
+});
+
+test("editing ahead does not duplicate the first accepted group message or its file on retry", async ({
+  page,
+}) => {
+  const composer = await openComposer(page, "group-response-lost");
+  const botId = activeBotId(page);
+  const peer = await createNamedBot(page, "Review peer");
+  const { id: groupId } = await rpc<{ id: string }>(page, "groups/create", {
+    name: "Research",
+    botIds: [botId, peer],
+  });
+  await page.goto(`/app/${botId}`);
+  await composer.fill("@Research");
+  await expect(page.getByTestId("mention-picker")).toContainText("Research");
+  await composer.press("Enter");
+  const text = "Research note";
+  await composer.fill(text);
+  await page.locator('.rk-composer input[type="file"]').setInputFiles({
+    name: "research.txt",
+    mimeType: "text/plain",
+    buffer: Buffer.from("Data for the team"),
+  });
+  const receipts: {
+    groupId: string;
+    clientNonce: string;
+    artifactIds: string[];
+    messageId: string;
+  }[] = [];
+  let acknowledge = () => {};
+  const waitForEdit = new Promise<void>((resolve) => {
+    acknowledge = resolve;
+  });
+  await page.route("**/rpc/threads/send", async (route) => {
+    const { groupId: target, clientNonce, artifactIds } = route.request().postDataJSON().json;
+    if (target !== groupId) return route.abort();
+    const response = await route.fetch();
+    expect(response.ok()).toBe(true);
+    receipts.push({
+      groupId: target,
+      clientNonce,
+      artifactIds,
+      messageId: (await response.json()).json.messageId,
+    });
+    if (receipts.length === 1) {
+      await waitForEdit;
+      await route.abort("internetdisconnected");
+    } else await route.fulfill({ response });
+  });
+  try {
+    await composer.press("Enter");
+    await expect.poll(() => receipts.length).toBe(1);
+    await composer.fill("next draft");
+  } finally {
+    acknowledge();
+  }
+  await expect(page.getByTestId("composer-error")).toBeVisible();
+  await expect(composer).toHaveValue("next draft");
+  await composer.fill(text);
+  await composer.press("Enter");
+  await expect(page).toHaveURL(new RegExp(`/app/g/${groupId}`));
+  expect(receipts).toHaveLength(2);
+  expect(receipts[0]?.artifactIds).toHaveLength(1);
+  expect(receipts[0]?.messageId).toBeTruthy();
+  expect(receipts[1]).toEqual(receipts[0]);
+  const snapshot = await rpc<{ messages: ThreadMessage[] }>(page, "threads/get", { groupId });
+  expect(snapshot.messages.filter((message) => message.role === "user")).toHaveLength(1);
+});
+
+test("moves an unconfirmed first message with its mentions, file and receipt while preserving the next draft", async ({
+  page,
+}, testInfo) => {
+  await openComposer(page, "first-unconfirmed");
+  const botId = activeBotId(page);
+  await createNamedBot(page, "Analyst");
+  await page.goto(`/app/${botId}?draft=1`);
+  const draft = page.getByRole("combobox", { name: /Start a new conversation with/ });
+  await draft.fill("@Analyst");
+  await expect(page.getByTestId("mention-picker")).toContainText("Analyst");
+  await draft.press("Enter");
+  const text = "Prepare the outline";
+  await draft.fill(text);
+  await page.locator('.rk-composer input[type="file"]').setInputFiles({
+    name: "outline.txt",
+    mimeType: "text/plain",
+    buffer: Buffer.from("Outline"),
+  });
+  const sends: {
+    messageId: string;
+    nonce: string;
+    thread: string;
+    files: string[];
+    mentions: unknown[];
+  }[] = [];
+  let loseReply = () => {};
+  const afterEdit = new Promise<void>((resolve) => {
+    loseReply = resolve;
+  });
+  await page.route("**/rpc/threads/send", async (route) => {
+    const input = route.request().postDataJSON().json;
+    const response = await route.fetch();
+    expect(response.ok()).toBe(true);
+    sends.push({
+      messageId: (await response.json()).json.messageId,
+      nonce: input.clientNonce,
+      thread: input.taskThreadId,
+      files: input.artifactIds,
+      mentions: input.mentions,
+    });
+    if (sends.length === 1) {
+      await afterEdit;
+      await route.abort("internetdisconnected");
+    } else await route.fulfill({ response });
+  });
+  try {
+    await draft.press("Enter");
+    await expect.poll(() => sends.length).toBe(1);
+    await draft.fill("Keep this second draft");
+  } finally {
+    loseReply();
+  }
+  const composer = page.getByRole("combobox", { name: /in this conversation/ });
+  await expect(composer).toBeEnabled();
+  await expect(page.getByTestId("transcript")).toContainText(text);
+  await captureScreenshot(page, testInfo, "first-unconfirmed-mention");
+  await expect(page.getByTestId("mention-chip").locator('[dir="auto"]')).toHaveText("Analyst");
+  await expect(composer).toHaveValue(text);
+  await expect(page.getByRole("button", { name: "Remove outline.txt" })).toBeVisible();
+  expect(sends).toHaveLength(1);
+  await composer.press("Enter");
+  await expect.poll(() => sends.length).toBe(2);
+  expect(sends[0]?.thread).toBeTruthy();
+  expect(sends[0]?.files).toHaveLength(1);
+  expect(sends[0]?.mentions).toHaveLength(1);
+  expect(sends[0]?.messageId).toBeTruthy();
+  expect(sends[1]).toEqual(sends[0]);
+  await expect(composer).toHaveValue("");
+  await page.goto(`/app/${botId}?draft=1`);
+  await expect(draft).toHaveValue("Keep this second draft");
+  await expect(page.getByTestId("mention-chip")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Remove outline.txt" })).toHaveCount(0);
+});
+
+for (const [width, height] of [
+  [320, 740],
+  [1366, 840],
+] as const) {
+  test.describe(`a dashboard at ${width}px`, () => {
+    const touch = width === 320;
+    test.use({ hasTouch: touch });
+
+    test("cannot silently discard saved recipients after a reload", async ({ page }, testInfo) => {
+      const composer = await openComposer(page, "saved-recipient");
+      const botId = activeBotId(page);
+      const peer = await createNamedBot(page, "Second Mico");
+      const group = "Editorial team for the quarterly international report";
+      await rpc(page, "groups/create", { name: group, botIds: [botId, peer] });
+      await page.goto(`/app/${botId}`);
+      for (const name of ["Editorial", "Second"]) {
+        await composer.fill(`@${name}`);
+        await expect(page.getByTestId("mention-picker")).toContainText(name);
+        await composer.press("Enter");
+      }
+      await composer.fill("Team draft");
+      await expect(page.getByTestId("mention-chip")).toHaveCount(2);
+      let posts = 0;
+      await page.route("**/rpc/threads/send", (route) => {
+        posts += 1;
+        return route.abort();
+      });
+      await page.setViewportSize({ width, height });
+      await page.goto(`/app/${botId}?view=dashboard`);
+      await page.getByRole("button", { name: "Ask Mico", exact: true }).first().click();
+      const panel = page.locator(".dashboard-chat");
+      const field = panel.locator(".rk-composer textarea");
+      await expect(field).toHaveValue("Team draft");
+      await expect(panel.getByRole("alert")).toContainText("Check the mentions");
+      const submit = panel.getByRole("button", { name: "Send", exact: true });
+      await expect(submit).toBeDisabled();
+      await field.press("Enter");
+      await expect(field).toHaveValue("Team draft");
+      const remove = panel.getByRole("button", { name: `Remove mention ${group}` });
+      const second = panel.getByRole("button", { name: "Remove mention Second Mico" });
+      await field.press("Shift+Tab");
+      await expect(second).toBeFocused();
+      // The decorative Mico animation between these buttons must not consume a Tab stop.
+      await page.keyboard.press("Shift+Tab");
+      await expect(remove).toBeFocused();
+      const size = touch ? 44 : 32;
+      await expect(remove).toHaveCSS("width", `${size}px`);
+      await expect(remove).toHaveCSS("height", `${size}px`);
+      for (const theme of ["light", "dark"]) {
+        await page.evaluate((value) => {
+          document.documentElement.dataset.theme = value;
+        }, theme);
+        const visible = await remove.evaluate((button) => {
+          const style = getComputedStyle(button);
+          const box = button.getBoundingClientRect();
+          return (
+            button.matches(":focus-visible") &&
+            style.backgroundColor !== "rgba(0, 0, 0, 0)" &&
+            style.backgroundColor !== getComputedStyle(button.parentElement!).backgroundColor &&
+            style.color !== style.backgroundColor &&
+            document.elementFromPoint(box.right - 3, box.top + box.height / 2) === button &&
+            document.documentElement.scrollWidth <= innerWidth
+          );
+        });
+        expect(visible).toBe(true);
+        await captureScreenshot(page, testInfo, `dashboard-mention-${width}-${theme}`);
+      }
+      await remove.press(touch ? "Space" : "Enter");
+      await expect(field).toBeFocused();
+      await expect(submit).toBeDisabled();
+      await expect(second).toBeVisible();
+      const position = { x: size - 3, y: size / 2 };
+      if (touch) await second.tap({ position });
+      else await second.click({ position });
+      await expect(submit).toBeEnabled();
+      await expect(panel.getByRole("alert")).toHaveCount(0);
+      await page.goto(`/app/${botId}`);
+      await expect(composer).toHaveValue("Team draft");
+      await expect(page.getByTestId("mention-chip")).toHaveCount(0);
+      expect(posts).toBe(0);
+    });
+  });
+}
+
 test("the missing-model send error opens model settings", async ({ page }, testInfo) => {
   const composer = await openComposer(page, "send-needs-model");
   await page.route("**/rpc/threads/send", (route) =>

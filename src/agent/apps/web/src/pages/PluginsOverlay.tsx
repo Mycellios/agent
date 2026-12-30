@@ -107,6 +107,25 @@ function markConnected(
   );
 }
 
+/** The first read after completion can still omit the account or show it as pending.
+ * Prefer fresh identity details and explicit revocations once the server has them. */
+function withVerifiedAccount(
+  rows: Connection[],
+  verified: Connection,
+  previous: readonly Connection[] = NO_CONNECTIONS,
+) {
+  if (rows.some((row) => row.id === verified.id && row.status !== "pending")) return rows;
+  const existing = previous.filter(
+    (row) =>
+      row.connectorId === verified.connectorId &&
+      row.provider === verified.provider &&
+      row.status === "connected" &&
+      row.id !== verified.id &&
+      !rows.some((next) => next.id === row.id),
+  );
+  return [...rows.filter((row) => row.id !== verified.id), ...existing, verified];
+}
+
 export function PluginsOverlay({
   onConnectedAppsChange,
   onOpenMcp,
@@ -240,13 +259,35 @@ export function PluginsOverlay({
     );
   }
 
+  function accountOptions(row: Connection) {
+    return queries.connections.accounts.queryOptions({
+      input: { connectorId: row.connectorId, provider: row.provider },
+    });
+  }
+
   /** Reads integrations again with requests sent after a change. */
-  async function refresh() {
-    void queryClient.invalidateQueries({ queryKey: queries.connections.accounts.key() });
+  async function refresh(verified?: Connection) {
+    if (verified) {
+      const { queryKey, queryFn } = accountOptions(verified);
+      void fetchFresh(queryClient, {
+        queryKey,
+        queryFn: async (context) =>
+          withVerifiedAccount(await queryFn(context), verified, queryClient.getQueryData(queryKey)),
+      }).catch(() => undefined);
+    } else {
+      void queryClient.invalidateQueries({ queryKey: queries.connections.accounts.key() });
+    }
     void fetchFresh(queryClient, mcpOptions).catch(() => undefined);
     await fetchFresh(queryClient, {
       queryKey: integrationsOptions.queryKey,
-      queryFn: loadIntegrations,
+      queryFn: async () => {
+        const fresh = await loadIntegrations();
+        if (!verified) return fresh;
+        return {
+          ...fresh,
+          connections: withVerifiedAccount(fresh.connections, verified, connections),
+        };
+      },
     });
   }
 
@@ -261,7 +302,7 @@ export function PluginsOverlay({
       connectionAttempt.current?.controller.abort();
       builtinSignIn.current?.abort();
     };
-  }, [rpc]);
+  }, [rpc, queries]);
 
   useEffect(() => {
     if (catalogLoaded) onConnectedAppsChange?.(connectedAppMarks(catalog, connections));
@@ -351,10 +392,22 @@ export function PluginsOverlay({
       .catch(() => undefined);
   }
 
-  function setItemConnected(item: ConnectionCatalogItem, connected: boolean) {
+  async function setItemConnected(
+    item: ConnectionCatalogItem,
+    connected: boolean,
+    verified?: Connection,
+  ) {
+    if (verified) {
+      await writeSaved(queryClient, accountOptions(verified).queryKey, (current) =>
+        withVerifiedAccount(current ?? NO_CONNECTIONS, verified, connections),
+      );
+    }
     return updateIntegrations((current) => ({
       ...current,
       catalog: markConnected(current.catalog, item.connectorId, item.slug, connected),
+      connections: verified
+        ? withVerifiedAccount(current.connections, verified)
+        : current.connections,
     }));
   }
 
@@ -451,10 +504,12 @@ export function PluginsOverlay({
       });
       if (controller.signal.aborted || result.status === "aborted") return;
       if (result.status === "connected") {
-        await setItemConnected(item, true);
+        const { row } = result;
+        if (row && (row.connectorId !== item.connectorId || row.provider !== item.slug)) return;
+        await setItemConnected(item, true, row);
         if (controller.signal.aborted) return;
         void notifyAppConnected(item);
-        await refresh().catch(() => undefined);
+        await refresh(row).catch(() => undefined);
         refreshTools();
         return;
       }

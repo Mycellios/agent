@@ -7,6 +7,7 @@ import {
   isCallBargeIn,
   isFarewell,
   isInterimCallBargeIn,
+  isRunTerminalEvent,
   isSecretAskBlock,
   runThreadSubscription,
   speechFromBlocks,
@@ -96,8 +97,19 @@ type CallTurn = {
   waiting: boolean;
   minSeq?: number;
   claim?: AbortController;
+  /** A terminal event may beat the send receipt. The reducer drops cancelled runs. */
+  ended?: Map<string, string>;
+  observed?: boolean;
 };
 let turn: CallTurn | null = null;
+
+type ApprovalPlayback = {
+  key: string;
+  messageId: string;
+  played?: boolean;
+  ready?: boolean;
+};
+let approval: ApprovalPlayback | undefined;
 /** Counting down an interim phrase heard over the reply, before it counts as cutting in. */
 let interimTimer: ReturnType<typeof setTimeout> | null = null;
 const watchers = new Set<() => void>();
@@ -179,6 +191,23 @@ export function startCall(call: {
   unsubSpeech = speaker.subscribe((speech) => {
     if (!state || state.phase === "ringing") return;
     if (openingPending && speech.status === "idle") openingPending = false;
+    if (approval) {
+      if (speech.error || approval.ready) approval = undefined;
+      else if (speech.status === "idle") {
+        if (approval.played) {
+          approval.ready = true;
+          // Discard words captured over playback. Only a fresh recorder opened
+          // after the echo guard may supply this approval's answer.
+          dictation.stop("cancel");
+          micOpen = false;
+          set({ caption: "" });
+          guardThenListen(750);
+          return;
+        }
+      } else if (speech.botId !== state.botId || speech.messageId !== approval.messageId) {
+        approval = undefined;
+      }
+    }
     if (speech.status === "speaking") {
       bargedIn = false;
       set({ phase: "speaking", caption: speech.caption ?? "" });
@@ -302,6 +331,7 @@ function releaseCall() {
   pickup?.abort();
   pickup = null;
   resumePickup = null;
+  approval = undefined;
   turn?.claim?.abort();
   openingPending = false;
   feed?.abort();
@@ -340,6 +370,7 @@ function releaseCall() {
 }
 
 function pauseMicrophone(message: string) {
+  approval = undefined;
   micOpen = false;
   clearInterim();
   set({ muted: true, openingMicrophone: false, microphoneError: message, heard: "" });
@@ -361,6 +392,7 @@ export function toggleMute(): void {
     return;
   }
   if (muted) {
+    approval = undefined;
     dictation.stop("cancel");
     micOpen = false;
     set({ heard: "" });
@@ -396,8 +428,19 @@ function watchThread(botId: string) {
     currentSnapshot: () => thread,
     subscribe: (cursor, signal) => rpc.threads.subscribe({ botId, cursor }, { signal }),
     applyEvent: (event) => {
-      if (!controller.signal.aborted && isThreadSnapshotEvent(event))
-        commit(reduceThreadSnapshot(thread, event));
+      if (controller.signal.aborted || !isThreadSnapshotEvent(event)) return;
+      if (
+        turn &&
+        event.runId &&
+        event.botId === botId &&
+        event.threadId === thread?.threadId &&
+        (!turn.runId || turn.runId === event.runId) &&
+        isRunTerminalEvent(event)
+      ) {
+        turn.ended ??= new Map();
+        turn.ended.set(event.runId, event.type);
+      }
+      commit(reduceThreadSnapshot(thread, event));
     },
     onEvent: (event) => {
       // The bot hung up: speak the farewell it wrote and stop there — the rest of its
@@ -431,6 +474,7 @@ function speakFarewell(payload: Record<string, unknown>) {
   }
   turn?.claim?.abort();
   turn = null;
+  approval = undefined;
   set({ exchanges: [...state.exchanges, { role: "bot", text: farewell }], heard: "" });
   spokenMemory.remember(farewell);
   void speaker.speak(farewell, { botId: state.botId, messageId });
@@ -440,12 +484,17 @@ function commit(next: ThreadSnapshot | null) {
   if (!next) return null;
   if (thread && thread.threadId === next.threadId && thread.cursor > next.cursor) return thread;
   thread = next;
+  if (approval && approval.key !== pendingApprovalKey()) {
+    const { messageId } = approval;
+    approval = undefined;
+    if (speaker.isSpeaking(messageId)) speaker.stop();
+  }
   reactToThread();
   return next;
 }
 
 /** The tail of playback reaches the microphone after the audio element ends. */
-function guardThenListen() {
+function guardThenListen(delay = ECHO_GUARD_MS) {
   // Dictation ran right through playback: there is no shut mic to hold closed.
   if (micOpen) {
     void listen();
@@ -455,7 +504,7 @@ function guardThenListen() {
   guardTimer = setTimeout(() => {
     guardTimer = null;
     void listen();
-  }, ECHO_GUARD_MS);
+  }, delay);
 }
 
 async function listen() {
@@ -483,6 +532,7 @@ async function listen() {
 async function openMic() {
   if (!state || micOpen || state.muted || pendingSecretAsk(thread)) return;
   const owner = feed;
+  const presented = approval?.ready ? approval : undefined;
   micOpen = true;
   set({ openingMicrophone: true });
   try {
@@ -497,8 +547,9 @@ async function openMic() {
       },
       onFinal: (text) => {
         if (feed !== owner || !state || state.muted) return;
+        if (approval?.ready && presented !== approval) return;
         set({ openingMicrophone: false });
-        void handleTranscript(text);
+        void handleTranscript(text, presented);
       },
     });
   } catch (error) {
@@ -513,7 +564,7 @@ async function openMic() {
   }
 }
 
-async function handleTranscript(text: string) {
+async function handleTranscript(text: string, presented?: ApprovalPlayback) {
   if (!state) return;
   // Dictation stopped itself to deliver this final.
   micOpen = false;
@@ -529,6 +580,7 @@ async function handleTranscript(text: string) {
     }
     // The caller talked over the reply: cut the audio, and never resume that message.
     bargedIn = true;
+    approval = undefined;
     speaker.stop();
     set({ phase: "thinking", caption: "" });
   }
@@ -547,16 +599,23 @@ async function handleTranscript(text: string) {
   const askId = latestAskId(thread);
   const askMessage = thread?.messages.find((message) => message.id === askId);
   const approvalBlock = askMessage?.blocks.find(
-    (block) => block.kind === "ask" && block.status !== "answered" && isApprovalAskBlock(block),
+    (block) => block.kind === "ask" && block.status !== "answered" && block.approvalEffectId,
   );
+  const matches = presented && presented === approval && presented.key === pendingApprovalKey();
+  approval = undefined;
+  if ((approvalBlock || presented) && !matches) {
+    set({ heard: "", caption: t`Review the full request on screen.` });
+    void listen();
+    return;
+  }
   // An approval takes only a clear spoken yes (allow once) or no (deny). Anything else is
   // never sent as the answer: the caller hears what the card is waiting for instead.
   const approvalAction =
     approvalBlock && approvalBlock.kind === "ask"
       ? spokenApprovalAction(text, approvalBlock.actions)
       : null;
-  if (approvalBlock && !approvalAction) {
-    repromptApproval(text);
+  if (askMessage && approvalBlock && !approvalAction) {
+    repromptApproval(text, askMessage);
     return;
   }
   // Captured now: a call started while this is in flight must not re-attach the new feed
@@ -600,7 +659,8 @@ async function handleTranscript(text: string) {
     const accepted = await sendRequest;
     if (!current()) return;
     // A queued follow-up belongs to the run that claims it, which may not be the current run.
-    if (accepted && "steeringId" in accepted && accepted.steeringId && previous) {
+    if (accepted && "steeringId" in accepted && accepted.steeringId) {
+      if (!previous) throw new Error(t`Could not follow the Mico’s response. Check the chat.`);
       const controller = new AbortController();
       own.claim = controller;
       const timer = setTimeout(() => controller.abort(), 15_000);
@@ -672,6 +732,7 @@ function watchInterim(text: string) {
     if (state?.phase !== "speaking") return;
     // Never resume the cut-off message, and keep the idle it emits from reopening the mic.
     bargedIn = true;
+    approval = undefined;
     speaker.stop();
     set({ phase: "listening", caption: "" });
   }, INTERIM_BARGE_IN_MS);
@@ -701,6 +762,19 @@ function reactToThread() {
   // A turn sent back to listening mid-flight must not drop the reply it is waiting for.
   if (!turn?.runId || (state.phase === "listening" && !turn.waiting)) return;
   const { runId, before, minSeq } = turn;
+  const run = [thread?.run, ...(thread?.activeRuns ?? [])].find((item) => item?.id === runId);
+  const ended = turn.ended?.get(runId);
+  if (run && RUN_ACTIVE.includes(run.status)) turn.observed = true;
+  if (
+    run?.status === "cancelled" ||
+    run?.status === "failed" ||
+    ended === "run.cancelled" ||
+    ended === "run.failed"
+  ) {
+    turn = null;
+    void listen();
+    return;
+  }
   const { botId } = state;
   const messages = thread?.messages ?? [];
   const lastBot = [...messages]
@@ -726,6 +800,10 @@ function reactToThread() {
       turn.waiting = false;
       set({ exchanges: [...state.exchanges, { role: "bot", text }], heard: "" });
       spokenMemory.remember(text);
+      if (ask?.kind === "ask" && ask.approvalEffectId) {
+        speakApproval(lastBot, text, t`Say yes or no, or answer in a sentence.`);
+        return;
+      }
       void speaker.speak(
         secretAsk
           ? `${text}. ${t`Hang up first, then enter the code on screen.`}`
@@ -741,6 +819,15 @@ function reactToThread() {
       turn.waiting = false;
       void listen();
     }
+  } else if (
+    turn.waiting &&
+    (ended === "run.completed" ||
+      run?.status === "completed" ||
+      thread?.lastCompletedUserRunId === runId ||
+      (!run && turn.observed))
+  ) {
+    turn = null;
+    void listen();
   }
 }
 
@@ -754,11 +841,75 @@ function replyFinished(message: ThreadMessage) {
   );
 }
 
+/** Extra card details must be reviewed on screen, just as in a live call. */
+function pendingApprovalKey() {
+  const id = latestAskId(thread);
+  const message = thread?.messages.find((item) => item.id === id);
+  const block = message?.blocks[0];
+  if (
+    message?.role !== "bot" ||
+    message.blocks.length !== 1 ||
+    message.progress ||
+    message.threadId !== thread?.threadId ||
+    (message.botId && message.botId !== state?.botId) ||
+    block?.kind !== "ask" ||
+    !isApprovalAskBlock(block) ||
+    !block.text.trim() ||
+    block.text.length > 3_000 ||
+    (message.callId && message.callId !== callId)
+  )
+    return;
+  const plain = ["kind", "text", "approvalEffectId", "status", "actions"];
+  if (Object.entries(block).some(([name, value]) => value !== undefined && !plain.includes(name)))
+    return;
+  return JSON.stringify([
+    message.threadId,
+    message.botId,
+    message.callId,
+    message.runId,
+    message.id,
+    message.seq,
+    block,
+  ]);
+}
+
+function speakApproval(message: ThreadMessage, text: string, guide: string) {
+  if (!state) return;
+  const key = pendingApprovalKey();
+  const prompt = `${text.trim()} ${guide}`;
+  if (!key || message.id !== latestAskId(thread) || state.muted) {
+    set({ heard: "", caption: t`Review the full request on screen.` });
+    void listen();
+    return;
+  }
+  const playback: ApprovalPlayback = { key, messageId: message.id };
+  approval = playback;
+  const finish = (failure?: string) => {
+    if (approval !== playback) return;
+    if (!failure && playback.ready) return;
+    approval = undefined;
+    set({ caption: failure || t`Review the full request on screen.` });
+    void listen();
+  };
+  // An idle player also signals a cancellation. Only a complete, unchanged prompt
+  // followed by a fresh recording can authorize this exact question.
+  void speaker
+    .speak(prompt, {
+      botId: state.botId,
+      messageId: message.id,
+      onPlayed: (actual) => {
+        if (approval === playback && actual === prompt && pendingApprovalKey() === key)
+          playback.played = true;
+      },
+    })
+    .then(finish, () => finish(t`Review the full request on screen.`));
+}
+
 /**
  * A pending approval heard something other than a clear yes or no: say what it waits for and
  * listen again. "Always allow" is only offered on screen.
  */
-function repromptApproval(heard: string) {
+function repromptApproval(heard: string, message: ThreadMessage) {
   if (!state) return;
   const reprompt = t`To answer the request, say yes to allow it once or no to deny it. You can also answer on screen.`;
   set({
@@ -768,10 +919,7 @@ function repromptApproval(heard: string) {
     exchanges: [...state.exchanges, { role: "user", text: heard }, { role: "bot", text: reprompt }],
   });
   spokenMemory.remember(reprompt);
-  const turnCallId = callId;
-  void speaker.speak(reprompt, { botId: state.botId }).catch(() => {
-    if (callId === turnCallId) void listen();
-  });
+  speakApproval(message, speechFromBlocks(message.blocks), reprompt);
 }
 
 /**
@@ -839,7 +987,7 @@ function announceNotices() {
  */
 async function startRealtime(botId: string, botName: string, ringingCallId: string, qwen?: boolean, signal?: AbortSignal) {
   realtimeMode = true;
-  set({ phase: "thinking", connectedAt: Date.now(), caption: t`Connecting…` });
+  set({ phase: "thinking", caption: t`Connecting…` });
   try {
     const controller = await connectRealtimeCall({
       qwen, signal,
@@ -882,17 +1030,19 @@ async function startRealtime(botId: string, botName: string, ringingCallId: stri
     }
     realtime = controller;
     controller.setMuted(state.muted);
-    set({ caption: "" });
+    set({ connectedAt: Date.now(), caption: "" });
   } catch (error) {
     if (!state || callId !== ringingCallId) return;
     realtimeMode = false;
     if (microphoneAccessDenied(error)) {
+      resumePickup = () => void startRealtime(botId, botName, ringingCallId, qwen, signal);
       set({ phase: "listening", caption: "" });
       pauseMicrophone(microphoneAccessMessage());
       return;
     }
     set({
       phase: "listening",
+      connectedAt: Date.now(),
       caption: `${errorText(error, t`Realtime voice is unavailable`)} ${t`Continuing with standard voice.`}`,
     });
     void listen();

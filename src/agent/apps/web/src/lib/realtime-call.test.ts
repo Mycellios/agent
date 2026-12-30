@@ -298,6 +298,28 @@ describe("connectRealtimeCall", () => {
     controller.close();
   });
 
+  it.each(["NotAllowedError", "PermissionDeniedError", "SecurityError"])(
+    "preserves a capture denial from getUserMedia (%s) without negotiating a call",
+    async (name) => {
+      const { env, peer, fetchMock } = environment(() => Response.json({ sdp: "answer" }));
+      const denied = new DOMException("Denied", name);
+      vi.mocked(env.getUserMedia).mockRejectedValueOnce(denied);
+      await expect(
+        connectRealtimeCall({
+          botId: "bot",
+          micoName: "Ada",
+          callId: "call",
+          rpc: rpc(),
+          hooks: hooks(),
+          environment: env,
+        }),
+      ).rejects.toBe(denied);
+      expect(env.getUserMedia).toHaveBeenCalledOnce();
+      expect(peer.createOffer).not.toHaveBeenCalled();
+      expect(fetchMock).not.toHaveBeenCalled();
+    },
+  );
+
   it("releases a late microphone grant without making a paid offer after hang-up", async () => {
     const { env, track, fetchMock } = environment(() => Response.json({ sdp: "answer" }));
     const signal = new AbortController();

@@ -17,7 +17,7 @@ export function DashboardComposer({
   client,
   name,
   target,
-  scope,
+  conversationScope,
   draftKey,
   maxUploadSizeBytes = ATTACHMENT_MAX_BYTES,
   snapshot,
@@ -30,7 +30,7 @@ export function DashboardComposer({
   client: RpcClient;
   name: string;
   target: DashboardChatTarget;
-  scope: string;
+  conversationScope: string;
   draftKey: string;
   maxUploadSizeBytes?: number;
   snapshot: ThreadSnapshot | null;
@@ -128,19 +128,19 @@ export function DashboardComposer({
           };
           if (!fresh) await client.threads.send({ botId, ...message });
           else {
-            const requestScope = JSON.stringify(["dashboard", scope, botId]);
+            // The full chat may retry an opening whose first response was lost here.
             const result = await sendFirstMessage({
               botId,
               rpc: client,
               bind,
               message,
-              requestKey: newConversationRequest(requestScope, botId),
+              requestKey: newConversationRequest(conversationScope, botId),
             });
             if (result.status === "failed") {
-              if (!result.keepRequest) forgetNewConversationRequest(requestScope);
+              if (!result.keepRequest) forgetNewConversationRequest(conversationScope);
               throw result.error;
             }
-            forgetNewConversationRequest(requestScope);
+            forgetNewConversationRequest(conversationScope);
             if (result.status === "unconfirmed") {
               toast.error(
                 t`Could not confirm the first message. Check the new conversation and send it again if it is missing.`,

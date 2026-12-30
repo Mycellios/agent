@@ -14,6 +14,7 @@ const api = vi.hoisted(() => ({
     tools: vi.fn(),
     begin: vi.fn(),
     complete: vi.fn(),
+    revoke: vi.fn(),
   },
   capabilities: { list: vi.fn(), catalogSearch: vi.fn() },
   mcp: {
@@ -36,6 +37,7 @@ vi.mock("@lingui/react/macro", () => ({
 }));
 vi.mock("./XReplies", () => ({ XReplies: () => null }));
 vi.mock("./TailscaleConnections", () => ({ TailscaleConnections: () => null }));
+import { spaceQueries } from "../lib/query";
 import { SpaceRpcProvider } from "../lib/space-rpc";
 import { BUILTIN_INTEGRATIONS } from "./marketplace/builtin-integrations";
 import { PluginsOverlay } from "./PluginsOverlay";
@@ -77,8 +79,9 @@ async function mount(props: Partial<Parameters<typeof PluginsOverlay>[0]> = {}) 
     </QueryClientProvider>,
   ));
   // A link to one app's page opens it instead of the list.
-  if (props.initialIntegration) return;
+  if (props.initialIntegration) return client;
   await vi.waitFor(() => expect(host.querySelector('[data-testid="connection-tile-composio-connect"], [data-testid="marketplace-apps"] .rk-market-rows')).toBeTruthy());
+  return client;
 }
 const tile = (slug: string) => [...host.querySelectorAll(".rk-market-rows > div")].find(node => node.textContent?.includes(slug)) as HTMLElement;
 const byId = (id: string) => host.querySelector(`[data-testid="${id}"]`) as HTMLButtonElement | null;
@@ -297,6 +300,82 @@ it("starts one managed authorization and ignores an answer after leaving Integra
   expect(signal.aborted).toBe(true);
   await act(async () => finish({ connectionId: "offline", authorizationUrl: null }));
   expect(api.connections.complete).not.toHaveBeenCalled();
+});
+
+it("keeps a verified account during a stale refresh and adds another only by explicit choice", async () => {
+  const input = { connectorId: gmail.connectorId, provider: gmail.slug };
+  const first = {
+    ...input,
+    id: "primary",
+    displayName: gmail.name,
+    status: "connected",
+    capabilities: [],
+    createdAt: "2026-01-01T00:00:00Z",
+  };
+  const second = { ...first, id: "work", displayName: "Gmail 2" };
+  const identified = { ...first, identity: { label: "Personal" } };
+  const key = spaceQueries(null, "space-1").connections.accounts.queryKey({ input });
+  let release!: () => void;
+  api.connections.catalog.mockResolvedValue([gmail]);
+  api.connections.tools.mockReset().mockResolvedValue([]);
+  api.connections.accounts
+    .mockReset()
+    .mockResolvedValueOnce([])
+    .mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          release = () => resolve([]);
+        }),
+    )
+    .mockResolvedValueOnce([identified, { ...second, status: "pending" }])
+    .mockResolvedValue([identified]);
+  api.connections.begin
+    .mockReset()
+    .mockResolvedValueOnce({ connectionId: first.id, authorizationUrl: null })
+    .mockResolvedValueOnce({ connectionId: second.id, authorizationUrl: null });
+  api.connections.complete.mockReset().mockResolvedValueOnce(first).mockResolvedValueOnce(second);
+  const client = await mount({ initialIntegration: gmail.slug });
+  await vi.waitFor(() => expect(byId("connection-detail-connect")).toBeTruthy());
+
+  await act(async () => byId("connection-detail-connect")!.click());
+  expect(api.connections.accounts).toHaveBeenCalledTimes(2);
+  expect(client.getQueryData(key)).toEqual([first]);
+  expect(byId("connection-detail-connect")).toBeNull();
+  await act(async () => release());
+  await vi.waitFor(() => expect(client.isFetching({ queryKey: key })).toBe(0));
+  expect(client.getQueryData(key)).toEqual([first]);
+  expect(byId("connection-status")!.textContent).toBe("Connected");
+  expect(api.connections.begin).toHaveBeenCalledOnce();
+  expect(
+    client.getQueryData(spaceQueries(null, "space-2").connections.accounts.queryKey({ input })),
+  ).toBeUndefined();
+  expect(
+    client.getQueryData(spaceQueries("other", "space-1").connections.accounts.queryKey({ input })),
+  ).toBeUndefined();
+
+  api.connections.list.mockResolvedValue([first]);
+  const add = [...host.querySelectorAll("button")].find(
+    (button) => button.textContent === "Add another",
+  )!;
+  await act(async () => add.click());
+  expect(api.connections.begin).toHaveBeenNthCalledWith(
+    2,
+    { ...input, displayName: "Gmail 2" },
+    expect.anything(),
+  );
+  await vi.waitFor(() => expect(client.getQueryData(key)).toEqual([identified, second]));
+  await vi.waitFor(() =>
+    expect(byId("connection-accounts")!.querySelectorAll("fieldset")).toHaveLength(2),
+  );
+  expect(byId("pending-connections")).toBeNull();
+
+  api.connections.revoke.mockReset().mockResolvedValue({ ok: true });
+  const disconnect = [...byId("connection-accounts")!.querySelectorAll("button")].filter(
+    (button) => button.textContent === "Disconnect",
+  )[1]!;
+  await act(async () => disconnect.click());
+  expect(api.connections.revoke).toHaveBeenCalledExactlyOnceWith({ connectionId: second.id });
+  await vi.waitFor(() => expect(client.getQueryData(key)).toEqual([identified]));
 });
 
 it("opens a page for a managed app that is not connected yet, with a Connect action and its information", async () => {

@@ -1,4 +1,5 @@
 import { appPath } from "./app-path";
+import { newClientId } from "./client-id";
 import { MCP_OAUTH_CHANNEL } from "./mcp-oauth-channel";
 import { rpc, type RpcClient } from "./rpc";
 
@@ -39,9 +40,11 @@ export async function connectMcpOauth(serverId: string, client: RpcClient = rpc,
   // The provider may finish despite cancellation. Never open a popup or redirect afterwards.
   if (signal?.aborted) return "cancelled";
   if (started.status !== "authorization_required") return started.status;
+  const { sessionId } = started;
+  // Each request has its own window. Closing one must not cancel another server's setup.
   const popup = window.open(
     started.authorizationUrl,
-    MCP_OAUTH_CHANNEL,
+    `${MCP_OAUTH_CHANNEL}-${newClientId()}`,
     "popup,width=560,height=720",
   );
   if (!popup) {
@@ -74,7 +77,9 @@ export async function connectMcpOauth(serverId: string, client: RpcClient = rpc,
       finish("cancelled");
     }, MCP_OAUTH_TIMEOUT_MS);
     channel.onmessage = (event: MessageEvent) => {
-      if ((event.data as { type?: string } | null)?.type !== "mcp-oauth-complete") return;
+      const message = event.data as { type?: unknown; sessionId?: unknown } | null;
+      if (message?.type !== "mcp-oauth-complete" || !sessionId || message.sessionId !== sessionId)
+        return;
       finish("connected");
     };
   });

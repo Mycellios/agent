@@ -1098,7 +1098,10 @@
 - Conversation pending sends are local presentation scoped to account/Space/thread.
   Match durable echoes by client nonce or acknowledged message ID, never by
   text. Keep per-file selection feedback and pending files scoped to the draft.
-  Preserve the submission and file nonces for an unchanged retry across views.
+  Preserve the submission and file nonces for an unchanged retry across views,
+  even while the next draft is edited. Keep mentions and skills with the draft,
+  verify their current identities and block delivery from a view that cannot
+  resolve them. Keep pending task uploads scoped across workspace remounts.
   Keep browser files in memory only and clear them when the account or Space changes.
   Check upload-limit, composer-send-failure and the task and mobile picker tests.
   Send receipt message IDs are independent of event cursors; do not alter transcript
@@ -1143,7 +1146,9 @@
   Use the explicit MCP client scope in the browser request even if a 401 or
   resource metadata advertises a broader or partial list. Let the issuer
   validate that selection. Keep provider-specific refresh handling and owner
-  consent. Check the configured permissions cases in mcp-oauth.test.ts.
+  consent. Match a browser callback to the initiating session before assigning
+  its server. Check simultaneous cards in message-cards and mcp-connect, and
+  the configured permissions cases in mcp-oauth.test.ts.
   Browser MCP authorization URLs have a 16,384-character budget after added scopes
   and parameters; resource/fetch URL limits and private-egress authorization stay
   unchanged. Auto Review accepts one complete flat verdict (optionally JSON-fenced);
@@ -1552,10 +1557,11 @@
   Starting a topic from a Mico’s menu opens a draft
   tab (`?draft=1`, no thread): its composer keeps unsent text per Mico under
   `bot:<id>:new-conversation`, and its first message creates the conversation with the
-  draft's stored request key (a retry reuses it) and sends through a new immutable
+  draft's stored request key (shared by Dashboard and chat) and sends through a new immutable
   client bound to that thread, which reads it first; the main chat's client never
   carries it. A refused first send removes the empty conversation; an unconfirmed one
-  moves the text to the new conversation's composer. The draft tab becomes that
+  moves the submitted text, selections and files to the new conversation's composer
+  without replacing later edits in the draft tab. The draft tab becomes that
   conversation in place. Nothing is created for a draft that is never sent. The
   draft hides main-chat parts (transcript, Reset context, queue, reply, voice, pins)
   and never marks the main chat read. The first committed user message
@@ -2406,7 +2412,13 @@
   Inbox entries refer to ordinary Mico task threads through taskBotId and the
   mico-task key namespace, never a parallel execution engine. Keep ?task= for
   owned task conversations and ?inbox= for the inbox selection. Archive and sends
-  share the exact thread lock; uncertain sends retain their original nonce. Archive
+  share the exact thread lock; uncertain sends retain their original nonce.
+  Rejoin an in-flight task start on return within the same account and Space.
+  Do not report delivery before a receipt or retry an uncertain start automatically.
+  Recover pending attachment labels from the existing references after reload
+  without persisting file names. Restore refused work to the selected Mico.
+  Check use-task-inbox, TasksWorkspace and composer-send-failure for delayed
+  responses and Undo. Check task actions in i18n-catalog across UI locales. Archive
   lives on threads.archivedAt; task_inbox.archivedAt is only a mirror written for
   rollback and the reminder index. A send from a Mico tab or from Tasks restores an
   archived conversation inside that same transaction, keeping history and read
@@ -2572,7 +2584,10 @@
   person's own last words. Web voice approval requires a plain request, an exact
   playback transcript, completed audio and a 750 ms guard before speech starts.
   Qwen must signal audio_complete and drain the local queue. Use on-screen
-  review for additional card details. A failed WebRTC start continues on the turn-based call.
+  review for additional card details. In turn-based calls, require the player's
+  completion signal and a fresh recording. An idle player can also mean Stop.
+  A failed WebRTC start can continue on a turn-based call, except after a
+  microphone denial, which always requires a new user action.
   For Qwen in VoiceConversation, offer a manual live retry and switch to standard
   voice only on request. Separate operator rejection (4014), provider funding (4015) and user Credits (4002).
   With toolFirst, automatic WebRTC responses require a tool and use text only.
