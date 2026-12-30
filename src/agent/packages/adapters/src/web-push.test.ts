@@ -8,6 +8,7 @@ import {
   WebPushSubscriptionSchema,
 } from "@mycellios/contracts";
 import {
+  notificationAvatarVersion,
   notificationChannels,
   privateNotification,
   silentPushAllowed,
@@ -170,6 +171,23 @@ describe("native compatibility", () => {
   const context = { userId: "user", spaceId: "space" } as AdapterContext;
   const native = () =>
     ({ send: vi.fn(async () => undefined), describe: vi.fn() }) as unknown as NotificationProvider;
+  it("forwards only approved non-photo versions to native push", async () => {
+    const version = notificationAvatarVersion("#123456::shape_1001");
+    expect(version).toMatch(/^[a-f0-9]{64}$/);
+    expect(notificationAvatarVersion("#123456::shape_1002")).not.toBe(version);
+    expect(notificationAvatarVersion("data:image/png;base64,AAAA")).toBeUndefined();
+    expect(notificationAvatarVersion("https://example.org/avatar")).toBeUndefined();
+    for (const previews of [true, false]) {
+      const existing = native();
+      const web = {
+        settings: async () => NotificationSettingsSchema.parse({ previews }),
+        nativeAvatarVersion: async () => version,
+        enqueue: async () => 0,
+      } as unknown as WebPushService;
+      await notificationChannels(existing, web).send({ ...message, avatarVersion: "untrusted" }, context);
+      expect(existing.send).toHaveBeenCalledWith(expect.objectContaining({ avatarVersion: previews ? version : undefined }), context);
+    }
+  });
   it("a broken new channel cannot prevent native delivery", async () => {
     const existing = native();
     const web = {

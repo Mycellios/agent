@@ -1,0 +1,22 @@
+/* The lazy fallback and the loaded dialog use the same zoom-adjusted containing block. */
+[data-slot="dialog-overlay"]:has(~ .rk-settings-dialog) {
+  background: rgb(0 0 0 / 30%);
+  backdrop-filter: none;
+}
+.rk-settings-dialog {
+  container-type: size;
+  margin: auto;
+  height: 100%;
+  box-shadow: 0 18px 48px rgb(0 0 0 / 15%);
+}
+@media (min-width: 48rem) {
+  .rk-settings-dialog {
+    width: min(1440px, max(48rem, 100% - 32px));
+    max-width: 100%;
+    height: min(1000px, 100% - 32px);
+    border-radius: 24px;
+  }
+  .rk-settings-dialog[data-window-buttons="darwin"] {
+    height: min(1000px, 100% - 64px);
+  }
+}

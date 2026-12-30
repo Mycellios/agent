@@ -1,5 +1,6 @@
 const SETTINGS_SECTIONS = [
   "general",
+  "appearance",
   "profile",
   "notifications",
   "app-behavior",

@@ -20,6 +20,7 @@ import android.view.WindowManager;
 import android.widget.FrameLayout;
 import android.webkit.*;
 import androidx.webkit.JavaScriptReplyProxy;
+import androidx.webkit.WebSettingsCompat;
 import androidx.webkit.WebViewCompat;
 import androidx.webkit.WebViewFeature;
 import androidx.webkit.ServiceWorkerControllerCompat;
@@ -91,6 +92,14 @@ public class MainActivity extends Activity {
     if(!WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
       fatal("Update Android System WebView or Chrome to use Mycellios.");return;
     }
+    // App mode requires Digital Asset Links. Leave email sign-in available on older providers.
+    try {
+      if (android.os.Build.VERSION.SDK_INT >= 28 && WebViewFeature.isFeatureSupported(WebViewFeature.WEB_AUTHENTICATION)) {
+        WebSettingsCompat.setWebAuthenticationSupport(s, WebSettingsCompat.WEB_AUTHENTICATION_SUPPORT_FOR_APP);
+      }
+    } catch (RuntimeException ignored) {
+      // A provider may reject the optional setting. The page detects WebAuthn support itself.
+    }
     if(WebViewFeature.isFeatureSupported(WebViewFeature.SERVICE_WORKER_SHOULD_INTERCEPT_REQUEST)) {
       ServiceWorkerControllerCompat.getInstance().setServiceWorkerClient(new ServiceWorkerClientCompat(){
         @Override public WebResourceResponse shouldInterceptRequest(WebResourceRequest request){return NavigationPolicy.blockedWorker(request.getUrl().toString())?blockedWorker():null;}
@@ -99,9 +108,10 @@ public class MainActivity extends Activity {
     appLock = new NativeAppLock(this, frame, web, this::resumeUnlockedApp);
     WebViewCompat.addWebMessageListener(web,"MycelliosNative",Collections.singleton("https://www.mycellios.com"),(view,message,origin,mainFrame,reply)->{
       if(!mainFrame || !NavigationPolicy.trustedOrigin(origin.toString()) || !NavigationPolicy.appRoute(web.getUrl()))return;
-      String data=message.getData();if(data==null || data.length()>4096)return;
+      String data=message.getData();if(data==null || data.length()>66560)return;
       try {
         JSONObject msg=new JSONObject(data);String type=msg.optString("type"),id=msg.optString("id");
+        if(data.length()>4096 && !type.equals("notification-avatar"))return;
         if(type.equals("ready")){page=reply;dispatchNotification();return;}
         if(type.equals("chat-ready")){page=reply;chatReady=true;dispatchShortcut();dispatchShare();return;}
         if(type.equals("chat-not-ready")){chatReady=false;finishSpeech();return;}
@@ -152,7 +162,10 @@ public class MainActivity extends Activity {
       }
       @Override public WebResourceResponse shouldInterceptRequest(WebView v,WebResourceRequest request){
         String url=request.getUrl().toString();
-        if(!NavigationPolicy.trustedOrigin(url))return null;
+        // shouldOverrideUrlLoading is not called for POST navigations.
+        if(!NavigationPolicy.trustedOrigin(url))return request.isForMainFrame()
+          ? new WebResourceResponse("text/plain","UTF-8",403,"Forbidden",Collections.emptyMap(),new ByteArrayInputStream(new byte[0]))
+          : null;
         if(NavigationPolicy.blockedWorker(url))return blockedWorker();
         if(request.isForMainFrame() && NavigationPolicy.BOOTSTRAP.equals(url)){
           // This document is outside /agent/, so a prior PWA worker cannot replace it.
@@ -167,7 +180,7 @@ public class MainActivity extends Activity {
         if(request.isForMainFrame() && NavigationPolicy.appRoute(url))relative="index.html";
         if(!assets.contains(relative))return null;
         try {
-          String mime=relative.endsWith(".js")?"text/javascript":relative.endsWith(".css")?"text/css":relative.endsWith(".html")?"text/html":relative.endsWith(".json")?"application/json":relative.endsWith(".woff2")?"font/woff2":relative.endsWith(".svg")?"image/svg+xml":java.net.URLConnection.guessContentTypeFromName(relative);
+          String mime=relative.endsWith(".js")?"text/javascript":relative.endsWith(".css")?"text/css":relative.endsWith(".html")?"text/html":relative.endsWith(".json")?"application/json":relative.endsWith(".woff2")?"font/woff2":relative.endsWith(".svg")?"image/svg+xml":relative.endsWith(".webp")?"image/webp":relative.endsWith(".png")?"image/png":java.net.URLConnection.guessContentTypeFromName(relative);
           return new WebResourceResponse(mime==null?"application/octet-stream":mime,"UTF-8",200,"OK",responseHeaders(),getAssets().open("web/"+relative));
         }catch(IOException e){return new WebResourceResponse("text/plain","UTF-8",404,"Not found",Collections.emptyMap(),new ByteArrayInputStream(new byte[0]));}
       }
@@ -204,7 +217,13 @@ public class MainActivity extends Activity {
   }
   private WebResourceResponse blockedWorker(){return new WebResourceResponse("text/javascript","UTF-8",410,"Gone",responseHeaders(),new ByteArrayInputStream(new byte[0]));}
   private byte[] readAsset(String name) throws IOException {try(InputStream input=getAssets().open(name);ByteArrayOutputStream output=new ByteArrayOutputStream()){byte[] buffer=new byte[8192];int count;while((count=input.read(buffer))!=-1)output.write(buffer,0,count);return output.toByteArray();}}
-  private Map<String,String> responseHeaders(){Map<String,String> headers=new HashMap<>();headers.put("Cache-Control","no-store");headers.put("X-Content-Type-Options","nosniff");return headers;}
+  private Map<String,String> responseHeaders(){
+    Map<String,String> headers=new HashMap<>();
+    headers.put("Permissions-Policy","publickey-credentials-create=(self), publickey-credentials-get=(self)");
+    headers.put("Cache-Control","no-store");
+    headers.put("X-Content-Type-Options","nosniff");
+    return headers;
+  }
   private void openExternal(Uri uri){if(!canInteract())return;try{startActivity(new Intent(Intent.ACTION_VIEW,uri).addCategory(Intent.CATEGORY_BROWSABLE));}catch(Exception ignored){}}
   private void fatal(String message){new AlertDialog.Builder(this).setMessage(message).setPositiveButton("Close",(d,w)->finish()).show();}
   private void publishShortcut(){
@@ -299,7 +318,7 @@ public class MainActivity extends Activity {
       if(!account.isEmpty() && !NativePush.owner(this).isEmpty() && !account.equals(NativePush.owner(this)))NativePush.clear(this);
       boolean asked=getSharedPreferences("mycellios-native-push",MODE_PRIVATE).getBoolean("asked",false);
       String permission=NativePush.allowed(this)?"granted":asked && android.os.Build.VERSION.SDK_INT>=33 && !shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS)?"denied":"default";
-      emit("notification-result",id,new JSONObject().put("supported",true).put("configured",NativePush.configured()).put("permission",permission).put("registered",!account.isEmpty()&&account.equals(NativePush.owner(this))).toString(),null);
+      emit("notification-result",id,new JSONObject().put("supported",true).put("configured",NativePush.configured()).put("permission",permission).put("epoch",NativePush.epoch(this)).put("registered",!account.isEmpty()&&account.equals(NativePush.owner(this))).toString(),null);
     }catch(Exception ignored){}
   }
   private void handlePush(String type,String id,JSONObject msg){
@@ -311,6 +330,13 @@ public class MainActivity extends Activity {
       if(type.equals("notification-preferences")){if(!account.equals(NativePush.owner(this))){pushStatus(id,account);return;}NativePush.preferences(this,msg);emit("notification-result",id,"{}",null);return;}
       if(type.equals("notification-test")){if(!account.equals(NativePush.owner(this)))throw new Exception();NativePush.test(this);emit("notification-result",id,"{}",null);return;}
       if(!account.matches("[a-zA-Z0-9_-]{1,160}"))throw new Exception();
+      if (type.equals("notification-avatar")) {
+        pushExecutor.execute(() -> {
+          NativePush.saveAvatar(getApplicationContext(), msg);
+          handler.post(() -> emit("notification-result", id, "{}", null));
+        });
+        return;
+      }
       if(type.equals("notification-refresh")){if(account.equals(NativePush.owner(this)))NativePush.scheduleRefresh(this);pushStatus(id,account);return;}
       if(!type.equals("notification-enable"))return;
       if(!NativePush.configured()){emit("error",id,null,"Firebase is not configured in this Android build.");return;}

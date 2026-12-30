@@ -15,6 +15,7 @@ import { ACTIVE_RUN_STATUSES } from "@mycellios/core";
 import type { PrismaClient, ThreadEvents } from "@mycellios/db";
 import { recordComputerRunEnd } from "@mycellios/db";
 import { getLogger } from "@mycellios/logging";
+import { BoatBudgetHold } from "./boat-budget.js";
 import { expireComputerControl, hasActiveComputerControl } from "./computer-control.js";
 import { toComputerRef } from "./computer-support.js";
 import {
@@ -552,6 +553,14 @@ export async function sleepComputerIfIdle(
       data: { state: "running" },
     });
     scheduleComputerSleep(deps.jobs, computerId);
+    if (error instanceof BoatBudgetHold && error.reason === "reserve") {
+      getLogger().warn("computer.sleep_deferred", {
+        "computer.id": computerId,
+        provider: computer.kind,
+        reason: "budget_hold",
+      });
+      return;
+    }
     // A sandbox too busy or stuck to answer cannot be checkpointed now; the next idle check
     // tries again instead of reporting the same timeout every window. One the provider can only
     // bring back from its own snapshot waits for the next use, which restores a newer save.

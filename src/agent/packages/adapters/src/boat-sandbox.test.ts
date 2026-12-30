@@ -75,6 +75,262 @@ function reconnect(provider: BoatSandboxProvider, computer: ComputerRef, savedAt
   );
 }
 
+describe("Boat shared account reserve", () => {
+  const request = { botId: "bot-a", homePath: "/unused" };
+
+  function limits() {
+    return {
+      ok: true,
+      activeSandboxPlanKey: "box_20",
+      subscriptionStatus: "trialing",
+      subscriptionCurrentPeriodEnd: new Date(Date.now() + 86_400_000).toISOString(),
+      subscriptionQuotaSeconds: 2_000_000,
+      subscriptionRemainingSeconds: 1_916_561,
+      trialComputeCapSeconds: 90_000,
+      trialComputeUsedSeconds: 83_439,
+      canStart: true,
+      keepGoing: { mode: "fail" },
+      nextStartDollars: 0,
+    };
+  }
+
+  function shared(fake = new FakeBoatApi()) {
+    const limitsRaw = vi.fn(async () => ({ raw: Response.json(limits()) }));
+    const api = Object.assign(fake, { limitsRaw });
+    const provider = new BoatSandboxProvider({ apiKey: "test-key", budgetPolicy: "box_20" }, api);
+    return { provider, api, limitsRaw };
+  }
+
+  it("refuses a create even if Boat allows it when just 6,561 trial seconds remain", async () => {
+    const { provider, api, limitsRaw } = shared();
+    await expect(provider.provision(request, context)).rejects.toBeInstanceOf(
+      SandboxRateLimitError,
+    );
+    expect(limitsRaw).toHaveBeenCalledTimes(1);
+    expect(api.creates).toEqual([]);
+  });
+
+  it.each([
+    { trialComputeUsedSeconds: 72_000 },
+    { trialComputeUsedSeconds: undefined },
+    { trialComputeCapSeconds: null },
+    { trialComputeUsedSeconds: -1 },
+    { trialComputeUsedSeconds: 0, subscriptionRemainingSeconds: 18_000 },
+    { subscriptionStatus: "active", subscriptionRemainingSeconds: 72_000 },
+    { subscriptionStatus: "active", subscriptionRemainingSeconds: 2_000_001 },
+    { subscriptionStatus: "active", teamId: "team" },
+    { subscriptionStatus: "active", canStart: false },
+    { subscriptionStatus: "active", keepGoing: { mode: "pay" } },
+    { subscriptionStatus: "active", nextStartDollars: 1 },
+    { subscriptionStatus: "active", subscriptionCurrentPeriodEnd: new Date(0).toISOString() },
+    { subscriptionStatus: "expired" },
+  ])("does not start at the reserve or with unverified limits %j", async (changes) => {
+    const { provider, api, limitsRaw } = shared();
+    limitsRaw.mockResolvedValueOnce({ raw: Response.json({ ...limits(), ...changes }) });
+    await expect(provider.provision(request, context)).rejects.toBeInstanceOf(
+      SandboxRateLimitError,
+    );
+    expect(api.creates).toHaveLength(0);
+  });
+
+  it.each([
+    { trialComputeUsedSeconds: 71_999 },
+    { subscriptionStatus: "active", subscriptionRemainingSeconds: 72_001 },
+  ])(
+    "allows one start with headroom and reuses a running computer without checking",
+    async (changes) => {
+      const { provider, api, limitsRaw } = shared();
+      limitsRaw.mockResolvedValueOnce({ raw: Response.json({ ...limits(), ...changes }) });
+      const computer = await provider.provision(request, context);
+      await reconnect(provider, computer);
+      expect(limitsRaw).toHaveBeenCalledTimes(1);
+      expect(api.creates).toHaveLength(1);
+    },
+  );
+
+  it("blocks explicit and automatic snapshot builds without a chargeable call", async () => {
+    const { provider, api, limitsRaw } = shared();
+    api.namedSnapshots.clear();
+    await expect(provider.buildComputerSnapshot()).rejects.toBeInstanceOf(SandboxRateLimitError);
+    await expect(provider.provision(request, context)).rejects.toBeInstanceOf(
+      SandboxRateLimitError,
+    );
+    await vi.waitFor(() => expect(limitsRaw).toHaveBeenCalledTimes(3));
+    expect(api.creates).toHaveLength(0);
+  });
+
+  it.each(["resume", "recover"] as const)(
+    "refuses %s without replacing the computer",
+    async (op) => {
+      const { api, computer } = await boat();
+      const { provider } = shared(api);
+      if (op === "recover") api.fail(computer.id);
+      else api.setState(computer.id, "archived");
+      const start = vi.spyOn(api, op);
+      const remove = vi.spyOn(api, "deleteSandbox");
+      await expect(reconnect(provider, computer)).rejects.toBeInstanceOf(SandboxRateLimitError);
+      expect(start).not.toHaveBeenCalled();
+      expect(remove).not.toHaveBeenCalled();
+      expect(api.creates).toHaveLength(1);
+    },
+  );
+
+  it("shares a single wake across 16 concurrent reads and never caches the result", async () => {
+    const { api, computer } = await boat();
+    const resume = vi.spyOn(api, "resume");
+    const { provider, limitsRaw } = shared(api);
+    const paths = Array.from({ length: 16 }, (_, index) => `file-${index}`);
+    for (const [index, path] of paths.entries()) {
+      await provider.writeFile(computer, { path, content: Uint8Array.of(index) }, context);
+    }
+    api.setState(computer.id, "archived");
+    const read = () => paths.map((path) => provider.readFile(computer, path, context));
+    const refused = await Promise.allSettled(read());
+    expect(
+      refused.every((r) => r.status === "rejected" && r.reason instanceof SandboxRateLimitError),
+    ).toBe(true);
+    expect(resume).not.toHaveBeenCalled();
+    expect(limitsRaw).toHaveBeenCalledTimes(1);
+    limitsRaw.mockResolvedValueOnce({
+      raw: Response.json({ ...limits(), trialComputeUsedSeconds: 0 }),
+    });
+    expect(await Promise.all(read())).toEqual(paths.map((_, index) => Uint8Array.of(index)));
+    expect(resume).toHaveBeenCalledTimes(1);
+    api.setState(computer.id, "archived");
+    await expect(provider.readFile(computer, paths[0]!, context)).rejects.toBeInstanceOf(
+      SandboxRateLimitError,
+    );
+    expect(limitsRaw).toHaveBeenCalledTimes(3);
+    expect(resume).toHaveBeenCalledTimes(1);
+  });
+
+  it("isolates wake decisions by computer and caller", async () => {
+    const { api, computer } = await boat();
+    const { computer: other } = await boat(api);
+    const { provider, limitsRaw } = shared(api);
+    api.setState(computer.id, "archived");
+    api.setState(other.id, "archived");
+    const separate = { ...context, signal: new AbortController().signal };
+    const reads = await Promise.allSettled([
+      provider.readFile(computer, "one", context),
+      provider.readFile(other, "two", context),
+      provider.readFile(computer, "three", separate),
+    ]);
+    expect(
+      reads.every((r) => r.status === "rejected" && r.reason instanceof SandboxRateLimitError),
+    ).toBe(true);
+    expect(limitsRaw).toHaveBeenCalledTimes(3);
+  });
+
+  it("checks again before forcing a stop to resume a stalled recovery", async () => {
+    const { api, computer } = await boat();
+    const { provider, limitsRaw } = shared(api);
+    api.saveSnapshot(computer.id);
+    api.fail(computer.id, "stuck");
+    limitsRaw.mockResolvedValueOnce({
+      raw: Response.json({ ...limits(), trialComputeUsedSeconds: 0 }),
+    });
+    const stop = vi.spyOn(api, "stop");
+    await expect(reconnect(provider, computer)).rejects.toBeInstanceOf(SandboxRateLimitError);
+    expect(limitsRaw).toHaveBeenCalledTimes(2);
+    expect(stop).not.toHaveBeenCalled();
+  });
+
+  it("checks again before retrying an unsent start", async () => {
+    const fake = new FakeBoatApi();
+    const create = vi
+      .spyOn(fake, "create")
+      .mockRejectedValueOnce(
+        Object.assign(new Error("connection refused"), { code: "ECONNREFUSED" }),
+      );
+    const { provider, limitsRaw } = shared(fake);
+    limitsRaw.mockResolvedValueOnce({
+      raw: Response.json({ ...limits(), trialComputeUsedSeconds: 0 }),
+    });
+    await expect(provider.provision(request, context)).rejects.toBeInstanceOf(
+      SandboxRateLimitError,
+    );
+    expect(limitsRaw).toHaveBeenCalledTimes(2);
+    expect(create).toHaveBeenCalledTimes(1);
+  });
+
+  it("fails closed without leaking or retrying failed and oversized responses", async () => {
+    const { provider, api, limitsRaw } = shared();
+    limitsRaw
+      .mockRejectedValueOnce(Object.assign(new Error("private"), { code: "ENOTFOUND" }))
+      .mockResolvedValueOnce({ raw: new Response("private", { status: 500 }) })
+      .mockResolvedValueOnce({ raw: new Response("malformed") })
+      .mockResolvedValueOnce({
+        raw: Response.json({
+          ...limits(),
+          subscriptionStatus: "active",
+          private: "x".repeat(70_000),
+        }),
+      });
+    for (let i = 0; i < 4; i++) {
+      const error = await provider.provision(request, context).catch((e: unknown) => e);
+      expect(error).toBeInstanceOf(SandboxRateLimitError);
+      expect((error as Error).cause).toBeUndefined();
+      expect(String(error)).not.toContain("private");
+    }
+    expect(limitsRaw).toHaveBeenCalledTimes(4);
+    expect(api.creates).toHaveLength(0);
+  });
+
+  it("respects cancellation during a stalled budget read", async () => {
+    const { provider, api, limitsRaw } = shared();
+    const controller = new AbortController();
+    limitsRaw.mockImplementationOnce(async () => {
+      controller.abort(new Error("stop now"));
+      return new Promise<never>(() => {});
+    });
+    await expect(
+      provider.provision(request, { ...context, signal: controller.signal }),
+    ).rejects.toThrow("stop now");
+    expect(api.creates).toHaveLength(0);
+  });
+
+  it("keeps the snapshot CLI under the same policy as the API and worker", async () => {
+    const network = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(Response.json({ code: "not_found" }, { status: 404 }))
+      .mockResolvedValueOnce(Response.json(limits()));
+    vi.stubGlobal("fetch", network);
+    vi.stubEnv("BOAT_API_KEY", "test-key");
+    vi.stubEnv("BOAT_API_URL", "https://example.test/api");
+    vi.stubEnv("BOAT_BUDGET_POLICY", "box_20");
+    try {
+      await expect(import("./cli/build-boat-snapshot.js")).rejects.toMatchObject({
+        reason: "reserve",
+      });
+      expect(network.mock.calls.map(([, init]) => init?.method)).toEqual(["GET", "GET"]);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it("reads raw limits on the configured account without following redirects", async () => {
+    const network = vi.fn<typeof fetch>().mockResolvedValueOnce(Response.json(limits()));
+    vi.stubGlobal("fetch", network);
+    const provider = new BoatSandboxProvider({
+      apiKey: "test-key",
+      apiUrl: "https://example.test/api",
+      budgetPolicy: "box_20",
+    });
+    await expect(
+      provider.checkReplacement(
+        { id: "id", providerRef: "id", botId: "bot-a", kind: "boat" },
+        context,
+      ),
+    ).rejects.toMatchObject({ reason: "reserve" });
+    expect(network).toHaveBeenCalledTimes(1);
+    expect(network).toHaveBeenCalledWith(
+      "https://example.test/api/limits",
+      expect.objectContaining({ method: "GET", redirect: "error", cache: "no-store" }),
+    );
+  });
+});
+
 describe("BoatSandboxProvider", () => {
   const workspacePrefix = "/home/user/rakazo-home/";
   const relativePrefix = workspacePrefix.slice("/home/user/".length);

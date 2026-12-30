@@ -4,7 +4,7 @@ import { dashboardToolHelp, lookupDashboard, saveDashboardEntry } from "./dashbo
 import { privateRoutineSummary } from "./routine-private-source.js";
 import { reviewChanges } from "./proactive-event-check.js";
 import { connectorSource, currentLook, immediateLook, JARVIS_TRIAGE, jarvisLookFields, LOOK_TRIAGE, lookFields, lookMayNotify, lookReceipt, type LookSource } from "./look-attention.js";
-import { centinelaReviewInstruction } from "./centinela-review.js";
+import { bindCentinelaAdvisory, centinelaReviewInstruction } from "./centinela-review.js";
 import { followUpJob } from "@mycellios/adapter-kit";
 import { followUpContext, followUpsOn } from "./follow-ups.js";
 import { IDLE as FOLLOW_UP_IDLE } from "./follow-up-policy.js";
@@ -11987,13 +11987,16 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
           // parsing user-authored tags or changing the role of any message.
           const scratchpad = scratchpadContext ? redactSecrets(scratchpadContext, runSecrets) : undefined;
           const directory = lightRun ? undefined : botDirectory;
-          const centinelaReview = run.trigger === "webhook" && !run.requestedByUserId && run.botId === bot.id &&
+          const privateScript = run.trigger === "webhook" && !run.requestedByUserId && run.botId === bot.id &&
             bot.userId === run.userId && bot.spaceId === run.spaceId &&
             thread.userId === run.userId && thread.spaceId === run.spaceId &&
             thread.taskBotId === bot.id && thread.projectKey === `mico:${bot.id}` &&
             thread.taskKey?.startsWith(`mico-task:${bot.id}:script:`) && !thread.archivedAt &&
             !thread.deleteAfter && !thread.groupId && !thread.externalConversationId &&
-            !thread.memberUserId && !isSharedChannelThread(thread)
+            !thread.memberUserId && !isSharedChannelThread(thread);
+          if (privateScript && agentEngine === "pi")
+            await bindCentinelaAdvisory(deps.prisma, run, task.prompt, context);
+          const centinelaReview = privateScript
             ? await centinelaReviewInstruction(deps.prisma, run, task.prompt)
             : undefined;
           const dailySummary = run.trigger === "routine" && run.routineId && ownedRoutine &&

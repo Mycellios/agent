@@ -9646,3 +9646,115 @@ msgstr "持续"
 #: src/pages/shell/chat-header-model.tsx
 msgid "Persistent lets Codex work for hours and may use more quota."
 msgstr "持续模式让 Codex 可以连续工作数小时，可能会消耗更多配额。"
+
+#: src/pages/SettingsOverlay.tsx
+msgid "Micos and tools"
+msgstr "Micos 和工具"
+
+#: src/pages/SettingsOverlay.tsx
+msgid "API"
+msgstr "API"
+
+#: src/pages/settings/SettingsJumpMenu.tsx
+msgid "Jump to…"
+msgstr "跳转到…"
+
+#: src/pages/settings/GeneralPreferences.tsx
+msgid "How do I show “Mycellios” in the console?"
+msgstr "如何在控制台中显示“Mycellios”？"
+
+#: src/pages/settings/section-description.ts
+msgid "Choose your language and how you send and read messages."
+msgstr "选择语言以及发送和阅读消息的方式。"
+
+#: src/pages/settings/section-description.ts
+msgid "Customize the theme, colors, fonts and interface size."
+msgstr "自定义主题、颜色、字体和界面大小。"
+
+#: src/pages/settings/section-description.ts
+msgid "Choose which alerts you receive and how they sound."
+msgstr "选择要接收的提醒及提示音。"
+
+#: src/pages/settings/section-description.ts
+msgid "Set up dictation, spoken replies and voice services."
+msgstr "设置语音输入、回复朗读和语音服务。"
+
+#: src/pages/settings/section-description.ts
+msgid "Set instructions and preferences for your Micos."
+msgstr "为 Mico 设置指令和偏好。"
+
+#: src/pages/settings/section-description.ts
+msgid "Choose what your Micos follow up on and how much they can spend."
+msgstr "选择 Mico 要跟进的事项和支出上限。"
+
+#: src/pages/settings/section-description.ts
+msgid "Choose how to select a model and connect your providers."
+msgstr "设置模型选择方式并连接服务提供商。"
+
+#: src/pages/settings/section-description.ts
+msgid "Control what your Micos remember between conversations."
+msgstr "决定 Mico 在不同对话之间记住哪些内容。"
+
+#: src/pages/settings/section-description.ts
+msgid "Connect MCP servers and manage access to their tools."
+msgstr "连接 MCP 服务器并管理工具访问权限。"
+
+#: src/pages/settings/section-description.ts
+msgid "Decide when your Micos need to ask for permission."
+msgstr "决定 Mico 何时需要征得你的许可。"
+
+#: src/pages/settings/section-description.ts
+msgid "Manage your personal details, security and account activity."
+msgstr "管理个人资料、账户安全和活动记录。"
+
+#: src/pages/settings/section-description.ts
+msgid "Find conversations you removed from the chat list."
+msgstr "查找已从聊天列表移除的对话。"
+
+#: src/pages/settings/section-description.ts
+msgid "Check your Credit balance and review your payments."
+msgstr "查看积分余额和付款记录。"
+
+#: src/pages/settings/section-description.ts
+msgid "Import or export Micos and their conversations."
+msgstr "导入或导出 Mico 及其对话。"
+
+#: src/pages/settings/section-description.ts
+msgid "Add a phone or review connected devices."
+msgstr "添加手机或查看已连接的设备。"
+
+#: src/pages/settings/section-description.ts
+msgid "Create keys and manage which apps can use the API."
+msgstr "创建密钥并管理可使用 API 的应用。"
+
+#: src/pages/settings/section-description.ts
+msgid "Check your plan and the tokens included each month."
+msgstr "查看套餐和每月包含的令牌数。"
+
+#: src/pages/settings/section-description.ts
+msgid "Review API requests and token usage."
+msgstr "查看 API 请求和令牌用量。"
+
+#: src/pages/settings/section-description.ts
+msgid "Choose how Mycellios starts and runs in the background."
+msgstr "设置 Mycellios 的启动方式和后台运行方式。"
+
+#: src/pages/settings/section-description.ts
+msgid "Adjust the size of the island and when it appears."
+msgstr "调整岛的大小和显示时机。"
+
+#: src/pages/settings/section-description.ts
+msgid "Choose which Micos appear in the dock and where it sits."
+msgstr "选择程序坞中的 Mico 和程序坞的位置。"
+
+#: src/pages/settings/section-description.ts
+msgid "Manage how your Micos use this computer."
+msgstr "管理 Mico 使用此电脑的方式。"
+
+#: src/pages/settings/section-description.ts
+msgid "Check the installed version and available updates."
+msgstr "查看已安装的版本和可用更新。"
+
+#: src/pages/settings/section-description.ts
+msgid "Inspect recent runs to troubleshoot issues."
+msgstr "查看最近的运行记录以排查问题。"

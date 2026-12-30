@@ -1,3 +1,4 @@
+import { isNotificationPng } from "../pwa/notification-icons";
 import type { ProductEvent } from "@mycellios/contracts";
 import { displayName, plainTextFromMarkdown, runErrorNotice, runFailureError } from "@mycellios/core";
 import { appPath } from "./app-path";
@@ -67,6 +68,7 @@ export async function showSystemNotification(
   onOpen?: () => void,
   /** The run whose question or takeover this alert is about. */
   requestRunId?: string,
+  png?: string,
 ): Promise<void> {
   const url = appPath(route);
   const native = desktopBridge()?.notifications;
@@ -77,7 +79,7 @@ export async function showSystemNotification(
   const options: NotificationOptions = {
     body: body.slice(0, 280),
     tag,
-    icon: appPath("/mycellios/app-icon-v2-192.png"),
+    icon: png && isNotificationPng(png) ? png : appPath("/mycellios/app-icon-v2-192.png"),
     silent: !sound,
     data: requestRunId ? { url, requestRunId } : { url },
   };

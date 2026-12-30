@@ -15,10 +15,18 @@ import {
   sealArtifact,
 } from "@mycellios/db";
 import type { ArtifactKeys } from "./artifacts.js";
-import { LocalArtifactStore } from "./artifacts.js";
+import { checkArtifactLimit, collectArtifact, LocalArtifactStore } from "./artifacts.js";
 import { objectStorageConfigFromEnv, S3ObjectStorage } from "./s3-object-storage.js";
 
 const OBJECT_ID = /^object:([0-9a-f-]{36})$/;
+
+// Limit the input copied by openArtifact even when a backend yields a whole object at once.
+async function* blocks(source: AsyncIterable<Uint8Array>) {
+  const blockSize = 64 * 1024;
+  for await (const chunk of source)
+    for (let offset = 0; offset < chunk.byteLength; offset += blockSize)
+      yield chunk.subarray(offset, offset + blockSize);
+}
 
 /** Object contents are always sealed, even when plaintext database writes are enabled. */
 export class ObjectArtifactStore implements ArtifactStore {
@@ -59,21 +67,31 @@ export class ObjectArtifactStore implements ArtifactStore {
     return { id, hash: String(artifact.bytes.byteLength) };
   }
 
+  private plaintext(id: string, context: AdapterContext, source: AsyncIterable<Uint8Array>) {
+    return openArtifact(
+      async (keyId) => {
+        const key = await this.keys.byId(keyId);
+        if (key.spaceId !== context.spaceId)
+          throw new ContentDecryptionError("Encrypted artifact belongs to another space");
+        return key;
+      },
+      id,
+      source,
+    );
+  }
+
   async get(id: string, context: AdapterContext) {
     context.signal.throwIfAborted();
-    const bytes = await buffer(
-      openArtifact(
-        async (keyId) => {
-          const key = await this.keys.byId(keyId);
-          if (key.spaceId !== context.spaceId)
-            throw new ContentDecryptionError("Encrypted artifact belongs to another space");
-          return key;
-        },
-        id,
-        this.storage.get(this.key(id, context.spaceId)),
-      ),
-    );
+    const source = this.storage.get(this.key(id, context.spaceId));
+    const bytes = await buffer(this.plaintext(id, context, source));
     return new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  }
+
+  async getBounded(id: string, context: AdapterContext, maxBytes: number) {
+    checkArtifactLimit(maxBytes);
+    context.signal.throwIfAborted();
+    const source = this.storage.get(this.key(id, context.spaceId), context.signal);
+    return collectArtifact(this.plaintext(id, context, blocks(source)), maxBytes);
   }
 
   async remove(id: string, context: AdapterContext) {
@@ -100,6 +118,12 @@ export class DeploymentArtifactStore implements ArtifactStore {
   }
   async get(id: string, context: AdapterContext) {
     return this.forId(id).get(id, context);
+  }
+  async getBounded(id: string, context: AdapterContext, maxBytes: number) {
+    checkArtifactLimit(maxBytes);
+    const store = this.forId(id);
+    if (!store.getBounded) throw new Error("Bounded artifact reads are unavailable");
+    return store.getBounded(id, context, maxBytes);
   }
   async remove(id: string, context: AdapterContext) {
     return this.forId(id).remove(id, context);

@@ -31,7 +31,9 @@ import {
 import { Disclosure, ExpandedSettings } from "@mycellios/ui-web/components/ui/disclosure";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, LoaderCircle, X } from "lucide-react";
+import type { ReactNode } from "react";
 import { useEffect, useRef, useState } from "react";
+import { LoadingSkeleton } from "../components/LoadingSkeleton";
 import { McpServerHealthLine } from "../components/McpServerHealthLine";
 import { connectMcpOauth, MCP_OAUTH_CHANNEL, mcpOAuthRedirectUri } from "../lib/mcp-connect";
 import { grantNewMcpServerAccess } from "../lib/mcp-grant-access";
@@ -121,14 +123,41 @@ function oauthActionLabel(server: McpServer, pending: boolean): string {
   return server.oauthStatus === "none" ? t`Connect OAuth` : t`Reconnect OAuth`;
 }
 
+/** Keep reading and keyboard order in sync with the layout in both hosts. */
+function ServerLayout({
+  embedded,
+  form,
+  children,
+}: {
+  embedded: boolean;
+  form: ReactNode;
+  children: ReactNode;
+}) {
+  return embedded ? (
+    <div className="grid min-w-0 grid-cols-1 gap-6">
+      {children}
+      {form}
+    </div>
+  ) : (
+    <div className="rk-scroll grid min-h-0 auto-rows-max grid-cols-1 gap-5 overflow-y-auto p-6 lg:grid-cols-2">
+      {form}
+      {children}
+    </div>
+  );
+}
+
 export function McpServersOverlay({
   onClose,
   editServerId,
+  onFormStateChange,
+  onRequestLeave,
   embedded = false,
 }: {
   onClose: () => void;
   /** Opens with this server's form, as an import's setup checklist does. */
   editServerId?: string;
+  onFormStateChange?: (state: { busy: boolean; dirty: boolean }) => void;
+  onRequestLeave?: (next: () => void) => void;
   embedded?: boolean;
 }) {
   const { t } = useLingui();
@@ -160,6 +189,7 @@ export function McpServersOverlay({
   const [args, setArgs] = useState("");
   const [envRows, setEnvRows] = useState<EnvRow[]>(() => [emptyEnvRow()]);
   const [error, setError] = useState<string | null>(null);
+  const [committing, setCommitting] = useState(false);
   const [saving, setSaving] = useState(false);
   const [oauthPending, setOauthPending] = useState<string | null>(null);
   const [testingIds, setTestingIds] = useState<Set<string>>(() => new Set());
@@ -249,6 +279,45 @@ export function McpServersOverlay({
       fetchFresh(queryClient, queries.mcp.assignments.all.queryOptions()),
     ]);
   }
+
+  // Compare to the visible, non-secret edit defaults. A stored secret is never loaded.
+  const dirty = Boolean(
+    name !== (editing?.name ?? "") ||
+      endpoint !== (editing?.endpoint ?? "") ||
+      networkId !== (editing?.networkId ?? null) ||
+      networkOAuthOrigins !== (editing?.networkOAuthOrigins ?? []).join("\n") ||
+      headerName !== (editing?.headerKeys[0] ?? "Authorization") ||
+      secret ||
+      headerValue ||
+      oauthClientId ||
+      oauthClientSecret ||
+      oauthAuthorizationServer ||
+      oauthScope ||
+      oauthParams ||
+      command !== (editing?.command ?? "") ||
+      args !== (editing?.args.join(" ") ?? "") ||
+      (editing && transport !== editing.transport) ||
+      selectedBotIds.length ||
+      !shareWithAll ||
+      envRows.some((row) => row.value) ||
+      envRows
+        .filter((row) => row.name && !row.file)
+        .map((row) => row.name)
+        .join("\n") !== (editing?.envKeys ?? []).join("\n") ||
+      envRows
+        .filter((row) => row.name && row.file)
+        .map((row) => row.name)
+        .join("\n") !== (editing?.fileKeys ?? []).join("\n"),
+  );
+  useEffect(() => {
+    onFormStateChange?.({ busy: committing, dirty });
+  }, [committing, dirty, onFormStateChange]);
+  useEffect(() => () => onFormStateChange?.({ busy: false, dirty: false }), [onFormStateChange]);
+
+  const nameInput = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (embedded && editing) nameInput.current?.focus();
+  }, [embedded, editing]);
 
   const openedEditServer = useRef(false);
   useEffect(() => {
@@ -360,6 +429,7 @@ export function McpServersOverlay({
     }
     savePending.current = true;
     setSaving(true);
+    setCommitting(true);
     let saved = false;
     try {
       const slug = deriveMcpSlug(serverName);
@@ -446,6 +516,8 @@ export function McpServersOverlay({
         created,
       ]);
       const failed = sharing ? [] : await grantNewMcpServerAccess(rpc, created.id, selectedBotIds);
+      // Keep duplicate submissions disabled, but allow navigation during OAuth and probes.
+      setCommitting(false);
       let shouldTest = autoConnect && Boolean(secret);
       if (autoConnect && !secret) {
         setOauthPending(created.id);
@@ -472,6 +544,7 @@ export function McpServersOverlay({
         setError(secret || headerValue || oauthClientSecret ? fallback : errorText(err, fallback));
     } finally {
       savePending.current = false;
+      setCommitting(false);
       setSaving(false);
     }
   }
@@ -565,497 +638,570 @@ export function McpServersOverlay({
       {shownError ? (
         <p
           role="alert"
-          className="mx-6 mt-5 rounded-xl border border-destructive/40 bg-destructive/10 p-3 text-xs text-destructive"
+          className={
+            embedded
+              ? "mb-4 wrap-anywhere text-sm text-destructive"
+              : "mx-6 mt-5 rounded-xl border border-destructive/40 bg-destructive/10 p-3 text-xs text-destructive"
+          }
         >
           {shownError}
         </p>
       ) : null}
-      <div
-        className={`grid min-h-0 auto-rows-max grid-cols-1 gap-5 lg:grid-cols-2 ${embedded ? "" : "rk-scroll overflow-y-auto p-4 sm:p-6"}`}
-      >
-        <Card className="min-w-0 self-start">
-          <CardHeader>
-            <CardTitle>{editing ? editing.name : <Trans>Add server</Trans>}</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <FieldGroup className="gap-4">
-              {transport !== "stdio" ? (
+      <ServerLayout
+        embedded={embedded}
+        form={
+          <Card
+            className={
+              embedded
+                ? "@container min-w-0 gap-0 overflow-visible rounded-none bg-transparent py-0 ring-0"
+                : "min-w-0 self-start"
+            }
+          >
+            {embedded ? (
+              <h2 className="rk-settings-heading wrap-anywhere">
+                {editing ? editing.name : <Trans>Add server</Trans>}
+              </h2>
+            ) : (
+              <CardHeader>
+                <CardTitle>{editing ? editing.name : <Trans>Add server</Trans>}</CardTitle>
+              </CardHeader>
+            )}
+            <CardContent className={embedded ? "px-0" : undefined}>
+              <FieldGroup className="gap-4">
+                {transport !== "stdio" ? (
+                  <Field>
+                    <FieldLabel htmlFor="mcp-endpoint">
+                      <Trans>Server URL</Trans>
+                    </FieldLabel>
+                    <Input
+                      id="mcp-endpoint"
+                      type="url"
+                      autoComplete="off"
+                      value={endpoint}
+                      onChange={(e) => {
+                        const value = e.target.value;
+                        if (/^\s*(?:\{|\[)/.test(value)) pasteEndpoint(value);
+                        else changeEndpoint(value);
+                      }}
+                      onDrop={(event) => {
+                        event.preventDefault();
+                        pasteEndpoint(event.dataTransfer.getData("text/plain"));
+                      }}
+                      onPaste={(event) => {
+                        event.preventDefault();
+                        pasteEndpoint(event.clipboardData.getData("text/plain"));
+                      }}
+                      aria-invalid={invalidPaste}
+                      placeholder={
+                        quickAdd ? t`Paste an HTTPS URL or MCP JSON` : "https://example.org/mcp"
+                      }
+                    />
+                  </Field>
+                ) : null}
                 <Field>
-                  <FieldLabel htmlFor="mcp-endpoint">
-                    <Trans>Server URL</Trans>
+                  <FieldLabel htmlFor="mcp-name">
+                    <Trans>Server name</Trans>
                   </FieldLabel>
                   <Input
-                    id="mcp-endpoint"
-                    type="url"
-                    autoComplete="off"
-                    value={endpoint}
-                    onChange={(e) => {
-                      const value = e.target.value;
-                      if (/^\s*(?:\{|\[)/.test(value)) pasteEndpoint(value);
-                      else changeEndpoint(value);
-                    }}
-                    onDrop={(event) => {
-                      event.preventDefault();
-                      pasteEndpoint(event.dataTransfer.getData("text/plain"));
-                    }}
-                    onPaste={(event) => {
-                      event.preventDefault();
-                      pasteEndpoint(event.clipboardData.getData("text/plain"));
-                    }}
-                    aria-invalid={invalidPaste}
-                    placeholder={
-                      quickAdd ? t`Paste an HTTPS URL or MCP JSON` : "https://example.org/mcp"
-                    }
+                    ref={nameInput}
+                    id="mcp-name"
+                    value={name}
+                    onChange={(e) => setName(e.target.value)}
+                    placeholder={suggestedName || t`Server name`}
                   />
                 </Field>
-              ) : null}
-              <Field>
-                <FieldLabel htmlFor="mcp-name">
-                  <Trans>Server name</Trans>
-                </FieldLabel>
-                <Input
-                  id="mcp-name"
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  placeholder={suggestedName || t`Server name`}
-                />
-              </Field>
-              <Disclosure
-                collapsibleInSettings={!editing}
-                open={advanced}
-                onOpenChange={setAdvanced}
-                className="group rounded-xl border border-border"
-                summary={
-                  importedToken && secret ? (
-                    <Trans>Advanced · Access token included</Trans>
-                  ) : (
-                    <Trans>Advanced</Trans>
-                  )
-                }
-                summaryClassName="w-full flex items-center justify-between px-3 py-2.5 text-sm text-foreground"
-              >
-                <div className="space-y-4 border-t border-border p-3">
-                  <Tabs
-                    value={transport}
-                    onValueChange={(value) => {
-                      clearImportedToken();
-                      setInvalidPaste(false);
-                      setTransport(value as McpTransport);
-                    }}
-                  >
-                    <TabsList className="w-full">
-                      <TabsTrigger value="streamable_http">HTTP</TabsTrigger>
-                      <TabsTrigger value="sse">SSE</TabsTrigger>
-                      <TabsTrigger value="stdio">STDIO</TabsTrigger>
-                    </TabsList>
-                  </Tabs>
-                  {transport === "stdio" ? (
-                    <>
-                      <Field>
-                        <FieldLabel htmlFor="mcp-command">
-                          <Trans>Command</Trans>
-                        </FieldLabel>
-                        <Input
-                          id="mcp-command"
-                          value={command}
-                          onChange={(e) => setCommand(e.target.value)}
-                          placeholder="/opt/mcp-server"
-                        />
-                      </Field>
-                      <Field>
-                        <FieldLabel htmlFor="mcp-args">
-                          <Trans>Arguments</Trans>
-                        </FieldLabel>
-                        <Input
-                          id="mcp-args"
-                          value={args}
-                          onChange={(e) => setArgs(e.target.value)}
-                          placeholder="--stdio"
-                        />
-                      </Field>
-                    </>
-                  ) : null}
-                  {transport !== "stdio" ? (
-                    <Field>
-                      <FieldLabel>
-                        <Trans>Network</Trans>
-                      </FieldLabel>
-                      <fieldset
-                        className="flex min-w-0 flex-wrap gap-2"
-                        aria-label={t`MCP network`}
+                <Disclosure
+                  collapsibleInSettings={!editing}
+                  open={advanced}
+                  onOpenChange={setAdvanced}
+                  className="group rounded-xl border border-border"
+                  summary={
+                    importedToken && secret ? (
+                      <Trans>Advanced · Access token included</Trans>
+                    ) : (
+                      <Trans>Advanced</Trans>
+                    )
+                  }
+                  summaryClassName="w-full flex items-center justify-between px-3 py-2.5 text-sm text-foreground"
+                >
+                  <div className="space-y-4 border-t border-border p-3">
+                    <Tabs
+                      value={transport}
+                      onValueChange={(value) => {
+                        clearImportedToken();
+                        setInvalidPaste(false);
+                        setTransport(value as McpTransport);
+                      }}
+                    >
+                      <TabsList
+                        aria-label={t`Connection`}
+                        className={
+                          embedded
+                            ? "rk-mcp-transport w-full group-data-horizontal/tabs:h-auto"
+                            : "w-full"
+                        }
                       >
-                        <Toggle
-                          pressed={networkId === null}
-                          onPressedChange={() => setNetworkId(null)}
-                        >
-                          <Trans>Server default</Trans>
-                        </Toggle>
-                        {(networksQuery.data?.connections ?? []).map((network) => (
-                          <Toggle
-                            key={network.id}
-                            pressed={networkId === network.id}
-                            onPressedChange={() => {
-                              clearImportedToken();
-                              setNetworkId(network.id);
-                            }}
-                          >
-                            {network.name}
-                          </Toggle>
-                        ))}
-                      </fieldset>
-                      <p className="text-sm text-muted-foreground">
-                        <Trans>
-                          A Tailscale MCP must use its full server.tailnet.ts.net URL. Its Micos
-                          need permission for both the network and the MCP.
-                        </Trans>
-                      </p>
-                      {networkId &&
-                      !networksQuery.data?.connections.some(
-                        (network) => network.id === networkId,
-                      ) ? (
-                        <p role="status" className="text-sm">
-                          <Trans>
-                            The saved private network is unavailable. Its binding is preserved.
-                          </Trans>
-                        </p>
-                      ) : null}
-                    </Field>
-                  ) : null}
-                  {networkId ? (
-                    <Field>
-                      <FieldLabel htmlFor="mcp-private-oauth">
-                        <Trans>Additional private OAuth origins</Trans>
-                      </FieldLabel>
-                      <Textarea
-                        id="mcp-private-oauth"
-                        value={networkOAuthOrigins}
-                        onChange={(event) => setNetworkOAuthOrigins(event.target.value)}
-                        placeholder="https://login.tail123.ts.net"
-                      />
-                      <p className="text-sm text-muted-foreground">
-                        <Trans>
-                          Optional. One origin per line, only when this MCP uses a separate sign-in
-                          server inside the same tailnet.
-                        </Trans>
-                      </p>
-                    </Field>
-                  ) : null}
-                  <Field>
-                    <FieldLabel htmlFor="mcp-secret">
-                      <Trans>Access token (optional)</Trans>
-                    </FieldLabel>
-                    <Input
-                      key={tokenRevision}
-                      id="mcp-secret"
-                      type="password"
-                      autoComplete="new-password"
-                      value={secret}
-                      onChange={(e) => setSecret(e.target.value)}
-                      placeholder={t`Stored encrypted`}
-                    />
-                  </Field>
-                  {transport === "stdio" ? (
-                    <Field>
-                      <FieldTitle>
-                        <Trans>Environment variables</Trans>
-                      </FieldTitle>
-                      {envRows.map((row) => (
-                        <Field
-                          key={row.id}
-                          orientation="horizontal"
-                          data-invalid={duplicateNames.has(row.name) || undefined}
-                          className="grid grid-cols-[.7fr_1fr_auto_auto] items-start gap-2"
-                        >
-                          <Input
-                            aria-label={t`Name`}
-                            aria-invalid={duplicateNames.has(row.name) || undefined}
-                            aria-describedby={
-                              duplicateNames.has(row.name) ? `mcp-env-error-${row.id}` : undefined
-                            }
-                            autoComplete="off"
-                            className={row.file ? "col-span-2" : undefined}
-                            value={row.name}
-                            onChange={(e) =>
-                              updateEnvRow(row.id, {
-                                name: envName(e.target.value),
-                              })
-                            }
-                            placeholder="API_KEY"
-                          />
-                          {row.file ? null : (
-                            <Input
-                              aria-label={t`Value`}
-                              type={row.value.includes("{{oauth.") ? "text" : "password"}
-                              autoComplete={row.value.includes("{{oauth.") ? "off" : "new-password"}
-                              value={row.value}
-                              onChange={(e) =>
-                                updateEnvRow(row.id, {
-                                  value: e.target.value,
-                                })
-                              }
-                              placeholder={t`Stored encrypted`}
-                            />
-                          )}
-                          <Toggle
-                            variant="outline"
-                            size="sm"
-                            pressed={row.file}
-                            onPressedChange={(file) => updateEnvRow(row.id, { file })}
-                          >
-                            <Trans>File</Trans>
-                          </Toggle>
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="icon-sm"
-                            aria-label={t`Remove`}
-                            onClick={() =>
-                              setEnvRows((rows) =>
-                                rows.length > 1
-                                  ? rows.filter((item) => item.id !== row.id)
-                                  : [emptyEnvRow()],
-                              )
-                            }
-                          >
-                            <X />
-                          </Button>
-                          {row.file ? (
-                            <Textarea
-                              aria-label={t`Value`}
-                              autoComplete="off"
-                              spellCheck={false}
-                              className="col-span-full min-h-24 font-mono text-xs"
-                              value={row.value}
-                              onChange={(e) =>
-                                updateEnvRow(row.id, {
-                                  value: e.target.value,
-                                })
-                              }
-                            />
-                          ) : null}
-                          {duplicateNames.has(row.name) ? (
-                            <FieldError id={`mcp-env-error-${row.id}`} className="col-span-full">
-                              <Trans>Each name can be used once.</Trans>
-                            </FieldError>
-                          ) : null}
-                        </Field>
-                      ))}
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="xs"
-                        className="self-start"
-                        onClick={() => setEnvRows((rows) => [...rows, emptyEnvRow()])}
-                      >
-                        <Trans>Add</Trans>
-                      </Button>
-                      {oauthClientId.trim() ? (
-                        <p className="text-xs text-muted-foreground">
-                          <Trans>Use {oauthEnvReference} for the access token.</Trans>
-                        </p>
-                      ) : null}
-                    </Field>
-                  ) : (
-                    <div className="grid gap-2">
-                      <Input
-                        aria-label={t`Header name`}
-                        value={headerName}
-                        onChange={(e) => setHeaderName(e.target.value)}
-                      />
-                      <Input
-                        aria-label={t`Header value`}
-                        type="password"
-                        autoComplete="new-password"
-                        value={headerValue}
-                        onChange={(e) => setHeaderValue(e.target.value)}
-                        placeholder={t`Optional header value`}
-                      />
-                    </div>
-                  )}
-                  <Field>
-                    <FieldLabel htmlFor="mcp-oauth-client-id">
-                      <Trans>OAuth client ID (optional)</Trans>
-                    </FieldLabel>
-                    <Input
-                      id="mcp-oauth-client-id"
-                      autoComplete="off"
-                      value={oauthClientId}
-                      onChange={(e) => setOauthClientId(e.target.value)}
-                    />
-                  </Field>
-                  <Field>
-                    <FieldLabel htmlFor="mcp-oauth-client-secret">
-                      <Trans>OAuth client secret (optional)</Trans>
-                    </FieldLabel>
-                    <Input
-                      id="mcp-oauth-client-secret"
-                      type="password"
-                      autoComplete="new-password"
-                      value={oauthClientSecret}
-                      onChange={(e) => setOauthClientSecret(e.target.value)}
-                      placeholder={t`Stored encrypted`}
-                    />
-                  </Field>
-                  {oauthClientId.trim() ? (
-                    <>
-                      {transport === "stdio" ? (
+                        <TabsTrigger value="streamable_http">HTTP</TabsTrigger>
+                        <TabsTrigger value="sse">SSE</TabsTrigger>
+                        <TabsTrigger value="stdio">STDIO</TabsTrigger>
+                      </TabsList>
+                    </Tabs>
+                    {transport === "stdio" ? (
+                      <>
                         <Field>
-                          <FieldLabel htmlFor="mcp-oauth-authorization-server">
-                            <Trans>Authorization server</Trans>
+                          <FieldLabel htmlFor="mcp-command">
+                            <Trans>Command</Trans>
                           </FieldLabel>
                           <Input
-                            id="mcp-oauth-authorization-server"
-                            type="url"
-                            autoComplete="off"
-                            value={oauthAuthorizationServer}
-                            onChange={(e) => setOauthAuthorizationServer(e.target.value)}
-                            placeholder="https://accounts.google.com"
+                            id="mcp-command"
+                            value={command}
+                            onChange={(e) => setCommand(e.target.value)}
+                            placeholder="/opt/mcp-server"
                           />
                         </Field>
-                      ) : null}
+                        <Field>
+                          <FieldLabel htmlFor="mcp-args">
+                            <Trans>Arguments</Trans>
+                          </FieldLabel>
+                          <Input
+                            id="mcp-args"
+                            value={args}
+                            onChange={(e) => setArgs(e.target.value)}
+                            placeholder="--stdio"
+                          />
+                        </Field>
+                      </>
+                    ) : null}
+                    {transport !== "stdio" ? (
                       <Field>
-                        <FieldLabel htmlFor="mcp-oauth-scope">
-                          <Trans>Scopes (optional)</Trans>
+                        <FieldLabel>
+                          <Trans>Network</Trans>
                         </FieldLabel>
-                        <Input
-                          id="mcp-oauth-scope"
-                          autoComplete="off"
-                          value={oauthScope}
-                          onChange={(e) => setOauthScope(e.target.value)}
-                          placeholder="openid email"
-                        />
-                      </Field>
-                      <Field>
-                        <FieldLabel htmlFor="mcp-oauth-params">
-                          <Trans>Authorization parameters (optional)</Trans>
-                        </FieldLabel>
-                        <Input
-                          id="mcp-oauth-params"
-                          autoComplete="off"
-                          value={oauthParams}
-                          onChange={(e) => setOauthParams(e.target.value)}
-                          placeholder="access_type=offline&prompt=consent"
-                        />
-                      </Field>
-                      <Field>
-                        <FieldLabel htmlFor="mcp-oauth-redirect-uri">
-                          <Trans>Redirect URI</Trans>
-                        </FieldLabel>
-                        <Input
-                          id="mcp-oauth-redirect-uri"
-                          readOnly
-                          value={mcpOAuthRedirectUri()}
-                          onFocus={(e) => e.target.select()}
-                        />
-                      </Field>
-                    </>
-                  ) : null}
-                </div>
-              </Disclosure>
-              {!editing && (!networkId || bots.length > 0) ? (
-                <Field>
-                  <FieldTitle>
-                    <Trans>Micos:</Trans>
-                  </FieldTitle>
-                  {networkId ? null : (
-                    <label
-                      htmlFor="mcp-share-all"
-                      className="flex items-center justify-between gap-3 text-sm"
-                    >
-                      <span>
-                        <Trans>All Micos</Trans>
-                        <span className="block text-xs text-muted-foreground">
-                          <Trans>
-                            Every Mico can use this server. Turn it off to choose which ones.
-                          </Trans>
-                        </span>
-                      </span>
-                      <Switch
-                        id="mcp-share-all"
-                        aria-label={t`All Micos`}
-                        checked={shareWithAll}
-                        onCheckedChange={setShareWithAll}
-                      />
-                    </label>
-                  )}
-                  {sharing ? null : (
-                    <div className="flex flex-wrap gap-1.5">
-                      {bots.map((bot) => {
-                        const selected = selectedBotIds.includes(bot.id);
-                        return (
-                          <Button
-                            key={bot.id}
-                            type="button"
-                            variant={selected ? "default" : "outline"}
-                            size="xs"
-                            aria-pressed={selected}
-                            disabled={!assignmentsReady}
-                            onClick={() => toggleBot(bot.id)}
+                        <fieldset
+                          className="flex min-w-0 flex-wrap gap-2"
+                          aria-label={t`MCP network`}
+                        >
+                          <Toggle
+                            pressed={networkId === null}
+                            onPressedChange={() => setNetworkId(null)}
                           >
-                            {selected ? <Check aria-hidden="true" /> : null}
-                            {bot.name}
-                          </Button>
-                        );
-                      })}
-                    </div>
-                  )}
-                </Field>
-              ) : null}
-            </FieldGroup>
-            <Button
-              type="button"
-              className="mt-5 w-full pointer-coarse:min-h-11"
-              disabled={
-                saving ||
-                invalidPaste ||
-                (transport === "stdio" && duplicateNames.size > 0) ||
-                (!editing && !sharing && selectedBotIds.length > 0 && !assignmentsReady)
-              }
-              onClick={() => void saveServer()}
-            >
-              {editing ? (
-                saving ? (
-                  <Trans>Saving…</Trans>
-                ) : (
-                  <Trans>Save</Trans>
-                )
-              ) : saving ? (
-                <Trans>Adding…</Trans>
-              ) : autoConnect ? (
-                <Trans>Add and connect</Trans>
-              ) : (
-                <Trans>Add server</Trans>
-              )}
-            </Button>
-            {editing ? (
+                            <Trans>Server default</Trans>
+                          </Toggle>
+                          {(networksQuery.data?.connections ?? []).map((network) => (
+                            <Toggle
+                              key={network.id}
+                              pressed={networkId === network.id}
+                              onPressedChange={() => {
+                                clearImportedToken();
+                                setNetworkId(network.id);
+                              }}
+                            >
+                              {network.name}
+                            </Toggle>
+                          ))}
+                        </fieldset>
+                        <p className="text-sm text-muted-foreground">
+                          <Trans>
+                            A Tailscale MCP must use its full server.tailnet.ts.net URL. Its Micos
+                            need permission for both the network and the MCP.
+                          </Trans>
+                        </p>
+                        {networkId &&
+                        !networksQuery.data?.connections.some(
+                          (network) => network.id === networkId,
+                        ) ? (
+                          <p role="status" className="text-sm">
+                            <Trans>
+                              The saved private network is unavailable. Its binding is preserved.
+                            </Trans>
+                          </p>
+                        ) : null}
+                      </Field>
+                    ) : null}
+                    {networkId ? (
+                      <Field>
+                        <FieldLabel htmlFor="mcp-private-oauth">
+                          <Trans>Additional private OAuth origins</Trans>
+                        </FieldLabel>
+                        <Textarea
+                          id="mcp-private-oauth"
+                          value={networkOAuthOrigins}
+                          onChange={(event) => setNetworkOAuthOrigins(event.target.value)}
+                          placeholder="https://login.tail123.ts.net"
+                        />
+                        <p className="text-sm text-muted-foreground">
+                          <Trans>
+                            Optional. One origin per line, only when this MCP uses a separate
+                            sign-in server inside the same tailnet.
+                          </Trans>
+                        </p>
+                      </Field>
+                    ) : null}
+                    <Field>
+                      <FieldLabel htmlFor="mcp-secret">
+                        <Trans>Access token (optional)</Trans>
+                      </FieldLabel>
+                      <Input
+                        key={tokenRevision}
+                        id="mcp-secret"
+                        type="password"
+                        autoComplete="new-password"
+                        value={secret}
+                        onChange={(e) => setSecret(e.target.value)}
+                        placeholder={t`Stored encrypted`}
+                      />
+                    </Field>
+                    {transport === "stdio" ? (
+                      <Field>
+                        <FieldTitle>
+                          <Trans>Environment variables</Trans>
+                        </FieldTitle>
+                        {envRows.map((row) => (
+                          <Field
+                            key={row.id}
+                            orientation="horizontal"
+                            data-invalid={duplicateNames.has(row.name) || undefined}
+                            className={
+                              embedded
+                                ? "grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-start gap-2 @max-[560px]:[&>:not(button)]:col-span-full @min-[560px]:grid-cols-[minmax(0,.7fr)_minmax(0,1fr)_auto_auto]"
+                                : "grid grid-cols-[.7fr_1fr_auto_auto] items-start gap-2"
+                            }
+                          >
+                            <Input
+                              aria-label={t`Name`}
+                              aria-invalid={duplicateNames.has(row.name) || undefined}
+                              aria-describedby={
+                                duplicateNames.has(row.name) ? `mcp-env-error-${row.id}` : undefined
+                              }
+                              autoComplete="off"
+                              className={row.file ? "col-span-2" : undefined}
+                              value={row.name}
+                              onChange={(e) =>
+                                updateEnvRow(row.id, {
+                                  name: envName(e.target.value),
+                                })
+                              }
+                              placeholder="API_KEY"
+                            />
+                            {row.file ? null : (
+                              <Input
+                                aria-label={t`Value`}
+                                type={row.value.includes("{{oauth.") ? "text" : "password"}
+                                autoComplete={
+                                  row.value.includes("{{oauth.") ? "off" : "new-password"
+                                }
+                                value={row.value}
+                                onChange={(e) =>
+                                  updateEnvRow(row.id, {
+                                    value: e.target.value,
+                                  })
+                                }
+                                placeholder={t`Stored encrypted`}
+                              />
+                            )}
+                            <Toggle
+                              variant="outline"
+                              size="sm"
+                              pressed={row.file}
+                              onPressedChange={(file) => updateEnvRow(row.id, { file })}
+                            >
+                              <Trans>File</Trans>
+                            </Toggle>
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="icon-sm"
+                              aria-label={t`Remove`}
+                              onClick={() =>
+                                setEnvRows((rows) =>
+                                  rows.length > 1
+                                    ? rows.filter((item) => item.id !== row.id)
+                                    : [emptyEnvRow()],
+                                )
+                              }
+                            >
+                              <X />
+                            </Button>
+                            {row.file ? (
+                              <Textarea
+                                aria-label={t`Value`}
+                                autoComplete="off"
+                                spellCheck={false}
+                                className="col-span-full min-h-24 font-mono text-xs"
+                                value={row.value}
+                                onChange={(e) =>
+                                  updateEnvRow(row.id, {
+                                    value: e.target.value,
+                                  })
+                                }
+                              />
+                            ) : null}
+                            {duplicateNames.has(row.name) ? (
+                              <FieldError id={`mcp-env-error-${row.id}`} className="col-span-full">
+                                <Trans>Each name can be used once.</Trans>
+                              </FieldError>
+                            ) : null}
+                          </Field>
+                        ))}
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="xs"
+                          className="min-w-0 self-start"
+                          onClick={() => setEnvRows((rows) => [...rows, emptyEnvRow()])}
+                        >
+                          <Trans>Add</Trans>
+                        </Button>
+                        {oauthClientId.trim() ? (
+                          <p className="text-xs text-muted-foreground">
+                            <Trans>Use {oauthEnvReference} for the access token.</Trans>
+                          </p>
+                        ) : null}
+                      </Field>
+                    ) : (
+                      <div
+                        className={
+                          embedded
+                            ? "grid grid-cols-1 gap-3 @min-[560px]:grid-cols-2"
+                            : "grid gap-2"
+                        }
+                      >
+                        <div className="grid min-w-0 gap-2">
+                          {embedded && (
+                            <FieldLabel htmlFor="mcp-header-name">{t`Header name`}</FieldLabel>
+                          )}
+                          <Input
+                            id="mcp-header-name"
+                            aria-label={t`Header name`}
+                            value={headerName}
+                            onChange={(e) => setHeaderName(e.target.value)}
+                          />
+                        </div>
+                        <div className="grid min-w-0 gap-2">
+                          {embedded && (
+                            <FieldLabel htmlFor="mcp-header-value">{t`Header value`}</FieldLabel>
+                          )}
+                          <Input
+                            id="mcp-header-value"
+                            aria-label={t`Header value`}
+                            type="password"
+                            autoComplete="new-password"
+                            value={headerValue}
+                            onChange={(e) => setHeaderValue(e.target.value)}
+                            placeholder={t`Optional header value`}
+                          />
+                        </div>
+                      </div>
+                    )}
+                    <Field>
+                      <FieldLabel htmlFor="mcp-oauth-client-id">
+                        <Trans>OAuth client ID (optional)</Trans>
+                      </FieldLabel>
+                      <Input
+                        id="mcp-oauth-client-id"
+                        autoComplete="off"
+                        value={oauthClientId}
+                        onChange={(e) => setOauthClientId(e.target.value)}
+                      />
+                    </Field>
+                    <Field>
+                      <FieldLabel htmlFor="mcp-oauth-client-secret">
+                        <Trans>OAuth client secret (optional)</Trans>
+                      </FieldLabel>
+                      <Input
+                        id="mcp-oauth-client-secret"
+                        type="password"
+                        autoComplete="new-password"
+                        value={oauthClientSecret}
+                        onChange={(e) => setOauthClientSecret(e.target.value)}
+                        placeholder={t`Stored encrypted`}
+                      />
+                    </Field>
+                    {oauthClientId.trim() ? (
+                      <>
+                        {transport === "stdio" ? (
+                          <Field>
+                            <FieldLabel htmlFor="mcp-oauth-authorization-server">
+                              <Trans>Authorization server</Trans>
+                            </FieldLabel>
+                            <Input
+                              id="mcp-oauth-authorization-server"
+                              type="url"
+                              autoComplete="off"
+                              value={oauthAuthorizationServer}
+                              onChange={(e) => setOauthAuthorizationServer(e.target.value)}
+                              placeholder="https://accounts.google.com"
+                            />
+                          </Field>
+                        ) : null}
+                        <Field>
+                          <FieldLabel htmlFor="mcp-oauth-scope">
+                            <Trans>Scopes (optional)</Trans>
+                          </FieldLabel>
+                          <Input
+                            id="mcp-oauth-scope"
+                            autoComplete="off"
+                            value={oauthScope}
+                            onChange={(e) => setOauthScope(e.target.value)}
+                            placeholder="openid email"
+                          />
+                        </Field>
+                        <Field>
+                          <FieldLabel htmlFor="mcp-oauth-params">
+                            <Trans>Authorization parameters (optional)</Trans>
+                          </FieldLabel>
+                          <Input
+                            id="mcp-oauth-params"
+                            autoComplete="off"
+                            value={oauthParams}
+                            onChange={(e) => setOauthParams(e.target.value)}
+                            placeholder="access_type=offline&prompt=consent"
+                          />
+                        </Field>
+                        <Field>
+                          <FieldLabel htmlFor="mcp-oauth-redirect-uri">
+                            <Trans>Redirect URI</Trans>
+                          </FieldLabel>
+                          <Input
+                            id="mcp-oauth-redirect-uri"
+                            readOnly
+                            value={mcpOAuthRedirectUri()}
+                            onFocus={(e) => e.target.select()}
+                          />
+                        </Field>
+                      </>
+                    ) : null}
+                  </div>
+                </Disclosure>
+                {!editing && (!networkId || bots.length > 0) ? (
+                  <Field>
+                    <FieldTitle>
+                      <Trans>Micos:</Trans>
+                    </FieldTitle>
+                    {networkId ? null : (
+                      <label
+                        htmlFor="mcp-share-all"
+                        className="flex items-center justify-between gap-3 text-sm"
+                      >
+                        <span>
+                          <Trans>All Micos</Trans>
+                          <span className="block text-xs text-muted-foreground">
+                            <Trans>
+                              Every Mico can use this server. Turn it off to choose which ones.
+                            </Trans>
+                          </span>
+                        </span>
+                        <Switch
+                          id="mcp-share-all"
+                          aria-label={t`All Micos`}
+                          checked={shareWithAll}
+                          onCheckedChange={setShareWithAll}
+                        />
+                      </label>
+                    )}
+                    {sharing ? null : (
+                      <div className="flex flex-wrap gap-1.5">
+                        {bots.map((bot) => {
+                          const selected = selectedBotIds.includes(bot.id);
+                          return (
+                            <Button
+                              key={bot.id}
+                              type="button"
+                              variant={selected ? "default" : "outline"}
+                              size="xs"
+                              aria-pressed={selected}
+                              disabled={!assignmentsReady}
+                              onClick={() => toggleBot(bot.id)}
+                            >
+                              {selected ? <Check aria-hidden="true" /> : null}
+                              {bot.name}
+                            </Button>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </Field>
+                ) : null}
+              </FieldGroup>
               <Button
                 type="button"
-                variant="outline"
-                className="mt-2 w-full"
-                disabled={saving}
-                onClick={resetForm}
+                className="mt-5 w-full pointer-coarse:min-h-11"
+                disabled={
+                  saving ||
+                  invalidPaste ||
+                  (transport === "stdio" && duplicateNames.size > 0) ||
+                  (!editing && !sharing && selectedBotIds.length > 0 && !assignmentsReady)
+                }
+                onClick={() => void saveServer()}
               >
-                <Trans>Cancel</Trans>
+                {editing ? (
+                  saving ? (
+                    <Trans>Saving…</Trans>
+                  ) : (
+                    <Trans>Save</Trans>
+                  )
+                ) : saving ? (
+                  <Trans>Adding…</Trans>
+                ) : autoConnect ? (
+                  <Trans>Add and connect</Trans>
+                ) : (
+                  <Trans>Add server</Trans>
+                )}
               </Button>
-            ) : null}
-          </CardContent>
-        </Card>
+              {editing ? (
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="mt-2 w-full"
+                  disabled={saving}
+                  onClick={resetForm}
+                >
+                  <Trans>Cancel</Trans>
+                </Button>
+              ) : null}
+            </CardContent>
+          </Card>
+        }
+      >
         <div className="min-w-0">
-          <h2 className="text-[15px] font-medium text-foreground">
+          <h2 className="rk-settings-heading text-[15px] font-medium text-foreground">
             <Trans>Configured servers</Trans>
           </h2>
-          <div className="mt-3 space-y-2">
-            {servers.length === 0 ? (
-              <p className="rounded-xl border border-dashed border-border p-5 text-sm text-muted-foreground">
+          <div
+            data-slot={embedded ? "settings-group-content" : undefined}
+            className={embedded ? "divide-y divide-border" : "mt-3 space-y-2"}
+          >
+            {embedded && serversQuery.isPending ? (
+              <LoadingSkeleton rows={1} layout="settings" className="py-3" />
+            ) : embedded && !serversQuery.data ? null : servers.length === 0 ? (
+              <p
+                className={
+                  embedded
+                    ? "p-3 text-sm text-muted-foreground"
+                    : "rounded-xl border border-dashed border-border p-5 text-sm text-muted-foreground"
+                }
+              >
                 <Trans>No MCP servers yet.</Trans>
               </p>
             ) : (
               servers.map((server) => {
                 const statusText = oauthStatusText(server);
                 return (
-                  <Card key={server.id} size="sm">
-                    <CardContent>
-                      <div className="flex items-center justify-between">
+                  <Card
+                    key={server.id}
+                    size="sm"
+                    className={
+                      embedded ? "rounded-none bg-transparent ring-0 wrap-anywhere" : undefined
+                    }
+                  >
+                    <CardContent className={embedded ? "px-0" : undefined}>
+                      <div
+                        className={
+                          embedded
+                            ? "flex flex-wrap items-center justify-between gap-2"
+                            : "flex items-center justify-between"
+                        }
+                      >
                         <span className="min-w-0 break-all font-medium text-foreground">
                           {server.name}
                         </span>
@@ -1126,7 +1272,11 @@ export function McpServersOverlay({
                                   type="button"
                                   variant={allowed ? "default" : "outline"}
                                   size="xs"
-                                  className="h-auto min-h-8 max-w-full whitespace-normal py-1"
+                                  className={
+                                    embedded
+                                      ? "h-auto min-h-9 max-w-full whitespace-normal wrap-anywhere py-1"
+                                      : "h-auto min-h-8 max-w-full whitespace-normal py-1"
+                                  }
                                   aria-pressed={allowed}
                                   aria-busy={access.busyKey === `${bot.id}:${server.id}`}
                                   disabled={
@@ -1187,7 +1337,12 @@ export function McpServersOverlay({
                           type="button"
                           variant="outline"
                           size="sm"
-                          onClick={() => startEditing(server)}
+                          disabled={saving}
+                          onClick={() =>
+                            onRequestLeave
+                              ? onRequestLeave(() => startEditing(server))
+                              : startEditing(server)
+                          }
                         >
                           <Trans>Edit</Trans>
                         </Button>
@@ -1230,7 +1385,7 @@ export function McpServersOverlay({
             )}
           </div>
         </div>
-      </div>
+      </ServerLayout>
     </>
   );
   if (embedded) return <ExpandedSettings>{content}</ExpandedSettings>;
