@@ -1,3 +1,3 @@
 ### Added
 
-- The Jarvis connector can identify the gym coach and distinguish your main chat from a scheduled check when you use JGym.
+- Use your existing private coach chat to review and edit JGym data. Verified JGym requests can preview changes before you approve a save.

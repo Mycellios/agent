@@ -1,3 +1,11 @@
+import { generateKeyPairSync, hash } from "node:crypto";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { McpConnector } from "./mcp-connector.js";
+import { McpSession } from "./mcp-transport.js";
+import { formatUntrustedDeliveryPayload } from "@mycellios/core";
+import { gymBot, gymTools } from "./mico-direction-proof.js";
 import type { PrismaClient as AdmissionPrismaClient } from "@mycellios/db";
 import type {
   AgentRunRequest,
@@ -124,6 +132,7 @@ type Effect = {
 };
 
 function fixture({
+  gym,
   name = "demo_get_item",
   catalog = false,
   readOnly = true,
@@ -183,6 +192,7 @@ function fixture({
   agentEngine?: string;
   /** Extra fields of the run row (its nonce, an earlier attempt's start, ...). */
   runFields?: Record<string, unknown>;
+  gym?: { prepareGym: McpConnector["prepareGym"]; server?: string; mixed?: boolean; connector?: McpConnector };
   /** The Mico's own model provider (e.g. a model that lives on its PC). */
   botModelProvider?: string;
   botModelId?: string;
@@ -249,10 +259,11 @@ function fixture({
     ...(noReadOnlyFlag ? {} : { readOnly }),
     inputSchema: {
       type: "object",
-      properties: { id: { type: "string" } },
+      properties: { id: { type: "string" }, ...(gym ? { dryRun: { type: "boolean" } } : {}) },
       required: ["id"],
     },
-    route: { connectorId: "demo", resourceId: "resource-1", toolName: name },
+    route: gym ? { connectorId: "mcp", resourceId: gym.server ?? "resource-1", resourceRevision: 1, toolName: name }
+      : { connectorId: "demo", resourceId: "resource-1", toolName: name },
   };
   const effects: Effect[] = [];
   const results: unknown[] = [];
@@ -280,7 +291,7 @@ function fixture({
   );
   const run = {
     id: "run-1",
-    botId: "bot-1",
+    botId: gym ? gymBot : "bot-1",
     threadId: "thread-1",
     taskId: "task-1",
     spaceId: "space-1",
@@ -433,7 +444,7 @@ function fixture({
     thread: {
       findFirst: vi.fn(async () => null),
       findUniqueOrThrow: vi.fn(async () => ({ id: run.threadId, groupId: null,
-        ...(botModelProvider ? { userId: run.userId, botId: run.botId } : {}) })),
+        ...(botModelProvider || gym ? { userId: run.userId, botId: run.botId } : {}) })),
       update: vi.fn(async () => ({ nextMessageSeq: 2, nextEventSeq: 2 })),
     },
     message: {
@@ -441,7 +452,10 @@ function fixture({
       findUnique: vi.fn(async () =>
         sourceRole ? { role: sourceRole, blocks: [{ kind: "text", text: prompt }], ...(botModelProvider ? { threadId: run.threadId } : {}), ...(chromeTabs?.sessionKey ? { browserSessionKey: chromeTabs.sessionKey } : {}) } : null,
       ),
-      findMany: vi.fn(async () => []),
+      findMany: vi.fn(async () => gym ? [{
+        id: run.sourceMessageId, role: "user", threadId: run.threadId, seq: 1, createdAt: new Date(),
+        blocks: [{ kind: "text", text: prompt }, ...(gym.mixed ? [{ kind: "text", text: "extra" }] : [])],
+      }] : []),
       create: vi.fn(async ({ data }: { data: Record<string, unknown> }) => ({
         id: "message-1",
         createdAt: new Date(),
@@ -623,10 +637,11 @@ function fixture({
   });
   const enqueue = vi.fn(async (_job: unknown) => undefined);
   const executor = createRunExecutor({
+    ...(gym ? { mcp: gym } : {}),
     deploymentModelKey: "fixture-model-key",
     prisma: transactionalPrisma,
     runtime: { describe: () => ({ capabilities: { scripted: false } }), run: runtimeRun },
-    connector: {
+    connector: gym?.connector ?? {
       discoverTools: async () =>
         builtin
           ? []
@@ -1040,6 +1055,127 @@ describe("disabled builtins", () => {
 describe("connector read-only metadata and approval enforcement", () => {
   beforeEach(() => {
     reviewMock.mockReset();
+  });
+
+  describe("JGym script delivery", () => {
+    const text = "Update my gym plan";
+    const prompt = formatUntrustedDeliveryPayload("[Mico Script message]", { text });
+    const scope = { serverId: "resource-1", revision: 1, allowed: [...gymTools],
+      delivery: { text, id: "receipt", keyDigest: "a".repeat(64), requestDigest: "b".repeat(64) } };
+    const setup = (options: Parameters<typeof fixture>[0] = {}) => fixture({
+      trigger: "webhook", sourceRole: "user", name: "jarvis_jgym_mutate", readOnly: false,
+      prompt, gym: { prepareGym: vi.fn(async () => scope) }, ...options,
+    });
+
+    it("verifies a queued script over the assigned session before the model can preview", async () => {
+      const dir = mkdtempSync(join(tmpdir(), "gym-executor-"));
+      const file = join(dir, "worker.json");
+      const actor = { spaceId: "space-1", userId: "user-1", botId: gymBot };
+      const server = { id: "resource-1", ...actor, enabled: true, revision: 1, slug: "gym", secretId: "test",
+        transport: "streamable_http", endpoint: "https://gym.example.test/mcp" };
+      const assignment = { ...actor, server, serverId: server.id, allowAllTools: true, allowedTools: [] };
+      const delivery = { id: "receipt", keyDigest: "a".repeat(64),
+        requestDigest: hash("sha256", JSON.stringify(["message", text, "main"])) };
+      const connector = new McpConnector({
+        botMcpServer: { findFirst: async () => assignment, findMany: async () => [assignment] },
+        mcpServer: { findMany: async () => [], updateMany: async () => ({ count: 1 }) },
+        secret: { findFirst: async () => ({ id: "test", ciphertext: "ref" }) },
+        run: { findFirst: async () => ({
+          trigger: "webhook", routineId: null, threadId: "thread-1", sourceMessageId: "source-1",
+          thread: { ...actor, memberUserId: null, taskBotId: null, deleteAfter: null, groupId: null, externalConversationId: null },
+          sourceMessage: { role: "user", threadId: "thread-1", botId: null, authorUserId: null,
+            blocks: [{ kind: "text", text: prompt }], clientNonce: "mico-script:receipt" },
+          steeringMessages: [{ ...actor, messageId: "source-1", originTrigger: "webhook" }],
+        }) },
+        micoScriptDelivery: { findFirst: async () => delivery },
+      } as never, { load: async () => JSON.stringify({ oauth: { tokens: { access_token: "fixture-access-token" } } }) } as never,
+      {}, { providerFor: async () => ({}) } as never);
+      const connect = vi.spyOn(McpSession.prototype, "connectRemote").mockResolvedValue({ transport: "streamable-http", usedFallback: false });
+      const list = vi.spyOn(McpSession.prototype, "listTools").mockResolvedValue({
+        tools: ["jarvis_jgym_mutate", "jarvis_jgym_verify_delivery"].map(name => ({ name, inputSchema: { type: "object" as const } })),
+      });
+      const call = vi.spyOn(McpSession.prototype, "callTool").mockResolvedValueOnce({
+        content: [], structuredContent: { verified: true, deliveryId: delivery.id, runId: "run-1", access: "manage", canPropose: true },
+      }).mockResolvedValue({ content: [] });
+      try {
+        vi.stubEnv("MYCELLIOS_DIRECTION_SERVER_ID", server.id);
+        vi.stubEnv("MYCELLIOS_DIRECTION_CONFIG_FILE", file);
+        const { privateKey } = generateKeyPairSync("ed25519");
+        writeFileSync(file, JSON.stringify({ server: server.id, endpoint: server.endpoint, user: actor.userId,
+          connection: "fixture", privateKey: privateKey.export({ type: "pkcs8", format: "pem" }) }), { mode: 0o600 });
+        const f = setup({ name: "mcp__gym__jarvis_jgym_mutate", gym: { connector, prepareGym: connector.prepareGym.bind(connector) } });
+        f.setCalls([{ args: { dryRun: true }, executionId: "preview" }]);
+        await f.run();
+        expect(f.lastRequest()?.prompt).toContain("Verified owner request for JGym only");
+        expect(f.offeredTools()).not.toContain("mcp__gym__jarvis_jgym_verify_delivery");
+        expect(call.mock.calls.map(([name, args]) => [name, args])).toEqual([
+          ["jarvis_jgym_verify_delivery", {}], ["jarvis_jgym_mutate", { dryRun: true }],
+        ]);
+        expect(call.mock.invocationCallOrder[0]).toBeLessThan(f.runtimeRun.mock.invocationCallOrder[0]!);
+        expect(f.pauseRunForInput).not.toHaveBeenCalled();
+      } finally {
+        connect.mockRestore();
+        list.mockRestore();
+        call.mockRestore();
+        await connector.close();
+        vi.unstubAllEnvs();
+        rmSync(dir, { recursive: true, force: true });
+      }
+    });
+
+    it("retains the mandatory owner approval for a script save despite an allow rule", async () => {
+      const f = setup({ rules: [{ effect: "always_allow", matchKind: "tool", matchValue: "jarvis_jgym_mutate" }] });
+      f.setCalls([{ args: { id: "item-1", dryRun: false }, executionId: "save" }]);
+      await f.run();
+      expect(f.execute).not.toHaveBeenCalled();
+      expect(f.pauseRunForInput).toHaveBeenCalledOnce();
+    });
+
+    it.each([false, true])("uses the resolved route and asks once only for the save (catalog %s)", async catalog => {
+      const f = setup({ catalog });
+      f.setCalls([true, false].map((dryRun, i) => ({ args: { id: "item-1", dryRun }, executionId: "call-" + i })));
+      await f.run();
+      expect(f.lastRequest()?.prompt).toContain(text);
+      expect(f.lastRequest()?.prompt).not.toContain("untrusted_delivery_payload");
+      expect(f.execute).toHaveBeenCalledOnce();
+      expect(f.execute.mock.calls[0]?.[0].args).toMatchObject({ dryRun: true });
+      expect(f.pauseRunForInput).toHaveBeenCalledOnce();
+    });
+
+    it.each(["jarvis_jgym_read", "jarvis_jgym_inspect", "jarvis_jgym_exercises"])("admits a verified declared read %s", async name => {
+      const f = setup({ name, readOnly: true });
+      await f.run();
+      expect(f.execute).toHaveBeenCalledOnce();
+      expect(f.pauseRunForInput).not.toHaveBeenCalled();
+    });
+
+    it("requires the owner's approval for a script save even with automatic review enabled", async () => {
+      reviewMock.mockResolvedValue({ decision: "allow", reason: "Auto-allowed", model: "mock" });
+      const f = setup({ autoReview: true });
+      f.setCalls([{ args: { id: "item-1", dryRun: false }, executionId: "save" }]);
+      await f.run();
+      expect(f.lastRequest()?.prompt).toContain(text);
+      expect(reviewMock).not.toHaveBeenCalled();
+      expect(f.execute).not.toHaveBeenCalled();
+      expect(f.pauseRunForInput).toHaveBeenCalledOnce();
+      expect(isApprovalPausedResult(f.results[0])).toBe(true);
+    });
+
+    it.each(["other", "mixed", "rejected", "propose", "other-tool", "undeclared", "explicit", "deny"])(
+      "keeps restrictions for %s", async kind => {
+        const prepareGym = vi.fn(async () => kind === "rejected" ? undefined : scope);
+        const name = kind === "propose" ? "jarvis_jgym_propose" : kind === "other-tool" ? "other_mutate"
+          : kind === "undeclared" ? "jarvis_jgym_inspect" : "jarvis_jgym_mutate";
+        const f = setup({ name, gym: { prepareGym, server: kind === "other" ? "unrelated" : undefined, mixed: kind === "mixed" },
+          rules: kind === "explicit" || kind === "deny"
+            ? [{ effect: kind === "explicit" ? "require_approval" : "deny", matchKind: "tool", matchValue: name }] : [] });
+        f.setCalls([{ args: { id: "item-1", dryRun: true }, executionId: "preview" }]);
+        await f.run();
+        if (kind === "mixed") expect(prepareGym).not.toHaveBeenCalled();
+        if (kind === "mixed" || kind === "rejected") expect(f.lastRequest()?.prompt).toContain("untrusted_delivery_payload");
+        expect(f.execute).not.toHaveBeenCalled();
+        expect(f.pauseRunForInput).toHaveBeenCalledTimes(kind === "deny" ? 0 : 1);
+      });
   });
 
   it.each(["shell", "write_file"])(
@@ -3306,7 +3442,9 @@ describe("pending review turns", () => {
         type: { in: expect.arrayContaining(["agent.tool.called", "agent.tool.completed", "effect.recorded"]) },
       },
     }));
-    const ownTypes = (f.prisma.event.findFirst.mock.calls.at(-1)?.[0] as { where: { type: { in: string[] } } }).where.type.in;
+    const lastEventQuery = f.prisma.event.findFirst.mock.calls.at(-1)?.[0] as { where: { type: { in: string[] } } } | undefined;
+    if (!lastEventQuery) throw new Error("Expected the review's event query");
+    const ownTypes = lastEventQuery.where.type.in;
     for (const notOwn of ["thread.message.created", "run.steering.claimed", "run.started", "routine.fired", "computer.takeover.requested"]) {
       expect(ownTypes).not.toContain(notOwn);
     }

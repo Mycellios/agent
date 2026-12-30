@@ -1,5 +1,7 @@
 import { centinelaAdvisory, centinelaAdvisoryEndpointSha256 } from "./centinela-review.js";
-import { directionProof } from "./mico-direction-proof.js";
+import { setTimeout as delay } from "node:timers/promises";
+import { scriptDeliveryText } from "@mycellios/core";
+import { bindGymScope, checkDirectionServer, directionProof, gymBot, gymOrigin, gymRun, gymTools, verifyDelivery, type GymScope } from "./mico-direction-proof.js";
 import { hash } from "node:crypto";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -639,6 +641,7 @@ export class McpConnector implements ConnectorProvider {
                   // Never rewrite schema keywords into redaction strings: that
                   // could create an invalid model tool. Omit a credential-bearing
                   // definition instead, while keeping its server assignment intact.
+                  tool.name !== verifyDelivery &&
                   !containsSecret({ name: tool.name, inputSchema: tool.inputSchema }, visibleSecrets) &&
                   (assignment.allowAllTools ||
                     (assignment.allowedTools as unknown[]).includes(tool.name)),
@@ -764,8 +767,84 @@ export class McpConnector implements ConnectorProvider {
     );
   }
 
+  private async assignment(context: AdapterContext, serverId: string) {
+    if (!context.botId) return;
+    return (await this.prisma.botMcpServer.findFirst({
+      where: {
+        botId: context.botId,
+        serverId,
+        spaceId: context.spaceId,
+        userId: context.userId,
+        server: { enabled: true },
+      },
+      include: { server: true },
+    })) ?? (await this.sharedConnectors(context, { serverId }))[0];
+  }
+
+  // A local owner turn needs no network preflight. A script must first match
+  // a Jarvis submission, using the same assigned server and OAuth as execution.
+  async prepareGym(context: AdapterContext): Promise<GymScope | undefined> {
+    const run = gymRun(context);
+    if (!run) return;
+    const { trigger, prompt } = run;
+    const serverId = process.env.MYCELLIOS_DIRECTION_SERVER_ID;
+    const text = trigger === "webhook" ? scriptDeliveryText(prompt) : undefined;
+    if (!serverId || context.botId !== gymBot || !context.runId || context.signal.aborted ||
+        (!text && trigger !== "user" && trigger !== "follow_up")) return;
+    try {
+      const assignment = await this.assignment(context, serverId);
+      if (!assignment || ("inherited" in assignment && assignment.inherited)) return;
+      const { server, allowedTools, allowAllTools } = assignment;
+      if (server.id !== serverId || !server.enabled || server.userId !== context.userId ||
+          server.spaceId !== context.spaceId || server.transport !== "streamable_http") return;
+      const allowed = [...gymTools].filter(name => allowAllTools || (Array.isArray(allowedTools) && allowedTools.includes(name)));
+      if (!allowed.length) return;
+      checkDirectionServer(server, context);
+      const scope: GymScope = { serverId, revision: server.revision, allowed };
+      if (!text) {
+        if ((await gymOrigin(this.prisma, context, "owner"))[0] !== "owner") return;
+      } else {
+        if (!this.oauth) return;
+        for (let attempt = 0; attempt < 3; attempt++) {
+          const outcome = await this.withSession(server, context, async session => {
+            const entry = this.sessions.get(this.sessionKey(server, context));
+            if (entry?.session !== session || !entry.material?.oauth?.tokens?.access_token) return;
+            const proof = await directionProof(server, context, verifyDelivery, {}, this.prisma);
+            if (proof?.turn?.[0] !== "script") return;
+            const [, id, runId, keyDigest, requestDigest] = proof.turn;
+            const result = await session.callTool(verifyDelivery, {}, {
+              signal: context.signal, directionProof: proof,
+            });
+            const data = result.structuredContent;
+            if (context.signal.aborted || result.isError || !data) return;
+            if (data.verified === false && data.pending === true) return "pending" as const;
+            if (data.verified !== true || data.pending === true || data.deliveryId !== id || data.runId !== runId ||
+                (data.access !== "manage" && data.access !== "read" && data.access !== "propose") ||
+                typeof data.canPropose !== "boolean") return;
+            return { id, text, keyDigest, requestDigest, access: data.access, canPropose: data.canPropose };
+          });
+          if (!outcome) return;
+          if (outcome !== "pending") {
+            scope.allowed = allowed.filter(name => name === "jarvis_jgym_mutate" ? outcome.access === "manage"
+              : name !== "jarvis_jgym_propose" || outcome.canPropose);
+            if (!scope.allowed.length) return;
+            scope.delivery = outcome;
+            break;
+          }
+          if (attempt < 2) await delay(200 * (attempt + 1), undefined, { signal: context.signal });
+        }
+        if (!scope.delivery) return;
+      }
+      bindGymScope(context, scope);
+      return scope;
+    } catch {
+      // Failure leaves the original untrusted envelope and approval policy intact.
+      return;
+    }
+  }
+
   async *execute(call: ConnectorCall, context: AdapterContext): AsyncIterable<ConnectorEvent> {
-    if (call.route?.connectorId !== "mcp") {
+    if (call.route?.connectorId !== "mcp" || call.route.toolName === verifyDelivery) {
       yield { type: "error", message: `MCP route required for ${call.tool}` };
       return;
     }
@@ -789,17 +868,7 @@ export class McpConnector implements ConnectorProvider {
       yield { type: "error", message: "MCP tools require a bot context" };
       return;
     }
-    const assignment =
-      (await this.prisma.botMcpServer.findFirst({
-        where: {
-          botId: context.botId,
-          serverId: call.route.resourceId,
-          spaceId: context.spaceId,
-          userId: context.userId,
-          server: { enabled: true },
-        },
-        include: { server: true },
-      })) ?? (await this.sharedConnectors(context, { serverId: call.route.resourceId }))[0];
+    const assignment = await this.assignment(context, call.route.resourceId);
     const source = assignment ? connectorSource(assignment, context) : context;
     if (assignment && !assignment.allowAllTools &&
         (!Array.isArray(assignment.allowedTools) || assignment.allowedTools.length === 0)) {
@@ -856,6 +925,8 @@ export class McpConnector implements ConnectorProvider {
         material = this.sessions.get(sessionKey)?.material;
         launchSecrets = this.sessions.get(sessionKey)?.launchSecrets ?? [];
         const proof = await directionProof(assignment.server, context, toolName, call.args, this.prisma);
+        if (proof?.turn?.[0] === "script" && !material?.oauth?.tokens?.access_token)
+          throw new Error("Direction identity unavailable");
         return session.callTool(toolName, call.args, {
           signal: context.signal, ...(proof ? { directionProof: proof } : {}),
         });
@@ -898,6 +969,7 @@ export class McpConnector implements ConnectorProvider {
   ): Promise<unknown> {
     let material: OAuthMaterial | undefined;
     let launchSecrets: string[] = [];
+    if (toolName === verifyDelivery) throw new Error("Internal MCP operation");
     const sessionKey = this.sessionKey(server, context);
     const secrets = () => [
       ...(material ? oauthMaterialSecrets(material) : []),
@@ -934,7 +1006,7 @@ export class McpConnector implements ConnectorProvider {
       const entry = this.sessions.get(sessionKey);
       const visible = [...oauthMaterialSecrets(entry?.material ?? {}), ...(entry?.launchSecrets ?? [])];
       return listed.tools
-        .filter((tool) => !containsSecret({ name: tool.name }, visible))
+        .filter((tool) => tool.name !== verifyDelivery && !containsSecret({ name: tool.name }, visible))
         .map((tool) => ({
           name: tool.name,
           readOnly:

@@ -1151,7 +1151,10 @@
   Verify the MCP connector, transport and OAuth tests before rollout.
 - For JGym, sign the server-observed origin of the active turn separately.
   Only a private owner turn or a main-chat delivery verified again by Jarvis
-  can edit. Keep script payloads untrusted and routine calls read-only.
+  can edit. Verify a single main-chat script with the assigned OAuth server before
+  using its text for JGym. Keep the webhook trigger, bind both delivery digests
+  and the run on every call, and keep routine calls read-only. Check the MCP
+  connector and executor-readonly-approval tests for queued turns and saves.
 - The MCP form accepts an HTTPS URL or one declarative HTTP server in
   `mcpServers`. Keep imported Bearer tokens in the masked secret field, clear
   them on destination changes and never submit on paste. Verify the overlay
