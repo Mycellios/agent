@@ -1,3 +1,3 @@
 ### Added
 
-- A cloud Mico can now help edit a Notepad document in its owner's private chat on a compatible Windows x64 PC. Choose the PC, share one window locally and review each replacement in chat and on the PC. Stop sharing at any time. Access ends after three minutes or a disconnect, and a saved request can be restored as a draft.
+- A cloud Mico can now use the apps on its owner's Windows x64 PC from the private chat. Choose the PC, allow control there once and follow the work in the chat. The Mico can open programs, read windows, press buttons, use shortcuts and type. Actions follow your approval settings. A visible notice on the PC lets you stop at any time, and access ends with the request or after 30 minutes. Mycellios, password managers and Windows security prompts stay out of reach.

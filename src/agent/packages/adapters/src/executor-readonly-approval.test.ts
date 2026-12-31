@@ -1,3 +1,4 @@
+import type { CloudAppWorkerRequest } from "./cloud-app-chat.js";
 import { generateKeyPairSync, hash } from "node:crypto";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -4724,7 +4725,7 @@ describe("an action another Mico asks for, in Never ask", () => {
   });
 });
 
-describe("cloud chat document sharing", () => {
+describe("cloud chat PC control", () => {
   it.each(["routine", "webhook", "workflow"])("never asks for a device for a %s turn, even with a marked run", async trigger => {
     const cloudApps = vi.fn(async () => ({ ok: true as const, data: {} }));
     const f = fixture({
@@ -4753,10 +4754,44 @@ describe("cloud chat document sharing", () => {
     expect(f.results).toMatchObject([...Array(4).fill({ code: "unavailable" }), { ok: true }]);
     expect(cloudApps).toHaveBeenCalledTimes(2);
     expect(cloudApps).toHaveBeenLastCalledWith(expect.objectContaining({
-      runId: "run-1", sourceMessageId: "source-1", action: { op: "windows" },
+      runId: "run-1", sourceMessageId: "source-1", action: { op: "read", call: { op: "windows" } },
     }), expect.any(AbortSignal));
     expect(f.execute).not.toHaveBeenCalled();
     expect(sandbox.boxes.size).toBe(0);
+  });
+
+  const acts = { ref: "@s1111:e1", action: "click" };
+  const turn = (options: Partial<Parameters<typeof fixture>[0]>) => {
+    const cloudApps = vi.fn(async (request: CloudAppWorkerRequest) => ({ ok: true as const, confirmed: true,
+      data: request.action.op === "describe" ? "EXCEL.EXE · Ventas\nbutton · Guardar\nclick" : {} }));
+    const f = fixture({ sourceRole: "user", simulation: new FakeSandboxProvider(), cloudApps,
+      runFields: { clientNonce: "chat-apps:source-1" }, ...options });
+    f.setCalls([{ name: "pc_snapshot", args: { window_id: "w-1" }, executionId: "read" },
+      { name: "pc_act", args: acts, executionId: "act" }]);
+    return { f, sent: () => cloudApps.mock.calls.map(([request]) => request.action).filter(action => action.op === "act") };
+  };
+
+  it("asks in chat by default, naming the button, and does not touch the PC meanwhile", async () => {
+    const { f, sent } = turn({});
+    await f.run();
+    expect(f.results.some(isApprovalPausedResult)).toBe(true);
+    expect(JSON.stringify(f.pauseRunForInput.mock.calls[0])).toContain("EXCEL.EXE · Ventas\\nbutton · Guardar\\nclick");
+    expect(sent()).toEqual([]);
+  });
+
+  it("acts without a card when the owner chose not to be asked, once per recorded action", async () => {
+    const { f, sent } = turn({ skipApprovals: true });
+    await f.run();
+    expect(f.pauseRunForInput).not.toHaveBeenCalled();
+    expect(f.results.at(-1)).toMatchObject({ ok: true, confirmed: true });
+    expect(sent()).toEqual([{ op: "act", effectId: expect.any(String), args: acts }]);
+  });
+
+  it("keeps a blocked tool blocked", async () => {
+    const { f, sent } = turn({ skipApprovals: true, rules: [{ matchKind: "tool", matchValue: "pc_act", effect: "deny" }] });
+    await f.run();
+    expect(f.results.at(-1)).toMatchObject({ error: expect.stringContaining("blocked") });
+    expect(sent()).toEqual([]);
   });
 });
 

@@ -1402,7 +1402,7 @@ it("routes a signed worker request only once, without a generic desktop operatio
   const input: CloudAppWorkerRequest = {
     userId: owner.userId, spaceId: owner.spaceId, botId: "test-bot", runId: "turn",
     threadId: "main", sourceMessageId: "owner-message", leaseOwner: "worker", leaseFence: 4,
-    action: { op: "snapshot", windowId: "w-10" },
+    action: { op: "read", call: { op: "snapshot", windowId: "w-10" } },
   };
   const request = vi.fn(async () => ({ ok: true as const, data: { windowId: "w-10", elements: [] } }));
   mountCloudAppWorker(app, { request }, secret);
@@ -1422,7 +1422,7 @@ it("routes a signed worker request only once, without a generic desktop operatio
     method: "POST", body: invalid,
     headers: { "x-desktop-time": time, "x-desktop-signature": signDesktopRelay(key, time, invalid) },
   })).status).toBe(401);
-  await expect(client({ ...input, action: { op: "windows", app: "other" } } as unknown as CloudAppWorkerRequest, signal)).rejects.toThrow();
+  await expect(client({ ...input, action: { op: "read", call: { op: "shell", command: "whoami" } } } as unknown as CloudAppWorkerRequest, signal)).rejects.toThrow();
   expect(request).toHaveBeenCalledTimes(1);
   const lost = vi.fn(async () => { throw new Error("lost"); });
   await expect(cloudAppClient(url, key, lost)(input, signal)).rejects.toThrow("lost");

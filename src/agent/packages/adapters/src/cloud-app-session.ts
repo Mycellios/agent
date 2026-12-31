@@ -1,7 +1,11 @@
+import { z } from "zod";
 import { parseDesktopAccount } from "../../../../contracts/desktop-executor.js";
+import { appControlRequest } from "./app-control.js";
 
 /** One foreground chat turn. Deliberately separate from DesktopExecutorOperation and any PC binding. */
-export const CLOUD_APP_TTL_MS = 180_000;
+export const CLOUD_APP_TTL_MS = 30 * 60_000;
+/** The owner has to answer on the PC itself within this time. */
+export const CLOUD_APP_CONSENT_MS = 4 * 60_000;
 export const CLOUD_APP_TEXT_LIMIT = 4000;
 export type CloudAppEnd =
   | "revoked"
@@ -14,10 +18,47 @@ export type CloudAppEnd =
 export type CloudAppState = "pending" | "active" | CloudAppEnd;
 export type CloudAppScope = { userId: string; spaceId: string };
 export type CloudAppDevice = { deviceKey: string; name: string };
-export type CloudAppCall =
-  | { op: "windows" }
-  | { op: "snapshot"; windowId: string }
-  | { op: "act"; ref: string; action: "set_value"; text: string };
+/** Everything a local Mico can do with apps, plus opening one and bringing back a minimized window. */
+export const cloudAppCallSchema = z.union([
+  appControlRequest,
+  z.strictObject({
+    op: z.literal("open"),
+    app: z
+      .string()
+      .trim()
+      .min(1)
+      .max(128)
+      .regex(/^\P{Cc}+$/u),
+  }),
+  z.strictObject({ op: z.literal("restore"), windowId: z.string().regex(/^w-\d{1,20}$/) }),
+]);
+export type CloudAppCall = z.infer<typeof cloudAppCallSchema>;
+/** The worker, the API and Desktop derive the same call from what the owner approved. */
+export function cloudAppCall(tool: string, args: Record<string, unknown>) {
+  return cloudAppCallSchema.safeParse(
+    tool === "pc_windows"
+      ? { op: "windows", ...(args.app ? { app: args.app } : {}) }
+      : tool === "pc_snapshot"
+        ? {
+            op: "snapshot",
+            windowId: args.window_id,
+            ...(args.root ? { root: args.root } : {}),
+            ...(args.skeleton === true ? { skeleton: true } : {}),
+          }
+        : args.action === "open_app"
+          ? { op: "open", app: args.text }
+          : args.action === "restore"
+            ? { op: "restore", windowId: args.window_id }
+            : args.keys !== undefined
+              ? { op: "press", windowId: args.window_id, keys: args.keys }
+              : {
+                  op: "act",
+                  ref: args.ref,
+                  action: args.action,
+                  ...(args.text !== undefined ? { text: args.text } : {}),
+                },
+  );
+}
 export type CloudAppBinding = CloudAppScope & {
   sessionId: string;
   runId: string;
@@ -152,28 +193,9 @@ export function parseCloudAppMessage(value: unknown): CloudAppMessage {
   } else if (kind === "close") {
     if (!appEnd(m.reason)) throw invalid();
   } else if (kind === "call") {
-    const { op } = m.call as Record<string, unknown>;
-    const call = object(
-      m.call,
-      op === "windows"
-        ? ["op"]
-        : op === "snapshot"
-          ? ["op", "windowId"]
-          : ["op", "action", "ref", "text"],
-    );
-    if (op === "snapshot") {
-      if (typeof call.windowId !== "string" || !/^w-\d{1,20}$/.test(call.windowId)) throw invalid();
-    } else if (op === "act") {
-      if (typeof call.ref !== "string" || !/^@[a-z0-9]{4,64}:e\d{1,6}$/.test(call.ref))
-        throw invalid();
-      if (
-        call.action !== "set_value" ||
-        typeof call.text !== "string" ||
-        !call.text.length ||
-        call.text.length > CLOUD_APP_TEXT_LIMIT
-      )
-        throw invalid();
-    } else if (op !== "windows") throw invalid();
+    const call = cloudAppCallSchema.safeParse(m.call);
+    if (!call.success) throw invalid();
+    return { ...m, call: call.data } as CloudAppMessage;
   } else throw invalid();
   return value as CloudAppMessage;
 }

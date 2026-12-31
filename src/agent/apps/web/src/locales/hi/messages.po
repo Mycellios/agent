@@ -9567,12 +9567,12 @@ msgid "Checking PC access…"
 msgstr "पीसी का ऐक्सेस जाँचा जा रहा है…"
 
 #: src/pages/shell/cloud-apps.tsx
-msgid "Confirm the Notepad window on your PC."
-msgstr "पीसी पर नोटपैड विंडो की पुष्टि करें।"
+msgid "Allow control on your PC."
+msgstr "अपने PC पर नियंत्रण की अनुमति दें।"
 
 #: src/pages/shell/cloud-apps.tsx
-msgid "PC access active. Review each change in chat."
-msgstr "पीसी का ऐक्सेस चालू है। चैट में हर बदलाव की समीक्षा करें।"
+msgid "Your Mico can use the apps on this PC."
+msgstr "आपका Mico इस PC के ऐप्स का उपयोग कर सकता है।"
 
 #: src/pages/shell/cloud-apps.tsx
 msgid "Expires"
@@ -9587,8 +9587,8 @@ msgid "Use apps on a PC"
 msgstr "पीसी के ऐप इस्तेमाल करें"
 
 #: src/pages/shell/cloud-apps.tsx
-msgid "Your Mico stays in the cloud. Confirm the Notepad window on your PC and review each change in chat."
-msgstr "आपका Mico क्लाउड में ही रहेगा। पीसी पर नोटपैड विंडो की पुष्टि करें और चैट में हर बदलाव की समीक्षा करें।"
+msgid "Your Mico stays in the cloud and uses the apps on your PC. Allow it there when asked."
+msgstr "आपका Mico क्लाउड में रहता है और आपके PC के ऐप्स का उपयोग करता है। पूछे जाने पर वहाँ अनुमति दें।"
 
 #: src/pages/shell/cloud-apps.tsx
 msgid "Windows PC"
@@ -9607,8 +9607,8 @@ msgid "PC unavailable or request unconfirmed. Check chat and choose a PC again."
 msgstr "पीसी उपलब्ध नहीं है या अनुरोध की पुष्टि नहीं हुई है। चैट देखें और फिर से पीसी चुनें।"
 
 #: src/pages/shell/cloud-apps.tsx
-msgid "Notepad request"
-msgstr "नोटपैड के लिए अनुरोध"
+msgid "What should it do?"
+msgstr "इसे क्या करना है?"
 
 #: src/pages/shell/cloud-apps.tsx
 msgid "PC access ended"

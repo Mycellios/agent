@@ -14,33 +14,22 @@ const literal = (s: string) =>
 
 export function localCloudAppsUI(): CloudAppsUI {
   return {
-    async choose(request, windows, signal) {
-      // Windows native message boxes have limited space for choices. Never silently
-      // choose among identically titled documents or truncate the owner's purpose.
-      if (
-        windows.length > 5 ||
-        windows.some((w) => windows.filter((v) => v.title === w.title).length !== 1)
-      )
-        return;
+    async allow(request, signal) {
       signal.throwIfAborted();
       const result = await dialog.showMessageBox({
-        type: "question",
+        type: "warning",
         title: "Mycellios",
-        message: `¿Compartir una ventana del Bloc de notas de ${literal(request.deviceName)} con ${literal(request.botName)}?`,
-        detail: `El título y el texto de la ventana elegida se enviarán al Mico en la nube. Tendrás que aprobar cada cambio en el chat y aquí.\n\nPetición de esta sesión\n${literal(request.prompt)}\n\nEl acceso termina a las ${new Date(request.expiresAt).toLocaleTimeString()}.`,
-        buttons: [
-          "Rechazar",
-          ...windows.map((w) => `Compartir ${literal(w.title).replaceAll("&", "&&")}`),
-        ],
+        message: `¿Dejar que ${literal(request.botName)} controle ${literal(request.deviceName)}?`,
+        detail: `Podrá abrir programas, leer las ventanas, pulsar botones, usar atajos y escribir en tus aplicaciones. Lo que lea se enviará al Mico en la nube. Las acciones siguen tus ajustes de aprobación del chat.\n\nNo puede usar Mycellios, gestores de contraseñas ni avisos de seguridad de Windows.\n\nPetición\n${literal(request.prompt)}\n\nTermina al acabar la petición o, como máximo, a las ${new Date(request.expiresAt).toLocaleTimeString()}. Puedes pulsar Detener en cualquier momento.`,
+        buttons: ["Rechazar", "Permitir control"],
         defaultId: 0,
         cancelId: 0,
         noLink: true,
         signal,
       });
-      signal.throwIfAborted();
-      return windows[result.response - 1];
+      return !signal.aborted && result.response === 1;
     },
-    async indicate(request, window, stop, lifetime) {
+    async indicate(request, stop, lifetime) {
       const area = screen.getPrimaryDisplay().workArea;
       const width = Math.min(400, area.width);
       const panel = new BrowserWindow({
@@ -78,7 +67,7 @@ export function localCloudAppsUI(): CloudAppsUI {
       });
       const html = `<!doctype html><html lang="es"><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'"><style>
       *{box-sizing:border-box}body{margin:0;padding:12px;background:#101714;color:#f7f6f2;font:14px system-ui;display:flex;align-items:center;gap:12px}div{min-width:0;flex:1}strong,span{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}span{color:#c6d2cb}a{display:flex;align-items:center;min-height:44px;background:#942f29;color:white;border-radius:10px;padding:12px;text-decoration:none}a:focus-visible{outline:3px solid white}a:hover{background:#ae3932}</style>
-      <div><strong>${escapeHTML(request.botName)} · Nube</strong><span>${escapeHTML(window.title)}</span><span>Hasta las ${escapeHTML(new Date(request.expiresAt).toLocaleTimeString())}</span></div><a href="${stopURL}">Detener</a></html>`;
+      <div><strong>${escapeHTML(request.botName)} · Nube</strong><span>Controla este PC</span><span>Hasta las ${escapeHTML(new Date(request.expiresAt).toLocaleTimeString())}</span></div><a href="${stopURL}">Detener</a></html>`;
       const close = () => {
         closing = true;
         if (!panel.isDestroyed()) panel.destroy();
@@ -95,25 +84,7 @@ export function localCloudAppsUI(): CloudAppsUI {
         close();
         throw error;
       }
-      return {
-        close,
-        async confirm(before, after, signal) {
-          signal.throwIfAborted();
-          // An independent native prompt keeps the indicator and its Stop button usable.
-          const result = await dialog.showMessageBox({
-            title: "Mycellios",
-            type: "question",
-            message: `¿Reemplazar el texto de ${literal(window.title)}?`,
-            detail: `Texto actual\n${literal(before)}\n\nTexto nuevo\n${literal(after)}`,
-            buttons: ["Rechazar", "Reemplazar una vez"],
-            defaultId: 0,
-            cancelId: 0,
-            noLink: true,
-            signal,
-          });
-          return !signal.aborted && result.response === 1;
-        },
-      };
+      return { close };
     },
   };
 }

@@ -9565,12 +9565,12 @@ msgid "Checking PC access…"
 msgstr "בודקים את הגישה למחשב…"
 
 #: src/pages/shell/cloud-apps.tsx
-msgid "Confirm the Notepad window on your PC."
-msgstr "יש לאשר את חלון פנקס הרשימות במחשב."
+msgid "Allow control on your PC."
+msgstr "אשרו את השליטה במחשב שלכם."
 
 #: src/pages/shell/cloud-apps.tsx
-msgid "PC access active. Review each change in chat."
-msgstr "הגישה למחשב פעילה. יש לבדוק כל שינוי בצ׳אט."
+msgid "Your Mico can use the apps on this PC."
+msgstr "ה-Mico שלכם יכול להשתמש באפליקציות במחשב הזה."
 
 #: src/pages/shell/cloud-apps.tsx
 msgid "Expires"
@@ -9585,8 +9585,8 @@ msgid "Use apps on a PC"
 msgstr "שימוש באפליקציות במחשב"
 
 #: src/pages/shell/cloud-apps.tsx
-msgid "Your Mico stays in the cloud. Confirm the Notepad window on your PC and review each change in chat."
-msgstr "ה־Mico נשאר בענן. יש לאשר את חלון פנקס הרשימות במחשב ולבדוק כל שינוי בצ׳אט."
+msgid "Your Mico stays in the cloud and uses the apps on your PC. Allow it there when asked."
+msgstr "ה-Mico שלכם נשאר בענן ומשתמש באפליקציות במחשב שלכם. אשרו זאת במחשב כשתתבקשו."
 
 #: src/pages/shell/cloud-apps.tsx
 msgid "Windows PC"
@@ -9605,8 +9605,8 @@ msgid "PC unavailable or request unconfirmed. Check chat and choose a PC again."
 msgstr "המחשב לא זמין או שהבקשה לא אושרה. יש לבדוק את הצ׳אט ולבחור שוב מחשב."
 
 #: src/pages/shell/cloud-apps.tsx
-msgid "Notepad request"
-msgstr "בקשה לפנקס הרשימות"
+msgid "What should it do?"
+msgstr "מה עליו לעשות?"
 
 #: src/pages/shell/cloud-apps.tsx
 msgid "PC access ended"

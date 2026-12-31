@@ -9764,12 +9764,12 @@ msgid "Checking PC access…"
 msgstr "PC へのアクセスを確認中…"
 
 #: src/pages/shell/cloud-apps.tsx
-msgid "Confirm the Notepad window on your PC."
-msgstr "PC でメモ帳のウィンドウを確認してください。"
+msgid "Allow control on your PC."
+msgstr "PC で操作を許可してください。"
 
 #: src/pages/shell/cloud-apps.tsx
-msgid "PC access active. Review each change in chat."
-msgstr "PC にアクセス中です。チャットで変更を一つずつ確認してください。"
+msgid "Your Mico can use the apps on this PC."
+msgstr "Mico はこの PC のアプリを使用できます。"
 
 #: src/pages/shell/cloud-apps.tsx
 msgid "Expires"
@@ -9784,8 +9784,8 @@ msgid "Use apps on a PC"
 msgstr "PC のアプリを使う"
 
 #: src/pages/shell/cloud-apps.tsx
-msgid "Your Mico stays in the cloud. Confirm the Notepad window on your PC and review each change in chat."
-msgstr "Mico はクラウドで動作し続けます。PC でメモ帳のウィンドウを確認し、チャットで変更を一つずつ確認してください。"
+msgid "Your Mico stays in the cloud and uses the apps on your PC. Allow it there when asked."
+msgstr "Mico はクラウドに残ったまま、PC のアプリを使用します。確認が表示されたら PC で許可してください。"
 
 #: src/pages/shell/cloud-apps.tsx
 msgid "Windows PC"
@@ -9804,8 +9804,8 @@ msgid "PC unavailable or request unconfirmed. Check chat and choose a PC again."
 msgstr "PC が利用できないか、リクエストが未確認です。チャットを確認して PC を選び直してください。"
 
 #: src/pages/shell/cloud-apps.tsx
-msgid "Notepad request"
-msgstr "メモ帳へのリクエスト"
+msgid "What should it do?"
+msgstr "何をしますか？"
 
 #: src/pages/shell/cloud-apps.tsx
 msgid "PC access ended"

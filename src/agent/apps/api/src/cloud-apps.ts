@@ -7,7 +7,9 @@ import type { Hono } from "hono";
 import { z } from "zod";
 import {
   CLOUD_APP_TTL_MS,
+  cloudAppCall,
   type CloudAppBinding,
+  type CloudAppCall,
   type CloudAppEnd,
   type CloudAppRelay,
   type CloudAppState,
@@ -17,6 +19,8 @@ import {
   CLOUD_APP_SIGNATURE_CONTEXT,
   appUnavailable,
   cloudAppEnvelope,
+  pcActionDetail,
+  rememberPcElements,
   type CloudAppClient,
   type CloudAppWorkerRequest,
 } from "../../../packages/adapters/src/cloud-app-chat.js";
@@ -62,8 +66,8 @@ type Live = {
   release: () => void;
   deadline?: NodeJS.Timeout;
   watcher?: NodeJS.Timeout;
-  windowId?: string;
-  ref?: string;
+  /** What the Mico read, by window and element. Lives and ends with the grant. */
+  known: Map<string, string>;
   dispatched: Set<string>;
   busy: boolean;
 };
@@ -106,28 +110,8 @@ export function isCloudChat(
   );
 }
 
-// The device returns per-session aliases, never Windows handles or native element IDs.
-const windowId = z.string().regex(/^w-\d{1,20}$/);
-const windowList = z.tuple([
-  z.strictObject({
-    id: windowId,
-    app: z.string().regex(/^notepad(?:\.exe)?$/i),
-    title: z.string().min(1).max(200),
-  }),
-]);
-const projection = z.strictObject({
-  windowId,
-  elements: z
-    .array(
-      z.strictObject({
-        ref: z.string().regex(/^@[a-z0-9]{4,64}:e\d{1,6}$/),
-        role: z.literal("document"),
-        value: z.string().max(4000),
-        actions: z.tuple([z.literal("set_value")]),
-      }),
-    )
-    .max(1),
-});
+/** Largest PC reply handed to the model. Desktop already bounds one window to less. */
+const MAX_REPLY_BYTES = 96 * 1024;
 
 /** Receipts survive a restart for the owner's draft. Grants, references and approvals do not. */
 export class CloudAppSessions {
@@ -245,6 +229,7 @@ export class CloudAppSessions {
           }),
           release,
           abort: new AbortController(),
+          known: new Map(),
           dispatched: new Set(),
           busy: false,
         };
@@ -400,7 +385,14 @@ export class CloudAppSessions {
 
   readonly request: CloudAppClient = async (request, signal) => {
     const live = this.live.get(request.runId);
-    if (!this.relay || !live || live.busy || signal.aborted) return appUnavailable();
+    if (!this.relay || !live || signal.aborted) return appUnavailable();
+    if (live.busy)
+      return {
+        ok: false,
+        code: "busy",
+        error: "Another action is running on the PC. Nothing was done. Call again when it ends.",
+        retry: "safe",
+      };
     const b = live.binding;
     if (
       request.userId !== b.userId ||
@@ -418,16 +410,19 @@ export class CloudAppSessions {
       if (action.op === "ready") await live.ready;
       if (live.state !== "active" || !(await this.valid(live, request))) return appUnavailable();
       if (action.op === "ready") return { ok: true, data: { deviceName: live.deviceName } };
-      if (action.op === "canPropose" || action.op === "act") {
-        if (live.ref !== action.ref)
-          return {
-            ok: false,
-            code: "stale_ref",
-            error: "Read the window again.",
-            newSnapshot: true,
-          };
-        if (action.op === "canPropose") return { ok: true, data: null };
-        const { effectId, ref, text } = action;
+      if (action.op === "describe") {
+        return cloudAppCall("pc_act", action.args).success
+          ? { ok: true, data: pcActionDetail(action.args, live.known) }
+          : {
+              ok: false,
+              code: "INVALID_ARGS",
+              error: "Invalid pc_act arguments. Nothing was done.",
+            };
+      }
+      let call: CloudAppCall;
+      if (action.op === "act") {
+        const { effectId, args } = action;
+        const parsed = cloudAppCall("pc_act", args);
         const claimed = await runAsTenant(b, () =>
           this.deps.prisma.externalEffect.findFirst({
             where: {
@@ -436,24 +431,25 @@ export class CloudAppSessions {
               runId: b.runId,
               spaceId: b.spaceId,
               status: "executing",
-              request: { equals: { ref, text, action: "set_value" } },
+              request: { equals: args as Prisma.InputJsonObject },
             },
             select: { id: true },
           }),
         );
-        if (!claimed || live.dispatched.has(effectId) || !(await this.valid(live, request)))
+        if (
+          !parsed.success ||
+          !claimed ||
+          live.dispatched.has(effectId) ||
+          !(await this.valid(live, request))
+        )
           return appUnavailable();
         live.dispatched.add(effectId);
-        live.ref = undefined;
+        call = parsed.data;
+      } else {
+        call = action.call;
+        // Reading never needs a recorded action, so it can never carry one.
+        if (call.op !== "windows" && call.op !== "snapshot") return appUnavailable();
       }
-      if (action.op === "snapshot") {
-        live.ref = undefined;
-        if (!live.windowId || live.windowId !== action.windowId) return appUnavailable();
-      }
-      const call =
-        action.op === "act"
-          ? { op: action.op, ref: action.ref, text: action.text, action: action.action }
-          : action;
       const reply = await this.relay.cloudAppRequest(
         live.actor,
         { ...b, kind: "call", call },
@@ -461,34 +457,19 @@ export class CloudAppSessions {
         (reason) => void this.end(live, reason),
       );
       if (!reply.ok && reply.ended) await this.end(live, reply.ended);
-      if (!(await this.valid(live, request))) return appUnavailable();
-      if (action.op === "windows" && reply.ok) {
-        const [window] = windowList.parse(reply.data);
-        if (live.windowId && live.windowId !== window.id) throw new Error("Desktop window changed");
-        live.windowId = window.id;
-        return { ok: true, data: [window] };
-      }
-      if (action.op === "snapshot" && reply.ok) {
-        const tree = projection.parse(reply.data);
-        if (tree.windowId !== live.windowId) throw new Error("Desktop window changed");
-        live.ref = tree.elements[0]?.ref;
-        return { ok: true, data: tree };
-      }
-      if (action.op === "act" && (!reply.ok || reply.confirmed !== true)) {
-        // A lost or unverified acknowledgement is not permission to apply the edit twice.
-        const ended = !reply.ok && reply.code === "DECLINED" ? "declined" : "unavailable";
-        await this.end(live, ended);
-        return {
-          ok: false,
-          ended,
-          code: "unconfirmed",
-          error: "Check the document on the PC before doing anything else.",
-          retry: "unsafe",
-        };
-      }
-      return reply.ok
-        ? { ok: true, confirmed: true, data: { verified: true } }
-        : { ok: false, code: "unavailable", error: "The selected document could not be verified." };
+      if (!(await this.valid(live, request)))
+        return action.op === "act"
+          ? {
+              ...appUnavailable(),
+              error:
+                "The PC session ended during this action. Ask the owner to check the PC. Do not repeat it.",
+              retry: "unsafe",
+            }
+          : appUnavailable();
+      if (Buffer.byteLength(JSON.stringify(reply)) > MAX_REPLY_BYTES)
+        return { ok: false, code: "TOO_LARGE", error: "The PC returned too much content." };
+      if (action.op === "read" && reply.ok) rememberPcElements(live.known, reply.data);
+      return reply;
     } catch {
       await this.end(live, "disconnected");
       return appUnavailable();
@@ -539,7 +520,6 @@ export class CloudAppSessions {
     live.release();
     clearTimeout(live.deadline);
     clearTimeout(live.watcher);
-    live.ref = undefined;
     this.live.delete(b.runId);
     const notice = this.relay
       ?.cloudAppRequest(
@@ -585,7 +565,7 @@ export function mountCloudAppWorker(
   const key = desktopRelayKey(secret);
   app.post("/api/desktop-relay/internal/cloud-apps", async (c) => {
     c.header("cache-control", "no-store");
-    const body = await readBoundedBody(c.req.raw, 32 * 1024);
+    const body = await readBoundedBody(c.req.raw, 96 * 1024);
     if (
       body === null ||
       !verifyDesktopRelay(

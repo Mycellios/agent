@@ -8,6 +8,7 @@ import path from "node:path";
 import type { AdapterContext, AgentRuntime, ComputerRef } from "@mycellios/adapter-kit";
 import type { NativeScreenRequest, NativeScreenResult } from "@mycellios/contracts";
 import { DESKTOP_WORKSPACE_REPORT_LIMIT } from "../../../../contracts/desktop-executor.js";
+import type { AppControlRequest } from "./app-control.js";
 import { AppControlRunner } from "./app-control-runner.js";
 import { DesktopAgentHost } from "./desktop-agent-host.js";
 import { safeNativeCommandError } from "./native-command-journal.js";
@@ -1126,9 +1127,8 @@ export async function startHostComputerServer(options: {
       cloudLease = lease;
       return {
         signal: lease.signal,
-        windows: () => appControl.localWindows(lease.signal),
-        snapshot: (windowId: string) => appControl.run({ op: "snapshot", windowId }, lease.signal),
-        setValue: (ref: string, text: string) => appControl.run({ op: "act", ref, action: "set_value", text }, lease.signal),
+        run: (request: AppControlRequest) => appControl.run(request, lease.signal),
+        restore: (windowId: string) => appControl.restore(windowId, lease.signal),
         release() {
           lease.abort();
           if (cloudLease === lease) cloudLease = undefined;

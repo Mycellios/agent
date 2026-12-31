@@ -9566,12 +9566,12 @@ msgid "Checking PC access…"
 msgstr "PC erişimi kontrol ediliyor…"
 
 #: src/pages/shell/cloud-apps.tsx
-msgid "Confirm the Notepad window on your PC."
-msgstr "PC’nizde Not Defteri penceresini onaylayın."
+msgid "Allow control on your PC."
+msgstr "Bilgisayarınızda denetime izin verin."
 
 #: src/pages/shell/cloud-apps.tsx
-msgid "PC access active. Review each change in chat."
-msgstr "PC erişimi etkin. Her değişikliği sohbette inceleyin."
+msgid "Your Mico can use the apps on this PC."
+msgstr "Mico'nuz bu bilgisayardaki uygulamaları kullanabilir."
 
 #: src/pages/shell/cloud-apps.tsx
 msgid "Expires"
@@ -9586,8 +9586,8 @@ msgid "Use apps on a PC"
 msgstr "PC uygulamalarını kullan"
 
 #: src/pages/shell/cloud-apps.tsx
-msgid "Your Mico stays in the cloud. Confirm the Notepad window on your PC and review each change in chat."
-msgstr "Mico’nuz bulutta kalır. PC’nizde Not Defteri penceresini onaylayın ve her değişikliği sohbette inceleyin."
+msgid "Your Mico stays in the cloud and uses the apps on your PC. Allow it there when asked."
+msgstr "Mico'nuz bulutta kalır ve bilgisayarınızdaki uygulamaları kullanır. Sorulduğunda orada izin verin."
 
 #: src/pages/shell/cloud-apps.tsx
 msgid "Windows PC"
@@ -9606,8 +9606,8 @@ msgid "PC unavailable or request unconfirmed. Check chat and choose a PC again."
 msgstr "PC kullanılamıyor veya istek onaylanmadı. Sohbeti kontrol edip yeniden PC seçin."
 
 #: src/pages/shell/cloud-apps.tsx
-msgid "Notepad request"
-msgstr "Not Defteri isteği"
+msgid "What should it do?"
+msgstr "Ne yapmasını istersiniz?"
 
 #: src/pages/shell/cloud-apps.tsx
 msgid "PC access ended"

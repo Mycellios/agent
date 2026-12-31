@@ -3,9 +3,11 @@ import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createCloudApps, type CloudAppsUI } from "./cloud-app-controller.js";
 import type { CloudAppCall, CloudAppMessage } from "../../../packages/adapters/src/cloud-app-session.js";
+import type { AppControlResult } from "../../../packages/adapters/src/app-control.js";
+import { parseStartApps, startAppOpener } from "./start-apps.js";
 import { computerConsentScope, prepareHostComputer } from "./host-computer.js";
 
 describe("desktop local computer consent", () => {
@@ -213,121 +215,105 @@ it("normalizes the server path and does not bind permission to a transient sessi
   expect(computerConsentScope("https://example.test/other",nextSession)).not.toBe(scope);
 });
 
-describe("one local document for a cloud chat turn", () => {
-  function fixture(confirm: NonNullable<Awaited<ReturnType<CloudAppsUI["indicate"]>>>["confirm"]) {
+describe("a cloud chat turn on the whole PC", () => {
+  function fixture(allow: CloudAppsUI["allow"] = async () => true) {
     const auth = new AbortController();
     const binding = { userId: "owner", spaceId: "personal", botId: "mico", threadId: "chat",
       sourceMessageId: "owner-turn", runId: "run", deviceKey: "pc", sessionId: "one", expiresAt: Date.now() + 60_000 };
-    const open: CloudAppMessage = { ...binding, kind: "open", botName: "Mico", deviceName: "PC", prompt: "Edit my note" };
-    const chosen = { id: "w-2", pid: 10, title: "Note", app: "Notepad.exe" };
-    const current = { ...chosen };
-    const snapshotOwner = { id: chosen.id, title: chosen.title };
-    const fields: { states?: string[]; value: string; id: string } = { value: "old", id: "RichEditBox" };
-    const writes: string[] = [];
+    const open: CloudAppMessage = { ...binding, kind: "open", botName: "Mico", deviceName: "PC", prompt: "Do my work" };
+    const enabled = { value: true };
+    const close = vi.fn();
+    const revoked = vi.fn();
+    let stop!: () => void;
+    const run = vi.fn(async (request: { op: string }): Promise<AppControlResult> => request.op === "snapshot"
+      ? { ok: true, data: { app: "EXCEL.EXE", snapshot_id: "s1111", tree: { role: "window", children: [
+          { role: "button", name: "Save", ref_id: "@s1111:e1" },
+          { role: "textfield", name: "PIN", states: ["secure"], value: "1234", ref_id: "@s1111:e2" }] } } }
+      : { ok: true, confirmed: true, data: {} });
+    const restore = vi.fn(async (): Promise<AppControlResult> => ({ ok: true, confirmed: true, data: {} }));
+    const openApp = vi.fn(async () => ({ ok: true as const, data: {} }));
     const ctl = createCloudApps({
-      appControl: () => ({ available: true, enabled: true }), isEnabled: () => true,
-      acquireCloudApps: () => ({
-        release: () => auth.abort(), signal: auth.signal,
-        windows: async () => [{ ...chosen, title: "Other" }, current],
-        snapshot: async () => ({ ok: true, data: { app: chosen.app, window: snapshotOwner, complete: true, snapshot_id: "s1111",
-          tree: { role: "window", name: current.title, children: [{ role: "group", children: [{
-            role: "textfield", states: fields.states, native_id: { kind: "automation_id", value: fields.id },
-            available_actions: ["SetValue"], value: fields.value, ref_id: "@s1111:e1",
-          }] }] } } }),
-        setValue: async (_ref, text) => { writes.push(text); fields.value = text; return { ok: true, confirmed: true, data: {} }; },
-      }),
-    }, { choose: async (_open, windows) => windows[1], indicate: async () => ({ close() {}, confirm }) });
+      appControl: () => ({ available: true, enabled: enabled.value }), isEnabled: () => true,
+      acquireCloudApps: () => ({ release: () => auth.abort(), signal: auth.signal, run, restore }),
+    }, { allow, indicate: async (_open, end) => { stop = end; return { close }; } }, openApp);
     const lifetime = new AbortController();
-    const handle = (message: CloudAppMessage) => ctl.handle(message, lifetime.signal, () => {});
+    const handle = (message: CloudAppMessage) => ctl.handle(message, lifetime.signal, revoked);
     const call = (arg: CloudAppCall) => handle({ ...binding, kind: "call", call: arg });
-    async function select() {
-      expect(await handle(open)).toMatchObject({ ok: true, confirmed: true });
-      const list = await call({ op: "windows" });
-      expect(list).toMatchObject({ ok: true, data: [{ app: chosen.app, title: "Note" }] });
-      const rows = (list.ok && list.data) as { id: string }[];
-      return rows[0]!.id;
-    }
-    async function field(id: string) {
-      const read = await call({ op: "snapshot", windowId: id });
-      return ((read.ok && read.data) as { elements: { ref: string }[] }).elements[0]!.ref;
-    }
-    return { call, select, field, writes, fields, current, snapshotOwner, lifetime, handle, open };
+    return { call, handle, open, run, restore, openApp, enabled, close, revoked, lifetime, auth, stop: () => stop() };
   }
+  const click = { op: "act", action: "click", ref: "@s1111:e1" } as const;
 
-  it("exposes only the selected document, consumes a proposal once and confirms exact text", async () => {
-    const f = fixture(async (before, after) => before === "old" && after === "new");
-    try {
-      const id = await f.select();
-      expect(await f.call({ op: "snapshot", windowId: "w-2" })).toMatchObject({ ok: false });
-      const button = await f.field(id);
-      // @ts-expect-error Simulate an unexpected action even though it is absent from the wire format.
-      expect(await f.call({ op: "act", action: "click", ref: button })).toMatchObject({ ok: false });
-      const proposal = await f.field(id);
-      expect(await f.call({ op: "act", action: "set_value", text: "different", ref: proposal })).toMatchObject({ ok: false });
-      expect(f.writes).toEqual([]);
-      const ref = await f.field(id);
-      expect(await f.call({ op: "act", action: "set_value", text: "new", ref })).toMatchObject({ ok: true, confirmed: true });
-      expect(await f.call({ op: "act", action: "set_value", text: "new", ref })).toMatchObject({ ok: false });
-      expect(f.writes).toEqual(["new"]);
-      f.fields.id = "SearchBox";
-      expect(await f.call({ op: "snapshot", windowId: id })).toMatchObject({ data: { elements: [] } });
-      f.fields.id = "RichEditBox";
-      f.fields.states = ["secure"];
-      expect(await f.call({ op: "snapshot", windowId: id })).toMatchObject({ data: { elements: [] } });
-    } finally { f.lifetime.abort(); }
-  });
-
-  it("rejects a second Space and a replaced document while approval is open", async () => {
-    let release!: (approved: boolean) => void;
-    let prompt!: () => void;
-    const prompted = new Promise<void>(resolve => { prompt = resolve; });
-    const f = fixture(async () => { prompt(); return new Promise<boolean>(resolve => { release = resolve; }); });
-    try {
-      const id = await f.select();
-      expect(await f.handle({ ...f.open, spaceId: "other" })).toMatchObject({ ok: false });
-      const ref = await f.field(id);
-      const pending = f.call({ op: "act", action: "set_value", ref, text: "new" });
-      await prompted;
-      f.current.pid++;
-      release(true);
-      expect(await pending).toMatchObject({ ok: false });
-      expect(f.writes).toEqual([]);
-    } finally { f.lifetime.abort(); }
-  });
-
-  it("refuses a snapshot from another window with the same title both before and after approval", async () => {
-    const f = fixture(async () => { f.snapshotOwner.id = "w-7"; return true; });
-    try {
-      const id = await f.select();
-      const ref = await f.field(id);
-      expect(await f.call({ op: "act", action: "set_value", ref, text: "new" })).toMatchObject({ ok: false, code: "STALE_REF" });
-      expect(await f.call({ op: "snapshot", windowId: id })).toMatchObject({ data: { elements: [] } });
-      expect(f.writes).toEqual([]);
-    } finally { f.lifetime.abort(); }
-  });
-
-  it("does not overwrite a local edit made during the native confirmation", async () => {
-    const f = fixture(async () => { f.fields.value = "changed by the owner"; return true; });
-    try {
-      const ref = await f.field(await f.select());
-      expect(await f.call({ op: "act", action: "set_value", ref, text: "new" })).toMatchObject({ ok: false, code: "STALE_REF" });
-      expect(f.writes).toEqual([]);
-    } finally { f.lifetime.abort(); }
-  });
-
-  it("aborts the local confirmation on channel loss and invalidates every reference", async () => {
-    let prompt!: () => void;
-    const prompted = new Promise<void>(resolve => { prompt = resolve; });
-    const f = fixture(async (_before, _after, signal) => {
-      prompt();
-      return new Promise<boolean>(resolve => signal.addEventListener("abort", () => resolve(false), { once: true }));
-    });
-    const ref = await f.field(await f.select());
-    const pending = f.call({ op: "act", action: "set_value", ref, text: "new" });
-    await prompted;
+  it("reads, acts, presses keys, opens and restores after one confirmation", async () => {
+    const f = fixture();
+    expect(await f.call({ op: "windows" })).toMatchObject({ ok: false, code: "SESSION_CLOSED" });
+    expect(await f.handle(f.open)).toMatchObject({ ok: true, confirmed: true });
+    expect(await f.call({ op: "windows" })).toMatchObject({ ok: true });
+    // Only what this session read can be acted on.
+    expect(await f.call(click)).toMatchObject({ ok: false, code: "STALE_REF" });
+    const read = await f.call({ op: "snapshot", windowId: "w-2" });
+    expect(read).toMatchObject({ ok: true, data: { app: "EXCEL.EXE" } });
+    expect(JSON.stringify(read)).not.toContain("1234");
+    expect(await f.call(click)).toMatchObject({ ok: true, confirmed: true });
+    expect(await f.call({ op: "press", windowId: "w-2", keys: "ctrl+s" })).toMatchObject({ ok: true });
+    expect(await f.call({ op: "open", app: "Excel" })).toMatchObject({ ok: true });
+    expect(await f.call({ op: "restore", windowId: "w-3" })).toMatchObject({ ok: true });
+    expect(f.run.mock.calls.map(([request]) => request.op)).toEqual(["windows", "snapshot", "act", "press"]);
+    expect(f.openApp).toHaveBeenCalledWith("Excel", expect.any(AbortSignal));
+    expect(f.restore).toHaveBeenCalledWith("w-3");
     f.lifetime.abort();
-    expect(await pending).toMatchObject({ ok: false });
+  });
+
+  it("touches nothing when the owner declines on the PC", async () => {
+    const f = fixture(async () => false);
+    expect(await f.handle(f.open)).toMatchObject({ ok: false, ended: "declined" });
     expect(await f.call({ op: "windows" })).toMatchObject({ ok: false });
-    expect(f.writes).toEqual([]);
+    expect(f.run).not.toHaveBeenCalled();
+    expect(f.auth.signal.aborted).toBe(true);
+  });
+
+  it.each(["indicator", "setting", "chat", "host"] as const)("ends at once from the %s", async source => {
+    const f = fixture();
+    await f.handle(f.open);
+    expect(await f.handle({ ...f.open, spaceId: "other", sessionId: "two" })).toMatchObject({ ok: false });
+    if (source === "indicator") f.stop();
+    if (source === "setting") f.enabled.value = false;
+    if (source === "chat") f.lifetime.abort();
+    if (source === "host") f.auth.abort();
+    expect(await f.call({ op: "windows" })).toMatchObject({ ok: false });
+    expect(f.run).not.toHaveBeenCalled();
+    expect(f.close).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not report an action as done when Stop arrives during it, nor when the driver gives no answer", async () => {
+    const f = fixture();
+    await f.handle(f.open);
+    await f.call({ op: "snapshot", windowId: "w-2" });
+    f.run.mockRejectedValueOnce(new Error("timeout"));
+    expect(await f.call(click)).toMatchObject({ ok: false, code: "UNCERTAIN", retry: "unsafe" });
+    f.run.mockImplementationOnce(async () => { f.stop(); return { ok: true, confirmed: true, data: {} }; });
+    expect(await f.call(click)).toMatchObject({ ok: false, code: "SESSION_CLOSED" });
+    expect(f.revoked).toHaveBeenCalledExactlyOnceWith("revoked");
+  });
+});
+
+describe("opening an app from the Start menu", () => {
+  const listed = parseStartApps(`\uFEFF${JSON.stringify([
+    { Name: "Excel", AppID: "Microsoft.Office.EXCEL.EXE.15" }, { Name: "Paint", AppID: "Microsoft.Paint_8wekyb3d8bbwe!App" },
+    { Name: "Calculadora", AppID: "calc" }, { Name: "Café Uno", AppID: "one" }, { Name: "Café Dos", AppID: "two" },
+    { Name: "1Password", AppID: "x" }, { Name: "Contraseñas", AppID: "{6D80}\\KeePass\\KeePass.exe" }, { Name: "", AppID: "y" }])}`);
+  const signal = new AbortController().signal;
+  it("opens only one unambiguous listed app, never a password manager", async () => {
+    const launch = vi.fn(async () => {});
+    const open = startAppOpener(async () => listed, launch);
+    expect(await open("excel.exe", signal)).toMatchObject({ ok: true, confirmed: false });
+    expect(await open("calcu", signal)).toMatchObject({ ok: true });
+    expect(await open("cafe", signal)).toMatchObject({ ok: false, code: "AMBIGUOUS_APP" });
+    for (const name of ["1Password", "Contraseñas", "C:\\tool.exe & calc"])
+      expect(await open(name, signal)).toMatchObject({ ok: false, code: "APP_NOT_FOUND" });
+    expect(launch.mock.calls).toEqual([[listed[0]], [listed[2]]]);
+  });
+  it("accepts a Start menu with a single app", () => {
+    expect(parseStartApps('{"Name":"Paint","AppID":"p"}')).toEqual([{ name: "Paint", id: "p" }]);
+    expect(parseStartApps("")).toEqual([]);
   });
 });

@@ -69,7 +69,7 @@ it("keeps a cloud document lease exclusive and invalidates it immediately on loc
   server.setAppControlAllowed(true);
   const next = server.acquireCloudApps()!;
   first.release();
-  await expect(first.windows()).rejects.toMatchObject({ name: "AbortError" });
+  await expect(first.run({ op: "windows" })).rejects.toMatchObject({ name: "AbortError" });
   expect(next.signal.aborted).toBe(false);
   expect(server.acquireCloudApps()).toBeUndefined();
   server.setEnabled(false, false);

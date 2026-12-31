@@ -22942,12 +22942,12 @@ msgid "Checking PC access…"
 msgstr "Comprobando el acceso al PC…"
 
 #: src/pages/shell/cloud-apps.tsx
-msgid "Confirm the Notepad window on your PC."
-msgstr "Confirma la ventana del Bloc de notas en tu PC."
+msgid "Allow control on your PC."
+msgstr "Permite el control en tu PC."
 
 #: src/pages/shell/cloud-apps.tsx
-msgid "PC access active. Review each change in chat."
-msgstr "Acceso al PC activo. Revisa cada cambio en el chat."
+msgid "Your Mico can use the apps on this PC."
+msgstr "Tu Mico puede usar las apps de este PC."
 
 #: src/pages/shell/cloud-apps.tsx
 msgid "Expires"
@@ -22962,8 +22962,8 @@ msgid "Use apps on a PC"
 msgstr "Usar apps de un PC"
 
 #: src/pages/shell/cloud-apps.tsx
-msgid "Your Mico stays in the cloud. Confirm the Notepad window on your PC and review each change in chat."
-msgstr "Tu Mico sigue en la nube. Confirma la ventana del Bloc de notas en tu PC y revisa cada cambio en el chat."
+msgid "Your Mico stays in the cloud and uses the apps on your PC. Allow it there when asked."
+msgstr "Tu Mico sigue en la nube y usa las apps de tu PC. Permítelo allí cuando te lo pida."
 
 #: src/pages/shell/cloud-apps.tsx
 msgid "Windows PC"
@@ -22982,8 +22982,8 @@ msgid "PC unavailable or request unconfirmed. Check chat and choose a PC again."
 msgstr "El PC no está disponible o falta confirmar el envío. Revisa el chat y vuelve a elegir un PC."
 
 #: src/pages/shell/cloud-apps.tsx
-msgid "Notepad request"
-msgstr "Petición para el Bloc de notas"
+msgid "What should it do?"
+msgstr "¿Qué quieres que haga?"
 
 #: src/pages/shell/cloud-apps.tsx
 msgid "PC access ended"

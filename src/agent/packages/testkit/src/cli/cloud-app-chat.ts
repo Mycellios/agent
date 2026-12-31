@@ -5,10 +5,11 @@ import { createHash, randomUUID } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
 import type { PrismaClient } from "@mycellios/db";
 import { createCloudApps } from "../../../../apps/desktop/src/cloud-app-controller.js";
+import { startAppOpener } from "../../../../apps/desktop/src/start-apps.js";
 import { AppControlRunner } from "../../../adapters/src/app-control-runner.js";
 import { desktopDeviceKey } from "../../../adapters/src/desktop-relay.js";
 import { parseCloudAppFrame, type CloudAppState } from "../../../adapters/src/cloud-app-session.js";
-import { replacement, result, type SimulatedPcChat } from "./simulated-pc-chat.js";
+import { result, type SimulatedPcChat } from "./simulated-pc-chat.js";
 
 type Fixture = Omit<SimulatedPcChat, "pc" | "db"> & {
   db: PrismaClient;
@@ -40,10 +41,16 @@ export async function exerciseCloudChat({
   await db.computer.update({ where: { id: computerId }, data: { kind: "docker" } });
   await db.userActionAutoReviewPreference.upsert({
     where: { userId },
-    create: { userId, skipApprovals: true },
-    update: { skipApprovals: true },
+    create: { userId, skipApprovals: false },
+    update: { skipApprovals: false },
   });
-  const prompt = `En la ventana elegida del Bloc de notas, reemplaza el texto por «${replacement}».`;
+  const askFirst = (ask: boolean) =>
+    db.userActionAutoReviewPreference.update({
+      where: { userId },
+      data: { skipApprovals: !ask },
+    });
+  const total = "1250";
+  const prompt = `Abre Excel, pon ${total} en el total de Ventas y guarda el libro.`;
   const deviceId = randomUUID(),
     generation = randomUUID(),
     channelId = randomUUID();
@@ -95,15 +102,14 @@ export async function exerciseCloudChat({
     "Selección explícita · rechazados PC ausente, otro dispositivo, otra conversación, rutina y cliente antiguo.",
   );
 
-  let value = "Reunión de equipo · jueves a las 09:00";
-  const writes: string[] = [];
+  let value = "900";
+  let excelOpen = false;
+  const done: string[] = [];
   let snapshots = 0,
     consents = 0,
-    confirmations = 0,
     indicators = 0;
   let stopLocal: (() => void) | undefined;
-  let allow = true,
-    allowChange = true;
+  let allow = true;
   const bytes = Buffer.from("fixture-only");
   const driver = new AppControlRunner({
     binary: "unused",
@@ -112,67 +118,41 @@ export async function exerciseCloudChat({
     sha256: createHash("sha256").update(bytes).digest("hex"),
     exec: async (_file, args, options) => {
       options.signal.throwIfAborted();
-      assert.equal(indicators > 0 || args[0] === "list-windows", true);
-      let data: unknown;
-      if (args[0] === "list-windows")
+      // Nothing on the PC is read or touched without the visible indicator.
+      assert.equal(indicators, 1);
+      let data: unknown = { disposition: { delivery: "delivered_verified" } };
+      const [command] = args;
+      if (command === "list-windows")
         data = [
-          { id: "w-19", app_name: "Notepad.exe", pid: 21, title: "Borrador", accessible: true },
-          { id: "w-23", app_name: "Notepad.exe", pid: 22, title: "Privado", accessible: true },
-          {
-            id: "w-26",
-            app_name: "Notepad.exe",
-            pid: 22,
-            title: "Oculta",
-            accessible: true,
-            visible: false,
-          },
-          {
-            id: "w-29",
-            app_name: "Notepad.exe",
-            pid: 22,
-            title: "Minimizada",
-            accessible: true,
-            minimized: true,
-          },
-          {
-            id: "w-99",
-            app_name: "AnotherApp.exe",
-            pid: 23,
-            title: "Otra aplicación",
-            accessible: true,
-          },
+          { id: "w-19", app_name: "explorer.exe", title: "Documentos" },
+          { id: "w-23", app_name: "1Password.exe", title: "Privado" },
+          ...(excelOpen ? [{ id: "w-30", app_name: "EXCEL.EXE", title: "Ventas" }] : []),
         ];
-      else if (args[0] === "snapshot") {
-        assert.equal(args[args.indexOf("--window-id") + 1], "w-19");
+      else if (command === "snapshot") {
+        assert.equal(args[args.indexOf("--window-id") + 1], "w-30");
         const id = `snap${++snapshots}`;
         data = {
-          app: "Notepad.exe",
-          window: { id: "w-19", title: "Borrador" },
-          complete: true,
+          app: "EXCEL.EXE",
+          window: { id: "w-30", title: "Ventas" },
           snapshot_id: id,
           tree: {
             role: "window",
-            name: "Borrador",
+            name: "Ventas",
             children: [
-              {
-                role: "textfield",
-                value,
-                ref_id: `@${id}:e1`,
-                native_id: { kind: "automation_id", value: "RichEditBox" },
-                available_actions: ["SetValue"],
-              },
+              { role: "cell", name: "Total", value, ref_id: `@${id}:e1` },
+              { role: "button", name: "Guardar", ref_id: `@${id}:e2` },
+              { role: "textfield", name: "Clave", value: "secreta", states: ["secure"] },
             ],
           },
         };
-      } else {
+      } else if (command === "set-value") {
         assert.deepEqual(args, ["set-value", `@snap${snapshots}:e1`, "--stdin"]);
-        assert.equal(options.stdin, replacement);
-        assert.equal(allowChange, true);
-        assert.equal(confirmations > writes.length, true);
         value = options.stdin!;
-        writes.push(value);
-        data = { disposition: { delivery: "delivered_verified" } };
-      }
+        done.push(`escribir ${value}`);
+      } else if (command === "press") {
+        assert.deepEqual(args, ["press", "ctrl+s", "--window-id", "w-30"]);
+        done.push("ctrl+s");
+      } else assert.fail(`Unexpected command ${command}`);
       return JSON.stringify({ ok: true, data });
     },
   });
@@ -185,33 +165,23 @@ export async function exerciseCloudChat({
         return {
           signal: stop.signal,
           release: () => stop.abort(),
-          windows: () => driver.localWindows(stop.signal),
-          snapshot: (windowId) => driver.run({ op: "snapshot", windowId }, stop.signal),
-          setValue: (ref, text) =>
-            driver.run({ op: "act", action: "set_value", ref, text }, stop.signal),
+          run: (request) => driver.run(request, stop.signal),
+          restore: (windowId) => driver.restore(windowId, stop.signal),
         };
       },
     },
     {
-      async choose(open, windows) {
+      async allow(open) {
         consents++;
         assert.equal(open.prompt, prompt);
         assert.equal(open.deviceKey, deviceKey);
-        assert.equal(windows.length, 2);
         assert.equal(open.expiresAt > Date.now(), true);
-        return allow ? windows[0] : undefined;
+        return allow;
       },
-      async indicate(_open, window, stop) {
-        assert.equal(window.id, "w-19");
+      async indicate(_open, stop) {
         stopLocal = stop;
         indicators++;
         return {
-          confirm: async (before, after) => {
-            assert.equal(before, value);
-            assert.equal(after, replacement);
-            confirmations++;
-            return allowChange;
-          },
           close() {
             indicators--;
             stopLocal = undefined;
@@ -219,6 +189,17 @@ export async function exerciseCloudChat({
         };
       },
     },
+    startAppOpener(
+      async () => [
+        { name: "Excel", id: "excel" },
+        { name: "Word", id: "word" },
+      ],
+      async (app) => {
+        assert.equal(app.id, "excel");
+        excelOpen = true;
+        done.push("abrir Excel");
+      },
+    ),
   );
   const lifetime = new AbortController();
   let failure: unknown;
@@ -275,11 +256,20 @@ export async function exerciseCloudChat({
       return current?.runId === runId && current.state === state && indicators === 0;
     }, state);
 
-  let previousRef: string | undefined;
+  const act = (args: Record<string, unknown>) => {
+    const id = randomUUID();
+    return { id, response: { type: "tool" as const, id, name: "pc_act", arguments: args } };
+  };
+  type Block = {
+    kind: string;
+    detail?: string;
+    actions: { id: string }[];
+    approvalEffectId: string;
+  };
+  /** Leaves the turn waiting for the owner to approve opening the app. */
   async function propose(previousRunId?: string) {
-    const list = randomUUID(),
-      snapshot = randomUUID(),
-      edit = randomUUID();
+    const list = randomUUID();
+    const start = act({ action: "open_app", text: "Excel" });
     const input = { ...request(), ...(previousRunId ? { previousRunId } : {}) };
     steps.push(
       {
@@ -299,75 +289,41 @@ export async function exerciseCloudChat({
         expect(message) {
           const windows = result(message, list);
           assert.equal(windows.ok, true);
-          assert.equal(windows.data.length, 1);
-          assert.equal(windows.data[0].title, "Borrador");
-          assert.notEqual(windows.data[0].id, "w-19");
+          assert.ok(JSON.stringify(windows).includes("Documentos"));
           assert.ok(!JSON.stringify(windows).includes("Privado"));
         },
-        response(message) {
-          return {
-            type: "tool",
-            id: snapshot,
-            name: "pc_snapshot",
-            arguments: { window_id: result(message, list).data[0].id },
-          };
-        },
-      },
-      {
-        expect(message) {
-          const document = result(message, snapshot).data.elements[0];
-          assert.equal(document.value, value);
-          assert.notEqual(document.ref, previousRef);
-          previousRef = document.ref;
-        },
-        response() {
-          return {
-            type: "tool",
-            id: edit,
-            name: "pc_act",
-            arguments: { ref: previousRef, action: "set_value", text: replacement },
-          };
-        },
+        response: start.response,
       },
     );
     const { runId } = await send(input);
-    await wait(
-      async () =>
-        (await db.run.findUniqueOrThrow({ where: { id: runId } })).status === "waiting_input",
-      "approval",
-    );
+    const card = await pending(runId);
     assert.equal((await status()).session?.state, "active");
     const before = consents;
     assert.equal((await send(input)).runId, runId);
     assert.equal(consents, before);
-    const action = await db.externalEffect.findFirstOrThrow({
-      where: { spaceId, runId, kind: "pc_act", status: "intended" },
-    });
-    assert.deepEqual(action.request, { ref: previousRef, action: "set_value", text: replacement });
-    const card = await db.message.findFirstOrThrow({
-      where: { runId, role: "bot" },
-      orderBy: { seq: "desc" },
-    });
-    const block = (
-      card.blocks as {
-        kind: string;
-        detail?: string;
-        actions: { id: string }[];
-        approvalEffectId: string;
-      }[]
-    ).find((b) => b.kind === "ask");
-    assert.equal(block?.detail, replacement);
-    assert.equal(block?.approvalEffectId, action.id);
-    assert.deepEqual(
-      block?.actions.map((a) => a.id),
-      ["allow", "deny"],
-    );
-    assert.equal(writes.length, 0);
+    assert.equal(card.block.detail, "open_app\nExcel");
+    return { runId, start: start.id, answer: card.answer };
+  }
+  async function pending(runId: string, after?: string) {
+    let card: { id: string; block: Block } | undefined;
+    await wait(async () => {
+      if ((await db.run.findUniqueOrThrow({ where: { id: runId } })).status !== "waiting_input")
+        return false;
+      const message = await db.message.findFirst({
+        where: { runId, role: "bot" },
+        orderBy: { seq: "desc" },
+      });
+      const block = (message?.blocks as Block[] | undefined)?.find((b) => b.kind === "ask");
+      if (!message || !block || message.id === after) return false;
+      card = { id: message.id, block };
+      return true;
+    }, "approval");
+    const { id, block } = card!;
     return {
-      runId,
-      edit,
+      id,
+      block,
       answer: (answer: string) =>
-        rpc("threads/answer", { botId, runId, messageId: card.id, answer }),
+        rpc("threads/answer", { botId, runId, messageId: id, answer }),
     };
   }
 
@@ -378,7 +334,7 @@ export async function exerciseCloudChat({
     assert.equal(snapshots, 0);
     assert.equal(model.requests.length, 0);
     assert.equal((await status()).session?.prompt, prompt);
-    report("Rechazo local · sin lectura ni consulta al modelo, petición recuperable.");
+    report("Rechazo en el PC · sin lectura ni consulta al modelo, petición recuperable.");
 
     allow = true;
     const stopped = await propose();
@@ -386,29 +342,25 @@ export async function exerciseCloudChat({
     await rpc("threads/cloudAppStop", { ...target, runId: stopped.runId });
     await stateIs(stopped.runId, "stopped");
     await assert.rejects(stopped.answer("allow"));
-    assert.equal(confirmations, 0);
-    report("Stop del chat · aprobación tardía invalidada sin modificar el documento.");
+    report("Stop del chat · aprobación tardía invalidada, no se abre nada.");
 
     const revoked = await propose();
     assert.ok(stopLocal);
     stopLocal();
     await stateIs(revoked.runId, "revoked");
     await assert.rejects(revoked.answer("allow"));
-    assert.equal(confirmations, 0);
-    report("Revocación desde Desktop · indicador retirado, ninguna escritura.");
+    report("Detener en el PC · indicador retirado, ninguna acción.");
 
     const refused = await propose();
     steps.push({
       expect(message) {
-        assert.match(JSON.stringify(result(message, refused.edit)), /denied/i);
+        assert.match(JSON.stringify(result(message, refused.start)), /denied/i);
       },
-      response: { type: "text", text: "No se aplicó el cambio." },
+      response: { type: "text", text: "No abrí nada." },
     });
     await refused.answer("deny");
     await stateIs(refused.runId, "completed");
-    assert.equal(confirmations, 0);
-    assert.equal(writes.length, 0);
-    report("Rechazo en la tarjeta · sin cambio aunque la cuenta omita aprobaciones normales.");
+    report("Rechazo en la tarjeta · ninguna acción.");
 
     const paused = await propose();
     assert.equal((await desktop("account", registration)).status, 200);
@@ -417,11 +369,11 @@ export async function exerciseCloudChat({
     assert.equal((await advertise()).status, 200);
     await assert.rejects(paused.answer("allow"));
     assert.equal(indicators, 0);
-    assert.equal(writes.length, 0);
-    report("Retirada y recuperación de capacidad · no se renuevan el permiso ni la referencia.");
+    assert.deepEqual(done, []);
+    report("Retirada y recuperación de capacidad · no se renueva el permiso.");
 
     // Recreate the durable rows a terminated API leaves behind. No process owns the
-    // old grant, so viewing the retained request must not reopen a local picker.
+    // old grant, so viewing the retained request must not ask on the PC again.
     await db.externalEffect.updateMany({
       where: { runId: paused.runId, kind: "cloud_app_request" },
       data: { status: "cloud_app_request:pending" },
@@ -434,38 +386,97 @@ export async function exerciseCloudChat({
     assert.equal(orphan?.state, "disconnected");
     assert.equal(orphan?.prompt, prompt);
     assert.equal(consents, 5);
-    allowChange = false;
-    const deniedOnPc = await propose(paused.runId);
+
+    // The rest of the work, with refs from the window as it is at that moment.
+    const read = randomUUID();
+    const steal = act({ action: "open_app", text: "1Password" });
+    const again = randomUUID();
+    let write = act({});
+    const save = act({ keys: "ctrl+s", window_id: "w-30" });
+    const work = (first: string) =>
+      steps.push(
+        {
+          expect(message) {
+            assert.equal(result(message, first).ok, true);
+          },
+          response: steal.response,
+        },
+        {
+          expect(message) {
+            assert.equal(result(message, steal.id).code, "APP_NOT_FOUND");
+          },
+          response: { type: "tool", id: again, name: "pc_windows", arguments: {} },
+        },
+        {
+          expect(message) {
+            assert.ok(JSON.stringify(result(message, again)).includes("Ventas"));
+          },
+          response: { type: "tool", id: read, name: "pc_snapshot", arguments: { window_id: "w-30" } },
+        },
+        {
+          expect(message) {
+            assert.ok(!JSON.stringify(result(message, read)).includes("secreta"));
+          },
+          response(message) {
+            const [cell] = result(message, read).data.tree.children;
+            write = act({ ref: cell.ref_id, action: "set_value", text: total });
+            return write.response;
+          },
+        },
+        {
+          expect(message) {
+            assert.equal(result(message, write.id).confirmed, true);
+          },
+          response: save.response,
+        },
+        {
+          expect(message) {
+            assert.equal(result(message, save.id).confirmed, true);
+          },
+          response: { type: "text", text: "Ventas actualizado y guardado." },
+        },
+      );
+
+    const accepted = await propose(paused.runId);
     assert.equal(
       (await db.run.findUniqueOrThrow({ where: { id: paused.runId } })).status,
       "cancelled",
     );
-    report(
-      "Reinicio simulado · se recupera el texto, se retira la espera anterior y se solicita permiso de nuevo.",
-    );
-    await deniedOnPc.answer("allow");
-    await stateIs(deniedOnPc.runId, "declined");
-    model.assertComplete();
-    assert.equal(confirmations, 1);
-    assert.equal(writes.length, 0);
-    report("Rechazo del cambio en el PC · la tarjeta aprobada en el chat no basta.");
-
-    allowChange = true;
-    const accepted = await propose();
-    steps.push({
-      expect(message) {
-        const answer = result(message, accepted.edit);
-        assert.equal(answer.ok, true);
-        assert.equal(answer.confirmed, true);
-        assert.equal(value, replacement);
-      },
-      response: { type: "text", text: "Cambio comprobado en el documento de ejemplo." },
-    });
-    await accepted.answer("allow");
+    report("Reinicio simulado · se recupera el texto y el PC vuelve a pedir permiso.");
+    work(accepted.start);
+    let previous = await accepted.answer("allow").then(() => pending(accepted.runId));
+    for (const detail of ["1Password", "EXCEL.EXE · Ventas\ncell · Total", "EXCEL.EXE · Ventas\nctrl+s"]) {
+      assert.ok(previous.block.detail?.includes(detail), previous.block.detail);
+      const { id } = previous;
+      await previous.answer("allow");
+      if (detail.endsWith("ctrl+s")) break;
+      previous = await pending(accepted.runId, id);
+    }
     await stateIs(accepted.runId, "completed");
     model.assertComplete();
-    assert.deepEqual(writes, [replacement]);
-    assert.equal(confirmations, 2);
+    const all = ["abrir Excel", `escribir ${total}`, "ctrl+s"];
+    assert.deepEqual(done, all);
+    assert.equal(value, total);
+    report("Con aprobación por acción · abre Excel, escribe el total y guarda, cada cosa una vez.");
+
+    // The owner's existing "do not ask" setting: one confirmation on the PC, no cards.
+    await askFirst(false);
+    done.length = 0;
+    value = "900";
+    excelOpen = false;
+    const first = act({ action: "open_app", text: "Excel" });
+    steps.push({ expect() {}, response: first.response });
+    work(first.id);
+    const direct = await send();
+    await stateIs(direct.runId, "completed");
+    model.assertComplete();
+    assert.deepEqual(done, all);
+    assert.equal(
+      await db.externalEffect.count({ where: { runId: direct.runId, kind: "pc_act" } }),
+      4,
+    );
+    report("Sin aprobaciones en los ajustes · mismo trabajo con una sola confirmación en el PC.");
+
     assert.equal(consents, 7);
     assert.equal(
       (await db.computer.findUniqueOrThrow({ where: { id: computerId } })).kind,
@@ -474,9 +485,7 @@ export async function exerciseCloudChat({
     assert.equal(await db.desktopBotDevice.count({ where: { spaceId, userId, botId } }), 0);
     assert.equal(indicators, 0);
     assert.equal(failure, undefined);
-    report(
-      "Cambio verificado por relectura · una escritura, cero reasignaciones y cero sustituciones del PC.",
-    );
+    report("Gestor de contraseñas y campos protegidos ocultos · cero cambios de PC.");
   } finally {
     lifetime.abort();
     await reader.cancel().catch(() => {});

@@ -77,20 +77,22 @@ export class AppControlRunner {
     },
   ) {}
 
-  /** Only the native picker receives process IDs. Other callers keep their existing projection. */
-  localWindows(signal: AbortSignal) {
+  /** A minimized window reports no usable elements until it is brought back. */
+  restore(windowId: string, signal: AbortSignal): Promise<AppControlResult> {
     const next = this.queue.then(async () => {
       signal.throwIfAborted();
-      const result = parseEnvelope(await this.call(["list-windows"], undefined, signal));
-      if (!result.ok || !Array.isArray(result.data)) return [];
-      return result.data.flatMap((window: Record<string, unknown>) =>
-        window && typeof window.id === "string" && /^w-\d{1,20}$/.test(window.id) &&
-        typeof window.pid === "number" && Number.isSafeInteger(window.pid) && window.pid > 0 &&
-        typeof window.app_name === "string" && /^notepad(?:\.exe)?$/i.test(window.app_name) &&
-        typeof window.title === "string" && window.title.length > 0 && window.title.length <= 200 &&
-        !/[\p{Cc}\u202a-\u202e\u2066-\u2069]/u.test(window.title) &&
-        window.accessible === true && window.minimized !== true && window.visible !== false
-          ? [{ id: window.id, pid: window.pid, app: window.app_name, title: window.title, ...(typeof window.process_instance === "string" ? { instance: window.process_instance } : {}) }] : []);
+      const owner = await this.windowApp(windowId, signal);
+      if (owner === undefined)
+        return {
+          ok: false as const,
+          code: "WINDOW_NOT_FOUND",
+          error: "That window is not open. Call pc_windows again.",
+        };
+      if (forbiddenApp(owner)) return refused();
+      const envelope = parseEnvelope(
+        await this.call(["restore", "--window-id", windowId], undefined, signal),
+      );
+      return envelope.ok === true ? actionResult(envelope) : failureResult(envelope);
     });
     this.queue = next.catch(() => undefined);
     return next;

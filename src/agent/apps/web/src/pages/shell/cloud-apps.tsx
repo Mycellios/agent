@@ -165,8 +165,8 @@ export function CloudAppNotice({ model, name }: Props) {
           {stale || !session
             ? t`Checking PC access…`
             : session.state === "pending"
-              ? t`Confirm the Notepad window on your PC.`
-              : t`PC access active. Review each change in chat.`}
+              ? t`Allow control on your PC.`
+              : t`Your Mico can use the apps on this PC.`}
         </p>
         {session && (
           <p className="text-muted-foreground">
@@ -220,7 +220,7 @@ export function CloudAppPanel({ model, name }: Props) {
           summaryClassName="min-h-11 w-full justify-between font-medium"
           contentClassName="space-y-3"
         >
-          <p className="text-muted-foreground">{t`Your Mico stays in the cloud. Confirm the Notepad window on your PC and review each change in chat.`}</p>
+          <p className="text-muted-foreground">{t`Your Mico stays in the cloud and uses the apps on your PC. Allow it there when asked.`}</p>
           <label className="block space-y-1" htmlFor={pcId}>
             <span>{t`Windows PC`}</span>
             <NativeSelect
@@ -254,7 +254,7 @@ export function CloudAppPanel({ model, name }: Props) {
             </p>
           ) : null}
           <label className="block space-y-1" htmlFor={promptId}>
-            <span>{t`Notepad request`}</span>
+            <span>{t`What should it do?`}</span>
             <Textarea
               id={promptId}
               ref={text}
