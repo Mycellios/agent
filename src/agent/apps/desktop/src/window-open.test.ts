@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import { oauthPopupSessionPreferences, shouldOpenInAppPopup } from "./window-open.js";
 
 const appOrigin = "https://mycellios.example.com";
+const mcpSession = "e5d9299e-9d4f-4509-8b4b-6a5d79f6c826";
+const mcpFrame = `rakazo-mcp-oauth-${mcpSession}`;
 
 describe("desktop child windows", () => {
   it("keeps same-origin app routes in Electron", () => {
@@ -27,6 +29,7 @@ describe("desktop child windows", () => {
   it.each([
     "rakazo-model-oauth",
     "rakazo-mcp-oauth",
+    mcpFrame,
     "rakazo-sso-oauth",
     "rakazo-app-connect",
     "rakazo-plugin-connect",
@@ -35,6 +38,29 @@ describe("desktop child windows", () => {
       shouldOpenInAppPopup(appOrigin, "https://provider.example.com/authorize", frameName),
     ).toBe(true);
   });
+
+  it.each([
+    "rakazo-mcp-oauth-",
+    "rakazo-mcp-oauth-session",
+    `rakazo-sso-oauth-${mcpSession}`,
+    `other-${mcpFrame}`,
+    `${mcpFrame}-extra`,
+    `rakazo-mcp-oauth-${mcpSession.toUpperCase()}`,
+    mcpFrame.replace("-4509-", "-5509-"),
+    mcpFrame.replace("-8b4b-", "-cb4b-"),
+    mcpFrame.slice(0, -1),
+  ])("rejects malformed cross-origin MCP popup names like %s", (name) => {
+    expect(shouldOpenInAppPopup(appOrigin, "https://provider.example.com/authorize", name)).toBe(
+      false,
+    );
+  });
+
+  it.each(["not a url", "http://provider.example.com", "about:blank", "file:///callback"])(
+    "does not allow a session-specific MCP popup for %s",
+    (url) => {
+      expect(shouldOpenInAppPopup(appOrigin, url, mcpFrame)).toBe(false);
+    },
+  );
 
   it("rejects malformed URLs and non-HTTPS third-party targets", () => {
     expect(shouldOpenInAppPopup(appOrigin, "not a url", "rakazo-model-oauth")).toBe(false);

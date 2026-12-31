@@ -563,7 +563,7 @@ msgstr "트리거 추가"
 
 #: src/pages/PluginsOverlay.tsx
 msgid "Added"
-msgstr ""
+msgstr "추가됨"
 
 #: src/pages/McpServersOverlay.tsx
 #: src/pages/PluginsOverlay.tsx
@@ -3137,7 +3137,7 @@ msgstr ""
 
 #: src/components/composer/HoldToTalk.tsx
 msgid "Listening…"
-msgstr ""
+msgstr "듣는 중…"
 
 #: src/pages/shell/transcript.tsx
 msgid "Load earlier messages"
@@ -5387,7 +5387,7 @@ msgstr ""
 
 #: src/components/composer/HoldToTalk.tsx
 msgid "Transcribing…"
-msgstr ""
+msgstr "텍스트로 변환 중…"
 
 #: src/components/call/CallCard.tsx
 msgid "Transcript"
@@ -7491,7 +7491,7 @@ msgstr ""
 
 #: src/pages/memory-providers/PersonalMemoryConnections.tsx
 msgid "Unreachable"
-msgstr ""
+msgstr "연결할 수 없음"
 
 #: src/pages/memory-providers/PersonalMemoryConnections.tsx
 msgid "Not checked"
@@ -9560,3 +9560,810 @@ msgstr "설치된 버전과 사용 가능한 업데이트를 확인하세요."
 #: src/pages/settings/section-description.ts
 msgid "Inspect recent runs to troubleshoot issues."
 msgstr "최근 실행 기록을 확인하여 문제를 해결하세요."
+
+#: src/components/composer/AttachmentFeedback.tsx
+msgid "Added {accepted} of {total}."
+msgstr "{total}개 중 {accepted}개를 추가했습니다."
+
+#: src/components/composer/AttachmentFeedback.tsx
+msgid "{0} (empty file)"
+msgstr "{0} (빈 파일)"
+
+#: src/components/composer/AttachmentFeedback.tsx
+msgid "{0} (use a name of 1 to {ARTIFACT_NAME_MAX_LENGTH} characters)"
+msgstr "{0} (이름은 1~{ARTIFACT_NAME_MAX_LENGTH}자로 지정하세요)"
+
+#: src/components/composer/AttachmentFeedback.tsx
+msgid "These files were skipped"
+msgstr "다음 파일을 건너뛰었습니다"
+
+#: src/pages/tasks/use-task-inbox.ts
+msgid "This browser could not save your draft."
+msgstr "이 브라우저에 초안을 저장하지 못했습니다."
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "Could not upload the file. Try again."
+msgstr "파일을 업로드하지 못했습니다. 다시 시도하세요."
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "This Mico is unavailable."
+msgstr "이 Mico는 사용할 수 없습니다."
+
+#: src/pages/Onboarding.tsx
+msgid "Could not load your account and Micos. Check your connection and try again."
+msgstr "계정과 Mico를 불러오지 못했습니다. 연결을 확인하고 다시 시도하세요."
+
+#: src/pages/Onboarding.tsx
+msgid "Could not create your team. Try again."
+msgstr "팀을 만들지 못했습니다. 다시 시도하세요."
+
+#: src/pages/Shell.tsx
+msgid "We could not confirm delivery. Check the conversation before sending the message again."
+msgstr "전송을 확인하지 못했습니다. 다시 보내기 전에 대화를 확인하세요."
+
+#: src/pages/SettingsOverlay.tsx
+msgid "Theme"
+msgstr "테마"
+
+#: src/pages/SettingsOverlay.tsx
+msgid "Interface size"
+msgstr "인터페이스 크기"
+
+#: src/pages/SettingsOverlay.tsx
+msgid "Send shortcut"
+msgstr "전송 단축키"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Green"
+msgstr "초록색"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Orange"
+msgstr "주황색"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Blue"
+msgstr "파란색"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Purple"
+msgstr "보라색"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Red"
+msgstr "빨간색"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Grey"
+msgstr "회색"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Custom"
+msgstr "사용자 지정"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Server settings"
+msgstr "서버 설정"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Server color"
+msgstr "서버 색상"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Identity"
+msgstr "식별 정보"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Search settings"
+msgstr "설정 검색"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "No settings found."
+msgstr "설정을 찾을 수 없습니다."
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Could not save this preference."
+msgstr "이 설정을 저장하지 못했습니다."
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "How this connection appears on this device."
+msgstr "이 기기에 표시되는 연결 이름입니다."
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Recognize each connection at a glance."
+msgstr "연결을 한눈에 구분하세요."
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Connection names and colors stay on this device."
+msgstr "연결 이름과 색상은 이 기기에만 저장됩니다."
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Discard unsaved connection changes?"
+msgstr "저장하지 않은 연결 변경 사항을 삭제할까요?"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Keep editing"
+msgstr "계속 편집"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Discard changes"
+msgstr "변경 사항 버리기"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Server notifications"
+msgstr "서버 알림"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Show message previews"
+msgstr "메시지 미리보기 표시"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Show push previews"
+msgstr "푸시 알림 미리보기 표시"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Notification sound"
+msgstr "알림 소리"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Pause on this device"
+msgstr "이 기기에서 일시 중지"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Pause on all devices"
+msgstr "모든 기기에서 일시 중지"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Connect to this server to manage notifications."
+msgstr "알림을 관리하려면 이 서버에 연결하세요."
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Current server"
+msgstr "현재 서버"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Saved server"
+msgstr "저장된 서버"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Manage connection"
+msgstr "연결 관리"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Each server keeps its own sign-in, conversations and permissions."
+msgstr "서버마다 로그인, 대화, 권한이 별도로 관리됩니다."
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Changing a connection never moves or deletes your conversations."
+msgstr "연결을 변경해도 대화가 이동하거나 삭제되지 않습니다."
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Finish active tasks, save drafts and end calls before changing servers."
+msgstr "서버를 변경하기 전에 진행 중인 작업을 마치고 초안을 저장하고 통화를 종료하세요."
+
+#: src/components/composer/AttachmentFeedback.tsx
+msgid "{0} (max {maxCount} attachments)"
+msgstr "{0} (첨부 파일 최대 {maxCount}개)"
+
+#: src/components/HelpMenu.tsx
+msgid "Mycellios on Telegram"
+msgstr "Telegram의 Mycellios"
+
+#: src/pages/tasks/TaskComposer.tsx
+msgid "Upload files to {target}"
+msgstr "{target}에 파일 업로드"
+
+#: src/pages/tasks/TaskComposer.tsx
+msgid "Attach files"
+msgstr "파일 첨부"
+
+#: src/components/composer/AttachmentFeedback.tsx
+msgid "{0} (not uploaded)"
+msgstr "{0} (업로드되지 않음)"
+
+#: src/lib/tts.ts
+msgid "No device voice is available. You can still read the reply."
+msgstr "기기에서 사용할 수 있는 음성이 없습니다. 채팅에서 답변을 읽을 수 있습니다."
+
+#: src/lib/tts.ts
+msgid "The device could not read this reply."
+msgstr "기기에서 이 답변을 소리 내어 읽을 수 없습니다."
+
+#: src/pages/Auth.tsx
+msgid "Create your account and get {SPORE_WELCOME_REWARD} Spore and 0.20 Credits."
+msgstr "계정을 만들면 {SPORE_WELCOME_REWARD} Spore와 0.20 크레딧을 받을 수 있습니다."
+
+#: src/pages/Auth.tsx
+msgid "Your data is used only to provide Mycellios. We never sell it."
+msgstr "회원님의 데이터는 Mycellios 서비스 제공에만 사용하며 절대 판매하지 않습니다."
+
+#: src/pages/Auth.tsx
+msgid "By continuing, you accept the <0>Terms of Service</0> and confirm you have read the <1>Privacy Policy</1>."
+msgstr "계속하면 <0>서비스 약관</0>에 동의하고 <1>개인정보 처리방침</1>을 읽었음을 확인하게 됩니다."
+
+#: src/pages/shell/composer.tsx
+msgid "Check the mentions in the chat or remove them before sending."
+msgstr "보내기 전에 채팅에서 멘션을 확인하거나 삭제하세요."
+
+#: src/lib/call-session.ts
+msgid "Review the full request on screen."
+msgstr "화면에서 전체 요청을 확인하세요."
+
+#: src/lib/dictation.ts
+msgid "Dictation stopped. Try again when you’re ready."
+msgstr "받아쓰기가 중단됐습니다. 준비가 되면 다시 시도하세요."
+
+#: src/pages/shell/composer.tsx
+msgid "Check the skill in the chat or remove it before sending."
+msgstr "보내기 전에 채팅에서 스킬을 확인하거나 삭제하세요."
+
+#: src/components/SideConversationView.tsx
+msgid "Review this draft in the chat before sending."
+msgstr "보내기 전에 채팅에서 이 초안을 확인하세요."
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "Delivery unconfirmed"
+msgstr "전송 확인 안 됨"
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "Task sent"
+msgstr "작업 전송 완료"
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "Retry sending"
+msgstr "다시 보내기"
+
+#: src/pages/tasks/TaskEmpty.tsx
+msgid "Summarize the open hiring processes for the support position"
+msgstr "고객 지원 직무에서 진행 중인 채용 절차를 요약해 줘"
+
+#: src/pages/tasks/TaskEmpty.tsx
+msgid "Reviewing applications"
+msgstr "지원서 검토 중"
+
+#: src/pages/tasks/TaskEmpty.tsx
+msgid "Find recent papers about document retrieval"
+msgstr "문서 검색에 관한 최신 논문을 찾아 줘"
+
+#: src/pages/tasks/TaskEmpty.tsx
+msgid "Searching arxiv.org"
+msgstr "arxiv.org 검색 중"
+
+#: src/pages/tasks/TaskEmpty.tsx
+msgid "Prepare the call notes with Northwind Traders"
+msgstr "Northwind Traders와의 통화 내용을 정리해 줘"
+
+#: src/pages/tasks/TaskEmpty.tsx
+msgid "Preparing notes"
+msgstr "메모 준비 중"
+
+#: src/pages/tasks/TaskEmpty.tsx
+msgid "Plan the next team offsite"
+msgstr "다음 팀 워크숍을 계획해 줘"
+
+#: src/pages/tasks/TaskEmpty.tsx
+msgid "Comparing options"
+msgstr "후보 비교 중"
+
+#: src/pages/tasks/TaskEmpty.tsx
+msgid "Review this paper and summarize its findings"
+msgstr "이 논문을 검토하고 주요 결과를 요약해 줘"
+
+#: src/pages/tasks/TaskEmpty.tsx
+msgid "Reading the paper"
+msgstr "논문을 읽는 중"
+
+#: src/pages/tasks/TaskEmpty.tsx
+msgid "Organize the contacts from the last meeting"
+msgstr "지난 회의에서 받은 연락처를 정리해 줘"
+
+#: src/pages/tasks/TaskEmpty.tsx
+msgid "Organizing contacts"
+msgstr "연락처 정리 중"
+
+#: src/pages/tasks/TaskEmpty.tsx
+msgid "Example tasks — these are not running."
+msgstr "예시 작업입니다. 실제로 실행되지는 않습니다."
+
+#: src/pages/tasks/TaskEmpty.tsx
+msgid "Waiting"
+msgstr "대기 중"
+
+#: src/pages/tasks/TaskComposer.tsx
+msgid "Assign task to Mico"
+msgstr "Mico에게 작업 할당"
+
+#: src/pages/tasks/TaskComposer.tsx
+msgid "Search Micos"
+msgstr "Mico 검색"
+
+#: src/pages/tasks/TaskComposer.tsx
+msgid "Search Micos…"
+msgstr "Mico 검색…"
+
+#: src/pages/tasks/TaskComposer.tsx
+msgid "Could not prepare local voice. Try again."
+msgstr "기기에서 음성 기능을 준비하지 못했습니다. 다시 시도하세요."
+
+#: src/pages/tasks/TaskComposer.tsx
+msgid "Cancel recording"
+msgstr "녹음 취소"
+
+#: src/pages/tasks/TaskComposer.tsx
+msgid "What would you like done?"
+msgstr "어떤 작업을 맡기시겠어요?"
+
+#: src/pages/tasks/TaskComposer.tsx
+msgid "Finish dictation"
+msgstr "받아쓰기 종료"
+
+#: src/pages/tasks/TaskComposer.tsx
+msgid "Dictate task"
+msgstr "음성으로 작업 입력"
+
+#: src/pages/tasks/TaskComposer.tsx
+msgid "Send task"
+msgstr "작업 보내기"
+
+#: src/pages/tasks/TaskComposer.tsx
+msgid "Preparing local voice…"
+msgstr "기기에서 음성 기능 준비 중…"
+
+#: src/pages/tasks/TaskComposer.tsx
+msgid "Prepare voice on this device without an API key."
+msgstr "API 키 없이 이 기기에서 음성 기능을 준비하세요."
+
+#: src/pages/tasks/TaskComposer.tsx
+msgid "Prepare local voice"
+msgstr "기기에서 음성 기능 준비"
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "Pinned conversations"
+msgstr "고정한 대화"
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "New replies"
+msgstr "새 답변"
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "To continue"
+msgstr "이어서 진행"
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "Reminder due"
+msgstr "알림 시간"
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "Needs your answer"
+msgstr "답변이 필요합니다"
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "Stopped"
+msgstr "중지됨"
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "New reply"
+msgstr "새 답변"
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "Not started"
+msgstr "시작 전"
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "Mico"
+msgstr "Mico"
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "Tasks"
+msgstr "작업"
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "Back to chat"
+msgstr "채팅으로 돌아가기"
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "Forward"
+msgstr "앞으로"
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "Hide Micos"
+msgstr "Mico 숨기기"
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "Show Micos"
+msgstr "Mico 표시"
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "Find tasks"
+msgstr "작업 검색"
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "Find tasks…"
+msgstr "작업 검색…"
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "Task conversations from all your Micos in this view. They stay here until you archive them."
+msgstr "이 화면에 있는 모든 Mico의 작업 대화입니다. 보관 처리할 때까지 여기에 남습니다."
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "Remove the attachments before changing Mico."
+msgstr "Mico를 변경하기 전에 첨부 파일을 삭제하세요."
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "Uploading…"
+msgstr "업로드 중…"
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "This server needs the Tasks update. Your draft stays in this browser."
+msgstr "작업 기능을 사용하려면 서버를 업데이트해야 합니다. 초안은 이 브라우저에 보관됩니다."
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "Could not load tasks"
+msgstr "작업을 불러오지 못했습니다"
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "Loading tasks…"
+msgstr "작업 불러오는 중…"
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "Show less"
+msgstr "간략히 보기"
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "Show all archived tasks"
+msgstr "보관된 작업 모두 보기"
+
+#: src/pages/tasks/TaskDetail.tsx
+msgid "This browser cannot preserve the message receipt. Retry when storage is available."
+msgstr "이 브라우저에서 메시지 수신 확인을 저장할 수 없습니다. 저장 공간을 사용할 수 있을 때 다시 시도하세요."
+
+#: src/pages/tasks/TaskDetail.tsx
+msgid "Task conversation"
+msgstr "작업 대화"
+
+#: src/pages/tasks/TaskDetail.tsx
+msgid "Back to tasks"
+msgstr "작업으로 돌아가기"
+
+#: src/pages/tasks/TaskDetail.tsx
+msgid "Stop task"
+msgstr "작업 중지"
+
+#: src/pages/tasks/TaskDetail.tsx
+msgid "Restore task"
+msgstr "작업 복원"
+
+#: src/pages/tasks/TaskDetail.tsx
+msgid "Archive task"
+msgstr "작업 보관"
+
+#: src/pages/tasks/TaskDetail.tsx
+msgid "Expand conversation"
+msgstr "대화 확대"
+
+#: src/pages/tasks/TaskDetail.tsx
+msgid "Open conversation"
+msgstr "대화 열기"
+
+#: src/pages/tasks/TaskDetail.tsx
+msgid "Close task"
+msgstr "작업 닫기"
+
+#: src/pages/tasks/TaskDetail.tsx
+msgid "Load older messages"
+msgstr "이전 메시지 불러오기"
+
+#: src/pages/tasks/TaskDetail.tsx
+msgid "This message is awaiting confirmation."
+msgstr "이 메시지는 확인을 기다리고 있습니다."
+
+#: src/pages/tasks/TaskDetail.tsx
+msgid "Check the same message"
+msgstr "같은 메시지 확인"
+
+#: src/pages/tasks/TaskFollowUp.tsx
+msgid "Unpin conversation"
+msgstr "대화 고정 해제"
+
+#: src/pages/tasks/TaskFollowUp.tsx
+msgid "Pin conversation"
+msgstr "대화 고정"
+
+#: src/pages/tasks/TaskFollowUp.tsx
+msgid "Remind me"
+msgstr "알림 설정"
+
+#: src/pages/tasks/TaskFollowUp.tsx
+msgid "Time to continue"
+msgstr "이어서 진행할 시간입니다"
+
+#: src/pages/tasks/TaskFollowUp.tsx
+msgid "Reminder set"
+msgstr "알림이 설정되었습니다"
+
+#: src/pages/tasks/TaskFollowUp.tsx
+msgid "Dismiss reminder"
+msgstr "알림 해제"
+
+#: src/pages/tasks/TaskFollowUp.tsx
+msgid "Choose a future date and time."
+msgstr "현재보다 나중인 날짜와 시간을 선택하세요."
+
+#: src/pages/tasks/TaskFollowUp.tsx
+msgid "When should we remind you?"
+msgstr "언제 알려 드릴까요?"
+
+#: src/pages/tasks/TaskFollowUp.tsx
+msgid "In 10 minutes"
+msgstr "10분 후"
+
+#: src/pages/tasks/TaskFollowUp.tsx
+msgid "In 1 hour"
+msgstr "1시간 후"
+
+#: src/pages/tasks/TaskFollowUp.tsx
+msgid "Tomorrow at 9"
+msgstr "내일 오전 9시"
+
+#: src/pages/tasks/TaskFollowUp.tsx
+msgid "Or choose a date and time"
+msgstr "또는 날짜와 시간 선택"
+
+#: src/pages/tasks/TaskFollowUp.tsx
+msgid "Save reminder"
+msgstr "알림 저장"
+
+#: src/pages/tasks/TaskFollowUp.tsx
+msgid "Saved with this conversation. Device alerts follow your notification settings."
+msgstr "이 대화와 함께 저장됩니다. 기기 알림은 알림 설정에 따릅니다."
+
+#: src/pages/marketplace/catalog.ts
+msgid "Repositories and change tracking"
+msgstr "저장소 및 변경 사항 추적"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Projects and issue tracking"
+msgstr "프로젝트 및 이슈 추적"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Application error diagnosis"
+msgstr "애플리케이션 오류 진단"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Repositories, issues, and pipelines"
+msgstr "저장소, 이슈 및 파이프라인"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Projects and documents in Jira and Confluence"
+msgstr "Jira 및 Confluence의 프로젝트와 문서"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Tasks, lists, and reminders"
+msgstr "작업, 목록 및 알림"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Boards, cards, and projects"
+msgstr "보드, 카드 및 프로젝트"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Tasks and project tracking"
+msgstr "작업 및 프로젝트 진행 상황 추적"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Web projects and deployments"
+msgstr "웹 프로젝트 및 배포"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Web services, domains, and storage"
+msgstr "웹 서비스, 도메인 및 스토리지"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Projects, data, and backend services"
+msgstr "프로젝트, 데이터 및 백엔드 서비스"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Projects and Postgres databases"
+msgstr "프로젝트 및 Postgres 데이터베이스"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Databases and project management"
+msgstr "데이터베이스 및 프로젝트 관리"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Websites and deployments"
+msgstr "웹사이트 및 배포"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Projects, services, and deployments"
+msgstr "프로젝트, 서비스 및 배포"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Application services and deployments"
+msgstr "애플리케이션 서비스 및 배포"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Projects, issues, and tasks"
+msgstr "프로젝트, 이슈 및 작업"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Designs and content assets"
+msgstr "디자인 및 콘텐츠 리소스"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Design files and prototypes"
+msgstr "디자인 파일 및 프로토타입"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Interface design"
+msgstr "인터페이스 디자인"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Databases, tables, and records"
+msgstr "데이터베이스, 테이블 및 레코드"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Product analytics and events"
+msgstr "제품 분석 및 이벤트"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Spreadsheets and data"
+msgstr "스프레드시트 및 데이터"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Search results"
+msgstr "검색 결과"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Gmail messages and conversations"
+msgstr "Gmail 이메일 및 대화"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Calendars, events, and availability"
+msgstr "캘린더, 일정 및 가능한 시간"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Files and documents in Drive"
+msgstr "Drive 파일 및 문서"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Google documents"
+msgstr "Google 문서"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Conversations and workspaces"
+msgstr "대화 및 워크스페이스"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Pages and knowledge bases"
+msgstr "페이지 및 지식 베이스"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Microsoft email and calendar"
+msgstr "Microsoft 이메일 및 일정"
+
+#: src/pages/marketplace/catalog.ts
+msgid "X account and content"
+msgstr "X 콘텐츠 및 계정"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Contacts and sales processes"
+msgstr "연락처 및 영업 프로세스"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Communities and conversations"
+msgstr "커뮤니티 및 대화"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Chats and groups"
+msgstr "채팅 및 그룹"
+
+#: src/pages/marketplace/catalog.ts
+msgid "WhatsApp conversations"
+msgstr "WhatsApp 대화"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Web content extraction"
+msgstr "웹 콘텐츠 추출"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Catalog of tools and connections"
+msgstr "도구 및 연결 카탈로그"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Over 1,000 apps with your own Composio account"
+msgstr "본인 Composio 계정으로 이용할 수 있는 1,000개가 넘는 앱"
+
+#: src/components/call/VoiceConversation.tsx
+#: src/lib/call-session.ts
+msgid "Could not follow the Mico’s response. Check the chat."
+msgstr "Mico의 응답을 추적하지 못했습니다. 채팅을 확인하세요."
+
+#: src/pages/tasks/use-task-inbox.ts
+msgid "Could not send the task. You can edit the draft."
+msgstr "작업을 보내지 못했습니다. 초안을 수정할 수 있습니다."
+
+#: src/pages/PluginsOverlay.tsx
+msgid "Connect the tools and services your Micos work with."
+msgstr "Mico가 사용하는 도구와 서비스를 연결하세요."
+
+#: src/pages/PluginsOverlay.tsx
+msgid "Add custom"
+msgstr "사용자 지정 연동 추가"
+
+#: src/pages/marketplace/MarketplaceWorkspace.tsx
+msgid "Marketplace sections"
+msgstr "Marketplace 섹션"
+
+#: src/pages/marketplace/MarketplaceWorkspace.tsx
+msgid "Expand Marketplace menu"
+msgstr "Marketplace 메뉴 펼치기"
+
+#: src/pages/marketplace/MarketplaceWorkspace.tsx
+msgid "Collapse Marketplace menu"
+msgstr "Marketplace 메뉴 접기"
+
+#: src/pages/marketplace/MarketplaceWorkspace.tsx
+#: src/pages/PluginsOverlay.tsx
+msgid "Micos"
+msgstr "Micos"
+
+#: src/pages/marketplace/parts.tsx
+msgid "Programming"
+msgstr "프로그래밍"
+
+#: src/pages/marketplace/parts.tsx
+msgid "Design"
+msgstr "디자인"
+
+#: src/pages/marketplace/parts.tsx
+msgid "Data and analytics"
+msgstr "데이터 및 분석"
+
+#: src/pages/marketplace/parts.tsx
+msgid "Documents"
+msgstr "문서"
+
+#: src/pages/marketplace/parts.tsx
+msgid "Productivity"
+msgstr "생산성"
+
+#: src/pages/marketplace/parts.tsx
+#: src/pages/XReplies.tsx
+msgid "Other apps"
+msgstr "기타 앱"
+
+#: src/pages/XReplies.tsx
+msgid "Could not create Mico"
+msgstr "Mico를 만들지 못했습니다."
+
+#: src/pages/XReplies.tsx
+msgid "Mention @mycellios in a reply on x.com to send that post to your X Mico. It only reads; it never posts for you."
+msgstr "x.com에서 게시물에 답글을 달 때 @mycellios를 멘션하면 해당 게시물이 내 X Mico에게 전송됩니다. X Mico는 읽기만 하며 절대 대신 게시하지 않습니다."
+
+#: src/pages/XReplies.tsx
+msgid "Other apps: connect your own Composio"
+msgstr "다른 앱에 사용할 내 Composio 계정 연결"
+
+#: src/pages/XReplies.tsx
+msgid "Allow x.com in the extension"
+msgstr "확장 프로그램에서 x.com 허용"
+
+#: src/lib/user-error.ts
+msgid "The connection changed. Check the account and try again."
+msgstr "연결이 변경되었습니다. 계정을 확인한 후 다시 시도하세요."
+
+#: src/pages/shell/transcript.tsx
+msgid "What shall we work on?"
+msgstr "무엇을 함께 해 볼까요?"
+
+#: src/pages/shell/transcript.tsx
+msgid "Start with a question, an idea, or something you want to get done."
+msgstr "질문이나 아이디어, 하고 싶은 일을 알려 주세요."
+
+#: src/pages/shell/transcript.tsx
+msgid "The last run failed before saving a message."
+msgstr "지난번에는 메시지를 저장하기 전에 오류가 발생했어요."
+
+#: src/pages/shell/sidebar-header.tsx
+msgid "Workspace navigation"
+msgstr "워크스페이스 탐색"

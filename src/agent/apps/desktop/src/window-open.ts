@@ -6,6 +6,10 @@ const OAUTH_POPUP_NAMES = new Set([
   "rakazo-plugin-connect",
 ]);
 
+// The web client adds one lowercase UUID v4 (newClientId) per MCP sign-in.
+const MCP_OAUTH_POPUP =
+  /^rakazo-mcp-oauth-[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+
 export function shouldOpenInAppPopup(
   appOrigin: string | null,
   childUrl: string,
@@ -22,7 +26,10 @@ export function shouldOpenInAppPopup(
 
   const isHttp = target.protocol === "http:" || target.protocol === "https:";
   if (appOrigin !== null && target.origin === appOrigin) return isHttp;
-  return target.protocol === "https:" && OAUTH_POPUP_NAMES.has(frameName);
+  return (
+    target.protocol === "https:" &&
+    (OAUTH_POPUP_NAMES.has(frameName) || MCP_OAUTH_POPUP.test(frameName))
+  );
 }
 
 /** Keep auth cookies in the parent app's server-specific session. */

@@ -29,15 +29,47 @@ function Icon({ item }: { item: Item }) {
   return item.bot ? <BotAvatar identity={item.bot.id} color={item.bot.color} size={23} status={item.bot.status} /> : <MessageSquare size={16}/>;
 }
 
-function ChatBody({ item, user, space, connect }: Pick<Props, "user" | "space" | "connect"> & {item: Item}) {
+function ChatBody({
+  item,
+  user,
+  space,
+  connect,
+  onOpenInChat,
+}: Pick<Props, "user" | "space" | "connect"> & { item: Item; onOpenInChat: () => void }) {
   const target = item.target;
   const botId = "botId" in target ? target.botId : undefined;
   const threadId = "threadId" in target ? target.threadId : undefined;
-  const client = useMemo(() => createSpaceRpc(space, botId && threadId ? { botId, taskThreadId: threadId } : undefined), [space, botId, threadId]);
-  if ("directId" in target) return <DirectChat user={user} space={space} id={target.directId} rpc={client}
-    draft={false} projectId={item.projectId ?? null} onMenu={()=>{}} onConnect={connect} settingsOpen={false} onSaved={()=>{}} />;
-  return <SideConversationView embedded client={client} botId={target.botId} threadId={target.threadId}
-    title={item.title} micoName={item.bot!.name} onOpenInChat={()=>{}} onClose={()=>{}} />;
+  const client = useMemo(
+    () => createSpaceRpc(space, botId && threadId ? { botId, taskThreadId: threadId } : undefined),
+    [space, botId, threadId],
+  );
+  if ("directId" in target)
+    return (
+      <DirectChat
+        user={user}
+        space={space}
+        id={target.directId}
+        rpc={client}
+        draft={false}
+        projectId={item.projectId ?? null}
+        onMenu={() => {}}
+        onConnect={connect}
+        settingsOpen={false}
+        onSaved={() => {}}
+      />
+    );
+  return (
+    <SideConversationView
+      embedded
+      client={client}
+      botId={target.botId}
+      threadId={target.threadId}
+      title={item.title}
+      micoName={item.bot!.name}
+      onOpenInChat={onOpenInChat}
+      onClose={() => {}}
+    />
+  );
 }
 
 export function ParallelChats(props: Props) {
@@ -143,16 +175,20 @@ export function ParallelChats(props: Props) {
           const item=items.get(key)!;
           const enlarge=state.expanded?(es?"Restaurar":"Restore"):(es?"Ampliar":"Expand");
           const open=es?"Abrir en el chat":"Open in the chat";
+          const openInChat = () => {
+            set((current) => removeChat(current, key));
+            props.open(item.target);
+          };
           return <article key={key} onFocusCapture={()=>set(s=>s.focus===key?s:{...s,focus:key})}>
             <div className="rk-parallel-head"><Icon item={item}/><span className="min-w-0 flex-1 truncate text-sm font-medium" title={item.title}>
               {item.bot && item.title!==item.bot.name ? item.bot.name+" · ":null}{item.title}</span>
               {index===0 && <Button variant="ghost" size="icon-sm" title={addLabel} aria-label={addLabel} onClick={picker}><Plus size={16}/></Button>}
-              <Button size="icon-sm" variant="ghost" title={open} aria-label={open} onClick={()=>{set(s=>removeChat(s,key));props.open(item.target);}}><ExternalLink size={14}/></Button>
+              <Button size="icon-sm" variant="ghost" title={open} aria-label={open} onClick={openInChat}><ExternalLink size={14}/></Button>
               {state.visible.length>1 && <Button size="icon-sm" variant="ghost" aria-label={enlarge} title={enlarge}
                 onClick={()=>set(s=>({...s,focus:key,expanded:!s.expanded}))}>{state.expanded?<Minimize2 size={14}/>:<Maximize2 size={14}/>}</Button>}
               <Button size="icon-sm" variant="ghost" aria-label={closeLabel} title={closeLabel} onClick={()=>set(s=>removeChat(s,key))}><X size={15}/></Button>
             </div>
-            <ChatBody item={item} user={props.user} space={props.space} connect={props.connect}/>
+            <ChatBody item={item} user={props.user} space={props.space} connect={props.connect} onOpenInChat={openInChat}/>
           </article>;
         })}
       </>}

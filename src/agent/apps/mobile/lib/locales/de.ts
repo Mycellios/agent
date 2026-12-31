@@ -474,6 +474,14 @@ export const DE_MESSAGES: Record<string, string> = {
   "Sending…": "Wird gesendet…",
   "Show {label}": "{label} anzeigen",
   "Skill {name}": "Skill {name}",
+  "{name} (could not read this file)": "{name} (Datei konnte nicht gelesen werden)",
+  "{name} (empty file)": "{name} (leere Datei)",
+  "{name} (use a name of 1 to {limit} characters)":
+    "{name} (Name muss 1 bis {limit} Zeichen lang sein)",
+  "Could not open the file picker. Try again.":
+    "Die Dateiauswahl konnte nicht geöffnet werden. Versuche es erneut.",
+  "Added {accepted} of {total}. Skipped {items}":
+    "{accepted} von {total} hinzugefügt. Übersprungen wurden {items}",
   "Skipped {items}": "{items} übersprungen",
   "Speak message": "Nachricht vorlesen",
   Play: "Abspielen",

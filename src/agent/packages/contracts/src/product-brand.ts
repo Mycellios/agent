@@ -3,6 +3,7 @@ export const productBrand = {
   name: "Mycellios Agent",
   shortName: "Mycellios",
   communityDiscordUrl: "https://discord.com/",
+  communityTelegramUrl: "https://t.me/mycellios",
   communityXUrl: "https://x.com/mycellios",
   companionName: "Mico",
   companionPlural: "Micos",

@@ -28,6 +28,7 @@ describe("group voice", () => {
     const messages = [
       reply("old", "chief", "earlier", "Antes."),
       reply("note", "sales", "r2", "Mirando la hoja.", { progress: true }),
+      reply("partial", "sales", "r2", "Se corta la resp", { interrupted: true }),
       reply("a", "chief", "r1", "Reparto las tareas."),
       reply("b", "sales", "r2", "Cerró un 12% por encima."),
     ];

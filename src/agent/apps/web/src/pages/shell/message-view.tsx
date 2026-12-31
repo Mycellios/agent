@@ -53,6 +53,7 @@ import {
   ChoiceCard,
   McpApprovalCard,
 } from "./message-cards";
+import type { ReplyPlayback } from "../../lib/reply-playback";
 import { MessageHoverActions } from "./message-hover-actions";
 
 export const MessageView = memo(function MessageView({
@@ -75,6 +76,7 @@ export const MessageView = memo(function MessageView({
   onRefresh,
   onBotChanged,
   onAddRoutine,
+  playback,
   onOpenComputer,
   onOpenImportSetup,
   onOpenModels,
@@ -122,9 +124,7 @@ export const MessageView = memo(function MessageView({
   onRefresh: () => Promise<void>;
   onBotChanged: () => Promise<void>;
   onAddRoutine: (name: string, prompt: string) => void;
-  voiceReady: boolean;
-  speaking: boolean;
-  onSpeak: (message: ThreadMessage) => void;
+  playback?: ReplyPlayback;
   onOpenComputer: (botId?: string, handoffRunId?: string) => void;
   /** Opens where an imported item's setup is finished. */
   onOpenImportSetup?: (target: ImportSetupTarget) => void;
@@ -242,6 +242,7 @@ export const MessageView = memo(function MessageView({
   const hoverActions = hideHoverActions || statusNoteOnly || isPeerReceiptBlocks(message.blocks) ? null : (
     <MessageHoverActions
       message={message}
+      playback={playback}
       side={message.role === "user" ? "start" : "end"}
       onReply={onReply}
       onMarkUnread={onMarkUnread}
@@ -575,8 +576,7 @@ export const MessageView = memo(function MessageView({
                 <AppConnectCard
                   botId={botId}
                   threadId={message.threadId}
-                  messageId={message.blocks.find(entry => entry.kind === "ask" && entry.status !== "answered") === block
-                    ? message.id : undefined}
+                  messageId={message.id}
                   block={block}
                 />
               </div>

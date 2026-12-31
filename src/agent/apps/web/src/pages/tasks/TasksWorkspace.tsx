@@ -26,6 +26,10 @@ import {
   X,
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { AttachmentFeedback } from "../../components/composer/AttachmentFeedback";
+import { type AttachmentNotice, selectAttachments } from "../../lib/attachment-selection";
+import { useTaskUpload } from "../../lib/chat-attachments";
+import { newClientId } from "../../lib/client-id";
 import { desktopDragClass } from "../../lib/desktop";
 import { readFileAsBase64 } from "../../lib/pending-attachments";
 import type { RpcClient } from "../../lib/rpc";
@@ -76,6 +80,7 @@ export function TasksWorkspace({
   scope,
   bots,
   initialBotId,
+  maxUploadSizeBytes = ATTACHMENT_MAX_BYTES,
   selectedId,
   onSelect,
   onExit,
@@ -88,6 +93,7 @@ export function TasksWorkspace({
   scope: string;
   bots: Bot[];
   initialBotId: string;
+  maxUploadSizeBytes?: number;
   selectedId: string | null;
   onSelect: (id: string | null) => void;
   onExit: () => void;
@@ -99,17 +105,20 @@ export function TasksWorkspace({
 }) {
   const { t } = useLingui();
   const state = useTaskInbox(client, scope, initialBotId || bots[0]?.id || "");
+  const { files, setFiles } = state;
+  const upload = useTaskUpload(scope, state.botId);
+  const { uploading, notice: attachmentNotice, error: uploadError } = upload;
   const [query, setQuery] = useState(""),
     [search, showSearch] = useState(false),
     [allArchived, showArchived] = useState(false),
-    [expanded, expand] = useState(false),
-    [files, setFiles] = useState<Array<{ id: string; name: string }>>([]),
-    [uploading, setUploading] = useState(false),
-    [uploadError, setUploadError] = useState("");
+    [expanded, expand] = useState(false);
   const selected = state.items.find((item) => item.id === selectedId);
   const body = useRef<HTMLDivElement>(null);
   const panel = useTaskPanelWidth(body);
   const mounted = useRef(true);
+  const restoreAfterUpload = useRef<HTMLElement | null>(null);
+  const missingAgent = !bots.some((bot) => bot.id === state.botId);
+  const locked = state.available !== true || Boolean(state.pending) || uploading;
   useEffect(() => {
     mounted.current = true;
     return () => {
@@ -117,8 +126,15 @@ export function TasksWorkspace({
     };
   }, []);
   useEffect(() => {
-    if (state.receipt) setFiles([]);
-  }, [state.receipt?.id]);
+    if (uploading) return;
+    const trigger = restoreAfterUpload.current;
+    restoreAfterUpload.current = null;
+    // Disabling the file button temporarily sends keyboard focus back to the document.
+    // Leave a later choice alone if the person has already moved to another control.
+    if (trigger?.isConnected && document.activeElement === document.body) {
+      trigger.focus({ preventScroll: true });
+    }
+  }, [uploading]);
   const labels: Record<TaskSection, string> = {
     pinned: t`Pinned conversations`,
     newReplies: t`New replies`,
@@ -145,12 +161,6 @@ export function TasksWorkspace({
     return t`Not started`;
   }
   const micoName = (botId: string) => bots.find((bot) => bot.id === botId)?.name ?? t`Mico`;
-  /** The line a new task leaves: the Mico and the title the conversation will take. */
-  function took(botId: string, text: string) {
-    const name = micoName(botId);
-    const title = automaticThreadTitle([{ kind: "text", text }]) ?? text;
-    return t`${name} took “${title}”`;
-  }
   function openedBy(botId: string) {
     const name = micoName(botId);
     return t`${name} opened this conversation`;
@@ -161,29 +171,102 @@ export function TasksWorkspace({
     if (started && mounted.current) onSelect(started.id);
   }
   async function attach(incoming: File[]) {
-    if (state.available !== true || state.pending || uploading) return;
-    setUploading(true);
-    setUploadError("");
+    if (locked || missingAgent || !incoming.length) return;
+    const batch = upload.begin();
+    if (!batch) return;
+    const focused = document.activeElement;
+    if (
+      focused instanceof HTMLElement &&
+      body.current?.contains(focused) &&
+      focused.closest(".rk-task-composer")
+    ) {
+      restoreAfterUpload.current = focused;
+    }
+    const maxCount = 10;
+    const skipped: AttachmentNotice["skipped"] = [];
+    let uploaded = 0;
+    let failure: string | null = null;
     try {
-      if (files.length + incoming.length > 10) throw new Error(t`You can attach up to 10 files.`);
       for (const file of incoming) {
-        if (file.size > ATTACHMENT_MAX_BYTES) throw new Error(t`This file is too large.`);
-        const saved = await client.artifacts.create({
-          botId: state.botId,
-          name: file.name,
-          mimeType: inferAttachmentMimeType(file.name, file.type),
-          contentBase64: await readFileAsBase64(file),
-          clientNonce: crypto.randomUUID(),
+        if (!batch.active()) return;
+        // A failed local read must leave its slot available to the next file.
+        const { notice } = selectAttachments([file], files.length + uploaded, maxUploadSizeBytes, {
+          maxCount,
+          prepareImages: false,
         });
-        setFiles((current) => [...current, { id: saved.id, name: file.name }]);
+        if (notice) {
+          skipped.push(...notice.skipped);
+          continue;
+        }
+        // After a transport failure, report every remaining file without more reads or requests.
+        const contentBase64 =
+          failure === null ? await readFileAsBase64(file).catch(() => null) : null;
+        if (!contentBase64) {
+          skipped.push({ name: file.name, reason: "upload" });
+          continue;
+        }
+        if (!batch.active()) return;
+        try {
+          const saved = await client.artifacts.create({
+            botId: state.botId,
+            name: file.name,
+            mimeType: inferAttachmentMimeType(file.name, file.type),
+            contentBase64,
+            clientNonce: newClientId(),
+          });
+          if (!batch.active()) return;
+          uploaded++;
+          setFiles((current) => [...current, { id: saved.id, name: file.name }]);
+        } catch (cause) {
+          skipped.push({ name: file.name, reason: "upload" });
+          const fallback = t`Could not upload the file. Try again.`;
+          failure =
+            cause instanceof TypeError || cause instanceof DOMException
+              ? fallback
+              : errorText(cause, fallback);
+        }
       }
-    } catch (cause) {
-      setUploadError(errorText(cause));
     } finally {
-      setUploading(false);
+      batch.finish(
+        skipped.length
+          ? { accepted: uploaded, skipped, maxBytes: maxUploadSizeBytes, maxCount }
+          : null,
+        failure ?? "",
+      );
     }
   }
   const pending = state.pending;
+  const receipt = state.receipt;
+  const delivery = pending ?? receipt;
+  const phase = pending?.phase ?? (receipt ? "sent" : null);
+  const phaseLabel =
+    phase === "scheduled"
+      ? t`Waiting to send`
+      : phase === "sending"
+        ? t`Sending…`
+        : phase === "uncertain"
+          ? t`Delivery unconfirmed`
+          : t`Task sent`;
+  const deliveryTitle = pending
+    ? (automaticThreadTitle([{ kind: "text", text: pending.text }]) ?? pending.text)
+    : receipt?.title;
+  const receiptRef = useRef<HTMLDivElement>(null);
+  const followReceipt = useRef(false);
+  useEffect(() => {
+    if (!followReceipt.current) return;
+    const active = document.activeElement;
+    if (active !== document.body && active?.isConnected && !active.matches(":disabled")) return;
+    // A focused action can disappear on timeout or confirmation. Never redirect
+    // the user if they have already moved to another control.
+    if (phase) {
+      receiptRef.current
+        ?.querySelector<HTMLButtonElement>(".rk-task-receipt-actions button")
+        ?.focus();
+    } else {
+      followReceipt.current = false;
+      body.current?.querySelector<HTMLTextAreaElement>(".rk-task-composer textarea")?.focus();
+    }
+  }, [phase]);
   return (
     <section className="rk-tasks-workspace" data-testid="tasks-workspace" aria-label={t`Tasks`}>
       <header
@@ -258,38 +341,62 @@ export function TasksWorkspace({
                   value={state.draft}
                   onChange={state.setDraft}
                   onSubmit={(text) => {
-                    state.start(
-                      text,
-                      files.map((file) => file.id),
-                    );
+                    if (locked || missingAgent || upload.inFlight()) return;
+                    if (
+                      state.start(
+                        text,
+                        files.map((file) => file.id),
+                      )
+                    ) {
+                      upload.feedback(null);
+                      followReceipt.current = Boolean(
+                        document.activeElement?.closest(".rk-task-composer"),
+                      );
+                    }
                   }}
                   bots={bots}
                   botId={state.botId}
                   onAgent={(id) => {
-                    if (!files.length) state.setBotId(id);
-                    else setUploadError(t`Remove the attachments before changing Mico.`);
+                    if (locked || upload.inFlight() || !bots.some((bot) => bot.id === id)) return;
+                    if (files.length) {
+                      upload.feedback(
+                        attachmentNotice,
+                        t`Remove the attachments before changing Mico.`,
+                      );
+                    } else {
+                      upload.feedback(null);
+                      state.setBotId(id);
+                    }
                   }}
-                  disabled={
-                    state.available !== true ||
-                    Boolean(pending) ||
-                    uploading ||
-                    !bots.some((bot) => bot.id === state.botId)
-                  }
+                  disabled={locked || missingAgent}
+                  agentDisabled={locked || !bots.length}
                   transcribe={transcribe}
                   onFiles={(incoming) => void attach(incoming)}
                 />
+                {missingAgent && state.available && !pending ? (
+                  <p
+                    role="alert"
+                    className="px-1 pt-1 text-xs text-destructive"
+                  >{t`This Mico is unavailable.`}</p>
+                ) : null}
+                {!uploading && <AttachmentFeedback notice={attachmentNotice} />}
                 {files.length ? (
                   <div className="rk-task-files">
                     {files.map((file) => (
                       <span key={file.id}>
-                        {file.name}
+                        <bdi className="truncate" title={file.name}>
+                          {file.name}
+                        </bdi>
                         <Button
                           variant="ghost"
                           size="icon-xs"
-                          aria-label={t`Remove attachment`}
-                          onClick={() =>
-                            setFiles((current) => current.filter((item) => item.id !== file.id))
-                          }
+                          aria-label={t`Remove ${file.name}`}
+                          disabled={Boolean(pending) || uploading}
+                          onClick={() => {
+                            if (upload.inFlight()) return;
+                            upload.feedback(null);
+                            setFiles((current) => current.filter((item) => item.id !== file.id));
+                          }}
                         >
                           <X size={12} />
                         </Button>
@@ -306,68 +413,68 @@ export function TasksWorkspace({
                   </p>
                 ) : null}
               </div>
-              {pending ? (
-                <div className="rk-task-receipt" role="status" data-testid="task-pending">
-                  <TaskAgentSelect
-                    compact
-                    bots={bots}
-                    botId={pending.botId}
-                    onChange={state.reassignPending}
-                    disabled={pending.phase !== "scheduled" || Boolean(pending.artifactIds?.length)}
-                  />
-                  <span className="truncate" dir="auto">{took(pending.botId, pending.text)}</span>
-                  {pending.phase === "scheduled" ? (
-                    <Button
-                      size="xs"
-                      variant="ghost"
-                      onClick={() => {
-                        const restored = state.undo();
-                        if (restored?.artifactIds?.length)
-                          setFiles((current) =>
-                            restored.artifactIds!.map(
-                              (id) =>
-                                current.find((file) => file.id === id) ?? {
-                                  id,
-                                  name: t`Attachment`,
-                                },
-                            ),
-                          );
-                      }}
-                    >{t`Undo`}</Button>
-                  ) : pending.phase === "uncertain" ? (
-                    <Button
-                      size="xs"
-                      variant="ghost"
-                      onClick={state.retry}
-                    >{t`Confirm task`}</Button>
+              {delivery ? (
+                <div
+                  ref={receiptRef}
+                  className="rk-task-receipt"
+                  data-testid={pending ? "task-pending" : "task-receipt"}
+                  data-phase={phase}
+                  onFocusCapture={() => {
+                    followReceipt.current = true;
+                  }}
+                  onBlurCapture={(event) => {
+                    if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget))
+                      followReceipt.current = false;
+                  }}
+                >
+                  {pending?.phase === "scheduled" && !pending.artifactIds?.length ? (
+                    <TaskAgentSelect
+                      compact
+                      bots={bots}
+                      botId={pending.botId}
+                      onChange={state.reassignPending}
+                    />
                   ) : (
-                    <LoaderCircle size={14} className="animate-spin" aria-hidden="true" />
+                    <BotAvatar
+                      identity={delivery.botId}
+                      color={bots.find((bot) => bot.id === delivery.botId)?.color ?? botColors[3]}
+                      size={18}
+                    />
                   )}
-                  {pending.phase === "uncertain" ? null : (
-                    <Button size="xs" variant="ghost" onClick={() => void openPending()}>{t`Open`}</Button>
-                  )}
-                </div>
-              ) : state.receipt ? (
-                <div className="rk-task-receipt" role="status" data-testid="task-receipt">
-                  <BotAvatar
-                    identity={state.receipt.botId}
-                    color={bots.find((bot) => bot.id === state.receipt?.botId)?.color ?? botColors[3]}
-                    size={18}
-                  />
-                  <span className="truncate" dir="auto">{took(state.receipt.botId, state.receipt.title)}</span>
-                  <Button
-                    variant="ghost"
-                    size="xs"
-                    onClick={() => onSelect(state.receipt!.id)}
-                  >{t`Open`}</Button>
-                  <Button
-                    variant="ghost"
-                    size="icon-xs"
-                    aria-label={t`Dismiss`}
-                    onClick={state.dismissReceipt}
-                  >
-                    <X size={13} />
-                  </Button>
+                  <div role="status" aria-atomic="true">
+                    <strong>{phaseLabel}</strong>
+                    <bdi>{micoName(delivery.botId)}</bdi> · <bdi>{deliveryTitle}</bdi>
+                  </div>
+                  <div className="rk-task-receipt-actions">
+                    {pending?.phase === "scheduled" && (
+                      <Button size="xs" variant="ghost" onClick={state.undo}>{t`Undo`}</Button>
+                    )}
+                    {pending?.phase === "uncertain" ? (
+                      <Button
+                        size="xs"
+                        variant="ghost"
+                        onClick={state.retry}
+                      >{t`Retry sending`}</Button>
+                    ) : (
+                      <Button
+                        size="xs"
+                        variant="ghost"
+                        onClick={() =>
+                          pending ? void openPending() : receipt && onSelect(receipt.id)
+                        }
+                      >{t`Open`}</Button>
+                    )}
+                    {!pending && (
+                      <Button
+                        variant="ghost"
+                        size="icon-xs"
+                        aria-label={t`Dismiss`}
+                        onClick={state.dismissReceipt}
+                      >
+                        <X size={13} />
+                      </Button>
+                    )}
+                  </div>
                 </div>
               ) : null}
               {state.available === false ? (

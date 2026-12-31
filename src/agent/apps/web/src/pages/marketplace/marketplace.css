@@ -157,8 +157,8 @@
   color: var(--muted-foreground);
 }
 .rk-market-search-field:focus-within {
-  outline: 2px solid var(--ring);
-  outline-offset: 2px;
+  color: var(--foreground);
+  border-color: var(--foreground);
 }
 .rk-market-search-field svg {
   flex-shrink: 0;
@@ -247,6 +247,10 @@
 .rk-market-row button:focus-visible {
   outline: 2px solid var(--ring);
   outline-offset: 2px;
+}
+.rk-market-nav nav button:focus-visible {
+  background: var(--foreground);
+  color: var(--background);
 }
 .rk-market-row > button:last-child {
   flex-shrink: 0;
@@ -349,7 +353,7 @@
   padding: 6px 8px;
   gap: 12px;
 }
-.rk-market-apps .rk-market-rows img {
+.rk-market-apps .rk-market-rows .rk-connector-icon {
   width: 40px;
   height: 40px;
   border-radius: 9px;
@@ -358,6 +362,109 @@
   min-height: 32px;
   font-size: 14px;
   font-weight: 400;
+}
+.rk-market-apps {
+  container: market-apps / inline-size;
+}
+.rk-market-apps :is(button, summary):focus-visible {
+  color: var(--background);
+  background: var(--foreground);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.rk-integration-summary:focus-visible :is(.truncate, .line-clamp-2) {
+  color: inherit;
+}
+.rk-integration-detail input:focus-visible {
+  border-color: var(--foreground);
+}
+@container market-apps (max-width: 24rem) {
+  .rk-integration-header {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .rk-integration-detail :is(button, input, summary) {
+    min-height: 44px;
+    min-width: 44px;
+  }
+  .rk-integration-detail :is(button, input, summary, [data-slot="badge"]) {
+    max-width: 100%;
+    height: auto;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .rk-account-actions {
+    max-width: 100%;
+  }
+}
+@container market-apps (max-width: 18rem) {
+  .rk-market-heading > div,
+  .rk-market-search-field input {
+    min-width: 0;
+  }
+  .rk-market-heading,
+  .rk-market-app-list {
+    overflow-wrap: anywhere;
+  }
+  .rk-market-heading h1 {
+    hyphens: auto;
+  }
+  .rk-market-search > button,
+  .rk-market-app-list > button,
+  .rk-market-hint > button,
+  .rk-market-group button,
+  [data-testid="x-replies"] button,
+  [data-testid="x-replies-status"] {
+    max-width: 100%;
+    height: auto;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .rk-market-app-list > button,
+  .rk-market-hint > button,
+  .rk-market-group button {
+    min-height: 44px;
+  }
+  [data-testid="x-replies"] > div > div,
+  .rk-market-group h2,
+  .rk-market-rows > div {
+    flex-wrap: wrap;
+  }
+  .rk-market-rows > div > button:last-child {
+    width: 100%;
+  }
+  .rk-market-rows :is(.truncate, .line-clamp-2) {
+    display: block;
+    overflow: visible;
+    white-space: normal;
+  }
+  .rk-integration-identity {
+    flex-wrap: wrap;
+  }
+  .rk-integration-identity > div,
+  .rk-account-actions,
+  .rk-account-actions > button {
+    width: 100%;
+  }
+  .rk-integration-identity h1 {
+    white-space: normal;
+  }
+  .rk-integration-detail dl {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@container market-apps (max-width: 10rem) {
+  .rk-integration-summary {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    row-gap: 6px;
+  }
+  .rk-integration-summary > div {
+    display: contents;
+  }
+  .rk-integration-summary .line-clamp-2 {
+    grid-column: 1 / -1;
+  }
 }
 @media (max-width: 1100px) {
   .rk-market-nav {
@@ -406,20 +513,26 @@
   }
   .rk-market-nav nav {
     display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-columns: repeat(4, minmax(max-content, 1fr));
     gap: 4px;
+    overflow-x: auto;
+    overscroll-behavior-inline: contain;
+    scrollbar-width: thin;
   }
   .rk-market-nav :where(nav) button {
     flex-direction: column;
     justify-content: center;
     gap: 4px;
     height: auto;
+    min-width: 44px;
     min-height: 52px;
     padding: 6px 2px;
     font-size: 12px;
     line-height: 16px;
   }
-  .rk-market-nav nav button > span { max-width: 100%; overflow-wrap: anywhere; white-space: normal; }
+  .rk-market-nav nav button > span {
+    white-space: nowrap;
+  }
   .rk-market-soon-badge { margin: 0; }
   .rk-market-search > button,
   .rk-market-search-field,

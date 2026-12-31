@@ -38,11 +38,18 @@ export function AppConnectCard({
   const status = block.status === "connected" ? "connected" : localStatus;
   const view = appConnectPresentation({ ...block, status }, busy);
 
-  useEffect(() => () => connectionAttempt.current?.abort(), []);
+  useEffect(() => {
+    setBusy(false);
+    setError(null);
+    setLocalStatus(block.status);
+    return () => {
+      connectionAttempt.current?.abort();
+      connectionAttempt.current = null;
+    };
+  }, [botId, threadId, messageId, block.connectorId, block.provider, block.status, readOnly]);
 
   async function authorize() {
-    if (readOnly || !threadId) return;
-    connectionAttempt.current?.abort();
+    if (readOnly || !threadId || !view.showAuthorize || connectionAttempt.current) return;
     const controller = new AbortController();
     connectionAttempt.current = controller;
     setBusy(true);
@@ -65,9 +72,11 @@ export function AppConnectCard({
           rpc<{ status: string }>("connections/complete", input, { signal: controller.signal }),
         { signal: controller.signal, attempts: 60 },
       );
-      if (result.status === "aborted") return;
+      if (controller.signal.aborted || result.status === "aborted") return;
       if (result.status === "connected") {
-        await rpc("onboarding/appConnected", appConnectedInput(botId, threadId, block, messageId));
+        await rpc("onboarding/appConnected", appConnectedInput(botId, threadId, block, messageId), {
+          signal: controller.signal,
+        });
         if (controller.signal.aborted) return;
         setLocalStatus("connected");
         return;

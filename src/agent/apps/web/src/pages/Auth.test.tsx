@@ -7,7 +7,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { authClient } from "../lib/auth";
 import type { AuthCapabilities } from "../lib/auth-capabilities";
 import { fetchAuthCapabilities } from "../lib/auth-capabilities";
-import { AuthPage } from "./Auth";
+import { AuthPage, PasswordResetPage } from "./Auth";
 
 vi.mock("@lingui/react/macro", () => ({
   useLingui: () => ({
@@ -62,6 +62,8 @@ vi.mock("../lib/auth-capabilities", () => ({ fetchAuthCapabilities: vi.fn() }));
 vi.mock("../lib/auth", () => ({
   authClient: {
     signIn: { social: vi.fn(async () => ({})), email: vi.fn(), emailOtp: vi.fn() },
+    signUp: { email: vi.fn() },
+    resetPassword: vi.fn(),
     emailOtp: { sendVerificationOtp: vi.fn() },
   },
 }));
@@ -142,7 +144,7 @@ it.each(["in", "up", "forgot"] as const)(
   },
 );
 
-it("keeps a rejected central callback on the retry screen", async () => {
+it("starts only one delayed sign-in per manual retry after a rejected central callback", async () => {
   vi.mocked(fetchAuthCapabilities).mockResolvedValue({
     ...capabilities,
     passwordAuth: false,
@@ -153,6 +155,23 @@ it("keeps a rejected central callback on the retry screen", async () => {
   expect(authClient.signIn.social).not.toHaveBeenCalled();
   expect(host.querySelector('[role="alert"]')).not.toBeNull();
   expect(host.textContent).toContain("Continue with Mycellios");
+
+  let fail!: () => void;
+  vi.mocked(authClient.signIn.social)
+    .mockReturnValueOnce(
+      new Promise<never>((_, reject) => {
+        fail = () => reject(new Error("offline"));
+      }),
+    )
+    .mockRejectedValueOnce(new Error("offline"));
+  await act(async () => button("Continue with Mycellios").click());
+  // Clearing the callback error renders the launch screen while the request is still pending.
+  expect(authClient.signIn.social).toHaveBeenCalledOnce();
+  expect(host.querySelector('[role="status"]')).not.toBeNull();
+  await act(async () => fail());
+  expect(host.querySelector('[role="alert"]')).not.toBeNull();
+  await act(async () => button("Continue with Mycellios").click());
+  expect(authClient.signIn.social).toHaveBeenCalledTimes(2);
 });
 
 it("starts first-party Desktop login in the main window without an intermediate button", async () => {
@@ -286,6 +305,52 @@ const codeCapabilities: AuthCapabilities = {
   passwordAuth: true,
   emailCode: true,
 };
+
+it.each(["up", "in"] as const)(
+  "submits %s once, allows a retry after failure and blocks entry duplicates",
+  async (mode) => {
+    vi.mocked(fetchAuthCapabilities).mockResolvedValue({ ...codeCapabilities, emailCode: false });
+    const request = vi.mocked(mode === "up" ? authClient.signUp.email : authClient.signIn.email);
+    request
+      .mockRejectedValueOnce(new TypeError("offline"))
+      .mockResolvedValue({ data: {}, error: null } as never);
+    await render(mode);
+    await enter(host.querySelector('input[name="email"]'), "person@example.invalid");
+    await enter(host.querySelector('input[type="password"]'), "example-password");
+    const twice = () =>
+      act(async () => {
+        const form = host.querySelector("form")!;
+        form.requestSubmit();
+        form.requestSubmit();
+      });
+    await twice();
+    expect(request).toHaveBeenCalledOnce();
+    expect(host.querySelector('[role="alert"]')?.textContent).toBe("Could not reach the server");
+    await twice();
+    await twice();
+    expect(request).toHaveBeenCalledTimes(2);
+    expect(button("Working…").disabled).toBe(true);
+  },
+);
+
+it("uses the reset link only once even on two submissions in the same event", async () => {
+  vi.mocked(authClient.resetPassword).mockResolvedValue({ data: {}, error: null } as never);
+  await act(async () =>
+    root.render(
+      <MemoryRouter initialEntries={["/reset-password?token=example"]}>
+        <PasswordResetPage />
+      </MemoryRouter>,
+    ),
+  );
+  for (const field of host.querySelectorAll('input[type="password"]'))
+    await enter(field, "example-password");
+  await act(async () => {
+    const form = host.querySelector("form")!;
+    form.requestSubmit();
+    form.requestSubmit();
+  });
+  expect(authClient.resetPassword).toHaveBeenCalledOnce();
+});
 
 it("signs in with an emailed code when the password is blank", async () => {
   vi.mocked(fetchAuthCapabilities).mockResolvedValue(codeCapabilities);

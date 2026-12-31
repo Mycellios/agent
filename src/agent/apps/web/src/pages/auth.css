@@ -1,0 +1,43 @@
+/* The app suppresses outlines and shadows. Keep keyboard focus visible without moving the form. */
+[data-credential-form] [data-slot="input"]:focus-visible:not([aria-invalid="true"]),
+[data-credential-form] [data-slot="input-otp-slot"][data-active="true"]:not([aria-invalid="true"]) {
+  border-color: var(--foreground);
+}
+[data-credential-form] button:focus-visible {
+  text-decoration-line: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 3px;
+}
+[data-credential-form] [data-slot="input-reveal"] button:focus-visible,
+[data-credential-form] a:focus-visible {
+  background-color: var(--foreground);
+  color: var(--background);
+}
+/* The interface zoom changes the form's available space, even at the same viewport width. */
+[data-credential-form] {
+  container-type: inline-size;
+}
+[data-credential-form] > [data-auth-brand] {
+  width: max-content;
+  max-width: calc(100% + 2rem);
+  flex-wrap: wrap;
+  justify-content: center;
+  row-gap: 8px;
+}
+[data-credential-form] > button[type="submit"] {
+  height: auto;
+  min-height: 3rem;
+  padding-block: 6px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+@media (any-pointer: coarse), (hover: none) {
+  [data-credential-form] [data-slot="input-reveal"] > input {
+    padding-inline: 1rem 52px;
+  }
+  [data-credential-form] [data-slot="input-reveal"] > button {
+    width: 44px;
+    height: 44px;
+    inset-inline: auto 2px;
+  }
+}

@@ -245,7 +245,7 @@ export const Transcript = memo(function Transcript({
   onAddRoutine: (name: string, prompt: string) => void;
   voiceReady: boolean;
   speakingMessageId: string | null;
-  onSpeak: (message: ThreadMessage) => void;
+  onSpeak?: (message: ThreadMessage, text: string) => void;
   onOpenComputer: (botId?: string, handoffRunId?: string) => void;
   onOpenImportSetup?: (target: ImportSetupTarget) => void;
   onOpenModels?: () => void;
@@ -301,6 +301,10 @@ export const Transcript = memo(function Transcript({
     [messages],
   );
   const earlierNotes = useMemo(() => earlierProgressNotes(messages), [messages]);
+  const reader = useMemo(
+    () => onSpeak && { speak: onSpeak, provider: voiceReady, speakingMessageId },
+    [onSpeak, voiceReady, speakingMessageId],
+  );
   // A reply the reader watched arrive must not shrink when its durable message replaces progress.
   // Keys include the thread; the bounded set never changes another conversation's presentation.
   const [streamedTextRuns, setStreamedTextRuns] = useState<ReadonlySet<string>>(() => new Set());
@@ -590,6 +594,8 @@ export const Transcript = memo(function Transcript({
   const followGeometry = useCallback(() => {
     const viewport = scrollRef.current;
     if (!viewport || !following.current || autoScrolling.current || jumpScrolling.current) return;
+    // There is no tail to follow until the first message. Keep the welcome title in view.
+    if (viewport.hasAttribute("data-empty-chat")) return;
     const distance = transcriptDistanceFromEnd(viewport);
     const top = viewport.scrollTop;
     if (distance > 1 && lastScrollTop.current !== null && top < lastScrollTop.current - 1) {
@@ -813,11 +819,17 @@ export const Transcript = memo(function Transcript({
     [],
   );
 
+  const showEmptyChat =
+    reactionView.visibleMessages.length === 0 &&
+    !pendingMessages.length &&
+    !running &&
+    olderCursor == null;
   return (
     <div className="rk-transcript-viewport relative flex min-h-0 min-w-0 flex-1">
       <div
         ref={scrollRef}
         data-testid="transcript"
+        data-empty-chat={showEmptyChat || undefined}
         onPointerDown={(event) => {
           lastScrollTop.current = event.currentTarget.scrollTop;
           if (autoScrolling.current && transcriptDistanceFromEnd(event.currentTarget) > 1) following.current = false;
@@ -876,8 +888,8 @@ export const Transcript = memo(function Transcript({
           </Button>
         ) : null}
         {banner}
-        {reactionView.visibleMessages.length === 0 && !pendingMessages.length && !running && olderCursor == null ? (
-          <div className="m-auto flex max-w-sm flex-col items-center gap-3 px-4 py-12 text-center">
+        {showEmptyChat ? (
+          <div className="rk-chat-empty m-auto flex max-w-sm flex-col items-center gap-3 px-4 py-12 text-center">
             <TranscriptEmptyAvatar bot={conversationBot} />
             <h2 className="font-display text-2xl tracking-tight">
               {lastRun?.status === "failed"
@@ -1009,10 +1021,13 @@ export const Transcript = memo(function Transcript({
                 <div className="mt-2"><RunExecutionDetails run={lastRun} cost={taskCosts.get(lastRun.id)} /></div>
               </details>
             ) : null;
+          const playback = peerReceipt || (running && (!activeRun || activeRun.id === message.runId))
+            ? undefined
+            : reader;
           const wrapMessage = (content: ReactNode) =>
             compactMessages && !peerReceipt && !message.id.startsWith("progress:") &&
             message.blocks.some((block) => block.kind === "text" || block.kind === "file" || block.kind === "image" || block.kind === "image_generation" || block.kind === "ask")
-              ? <MessageTouchActions message={message} onReply={onReply} onMarkUnread={onMarkUnread}
+              ? <MessageTouchActions message={message} playback={playback} onReply={onReply} onMarkUnread={onMarkUnread}
                   markedUnread={message.id === markedUnreadMessageId} onReact={onReact} onDelete={deleteMessage}
                   onAddRoutine={"botId" in artifactTarget ? onAddRoutine : undefined}>{content}</MessageTouchActions>
               : content;
@@ -1087,9 +1102,7 @@ export const Transcript = memo(function Transcript({
                       onRefresh={onRefresh}
                       onBotChanged={onBotChanged}
                       onAddRoutine={onAddRoutine}
-                      voiceReady={voiceReady}
-                      speaking={speakingMessageId === message.id}
-                      onSpeak={onSpeak}
+                      playback={playback}
                       onOpenComputer={onOpenComputer}
                       onOpenImportSetup={onOpenImportSetup}
                       onOpenModels={onOpenModels}

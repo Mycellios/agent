@@ -18,7 +18,18 @@
     <link rel="stylesheet" href="/src/startup.css" />
   </head>
   <body>
-    <div id="root"><div class="app-startup" role="status" aria-label="Mycellios"><span class="app-loading-mark"><img src="%BASE_URL%mycellios/loader.svg" width="76" height="76" alt="" aria-hidden="true" /><span>Mycellios</span></span></div></div>
+    <div id="root">
+      <div class="app-startup" data-rakazo-app-state="session-pending" data-startup-base="%BASE_URL%">
+        <div class="app-loading-mark">
+          <img src="%BASE_URL%mycellios/loader.svg" width="76" height="76" alt="" aria-hidden="true" />
+          <span role="status">Mycellios</span>
+          <div class="app-startup-retry" hidden>
+            <p role="status"></p>
+            <button type="button"></button>
+          </div>
+        </div>
+      </div>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

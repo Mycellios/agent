@@ -1,13 +1,136 @@
-import type { GroupMember, Run, ThreadMessage } from "@mycellios/contracts";
+import type {
+  GroupMember,
+  ProductEvent,
+  Run,
+  ThreadMessage,
+  ThreadSnapshot,
+} from "@mycellios/contracts";
 import {
   addressedGroupBotIds,
   groupLeadBotId,
+  isRunTerminalEvent,
   isRunWorking,
   speechFromBlocks,
 } from "@mycellios/core";
 
-type ReplyMessage = Pick<ThreadMessage, "id" | "role" | "blocks" | "botId" | "runId" | "progress">;
+type ReplyMessage = Pick<
+  ThreadMessage,
+  "id" | "role" | "blocks" | "botId" | "runId" | "progress" | "interrupted"
+>;
 type RunRef = Pick<Run, "id" | "botId" | "status">;
+
+/**
+ * The group receipt can name a queue holder, even one that appeared during
+ * send. Replay through our exact write and require each member's own start.
+ * An existing run can resume only if its question names this answer.
+ */
+export async function followGroupVoiceRuns(
+  subscribe: () => Promise<AsyncIterable<ProductEvent>>,
+  scope: {
+    before: ThreadSnapshot;
+    read: () => Promise<ThreadSnapshot>;
+    sent: { messageId?: string; runId: string; runIds?: string[]; seq: number };
+    clientNonce: string;
+    signal: AbortSignal;
+  },
+  confirm: (id: string, botId: string, cursor: number) => void,
+) {
+  const { before, sent, clientNonce, signal } = scope;
+  if (!sent.messageId || signal.aborted) return;
+  const pending = new Set([sent.runId, ...(sent.runIds ?? [])]);
+  const earlier = new Set(before.messages.map((message) => message.runId));
+  for (const run of [before.run, ...(before.activeRuns ?? [])]) if (run) earlier.add(run.id);
+  const answers = new Map<string, string>();
+  let receipt: ProductEvent | undefined;
+  let cursor = before.cursor;
+  let awaitingReplay = false;
+  try {
+    for await (const event of await subscribe()) {
+      if (signal.aborted) return;
+      if (event.threadId !== before.threadId) continue;
+      if (event.type === "heartbeat") {
+        // A superseded queue entry may disappear without ever starting. Only
+        // retire it after a saved read, never on a heartbeat alone.
+        if (!receipt) return;
+        const snapshot = await scope.read().catch(() => null);
+        if (signal.aborted || (snapshot && snapshot.threadId !== before.threadId)) return;
+        if (!snapshot || snapshot.cursor < cursor) continue;
+        const runs = [snapshot.run, ...(snapshot.activeRuns ?? [])];
+        if (runs.some((run) => run && pending.has(run.id) && isRunWorking(run.status))) continue;
+        // The read can overtake the live stream. Give an already saved reply
+        // one replay interval to prove its start, without trusting it by ID.
+        if (
+          !awaitingReplay &&
+          snapshot.cursor > cursor &&
+          snapshot.messages.some(
+            (message) =>
+              message.runId &&
+              pending.has(message.runId) &&
+              message.seq > sent.seq &&
+              isReply(message),
+          )
+        ) {
+          awaitingReplay = true;
+          continue;
+        }
+        return;
+      }
+      if (event.seq <= before.cursor) continue;
+      cursor = Math.max(cursor, event.seq);
+      if (event.type === "thread.cleared") return;
+      const { payload, runId, botId } = event;
+      if (!receipt) {
+        if (event.type === "thread.message.created" && payload.messageId === sent.messageId) {
+          if (
+            payload.role !== "user" ||
+            payload.clientNonce !== clientNonce ||
+            payload.seq !== sent.seq ||
+            runId !== sent.runId ||
+            !Array.isArray(payload.runIds)
+          )
+            return;
+          receipt = event;
+          for (const id of pending) {
+            if (!payload.runIds.includes(id) || (earlier.has(id) && !answers.has(id)))
+              pending.delete(id);
+          }
+        } else {
+          if (runId) earlier.add(runId);
+          // Only the first recipient is in event.runId. A concurrent send can
+          // have reserved any of the other members before they start working.
+          if (Array.isArray(payload.runIds)) {
+            for (const id of payload.runIds) if (typeof id === "string") earlier.add(id);
+          }
+          if (
+            runId &&
+            event.type === "thread.message.updated" &&
+            payload.role === "bot" &&
+            Array.isArray(payload.blocks) &&
+            payload.blocks.some(
+              (block) =>
+                block?.kind === "ask" &&
+                block.status === "answered" &&
+                block.answerMessageId === sent.messageId,
+            )
+          )
+            answers.set(runId, botId);
+        }
+      } else if (event.seq > receipt.seq && runId && pending.has(runId)) {
+        awaitingReplay = false;
+        if (event.type === "run.started") {
+          pending.delete(runId);
+          const owner = answers.get(runId);
+          const matchesMember = runId !== sent.runId || botId === receipt.botId;
+          if (matchesMember && (owner ? owner === botId : payload.trigger === "user"))
+            confirm(runId, botId, event.seq);
+        } else if (isRunTerminalEvent(event)) pending.delete(runId);
+      }
+      if (!pending.size) return;
+    }
+  } catch {
+    // A missing receipt never authorizes guessing from the snapshot or resending.
+  }
+}
 
 /** A durable Mico reply; live step notes and subagent rows are not answers. */
 function isReply(message: ReplyMessage): message is ReplyMessage & { botId: string } {
@@ -15,6 +138,7 @@ function isReply(message: ReplyMessage): message is ReplyMessage & { botId: stri
     message.role === "bot" &&
     Boolean(message.botId) &&
     !message.progress &&
+    !message.interrupted &&
     !message.id.startsWith("progress:") &&
     !message.id.startsWith("subagent:")
   );

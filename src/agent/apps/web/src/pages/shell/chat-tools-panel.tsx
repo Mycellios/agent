@@ -91,8 +91,20 @@ export function MobileChatToolLinks({ onFiles, onSettings, onVoice, close }: Omi
   );
 }
 
-export function ChatToolsPanel({ onBrowser, onFiles, onSettings, onVoice, onMeeting, onClose, children, onConversations, conversationsWaiting = 0 }: ChatToolsActions & {
+export function ChatToolsPanel({
+  onBrowser,
+  onFiles,
+  onSettings,
+  onVoice,
+  onMeeting,
+  onClose,
+  closeRef,
+  children,
+  onConversations,
+  conversationsWaiting = 0,
+}: ChatToolsActions & {
   onClose: () => void;
+  closeRef?: Ref<HTMLButtonElement>;
   children?: (close: () => void) => ReactNode;
   /** Opens the Mico's Conversations pane; groups have none. */
   onConversations?: () => void;
@@ -109,7 +121,17 @@ export function ChatToolsPanel({ onBrowser, onFiles, onSettings, onVoice, onMeet
   return (
     <section id="chat-tools-sidebar" data-testid="chat-tools-panel" className="flex h-full min-h-0 w-full flex-col" aria-label={t`Chat tools`}>
       <div className={`${desktopDragClass()} flex h-[51px] shrink-0 items-center justify-end px-2`}>
-        <Button variant="ghost" size="icon-sm" className="app-no-drag" aria-label={t`Close tools`} onClick={onClose}><X size={15} /></Button>
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          className="app-no-drag"
+          aria-label={t`Close tools`}
+          data-header-panel-close
+          ref={closeRef}
+          onClick={onClose}
+        >
+          <X size={15} />
+        </Button>
       </div>
       <div className="flex min-h-0 flex-1 flex-col justify-center gap-1.5 px-6 pb-[51px]">
         {onConversations ? <Button variant="ghost" className="h-9 justify-start gap-3 rounded-md bg-muted/50 text-sm font-normal" onClick={onConversations}>

@@ -21,6 +21,21 @@ describe("nextAutoSpeakAction", () => {
     messages: [textMessage("msg-1", "Earlier."), textMessage("msg-2", "Hello from the bot.")],
   };
 
+  it.each(["interrupted", "progress"])(
+    "leaves a saved %s note in chat without reading it",
+    (flag) => {
+      const saved = { ...textMessage("m2", "Interrupted rep"), [flag]: true };
+      const messages = [textMessage("msg-1", "Earlier."), saved];
+      expect(nextAutoSpeakAction({ ...base, runStatus: "failed", messages })).toEqual({
+        action: "seed",
+        messageId: "m2",
+      });
+      expect(
+        nextAutoSpeakAction({ ...base, messages: [...messages, textMessage("m3", "Finished.")] }),
+      ).toEqual({ action: "speak", messageId: "m3", text: "Finished." });
+    },
+  );
+
   it("marks replies seen during calls even when the thread is not focused", () => {
     const during = { ...base, activeCallBotId: "bot-1", focused: false };
     expect(nextAutoSpeakAction(during)).toEqual({ action: "seed", messageId: "msg-2" });

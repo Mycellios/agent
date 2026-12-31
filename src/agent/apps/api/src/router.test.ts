@@ -1300,6 +1300,58 @@ describe("MCP per-Mico exceptions", () => {
 });
 
 describe("MCP server deletion", () => {
+  it.each([1, 2])(
+    "checks account revision %i atomically when cancelling or disconnecting",
+    async (revision) => {
+      const actor = {
+        spaceId: "space",
+        userId: "owner",
+        email: "owner@example.test",
+        isDeploymentOwner: true,
+      } satisfies Actor;
+      const remove = vi.fn(async ({ where }: { where: { revision: number } }) => ({
+        count: where.revision === 2 ? 1 : 0,
+      }));
+      const removeSecret = vi.fn().mockResolvedValue({ count: 1 });
+      const prisma = {
+        mcpServer: {
+          findFirst: vi.fn().mockResolvedValue({ id: "account", secretId: "secret" }),
+          delete: vi.fn(),
+          deleteMany: remove,
+        },
+        secret: { deleteMany: removeSecret },
+        message: { findMany: vi.fn().mockResolvedValue([]) },
+        $transaction: vi.fn(async (run: (tx: unknown) => Promise<unknown>) => run(prisma)),
+      } as unknown as PrismaClient;
+      const deps = {
+        prisma,
+        env: {
+          defaultProvider: "fake",
+          defaultModel: "fake-model",
+          webOrigin: "http://127.0.0.1:5173",
+          screenProxySecret: "fixture",
+          sandboxProvider: "fake",
+        },
+        dataDir: tmpdir(),
+      } as unknown as RouterDeps;
+      const client = createRouterClient(createRouter(deps), { context: { actor } as never });
+      const pending = client.mcp.servers.remove({ id: "account", revision });
+      if (revision === 2) await expect(pending).resolves.toEqual({ ok: true });
+      else await expect(pending).rejects.toMatchObject({ code: "CONFLICT" });
+      expect(remove).toHaveBeenCalledWith({
+        where: {
+          id: "account",
+          spaceId: actor.spaceId,
+          userId: actor.userId,
+          revision,
+          secretId: "secret",
+        },
+      });
+      expect(prisma.mcpServer.delete).not.toHaveBeenCalled();
+      expect(removeSecret).toHaveBeenCalledTimes(revision === 2 ? 1 : 0);
+    },
+  );
+
   it("does not fail when a concurrent credential rotation already removed the old secret", async () => {
     const deleteServer = vi.fn().mockResolvedValue({ id: "server-1" });
     const deleteSecrets = vi.fn().mockResolvedValue({ count: 0 });

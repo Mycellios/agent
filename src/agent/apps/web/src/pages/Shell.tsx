@@ -16,8 +16,20 @@ import { DesktopCompanions } from "../components/DesktopCompanions";
 import { FloatingChatButton } from "../components/FloatingChatButton";
 import { Dive } from "../components/Dive";
 import { MicoEdgeDock } from "../components/MicoEdgeDock";
-import { FreeSetupNotice, defaultTeamLead, failedFreeModel, useDeviceSetup, usesMainModel, useChatWelcome, useFreeSetup } from "./shell/free-setup";
-import { getGeneralPreferences, setGeneralPreferences } from "../lib/general-preferences";
+import {
+  FreeSetupNotice,
+  defaultTeamLead,
+  failedFreeModel,
+  useDeviceSetup,
+  usesMainModel,
+  useChatWelcome,
+  useFreeSetup,
+} from "./shell/free-setup";
+import {
+  getGeneralPreferences,
+  setGeneralPreferences,
+  useGeneralPreferences,
+} from "../lib/general-preferences";
 import { Meeting } from "./shell/meeting";
 import { SideQuestion, type SideQuestionTarget } from "./shell/side-question";
 import { pageNotificationIcon, useNotificationIcons } from "../lib/use-notification-icons";
@@ -63,13 +75,18 @@ import type {
   VoiceStatus,
   OpenWait,
 } from "@mycellios/contracts";
-import { ATTACHMENT_MAX_COUNT, attachmentMaxBytes, attachmentSizeLabel, FIRST_MICO_SPAWN_KEY, MICO_PRIMARY_AVATAR, NativeBotEngineSchema, videoStudioEnabled } from "@mycellios/contracts";
+import {
+  attachmentMaxBytes,
+  FIRST_MICO_SPAWN_KEY,
+  MICO_PRIMARY_AVATAR,
+  NativeBotEngineSchema,
+  videoStudioEnabled,
+} from "@mycellios/contracts";
 import type { AgentImportReader, ComposerMention, ReadBoundary } from "@mycellios/core";
 import {
   accountDisplay,
   answerableAskMessageIds,
   anySignal,
-  attachmentsForThread,
   buildComposerMentionOptions,
   chatUserBubbleColors,
   createChatQueues,
@@ -77,7 +94,6 @@ import {
   createScreenReconnects,
   dismissableAskMessageIds,
   foldPeerReplies,
-  inferAttachmentMimeType,
   isActive,
   errorStatus,
   isRetryableError,
@@ -132,6 +148,7 @@ import {
   Search,
   Settings,
   SlidersHorizontal,
+  Square,
   X,
 } from "lucide-react";
 import type { MutableRefObject } from "react";
@@ -209,12 +226,20 @@ import {
   watchNotificationFocus,
 } from "../lib/browser-notifications";
 import {
+  getSnapshot as getActiveCall,
   setCallMinimized,
   startCall,
   useCallSession,
 } from "../lib/call-session";
+import { ChatAttachmentProvider, useChatAttachments } from "../lib/chat-attachments";
 import { newClientId } from "../lib/client-id";
-import { appendComposerDraft, setComposerUnsavedWork, writeComposerDraft } from "../lib/composer-draft";
+import {
+  appendComposerDraft,
+  setComposerUnsavedWork,
+  submittedComposerContent,
+  submittedRoutines,
+  writeComposerDraft,
+} from "../lib/composer-draft";
 import {
   getComposerEnterToSend,
   subscribeComposerEnterToSend,
@@ -232,14 +257,9 @@ import { InviteFriends } from "../components/InviteFriends";
 import { NewChatControl } from "../components/composer/NewChatControl";
 import { scheduleFocusPrompt } from "../lib/focus-prompt";
 import { localTimezone } from "../lib/local-timezone";
-import {
-  readFileAsBase64,
-  revokePendingAttachmentPreviews,
-  usePendingAttachmentPreviewCleanup,
-} from "../lib/pending-attachments";
 import { markAfterPaint, markOnce } from "../lib/performance";
 import { usePreloadRecoveryState } from "../lib/preload-recovery";
-import { canPrepareImage, prepareImage } from "../lib/prepare-image";
+import { uploadChatFiles } from "../lib/upload-chat-files";
 import type { ChatTarget } from "../lib/query";
 import {
   fetchFresh,
@@ -342,7 +362,9 @@ import {
   userHoldsComputerControl,
 } from "../lib/thread-events";
 import { getToolActivityEnabled, subscribeToolActivity } from "../lib/tool-activity-preference";
-import { speaker } from "../lib/tts";
+import { dictation } from "../lib/dictation";
+import { replyVoiceSource } from "../lib/reply-playback";
+import { browserSpeechAvailable, speaker } from "../lib/tts";
 import { useDesktopBadge } from "../lib/use-desktop-badge";
 import { errorText } from "../lib/user-error";
 import { ActivityList } from "./ActivityList";
@@ -392,10 +414,20 @@ import {
 const READ_ALOUD_TOAST = "read-aloud-error";
 
 /** Chat read-aloud has no caption to carry a failure, so it surfaces as a toast. */
-function readAloud(text: string, opts: { botId: string; messageId: string; browser?: boolean }) {
-  void speaker.speak(text, opts).then((error) => {
+function readAloud(
+  text: string,
+  opts: { botId: string; messageId: string; browser?: boolean; spaceId?: string | null },
+) {
+  void speaker.speak(text, { ...opts, readReply: true }).then((error) => {
     if (error) toast.error(error, { id: READ_ALOUD_TOAST });
   });
+}
+
+function subscribeDictation(listener: () => void) {
+  return dictation.subscribe(listener);
+}
+function dictationActive() {
+  return dictation.state.status !== "idle";
 }
 
 const AdeTools = lazyOverlay(() => import("./shell/ade-tools").then(module => module.AdeTools));
@@ -466,17 +498,20 @@ export function ShellPage() {
     ? { botId: reviewTarget.botId, taskThreadId } : undefined, [reviewTarget.botId, taskThreadId]);
   const scopedRpc = useMemo(() => createSpaceRpc(taskSpaceId, taskScope), [taskScope, taskSpaceId]);
   const owner = authClient.useSession().data?.user.id ?? "";
+  const draftScope = JSON.stringify([owner, taskSpaceId]);
   useEffect(() => {
     document.documentElement.setAttribute("data-preview-owner", owner);
     return () => document.documentElement.removeAttribute("data-preview-owner");
   }, [owner]);
   return <SpaceRpcProvider spaceId={taskSpaceId} client={scopedRpc} taskScope={taskScope}>
     <AdeViewProvider key={owner}>
-      <VoiceSession key={JSON.stringify([owner, taskSpaceId])} accountId={owner}>{voiceSession =>
+      <ChatAttachmentProvider key={draftScope} scope={draftScope}>
+      <VoiceSession accountId={owner}>{voiceSession =>
       <ReviewWorkspaceProvider key={JSON.stringify([owner, taskSpaceId, taskScope, ...(newConversation ? [NEW_CONVERSATION_TAB] : [])])} scope={JSON.stringify(taskThreadId ? [owner, taskSpaceId, reviewTarget.botId, taskThreadId] : [owner, reviewTarget.botId ?? reviewTarget.groupId])}>
         <SpaceShell voiceSession={voiceSession} taskScope={taskScope} newConversation={newConversation} spaceId={taskSpaceId} />
       </ReviewWorkspaceProvider>}
       </VoiceSession>
+      </ChatAttachmentProvider>
     </AdeViewProvider>
   </SpaceRpcProvider>;
 }
@@ -626,8 +661,7 @@ function SpaceShell({ voiceSession, taskScope, newConversation = false, spaceId:
     getComposerEnterToSend,
     () => false,
   );
-  const [pendingAttachments, setPendingAttachments] = useState<PendingAttachment[]>([]);
-  usePendingAttachmentPreviewCleanup(pendingAttachments);
+  const draftAttachments = useChatAttachments();
   const [replyTarget, setReplyTarget] = useState<ThreadMessage | null>(null);
   const [replyQuote, setReplyQuote] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
@@ -636,9 +670,9 @@ function SpaceShell({ voiceSession, taskScope, newConversation = false, spaceId:
   const [unretryableRunIds, setUnretryableRunIds] = useState<Set<string>>(() => new Set());
   useEffect(() => () => { retryInFlight.current = null; }, []);
   useEffect(() => {
-    setComposerUnsavedWork(sending || pendingAttachments.length > 0);
+    setComposerUnsavedWork(sending);
     return () => setComposerUnsavedWork(false);
-  }, [sending, pendingAttachments.length]);
+  }, [sending]);
   const sendingRef = useRef(false);
   const composerQuestionAnswers = useRef(new Map<string, (text: string) => Promise<boolean>>());
   const registerComposerQuestion = useCallback((messageId: string, answer: (text: string) => Promise<boolean>) => {
@@ -659,7 +693,6 @@ function SpaceShell({ voiceSession, taskScope, newConversation = false, spaceId:
   const [sendError, setSendError] = useState<string | null>(null);
   const [logOutError, setLogOutError] = useState<string | null>(null);
   const { signingOut, logOut } = useSignOut(() => navigate("/"), setLogOutError);
-  const [attachmentNotice, setAttachmentNotice] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [modelFocusRequest, setModelFocusRequest] = useState(0);
   const [panel, setPanelState] = useState<Panel>(null);
@@ -852,6 +885,15 @@ function SpaceShell({ voiceSession, taskScope, newConversation = false, spaceId:
   const focusPromptBotIdRef = useRef<string | null>(null);
   const isMobileSidebar = useIsMobile();
   const mobileBrowserTrigger = useRef<HTMLButtonElement>(null);
+  const mobileTitleTrigger = useRef<HTMLButtonElement>(null);
+  const mobilePanelClose = useRef<HTMLButtonElement>(null);
+  const mobilePanelBody = useRef<HTMLDivElement>(null);
+  const closeHeaderPanel = useCallback(() => {
+    setPanel(null);
+    const trigger = panel === "tools" ? mobileBrowserTrigger : mobileTitleTrigger;
+    if (isMobileSidebar || panel === "tools")
+      requestAnimationFrame(() => trigger.current?.focus({ preventScroll: true }));
+  }, [isMobileSidebar, panel, setPanel]);
   const [mobileMessageTool, setMobileMessageTool] = useState<"search" | "pins" | null>(null);
   const { collapsedSidebarSections, toggleSidebarSection } = useSidebarExpansion(userId, isMobileSidebar);
   const miniSidebar = botsSidebarCollapsed && !isMobileSidebar;
@@ -1125,14 +1167,50 @@ function SpaceShell({ voiceSession, taskScope, newConversation = false, spaceId:
     setScreenLoadError(null);
   }, [computerBot?.id, screenUrl]);
   const activeGroup = groups.find((group) => group.id === groupId);
+  const headerPanel =
+    isMobileSidebar && (active || activeGroup) && (panel === "settings" || panel === "tools")
+      ? panel
+      : null;
+  useLayoutEffect(() => {
+    if (!headerPanel) return;
+    mobilePanelClose.current?.focus({ preventScroll: true });
+    // Wait for nested controls to handle Escape first. A portal is outside this panel.
+    function onEscape(event: KeyboardEvent) {
+      if (event.key !== "Escape" || event.defaultPrevented || event.isComposing) return;
+      const target = event.target;
+      if (!(target instanceof HTMLElement) || !mobilePanelBody.current?.contains(target)) return;
+      if (
+        target.closest(
+          'input, textarea, select, [contenteditable="true"], [role="dialog"], [aria-expanded="true"]',
+        )
+      )
+        return;
+      event.preventDefault();
+      closeHeaderPanel();
+    }
+    document.addEventListener("keydown", onEscape);
+    return () => document.removeEventListener("keydown", onEscape);
+  }, [headerPanel, closeHeaderPanel]);
   const openChat = activityView ? null : groupId ? `group:${groupId}` : active ? `bot:${active.id}` : null;
   if (readVisit.current.chat !== openChat) {
     readVisit.current = { chat: openChat, visit: readVisit.current.visit + 1 };
   }
-  const activePendingAttachments = useMemo(
-    () => attachmentsForThread(pendingAttachments, inGroup ? groupId : active?.id),
-    [active?.id, groupId, inGroup, pendingAttachments],
-  );
+  const draftPrefix = floatingChat ? "floating:" : "";
+  const composerDraftKey =
+    draftPrefix +
+    (inGroup
+      ? `group:${groupId}`
+      : taskScope
+        ? `bot:${active?.id}:task:${taskScope.taskThreadId}`
+        : newConversation
+          ? `bot:${active?.id}:new-conversation`
+          : `bot:${active?.id}`);
+  const attachmentKey = JSON.stringify([
+    composerDraftKey,
+    inGroup || newConversation ? null : (taskScope?.taskThreadId ?? active?.threadId ?? null),
+  ]);
+  const attachmentDraft = draftAttachments.get(attachmentKey);
+  const maxUploadSizeBytes = attachmentMaxBytes(bootstrapMe);
   // Until this visit's read lands, a bot shows the routines and skills it had last time.
   const activeRoutines =
     inGroup || !active
@@ -1951,14 +2029,24 @@ function SpaceShell({ voiceSession, taskScope, newConversation = false, spaceId:
       void queryClient.invalidateQueries({ queryKey: queries.agentSkills.list.queryKey() });
   }, [queries, spaceLevelQueries]);
 
-  useEffect(() => {
-    const unsubSpeech = speaker.subscribe((state) => {
-      setSpeakingMessageId(state.status === "idle" ? null : (state.messageId ?? null));
-    });
-    return () => {
-      unsubSpeech();
-    };
-  }, []);
+  const { speechEngine } = useGeneralPreferences();
+  const dictating = useSyncExternalStore(subscribeDictation, dictationActive);
+  const voiceBusy = Boolean(
+    call || voiceConversation || voiceClosing || dictating || recordingSkill,
+  );
+  const replySource = replyVoiceSource(speechEngine, {
+    native: Boolean(desktopBridge()?.localVoice),
+    device: browserSpeechAvailable(),
+    provider: Boolean(voiceStatus?.ready),
+  });
+  useEffect(
+    () => speaker.subscribe(() => setSpeakingMessageId(speaker.readingMessageId ?? null)),
+    [],
+  );
+  useLayoutEffect(() => () => speaker.stopReading(), [attachmentKey, currentSpaceId, openChat]);
+  useLayoutEffect(() => {
+    if (voiceBusy) speaker.stopReading();
+  }, [voiceBusy]);
 
   useEffect(() => {
     if (!active || !snapshot || snapshot.botId !== active.id) return;
@@ -1968,12 +2056,16 @@ function SpaceShell({ voiceSession, taskScope, newConversation = false, spaceId:
       autoSpoken.current = lastBot?.id ?? null;
       return;
     }
-    if (call?.botId === active.id || !(active.autoSpeak || getGeneralPreferences().readReplies)) {
+    if (voiceBusy || !(active.autoSpeak || getGeneralPreferences().readReplies)) {
       autoSpoken.current = lastBot?.id ?? null;
       return;
     }
     if (snapshot.run && ["running", "queued", "leased"].includes(snapshot.run.status)) return;
     if (!lastBot || lastBot.id === autoSpoken.current) return;
+    if (lastBot.interrupted || lastBot.progress) {
+      autoSpoken.current = lastBot.id;
+      return;
+    }
     const text = speechFromBlocks(lastBot.blocks);
     if (!text) return;
     autoSpoken.current = lastBot.id;
@@ -1984,11 +2076,10 @@ function SpaceShell({ voiceSession, taskScope, newConversation = false, spaceId:
     snapshot?.botId,
     active?.autoSpeak,
     active?.id,
-    call?.botId,
+    voiceBusy,
   ]);
 
   // In a group, read the first answer to the person's newest message, in its Mico's voice.
-  const voiceOpen = Boolean(voiceConversation);
   useEffect(() => {
     if (!activeGroup || !snapshot || snapshot.groupId !== activeGroup.id) return;
     const reply = groupReplyToRead(snapshot.messages, snapshot.members ?? activeGroup.members, snapshot.activeRuns);
@@ -2001,10 +2092,17 @@ function SpaceShell({ voiceSession, taskScope, newConversation = false, spaceId:
     if (!reply || reply.id === autoSpoken.current) return;
     autoSpoken.current = reply.id;
     // An open voice conversation owns the speaker and reads its own replies.
-    if (voiceOpen || !(getGeneralPreferences().readReplies || bots.some(bot => bot.id === reply.botId && bot.autoSpeak))) return;
+    if (
+      voiceBusy ||
+      !(
+        getGeneralPreferences().readReplies ||
+        bots.some((bot) => bot.id === reply.botId && bot.autoSpeak)
+      )
+    )
+      return;
     const text = speechFromBlocks(reply.blocks);
     if (text) readAloud(text, { botId: reply.botId, messageId: reply.id });
-  }, [snapshot?.messages, snapshot?.activeRuns, snapshot?.groupId, activeGroup, bots, voiceOpen]);
+  }, [snapshot?.messages, snapshot?.activeRuns, snapshot?.groupId, activeGroup, bots, voiceBusy]);
 
   useEffect(() => {
     // A task conversation is read once its own snapshot loads, like the main chat on open.
@@ -3152,7 +3250,9 @@ function SpaceShell({ voiceSession, taskScope, newConversation = false, spaceId:
         includeEveryone: inGroup,
         currentGroupId: groupId,
         bots: bots.map((bot) => ({ id: bot.id, name: bot.name, color: bot.color })),
-        groups: groups.map((group) => ({ id: group.id, name: group.name })),
+        groups: groups
+          .filter((group) => !group.archivedAt)
+          .map((group) => ({ id: group.id, name: group.name })),
         routines: mentionRoutines.map((routine) => ({
           id: routine.id,
           name: routine.name,
@@ -3286,7 +3386,7 @@ function SpaceShell({ voiceSession, taskScope, newConversation = false, spaceId:
     }
     const element = messageScroll.current;
     if (!element) return;
-    element.scrollTop = element.scrollHeight;
+    if (!element.hasAttribute("data-empty-chat")) element.scrollTop = element.scrollHeight;
     initiallyScrolledThread.current = snapshot.threadId;
   }, [active, groupId, inGroup, snapshot?.botId, snapshot?.groupId, snapshot?.threadId]);
 
@@ -3385,43 +3485,21 @@ function SpaceShell({ voiceSession, taskScope, newConversation = false, spaceId:
   const onAttachmentPick = useCallback(
     // `target` names another Mico's main chat, for content shared from the phone.
     (files: FileList | readonly File[] | null, target?: string) => {
-      const threadKey = target ?? activeGroupId.current ?? activeBotId.current;
-      if (!threadKey || !files?.length) return false;
-      const existing = attachmentsForThread(pendingAttachments, threadKey);
-      const next: PendingAttachment[] = [];
-      const skipped: string[] = [];
-      for (const file of Array.from(files)) {
-        if (existing.length + next.length >= ATTACHMENT_MAX_COUNT) {
-          skipped.push(t`${file.name} (max ${ATTACHMENT_MAX_COUNT} attachments)`);
-          continue;
-        }
-        // Raster photos get a chance to shrink before server-side size validation.
-        if (file.size > attachmentMaxBytes(bootstrapMe) && !canPrepareImage(file)) {
-          skipped.push(
-            t`${file.name} (over ${attachmentSizeLabel(attachmentMaxBytes(bootstrapMe))})`,
-          );
-          continue;
-        }
-        const mimeType = inferAttachmentMimeType(file.name, file.type);
-        if (!mimeType) {
-          skipped.push(file.name);
-          continue;
-        }
-        next.push({
-          id: `${file.name}-${file.size}-${file.lastModified}-${next.length}`,
-          threadKey,
-          file,
-          previewUrl: mimeType.startsWith("image/") ? URL.createObjectURL(file) : undefined,
-        });
-      }
-      if (next.length) setPendingAttachments((current) => [...current, ...next]);
-      setAttachmentNotice(skipped.length ? t`Skipped ${skipped.join(", ")}` : null);
-      if (skipped.length) playActionSound("error");
-      else if (next.length) playActionSound("success", { emphasis: "subtle" });
+      if (!files?.length || (!target && !activeGroupId.current && !activeBotId.current))
+        return false;
+      const key = target
+        ? JSON.stringify([
+            `${draftPrefix}bot:${target}`,
+            botsRef.current.find((bot) => bot.id === target)?.threadId ?? null,
+          ])
+        : attachmentKey;
+      const { added, skipped } = draftAttachments.pick(key, files, maxUploadSizeBytes);
+      if (skipped) playActionSound("error");
+      else if (added) playActionSound("success", { emphasis: "subtle" });
       if (fileInputRef.current) fileInputRef.current.value = "";
-      return next.length > 0;
+      return added > 0;
     },
-    [pendingAttachments, bootstrapMe, t],
+    [draftAttachments, draftPrefix, attachmentKey, maxUploadSizeBytes],
   );
   const sharedContent = useSharedContent(searchParams, setSearchParams);
   const shareBots = useMemo(
@@ -3433,22 +3511,23 @@ function SpaceShell({ voiceSession, taskScope, newConversation = false, spaceId:
     sharedContent.clear();
     if (!content) return;
     // Draft and pending files only: the person reviews them and presses Send.
-    appendComposerDraft(`bot:${botId}`, sharedDraftText(content));
+    appendComposerDraft(`bot:${botId}`, sharedDraftText(content), draftAttachments.scope);
     if (content.files.length) onAttachmentPick(content.files, botId);
     navigate(`/app/${encodeURIComponent(botId)}`);
   };
-  const removeAttachment = useCallback((attachment: PendingAttachment) => {
-    revokePendingAttachmentPreviews([attachment]);
-    setPendingAttachments((current) => current.filter((item) => item.id !== attachment.id));
-  }, []);
+  const removeAttachment = useCallback(
+    (attachment: PendingAttachment) => {
+      draftAttachments.discard(attachment.threadKey, [attachment]);
+    },
+    [draftAttachments],
+  );
   const sendMessage = useCallback(
     async (text: string, mentions: ComposerMention[], clientNonce: string, delivery?: "queue" | "steer", origin?: SendOrigin) => {
       const initialBotTarget = activeBotId.current;
       const initialGroupTarget = activeGroupId.current;
       if (waitingForModel || (!initialBotTarget && !initialGroupTarget) || sendingRef.current ||
         (taskScope && activeSnapshot?.threadId !== taskScope.taskThreadId)) return false;
-      const originThreadKey = initialGroupTarget ?? initialBotTarget;
-      const attachments = attachmentsForThread(pendingAttachments, originThreadKey);
+      const attachments = draftAttachments.get(attachmentKey).files;
       const plan = resolveComposerSendPlan({
         text,
         mentions,
@@ -3484,6 +3563,7 @@ function SpaceShell({ voiceSession, taskScope, newConversation = false, spaceId:
         if (permissionRequest) void permissionRequest.then(flushPendingBrowserNotifications);
       }
       const trimmed = plan.trimmed;
+      if (!draftAttachments.beginSend(attachmentKey)) return false;
       sendingRef.current = true;
       setSending(true);
       setSendError(null);
@@ -3500,32 +3580,35 @@ function SpaceShell({ voiceSession, taskScope, newConversation = false, spaceId:
           cancelFocusPrompt();
         }
       };
-      // Keep the draft cleared once any part of the submission is confirmed accepted.
+      // Routines have their own receipts. A group and its files still belong
+      // to the pending message until that message is accepted.
       let accepted = false;
       let messageAccepted = false;
       let messageDispatched = false;
       try {
         if (plan.shouldRunRoutines) {
-          // Settle every run first so one that was accepted is never repeated.
+          const batch = submittedRoutines(composerDraftKey, draftAttachments.scope);
           const runs = await Promise.allSettled(
             plan.routineIds.map((routineId) =>
               rpc.routines.testRun({
                 routineId,
-                clientNonce: `routine-mention:${clientNonce}:${routineId}`,
+                clientNonce: `routine-mention:${batch?.nonce ?? clientNonce}:${routineId}`,
               }),
             ),
           );
-          accepted = runs.some((run) => run.status === "fulfilled");
+          const completed = plan.routineIds.filter(
+            (_, index) => runs[index]?.status === "fulfilled",
+          );
+          // A routine receipt cannot acknowledge the text or the other routines.
+          // Keep everything not yet delivered, including in the current group.
+          accepted = !plan.shouldSend && completed.length === runs.length;
+          if (!accepted) batch?.confirm(completed);
           for (const run of runs) if (run.status === "rejected") throw run.reason;
         }
         if (!plan.shouldSend) {
           dropDelayedSetup();
           clearReply();
-          revokePendingAttachmentPreviews(attachments);
-          setPendingAttachments((current) =>
-            current.filter((attachment) => attachment.threadKey !== originThreadKey),
-          );
-          setAttachmentNotice(null);
+          draftAttachments.discard(attachmentKey, attachments);
           if (reroutedToGroup && groupTarget) {
             navigate(`/app/g/${groupTarget}`);
             return true;
@@ -3537,21 +3620,13 @@ function SpaceShell({ voiceSession, taskScope, newConversation = false, spaceId:
           }
           return true;
         }
-        const artifactIds: string[] = [];
-        for (const pending of attachments) {
-          const mimeType = inferAttachmentMimeType(pending.file.name, pending.file.type);
-          if (!mimeType) {
-            throw new Error(t`Unsupported file type: ${pending.file.name}`);
-          }
-          const file = await prepareImage(pending.file);
-          const contentBase64 = await readFileAsBase64(file);
-          const artifact = await rpc.artifacts.create(
-            groupTarget
-              ? { groupId: groupTarget, name: pending.file.name, mimeType, contentBase64 }
-              : { botId: botTarget!, name: pending.file.name, mimeType, contentBase64 },
-          );
-          artifactIds.push(artifact.id);
-        }
+        const artifactIds = await uploadChatFiles(
+          rpc,
+          groupTarget ? { groupId: groupTarget } : { botId: botTarget! },
+          attachments,
+          clientNonce,
+          maxUploadSizeBytes,
+        );
         messageDispatched = true;
         const pcAwayBackup = !groupTarget && botTarget && pcAwayBackupRef.current === botTarget;
         const sent = await rpc.threads.send({
@@ -3585,18 +3660,13 @@ function SpaceShell({ voiceSession, taskScope, newConversation = false, spaceId:
         }
         dropDelayedSetup();
         clearReply();
-        revokePendingAttachmentPreviews(attachments);
-        setPendingAttachments((current) =>
-          current.filter((attachment) => attachment.threadKey !== originThreadKey),
-        );
+        draftAttachments.discard(attachmentKey, attachments);
         // Refresh sidebar status even when a bot→group reroute navigates away below.
         void refreshBots().catch(() => undefined);
         if (reroutedToGroup && groupTarget) {
           navigate(`/app/g/${groupTarget}`);
           return true;
         }
-        if (groupTarget && activeGroupId.current === groupTarget) setAttachmentNotice(null);
-        if (botTarget && activeBotId.current === botTarget) setAttachmentNotice(null);
         if (groupTarget) void refreshGroupThreadRef.current(groupTarget).catch(() => undefined);
         else if (botTarget) void refreshThreadRef.current(botTarget).catch(() => undefined);
         return true;
@@ -3612,6 +3682,7 @@ function SpaceShell({ voiceSession, taskScope, newConversation = false, spaceId:
         }
         return accepted;
       } finally {
+        draftAttachments.endSend(attachmentKey);
         if (!messageAccepted) removePendingSend(clientNonce);
         sendingRef.current = false;
         setSending(false);
@@ -3621,6 +3692,7 @@ function SpaceShell({ voiceSession, taskScope, newConversation = false, spaceId:
       activeReplyTarget?.id,
       activeReplyQuote,
       activeSnapshot?.threadId,
+      composerDraftKey,
       composerQuestionId,
       pendingSendScope,
       beginPendingSend,
@@ -3631,7 +3703,9 @@ function SpaceShell({ voiceSession, taskScope, newConversation = false, spaceId:
       flushPendingBrowserNotifications,
       pushPublicKey,
       navigate,
-      pendingAttachments,
+      draftAttachments,
+      attachmentKey,
+      maxUploadSizeBytes,
       waitingForModel,
       sending,
       suggestNext,
@@ -3650,24 +3724,24 @@ function SpaceShell({ voiceSession, taskScope, newConversation = false, spaceId:
     async (text: string, mentions: ComposerMention[], clientNonce: string, _delivery?: "queue" | "steer", origin?: SendOrigin) => {
       const botTarget = activeBotId.current;
       if (waitingForModel || !newConversation || !botTarget || activeGroupId.current || sendingRef.current || !conversationScope) return false;
-      const attachments = attachmentsForThread(pendingAttachments, botTarget);
+      const attachments = draftAttachments.get(attachmentKey).files;
       const plan = resolveComposerSendPlan({ text, mentions, hasAttachments: attachments.length > 0 });
-      if (!plan.shouldSend) return false;
+      if (!plan.shouldSend || !draftAttachments.beginSend(attachmentKey)) return false;
       sendingRef.current = true;
       setSending(true);
       setSendError(null);
+      const retryDraft = submittedComposerContent(composerDraftKey, draftAttachments.scope, text);
       const shownSend = { scope: pendingSendScope, nonce: clientNonce, text: plan.trimmed,
         attachments: attachments.map(attachment => attachment.file.name), startedAt: performance.now(), origin };
       setDraftSend({ ...shownSend, botId: botTarget });
       try {
-        const artifactIds: string[] = [];
-        for (const pending of attachments) {
-          const mimeType = inferAttachmentMimeType(pending.file.name, pending.file.type);
-          if (!mimeType) throw new Error(t`Unsupported file type: ${pending.file.name}`);
-          const file = await prepareImage(pending.file);
-          const artifact = await rpc.artifacts.create({ botId: botTarget, name: pending.file.name, mimeType, contentBase64: await readFileAsBase64(file) });
-          artifactIds.push(artifact.id);
-        }
+        const artifactIds = await uploadChatFiles(
+          rpc,
+          { botId: botTarget },
+          attachments,
+          clientNonce,
+          maxUploadSizeBytes,
+        );
         const pcAwayBackup = pcAwayBackupRef.current === botTarget;
         const result = await sendFirstMessage({
           botId: botTarget,
@@ -3690,13 +3764,20 @@ function SpaceShell({ voiceSession, taskScope, newConversation = false, spaceId:
           return false;
         }
         forgetNewConversationRequest(conversationScope);
-        revokePendingAttachmentPreviews(attachments);
-        setPendingAttachments(current => current.filter(attachment => attachment.threadKey !== botTarget));
         if (result.status === "unconfirmed") {
-          writeComposerDraft(`${floatingChat ? "floating:" : ""}bot:${botTarget}:task:${result.threadId}`, text);
-          toast.error(t`Could not confirm the first message. Check the new conversation and send it again if it is missing.`);
+          const nextKey = `${floatingChat ? "floating:" : ""}bot:${botTarget}:task:${result.threadId}`;
+          writeComposerDraft(nextKey, retryDraft);
+          draftAttachments.move(
+            attachmentKey,
+            JSON.stringify([nextKey, result.threadId]),
+            attachments,
+          );
+          toast.error(
+            t`Could not confirm the first message. Check the new conversation and send it again if it is missing.`,
+          );
         }
         if (result.status === "sent") {
+          draftAttachments.discard(attachmentKey, attachments);
           const accepted = { ...shownSend, threadId: result.threadId, messageId: result.messageId };
           carryPendingSend(accepted);
           beginPendingSend(accepted);
@@ -3709,15 +3790,33 @@ function SpaceShell({ voiceSession, taskScope, newConversation = false, spaceId:
         if (activeBotId.current === botTarget) setSendError(errorText(error, t`Failed to send message`));
         return false;
       } finally {
+        draftAttachments.endSend(attachmentKey);
         setDraftSend(current => current?.nonce === clientNonce ? null : current);
         sendingRef.current = false;
         setSending(false);
       }
     },
-    [waitingForModel, newConversation, conversationScope, pendingAttachments, rpc, shellSpaceId, floatingChat, t, pendingSendScope, beginPendingSend, suggestNext, isMobileSidebar, setPcAwayBackupBotId],
+    [
+      waitingForModel,
+      newConversation,
+      conversationScope,
+      composerDraftKey,
+      draftAttachments,
+      attachmentKey,
+      maxUploadSizeBytes,
+      rpc,
+      shellSpaceId,
+      floatingChat,
+      t,
+      pendingSendScope,
+      beginPendingSend,
+      suggestNext,
+      isMobileSidebar,
+      setPcAwayBackupBotId,
+    ],
   );
   const stopRun = useCallback(async () => {
-    if (sending) return;
+    if (sending || sendingRef.current) return;
     sendingRef.current = true;
     setSending(true);
     try {
@@ -3820,20 +3919,25 @@ function SpaceShell({ voiceSession, taskScope, newConversation = false, spaceId:
     setTaughtSkills(skills);
     setTaughtSkillsBotId(id);
   }, []);
-  const speakingMessageIdRef = useRef(speakingMessageId);
-  speakingMessageIdRef.current = speakingMessageId;
   const speakMessage = useCallback(
-    (message: ThreadMessage) => {
-      if (speakingMessageIdRef.current === message.id) {
-        speaker.stop();
+    (message: ThreadMessage, text: string) => {
+      if (speaker.readingMessageId === message.id) {
+        speaker.stopReading();
         return;
       }
-      const text = speechFromBlocks(message.blocks);
-      const id = message.botId ?? activeBotId.current;
-      if (text && id)
-        readAloud(text, { botId: id, messageId: message.id, browser: !voiceStatus?.ready });
+      const botId = message.botId ?? activeBotId.current;
+      if (!botId || !replySource || voiceBusy || dictationActive() || getActiveCall()) return;
+      // A change of voice while a menu is open must not turn a local action into a paid one.
+      if (getGeneralPreferences().speechEngine !== speechEngine) return;
+      if (replySource === "local" && !desktopBridge()?.localVoice) return;
+      readAloud(text, {
+        botId,
+        messageId: message.id,
+        spaceId: currentSpaceId,
+        browser: replySource === "device",
+      });
     },
-    [voiceStatus?.ready],
+    [currentSpaceId, replySource, speechEngine, voiceBusy],
   );
 
   async function createGroup(input: { name: string; botIds: string[]; purpose?: string; leadBotId?: string }) {
@@ -4171,14 +4275,7 @@ function SpaceShell({ voiceSession, taskScope, newConversation = false, spaceId:
   }, [panelStorageKey, restoredPanelKey, panel, editingRoutine?.id]);
 
   useEffect(() => {
-    const threadKey = inGroup ? groupId : active?.id;
-    setPendingAttachments((current) => {
-      const stale = current.filter((attachment) => attachment.threadKey !== threadKey);
-      revokePendingAttachmentPreviews(stale);
-      return attachmentsForThread(current, threadKey);
-    });
     clearReply();
-    setAttachmentNotice(null);
     setSendError(null);
   }, [active?.id, clearReply, groupId, inGroup]);
 
@@ -5158,6 +5255,9 @@ function SpaceShell({ voiceSession, taskScope, newConversation = false, spaceId:
   const activitySpace = !guestMode && !floatingChat && userId ? currentSpaceId : null;
   const [decisionSpace, setDecisionSpace] = useState<string | null>(null);
   const decisionPanelOpen = !!activitySpace && decisionSpace === activitySpace;
+  const chatCovered =
+    mobileSidebarOpen ||
+    (isMobileSidebar && (reviewWorkspace?.open || decisionPanelOpen || !!headerPanel));
   useEffect(() => {
     if (!decisionPanelOpen || panel || toolsOpen || computerOpen || reviewWorkspace?.open || asideVisible) setDecisionSpace(null);
   }, [decisionPanelOpen, panel, toolsOpen, computerOpen, reviewWorkspace?.open, asideVisible]);
@@ -5311,7 +5411,7 @@ function SpaceShell({ voiceSession, taskScope, newConversation = false, spaceId:
         data-collapsed={miniSidebar ? "true" : "false"}
         className={
           isMobileSidebar
-            ? `absolute inset-0 z-40 flex w-full max-w-none shrink-0 flex-col bg-background transition-transform duration-150 ease-out dark:bg-sidebar motion-reduce:transition-none ${mobileSidebarOpen ? "translate-x-0" : "-translate-x-full rtl:translate-x-full"}`
+            ? `rk-mobile-roster absolute inset-0 z-40 flex w-full max-w-none shrink-0 flex-col bg-background transition-transform duration-150 ease-out dark:bg-sidebar motion-reduce:transition-none ${mobileSidebarOpen ? "translate-x-0" : "-translate-x-full rtl:translate-x-full"}`
             : "h-full overflow-hidden border-sidebar-border"
         }
       >
@@ -5466,8 +5566,8 @@ function SpaceShell({ voiceSession, taskScope, newConversation = false, spaceId:
         data-shell-main
         data-workspace-page={(!directView && (networkView || dashboardView || libraryView || memoryView || marketplaceView ||
           usageView || scheduleView || taskView || workflowView || routineView)) || undefined}
-        aria-hidden={(mobileSidebarOpen || (isMobileSidebar && (reviewWorkspace?.open || decisionPanelOpen))) || undefined}
-        inert={mobileSidebarOpen || (isMobileSidebar && (reviewWorkspace?.open || decisionPanelOpen))}
+        aria-hidden={chatCovered || undefined}
+        inert={chatCovered}
         className="rk-chat-canvas relative isolate flex min-w-0 flex-1 flex-col bg-background"
       >
         {/* Inside main so the composer and its menus stay above it. */}
@@ -5485,7 +5585,7 @@ function SpaceShell({ voiceSession, taskScope, newConversation = false, spaceId:
             id={directId} draft={searchParams.get("new") === "1"} projectId={searchParams.get("project")} rpc={rpc}
             onMenu={() => setMobileSidebarOpen(true)} onConnect={() => openSettings("models")} settingsOpen={overlay?.kind === "settings"}
             onSaved={() => setSearchParams({ view: "direct", chat: directId }, { replace: true })} />
-        ) : networkView ? <NetworkStatsPage onOpenNavigation={() => setMobileSidebarOpen(true)} /> : dashboardView && currentSpaceId && userId ? <DashboardWorkspace key={JSON.stringify([userId, currentSpaceId])} scope={JSON.stringify([userId, currentSpaceId])} bots={bots.filter(bot => bot.spaceId === currentSpaceId)} activeBotId={active?.id} owner={userId} enterToSend={enterToSend} onSettings={() => openSettings("models")} client={rpcForSpace(currentSpaceId)} onOpenNavigation={() => setMobileSidebarOpen(true)} onCreateBot={() => setCreateBotOpen(true)} /> : libraryView ? <ArtifactsPage workspaceBots={bots} onOpenNavigation={() => setMobileSidebarOpen(true)} /> : memoryView ? <MemoryWorkspace key={JSON.stringify([userId, currentSpaceId])} bots={bots.filter(bot => !currentSpaceId || bot.spaceId === currentSpaceId)} onOpenNavigation={() => setMobileSidebarOpen(true)} onOpenConversation={(source) => { if (source.kind === "group" && source.groupId) navigate(`/app/g/${encodeURIComponent(source.groupId)}`); else if (source.botId) navigate(source.kind === "main" ? `/app/${encodeURIComponent(source.botId)}` : `/app/${encodeURIComponent(source.botId)}?task=${encodeURIComponent(source.threadId)}`); }} /> : marketplaceView ? <MarketplaceWorkspace onConnectedAppsChange={setFooterLogos} initialIntegration={searchParams.get("integration") ?? undefined} onInitialIntegrationOpened={() => { const next = new URLSearchParams(searchParams); next.delete("integration"); setSearchParams(next, { replace: true }); }} spaceId={currentSpaceId} key={JSON.stringify([userId,currentSpaceId])} tab={activeMarketplaceTab} onTab={showMarketplace} onOpenStudio={appsEnabled ? () => setOverlay({kind:"apps"}) : undefined} scope={JSON.stringify([userId,currentSpaceId])} bots={bots.filter(bot=>!currentSpaceId||bot.spaceId===currentSpaceId)} activeBotId={active?.id} onExit={exitRoutineView} onMcp={()=>setOverlay({kind:"mcp"})} onWhatsAppLink={()=>setOverlay({kind:"messaging"})} onStartChat={active ? prompt => { appendComposerDraft(`bot:${active.id}:new-conversation`, prompt); openSpaceChat(active.spaceId, `/app/${encodeURIComponent(active.id)}?draft=1`); } : undefined} onShowBot={id=>navigate(`/app/${id}`)} onCreateBot={()=>setCreateBotOpen(true)} onBotsChanged={refreshBots} onCreated={bot=>{botsRefreshEpoch.current+=1;setBots(current=>current.some(item=>item.id===bot.id)?current:[bot,...current]);navigate(`/app/${bot.id}`);setPanel(null);}}/> : usageView ? <UsageWorkspace key={JSON.stringify([userId, currentSpaceId, usageBotId])} initialBotId={usageBotId} client={rpc} scope={JSON.stringify([userId, currentSpaceId])} bots={bots} onExit={exitRoutineView} onPreferences={() => openSettings("usage")} /> : scheduleView ? <ScheduleWorkspace key={JSON.stringify([userId, currentSpaceId])} client={rpc} scope={JSON.stringify([userId, currentSpaceId])} bots={bots} spaceId={currentSpaceId} onExit={exitRoutineView} onOpenRoutine={routine => navigate(`/app/${routine.botId}?view=schedule&routine=${routine.id}`)} onShowBot={id => navigate(`/app/${id}`)} onCreateRoutine={id => navigate(`/app/${id}?view=schedule&routine=${NEW_ROUTINE_LINK}`)} /> : taskView ? <TasksWorkspace key={JSON.stringify([userId, currentSpaceId])} client={rpc} scope={JSON.stringify([userId, currentSpaceId])} bots={bots} initialBotId={active?.id ?? bots[0]?.id ?? ""} onOpenConversation={(item, messageId) => navigate(`/app/${encodeURIComponent(item.botId)}?task=${encodeURIComponent(item.threadId)}${messageId ? `&m=${encodeURIComponent(messageId)}` : ""}`)} selectedId={searchParams.get("inbox")} onSelect={id => { const next = new URLSearchParams(searchParams); if (id) next.set("inbox", id); else next.delete("inbox"); setSearchParams(next, { replace: true }); }} onExit={exitRoutineView} agentsOpen={taskAgentsOpen || mobileSidebarOpen} onToggleAgents={() => { if (window.matchMedia("(max-width: 767px)").matches) setMobileSidebarOpen(value => !value); else setTaskAgentsOpen(value => !value); }} transcribe={voiceStatus?.transcribe} /> : workflowView ? <WorkflowsAvailability onExit={exitRoutineView} onNavigation={() => setMobileSidebarOpen(true)}><WorkflowWorkspace key={JSON.stringify([userId, currentSpaceId])} client={rpc} scope={JSON.stringify([userId, currentSpaceId])} bots={bots} spaceId={currentSpaceId} onExit={exitRoutineView} /></WorkflowsAvailability> : routineView ? <RoutinesAvailability onExit={exitRoutineView} onNavigation={() => setMobileSidebarOpen(true)}>{active && !inGroup ? <RoutineWorkspace
+        ) : networkView ? <NetworkStatsPage onOpenNavigation={() => setMobileSidebarOpen(true)} /> : dashboardView && currentSpaceId && userId ? <DashboardWorkspace spaceId={currentSpaceId} implicitPersonalSpaceId={implicitPersonalSpaceId} maxUploadSizeBytes={maxUploadSizeBytes} key={JSON.stringify([userId, currentSpaceId])} scope={JSON.stringify([userId, currentSpaceId])} bots={bots.filter(bot => bot.spaceId === currentSpaceId)} activeBotId={active?.id} owner={userId} enterToSend={enterToSend} onSettings={() => openSettings("models")} client={rpcForSpace(currentSpaceId)} onOpenNavigation={() => setMobileSidebarOpen(true)} onCreateBot={() => setCreateBotOpen(true)} /> : libraryView ? <ArtifactsPage workspaceBots={bots} onOpenNavigation={() => setMobileSidebarOpen(true)} /> : memoryView ? <MemoryWorkspace key={JSON.stringify([userId, currentSpaceId])} bots={bots.filter(bot => !currentSpaceId || bot.spaceId === currentSpaceId)} onOpenNavigation={() => setMobileSidebarOpen(true)} onOpenConversation={(source) => { if (source.kind === "group" && source.groupId) navigate(`/app/g/${encodeURIComponent(source.groupId)}`); else if (source.botId) navigate(source.kind === "main" ? `/app/${encodeURIComponent(source.botId)}` : `/app/${encodeURIComponent(source.botId)}?task=${encodeURIComponent(source.threadId)}`); }} /> : marketplaceView ? <MarketplaceWorkspace onConnectedAppsChange={setFooterLogos} initialIntegration={searchParams.get("integration") ?? undefined} onInitialIntegrationOpened={() => { const next = new URLSearchParams(searchParams); next.delete("integration"); setSearchParams(next, { replace: true }); }} spaceId={currentSpaceId} key={JSON.stringify([userId,currentSpaceId])} tab={activeMarketplaceTab} onTab={showMarketplace} onOpenStudio={appsEnabled ? () => setOverlay({kind:"apps"}) : undefined} scope={JSON.stringify([userId,currentSpaceId])} bots={bots.filter(bot=>!currentSpaceId||bot.spaceId===currentSpaceId)} activeBotId={active?.id} onExit={exitRoutineView} onMcp={()=>setOverlay({kind:"mcp"})} onWhatsAppLink={()=>setOverlay({kind:"messaging"})} onStartChat={active ? prompt => { appendComposerDraft(`bot:${active.id}:new-conversation`, prompt, draftAttachments.scope); openSpaceChat(active.spaceId, `/app/${encodeURIComponent(active.id)}?draft=1`); } : undefined} onShowBot={id=>navigate(`/app/${id}`)} onCreateBot={()=>setCreateBotOpen(true)} onBotsChanged={refreshBots} onCreated={bot=>{botsRefreshEpoch.current+=1;setBots(current=>current.some(item=>item.id===bot.id)?current:[bot,...current]);navigate(`/app/${bot.id}`);setPanel(null);}}/> : usageView ? <UsageWorkspace key={JSON.stringify([userId, currentSpaceId, usageBotId])} initialBotId={usageBotId} client={rpc} scope={JSON.stringify([userId, currentSpaceId])} bots={bots} onExit={exitRoutineView} onPreferences={() => openSettings("usage")} /> : scheduleView ? <ScheduleWorkspace key={JSON.stringify([userId, currentSpaceId])} client={rpc} scope={JSON.stringify([userId, currentSpaceId])} bots={bots} spaceId={currentSpaceId} onExit={exitRoutineView} onOpenRoutine={routine => navigate(`/app/${routine.botId}?view=schedule&routine=${routine.id}`)} onShowBot={id => navigate(`/app/${id}`)} onCreateRoutine={id => navigate(`/app/${id}?view=schedule&routine=${NEW_ROUTINE_LINK}`)} /> : taskView ? <TasksWorkspace maxUploadSizeBytes={maxUploadSizeBytes} key={JSON.stringify([userId, currentSpaceId])} client={rpc} scope={JSON.stringify([userId, currentSpaceId])} bots={bots} initialBotId={active?.id ?? bots[0]?.id ?? ""} onOpenConversation={(item, messageId) => navigate(`/app/${encodeURIComponent(item.botId)}?task=${encodeURIComponent(item.threadId)}${messageId ? `&m=${encodeURIComponent(messageId)}` : ""}`)} selectedId={searchParams.get("inbox")} onSelect={id => { const next = new URLSearchParams(searchParams); if (id) next.set("inbox", id); else next.delete("inbox"); setSearchParams(next, { replace: true }); }} onExit={exitRoutineView} agentsOpen={taskAgentsOpen || mobileSidebarOpen} onToggleAgents={() => { if (window.matchMedia("(max-width: 767px)").matches) setMobileSidebarOpen(value => !value); else setTaskAgentsOpen(value => !value); }} transcribe={voiceStatus?.transcribe} /> : workflowView ? <WorkflowsAvailability onExit={exitRoutineView} onNavigation={() => setMobileSidebarOpen(true)}><WorkflowWorkspace key={JSON.stringify([userId, currentSpaceId])} client={rpc} scope={JSON.stringify([userId, currentSpaceId])} bots={bots} spaceId={currentSpaceId} onExit={exitRoutineView} /></WorkflowsAvailability> : routineView ? <RoutinesAvailability onExit={exitRoutineView} onNavigation={() => setMobileSidebarOpen(true)}>{active && !inGroup ? <RoutineWorkspace
           key={JSON.stringify([userId, currentSpaceId, active.id])}
           bot={active}
           client={rpc}
@@ -5500,7 +5600,7 @@ function SpaceShell({ voiceSession, taskScope, newConversation = false, spaceId:
           editorOpen={Boolean(panel)}
         /> : null}</RoutinesAvailability> : <>
         {/* The header floats so the transcript scrolls under its buttons. */}
-        <div className="relative flex min-h-0 flex-1 flex-col">
+        <div className="relative flex min-h-0 flex-1 flex-col" data-window-chat={!floatingChat && !desktopChatTabs || undefined}>
           <div data-testid="conversation-header" data-chat-tab-bar={desktopChatTabs || undefined}
             className={`${desktopDragClass()} rk-conversation-header rk-window-buttons-clear @container relative z-10 flex shrink-0 items-center [&_button]:pointer-events-auto ${desktopChatTabs
               ? "h-8! gap-0 px-1.5"
@@ -5537,6 +5637,8 @@ function SpaceShell({ voiceSession, taskScope, newConversation = false, spaceId:
             ) : <Button
               variant="floating"
               data-testid="bot-settings-trigger"
+              ref={mobileTitleTrigger}
+              data-chat-title={active || inGroup ? "avatar" : "label"}
               aria-label={(taskScope || newConversation) && !activeProject && !inGroup ? t`Main chat` : undefined}
               onClick={() => {
                 if ((taskScope || newConversation) && active && !activeProject && !inGroup) {
@@ -5679,9 +5781,9 @@ function SpaceShell({ voiceSession, taskScope, newConversation = false, spaceId:
               onRefresh={refreshActiveThread}
               onBotChanged={refreshBots}
               onAddRoutine={addSkillRoutine}
-              voiceReady={Boolean(voiceStatus?.ready)}
+              voiceReady={replySource === "provider"}
               speakingMessageId={speakingMessageId}
-              onSpeak={speakMessage}
+              onSpeak={replySource && !voiceBusy ? speakMessage : undefined}
               onOpenComputer={onOpenComputer}
               onOpenImport={openTranscriptImport}
               onOpenImportSetup={openTranscriptImportSetup}
@@ -5726,11 +5828,20 @@ function SpaceShell({ voiceSession, taskScope, newConversation = false, spaceId:
             {(pendingTeam || connectedFailure && deviceSetup.available) &&
               <FreeSetupNotice {...freeSetup} device={deviceSetup} connectedFailure={connectedFailure && !pendingTeam}
                 settings={() => openSettings("models")} />}
+            {speakingMessageId && !voiceBusy ? (
+              <div className="pointer-events-auto flex justify-center pb-2">
+                <Button type="button" variant="secondary" className="min-h-9 rounded-full max-md:min-h-11"
+                  data-testid="stop-reading" onClick={() => speaker.stopReading()}>
+                  <Square size={14} aria-hidden /><Trans>Stop speaking</Trans>
+                </Button>
+              </div>
+            ) : null}
             <Composer
               sendBlocked={waitingForModel}
               renderAwaitingReplies={awaitingReplies}
               key={inGroup ? `group:${groupId}` : `bot:${active?.id}`}
-              draftKey={(floatingChat ? "floating:" : "") + (inGroup ? `group:${groupId}` : taskScope ? `bot:${active?.id}:task:${taskScope.taskThreadId}` : newConversation ? `bot:${active?.id}:new-conversation` : `bot:${active?.id}`)}
+              draftKey={composerDraftKey}
+              retryKey={attachmentKey}
               placeholder={composerPlaceholder}
               nextPromptRequest={promptRequest}
               newConversation={newConversation}
@@ -5747,8 +5858,8 @@ function SpaceShell({ voiceSession, taskScope, newConversation = false, spaceId:
               busyMessages={!newConversation && currentRuns.some(run => run.status === "running" || run.status === "queued" || run.status === "leased")}
               busyMessageMode={inGroup ? undefined : active?.busyMessageMode}
               disabled={Boolean(recordingSkill) || Boolean(taskScope && activeSnapshot?.threadId !== taskScope.taskThreadId) || (newConversation && !active)}
-              pendingAttachments={activePendingAttachments}
-              attachmentNotice={attachmentNotice}
+              pendingAttachments={attachmentDraft.files}
+              attachmentNotice={attachmentDraft.notice}
               sendError={sendError}
               onOpenModels={() => {
                 // A group's failed run belongs to one member; change that bot's model.
@@ -5785,7 +5896,7 @@ function SpaceShell({ voiceSession, taskScope, newConversation = false, spaceId:
               onDismissError={dismissComposerError}
               onRetryError={!newConversation && failedBot && displayedRunErrorId && !unretryableRunIds.has(displayedRunErrorId) && canRetryThreadRun(activeSnapshot, displayedRunErrorId) ? () => void retryFailedRun() : undefined}
               retrying={retryingRunId === displayedRunErrorId && retryingRunId !== null}
-              sending={sending}
+              sending={sending || attachmentDraft.sending}
               fileInputRef={fileInputRef}
               onAttachmentPick={onAttachmentPick}
               onRemoveAttachment={removeAttachment}
@@ -5909,7 +6020,9 @@ function SpaceShell({ voiceSession, taskScope, newConversation = false, spaceId:
         panel={panel ?? "closed"}
       >
         {panel && (active || activeGroup || panel === "import-agent") ? (
-          <div className={(panel === "computer" || panel === "tools" || panel === "conversations") ? "rk-scroll flex h-full w-full flex-col overflow-y-auto" : "rk-scroll h-full w-full overflow-y-auto px-5 py-[17px]"}>
+          <div
+            ref={mobilePanelBody}
+            className={(panel === "computer" || panel === "tools" || panel === "conversations") ? "rk-scroll flex h-full w-full flex-col overflow-y-auto" : "rk-scroll h-full w-full overflow-y-auto px-5 py-[17px]"}>
             {panel === "conversations" && active && !inGroup && conversationScope ? <ConversationsPane
               botName={active.name}
               rows={conversationRows}
@@ -5937,7 +6050,8 @@ function SpaceShell({ voiceSession, taskScope, newConversation = false, spaceId:
               onConversations={active && !inGroup && !activeProject ? () => setPanel("conversations") : undefined}
               conversationsWaiting={conversationsWaiting}
               onBrowser={reviewWorkspace ? chatTools.onBrowser : openComputerWorkspace}
-              onClose={() => { setPanel(null); requestAnimationFrame(() => mobileBrowserTrigger.current?.focus({ preventScroll: true })); }}>
+              closeRef={mobilePanelClose}
+              onClose={closeHeaderPanel}>
               {renderToolsExtras}
             </ChatToolsPanel> : null}
             {panel === "computer" && workAreaHeader("computer")}
@@ -5971,7 +6085,9 @@ function SpaceShell({ voiceSession, taskScope, newConversation = false, spaceId:
                     variant="ghost"
                     size="icon-sm"
                     aria-label={t`Close panel`}
-                    onClick={() => setPanel(null)}
+                    data-header-panel-close
+                    ref={mobilePanelClose}
+                    onClick={closeHeaderPanel}
                   >
                     <X size={16} strokeWidth={1.8} />
                   </Button>

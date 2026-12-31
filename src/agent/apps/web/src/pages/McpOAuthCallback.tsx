@@ -6,10 +6,11 @@ import { MCP_OAUTH_CHANNEL } from "../lib/mcp-connect";
 import { rpc } from "../lib/rpc";
 import { errorText } from "../lib/user-error";
 
-// The window.open name set by the OAuth popup flow. Providers whose login
-// pages send COOP sever window.opener mid-flow, but the window name survives,
-// so it is the reliable "we are the popup" marker.
-const POPUP_NAME = MCP_OAUTH_CHANNEL;
+// Some providers sever window.opener. Recognize both current popups and ones opened
+// by a previous version. The name controls window behavior only, never authorization.
+function inOAuthPopup() {
+  return window.name === MCP_OAUTH_CHANNEL || window.name.startsWith(`${MCP_OAUTH_CHANNEL}-`);
+}
 
 export function McpOAuthCallbackPage() {
   const { t } = useLingui();
@@ -30,10 +31,10 @@ export function McpOAuthCallbackPage() {
     void rpc.mcp.oauth
       .complete({ sessionId: state, code, state })
       .then(() => {
-        const channel = new BroadcastChannel(POPUP_NAME);
-        channel.postMessage({ type: "mcp-oauth-complete" });
+        const channel = new BroadcastChannel(MCP_OAUTH_CHANNEL);
+        channel.postMessage({ type: "mcp-oauth-complete", sessionId: state });
         channel.close();
-        if (window.name === POPUP_NAME) {
+        if (inOAuthPopup()) {
           setDone(true);
           window.close();
           return;
@@ -42,7 +43,7 @@ export function McpOAuthCallbackPage() {
       })
       .catch((err: unknown) => setError(errorText(err, t`Could not complete OAuth`)));
   }, [navigate, params, t]);
-  const showReturn = Boolean(error) && window.name !== POPUP_NAME;
+  const showReturn = Boolean(error) && !inOAuthPopup();
   return (
     <div className="grid min-h-screen place-items-center bg-background p-6 text-center">
       <div>

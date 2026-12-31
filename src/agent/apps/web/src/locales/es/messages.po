@@ -8186,8 +8186,8 @@ msgstr "Ocultar invitación a la comunidad"
 msgid "Share ideas and follow Mycellios on Discord and X."
 msgstr "Comparte ideas y sigue las novedades de Mycellios en Discord y X."
 
-msgid "Open Discord"
-msgstr "Abrir Discord"
+msgid "Mycellios on Telegram"
+msgstr "Mycellios en Telegram"
 
 msgid "Follow Mycellios on X"
 msgstr "Seguir a Mycellios en X"
@@ -8801,7 +8801,7 @@ msgid "Could not prepare local voice. Try again."
 msgstr "No se ha podido preparar la voz local. Reinténtalo."
 
 msgid "Prepare voice on this device without an API key."
-msgstr "Prepara la voz en este equipo sin una API key."
+msgstr "Configura la voz en este dispositivo sin una clave de API."
 
 msgid "Could not load tasks"
 msgstr "No se han podido cargar las tareas"
@@ -22936,3 +22936,251 @@ msgstr "Consulta la versión instalada y las actualizaciones disponibles."
 #: src/pages/settings/section-description.ts
 msgid "Inspect recent runs to troubleshoot issues."
 msgstr "Revisa las ejecuciones recientes para diagnosticar problemas."
+
+#: src/components/composer/AttachmentFeedback.tsx
+msgid "Added {accepted} of {total}."
+msgstr "{accepted, plural, one {Se añadió {accepted} de {total}.} other {Se añadieron {accepted} de {total}.}}"
+
+#: src/components/composer/AttachmentFeedback.tsx
+msgid "{0} (empty file)"
+msgstr "{0} (archivo vacío)"
+
+#: src/components/composer/AttachmentFeedback.tsx
+msgid "{0} (use a name of 1 to {ARTIFACT_NAME_MAX_LENGTH} characters)"
+msgstr "{0} (usa un nombre de 1 a {ARTIFACT_NAME_MAX_LENGTH} caracteres)"
+
+#: src/components/composer/AttachmentFeedback.tsx
+msgid "These files were skipped"
+msgstr "Se omitieron estos archivos"
+
+#: src/pages/tasks/use-task-inbox.ts
+msgid "This browser could not save your draft."
+msgstr "No se ha podido guardar el borrador en este navegador."
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "Could not upload the file. Try again."
+msgstr "No se ha podido subir el archivo. Vuelve a intentarlo."
+
+#: src/pages/Onboarding.tsx
+msgid "Could not load your account and Micos. Check your connection and try again."
+msgstr "No se han podido cargar tu cuenta y tus Micos. Comprueba la conexión e inténtalo de nuevo."
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Orange"
+msgstr "Naranja"
+
+#: src/components/composer/AttachmentFeedback.tsx
+msgid "{0} (max {maxCount} attachments)"
+msgstr "{0} (máx. {maxCount} archivos adjuntos)"
+
+#: src/pages/tasks/TaskComposer.tsx
+msgid "Upload files to {target}"
+msgstr "Subir archivos a {target}"
+
+#: src/components/composer/AttachmentFeedback.tsx
+msgid "{0} (not uploaded)"
+msgstr "{0} (no se ha subido)"
+
+#: src/lib/tts.ts
+msgid "No device voice is available. You can still read the reply."
+msgstr "No hay voces instaladas en este dispositivo. Puedes leer la respuesta en el chat."
+
+#: src/lib/tts.ts
+msgid "The device could not read this reply."
+msgstr "El dispositivo no pudo leer esta respuesta en voz alta."
+
+#: src/pages/shell/composer.tsx
+msgid "Check the mentions in the chat or remove them before sending."
+msgstr "Revisa las menciones en el chat o quítalas antes de enviar."
+
+#: src/lib/call-session.ts
+msgid "Review the full request on screen."
+msgstr "Revisa la solicitud completa en pantalla."
+
+#: src/lib/dictation.ts
+msgid "Dictation stopped. Try again when you’re ready."
+msgstr "El dictado se ha interrumpido. Vuelve a intentarlo cuando quieras."
+
+#: src/pages/shell/composer.tsx
+msgid "Check the skill in the chat or remove it before sending."
+msgstr "Revisa la habilidad en el chat o quítala antes de enviar."
+
+#: src/components/SideConversationView.tsx
+msgid "Review this draft in the chat before sending."
+msgstr "Revisa el borrador en el chat antes de enviarlo."
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "Delivery unconfirmed"
+msgstr "Envío sin confirmar"
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "Task sent"
+msgstr "Tarea enviada"
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "Retry sending"
+msgstr "Reintentar envío"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Repositories and change tracking"
+msgstr "Repositorios y seguimiento de cambios"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Projects and issue tracking"
+msgstr "Proyectos y seguimiento de incidencias"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Application error diagnosis"
+msgstr "Diagnóstico de errores de aplicaciones"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Repositories, issues, and pipelines"
+msgstr "Repositorios, incidencias y pipelines"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Projects and documents in Jira and Confluence"
+msgstr "Proyectos y documentos de Jira y Confluence"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Tasks, lists, and reminders"
+msgstr "Tareas, listas y recordatorios"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Boards, cards, and projects"
+msgstr "Tableros, tarjetas y proyectos"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Tasks and project tracking"
+msgstr "Tareas y seguimiento de proyectos"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Web projects and deployments"
+msgstr "Proyectos y despliegues web"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Web services, domains, and storage"
+msgstr "Servicios web, dominios y almacenamiento"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Projects, data, and backend services"
+msgstr "Proyectos, datos y servicios de backend"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Projects and Postgres databases"
+msgstr "Proyectos y bases de datos Postgres"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Databases and project management"
+msgstr "Bases de datos y administración de proyectos"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Websites and deployments"
+msgstr "Sitios web y despliegues"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Projects, services, and deployments"
+msgstr "Proyectos, servicios y despliegues"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Application services and deployments"
+msgstr "Servicios y despliegues de aplicaciones"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Projects, issues, and tasks"
+msgstr "Proyectos, incidencias y tareas"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Designs and content assets"
+msgstr "Diseños y recursos de contenido"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Design files and prototypes"
+msgstr "Archivos de diseño y prototipos"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Interface design"
+msgstr "Diseño de interfaces"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Databases, tables, and records"
+msgstr "Bases de datos, tablas y registros"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Product analytics and events"
+msgstr "Análisis de producto y eventos"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Spreadsheets and data"
+msgstr "Hojas de cálculo y datos"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Search results"
+msgstr "Resultados de búsquedas"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Gmail messages and conversations"
+msgstr "Correo y conversaciones de Gmail"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Calendars, events, and availability"
+msgstr "Calendarios, eventos y disponibilidad"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Files and documents in Drive"
+msgstr "Archivos y documentos de Drive"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Google documents"
+msgstr "Documentos de Google"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Conversations and workspaces"
+msgstr "Conversaciones y espacios de trabajo"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Pages and knowledge bases"
+msgstr "Páginas y bases de conocimiento"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Microsoft email and calendar"
+msgstr "Correo y calendario de Microsoft"
+
+#: src/pages/marketplace/catalog.ts
+msgid "X account and content"
+msgstr "Contenido y cuenta de X"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Contacts and sales processes"
+msgstr "Contactos y procesos comerciales"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Communities and conversations"
+msgstr "Comunidades y conversaciones"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Chats and groups"
+msgstr "Chats y grupos"
+
+#: src/pages/marketplace/catalog.ts
+msgid "WhatsApp conversations"
+msgstr "Conversaciones de WhatsApp"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Web content extraction"
+msgstr "Extracción de contenido web"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Catalog of tools and connections"
+msgstr "Catálogo de herramientas y conexiones"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Over 1,000 apps with your own Composio account"
+msgstr "Más de 1.000 apps con tu propia cuenta de Composio"
+
+#: src/pages/tasks/use-task-inbox.ts
+msgid "Could not send the task. You can edit the draft."
+msgstr "No se pudo enviar la tarea. Puedes editar el borrador."
+
+#: src/lib/user-error.ts
+msgid "The connection changed. Check the account and try again."
+msgstr "La conexión ha cambiado. Revisa la cuenta y vuelve a intentarlo."

@@ -2,6 +2,7 @@
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, expect, it, vi } from "vitest";
+import { callIdFromClientNonce } from "@mycellios/core";
 import type { RpcClient } from "../../lib/rpc";
 import { setGeneralPreferences } from "../../lib/general-preferences";
 import type { VoiceOpeningConfirmation } from "../../lib/tts";
@@ -119,25 +120,35 @@ it("closes with the farewell when the Mico hangs up", async () => {
   expect(audio.listen).toHaveBeenCalledTimes(2);
 });
 
-it("steers the same active task from a second voice turn", async () => {
+it.each(["voice-run", "continuation"])("follows the second turn claimed by %s in the same task chat", async (accepted) => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   const run = { id: "voice-run", taskId: "voice-turn", status: "running" };
-  const get = vi.fn().mockResolvedValue({ cursor: 0, messages: [] });
+  const threadId = "private-task";
+  const subscribe = vi.fn(async function* ({ cursor }: { cursor: number }) {
+    if (cursor === 1) yield {
+      type: "run.steering.claimed", seq: 4, threadId, botId: "mico", runId: accepted,
+      payload: { steeringIds: ["ticket"], nextMessageSeq: 4 },
+    };
+  });
+  const get = vi.fn().mockResolvedValue({ threadId, cursor: 0, messages: [] });
   const send = vi.fn()
     .mockImplementationOnce(async () => {
-      get.mockResolvedValue({ cursor: 1, messages: [], run });
+      get.mockResolvedValue({ threadId, cursor: 1, messages: [], run });
       return { taskId: run.taskId, runId: run.id, seq: 1 };
     })
     .mockImplementationOnce(async () => {
       get.mockResolvedValue({
-        cursor: 3, run: { ...run, status: "completed" },
-        messages: [{ id: "reply", runId: run.id, role: "bot", blocks: [{ kind: "text", text: "Solo la última semana." }] }],
+        threadId, cursor: 6, run: { id: accepted, taskId: "accepted-task", status: "completed" },
+        messages: [
+          { id: "old", runId: run.id, seq: 3, role: "bot", blocks: [{ kind: "text", text: "El mes completo." }] },
+          { id: "reply", runId: accepted, seq: 4, role: "bot", blocks: [{ kind: "text", text: "Solo la última semana." }] },
+        ],
       });
-      return { taskId: run.taskId, runId: run.id, seq: 2 };
+      return { taskId: run.taskId, runId: run.id, seq: 2, steeringId: "ticket" };
     });
   root = createRoot(document.createElement("div"));
   await act(async () => root!.render(<VoiceConversation
-    rpc={{ threads: { get, send } } as unknown as RpcClient}
+    rpc={{ threads: { get, send, subscribe } } as unknown as RpcClient}
     spaceId="owned-space" taskThreadId="private-task"
     bot={{ id: "mico", name: "Mico", color: "#9B5CF6", busyMessageMode: "steer" }}
     onClose={() => {}} onSettings={() => {}} transcribe
@@ -152,24 +163,50 @@ it("steers the same active task from a second voice turn", async () => {
   });
   expect(audio.speak).toHaveBeenCalledOnce();
   expect(audio.speak).toHaveBeenCalledWith("Solo la última semana.", expect.objectContaining({ botId: "mico" }));
+  expect(subscribe).toHaveBeenLastCalledWith(
+    { botId: "mico", taskThreadId: threadId, cursor: 1 }, expect.objectContaining({ signal: expect.any(AbortSignal) }),
+  );
 });
+
+// Group sends persist just the first run on the user row. The event carries all
+// routing receipts, including any queue holders, in a separate sequence space.
+function groupTurn(clientNonce: string, seq: number, runIds: string[]) {
+  const callId = callIdFromClientNonce(clientNonce);
+  const user = { threadId: "thread", id: "voice", role: "user", runId: runIds[0], seq, callId, blocks: [] };
+  const receipt = { taskId: "t1", runId: user.runId, runIds, messageId: user.id, seq };
+  const created = {
+    type: "thread.message.created", threadId: user.threadId, seq: 23, botId: "chief", runId: user.runId,
+    payload: { role: "user", messageId: user.id, seq, runIds, clientNonce, callId },
+  };
+  const started = (runId: string, botId: string, seq: number) => ({
+    type: "run.started", threadId: user.threadId, seq, runId, botId, payload: { trigger: "user" },
+  });
+  return { user, receipt, created, started };
+}
 
 it("talks to a group and reads each member's answer in its own voice as it finishes", async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   const chief = { botId: "chief", name: "Chief", color: "#3F9F78" }, sales = { botId: "sales", name: "Sales", color: "#9B5CF6" };
-  const first = { id: "a", runId: "r1", botId: "chief", role: "bot", blocks: [{ kind: "text", text: "Reparto las tareas." }] };
-  const second = { id: "b", runId: "r2", botId: "sales", role: "bot", blocks: [{ kind: "text", text: "Cerró un 12% por encima." }] };
-  const get = vi.fn().mockResolvedValue({ cursor: 3, messages: [] });
-  const send = vi.fn(async (_input: unknown) => {
-    get.mockResolvedValueOnce({ cursor: 3, messages: [] })
-      .mockResolvedValueOnce({ cursor: 6, run: null, messages: [first],
+  const first = { threadId: "thread", seq: 5, id: "a", runId: "r1", botId: "chief", role: "bot", blocks: [{ kind: "text", text: "Reparto las tareas." }] };
+  const second = { threadId: "thread", seq: 6, id: "b", runId: "r2", botId: "sales", role: "bot", blocks: [{ kind: "text", text: "Cerró un 12% por encima." }] };
+  const before = { threadId: "thread", cursor: 22, messages: [] };
+  const get = vi.fn().mockResolvedValue(before), subscribe = vi.fn();
+  const send = vi.fn(async ({ clientNonce }: { clientNonce: string }) => {
+    const { user, receipt, created, started } = groupTurn(clientNonce, 4, ["r1", "r2"]);
+    subscribe.mockResolvedValue((async function* () {
+      yield created;
+      yield started("r1", "chief", 24);
+      yield started("r2", "sales", 25);
+    })());
+    get.mockResolvedValueOnce(before)
+      .mockResolvedValueOnce({ threadId: "thread", cursor: 27, run: null, messages: [user, first],
         activeRuns: [{ id: "r2", taskId: "t2", botId: "sales", status: "running" }] })
-      .mockResolvedValue({ cursor: 8, run: null, activeRuns: [], messages: [first, second] });
-    return { taskId: "t1", runId: "r1", runIds: ["r1", "r2"], seq: 4 };
+      .mockResolvedValue({ threadId: "thread", cursor: 29, run: null, activeRuns: [], messages: [user, first, second] });
+    return receipt;
   });
   const host = document.createElement("div");
   root = createRoot(host);
-  await act(async () => root!.render(<VoiceConversation rpc={{ threads: { get, send } } as unknown as RpcClient} spaceId="owned-space"
+  await act(async () => root!.render(<VoiceConversation rpc={{ threads: { get, send, subscribe } } as unknown as RpcClient} spaceId="owned-space"
     bot={{ id: "chief", name: "Chief", color: "#3F9F78" }} group={{ id: "team", name: "Project room", members: [chief, sales], leadBotId: "chief" }}
     onClose={() => {}} onSettings={() => {}} transcribe />));
   expect(host.querySelector("[data-testid=voice-panel-header]")?.textContent).toContain("Project room");
@@ -187,6 +224,253 @@ it("talks to a group and reads each member's answer in its own voice as it finis
   // Opening, background capture while the group works, then listening for the next turn.
   await act(async () => { await vi.waitFor(() => expect(audio.listen).toHaveBeenCalledTimes(3)); });
   expect(send).toHaveBeenCalledOnce();
+});
+
+it.each([true, false])("never reads the queue holder in a group (another member answered: %s)", async (mixed) => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const chief = { botId: "chief", name: "Chief", color: "#3F9F78" };
+  const sales = { botId: "sales", name: "Sales", color: "#9B5CF6" };
+  const busy = { id: "busy", taskId: "old-task", botId: chief.botId, status: "running" };
+  const get = vi.fn().mockResolvedValue({ threadId: "thread", cursor: 22, messages: [], activeRuns: [busy] });
+  const subscribe = vi.fn();
+  const send = vi.fn(async ({ clientNonce }: { clientNonce: string }) => {
+    const { user, receipt, created, started } = groupTurn(clientNonce, 3, mixed ? [busy.id, "accepted"] : [busy.id]);
+    subscribe.mockResolvedValue((async function* () {
+      yield created;
+      if (mixed) yield started("accepted", "sales", 24);
+    })());
+    get.mockResolvedValue({
+      threadId: "thread", cursor: 28, run: { ...busy, status: "completed" }, activeRuns: [],
+      messages: [
+        user,
+        { threadId: "thread", id: "previous", seq: 4, runId: busy.id, botId: chief.botId, role: "bot", blocks: [{ kind: "text", text: "Unrelated reply." }] },
+        { threadId: "thread", id: "new", seq: 5, runId: "accepted", botId: sales.botId, role: "bot", blocks: [{ kind: "text", text: "Sales replied." }] },
+      ],
+    });
+    return { ...receipt, taskId: busy.taskId };
+  });
+  const host = document.createElement("div");
+  root = createRoot(host);
+  await act(async () => root!.render(<VoiceConversation
+    rpc={{ threads: { get, send, subscribe } } as unknown as RpcClient}
+    bot={{ id: chief.botId, name: chief.name, color: chief.color }}
+    group={{ id: "team", name: "Project room", members: [chief, sales] }}
+    onClose={() => {}} onSettings={() => {}} transcribe
+  />));
+  await act(async () => { audio.listen.mock.calls[0]![0].onFinal("Update please"); });
+  expect(send).toHaveBeenCalledOnce();
+  if (mixed) {
+    expect(audio.speak).toHaveBeenCalledExactlyOnceWith("Sales replied.", expect.objectContaining({ botId: "sales" }));
+    expect(host.querySelector("[role=alert]")).toBeNull();
+  } else {
+    expect(audio.speak).not.toHaveBeenCalled();
+    expect(host.querySelector("[role=alert]")?.textContent).toContain("Check the chat");
+  }
+});
+
+it.each([
+  "concurrent", "mixed", "other receipt", "other nonce", "other call", "no start",
+  "wrong member", "non-user", "resumed", "other answer", "interrupted sibling",
+])(
+  "checks each group run against the voice receipt (%s)",
+  async (scenario) => {
+    vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+    const chief = { botId: "chief", name: "Chief", color: "#3F9F78" };
+    const sales = { botId: "sales", name: "Sales", color: "#9B5CF6" };
+    const resuming = scenario === "resumed" || scenario === "other answer";
+    const prior = { id: "held", botId: "chief", status: "waiting_input" };
+    const get = vi.fn().mockResolvedValue({
+      threadId: "thread", cursor: 20, messages: [], activeRuns: resuming ? [prior] : [],
+    });
+    const subscribe = vi.fn();
+    const send = vi.fn(async ({ clientNonce }: { clientNonce: string }) => {
+      const mixed = scenario === "mixed" || scenario === "interrupted sibling";
+      const { user, receipt, created, started } = groupTurn(clientNonce, 4, mixed ? ["held", "new"] : ["held"]);
+      subscribe.mockResolvedValue((async function* () {
+        // The pre-send snapshot was idle. Another send put Chief behind an older
+        // turn as a secondary recipient. Even its run.started may arrive after ours.
+        if (scenario === "mixed" || scenario === "concurrent") {
+          yield {
+            ...created, seq: 21, runId: "other", botId: "sales",
+            payload: { role: "user", messageId: "typed", seq: 3, runIds: ["other", "held"] },
+          };
+          if (scenario === "concurrent") yield started("held", "chief", 22);
+          else yield { ...started("other", "sales", 22), type: "run.completed", payload: {} };
+        }
+        if (resuming) {
+          const answerMessageId = scenario === "resumed" ? user.id : "other";
+          yield {
+            type: "thread.message.updated", threadId: "thread", seq: 22, runId: prior.id, botId: prior.botId,
+            payload: { messageId: "ask", role: "bot", blocks: [{ kind: "ask", status: "answered", answerMessageId }] },
+          };
+        }
+        yield {
+          ...created,
+          payload: {
+            ...created.payload,
+            ...(scenario === "other receipt" && { messageId: "other" }),
+            ...(scenario === "other nonce" && { clientNonce: "another-send" }),
+          },
+        };
+        if (scenario !== "concurrent" && scenario !== "no start") {
+          const start = started("held", scenario === "wrong member" ? "sales" : "chief", 24);
+          yield scenario === "non-user" ? { ...start, payload: { trigger: "routine" } } : start;
+        }
+        if (mixed) yield started("new", "sales", 25);
+      })());
+      get.mockResolvedValue({
+        threadId: "thread", cursor: 29, run: null, activeRuns: [],
+        messages: [
+          scenario === "other call" ? { ...user, callId: "other" } : user,
+          { threadId: "thread", id: "old", seq: 5, runId: "held", botId: "chief", role: "bot",
+            interrupted: scenario === "interrupted sibling" || undefined,
+            blocks: [{ kind: "text", text: resuming ? "Updated." : "Previous work." }] },
+          ...(mixed ? [{ threadId: "thread", id: "answer", seq: 6, runId: "new", botId: "sales", role: "bot", blocks: [{ kind: "text", text: "Confirmed." }] }] : []),
+        ],
+      });
+      return receipt;
+    });
+    const host = document.createElement("div");
+    root = createRoot(host);
+    await act(async () => root!.render(<VoiceConversation
+      rpc={{ threads: { get, send, subscribe } } as unknown as RpcClient}
+      bot={{ id: chief.botId, name: chief.name, color: chief.color }}
+      group={{ id: "team", name: "Project room", members: [chief, sales] }}
+      onClose={() => {}} onSettings={() => {}} transcribe
+    />));
+    await act(async () => { audio.listen.mock.calls[0]![0].onFinal("Chief and Sales, update please."); });
+    expect(send).toHaveBeenCalledOnce();
+    if (scenario === "mixed" || scenario === "interrupted sibling" || scenario === "resumed") {
+      expect(audio.speak).toHaveBeenCalledExactlyOnceWith(scenario === "resumed" ? "Updated." : "Confirmed.",
+        expect.objectContaining({ botId: scenario === "resumed" ? "chief" : "sales" }));
+      expect(host.querySelector("[role=alert]")).toBeNull();
+    } else {
+      expect(audio.speak).not.toHaveBeenCalled();
+      expect(host.querySelector("[role=alert]")?.textContent).toContain("Check the chat");
+    }
+    expect(subscribe).toHaveBeenCalledWith({ groupId: "team", cursor: 20 }, expect.objectContaining({ signal: expect.any(AbortSignal) }));
+  },
+);
+
+it.each(["idle", "queued", "reply ahead", "unconfirmed", "missing sibling"])(
+  "reconciles a group heartbeat while the subscription stays open (%s)",
+  async (scenario) => {
+    vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+    const chief = { botId: "chief", name: "Chief", color: "#3F9F78" };
+    const sales = { botId: "sales", name: "Sales", color: "#9B5CF6" };
+    const get = vi.fn().mockResolvedValue({ threadId: "thread", cursor: 20, messages: [] });
+    const subscribe = vi.fn();
+    const mixed = scenario === "missing sibling";
+    const late = scenario === "queued" || scenario === "reply ahead";
+    let resume!: () => void;
+    const pause = new Promise<void>((resolve) => { resume = resolve; });
+    const send = vi.fn(async ({ clientNonce }: { clientNonce: string }) => {
+      const { user, receipt, created, started } = groupTurn(clientNonce, 4, mixed ? ["r1", "r2"] : ["r1"]);
+      const reply = {
+        threadId: "thread", id: "a", runId: "r1", botId: "chief", role: "bot", seq: 5,
+        blocks: [{ kind: "text", text: "All done." }],
+      };
+      const completed = {
+        threadId: "thread", cursor: 27, run: null, activeRuns: [],
+        lastCompletedUserRunId: "r1", messages: [user, reply],
+      };
+      get.mockResolvedValue(scenario === "reply ahead" || scenario === "unconfirmed" || mixed ? completed : {
+        threadId: "thread", cursor: 23, run: null, messages: [user],
+        activeRuns: scenario === "queued" ? [{ id: "r1", botId: "chief", status: "queued" }] : [],
+      });
+      subscribe.mockResolvedValue((async function* () {
+        yield created;
+        if (mixed) {
+          yield started("r1", "chief", 24);
+          yield { ...started("r1", "chief", 27), type: "run.completed", payload: {} };
+        }
+        const heartbeat = { type: "heartbeat", threadId: "thread", seq: 0, payload: {} };
+        yield heartbeat;
+        if (scenario === "unconfirmed") yield heartbeat;
+        // A real subscription does not end when the server has nothing to send.
+        await pause;
+        if (late) {
+          get.mockResolvedValue(completed);
+          yield started("r1", "chief", 24);
+        }
+      })());
+      return receipt;
+    });
+    const host = document.createElement("div");
+    root = createRoot(host);
+    await act(async () => root!.render(<VoiceConversation
+      rpc={{ threads: { get, send, subscribe } } as unknown as RpcClient}
+      bot={{ id: chief.botId, name: chief.name, color: chief.color }}
+      group={{ id: "team", name: "Project room", members: [chief, sales] }}
+      onClose={() => {}} onSettings={() => {}} transcribe
+    />));
+    try {
+      await act(async () => { audio.listen.mock.calls[0]![0].onFinal("Please check."); });
+      if (late) {
+        expect(audio.speak).not.toHaveBeenCalled();
+        expect(host.querySelector("[role=alert]")).toBeNull();
+        expect(subscribe.mock.calls[0]![1].signal.aborted).toBe(false);
+        await act(async () => resume());
+      }
+      if (scenario === "idle" || scenario === "unconfirmed") {
+        expect(audio.speak).not.toHaveBeenCalled();
+        expect(host.querySelector("[role=alert]")?.textContent).toContain("Check the chat");
+      } else {
+        expect(audio.speak).toHaveBeenCalledExactlyOnceWith("All done.", expect.objectContaining({ botId: "chief" }));
+        expect(audio.listen).toHaveBeenCalledTimes(3);
+        expect(host.querySelector("[role=alert]")).toBeNull();
+      }
+      expect(subscribe.mock.calls[0]![1].signal.aborted).toBe(true);
+      expect(send).toHaveBeenCalledOnce();
+    } finally {
+      await act(async () => resume());
+    }
+  },
+);
+
+it("resumes listening after Stop removes an accepted turn without a reply", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const get = vi.fn().mockResolvedValue({ threadId: "thread", cursor: 2, messages: [] });
+  const send = vi.fn(async () => {
+    get.mockResolvedValue({
+      threadId: "thread", cursor: 6, run: null, activeRuns: [],
+      messages: [{ id: "message", runId: "accepted", role: "user", seq: 3, blocks: [] }],
+    });
+    return { messageId: "message", taskId: "task", runId: "accepted", seq: 3 };
+  });
+  root = createRoot(document.createElement("div"));
+  await act(async () => root!.render(<VoiceConversation
+    rpc={{ threads: { get, send } } as unknown as RpcClient}
+    bot={{ id: "mico", name: "Mico", color: "" }} onClose={() => {}} onSettings={() => {}} transcribe
+  />));
+  await act(async () => { audio.listen.mock.calls[0]![0].onFinal("Check it"); });
+  expect(audio.listen).toHaveBeenCalledTimes(3);
+  expect(audio.speak).not.toHaveBeenCalled();
+  expect(send).toHaveBeenCalledOnce();
+});
+
+it("requires a manual live retry after WebRTC microphone denial", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  vi.stubGlobal("fetch", vi.fn(async () => Response.json({ enabled: true, payer: "own_key" })));
+  const host = document.createElement("div");
+  root = createRoot(host);
+  const controller = { close: vi.fn(), setMuted: vi.fn() };
+  realtime.connect.mockRejectedValueOnce(new DOMException("Denied", "NotAllowedError"));
+  setGeneralPreferences({ realtimeCalls: true });
+  try {
+    const rpc = { threads: { get: vi.fn().mockResolvedValue({ messages: [] }) } } as unknown as RpcClient;
+    await act(async () => root!.render(<VoiceConversation rpc={rpc} bot={{ id: "mico", name: "Mico", color: "" }}
+      onClose={() => {}} onSettings={() => {}} transcribe />));
+    expect(audio.listen).not.toHaveBeenCalled();
+    expect(realtime.connect).toHaveBeenCalledOnce();
+    expect(host.textContent).toContain("Check its permission");
+    const retry = [...host.querySelectorAll("button")].find(button => button.textContent === "Retry");
+    realtime.connect.mockResolvedValueOnce(controller);
+    await act(async () => retry!.click());
+    expect(realtime.connect).toHaveBeenCalledTimes(2);
+    expect(controller.setMuted).toHaveBeenCalledExactlyOnceWith(false);
+    expect(audio.listen).not.toHaveBeenCalled();
+  } finally { setGeneralPreferences({ realtimeCalls: false }); }
 });
 
 it("shows a microphone error and restarts capture without resending a message", async () => {
@@ -242,11 +526,89 @@ it("prepares local models once and never starts the microphone after the panel c
   const activate=[...host.querySelectorAll("button")].find(b=>b.textContent==="Activate local voice")!;
   await act(async()=>{activate.click();activate.click();}); expect(prepare).toHaveBeenCalledOnce();
   await act(async()=>root!.unmount());root=undefined;
+  native.status.mockClear();
   await act(async()=>complete()); expect(get).not.toHaveBeenCalled(); expect(audio.listen).not.toHaveBeenCalled();
+  expect(native.status).not.toHaveBeenCalled();
   expect(native.stop).toHaveBeenCalled();
  } finally {delete window.mycelliosDesktop;}
 });
 
+it.each(["status", "failed status", "prepare", "refresh", "failed prepare"] as const)(
+  "keeps live voice in control after a mode switch (local %s)",
+  async (stage) => {
+    vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => Response.json({ enabled: true, payer: "credits", qwen: true })),
+    );
+    const ready = { ready: true, preparing: false, downloaded: 200, total: 200 };
+    const checking = stage.endsWith("status");
+    let finish!: () => void;
+    const pending = new Promise<typeof ready>((resolve, reject) => {
+      finish = () =>
+        stage.startsWith("failed") ? reject(new Error("Local voice stopped")) : resolve(ready);
+    });
+    const status = vi.fn().mockResolvedValue(ready);
+    const prepare = vi.fn().mockResolvedValue(undefined);
+    if (!checking) status.mockResolvedValueOnce({ ...ready, ready: false, downloaded: 0 });
+    if (checking || stage === "refresh") status.mockReturnValueOnce(pending);
+    else prepare.mockReturnValueOnce(pending);
+    vi.stubGlobal("mycelliosDesktop", {
+      localVoice: { status, prepare, stop: vi.fn(async () => {}) },
+    });
+    const controller = { setMuted: vi.fn(), close: vi.fn() };
+    realtime.connect.mockResolvedValueOnce(controller);
+    const get = vi.fn().mockResolvedValue({ messages: [] });
+    const host = document.createElement("div");
+    root = createRoot(host);
+    setGeneralPreferences({ realtimeCalls: false });
+    try {
+      await act(async () =>
+        root!.render(
+          <VoiceConversation
+            rpc={{ threads: { get } } as unknown as RpcClient}
+            bot={{ id: "mico", name: "Mico", color: "#3F9F78" }}
+            onClose={() => {}}
+            onSettings={() => {}}
+          />,
+        ),
+      );
+      if (stage === "prepare") vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+      if (!checking) {
+        const activate = [...host.querySelectorAll("button")].find(
+          (b) => b.textContent === "Activate local voice",
+        )!;
+        await act(async () => activate.click());
+        expect(prepare).toHaveBeenCalledOnce();
+      }
+      await act(async () =>
+        host.querySelector<HTMLButtonElement>('[aria-label="Live voice"]')!.click(),
+      );
+      const hooks = realtime.connect.mock.calls[0]![0].hooks;
+      await act(async () => hooks.phase("speaking"));
+      expect(status).toHaveBeenCalled();
+      status.mockClear();
+      if (stage === "prepare")
+        await act(async () => {
+          await vi.advanceTimersByTimeAsync(1000);
+        });
+      await act(async () => finish());
+      expect(audio.listen).not.toHaveBeenCalled();
+      expect(get).not.toHaveBeenCalled();
+      expect(status).not.toHaveBeenCalled();
+      expect(host.querySelector("[role=alert]")).toBeNull();
+      expect(host.querySelector(".mico-live")?.getAttribute("data-phase")).toBe("speaking");
+      await act(async () => hooks.phase("listening"));
+      expect(host.querySelector(".mico-live")?.getAttribute("data-phase")).toBe("listening");
+      await act(async () => root!.unmount());
+      root = undefined;
+      expect(controller.close).toHaveBeenCalledOnce();
+    } finally {
+      vi.useRealTimers();
+      setGeneralPreferences({ realtimeCalls: false });
+    }
+  },
+);
 
 it.each([true, false])("reads confirmed text before completion without repeating it (AntSeed: %s)", async (antseed) => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);

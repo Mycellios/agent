@@ -2,7 +2,7 @@ import { t } from "@lingui/core/macro";
 import type { ComposerMention, SlashActionId } from "@mycellios/core";
 import { BotAvatar } from "@mycellios/ui-web";
 import { Clock, MessageCircle, Puzzle, X } from "lucide-react";
-import type { ComponentProps, ReactNode } from "react";
+import type { ComponentProps, MouseEventHandler, ReactNode } from "react";
 import { FALLBACK_BOT_COLOR } from "./chat-shared";
 
 export function slashActionLabel(id: SlashActionId) {
@@ -63,6 +63,25 @@ export function MentionChipIcon({ mention }: { mention: ComposerMention }) {
   return <BotAvatar color={mention.color ?? FALLBACK_BOT_COLOR} identity={mention.id} size={16} />;
 }
 
+export function ComposerRemoveButton({
+  label,
+  onRemove,
+}: {
+  label: string;
+  onRemove: MouseEventHandler<HTMLButtonElement>;
+}) {
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      onClick={onRemove}
+      className="grid size-8 shrink-0 place-items-center rounded-full text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:bg-primary focus-visible:text-primary-foreground pointer-coarse:size-11"
+    >
+      <X size={14} strokeWidth={2} />
+    </button>
+  );
+}
+
 /** An inline skill or mention token in the composer field. */
 export function ComposerChip({
   icon,
@@ -74,25 +93,18 @@ export function ComposerChip({
   icon: ReactNode;
   label: string;
   removeLabel: string;
-  onRemove: () => void;
+  onRemove: MouseEventHandler<HTMLButtonElement>;
 } & ComponentProps<"span">) {
   return (
     <span
       {...props}
-      className="inline-flex max-w-full items-center gap-1.5 rounded-full bg-accent px-2.5 py-1 text-[13px] text-foreground"
+      className="inline-flex max-w-full items-center gap-1.5 rounded-full bg-accent ps-2.5 text-[13px] text-foreground"
     >
       {icon}
       <span dir="auto" className="truncate">
         {label}
       </span>
-      <button
-        type="button"
-        aria-label={removeLabel}
-        onClick={onRemove}
-        className="text-muted-foreground hover:text-foreground"
-      >
-        <X size={12} strokeWidth={2} />
-      </button>
+      <ComposerRemoveButton label={removeLabel} onRemove={onRemove} />
     </span>
   );
 }

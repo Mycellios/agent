@@ -152,6 +152,16 @@ it.each(["Answer", "Decline"])("keeps a failed %s retryable", async (action) => 
   expect(button().disabled).toBe(false);
 });
 
+it("keeps the call controls available when page notifications are unsupported", () => {
+  notify.mockImplementationOnce(() => {
+    throw new TypeError("Use ServiceWorkerRegistration.showNotification() instead");
+  });
+  render([bot("call-1", start + 45_000)]);
+  expect(notify).toHaveBeenCalledOnce();
+  expect(container.querySelector('[role="alertdialog"]')).not.toBeNull();
+  expect(container.querySelectorAll("button:enabled")).toHaveLength(2);
+});
+
 it("keeps private call content out of notifications", () => {
   const caller = bot("call-1", start + 45_000);
   caller.incomingCall!.reason = "Private reason";

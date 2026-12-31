@@ -27,6 +27,15 @@ function photo(type = "image/jpeg", size = 100) {
 }
 
 describe("prepareImage", () => {
+  it("tries compressing a small photo above a custom deployment limit", async () => {
+    bitmap.mockResolvedValue({ width: 320, height: 240, close });
+    const picked = photo("image/jpeg", 100);
+    const prepared = await prepareImage(picked, 20);
+    expect(prepared.size).toBeLessThanOrEqual(20);
+    expect(prepared.name).toBe(picked.name);
+    expect(close).toHaveBeenCalledOnce();
+  });
+
   it.each([
     [1600, 1200],
     [800, 1600],

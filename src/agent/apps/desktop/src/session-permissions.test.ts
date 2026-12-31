@@ -96,6 +96,7 @@ describe("desktop session permissions", () => {
   it.each([
     "rakazo-model-oauth",
     "rakazo-mcp-oauth",
+    "rakazo-mcp-oauth-e5d9299e-9d4f-4509-8b4b-6a5d79f6c826",
     "rakazo-app-connect",
     "rakazo-plugin-connect",
   ])("allows %s navigation without granting permissions to its popup", (name) => {
