@@ -504,3 +504,26 @@ personales no es un módulo de titularidad.
 La prueba `scripts/qa_pre_owner_launcher_test.py` usa solo módulos sintéticos
 en un contenedor desechable sin red, sin volúmenes del host, con Python 3.11+
 y Node 24. No prueba las credenciales ni la titularidad reales.
+
+## Confirmación del titular en Mycellios
+
+Esta vía evita iniciar sesión en PRE. Mycellios comprueba a su propio titular y PRE recibe solo una prueba firmada. No necesita cuentas, sesiones, correo, perfil ni un cliente OpenID en PRE.
+
+1. El administrador de PRE llama a `privateOwnerProof(host, proposal)` y obtiene un enlace personal, la huella de la propuesta y un router sin escucha. La propuesta viaja en el fragmento del enlace, que el navegador no envía al abrir la página. Entregar el enlace directamente al titular.
+2. El titular abre el enlace en Mycellios con una sesión iniciada hace menos de cinco minutos. La página envía la propuesta a la API, que comprueba la propiedad vigente de Centinela, y muestra los datos completos.
+3. Al confirmar, Mycellios vuelve a comprobar la sesión y firma `[domain,grantDigest,nonce,audience,issuedAt,expiresAt]`. La prueba caduca en menos de dos minutos y sirve solo para ese PRE, esa propuesta y ese reto.
+4. El navegador vuelve a `https://127.0.0.1:PUERTO/private/centinela-pre/volver`. PRE verifica la firma con la clave pública fijada, consume el reto y consulta la titularidad antes y después de anotar la decisión. `retain` recibe el registro y la prueba. Publicar la vinculación sigue siendo una operación separada del administrador.
+
+`officialOwner(pins, proof)` mantiene la comprobación en vivo durante la emisión. Cada consulta usa un reto nuevo y una respuesta firmada de diez segundos. Mycellios deniega si caduca la propuesta, se archiva el Mico, cambia la propiedad o se retira la clave. Cerrar la sesión después de confirmar no anula la decisión. Para retirarla antes de que caduque, eliminar el archivo de inscripción en PRE. No reintentar una confirmación incierta con la misma propuesta. Preparar una generación nueva tras conciliar el libro.
+
+PRE necesita salida HTTPS hacia Mycellios en el proceso de cuentas y en el del emisor. El reloj de ambos equipos debe estar sincronizado, con un margen máximo de un segundo.
+
+### Activación en Mycellios
+
+La ruta no existe sin la clave. Una clave ausente o incorrecta la deja cerrada sin detener la API. Usar una clave exclusiva, distinta de las del emisor y del Mico.
+
+```sh
+openssl genpkey -algorithm ed25519 -outform DER | base64 -w0
+```
+
+Guardar el resultado en `MYCELLIOS_CENTINELA_OWNER_KEY` desde el gestor de secretos, sin mostrarlo en registros. Entregar a PRE solo la clave pública por una vía independiente. Limitar `expiresAt` de la propuesta a 24 horas. Para cerrar la ruta, retirar la variable y reiniciar la API. Las pruebas ya firmadas dejan de responder.

@@ -477,9 +477,10 @@
   connector tools that declare `readOnly: true`, enforced on the final list and at dispatch (also
   after a catalog call is resolved); a look whose routine vanished stays under the review limits.
   `wakeRoutine` checks `evaluateScheduledLook` before any run: switch, setting, the rolling 24 h
-  budget (Run now, nonce `routine-test:`, never counts), 14 days without the owner's own message and
-  two raised looks in a row unanswered in the main chat; skipped looks make no model turn and are
-  only logged, and the two safety stops pause the routine with the reason.
+  budget (Run now, nonce `routine-test:`, never counts) and 14 days without the owner's own message;
+  skipped looks make no model turn and are only logged, and the long absence pauses the routine with the
+  reason. A notice with no reply never pauses it (owner decision, 2026-12-31): `unanswered` stays in the
+  contract only to read records paused before.
   Optional Gmail, Google Calendar, JMail and JChat checks share the managed wake-up slot. Keep
   the five-minute baseline and burst checks independent of the cron. JMail and JChat require
   explicit per-Mico selection and a single assigned OAuth Jarvis server in the personal Space.
@@ -5140,6 +5141,16 @@ Keep the loopback PRE transport unmounted. Use separate signing processes and
 check centinela-pre-transport.test.ts with ephemeral certificates only.
 Use mountPreIdentity only from a private Linux PRE supervisor with authenticated
 peer credentials, a fresh custody source and independent Stop. Keep it out of startup.
+
+Mycellios confirms the Centinela owner itself through centinela-owner-origin.ts.
+It is the only Centinela PRE route in the public API and stays unmounted without a
+valid MYCELLIOS_CENTINELA_OWNER_KEY, a dedicated Ed25519 key. Require a session
+under five minutes old, an exact same-origin decision and current ownership.
+Sign only the grant digest, PRE nonce, loopback audience and times. Never add
+account IDs, email, cookies or tokens to a proof, a URL query or a log.
+In PRE accept it with privateOwnerProof, pin the public key independently and use
+officialOwner for live checks. Never mix it with Prisma or the signed registry.
+Check centinela-owner-origin.test.ts.
 
 ### Private daily summaries
 

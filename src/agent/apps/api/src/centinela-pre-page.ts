@@ -1,19 +1,6 @@
 import { randomBytes } from "node:crypto";
 
-// Only the private account router serves this shell. All proposal data comes from preview.
-export function centinelaOwnerPage(sessionEnd: number): Response {
-  if (!Number.isSafeInteger(sessionEnd) || sessionEnd <= Date.now()) {
-    throw new Error("PRE session expired");
-  }
-  const nonce = randomBytes(24).toString("base64");
-  const html = String.raw`<!doctype html>
-<html lang="es">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Vincular Centinela en PRE</title>
-<style nonce="${nonce}">
-  :root {
+const styles = `  :root {
     --background: #f8f5f0;
     --foreground: #1e2a22;
     --ring: #596653;
@@ -66,12 +53,41 @@ export function centinelaOwnerPage(sessionEnd: number): Response {
     button { transition: none; }
     button:enabled:active { transform: none; }
   }
-</style>
+`;
+
+// Only the private account router serves this shell. All proposal data comes from preview.
+export function centinelaOwnerPage(sessionEnd: number): Response {
+  if (!Number.isSafeInteger(sessionEnd) || sessionEnd <= Date.now()) {
+    throw new Error("PRE session expired");
+  }
+  return reviewPage(sessionEnd, false);
+}
+
+// Mycellios serves this one to its signed-in owner. The proposal travels in the link
+// fragment, and only the signed proof continues to the private PRE on this computer.
+export function centinelaOriginPage(sessionEnd: number): Response {
+  return reviewPage(sessionEnd, true);
+}
+
+function reviewPage(sessionEnd: number, official: boolean): Response {
+  const nonce = randomBytes(24).toString("base64");
+  const html = String.raw`<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vincular Centinela en PRE</title>
+<style nonce="${nonce}">
+${styles}</style>
 </head>
 <body>
 <main>
   <h1>Vincular Centinela en PRE</h1>
-  <p>Al confirmar, autorizas la vinculación de tu Centinela al entorno de pruebas. La prueba se iniciará por separado.</p>
+  <p>Al confirmar, autorizas la vinculación de tu Centinela al entorno de pruebas. ${
+    official
+      ? "PRE recibirá solo una confirmación firmada, sin tu correo, tu perfil ni tu sesión."
+      : "La prueba se iniciará por separado."
+  }</p>
   <p id="status" role="status" tabindex="-1">La revisión requiere JavaScript.</p>
   <dl id="grant" aria-label="Datos de la propuesta" hidden></dl>
   <div id="actions" hidden>
@@ -92,6 +108,10 @@ export function centinelaOwnerPage(sessionEnd: number): Response {
   const retry = document.getElementById("retry");
   const lifetime = new AbortController();
   const sessionEnd = ${sessionEnd};
+  const official = ${official};
+  const signIn = official
+    ? "Por seguridad, necesitas haber iniciado sesión hace menos de cinco minutos. Cierra la sesión en Mycellios, vuelve a entrar y recarga esta página."
+    : "Han pasado los dos minutos para confirmar o tu sesión ha caducado. Vuelve a identificarte en PRE.";
   const uncertain = "No sabemos si se guardó tu confirmación. Comprueba su estado con el administrador de PRE antes de volver a intentarlo.";
   let proposal;
   let timer;
@@ -177,7 +197,7 @@ export function centinelaOwnerPage(sessionEnd: number): Response {
   function current() {
     const now = Date.now();
     if (now >= sessionEnd) {
-      show("expired", "Han pasado los dos minutos para confirmar o tu sesión ha caducado. Vuelve a identificarte en PRE.");
+      show("expired", signIn);
       return false;
     }
     if (proposal.start <= now && now < proposal.end) return true;
@@ -192,13 +212,41 @@ export function centinelaOwnerPage(sessionEnd: number): Response {
   }
 
   const options = { cache: "no-store", credentials: "same-origin", redirect: "error" };
+  let opening;
+  function readOpening() {
+    if (opening) return;
+    const encoded = location.hash.slice(1);
+    check(encoded.length <= 4096 && /^[A-Za-z0-9_-]+$/.test(encoded));
+    const value = JSON.parse(atob(encoded.replaceAll("-", "+").replaceAll("_", "/")));
+    exact(value, ["proposal", "nonce", "port"]);
+    check(/^[a-f0-9]{64}$/.test(value.nonce) &&
+      Number.isInteger(value.port) && value.port >= 1024 && value.port <= 65535);
+    opening = value;
+  }
+
+  // Leave the confirmed proof only in the fragment, which browsers never send to a server.
+  function deliver(proof) {
+    exact(proof, ["grantDigest", "nonce", "audience", "issuedAt", "expiresAt", "signature"]);
+    const audience = "https://127.0.0.1:" + opening.port;
+    check(proof.grantDigest === proposal.grantDigest && proof.nonce === opening.nonce &&
+      proof.audience === audience);
+    const encoded = btoa(JSON.stringify(proof)).replaceAll("+", "-").replaceAll("/", "_").replaceAll("=", "");
+    show("delivered", "Confirmación firmada. Abriendo PRE para guardarla…");
+    location.assign(audience + "/private/centinela-pre/volver#" + encoded);
+  }
+
   async function load() {
+    if (official && Date.now() >= sessionEnd) return show("expired", signIn);
     show("loading", "Consultando la propuesta…");
     try {
+      if (official) readOpening();
       const signal = AbortSignal.any([lifetime.signal, AbortSignal.timeout(15000)]);
-      const response = await fetch("/private/centinela-pre/preview", {
-        ...options, method: "GET", mode: "same-origin", signal
-      });
+      const response = await (official
+        ? fetch("preview", {
+            ...options, method: "POST", mode: "same-origin", signal,
+            headers: { "Content-Type": "application/json" }, body: JSON.stringify(opening)
+          })
+        : fetch("/private/centinela-pre/preview", { ...options, method: "GET", mode: "same-origin", signal }));
       check(response.status === 200 && !response.redirected &&
         response.headers.get("content-type")?.split(";")[0].trim().toLowerCase() === "application/json");
       const verified = await validate(await response.json());
@@ -207,10 +255,14 @@ export function centinelaOwnerPage(sessionEnd: number): Response {
       if (!current()) return;
       for (const [name, label] of Object.entries(fields)) row(name, label, proposal.grant[name]);
       row("grantDigest", "Huella SHA-256", proposal.grantDigest);
-      show("ready", "Revisa los datos. Puedes confirmar durante los dos primeros minutos de tu sesión.");
+      show("ready", official
+        ? "Revisa los datos antes de confirmar."
+        : "Revisa los datos. Puedes confirmar durante los dos primeros minutos de tu sesión.");
       watchExpiry();
     } catch {
-      if (!lifetime.signal.aborted) show("unavailable", "Propuesta no disponible. Comprueba tu sesión personal de PRE.");
+      if (!lifetime.signal.aborted) show("unavailable", official
+        ? "Propuesta no disponible. Comprueba que has entrado con la cuenta propietaria de Centinela y que el enlace está completo y vigente."
+        : "Propuesta no disponible. Comprueba tu sesión personal de PRE.");
     }
   }
 
@@ -224,9 +276,21 @@ export function centinelaOwnerPage(sessionEnd: number): Response {
     if (!event.isTrusted || lifetime.signal.aborted || main.dataset.state !== "ready" || !current()) return;
     const { grantDigest, end } = proposal;
     clearTimeout(timer);
-    show("pending", "Guardando la propuesta…");
+    show("pending", official ? "Firmando tu confirmación…" : "Guardando la propuesta…");
     try {
       const signal = AbortSignal.any([lifetime.signal, AbortSignal.timeout(Math.max(1, Math.min(15000, end - Date.now())))]);
+      if (official) {
+        const signed = await fetch("confirm", {
+          ...options, method: "POST", mode: "same-origin", signal,
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ ...opening, action: "centinela-pre-enroll", grantDigest })
+        });
+        check(signed.status === 200 && !signed.redirected);
+        const proof = await signed.json();
+        signal.throwIfAborted();
+        deliver(proof);
+        return;
+      }
       const response = await fetch("/private/centinela-pre/enroll", {
         // Keep the required Origin header while omitting Referer entirely.
         ...options, method: "POST", mode: "same-origin", referrer: "", referrerPolicy: "same-origin", signal,
@@ -237,13 +301,18 @@ export function centinelaOwnerPage(sessionEnd: number): Response {
       check(response.status === 204 && !response.redirected && Date.now() < end);
       show("retained", "Confirmación guardada. El administrador de PRE aún debe publicar la vinculación.");
     } catch {
-      if (!lifetime.signal.aborted) show("uncertain", uncertain);
+      // Nothing reached PRE yet, so asking again is safe here.
+      if (!lifetime.signal.aborted) official
+        ? show("unavailable", "No se ha podido firmar la confirmación. No se ha enviado nada a PRE.")
+        : show("uncertain", uncertain);
     }
   });
 
   function stop() {
     lifetime.abort();
-    if (main.dataset.state === "pending") show("uncertain", uncertain);
+    if (main.dataset.state === "pending") official
+      ? show("stopped", "La revisión se ha interrumpido. No se ha enviado nada a PRE.")
+      : show("uncertain", uncertain);
     else if (["loading", "ready", "unavailable"].includes(main.dataset.state)) {
       show("stopped", "La revisión se ha interrumpido.");
     }
@@ -256,6 +325,66 @@ export function centinelaOwnerPage(sessionEnd: number): Response {
 </script>
 </body>
 </html>`;
+  return privatePage(html, nonce);
+}
+
+// PRE only. Saves the proof that Mycellios placed in the fragment, once.
+export function centinelaReturnPage(): Response {
+  const nonce = randomBytes(24).toString("base64");
+  const html = `<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vincular Centinela en PRE</title>
+<style nonce="${nonce}">
+${styles}</style>
+</head>
+<body>
+<main>
+  <h1>Vincular Centinela en PRE</h1>
+  <p id="status" role="status" tabindex="-1">Guardar la confirmación requiere JavaScript.</p>
+</main>
+<script nonce="${nonce}">
+(async () => {
+  "use strict";
+  const main = document.querySelector("main");
+  const status = document.getElementById("status");
+  function show(state, message) {
+    main.dataset.state = state;
+    status.textContent = message;
+    if (state !== "pending") status.focus();
+  }
+  const encoded = location.hash.slice(1);
+  // A reload or the browser history must not send the same decision again.
+  history.replaceState(null, "", location.pathname);
+  let proof;
+  try {
+    if (encoded.length > 1024 || !/^[A-Za-z0-9_-]+$/.test(encoded)) throw new Error();
+    proof = JSON.stringify(JSON.parse(atob(encoded.replaceAll("-", "+").replaceAll("_", "/"))));
+  } catch {
+    return show("missing", "Esta página no contiene una confirmación. Vuelve a abrir el enlace personal.");
+  }
+  show("pending", "Guardando la confirmación…");
+  try {
+    const response = await fetch("/private/centinela-pre/proof", {
+      method: "POST", mode: "same-origin", credentials: "omit", cache: "no-store", redirect: "error",
+      referrer: "", referrerPolicy: "same-origin", signal: AbortSignal.timeout(20000),
+      headers: { "Content-Type": "application/json" }, body: proof
+    });
+    if (response.status !== 204) throw new Error();
+    show("retained", "Confirmación guardada. El administrador de PRE aún debe publicar la vinculación. Ya puedes cerrar esta página.");
+  } catch {
+    show("uncertain", "No sabemos si se guardó tu confirmación. Comprueba su estado con el administrador de PRE antes de volver a intentarlo.");
+  }
+})();
+</script>
+</body>
+</html>`;
+  return privatePage(html, nonce);
+}
+
+function privatePage(html: string, nonce: string): Response {
   return new Response(html, {
     headers: {
       "Content-Type": "text/html; charset=utf-8",

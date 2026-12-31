@@ -363,49 +363,18 @@ describe("evaluateScheduledLook", () => {
     expect(await evaluate(m, prefs)).toMatchObject({ pause: true, reason: "inactive" });
   });
 
-  it("the person's follow-up reply counts as an answer", async () => {
-    const raised = [timer(5 * HOUR, false), timer(10 * HOUR, false)];
+  it("keeps looking however many notices went without a reply", async () => {
+    const raised = [1, 2, 5, 10].map((age, i) => ({ ...timer(age * HOUR, false), id: String(i) }));
     const prefs = { proactive: proactive({ since: ago(20 * HOUR).toISOString() }) };
-    const m = mico({ runs: raised, messages: [{ ...userSaid(7 * HOUR), trigger: "follow_up" }] });
-    expect(await evaluate(m, prefs)).toEqual({ run: true });
-  });
-
-  it("pauses when two raised looks in a row got no answer, not when the person answered one", async () => {
-    const raised = [timer(5 * HOUR, false), timer(10 * HOUR, false)];
-    const prefs = { proactive: proactive({ since: ago(20 * HOUR).toISOString() }) };
-    // The person is active elsewhere but never replied in this chat after those looks.
-    const silent = mico({ runs: raised, messages: [{ ...userSaid(15 * HOUR), threadId: "other" }, userSaid(30 * HOUR)] });
-    expect(await evaluate(silent, prefs)).toEqual({ run: false, reason: "unanswered", pause: true });
-    const answered = mico({ runs: raised, messages: [userSaid(7 * HOUR)] });
-    expect(await evaluate(answered, prefs)).toEqual({ run: true });
-    // One raised look is not enough, and quiet looks are not raised ones.
-    const one = mico({ runs: [timer(5 * HOUR, false), timer(10 * HOUR, true)], messages: [userSaid(30 * HOUR)] });
-    expect(await evaluate(one, prefs)).toEqual({ run: true });
-  });
-
-  it("does not pause after two Today events but counts two urgent interruptions", async () => {
-    const runs = [5,10].map((age,i)=>({...timer(age*HOUR,false),id:String(i),clientNonce:"look-event:r1:"+i}));
-    const m=mico({runs,messages:[userSaid(30*HOUR)]});
-    const prefs={proactive:proactive({since:ago(20*HOUR).toISOString()})};
-    const findMany=vi.fn().mockResolvedValueOnce([{runId:"0"},{runId:"1"}]).mockResolvedValueOnce([]);
-    Object.assign(m.prisma,{event:{findMany}});
-    expect(await evaluate(m,prefs)).toEqual({run:true});
-    expect(findMany).toHaveBeenCalledWith(expect.objectContaining({where:expect.objectContaining({payload:{path:["notice"],string_starts_with:"look:today:"}})}));
-    expect(await evaluate(m,prefs)).toMatchObject({reason:"unanswered",pause:true});
-  });
-
-  it("does not count looks raised before the person last turned it on", async () => {
-    const m = mico({ runs: [timer(5 * HOUR, false), timer(10 * HOUR, false)], messages: [userSaid(30 * HOUR)] });
-    const prefs = { proactive: proactive({ since: ago(2 * HOUR).toISOString() }) };
-    expect(await evaluate(m, prefs)).toEqual({ run: true });
+    expect(await evaluate(mico({ runs: raised, messages: [userSaid(30 * HOUR)] }), prefs)).toEqual({ run: true });
   });
 });
 
 describe("pauseProactiveLook", () => {
   it("records why, turns the routine off and cancels its next wake-up", async () => {
     const m = mico({ prefs: { showPlan: true, proactive: proactive() }, routines: [lookRow()] });
-    await pauseProactiveLook(m.deps, { id: "r1", ...scope }, "unanswered");
-    expect(m.db.prefs).toMatchObject({ showPlan: true, proactive: { enabled: false, pausedReason: "unanswered" } });
+    await pauseProactiveLook(m.deps, { id: "r1", ...scope }, "inactive");
+    expect(m.db.prefs).toMatchObject({ showPlan: true, proactive: { enabled: false, pausedReason: "inactive" } });
     expect(m.db.routines[0]).toMatchObject({ active: false, nextRunAt: null });
     expect(m.jobs.cancel).toHaveBeenCalled();
   });
