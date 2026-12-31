@@ -138,13 +138,15 @@ const desktopBridge = {
     disable: () => ipcRenderer.invoke("desktop.turboGpu", "disable"),
     measure: () => ipcRenderer.invoke("desktop.turboGpu", "measure"),
   } } : {}),
-  runtime: {
+  // The Microsoft Store package cannot install the contribution Windows service;
+  // without the runtime bridge the web app keeps only browser contribution.
+  ...(process.argv.includes("--mycellios-store") ? {} : { runtime: {
     status: () => ipcRenderer.invoke("desktop.runtime.status"),
     identify: () => ipcRenderer.invoke("desktop.runtime.identify"),
     upgrade: () => ipcRenderer.invoke("desktop.runtime.upgrade"),
     enroll: (bundle) => ipcRenderer.invoke("desktop.runtime.enroll", bundle),
     repair: (bundle) => ipcRenderer.invoke("desktop.runtime.repair", bundle),
-  },
+  } }),
   badge: {
     set: (count) => ipcRenderer.invoke("desktop.badge.set", count),
   },

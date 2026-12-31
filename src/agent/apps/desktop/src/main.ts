@@ -775,7 +775,7 @@ function createWindow(url: string, partition: string | null, restoreCloudRendere
       contextIsolation: true,
       sandbox: true,
       ...(partition === null ? {} : { partition }),
-      additionalArguments:[...(process.env.MYCELLIOS_MEET === "1" ? ["--mycellios-meet"] : []), ...(ISOLATED_DEV ? [`--mycellios-development=${encodeURIComponent(JSON.stringify({branch:(process.env.MYCELLIOS_DEV_BRANCH??"local").slice(0,100),hue:Number(process.env.MYCELLIOS_DEV_HUE) || 0}))}`] : [])],
+      additionalArguments:[...(storeBuild ? ["--mycellios-store"] : []), ...(process.env.MYCELLIOS_MEET === "1" ? ["--mycellios-meet"] : []), ...(ISOLATED_DEV ? [`--mycellios-development=${encodeURIComponent(JSON.stringify({branch:(process.env.MYCELLIOS_DEV_BRANCH??"local").slice(0,100),hue:Number(process.env.MYCELLIOS_DEV_HUE) || 0}))}`] : [])],
     },
   });
   win.on("unresponsive", () =>
@@ -1346,6 +1346,7 @@ function installApplicationMenu() {
   };
   const contribute: Electron.MenuItemConstructorOptions = {
     label: "Contribute compute…",
+    visible: !storeBuild,
     click: () => { if (mainWindow && !mainWindow.isDestroyed()) void mainWindow.loadURL("https://www.mycellios.com/dashboard?view=contribute"); },
   };
   const quitDesktop: Electron.MenuItemConstructorOptions = {
@@ -2191,8 +2192,9 @@ app.whenReady().then(async () => {
   const browserAuthAttempts = new Map<string, AbortController>();
   // Development builds may opt one loopback preview page in; packaged builds ignore it.
   const contributionDevOrigin = developmentContributionOrigin(app.isPackaged, process.env.MYCELLIOS_DEV_CONTRIBUTION_ORIGIN);
+  // The Store package cannot install the contribution Windows service.
   const contributionRequest = (event: Electron.IpcMainInvokeEvent) =>
-    fromMainWindow(event) && event.senderFrame !== null &&
+    !storeBuild && fromMainWindow(event) && event.senderFrame !== null &&
     mayManageContribution(event.senderFrame.url, event.senderFrame === event.sender.mainFrame, contributionDevOrigin);
   if (videoStudioEnabled(process.env.MYCELLIOS_VIDEO_STUDIO)) installAppsStudio({ userData: userDataDir, context: async event => {
     const captured = mainWindow;
