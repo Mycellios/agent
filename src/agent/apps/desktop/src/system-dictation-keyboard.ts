@@ -13,7 +13,7 @@ export interface DictationKeyboard {
   /** Identifies the focused window; only compared with a later value. */
   focused(): string;
   /** Presses the platform's Paste shortcut. False when the OS refused it. */
-  paste(): boolean;
+  paste(): boolean | Promise<boolean>;
 }
 
 type Koffi = typeof import("koffi");

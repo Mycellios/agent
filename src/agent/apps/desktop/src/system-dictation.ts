@@ -356,8 +356,8 @@ export class SystemDictation {
     const restore = await clipboard.save();
     if (turn !== this.turn) return false;
     await clipboard.writeText(text);
-    if (keyboard!.modifiers() || !target || keyboard!.focused() !== target || !keyboard!.paste())
-      return false;
+    if (keyboard!.modifiers() || !target || keyboard!.focused() !== target) return false;
+    if (!(await keyboard!.paste())) return false;
     void wait(RESTORE_MS)
       .then(async () => {
         // Anything copied since then belongs to the person.

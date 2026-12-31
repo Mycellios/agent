@@ -21,6 +21,8 @@ const PAGE = "system-dictation.html";
 const MAX_SAVED_CLIPBOARD_BYTES = 32 * 1024 * 1024;
 const MAX_SAMPLES = 16_000 * 60 * 6;
 const START_TIMEOUT_MS = 15_000;
+/** Stopping also converts the whole recording, up to five minutes of it. */
+const STOP_TIMEOUT_MS = 60_000;
 
 const TEXT = {
   en: {
@@ -118,16 +120,35 @@ async function saveClipboard(): Promise<() => Promise<void>> {
   }
 }
 
-/** Simulated keys do not reliably reach this app's own windows: there it pastes directly. */
+/** Whether the focused element of a page takes text; frames are asked one by one. */
+const EDITABLE = `(() => {
+  let field = document.activeElement;
+  while (field?.shadowRoot?.activeElement) field = field.shadowRoot.activeElement;
+  if (!field) return false;
+  if (field.isContentEditable) return true;
+  if (field.tagName === "TEXTAREA") return !field.readOnly && !field.disabled;
+  return field.tagName === "INPUT" && !field.readOnly && !field.disabled &&
+    !/^(button|checkbox|color|file|hidden|image|radio|range|reset|submit)$/.test(field.type);
+})()`;
+
+/**
+ * Simulated keys do not reliably reach this app's own windows: there it pastes directly, and
+ * only into a field, so the words stay on the clipboard when none has the focus.
+ */
 function dictationKeyboard() {
   const keyboard = createDictationKeyboard();
   if (!keyboard) return undefined;
   return {
     ...keyboard,
-    paste() {
+    async paste() {
       const own = BrowserWindow.getFocusedWindow();
       if (!own) return keyboard.paste();
-      (webContents.getFocusedWebContents() ?? own.webContents).paste();
+      const contents = webContents.getFocusedWebContents() ?? own.webContents;
+      const editable: unknown = await (contents.focusedFrame ?? contents.mainFrame)
+        .executeJavaScript(EDITABLE)
+        .catch(() => false);
+      if (editable !== true || contents.isDestroyed() || !contents.isFocused()) return false;
+      contents.paste();
       return true;
     },
   };
@@ -231,10 +252,13 @@ export async function installSystemDictation(options: {
     await ready;
     const id = ++request;
     return new Promise<T>((resolve, reject) => {
-      const timer = setTimeout(() => {
-        pending.delete(id);
-        reject(new Error("The microphone did not answer"));
-      }, START_TIMEOUT_MS);
+      const timer = setTimeout(
+        () => {
+          pending.delete(id);
+          reject(new Error("The microphone did not answer"));
+        },
+        command === "stop" ? STOP_TIMEOUT_MS : START_TIMEOUT_MS,
+      );
       const settle =
         <V>(done: (value: V) => void) =>
         (value: V) => {
