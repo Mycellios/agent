@@ -6,6 +6,7 @@ import { desktopAnimationRenderer } from "./animation-renderer.js";
 import { LocalVoice, requireDictationOptions, requireVoiceModelKind } from "./local-voice.js";
 import { LocalModels } from "./local-models.js";
 import { AppBehavior } from "./app-behavior.js";
+import { userDataFolder } from "./user-data-folder.js";
 import { controlDigest, installationPublisher, verifyStagedPublisher, windowsUpdatePolicy, type WindowsUpdatePolicy } from "./windows-update-policy.js";
 import { UpdatePreferences } from "./update-preferences.js";
 import { installedFonts, validDesktopIcon } from "./appearance-settings.js";
@@ -598,7 +599,7 @@ if (PERFORMANCE_USER_DATA) {
   app.setPath("sessionData", path.join(PERFORMANCE_USER_DATA, "session"));
 } else {
   // Keep sessions, permissions and local projects across the customer-facing rename.
-  app.setPath("userData", path.join(app.getPath("appData"), "Mycellios Agent"));
+  app.setPath("userData", path.join(app.getPath("appData"), userDataFolder(storeBuild)));
 }
 app.once("will-finish-launching", () => markOnce("rk:main:will-finish-launching"));
 app.once("ready", () => markOnce("rk:main:ready"));
