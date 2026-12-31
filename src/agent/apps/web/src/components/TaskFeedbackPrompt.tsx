@@ -47,11 +47,11 @@ export function TaskFeedbackPrompt({ run, onAnswer }: {
     <div
       role="group"
       aria-label={t`Did this help you?`}
-      className="pointer-events-auto mx-auto flex w-full max-w-3xl flex-wrap items-center justify-center gap-2 bg-background px-6 pb-2 text-[13px] text-muted-foreground"
+      className="pointer-events-auto mx-auto flex w-full max-w-3xl flex-wrap items-center justify-center gap-1.5 bg-background px-2 pb-2 text-[13px] text-muted-foreground"
       data-testid="task-feedback"
     >
       <p><Trans>Did this help you?</Trans></p>
-      <Button type="button" size="sm" variant="secondary" className="max-md:min-h-11" disabled={saving} onClick={() => void answer(true)}>
+      <Button type="button" size="sm" variant="secondary" className="max-md:min-h-11 max-md:min-w-11" disabled={saving} onClick={() => void answer(true)}>
         <Trans>Yes</Trans>
       </Button>
       <Button type="button" size="sm" variant="secondary" className="max-md:min-h-11" disabled={saving} onClick={() => void answer(false)}>
