@@ -7,7 +7,9 @@ No configuration files, environment variables or credential lookup here.
 
 import hashlib
 import os
+import re
 import socket
+import stat
 import subprocess
 import sys
 import time
@@ -61,9 +63,39 @@ def _start(peer: Supervisor, endpoint: socket.socket, node: str):
         )
 
 
+def _reserve(grant_digest: str, custody_dir_fd: int, peer_uids: tuple[int, int]) -> None:
+    if type(grant_digest) is not str or not re.fullmatch(r"[0-9a-f]{64}", grant_digest):
+        raise ValueError("Invalid PRE grant digest")
+    if type(custody_dir_fd) is not int or custody_dir_fd < 0:
+        raise ValueError("Invalid PRE custody descriptor")
+
+    # Pin the same directory throughout validation, exclusive creation and sync.
+    directory = os.dup(custody_dir_fd)
+    try:
+        info = os.fstat(directory)
+        if (not stat.S_ISDIR(info.st_mode) or stat.S_IMODE(info.st_mode) != 0o700 or
+                info.st_uid != os.geteuid() or info.st_uid in peer_uids):
+            raise PermissionError("Invalid PRE custody directory")
+        # The name alone is the receipt. Never unlink it, even on sync/start failure.
+        marker = os.open(grant_digest, os.O_WRONLY | os.O_CREAT | os.O_EXCL |
+                         os.O_NOFOLLOW | os.O_CLOEXEC, 0o600, dir_fd=directory)
+        try:
+            os.fsync(marker)
+        finally:
+            os.close(marker)
+        os.fsync(directory)
+    finally:
+        os.close(directory)
+
+
 def supervise(source: Supervisor, accounts: Supervisor, *, stop: Event,
-              expires_ms: int, node: str = "/usr/bin/node") -> None:
-    """Custody enforces one pair per grant. Return is not proof of readiness."""
+              expires_ms: int, grant_digest: str, custody_dir_fd: int,
+              node: str = "/usr/bin/node") -> None:
+    """Consume the authenticated grant once. Return is not proof of readiness.
+
+    Custody keeps a readable fd to the same durable private directory across
+    launches and restarts. The caller owns the fd and authenticates the digest.
+    """
     _check(source)
     _check(accounts)
     if (source.uid == accounts.uid or source.gid == accounts.gid or
@@ -76,6 +108,7 @@ def supervise(source: Supervisor, accounts: Supervisor, *, stop: Event,
     def expired():
         return time.monotonic() >= deadline or time.time() * 1000 >= expires_ms
 
+    _reserve(grant_digest, custody_dir_fd, (source.uid, accounts.uid))
     children = []
     try:
         left, right = socket.socketpair(socket.AF_UNIX, socket.SOCK_STREAM)

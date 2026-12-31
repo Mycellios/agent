@@ -130,3 +130,36 @@ it("binds a local snapshot to the registered epoch and discards changed roster i
     vi.unstubAllGlobals();
   }
 });
+
+it("sends the avatar of every Mico in a large roster, with the top of the list last", async () => {
+  const { webcrypto } = await import("node:crypto");
+  const { act, createElement } = await import("react");
+  const { createRoot } = await import("react-dom/client");
+  const { useNotificationIcons } = await import("./use-notification-icons");
+  const png = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGAAAABgAAAA";
+  vi.doMock("./notification-avatar", () => ({ renderNotificationAvatar: async () => png }));
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  vi.stubGlobal("crypto", webcrypto);
+  const bots = Array.from({ length: 70 }, (_, index) => ({ id: `mico-${index}`, spaceId: "space", color: "#123456::shape_1001" }));
+  const sent: string[] = [];
+  port.postMessage.mockImplementation((raw: string) => {
+    const message = JSON.parse(raw);
+    if (message.type === "notification-avatar") sent.push(message.botId);
+    queueMicrotask(() => reply({ type: "notification-result", id: message.id, text: message.type === "notification-status"
+      ? JSON.stringify({ supported: true, configured: true, registered: true, permission: "granted", epoch: 7 }) : "{}" }));
+  });
+  const root = createRoot(document.createElement("div"));
+  function Roster() {
+    useNotificationIcons("owner", "space", bots as import("@mycellios/contracts").Bot[]);
+    return null;
+  }
+  try {
+    await act(async () => root.render(createElement(Roster)));
+    await vi.waitFor(() => expect(sent).toEqual(bots.map((bot) => bot.id).reverse()));
+  } finally {
+    act(() => root.unmount());
+    port.postMessage.mockReset();
+    vi.doUnmock("./notification-avatar");
+    vi.unstubAllGlobals();
+  }
+});

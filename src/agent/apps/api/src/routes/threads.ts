@@ -16,6 +16,7 @@ import {
 } from "@mycellios/core";
 import {
   AnswerTooLongError,
+  gymBot,
   appendEventInTransaction,
   createExternalConversationRepos,
   createRepos,
@@ -423,6 +424,7 @@ export function threadsRoutes(ctx: RouterContext) {
           target,
           {
             ...input,
+            nativeComposer: target.kind === "bot" && target.botId === gymBot && target.threadId === target.bot.thread?.id,
             responseLocale: context.requestHeaders?.get("x-mycellios-ui-locale") ?? undefined,
             browserSessionKey: ownerBrowserSession(context),
           },
@@ -848,6 +850,8 @@ export function threadsRoutes(ctx: RouterContext) {
             runId: input.runId,
             messageId: input.messageId,
             answeredByUserId: context.actor.userId,
+            ...(target.kind === "bot" && target.botId === gymBot && target.threadId === target.bot.thread?.id
+              ? { nativeAnswer: "card" as const } : {}),
             answer: input.answer,
             clientNonce: input.clientNonce,
             username: input.username,

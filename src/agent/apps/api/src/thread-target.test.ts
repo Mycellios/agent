@@ -3,7 +3,7 @@ import { runContinueJob } from "@mycellios/adapter-kit";
 import type { Actor, MessageBlock } from "@mycellios/contracts";
 import { callClientNonce } from "@mycellios/core";
 import type * as MessageQuoteModule from "@mycellios/core/message-quote";
-import type { PrismaClient } from "@mycellios/db";
+import { gymBot, type PrismaClient } from "@mycellios/db";
 import { describe, expect, it, vi } from "vitest";
 import { loadMessagePage } from "./thread-message-pages.js";
 import type { ThreadTarget } from "./thread-target.js";
@@ -1854,7 +1854,16 @@ describe("sendThreadMessage", () => {
     expect((await send({})).data).not.toHaveProperty("pcAwayBackup");
   });
 
-  it("wakes a waiting question on a free-text answer while the chat notification is pending", async () => {
+  it.each([
+    { botId: "bot-1", trigger: "user", nativeComposer: false, attested: false },
+    { botId: gymBot, trigger: "user", nativeComposer: true, attested: false },
+    { botId: gymBot, trigger: "follow_up", nativeComposer: true, attested: false },
+    { botId: gymBot, trigger: "webhook", nativeComposer: true, attested: true },
+    { botId: gymBot, trigger: "webhook", nativeComposer: false, attested: false },
+    { botId: "bot-1", trigger: "webhook", nativeComposer: true, attested: false },
+  ])("wakes a waiting question before notification ($botId, $trigger, native composer $nativeComposer)", async ({
+    botId, trigger, nativeComposer, attested,
+  }) => {
     const tx = {
       secret: { deleteMany: vi.fn(async () => ({ count: 0 })) },
       $queryRaw: vi.fn().mockResolvedValue([{ id: "thread-1" }]),
@@ -1891,9 +1900,13 @@ describe("sendThreadMessage", () => {
         findMany: vi
           .fn()
           .mockResolvedValue([
-            { id: "run-waiting", taskId: "task-1", status: "waiting_input", trigger: "user" },
+            { id: "run-waiting", taskId: "task-1", status: "waiting_input", trigger },
           ]),
-        findFirst: vi.fn().mockResolvedValue({ botId: "bot-1", userId: "user-1" }),
+        findFirst: vi.fn().mockResolvedValue({ botId, userId: "user-1", trigger, sourceMessageId: "source",
+          task: { prompt: "Original request" },
+          requestedByUserId: null, routineId: null,
+          thread: { botId, userId: "user-1", spaceId: "workspace-1", taskBotId: null, memberUserId: null,
+            groupId: null, deleteAfter: null, externalConversationId: null } }),
         updateMany: vi.fn().mockResolvedValue({ count: 1 }),
         findUnique: vi.fn().mockResolvedValue({ status: "queued" }),
       },
@@ -1908,7 +1921,7 @@ describe("sendThreadMessage", () => {
     const actor = { spaceId: "workspace-1", userId: "user-1" } as Actor;
     const target = {
       kind: "bot",
-      botId: "bot-1",
+      botId,
       threadId: "thread-1",
       bot: { computer: null },
     } as ThreadTarget;
@@ -1926,6 +1939,7 @@ describe("sendThreadMessage", () => {
       {
         text: "Paris",
         clientNonce: "nonce-ask",
+        nativeComposer,
       },
     );
     try {
@@ -1941,7 +1955,7 @@ describe("sendThreadMessage", () => {
     });
     expect(tx.task.updateMany).toHaveBeenCalledWith({
       where: { runs: { some: { id: "run-waiting" } } },
-      data: { prompt: "Paris" },
+      data: { prompt: trigger === "webhook" ? "Original request\n\nWhich city should I use?\nAnswer: Paris" : "Paris" },
     });
     expect(tx.run.updateMany).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -1949,6 +1963,12 @@ describe("sendThreadMessage", () => {
         data: { status: "queued" },
       }),
     );
+    const update = tx.event.create.mock.calls.find(([args]) => args.data.type === "thread.message.updated")?.[0].data.payload;
+    expect(update).toMatchObject({
+      messageId: "ask-1", blocks: [{ answer: "Paris", answerMessageId: "msg-1" }],
+    });
+    if (attested) expect(update).toHaveProperty("gymAnswer", "composer");
+    else expect(update).not.toHaveProperty("gymAnswer");
     expect(tx.steeringMessage.create).not.toHaveBeenCalled();
     expect(tx.task.create).not.toHaveBeenCalled();
     expect(tx.event.create).toHaveBeenCalledWith({

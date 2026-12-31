@@ -906,6 +906,8 @@ export async function sendThreadMessage(
      * the turn it starts name them, while `actor` (the Mico's owner) owns and pays for both.
      */
     author?: string;
+    /** Server only, set by threads.send for the private main chat. */
+    nativeComposer?: boolean;
     /** sha256 of the owner's sign-in session that sent it (specs/agent-chrome-tabs). */
     browserSessionKey?: string;
     /** Answer now with the backup model while a native Mico's PC is away (specs/pc-away-work). */
@@ -1029,6 +1031,9 @@ export async function sendThreadMessage(
               answer: input.text ?? "",
               beforeMessageSeq: message.seq,
               answerMessageId: message.id,
+              ...(input.nativeComposer && !authorUserId && !callId && blocks.length === 1 && blocks[0]?.kind === "text" &&
+                !messageReaction({ role: "user", blocks, replyToMessageId })
+                ? { nativeAnswer: "composer" as const } : {}),
             })
           )
             answered.push({ ...run, status: "queued" });

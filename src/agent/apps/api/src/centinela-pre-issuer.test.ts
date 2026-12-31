@@ -11,13 +11,15 @@ import {
   privatePreApprovalRouter,
 } from "./centinela-pre-account.js";
 import { preAccountConfig } from "./centinela-pre-config.js";
-import { verifyPreMicoIdentity } from "./centinela-pre-identity.js";
+import { type Claim, identityBytes, verifyPreMicoIdentity } from "./centinela-pre-identity.js";
 import {
   attestPreOwner,
   type OwnerRequest,
   type PreIssuerHost,
   preMicoIssuer,
+  preOwnerSigner,
   preparePreEnrollment,
+  splitPreIssuer,
   verifyPreOwnerNow,
 } from "./centinela-pre-issuer.js";
 
@@ -90,7 +92,7 @@ async function setup() {
     mico: await protect(mico),
   };
   const service = preMicoIssuer(host, reservation);
-  return { host, reservation, service, grantData, findFirst, bot, stop };
+  return { host, reservation, service, grantData, findFirst, bot, stop, issuer, mico };
 }
 
 it("issues verifiable public evidence with separate encrypted stores and checks live ownership", async () => {
@@ -263,7 +265,7 @@ async function accountFixture(origin = "https://pre.invalid") {
       expiresAt: new Date(Date.now() + 60000),
     },
   };
-  const getSession = vi.fn(async () => session);
+  const getSession = vi.fn(async (): Promise<typeof session | null> => session);
   const host = {
     ...admin,
     ownerId: grant.userId,
@@ -322,7 +324,7 @@ it("denies missing, wrong, expired and stale personal sessions", async () => {
     { ...session, session: { ...session.session, expiresAt: new Date(0) } },
     { ...session, session: { ...session.session, createdAt: new Date(0) } },
   ]) {
-    getSession.mockResolvedValueOnce(result as typeof session);
+    getSession.mockResolvedValueOnce(result);
     await expect(approvePreEnrollment(host, grant, request())).rejects.toThrow();
   }
 });
@@ -358,6 +360,77 @@ it("mounts no login or public routes and retains the approved record only in the
     expect.any(AbortSignal),
   );
   expect((await router.request(request())).status).toBe(403);
+  expect(retain).toHaveBeenCalledTimes(1);
+});
+
+it("shows only the signed-in owner's private confirmation document without embedding the grant", async () => {
+  const { accounts, grant, retain, getSession, session } = await routerFixture();
+  const stop = new AbortController();
+  const router = await privatePreApprovalRouter({ ...accounts, stop: stop.signal }, grant);
+  const url = `${accounts.origin}/private/centinela-pre/confirmar`;
+  const headers = {
+    "sec-fetch-site": "none",
+    "sec-fetch-mode": "navigate",
+    "sec-fetch-dest": "document",
+    cookie: "fixture=1",
+  };
+  const open = (extra: Record<string, string> = {}) =>
+    router.request(url, { headers: { ...headers, ...extra } });
+  for (const extra of [
+    { "sec-fetch-site": "cross-site" },
+    { "sec-fetch-mode": "cors" },
+    { "sec-fetch-dest": "iframe" },
+    { authorization: "fixture" },
+    { cookie: "" },
+  ]) {
+    expect((await open(extra)).status).toBe(403);
+  }
+  expect((await router.request(`${url}?digest=untrusted`, { headers })).status).toBe(403);
+  expect(getSession).not.toHaveBeenCalled();
+  const first = await open();
+  expect(first.status).toBe(200);
+  expect(first.headers.get("content-type")).toContain("text/html");
+  expect(first.headers.get("cache-control")).toContain("no-store");
+  const policy = first.headers.get("content-security-policy");
+  expect(policy).toContain("frame-ancestors 'none'");
+  expect(policy).toContain("connect-src 'self'");
+  expect(policy).not.toContain("unsafe-inline");
+  const page = await first.text();
+  expect(page).not.toContain(grant.issuerKey);
+  expect(page).not.toContain(grant.generation);
+  expect(page).not.toContain("fixture=1");
+  const second = await open({ "sec-fetch-site": "same-origin" });
+  expect(second.status).toBe(200);
+  expect(second.headers.get("content-security-policy")).not.toBe(policy);
+  session.session.createdAt = new Date(Date.now() - 120000);
+  expect((await open()).status).toBe(403);
+  stop.abort();
+  expect((await open()).status).toBe(403);
+  expect(retain).not.toHaveBeenCalled();
+});
+
+it("serves only the exact private preview without retaining or consuming the decision", async () => {
+  const { accounts, grant, grantData, getSession, retain, request, context } =
+    await routerFixture();
+  const router = await privatePreApprovalRouter(accounts, grant);
+  const url = `${accounts.origin}/private/centinela-pre/preview`;
+  const headers = { cookie: "fixture=1", "sec-fetch-site": "same-origin" };
+  const read = () => router.request(url, { headers });
+  for (const init of [{}, { ...headers, "sec-fetch-site": "cross-site" }]) {
+    const denied = await router.request(url, { headers: init });
+    expect(denied.status).toBe(403);
+    expect(await denied.text()).toBe("");
+  }
+  expect(getSession).not.toHaveBeenCalled();
+  const response = await read();
+  expect(response.status).toBe(200);
+  expect(response.headers.get("cache-control")).toBe("private, no-store");
+  expect(response.headers.get("cross-origin-resource-policy")).toBe("same-origin");
+  expect(await response.json()).toEqual({ grant, grantDigest: hash("sha256", grantData) });
+  expect(retain).not.toHaveBeenCalled();
+  expect((await router.request(request())).status).toBe(204);
+  context.baseURL = "https://other.invalid/api/auth";
+  expect((await read()).status).toBe(403);
   expect(retain).toHaveBeenCalledTimes(1);
 });
 
@@ -454,7 +527,7 @@ it("rejects shared inventory references and missing isolation evidence before da
 
 it("previews the same exact grant without consuming the owner's decision", async () => {
   const { host, grant, grantData, request } = await accountFixture("https://127.0.0.1:18443");
-  const read = new Request(host.origin + "/private/centinela-pre/preview", {
+  const read = new Request(`${host.origin}/private/centinela-pre/preview`, {
     headers: { cookie: "fixture=1", "sec-fetch-site": "same-origin" },
   });
   const preview = await previewOwnerEnrollment(host, grant, read);
@@ -466,7 +539,7 @@ it("previews the same exact grant without consuming the owner's decision", async
 it("withholds the preview on foreign requests, stale sessions and absent ownership", async () => {
   const { host, grant, getSession, session } = await accountFixture("https://127.0.0.1:18443");
   const read = (site: string) =>
-    new Request(host.origin + "/private/centinela-pre/preview", {
+    new Request(`${host.origin}/private/centinela-pre/preview`, {
       headers: { cookie: "fixture=1", "sec-fetch-site": site },
     });
   await expect(previewOwnerEnrollment(host, grant, read("cross-site"))).rejects.toThrow();
@@ -575,6 +648,38 @@ it("fails closed on withdrawal during signing, Stop and expired signed evidence"
   await expect(verifyPreOwnerNow(client, grant)).rejects.toThrow();
 });
 
+it("requires the exact decision and a current owner session before contacting the registry", async () => {
+  const { client, grant, signOwner } = await ownerRegistry();
+  const { accounts, request, getSession, session, retain } = await routerFixture();
+  const router = await privatePreApprovalRouter(
+    {
+      ...accounts,
+      prisma: undefined,
+      registry: { grantDigest: client.grantDigest, query: client.query },
+      issuerKey: client.issuerKey,
+      reviewerKey: client.reviewerKey,
+    },
+    grant,
+  );
+  const submit = () => router.request(request({}, client.grantDigest));
+  expect((await router.request(request({}, "0".repeat(64)))).status).toBe(403);
+  expect(getSession).not.toHaveBeenCalled();
+  getSession.mockResolvedValueOnce(null);
+  expect((await submit()).status).toBe(403);
+  getSession.mockResolvedValueOnce({ ...session, user: { ...session.user, id: "other" } });
+  expect((await submit()).status).toBe(403);
+  expect(client.query).not.toHaveBeenCalled();
+  expect(signOwner).not.toHaveBeenCalled();
+  expect(retain).not.toHaveBeenCalled();
+
+  getSession.mockResolvedValueOnce(session).mockResolvedValueOnce(null);
+  expect((await submit()).status).toBe(403);
+  expect(client.query).toHaveBeenCalledTimes(1);
+  expect(retain).not.toHaveBeenCalled();
+  expect((await submit()).status).toBe(204);
+  expect(retain).toHaveBeenCalledTimes(1);
+});
+
 it("uses only the pinned remote registry for account setup and enrollment", async () => {
   const { client, grant, active } = await ownerRegistry();
   const { host, request } = await accountFixture("https://127.0.0.1:7443");
@@ -595,4 +700,154 @@ it("uses only the pinned remote registry for account setup and enrollment", asyn
   expect(client.query).toHaveBeenCalledTimes(3);
   active.mockResolvedValue(false);
   await expect(preAccountConfig(remote, isolatedInventory, grant)).rejects.toThrow();
+});
+
+async function signedIssuer() {
+  const { host, reservation, grantData, issuer, mico, findFirst } = await setup();
+  const grant = JSON.parse(grantData);
+  const { grantDigest, ledger, grantPath, stop } = host;
+  const signer = {
+    grantDigest,
+    stop,
+    issuerKey: issuer.key,
+    reviewerKey: mico.key,
+    notBefore: grant.notBefore,
+    expiresAt: grant.expiresAt,
+    issuer: host.issuer,
+    active: vi.fn(async () => true),
+  };
+  const source = {
+    grantDigest,
+    stop,
+    issuerKey: issuer.key,
+    reviewerKey: mico.key,
+    prisma: host.prisma,
+    active: vi.fn(async () => true),
+    signOwner: preOwnerSigner(signer),
+  };
+  const query = vi.fn(async (q: OwnerRequest) => attestPreOwner(source, grant, q));
+  const remote = {
+    ledger,
+    grantPath,
+    grantDigest,
+    stop,
+    registry: { grantDigest, query },
+    certify: vi.fn(async (c: Claim) =>
+      sign(null, identityBytes("qa-pre-mico-identity-v1", c), issuer.privateKey).toString("base64"),
+    ),
+    prove: vi.fn(async (c: Claim) =>
+      sign(null, identityBytes("qa-pre-mico-possession-v1", c), mico.privateKey).toString("base64"),
+    ),
+    withdraw: vi.fn(),
+  };
+  return { remote, source, reservation, findFirst, query, grant, signer };
+}
+
+it("signs only fresh canonical owner challenges for the pinned grant and key", async () => {
+  const { signer, source, remote } = await signedIssuer();
+  const load = vi.spyOn(signer.issuer.store, "load");
+  const now = Date.now();
+  const frame = [
+    "mycellios-pre-centinela-owner-v1",
+    remote.grantDigest,
+    randomBytes(32).toString("hex"),
+    true,
+    now,
+    now + 10000,
+  ];
+  const encode = (fields: unknown[]) => Buffer.from(JSON.stringify(fields));
+  const issue = (data: Buffer) => source.signOwner(data, remote.stop);
+  const packet = encode(frame);
+  for (const invalid of [
+    encode(["qa-pre-mico-identity-v1", ...frame.slice(1)]),
+    encode([frame[0], "f".repeat(64), ...frame.slice(2)]),
+    encode([...frame.slice(0, 3), false, now, now + 10000]),
+    encode([...frame.slice(0, 4), now - 2000, now - 1000]),
+    encode([...frame.slice(0, 4), now, now + 10001]),
+    Buffer.concat([packet, Buffer.from("\n")]),
+    Buffer.alloc(257),
+  ]) {
+    await expect(issue(invalid)).rejects.toThrow();
+  }
+  expect(load).not.toHaveBeenCalled();
+  await expect(issue(packet)).resolves.toEqual(expect.any(String));
+  await expect(issue(packet)).rejects.toThrow();
+  expect(load).toHaveBeenCalledOnce();
+  const wrongKey = preOwnerSigner({ ...signer, issuerKey: pair().key });
+  await expect(wrongKey(packet, remote.stop)).rejects.toThrow();
+});
+
+it("withholds the signed reply on custody withdrawal or Stop", async () => {
+  const { signer, query, remote } = await signedIssuer();
+  const load = vi.spyOn(signer.issuer.store, "load");
+  signer.active.mockResolvedValueOnce(true).mockResolvedValueOnce(false);
+  const read = () =>
+    query({ grantDigest: remote.grantDigest, nonce: randomBytes(32).toString("hex") });
+  await expect(read()).rejects.toThrow();
+  expect(load).toHaveBeenCalledOnce();
+  signer.active.mockResolvedValue(false);
+  await expect(read()).rejects.toThrow();
+  expect(load).toHaveBeenCalledOnce();
+  expect(() => preOwnerSigner({ ...signer, stop: AbortSignal.abort() })).toThrow();
+});
+
+it("rechecks the signed owner throughout issuance and lookup without a local bot", async () => {
+  const { remote, reservation, findFirst, query, grant } = await signedIssuer();
+  const { accounts, request, retain } = await routerFixture();
+  const router = await privatePreApprovalRouter(
+    {
+      ...accounts,
+      issuerKey: grant.issuerKey,
+      reviewerKey: grant.reviewerKey,
+      prisma: undefined,
+      registry: remote.registry,
+    },
+    grant,
+  );
+  const preview = await router.request(`${accounts.origin}/private/centinela-pre/preview`, {
+    headers: { cookie: "fixture=1", "sec-fetch-site": "same-origin" },
+  });
+  expect(await preview.json()).toEqual({ grant, grantDigest: remote.grantDigest });
+  expect((await router.request(request({}, remote.grantDigest))).status).toBe(204);
+  expect(retain).toHaveBeenCalledWith(
+    { data: JSON.stringify(grant), digest: remote.grantDigest },
+    expect.any(AbortSignal),
+  );
+  expect(query).toHaveBeenCalledTimes(3);
+  const service = splitPreIssuer(remote, reservation);
+  await service.preflight();
+  const evidence = await service.issue();
+  expect(query).toHaveBeenCalledTimes(8);
+  const restarted = splitPreIssuer(remote, reservation);
+  const verified = await verifyPreMicoIdentity(
+    { reservation, stop: remote.stop, ledger: remote.ledger, lookup: restarted.lookup },
+    evidence,
+  );
+  await verified.assertActive();
+  expect(remote.withdraw).not.toHaveBeenCalled();
+  findFirst.mockResolvedValue(null);
+  await expect(verified.assertActive()).rejects.toThrow();
+  expect(remote.withdraw).toHaveBeenCalledOnce();
+  const challenges = query.mock.calls.map(([q]) => q.nonce);
+  expect(new Set(challenges).size).toBe(challenges.length);
+});
+
+it("denies mixed and misbound sources and stops between signatures on withdrawal", async () => {
+  const { remote, source, reservation, findFirst, query } = await signedIssuer();
+  const mixed = { ...remote, prisma: source.prisma };
+  // @ts-expect-error Also reject a misconfigured JavaScript supervisor at runtime.
+  expect(() => splitPreIssuer(mixed, reservation)).toThrow();
+  expect(() => splitPreIssuer({ ...remote, grantDigest: "0".repeat(64) }, reservation)).toThrow();
+  expect(findFirst).not.toHaveBeenCalled();
+  expect(query).not.toHaveBeenCalled();
+  const certify = remote.certify.getMockImplementation();
+  if (!certify) throw Error("Missing test issuer");
+  remote.certify.mockImplementationOnce(async (c) => {
+    source.active.mockResolvedValue(false);
+    return certify(c);
+  });
+  await expect(splitPreIssuer(remote, reservation).issue()).rejects.toThrow();
+  expect(remote.certify).toHaveBeenCalledOnce();
+  expect(remote.prove).not.toHaveBeenCalled();
+  expect(remote.withdraw).toHaveBeenCalledOnce();
 });

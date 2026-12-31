@@ -129,7 +129,8 @@
   Android and browser notifications use local 96px BotAvatar snapshots keyed by
   account, Space, Mico and appearance version. Keep image bytes out of push
   payloads. Use the brand icon for missing snapshots, hidden previews and
-  groups. Retain the monochrome Android small icon and browser badge.
+  groups. Retain the monochrome Android small icon and browser badge. Keep the
+  128-snapshot limit equal in the web app and Android.
   Keep com.mycellios.android separate from the legacy Expo preview and use a durable
   release signing key, never the preview/debug certificate. Native capabilities use
   WebViewCompat messages with exact HTTPS origin, main-frame and packaged chat-route
@@ -1170,6 +1171,21 @@
   MYCELLIOS_DIRECTION_CONFIG_FILE to one trusted worker assignment. Keep proofs
   per request and the private key outside the model, tool arguments and session.
   Verify the MCP connector, transport and OAuth tests before rollout.
+- For JGym, sign the server-observed origin of the active turn separately.
+  Only a private owner turn or a main-chat delivery verified again by Jarvis
+  can edit. Verify a single main-chat script with the assigned OAuth server before
+  using its text for JGym. Keep the webhook trigger, bind both delivery digests
+  and the run on every call, and keep routine calls read-only. Direct and queued
+  owner turns keep their private thread checks, including replies with attachments.
+  For resumed JGym scripts, replay only private owner answers attested by the
+  server's message update event.
+  Match composer messages and the complete task prompt. Keep generated questions
+  separate from owner answers and the external effect approval. Check events,
+  thread-target, router, MCP connector and executor-readonly-approval tests.
+  An optional `gym` mapping in the trusted worker file selects a separate
+  local OAuth server assigned privately to Rubén. It contains only `server`
+  and `connection`. Verify the dedicated Jarvis binding first. Keep Dirección
+  on the original server and fail closed on an invalid private mapping.
 - The MCP form accepts an HTTPS URL or one declarative HTTP server in
   `mcpServers`. Keep imported Bearer tokens in the masked secret field, clear
   them on destination changes and never submit on paste. Verify the overlay
@@ -3726,6 +3742,10 @@
   On hosted email-code sign-in, mount Turnstile only after an explicit send or
   resend. Editing the address cancels the pending request. Keep the single OTP
   field, automatic six-digit verification and the Micos' focus-only reactions.
+  The visible Micos have near-black eyes and breathe, blink and glance sideways on
+  every step, without a motion control. The node glances opposite to the other two.
+  Any focused input suspends the glances; password and code focus also close the
+  eyes and suspend the blink. Reduced motion stops everything.
   Check the standalone bundle with node scripts/verify-hosted-login-ui.mjs.
   Follow `specs/agent-integration-auth/email-code.md` for identity policy, mail
   templates and qualification before enabling it.
@@ -5068,19 +5088,28 @@ tenant-scoped ownership checks and two isolated SecretStore instances. Never
 derive trust from a model or message token. Check centinela-pre-issuer.test.ts.
 Keep listenPreOwner and preOwnerRegistry on separate private PRE processes with pinned mutual TLS. Never mount the owner listener in the public API.
 Use startPreOwnerSource and startPreOwnerAccounts in separate private supervisors with launcher-authenticated fd 3. Keep mountPreOwnerSource and mountPreOwnerAccounts as lower-level wiring. Propagate Stop and withdrawal. Check centinela-pre-owner-channel.test.ts for port delivery.
-Keep scripts/qa_pre_owner_launcher.py private to trusted Linux custody. Use independently pinned supervisor bundles and distinct service identities. Run qa_pre_owner_launcher_test.py only inside a disposable offline container.
+Keep scripts/qa_pre_owner_launcher.py private to trusted Linux custody. Use independently pinned supervisor bundles and distinct service identities. Use the authenticated grantDigest and a single persistent custody directory across restarts. Run qa_pre_owner_launcher_test.py only inside a disposable offline container.
 Keep attestPreOwner on the authoritative Mycellios side only. verifyPreOwnerNow
 uses a fresh signed challenge per operation. Never mount these capabilities or
 copy bot rows into the isolated PRE account database.
+Keep preOwnerSigner inside the isolated issuer behind the authenticated registry
+channel. Pin its grant, validity and public keys independently. Pass a dedicated
+signed registry reader to mountPreIdentity for isolated accounts. Deny mixed
+sources and withdraw the listener when a live ownership check fails.
 For isolated accounts pass registry with a pinned grantDigest and authenticated query to enrollmentOwner. Never mix it with Prisma or fall back on failure.
 Use preAccountConfig with authenticated inventory IDs and the read-only PRE
 owner registry. Never load Live rows or secrets for this check.
 Prepare enrollment only in the private administrator process with authenticated
 owner approval for the exact grant and independent issuer and reviewer key pins.
-Use previewOwnerEnrollment for private read-only inspection of the canonical grant.
+Use previewOwnerEnrollment for private read-only inspection of the canonical grant
+on the same-origin GET /private/centinela-pre/preview in privatePreApprovalRouter.
+Serve the confirmation page only at /private/centinela-pre/confirmar on that
+private router. Require a fresh owner session for the document, preview and
+decision. Do not embed the grant in HTML or retry an uncertain decision.
 Never mount it on the public API or use a preview as a decision.
-Keep approvePreEnrollment private to the PRE account service. Require a fresh
-owner session and an explicit same-origin decision. Never forward session cookies.
+Keep approvePreEnrollment private to the PRE account service. Check the exact
+same-origin decision and fresh owner session before querying the registry.
+Recheck the session before consuming approval. Never forward session cookies.
 Use privatePreApprovalRouter only on the isolated PRE account origin. Keep
 retention separate from enrollment publication and out of Agent startup.
 Keep the loopback PRE transport unmounted. Use separate signing processes and

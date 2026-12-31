@@ -72,6 +72,7 @@ const ownerRequest = z.strictObject({
   grantDigest: z.string().regex(/^[0-9a-f]{64}$/),
   nonce: z.string().regex(/^[0-9a-f]{64}$/),
 });
+const ownerDomain = "mycellios-pre-centinela-owner-v1";
 export type OwnerRequest = Readonly<z.infer<typeof ownerRequest>>;
 const ownerResponse = ownerRequest.extend({
   active: z.literal(true),
@@ -88,14 +89,7 @@ type OwnerPins = Readonly<{
 
 function ownerBytes(r: Omit<z.infer<typeof ownerResponse>, "signature">) {
   return Buffer.from(
-    JSON.stringify([
-      "mycellios-pre-centinela-owner-v1",
-      r.grantDigest,
-      r.nonce,
-      r.active,
-      r.issuedAt,
-      r.expiresAt,
-    ]),
+    JSON.stringify([ownerDomain, r.grantDigest, r.nonce, r.active, r.issuedAt, r.expiresAt]),
   );
 }
 
@@ -114,6 +108,67 @@ export function ownerTarget(pins: OwnerPins, proposal: unknown) {
       now < Date.parse(g.expiresAt),
   );
   return g;
+}
+
+// Isolated issuer process only, behind the authenticated registry channel.
+// The registry retains its own tenant checks. Never offer a generic signing API.
+export function preOwnerSigner(
+  host: OwnerPins & {
+    notBefore: string;
+    expiresAt: string;
+    issuer: KeySource;
+    active(digest: string, signal: AbortSignal): Promise<boolean>;
+  },
+) {
+  const { stop, grantDigest, issuerKey } = host;
+  stop.throwIfAborted();
+  ownerRequest.shape.grantDigest.parse(grantDigest);
+  publicKey(issuerKey);
+  publicKey(host.reviewerKey);
+  const start = Date.parse(enrollment.shape.notBefore.parse(host.notBefore));
+  const deadline = Date.parse(enrollment.shape.expiresAt.parse(host.expiresAt));
+  check(issuerKey !== host.reviewerKey && start <= Date.now() && Date.now() < deadline);
+  const issuer = { ...host.issuer };
+  const active = host.active.bind(host);
+  const seen = new Set<string>();
+  const frame = z.tuple([
+    z.literal(ownerDomain),
+    z.literal(grantDigest),
+    ownerRequest.shape.nonce,
+    z.literal(true),
+    z.int(),
+    z.int(),
+  ]);
+  return (bytes: Buffer, request: AbortSignal) =>
+    guarded([stop, request], async (signal) => {
+      check(Buffer.isBuffer(bytes) && bytes.length <= 256);
+      const [, , nonce, , issuedAt, expiresAt] = frame.parse(JSON.parse(bytes.toString("utf8")));
+      const data = ownerBytes({ grantDigest, nonce, active: true, issuedAt, expiresAt });
+      check(bytes.equals(data) && !seen.has(nonce) && seen.size < 1024);
+      const current = () => {
+        signal.throwIfAborted();
+        const now = Date.now();
+        check(
+          start <= issuedAt &&
+            issuedAt <= now &&
+            now < expiresAt &&
+            expiresAt <= Math.min(issuedAt + 10000, deadline),
+        );
+      };
+      current();
+      seen.add(nonce);
+      check((await active(grantDigest, signal)) === true);
+      current();
+      const signing = AbortSignal.any([
+        signal,
+        AbortSignal.timeout(Math.max(1, expiresAt - Date.now())),
+      ]);
+      const signature = await privateSignature(issuer, issuerKey, data, signing);
+      current();
+      check((await active(grantDigest, signal)) === true);
+      current();
+      return signature;
+    });
 }
 
 // Registry-side capability, never mounted. The authenticated registry supplies
@@ -234,7 +289,14 @@ export async function enrollmentOwner(
   return grant;
 }
 
-async function inspectEnrollment(host: EnrollmentReader, proposal: unknown, signal: AbortSignal) {
+type VerifyDecision = (ownerId: string, digest: string, signal: AbortSignal) => Promise<void>;
+
+async function inspectEnrollment(
+  host: EnrollmentReader,
+  proposal: unknown,
+  signal: AbortSignal,
+  verifyDecision?: VerifyDecision,
+) {
   const g = enrollment.parse(proposal);
   publicKey(g.issuerKey);
   publicKey(g.reviewerKey);
@@ -250,6 +312,10 @@ async function inspectEnrollment(host: EnrollmentReader, proposal: unknown, sign
   );
   const data = JSON.stringify(g);
   const digest = hash("sha256", data);
+  // Browser decisions must authenticate before the first registry challenge.
+  if (verifyDecision) await verifyDecision(g.userId, digest, signal);
+  signal.throwIfAborted();
+  check(Date.now() < end);
   await enrollmentOwner(host, g, signal);
   signal.throwIfAborted();
   check(Date.now() < end);
@@ -264,9 +330,13 @@ export function previewPreEnrollment(host: EnrollmentReader, proposal: unknown) 
   });
 }
 
-export function preparePreEnrollment(host: PreEnrollmentHost, proposal: unknown) {
+export function preparePreEnrollment(
+  host: PreEnrollmentHost,
+  proposal: unknown,
+  verifyDecision?: VerifyDecision,
+) {
   return guarded([host.stop], async (signal) => {
-    const { g, data, digest } = await inspectEnrollment(host, proposal, signal);
+    const { g, data, digest } = await inspectEnrollment(host, proposal, signal, verifyDecision);
     const start = Date.parse(g.notBefore);
     const end = Date.parse(g.expiresAt);
     const receipt = approval.parse(await host.consumeOwnerApproval(digest, signal));
@@ -370,15 +440,34 @@ export function preMicoIssuer(host: PreIssuerHost, trusted: z.input<typeof reser
   );
 }
 
-export interface SplitHost extends Omit<PreIssuerHost, "issuer" | "mico"> {
-  assertCurrent?(reviewerKey: string, signal: AbortSignal): Promise<void>;
-  certify(c: Claim, signal: AbortSignal): Promise<string>;
-  prove(c: Claim, issuerSignature: string, signal: AbortSignal): Promise<string>;
+export type IssuerOwner =
+  | { prisma: PreIssuerHost["prisma"]; registry?: never }
+  | { registry: NonNullable<EnrollmentReader["registry"]>; prisma?: never };
+
+// Pin one source before the first async check. A signed reader must be bound
+// to the same independently authenticated grant as the identity issuer.
+export function pinIssuerOwner(host: IssuerOwner, grantDigest: string): IssuerOwner {
+  const { prisma, registry } = host;
+  if (registry !== undefined) {
+    check(prisma === undefined && registry.grantDigest === grantDigest);
+    return { registry: { grantDigest, query: registry.query.bind(registry) } };
+  }
+  check(!!prisma);
+  return { prisma };
 }
+
+export type SplitHost = Omit<PreIssuerHost, "issuer" | "mico" | "prisma"> &
+  IssuerOwner & {
+    assertCurrent?(reviewerKey: string, signal: AbortSignal): Promise<void>;
+    withdraw?(): void;
+    certify(c: Claim, signal: AbortSignal): Promise<string>;
+    prove(c: Claim, issuerSignature: string, signal: AbortSignal): Promise<string>;
+  };
 
 export function splitPreIssuer(host: SplitHost, trusted: z.input<typeof reservation>) {
   const r = reservation.parse(trusted);
-  const { grantPath, grantDigest, ledger, prisma, stop, certify, prove, assertCurrent } = host;
+  const { grantPath, grantDigest, ledger, stop, certify, prove, assertCurrent, withdraw } = host;
+  const source = pinIssuerOwner(host, grantDigest);
   const start = Date.parse(r.createdAt);
   const deadline = Date.parse(r.deadline);
   const limit = Date.parse(r.identityLimit);
@@ -405,7 +494,16 @@ export function splitPreIssuer(host: SplitHost, trusted: z.input<typeof reservat
     );
     const until = Math.min(limit, Date.parse(g.expiresAt));
     current(signal, until);
-    await checkPreOwner(prisma, g);
+    try {
+      await enrollmentOwner(
+        { ...source, issuerKey: r.issuerKey, reviewerKey: g.reviewerKey, stop },
+        g,
+        signal,
+      );
+    } catch (error) {
+      withdraw?.();
+      throw error;
+    }
     await assertCurrent?.(g.reviewerKey, signal);
     check((await readGrant(grantPath, grantDigest)).version === version);
     current(signal, Math.min(end, until));
