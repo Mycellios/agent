@@ -257,7 +257,7 @@ describe("a proactive look's scheduled wake-up", () => {
       bot: { findUnique: vi.fn(async () => ({ id: "bot-1", thread: { id: "thread-1" }, micoPreferences: structuredClone(state.prefs) })) },
       agentSkill: { findMany: vi.fn(async () => []) },
       run: {
-        // The gate reads this Mico's recent looks: all runs for the window, the completed ones for what was raised.
+        // The gate reads this Mico's recent looks for the daily window.
         findMany: vi.fn(async ({ where }: { where: { status?: string } }) =>
           (options.runs ?? []).filter((run) => where.status === undefined || (run as { status: string }).status === where.status)),
         // The person's own started turns (not stored webhook or messaging messages) are their activity.

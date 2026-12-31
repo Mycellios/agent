@@ -115,7 +115,7 @@ export type ProactiveLookGate =
 
 /**
  * Whether a scheduled look may start now. The checks cost nothing: no model turn is made for a
- * skipped look. Only two weeks away answers with `pause`, so the caller records it and stops the
+ * skipped look. Only two weeks without the person answer with `pause`, so the caller records it and stops the
  * routine until the person turns it back on. Not replying to a notice never stops the look.
  */
 export function proactiveLookGate(input: ProactiveLookGateInput): ProactiveLookGate {

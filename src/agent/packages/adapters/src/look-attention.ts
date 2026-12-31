@@ -20,7 +20,7 @@ export const LOOK_TRIAGE = [
 ].join(" ");
 
 export const JARVIS_TRIAGE = [
-  "For verified JMail or JChat records there is one more reason to notify, and here be proactive.",
+  "For verified JMail or JChat records there is one more reason to notify. Be proactive with them.",
   "Use attention decision for any new message a real person wrote to the owner that asks something, expects a reply, gives a choice, or brings news that changes a plan, an amount, a date or pending work, even without an explicit deadline.",
   "If you hesitate between today and decision for a message a person wrote directly to the owner, use decision. An earlier notice the owner did not answer is never a reason to hold back a new message.",
   "Examples include a reply confirming limited availability, prices and terms for a requested reservation, or a direct request to confirm a date.",

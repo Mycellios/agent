@@ -26,7 +26,6 @@ const base: ProactiveLookGateInput = {
   dailyLimit: 24,
   lastActivityAt: NOW,
   since: new Date("2026-12-01T00:00:00.000Z"),
-  raised: [],
   now: NOW,
 };
 
