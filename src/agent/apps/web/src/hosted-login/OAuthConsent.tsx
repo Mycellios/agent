@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import wordmark from "../../public/mycellios/mark.png";
 import { BrandLaunch } from "../components/BrandLaunch";
 import { desktopBridge } from "../lib/desktop";
+import { rememberSignupIntent, signupIntended } from "../lib/signup-intent";
 import { resolveUiLocale } from "../lib/ui-locale";
 import { DesktopLoginUpdate } from "./DesktopLoginUpdate";
 import { LoginMethods, browserCodePath } from "./LoginMethods";
@@ -67,6 +68,7 @@ export function OAuthConsent() {
   const [interactive] = useState(interactiveLoginRequested);
   const helper = location.search === "?request_code=1";
   const [method, setMethod] = useState<"options" | "email" | "browser" | "passkey">(helper ? "email" : "options");
+  const [newAccount, setNewAccount] = useState(() => !helper && signupIntended());
   const [email, setEmail] = useState("");
   const [codeSent, setCodeSent] = useState(false);
   const codeField = useRef<HTMLInputElement>(null);
@@ -94,6 +96,11 @@ export function OAuthConsent() {
       if (error) codeField.current?.select();
     }
   }, [busy, codeSent, session, error]);
+
+  // The choice belongs to this sign-in only, not to a later one in the same tab.
+  useEffect(() => {
+    if (session) rememberSignupIntent(false);
+  }, [session]);
 
   const emailCodeMode = config?.emailCodeEnabled === true;
   const captchaSiteKey = config?.turnstileSiteKey;
@@ -452,7 +459,7 @@ export function OAuthConsent() {
             ? text("Authorize access", "Autorizar acceso")
             : pendingEnrollment ? text("Create a passkey", "Crea una passkey")
             : emailCodeMode
-              ? choosing ? text("Sign in to Mycellios", "Entra en Mycellios")
+              ? choosing ? newAccount ? text("Create your account", "Crea tu cuenta") : text("Sign in to Mycellios", "Entra en Mycellios")
               : method === "passkey" ? text("Use your passkey", "Usa tu passkey")
               : helper && codeSent ? text("Code sent", "Código enviado")
               : method === "browser" && !codeSent ? text("Return with your code", "Vuelve con tu código")
@@ -469,6 +476,10 @@ export function OAuthConsent() {
           <p className="login-subtitle">
             {text("Next time, sign in to your verified account with your fingerprint, face or PIN.",
               "La próxima vez, accede a tu cuenta verificada con tu huella, tu rostro o tu PIN.")}
+          </p>
+        ) : choosing && newAccount ? (
+          <p className="login-subtitle">
+            {text("All you need is your email. No password.", "Solo necesitas tu correo. Sin contraseña.")}
           </p>
         ) : !details && !session && emailCodeMode && !choosing && method !== "passkey" ? (
           method === "browser" && !codeSent ? (
@@ -611,8 +622,18 @@ export function OAuthConsent() {
             </button>
           </div>
         ) : choosing ? (
-          <LoginMethods es={locale === "es"} passkey={supportsHostedPasskeys(config)} busy={busy}
-            onPasskey={() => changeMethod("passkey")} onEmail={() => changeMethod("email")} onBrowser={openBrowser} />
+          <>
+            <LoginMethods es={locale === "es"} newAccount={newAccount} passkey={supportsHostedPasskeys(config)} busy={busy}
+              onPasskey={() => changeMethod("passkey")} onEmail={() => changeMethod("email")} onBrowser={openBrowser} />
+            {newAccount && <p className="login-switcher">
+              <span>{text("Already have an account?", "¿Ya tienes cuenta?")}</span>
+              <button type="button" className="login-switch" disabled={busy} onClick={() => {
+                rememberSignupIntent(false);
+                setNewAccount(false);
+                setError("");
+              }}>{text("Sign in", "Entra")}</button>
+            </p>}
+          </>
         ) : !session && emailCodeMode && method === "passkey" ? (
           <>
             {captchaWidget}

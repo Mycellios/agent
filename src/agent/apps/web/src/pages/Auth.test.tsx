@@ -7,6 +7,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { authClient } from "../lib/auth";
 import type { AuthCapabilities } from "../lib/auth-capabilities";
 import { fetchAuthCapabilities } from "../lib/auth-capabilities";
+import { signupIntended } from "../lib/signup-intent";
 import { AuthPage, PasswordResetPage } from "./Auth";
 
 vi.mock("@lingui/react/macro", () => ({
@@ -485,4 +486,14 @@ it("keeps first-party sign-in on the shared launch screen and retries if it stal
   } finally {
     vi.useRealTimers();
   }
+});
+
+it.each([["up", true], ["in", false]] as const)("tells the hosted page whether the visitor chose to create an account (%s)", async (mode, expected) => {
+  vi.mocked(fetchAuthCapabilities).mockResolvedValue({
+    ...capabilities, mycelliosAccount: true, sso: { name: "Mycellios", availability: "available" },
+  });
+  sessionStorage.setItem("mycellios.auth.signup", expected ? "" : "1");
+  await render(mode);
+  expect(authClient.signIn.social).toHaveBeenCalledTimes(1);
+  expect(signupIntended()).toBe(expected);
 });
