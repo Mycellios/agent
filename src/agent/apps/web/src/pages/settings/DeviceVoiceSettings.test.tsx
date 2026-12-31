@@ -224,3 +224,15 @@ it("shows only Omni voices and the new limit when the relay supports Omni", asyn
   expect(div.textContent).toContain("0.20");
   expect([...div.querySelectorAll(".qwen-choice")].map(x=>x.textContent)).toEqual(["Tina","Katerina","Ryan"]);
 });
+
+it("shows dictation in any app while the first model check is still reading the disk", async () => {
+  nativeMock.bridge = {
+    platform: "linux",
+    localVoice: { status: () => new Promise(() => {}), prepareModel: vi.fn() },
+    systemDictation: {
+      state: async () => ({ enabled: false, shortcut: "Control+Alt+D", hold: true, inserts: true, status: "off" }),
+    },
+  };
+  const { div } = await mount(preview);
+  expect(div.textContent).toContain("Write with your voice");
+});

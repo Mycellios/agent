@@ -9,6 +9,7 @@ import {
   screen,
   session,
   systemPreferences,
+  webContents,
 } from "electron";
 import type { LocalVoice } from "./local-voice.js";
 import { type DictationNotice, type DictationView, SystemDictation } from "./system-dictation.js";
@@ -115,6 +116,21 @@ async function saveClipboard(): Promise<() => Promise<void>> {
     // Unreadable content is not worth losing the dictated words.
     return async () => undefined;
   }
+}
+
+/** Simulated keys do not reliably reach this app's own windows: there it pastes directly. */
+function dictationKeyboard() {
+  const keyboard = createDictationKeyboard();
+  if (!keyboard) return undefined;
+  return {
+    ...keyboard,
+    paste() {
+      const own = BrowserWindow.getFocusedWindow();
+      if (!own) return keyboard.paste();
+      (webContents.getFocusedWebContents() ?? own.webContents).paste();
+      return true;
+    },
+  };
 }
 
 type Pending = { resolve: (value: never) => void; reject: (error: Error) => void };
@@ -257,7 +273,7 @@ export async function installSystemDictation(options: {
     read: options.read,
     write: options.write,
     shortcuts: globalShortcut,
-    keyboard: createDictationKeyboard(),
+    keyboard: dictationKeyboard(),
     trusted: (prompt) =>
       process.platform !== "darwin" || systemPreferences.isTrustedAccessibilityClient(prompt),
     voice: {

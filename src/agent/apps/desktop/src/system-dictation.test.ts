@@ -1,7 +1,7 @@
 import { validSystemDictationShortcut } from "@mycellios/contracts";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { type DictationView, SystemDictation, type SystemDictationPorts } from "./system-dictation";
-import { shortcutGroups } from "./system-dictation-keyboard";
+import { shortcutGroups, windowsInputCheck } from "./system-dictation-keyboard";
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -303,4 +303,60 @@ it("reads only the shortcut's own modifiers, or its function key alone", () => {
   };
   expect(shortcutGroups("Control+Alt+D", codes)).toEqual([[1, 2], [3]]);
   expect(shortcutGroups("F9", codes)).toEqual([[109]]);
+});
+
+it("leaves the text copied when the paste is refused", async () => {
+  const { world, press } = await setup();
+  world.paste = false;
+  press();
+  await vi.advanceTimersByTimeAsync(1_000);
+  world.held = false;
+  await vi.advanceTimersByTimeAsync(2_000);
+  expect(world.clipboard).toBe("Hola a todos.");
+});
+
+it("on Windows types only in windows without a higher integrity level", () => {
+  // Window n belongs to process n; a missing level is a process Windows hides from the app.
+  const levels = new Map<number, number>([
+    [process.pid, 0x2000],
+    [10, 0x2000],
+    [11, 0x3000],
+    [12, 0x1000],
+  ]);
+  let open = 0;
+  const calls: Record<string, (...args: never[]) => unknown> = {
+    GetWindowThreadProcessId: (window: number, id: number[]) => {
+      id[0] = window === 1 ? process.pid : window;
+      return 1;
+    },
+    OpenProcess: (_access: number, _inherit: number, id: number) => {
+      if (!levels.has(id)) return 0;
+      open++;
+      return id;
+    },
+    OpenProcessToken: (handle: number, _access: number, token: number[]) => {
+      token[0] = handle;
+      open++;
+      return 1;
+    },
+    GetTokenInformation: (
+      token: number,
+      _kind: number,
+      value: Buffer,
+      _length: number,
+      used: number[],
+    ) => {
+      value.writeUInt32LE(levels.get(token)!, 24);
+      used[0] = 28;
+      return 1;
+    },
+    CloseHandle: () => open--,
+  };
+  const koffi = {
+    load: () => ({ func: (prototype: string) => calls[/(\w+)\(/.exec(prototype)![1]!] }),
+  };
+  const allows = windowsInputCheck(koffi as never);
+  expect([1, 10, 12].map(allows)).toEqual([true, true, true]);
+  expect([0, 11, 13].map(allows)).toEqual([false, false, false]);
+  expect(open).toBe(0);
 });

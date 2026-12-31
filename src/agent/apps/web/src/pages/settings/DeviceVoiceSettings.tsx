@@ -233,8 +233,9 @@ export function DeviceVoiceSettings({ accountId, previewBotId, spaceId, onModels
         control={<Button className="w-full max-md:min-h-11 sm:w-auto" disabled={sampling || previewing || confirmNetwork || Boolean(operation)} onClick={onOpen}>{t`Start talking`}</Button>} />
         : <p className="px-4 py-3 text-sm text-muted-foreground">{t`Open a Mico chat to start a call.`}</p>}
     </SettingsGroup>
-    {native?.prepareModel && status?.models && <SystemDictationSettings
-      model={status.models.asr.ready || status.models.cohere?.ready ? undefined
+    {/* The first model check reads it whole from disk; the switch does not wait for it. */}
+    {native?.prepareModel && <SystemDictationSettings
+      model={!status?.models || status.models.asr.ready || status.models.cohere?.ready ? undefined
         : modelRow("asr", "Parakeet TDT 0.6B v3", t`Transcribes on this computer and detects the language automatically.`)} />}
     <Disclosure collapsibleInSettings summary={t`Advanced settings`} className="rk-settings-details" summaryClassName="w-full py-3 text-sm font-medium">
     <SettingsGroup title={t`Dictation`}>
