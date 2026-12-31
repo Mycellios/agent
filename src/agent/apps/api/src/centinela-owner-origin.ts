@@ -147,7 +147,7 @@ export function centinelaOwnerOrigin(host: OwnerOriginHost): Hono {
   // nothing except that the same proposal still has the same owner right now.
   app.post(`${OWNER_ORIGIN_PATH}/status`, limit, async (c) => {
     const { headers } = c.req.raw;
-    allow(!headers.has("cookie") && !headers.has("authorization") && !headers.has("origin"));
+    allow(!headers.has("cookie") && !headers.has("authorization"));
     const { proposal, proof, query } = statusQuery.parse(await c.req.json());
     const { grant, grantDigest } = proposed(proposal);
     allow(

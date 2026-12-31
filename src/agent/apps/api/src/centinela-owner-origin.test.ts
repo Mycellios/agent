@@ -1,5 +1,5 @@
 import { generateKeyPairSync, randomBytes, randomUUID } from "node:crypto";
-import { mkdtemp, readdir, rm } from "node:fs/promises";
+import { mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, it, onTestFinished, vi } from "vitest";
@@ -277,7 +277,7 @@ it("answers status only to its own proof, without cookies, while ownership lasts
   const good = { proposal: t.grant, proof, query };
   expect((await ask(good)).status).toBe(200);
   expect((await ask(good, { cookie: "session=1" })).status).toBe(403);
-  expect((await ask(good, { origin: web })).status).toBe(403);
+  expect((await ask(good, { authorization: "Bearer token" })).status).toBe(403);
   const { signature: _, ...message } = proof;
   t.findFirst.mockClear();
   for (const body of [
@@ -317,7 +317,13 @@ it("feeds the identity issuer from the official source without mixing or misbind
     prove: never,
   };
   const grantDigest = t.target.grantDigest;
-  expect(() => splitPreIssuer({ ...base, grantDigest, official }, reservation)).not.toThrow();
+  await writeFile(base.grantPath, JSON.stringify(t.grant), { mode: 0o600 });
+  const issuer = splitPreIssuer({ ...base, grantDigest, official }, reservation);
+  await expect(issuer.preflight()).resolves.toBe(Date.parse(t.grant.expiresAt));
+  expect(t.send).toHaveBeenCalledTimes(1);
+  t.findFirst.mockResolvedValue(null);
+  await expect(issuer.preflight()).rejects.toThrow();
+  expect(t.send).toHaveBeenCalledTimes(2);
   expect(() =>
     splitPreIssuer({ ...base, grantDigest: "0".repeat(64), official }, reservation),
   ).toThrow();
