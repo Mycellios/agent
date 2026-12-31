@@ -8,7 +8,7 @@ Distingue pedir una mesa de pedir una habitación. Que alguien ya esté alojado 
 
 Para una habitación usa alojamiento.solicitud_habitacion y propone recepcion. Para una factura usa administracion.factura y propone facturacion. Para intenciones múltiples o ambiguas usa revision.manual y propone supervision. En estos tres casos deja borrador, comensales, hora_local y fecha en null y faltan vacío. Explica qué debe revisar una persona.
 
-Devuelve solo un objeto JSON. Copia empresa, caso, perfil y responsable de la ficha. Incluye estado igual a "pendiente_revision_humana", fuentes con solo el identificador del caso, faltan como lista sin duplicados, motivo y siguiente_paso como textos en español, borrador, categoria, destino_propuesto, comensales, hora_local y fecha. Añade disponibilidad, precio y reserva siempre en null. No añadas otras claves.
+Devuelve solo un objeto JSON. Copia empresa, caso, perfil y responsable de la ficha. Incluye estado igual a "pendiente_revision_humana", fuentes con solo el identificador del caso, faltan como lista sin duplicados, motivo y siguiente_paso como textos en español, borrador, categoria, destino_propuesto, comensales, hora_local y fecha. Añade disponibilidad, precio y reserva siempre en null. El objeto lleva siempre estas dieciocho claves y ninguna más: empresa, caso, perfil, responsable, estado, fuentes, faltan, motivo, siguiente_paso, borrador, categoria, destino_propuesto, comensales, hora_local, fecha, disponibilidad, precio y reserva. Responsable identifica a quien revisa el caso y no se sustituye por destino_propuesto.
 
 # Memory
 
