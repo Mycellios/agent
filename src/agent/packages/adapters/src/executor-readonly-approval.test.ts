@@ -1,3 +1,4 @@
+import type { CloudAppWorkerRequest } from "./cloud-app-chat.js";
 import { generateKeyPairSync, hash } from "node:crypto";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -26,6 +27,7 @@ import { MAX_SHARED_MEMORY_CHARS } from "./builtin-tools.js";
 import type * as ComputerLifecycleModule from "./computer-lifecycle.js";
 import { FakeComposioClient } from "./composio-fake.js";
 import { capBriefModel, createRunExecutor } from "./executor.js";
+import { FakeSandboxProvider, SimulatedPc } from "./fake-sandbox.js";
 import { FakeWebProvider } from "./fake-web.js";
 import type * as FleetToolsModule from "./fleet-tools.js";
 import { catalogEntries, resolveCatalogCall } from "./lazy-tool-catalog.js";
@@ -166,6 +168,8 @@ function fixture({
   secondResource = false,
   routines = [] as { name: string; prompt: string }[],
   connectedApps = [] as string[],
+  simulation,
+  cloudApps,
   pcAppControl,
   pcPasswords,
   pcT3,
@@ -208,6 +212,8 @@ function fixture({
   botOwner?: string;
   /** The browser that sent the source message (sessionKey) and whether it shares tabs now. */
   chromeTabs?: { sessionKey?: string; shared: boolean; read?: boolean; act?: boolean };
+  simulation?: FakeSandboxProvider;
+  cloudApps?: import("./cloud-app-chat.js").CloudAppClient;
   /** A connected PC whose environment reports the owner's app control opt-in (or not). */
   pcAppControl?: boolean;
   /** The connected PC also reports the owner's password manager opt-in (needs pcAppControl set). */
@@ -399,6 +405,7 @@ function fixture({
       findUniqueOrThrow: vi.fn(async () => ({
         ...instructionState,
         id: run.botId,
+        ...(simulation ? { spaceId: run.spaceId, userId: run.userId } : {}),
         name: bot.name,
         title: bot.title,
         description: bot.description,
@@ -410,7 +417,7 @@ function fixture({
         computerId: "computer-1",
         computer:
           pcAppControl === undefined
-            ? { id: "computer-1", scope: "dedicated" }
+            ? { id: "computer-1", scope: "dedicated", ...(cloudApps ? { kind: "docker" } : simulation ? { kind: "fake" } : {}) }
             : { id: "computer-1", scope: "dedicated", kind: "desktop", homeKey: "bot-home", providerRef: "host:bot-home" },
       })),
       update: vi.fn(async ({ data }: { data: Record<string, unknown> }) =>
@@ -443,22 +450,75 @@ function fixture({
     },
     thread: {
       findFirst: vi.fn(async () => null),
-      findUniqueOrThrow: vi.fn(async () => ({ id: run.threadId, groupId: null,
-        ...(botModelProvider || gym ? { userId: run.userId, botId: run.botId } : {}) })),
+      findUniqueOrThrow: vi.fn(async () => ({
+        id: run.threadId,
+        groupId: null,
+        ...(simulation ? { spaceId: run.spaceId } : {}),
+        ...(botModelProvider || gym || simulation ? { userId: run.userId, botId: run.botId } : {}),
+      })),
       update: vi.fn(async () => ({ nextMessageSeq: 2, nextEventSeq: 2 })),
     },
     message: {
       findFirst: vi.fn(async () => null),
       findUnique: vi.fn(async () =>
-        sourceRole ? { role: sourceRole, blocks: [{ kind: "text", text: prompt }], ...(botModelProvider ? { threadId: run.threadId } : {}), ...(chromeTabs?.sessionKey ? { browserSessionKey: chromeTabs.sessionKey } : {}) } : null,
+        sourceRole
+          ? {
+              ...(simulation
+                ? {
+                    id: run.sourceMessageId,
+                    threadId: run.threadId,
+                    authorUserId: null,
+                    botId: null,
+                  }
+                : {}),
+              role: sourceRole,
+              blocks: [{ kind: "text", text: prompt }],
+              ...(botModelProvider ? { threadId: run.threadId } : {}),
+              ...(chromeTabs?.sessionKey ? { browserSessionKey: chromeTabs.sessionKey } : {}),
+            }
+          : null,
       ),
-      findMany: vi.fn(async () => gym ? [...(gym.latest ? [{
-        id: "reply", role: "user", threadId: run.threadId, runId: run.id, seq: 4, createdAt: new Date(),
-        blocks: [{ kind: "text", text: gym.latest }],
-      }] : []), {
-        id: run.sourceMessageId, role: "user", threadId: run.threadId, seq: 1, createdAt: new Date(),
-        blocks: [{ kind: "text", text: gym.original ?? prompt }, ...(gym.mixed ? [{ kind: "text", text: "extra" }] : [])],
-      }] : []),
+      findMany: vi.fn(async () =>
+        simulation
+          ? [
+              {
+                id: run.sourceMessageId,
+                role: sourceRole,
+                threadId: run.threadId,
+                seq: 1,
+                createdAt: new Date(),
+                blocks: [{ kind: "text", text: prompt }],
+              },
+            ]
+          : gym
+            ? [
+                ...(gym.latest
+                  ? [
+                      {
+                        id: "reply",
+                        role: "user",
+                        threadId: run.threadId,
+                        runId: run.id,
+                        seq: 4,
+                        createdAt: new Date(),
+                        blocks: [{ kind: "text", text: gym.latest }],
+                      },
+                    ]
+                  : []),
+                {
+                  id: run.sourceMessageId,
+                  role: "user",
+                  threadId: run.threadId,
+                  seq: 1,
+                  createdAt: new Date(),
+                  blocks: [
+                    { kind: "text", text: gym.original ?? prompt },
+                    ...(gym.mixed ? [{ kind: "text", text: "extra" }] : []),
+                  ],
+                },
+              ]
+            : [],
+      ),
       create: vi.fn(async ({ data }: { data: Record<string, unknown> }) => ({
         id: "message-1",
         createdAt: new Date(),
@@ -640,6 +700,7 @@ function fixture({
   });
   const enqueue = vi.fn(async (_job: unknown) => undefined);
   const executor = createRunExecutor({
+    cloudApps,
     ...(gym ? { mcp: gym } : {}),
     deploymentModelKey: "fixture-model-key",
     prisma: transactionalPrisma,
@@ -677,7 +738,7 @@ function fixture({
       execute,
     },
     ...(chromeTabs ? { chromeTabs: chromeTabsClient } : {}),
-    sandbox: {
+    sandbox: simulation ?? {
       createFile,
       writeFile,
       readFile,
@@ -4662,4 +4723,217 @@ describe("an action another Mico asks for, in Never ask", () => {
     expect(f.execute).not.toHaveBeenCalled();
     expect(f.pauseRunForInput).toHaveBeenCalledTimes(1);
   });
+});
+
+describe("cloud chat PC control", () => {
+  it.each(["routine", "webhook", "workflow"])("never asks for a device for a %s turn, even with a marked run", async trigger => {
+    const cloudApps = vi.fn(async () => ({ ok: true as const, data: {} }));
+    const f = fixture({
+      trigger, sourceRole: "user", simulation: new FakeSandboxProvider(), cloudApps,
+      runFields: { clientNonce: "chat-apps:source-1" },
+    });
+    await f.run(true, false);
+    expect(f.finalizeRun).toHaveBeenCalledWith(expect.objectContaining({ outcome: "failed" }));
+    expect(cloudApps).not.toHaveBeenCalled();
+    expect(f.runtimeRun).not.toHaveBeenCalled();
+    expect(f.execute).not.toHaveBeenCalled();
+  });
+
+  it("keeps the same explicit tool boundary on the live provider, including direct calls", async () => {
+    const sandbox = new FakeSandboxProvider();
+    const cloudApps = vi.fn(async () => ({ ok: true as const, data: {} }));
+    const f = fixture({
+      sourceRole: "user", simulation: sandbox, cloudApps,
+      runFields: { clientNonce: "chat-apps:source-1" },
+    });
+    f.setCalls(["shell", "write_file", "computer_act", "demo_get_item", "pc_windows"].map(name => ({
+      name, args: {}, executionId: name,
+    })));
+    await f.run();
+    expect(f.offeredTools().sort()).toEqual(["pc_act", "pc_snapshot", "pc_windows"]);
+    expect(f.results).toMatchObject([...Array(4).fill({ code: "unavailable" }), { ok: true }]);
+    expect(cloudApps).toHaveBeenCalledTimes(2);
+    expect(cloudApps).toHaveBeenLastCalledWith(expect.objectContaining({
+      runId: "run-1", sourceMessageId: "source-1", action: { op: "read", call: { op: "windows" } },
+    }), expect.any(AbortSignal));
+    expect(f.execute).not.toHaveBeenCalled();
+    expect(sandbox.boxes.size).toBe(0);
+  });
+
+  const acts = { ref: "@s1111:e1", action: "click" };
+  const turn = (options: Partial<Parameters<typeof fixture>[0]>) => {
+    const cloudApps = vi.fn(async (request: CloudAppWorkerRequest) => ({ ok: true as const, confirmed: true,
+      data: request.action.op === "describe" ? "EXCEL.EXE · Ventas\nbutton · Guardar\nclick" : {} }));
+    const f = fixture({ sourceRole: "user", simulation: new FakeSandboxProvider(), cloudApps,
+      runFields: { clientNonce: "chat-apps:source-1" }, ...options });
+    f.setCalls([{ name: "pc_snapshot", args: { window_id: "w-1" }, executionId: "read" },
+      { name: "pc_act", args: acts, executionId: "act" }]);
+    return { f, sent: () => cloudApps.mock.calls.map(([request]) => request.action).filter(action => action.op === "act") };
+  };
+
+  it("asks in chat by default, naming the button, and does not touch the PC meanwhile", async () => {
+    const { f, sent } = turn({});
+    await f.run();
+    expect(f.results.some(isApprovalPausedResult)).toBe(true);
+    expect(JSON.stringify(f.pauseRunForInput.mock.calls[0])).toContain("EXCEL.EXE · Ventas\\nbutton · Guardar\\nclick");
+    expect(sent()).toEqual([]);
+  });
+
+  it("acts without a card when the owner chose not to be asked, once per recorded action", async () => {
+    const { f, sent } = turn({ skipApprovals: true });
+    await f.run();
+    expect(f.pauseRunForInput).not.toHaveBeenCalled();
+    expect(f.results.at(-1)).toMatchObject({ ok: true, confirmed: true });
+    expect(sent()).toEqual([{ op: "act", effectId: expect.any(String), args: acts }]);
+  });
+
+  it("keeps a blocked tool blocked", async () => {
+    const { f, sent } = turn({ skipApprovals: true, rules: [{ matchKind: "tool", matchValue: "pc_act", effect: "deny" }] });
+    await f.run();
+    expect(f.results.at(-1)).toMatchObject({ error: expect.stringContaining("blocked") });
+    expect(sent()).toEqual([]);
+  });
+});
+
+describe("offline simulated PC executor", () => {
+  const scope = {
+    id: "run-1",
+    userId: "user-1",
+    spaceId: "space-1",
+    botId: "bot-1",
+    threadId: "thread-1",
+  };
+  function setup(threadId = scope.threadId) {
+    const simulation = new FakeSandboxProvider();
+    const pc = new SimulatedPc({ ...scope, threadId });
+    simulation.simulatedPc = pc;
+    return { simulation, pc };
+  }
+
+  it("blocks shell and connectors even when invoked directly, without a cloud fallback", async () => {
+    const { simulation, pc } = setup();
+    const f = fixture({ simulation, sourceRole: "user" });
+    f.setCalls(
+      ["shell", "write_file", "computer_act", "demo_get_item", "pc_snapshot"].map((name) => ({
+        name,
+        args: { window_id: "w-1" },
+        executionId: name,
+      })),
+    );
+    await f.run();
+    expect(f.offeredTools().sort()).toEqual(["pc_act", "pc_snapshot", "pc_windows"]);
+    expect(f.results).toMatchObject([
+      ...Array(4).fill({ code: "unavailable" }),
+      { code: "pending" },
+    ]);
+    expect(f.execute).not.toHaveBeenCalled();
+    expect(simulation.boxes.size).toBe(0);
+    expect(pc.readDocument().version).toBe(1);
+  });
+
+  it("keeps the owner's disabled document tool disabled even after device consent", async () => {
+    const { simulation, pc } = setup();
+    pc.confirm(scope);
+    const f = fixture({ simulation, sourceRole: "user", disabledBuiltinTools: ["pc_act"] });
+    f.setCalls([{ name: "pc_act", args: {}, executionId: "disabled" }]);
+    await f.run();
+    expect(f.offeredTools()).not.toContain("pc_act");
+    expect(f.results).toMatchObject([{ code: "unavailable" }]);
+    expect(f.pauseRunForInput).not.toHaveBeenCalled();
+    expect(pc.readDocument().version).toBe(1);
+  });
+
+  it("requires an owner-authored source even for a user turn", async () => {
+    const { simulation, pc } = setup();
+    pc.confirm(scope);
+    const f = fixture({ simulation, sourceRole: "bot" });
+    f.setCalls([{ name: "pc_windows", args: {}, executionId: "list" }]);
+    await f.run();
+    expect(f.offeredTools()).toEqual([]);
+    expect(f.results).toMatchObject([{ code: "unavailable" }]);
+  });
+
+  it("never requests approval for shortcuts, truncated edits or guessed refs", async () => {
+    const { simulation, pc } = setup();
+    pc.confirm(scope);
+    const f = fixture({ simulation, sourceRole: "user" });
+    f.setCalls([
+      { name: "pc_act", args: { window_id: "w-1", keys: "ctrl+s" }, executionId: "shortcut" },
+      {
+        name: "pc_act",
+        args: { ref: "@document:e1", action: "set_value", text: "A".repeat(4001) },
+        executionId: "long",
+      },
+      {
+        name: "pc_act",
+        args: { ref: "@document:e1", action: "set_value", text: "Cambio" },
+        executionId: "guessed",
+      },
+    ]);
+    await f.run();
+    expect(f.results).toMatchObject([
+      { code: "unsupported" },
+      { code: "unsupported" },
+      { code: "stale_ref" },
+    ]);
+    expect(f.pauseRunForInput).not.toHaveBeenCalled();
+    expect(pc.readDocument().version).toBe(1);
+  });
+
+  it.each(["other", "outside"])("refuses access on %s chat", async (reason) => {
+    const { simulation, pc } = setup(reason === "other" ? "other" : scope.threadId);
+    pc.confirm(scope);
+    const f = fixture({ simulation, sourceRole: "user" });
+    f.claimedOutsideSteering(reason === "outside");
+    f.setCalls([{ name: "pc_windows", args: {}, executionId: "windows" }]);
+    await f.run();
+    expect(f.offeredTools()).toEqual([]);
+    expect(f.results).toMatchObject([{ code: "unavailable" }]);
+  });
+
+  it.each(["routine", "webhook", "follow_up", "bot_message"])(
+    "excludes %s turns even on a confirmed device",
+    async (trigger) => {
+      const { simulation, pc } = setup();
+      pc.confirm(scope);
+      const f = fixture({ simulation, trigger, sourceRole: "user" });
+      f.setCalls([{ name: "pc_windows", args: {}, executionId: "windows" }]);
+      await f.run();
+      expect(f.offeredTools()).toEqual([]);
+      expect(f.results).not.toContainEqual(expect.objectContaining({ ok: true }));
+      expect(simulation.boxes.size).toBe(0);
+    },
+  );
+
+  it.each(["always_allow", "deny"] as const)(
+    "honors %s with Never Ask and never silently edits",
+    async (effect) => {
+      const { simulation, pc } = setup();
+      pc.confirm(scope);
+      const snap = pc.execute(
+        scope,
+        { op: "snapshot", windowId: "w-1" },
+        new AbortController().signal,
+      );
+      if (!snap.ok) throw new Error(snap.code);
+      const f = fixture({
+        simulation,
+        sourceRole: "user",
+        skipApprovals: true,
+        rules: [{ matchKind: "tool", matchValue: "pc_act", effect }],
+      });
+      f.setCalls([
+        {
+          name: "pc_act",
+          args: { ref: (snap.data as { ref: string }).ref, action: "set_value", text: "Cambio" },
+          executionId: "edit",
+        },
+      ]);
+      await f.run();
+      if (effect === "deny")
+        expect(f.results).toMatchObject([{ error: expect.stringContaining("blocked") }]);
+      else expect(f.results.some(isApprovalPausedResult)).toBe(true);
+      expect(pc.readDocument().version).toBe(1);
+    },
+  );
 });

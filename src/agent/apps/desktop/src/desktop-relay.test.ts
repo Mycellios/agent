@@ -1,3 +1,4 @@
+import { createHash, randomUUID } from "node:crypto";
 import { createServer } from "node:http";
 import { afterEach, expect, it, vi } from "vitest";
 import { DesktopRelayClient, desktopDeviceDescription, fetchObserverHeaders, missingOperationAction, pollRetryDelayMs, relayConflictMessage } from "./desktop-relay.js";
@@ -398,7 +399,7 @@ it("retries one timed-out identity read without repeating an operation", async (
   client.stop();
 });
 
-it.each([401, 403, "timeout"])("keeps identity retry bounded and rejects %s", async (failure) => {
+it.each([401, 403, "timeout"] as const)("keeps identity retry bounded and rejects %s", async (failure) => {
   const fetch = failure === "timeout" ? vi.fn().mockRejectedValue(new DOMException("slow identity", "TimeoutError")) : vi.fn().mockResolvedValue(new Response(null,{status:failure}));
   const revoked = vi.fn();
   const client = new DesktopRelayClient({base:"https://example.test/agent",localUrl:"http://127.0.0.1:1234",localToken:"unused",fetch,revoked});
@@ -760,4 +761,83 @@ it("does not open an agent channel for a server that does not offer one", async 
     await new Promise(resolve => setTimeout(resolve, 30));
     expect(actions).not.toContain("channel");
   } finally { client.stop(); }
+});
+
+it.each(["revoke", "disconnect", "close", "update"] as const)("ends the local app lease on %s without replay or late success", async reason => {
+  const platform = Object.getOwnPropertyDescriptor(process, "platform")!;
+  const arch = Object.getOwnPropertyDescriptor(process, "arch")!;
+  const identity = { userId: "owner", spaceId: "space", connectionId: "1".repeat(64) };
+  const deviceId = randomUUID();
+  const grant = { userId: identity.userId, spaceId: identity.spaceId, sessionId: "grant", runId: "run",
+    sourceMessageId: "source", botId: "bot", threadId: "thread", expiresAt: Date.now() + 60_000,
+    deviceKey: createHash("sha256").update(`mycellios-desktop-device-v1\n${deviceId}`).digest("hex") };
+  const registrations: Array<Record<string, unknown>> = [];
+  const results: Array<Record<string, unknown>> = [];
+  let stream!: ReadableStreamDefaultController<Uint8Array>;
+  let channelId: string | null = null;
+  let revoke!: () => void;
+  let localSignal!: AbortSignal;
+  let release!: () => void;
+  const pending = new Promise<void>(resolve => { release = resolve; });
+  const handle = vi.fn(async (_message: unknown, signal: AbortSignal, end: (reason: "revoked") => void) => {
+    revoke = () => end("revoked");
+    localSignal = signal;
+    if (reason !== "revoke") await pending;
+    return { ok: true as const, confirmed: true, data: { active: true } };
+  });
+  const client = new DesktopRelayClient({
+    base: "https://example.test", localUrl: "http://unused.invalid", localToken: "unused", revoked: vi.fn(),
+    deviceId, agentExecution: 1, cloudApps: { available: () => true, handle },
+    fetch: async (url, init) => {
+      const body = JSON.parse(String(init?.body));
+      if (url.endsWith("/identity")) return Response.json(identity);
+      if (url.endsWith("/channel")) {
+        channelId = new Headers(init?.headers).get("x-mycellios-app-channel");
+        return new Response(new ReadableStream<Uint8Array>({ start(controller) { stream = controller; } }));
+      }
+      if (url.endsWith("/cloud-app-result")) { results.push(body); return Response.json({ ok: true }); }
+      registrations.push(body);
+      if (body.wait) await new Promise(resolve => setTimeout(resolve, 20));
+      return Response.json({ identity, operations: [], active: [], bindings: [], homes: 1, cloudApps: 1, agentChannel: 1 });
+    },
+  });
+  try {
+    Object.defineProperty(process, "platform", { value: "win32" });
+    Object.defineProperty(process, "arch", { value: "x64" });
+    await client.registerAccount(identity);
+    await vi.waitFor(() => expect(registrations[1]).toMatchObject({ cloudApps: 1, arch: "x64", platform: "windows" }));
+    expect(registrations[0]).not.toHaveProperty("cloudApps");
+    const open = { ...grant, kind: "open", botName: "Mico", deviceName: "PC", prompt: "Edit" };
+    const frame = { cloudApps: 1, id: randomUUID(), deviceId, generation: registrations[0]!.generation,
+      channelId, connectionId: identity.connectionId, sessionId: grant.sessionId, message: open };
+    const send = (value: unknown) => stream.enqueue(new TextEncoder().encode(`${JSON.stringify(value)}\n`));
+    send({ ...frame, id: randomUUID(), channelId: randomUUID() });
+    send({ ...frame, id: randomUUID(), message: { ...open, command: "unexpected" } });
+    send({ ...frame, id: randomUUID(), message: { ...open, spaceId: "another" } });
+    send(frame);
+    send(frame);
+    await vi.waitFor(() => expect(handle).toHaveBeenCalledTimes(1));
+    expect(handle.mock.calls[0]![0]).toEqual(open);
+    if (reason === "revoke") {
+      await vi.waitFor(() => expect(results[0]).toMatchObject({ id: frame.id, reply: { ok: true } }));
+      const other = { ...open, sessionId: randomUUID() };
+      const second = randomUUID();
+      send({ ...frame, id: second, sessionId: other.sessionId, message: other });
+      await vi.waitFor(() => expect(results[1]).toMatchObject({ id: second, reply: { ok: false, code: "busy", retry: "safe" } }));
+      revoke();
+      expect(results[2]).toMatchObject({ id: frame.id, channelId, end: "revoked" });
+    } else if (reason === "disconnect") stream.close();
+    else if (reason === "update") await client.beginUpdate();
+    else send({ ...frame, id: randomUUID(), message: { ...grant, kind: "close", reason: "stopped" } });
+    await vi.waitFor(() => expect(localSignal.aborted).toBe(true));
+    release();
+    await pending;
+    if (reason !== "revoke") expect(results.some(result => "reply" in result)).toBe(false);
+    expect(handle).toHaveBeenCalledTimes(1);
+  } finally {
+    client.stop();
+    release();
+    Object.defineProperty(process, "platform", platform);
+    Object.defineProperty(process, "arch", arch);
+  }
 });

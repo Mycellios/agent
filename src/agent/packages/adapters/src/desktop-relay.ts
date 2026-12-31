@@ -1,3 +1,5 @@
+import { appBinding, confirmedAppOpen, parseCloudAppMessage, sameAppBinding, type CloudAppResult } from "./cloud-app-session.js";
+import { CLOUD_APP_TTL_MS, type CloudAppBinding, type CloudAppEnd, type CloudAppMessage, type CloudAppReply, type CloudAppScope } from "./cloud-app-session.js";
 import { createHash, createHmac, randomUUID, timingSafeEqual } from "node:crypto";
 import type { AdapterContext } from "@mycellios/adapter-kit";
 import { getLogger } from "@mycellios/logging";
@@ -82,7 +84,16 @@ export const DESKTOP_CHANNEL_MS = 4 * 60_000;
 /** A line at least this often keeps proxies and the PC's idle watchdog from closing a quiet channel. */
 export const DESKTOP_CHANNEL_KEEPALIVE_MS = 15_000;
 const CHANNEL_BUFFER = 16 * 1024 * 1024;
-type Channel = { owner: DesktopExecutorOwner; deviceId: string; write(line: unknown): boolean; close(): void };
+type AppSession = {
+  binding: CloudAppBinding;
+  openId: string;
+  end(reason: CloudAppEnd, notifyPc?: boolean): void;
+  pending?: { id: string; resolve(reply: CloudAppReply): void };
+};
+function appFailure(ended: CloudAppEnd): CloudAppReply {
+  return { ok: false, code: ended, ended, error: "Desktop app access ended.", retry: "unsafe" };
+}
+type Channel = { apps?: { channelId: string; generation: string }; owner: DesktopExecutorOwner; deviceId: string; write(line: unknown): boolean; close(): void };
 const sameOwner = (a: DesktopExecutorOwner, b: DesktopExecutorOwner) =>
   a.userId === b.userId && a.spaceId === b.spaceId && a.sessionId === b.sessionId;
 const key = (scope: { userId: string; spaceId: string }, botId: string) => JSON.stringify([scope.userId, scope.spaceId, botId]);
@@ -108,7 +119,7 @@ export function verifyDesktopRelay(secret: string, timestamp: string, body: stri
  */
 export class DesktopRelayBroker {
   /** `workspaces`: SHA-256 keys of the Mico folders this PC reported; absent from older Desktops. */
-  private accounts = new Map<string, DesktopExecutorOwner & {deviceId:string; generation:string; seen:number; agentExecution?:1; agentResume?:1; pairedAntseed?:1; pairedAntseedDeviceName?:string; nativeScreen?:1; workspaces?: ReadonlySet<string>; deviceName?: string; platform?: DesktopPlatform}>();
+  private accounts = new Map<string, DesktopExecutorOwner & {deviceId:string; generation:string; seen:number; agentExecution?:1; agentResume?:1;cloudApps?:1;arch?:"x64"; pairedAntseed?:1; pairedAntseedDeviceName?:string; nativeScreen?:1; workspaces?: ReadonlySet<string>; deviceName?: string; platform?: DesktopPlatform}>();
   private bindings = new Map<string, Binding>();
   private operations = new Map<string, Operation>();
   private runs = new Map<string, {
@@ -120,6 +131,8 @@ export class DesktopRelayBroker {
   private polling = new Set<string>();
   /** Open agent channels, one per signed-in PC session (see attachChannel). */
   private channels = new Map<string, Channel>();
+  private appSessions = new Map<Channel, AppSession>();
+  private usedAppIds = new Map<string, number>();
   private pairedAntseedReplies = new Map<Channel, {
     id: string;
     finish: (reply?: unknown) => void;
@@ -185,9 +198,12 @@ export class DesktopRelayBroker {
   private expire() {
     const now = this.now();
     for (const [id, account] of this.accounts) if (now - account.seen > LEASE_MS) {
+      this.stopApps(account, account.deviceId, "disconnected");
       this.accounts.delete(id);
       this.deviceExpired(account);
     }
+    for (const [id, until] of this.usedAppIds) if (until <= now) this.usedAppIds.delete(id);
+    for (const session of this.appSessions.values()) if (session.binding.expiresAt <= now) session.end("expired");
     for (const [id, run] of this.runs) if (run.until < this.now()) this.runs.delete(id);
     for (const [id, until] of this.ended) if (until < now) this.ended.delete(id);
     for (const [id, binding] of this.bindings) if (this.now() - binding.seen > LEASE_MS) {
@@ -227,12 +243,14 @@ export class DesktopRelayBroker {
   private accountKey(scope: {userId:string;spaceId:string;sessionId:string}, deviceId: string) {
     return JSON.stringify([scope.userId, scope.spaceId, deviceId, scope.sessionId]);
   }
-  register(owner: DesktopExecutorOwner, input: {deviceId:string;generation:string;agentExecution?:1;agentResume?:1;pairedAntseed?:1;pairedAntseedDeviceName?:string;nativeScreen?:1;workspaces?:readonly string[];deviceName?:string;platform?:DesktopPlatform}) {
+  register(owner: DesktopExecutorOwner, input: {deviceId:string;generation:string;agentExecution?:1;agentResume?:1;cloudApps?:1;arch?:"x64";pairedAntseed?:1;pairedAntseedDeviceName?:string;nativeScreen?:1;workspaces?:readonly string[];deviceName?:string;platform?:DesktopPlatform}) {
     this.assertRunning();
     this.expire();
     for (const prior of [...this.accounts.values()]) {
       if (prior.userId !== owner.userId || prior.spaceId !== owner.spaceId || prior.deviceId !== input.deviceId) continue;
       if (sameOwner(prior, owner) && prior.generation === input.generation) continue;
+      this.stopApps(prior, input.deviceId, "revoked");
+      delete prior.cloudApps;
       if (this.polling.has(this.pollKey(prior, input.deviceId))) continue;
       this.disconnectDevice(prior, input.deviceId, prior.generation !== input.generation);
     }
@@ -252,7 +270,9 @@ export class DesktopRelayBroker {
     const workspaces = input.workspaces ? new Set(input.workspaces) : samePc ? current.workspaces : undefined;
     const deviceName = input.deviceName ?? (samePc ? current.deviceName : undefined);
     const platform = input.platform ?? (samePc ? current.platform : undefined);
-    this.accounts.set(id,{...owner,deviceId:input.deviceId,generation:input.generation,...(agentExecution ? {agentExecution} : {}),...(agentResume ? {agentResume} : {}),...(input.pairedAntseed ? {pairedAntseed:input.pairedAntseed,pairedAntseedDeviceName:input.pairedAntseedDeviceName} : {}),...(input.nativeScreen ? { nativeScreen: input.nativeScreen } : {}),...(workspaces ? {workspaces} : {}),...(deviceName ? {deviceName} : {}),...(platform ? {platform} : {}),seen:this.now()});
+    const apps = input.cloudApps === 1 && input.agentExecution === 1 && input.platform === "windows" && input.arch === "x64";
+    if (!apps) this.stopApps(owner, input.deviceId, "revoked");
+    this.accounts.set(id,{...owner,deviceId:input.deviceId,generation:input.generation,...(apps ? {cloudApps: 1 as const} : {}),...(agentExecution ? {agentExecution} : {}),...(agentResume ? {agentResume} : {}),...(input.pairedAntseed ? {pairedAntseed:input.pairedAntseed,pairedAntseedDeviceName:input.pairedAntseedDeviceName} : {}),...(input.nativeScreen ? { nativeScreen: input.nativeScreen } : {}),...(workspaces ? {workspaces} : {}),...(deviceName ? {deviceName} : {}),...(platform ? {platform} : {}),seen:this.now()});
     // A registration is as much proof of presence as the poll it precedes, which may be refused.
     this.touch(owner, input.deviceId);
   }
@@ -407,6 +427,106 @@ export class DesktopRelayBroker {
   hasAgentDevice(scope: { userId: string; spaceId: string }) {
     return this.liveAccounts(scope).some(account => account.agentExecution === 1);
   }
+  private appTargets(scope: CloudAppScope) {
+    this.expire();
+    if (this.stopped || this.handingOff()) return [];
+    const accounts = this.liveAccounts(scope);
+    return accounts.flatMap(account => {
+      if (!account.cloudApps || account.agentExecution !== 1 ||
+          accounts.some(other => other !== account && other.deviceId === account.deviceId)) return [];
+      const channel = this.channels.get(this.pollKey(account, account.deviceId));
+      if (!channel?.apps || channel.apps.generation !== account.generation) return [];
+      const deviceKey = desktopDeviceKey(account.deviceId);
+      return [{ channel, deviceKey, name: account.deviceName ?? deviceKey.slice(0, 8) }];
+    });
+  }
+  cloudAppDevices(scope: CloudAppScope) {
+    return this.appTargets(scope).map(({ deviceKey, name }) => ({ deviceKey, name }));
+  }
+  stopApps(owner: DesktopExecutorOwner, deviceId: string, reason: CloudAppEnd) {
+    const channel = this.channels.get(this.pollKey(owner, deviceId));
+    if (channel) this.appSessions.get(channel)?.end(reason);
+  }
+  private sendApp(channel: Channel, id: string, message: CloudAppMessage) {
+    return channel.write({ cloudApps: 1, ...channel.apps, id, deviceId: channel.deviceId,
+      connectionId: createHash("sha256").update(channel.owner.sessionId).digest("hex"),
+      sessionId: message.sessionId, message });
+  }
+  async cloudAppRequest(scope: CloudAppScope, message: CloudAppMessage, signal: AbortSignal,
+    onEnd: (reason: CloudAppEnd) => void): Promise<CloudAppReply> {
+    try { parseCloudAppMessage(message); } catch { return appFailure("unavailable"); }
+    if (scope.userId !== message.userId || scope.spaceId !== message.spaceId) return appFailure("unavailable");
+    const target = this.appTargets(scope).find(device => device.deviceKey === message.deviceKey);
+    if (!target) return appFailure("disconnected");
+    const { channel } = target;
+    const id = randomUUID();
+    let session = this.appSessions.get(channel);
+    if (message.kind === "open") {
+      if (session || this.usedAppIds.has(message.sessionId) || this.usedAppIds.size >= ENDED_LIMIT ||
+          message.deviceName !== target.name) return appFailure("unavailable");
+      if (signal.aborted) return appFailure("stopped");
+      const ttl = message.expiresAt - this.now();
+      if (ttl <= 0 || ttl > CLOUD_APP_TTL_MS) return appFailure("expired");
+      const binding = appBinding(message);
+      const stop = () => active.end("stopped");
+      const timer = setTimeout(() => active.end("expired"), ttl);
+      timer.unref();
+      const active: AppSession = { binding, openId: id, end: (reason, notifyPc = true) => {
+        if (this.appSessions.get(channel) !== active) return;
+        this.appSessions.delete(channel);
+        clearTimeout(timer);
+        signal.removeEventListener("abort", stop);
+        active.pending?.resolve(appFailure(reason));
+        if (notifyPc) this.sendApp(channel, randomUUID(), { ...binding, kind: "close", reason });
+        onEnd(reason);
+      } };
+      this.usedAppIds.set(binding.sessionId, binding.expiresAt);
+      this.appSessions.set(channel, active);
+      signal.addEventListener("abort", stop, { once: true });
+      session = active;
+    } else {
+      if (!session || !sameAppBinding(session.binding, message)) return appFailure("unavailable");
+      if (message.kind === "close") {
+        session.end(message.reason);
+        return { ok: true, data: null };
+      }
+      if (signal.aborted) { session.end("stopped"); return appFailure("stopped"); }
+      if (session.pending) return { ok: false, code: "busy", error: "A Desktop request is pending. Nothing was done.", retry: "safe" };
+    }
+    const active = session;
+    return new Promise(resolve => {
+      const stop = () => active.end("stopped");
+      active.pending = { id, resolve: reply => {
+        signal.removeEventListener("abort", stop);
+        delete active.pending;
+        resolve(reply);
+      } };
+      signal.addEventListener("abort", stop, { once: true });
+      if (!this.sendApp(channel, id, message)) active.end("disconnected", false);
+    });
+  }
+  cloudAppResult(owner: DesktopExecutorOwner, result: CloudAppResult): boolean {
+    const channel = this.appTargets(owner).find(target => target.channel.deviceId === result.deviceId)?.channel;
+    if (!channel?.apps || !sameOwner(owner, channel.owner) || result.channelId !== channel.apps.channelId ||
+        result.generation !== channel.apps.generation ||
+        result.connectionId !== createHash("sha256").update(owner.sessionId).digest("hex")) return false;
+    const session = this.appSessions.get(channel);
+    if (!session || session.binding.sessionId !== result.sessionId) return false;
+    if ("end" in result) {
+      if (result.id !== session.openId) return false;
+      session.end(result.end, false);
+    } else {
+      if (session.pending?.id !== result.id) return false;
+      const reply = result.reply;
+      if (result.id === session.openId && reply.ok && !confirmedAppOpen(reply)) {
+        session.end("declined");
+      } else {
+        session.pending.resolve(reply);
+        if (!reply.ok && (reply.ended || result.id === session.openId)) session.end(reply.ended ?? "declined");
+      }
+    }
+    return true;
+  }
   pairedAntseedDevices(scope: { userId: string; spaceId: string }): string[] {
     this.expire();
     const eligible = this.liveAccounts(scope).filter(account =>
@@ -482,6 +602,7 @@ export class DesktopRelayBroker {
     for (const run of this.runs.values()) {
       if (run.origin?.deviceId === deviceId && sameOwner(owner, run.origin)) delete run.origin;
     }
+    this.stopApps(owner, deviceId, "revoked");
     this.disconnectDevice(owner, deviceId, false);
   }
   private disconnectDevice(owner: DesktopExecutorOwner, deviceId: string, rotating: boolean) {
@@ -642,7 +763,7 @@ export class DesktopRelayBroker {
    * already holds; the PC skips any operation id it started, so none runs twice. The caller authenticates the PC when it opens the channel
    * and again while it stays open.
    */
-  attachChannel(owner: DesktopExecutorOwner, deviceId: string, signal: AbortSignal): ReadableStream<Uint8Array> {
+  attachChannel(owner: DesktopExecutorOwner, deviceId: string, signal: AbortSignal, apps?: { channelId: string; generation: string }): ReadableStream<Uint8Array> {
     this.assertRunning();
     this.expire();
     const account = this.accounts.get(this.accountKey(owner, deviceId));
@@ -656,6 +777,7 @@ export class DesktopRelayBroker {
     let lifetime: ReturnType<typeof setTimeout> | undefined;
     const end = () => {
       clearInterval(keepalive); clearTimeout(lifetime); signal.removeEventListener("abort", channel.close);
+      this.appSessions.get(channel)?.end("disconnected", false);
       this.pairedAntseedReplies.get(channel)?.finish();
       if (this.channels.get(id) !== channel) return;
       this.channels.delete(id);
@@ -672,7 +794,7 @@ export class DesktopRelayBroker {
       start: controller => {
         let open = true;
         channel = {
-          owner, deviceId,
+          owner, deviceId, apps: account && apps?.generation === account.generation ? apps : undefined,
           write: line => {
             if (!open) return false;
             const bytes = encoder.encode(JSON.stringify(line) + "\n");
@@ -743,6 +865,7 @@ export class DesktopRelayBroker {
     if (!start) this.handoffSince = 0;
     this.handedOver = start;
     this.handoffUntil = start ? this.now() + DESKTOP_RELAY_HANDOFF_MS : 0;
+    if (start) for (const session of this.appSessions.values()) session.end("disconnected");
   }
   handingOff() {
     return this.handoffUntil > this.now();

@@ -10367,3 +10367,63 @@ msgstr "A última tentativa falhou antes de salvar uma mensagem."
 #: src/pages/shell/sidebar-header.tsx
 msgid "Workspace navigation"
 msgstr "Navegação no espaço de trabalho"
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "Checking PC access…"
+msgstr "Verificando o acesso ao PC…"
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "Allow control on your PC."
+msgstr "Permita o controle no seu PC."
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "Your Mico can use the apps on this PC."
+msgstr "Seu Mico pode usar os apps deste PC."
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "Expires"
+msgstr "Expira às"
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "Stop not confirmed. Try again."
+msgstr "Parada não confirmada. Tente de novo."
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "Use apps on a PC"
+msgstr "Usar apps de um PC"
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "Your Mico stays in the cloud and uses the apps on your PC. Allow it there when asked."
+msgstr "Seu Mico continua na nuvem e usa os apps do seu PC. Permita no PC quando solicitado."
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "Windows PC"
+msgstr "PC com Windows"
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "Choose a PC"
+msgstr "Escolha um PC"
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "No compatible Windows PC is connected."
+msgstr "Nenhum PC com Windows compatível conectado."
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "PC unavailable or request unconfirmed. Check chat and choose a PC again."
+msgstr "PC indisponível ou solicitação sem confirmação. Confira o chat e escolha um PC novamente."
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "What should it do?"
+msgstr "O que ele deve fazer?"
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "PC access ended"
+msgstr "Acesso ao PC encerrado"
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "Restore request as draft"
+msgstr "Recuperar pedido como rascunho"
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "Send request"
+msgstr "Enviar pedido"

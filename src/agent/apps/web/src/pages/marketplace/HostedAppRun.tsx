@@ -55,7 +55,13 @@ export function HostedAppRunPage() {
     };
   }, [client, siteId, attempt]);
   useEffect(() => {
-    if (state.kind === "ready") document.title = state.site.title;
+    if (state.kind !== "ready") return;
+    // Back in the account pages, the window must say Mycellios again.
+    const title = document.title;
+    document.title = state.site.title;
+    return () => {
+      document.title = title;
+    };
   }, [state]);
   if (state.kind === "ready")
     return (

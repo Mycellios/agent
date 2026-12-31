@@ -10366,3 +10366,63 @@ msgstr "הניסיון האחרון נכשל לפני שנשמרה הודעה."
 #: src/pages/shell/sidebar-header.tsx
 msgid "Workspace navigation"
 msgstr "ניווט בסביבת העבודה"
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "Checking PC access…"
+msgstr "בודקים את הגישה למחשב…"
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "Allow control on your PC."
+msgstr "אשרו את השליטה במחשב שלכם."
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "Your Mico can use the apps on this PC."
+msgstr "ה-Mico שלכם יכול להשתמש באפליקציות במחשב הזה."
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "Expires"
+msgstr "בתוקף עד"
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "Stop not confirmed. Try again."
+msgstr "העצירה לא אושרה. יש לנסות שוב."
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "Use apps on a PC"
+msgstr "שימוש באפליקציות במחשב"
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "Your Mico stays in the cloud and uses the apps on your PC. Allow it there when asked."
+msgstr "ה-Mico שלכם נשאר בענן ומשתמש באפליקציות במחשב שלכם. אשרו זאת במחשב כשתתבקשו."
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "Windows PC"
+msgstr "מחשב Windows"
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "Choose a PC"
+msgstr "בחירת מחשב"
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "No compatible Windows PC is connected."
+msgstr "אין מחשב Windows תואם מחובר."
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "PC unavailable or request unconfirmed. Check chat and choose a PC again."
+msgstr "המחשב לא זמין או שהבקשה לא אושרה. יש לבדוק את הצ׳אט ולבחור שוב מחשב."
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "What should it do?"
+msgstr "מה עליו לעשות?"
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "PC access ended"
+msgstr "הגישה למחשב הסתיימה"
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "Restore request as draft"
+msgstr "שחזור הבקשה כטיוטה"
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "Send request"
+msgstr "שליחת בקשה"

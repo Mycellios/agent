@@ -23184,3 +23184,63 @@ msgstr "No se pudo enviar la tarea. Puedes editar el borrador."
 #: src/lib/user-error.ts
 msgid "The connection changed. Check the account and try again."
 msgstr "La conexión ha cambiado. Revisa la cuenta y vuelve a intentarlo."
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "Checking PC access…"
+msgstr "Comprobando el acceso al PC…"
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "Allow control on your PC."
+msgstr "Permite el control en tu PC."
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "Your Mico can use the apps on this PC."
+msgstr "Tu Mico puede usar las apps de este PC."
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "Expires"
+msgstr "Caduca a las"
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "Stop not confirmed. Try again."
+msgstr "No se pudo confirmar la detención. Vuelve a intentarlo."
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "Use apps on a PC"
+msgstr "Usar apps de un PC"
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "Your Mico stays in the cloud and uses the apps on your PC. Allow it there when asked."
+msgstr "Tu Mico sigue en la nube y usa las apps de tu PC. Permítelo allí cuando te lo pida."
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "Windows PC"
+msgstr "PC con Windows"
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "Choose a PC"
+msgstr "Elige un PC"
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "No compatible Windows PC is connected."
+msgstr "No hay ningún PC con Windows compatible conectado."
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "PC unavailable or request unconfirmed. Check chat and choose a PC again."
+msgstr "El PC no está disponible o falta confirmar el envío. Revisa el chat y vuelve a elegir un PC."
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "What should it do?"
+msgstr "¿Qué quieres que haga?"
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "PC access ended"
+msgstr "Acceso al PC finalizado"
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "Restore request as draft"
+msgstr "Recuperar petición como borrador"
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "Send request"
+msgstr "Enviar petición"
