@@ -29,6 +29,7 @@ public final class NativePush {
   public static final String CLICK="com.mycellios.android.NOTIFICATION", URL="notificationUrl", OWNER="notificationOwner";
   private static final String CHANNEL="mico-activity", RPC="https://www.mycellios.com/agent/rpc/notifications/registerAndroidPush";
   private static final String THREAD_TAG = "mico-thread:";
+  private static final int MAX_AVATARS = 128; // Keep equal to MAX_ICONS in the web app.
   private static final String SUMMARY_TAG = "mico-summary:";
   private static final String READ_SEQUENCE = "mycellios.readSequence";
   private static final long READ_WINDOW_MS = 10 * 60_000;
@@ -106,9 +107,9 @@ public final class NativePush {
         bitmap.compress(Bitmap.CompressFormat.PNG, 100, stream);
       }
       File[] files = directory.listFiles();
-      if (files != null && files.length > 32) {
+      if (files != null && files.length > MAX_AVATARS) {
         Arrays.sort(files, Comparator.comparingLong(File::lastModified));
-        for (int i = 0; i < files.length - 32; i++) files[i].delete();
+        for (int i = 0; i < files.length - MAX_AVATARS; i++) files[i].delete();
       }
     } catch (IOException | RuntimeException ignored) { /* Optional local artwork. */ }
   }

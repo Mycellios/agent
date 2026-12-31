@@ -129,7 +129,8 @@
   Android and browser notifications use local 96px BotAvatar snapshots keyed by
   account, Space, Mico and appearance version. Keep image bytes out of push
   payloads. Use the brand icon for missing snapshots, hidden previews and
-  groups. Retain the monochrome Android small icon and browser badge.
+  groups. Retain the monochrome Android small icon and browser badge. Keep the
+  128-snapshot limit equal in the web app and Android.
   Keep com.mycellios.android separate from the legacy Expo preview and use a durable
   release signing key, never the preview/debug certificate. Native capabilities use
   WebViewCompat messages with exact HTTPS origin, main-frame and packaged chat-route

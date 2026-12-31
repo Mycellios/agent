@@ -85,7 +85,8 @@ export function useNotificationIcons(
           ? (await navigator.serviceWorker.getRegistration().catch(() => undefined))?.active
           : undefined;
       const { renderNotificationAvatar } = await import("./notification-avatar");
-      for (const [botId, color] of rows) {
+      // Oldest files go first in smaller caches of earlier APKs: send the top of the list last.
+      for (const [botId, color] of [...rows].reverse()) {
         if (stopped) return;
         try {
           const png =
