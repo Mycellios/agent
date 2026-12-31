@@ -3,7 +3,12 @@ import { randomBytes, X509Certificate } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import { z } from "zod";
 import { publicKey, reservation } from "./centinela-pre-identity.js";
-import { type SplitHost, splitPreIssuer } from "./centinela-pre-issuer.js";
+import {
+  type IssuerOwner,
+  pinIssuerOwner,
+  type SplitHost,
+  splitPreIssuer,
+} from "./centinela-pre-issuer.js";
 import { listenPreIdentity } from "./centinela-pre-transport.js";
 
 const digest = z.string().regex(/^[a-f0-9]{64}$/);
@@ -24,14 +29,14 @@ type Binding = z.infer<typeof binding>;
 
 // The supervisor authenticates the reservation and the kernel identities of the
 // already connected signer processes. Never derive peers from a request body.
-export interface PrivatePreHost
-  extends Pick<SplitHost, "stop" | "ledger" | "grantPath" | "prisma"> {
-  tls: Pick<Parameters<typeof listenPreIdentity>[2], "key" | "cert" | "ca">;
-  issuer: Binding["issuer"] & { certify: SplitHost["certify"] };
-  mico: Binding["mico"] & { prove: SplitHost["prove"] };
-  // Authenticated custody read. Must check the live peers and revocation on each call.
-  current(requestId: string, nonce: string, signal: AbortSignal): Promise<unknown>;
-}
+export type PrivatePreHost = Pick<SplitHost, "stop" | "ledger" | "grantPath"> &
+  IssuerOwner & {
+    tls: Pick<Parameters<typeof listenPreIdentity>[2], "key" | "cert" | "ca">;
+    issuer: Binding["issuer"] & { certify: SplitHost["certify"] };
+    mico: Binding["mico"] & { prove: SplitHost["prove"] };
+    // Authenticated custody read. Must check the live peers and revocation on each call.
+    current(requestId: string, nonce: string, signal: AbortSignal): Promise<unknown>;
+  };
 
 function requireValid(ok: boolean): asserts ok {
   if (!ok) throw Error("PRE mount unavailable");
@@ -40,7 +45,7 @@ function requireValid(ok: boolean): asserts ok {
 export async function mountPreIdentity(host: PrivatePreHost, authenticated: Binding) {
   const b = binding.parse(authenticated);
   const { reservation: r, requestId, grantDigest, clientFingerprint } = b;
-  const { stop, ledger, grantPath, prisma, current } = host;
+  const { stop, ledger, grantPath, current } = host;
   const uid = process.getuid?.();
   requireValid(
     process.platform === "linux" &&
@@ -72,7 +77,8 @@ export async function mountPreIdentity(host: PrivatePreHost, authenticated: Bind
     ledger,
     grantPath,
     grantDigest,
-    prisma,
+    ...pinIssuerOwner(host, grantDigest),
+    withdraw: close,
     certify: host.issuer.certify.bind(host.issuer),
     prove: host.mico.prove.bind(host.mico),
     async assertCurrent(reviewerKey, signal) {
