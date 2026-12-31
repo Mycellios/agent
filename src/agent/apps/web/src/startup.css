@@ -2,7 +2,14 @@
 @import "./typography.css";
 @import "./components/brand-launch.css";
 
-html, body, #root { height: 100%; margin: 0; background: var(--background); color: var(--foreground); }
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+  background: var(--background);
+  color: var(--foreground);
+}
 .app-startup {
   box-sizing: border-box;
   min-height: 100dvh;
@@ -21,7 +28,22 @@ html, body, #root { height: 100%; margin: 0; background: var(--background); colo
   font-weight: 500;
   letter-spacing: -0.025em;
 }
-.app-loading-mark img { display: block; width: 76px; height: 76px; }
+.app-loading-mark img {
+  display: block;
+  width: 76px;
+  height: 76px;
+}
+.app-startup-name::after {
+  content: "Mycellios";
+}
+.app-startup-status {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
 .app-startup-retry {
   max-width: 26ch;
   color: var(--muted-foreground);
@@ -58,4 +80,3 @@ html, body, #root { height: 100%; margin: 0; background: var(--background); colo
   opacity: 0.6;
   cursor: wait;
 }
-

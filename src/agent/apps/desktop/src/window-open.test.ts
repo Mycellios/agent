@@ -3,7 +3,8 @@ import { oauthPopupSessionPreferences, shouldOpenInAppPopup } from "./window-ope
 
 const appOrigin = "https://mycellios.example.com";
 const mcpSession = "e5d9299e-9d4f-4509-8b4b-6a5d79f6c826";
-const mcpFrame = `rakazo-mcp-oauth-${mcpSession}`;
+const mcpName = "rakazo-mcp-oauth";
+const mcpFrame = `${mcpName}-${mcpSession}`;
 
 describe("desktop child windows", () => {
   it("keeps same-origin app routes in Electron", () => {
@@ -28,7 +29,7 @@ describe("desktop child windows", () => {
 
   it.each([
     "rakazo-model-oauth",
-    "rakazo-mcp-oauth",
+    mcpName,
     mcpFrame,
     "rakazo-sso-oauth",
     "rakazo-app-connect",
@@ -40,12 +41,12 @@ describe("desktop child windows", () => {
   });
 
   it.each([
-    "rakazo-mcp-oauth-",
-    "rakazo-mcp-oauth-session",
-    `rakazo-sso-oauth-${mcpSession}`,
+    `${mcpName}-`,
+    `${mcpName}-session`,
+    mcpFrame.replace("-mcp-", "-sso-"),
     `other-${mcpFrame}`,
     `${mcpFrame}-extra`,
-    `rakazo-mcp-oauth-${mcpSession.toUpperCase()}`,
+    `${mcpName}-${mcpSession.toUpperCase()}`,
     mcpFrame.replace("-4509-", "-5509-"),
     mcpFrame.replace("-8b4b-", "-cb4b-"),
     mcpFrame.slice(0, -1),

@@ -19,10 +19,12 @@
   </head>
   <body>
     <div id="root">
-      <div class="app-startup" data-rakazo-app-state="session-pending" data-startup-base="%BASE_URL%">
+      <div class="app-startup" data-startup-base="%BASE_URL%">
         <div class="app-loading-mark">
           <img src="%BASE_URL%mycellios/loader.svg" width="76" height="76" alt="" aria-hidden="true" />
-          <span role="status">Mycellios</span>
+          <span class="app-startup-name" aria-hidden="true"></span>
+          <!-- Desktop waits while this is the only text on the page. -->
+          <span class="app-startup-status" role="status" lang="en">Loading…</span>
           <div class="app-startup-retry" hidden>
             <p role="status"></p>
             <button type="button"></button>
