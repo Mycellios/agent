@@ -775,7 +775,12 @@ export class DesktopRelayClient {
       return;
     }
     if (message.kind === "open") {
-      if (active || seen.has(`session:${message.sessionId}`)) return;
+      if (seen.has(`session:${message.sessionId}`)) return;
+      if (active) {
+        // One session per PC. Answer, so the chat does not wait until this request expires.
+        void report({ ...route, reply: { ok: false, code: "busy", error: "Desktop is in use.", ended: "unavailable" } });
+        return;
+      }
       seen.add(`session:${message.sessionId}`);
       const controller = new AbortController();
       const disconnected = () => session.end("disconnected", false);

@@ -1,6 +1,6 @@
 import { execFile, spawn } from "node:child_process";
 import path from "node:path";
-import { forbiddenApp } from "../../../packages/adapters/src/app-control.js";
+import { forbiddenCloudApp } from "../../../packages/adapters/src/cloud-app-policy.js";
 import type { OpenApp } from "./cloud-app-controller.js";
 
 export type StartApp = { name: string; id: string };
@@ -43,7 +43,7 @@ export function parseStartApps(stdout: string): StartApp[] {
     const { Name: name, AppID: id } = (item ?? {}) as Record<string, unknown>;
     if (typeof name !== "string" || !name || typeof id !== "string" || !id) return [];
     // The same applications a Mico may never operate cannot be opened either.
-    if ([name, path.win32.basename(id)].some(forbiddenApp)) return [];
+    if ([name, path.win32.basename(id)].some((value) => forbiddenCloudApp(value))) return [];
     return [{ name, id }];
   });
 }

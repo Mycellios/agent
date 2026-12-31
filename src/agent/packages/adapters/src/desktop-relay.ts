@@ -491,7 +491,7 @@ export class DesktopRelayBroker {
         return { ok: true, data: null };
       }
       if (signal.aborted) { session.end("stopped"); return appFailure("stopped"); }
-      if (session.pending) return { ok: false, code: "busy", error: "A Desktop request is pending." };
+      if (session.pending) return { ok: false, code: "busy", error: "A Desktop request is pending. Nothing was done.", retry: "safe" };
     }
     const active = session;
     return new Promise(resolve => {

@@ -50,7 +50,10 @@ const terminal = z.enum([
   "declined",
   "unavailable",
 ]);
-const textBlock = z.tuple([z.object({ kind: z.literal("text"), text: z.string() })]);
+/** The request as sent. A link to one of the same Mico's chats adds no content of its own. */
+const textBlock = z
+  .tuple([z.object({ kind: z.literal("text"), text: z.string() })])
+  .rest(z.object({ kind: z.literal("thread_link") }));
 const marker = (messageId: string) => CLOUD_APP_RUN_PREFIX + messageId;
 
 type Live = {

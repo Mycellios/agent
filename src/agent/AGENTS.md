@@ -338,7 +338,9 @@
   Stop and a 30-minute limit. `pc_act` follows the owner's approval settings and
   the API dispatches only the recorded action, once. Never bind a Mico, route
   through its general sandbox, grant access to routines or run text from the
-  model. Keep forbidden apps and password values out. The durable receipt
+  model. Keep forbidden apps and password values out. `cloud-app-policy.ts` also
+  excludes terminals and browser windows showing Mycellios or a password vault,
+  and the live window is checked again before each action. The durable receipt
   restores text only. Exercise this path with
   `node --import tsx scripts/verify-simulated-pc.ts --cloud-apps` and the existing
   relay and host suites. See `docs/cloud-chat-pc-control.md` for installed QA.

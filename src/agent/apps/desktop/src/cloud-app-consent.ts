@@ -3,10 +3,12 @@ import type { CloudAppsUI } from "./cloud-app-controller.js";
 
 const stopURL = "https://stop.invalid/";
 const escapeHTML = (s: string) =>
-  s.replace(
-    /[&<>"']/g,
-    (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!,
-  );
+  s
+    .replace(/[\p{C}\p{Zl}\p{Zp}]/gu, "")
+    .replace(
+      /[&<>"']/g,
+      (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!,
+    );
 const literal = (s: string) =>
   JSON.stringify(s).replace(/[\u007f-\uffff]/g, (c) =>
     /[\p{C}\p{Zl}\p{Zp}]/u.test(c) ? `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}` : c,
@@ -20,7 +22,7 @@ export function localCloudAppsUI(): CloudAppsUI {
         type: "warning",
         title: "Mycellios",
         message: `¿Dejar que ${literal(request.botName)} controle ${literal(request.deviceName)}?`,
-        detail: `Podrá abrir programas, leer las ventanas, pulsar botones, usar atajos y escribir en tus aplicaciones. Lo que lea se enviará al Mico en la nube. Las acciones siguen tus ajustes de aprobación del chat.\n\nNo puede usar Mycellios, gestores de contraseñas ni avisos de seguridad de Windows.\n\nPetición\n${literal(request.prompt)}\n\nTermina al acabar la petición o, como máximo, a las ${new Date(request.expiresAt).toLocaleTimeString()}. Puedes pulsar Detener en cualquier momento.`,
+        detail: `Podrá abrir programas, leer las ventanas, pulsar botones, usar atajos y escribir en tus aplicaciones. Lo que lea se enviará al Mico en la nube. Las acciones siguen tus ajustes de aprobación del chat.\n\nNo puede usar Mycellios, gestores de contraseñas, terminales ni avisos de seguridad de Windows.\n\nPetición\n${literal(request.prompt)}\n\nTermina al acabar la petición o, como máximo, a las ${new Date(request.expiresAt).toLocaleTimeString()}. Puedes pulsar Detener en cualquier momento.`,
         buttons: ["Rechazar", "Permitir control"],
         defaultId: 0,
         cancelId: 0,

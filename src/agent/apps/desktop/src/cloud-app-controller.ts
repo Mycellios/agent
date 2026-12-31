@@ -10,6 +10,7 @@ import {
   type CloudAppReply,
 } from "../../../packages/adapters/src/cloud-app-session.js";
 import { snapshotIdOfRef } from "../../../packages/adapters/src/app-control.js";
+import { forbiddenCloudKeys } from "../../../packages/adapters/src/cloud-app-policy.js";
 import type { prepareHostComputer } from "./host-computer.js";
 
 type Host = Awaited<ReturnType<typeof prepareHostComputer>>;
@@ -139,6 +140,13 @@ export function createCloudApps(
           code: "STALE_REF",
           error: "Take a new pc_snapshot and use its refs. Nothing was done.",
           newSnapshot: true,
+        };
+      if (call.op === "press" && forbiddenCloudKeys(call.keys))
+        return {
+          ok: false,
+          code: "KEYS_NOT_ALLOWED",
+          error: "Shortcuts with the Windows key are not available. Nothing was done.",
+          retry: "safe",
         };
       s.busy = true;
       signal.addEventListener("abort", stop, { once: true });

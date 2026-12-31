@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { actionResult, appControlInvocation, appControlRequest, boundedTreeResult, failureResult, forbiddenApp } from "./app-control.js";
+import { forbiddenCloudApp, forbiddenCloudKeys } from "./cloud-app-policy.js";
 import { AppControlRunner, type AppControlExec } from "./app-control-runner.js";
 import { SimulatedPc } from "./simulated-pc.js";
 
@@ -106,6 +107,51 @@ describe("app control runner", () => {
     const env = exec.mock.calls.at(-1)![2].env;
     expect(env.AGENT_DESKTOP_HOME).toBe(stateDir);
     expect(Object.keys(env).every((key) => !/TOKEN|KEY|SECRET|PASSWORD/i.test(key))).toBe(true);
+  });
+});
+
+describe("cloud Mico limits", () => {
+  it("adds terminals, Windows Security and account tabs to the shared exclusions", () => {
+    for (const app of ["cmd.exe", "PowerShell.EXE", "pwsh.exe", "WindowsTerminal.exe", "Símbolo del sistema", "Windows PowerShell", "Terminal",
+      "Microsoft.WindowsTerminal_8wekyb3d8bbwe!App", "Microsoft.SecHealthUI_8wekyb3d8bbwe!SecHealthUI", "SecHealthUI.exe", "regedit.exe", "Taskmgr.exe", "1Password.exe", ""])
+      expect([app, forbiddenCloudApp(app)]).toEqual([app, true]);
+    for (const [app, title] of [["chrome.exe", "Mycellios - Google Chrome"], ["msedge.exe", "(3) Mycellios"], ["firefox.exe", "Bitwarden Web Vault"],
+      ["chrome.exe", "Gestor de contraseñas de Google"], ["ApplicationFrameHost.exe", "Seguridad de Windows"]])
+      expect([title, forbiddenCloudApp(app, title)]).toEqual([title, true]);
+    for (const [app, title] of [["chrome.exe", "Mycellios/agent: código"], ["WINWORD.EXE", "Mycellios plan.docx - Word"], ["explorer.exe", "Documentos"],
+      ["EXCEL.EXE", "Libro1"], ["chrome.exe", "Correo"], ["Calculadora", undefined]])
+      expect([title, forbiddenCloudApp(app, title)]).toEqual([title, false]);
+    for (const keys of ["win", "win+s", "ctrl+meta+x"]) expect(forbiddenCloudKeys(keys)).toBe(true);
+    for (const keys of ["ctrl+s", "return", "alt+f"]) expect(forbiddenCloudKeys(keys)).toBe(false);
+  });
+
+  it("checks the live window again before acting, without changing local Micos", async () => {
+    const signal = new AbortController().signal;
+    const bytes = new TextEncoder().encode("b");
+    let open = [{ id: "w-1", app_name: "chrome.exe", title: "Correo" }];
+    const exec = vi.fn<AppControlExec>(async (_file, argv) => JSON.stringify(argv[0] === "list-windows" ? { ok: true, data: open }
+      : argv[0] === "snapshot" ? { ok: true, data: { app: "chrome.exe", snapshot_id: "s34h3jfj94wwtx", tree: {} } }
+      : { ok: true, data: { disposition: { delivery: "delivered_verified" }, details: {} } }));
+    const instance = new AppControlRunner({ binary: "b", stateDir: "s", sha256: createHash("sha256").update(bytes).digest("hex"), exec, readBinary: async () => bytes });
+    const click = { op: "act", ref: REF, action: "click" } as const;
+    const clicks = () => exec.mock.calls.filter(([, argv]) => argv[0] === "click").length;
+    await instance.run({ op: "snapshot", windowId: "w-1" }, signal, forbiddenCloudApp);
+    expect(await instance.run(click, signal, forbiddenCloudApp)).toMatchObject({ ok: true });
+    open = [{ id: "w-1", app_name: "chrome.exe", title: "Mycellios - Google Chrome" }];
+    expect(await instance.run(click, signal, forbiddenCloudApp)).toMatchObject({ code: "APP_NOT_ALLOWED" });
+    expect(await instance.run({ op: "windows" }, signal, forbiddenCloudApp)).toMatchObject({ data: [] });
+    expect(await instance.restore("w-1", signal, forbiddenCloudApp)).toMatchObject({ code: "APP_NOT_ALLOWED" });
+    open = [];
+    expect(await instance.run(click, signal, forbiddenCloudApp)).toMatchObject({ code: "WINDOW_NOT_FOUND" });
+    expect(clicks()).toBe(1);
+    const calls = exec.mock.calls.length;
+    expect(await instance.run(click, signal)).toMatchObject({ ok: true });
+    expect(exec.mock.calls.length).toBe(calls + 1);
+  });
+
+  it("passes a dashed option as a value, never as a CLI flag", () => {
+    expect(appControlInvocation({ op: "act", ref: REF, action: "select", text: "--help" }).argv).toEqual(["select", REF, "--", "--help"]);
+    expect(appControlInvocation({ op: "act", ref: REF, action: "select", text: "Rojo" }).argv).toEqual(["select", REF, "Rojo"]);
   });
 });
 

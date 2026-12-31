@@ -255,6 +255,7 @@ describe("a cloud chat turn on the whole PC", () => {
     expect(JSON.stringify(read)).not.toContain("1234");
     expect(await f.call(click)).toMatchObject({ ok: true, confirmed: true });
     expect(await f.call({ op: "press", windowId: "w-2", keys: "ctrl+s" })).toMatchObject({ ok: true });
+    expect(await f.call({ op: "press", windowId: "w-2", keys: "win+s" })).toMatchObject({ ok: false, code: "KEYS_NOT_ALLOWED" });
     expect(await f.call({ op: "open", app: "Excel" })).toMatchObject({ ok: true });
     expect(await f.call({ op: "restore", windowId: "w-3" })).toMatchObject({ ok: true });
     expect(f.run.mock.calls.map(([request]) => request.op)).toEqual(["windows", "snapshot", "act", "press"]);
@@ -300,7 +301,8 @@ describe("opening an app from the Start menu", () => {
   const listed = parseStartApps(`\uFEFF${JSON.stringify([
     { Name: "Excel", AppID: "Microsoft.Office.EXCEL.EXE.15" }, { Name: "Paint", AppID: "Microsoft.Paint_8wekyb3d8bbwe!App" },
     { Name: "Calculadora", AppID: "calc" }, { Name: "Café Uno", AppID: "one" }, { Name: "Café Dos", AppID: "two" },
-    { Name: "1Password", AppID: "x" }, { Name: "Contraseñas", AppID: "{6D80}\\KeePass\\KeePass.exe" }, { Name: "", AppID: "y" }])}`);
+    { Name: "1Password", AppID: "x" }, { Name: "Símbolo del sistema", AppID: "{1AC1}\\cmd.exe" }, { Name: "Consola", AppID: "{1AC1}\\WindowsPowerShell\\v1.0\\powershell.exe" },
+    { Name: "Seguridad de Windows", AppID: "Microsoft.SecHealthUI_8wekyb3d8bbwe!SecHealthUI" }, { Name: "Contraseñas", AppID: "{6D80}\\KeePass\\KeePass.exe" }, { Name: "", AppID: "y" }])}`);
   const signal = new AbortController().signal;
   it("opens only one unambiguous listed app, never a password manager", async () => {
     const launch = vi.fn(async () => {});
@@ -308,7 +310,7 @@ describe("opening an app from the Start menu", () => {
     expect(await open("excel.exe", signal)).toMatchObject({ ok: true, confirmed: false });
     expect(await open("calcu", signal)).toMatchObject({ ok: true });
     expect(await open("cafe", signal)).toMatchObject({ ok: false, code: "AMBIGUOUS_APP" });
-    for (const name of ["1Password", "Contraseñas", "C:\\tool.exe & calc"])
+    for (const name of ["1Password", "Contraseñas", "Símbolo del sistema", "Consola", "Seguridad de Windows", "C:\\tool.exe & calc"])
       expect(await open(name, signal)).toMatchObject({ ok: false, code: "APP_NOT_FOUND" });
     expect(launch.mock.calls).toEqual([[listed[0]], [listed[2]]]);
   });

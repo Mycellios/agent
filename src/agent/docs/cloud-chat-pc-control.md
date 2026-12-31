@@ -21,10 +21,11 @@ El acceso termina al acabar la petición, al pulsar **Detener** en el chat o en 
 
 ## Límites
 
-- Mycellios, los gestores de contraseñas y los avisos de seguridad de Windows quedan excluidos.
+- Mycellios, los gestores de contraseñas y los avisos de seguridad de Windows quedan excluidos. Tampoco puede usar una ventana del navegador cuyo título muestre Mycellios o un gestor de contraseñas. Se comprueba al leer y otra vez antes de cada acción.
+- Las terminales, el Administrador de tareas y el Editor del Registro quedan excluidos. No es un aislamiento completo. Un programa permitido, como el Explorador o un editor con terminal propia, puede ejecutar órdenes. Con «sin preguntar», esas acciones no muestran una tarjeta.
 - El Mico usa la información de accesibilidad de cada programa. No recibe capturas de pantalla ni mueve el ratón. Los juegos, los lienzos y los programas sin esa información pueden quedar fuera de su alcance.
 - Windows impide actuar en un programa abierto como administrador desde otro sin ese permiso.
-- Algunos atajos del sistema están bloqueados, como cerrar la ventana con Alt+F4 o abrir Ejecutar.
+- Algunos atajos del sistema están bloqueados, como cerrar la ventana con Alt+F4, abrir Ejecutar o cualquiera con la tecla Windows.
 - No hay una herramienta directa para ejecutar órdenes. Los archivos se gestionan con el Explorador y los diálogos Abrir y Guardar.
 - Detener impide nuevas acciones. No deshace lo que un programa ya recibió.
 

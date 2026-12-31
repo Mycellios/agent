@@ -15,6 +15,7 @@ import {
   parseEnvelope,
   snapshotIdOfRef,
 } from "./app-control.js";
+import type { AppControlPolicy } from "./cloud-app-policy.js";
 
 /** Pinned agent-desktop 1.3.1 (Apache-2.0). Bytes are verified before every call. */
 export const APP_CONTROL_BINARIES: Readonly<Record<string, { file: string; sha256: string }>> = {
@@ -61,7 +62,7 @@ const MAX_SNAPSHOTS = 64;
 
 export class AppControlRunner {
   private queue: Promise<unknown> = Promise.resolve();
-  private readonly snapshots = new Map<string, string>();
+  private readonly snapshots = new Map<string, { app: string; windowId: string }>();
 
   constructor(
     private readonly options: {
@@ -78,7 +79,11 @@ export class AppControlRunner {
   ) {}
 
   /** A minimized window reports no usable elements until it is brought back. */
-  restore(windowId: string, signal: AbortSignal): Promise<AppControlResult> {
+  restore(
+    windowId: string,
+    signal: AbortSignal,
+    policy: AppControlPolicy = forbiddenApp,
+  ): Promise<AppControlResult> {
     const next = this.queue.then(async () => {
       signal.throwIfAborted();
       const owner = await this.windowApp(windowId, signal);
@@ -88,7 +93,7 @@ export class AppControlRunner {
           code: "WINDOW_NOT_FOUND",
           error: "That window is not open. Call pc_windows again.",
         };
-      if (forbiddenApp(owner)) return refused();
+      if (policy(owner.app, owner.title)) return refused();
       const envelope = parseEnvelope(
         await this.call(["restore", "--window-id", windowId], undefined, signal),
       );
@@ -98,14 +103,22 @@ export class AppControlRunner {
     return next;
   }
 
-  /** One call at a time: actions on a desktop must not interleave. */
-  run(request: AppControlRequest, signal: AbortSignal): Promise<AppControlResult> {
-    const next = this.queue.then(() => this.runOne(request, signal));
+  /**
+   * One call at a time: actions on a desktop must not interleave. A policy adds limits to the
+   * shared list, and is checked again on the live window before each action.
+   */
+  run(request: AppControlRequest, signal: AbortSignal, policy?: AppControlPolicy): Promise<AppControlResult> {
+    const next = this.queue.then(() => this.runOne(request, signal, policy));
     this.queue = next.catch(() => undefined);
     return next;
   }
 
-  private async runOne(request: AppControlRequest, signal: AbortSignal): Promise<AppControlResult> {
+  private async runOne(
+    request: AppControlRequest,
+    signal: AbortSignal,
+    policy?: AppControlPolicy,
+  ): Promise<AppControlResult> {
+    const forbidden = policy ?? forbiddenApp;
     signal.throwIfAborted();
     let invocation;
     try {
@@ -115,31 +128,44 @@ export class AppControlRunner {
       throw error;
     }
     if (request.op === "act") {
-      const app = this.snapshots.get(snapshotIdOfRef(request.ref));
-      if (!app)
+      const read = this.snapshots.get(snapshotIdOfRef(request.ref));
+      if (!read)
         return {
           ok: false,
           code: "STALE_REF",
           error: "This ref does not come from a current pc_snapshot. Take a new snapshot and use its refs.",
           newSnapshot: true,
         };
-      if (forbiddenApp(app)) return refused();
+      if (forbidden(read.app)) return refused();
+      if (policy) {
+        const current = await this.windowApp(read.windowId, signal);
+        if (current?.app !== read.app)
+          return {
+            ok: false,
+            code: "WINDOW_NOT_FOUND",
+            error: "That window is no longer open. Nothing was done. Call pc_windows again.",
+            retry: "safe",
+            newSnapshot: true,
+          };
+        if (policy(current.app, current.title)) return refused();
+      }
     }
     if (request.op === "press" || request.op === "snapshot") {
       const owner = await this.windowApp(request.windowId, signal);
       if (owner === undefined)
         return { ok: false, code: "WINDOW_NOT_FOUND", error: "That window is not open. Call pc_windows again." };
-      if (forbiddenApp(owner)) return refused();
+      if (forbidden(owner.app, owner.title)) return refused();
     }
     const envelope = parseEnvelope(await this.call(invocation.argv, invocation.stdin, signal));
     if (envelope.ok !== true) return failureResult(envelope);
     switch (request.op) {
       case "windows":
-        return { ok: true, data: visibleWindows(envelope.data) };
+        return { ok: true, data: visibleWindows(envelope.data, forbidden) };
       case "snapshot": {
         const data = envelope.data as { app?: unknown; snapshot_id?: unknown } | undefined;
-        if (forbiddenApp(data?.app)) return refused();
-        if (typeof data?.snapshot_id === "string") this.remember(data.snapshot_id, String(data.app));
+        if (forbidden(data?.app)) return refused();
+        if (typeof data?.snapshot_id === "string")
+          this.remember(data.snapshot_id, { app: String(data.app), windowId: request.windowId });
         return boundedTreeResult(data);
       }
       default:
@@ -147,19 +173,19 @@ export class AppControlRunner {
     }
   }
 
-  private remember(snapshotId: string, app: string) {
+  private remember(snapshotId: string, read: { app: string; windowId: string }) {
     this.snapshots.delete(snapshotId);
-    this.snapshots.set(snapshotId, app);
+    this.snapshots.set(snapshotId, read);
     while (this.snapshots.size > MAX_SNAPSHOTS) this.snapshots.delete(this.snapshots.keys().next().value!);
   }
 
-  private async windowApp(windowId: string, signal: AbortSignal): Promise<string | undefined> {
+  private async windowApp(windowId: string, signal: AbortSignal) {
     const envelope = parseEnvelope(await this.call(["list-windows"], undefined, signal));
     if (envelope.ok !== true || !Array.isArray(envelope.data)) return undefined;
     const match = envelope.data.find(
       (window: unknown) => (window as { id?: unknown } | null)?.id === windowId,
-    ) as { app_name?: unknown } | undefined;
-    return match ? String(match.app_name ?? "") : undefined;
+    ) as { app_name?: unknown; title?: unknown } | undefined;
+    return match ? { app: String(match.app_name ?? ""), title: match.title } : undefined;
   }
 
   private async call(argv: string[], stdin: string | undefined, signal: AbortSignal) {
@@ -183,10 +209,13 @@ function refused(): AppControlResult {
 }
 
 /** Forbidden applications are not listed at all. */
-function visibleWindows(data: unknown) {
+function visibleWindows(data: unknown, forbidden: AppControlPolicy) {
   if (!Array.isArray(data)) return [];
   return data
-    .filter((window) => !forbiddenApp((window as { app_name?: unknown } | null)?.app_name))
+    .filter((window) => {
+      const { app_name, title } = (window ?? {}) as Record<string, unknown>;
+      return !forbidden(app_name, title);
+    })
     .slice(0, 100)
     .map((window) => {
       const { id, app_name, title, is_focused, minimized } = window as Record<string, unknown>;
