@@ -118,12 +118,12 @@ describe("cloud Mico limits", () => {
       expect([app, forbiddenCloudApp(app)]).toEqual([app, true]);
     for (const [app, title] of [["chrome.exe", "Mycellios - Google Chrome"], ["msedge.exe", "(3) Mycellios"], ["firefox.exe", "Bitwarden Web Vault"],
       ["chrome.exe", "Gestor de contraseñas de Google"], ["ApplicationFrameHost.exe", "Seguridad de Windows"],
-      ["chrome.exe", "Agentes | Mycellios - Google Chrome"], ["browser.exe", "Mycellios"], ["whale.exe", "Mycellios"], ["msedge.exe", "Contraseñas"], ["chrome.exe", "Proton Pass"]])
+      ["chrome.exe", "Agentes | Mycellios - Google Chrome"], ["browser.exe", "Mycellios"], ["chrome.exe", "Mycellios/agent: código"], ["whale.exe", "Mycellios"], ["msedge.exe", "Contraseñas"], ["chrome.exe", "Proton Pass"]])
       expect([title, forbiddenCloudApp(app, title)]).toEqual([title, true]);
-    for (const [app, title] of [["chrome.exe", "Mycellios/agent: código"], ["WINWORD.EXE", "Mycellios plan.docx - Word"], ["explorer.exe", "Documentos"],
+    for (const [app, title] of [["WINWORD.EXE", "Mycellios plan.docx - Word"], ["explorer.exe", "Documentos"],
       ["EXCEL.EXE", "Libro1"], ["chrome.exe", "Correo"], ["Calculadora", undefined]])
       expect([title, forbiddenCloudApp(app, title)]).toEqual([title, false]);
-    for (const keys of ["win", "win+s", "ctrl+meta+x", "command", "ctrl+escape", "ctrl+alt+escape"]) expect(forbiddenCloudKeys(keys)).toBe(true);
+    for (const keys of ["win", "win+s", "ctrl+meta+x", "command", "ctrl+escape", "ctrl+alt+escape", " Ctrl + Esc "]) expect(forbiddenCloudKeys(keys)).toBe(true);
     for (const keys of ["ctrl+s", "return", "alt+f", "escape"]) expect(forbiddenCloudKeys(keys)).toBe(false);
   });
 

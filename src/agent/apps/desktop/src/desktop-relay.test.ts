@@ -820,8 +820,12 @@ it.each(["revoke", "disconnect", "close", "update"] as const)("ends the local ap
     expect(handle.mock.calls[0]![0]).toEqual(open);
     if (reason === "revoke") {
       await vi.waitFor(() => expect(results[0]).toMatchObject({ id: frame.id, reply: { ok: true } }));
+      const other = { ...open, sessionId: randomUUID() };
+      const second = randomUUID();
+      send({ ...frame, id: second, sessionId: other.sessionId, message: other });
+      await vi.waitFor(() => expect(results[1]).toMatchObject({ id: second, reply: { ok: false, code: "busy", retry: "safe" } }));
       revoke();
-      expect(results[1]).toMatchObject({ id: frame.id, channelId, end: "revoked" });
+      expect(results[2]).toMatchObject({ id: frame.id, channelId, end: "revoked" });
     } else if (reason === "disconnect") stream.close();
     else if (reason === "update") await client.beginUpdate();
     else send({ ...frame, id: randomUUID(), message: { ...grant, kind: "close", reason: "stopped" } });

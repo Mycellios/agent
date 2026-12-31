@@ -21,7 +21,7 @@ El acceso termina al acabar la petición, al pulsar **Detener** en el chat o en 
 
 ## Límites
 
-- Mycellios, los gestores de contraseñas y los avisos de seguridad de Windows quedan excluidos. Tampoco puede usar una ventana del navegador cuyo título muestre Mycellios o un gestor de contraseñas. Se comprueba al leer y otra vez antes de cada acción.
+- Mycellios, los gestores de contraseñas y los avisos de seguridad de Windows quedan excluidos. Tampoco puede usar una ventana del navegador cuyo título muestre Mycellios o un gestor de contraseñas, incluidas las páginas de Mycellios en GitHub. Se comprueba al leer y otra vez antes de cada acción.
 - Las terminales habituales, el Administrador de tareas y el Editor del Registro quedan excluidos. La lista reconoce programas conocidos. No es un aislamiento completo. Un navegador o una terminal poco común puede no estar en ella, y un programa permitido, como el Explorador o un editor con terminal propia, puede ejecutar órdenes. Con «sin preguntar», esas acciones no muestran una tarjeta.
 - El Mico usa la información de accesibilidad de cada programa. No recibe capturas de pantalla ni mueve el ratón. Los juegos, los lienzos y los programas sin esa información pueden quedar fuera de su alcance.
 - Windows impide actuar en un programa abierto como administrador desde otro sin ese permiso.

@@ -145,7 +145,8 @@ export function createCloudApps(
         return {
           ok: false,
           code: "KEYS_NOT_ALLOWED",
-          error: "Shortcuts with the Windows key are not available. Nothing was done.",
+          error:
+            "Shortcuts with the Windows key and Ctrl+Esc are not available. Nothing was done. Do not repeat them; use the window's own controls or pc_act open_app.",
           retry: "safe",
         };
       s.busy = true;
