@@ -9,7 +9,7 @@ import {
   isUserProgressClientNonce,
 } from "@mycellios/core";
 import { messageReplyPreview } from "@mycellios/core/message-quote";
-import type { Prisma, PrismaClient } from "@mycellios/db";
+import { isPartialReplyClientNonce, type Prisma, type PrismaClient } from "@mycellios/db";
 
 type MessageDb = PrismaClient | Prisma.TransactionClient;
 
@@ -321,6 +321,9 @@ function toThreadMessage(row: {
     runId: row.runId ?? undefined,
     callId: callIdFromClientNonce(row.clientNonce),
     ...(row.role === "bot" && isUserProgressClientNonce(row.clientNonce) ? { progress: true as const } : {}),
+    ...(row.role === "bot" && isPartialReplyClientNonce(row.clientNonce)
+      ? { interrupted: true as const }
+      : {}),
     ...(row.authorUserId ? { authorUserId: row.authorUserId } : {}),
     createdAt: row.createdAt.toISOString(),
   };

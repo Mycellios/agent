@@ -12,6 +12,7 @@ import { RoutineListHeader, RoutineListRow } from "../RoutineEditor";
 import { computerLabel, computerPlaceholder, LocalComputerState } from "./computer-view";
 
 type ComputerPanelProps = {
+  cloudApps?: ReactNode;
   bot: Bot;
   computer: ComputerStatus | null;
   computerOpen: boolean;
@@ -39,6 +40,7 @@ type ComputerPanelProps = {
 };
 
 export function ComputerPanel({
+  cloudApps,
   bot,
   computer,
   computerOpen,
@@ -127,6 +129,7 @@ export function ComputerPanel({
           </button>
         ) : null}
       </div>
+      {cloudApps}
       <Disclosure summary={t`Connection and diagnostics`} summaryClassName="w-full py-2 text-sm text-muted-foreground">
         <ComputersUnavailableHint sandboxProvider={sandboxProvider} onRecovered={onRecovered} onRecoveryDismissed={onRecoveryDismissed} onOpenComputerSettings={onOpenComputerSettings} />
       {computer?.state !== "running" && onShowBotSettings ? (

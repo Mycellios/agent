@@ -1,5 +1,21 @@
 import { expect, it } from "vitest";
-import { settingsKeywords, settingsMatch } from "./navigation";
+import { settingsFieldMatch, settingsKeywords, settingsMatch } from "./navigation";
+
+it("keeps partial search until the query names a complete translated field", () => {
+  const labels = ["Tema", "Micrófono", "Tamaño de la interfaz"];
+  const wholeWord = settingsFieldMatch(" TEMA ", labels);
+  expect(wholeWord).toBe(true);
+  expect(
+    settingsMatch({ label: "Apariencia", keywords: "Tema / interfaz" }, "tema", wholeWord),
+  ).toBe(true);
+  expect(settingsMatch({ label: "Notificaciones del sistema" }, "tema", wholeWord)).toBe(false);
+  expect(settingsMatch({ label: "Revisión de temas pendientes" }, "tema", wholeWord)).toBe(false);
+  expect(settingsFieldMatch("microfono", labels)).toBe(true);
+  expect(settingsFieldMatch("tem", labels)).toBe(false);
+  expect(settingsMatch({ label: "Temas" }, "tem")).toBe(true);
+  expect(settingsFieldMatch("tema oscuro", labels)).toBe(false);
+  expect(settingsMatch({ label: "主题" }, "主题", settingsFieldMatch("主题", ["主题"]))).toBe(true);
+});
 
 it("indexes theme and fonts separately from language and shortcuts", () => {
   const appearance = { label: "Appearance", keywords: settingsKeywords.appearance };

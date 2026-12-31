@@ -174,7 +174,11 @@ function QuotaContent({
           openSummary();
         } : undefined}
         aria-keyshortcuts={compact ? "ArrowDown" : undefined}
-        aria-label={compact ? t`Usage` : `${t`Subscription quota`}: ${name} · ${summary}`}
+        aria-label={
+          compact
+            ? `${t`Usage`} · ${t`Subscription quota`}`
+            : `${t`Subscription quota`}: ${name} · ${summary}`
+        }
         title={compact ? undefined : `${name} · ${summary}`}
         className={`app-no-drag relative flex shrink-0 items-center rounded-lg outline-none hover:bg-sidebar-accent focus-visible:ring-2 focus-visible:ring-ring ${compact ? "min-h-10 w-10 flex-col justify-center gap-1 py-[3px]" : "mx-3 gap-2 px-2 py-1.5 text-sm"}`}
       >

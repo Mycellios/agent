@@ -14,6 +14,11 @@
 .rk-parallel > article + article {border-top:1px solid var(--border)}
 .rk-parallel-head {display:flex; align-items:center; gap:5px; padding:0 10px; height:46px; flex:none; background:var(--sidebar); border-bottom:1px solid var(--border); -webkit-app-region:no-drag}
 .rk-parallel article:focus-within .rk-parallel-head{background:var(--accent)}
+.rk-parallel [data-open-draft]:focus-visible,
+.rk-parallel-head > button:focus-visible {
+  background: var(--foreground);
+  color: var(--background);
+}
 .rk-parallel [data-side-conversation] form {margin:0 12px 12px; padding:6px; border:1px solid var(--border); border-radius:16px; background:var(--muted)}
 .rk-parallel [data-side-conversation] form > div{align-items:center}
 .rk-parallel [data-side-conversation] textarea{border:0;background:transparent;box-shadow:none;min-height:34px}

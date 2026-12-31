@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { routineJobKey, routineWakeupJob } from "@mycellios/adapter-kit";
 import {
   MessageBlock,
@@ -759,11 +760,37 @@ export type ManualOpenLoopsResult =
 export const OPEN_LOOPS_MANUAL_OVERLAP_MS = 10_000;
 
 /**
- * The latest Run now of this Mico's check that overlaps a press made at `pressedAt`: still unfinished,
+ * The original Run now of this request, or the latest that overlaps a press at `pressedAt`: still unfinished,
  * or completed (or failed) at most OPEN_LOOPS_MANUAL_OVERLAP_MS before the press (it finished while the
  * press was being read or decided, or the two presses came together), if any.
  */
-function overlappingManualRun(db: Db, scope: BotScope, routineId: string, pressedAt: Date) {
+async function previousManualRun(
+  db: Db,
+  scope: BotScope,
+  routineId: string,
+  pressedAt: Date,
+  requestTag: string,
+) {
+  // A retry may arrive after the overlap window, even while a different check is active.
+  // Prefer the exact request in both reads. Cancelled work is never returned as a success.
+  if (requestTag) {
+    const previous = await db.run.findFirst({
+      where: {
+        spaceId: scope.spaceId,
+        userId: scope.userId,
+        botId: scope.botId,
+        routineId,
+        trigger: "routine",
+        status: { not: "cancelled" },
+        clientNonce: {
+          startsWith: `${OPEN_LOOPS_RUN_NONCE_PREFIX}${scope.botId}:`,
+          endsWith: `${requestTag}${OPEN_LOOPS_MANUAL_NONCE_SUFFIX}`,
+        },
+      },
+      select: { id: true },
+    });
+    if (previous) return previous;
+  }
   return db.run.findFirst({
     where: {
       spaceId: scope.spaceId, botId: scope.botId, routineId, trigger: "routine",
@@ -791,12 +818,23 @@ function overlappingManualRun(db: Db, scope: BotScope, routineId: string, presse
  */
 export async function queueManualOpenLoops(
   prisma: PrismaClient,
-  input: { scope: BotScope; threadId: string; pressedAt?: Date; env?: Env; now?: Date },
+  input: {
+    scope: BotScope;
+    threadId: string;
+    pressedAt?: Date;
+    clientNonce?: string;
+    env?: Env;
+    now?: Date;
+  },
 ): Promise<ManualOpenLoopsResult> {
   const env = input.env ?? process.env;
   const now = input.now ?? new Date();
   // Setup can outlast the overlap window. Only deduplication uses the API arrival time.
   const pressedAt = input.pressedAt ?? now;
+  // Preserve the admission timestamp and manual suffix without persisting raw client input.
+  const requestTag = input.clientNonce
+    ? `:request:${createHash("sha256").update(input.clientNonce).digest("hex")}`
+    : "";
   const { scope } = input;
   if (!openLoopsEnabled(env)) return { ok: false, code: "off" };
   const work = await openLoopsWork(prisma, scope, now, env);
@@ -807,7 +845,9 @@ export async function queueManualOpenLoops(
   const seenPreferences = seen ? parsePreferences(seen.micoPreferences) : null;
   if (seen && seenPreferences?.success && effectiveOpenLoopsSetting(seenPreferences.data.openLoops).enabled && openLoopsMicoAllowed(seen)) {
     const routine = await openLoopsRoutine(prisma, scope);
-    const pending = routine?.active ? await overlappingManualRun(prisma, scope, routine.id, pressedAt) : null;
+    const pending = routine?.active
+      ? await previousManualRun(prisma, scope, routine.id, pressedAt, requestTag)
+      : null;
     if (pending) return { ok: true, runId: pending.id, created: false, nothing: false };
   }
   return withTransactionRetry(() => prisma.$transaction(async (tx): Promise<ManualOpenLoopsResult> => {
@@ -816,7 +856,7 @@ export async function queueManualOpenLoops(
       const routine = await openLoopsRoutine(tx, scope);
       if (!routine?.active) return { result: { ok: false, code: "paused" } };
       if (!openLoopsMicoAllowed(bot)) return { result: { ok: false, code: "engine" } };
-      const pending = await overlappingManualRun(tx, scope, routine.id, pressedAt);
+      const pending = await previousManualRun(tx, scope, routine.id, pressedAt, requestTag);
       if (pending) return { result: { ok: true, runId: pending.id, created: false, nothing: false } };
       if (!work.gate.run) return { result: { ok: true, runId: null, created: false, nothing: true } };
       const model = await tx.routine.findUnique({ where: { id: routine.id }, select: { modelProvider: true, modelId: true, thinkingLevel: true } });
@@ -828,7 +868,7 @@ export async function queueManualOpenLoops(
           createdAt: now,
           spaceId: scope.spaceId, botId: scope.botId, threadId: input.threadId, taskId: task.id, userId: scope.userId,
           status: "queued", trigger: "routine", routineId: routine.id,
-          clientNonce: openLoopsRunNonce(scope.botId, now, true),
+          clientNonce: `${openLoopsRunNonce(scope.botId, now)}${requestTag}${OPEN_LOOPS_MANUAL_NONCE_SUFFIX}`,
           ...(model ? routineRunModelPin(model) : {}),
         },
         select: { id: true },

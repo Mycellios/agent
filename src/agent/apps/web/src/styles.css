@@ -566,6 +566,53 @@ html[data-theme-sweep]::view-transition-new(rk-theme-spore) {
    window buttons itself (7px inset + 59px group + 12px). */
 @media (max-width: 767px) {
   [data-window-buttons="darwin"] .rk-window-buttons-clear { padding-inline-start: 78px; }
+  /* The system controls stay on the physical left, even in RTL, and do not scale
+     with the app. Keep all three actions in flow, clear of those controls. */
+  [data-window-buttons="darwin"] [data-window-chat] {
+    container: window-chat / inline-size;
+  }
+  [data-window-buttons="darwin"] [data-window-chat] > .rk-conversation-header {
+    padding-left: calc(78px / var(--rk-interface-zoom, 1));
+    padding-right: 16px;
+  }
+  [data-window-buttons="darwin"] [data-window-chat] [data-chat-title] {
+    position: static;
+    translate: none;
+    flex: 0 1 auto;
+    margin-inline-start: auto;
+    min-width: 48px;
+    max-width: 14rem;
+  }
+  [data-window-chat] > .rk-conversation-header button:focus-visible,
+  [data-header-panel-close]:focus-visible {
+    background: var(--foreground);
+    color: var(--background);
+  }
+  [data-chat-title]:focus-visible .text-foreground {
+    color: inherit;
+  }
+  @container window-chat (width < 19rem) {
+    [data-window-buttons="darwin"] [data-window-chat] > .rk-conversation-header {
+      --titlebar: calc(51px / var(--rk-interface-zoom, 1));
+      height: calc(var(--titlebar) + 56px);
+      padding: var(--titlebar) 4px 0;
+      gap: 4px;
+    }
+  }
+  @container window-chat (width < 13rem) {
+    [data-window-buttons="darwin"] [data-window-chat] [data-chat-title="avatar"] {
+      flex: 0 0 48px;
+      gap: 0;
+      padding-inline: 0;
+    }
+    .rk-conversation-header > [data-chat-title="avatar"] > .min-w-0 {
+      position: absolute;
+      clip-path: inset(50%);
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+    }
+  }
 }
 /* Settings covers the whole window: its title takes the 51px top row beside the macOS window
    buttons (7px inset + 59px group + 12px) instead of sitting under them. */
@@ -762,6 +809,106 @@ html[data-theme-sweep]::view-transition-new(rk-theme-spore) {
     align-self: center;
     margin-block: 4px;
     translate: none;
+  }
+}
+/* Zoom can reduce the usable width below that of a phone. The closed roster must
+   never paint over the conversation, even while its toolbar is wrapping. */
+.rk-mobile-roster {
+  container: mobile-roster / inline-size;
+}
+.rk-mobile-roster[aria-hidden="true"] {
+  overflow: clip;
+}
+[data-window-buttons="darwin"] .rk-mobile-topbar {
+  padding-left: calc(78px / var(--rk-interface-zoom, 1));
+  padding-right: 16px;
+}
+@container mobile-roster (width < 19rem) {
+  [data-window-buttons="darwin"] .rk-mobile-topbar {
+    padding: calc(51px / var(--rk-interface-zoom, 1)) 4px 4px;
+  }
+}
+@container mobile-roster (width < 15rem) {
+  .rk-mobile-topbar {
+    padding-inline: 4px;
+  }
+  /* Two 44px actions leave no room for a label beside the avatar at high zoom. */
+  [data-stacked-actions] {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 44px;
+    grid-template-rows: repeat(2, minmax(44px, auto));
+    align-items: center;
+  }
+  [data-stacked-actions] [data-roster-bot-id] {
+    grid-area: 1 / 1 / 3 / 2;
+    align-self: stretch;
+    flex-direction: column;
+    justify-content: center;
+    gap: 4px;
+    padding: 4px;
+    text-align: center;
+  }
+  [data-stacked-actions] [data-roster-bot-id] > .flex-1 {
+    width: 100%;
+    flex: none;
+  }
+  [data-stacked-actions] [data-roster-bot-id] > .flex-1 > div:first-child {
+    flex-direction: column;
+    gap: 2px;
+  }
+  [data-stacked-actions] [data-roster-bot-name] {
+    white-space: normal;
+    overflow-wrap: anywhere;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+  }
+  [data-stacked-actions] :is([data-roster-actions], [data-roster-expand]) {
+    position: static;
+    translate: none;
+    grid-column: 2;
+    width: 44px;
+    height: 44px;
+  }
+  [data-stacked-actions] [data-roster-actions] {
+    grid-row: 1;
+  }
+  [data-stacked-actions] [data-roster-expand] {
+    grid-row: 2;
+  }
+}
+@container chat (width < 15rem) {
+  .rk-transcript-stack:has(> .rk-chat-empty) {
+    padding: 8px;
+  }
+  .rk-chat-empty {
+    min-width: 0;
+    max-width: 100%;
+    padding: 4px 0;
+    gap: 8px;
+    overflow-wrap: anywhere;
+  }
+  .rk-chat-empty h2 {
+    font-size: 1.25rem;
+    line-height: 1.2;
+  }
+  .rk-composer {
+    padding-inline: 8px;
+  }
+  .rk-composer-surface {
+    padding-inline: 4px;
+    column-gap: 0;
+  }
+  .rk-composer-surface textarea {
+    min-width: 0;
+  }
+  .rk-composer-surface .rk-composer-utility {
+    margin-inline-start: 0;
+  }
+}
+@container chat (width < 13rem) {
+  .rk-chat-empty > [aria-hidden="true"] {
+    display: none;
   }
 }
 @container chat (width < 32rem) {

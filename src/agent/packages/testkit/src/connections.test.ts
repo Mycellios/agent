@@ -57,6 +57,8 @@ describeWithDatabase("Composio catalog reconciliation", () => {
       dataDir,
       sandboxProvider: "fake",
       agentRuntime: "scripted",
+      // This suite exercises legacy account reconciliation exclusively through FakeComposioClient.
+      sharedComposioEnabled: true,
       composio,
       pipedream,
       remoteConnectors: {

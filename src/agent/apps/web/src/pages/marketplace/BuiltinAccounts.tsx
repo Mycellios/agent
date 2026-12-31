@@ -4,17 +4,31 @@ import { Badge, Button, Input } from "@mycellios/ui-web";
 import { Plus } from "lucide-react";
 import { useState } from "react";
 import { BUILTIN_ACCOUNT_LIMIT } from "../../lib/connect-builtin-integration";
+import { focusInlineEditor } from "../../lib/focus-input";
 import { builtinConnection, type BuiltinIntegration } from "./builtin-integrations";
 
 /** The accounts registered for a built-in app: each one is its own server with its own sign-in or key, so it can be
  * labelled, signed in again, switched to another key or disconnected without touching the others. */
-export function BuiltinAccounts({ app, servers, busy, signingIn, onReconnect, onAdd, onRename, onDisconnect }: {
+export function BuiltinAccounts({
+  app,
+  servers,
+  busy,
+  signingIn,
+  confirming,
+  setConfirming,
+  onReconnect,
+  onAdd,
+  onRename,
+  onDisconnect,
+}: {
   app: BuiltinIntegration;
   servers: readonly McpServer[];
   /** A connection attempt, rename or removal is running. */
   busy: boolean;
   /** The running attempt is the browser sign-in. */
   signingIn: boolean;
+  confirming: string | undefined;
+  setConfirming: (id: string | null) => void;
   onReconnect: (server: McpServer) => void;
   onAdd: () => void;
   onRename: (server: McpServer, label: string) => void;
@@ -23,7 +37,6 @@ export function BuiltinAccounts({ app, servers, busy, signingIn, onReconnect, on
   const { t } = useLingui();
   const [editing, setEditing] = useState<string | null>(null);
   const [draft, setDraft] = useState("");
-  const [confirming, setConfirming] = useState<string | null>(null);
   const name = app.name;
 
   function describe(server: McpServer): string {
@@ -57,7 +70,7 @@ export function BuiltinAccounts({ app, servers, busy, signingIn, onReconnect, on
                 <div className="min-w-0 flex-1 space-y-1">
                   {editing === own ? (
                     <form className="flex items-center gap-2" onSubmit={event => { event.preventDefault(); save(server); }}>
-                      <Input autoFocus value={draft} maxLength={120} aria-label={t`Account name`} className="h-9"
+                      <Input ref={focusInlineEditor} value={draft} maxLength={120} aria-label={t`Account name`} className="h-9"
                         onChange={event => setDraft(event.target.value)}
                         onKeyDown={event => { if (event.key === "Escape") { event.preventDefault(); setEditing(null); } }} />
                       <Button type="submit" size="sm" data-testid={`builtin-rename-save-${own}`} disabled={!draft.trim() || busy}><Trans>Save</Trans></Button>

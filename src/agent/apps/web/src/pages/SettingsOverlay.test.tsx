@@ -509,8 +509,16 @@ it("groups authorized destinations and navigates filtered results with the keybo
   try {
     expect([...container.querySelectorAll("[data-settings-group] h3")].map(node => node.textContent))
       .toEqual(["Preferences", "Micos and tools", "Account", "API", "This computer"]);
+    const appearance = container.querySelector('[data-testid="settings-nav-appearance"]')!;
+    const general = container.querySelector('[data-testid="settings-nav-general"]')!;
+    expect(general.textContent).toContain("Language · Send shortcut");
+    expect(appearance.textContent).toContain("Theme · Interface size");
+    expect(appearance.getAttribute("aria-label")).toBe("Appearance");
     search.focus();
     await filter("Chat background");
+    expect(appearance.textContent).toContain("Chat background");
+    expect(appearance.textContent).not.toContain("Interface size");
+    expect(appearance.querySelector("[id]")?.id).toBe(appearance.getAttribute("aria-describedby"));
     expect(navIds(container)).toEqual(["appearance"]);
     await key("Enter");
     expect(shownSection(container)).toBe("appearance");

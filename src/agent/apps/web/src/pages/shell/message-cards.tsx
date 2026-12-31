@@ -99,7 +99,11 @@ export function ChoiceCard({
               </QuestionOption>
             ))}
         </div>
-        {error ? <p className="mt-2 text-xs text-destructive">{error}</p> : null}
+        {error ? (
+          <p role="alert" className="mt-2 text-xs text-destructive">
+            {error}
+          </p>
+        ) : null}
         {onImportAgent && !block.answerId && block.question === FOCUS_QUESTION ? (
           <Button
             variant="link"
@@ -160,14 +164,23 @@ export function AppConnectCard(props: {
   client?: RpcClient;
   block: Extract<MessageBlock, { kind: "app_connect" }>;
 }) {
-  if (isComposioConnectBlock(props.block)) {
+  const { botId, threadId, messageId, block } = props;
+  const identity = JSON.stringify([
+    botId,
+    threadId,
+    messageId,
+    block.connectorId,
+    block.provider,
+    block.status,
+  ]);
+  if (isComposioConnectBlock(block)) {
     return (
       <Suspense fallback={null}>
-        <ComposioConnectCard {...props} />
+        <ComposioConnectCard key={identity} {...props} />
       </Suspense>
     );
   }
-  return <ManagedAppConnectCard {...props} />;
+  return <ManagedAppConnectCard key={identity} {...props} />;
 }
 
 function ManagedAppConnectCard({
@@ -192,17 +205,17 @@ function ManagedAppConnectCard({
   useEffect(() => () => connectionAttempt.current?.abort(), []);
 
   async function authorize() {
-    connectionAttempt.current?.abort();
+    if (connectionAttempt.current) return;
     const controller = new AbortController();
     connectionAttempt.current = controller;
     setBusy(true);
     setError(null);
     try {
-      const started = await client.connections.begin({
-        connectorId: block.connectorId,
-        provider: block.provider,
-        displayName: block.name,
-      });
+      const started = await client.connections.begin(
+        { connectorId: block.connectorId, provider: block.provider, displayName: block.name },
+        { signal: controller.signal },
+      );
+      if (controller.signal.aborted) return;
       if (started.authorizationUrl) {
         window.open(started.authorizationUrl, "_blank", "noopener,noreferrer");
       }
@@ -211,7 +224,7 @@ function ManagedAppConnectCard({
         (input) => client.connections.complete(input, { signal: controller.signal }),
         { signal: controller.signal, attempts: 60 },
       );
-      if (result.status === "aborted") return;
+      if (controller.signal.aborted || result.status === "aborted") return;
       if (result.status === "connected") {
         setLocalStatus("connected");
         await client.onboarding
@@ -225,7 +238,7 @@ function ManagedAppConnectCard({
         setError(errorText(error, t`Could not authorize this app`));
       }
     } finally {
-      if (connectionAttempt.current === controller) {
+      if (!controller.signal.aborted && connectionAttempt.current === controller) {
         connectionAttempt.current = null;
         setBusy(false);
       }
@@ -263,7 +276,11 @@ function ManagedAppConnectCard({
           </Button>
         )}
       </div>
-      {error ? <p className="mt-2 text-xs text-destructive">{error}</p> : null}
+      {error ? (
+        <p role="alert" className="mt-2 text-xs text-destructive">
+          {error}
+        </p>
+      ) : null}
     </BuiCard>
   );
 }
@@ -374,62 +391,70 @@ export function McpApprovalCard({
   const [localStatus, setLocalStatus] = useState<McpApprovalState>("pending");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  // A removal repaints the block to pending. Drop an in-session connected
-  // override so the card does not keep the old decision.
+  const attempt = useRef<AbortController | null>(null);
+  // A refreshed card may be for another chat, or pending again after removal.
+  // An authorization started on the previous card must not approve the new one.
   useEffect(() => {
-    if (savedStatus === "connected" || savedStatus === "dismissed") return;
-    setLocalStatus((current) =>
-      current === "connected" || current === "dismissed" ? "pending" : current,
-    );
-  }, [savedStatus]);
-  // Blocks saved before the status field existed have none and count as pending.
+    setBusy(false);
+    setLocalStatus("pending");
+    setError(null);
+    return () => {
+      attempt.current?.abort();
+      attempt.current = null;
+    };
+  }, [botId, threadId, serverId, savedStatus, endpoint, transport, needsOAuth, client]);
+
+  // Blocks saved before the status field existed count as pending.
   const state =
     savedStatus === "connected" || savedStatus === "dismissed" ? savedStatus : localStatus;
 
-  async function authorize() {
-    if (!botId || busy) {
-      if (!botId) setError(t`This server cannot be assigned without a bot.`);
+  async function decide(action: "approve" | "dismiss") {
+    if (attempt.current || state !== "pending") return;
+    if (!botId && action === "approve") {
+      setError(t`This server cannot be assigned without a bot.`);
       return;
     }
+    const controller = new AbortController();
+    const { signal } = controller;
+    attempt.current = controller;
     setBusy(true);
-    setLocalStatus("connecting");
     setError(null);
     try {
+      if (action === "dismiss") {
+        if (botId) await client.mcp.assignments.dismiss({ botId, serverId, threadId }, { signal });
+        if (!signal.aborted) setLocalStatus("dismissed");
+        return;
+      }
+      if (!botId) return;
+      setLocalStatus("connecting");
       if (needsOAuth) {
-        const result = await connectMcpOauth(serverId, client);
-        if (result === "cancelled") {
+        const result = await connectMcpOauth(serverId, client, signal);
+        if (signal.aborted) return;
+        if (result === "cancelled" || result === "authorization_not_requested") {
           setLocalStatus("pending");
+          if (result === "authorization_not_requested") {
+            setError(t`This server did not request browser authorization.`);
+          }
           return;
         }
       }
-      await client.mcp.assignments.approve({ botId, serverId, threadId });
-      setLocalStatus("connected");
+      await client.mcp.assignments.approve({ botId, serverId, threadId }, { signal });
+      if (!signal.aborted) setLocalStatus("connected");
     } catch (err) {
-      setError(errorText(err, t`Could not approve this server`));
+      if (signal.aborted) return;
       setLocalStatus("pending");
+      const fallback =
+        action === "approve" ? t`Could not approve this server` : t`Could not dismiss this server`;
+      setError(errorText(err, fallback));
     } finally {
-      setBusy(false);
-    }
-  }
-
-  async function dismiss() {
-    if (busy) return;
-    setBusy(true);
-    setError(null);
-    try {
-      if (botId) {
-        await client.mcp.assignments.dismiss({ botId, serverId, threadId });
+      if (attempt.current === controller) {
+        attempt.current = null;
+        setBusy(false);
       }
-      setLocalStatus("dismissed");
-    } catch (err) {
-      setLocalStatus("pending");
-      setError(errorText(err, t`Could not dismiss this server`));
-    } finally {
-      setBusy(false);
     }
   }
 
-  const summary = endpoint ?? `stdio (${transport})`;
+  const summary = endpoint || transport;
   return (
     <BuiCard data-testid="mcp-approval-card" className="w-full min-w-0 max-w-xl p-4">
       <div className="flex items-center gap-2">
@@ -448,15 +473,19 @@ export function McpApprovalCard({
               ? t`Authorize this server so agents can use its tools. A popup opens.`
               : t`Approve this server to let your agent use its tools.`}
           </p>
-          {error ? <p className="mt-2 text-xs text-destructive">{error}</p> : null}
+          {error ? (
+            <p role="alert" className="mt-2 text-xs text-destructive">
+              {error}
+            </p>
+          ) : null}
           <div className="mt-3 flex flex-wrap gap-2">
-            <Button disabled={state !== "pending" || busy} onClick={() => void authorize()}>
+            <Button disabled={state !== "pending" || busy} onClick={() => void decide("approve")}>
               {state === "connecting" ? t`Connecting…` : needsOAuth ? t`Authorize` : t`Approve`}
             </Button>
             <Button
               variant="secondary"
               disabled={state !== "pending" || busy}
-              onClick={() => void dismiss()}
+              onClick={() => void decide("dismiss")}
             >
               <Trans>Not now</Trans>
             </Button>

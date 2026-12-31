@@ -7,6 +7,7 @@ import type {
   TaskCost,
 } from "@mycellios/contracts";
 import {
+  ARTIFACT_NAME_MAX_LENGTH,
   ATTACHMENT_MAX_COUNT,
   attachmentMaxBytes,
   canReactToThreadMessage,
@@ -245,7 +246,7 @@ import {
   readDroppedFiles,
   takePhoto,
 } from "../lib/pick-attachments";
-import { attachmentCountSkipReason } from "../lib/pick-attachments-filter";
+import { settlePickedAttachments } from "../lib/pick-attachments-filter";
 import { threadRefreshDelayMs } from "../lib/refresh";
 import {
   getCachedResponseStreamingEnabled,
@@ -331,7 +332,18 @@ function formatApprovalAnswer(
 }
 
 function formatAttachmentSkip(item: { name: string; reason: string }): string {
-  const name = item.name === "camera" ? t("Camera") : item.name;
+  const name =
+    item.name === "camera" && item.reason === "permission denied"
+      ? t("Camera")
+      : item.name || t("File");
+  if (item.reason === "read failed") return t("{name} (could not read this file)", { name });
+  if (item.reason === "empty file") return t("{name} (empty file)", { name });
+  if (item.reason === "invalid name") {
+    return t("{name} (use a name of 1 to {limit} characters)", {
+      name,
+      limit: ARTIFACT_NAME_MAX_LENGTH,
+    });
+  }
   if (item.reason === "permission denied") return t("{name} (permission denied)", { name });
   if (item.reason.startsWith("over "))
     return t("{name} (over {limit})", { name, limit: item.reason.slice(5) });
@@ -796,6 +808,13 @@ function Thread({ sessionEpoch, userId }: { sessionEpoch: number; userId: string
   const latestMessageId = latestMessage?.id ?? null;
   const activePendingAttachments = attachmentsForThread(pendingAttachments, threadKey);
   // Read by a second drop that starts before the first one commits.
+  const pickerEpoch = useRef(0);
+  useEffect(
+    () => () => {
+      pickerEpoch.current++;
+    },
+    [threadKey, sessionEpoch],
+  );
   const pendingAttachmentsRef = useRef(pendingAttachments);
   pendingAttachmentsRef.current = pendingAttachments;
   const composerRef = useRef<ThreadComposerHandle>(null);
@@ -2104,37 +2123,38 @@ function Thread({ sessionEpoch, userId }: { sessionEpoch: number; userId: string
   ) {
     const targetKey = groupId ?? botId;
     if (!targetKey) return;
-    const result = await picker(activePendingAttachments.length, attachmentMaxBytes(uploadConfig));
-    if ((groupId ?? botId) !== targetKey) return;
-    // Two drops can overlap, so the room left is settled against the draft as it
-    // is now, not as it was when this read began.
-    const room = Math.max(
-      0,
-      ATTACHMENT_MAX_COUNT - attachmentsForThread(pendingAttachmentsRef.current, targetKey).length,
-    );
-    const accepted = result.attachments.slice(0, room);
-    if (accepted.length) {
-      setPendingAttachments((current) => [
-        ...current,
-        ...accepted.map((attachment) => ({
-          ...attachment,
-          threadKey: targetKey,
-        })),
-      ]);
+    const epoch = pickerEpoch.current;
+    const current = () =>
+      epoch === pickerEpoch.current &&
+      sessionEpoch === currentSessionGeneration() &&
+      isCurrentTarget(botId, groupId);
+    const count = () => attachmentsForThread(pendingAttachmentsRef.current, targetKey).length;
+    let result: Awaited<ReturnType<typeof picker>>;
+    try {
+      result = await picker(count(), attachmentMaxBytes(uploadConfig));
+    } catch {
+      if (current()) setAttachmentNotice(t("Could not open the file picker. Try again."));
+      return;
     }
-    const skipped = [
-      ...result.skipped,
-      ...result.attachments.slice(room).map((attachment) => ({
-        name: attachment.name,
-        reason: attachmentCountSkipReason(),
-      })),
-    ];
+    if (!current() || (!result.attachments.length && !result.skipped.length)) return;
+    const { attachments, skipped } = settlePickedAttachments(result, count(), newClientNonce);
+    if (attachments.length) {
+      // Reserve these slots before React renders, even if two native drops resolve together.
+      const added = attachments.map((attachment) => ({ ...attachment, threadKey: targetKey }));
+      pendingAttachmentsRef.current = [...pendingAttachmentsRef.current, ...added];
+      setPendingAttachments((previous) => [...previous, ...added]);
+    }
+    const items = skipped.map(formatAttachmentSkip).join(", ");
     setAttachmentNotice(
-      skipped.length
-        ? t("Skipped {items}", {
-            items: skipped.map((item) => formatAttachmentSkip(item)).join(", "),
-          })
-        : null,
+      !skipped.length
+        ? null
+        : attachments.length
+          ? t("Added {accepted} of {total}. Skipped {items}", {
+              accepted: attachments.length,
+              total: attachments.length + skipped.length,
+              items,
+            })
+          : t("Skipped {items}", { items }),
     );
   }
 
@@ -3007,7 +3027,10 @@ function Thread({ sessionEpoch, userId }: { sessionEpoch: number; userId: string
             </GlassSurface>
           ) : null}
           {attachmentNotice ? (
-            <Text style={{ color: tokens.warning, marginTop: 12, fontSize: 13 }}>
+            <Text
+              accessibilityLiveRegion="polite"
+              style={{ color: tokens.warning, marginTop: 12, fontSize: 13 }}
+            >
               {attachmentNotice}
             </Text>
           ) : null}

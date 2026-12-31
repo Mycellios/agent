@@ -27,6 +27,55 @@ export function shortcutGroups(shortcut: string, codes: Codes): number[][] {
   return [[codes.functionKey(Number(key.slice(1)))]];
 }
 
+/** Whether Windows lets this process type in a window: never in one with a higher integrity level. */
+export function windowsInputCheck(koffi: Koffi): (window: number | bigint) => boolean {
+  const user32 = koffi.load("user32.dll");
+  const kernel32 = koffi.load("kernel32.dll");
+  const advapi32 = koffi.load("advapi32.dll");
+  const windowProcess = user32.func(
+    "uint32_t __stdcall GetWindowThreadProcessId(uintptr_t window, _Out_ uint32_t *process)",
+  );
+  const openProcess = kernel32.func(
+    "uintptr_t __stdcall OpenProcess(uint32_t access, int inherit, uint32_t process)",
+  );
+  const closeHandle = kernel32.func("int __stdcall CloseHandle(uintptr_t handle)");
+  const openToken = advapi32.func(
+    "int __stdcall OpenProcessToken(uintptr_t process, uint32_t access, _Out_ uintptr_t *token)",
+  );
+  const tokenInformation = advapi32.func(
+    "int __stdcall GetTokenInformation(uintptr_t token, int kind, _Out_ uint8_t *value, uint32_t length, _Out_ uint32_t *used)",
+  );
+  /** The process's integrity level, or undefined when Windows does not let this app see it. */
+  const level = (id: number): number | undefined => {
+    const handle = openProcess(0x1000 /* PROCESS_QUERY_LIMITED_INFORMATION */, 0, id);
+    if (!handle) return undefined;
+    try {
+      const token = [0];
+      if (!openToken(handle, 8 /* TOKEN_QUERY */, token)) return undefined;
+      try {
+        const value = Buffer.alloc(128),
+          used = [0];
+        if (!tokenInformation(token[0], 25 /* TokenIntegrityLevel */, value, value.length, used))
+          return undefined;
+        // The label's SID closes the structure and the level is the SID's last number.
+        return used[0]! >= 4 ? value.readUInt32LE(used[0]! - 4) : undefined;
+      } finally {
+        closeHandle(token[0]);
+      }
+    } finally {
+      closeHandle(handle);
+    }
+  };
+  return (window) => {
+    const id = [0];
+    if (!window || !windowProcess(window, id) || !id[0]) return false;
+    if (id[0] === process.pid) return true;
+    const own = level(process.pid),
+      target = level(id[0]);
+    return own !== undefined && target !== undefined && target <= own;
+  };
+}
+
 function windowsKeyboard(koffi: Koffi): DictationKeyboard {
   const user32 = koffi.load("user32.dll");
   const down = user32.func("int16_t __stdcall GetAsyncKeyState(int key)");
@@ -62,6 +111,7 @@ function windowsKeyboard(koffi: Koffi): DictationKeyboard {
     },
     functionKey: (number) => 0x6f + number,
   };
+  const allowsInput = windowsInputCheck(koffi);
   const isDown = (code: number) => (down(code) & 0x8000) !== 0;
   const key = (vk: number, up: boolean) => ({
     type: 1,
@@ -70,8 +120,11 @@ function windowsKeyboard(koffi: Koffi): DictationKeyboard {
   return {
     held: (shortcut) => shortcutGroups(shortcut, codes).every((group) => group.some(isDown)),
     modifiers: () => Object.values(codes.modifiers).flat().some(isDown),
-    focused: () => String(foreground()),
+    focused: () => String(foreground() || ""),
     paste() {
+      // SendInput reports success even when Windows drops the keys on their way to an app
+      // running as administrator; the caller then leaves the text on the clipboard.
+      if (!allowsInput(foreground())) return false;
       const events = [key(0x11, false), key(0x56, false), key(0x56, true), key(0x11, true)];
       const sent = send(events.length, events, koffi.sizeof(input));
       // Never leave Control pressed for the person after a partial send.
@@ -186,7 +239,7 @@ function x11Keyboard(koffi: Koffi): DictationKeyboard | undefined {
       const window = [0],
         revert = [0];
       focus(display, window, revert);
-      return String(window[0]);
+      return String(window[0] || "");
     },
     paste() {
       const control = code(0xffe3),

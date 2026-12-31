@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { captureScreenshot, createNamedBot, signup } from "./helpers";
+import { captureScreenshot, createNamedBot, rpc, signup } from "./helpers";
 
 test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
 test("mobile navigation retains the roster, dismisses the keyboard and respects reduced motion", async ({ page }, testInfo) => {
@@ -45,6 +45,47 @@ test("mobile navigation retains the roster, dismisses the keyboard and respects 
   expect(await drawer.evaluate(element => getComputedStyle(element).transitionDuration)).toBe("0s");
   await page.keyboard.press("Escape");
   await expect(drawer).not.toBeVisible();
+});
+
+test("tapping Rename in mobile history opens an editor that can save once", async ({
+  page,
+}, testInfo) => {
+  await page.addInitScript(() => {
+    localStorage.setItem("mycellios.uiLocale", "en");
+    localStorage.setItem("mycellios.uiLocaleConfirmed", "en");
+  });
+  await page.setViewportSize({ width: 1024, height: 844 });
+  await signup(page, `touch-title-${Date.now()}@mycellios.test`, "password12", "Mobile history");
+  const botId = await createNamedBot(page, "Mico");
+  const { threadId } = await rpc<{ threadId: string }>(page, "development/open", {
+    botId,
+    projectKey: `mico:${botId}`,
+    taskKey: `mico-task:${botId}:touch-title`,
+    title: "Campaign draft",
+  });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.reload();
+  const saves: string[] = [];
+  page.on("request", (request) => {
+    if (request.url().endsWith("/rpc/development/rename")) {
+      saves.push(request.postDataJSON().json.taskThreadId);
+    }
+  });
+  await page.getByRole("button", { name: "Chat tools", exact: true }).tap();
+  const panel = page.getByTestId("chat-tools-panel");
+  await panel.locator("[data-mobile-chat-action]").filter({ hasText: "Conversations" }).tap();
+  const row = page.locator(`[data-mobile-conversation="${threadId}"]`);
+  await row.getByRole("button", { name: /^Actions for/ }).tap();
+  await page.getByRole("menuitem", { name: "Rename conversation", exact: true }).tap();
+  const title = row.getByRole("textbox", { name: "Conversation title" });
+  // Allow the 400 ms focus guard on a closing menu to expire before typing.
+  await page.waitForTimeout(500);
+  await captureScreenshot(page, testInfo, "touch-thread-title");
+  await expect(title).toBeFocused({ timeout: 2000 });
+  await title.fill("Campaign ready");
+  await title.press("Enter");
+  await expect(row).toContainText("Campaign ready");
+  expect(saves).toEqual([threadId]);
 });
 
 test("chat tools can open message search and pins on a narrow touch screen", async ({ page }) => {

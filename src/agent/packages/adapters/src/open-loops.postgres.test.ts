@@ -596,6 +596,47 @@ describePostgres("Open loops (PostgreSQL)", () => {
     }
   });
 
+  it("returns the original manual check for a repeated client request even after another check", async () => {
+    const owner = await provision();
+    expect(await update(owner, { enabled: true })).toEqual({ ok: true });
+    await openQuestion(owner);
+    const press = (clientNonce: string, at: Date) =>
+      runAsTenant(tenant(owner), () =>
+        queueManualOpenLoops(db.prisma, {
+          scope: scopeOf(owner),
+          threadId: owner.threadId,
+          env: on,
+          now: at,
+          clientNonce,
+        }),
+      );
+    const nonce = "routine-mention:trial:one";
+    const concurrent = await Promise.all([press(nonce, now), press(nonce, now)]);
+    const first = concurrent.find((result) => result.ok && result.created);
+    if (!first?.ok || !first.runId) throw new Error("no first check");
+    expect(concurrent).toContainEqual({ ...first, created: false });
+    const [saved] = await checkRuns(owner.botId);
+    expect(saved?.clientNonce).not.toContain(nonce);
+    expect(saved?.clientNonce?.endsWith(":manual")).toBe(true);
+    const end = new Date(now.getTime() + 1_000);
+    await system.run.update({
+      where: { id: first.runId },
+      data: { status: "completed", completedAt: end },
+    });
+    const later = new Date(end.getTime() + OPEN_LOOPS_MANUAL_OVERLAP_MS + 1_000);
+    const second = await press("routine-mention:trial:two", later);
+    if (!second.ok || !second.runId || !second.created) throw new Error("no second check");
+    expect(second.runId).not.toBe(first.runId);
+    expect(await press(nonce, later)).toEqual({ ...first, created: false });
+    await system.run.update({
+      where: { id: second.runId },
+      data: { status: "completed", completedAt: later },
+    });
+    const after = new Date(later.getTime() + OPEN_LOOPS_MANUAL_OVERLAP_MS + 1_000);
+    expect(await press(nonce, after)).toEqual({ ...first, created: false });
+    expect(await checkRuns(owner.botId)).toHaveLength(2);
+  });
+
   it("returns the Run now a press overlaps, also one that ended just before or while the press was read, and never a cancelled one", async () => {
     const owner = await provision();
     expect(await update(owner, { enabled: true })).toEqual({ ok: true });

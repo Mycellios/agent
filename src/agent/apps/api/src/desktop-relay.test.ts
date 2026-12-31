@@ -13,6 +13,8 @@ import { DesktopRelayClient } from "../../desktop/src/desktop-relay.js";
 import { NativeScreenSession } from "../../desktop/src/native-screen-session.js";
 import { DESKTOP_UPCOMING_RUN_LIMIT, parseDesktopUpcoming } from "../../../../contracts/desktop-executor.js";
 import { mountDesktopRelay } from "./desktop-relay.js";
+import { mountCloudAppWorker } from "./cloud-apps.js";
+import { cloudAppClient, type CloudAppWorkerRequest } from "../../../packages/adapters/src/cloud-app-chat.js";
 import { removeProjectFixture } from "./project-fixture-cleanup.js";
 
 const owner = {
@@ -526,7 +528,7 @@ it("says a Mico is working on another PC instead of asking to sign in again", as
   expect(answer.error).toContain("working on another computer");
   expect(answer.error).not.toContain("Sign in");
   close();
-  await running.catch(() => undefined);
+  await Promise.resolve(running).catch(() => undefined);
 });
 
 it("remembers the PC the owner chose for a Mico after the API forgets the binding", async () => {
@@ -1348,3 +1350,81 @@ it("finishes an active conversation exactly once before replacing its relay, the
     await removeProjectFixture(root, "mc-relay-");
   }
 }, 35_000);
+
+it("negotiates app access only for a Windows x64 account and accepts a receipt once on its original channel", async () => {
+  const app = new Hono();
+  const relay = mountDesktopRelay(app, {
+    enabled: true, secret: "test-purpose-secret", ownsBot: async () => true,
+    authenticate: async request => ({ actor: owner, sessionId: request.headers.get("x-session") ?? "signed-in" }),
+  });
+  close = relay;
+  const call = (action: string, body: unknown, headers: Record<string, string> = {}) =>
+    app.request(`/api/desktop-relay/${action}`, { method: "POST",
+      headers: { "x-mycellios-desktop": "1", "content-type": "application/json", ...headers }, body: JSON.stringify(body) });
+  const deviceId = randomUUID(), generation = randomUUID(), channelId = randomUUID();
+  const identity = await (await call("identity", {})).json();
+  const legacy = { deviceId, generation, identity, agentExecution: 1, platform: "windows", deviceName: "Chosen" };
+  expect((await call("account", { ...legacy, cloudApps: 1, arch: "x64" })).status).toBe(409);
+  expect(await (await call("account", legacy)).json()).toMatchObject({ cloudApps: 1 });
+  const stream = await call("channel", { deviceId }, { "x-mycellios-app-channel": channelId, "x-mycellios-app-generation": generation });
+  const reader = stream.body!.getReader();
+  await reader.read();
+  expect(relay.cloudAppDevices(owner)).toEqual([]);
+  const registration = { ...legacy, cloudApps: 1, arch: "x64" };
+  for (const invalid of [{ arch: "arm64" }, { platform: "linux" }, { agentExecution: undefined }, { cloudApps: 2 }])
+    expect((await call("account", { ...registration, ...invalid })).ok).toBe(false);
+  expect((await call("account", registration)).ok).toBe(true);
+  const deviceKey = desktopDeviceKey(deviceId);
+  expect(relay.cloudAppDevices(owner)).toEqual([{ deviceKey, name: "Chosen" }]);
+  const ended = vi.fn();
+  const pending = relay.cloudAppRequest(owner, { userId: owner.userId, spaceId: owner.spaceId, deviceKey,
+    kind: "open", botName: "Mico", deviceName: "Chosen", prompt: "Edit", sessionId: "grant", runId: "run",
+    botId: "test-bot", threadId: "thread", sourceMessageId: "source", expiresAt: Date.now() + 30_000 },
+    new AbortController().signal, ended);
+  const { cloudApps, message, ...route } = JSON.parse(new TextDecoder().decode((await reader.read()).value));
+  expect(route).toMatchObject({ channelId, generation, deviceId });
+  const reply = { ok: true, confirmed: true, data: { active: true } };
+  const receipt = { ...route, reply };
+  expect((await call("cloud-app-result", receipt, { "x-session": "foreign" })).ok).toBe(false);
+  expect((await call("cloud-app-result", { ...receipt, reply: { ...reply, command: "unexpected" } })).ok).toBe(false);
+  expect((await call("cloud-app-result", receipt)).ok).toBe(true);
+  await expect(pending).resolves.toEqual(reply);
+  expect((await call("cloud-app-result", receipt)).status).toBe(409);
+  expect((await call("cloud-app-result", { ...route, end: "revoked" })).ok).toBe(true);
+  expect(ended).toHaveBeenCalledWith("revoked");
+  await reader.cancel();
+});
+
+it("routes a signed worker request only once, without a generic desktop operation or a retry", async () => {
+  const app = new Hono();
+  const secret = randomUUID();
+  const key = desktopRelayKey(secret);
+  const input: CloudAppWorkerRequest = {
+    userId: owner.userId, spaceId: owner.spaceId, botId: "test-bot", runId: "turn",
+    threadId: "main", sourceMessageId: "owner-message", leaseOwner: "worker", leaseFence: 4,
+    action: { op: "read", call: { op: "snapshot", windowId: "w-10" } },
+  };
+  const request = vi.fn(async () => ({ ok: true as const, data: { windowId: "w-10", elements: [] } }));
+  mountCloudAppWorker(app, { request }, secret);
+  const url = "http://api.test/api/desktop-relay/internal/cloud-apps";
+  const signal = new AbortController().signal;
+  let envelope: RequestInit | undefined;
+  const client = cloudAppClient(url, key, async (_url, init) => {
+    envelope = init;
+    return app.request(url, init);
+  });
+  await expect(client(input, signal)).resolves.toMatchObject({ ok: true, data: { windowId: "w-10" } });
+  expect(request).toHaveBeenCalledWith(input, expect.any(AbortSignal));
+  expect((await app.request(url, envelope)).status).toBe(409);
+  const invalid = JSON.stringify({ nonce: randomUUID(), request: input });
+  const time = String(Date.now());
+  expect((await app.request(url, {
+    method: "POST", body: invalid,
+    headers: { "x-desktop-time": time, "x-desktop-signature": signDesktopRelay(key, time, invalid) },
+  })).status).toBe(401);
+  await expect(client({ ...input, action: { op: "read", call: { op: "shell", command: "whoami" } } } as unknown as CloudAppWorkerRequest, signal)).rejects.toThrow();
+  expect(request).toHaveBeenCalledTimes(1);
+  const lost = vi.fn(async () => { throw new Error("lost"); });
+  await expect(cloudAppClient(url, key, lost)(input, signal)).rejects.toThrow("lost");
+  expect(lost).toHaveBeenCalledTimes(1);
+});

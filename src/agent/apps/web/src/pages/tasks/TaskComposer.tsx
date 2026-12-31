@@ -17,7 +17,7 @@ import {
   PopoverTrigger,
   Textarea,
 } from "@mycellios/ui-web";
-import { ArrowUp, ChevronDown, LoaderCircle, Mic, X } from "lucide-react";
+import { ArrowUp, ChevronDown, LoaderCircle, Mic, Paperclip, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { type DictationSnapshot, dictation } from "../../lib/dictation";
 
@@ -114,6 +114,7 @@ export function TaskComposer({
   botId,
   onAgent,
   disabled,
+  agentDisabled = disabled,
   transcribe,
   autoFocus,
   onFiles,
@@ -125,12 +126,15 @@ export function TaskComposer({
   botId: string;
   onAgent: (id: string) => void;
   disabled: boolean;
+  agentDisabled?: boolean;
   transcribe?: boolean;
   autoFocus?: boolean;
   onFiles?: (files: File[]) => void;
 }) {
   const { t } = useLingui();
   const editor = useRef<HTMLTextAreaElement>(null);
+  const picker = useRef<HTMLInputElement>(null);
+  const pickFor = useRef<string | null>(null);
   const [model, setModel] = useState<{
     ready: boolean;
     preparing: boolean;
@@ -144,17 +148,22 @@ export function TaskComposer({
     if (!model?.preparing) return;
     const native = desktopBridge()?.localVoice;
     if (!native) return;
+    let active = true;
     const timer = setInterval(
       () =>
         void native
           .status()
           .then((status) => {
-            if (alive.current) setModel(status.ready ? null : status);
+            const asr = status.models?.asr ?? status;
+            if (active && alive.current) setModel(asr.ready ? null : asr);
           })
           .catch(() => {}),
       1000,
     );
-    return () => clearInterval(timer);
+    return () => {
+      active = false;
+      clearInterval(timer);
+    };
   }, [model?.preparing]);
   useEffect(() => {
     alive.current = true;
@@ -164,6 +173,7 @@ export function TaskComposer({
   }, []);
   const [speech, setSpeech] = useState<DictationSnapshot>({ status: "idle", transcript: "" }),
     [recording, setRecording] = useState(false);
+  const capture = useRef(0);
   const owns = useRef(false),
     sendOnFinish = useRef(false),
     latest = useRef({ value, onChange, onSubmit });
@@ -190,14 +200,24 @@ export function TaskComposer({
       }),
     [],
   );
-  useEffect(
-    () => () => {
-      if (owns.current) dictation.stop("cancel");
-    },
-    [],
-  );
+  // Never start or finish a recording for a task that has since changed owner or closed.
+  useEffect(() => {
+    setRecording(false);
+    setModel(null);
+    setSpeech({ status: "idle", transcript: "" });
+    return () => {
+      capture.current++;
+      pickFor.current = null;
+      sendOnFinish.current = false;
+      if (owns.current) {
+        owns.current = false;
+        dictation.stop("cancel");
+      }
+    };
+  }, [botId, disabled]);
   function stop(cancel: boolean) {
     if (cancel) {
+      capture.current++;
       sendOnFinish.current = false;
       owns.current = false;
       setRecording(false);
@@ -205,19 +225,20 @@ export function TaskComposer({
     } else dictation.submitHold();
   }
   async function listen() {
-    if (disabled || recording) return;
+    if (disabled || recording || owns.current) return;
+    const own = ++capture.current;
     const native = desktopBridge()?.localVoice;
     if (native && !getGeneralPreferences().networkTranscriptionAccount) {
       try {
         const fullStatus = await native.status();
         const status = fullStatus.models?.asr ?? fullStatus;
-        if (!alive.current) return;
+        if (!alive.current || capture.current !== own) return;
         if (!status.ready) {
           setModel(status);
           return;
         }
       } catch {
-        if (alive.current)
+        if (alive.current && capture.current === own)
           setSpeech({
             status: "idle",
             transcript: "",
@@ -226,7 +247,7 @@ export function TaskComposer({
         return;
       }
     }
-    if (!alive.current) return;
+    if (!alive.current || capture.current !== own) return;
     owns.current = true;
     setRecording(true);
     setSpeech({ status: "listening", transcript: "" });
@@ -236,6 +257,8 @@ export function TaskComposer({
       mode: "hold",
       transcribe,
       onFinal: (text) => {
+        if (!alive.current || capture.current !== own) return;
+        capture.current++;
         const next = [latest.current.value, text].filter(Boolean).join(" ");
         latest.current.onChange(next);
         if (sendOnFinish.current) latest.current.onSubmit(next);
@@ -246,28 +269,19 @@ export function TaskComposer({
   }
   async function prepareVoice() {
     const native = desktopBridge()?.localVoice;
-    if (!native || preparing.current) return;
+    if (!native || preparing.current || disabled) return;
+    const own = ++capture.current;
     preparing.current = true;
     setModel({ ready: false, preparing: true, downloaded: 0, total: 0 });
-    const timer = setInterval(
-      () =>
-        void native
-          .status()
-          .then((status) => {
-            if (alive.current) setModel(status.models?.asr ?? status);
-          })
-          .catch(() => {}),
-      1000,
-    );
     try {
       if (native.prepareModel) await native.prepareModel("asr");
       else await native.prepare();
-      if (alive.current) {
+      if (alive.current && capture.current === own) {
         setModel(null);
         await listen();
       }
     } catch {
-      if (alive.current)
+      if (alive.current && capture.current === own)
         setModel({
           ready: false,
           preparing: false,
@@ -277,9 +291,13 @@ export function TaskComposer({
         });
     } finally {
       preparing.current = false;
-      clearInterval(timer);
     }
   }
+  const target = bots.find((bot) => bot.id === botId)?.name;
+  const canPick = Boolean(
+    target && !disabled && !recording && speech.status === "idle" && !model?.preparing,
+  );
+  const uploadLabel = target ? t`Upload files to ${target}` : t`Attach files`;
   return (
     <form
       className="rk-task-composer"
@@ -292,12 +310,12 @@ export function TaskComposer({
         } else onSubmit();
       }}
       onDragOver={(event) => {
-        if (!disabled && onFiles && event.dataTransfer.types.includes("Files")) event.preventDefault();
+        if (onFiles && event.dataTransfer.types.includes("Files")) event.preventDefault();
       }}
       onDrop={(event) => {
-        if (!disabled && onFiles && event.dataTransfer.files.length) {
+        if (onFiles && event.dataTransfer.files.length) {
           event.preventDefault();
-          onFiles(Array.from(event.dataTransfer.files));
+          if (canPick) onFiles(Array.from(event.dataTransfer.files));
         }
       }}
     >
@@ -334,9 +352,9 @@ export function TaskComposer({
             }
           }}
           onPaste={(event) => {
-            if (!disabled && onFiles && event.clipboardData.files.length) {
+            if (onFiles && event.clipboardData.files.length) {
               event.preventDefault();
-              onFiles(Array.from(event.clipboardData.files));
+              if (canPick) onFiles(Array.from(event.clipboardData.files));
             }
           }}
         />
@@ -346,10 +364,44 @@ export function TaskComposer({
           bots={bots}
           botId={botId}
           onChange={onAgent}
-          disabled={disabled || recording}
+          disabled={agentDisabled || recording}
         />
-        <div className="ms-auto flex items-center gap-1.5">
+        <div className="ms-auto flex shrink-0 items-center gap-1.5">
+          {onFiles ? (
+            <>
+              <input
+                ref={picker}
+                type="file"
+                hidden
+                multiple
+                disabled={!canPick}
+                onChange={(event) => {
+                  const files = Array.from(event.currentTarget.files ?? []);
+                  event.currentTarget.value = "";
+                  const owner = pickFor.current;
+                  pickFor.current = null;
+                  if (canPick && owner === botId && files.length) onFiles(files);
+                }}
+              />
+              <Button
+                type="button"
+                size="icon-sm"
+                variant="ghost"
+                className="rk-task-upload"
+                aria-label={uploadLabel}
+                title={uploadLabel}
+                disabled={!canPick}
+                onClick={() => {
+                  pickFor.current = botId;
+                  picker.current?.click();
+                }}
+              >
+                <Paperclip size={15} />
+              </Button>
+            </>
+          ) : null}
           <Button
+            type="button"
             size="icon-sm"
             variant="ghost"
             className="rk-task-mic"
@@ -398,6 +450,7 @@ export function TaskComposer({
               type="button"
               variant="ghost"
               size="xs"
+              disabled={disabled}
               onClick={() => void prepareVoice()}
             >{t`Prepare local voice`}</Button>
           )}

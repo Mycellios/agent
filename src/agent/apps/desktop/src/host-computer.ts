@@ -229,6 +229,7 @@ export async function prepareHostComputer(
       await setPasswords(false);
       await setT3(false);
     },
+    acquireCloudApps: server.acquireCloudApps,
     appControl: () => ({ available: server.appControlAvailable(), enabled: appControlOn && allowed }),
     async setAppControl(value: boolean) {
       if (value && (!allowed || !server.appControlAvailable()))

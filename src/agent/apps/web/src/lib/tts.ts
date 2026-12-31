@@ -1,3 +1,4 @@
+import { t } from "@lingui/core/macro";
 import { desktopBridge } from "./desktop";
 import { getGeneralPreferences } from "./general-preferences";
 import type { SettingsScope } from "@mycellios/contracts";
@@ -20,6 +21,8 @@ export interface SpeechSnapshot {
 
 interface SpeakOptions {
   speed?: number;
+  /** Chat narration is cancellable independently of the call or preview sharing this speaker. */
+  readReply?: boolean;
   /** Explicit manual playback using an installed device voice. No server request. */
   browser?: boolean;
   spaceId?: string | null;
@@ -35,6 +38,8 @@ interface SpeakOptions {
   /** A prefetched sentence and its continuation may play once the chat confirms the reply. */
   confirmOpening?: Promise<VoiceOpeningConfirmation>;
   prefetchFollowups?: boolean;
+  /** Only natural completion reports the actual words played. A silent stop is not a receipt. */
+  onPlayed?: (text: string) => void;
 }
 
 type TtsErrorBody = { error?: string; code?: string };
@@ -70,6 +75,7 @@ export class Speaker {
   private localContext?: AudioContext;
   private finishLocal?: () => void;
   private localActive = false;
+  private readingReply = false;
   private snapshot: SpeechSnapshot = IDLE;
   private watchers = new Set<(s: SpeechSnapshot) => void>();
   private token = 0;
@@ -102,7 +108,16 @@ export class Speaker {
     return messageId ? this.snapshot.messageId === messageId : true;
   }
 
+  get readingMessageId() {
+    return this.readingReply ? this.snapshot.messageId : undefined;
+  }
+
+  stopReading() {
+    if (this.readingMessageId) this.stop();
+  }
+
   stop() {
+    this.readingReply = false;
     this.token += 1;
     this.finishLocal?.(); this.finishLocal = undefined;
     void this.localContext?.close().catch(() => {}); this.localContext = undefined;
@@ -137,6 +152,7 @@ export class Speaker {
   /** Resolves with this request's failure text; stopping or superseding it resolves with none. */
   async speak(text: string, opts: SpeakOptions = {}): Promise<string | undefined> {
     this.stop();
+    this.readingReply = Boolean(opts.readReply);
     const network = opts.networkLanguage !== undefined;
     const prefetchFollowups = network && opts.networkProvider === "antseed" && opts.prefetchFollowups;
     if (!network && (opts.browser || getGeneralPreferences().speechEngine === "device")) return this.speakBrowser(text, opts);
@@ -176,7 +192,10 @@ export class Speaker {
     let next: Promise<Rendered> | null = render(utterances[0] ?? "");
     for (let i = 0; i < utterances.length; i += 1) {
       const current = next;
-      next = !network && i + 1 < utterances.length ? render(utterances[i + 1] ?? "") : null;
+      next =
+        !network && !opts.readReply && i + 1 < utterances.length
+          ? render(utterances[i + 1] ?? "")
+          : null;
       if (!current) break;
       const rendered = await current;
       if ("error" in rendered) {
@@ -213,8 +232,9 @@ export class Speaker {
         if (this.request === controller) this.request = null;
         return;
       }
+      if (i === utterances.length - 1) opts.onPlayed?.(utterances.join(" "));
       // Other paid voice routes start the next clip only when playback succeeds.
-      if (network && upcoming && !next) next = render(upcoming);
+      if ((network || opts.readReply) && upcoming && !next) next = render(upcoming);
     }
     if (live()) this.set(IDLE);
     if (this.request === controller) this.request = null;
@@ -243,19 +263,23 @@ export class Speaker {
         this.finishLocal = undefined; await context.close().catch(() => {}); this.localContext = undefined;
         if (mine !== this.token) return;
       }
+      if (text) opts.onPlayed?.(text);
       this.set(IDLE);
     } catch (error) { if (mine === this.token) { const failure = errorText(error); this.set({...IDLE,error:failure}); return failure; } }
     finally { if (mine === this.token) { this.localActive = false; void this.localContext?.close().catch(() => {}); this.localContext = undefined; this.finishLocal = undefined; } }
   }
 
   private async speakBrowser(text: string, opts: SpeakOptions): Promise<string | undefined> {
-    if (!browserSpeechAvailable()) return "Read aloud is not available on this device.";
+    if (!browserSpeechAvailable())
+      return t`No device voice is available. You can still read the reply.`;
     const mine = this.token;
     const synth = window.speechSynthesis;
     let available = synth.getVoices();
     // On a cold browser the first read starts loading the installed voices.
     if (!available.length && synth.addEventListener) {
-      await new Promise<void>(resolve => {
+      if (opts.readReply)
+        this.set({ status: "preparing", botId: opts.botId, messageId: opts.messageId });
+      await new Promise<void>((resolve) => {
         const finish = () => {
           clearTimeout(timer);
           synth.removeEventListener("voiceschanged", finish);
@@ -276,7 +300,10 @@ export class Speaker {
     // A chosen reply language wins over a preferred voice in another language; never leave the reply unread.
     const voice = (preferred && (!opts.language || matchesLanguage(preferred)) ? preferred : undefined)
       ?? voices.find(matchesLanguage) ?? preferred ?? voices[0];
-    if (!voice) return "No device voice is available. You can still read the reply.";
+    if (!voice) {
+      if (opts.readReply) this.set(IDLE);
+      return t`No device voice is available. You can still read the reply.`;
+    }
     const utterance = new SpeechSynthesisUtterance(text);
     utterance.voice = voice;
     utterance.rate = opts.speed ?? getGeneralPreferences().speechSpeed;
@@ -295,12 +322,17 @@ export class Speaker {
       };
       const cancel = () => finish();
       this.settleBrowser = cancel;
-      utterance.onend = () => finish();
-      utterance.onerror = () => finish("The device could not read this reply.");
+      utterance.onend = (event) => {
+        // Engines that cannot confirm the end of the text leave approvals on the card.
+        if (!settled && this.token === mine && event?.charIndex >= text.length)
+          opts.onPlayed?.(text);
+        finish();
+      };
+      utterance.onerror = () => finish(t`The device could not read this reply.`);
       try {
         window.speechSynthesis.speak(utterance);
       } catch {
-        finish("The device could not read this reply.");
+        finish(t`The device could not read this reply.`);
       }
     });
   }

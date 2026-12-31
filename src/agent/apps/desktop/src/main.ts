@@ -20,6 +20,9 @@ import { QUICK_ASK_ACCELERATOR, QuickAsk, registerQuickAskShortcut } from "./qui
 import { HostedAppWindows, parseOpenHostedAppArgument, type HostedAppTarget } from "./app-windows.js";
 import { HostedAppsStore, iconFileStem } from "./hosted-app-installs.js";
 import { installHostedAppsIpc, readCover } from "./hosted-apps-ipc.js";
+import { createCloudApps } from "./cloud-app-controller.js";
+import { localCloudAppsUI } from "./cloud-app-consent.js";
+import { startAppOpener } from "./start-apps.js";
 import { installAccountComputerBackground } from "./account-computer-background.js";
 import { installWhatsApp } from "./whatsapp/whatsapp-ipc.js";
 import { installAppsStudio } from "./apps-studio-ipc.js";
@@ -2579,6 +2582,7 @@ app.whenReady().then(async () => {
     return {base,fetch:(url:string,init?:RequestInit)=>nativeSession.fetch(url,{...init,bypassCustomProtocolHandlers:true})};
   };
   if(hostComputer) accountComputer = installAccountComputerBackground({
+    cloudApps: process.platform === "win32" && process.arch === "x64" ? createCloudApps(hostComputer, localCloudAppsUI(), startAppOpener()) : undefined,
     agentExecution: 1,
     nativeScreen: nativeScreen ? 1 : undefined,
     pairedAntseed,

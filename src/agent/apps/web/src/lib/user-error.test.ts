@@ -16,6 +16,14 @@ it.each([
 });
 
 describe("integration errorText", () => {
+  it.each(["This account is no longer connected.", "Accounts changed. Review them again."])(
+    "explains how to recover a changed authorization (%s)",
+    (reason) => {
+      expect(errorText(new Error(reason))).toBe(
+        "The connection changed. Check the account and try again.",
+      );
+    },
+  );
   it("explains server setup without a provider JSON dump", () => {
     expect(errorText(new Error("INTEGRATION_AUTH_SETUP_REQUIRED"))).toBe(
       "This integration needs server setup. Contact the administrator.",
