@@ -183,6 +183,25 @@ try {
   await page.emulateMedia({reducedMotion:'reduce'});
   assert.deepEqual(await motionStates(page,'.login-mico-body, .login-mico-eye, .login-mico-gaze'),[]);
   await page.emulateMedia({reducedMotion:'no-preference'});
+  // "Create account" in the app opens the same page worded for a new visitor.
+  await page.evaluate(()=>sessionStorage.setItem('mycellios.auth.signup',String(Date.now())));
+  await page.reload();
+  await page.getByRole('heading',{name:'Crea tu cuenta',exact:true}).waitFor();
+  assert.equal(await methods.count(),2);
+  assert.equal((await methods.first().textContent()).trim(),'Continuar con correo');
+  for(const [name,width,height,colorScheme] of [['1280',1280,720,'light'],['390',390,844,'light'],['small',320,568,'light'],['dark-390',390,844,'dark'],['dark-1280',1280,720,'dark']]){
+    await page.emulateMedia({colorScheme});
+    await page.setViewportSize({width,height});
+    await assertMethodsLayout(page);
+    await page.screenshot({path:path.join(output,'signup-'+name+'.png')});
+  }
+  await page.emulateMedia({colorScheme:'light'});
+  await page.getByRole('button',{name:'Entra',exact:true}).focus();
+  await page.keyboard.press('Enter');
+  await page.getByRole('heading',{name:'Entra en Mycellios',exact:true}).waitFor();
+  assert.equal(await methods.count(),3);
+  assert.equal(await page.evaluate(()=>sessionStorage.getItem('mycellios.auth.signup')),null);
+  assert.ok(await methods.first().evaluate(node=>node===document.activeElement));
   await page.setViewportSize({width:390,height:844});
   await page.route('**/auth/v1/settings',route=>route.fulfill({json:{}}));
   await page.reload();

@@ -49,7 +49,7 @@ export const NEEDS_YOU_FAILED_LIMIT = 50;
 /** Micos with a raised look, and Micos with forgotten items (one item per Mico). */
 export const NEEDS_YOU_LOOK_LIMIT = 200;
 export const NEEDS_YOU_FORGOTTEN_LIMIT = 200;
-/** A raised look older than this stops being listed; phase 2 pauses unanswered looks before that. */
+/** A raised look older than this stops being listed. */
 export const NEEDS_YOU_RAISED_LOOK_WINDOW_MS = 3 * 24 * 60 * 60 * 1000;
 
 const DAY_MS = 24 * 60 * 60 * 1000;

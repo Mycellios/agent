@@ -20,6 +20,7 @@ import {
   verifyEmailCode,
 } from "./auth";
 import { requireInteractiveLogin, interactiveLoginRequested } from "../lib/dev-pair-reauth";
+import { rememberSignupIntent, signupIntended } from "../lib/signup-intent";
 import { OAuthConsent } from "./OAuthConsent";
 import { mountTurnstile } from "../../../../../contracts/browser-turnstile.mjs";
 import { decideOAuthAuthorization, getOAuthAuthorization, OAuthConsentError, restartExpiredAuthorization } from "./oauth-consent";
@@ -70,6 +71,7 @@ beforeEach(async () => {
   vi.clearAllMocks();
   vi.mocked(mountTurnstile).mockReturnValue(() => {});
   localStorage.clear();
+  sessionStorage.clear();
   window.history.replaceState(
     {},
     "",
@@ -674,4 +676,37 @@ it("offers interactive access instead of restoring an old hosted session for Dev
   expect(decideOAuthAuthorization).not.toHaveBeenCalled();
   expect(host.textContent).toContain("Continue with passkey");
   expect(interactiveLoginRequested()).toBe(false);
+});
+
+it("welcomes a new visitor with the email that creates the account and a way back to sign-in", async () => {
+  vi.mocked(loadAuthConfig).mockResolvedValue({ ...config, emailCodeEnabled: true, turnstileSiteKey: "fixture-site-key" });
+  rememberSignupIntent(true);
+  await render();
+  expect(host.querySelector("h1")?.textContent).toBe("Create your account");
+  expect(host.querySelector(".login-method")?.textContent).toBe("Continue with email");
+  expect(host.textContent).not.toContain("passkey");
+  await click("Sign in");
+  expect(host.querySelector("h1")?.textContent).toBe("Sign in to Mycellios");
+  expect(host.querySelector(".login-method")?.textContent).toBe("Continue with passkey");
+  // jsdom has no passkeys: focus goes to the first method that can be used.
+  expect(document.activeElement?.textContent).toBe("Continue with email");
+  expect(host.textContent).not.toContain("Already have an account?");
+  expect(signupIntended()).toBe(false);
+});
+
+it("forgets an abandoned registration after ten minutes", () => {
+  const now = vi.spyOn(Date, "now").mockReturnValue(1_000_000);
+  rememberSignupIntent(true);
+  now.mockReturnValue(1_000_000 + 9 * 60_000);
+  expect(signupIntended()).toBe(true);
+  now.mockReturnValue(1_000_000 + 10 * 60_000);
+  expect(signupIntended()).toBe(false);
+  now.mockRestore();
+});
+
+it("does not carry the new-account wording to a later sign-in in the same tab", async () => {
+  vi.mocked(restoreAuthSession).mockResolvedValue(session);
+  rememberSignupIntent(true);
+  await act(async () => root.render(<OAuthConsent />));
+  expect(signupIntended()).toBe(false);
 });
