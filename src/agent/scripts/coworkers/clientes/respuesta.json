@@ -1,0 +1,20 @@
+{
+  "empresa": "hotel",
+  "caso": "hotel_andorra_restaurante",
+  "perfil": "administracion",
+  "responsable": "recepcion",
+  "estado": "pendiente_revision_humana",
+  "fuentes": ["hotel_andorra_restaurante"],
+  "faltan": ["fecha"],
+  "motivo": "La solicitud es para cenar, no para buscar alojamiento. Falta el día.",
+  "siguiente_paso": "Recepción revisa el borrador. Con la fecha podrá valorar si traslada la petición al restaurante.",
+  "borrador": "Gracias por escribirnos. ¿Para qué día les gustaría cenar? Con la fecha, el restaurante podrá comprobar si hay mesa para dos personas a las 20:30.",
+  "categoria": "restaurante.solicitud_mesa",
+  "destino_propuesto": "responsable_restaurante",
+  "comensales": 2,
+  "hora_local": "20:30",
+  "fecha": null,
+  "disponibilidad": null,
+  "precio": null,
+  "reserva": null
+}

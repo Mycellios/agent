@@ -1,0 +1,30 @@
+{
+  "datos": "ficticios",
+  "empresa": "hotel",
+  "caso": "hotel_andorra_restaurante",
+  "perfil": "administracion",
+  "duracion_ms": 1800,
+  "revision_minutos": 3,
+  "usd_hora_revision": 24,
+  "usd_otros": 0.3,
+  "llamadas": [
+    {
+      "id": "intento-1",
+      "inputTokens": 1200,
+      "outputTokens": 160,
+      "totalTokens": 1360,
+      "costSource": "provider-reported",
+      "costUsd": 0.004,
+      "costPending": false
+    },
+    {
+      "id": "intento-2",
+      "inputTokens": 1400,
+      "outputTokens": 300,
+      "totalTokens": 1700,
+      "costSource": "pi-catalog-estimate",
+      "costUsd": 0.0052,
+      "costPending": false
+    }
+  ]
+}

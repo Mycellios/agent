@@ -3771,6 +3771,8 @@
   every step, without a motion control. The node glances opposite to the other two.
   Any focused input suspends the glances; password and code focus also close the
   eyes and suspend the blink. Reduced motion stops everything.
+  "Create account" and "Sign in" share this page. `lib/signup-intent.ts` remembers the
+  choice in the tab's sessionStorage for ten minutes and changes only wording and offered methods.
   Check the standalone bundle with node scripts/verify-hosted-login-ui.mjs.
   Follow `specs/agent-integration-auth/email-code.md` for identity policy, mail
   templates and qualification before enabling it.
