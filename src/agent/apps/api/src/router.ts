@@ -75,6 +75,7 @@ export { HEARTBEAT_MS, SESSION_RECHECK_MS } from "./routes/shared.js";
 export { callMarkerClientNonce } from "./routes/threads.js";
 
 export interface RouterDeps {
+  cloudApps?: import("./cloud-apps.js").CloudAppSessions;
   androidPushConfigured?: boolean;
   androidPushProjectId?: string;
   /** True when a connected desktop host advertises agent execution for this scope. */

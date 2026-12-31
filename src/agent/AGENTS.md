@@ -334,6 +334,30 @@
   host-app-control, executor-readonly-approval and windows-installer tests; unit
   fixtures do not qualify a real installed Desktop session.
 
+- Cloud chat PC control uses the separate, negotiated Desktop account channel in
+  `packages/adapters/src/cloud-app-session.ts`. Keep the pinned Engine inputs
+  untouched. One owner-authored main-chat Pi turn on one explicitly selected
+  Windows x64 PC, with one native consent per session, a visible indicator with
+  Stop and a 30-minute limit. `pc_act` follows the owner's approval settings and
+  the API dispatches only the recorded action, once. Never bind a Mico, route
+  through its general sandbox, grant access to routines or run text from the
+  model. Keep forbidden apps and password values out. `cloud-app-policy.ts` also
+  excludes terminals and browser windows showing Mycellios or a password vault,
+  and the live window is checked again before each action. The durable receipt
+  restores text only. Exercise this path with
+  `node --import tsx scripts/verify-simulated-pc.ts --cloud-apps` and the existing
+  relay and host suites. See `docs/cloud-chat-pc-control.md` for installed QA.
+
+- The offline cloud-chat exercise uses only `FakeSandboxProvider.simulatedPc`.
+  Keep the three application tools scoped to the owner's private interactive
+  text turn and the fixture document. Device consent and one-time chat approval
+  are separate. Invalidate references on Stop, revocation, expiry or disconnect.
+  Never substitute a sandbox, native relay, real file or command for the fixture.
+  Run `node --import tsx scripts/verify-simulated-pc.ts` from `src/agent`.
+  Add `--web` for the native chat exercise or `--verify-web` for Chromium.
+  Keep both on loopback with a disposable account, outside the shipped app.
+  Recovery must refill only the draft, never restore access or resend it.
+
 - Native PC screen sharing (`specs/native-pc-screen/spec.md`) is a human-only
   route for an owned Mico. Negotiate it on the existing account Desktop relay.
   Keep separate native approvals, a single expiring viewer on the PC, an

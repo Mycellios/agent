@@ -10565,3 +10565,63 @@ msgstr "上次执行在保存消息前失败了。"
 #: src/pages/shell/sidebar-header.tsx
 msgid "Workspace navigation"
 msgstr "工作区导航"
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "Checking PC access…"
+msgstr "正在检查电脑访问权限…"
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "Allow control on your PC."
+msgstr "请在你的电脑上允许控制。"
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "Your Mico can use the apps on this PC."
+msgstr "你的 Mico 可以使用这台电脑上的应用。"
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "Expires"
+msgstr "到期时间"
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "Stop not confirmed. Try again."
+msgstr "未确认停止。请重试。"
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "Use apps on a PC"
+msgstr "使用电脑上的应用"
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "Your Mico stays in the cloud and uses the apps on your PC. Allow it there when asked."
+msgstr "你的 Mico 仍在云端运行，并使用你电脑上的应用。出现提示时，请在电脑上允许。"
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "Windows PC"
+msgstr "Windows 电脑"
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "Choose a PC"
+msgstr "选择电脑"
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "No compatible Windows PC is connected."
+msgstr "没有连接兼容的 Windows 电脑。"
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "PC unavailable or request unconfirmed. Check chat and choose a PC again."
+msgstr "电脑不可用或请求未确认。请检查聊天并重新选择电脑。"
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "What should it do?"
+msgstr "需要它做什么？"
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "PC access ended"
+msgstr "电脑访问已结束"
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "Restore request as draft"
+msgstr "将请求恢复为草稿"
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "Send request"
+msgstr "发送请求"

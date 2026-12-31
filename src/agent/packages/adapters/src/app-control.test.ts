@@ -3,7 +3,9 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { actionResult, appControlInvocation, appControlRequest, boundedTreeResult, failureResult, forbiddenApp } from "./app-control.js";
+import { forbiddenCloudApp, forbiddenCloudKeys } from "./cloud-app-policy.js";
 import { AppControlRunner, type AppControlExec } from "./app-control-runner.js";
+import { SimulatedPc } from "./simulated-pc.js";
 
 const REF = "@s34h3jfj94wwtx:e1";
 
@@ -108,6 +110,53 @@ describe("app control runner", () => {
   });
 });
 
+describe("cloud Mico limits", () => {
+  it("adds terminals, Windows Security and account tabs to the shared exclusions", () => {
+    for (const app of ["cmd.exe", "PowerShell.EXE", "pwsh.exe", "WindowsTerminal.exe", "Símbolo del sistema", "Windows PowerShell", "Terminal",
+      "Microsoft.WindowsTerminal_8wekyb3d8bbwe!App", "Microsoft.SecHealthUI_8wekyb3d8bbwe!SecHealthUI", "SecHealthUI.exe", "regedit.exe", "Taskmgr.exe", "1Password.exe", "RoboForm.exe", "RoboTaskBarIcon.exe", "",
+      "ConEmu64.exe", "Tabby.exe", "Hyper.exe", "putty.exe", "Ubuntu.exe", "Windows Terminal", "ｃｍｄ.exe", "NordPass.exe", "Proton Pass"])
+      expect([app, forbiddenCloudApp(app)]).toEqual([app, true]);
+    for (const [app, title] of [["chrome.exe", "Mycellios - Google Chrome"], ["msedge.exe", "(3) Mycellios"], ["firefox.exe", "Bitwarden Web Vault"],
+      ["chrome.exe", "Gestor de contraseñas de Google"], ["ApplicationFrameHost.exe", "Seguridad de Windows"],
+      ["chrome.exe", "Agentes | Mycellios - Google Chrome"], ["browser.exe", "Mycellios"], ["chrome.exe", "Mycellios/agent: código"], ["whale.exe", "Mycellios"], ["msedge.exe", "Contraseñas"], ["chrome.exe", "Proton Pass"]])
+      expect([title, forbiddenCloudApp(app, title)]).toEqual([title, true]);
+    for (const [app, title] of [["WINWORD.EXE", "Mycellios plan.docx - Word"], ["explorer.exe", "Documentos"],
+      ["EXCEL.EXE", "Libro1"], ["chrome.exe", "Correo"], ["Calculadora", undefined]])
+      expect([title, forbiddenCloudApp(app, title)]).toEqual([title, false]);
+    for (const keys of ["win", "win+s", "ctrl+meta+x", "command", "ctrl+escape", "ctrl+alt+escape", " Ctrl + Esc "]) expect(forbiddenCloudKeys(keys)).toBe(true);
+    for (const keys of ["ctrl+s", "return", "alt+f", "escape"]) expect(forbiddenCloudKeys(keys)).toBe(false);
+  });
+
+  it("checks the live window again before acting, without changing local Micos", async () => {
+    const signal = new AbortController().signal;
+    const bytes = new TextEncoder().encode("b");
+    let open = [{ id: "w-1", app_name: "chrome.exe", title: "Correo" }];
+    const exec = vi.fn<AppControlExec>(async (_file, argv) => JSON.stringify(argv[0] === "list-windows" ? { ok: true, data: open }
+      : argv[0] === "snapshot" ? { ok: true, data: { app: "chrome.exe", snapshot_id: "s34h3jfj94wwtx", tree: {} } }
+      : { ok: true, data: { disposition: { delivery: "delivered_verified" }, details: {} } }));
+    const instance = new AppControlRunner({ binary: "b", stateDir: "s", sha256: createHash("sha256").update(bytes).digest("hex"), exec, readBinary: async () => bytes });
+    const click = { op: "act", ref: REF, action: "click" } as const;
+    const clicks = () => exec.mock.calls.filter(([, argv]) => argv[0] === "click").length;
+    await instance.run({ op: "snapshot", windowId: "w-1" }, signal, forbiddenCloudApp);
+    expect(await instance.run(click, signal, forbiddenCloudApp)).toMatchObject({ ok: true });
+    open = [{ id: "w-1", app_name: "chrome.exe", title: "Mycellios - Google Chrome" }];
+    expect(await instance.run(click, signal, forbiddenCloudApp)).toMatchObject({ code: "APP_NOT_ALLOWED" });
+    expect(await instance.run({ op: "windows" }, signal, forbiddenCloudApp)).toMatchObject({ data: [] });
+    expect(await instance.restore("w-1", signal, forbiddenCloudApp)).toMatchObject({ code: "APP_NOT_ALLOWED" });
+    open = [];
+    expect(await instance.run(click, signal, forbiddenCloudApp)).toMatchObject({ code: "WINDOW_NOT_FOUND" });
+    expect(clicks()).toBe(1);
+    const calls = exec.mock.calls.length;
+    expect(await instance.run(click, signal)).toMatchObject({ ok: true });
+    expect(exec.mock.calls.length).toBe(calls + 1);
+  });
+
+  it("passes a dashed option as a value, never as a CLI flag", () => {
+    expect(appControlInvocation({ op: "act", ref: REF, action: "select", text: "--help" }).argv).toEqual(["select", REF, "--", "--help"]);
+    expect(appControlInvocation({ op: "act", ref: REF, action: "select", text: "Rojo" }).argv).toEqual(["select", REF, "Rojo"]);
+  });
+});
+
 describe("app control pin", () => {
   it("matches the digest of the locked agent-desktop package", async () => {
     const { readFile } = await import("node:fs/promises");
@@ -116,4 +165,73 @@ describe("app control pin", () => {
     const sidecar = path.resolve(import.meta.dirname, "../../../node_modules/agent-desktop/bin", `${pin.file}.sha256`);
     expect((await readFile(sidecar, "utf8")).trim().split(/\s+/)[0]).toBe(pin.sha256);
   });
+});
+
+describe("offline simulated PC", () => {
+  const scope = { id: "turn", userId: "owner", botId: "bot", spaceId: "space", threadId: "main" };
+  const signal = new AbortController().signal;
+  const snapshot = { op: "snapshot", windowId: "w-1" } as const;
+  function proposal(pc: SimulatedPc) {
+    const result = pc.execute(scope, snapshot, signal);
+    if (!result.ok) throw new Error(result.code);
+    return {
+      op: "act",
+      ref: (result.data as { ref: string }).ref,
+      action: "set_value",
+      text: "Cambio",
+    } as const;
+  }
+
+  it("requires device confirmation and one current ref, then reads back exactly one edit", () => {
+    const pc = new SimulatedPc(scope);
+    const other = { ...scope, userId: "visitor" };
+    expect(pc.confirm(other)).toBe(false);
+    for (const ttl of [0, -1, Number.NaN, 300_001]) expect(pc.confirm(scope, ttl)).toBe(false);
+    expect(pc.execute(scope, snapshot, signal)).toMatchObject({ ok: false, code: "pending" });
+    pc.confirm(scope);
+    expect(pc.execute(other, snapshot, signal)).toMatchObject({ ok: false, code: "wrong_scope" });
+    expect(pc.execute({ ...scope, id: "another-turn" }, snapshot, signal)).toMatchObject({
+      ok: false,
+      code: "wrong_turn",
+    });
+    const old = proposal(pc);
+    const edit = proposal(pc);
+    expect(pc.execute(scope, old, signal)).toMatchObject({ code: "stale_ref" });
+    expect(pc.execute(scope, edit, AbortSignal.abort())).toMatchObject({ code: "aborted" });
+    expect(pc.execute(scope, { ...edit, action: "click" }, signal)).toMatchObject({ ok: false });
+    expect(pc.execute(scope, { ...edit, text: "é".repeat(8193) }, signal)).toMatchObject({
+      ok: false,
+    });
+    expect(pc.execute(scope, edit, signal)).toMatchObject({
+      simulated: true,
+      ok: true,
+      confirmed: true,
+    });
+    expect(pc.execute(scope, edit, signal)).toMatchObject({ code: "stale_ref" });
+    expect(pc.readDocument()).toEqual({ text: "Cambio", version: 2 });
+  });
+
+  it.each(["stop", "revoke", "disconnect", "expiry"] as const)(
+    "invalidates approval on %s",
+    (reason) => {
+      let now = 0;
+      const pc = new SimulatedPc(scope, () => now);
+      pc.confirm(scope, 5);
+      const edit = proposal(pc);
+      if (reason === "expiry") now = 5;
+      else pc[reason]();
+      expect(pc.execute(scope, edit, signal)).toMatchObject({ ok: false });
+      if (reason === "disconnect") {
+        expect(pc.confirm(scope)).toBe(false);
+        pc.reconnect();
+        expect(pc.execute(scope, snapshot, signal)).toMatchObject({ code: "pending" });
+      }
+      expect(pc.confirm(scope)).toBe(true);
+      expect(pc.execute(scope, edit, signal)).toMatchObject({ code: "stale_ref" });
+      expect(pc.readDocument()).toEqual({
+        text: "Reunión de equipo · jueves a las 09:00",
+        version: 1,
+      });
+    },
+  );
 });

@@ -10368,3 +10368,63 @@ msgstr "पिछला प्रयास कोई संदेश सहे�
 #: src/pages/shell/sidebar-header.tsx
 msgid "Workspace navigation"
 msgstr "वर्कस्पेस में नेविगेशन"
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "Checking PC access…"
+msgstr "पीसी का ऐक्सेस जाँचा जा रहा है…"
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "Allow control on your PC."
+msgstr "अपने PC पर नियंत्रण की अनुमति दें।"
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "Your Mico can use the apps on this PC."
+msgstr "आपका Mico इस PC के ऐप्स का उपयोग कर सकता है।"
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "Expires"
+msgstr "समाप्ति समय"
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "Stop not confirmed. Try again."
+msgstr "रुकने की पुष्टि नहीं हुई। फिर कोशिश करें।"
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "Use apps on a PC"
+msgstr "पीसी के ऐप इस्तेमाल करें"
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "Your Mico stays in the cloud and uses the apps on your PC. Allow it there when asked."
+msgstr "आपका Mico क्लाउड में रहता है और आपके PC के ऐप्स का उपयोग करता है। पूछे जाने पर वहाँ अनुमति दें।"
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "Windows PC"
+msgstr "Windows पीसी"
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "Choose a PC"
+msgstr "पीसी चुनें"
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "No compatible Windows PC is connected."
+msgstr "कोई संगत Windows पीसी कनेक्ट नहीं है।"
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "PC unavailable or request unconfirmed. Check chat and choose a PC again."
+msgstr "पीसी उपलब्ध नहीं है या अनुरोध की पुष्टि नहीं हुई है। चैट देखें और फिर से पीसी चुनें।"
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "What should it do?"
+msgstr "इसे क्या करना है?"
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "PC access ended"
+msgstr "पीसी का ऐक्सेस समाप्त हुआ"
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "Restore request as draft"
+msgstr "अनुरोध को ड्राफ़्ट में वापस लाएँ"
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "Send request"
+msgstr "अनुरोध भेजें"
