@@ -14,6 +14,7 @@ const row = (id = "linked") => ({
   displayName: "Twitter",
   status: "connected",
   createdAt: new Date("2026-11-04T10:00:00Z"),
+  updatedAt: new Date("2026-11-04T10:00:01Z"),
   metadata: { accessToken: "fixture-secret" },
 });
 
@@ -37,6 +38,22 @@ it("scopes both reads to the owner and selected app and projects no secrets or r
   expect(rows[0]?.identity).toEqual({ label: "@forest_fixture" });
   expect(JSON.stringify(rows)).not.toContain("fixture-secret");
   expect(JSON.stringify(rows)).not.toContain("remote-linked");
+});
+
+it("does not bind an old identity to a later grant using the same provider reference", async () => {
+  const original = row();
+  const replaced = { ...original, updatedAt: new Date(original.updatedAt.getTime() + 1000) };
+  const stale = fixture([original], [replaced]);
+  const fresh = fixture([replaced]);
+  const old = fixture([original]);
+  const read = ({ prisma, provider }: ReturnType<typeof fixture>) =>
+    connectionAccountDetails(prisma, owner, input, provider, context);
+  const [seen] = await read(stale);
+  expect(seen?.identity).toBeNull();
+  expect(seen?.revokeRevision).toHaveLength(64);
+  expect(seen?.revokeRevision).toBe((await read(fresh))[0]?.revokeRevision);
+  expect(seen?.revokeRevision).not.toBe((await read(old))[0]?.revokeRevision);
+  expect(stale.findMany).toHaveBeenCalledTimes(2);
 });
 
 it("keeps pending attempts separate from confirmed account identities", async () => {

@@ -61,14 +61,16 @@ export function CallCard({ onSettings }: { onSettings: () => void }) {
       : call.phase === "thinking"
         ? t`Thinking`
         : call.muted
-          ? t`Muted`
-          : t`Listening`;
+          ? t`Microphone off`
+          : call.openingMicrophone
+            ? t`Connecting…`
+            : t`Listening`;
   return (
     <div
       data-testid="call-view"
       role="dialog"
       aria-label={t`Call with ${call.botName}`}
-      className="fixed inset-0 z-50 flex flex-col bg-background px-5 pt-[max(env(safe-area-inset-top),12px)] pb-[max(env(safe-area-inset-bottom),24px)] md:inset-auto md:end-4 md:top-16 md:w-[360px] md:rounded-[22px] md:border md:border-border md:bg-card md:px-4 md:pt-2 md:pb-5 md:shadow-lg"
+      className="fixed inset-0 z-50 flex max-h-dvh flex-col overflow-y-auto bg-background md:max-h-[calc(100dvh-5rem)] px-5 pt-[max(env(safe-area-inset-top),12px)] pb-[max(env(safe-area-inset-bottom),24px)] md:inset-auto md:end-4 md:top-16 md:w-[360px] md:rounded-[22px] md:border md:border-border md:bg-card md:px-4 md:pt-2 md:pb-5 md:shadow-lg"
     >
       <div className="flex items-center gap-1">
         <Button
@@ -114,14 +116,17 @@ export function CallCard({ onSettings }: { onSettings: () => void }) {
           {ringing ? (
             <span
               aria-hidden="true"
-              className="absolute inset-0 animate-ping rounded-full border-2"
+              className="absolute inset-0 animate-ping rounded-full border-2 motion-reduce:animate-none"
               style={{ borderColor: defaultBotAvatarValue(call.botColor) }}
             />
           ) : null}
           <BotAvatar color={call.botColor} identity={call.botId} size={96} />
         </button>
         <div className="flex flex-col items-center gap-1 text-center">
-          <span className="text-2xl font-semibold text-foreground md:text-xl" dir="auto">
+          <span
+            className="text-2xl font-semibold text-foreground [overflow-wrap:anywhere] md:text-xl"
+            dir="auto"
+          >
             {call.botName}
           </span>
           <span
@@ -138,13 +143,13 @@ export function CallCard({ onSettings }: { onSettings: () => void }) {
             )}
           </span>
         </div>
-        {!ringing ? (
+        {!ringing && !call.muted && !call.openingMicrophone ? (
           <div className="flex h-7 items-center gap-[4px]" aria-hidden="true">
             {BARS.map((height, index) => (
               <span
                 key={`bar-${index + 1}`}
                 className={cn(
-                  "w-1 rounded-full",
+                  "w-1 rounded-full motion-reduce:animate-none",
                   call.phase === "speaking"
                     ? "animate-pulse bg-foreground"
                     : "animate-pulse bg-muted-foreground/50",
@@ -186,12 +191,21 @@ export function CallCard({ onSettings }: { onSettings: () => void }) {
         </p>
       ) : null}
 
-      <div className="flex items-center justify-center gap-3">
+      {call.microphoneError && (
+        <p
+          role="alert"
+          className="mb-4 text-center text-sm text-destructive [overflow-wrap:anywhere]"
+        >
+          {call.microphoneError}
+        </p>
+      )}
+      <div className="flex shrink-0 items-center justify-center gap-3">
         <Button
           variant={call.muted ? "default" : "secondary"}
           size="icon-lg"
           className="size-14 rounded-full md:size-12"
-          aria-label={call.muted ? t`Unmute` : t`Mute`}
+          aria-label={call.muted ? t`Turn microphone on` : t`Mute microphone`}
+          title={call.muted ? t`Turn microphone on` : t`Mute microphone`}
           aria-pressed={call.muted}
           onClick={toggleMute}
         >
@@ -222,9 +236,10 @@ export function CallReturnBar() {
       type="button"
       data-testid="call-return-bar"
       onClick={() => setCallMinimized(false)}
-      className="app-no-drag flex min-h-10 w-full shrink-0 items-center justify-center gap-1.5 bg-success px-3 text-sm font-medium text-background"
+      className="app-no-drag flex min-h-11 w-full shrink-0 items-center justify-center gap-1.5 bg-success px-3 text-sm font-medium text-background"
     >
-      <span dir="auto">{t`Return to call with ${call.botName}`}</span>
+      {call.muted && <MicOff className="size-4 shrink-0" aria-label={t`Microphone off`} />}
+      <span className="truncate" dir="auto">{t`Return to call with ${call.botName}`}</span>
       <span className="ms-1 tabular-nums">
         {call.phase === "ringing" ? t`Calling…` : callClock(elapsed)}
       </span>

@@ -19,14 +19,18 @@ const audio = vi.hoisted(() => ({
   mode: vi.fn(async () => undefined as void),
   prepare: vi.fn(async () => undefined as void),
   record: vi.fn(),
+  status: vi.fn(() => ({ isRecording: true, mediaServicesDidReset: false, metering: -60 })),
+  delete: vi.fn(),
   release: vi.fn(),
 }));
 vi.mock("expo-audio", () => ({
   AudioModule: {
     requestRecordingPermissionsAsync: audio.permission,
     AudioRecorder: class {
+      uri = "file:///call.m4a";
       prepareToRecordAsync = audio.prepare;
       record = audio.record;
+      getStatus = audio.status;
       stop = async () => undefined;
       release = audio.release;
     },
@@ -35,7 +39,13 @@ vi.mock("expo-audio", () => ({
   setAudioModeAsync: audio.mode,
 }));
 vi.mock("./monitoring", () => ({ reportMobileError: vi.fn() }));
-vi.mock("expo-file-system", () => ({ File: class {}, Paths: {} }));
+vi.mock("expo-file-system", () => ({
+  File: class {
+    base64 = async () => "yes";
+    delete = audio.delete;
+  },
+  Paths: {},
+}));
 vi.mock("./voice", () => ({ speakText: vi.fn() }));
 vi.mock("./call-sounds", () => ({ playCallCue: vi.fn() }));
 vi.mock("./api", () => ({
@@ -143,6 +153,24 @@ function fakes(opts: { onDevice?: boolean } = {}) {
 afterEach(() => endCall());
 
 describe("mobile call session", () => {
+  it("waits for unmute after the fallback recorder is denied microphone access", async () => {
+    const fake = fakes();
+    const { record: _record, ...overrides } = fake.deps;
+    vi.clearAllMocks();
+    audio.permission.mockResolvedValueOnce({ granted: false });
+    startCall({ botId: "bot-1", botName: "Ada" }, overrides);
+    await vi.waitFor(() => expect(getSnapshot()?.muted).toBe(true));
+    expect(audio.permission).toHaveBeenCalledOnce();
+    expect(audio.record).not.toHaveBeenCalled();
+    expect(fake.send).not.toHaveBeenCalled();
+
+    toggleMute();
+    await vi.waitFor(() => expect(audio.record).toHaveBeenCalledOnce());
+    expect(audio.permission).toHaveBeenCalledTimes(2);
+    endCall();
+    await flush();
+  });
+
   it.each(["permission", "mode", "prepare"] as const)(
     "never starts the fallback microphone after hang-up during %s", async stage => {
       const gate = deferred<void>();
@@ -1070,6 +1098,7 @@ describe("mobile call recognition recovery", () => {
   async function greetedCall(transcribe = false, startThrows = false) {
     const listeners = new Map<string, (payload: never) => void>();
     const start = vi.fn();
+    const requestPermissionsAsync = vi.fn(async () => ({ granted: true }));
     if (startThrows)
       start.mockImplementationOnce(() => {
         throw new Error("recognizer unavailable");
@@ -1079,7 +1108,7 @@ describe("mobile call recognition recovery", () => {
       stop: vi.fn(),
       abort: vi.fn(),
       isRecognitionAvailable: () => true,
-      requestPermissionsAsync: async () => ({ granted: true }),
+      requestPermissionsAsync,
       addListener: (event, listener) => {
         listeners.set(event, listener as (payload: never) => void);
         return { remove: () => void listeners.delete(event) };
@@ -1096,6 +1125,7 @@ describe("mobile call recognition recovery", () => {
     return {
       ...fake,
       start,
+      requestPermissionsAsync,
       emit: (event: string, payload: unknown = null) => listeners.get(event)?.(payload as never),
     };
   }
@@ -1229,6 +1259,7 @@ describe("mobile call recognition recovery", () => {
 
   it.each(["mute", "hang-up"])("does not re-arm after %s", async (action) => {
     const fake = await greetedCall();
+    fake.emit("result", { isFinal: false, results: [{ transcript: "yes" }] });
     fake.emit("end");
     if (action === "mute") toggleMute();
     else endCall();
@@ -1236,9 +1267,89 @@ describe("mobile call recognition recovery", () => {
     await vi.advanceTimersByTimeAsync(60_000);
     expect(fake.start).toHaveBeenCalledOnce();
     expect(fake.recordings).toHaveLength(0);
+    expect(fake.send).not.toHaveBeenCalled();
   });
 
-  it.each(["not-allowed", "language-not-supported"])(
+  it.each(["not-allowed", "service-not-allowed", "audio-capture", "interrupted", "aborted"])(
+    "discards a partial approval on %s and waits for unmute before fresh speech",
+    async (error) => {
+      const fake = await greetedCall(true);
+      fake.emit("result", { isFinal: false, results: [{ transcript: "yes" }] });
+      expect(getSnapshot()?.heard).toBe("yes");
+      fake.emit("error", { error });
+      fake.emit("result", { isFinal: true, results: [{ transcript: "yes" }] });
+      fake.emit("end");
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(fake.send).not.toHaveBeenCalled();
+      expect(fake.recordings).toHaveLength(0);
+      expect(fake.start).toHaveBeenCalledOnce();
+      expect(getSnapshot()).toMatchObject({
+        muted: true,
+        heard: "",
+        microphoneError: error.endsWith("not-allowed")
+          ? "Allow microphone and speech recognition access in your phone settings."
+          : "Could not hear that.",
+        exchanges: [{ role: "bot", text: "Hello there." }],
+      });
+
+      toggleMute();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(fake.start).toHaveBeenCalledTimes(2);
+      fake.emit("result", { isFinal: false, results: [{ transcript: "status please" }] });
+      await vi.advanceTimersByTimeAsync(ENDPOINT_SILENCE_MS);
+      expect(fake.send).toHaveBeenCalledExactlyOnceWith(
+        "bot-1",
+        "status please",
+        expect.stringMatching(/^call:/),
+      );
+    },
+  );
+
+  it("does not start recording when recognition permission is denied before start", async () => {
+    const fake = await greetedCall(true);
+    toggleMute();
+    fake.requestPermissionsAsync.mockResolvedValueOnce({ granted: false });
+    toggleMute();
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(getSnapshot()?.muted).toBe(true);
+    expect(fake.start).toHaveBeenCalledOnce();
+    expect(fake.recordings).toHaveLength(0);
+    expect(fake.send).not.toHaveBeenCalled();
+    toggleMute();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(fake.start).toHaveBeenCalledTimes(2);
+  });
+
+  it("does not let a late provider probe reopen a denied microphone", async () => {
+    const fake = await greetedCall();
+    fake.emit("error", { error: "not-allowed" });
+    setCallProviderTranscribe(true);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(getSnapshot()?.muted).toBe(true);
+    expect(fake.start).toHaveBeenCalledOnce();
+    expect(fake.recordings).toHaveLength(0);
+    expect(fake.send).not.toHaveBeenCalled();
+  });
+
+  it("stays muted when playback ends after a microphone interruption", async () => {
+    const fake = await greetedCall(true);
+    fake.emit("result", { isFinal: true, results: [{ transcript: "status please" }] });
+    await vi.advanceTimersByTimeAsync(ENDPOINT_SILENCE_MS);
+    fake.replyWith("message-1", "The task is ready.");
+    await vi.advanceTimersByTimeAsync(0);
+    fake.emit("result", { isFinal: false, results: [{ transcript: "actually hang on" }] });
+    fake.emit("error", { error: "interrupted" });
+    await vi.advanceTimersByTimeAsync(INTERIM_BARGE_IN_MS);
+    expect(fake.stopSpeaking).not.toHaveBeenCalled();
+    fake.speeches[1]?.resolve();
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(getSnapshot()).toMatchObject({ phase: "listening", muted: true, heard: "" });
+    expect(fake.recordings).toHaveLength(0);
+    expect(fake.start).toHaveBeenCalledTimes(2);
+    expect(fake.send).toHaveBeenCalledExactlyOnceWith("bot-1", "status please", expect.any(String));
+  });
+
+  it.each(["bad-grammar", "language-not-supported"])(
     "falls back to recording after %s following the greeting",
     async (error) => {
       const fake = await greetedCall(true);
@@ -1267,7 +1378,9 @@ describe("mobile call recognition recovery", () => {
       expect(getSnapshot()).toMatchObject({
         phase: "listening",
         caption:
-          "Allow speech recognition in Settings, or connect ElevenLabs, OpenAI, or Fish Audio.",
+          error === "not-allowed"
+            ? "Allow microphone and speech recognition access in your phone settings."
+            : "Allow speech recognition in Settings, or connect ElevenLabs, OpenAI, or Fish Audio.",
       });
       expect(fake.start).toHaveBeenCalledOnce();
       expect(fake.recordings).toHaveLength(0);
@@ -1283,6 +1396,37 @@ describe("mobile call session on a timer", () => {
   });
 
   const tick = (ms = 0) => vi.advanceTimersByTimeAsync(ms);
+
+  it.each(["silence", "interruption", "reset"])(
+    "submits the recorded clip only on normal silence after speech (%s)",
+    async (event) => {
+      const fake = fakes();
+      const { record: _record, ...overrides } = fake.deps;
+      const transcribe = vi.fn(fake.deps.transcribe);
+      vi.clearAllMocks();
+      audio.status
+        .mockReturnValueOnce({ isRecording: true, mediaServicesDidReset: false, metering: -10 })
+        .mockReturnValueOnce({
+          isRecording: event !== "interruption",
+          mediaServicesDidReset: event === "reset",
+          metering: -60,
+        });
+      startCall({ botId: "bot-1", botName: "Ada" }, { ...overrides, transcribe });
+      await vi.waitFor(() => expect(audio.record).toHaveBeenCalledOnce());
+      await tick(2_000);
+      expect(audio.record).toHaveBeenCalledOnce();
+      expect(audio.release).toHaveBeenCalledOnce();
+      expect(audio.delete).toHaveBeenCalledOnce();
+      if (event === "silence") {
+        expect(transcribe).toHaveBeenCalledOnce();
+        expect(fake.send).toHaveBeenCalledExactlyOnceWith("bot-1", "yes", expect.any(String));
+      } else {
+        expect(getSnapshot()?.muted).toBe(true);
+        expect(transcribe).not.toHaveBeenCalled();
+        expect(fake.send).not.toHaveBeenCalled();
+      }
+    },
+  );
 
   it.each(["Espera", "Cuelga", "¡Adiós!"])(
     "handles %j once while the director speaks, only after final dictation",

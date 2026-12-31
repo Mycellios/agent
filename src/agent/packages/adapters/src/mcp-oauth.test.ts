@@ -1140,15 +1140,15 @@ describe("MCP OAuth", () => {
       });
 
       expect(requests).toContain("POST https://auth.example.test/token");
-      expect(
-        storedPayloads
-          .map((value) => JSON.parse(value))
-          .some((value) => value.oauth?.tokens?.access_token === "access-token"),
-      ).toBe(true);
-      expect(prisma.mcpServer.update).toHaveBeenCalledWith({
-        where: { id: "server-1" },
-        data: { revision: { increment: 1 } },
-      });
+      const issued = storedPayloads.findIndex(
+        (value) => JSON.parse(value).oauth?.tokens?.access_token === "access-token",
+      );
+      expect(issued).toBeGreaterThanOrEqual(0);
+      const changes = tx.mcpServer.update.mock.calls.map(([change]) => change.data);
+      expect(changes.filter((data) => data.revision)).toEqual([
+        { secretId: `secret-${issued + 1}`, revision: { increment: 1 } },
+      ]);
+      expect(prisma.mcpServer.update).not.toHaveBeenCalled();
     },
   );
 
@@ -2354,7 +2354,7 @@ describe("MCP OAuth", () => {
         });
         expect(prisma.mcpServer.update).toHaveBeenCalledWith({
           where: { id: "server-1" },
-          data: { revision: { increment: 1 } },
+          data: { secretId: "session-secret", revision: { increment: 1 } },
         });
       });
 
@@ -2579,7 +2579,7 @@ describe("MCP OAuth", () => {
       oauthCiphertext: "session-first",
       createdAt: new Date(),
     });
-    const prisma = {
+    const tables = {
       mcpServer: {
         findFirst: vi.fn().mockResolvedValue({
           id: "server-1",
@@ -2593,8 +2593,12 @@ describe("MCP OAuth", () => {
         create: vi.fn().mockResolvedValue({}),
         deleteMany: vi.fn().mockResolvedValue({ count: 1 }),
       },
+    };
+    const tx = { ...tables, $queryRaw: vi.fn(), $executeRaw: vi.fn() };
+    const prisma = {
+      ...tables,
       mcpOAuthSession: sessions,
-      $transaction: vi.fn().mockResolvedValue([]),
+      $transaction: vi.fn(async (callback: (client: typeof tx) => unknown) => callback(tx)),
     };
     const secrets = {
       load: vi.fn((ciphertext: string) =>
@@ -2622,7 +2626,7 @@ describe("MCP OAuth", () => {
     expect(new URLSearchParams(tokenRequestBody).get("code_verifier")).toBe("persisted-verifier");
     expect(prisma.mcpServer.update).toHaveBeenCalledWith({
       where: { id: "server-1" },
-      data: { revision: { increment: 1 } },
+      data: { secretId: "secret-2", revision: { increment: 1 } },
     });
   });
 

@@ -26,7 +26,13 @@ it("shows native ChatGPT's real remaining allowance and logo, and navigates on c
   expect(container.querySelector('[role="progressbar"]')?.getAttribute("aria-valuenow")).toBe("92");
   expect(container.querySelector('img[src$="openai-black.svg"]')).not.toBeNull();
   expect(container.textContent).not.toContain("Manage model accounts");
-  act(() => container.querySelector<HTMLButtonElement>('[data-testid="provider-quota-trigger"]')!.click()); expect(usage).toHaveBeenCalledOnce();
+  const quota = container.querySelector<HTMLButtonElement>(
+    '[data-testid="provider-quota-trigger"]',
+  )!;
+  expect(quota.getAttribute("aria-label")).toBe("Usage · Subscription quota");
+  expect(quota.getAttribute("aria-keyshortcuts")).toBe("ArrowDown");
+  act(() => quota.click());
+  expect(usage).toHaveBeenCalledOnce();
 });
 it("asks for the open Mico's own PC usage, and the server's without a Mico", async () => {
   mocks.native.mockResolvedValue(account());

@@ -105,6 +105,80 @@ The disposable OS image is not a portable disk snapshot. System packages install
 
 Docker computers include `uv` for rootless Python CLI installs. Run `uv tool install <package>`; the tool environments, command shims, managed Python versions, and cache stay under the persistent home. This installs Python command-line tools, not system packages such as `apt` dependencies. The image also ships GitHub's `gh` CLI; bots authenticate the CLI through device flow, and gh stores that credential under the persistent home. `pdftotext`, `pandoc`, and `openpyxl` are available to extract text from PDFs, documents, and spreadsheets.
 
+## Controlling a PC from a cloud Mico
+
+A private owner chat can request temporary control of the apps on a chosen
+Windows x64 PC. The Mico stays on its cloud computer. This route uses a
+separate negotiated message on the existing Desktop account channel. It does
+not move the Mico or expose the human screen route. See
+[Cloud chat PC control](cloud-chat-pc-control.md) for the consent flow,
+limits, local integration exercise and installed-Windows checklist.
+
+## Local exercise for a cloud Mico and a simulated PC
+
+From a prepared Agent checkout with the Prisma client generated, run the following in
+`src/agent` with Node 24 as a regular user. Use a private browser window and
+sample text only. The chat composer can keep unsent drafts in browser storage.
+
+```sh
+node --import tsx scripts/verify-simulated-pc.ts --web
+```
+
+Open the printed loopback address on the same development host. The Spanish
+exercise embeds the existing Mico conversation, composer and approval card.
+It uses a disposable local account, the normal chat methods and Pi. The model,
+the PC and its one document are simulated. No model service, cloud desktop,
+enrolled device or personal account is needed. The exercise has two views of
+the same simulation, so it cannot verify a physical device owner's identity.
+
+1. Send the suggested message or replace the text inside `« »`. A single line
+   without these delimiters becomes the literal replacement. Keep it within
+   800 characters. The scripted model does not interpret arbitrary commands.
+2. Choose **Ver PC**. **Rechazar** refuses access. **Permitir acceso** lets the
+   Mico read the example for up to two minutes and propose one change.
+3. Choose **Volver al chat**. Check the proposed text. **Denegar** leaves the
+   document unchanged. **Permitir una vez** applies the change. Use **Ver PC**
+   to compare the new text and version with the original.
+4. To cancel a pending change, use **Detener** in either view or **Revocar
+   acceso** on the simulated PC. The deadline is visible while access is active.
+5. To test recovery, choose **Desconectar** with a proposal pending, then
+   **Volver a conectar**. In the chat, **Retomar** only refills an empty draft.
+   Send it again and repeat both approvals. Reconnection alone never grants
+   access. Only the current local exercise can recover this request.
+
+Stop the exercise with Ctrl+C or let it close after 15 minutes. The launcher
+builds just the development entry in a temporary directory and binds a separate
+loopback listener. It serves only this fixture, with no proxy to other services.
+The normal web build does not include the exercise. Closing the launcher
+discards the temporary database and document.
+
+For an automated check, replace `--web` with `--verify-web` using the project's
+installed Playwright Chromium. The desktop and touch-sized runs share one
+example. They include a real two-minute expiry wait. Screenshots stay under
+the ignored `verify-report/simulated-pc-web/` directory. To use the console
+instead, run the following command.
+
+```sh
+node --import tsx scripts/verify-simulated-pc.ts --interactive
+```
+
+The terminal represents the device owner and shows the pending chat action separately.
+Enter `permitir` at the device prompt to open a two-minute session. Review the exact
+replacement text in the chat. Only `aplicar` approves that edit. Enter `denegar`,
+`stop`, `revocar` or `desconectar` to leave the document unchanged. An expired
+session requires fresh consent and a new document reference. After a disconnect,
+enter `retomar` to retrieve the saved proposal in the same chat. A new message,
+fresh device consent and a new one-time approval are required to apply it.
+
+Omit `--interactive` to exercise the approval races automatically. The check uses the
+application's chat RPCs, Pi, a local model emulator and disposable PostgreSQL with
+row-level security. It compares the document before and after each request and checks
+that the cloud workspace stayed unused. The model responses are scripted. The only
+window is an in-memory example document. The test discards its data when it exits.
+
+This exercise has no account setting, device enrollment or Desktop transport. It
+provides no evidence about an installed desktop, physical input or the relay.
+
 ## Verification
 
 The [agent verification guide](agent-verification.md) also describes a deterministic

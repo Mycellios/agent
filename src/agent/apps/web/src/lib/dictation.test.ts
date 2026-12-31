@@ -1284,6 +1284,62 @@ describe("Dictation web speech", () => {
     dictation.stop();
   });
 
+  it.each(["endpoint", "restart", "hold"] as const)(
+    "discards partial speech and all pending timers on an external abort (%s)",
+    async (scenario) => {
+      vi.useFakeTimers();
+      const dictation = new Dictation();
+      const onFinal = vi.fn();
+      await dictation.listen({
+        mode: scenario === "hold" ? "hold" : "endpoint",
+        transcribe: true,
+        waitForSpeechEnd: true,
+        onFinal,
+      });
+      const rec = instances[0]!;
+      said(rec, "send it");
+      if (scenario === "hold") dictation.submitHold();
+      if (scenario === "restart") {
+        rec.onend?.();
+        rec.onend?.();
+        rec.onend?.();
+      }
+      const starts = rec.start.mock.calls.length;
+      const lateEnd = rec.onend;
+      rec.onerror?.({ error: "aborted" });
+      lateEnd?.();
+      expect(vi.getTimerCount()).toBe(0);
+      await vi.advanceTimersByTimeAsync(5_000);
+      expect(onFinal).not.toHaveBeenCalled();
+      expect(rec.start).toHaveBeenCalledTimes(starts);
+      expect(dictation.state).toMatchObject({
+        status: "idle",
+        transcript: "",
+        error: expect.any(String),
+      });
+      expect(dictation.owns(onFinal)).toBe(false);
+    },
+  );
+
+  it("does not open the recorder if recognition.start rejects microphone permission", async () => {
+    const getUserMedia = vi.fn().mockRejectedValue(new Error("unexpected recorder"));
+    vi.stubGlobal("navigator", { language: "en-US", mediaDevices: { getUserMedia } });
+    vi.stubGlobal("window", {
+      SpeechRecognition: class extends FakeRecognition {
+        constructor() {
+          super();
+          this.start.mockImplementation(() => {
+            throw new DOMException("Denied", "NotAllowedError");
+          });
+        }
+      },
+    });
+    const dictation = new Dictation();
+    await dictation.listen({ mode: "endpoint", transcribe: true, onFinal: vi.fn() });
+    expect(getUserMedia).not.toHaveBeenCalled();
+    expect(dictation.state.error).toContain("permission");
+  });
+
   it("cancels a pending restart when stopped", async () => {
     vi.useFakeTimers();
     const dictation = new Dictation();
@@ -1558,7 +1614,7 @@ describe("Dictation web speech", () => {
     expect(fetchMock).toHaveBeenCalledOnce();
   });
 
-  it("submits retained speech when the microphone fails after fallback", async () => {
+  it.each([false, true])("keeps speech on temporary fallback errors but never after denial (denied %s)", async (denied) => {
     type ResultEvent = {
       resultIndex: number;
       results: ArrayLike<ArrayLike<{ transcript: string }>>;
@@ -1582,7 +1638,8 @@ describe("Dictation web speech", () => {
     vi.stubGlobal("navigator", {
       mediaDevices: {
         getUserMedia: vi.fn(async () => {
-          throw new Error("Microphone denied");
+          if (denied) throw new DOMException("Denied", "NotAllowedError");
+          throw new Error("Microphone unavailable");
         }),
       },
       language: "en-US",
@@ -1598,6 +1655,13 @@ describe("Dictation web speech", () => {
     });
     rec?.onerror?.({ error: "service-not-allowed" });
 
+    if (denied) {
+      await vi.waitFor(() => expect(dictation.state.status).toBe("idle"));
+      expect(dictation.state.transcript).toBe("");
+      expect(dictation.state.error).toContain("Check its permission");
+      expect(onFinal).not.toHaveBeenCalled();
+      return;
+    }
     await vi.waitFor(() => expect(onFinal).toHaveBeenCalledWith("call me later"));
     expect(onFinal).toHaveBeenCalledOnce();
     expect(dictation.state.status).toBe("idle");
@@ -1833,7 +1897,9 @@ describe("Dictation web speech", () => {
     const dictation = new Dictation();
     await dictation.listen({ mode: "hold", transcribe: true, onFinal: () => undefined });
     instances[0]?.onerror?.({ error: "not-allowed" });
-    expect(dictation.state.error).toBe("Dictation failed: not-allowed");
+    expect(dictation.state.error).toBe(
+      "Could not use the microphone. Check its permission and try again.",
+    );
     expect(started).not.toHaveBeenCalled();
 
     const offline = new Dictation();

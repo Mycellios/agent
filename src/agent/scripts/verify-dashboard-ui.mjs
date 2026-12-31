@@ -365,9 +365,35 @@ try {
       await input.evaluate(element => {
         const data = new DataTransfer();
         data.items.add(new File(["Task notes"], "task-notes.txt", { type: "text/plain" }));
+        data.items.add(new File([new Uint8Array(10 * 1024 ** 2 + 1)], "too-big.pdf"));
+        data.items.add(new File(["Project data"], "local.unknown"));
         element.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true }));
       });
       await chat.getByText("task-notes.txt").waitFor();
+      await check(
+        "mixed attachments retain valid files and describe only the skipped file",
+        async () => {
+          const warning = chat.getByRole("status").filter({ hasText: "too-big.pdf" });
+          await warning.waitFor({ timeout: 2500 });
+          assert.equal(
+            await warning.innerText(),
+            "Added 2 of 3. Skipped too-big.pdf (over 10 MiB)",
+          );
+          assert.equal(await input.inputValue(), "Task draft");
+          assert.equal(await page.evaluate(() => window.panelReply), undefined);
+          await chat.getByRole("button", { name: "Remove local.unknown" }).click();
+          await chat.locator('input[type="file"]').setInputFiles({
+            name: "empty.txt",
+            mimeType: "text/plain",
+            buffer: Buffer.alloc(0),
+          });
+          await chat
+            .getByRole("alert")
+            .filter({ hasText: "empty.txt (empty file)" })
+            .waitFor({ timeout: 2500 });
+          assert.equal(await chat.getByText("task-notes.txt").count(), 1);
+        },
+      );
       await input.press("Escape");
       await page.waitForFunction(() => document.activeElement?.closest("[data-panel-id]")?.dataset.panelId === "0");
       await action(1, "Talk to its Mico");
@@ -429,6 +455,25 @@ try {
       await page.evaluate(() => window.streamTurn());
       await ask.press("Enter");
       await chat.getByText("Revisando el boletín…").waitFor();
+      await check("Stop is scoped, single and retryable", async () => {
+        const stop = chat.getByRole("button", { name: "Stop", exact: true });
+        await stop.evaluate((button) => {
+          button.click();
+          button.click();
+        });
+        await page.waitForFunction(() => window.panelStops?.length);
+        assert.equal(await stop.isDisabled(), true);
+        assert.deepEqual(await page.evaluate(() => window.panelStops), [
+          { botId: "mico", taskThreadId: "original" },
+        ]);
+        await page.evaluate(() => window.releasePanelStop());
+        const error = chat.getByTestId("composer-error");
+        await error.waitFor();
+        await stop.press("Enter");
+        await page.waitForFunction(() => window.panelStops.length === 2);
+        await page.evaluate(() => window.releasePanelStop());
+        await error.waitFor({ state: "hidden" });
+      });
       await page.evaluate(() => {
         document.body.dataset.failChatRefresh = "1";
         window.finishTurn();

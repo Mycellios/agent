@@ -47,7 +47,10 @@ export function useMyceliumEyes(
     const lids = element.querySelectorAll<SVGElement>("[data-mycelium-lid]");
     if (!gaze) return;
     const media = window.matchMedia("(prefers-reduced-motion: reduce)");
-    const group = element.closest("[data-avatar-hover],button,a,[role=button],[role=menuitem]") ?? element;
+    // Chromium adds a decorative SVG to the tab order if it handles focus events.
+    // A standalone face can react to the pointer. Only a surrounding control owns focus.
+    const control = element.closest("[data-avatar-hover],button,a,[role=button],[role=menuitem]");
+    const group = control ?? element;
     const phase = (avatarIdentitySeed(identity) % 10000) / 173;
     let visible = typeof IntersectionObserver === "undefined";
     let focused = document.hasFocus();
@@ -93,8 +96,8 @@ export function useMyceliumEyes(
     media.addEventListener("change", sync);
     group.addEventListener("pointerenter", enter);
     group.addEventListener("pointerleave", leave);
-    group.addEventListener("focusin", enter);
-    group.addEventListener("focusout", leave);
+    control?.addEventListener("focusin", enter);
+    control?.addEventListener("focusout", leave);
     sync();
     return () => {
       remove?.(); observer?.disconnect();
@@ -104,8 +107,8 @@ export function useMyceliumEyes(
       media.removeEventListener("change", sync);
       group.removeEventListener("pointerenter", enter);
       group.removeEventListener("pointerleave", leave);
-      group.removeEventListener("focusin", enter);
-      group.removeEventListener("focusout", leave);
+      control?.removeEventListener("focusin", enter);
+      control?.removeEventListener("focusout", leave);
     };
   }, [root, enabled, status, identity]);
 }

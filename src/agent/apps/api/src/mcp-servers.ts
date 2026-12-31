@@ -248,10 +248,26 @@ export function createMcpServers(
   const removeMcpServerInTransaction = async (
     tx: Prisma.TransactionClient,
     actor: Actor,
-    server: { id: string; secretId: string | null },
+    server: { id: string; secretId: string | null; expectedRevision?: number },
   ) => {
     const painted = await dismissMcpServerApprovals(onboardingDeps, actor, server.id, tx);
-    await tx.mcpServer.delete({ where: { id: server.id } });
+    if (server.expectedRevision === undefined) {
+      await tx.mcpServer.delete({ where: { id: server.id } });
+    } else {
+      // A second tab can finish signing in while a stale dialog is closing.
+      // Match the confirmed revision and the credential we are about to delete.
+      const removed = await tx.mcpServer.deleteMany({
+        where: {
+          id: server.id,
+          spaceId: actor.spaceId,
+          userId: actor.userId,
+          revision: server.expectedRevision,
+          secretId: server.secretId,
+        },
+      });
+      if (removed.count !== 1)
+        throw new ORPCError("CONFLICT", { message: "This account is no longer connected." });
+    }
     if (server.secretId) {
       await tx.secret.deleteMany({
         where: {

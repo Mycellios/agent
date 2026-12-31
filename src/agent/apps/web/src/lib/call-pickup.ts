@@ -1,3 +1,5 @@
+import { microphoneAccessDenied } from "./microphone-access.js";
+
 /** Ringback while the call connects: one tone, then a pause, like a phone line. */
 const RINGBACK_HZ = 425;
 const TONE_MS = 1_000;
@@ -11,25 +13,28 @@ const MIN_RING_MS = 2_000;
  * unanswered permission prompt must not strand the call on the ringing
  * screen. The selected voice transport reports capture errors on its card.
  */
-export async function pickUp(signal: AbortSignal, options: { ring?: boolean } = {}): Promise<void> {
+export async function pickUp(
+  signal: AbortSignal,
+  options: { ring?: boolean } = {},
+): Promise<"denied" | undefined> {
   if (signal.aborted) return;
   // An incoming call the user just answered has nothing to ring for: only the microphone.
   if (options.ring === false) {
-    await microphoneReady(signal);
-    return;
+    return microphoneReady(signal);
   }
   const tone = startRingback();
   signal.addEventListener("abort", tone.stop, { once: true });
   if (signal.aborted) tone.stop();
   try {
-    await Promise.all([delay(MIN_RING_MS, signal), microphoneReady(signal)]);
+    const [, permission] = await Promise.all([delay(MIN_RING_MS, signal), microphoneReady(signal)]);
+    return permission;
   } finally {
     signal.removeEventListener("abort", tone.stop);
     tone.stop();
   }
 }
 
-async function microphoneReady(signal: AbortSignal): Promise<void> {
+async function microphoneReady(signal: AbortSignal): Promise<"denied" | undefined> {
   const media = globalThis.navigator?.mediaDevices;
   if (!media?.getUserMedia) return;
   const waiting = new AbortController();
@@ -42,8 +47,9 @@ async function microphoneReady(signal: AbortSignal): Promise<void> {
       }),
       delay(8000, AbortSignal.any([signal, waiting.signal])),
     ]);
-  } catch {
-    // Listening asks again and surfaces the failure.
+  } catch (error) {
+    if (microphoneAccessDenied(error)) return "denied";
+    // Temporary device errors may still be recovered by the selected voice transport.
   } finally {
     waiting.abort();
   }

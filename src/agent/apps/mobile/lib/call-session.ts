@@ -48,6 +48,7 @@ export type CallState = {
   botColor: string;
   phase: CallPhase;
   muted: boolean;
+  microphoneError?: string;
   transcriptOpen: boolean;
   caption: string;
   heard: string;
@@ -290,17 +291,26 @@ export function endCall(): void {
 
 export function toggleMute(): void {
   if (!state) return;
-  const muted = !state.muted;
-  set({ muted, heard: "" });
-  if (muted) {
-    turn?.abort();
-    turn = null;
-    micOpen = false;
-    clearInterim();
+  if (!state.muted) {
+    muteMicrophone();
     return;
   }
+  set({ muted: false, heard: "", microphoneError: undefined });
   consentBlocked = false;
   if (state.phase === "listening" && !opening) void listen();
+}
+
+function muteMicrophone(microphoneError?: string): void {
+  turn?.abort();
+  turn = null;
+  micOpen = false;
+  clearInterim();
+  set({
+    muted: true,
+    heard: "",
+    microphoneError,
+    caption: microphoneError ?? state?.caption ?? "",
+  });
 }
 
 export function toggleTranscript(): void {
@@ -315,9 +325,20 @@ async function listen(): Promise<void> {
     endCall();
     return;
   }
-  set({ phase: "listening", heard: "", caption: "" });
+  set({ phase: "listening", heard: "", caption: state.muted ? state.caption : "" });
   if (state.muted) return;
   await openMic();
+}
+
+/** Manual unmute is required before opening either capture path again. */
+class MicrophoneStopped extends Error {}
+
+function microphonePermissionCaption(): string {
+  return t("Allow microphone and speech recognition access in your phone settings.");
+}
+
+function speechSettingsCaption(): string {
+  return t("Allow speech recognition in Settings, or connect ElevenLabs, OpenAI, or Fish Audio.");
 }
 
 /** Opens one microphone session, unless one is already running or the call is muted. */
@@ -342,11 +363,18 @@ async function openMic(): Promise<void> {
           },
           onGiveUp: (reason) => {
             if (!mine()) return;
+            if (reason === "failed" || reason === "denied") {
+              // Neither playback finishing nor a late provider probe may start a new capture.
+              muteMicrophone(
+                reason === "denied" ? microphonePermissionCaption() : t("Could not hear that."),
+              );
+              return;
+            }
             controller.abort();
             micOpen = false;
             clearInterim();
             set({ heard: "" });
-            if (reason === "failed") onDevice = false;
+            if (reason === "unavailable") onDevice = false;
             // Recording must wait for playback; recognition can still hear a barge-in.
             if (state?.phase !== "speaking" || onDevice !== false) void openMic();
           },
@@ -367,11 +395,7 @@ async function openMic(): Promise<void> {
     }
     if (!canTranscribe) {
       micOpen = false;
-      set({
-        caption: t(
-          "Allow speech recognition in Settings, or connect ElevenLabs, OpenAI, or Fish Audio.",
-        ),
-      });
+      set({ caption: speechSettingsCaption() });
       return;
     }
     const clip = await deps.record(controller.signal);
@@ -382,6 +406,10 @@ async function openMic(): Promise<void> {
     await handleTranscript(text);
   } catch (error) {
     if (!mine()) return;
+    if (error instanceof MicrophoneStopped) {
+      muteMicrophone(error.message);
+      return;
+    }
     micOpen = false;
     failTurn(error);
   }
@@ -691,7 +719,11 @@ function productionDeps(deviceOnly = false, deviceSpeech?: { language: string; v
 
 /** The device's own speech recognition, which works with a speak-only voice provider. */
 async function dictateTurn(handlers: DictationHandlers, signal: AbortSignal, language?: string): Promise<boolean> {
-  if (!(await dictation.available())) return false;
+  const availability = await dictation.availability();
+  if (availability === "denied") {
+    throw new MicrophoneStopped(microphonePermissionCaption());
+  }
+  if (availability === "unavailable") return false;
   await dictation.listen({ ...handlers, signal, lang: language ?? speechLocaleTag(getActiveUiLocale()) });
   return true;
 }
@@ -703,9 +735,11 @@ let recordingOwner: AbortSignal | undefined;
 async function recordClip(signal: AbortSignal): Promise<CallClip | null> {
   const { AudioModule, RecordingPresets, setAudioModeAsync } = await import("expo-audio");
   if (signal.aborted) return null;
-  const permission = await AudioModule.requestRecordingPermissionsAsync();
+  const permission = await AudioModule.requestRecordingPermissionsAsync().catch(() => null);
   if (signal.aborted) return null;
-  if (!permission.granted) throw new Error(t("Allow microphone access to call a bot."));
+  if (!permission?.granted) {
+    throw new MicrophoneStopped(t("Allow microphone access to call a bot."));
+  }
   recordingOwner = signal;
   let recorder: AudioRecorder | undefined;
   let heardSpeech = false;
@@ -726,8 +760,15 @@ async function recordClip(signal: AbortSignal): Promise<CallClip | null> {
     for (let elapsed = 0; elapsed < MAX_CLIP_MS && !signal.aborted; elapsed += METER_POLL_MS) {
       await abortableDelay(METER_POLL_MS, signal);
       if (signal.aborted) break;
+      const status = recorder.getStatus();
+      if (!status.isRecording || status.mediaServicesDidReset) {
+        // A stopped recorder can still expose a playable, incomplete clip.
+        await recorder.stop().catch(() => undefined);
+        deleteQuietly(recorder.uri);
+        throw new MicrophoneStopped(t("Could not hear that."));
+      }
       // Platforms without metering report nothing; keep recording to the cap.
-      const level = recorder.getStatus().metering ?? 0;
+      const level = status.metering ?? 0;
       if (level > SPEECH_LEVEL_DB) {
         heardSpeech = true;
         quietMs = 0;

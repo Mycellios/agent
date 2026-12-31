@@ -61,6 +61,19 @@ function scrollTo(scroller: HTMLDivElement, top: number) {
 }
 
 describe("conversation transcript", () => {
+  it("keeps a tall welcome message at its start and follows the first real reply", async () => {
+    const empty = foldPeerReplies([], { includePeerReceipts: true });
+    const { scroller, rerender } = renderTranscript({ olderCursor: null, transcript: empty });
+    expect(scroller.hasAttribute("data-empty-chat")).toBe(true);
+    scrollTo(scroller, 0);
+    expect(scroller.scrollTop).toBe(0);
+    await rerender({
+      transcript: foldPeerReplies([message(1), message(2)], { includePeerReceipts: true }),
+    });
+    expect(scroller.hasAttribute("data-empty-chat")).toBe(false);
+    expect(scroller.scrollTop).toBe(1400);
+  });
+
   it("loads older messages by itself when scrolled near the top", async () => {
     const onLoadOlder = vi.fn(async () => undefined);
     const { scroller } = renderTranscript({ onLoadOlder });

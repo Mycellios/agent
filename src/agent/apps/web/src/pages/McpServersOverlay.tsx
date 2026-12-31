@@ -163,7 +163,12 @@ export function McpServersOverlay({
   const { t } = useLingui();
   const rpc = useSpaceRpc();
   const [editing, setEditing] = useState<McpServer | null>(null);
-  const [confirmingDelete, setConfirmingDelete] = useState<string | null>(null);
+  const [confirmingDelete, setConfirmingDelete] = useState<Pick<
+    McpServer,
+    "id" | "revision"
+  > | null>(null);
+  const deleting = (server: McpServer) =>
+    confirmingDelete?.id === server.id && confirmingDelete.revision === server.revision;
   const [selectedBotIds, setSelectedBotIds] = useState<string[]>([]);
   // A new connector is shared with every Mico unless the person limits it.
   const [shareWithAll, setShareWithAll] = useState(true);
@@ -191,7 +196,8 @@ export function McpServersOverlay({
   const [error, setError] = useState<string | null>(null);
   const [committing, setCommitting] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [oauthPending, setOauthPending] = useState<string | null>(null);
+  const oauthInFlight = useRef(new Set<string>());
+  const [oauthPending, setOauthPending] = useState<ReadonlySet<string>>(() => new Set());
   const [testingIds, setTestingIds] = useState<Set<string>>(() => new Set());
   const queries = useSpaceQueries();
   const queryClient = useQueryClient();
@@ -335,7 +341,7 @@ export function McpServersOverlay({
     const channel = new BroadcastChannel(MCP_OAUTH_CHANNEL);
     channel.onmessage = (event: MessageEvent) => {
       if ((event.data as { type?: string } | null)?.type !== "mcp-oauth-complete") return;
-      setOauthPending(null);
+      // Another window may have finished. Only our own request can release its button.
       void refresh().catch(() => undefined);
     };
     return () => channel.close();
@@ -519,15 +525,14 @@ export function McpServersOverlay({
       // Keep duplicate submissions disabled, but allow navigation during OAuth and probes.
       setCommitting(false);
       let shouldTest = autoConnect && Boolean(secret);
-      if (autoConnect && !secret) {
-        setOauthPending(created.id);
+      if (autoConnect && !secret && beginOAuthAction(created.id)) {
         try {
           const result = await connectMcpOauth(created.id, rpc);
           shouldTest = result === "connected" || result === "authorization_not_requested";
         } catch {
           setError(t`Could not start OAuth`);
         } finally {
-          setOauthPending(null);
+          endOAuthAction(created.id);
         }
       }
       const refreshed = await refresh().then(
@@ -553,12 +558,23 @@ export function McpServersOverlay({
     setEnvRows((rows) => rows.map((row) => (row.id === id ? { ...row, ...patch } : row)));
   }
 
+  function beginOAuthAction(id: string) {
+    if (oauthInFlight.current.has(id)) return false;
+    oauthInFlight.current.add(id);
+    setOauthPending(new Set(oauthInFlight.current));
+    return true;
+  }
+
+  function endOAuthAction(id: string) {
+    oauthInFlight.current.delete(id);
+    setOauthPending(new Set(oauthInFlight.current));
+  }
+
   async function connectOAuth(server: McpServer) {
+    if (!beginOAuthAction(server.id)) return;
     setError(null);
-    setOauthPending(server.id);
     try {
       const result = await connectMcpOauth(server.id, rpc);
-      if (result !== "cancelled") setOauthPending(null);
       await refresh();
       if (result === "connected") return;
       if (result === "already_connected") {
@@ -569,26 +585,27 @@ export function McpServersOverlay({
         setError(t`This server did not request browser authorization.`);
         return;
       }
-      setOauthPending((current) => (current === server.id ? null : current));
     } catch (err) {
       setError(errorText(err, t`Could not start OAuth`));
-      setOauthPending(null);
+    } finally {
+      endOAuthAction(server.id);
     }
   }
 
   async function deleteServer(server: McpServer) {
-    if (confirmingDelete !== server.id) {
-      setConfirmingDelete(server.id);
+    if (!deleting(server)) {
+      setConfirmingDelete({ id: server.id, revision: server.revision });
       return;
     }
     setConfirmingDelete(null);
     setError(null);
     try {
-      await rpc.mcp.servers.remove({ id: server.id });
+      await rpc.mcp.servers.remove({ id: server.id, revision: server.revision });
       if (editing?.id === server.id) resetForm();
       await refresh();
     } catch (err) {
       setError(errorText(err, t`Could not delete MCP server`));
+      await refresh().catch(() => undefined);
     }
   }
 
@@ -621,15 +638,15 @@ export function McpServersOverlay({
   }
 
   async function disconnectOAuth(server: McpServer) {
+    if (!beginOAuthAction(server.id)) return;
     setError(null);
     try {
-      setOauthPending(server.id);
       await rpc.mcp.oauth.disconnect({ serverId: server.id });
       await refresh();
     } catch (err) {
       setError(errorText(err, t`Could not disconnect OAuth`));
     } finally {
-      setOauthPending(null);
+      endOAuthAction(server.id);
     }
   }
 
@@ -1315,17 +1332,17 @@ export function McpServersOverlay({
                             <Button
                               type="button"
                               size="sm"
-                              disabled={oauthPending === server.id}
+                              disabled={oauthPending.has(server.id)}
                               onClick={() => void connectOAuth(server)}
                             >
-                              {oauthActionLabel(server, oauthPending === server.id)}
+                              {oauthActionLabel(server, oauthPending.has(server.id))}
                             </Button>
                             {server.oauthStatus !== "none" ? (
                               <Button
                                 type="button"
                                 variant="outline"
                                 size="sm"
-                                disabled={oauthPending === server.id}
+                                disabled={oauthPending.has(server.id)}
                                 onClick={() => void disconnectOAuth(server)}
                               >
                                 <Trans>Disconnect</Trans>
@@ -1366,16 +1383,12 @@ export function McpServersOverlay({
                         </Button>
                         <Button
                           type="button"
-                          variant={confirmingDelete === server.id ? "destructive" : "outline"}
+                          variant={deleting(server) ? "destructive" : "outline"}
                           size="sm"
                           className="ms-auto"
                           onClick={() => void deleteServer(server)}
                         >
-                          {confirmingDelete === server.id ? (
-                            <Trans>Confirm delete</Trans>
-                          ) : (
-                            <Trans>Delete</Trans>
-                          )}
+                          {deleting(server) ? <Trans>Confirm delete</Trans> : <Trans>Delete</Trans>}
                         </Button>
                       </div>
                     </CardContent>

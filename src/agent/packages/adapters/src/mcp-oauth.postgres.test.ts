@@ -99,6 +99,59 @@ describePostgres("MCP OAuth refresh (PostgreSQL contract)", () => {
     };
   }
 
+  it("commits a replacement authorization and its new revision together", async () => {
+    const db = openDb();
+    const prisma = asSystem(db.prisma);
+    const { server, context } = await seed({
+      oauthClient: { client_id: "test-client", authorization_server: `${ISSUER}/` },
+      oauth: {
+        obtainedAt: Date.now() - 7_200_000,
+        tokens: { access_token: "expired", token_type: "Bearer", expires_in: 3600 },
+      },
+    });
+    const where = { id: server.id };
+    await prisma.mcpServer.update({ where, data: { transport: "stdio", endpoint: null } });
+    const broker = new McpOAuthBroker(withSecretPersistence(db.prisma, secrets), secrets, {
+      resolveHostname: async () => [{ address: "203.0.113.10", family: 4 as const }],
+      fetch: async (input, init) => {
+        const request = new Request(input, init);
+        if (request.method === "POST" && new URL(request.url).pathname === "/token")
+          return Response.json({ access_token: "authorized", token_type: "Bearer" });
+        return Response.json({
+          issuer: ISSUER,
+          authorization_endpoint: `${ISSUER}/authorize`,
+          token_endpoint: `${ISSUER}/token`,
+          response_types_supported: ["code"],
+          code_challenge_methods_supported: ["S256"],
+        });
+      },
+    });
+    const started = await runAsTenant(context, () =>
+      broker.begin({
+        ...context,
+        serverId: server.id,
+        redirectUri: "https://app.example.test/mcp/oauth/callback",
+      }),
+    );
+    if (started.status !== "authorization_required") throw new Error("Expected authorization");
+    const before = await prisma.mcpServer.findUniqueOrThrow({ where });
+    expect(before.revision).toBe(server.revision);
+    await runAsTenant(context, () =>
+      broker.complete({
+        ...context,
+        sessionId: started.sessionId,
+        state: started.sessionId,
+        code: "test-code",
+      }),
+    );
+    // Compare the inserting transactions, without relying on a race between two test clients.
+    const [result] = await prisma.$queryRaw<Array<{ revision: number; atomic: boolean }>>`
+      SELECT m.revision, m.xmin = s.xmin AS atomic
+      FROM mcp_servers m JOIN secrets s ON s.id = m."secretId"
+      WHERE m.id = ${server.id} AND m."secretId" <> ${before.secretId}`;
+    expect(result).toEqual({ revision: before.revision + 1, atomic: true });
+  });
+
   it("refreshes more servers at once than the API pool has connections", async () => {
     // Production-shaped API process: secret change notifications go out on the Prisma pool.
     const db = openDb(2);
@@ -146,6 +199,10 @@ describePostgres("MCP OAuth refresh (PostgreSQL contract)", () => {
     ]);
     expect(Date.now() - started).toBeLessThan(5_000);
     for (const { server } of seeded) {
+      const current = await asSystem(db.prisma).mcpServer.findUniqueOrThrow({
+        where: { id: server.id },
+      });
+      expect(current.revision).toBe(server.revision);
       const row = await asSystem(db.prisma).secret.findFirstOrThrow({
         where: { mcpServers: { some: { id: server.id } } },
       });

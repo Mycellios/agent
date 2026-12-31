@@ -355,8 +355,8 @@ export async function proactiveLookStatus(
 
 /**
  * Whether a scheduled look may start. Reads only (no model turn). A Mico whose preferences cannot
- * be read, or whose switch or limit says no, gets no look. The two safety stops come back as
- * `pause`, which the caller applies with `pauseProactiveLook`.
+ * be read, or whose switch or limit says no, gets no look. The safety stop for a long absence comes
+ * back as `pause`, which the caller applies with `pauseProactiveLook`.
  */
 export async function evaluateScheduledLook(
   prisma: Pick<PrismaClient, "run" | "event">,
@@ -372,7 +372,7 @@ export async function evaluateScheduledLook(
   if (!setting?.enabled || setting.pausedReason) return { run: false, reason: "paused" };
   const since = setting.since ? new Date(setting.since) : null;
   const sinceValid = since !== null && Number.isFinite(since.getTime()) ? since : null;
-  const [looksInWindow, lastMessage, raisedRuns, lastReply] = await Promise.all([
+  const [looksInWindow, lastMessage] = await Promise.all([
     countScheduledLooks(prisma, routine.id, now),
     // Only a run the person started counts as activity: a webhook or messaging payload is also
     // stored as a user message, but never starts a run with these triggers.
@@ -381,35 +381,7 @@ export async function evaluateScheduledLook(
       orderBy: { createdAt: "desc" },
       select: { createdAt: true },
     }),
-    prisma.run.findMany({
-      where: {
-        routineId: routine.id,
-        status: "completed",
-        quiet: false,
-        ...(sinceValid ? { createdAt: { gte: sinceValid } } : {}),
-      },
-      orderBy: { createdAt: "desc" },
-      select: { id:true, createdAt: true, clientNonce: true },
-      take: 100,
-    }),
-    routine.threadId
-      ? prisma.run.findFirst({
-          where: { threadId: routine.threadId, userId: routine.userId, ...ownerStartedTurns(routine.userId) },
-          orderBy: { createdAt: "desc" },
-          select: { createdAt: true },
-        })
-      : Promise.resolve(null),
   ]);
-  // Today is a quiet inbox entry. Only actual interruptions and legacy looks count toward the pause.
-  const ids = raisedRuns.map(row=>row.id).filter(Boolean);
-  const later = new Set(ids.length ? (await prisma.event.findMany({
-    where: { spaceId:routine.spaceId,botId:routine.botId,runId:{in:ids},type:"run.completed",
-      payload:{path:["notice"],string_starts_with:"look:today:"} },
-    select:{runId:true},
-  })).map(event=>event.runId) : []);
-  const raised = raisedRuns.filter(row=>!later.has(row.id))
-    .filter((run) => !(run.clientNonce ?? "").startsWith(ROUTINE_TEST_NONCE_PREFIX))
-    .map((run) => ({ answered: lastReply !== null && lastReply.createdAt.getTime() > run.createdAt.getTime() }));
   return proactiveLookGate({
     switchOn,
     enabled: setting.enabled,
@@ -418,19 +390,18 @@ export async function evaluateScheduledLook(
     dailyLimit: proactiveLooksPerDay(env),
     lastActivityAt: lastMessage?.createdAt ?? null,
     since: sinceValid,
-    raised,
     now,
   });
 }
 
 /**
- * Stops the look by itself (inactive person, unanswered looks): the record keeps the reason, the
+ * Stops the look by itself (inactive person): the record keeps the reason, the
  * routine is paused. Only the person's explicit update turns it back on.
  */
 export async function pauseProactiveLook(
   deps: ScheduleToolDeps,
   routine: { id: string; spaceId: string; userId: string; botId: string },
-  reason: "inactive" | "unanswered",
+  reason: "inactive",
 ): Promise<void> {
   await withProactiveRecord(deps.prisma, routine, async (current) => {
     if (!current) return { result: null };

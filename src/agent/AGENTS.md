@@ -129,7 +129,8 @@
   Android and browser notifications use local 96px BotAvatar snapshots keyed by
   account, Space, Mico and appearance version. Keep image bytes out of push
   payloads. Use the brand icon for missing snapshots, hidden previews and
-  groups. Retain the monochrome Android small icon and browser badge.
+  groups. Retain the monochrome Android small icon and browser badge. Keep the
+  128-snapshot limit equal in the web app and Android.
   Keep com.mycellios.android separate from the legacy Expo preview and use a durable
   release signing key, never the preview/debug certificate. Native capabilities use
   WebViewCompat messages with exact HTTPS origin, main-frame and packaged chat-route
@@ -251,6 +252,8 @@
   against the original Mico and conversation in the current Space. Never redirect
   a missing source to another chat or send a suggested draft automatically.
   Preserve the conversation and board state when folding chat or switching mobile views.
+  Bind Dashboard chat to the Space resolved by the shell. The personal Space
+  does not require an explicit selection. Keep that case in the dashboard fixture.
   Only the owner shares a fixed report version through the artifact controls. Live
   counts for messages, completed runs, model calls and open task chats refresh
   without model calls or shell commands. Keep the dashboard snapshot header
@@ -330,6 +333,30 @@
   Report an action as done only when the result is confirmed. Verify app-control,
   host-app-control, executor-readonly-approval and windows-installer tests; unit
   fixtures do not qualify a real installed Desktop session.
+
+- Cloud chat PC control uses the separate, negotiated Desktop account channel in
+  `packages/adapters/src/cloud-app-session.ts`. Keep the pinned Engine inputs
+  untouched. One owner-authored main-chat Pi turn on one explicitly selected
+  Windows x64 PC, with one native consent per session, a visible indicator with
+  Stop and a 30-minute limit. `pc_act` follows the owner's approval settings and
+  the API dispatches only the recorded action, once. Never bind a Mico, route
+  through its general sandbox, grant access to routines or run text from the
+  model. Keep forbidden apps and password values out. `cloud-app-policy.ts` also
+  excludes terminals and browser windows showing Mycellios or a password vault,
+  and the live window is checked again before each action. The durable receipt
+  restores text only. Exercise this path with
+  `node --import tsx scripts/verify-simulated-pc.ts --cloud-apps` and the existing
+  relay and host suites. See `docs/cloud-chat-pc-control.md` for installed QA.
+
+- The offline cloud-chat exercise uses only `FakeSandboxProvider.simulatedPc`.
+  Keep the three application tools scoped to the owner's private interactive
+  text turn and the fixture document. Device consent and one-time chat approval
+  are separate. Invalidate references on Stop, revocation, expiry or disconnect.
+  Never substitute a sandbox, native relay, real file or command for the fixture.
+  Run `node --import tsx scripts/verify-simulated-pc.ts` from `src/agent`.
+  Add `--web` for the native chat exercise or `--verify-web` for Chromium.
+  Keep both on loopback with a disposable account, outside the shipped app.
+  Recovery must refill only the draft, never restore access or resend it.
 
 - Native PC screen sharing (`specs/native-pc-screen/spec.md`) is a human-only
   route for an owned Mico. Negotiate it on the existing account Desktop relay.
@@ -450,9 +477,10 @@
   connector tools that declare `readOnly: true`, enforced on the final list and at dispatch (also
   after a catalog call is resolved); a look whose routine vanished stays under the review limits.
   `wakeRoutine` checks `evaluateScheduledLook` before any run: switch, setting, the rolling 24 h
-  budget (Run now, nonce `routine-test:`, never counts), 14 days without the owner's own message and
-  two raised looks in a row unanswered in the main chat; skipped looks make no model turn and are
-  only logged, and the two safety stops pause the routine with the reason.
+  budget (Run now, nonce `routine-test:`, never counts) and 14 days without the owner's own message;
+  skipped looks make no model turn and are only logged, and the long absence pauses the routine with the
+  reason. A notice with no reply never pauses it (owner decision, 2026-12-31): `unanswered` stays in the
+  contract only to read records paused before.
   Optional Gmail, Google Calendar, JMail and JChat checks share the managed wake-up slot. Keep
   the five-minute baseline and burst checks independent of the cron. JMail and JChat require
   explicit per-Mico selection and a single assigned OAuth Jarvis server in the personal Space.
@@ -623,7 +651,10 @@
   image, or code, indented code included) left unanswered
   2 h or followed by a topic change, plus marked items older than 3 h. `claimOpenLoopsRun` claims the occurrence and writes run and day in one transaction;
   Run now (`queueManualOpenLoops`, nonce suffix `:manual`) never spends the day and starts nothing when nothing is
-  open. Runs carry `mycellios:open-loops:<botId>:<instant>`; they never replace a failure in Needs you or the sidebar
+  open. A manual check started with a client nonce keeps its request digest after the admission instant
+  and before `:manual`. Both reads look up that check first, scoped to the owner, Space, Mico and routine,
+  even after the overlap window. Cancelled checks are excluded. Verify `open-loops.postgres.test.ts`.
+  Runs carry `mycellios:open-loops:<botId>:<instant>`; they never replace a failure in Needs you or the sidebar
   and are never retried: an attempt that finds the run's `startedAt` already stamped (an earlier lease expired) ends
   it quiet before any reservation or model call. The check runs only on the server's Pi loop (`serverLoop`, no PC
   away check, presence or workspace; a Mico whose model is on its PC ends quiet). `prepareOpenLoopsTurn` runs before
@@ -855,6 +886,11 @@
   The packaged renderer's scheme handler is suspended while a main window is
   outside its origin/basePath (`renderer-interception.ts`): proxied sign-in pages
   fail Cloudflare Turnstile with 600010. Never proxy /oauth/consent or OAuth pages.
+- If the entry module stalls, only the original web startup screen may offer
+  manual reload after 15 seconds. Keep callbacks, native hosts and mounted
+  forms out of this recovery path. Check startup-reload and auth-lifecycle.
+  Keep the external bootstrap ahead of the production chunks. Verify Zod
+  starts without probing eval under the web CSP, including on a cold load.
 - Cold-start session/bootstrap/navigation reads use startup-fetch with a 15-second
   deadline so a stalled connection reaches existing retry/error handling. Preserve
   caller cancellation and keep auth writes, paid requests and event streams outside
@@ -1090,7 +1126,15 @@
 
 - Conversation pending sends are local presentation scoped to account/Space/thread.
   Match durable echoes by client nonce or acknowledged message ID, never by
-  text. Preserve existing draft/attachment recovery and nonce reuse on retries.
+  text. Keep per-file selection feedback and pending files scoped to the draft.
+  Preserve the submission and file nonces for an unchanged retry across views,
+  even while the next draft is edited. Keep mentions and skills with the draft,
+  verify their current identities and block delivery from a view that cannot
+  resolve them. Keep the routine attempt key with an unchanged scoped draft
+  across reloads. Confirming a routine cannot acknowledge a group message.
+  Keep pending task uploads scoped across workspace remounts.
+  Keep browser files in memory only and clear them when the account or Space changes.
+  Check upload-limit, composer-send-failure and the task and mobile picker tests.
   Send receipt message IDs are independent of event cursors; do not alter transcript
   ordering or use a colliding sequence number to infer acknowledgement.
   Coalesce only progress presentation to animation frames; reduce all events in
@@ -1133,7 +1177,10 @@
   Use the explicit MCP client scope in the browser request even if a 401 or
   resource metadata advertises a broader or partial list. Let the issuer
   validate that selection. Keep provider-specific refresh handling and owner
-  consent. Check the configured permissions cases in mcp-oauth.test.ts.
+  consent. Match a browser callback to the initiating session before assigning
+  its server. Keep each MCP popup in the original Desktop session, including
+  the per-attempt UUID v4 name. Check simultaneous cards in message-cards,
+  mcp-connect, window-open and the configured permissions cases in mcp-oauth.test.ts.
   Browser MCP authorization URLs have a 16,384-character budget after added scopes
   and parameters; resource/fetch URL limits and private-egress authorization stay
   unchanged. Auto Review accepts one complete flat verdict (optionally JSON-fenced);
@@ -1149,6 +1196,21 @@
   MYCELLIOS_DIRECTION_CONFIG_FILE to one trusted worker assignment. Keep proofs
   per request and the private key outside the model, tool arguments and session.
   Verify the MCP connector, transport and OAuth tests before rollout.
+- For JGym, sign the server-observed origin of the active turn separately.
+  Only a private owner turn or a main-chat delivery verified again by Jarvis
+  can edit. Verify a single main-chat script with the assigned OAuth server before
+  using its text for JGym. Keep the webhook trigger, bind both delivery digests
+  and the run on every call, and keep routine calls read-only. Direct and queued
+  owner turns keep their private thread checks, including replies with attachments.
+  For resumed JGym scripts, replay only private owner answers attested by the
+  server's message update event.
+  Match composer messages and the complete task prompt. Keep generated questions
+  separate from owner answers and the external effect approval. Check events,
+  thread-target, router, MCP connector and executor-readonly-approval tests.
+  An optional `gym` mapping in the trusted worker file selects a separate
+  local OAuth server assigned privately to Rubén. It contains only `server`
+  and `connection`. Verify the dedicated Jarvis binding first. Keep Dirección
+  on the original server and fail closed on an invalid private mapping.
 - The MCP form accepts an HTTPS URL or one declarative HTTP server in
   `mcpServers`. Keep imported Bearer tokens in the masked secret field, clear
   them on destination changes and never submit on paste. Verify the overlay
@@ -1542,10 +1604,11 @@
   Starting a topic from a Mico’s menu opens a draft
   tab (`?draft=1`, no thread): its composer keeps unsent text per Mico under
   `bot:<id>:new-conversation`, and its first message creates the conversation with the
-  draft's stored request key (a retry reuses it) and sends through a new immutable
+  draft's stored request key (shared by Dashboard and chat) and sends through a new immutable
   client bound to that thread, which reads it first; the main chat's client never
   carries it. A refused first send removes the empty conversation; an unconfirmed one
-  moves the text to the new conversation's composer. The draft tab becomes that
+  moves the submitted text, selections and files to the new conversation's composer
+  without replacing later edits in the draft tab. The draft tab becomes that
   conversation in place. Nothing is created for a draft that is never sent. The
   draft hides main-chat parts (transcript, Reset context, queue, reply, voice, pins)
   and never marks the main chat read. The first committed user message
@@ -1876,8 +1939,9 @@
   `connectApp` shows the Composio card (`composioConnectCard`, `forApp` names the app and
   its logo), or the ordinary `mcp_approval` card when their Composio exists but this Mico
   has no assignment, or only says Composio is ready. The web card (`ComposioConnectCard`)
-  reuses the sign-in-first `BuiltinConnectBody`, then assigns the Mico and calls
-  `onboarding.appConnected`; the server paints the card only when an enabled Composio server
+  reuses the sign-in-first `BuiltinConnectBody`, then assigns only the verified
+  server ID and revision to the Mico. Check that revision in the approval transaction
+  before calling `onboarding.appConnected`. The server paints the card only when an enabled Composio server
   is usable by that Mico and queues one wake-up run (`queueMcpConnectedRun`) the first time.
   Mobile has no key step and points to the web or desktop app. Verify connect-app,
   app-connect, onboarding, ComposioConnectCard, message-cards and mobile app-connect tests.
@@ -1885,7 +1949,13 @@
   provider is configured. Preserve managed-provider entries and deduplicate by
   app slug. Bind creation, OAuth and health checks to the edited Space; do not
   mark registration or cancelled authorization as connected, and do not approve
-  a Mico's tool access implicitly from a catalog connection.
+  a Mico's tool access implicitly from a catalog connection. Keep the X setup
+  card mounted after unrelated search results so its pending state survives
+  typing. At larger interface sizes, scroll only the section strip horizontally
+  and keep the active or keyboard-focused section in view. Confirm managed
+  disconnects against the displayed accounts and their current identities.
+  On any account change, discard the decision. Cancelling an unfinished
+  authorization stays direct. Verify PluginsOverlay and ui-appearance.
 
 - Models on the person's PC (specs/local-models/spec.md) are the one exception to cloud-owned
   model requests. The provider `device` carries only a model id: no connection, key, endpoint
@@ -2396,7 +2466,13 @@
   Inbox entries refer to ordinary Mico task threads through taskBotId and the
   mico-task key namespace, never a parallel execution engine. Keep ?task= for
   owned task conversations and ?inbox= for the inbox selection. Archive and sends
-  share the exact thread lock; uncertain sends retain their original nonce. Archive
+  share the exact thread lock; uncertain sends retain their original nonce.
+  Rejoin an in-flight task start on return within the same account and Space.
+  Do not report delivery before a receipt or retry an uncertain start automatically.
+  Recover pending attachment labels from the existing references after reload
+  without persisting file names. Restore refused work to the selected Mico.
+  Check use-task-inbox, TasksWorkspace and composer-send-failure for delayed
+  responses and Undo. Check task actions in i18n-catalog across UI locales. Archive
   lives on threads.archivedAt; task_inbox.archivedAt is only a mirror written for
   rollback and the reminder index. A send from a Mico tab or from Tasks restores an
   archived conversation inside that same transaction, keeping history and read
@@ -2562,7 +2638,12 @@
   person's own last words. Web voice approval requires a plain request, an exact
   playback transcript, completed audio and a 750 ms guard before speech starts.
   Qwen must signal audio_complete and drain the local queue. Use on-screen
-  review for additional card details. A failed WebRTC start continues on the turn-based call.
+  review for additional card details. In turn-based calls, require the player's
+  completion signal and a fresh recording. An idle player can also mean Stop.
+  Never decide from interim Web Speech, even after a pause. Match a reloaded
+  request by message ID, owner and exact content across event cursor changes.
+  A failed WebRTC start can continue on a turn-based call, except after a
+  microphone denial, which always requires a new user action.
   For Qwen in VoiceConversation, offer a manual live retry and switch to standard
   voice only on request. Separate operator rejection (4014), provider funding (4015) and user Credits (4002).
   With toolFirst, automatic WebRTC responses require a tool and use text only.
@@ -2589,7 +2670,7 @@
   work or treat hang-up as consent. Bound the permission probe during ringing
   and stop late streams. Check call-pickup, call-session and threads.endCall regressions.
   Direct voice turns subscribe from the pre-send cursor. Events wake a scoped
-  read of saved replies, never speech from unconfirmed drafts. Never announce a cancellation, pending input or missing result
+  read of saved replies from the accepted run, never speech from unconfirmed drafts. Never announce a cancellation, pending input or missing result
   as success. Exclude progress and subagent drafts when recalling prior turns.
   Live calls return
   a still-working notice after a 900 ms wait and watch for completion.
@@ -2627,15 +2708,20 @@
   chat failure cannot stop the microphone or speak an unrelated reply.
   Groups get the same voice conversation, as the reference app's channels do
   (behavior reference only): it sends to the group target, so the server's
-  deterministic routing picks the members, and tracks every run id the send
-  returned. Each member's reply is read in that member's voice once its own run
-  ends (lib/group-voice.ts); one member failing stops voice only when nobody
+  deterministic routing picks the members. A returned run ID can belong to
+  earlier work. Confirm each member's start against the voice message and
+  nonce before reading their answer. Each member's reply uses their own voice
+  once their run ends (lib/group-voice.ts). A failed member stops voice only when nobody
   answered. The panel shows the member speaking or working, else the lead, and
   dictation is authorized for the lead. "Read new replies aloud" (or a member's
   autoSpeak) reads, once, the first finished answer to the person's newest group
   message, preferring a member that message named; never member-to-member turns,
   and not while a voice conversation is open. Verify group-voice
   and VoiceConversation tests.
+  Manual playback reads only the visible final answer in the author's voice.
+  Disclose a provider before starting, respect local speech selection and keep
+  Stop available through preparation and playback. Check reply-playback, tts,
+  voice and group-chats. Do not interrupt a call or dictation with narration.
   Native speech preparation is explicit and verifies pinned
   files. Keep standalone Node, its license, optional native modules and Windows
   Job ownership in packaging; never replace them with a renderer-selected runtime.
@@ -3681,6 +3767,10 @@
   On hosted email-code sign-in, mount Turnstile only after an explicit send or
   resend. Editing the address cancels the pending request. Keep the single OTP
   field, automatic six-digit verification and the Micos' focus-only reactions.
+  The visible Micos have near-black eyes and breathe, blink and glance sideways on
+  every step, without a motion control. The node glances opposite to the other two.
+  Any focused input suspends the glances; password and code focus also close the
+  eyes and suspend the blink. Reduced motion stops everything.
   Check the standalone bundle with node scripts/verify-hosted-login-ui.mjs.
   Follow `specs/agent-integration-auth/email-code.md` for identity policy, mail
   templates and qualification before enabling it.
@@ -4086,6 +4176,7 @@
   Keep calls and note recording on their configured transcription paths and
   fence capture by composer scope. Wait for onReady before starting the composer
   timer or enabling Stop. Keep Discard available during microphone setup.
+  A permission denial needs a new user action. Discard incomplete dictation on capture failure.
   Inline dictation appends to the editable
   draft. A voice note attaches playable audio through the existing upload
   path. Both require Send. Inline composer capture continues when the window is
@@ -4710,8 +4801,10 @@
   roster. Preserve Base UI focus/dismissal, RTL and reduced motion. Navigation
   motion never delays cached messages or subscriptions. On coarse mobile pointers,
   focus-input keeps text focus tied to a field/label tap, controls in the same
-  fieldset/form, or keyboard navigation; taps elsewhere dismiss it without clearing
-  drafts or preventing the action. Composer drafts persist in a short batched write
+  fieldset/form, an explicit inline edit or keyboard navigation. Use focusInlineEditor
+  only when the person opens the editor. Opening a chat or search still leaves the
+  keyboard closed. Taps elsewhere dismiss it without clearing drafts or preventing
+  the action. Composer drafts persist in a short batched write
   and flush on hide, send and conversation change. Verify focus-input, composer,
   MicoTaskTabs and mobile-navigation-motion browser cases.
   Desktop, web and mobile follow-up suggestions start on and respect an
@@ -5020,25 +5113,44 @@ tenant-scoped ownership checks and two isolated SecretStore instances. Never
 derive trust from a model or message token. Check centinela-pre-issuer.test.ts.
 Keep listenPreOwner and preOwnerRegistry on separate private PRE processes with pinned mutual TLS. Never mount the owner listener in the public API.
 Use startPreOwnerSource and startPreOwnerAccounts in separate private supervisors with launcher-authenticated fd 3. Keep mountPreOwnerSource and mountPreOwnerAccounts as lower-level wiring. Propagate Stop and withdrawal. Check centinela-pre-owner-channel.test.ts for port delivery.
-Keep scripts/qa_pre_owner_launcher.py private to trusted Linux custody. Use independently pinned supervisor bundles and distinct service identities. Run qa_pre_owner_launcher_test.py only inside a disposable offline container.
+Keep scripts/qa_pre_owner_launcher.py private to trusted Linux custody. Use independently pinned supervisor bundles and distinct service identities. Use the authenticated grantDigest and a single persistent custody directory across restarts. Run qa_pre_owner_launcher_test.py only inside a disposable offline container.
 Keep attestPreOwner on the authoritative Mycellios side only. verifyPreOwnerNow
 uses a fresh signed challenge per operation. Never mount these capabilities or
 copy bot rows into the isolated PRE account database.
+Keep preOwnerSigner inside the isolated issuer behind the authenticated registry
+channel. Pin its grant, validity and public keys independently. Pass a dedicated
+signed registry reader to mountPreIdentity for isolated accounts. Deny mixed
+sources and withdraw the listener when a live ownership check fails.
 For isolated accounts pass registry with a pinned grantDigest and authenticated query to enrollmentOwner. Never mix it with Prisma or fall back on failure.
 Use preAccountConfig with authenticated inventory IDs and the read-only PRE
 owner registry. Never load Live rows or secrets for this check.
 Prepare enrollment only in the private administrator process with authenticated
 owner approval for the exact grant and independent issuer and reviewer key pins.
-Use previewOwnerEnrollment for private read-only inspection of the canonical grant.
+Use previewOwnerEnrollment for private read-only inspection of the canonical grant
+on the same-origin GET /private/centinela-pre/preview in privatePreApprovalRouter.
+Serve the confirmation page only at /private/centinela-pre/confirmar on that
+private router. Require a fresh owner session for the document, preview and
+decision. Do not embed the grant in HTML or retry an uncertain decision.
 Never mount it on the public API or use a preview as a decision.
-Keep approvePreEnrollment private to the PRE account service. Require a fresh
-owner session and an explicit same-origin decision. Never forward session cookies.
+Keep approvePreEnrollment private to the PRE account service. Check the exact
+same-origin decision and fresh owner session before querying the registry.
+Recheck the session before consuming approval. Never forward session cookies.
 Use privatePreApprovalRouter only on the isolated PRE account origin. Keep
 retention separate from enrollment publication and out of Agent startup.
 Keep the loopback PRE transport unmounted. Use separate signing processes and
 check centinela-pre-transport.test.ts with ephemeral certificates only.
 Use mountPreIdentity only from a private Linux PRE supervisor with authenticated
 peer credentials, a fresh custody source and independent Stop. Keep it out of startup.
+
+Mycellios confirms the Centinela owner itself through centinela-owner-origin.ts.
+It is the only Centinela PRE route in the public API and stays unmounted without a
+valid MYCELLIOS_CENTINELA_OWNER_KEY, a dedicated Ed25519 key. Require a session
+under five minutes old, an exact same-origin decision and current ownership.
+Sign only the grant digest, PRE nonce, loopback audience and times. Never add
+account IDs, email, cookies or tokens to a proof, a URL query or a log.
+In PRE accept it with privateOwnerProof, pin the public key independently and use
+officialOwner for live checks. Never mix it with Prisma or the signed registry.
+Check centinela-owner-origin.test.ts.
 
 ### Private daily summaries
 

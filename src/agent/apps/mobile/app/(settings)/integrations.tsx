@@ -7,6 +7,7 @@ import type {
 import { CONNECTION_LABEL_MAX_LENGTH } from "@mycellios/contracts";
 import {
   buildFeaturedConnectorTiles,
+  type CatalogAttempt,
   CONNECTION_CATALOG_PAGE_SIZE,
   catalogItemAccounts,
   catalogItemKey,
@@ -15,6 +16,7 @@ import {
   filterConnectionCatalogItems,
   humanizeToolName,
   isCatalogItemConnected,
+  startCatalogAttempt,
 } from "@mycellios/core";
 import { useFocusEffect } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -85,7 +87,7 @@ export default function Integrations() {
   const [toolsLoading, setToolsLoading] = useState(false);
   const [toolsOpen, setToolsOpen] = useState(true);
   const [toolsTick, setToolsTick] = useState(0);
-  const connectionAttempt = useRef<AbortController | null>(null);
+  const connectionAttempt = useRef<CatalogAttempt | null>(null);
 
   const cacheScope = useRef<IntegrationsCacheScope | null>(null);
   const snapshot = useRef<IntegrationsSnapshot>({ catalog: [], connections: [] });
@@ -184,7 +186,7 @@ export default function Integrations() {
     setDetailKey(null);
     setLabelDrafts({});
     setPending(null);
-    connectionAttempt.current?.abort();
+    connectionAttempt.current?.controller.abort();
   }
 
   async function refresh() {
@@ -319,7 +321,7 @@ export default function Integrations() {
         focusGeneration.current += 1;
         refreshGeneration.current += 1;
         sourcesGeneration.current += 1;
-        connectionAttempt.current?.abort();
+        connectionAttempt.current?.controller.abort();
         setPending(null);
       };
     }, []),
@@ -394,10 +396,10 @@ export default function Integrations() {
   async function connect(item: ConnectionCatalogItem) {
     const isCurrent = captureConnectionScope();
     if (!isCurrent()) return;
-    connectionAttempt.current?.abort();
-    const controller = new AbortController();
-    connectionAttempt.current = controller;
-    const key = catalogItemKey(item);
+    const attempt = startCatalogAttempt(connectionAttempt.current, item);
+    if (!attempt) return;
+    connectionAttempt.current = attempt;
+    const { controller, key } = attempt;
     setPending(key);
     setCatalogError(null);
     try {
@@ -406,8 +408,10 @@ export default function Integrations() {
           rpc<{ connectionId: string; authorizationUrl: string | null }>(
             "connections/begin",
             input,
+            { signal: controller.signal },
           ),
-        complete: (input) => rpc<Connection>("connections/complete", input),
+        complete: (input) =>
+          rpc<Connection>("connections/complete", input, { signal: controller.signal }),
         openUrl: (url) => Linking.openURL(url),
         signal: controller.signal,
         isCurrent,
@@ -428,7 +432,7 @@ export default function Integrations() {
       if (controller.signal.aborted || !isCurrent()) return;
       setCatalogError(errorText(reason, t("Could not connect")));
     } finally {
-      if (connectionAttempt.current === controller) {
+      if (connectionAttempt.current === attempt) {
         connectionAttempt.current = null;
         if (isCurrent()) setPending(null);
       }

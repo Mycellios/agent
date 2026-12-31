@@ -148,7 +148,11 @@ export function appControlInvocation(request: AppControlRequest): { argv: string
       const needsText = request.action === "set_value" || request.action === "select";
       if (needsText && request.text === undefined) throw new AppControlInputError(`${request.action} needs text`);
       if (!needsText && request.text !== undefined) throw new AppControlInputError(`${request.action} takes no text`);
-      if (request.action === "select") return { argv: ["select", request.ref, request.text!] };
+      if (request.action === "select") {
+        // A value such as "-5" must reach the CLI as the value, never as one of its options.
+        const value = request.text!;
+        return { argv: ["select", request.ref, ...(value.startsWith("-") ? ["--"] : []), value] };
+      }
       return {
         argv: [CLI_ACTION[request.action], request.ref, ...(needsText ? ["--stdin"] : [])],
         ...(needsText ? { stdin: request.text } : {}),

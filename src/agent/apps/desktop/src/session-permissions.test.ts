@@ -93,9 +93,11 @@ describe("desktop session permissions", () => {
     expect(policy.check("notifications", { embeddingOrigin: url }, null)).toBe(false);
   });
 
+  const mcpName = "rakazo-mcp-oauth";
   it.each([
     "rakazo-model-oauth",
-    "rakazo-mcp-oauth",
+    mcpName,
+    `${mcpName}-e5d9299e-9d4f-4509-8b4b-6a5d79f6c826`,
     "rakazo-app-connect",
     "rakazo-plugin-connect",
   ])("allows %s navigation without granting permissions to its popup", (name) => {

@@ -1,13 +1,8 @@
 import { expect, test } from "@playwright/test";
-import { captureScreenshot } from "./helpers";
+import { captureScreenshot, prepareSignedOutEntry } from "./helpers";
 
 test("sign-in shows translated password and callback errors", async ({ page }, testInfo) => {
-  await page.route("**/api/auth/get-session**", (route) => route.fulfill({ json: null }));
-  await page.route("**/api/auth/capabilities", (route) =>
-    route.fulfill({
-      json: { passwordAuth: true, sso: null, passwordReset: false, resetUrl: null },
-    }),
-  );
+  await prepareSignedOutEntry(page);
   await page.route("**/api/auth/sign-in/email", (route) =>
     route.fulfill({
       status: 403,

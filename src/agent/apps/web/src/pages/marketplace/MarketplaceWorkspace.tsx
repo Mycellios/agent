@@ -1,7 +1,7 @@
 import { useLingui } from "@lingui/react/macro";
 import type { Bot } from "@mycellios/contracts";
 import { Button } from "@mycellios/ui-web";
-import { useId, useState } from "react";
+import { useId, useLayoutEffect, useRef, useState } from "react";
 import {
   Blocks,
   BookOpen,
@@ -23,6 +23,12 @@ import "./marketplace.css";
 import "./mycellios-apps.css";
 
 const MENU_PREFERENCE = "mycellios:marketplace:menu-collapsed";
+
+function showSection(nav: HTMLElement, section: Element) {
+  if (nav.scrollWidth > nav.clientWidth) {
+    section.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }
+}
 
 export function MarketplaceWorkspace(props: {
   tab: MarketplaceTab;
@@ -49,6 +55,20 @@ export function MarketplaceWorkspace(props: {
   const { t } = useLingui();
   const storeAvailable = hifaStoreEnabled();
   const navigationId = useId();
+  const navigation = useRef<HTMLElement>(null);
+  // A deep link or larger text can put the current page beyond the mobile strip.
+  useLayoutEffect(() => {
+    const nav = navigation.current;
+    const selected = nav?.querySelector('[aria-current="page"]');
+    if (!nav || !selected) return;
+    const reveal = () => showSection(nav, nav.querySelector(":focus-visible") ?? selected);
+    reveal();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(reveal);
+    observer.observe(nav);
+    observer.observe(selected);
+    return () => observer.disconnect();
+  }, [props.tab]);
   const [menuCollapsed, setMenuCollapsed] = useState(() => {
     try { return localStorage.getItem(MENU_PREFERENCE) === "1"; }
     catch { return false; }
@@ -99,7 +119,14 @@ export function MarketplaceWorkspace(props: {
       </header>
       <div className="rk-market-layout">
         <aside className="rk-market-nav" id={navigationId} hidden={menuCollapsed}>
-          <nav aria-label={t`Marketplace sections`}>
+          <nav
+            ref={navigation}
+            aria-label={t`Marketplace sections`}
+            onFocus={(event) => {
+              if (event.target.matches(":focus-visible"))
+                showSection(event.currentTarget, event.target);
+            }}
+          >
             {tabs.map(({ id, label, icon: Icon }) => (
               <Button
                 variant="ghost"
@@ -124,7 +151,6 @@ export function MarketplaceWorkspace(props: {
               <LayoutGrid size={28} strokeWidth={1.4} aria-hidden="true" />
               <h1 id="hifa-store-title">Hifa Store</h1>
               <p className="rk-market-coming-soon-status">{t`Coming soon`}</p>
-              <p>Estamos preparando la tienda de apps de Mycellios.</p>
             </section> : <HostedWebs
               scope={props.scope}
               spaceId={props.spaceId}

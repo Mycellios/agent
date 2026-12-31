@@ -133,7 +133,8 @@ El administrador obtiene estos metadatos de un inventario autenticado vigente.
   La función detecta coincidencias, pero no certifica el inventario.
 
 El operador aporta a `host` las dos claves públicas verificadas por separado,
-Stop y Prisma de solo lectura del registro oficial de titularidad de PRE.
+Stop y una única fuente de titularidad. Con cuentas aisladas se usa el lector
+firmado `registry`. Solo el registro oficial puede usar Prisma de lectura.
 La propuesta de alta procede del administrador. Se verifica el Centinela
 original, su fecha de creación, el motor Pi, el espacio activo y la membresía
 de propietario. Si esa relación no está disponible en PRE, detenerse hasta
@@ -196,8 +197,8 @@ revocar. No restaurar altas retiradas ni reutilizar generaciones. No calcular
 el pin desde la entrada recibida. Aislar el registro persistente de retos del
 directorio de altas y compartirlo entre las réplicas de este emisor.
 
-`issue()` consulta el Mico con Prisma en el espacio del propietario, exige
-membresía de propietario y motor Pi y contrasta la fecha de creación. Reserva
+`issue()` comprueba en el registro oficial el espacio del propietario, la
+membresía de propietario, el motor Pi y la fecha de creación del Mico. Reserva
 el reto antes de firmar y comprueba la autorización entre ambas firmas y al
 final. El resultado solo contiene el sobre público. Una retirada, revocación
 de membresía o cambio de generación invalida `lookup(claim, signal)`, también
@@ -256,6 +257,15 @@ Debe fijar la huella de la reserva completa de Jarvis antes de proyectar los
 campos de Agent, las huellas de ambos certificados y la del alta de Mycellios.
 Nunca construir esa referencia a partir de una petición del operador.
 
+En un supervisor sin acceso al registro original, pasar a `mountPreIdentity`
+un lector `registry` creado con `preOwnerRegistry` para esa misma huella del
+alta y con un canal propio autenticado. Mantener las claves TLS de cuentas
+fuera del supervisor. Se rechazan una huella distinta, la ausencia de lector
+o la combinación con Prisma. Se exige una acreditación nueva antes de escuchar,
+al reservar el reto, antes de cada firma, al terminar y en cada consulta de
+vigencia. Si falla la acreditación, el montaje cierra el canal y se debe
+conciliar la reserva con Jarvis.
+
 El supervisor autentica los PID y UID del núcleo de dos procesos de firma
 aislados y entrega sus canales ya vinculados. Cada proceso solo tiene acceso
 a su propia clave. Los PID y UID declarados por el llamante no son prueba
@@ -297,11 +307,24 @@ puede llamar a `previewOwnerEnrollment` con la petición del mismo origen y
 la propuesta de confianza. Mostrar al titular el entorno, el propietario, el
 espacio, el Mico, la fecha de creación, ambas claves, la generación, la vigencia
 y el resumen SHA-256 del registro. Mantener la respuesta fuera de cachés y
-registros. La función no publica una ruta ni consume la decisión.
+registros. El router privado de cuentas ofrece esta lectura en
+`GET /private/centinela-pre/preview` con una sesión verificada del mismo
+origen. Devuelve únicamente `grant` y `grantDigest` con caché prohibida.
+La lectura no consume la decisión ni retiene el alta.
+
+En el mismo origen privado, abrir `/private/centinela-pre/confirmar` desde
+una ventana principal después de iniciar sesión. Esta página de administración
+no ofrece una vía de acceso ni de registro. El documento exige una sesión
+reciente del titular. La página recupera la propuesta mediante la vista previa,
+coteja su huella y muestra los campos completos. La caducidad de la sesión o
+de la propuesta retira los datos y la opción de confirmar. Cancelar no envía
+una decisión. Si la respuesta se pierde, comprobar la retención administrativa
+antes de volver a intentarlo.
 
 El titular confirma expresamente esa propuesta mediante la acción
 `centinela-pre-enroll` y su `grantDigest`. Si cambia algún dato, volver a
-mostrar la propuesta. El servicio comprueba de nuevo la sesión y la titularidad,
+mostrar la propuesta. Antes de consultar el registro, el servicio comprueba la
+decisión exacta y la sesión del titular. Tras la consulta vuelve a validar la sesión,
 consume la generación una sola vez y retiene el registro para su publicación
 administrativa por separado. La aprobación no habilita un turno. Para QA siguen
 siendo obligatorias la firma del emisor de Mycellios PRE, la prueba de posesión
@@ -315,6 +338,16 @@ registro ejecuta `attestPreOwner`, con su propio cliente Prisma de lectura,
 la propuesta fijada por el administrador, una consulta de revocación vigente
 y el firmante aislado del emisor. Se conserva `checkPreOwner` antes y después
 de firmar. La operación no crea ni aprueba altas.
+
+En el proceso aislado del emisor, `preOwnerSigner` construye la función de
+firma para el canal privado del registro. La custodia autentica al proceso
+de origen y aporta la huella, las dos claves públicas y los límites UTC
+`notBefore` y `expiresAt` de la propuesta, la referencia protegida del emisor,
+Stop y una consulta de vigencia independiente. El firmante solo recibe los
+bytes de la consulta canónica. Comprueba el dominio, el plazo y el reto de
+un uso antes de cargar la clave del emisor, y comprueba la vigencia antes y
+después de firmar. Usar una instancia por propuesta. No exportar la clave,
+compartirla con cuentas o recibir propuestas desde el cliente.
 
 El proceso de cuentas puede llamar a `verifyPreOwnerNow` con la misma propuesta
 de confianza y las claves y huella fijadas independientemente. En cada operación
@@ -436,8 +469,23 @@ Usar intérpretes de Python 3.11+ y Node administrados por el sistema, una unida
 adicionales al ejecutar los hijos y aislamiento de todo el grupo de procesos.
 La custodia debe fijar dos UID y grupos distintos, sin administración ni
 acceso a los datos de la otra cuenta. Debe confirmar el despliegue y la
-vigencia del alta antes de arrancar. La custodia debe reservar de forma
-persistente un único par por propuesta antes de invocar al lanzador.
+vigencia del alta antes de arrancar. La custodia proporciona al lanzador
+la misma huella `grantDigest` verificada que reciben ambos supervisores
+(SHA-256 de la propuesta canónica en 64 caracteres hexadecimales minúsculos).
+No calcular otra huella a partir de la solicitud de arranque. Verificar la
+correspondencia entre la propuesta vigente y los dos módulos antes de llamar.
+
+Todos los arranques de la misma autoridad deben usar el mismo directorio
+privado persistente en un sistema de archivos local con creación exclusiva
+y sincronización duradera. Proteger también sus directorios superiores.
+Pasar la huella en `grant_digest` y el descriptor de lectura del directorio
+en `custody_dir_fd`. El directorio debe tener modo 0700 y pertenecer al
+usuario efectivo de custodia, distinto de ambos supervisores. La custodia
+conserva el descriptor y debe cerrarlo al terminar.
+El lanzador reserva la propuesta antes de iniciar el primer hijo. Conservar
+la reserva tras un error, Stop, caducidad o reinicio. Si se pierde el
+directorio o se restaura una copia anterior, suspender las aperturas hasta
+conciliar las reservas con la autoridad. Una reserva solo acredita un intento.
 El proceso padre necesita poder cambiar de usuario y grupo y detener ambos
 hijos (CAP_SETUID, CAP_SETGID y CAP_KILL en Linux). No trasladar esas
 capacidades a los hijos. Si falla la limpieza, la custodia debe cancelar el
@@ -456,3 +504,26 @@ personales no es un módulo de titularidad.
 La prueba `scripts/qa_pre_owner_launcher_test.py` usa solo módulos sintéticos
 en un contenedor desechable sin red, sin volúmenes del host, con Python 3.11+
 y Node 24. No prueba las credenciales ni la titularidad reales.
+
+## Confirmación del titular en Mycellios
+
+Esta vía evita iniciar sesión en PRE. Mycellios comprueba a su propio titular y PRE recibe solo una prueba firmada. No necesita cuentas, sesiones, correo, perfil ni un cliente OpenID en PRE.
+
+1. El administrador de PRE llama a `privateOwnerProof(host, proposal)` y obtiene un enlace personal, la huella de la propuesta y un router sin escucha. La propuesta viaja en el fragmento del enlace, que el navegador no envía al abrir la página. Entregar el enlace directamente al titular.
+2. El titular abre el enlace en Mycellios con una sesión iniciada hace menos de cinco minutos. La página envía la propuesta a la API, que comprueba la propiedad vigente de Centinela, y muestra los datos completos.
+3. Al confirmar, Mycellios vuelve a comprobar la sesión y firma `[domain,grantDigest,nonce,audience,issuedAt,expiresAt]`. La prueba caduca en menos de dos minutos y sirve solo para ese PRE, esa propuesta y ese reto.
+4. El navegador vuelve a `https://127.0.0.1:PUERTO/private/centinela-pre/volver`. PRE verifica la firma con la clave pública fijada, consume el reto y consulta la titularidad antes y después de anotar la decisión. `retain` recibe el registro y la prueba. Publicar la vinculación sigue siendo una operación separada del administrador.
+
+`officialOwner(pins, proof)` mantiene la comprobación en vivo durante la emisión. Cada consulta usa un reto nuevo y una respuesta firmada de diez segundos. Mycellios deniega si caduca la propuesta, se archiva el Mico, cambia la propiedad o se retira la clave. Cerrar la sesión después de confirmar no anula la decisión. Para retirarla antes de que caduque, eliminar el archivo de inscripción en PRE. No reintentar una confirmación incierta con la misma propuesta. Preparar una generación nueva tras conciliar el libro.
+
+PRE necesita salida HTTPS hacia Mycellios en el proceso de cuentas y en el del emisor. El reloj de ambos equipos debe estar sincronizado, con un margen máximo de un segundo.
+
+### Activación en Mycellios
+
+La ruta no existe sin la clave. Una clave ausente o incorrecta la deja cerrada sin detener la API. Usar una clave exclusiva, distinta de las del emisor y del Mico.
+
+```sh
+openssl genpkey -algorithm ed25519 -outform DER | base64 -w0
+```
+
+Guardar el resultado en `MYCELLIOS_CENTINELA_OWNER_KEY` desde el gestor de secretos, sin mostrarlo en registros. Entregar a PRE solo la clave pública por una vía independiente. Limitar `expiresAt` de la propuesta a 24 horas. Para cerrar la ruta, retirar la variable y reiniciar la API. Las pruebas ya firmadas dejan de responder.

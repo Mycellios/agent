@@ -464,6 +464,14 @@ export const NL_MESSAGES: Record<string, string> = {
   "Sending…": "Bezig met verzenden…",
   "Show {label}": "{label} tonen",
   "Skill {name}": "Skill {name}",
+  "{name} (could not read this file)": "{name} (bestand niet leesbaar)",
+  "{name} (empty file)": "{name} (leeg bestand)",
+  "{name} (use a name of 1 to {limit} characters)":
+    "{name} (gebruik een naam van 1 tot {limit} tekens)",
+  "Could not open the file picker. Try again.":
+    "De bestandskiezer kon niet worden geopend. Probeer het opnieuw.",
+  "Added {accepted} of {total}. Skipped {items}":
+    "{accepted} van {total} toegevoegd. Overgeslagen bestanden: {items}",
   "Skipped {items}": "{items} overgeslagen",
   "Speak message": "Bericht voorlezen",
   Play: "Afspelen",

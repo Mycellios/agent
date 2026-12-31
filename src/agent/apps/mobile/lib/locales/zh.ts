@@ -913,6 +913,12 @@ export const ZH_MESSAGES: Record<string, string> = {
   "Chat Settings": "聊天设置",
   "Settings: General": "设置：常规",
   "Settings: Usage": "设置：用量",
+  "{name} (could not read this file)": "{name}（无法读取此文件）",
+  "{name} (empty file)": "{name}（空文件）",
+  "{name} (use a name of 1 to {limit} characters)": "{name}（文件名应为 1 至 {limit} 个字符）",
+  "Could not open the file picker. Try again.": "无法打开文件选择器，请重试。",
+  "Added {accepted} of {total}. Skipped {items}":
+    "已添加 {accepted} 个文件，共 {total} 个。已跳过 {items}",
   "Skipped {items}": "已跳过 {items}",
   "{name} (max {count} attachments)": "{name}（最多 {count} 个附件）",
   "{name} (over {limit})": "{name}（超过 {limit}）",

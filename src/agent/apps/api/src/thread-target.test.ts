@@ -3,7 +3,7 @@ import { runContinueJob } from "@mycellios/adapter-kit";
 import type { Actor, MessageBlock } from "@mycellios/contracts";
 import { callClientNonce } from "@mycellios/core";
 import type * as MessageQuoteModule from "@mycellios/core/message-quote";
-import type { PrismaClient } from "@mycellios/db";
+import { gymBot, type PrismaClient } from "@mycellios/db";
 import { describe, expect, it, vi } from "vitest";
 import { loadMessagePage } from "./thread-message-pages.js";
 import type { ThreadTarget } from "./thread-target.js";
@@ -1346,6 +1346,51 @@ describe("threadSnapshot", () => {
     expect(snapshot.activeRuns).toEqual([]);
   });
 
+  it("keeps an interrupted group reply out of speech after another member completes", async () => {
+    const member = (id: string, status: string, time: number) => ({
+      id,
+      status,
+      trigger: "user",
+      createdAt: new Date(0),
+      completedAt: new Date(time),
+    });
+    const reply = (id: string, runId: string, seq: number, clientNonce: string | null) => ({
+      id,
+      runId,
+      seq,
+      clientNonce,
+      role: "bot",
+      botId: runId,
+      threadId: "thread-1",
+      blocks: [{ kind: "text", text: id }],
+      createdAt: new Date(seq),
+    });
+    const rows = [
+      reply("Finished.", "sales", 3, null),
+      reply("Cut sh", "chief", 2, "partial-reply:chief"),
+      reply("Earlier.", "chief", 1, null),
+      { ...reply("Request", "chief", 0, callClientNonce("voice-test")), role: "user" },
+    ];
+    const prisma = groupPrisma(
+      groupRunFindMany({
+        terminals: [member("sales", "completed", 4), member("chief", "failed", 3)],
+      }),
+      rows,
+    );
+    const snapshot = await threadSnapshot({ prisma }, groupTarget());
+    expect(snapshot.run).toBeNull();
+    expect(snapshot.lastCompletedUserRunId).toBe("sales");
+    expect(snapshot.messages.map((m) => [m.id, m.interrupted])).toEqual([
+      ["Request", undefined],
+      ["Earlier.", undefined],
+      ["Cut sh", true],
+      ["Finished.", undefined],
+    ]);
+    expect(snapshot.messages[2]?.progress).toBeUndefined();
+    expect(snapshot.messages[2]?.blocks).toEqual(rows[1]?.blocks);
+    expect(JSON.stringify(snapshot)).not.toContain("partial-reply:");
+  });
+
   it("does not revive a failure when a newer cancelled run has null completedAt", async () => {
     const failed = {
       id: "run-old-failed",
@@ -1619,11 +1664,14 @@ function groupRunFindMany(input: { active?: unknown[]; terminals?: unknown[] }) 
   );
 }
 
-function groupPrisma(findManyRuns: ReturnType<typeof groupRunFindMany>) {
+function groupPrisma(
+  findManyRuns: ReturnType<typeof groupRunFindMany>,
+  messages: Array<{ threadId: string; clientNonce: string | null }> = [],
+) {
   const tx = {
     secret: { deleteMany: vi.fn(async () => ({ count: 0 })) },
     $queryRaw: vi.fn().mockResolvedValue([{ id: "thread-1" }]),
-    message: { findMany: vi.fn().mockResolvedValue([]) },
+    message: { findMany: vi.fn().mockResolvedValue(messages) },
     event: {
       findFirst: vi.fn().mockResolvedValue(null),
       findMany: vi.fn().mockResolvedValue([]),
@@ -1806,7 +1854,16 @@ describe("sendThreadMessage", () => {
     expect((await send({})).data).not.toHaveProperty("pcAwayBackup");
   });
 
-  it("wakes a waiting question on a free-text answer while the chat notification is pending", async () => {
+  it.each([
+    { botId: "bot-1", trigger: "user", nativeComposer: false, attested: false },
+    { botId: gymBot, trigger: "user", nativeComposer: true, attested: false },
+    { botId: gymBot, trigger: "follow_up", nativeComposer: true, attested: false },
+    { botId: gymBot, trigger: "webhook", nativeComposer: true, attested: true },
+    { botId: gymBot, trigger: "webhook", nativeComposer: false, attested: false },
+    { botId: "bot-1", trigger: "webhook", nativeComposer: true, attested: false },
+  ])("wakes a waiting question before notification ($botId, $trigger, native composer $nativeComposer)", async ({
+    botId, trigger, nativeComposer, attested,
+  }) => {
     const tx = {
       secret: { deleteMany: vi.fn(async () => ({ count: 0 })) },
       $queryRaw: vi.fn().mockResolvedValue([{ id: "thread-1" }]),
@@ -1843,9 +1900,13 @@ describe("sendThreadMessage", () => {
         findMany: vi
           .fn()
           .mockResolvedValue([
-            { id: "run-waiting", taskId: "task-1", status: "waiting_input", trigger: "user" },
+            { id: "run-waiting", taskId: "task-1", status: "waiting_input", trigger },
           ]),
-        findFirst: vi.fn().mockResolvedValue({ botId: "bot-1", userId: "user-1" }),
+        findFirst: vi.fn().mockResolvedValue({ botId, userId: "user-1", trigger, sourceMessageId: "source",
+          task: { prompt: "Original request" },
+          requestedByUserId: null, routineId: null,
+          thread: { botId, userId: "user-1", spaceId: "workspace-1", taskBotId: null, memberUserId: null,
+            groupId: null, deleteAfter: null, externalConversationId: null } }),
         updateMany: vi.fn().mockResolvedValue({ count: 1 }),
         findUnique: vi.fn().mockResolvedValue({ status: "queued" }),
       },
@@ -1860,7 +1921,7 @@ describe("sendThreadMessage", () => {
     const actor = { spaceId: "workspace-1", userId: "user-1" } as Actor;
     const target = {
       kind: "bot",
-      botId: "bot-1",
+      botId,
       threadId: "thread-1",
       bot: { computer: null },
     } as ThreadTarget;
@@ -1878,6 +1939,7 @@ describe("sendThreadMessage", () => {
       {
         text: "Paris",
         clientNonce: "nonce-ask",
+        nativeComposer,
       },
     );
     try {
@@ -1893,7 +1955,7 @@ describe("sendThreadMessage", () => {
     });
     expect(tx.task.updateMany).toHaveBeenCalledWith({
       where: { runs: { some: { id: "run-waiting" } } },
-      data: { prompt: "Paris" },
+      data: { prompt: trigger === "webhook" ? "Original request\n\nWhich city should I use?\nAnswer: Paris" : "Paris" },
     });
     expect(tx.run.updateMany).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -1901,6 +1963,12 @@ describe("sendThreadMessage", () => {
         data: { status: "queued" },
       }),
     );
+    const update = tx.event.create.mock.calls.find(([args]) => args.data.type === "thread.message.updated")?.[0].data.payload;
+    expect(update).toMatchObject({
+      messageId: "ask-1", blocks: [{ answer: "Paris", answerMessageId: "msg-1" }],
+    });
+    if (attested) expect(update).toHaveProperty("gymAnswer", "composer");
+    else expect(update).not.toHaveProperty("gymAnswer");
     expect(tx.steeringMessage.create).not.toHaveBeenCalled();
     expect(tx.task.create).not.toHaveBeenCalled();
     expect(tx.event.create).toHaveBeenCalledWith({

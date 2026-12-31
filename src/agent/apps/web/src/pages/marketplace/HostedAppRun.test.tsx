@@ -108,3 +108,12 @@ it("pins a Desktop app window to the Space it names and ignores an invalid one",
   await open(`/app/run/${SITE}?space=..%2Fother`);
   expect(api.spaces).toEqual(["space"]);
 });
+
+it("names the window after the app and gives the account title back on leaving", async () => {
+  document.title = "Mycellios";
+  api.card.mockResolvedValue({ id: SITE, slug: "radar", title: "Radar", capabilities: [] });
+  await open(`/app/run/${SITE}`);
+  expect(document.title).toBe("Radar");
+  await act(async () => root.render(null));
+  expect(document.title).toBe("Mycellios");
+});

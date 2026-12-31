@@ -14,7 +14,8 @@ import { BuiltinDetailConnected } from "./marketplace/BuiltinDetailConnected";
 import { BuiltinConnectBody } from "./marketplace/BuiltinConnectBody";
 import { connectBuiltinIntegration, removeBuiltinAccount, renameBuiltinAccount, type BuiltinConnectOptions } from "../lib/connect-builtin-integration";
 import { appCategory, appDescription, appPriority, appSearchTerms, COMPOSIO_APPS, composioAppForQuery, groupByCategory, loadComposioApps, matches, searchComposioApps, type ComposioApp } from "./marketplace/catalog";
-import { CategoryName } from "./marketplace/parts";
+import { CategoryName, ConnectorIcon } from "./marketplace/parts";
+import { focusInlineEditor } from "../lib/focus-input";
 import { useSpaceRpc } from "../lib/space-rpc";
 import { Plural, Trans, useLingui } from "@lingui/react/macro";
 import type {
@@ -29,8 +30,10 @@ import { CONNECTION_LABEL_MAX_LENGTH } from "@mycellios/contracts";
 import {
   CONNECTION_CATALOG_PAGE_SIZE,
   catalogItemAccounts,
+  type CatalogAttempt,
   catalogItemKey,
   connectCatalogItem,
+  startCatalogAttempt,
   humanizeToolName,
   isCatalogItemConnected,
 } from "@mycellios/core";
@@ -53,29 +56,13 @@ import {
 } from "@mycellios/ui-web";
 import { queryOptions, skipToken, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronLeft, Plus, Search } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { IntegrationSetup } from "../components/integrations/IntegrationSetup";
 import { connectedAppMarks } from "../lib/connected-apps";
 import { optionalCatalogFeedProbe } from "../lib/optional-catalog-feed";
 import { fetchFresh, useSpaceQueries, writeSaved } from "../lib/query";
 
 import { errorText } from "../lib/user-error";
-
-function ConnectorIcon({ name, logo }: { name: string; logo?: string | null }) {
-  return logo ? (
-    <img
-      src={logo}
-      alt=""
-      loading="lazy"
-      decoding="async"
-      className="h-9 w-9 shrink-0 rounded-xl bg-accent object-contain dark:bg-favicon-plate"
-    />
-  ) : (
-    <div className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-accent text-sm font-semibold text-foreground">
-      {name[0]}
-    </div>
-  );
-}
 
 type SourceKind = "treg" | "executor" | "mcp" | "api" | "graphql";
 
@@ -102,6 +89,80 @@ function markConnected(
 ) {
   return items.map((entry) =>
     entry.connectorId === connectorId && entry.slug === slug ? { ...entry, connected } : entry,
+  );
+}
+
+/** The first read after completion can still omit the account or show it as pending.
+ * Prefer fresh identity details and explicit revocations once the server has them. */
+function withVerifiedAccount(
+  rows: Connection[],
+  verified: Connection,
+  previous: readonly Connection[] = NO_CONNECTIONS,
+) {
+  if (rows.some((row) => row.id === verified.id && row.status !== "pending")) return rows;
+  const existing = previous.filter(
+    (row) =>
+      row.connectorId === verified.connectorId &&
+      row.provider === verified.provider &&
+      row.status === "connected" &&
+      row.id !== verified.id &&
+      !rows.some((next) => next.id === row.id),
+  );
+  return [...rows.filter((row) => row.id !== verified.id), ...existing, verified];
+}
+
+function accountSignature(accounts: readonly Connection[]) {
+  return JSON.stringify(
+    accounts.map(({ id, status, identity, displayName, createdAt, revokeRevision }) => [
+      id,
+      revokeRevision,
+      status,
+      identity?.label,
+      displayName,
+      createdAt,
+    ]),
+  );
+}
+
+function DisconnectConfirmation({
+  name,
+  request,
+  onCancel,
+  onConfirm,
+}: {
+  name: string;
+  request: { opener: HTMLButtonElement };
+  onCancel: () => void;
+  onConfirm: () => void;
+}) {
+  const cancel = useRef<HTMLButtonElement>(null);
+  // A second pointer press can focus the opener again without remounting this panel.
+  useLayoutEffect(() => {
+    if (request.opener.isConnected) cancel.current?.focus();
+  }, [request]);
+  return (
+    <fieldset
+      className="rk-disconnect-confirm w-full min-w-0 space-y-2 pt-2 text-sm"
+      data-testid="connection-disconnect-confirmation"
+      onKeyDown={(event) => {
+        if (event.key !== "Escape") return;
+        event.preventDefault();
+        event.stopPropagation();
+        onCancel();
+      }}
+    >
+      <legend className="break-words font-medium">
+        <Trans>Disconnect {name}</Trans>
+      </legend>
+      <div className="flex flex-wrap items-center gap-2">
+        <Button type="button" size="sm" variant="ghost" ref={cancel} onClick={onCancel}>
+          <Trans>Cancel</Trans>
+        </Button>
+        <Button type="button" size="sm" variant="destructive" onClick={onConfirm}>
+          <Trans>Confirm disconnect</Trans>
+        </Button>
+      </div>
+    </fieldset>
   );
 }
 
@@ -159,7 +220,13 @@ export function PluginsOverlay({
     connectorId: string;
     slug: string;
   } | null>(null);
-  const connectionAttempt = useRef<AbortController | null>(null);
+  const connectionAttempt = useRef<CatalogAttempt | null>(null);
+  const [browserSignIn, setBrowserSignIn] = useState<{
+    attempt: CatalogAttempt;
+    id: string;
+    revision?: string;
+  } | null>(null);
+  const builtinSignIn = useRef<AbortController | null>(null);
   const [editingAccountId, setEditingAccountId] = useState<string | null>(null);
   const queries = useSpaceQueries();
   const queryClient = useQueryClient();
@@ -218,6 +285,31 @@ export function PluginsOverlay({
         : skipToken,
     }),
   );
+  const detailAccounts = managedDetailKey
+    ? catalogItemAccounts(accountsQuery.data ?? connections, managedDetailKey)
+    : NO_CONNECTIONS;
+  const signature = accountSignature(detailAccounts);
+  const [removal, setRemoval] = useState<{
+    detail: typeof managedDetailKey;
+    owner: typeof rpc;
+    signature: string;
+    accountId: string | null;
+    opener: HTMLButtonElement;
+  } | null>(null);
+  const revoking = useRef(false);
+  const confirmation =
+    removal &&
+    removal.owner === rpc &&
+    removal.detail === managedDetailKey &&
+    removal.signature === signature &&
+    !pending &&
+    !editingAccountId &&
+    !accountsQuery.isError
+      ? removal
+      : null;
+  useEffect(() => {
+    if (removal && !confirmation) setRemoval(null);
+  }, [removal, confirmation]);
   const toolsLoading = managedDetailKey !== null && toolsQuery.isPending && toolsQuery.isFetching;
 
   function updateIntegrations(
@@ -237,13 +329,39 @@ export function PluginsOverlay({
     );
   }
 
+  function accountOptions(row: Pick<Connection, "connectorId" | "provider">) {
+    return queries.connections.accounts.queryOptions({
+      input: { connectorId: row.connectorId, provider: row.provider },
+    });
+  }
+
   /** Reads integrations again with requests sent after a change. */
-  async function refresh() {
-    void queryClient.invalidateQueries({ queryKey: queries.connections.accounts.key() });
+  async function refresh(verified?: Connection) {
+    if (verified) {
+      const { queryKey, queryFn } = accountOptions(verified);
+      void fetchFresh(queryClient, {
+        queryKey,
+        queryFn: async (context) =>
+          withVerifiedAccount(await queryFn(context), verified, queryClient.getQueryData(queryKey)),
+      }).catch(() => undefined);
+    } else {
+      // A failed batch may already have removed some grants. Keep retry disabled
+      // until the account list, not just the catalog, has caught up.
+      const queryKey = queries.connections.accounts.key();
+      await queryClient.cancelQueries({ queryKey });
+      await queryClient.invalidateQueries({ queryKey });
+    }
     void fetchFresh(queryClient, mcpOptions).catch(() => undefined);
     await fetchFresh(queryClient, {
       queryKey: integrationsOptions.queryKey,
-      queryFn: loadIntegrations,
+      queryFn: async () => {
+        const fresh = await loadIntegrations();
+        if (!verified) return fresh;
+        return {
+          ...fresh,
+          connections: withVerifiedAccount(fresh.connections, verified, connections),
+        };
+      },
     });
   }
 
@@ -254,8 +372,11 @@ export function PluginsOverlay({
   }
 
   useEffect(() => {
-    return () => connectionAttempt.current?.abort();
-  }, []);
+    return () => {
+      connectionAttempt.current?.controller.abort();
+      builtinSignIn.current?.abort();
+    };
+  }, [rpc, queries]);
 
   useEffect(() => {
     if (catalogLoaded) onConnectedAppsChange?.(connectedAppMarks(catalog, connections));
@@ -285,7 +406,7 @@ export function PluginsOverlay({
       catalog.filter((item) =>
         matches(query, item.name, item.slug, item.connectorId, appDescription(item.slug), appSearchTerms(item.slug)),
       ),
-    [catalog, query],
+    [catalog, query, i18n.locale],
   );
   // Apps that now come only through the person's own Composio account (the shared one is retired) point there.
   const composioItem = catalog.find((item) => item.slug === "composio-connect");
@@ -345,28 +466,51 @@ export function PluginsOverlay({
       .catch(() => undefined);
   }
 
-  function setItemConnected(item: ConnectionCatalogItem, connected: boolean) {
+  async function setItemConnected(
+    item: ConnectionCatalogItem,
+    connected: boolean,
+    verified?: Connection,
+  ) {
+    if (verified) {
+      await writeSaved(queryClient, accountOptions(verified).queryKey, (current) =>
+        withVerifiedAccount(current ?? NO_CONNECTIONS, verified, connections),
+      );
+    }
     return updateIntegrations((current) => ({
       ...current,
       catalog: markConnected(current.catalog, item.connectorId, item.slug, connected),
+      connections: verified
+        ? withVerifiedAccount(current.connections, verified)
+        : current.connections,
     }));
   }
 
-  const builtinSignIn = useRef<AbortController | null>(null);
   /** Gives up a running browser sign-in (closes its window) so a key can be used instead. */
   function cancelBuiltinSignIn() { builtinSignIn.current?.abort(); }
   async function connectBuiltin(app: BuiltinIntegration, key?: string, options: BuiltinConnectOptions = {}) {
-    if (pending) return;
+    if (pending || builtinSignIn.current || connectionAttempt.current) return;
     setPending(`${BUILTIN_CONNECTOR}:${app.slug}`);
     setSigningIn(key === undefined);
     setCatalogError(null);
     const controller = new AbortController();
     builtinSignIn.current = controller;
     try {
-      await connectBuiltinIntegration(app, rpc, key, undefined, { ...options, signal: controller.signal });
+      const connected = await connectBuiltinIntegration(app, rpc, key, undefined, {
+        ...options,
+        signal: controller.signal,
+      });
+      if (!connected || controller.signal.aborted) return;
       setKeyApp(null); setKeyTarget({}); setAppKey("");
-    } catch (err) { setCatalogError(errorText(err, t`Could not connect`)); }
-    finally { if (builtinSignIn.current === controller) builtinSignIn.current = null; setPending(null); setSigningIn(false); void mcpQuery.refetch(); }
+    } catch (err) {
+      if (!controller.signal.aborted) setCatalogError(errorText(err, t`Could not connect`));
+    } finally {
+      if (builtinSignIn.current === controller) {
+        builtinSignIn.current = null;
+        setPending(null);
+        setSigningIn(false);
+        if (!controller.signal.aborted) void mcpQuery.refetch();
+      }
+    }
   }
   /** Removes one registered account, or every account of the app when none is given. Each removal drops that
    * account's saved sign-in or key, and any Mico's access to it. */
@@ -412,30 +556,57 @@ export function PluginsOverlay({
   }
 
   async function connect(item: ConnectionCatalogItem) {
+    if (revoking.current) return;
     if (item.connectorId === BUILTIN_CONNECTOR) {
       const app = BUILTIN_INTEGRATIONS.find(app => app.slug === item.slug)!;
       if (app.auth !== "oauth") { setAppKey(""); setKeyTarget({}); setKeyApp(app); }
       else await connectBuiltin(app);
       return;
     }
-    connectionAttempt.current?.abort();
-    const controller = new AbortController();
-    connectionAttempt.current = controller;
+    if (builtinSignIn.current) return;
+    const attempt = startCatalogAttempt(connectionAttempt.current, item);
+    if (!attempt) return;
+    connectionAttempt.current = attempt;
+    setBrowserSignIn(null);
+    const { controller, key } = attempt;
     setCatalogError(null);
-    const key = catalogItemKey(item);
     setPending(key);
     try {
       const result = await connectCatalogItem(item, connections, {
-        begin: (input) => rpc.connections.begin(input),
-        complete: (input) => rpc.connections.complete(input),
+        begin: async (input) => {
+          const started = await rpc.connections.begin(input, { signal: controller.signal });
+          if (started.authorizationUrl && !controller.signal.aborted) {
+            const grant = started.pending;
+            setBrowserSignIn({
+              attempt,
+              id: started.connectionId,
+              revision: grant?.revokeRevision,
+            });
+            const options = accountOptions(input);
+            if (grant) {
+              await writeSaved(queryClient, options.queryKey, (current) => {
+                const rows = current ?? catalogItemAccounts(connections, item);
+                if (controller.signal.aborted) return rows;
+                return [...rows.filter((row) => row.id !== grant.id), grant];
+              });
+            } else {
+              void fetchFresh(queryClient, options).catch(() => undefined);
+            }
+          }
+          return started;
+        },
+        complete: (input) => rpc.connections.complete(input, { signal: controller.signal }),
         openUrl: (url) => window.open(url, "_blank", "noopener,noreferrer"),
         signal: controller.signal,
       });
-      if (result.status === "aborted") return;
+      if (controller.signal.aborted || result.status === "aborted") return;
       if (result.status === "connected") {
-        await setItemConnected(item, true);
+        const { row } = result;
+        if (row && (row.connectorId !== item.connectorId || row.provider !== item.slug)) return;
+        await setItemConnected(item, true, row);
+        if (controller.signal.aborted) return;
         void notifyAppConnected(item);
-        await refresh().catch(() => undefined);
+        await refresh(row).catch(() => undefined);
         refreshTools();
         return;
       }
@@ -447,53 +618,77 @@ export function PluginsOverlay({
       if (controller.signal.aborted) return;
       setCatalogError(errorText(err, t`Could not connect`));
     } finally {
-      if (connectionAttempt.current === controller) {
+      if (connectionAttempt.current === attempt) {
         connectionAttempt.current = null;
+        setBrowserSignIn(null);
         setPending(null);
       }
     }
   }
 
-  async function revokeAccount(row: Connection, item: ConnectionCatalogItem) {
-    setCatalogError(null);
-    setPending(row.id);
-    try {
-      await rpc.connections.revoke({ connectionId: row.id });
-      const remaining = catalogItemAccounts(accountsQuery.data ?? connections, item).filter(
-        (entry) => entry.id !== row.id,
-      );
-      if (remaining.every((entry) => entry.status !== "connected")) {
-        await setItemConnected(item, false);
-      }
-      await refresh().catch(() => undefined);
-      refreshTools();
-    } catch (err) {
-      setCatalogError(errorText(err, t`Could not revoke connection`));
-    } finally {
-      setPending(null);
-    }
+  function activeSignIn(item: ConnectionCatalogItem, row?: Connection) {
+    return browserSignIn &&
+      row?.status === "pending" &&
+      row.id === browserSignIn.id &&
+      !browserSignIn.attempt.controller.signal.aborted &&
+      browserSignIn.attempt.key === catalogItemKey(item) &&
+      pending === browserSignIn.attempt.key
+      ? browserSignIn.attempt
+      : null;
   }
 
-  async function uninstall(item: ConnectionCatalogItem) {
-    const matches = catalogItemAccounts(accountsQuery.data ?? connections, item);
-    if (matches.length === 0) {
-      void setItemConnected(item, false);
-      closeDetail();
+  async function disconnectAccounts(item: ConnectionCatalogItem, row?: Connection) {
+    const live = activeSignIn(item, row);
+    if (
+      revoking.current ||
+      builtinSignIn.current ||
+      connectionAttempt.current !== live ||
+      (pending && !live)
+    )
       return;
+    setRemoval(null);
+    const first = detailAccounts[0];
+    if (!first) return;
+    // A cache refresh can arrive just before React paints the new accounts.
+    const latest = queryClient.getQueryData(accountOptions(first).queryKey) ?? connections;
+    if (accountSignature(catalogItemAccounts(latest, item)) !== signature) return;
+    const targets = row ? [row] : detailAccounts;
+    revoking.current = true;
+    if (live) {
+      // Its finally must not unlock the UI while cancellation is still in flight.
+      connectionAttempt.current = null;
+      setBrowserSignIn(null);
+      live.controller.abort();
     }
     setCatalogError(null);
-    setPending(`uninstall:${catalogItemKey(item)}`);
+    setPending(row?.id ?? `uninstall:${catalogItemKey(item)}`);
     try {
-      for (const row of matches) {
-        await rpc.connections.revoke({ connectionId: row.id });
+      // A reused id must not turn Cancel into a revoke of a different sign-in.
+      if (live && browserSignIn?.revision && browserSignIn.revision !== row?.revokeRevision)
+        throw new Error("Accounts changed. Review them again.");
+      const revisions = detailAccounts.flatMap((account) => account.revokeRevision ?? []);
+      if (revisions.length && revisions.length !== detailAccounts.length)
+        throw new Error("Accounts changed. Review them again.");
+      for (const [index, target] of targets.entries()) {
+        await rpc.connections.revoke({
+          connectionId: target.id,
+          ...(revisions.length ? { expectedRevisions: revisions.slice(index) } : {}),
+        });
       }
-      await setItemConnected(item, false);
-      await refresh().catch(() => undefined);
-      closeDetail();
+      if (
+        !row ||
+        !detailAccounts.some((other) => other.id !== row.id && other.status === "connected")
+      ) {
+        await setItemConnected(item, false);
+      }
+      if (!row) setDetailKey((current) => (current === managedDetailKey ? null : current));
     } catch (err) {
       setCatalogError(errorText(err, t`Could not revoke connection`));
-      await refresh().catch(() => undefined);
     } finally {
+      // A partial failure can still have changed the accounts and available tools.
+      await refresh().catch(() => undefined);
+      refreshTools();
+      revoking.current = false;
       setPending(null);
     }
   }
@@ -692,7 +887,7 @@ export function PluginsOverlay({
       >
         <button
           type="button"
-          className="flex min-w-0 flex-1 items-center gap-3 rounded-xl text-start hover:bg-accent/60"
+          className="rk-integration-summary flex min-w-0 flex-1 items-center gap-3 rounded-xl text-start hover:bg-accent/60"
           onClick={() => openDetail(item)}
         >
           {icon}
@@ -728,7 +923,7 @@ export function PluginsOverlay({
 
   function renderDetail(item: ConnectionCatalogItem) {
     if (item.connectorId === BUILTIN_CONNECTOR) return renderBuiltinDetail(item);
-    const accounts = catalogItemAccounts(accountsQuery.data ?? connections, item);
+    const accounts = detailAccounts;
     const connectedAccounts = accounts.filter((row) => row.status === "connected");
     const pendingAccounts = accounts.filter((row) => row.status === "pending");
     const pendingCount = pendingAccounts.length;
@@ -736,6 +931,14 @@ export function PluginsOverlay({
     const connecting = pending === key;
     const uninstalling = pending === `uninstall:${key}`;
     const toolCount = tools.length;
+    const accountBusy = pending !== null || accountsQuery.isError;
+    function askToDisconnect(opener: HTMLButtonElement, accountId: string | null) {
+      setRemoval({ detail: managedDetailKey, owner: rpc, signature, accountId, opener });
+    }
+    function cancelDisconnect() {
+      setRemoval(null);
+      confirmation?.opener.focus();
+    }
 
     function renderAccount(row: Connection) {
       const authorizing = row.status === "pending";
@@ -753,7 +956,7 @@ export function PluginsOverlay({
         <fieldset
           key={row.id}
           aria-label={accountLabel}
-          className="flex min-w-0 flex-col gap-2 py-3 sm:flex-row sm:items-center sm:justify-between sm:gap-4"
+          className="flex min-w-0 flex-col gap-2 py-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-4"
         >
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
@@ -776,7 +979,7 @@ export function PluginsOverlay({
             ) : null}
             {editing ? (
               <Input
-                autoFocus
+                ref={focusInlineEditor}
                 value={labelDrafts[row.id] ?? row.displayName}
                 aria-label={t`Account label`}
                 maxLength={CONNECTION_LABEL_MAX_LENGTH}
@@ -789,6 +992,7 @@ export function PluginsOverlay({
                   setEditingAccountId(null);
                 }}
                 onKeyDown={(event) => {
+                  if (event.nativeEvent.isComposing) return;
                   if (event.key === "Enter") event.currentTarget.blur();
                   if (event.key === "Escape") {
                     event.preventDefault();
@@ -799,7 +1003,7 @@ export function PluginsOverlay({
               />
             ) : null}
           </div>
-          <div className="flex shrink-0 flex-wrap items-center gap-1 self-end sm:self-center">
+          <div className="rk-account-actions flex shrink-0 flex-wrap items-center gap-1 self-end sm:self-center">
             {!authorizing ? (
               <Button
                 type="button"
@@ -815,8 +1019,11 @@ export function PluginsOverlay({
               type="button"
               variant="ghost"
               size="sm"
-              disabled={pending === row.id || uninstalling}
-              onClick={() => void revokeAccount(row, item)}
+              disabled={accountsQuery.isError || (pending !== null && !activeSignIn(item, row))}
+              onClick={(event) => {
+                if (authorizing) void disconnectAccounts(item, row);
+                else askToDisconnect(event.currentTarget, row.id);
+              }}
             >
               {pending === row.id ? (
                 <Trans>Removing…</Trans>
@@ -827,14 +1034,22 @@ export function PluginsOverlay({
               )}
             </Button>
           </div>
+          {confirmation?.accountId === row.id ? (
+            <DisconnectConfirmation
+              name={identity ?? row.displayName}
+              request={confirmation}
+              onCancel={cancelDisconnect}
+              onConfirm={() => void disconnectAccounts(item, row)}
+            />
+          ) : null}
         </fieldset>
       );
     }
 
     return (
-      <div data-testid="connection-detail" className="space-y-5">
-        <div className="flex items-center justify-between gap-3">
-          <div className="flex min-w-0 items-center gap-2">
+      <div data-testid="connection-detail" className="rk-integration-detail space-y-5">
+        <div className="rk-integration-header flex items-center justify-between gap-3">
+          <div className="rk-integration-identity flex min-w-0 items-center gap-2">
             <Button
               type="button"
               variant="ghost"
@@ -845,19 +1060,7 @@ export function PluginsOverlay({
             >
               <ChevronLeft />
             </Button>
-            {item.logo ? (
-              <img
-                src={item.logo}
-                alt=""
-                loading="lazy"
-                decoding="async"
-                className="h-9 w-9 shrink-0 rounded-xl bg-accent object-contain dark:bg-favicon-plate"
-              />
-            ) : (
-              <div className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-accent text-sm font-semibold text-foreground">
-                {item.name[0]}
-              </div>
-            )}
+            <ConnectorIcon name={item.name} logo={item.logo} />
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2">
                 <h1 className="truncate text-[17px] font-medium text-foreground">{item.name}</h1>
@@ -868,21 +1071,16 @@ export function PluginsOverlay({
               {appDescription(item.slug) ? <p className="text-sm text-muted-foreground">{appDescription(item.slug)}</p> : null}
             </div>
           </div>
-          {connectedAccounts.length || pendingCount ? (
+          {!accounts.length ? (
             <Button
               type="button"
-              variant="secondary"
-              size="sm"
-              disabled={uninstalling || connecting}
-              onClick={() => void uninstall(item)}
+              data-testid="connection-detail-connect"
+              disabled={pending !== null}
+              onClick={() => void connect(item)}
             >
-              {uninstalling ? <Trans>Removing…</Trans> : <Trans>Disconnect all</Trans>}
-            </Button>
-          ) : (
-            <Button type="button" data-testid="connection-detail-connect" disabled={connecting} onClick={() => void connect(item)}>
               {connecting ? <Trans>Connecting…</Trans> : <Trans>Connect</Trans>}
             </Button>
-          )}
+          ) : null}
         </div>
 
         {accountsQuery.isError ? (
@@ -922,7 +1120,7 @@ export function PluginsOverlay({
               variant="ghost"
               className="h-9 px-2 text-[14px] text-muted-foreground"
               size="sm"
-              disabled={connecting || uninstalling}
+              disabled={pending !== null}
               onClick={() => void connect(item)}
             >
               <Plus />
@@ -945,6 +1143,42 @@ export function PluginsOverlay({
           >
             <div className="pt-2">{pendingAccounts.map(renderAccount)}</div>
           </Disclosure>
+        ) : null}
+
+        {accounts.length > 1 ? (
+          <section className="space-y-2 text-sm" data-testid="connection-disconnect-all">
+            <p className="text-muted-foreground">
+              <Trans>Connected accounts</Trans> ({connectedAccounts.length})
+              {pendingCount ? (
+                <>
+                  {" "}
+                  ·{" "}
+                  <Plural
+                    value={pendingCount}
+                    one="# pending connection"
+                    other="# pending connections"
+                  />
+                </>
+              ) : null}
+            </p>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={accountBusy}
+              onClick={(event) => askToDisconnect(event.currentTarget, null)}
+            >
+              {uninstalling ? <Trans>Removing…</Trans> : <Trans>Disconnect all</Trans>}
+            </Button>
+            {confirmation?.accountId === null ? (
+              <DisconnectConfirmation
+                name={item.name}
+                request={confirmation}
+                onCancel={cancelDisconnect}
+                onConfirm={() => void disconnectAccounts(item)}
+              />
+            ) : null}
+          </section>
         ) : null}
 
         {toolsLoading || tools.length > 0 ? (
@@ -985,6 +1219,12 @@ export function PluginsOverlay({
       </div>
     );
   }
+
+  // Keep one mounted X connection (including a pending setup) while moving it
+  // behind unrelated matches in both reading and keyboard order.
+  const matchesX = /(?:^|\s)(?:x|twitter|@mycellios)(?:\s|$)|\b(?:x|twitter)\.com\b/i.test(query);
+  const xFirst = !query.trim() || matchesX;
+  const xReplies = !detailItem && <XReplies key="x-replies" onUseOwnComposio={openOwnComposio} />;
 
   return (
     <section className="rk-market-apps" data-testid="marketplace-apps">
@@ -1047,7 +1287,9 @@ export function PluginsOverlay({
       <div id="integration-list" hidden={loading} className="rk-market-app-list">
         {catalogError || loadError ? (
           <div className="mb-4 flex items-center gap-3">
-            <p className="text-sm text-destructive">{catalogError ?? loadError}</p>
+            <p role="alert" className="text-sm text-destructive">
+              {catalogError ?? loadError}
+            </p>
             {!catalogLoaded || (loadError && !catalogError) ? (
               <Button variant="outline" size="sm" onClick={() => void integrations.refetch()}>
                 <Trans>Retry</Trans>
@@ -1057,7 +1299,7 @@ export function PluginsOverlay({
         ) : null}
 
                   {!detailItem ? <SharedComposioRetired rows={connections} onReconnect={openOwnComposio} /> : null}
-                  {!detailItem ? <XReplies onUseOwnComposio={openOwnComposio} /> : null}
+        {xFirst ? xReplies : null}
                   {!detailItem ? <TailscaleConnections onOpenMcp={onOpenMcp} /> : null}
 {!detailItem && (mcpServers.some(server => !BUILTIN_INTEGRATIONS.some(app => app.endpoint === server.endpoint)) || mcpError) ? (
           <section data-testid="registered-mcp-servers" className="mb-6">
@@ -1133,7 +1375,7 @@ export function PluginsOverlay({
                 )}
               </div>
             ) : null}
-            {!loading && !loadError && visible.length === 0 ? (
+            {!loading && !loadError && !matchesX && visible.length === 0 ? (
               <p className="rk-market-empty">
                 <Trans>No apps match your search.</Trans>
               </p>
@@ -1577,6 +1819,7 @@ export function PluginsOverlay({
             </Dialog>
           </>
         )}
+        {!xFirst ? xReplies : null}
       </div>
     </section>
   );

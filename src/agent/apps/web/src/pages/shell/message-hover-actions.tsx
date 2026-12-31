@@ -19,18 +19,44 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "@mycellios/ui-web";
-import { Sheet, SheetClose, SheetContent, SheetTitle, SheetTrigger } from "@mycellios/ui-web/components/ui/sheet";
-import { Brain, Repeat2, Copy, Hash, MessageSquareDot, MoreHorizontal, Pin, PinOff, Reply, Smile, Split, TextCursorInput, Trash2, Users, X } from "lucide-react";
-import { useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import {
+  Sheet,
+  SheetClose,
+  SheetContent,
+  SheetTitle,
+  SheetTrigger,
+} from "@mycellios/ui-web/components/ui/sheet";
+import {
+  Brain,
+  Repeat2,
+  Copy,
+  Hash,
+  MessageSquareDot,
+  MoreHorizontal,
+  Pin,
+  PinOff,
+  Reply,
+  Smile,
+  Split,
+  TextCursorInput,
+  Trash2,
+  Users,
+  Volume2,
+  Square,
+  X,
+} from "lucide-react";
+import { useContext, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { MessagePinsContext } from "../../components/PinnedMessages";
 import { MemoryRecallChip, MemoryRecallCount, useMemoryRecall } from "../../components/memory/MemoryRecall";
 import { SEND_TO_GROUP_MENU_LIMIT, SendToGroupContext } from "../../components/SendToGroup";
 import { MessageHoverMetadata, MessageTime } from "../../components/MessageHoverMetadata";
 import { writeClipboardText } from "../../lib/copy-text";
 import { copyableMessageText } from "../../lib/message-text";
+import { type ReplyPlayback, readableReplyText } from "../../lib/reply-playback";
 
 type MessageActions = {
   message: ThreadMessage;
+  playback?: ReplyPlayback;
   onReply: (message: ThreadMessage) => void;
   onMarkUnread: (message: ThreadMessage) => void;
   markedUnread?: boolean;
@@ -38,6 +64,49 @@ type MessageActions = {
   onReact: (message: ThreadMessage, reaction: MessageReaction) => Promise<void>;
   onDelete?: (message: ThreadMessage) => void;
 };
+
+function ReadReplyAction({
+  message,
+  playback,
+  touch,
+}: Pick<MessageActions, "message" | "playback"> & { touch?: boolean }) {
+  const { t } = useLingui();
+  const descriptionId = useId();
+  if (!playback) return null;
+  const text = readableReplyText(message);
+  if (!text) return null;
+  const speaking = playback.speakingMessageId === message.id;
+  const warn = playback.provider && !speaking;
+  const label = speaking ? t`Stop speaking` : t`Speak this reply`;
+  const props = {
+    "aria-label": label,
+    "aria-describedby": warn ? descriptionId : undefined,
+    onClick: () => playback.speak(message, text),
+  };
+  const content = (
+    <>
+      {speaking ? <Square size={15} aria-hidden /> : <Volume2 size={15} aria-hidden />}
+      <span className="min-w-0 whitespace-normal text-start">
+        {label}
+        {warn && (
+          <span
+            id={descriptionId}
+            className="mt-0.5 block max-w-56 text-xs font-normal text-muted-foreground"
+          >
+            {t`Reply text is sent to your connected voice provider, which may charge your account.`}
+          </span>
+        )}
+      </span>
+    </>
+  );
+  return touch ? (
+    <SheetClose render={<Button variant="ghost" className="h-auto py-2" />} {...props}>
+      {content}
+    </SheetClose>
+  ) : (
+    <DropdownMenuItem {...props}>{content}</DropdownMenuItem>
+  );
+}
 
 function copyMessage(message: ThreadMessage) {
   const text = copyableMessageText(message);
@@ -88,7 +157,15 @@ function MessageMetadata({ message, onOpen }: { message: ThreadMessage; onOpen?:
 }
 
 export function MessageTouchActions({
-  message, onReply, onMarkUnread, markedUnread, onReact, onAddRoutine, onDelete, children,
+  message,
+  playback,
+  onReply,
+  onMarkUnread,
+  markedUnread,
+  onReact,
+  onAddRoutine,
+  onDelete,
+  children,
 }: MessageActions & { children: ReactNode }) {
   const { t } = useLingui();
   const sendToGroup = useContext(SendToGroupContext);
@@ -188,6 +265,7 @@ export function MessageTouchActions({
           <SheetClose render={<Button variant="ghost" />} onClick={() => onReply(message)}><Reply />{t`Reply`}</SheetClose>
           {onAddRoutine && message.role === "user" && copyableMessageText(message) ? <SheetClose render={<Button variant="ghost" />} onClick={() => onAddRoutine(copyableMessageText(message).slice(0, 80), copyableMessageText(message))}><Repeat2 />{t`Repeat automatically`}</SheetClose> : null}
           {text ? <SheetClose render={<Button variant="ghost" />} onClick={() => copyMessage(message)}><Copy />{t`Copy`}</SheetClose> : null}
+          <ReadReplyAction message={message} playback={playback} touch />
           {text ? <SheetClose render={<Button variant="ghost" />} onClick={() => setSelectText(text)}><TextCursorInput />{t`Select text`}</SheetClose> : null}
           <SheetClose render={<Button variant="ghost" />} onClick={() => copyRequestId(message)}><Hash />{t`Copy request ID`}</SheetClose>
           {sendToGroup && copyableMessageText(message) ? sendToGroup.groups.slice(0, SEND_TO_GROUP_MENU_LIMIT).map((group) => {
@@ -209,6 +287,7 @@ export function MessageTouchActions({
 
 export function MessageHoverActions({
   message,
+  playback,
   side,
   onReply,
   onMarkUnread,
@@ -349,6 +428,7 @@ export function MessageHoverActions({
               <Copy size={14} strokeWidth={1.7} />
               <Trans>Copy</Trans>
             </DropdownMenuItem>
+            <ReadReplyAction message={message} playback={playback} />
             {text ? (
               <DropdownMenuItem onClick={() => { setMoreOpen(false); setSelectText(text); }}>
                 <TextCursorInput size={14} strokeWidth={1.7} />

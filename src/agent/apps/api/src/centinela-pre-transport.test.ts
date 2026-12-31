@@ -17,7 +17,12 @@ import { fileURLToPath } from "node:url";
 import { expect, it, onTestFinished, vi } from "vitest";
 import * as accountConfig from "./centinela-pre-config.js";
 import type { Claim } from "./centinela-pre-identity.js";
-import { enrollmentOwner, type SplitHost, splitPreIssuer } from "./centinela-pre-issuer.js";
+import {
+  enrollmentOwner,
+  type PreIssuerHost,
+  type SplitHost,
+  splitPreIssuer,
+} from "./centinela-pre-issuer.js";
 import { mountPreIdentity } from "./centinela-pre-mount.js";
 import { mountPreOwnerAccounts, mountPreOwnerSource } from "./centinela-pre-owner-mount.js";
 import * as transport from "./centinela-pre-transport.js";
@@ -167,7 +172,7 @@ async function setup(dropProof = false, start = true) {
     ledger,
     grantPath,
     grantDigest: hash("sha256", grant),
-    prisma: { bot: { findFirst } } as unknown as SplitHost["prisma"],
+    prisma: { bot: { findFirst } } as unknown as PreIssuerHost["prisma"],
     stop: stop.signal,
     certify: vi.fn((c: Claim, s: AbortSignal) => issuer.sign(c, null, s)),
     prove: vi.fn<SplitHost["prove"]>(async (c, signature, s) => {
@@ -313,6 +318,48 @@ it("PRE mount rechecks custody on lookup and withdraws the channel on revocation
   await expect(query()).rejects.toMatchObject({ code: "ECONNREFUSED" });
   const nonces = s.current.mock.calls.map(([, n]) => n);
   expect(new Set(nonces).size).toBe(nonces.length);
+});
+
+it("withdraws the private identity listener if the signed registry revokes the owner", async () => {
+  const { binding, supervisor, post } = await mountFixture();
+  const { prisma, ...isolated } = supervisor;
+  const { server, client } = await certificates(await mkdtemp(join(isolated.ledger, "owner-")));
+  const grant = JSON.parse(await readFile(isolated.grantPath, "utf8"));
+  const issuer = generateKeyPairSync("ed25519");
+  grant.issuerKey = issuer.publicKey.export({ format: "pem", type: "spki" }).toString();
+  binding.reservation.issuerKey = grant.issuerKey;
+  binding.grantDigest = hash("sha256", JSON.stringify(grant));
+  await writeFile(isolated.grantPath, JSON.stringify(grant));
+  const active = vi.fn(async () => true);
+  const source = await listenPreOwner(
+    {
+      issuerKey: grant.issuerKey,
+      reviewerKey: binding.reviewerKey,
+      grantDigest: binding.grantDigest,
+      stop: isolated.stop,
+      prisma,
+      active,
+      signOwner: async (bytes) => sign(null, bytes, issuer.privateKey).toString("base64"),
+    },
+    grant,
+    { ...server, clientFingerprint: fingerprint(client.cert) },
+  );
+  onTestFinished(source.close);
+  const registry = preOwnerRegistry({
+    ...client,
+    port: source.port,
+    grantDigest: binding.grantDigest,
+    serverFingerprint: fingerprint(server.cert),
+  });
+  const { port, close } = await mountPreIdentity({ ...isolated, registry }, binding);
+  onTestFinished(close);
+  expect(active).toHaveBeenCalledTimes(2);
+  active.mockResolvedValue(false);
+  const issue = () => post("issue", { requestId: binding.requestId, nonce: nonce() }, port);
+  await expect(issue()).rejects.toMatchObject({ code: "ECONNRESET" });
+  await expect(issue()).rejects.toMatchObject({ code: "ECONNREFUSED" });
+  expect(isolated.issuer.certify).not.toHaveBeenCalled();
+  expect(isolated.mico.prove).not.toHaveBeenCalled();
 });
 
 it("binds mTLS, reservation and nonce, then checks live identity and revocation", async () => {
@@ -513,7 +560,7 @@ it("wires private owner mounts independently and closes on Stop without issuing 
   const source = {
     stop: stop.signal,
     tls: server,
-    prisma: { bot: { findFirst } } as unknown as SplitHost["prisma"],
+    prisma: { bot: { findFirst } } as unknown as PreIssuerHost["prisma"],
     active: vi.fn(async () => true),
     signOwner,
   };
@@ -573,7 +620,7 @@ it("wires private owner mounts independently and closes on Stop without issuing 
     retain: vi.fn(),
     auth: {
       $context: Promise.resolve({
-        baseURL: origin + "/api/auth",
+        baseURL: `${origin}/api/auth`,
         isTrustedOrigin: (o: string) => o === origin,
       }),
       api: { getSession: vi.fn() },
@@ -598,7 +645,7 @@ it("wires private owner mounts independently and closes on Stop without issuing 
   expect(sourceHost.stop.aborted).toBe(true);
   expect(() => accounts.preview(new Request(origin))).toThrow();
   expect(
-    (await accounts.router.request(origin + "/private/centinela-pre/enroll", { method: "POST" }))
+    (await accounts.router.request(`${origin}/private/centinela-pre/enroll`, { method: "POST" }))
       .status,
   ).toBe(403);
   expect(signOwner).not.toHaveBeenCalled();

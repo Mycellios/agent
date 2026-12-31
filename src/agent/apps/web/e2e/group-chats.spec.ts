@@ -9,6 +9,11 @@ import {
   signup,
 } from "./helpers";
 
+// The review pane remains mounted and inert while group settings are open.
+function chatPanel(page: Page) {
+  return page.locator('[data-testid="side-panel"]:not([data-panel="review"])');
+}
+
 async function createBot(page: Page, name: string) {
   return createNamedBot(page, name);
 }
@@ -25,7 +30,7 @@ test("create group from + and see two bots in one transcript", async ({ page }, 
 
   await openNewGroup(page);
   await page.locator("label:has-text('Name') input").fill("Draft team");
-  const panel = page.getByTestId("side-panel");
+  const panel = chatPanel(page);
   await panel.getByRole("checkbox", { name: "Add Researcher to the group" }).click();
   await panel.getByRole("checkbox", { name: "Add Research Writer to the group" }).click();
   await captureScreenshot(page, testInfo, "group-creation");
@@ -90,15 +95,15 @@ test("create group from + and see two bots in one transcript", async ({ page }, 
   await page.reload();
   // Anchor ^ so Now/Recent activity rows ("Bot, Draft team, …") do not match.
   const groupAvatar = page
-    .locator("aside")
-    .first()
+    .getByTestId("bots-sidebar")
     .getByRole("button", { name: /^Draft team/ })
     .locator(".rakazo-group-avatar");
   await expect(groupAvatar).toBeVisible();
   await expect(groupAvatar.locator(".rakazo-bot-avatar")).toHaveCount(2);
   const workingAvatar = groupAvatar.locator('[data-working="true"]');
   await expect(workingAvatar).toHaveCount(1);
-  await expect(workingAvatar.locator(".rakazo-bot-avatar-ring")).toBeVisible();
+  // Compact Micos animate their gaze while working.
+  await expect(workingAvatar.locator(".rakazo-mico-gaze")).toBeVisible();
   await captureScreenshot(page, testInfo, "group-avatar-active");
   await page.unroute("**/rpc/groups/list");
   await page.unroute("**/rpc/threads/get");
@@ -108,10 +113,10 @@ test("create group from + and see two bots in one transcript", async ({ page }, 
   // Wait for its composer before opening a panel that bootstrap may reset.
   await expect(page.getByRole("combobox", { name: "Message Draft team" })).toBeVisible();
   await page.getByTestId("bot-settings-trigger").click();
-  const desktopSettings = page.getByTestId("side-panel");
+  const desktopSettings = chatPanel(page);
   const groupName = desktopSettings.getByRole("textbox", { name: "Name", exact: true });
   await groupName.fill("Unsaved Draft team name");
-  const sidebar = page.locator("aside").first();
+  const sidebar = page.getByTestId("bots-sidebar");
   await sidebar.getByRole("button", { name: /^Review team/ }).click();
   await expect(groupName).toHaveValue("Review team");
   await sidebar.getByRole("button", { name: /^Draft team/ }).click();
@@ -153,12 +158,15 @@ test("create group from + and see two bots in one transcript", async ({ page }, 
   const transcript = page.getByTestId("transcript");
   await expect(transcript.getByText("Researcher", { exact: true }).first()).toBeVisible();
   await expect(transcript.getByText("Research Writer", { exact: true }).first()).toBeVisible();
-  const researcherSpeak = transcript
-    .locator("div")
+  const researcherReply = transcript
+    .locator('[data-message-role="bot"]')
     .filter({ has: page.getByText("Researcher", { exact: true }) })
-    .filter({ has: page.getByRole("button", { name: "Speak this reply" }) })
-    .first()
-    .getByRole("button", { name: "Speak this reply" });
+    .filter({ hasText: /done\. i handled/i })
+    .last();
+  await researcherReply.hover();
+  await researcherReply.getByRole("button", { name: "More", exact: true }).click();
+  const researcherSpeak = page.getByRole("menuitem", { name: "Speak this reply" });
+  await expect(researcherSpeak).toHaveAccessibleDescription(/provider.*may charge/);
   const [speechRequest] = await Promise.all([
     page.waitForRequest(
       (request) => request.url().includes("/api/voice/speak") && request.method() === "POST",
@@ -247,9 +255,15 @@ test("create group from + and see two bots in one transcript", async ({ page }, 
   const groupMarkdown = page.getByRole("button", { name: "Preview group-preview.md" });
   await expect(groupMarkdown).toBeVisible({ timeout: 30_000 });
   await groupMarkdown.click();
-  const markdownDialog = page.getByRole("dialog", { name: "group-preview.md" });
-  await expect(markdownDialog.getByRole("heading", { name: "Group artifact" })).toBeVisible();
-  await markdownDialog.getByRole("button", { name: "Close preview" }).click();
+  const preview = page.getByRole("region", { name: "Preview workspace" });
+  await expect(preview.getByRole("tab", { name: "group-preview.md" })).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
+  await expect(preview.getByRole("heading", { name: "Group artifact" })).toBeVisible();
+  await captureScreenshot(page, testInfo, "group-file-preview");
+  await preview.getByRole("button", { name: "Close workspace" }).click();
+  await expect(preview).toBeHidden();
 
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(page.getByRole("button", { name: "Open navigation" })).toBeVisible();
@@ -262,7 +276,7 @@ test("create group from + and see two bots in one transcript", async ({ page }, 
   await expect(page.getByRole("button", { name: "Close navigation" })).toBeVisible();
   await page.getByRole("button", { name: "Close navigation" }).click();
   await page.getByTestId("bot-settings-trigger").click();
-  const settings = page.getByTestId("side-panel");
+  const settings = chatPanel(page);
   await expect(settings).toHaveAttribute("data-panel", "group-settings");
   expect((await settings.boundingBox())?.width).toBeLessThanOrEqual(390);
   await captureScreenshot(page, testInfo, "group-settings-mobile");
@@ -322,7 +336,7 @@ test("group names stop at the length limit when creating and renaming", async ({
   await createBot(page, "Research Writer");
 
   await openNewGroup(page);
-  const panel = page.getByTestId("side-panel");
+  const panel = chatPanel(page);
   const nameInput = panel.getByRole("textbox", { name: "Name", exact: true });
   const groupName = "Research team ".padEnd(GROUP_NAME_MAX_LENGTH, "x");
   await nameInput.pressSequentially(`${groupName}overflow`);
