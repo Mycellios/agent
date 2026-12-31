@@ -778,7 +778,7 @@ export class DesktopRelayClient {
       if (seen.has(`session:${message.sessionId}`)) return;
       if (active) {
         // One session per PC. Answer, so the chat does not wait until this request expires.
-        void report({ ...route, reply: { ok: false, code: "busy", error: "Desktop is in use.", ended: "unavailable" } });
+        void report({ ...route, reply: { ok: false, code: "busy", error: "Desktop is in use.", retry: "safe", ended: "unavailable" } });
         return;
       }
       seen.add(`session:${message.sessionId}`);

@@ -113,16 +113,18 @@ describe("app control runner", () => {
 describe("cloud Mico limits", () => {
   it("adds terminals, Windows Security and account tabs to the shared exclusions", () => {
     for (const app of ["cmd.exe", "PowerShell.EXE", "pwsh.exe", "WindowsTerminal.exe", "Símbolo del sistema", "Windows PowerShell", "Terminal",
-      "Microsoft.WindowsTerminal_8wekyb3d8bbwe!App", "Microsoft.SecHealthUI_8wekyb3d8bbwe!SecHealthUI", "SecHealthUI.exe", "regedit.exe", "Taskmgr.exe", "1Password.exe", ""])
+      "Microsoft.WindowsTerminal_8wekyb3d8bbwe!App", "Microsoft.SecHealthUI_8wekyb3d8bbwe!SecHealthUI", "SecHealthUI.exe", "regedit.exe", "Taskmgr.exe", "1Password.exe", "",
+      "ConEmu64.exe", "Tabby.exe", "Hyper.exe", "putty.exe", "Ubuntu.exe", "Windows Terminal", "ｃｍｄ.exe", "NordPass.exe", "Proton Pass"])
       expect([app, forbiddenCloudApp(app)]).toEqual([app, true]);
     for (const [app, title] of [["chrome.exe", "Mycellios - Google Chrome"], ["msedge.exe", "(3) Mycellios"], ["firefox.exe", "Bitwarden Web Vault"],
-      ["chrome.exe", "Gestor de contraseñas de Google"], ["ApplicationFrameHost.exe", "Seguridad de Windows"]])
+      ["chrome.exe", "Gestor de contraseñas de Google"], ["ApplicationFrameHost.exe", "Seguridad de Windows"],
+      ["chrome.exe", "Agentes | Mycellios - Google Chrome"], ["browser.exe", "Mycellios"], ["whale.exe", "Mycellios"], ["msedge.exe", "Contraseñas"], ["chrome.exe", "Proton Pass"]])
       expect([title, forbiddenCloudApp(app, title)]).toEqual([title, true]);
     for (const [app, title] of [["chrome.exe", "Mycellios/agent: código"], ["WINWORD.EXE", "Mycellios plan.docx - Word"], ["explorer.exe", "Documentos"],
       ["EXCEL.EXE", "Libro1"], ["chrome.exe", "Correo"], ["Calculadora", undefined]])
       expect([title, forbiddenCloudApp(app, title)]).toEqual([title, false]);
-    for (const keys of ["win", "win+s", "ctrl+meta+x"]) expect(forbiddenCloudKeys(keys)).toBe(true);
-    for (const keys of ["ctrl+s", "return", "alt+f"]) expect(forbiddenCloudKeys(keys)).toBe(false);
+    for (const keys of ["win", "win+s", "ctrl+meta+x", "command", "ctrl+escape", "ctrl+alt+escape"]) expect(forbiddenCloudKeys(keys)).toBe(true);
+    for (const keys of ["ctrl+s", "return", "alt+f", "escape"]) expect(forbiddenCloudKeys(keys)).toBe(false);
   });
 
   it("checks the live window again before acting, without changing local Micos", async () => {

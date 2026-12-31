@@ -22,7 +22,7 @@ export function localCloudAppsUI(): CloudAppsUI {
         type: "warning",
         title: "Mycellios",
         message: `¿Dejar que ${literal(request.botName)} controle ${literal(request.deviceName)}?`,
-        detail: `Podrá abrir programas, leer las ventanas, pulsar botones, usar atajos y escribir en tus aplicaciones. Lo que lea se enviará al Mico en la nube. Las acciones siguen tus ajustes de aprobación del chat.\n\nNo puede usar Mycellios, gestores de contraseñas, terminales ni avisos de seguridad de Windows.\n\nPetición\n${literal(request.prompt)}\n\nTermina al acabar la petición o, como máximo, a las ${new Date(request.expiresAt).toLocaleTimeString()}. Puedes pulsar Detener en cualquier momento.`,
+        detail: `Podrá abrir programas, leer las ventanas, pulsar botones, usar atajos y escribir en tus aplicaciones. Lo que lea se enviará al Mico en la nube. Las acciones siguen tus ajustes de aprobación del chat.\n\nNo puede usar Mycellios, gestores de contraseñas, las terminales habituales ni avisos de seguridad de Windows.\n\nPetición\n${literal(request.prompt)}\n\nTermina al acabar la petición o, como máximo, a las ${new Date(request.expiresAt).toLocaleTimeString()}. Puedes pulsar Detener en cualquier momento.`,
         buttons: ["Rechazar", "Permitir control"],
         defaultId: 0,
         cancelId: 0,

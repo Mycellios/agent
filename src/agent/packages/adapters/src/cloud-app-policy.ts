@@ -8,18 +8,19 @@ export type AppControlPolicy = (app: unknown, title?: unknown) => boolean;
  * applications, never run commands, so these stay closed on top of the shared list.
  */
 const COMMAND_APPS =
-  /^(cmd|command prompt|powershell(_ise)?|windows powershell.*|pwsh|powershell \d.*|wt|terminal|windowsterminal(preview)?|microsoft\.windowsterminal.*|openconsole|conhost|bash|git-bash|git bash|mintty|wsl|wslhost|alacritty|wezterm(-gui)?|regedit|taskmgr|mmc|microsoft\.windows\.shell\.rundialog|simbolo del sistema|administrador de tareas|task manager|editor del registro|registry editor)$/;
-const SECURITY_APPS = /(^|[.\\])sechealthui/;
+  /^(cmd|command prompt|powershell(_ise)?|windows powershell.*|pwsh|powershell \d.*|wt|terminal|windowsterminal(preview)?|microsoft\.windowsterminal.*|openconsole|conhost|bash|git-bash|git bash|mintty|wsl|wslhost|ubuntu.*|debian|kali.*|alacritty|wezterm(-gui)?|windows terminal.*|conemu(64|c|c64)?|cmder|tabby|hyper|warp|rio|kitty|putty|plink|mobaxterm.*|securecrt|xshell|termius|regedit|taskmgr|mmc|microsoft\.windows\.shell\.rundialog|simbolo del sistema|administrador de tareas|task manager|editor del registro|registry editor)$/;
+const SECURITY_APPS =
+  /(^|[.\\])sechealthui|^(proton ?pass|nordpass|enpass|roboform|robotaskbaricon)$/;
 const SECURITY_TITLE = /^(windows security|seguridad de windows)$/;
 const BROWSERS =
-  /^(chrome|msedge|firefox|brave|opera|opera_gx|vivaldi|arc|chromium|zen|librewolf|waterfox|duckduckgo|iexplore)$/;
+  /^(chrome|msedge|firefox|brave|opera|opera_gx|vivaldi|arc|chromium|zen|librewolf|waterfox|duckduckgo|iexplore|browser|whale|comet|dia|sidekick|thorium|floorp|maxthon|palemoon|seamonkey|sogouexplorer|360chrome|360se|ulaa|orion|helium|atlas)$/;
 /** The account web itself, whose cards approve actions, and password vaults open in a tab. */
 const BROWSER_TITLE =
-  /^(\(\d+\) )?mycellios(?!\/)\b|\b(1password|bitwarden|lastpass|dashlane|keepass(xc)?|keeper|password manager|(gestor|administrador) de contrasenas)\b|about:logins/;
+  /\bmycellios\b(?!\/)|^(passwords|contrasenas)( [-–—]|$)|\b(proton pass|nordpass|enpass|roboform|1password|bitwarden|lastpass|dashlane|keepass(xc)?|keeper|password manager|(gestor|administrador) de contrasenas)\b|about:logins/;
 
 const plain = (value: string) =>
   value
-    .normalize("NFD")
+    .normalize("NFKD")
     .replace(/[\p{M}\p{Cf}]/gu, "")
     .toLowerCase()
     .replace(/\.exe$/, "")
@@ -34,6 +35,12 @@ export const forbiddenCloudApp: AppControlPolicy = (app, title) => {
   return SECURITY_TITLE.test(shown) || (BROWSERS.test(name) && BROWSER_TITLE.test(shown));
 };
 
-/** The Windows key opens system surfaces, such as Start, where text becomes an order. */
-export const forbiddenCloudKeys = (keys: string) =>
-  /(^|\+)(win|cmd|meta|super|lwin|rwin)(\+|$)/.test(keys);
+/** The Windows key and Ctrl+Esc open Start, where text becomes an order. */
+export function forbiddenCloudKeys(keys: string) {
+  const parts = keys.toLowerCase().split("+");
+  return (
+    parts.some((key) => /^(win|windows|cmd|command|meta|super|lwin|rwin)$/.test(key)) ||
+    (parts.some((key) => /^(ctrl|control)$/.test(key)) &&
+      parts.some((key) => /^esc(ape)?$/.test(key)))
+  );
+}
