@@ -113,7 +113,7 @@ describe("app control runner", () => {
 describe("cloud Mico limits", () => {
   it("adds terminals, Windows Security and account tabs to the shared exclusions", () => {
     for (const app of ["cmd.exe", "PowerShell.EXE", "pwsh.exe", "WindowsTerminal.exe", "Símbolo del sistema", "Windows PowerShell", "Terminal",
-      "Microsoft.WindowsTerminal_8wekyb3d8bbwe!App", "Microsoft.SecHealthUI_8wekyb3d8bbwe!SecHealthUI", "SecHealthUI.exe", "regedit.exe", "Taskmgr.exe", "1Password.exe", "",
+      "Microsoft.WindowsTerminal_8wekyb3d8bbwe!App", "Microsoft.SecHealthUI_8wekyb3d8bbwe!SecHealthUI", "SecHealthUI.exe", "regedit.exe", "Taskmgr.exe", "1Password.exe", "RoboForm.exe", "RoboTaskBarIcon.exe", "",
       "ConEmu64.exe", "Tabby.exe", "Hyper.exe", "putty.exe", "Ubuntu.exe", "Windows Terminal", "ｃｍｄ.exe", "NordPass.exe", "Proton Pass"])
       expect([app, forbiddenCloudApp(app)]).toEqual([app, true]);
     for (const [app, title] of [["chrome.exe", "Mycellios - Google Chrome"], ["msedge.exe", "(3) Mycellios"], ["firefox.exe", "Bitwarden Web Vault"],
