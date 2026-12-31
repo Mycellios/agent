@@ -23,7 +23,7 @@ export async function buildExample(root: string, output: string) {
     // The exercise has no PWA install, manifest or service worker.
     const plugins = loaded.config.plugins
       ?.flatMap((plugin) => (Array.isArray(plugin) ? plugin : [plugin]))
-      .filter((plugin) => !(plugin && "name" in plugin && plugin.name.startsWith("rakazo-pwa-")));
+      .filter((plugin) => !(plugin && "name" in plugin && plugin.name.includes("-pwa-")));
     await build({
       ...loaded.config,
       plugins,
