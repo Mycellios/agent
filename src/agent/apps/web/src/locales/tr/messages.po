@@ -10640,3 +10640,19 @@ msgstr "İsteği taslak olarak geri yükle"
 #: src/pages/shell/cloud-apps.tsx
 msgid "Send request"
 msgstr "İsteği gönder"
+
+#: src/components/TaskFeedbackPrompt.tsx
+msgid "Did this help you?"
+msgstr "Bu işinize yaradı mı?"
+
+#: src/components/TaskFeedbackPrompt.tsx
+msgid "Not yet"
+msgstr "Henüz değil"
+
+#: src/components/TaskFeedbackPrompt.tsx
+msgid "Could not save your answer. Try again."
+msgstr "Yanıtınız kaydedilemedi. Tekrar deneyin."
+
+#: src/components/TaskFeedbackPrompt.tsx
+msgid "Yes"
+msgstr "Evet"
