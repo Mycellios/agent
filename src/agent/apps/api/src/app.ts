@@ -178,6 +178,7 @@ import { hostedModelCreditObserver } from "@mycellios/adapters";
 import { createBrowserXAgent } from "./browser-x-agent.js";
 import { mountBrowserXRelay } from "./browser-x-relay.js";
 import { mountBrowserTabsRelay } from "./browser-tabs-relay.js";
+import { centinelaOwnerOrigin } from "./centinela-owner-origin.js";
 import { CloudAppSessions, mountCloudAppWorker } from "./cloud-apps.js";
 import { mountDirectChannel } from "./direct-channel.js";
 import { directChannelEnv } from "./direct-channel-signaling.js";
@@ -1001,6 +1002,9 @@ async function buildApp(overrides: CreateAppOverrides): Promise<AppHandles> {
     ),
   );
   app.route("/", cspReportRoutes(requestClientIp));
+  if (env.centinelaOwnerKey) app.route("/", centinelaOwnerOrigin({
+    prisma, auth: auth.api, webOrigin: env.webOrigin, key: env.centinelaOwnerKey,
+  }));
   mountApiRequestBodyLimits(app, env.maxUploadSizeBytes);
   mountScreenTarget(app, prisma, env.screenProxySecret);
   mountDiagramScript(app);

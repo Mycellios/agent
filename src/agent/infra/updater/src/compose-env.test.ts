@@ -112,6 +112,8 @@ const NOT_PASSED = [
   // Release QA identity stays outside normal installations.
   "MYCELLIOS_QA_ACCOUNT_EMAIL",
   "MYCELLIOS_QA_ACCOUNT_PASSWORD_HASH",
+  // Only the official service confirms the Centinela owner for PRE.
+  "MYCELLIOS_CENTINELA_OWNER_KEY",
   // Keep the API's rate limiting default.
   "AUTH_RATE_LIMIT_ENABLED",
   // Hosted asset storage has a separate credential and bucket boundary.

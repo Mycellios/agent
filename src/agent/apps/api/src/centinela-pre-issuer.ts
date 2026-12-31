@@ -4,8 +4,9 @@ import { constants } from "node:fs";
 import { open, readFile } from "node:fs/promises";
 import { isAbsolute, join } from "node:path";
 import type { SecretStore } from "@mycellios/adapter-kit";
-import { type PrismaClient, runAsTenant } from "@mycellios/db";
+import type { PrismaClient } from "@mycellios/db";
 import { z } from "zod";
+import { checkPreOwner, type Enrollment, enrollment } from "./centinela-enrollment.js";
 import {
   type Claim,
   checkSignature,
@@ -15,13 +16,6 @@ import {
   publicKey,
   reservation,
 } from "./centinela-pre-identity.js";
-
-const enrollment = claim.omit({ challenge: true, issuedAt: true }).extend({
-  botCreatedAt: claim.shape.issuedAt,
-  notBefore: claim.shape.issuedAt,
-  issuerKey: claim.shape.reviewerKey,
-  generation: z.uuidv4(),
-});
 
 type KeySource = Readonly<{ store: Pick<SecretStore, "load">; ref: string; recordId: string }>;
 export interface PreIssuerHost {
@@ -37,33 +31,6 @@ export interface PreIssuerHost {
 
 function check(value: boolean): asserts value {
   if (!value) throw new Error("PRE issuer denied");
-}
-
-// Read-only preflight. The caller supplies the authenticated PRE identity registry.
-export async function checkPreOwner(prisma: PreIssuerHost["prisma"], proposal: unknown) {
-  const g = enrollment.parse(proposal);
-  const bot = await runAsTenant(g, () =>
-    prisma.bot.findFirst({
-      where: {
-        id: g.reviewer,
-        userId: g.userId,
-        spaceId: g.spaceId,
-        archivedAt: null,
-        createdAt: new Date(g.botCreatedAt),
-        agentEngine: "pi",
-        space: { deletingAt: null, memberships: { some: { userId: g.userId, role: "owner" } } },
-      },
-      select: { id: true, userId: true, spaceId: true, createdAt: true },
-    }),
-  );
-  check(
-    bot !== null &&
-      bot.id === g.reviewer &&
-      bot.spaceId === g.spaceId &&
-      bot.userId === g.userId &&
-      bot.createdAt.toISOString() === g.botCreatedAt,
-  );
-  return g;
 }
 
 // Dormant private protocol. Only the registry sees Prisma. Neither side accepts a
@@ -239,6 +206,13 @@ export function verifyPreOwnerNow(
   });
 }
 
+// Live answer from Mycellios for one confirmed proposal. Build it only with
+// officialOwner, which checks the signature against an independently pinned key.
+export type OfficialOwner = Readonly<{
+  grantDigest: string;
+  check(grant: Enrollment, signal: AbortSignal): Promise<void>;
+}>;
+
 // Only the private PRE administrator supplies the proposed record and key pins.
 // The account service must authenticate personal approval of these exact bytes.
 export interface PreEnrollmentHost extends Pick<PreIssuerHost, "stop" | "ledger"> {
@@ -247,6 +221,7 @@ export interface PreEnrollmentHost extends Pick<PreIssuerHost, "stop" | "ledger"
     grantDigest: string;
     query(request: OwnerRequest, signal: AbortSignal): Promise<unknown>;
   };
+  official?: OfficialOwner;
   issuerKey: string;
   reviewerKey: string;
   consumeOwnerApproval(grantDigest: string, signal: AbortSignal): Promise<unknown>;
@@ -268,7 +243,15 @@ export async function enrollmentOwner(
 ) {
   signal.throwIfAborted();
   const grant = enrollment.parse(proposal);
-  if (host.registry !== undefined) {
+  if (host.official !== undefined) {
+    check(host.prisma === undefined && host.registry === undefined);
+    const { official, issuerKey, reviewerKey } = host;
+    const { grantDigest } = official;
+    await official.check(
+      ownerTarget({ grantDigest, issuerKey, reviewerKey, stop: signal }, grant),
+      signal,
+    );
+  } else if (host.registry !== undefined) {
     check(host.prisma === undefined);
     const registry = host.registry;
     await verifyPreOwnerNow(
@@ -441,13 +424,18 @@ export function preMicoIssuer(host: PreIssuerHost, trusted: z.input<typeof reser
 }
 
 export type IssuerOwner =
-  | { prisma: PreIssuerHost["prisma"]; registry?: never }
-  | { registry: NonNullable<EnrollmentReader["registry"]>; prisma?: never };
+  | { prisma: PreIssuerHost["prisma"]; registry?: never; official?: never }
+  | { registry: NonNullable<EnrollmentReader["registry"]>; prisma?: never; official?: never }
+  | { official: OfficialOwner; prisma?: never; registry?: never };
 
 // Pin one source before the first async check. A signed reader must be bound
 // to the same independently authenticated grant as the identity issuer.
 export function pinIssuerOwner(host: IssuerOwner, grantDigest: string): IssuerOwner {
-  const { prisma, registry } = host;
+  const { prisma, registry, official } = host;
+  if (official !== undefined) {
+    check(!prisma && !registry && official.grantDigest === grantDigest);
+    return { official: { grantDigest, check: official.check.bind(official) } };
+  }
   if (registry !== undefined) {
     check(prisma === undefined && registry.grantDigest === grantDigest);
     return { registry: { grantDigest, query: registry.query.bind(registry) } };
