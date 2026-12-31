@@ -23244,3 +23244,15 @@ msgstr "Recuperar petición como borrador"
 #: src/pages/shell/cloud-apps.tsx
 msgid "Send request"
 msgstr "Enviar petición"
+
+#: src/components/TaskFeedbackPrompt.tsx
+msgid "Did this help you?"
+msgstr "¿Te ha servido?"
+
+#: src/components/TaskFeedbackPrompt.tsx
+msgid "Not yet"
+msgstr "Todavía no"
+
+#: src/components/TaskFeedbackPrompt.tsx
+msgid "Could not save your answer. Try again."
+msgstr "No se pudo guardar tu respuesta. Inténtalo de nuevo."

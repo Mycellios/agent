@@ -18,6 +18,7 @@ import {
 } from "@mycellios/contracts";
 import type { z } from "zod";
 import type { RouterDeps } from "../router.js";
+import { asksTaskFeedback } from "../task-feedback.js";
 
 export function computerContext(actor: Actor, botId: string, operationId: string): AdapterContext {
   return {
@@ -151,7 +152,10 @@ export async function meDto(deps: RouterDeps, actor: Actor): Promise<Me> {
   const [user, setup] = await Promise.all([
     deps.prisma.user.findUniqueOrThrow({
       where: { id: actor.userId },
-      include: { signupSurvey: { select: { userId: true } } },
+      include: {
+        signupSurvey: { select: { userId: true } },
+        taskFeedback: { select: { useful: true, createdAt: true } },
+      },
     }),
     modelSetup(deps, actor),
   ]);
@@ -187,6 +191,7 @@ export async function meDto(deps: RouterDeps, actor: Actor): Promise<Me> {
     billingEnabled: Boolean(deps.billing),
     // Only billing deployments ask; self-hosted installs never see the survey.
     needsSignupSurvey: Boolean(deps.billing) && !user.signupSurvey,
+    asksTaskFeedback: Boolean(deps.billing) && asksTaskFeedback(user.createdAt, user.taskFeedback),
   };
 }
 

@@ -2149,6 +2149,8 @@ export const MeSchema = z.object({
   billingEnabled: z.boolean(),
   /** True until a user of a billing deployment answers or skips the signup survey. Absent from older servers. */
   needsSignupSurvey: z.boolean().optional(),
+  /** True while a new account of a billing deployment has not said whether a finished task helped. */
+  asksTaskFeedback: z.boolean().optional(),
 });
 export type Me = z.infer<typeof MeSchema>;
 

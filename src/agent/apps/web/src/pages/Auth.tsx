@@ -18,6 +18,7 @@ import { authClient } from "../lib/auth";
 import type { AuthCapabilities } from "../lib/auth-capabilities";
 import { fetchAuthCapabilities } from "../lib/auth-capabilities";
 import { signInDestination } from "../lib/sign-in-next";
+import { rememberSignupIntent } from "../lib/signup-intent";
 import { runSsoFlow } from "../lib/sso-flow";
 import { authErrorText, credentialIssueText } from "../lib/user-error";
 import { PRIVACY_URL, TERMS_URL } from "../lib/legal-links";
@@ -211,6 +212,7 @@ export function AuthPage({ mode }: { mode: AuthMode }) {
     // A manual retry consumes the automatic redirect before clearing a callback error.
     sharedSignInStarted.current = true;
     setError(null);
+    rememberSignupIntent(mode === "up");
     try {
       const pairing = searchParams.get("next") === "dev-pair";
       const destination = signInDestination(searchParams.get("next"));
@@ -230,7 +232,7 @@ export function AuthPage({ mode }: { mode: AuthMode }) {
     } catch {
       setError(t`Could not continue`);
     }
-  }, [searchParams, reset?.mycelliosAccount, t]);
+  }, [mode, searchParams, reset?.mycelliosAccount, t]);
 
   useEffect(() => {
     // Mycellios owns both registration and login. The clone only establishes

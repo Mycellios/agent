@@ -3771,6 +3771,8 @@
   every step, without a motion control. The node glances opposite to the other two.
   Any focused input suspends the glances; password and code focus also close the
   eyes and suspend the blink. Reduced motion stops everything.
+  "Create account" and "Sign in" share this page. `lib/signup-intent.ts` remembers the
+  choice in the tab's sessionStorage for ten minutes and changes only wording and offered methods.
   Check the standalone bundle with node scripts/verify-hosted-login-ui.mjs.
   Follow `specs/agent-integration-auth/email-code.md` for identity policy, mail
   templates and qualification before enabling it.
@@ -4101,6 +4103,9 @@
   alone never opts an existing account into free providers. A lone first
   Mico may be an import. Offer manual setup in chat and never gate re-entry
   on a model. Without a signup survey, keep preferences and import in chat.
+  "Did this help you?" (`task-feedback.ts`, `TaskFeedbackPrompt.tsx`) asks accounts under 30 days old in
+  billing deployments, only after a person's own turn finishes while they watch: until a yes, at most
+  once a day and three times, never in a Space someone else owns. Store the answer and ids, never text.
   Scope models.connectFreeMycellios retries to the account, Space and lead.
   Check exact-zero external mycellios/managed/free on the server before key
   creation and with the owned key. Never substitute a paid route or another provider.
