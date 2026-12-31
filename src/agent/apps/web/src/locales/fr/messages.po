@@ -10472,3 +10472,19 @@ msgstr "Récupérer la demande en brouillon"
 #: src/pages/shell/cloud-apps.tsx
 msgid "Send request"
 msgstr "Envoyer la demande"
+
+#: src/components/TaskFeedbackPrompt.tsx
+msgid "Did this help you?"
+msgstr "Cela vous a-t-il aidé ?"
+
+#: src/components/TaskFeedbackPrompt.tsx
+msgid "Not yet"
+msgstr "Pas encore"
+
+#: src/components/TaskFeedbackPrompt.tsx
+msgid "Could not save your answer. Try again."
+msgstr "Impossible d’enregistrer votre réponse. Réessayez."
+
+#: src/components/TaskFeedbackPrompt.tsx
+msgid "Yes"
+msgstr "Oui"

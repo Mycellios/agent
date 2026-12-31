@@ -10470,3 +10470,19 @@ msgstr "שחזור הבקשה כטיוטה"
 #: src/pages/shell/cloud-apps.tsx
 msgid "Send request"
 msgstr "שליחת בקשה"
+
+#: src/components/TaskFeedbackPrompt.tsx
+msgid "Did this help you?"
+msgstr "זה עזר לך?"
+
+#: src/components/TaskFeedbackPrompt.tsx
+msgid "Not yet"
+msgstr "עדיין לא"
+
+#: src/components/TaskFeedbackPrompt.tsx
+msgid "Could not save your answer. Try again."
+msgstr "לא ניתן היה לשמור את התשובה. יש לנסות שוב."
+
+#: src/components/TaskFeedbackPrompt.tsx
+msgid "Yes"
+msgstr "כן"
