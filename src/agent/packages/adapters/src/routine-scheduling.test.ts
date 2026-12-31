@@ -351,13 +351,13 @@ describe("a proactive look's scheduled wake-up", () => {
     expect(f.prisma.routine.updateMany).toHaveBeenCalledWith(expect.objectContaining({ data: { active: false, nextRunAt: null } }));
   });
 
-  it("pauses itself after two raised looks nobody answered", async () => {
+  it("keeps looking after raised looks nobody answered", async () => {
     vi.stubEnv("MYCELLIOS_PROACTIVE_LOOKS", "true");
     const raised = [3, 27].map((n) => ({ createdAt: new Date(scheduledAt.getTime() - n * HOUR), clientNonce: `routine-timer:routine-1:${n}`, status: "completed", quiet: false }));
     const f = lookFixture({ prefs: prefs({ since: "2026-12-10T00:00:00.000Z" }), runs: raised, lastSaid: null });
     await wake(f);
-    expect(f.tx.run.create).not.toHaveBeenCalled();
-    expect(f.state.prefs).toMatchObject({ proactive: { enabled: false, pausedReason: "unanswered" } });
+    expect(f.tx.run.create).toHaveBeenCalledTimes(1);
+    expect(f.state.prefs).toMatchObject({ proactive: { enabled: true } });
   });
 });
 

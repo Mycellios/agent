@@ -23,8 +23,6 @@ export const PROACTIVE_LOOK_ROUTINE_NAME = "Proactive look";
 
 /** The person has not used the product for this long: the look stops by itself. */
 export const PROACTIVE_LOOK_IDLE_MS = 14 * 24 * 60 * 60 * 1000;
-/** This many raised looks in a row with no answer from the person pause the look. */
-export const PROACTIVE_LOOK_UNANSWERED_LIMIT = 2;
 /** A creation claim older than this was abandoned (a crash) and may be taken again. */
 export const PROACTIVE_LOOK_CLAIM_TTL_MS = 10 * 60 * 1000;
 export const PROACTIVE_LOOK_WINDOW_MS = 24 * 60 * 60 * 1000;
@@ -98,6 +96,7 @@ export function proactiveLookPrompt(focus?: string): string {
 export type ProactiveLookGateInput = {
   switchOn: boolean;
   enabled: boolean;
+  /** "unanswered" is only in older records: a notice with no reply no longer pauses the look. */
   pausedReason?: "inactive" | "unanswered";
   /** Scheduled looks in the last 24 hours. */
   looksInWindow: number;
@@ -106,20 +105,18 @@ export type ProactiveLookGateInput = {
   lastActivityAt: Date | null;
   /** When the person last turned the look on; that counts as activity too. */
   since: Date | null;
-  /** Raised looks since `since`, newest first, each with whether the person answered after it. */
-  raised: { answered: boolean }[];
   now: Date;
 };
 
 export type ProactiveLookGate =
   | { run: true }
   | { run: false; reason: "off" | "paused" | "budget" }
-  | { run: false; reason: "inactive" | "unanswered"; pause: true };
+  | { run: false; reason: "inactive"; pause: true };
 
 /**
  * Whether a scheduled look may start now. The checks cost nothing: no model turn is made for a
- * skipped look. The two safety stops answer with `pause`, so the caller records them and stops
- * the routine until the person turns it back on.
+ * skipped look. Only two weeks away answers with `pause`, so the caller records it and stops the
+ * routine until the person turns it back on. Not replying to a notice never stops the look.
  */
 export function proactiveLookGate(input: ProactiveLookGateInput): ProactiveLookGate {
   if (!input.switchOn) return { run: false, reason: "off" };
@@ -129,10 +126,6 @@ export function proactiveLookGate(input: ProactiveLookGateInput): ProactiveLookG
   const reference = times.length ? Math.max(...times.map((value) => value.getTime())) : null;
   if (reference !== null && input.now.getTime() - reference >= PROACTIVE_LOOK_IDLE_MS) {
     return { run: false, reason: "inactive", pause: true };
-  }
-  const newest = input.raised.slice(0, PROACTIVE_LOOK_UNANSWERED_LIMIT);
-  if (newest.length === PROACTIVE_LOOK_UNANSWERED_LIMIT && newest.every((item) => !item.answered)) {
-    return { run: false, reason: "unanswered", pause: true };
   }
   if (input.looksInWindow >= input.dailyLimit) return { run: false, reason: "budget" };
   return { run: true };

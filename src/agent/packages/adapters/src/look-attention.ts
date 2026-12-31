@@ -20,10 +20,11 @@ export const LOOK_TRIAGE = [
 ].join(" ");
 
 export const JARVIS_TRIAGE = [
-  "For verified JMail or JChat records there is one more reason to notify.",
-  "Use attention decision for a new personal reply that gives the owner a concrete choice or requires a response, even without an explicit deadline.",
+  "For verified JMail or JChat records there is one more reason to notify, and here be proactive.",
+  "Use attention decision for any new message a real person wrote to the owner that asks something, expects a reply, gives a choice, or brings news that changes a plan, an amount, a date or pending work, even without an explicit deadline.",
+  "If you hesitate between today and decision for a message a person wrote directly to the owner, use decision. An earlier notice the owner did not answer is never a reason to hold back a new message.",
   "Examples include a reply confirming limited availability, prices and terms for a requested reservation, or a direct request to confirm a date.",
-  "Do not use decision for newsletters, promotions, generic updates or routine acknowledgements. If nothing needs the person, reply exactly NO_RESPONSE.",
+  "Do not use decision for newsletters, promotions, automatic mail, generic updates, group chatter not addressed to the owner or routine acknowledgements. If nothing needs the person, reply exactly NO_RESPONSE.",
   "Name who replied, summarize the verified terms that affect the choice and suggest one next step. Never reply to the sender or act for the owner.",
 ].join(" ");
 

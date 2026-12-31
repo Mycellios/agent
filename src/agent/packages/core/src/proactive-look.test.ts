@@ -123,14 +123,8 @@ describe("proactiveLookGate", () => {
     expect(proactiveLookGate({ ...base, lastActivityAt: old, since: old })).toMatchObject({ pause: true });
   });
 
-  it("pauses after two raised looks in a row with no answer", () => {
-    expect(proactiveLookGate({ ...base, raised: [{ answered: false }] })).toEqual({ run: true });
-    expect(proactiveLookGate({ ...base, raised: [{ answered: false }, { answered: false }] })).toEqual({ run: false, reason: "unanswered", pause: true });
-    // An answer to either of the newest two breaks the streak.
-    expect(proactiveLookGate({ ...base, raised: [{ answered: true }, { answered: false }] })).toEqual({ run: true });
-    expect(proactiveLookGate({ ...base, raised: [{ answered: false }, { answered: true }] })).toEqual({ run: true });
-    // Only the newest two matter.
-    expect(proactiveLookGate({ ...base, raised: [{ answered: true }, { answered: false }, { answered: false }] })).toEqual({ run: true });
+  it("keeps an older pause until the person turns the look on again", () => {
+    expect(proactiveLookGate({ ...base, pausedReason: "unanswered" })).toEqual({ run: false, reason: "paused" });
   });
 });
 
