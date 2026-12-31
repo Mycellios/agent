@@ -477,9 +477,10 @@
   connector tools that declare `readOnly: true`, enforced on the final list and at dispatch (also
   after a catalog call is resolved); a look whose routine vanished stays under the review limits.
   `wakeRoutine` checks `evaluateScheduledLook` before any run: switch, setting, the rolling 24 h
-  budget (Run now, nonce `routine-test:`, never counts), 14 days without the owner's own message and
-  two raised looks in a row unanswered in the main chat; skipped looks make no model turn and are
-  only logged, and the two safety stops pause the routine with the reason.
+  budget (Run now, nonce `routine-test:`, never counts) and 14 days without the owner's own message;
+  skipped looks make no model turn and are only logged, and the long absence pauses the routine with the
+  reason. A notice with no reply never pauses it (owner decision, 2026-12-31): `unanswered` stays in the
+  contract only to read records paused before.
   Optional Gmail, Google Calendar, JMail and JChat checks share the managed wake-up slot. Keep
   the five-minute baseline and burst checks independent of the cron. JMail and JChat require
   explicit per-Mico selection and a single assigned OAuth Jarvis server in the personal Space.
