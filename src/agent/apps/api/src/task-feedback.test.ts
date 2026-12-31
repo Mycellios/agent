@@ -29,10 +29,11 @@ describe("saveTaskFeedback", () => {
     return { prisma, findFirst, upsert };
   }
 
-  it("ties the answer to the person's own last finished task", async () => {
+  it("ties the answer to the person's own finished task", async () => {
     const { prisma, findFirst, upsert } = database({ id: "run-1" });
-    await saveTaskFeedback(prisma, "user-1", true);
+    await saveTaskFeedback(prisma, "user-1", "run-1", true);
     expect(findFirst.mock.calls[0]?.[0].where).toEqual({
+      id: "run-1",
       OR: [{ requestedByUserId: "user-1" }, { userId: "user-1", requestedByUserId: null }],
       trigger: "user",
       status: "completed",
@@ -45,9 +46,15 @@ describe("saveTaskFeedback", () => {
     });
   });
 
+  it("never takes a yes back", async () => {
+    const { prisma, upsert } = database({ id: "run-1" });
+    await saveTaskFeedback(prisma, "user-1", "run-1", null);
+    expect(upsert.mock.calls[0]?.[0].update).toEqual({});
+  });
+
   it("refuses an answer without a finished task", async () => {
     const { prisma, upsert } = database(null);
-    await expect(saveTaskFeedback(prisma, "user-1", true)).rejects.toMatchObject({ code: "BAD_REQUEST" });
+    await expect(saveTaskFeedback(prisma, "user-1", "run-1", true)).rejects.toMatchObject({ code: "BAD_REQUEST" });
     expect(upsert).not.toHaveBeenCalled();
   });
 });

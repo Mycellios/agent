@@ -2036,9 +2036,9 @@ export const appContract = {
   onboarding: {
     /** Record the optional signup survey; an empty submission marks it skipped. */
     signupSurvey: oc.input(SignupSurveySchema).output(z.object({ ok: z.literal(true) })),
-    /** Whether the person's last finished task helped; null dismisses the question. */
+    /** Whether a finished task of the person helped; null dismisses the question. */
     taskFeedback: oc
-      .input(z.object({ useful: z.boolean().nullable() }))
+      .input(z.object({ runId: Id, useful: z.boolean().nullable() }))
       .output(z.object({ ok: z.literal(true) })),
     /** Seed the first-run greeting into the bot's thread (focus card is separate). */
     start: oc.input(z.object({ botId: Id })).output(z.object({ ok: z.literal(true) })),

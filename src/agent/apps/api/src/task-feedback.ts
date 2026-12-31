@@ -19,26 +19,27 @@ export function asksTaskFeedback(
   );
 }
 
-/** The server picks the task: the last one the person asked for that finished with a reply. */
+/** Only the person's own finished task counts. A later answer never takes a yes back. */
 export async function saveTaskFeedback(
   prisma: PrismaClient,
   userId: string,
+  runId: string,
   useful: boolean | null,
 ): Promise<void> {
   const run = await prisma.run.findFirst({
     where: {
+      id: runId,
       OR: [{ requestedByUserId: userId }, { userId, requestedByUserId: null }],
       trigger: "user",
       status: "completed",
       firstResponseAt: { not: null },
     },
-    orderBy: { completedAt: "desc" },
     select: { id: true },
   });
-  if (!run) throw new ORPCError("BAD_REQUEST", { message: "There is no finished task yet" });
+  if (!run) throw new ORPCError("BAD_REQUEST", { message: "This task is not finished" });
   await prisma.taskFeedback.upsert({
     where: { runId: run.id },
     create: { runId: run.id, userId, useful },
-    update: { useful },
+    update: useful ? { useful } : {},
   });
 }

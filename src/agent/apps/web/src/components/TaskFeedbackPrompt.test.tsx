@@ -50,7 +50,7 @@ it.each([["Yes", true], ["Not yet", false], ["Dismiss", null]] as const)("saves 
   show(turn("running"));
   show(turn("completed"));
   await act(async () => button(name).click());
-  expect(onAnswer).toHaveBeenCalledExactlyOnceWith(useful);
+  expect(onAnswer).toHaveBeenCalledExactlyOnceWith("run-1", useful);
 });
 
 it("keeps the question and says so when saving fails", async () => {

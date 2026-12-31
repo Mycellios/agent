@@ -23,7 +23,7 @@ export function useWatchedCompletion(run: Turn | null | undefined): string | nul
 export function TaskFeedbackPrompt({ run, onAnswer }: {
   run: Turn | null | undefined;
   /** Saves the answer; null dismisses the question. */
-  onAnswer: (useful: boolean | null) => Promise<void>;
+  onAnswer: (runId: string, useful: boolean | null) => Promise<void>;
 }) {
   const { t } = useLingui();
   const completed = useWatchedCompletion(run);
@@ -31,11 +31,12 @@ export function TaskFeedbackPrompt({ run, onAnswer }: {
   const [failed, setFailed] = useState(false);
   if (!completed) return null;
 
+  const runId = completed;
   async function answer(useful: boolean | null) {
     setSaving(true);
     setFailed(false);
     try {
-      await onAnswer(useful);
+      await onAnswer(runId, useful);
     } catch {
       setFailed(true);
     } finally {

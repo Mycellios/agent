@@ -10638,3 +10638,7 @@ msgstr "Пока нет"
 #: src/components/TaskFeedbackPrompt.tsx
 msgid "Could not save your answer. Try again."
 msgstr "Не удалось сохранить ответ. Попробуйте ещё раз."
+
+#: src/components/TaskFeedbackPrompt.tsx
+msgid "Yes"
+msgstr "Да"

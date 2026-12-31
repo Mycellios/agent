@@ -891,7 +891,8 @@ export function mcpRoutes(ctx: RouterContext) {
         return { ok: true as const };
       }),
       taskFeedback: authed.onboarding.taskFeedback.handler(async ({ context, input }) => {
-        await saveTaskFeedback(deps.prisma, context.actor.userId, input.useful);
+        if (!deps.billing) throw new ORPCError("NOT_FOUND");
+        await saveTaskFeedback(deps.prisma, context.actor.userId, input.runId, input.useful);
         return { ok: true as const };
       }),
       start: authed.onboarding.start.handler(async ({ context, input }) => {

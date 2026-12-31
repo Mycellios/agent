@@ -5840,12 +5840,12 @@ function SpaceShell({ voiceSession, taskScope, newConversation = false, spaceId:
             {(pendingTeam || connectedFailure && deviceSetup.available) &&
               <FreeSetupNotice {...freeSetup} device={deviceSetup} connectedFailure={connectedFailure && !pendingTeam}
                 settings={() => openSettings("models")} />}
-            {bootstrapMe?.asksTaskFeedback && !guestMode && active && !inGroup && !recordingSkill ? (
+            {bootstrapMe?.asksTaskFeedback && !guestMode && active?.spaceId === bootstrapMe.spaceId && !inGroup && !recordingSkill ? (
               <TaskFeedbackPrompt
                 key={activeSnapshot?.threadId ?? active.id}
                 run={activeSnapshot?.run}
-                onAnswer={async useful => {
-                  await rpc.onboarding.taskFeedback({ useful });
+                onAnswer={async (runId, useful) => {
+                  await rpc.onboarding.taskFeedback({ runId, useful });
                   setBootstrapMe(me => (me ? { ...me, asksTaskFeedback: false } : me));
                 }}
               />

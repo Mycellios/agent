@@ -10439,3 +10439,7 @@ msgstr "Henüz değil"
 #: src/components/TaskFeedbackPrompt.tsx
 msgid "Could not save your answer. Try again."
 msgstr "Yanıtınız kaydedilemedi. Tekrar deneyin."
+
+#: src/components/TaskFeedbackPrompt.tsx
+msgid "Yes"
+msgstr "Evet"
