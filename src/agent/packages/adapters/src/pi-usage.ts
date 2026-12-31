@@ -20,6 +20,7 @@ import { getLogger } from "@mycellios/logging";
 import { antseedCostObserver } from "./antseed-cost.js";
 import { withStableHistoryCacheMark } from "./anthropic-history-cache.js";
 import { withChatCompletionsCompatibility } from "./chat-completions-compat.js";
+import { withLeadingCodexInstructions } from "./codex-leading-instructions.js";
 import { isContextOverflow } from "./context-compaction.js";
 import { ContextBudgetError, type ContextBudget } from "./context-selection.js";
 import { withGoogleToolHistory } from "./google-tool-history.js";
@@ -474,6 +475,17 @@ export function observedPiStream(
             async onPayload(payload, requestModel) {
               const wire = (await previousPayload?.(payload, requestModel)) ?? payload;
               return (withStableHistoryCacheMark(wire) as typeof payload | undefined) ?? (wire === payload ? undefined : wire);
+            },
+          };
+        }
+        if (model.api === "openai-codex-responses" && cacheRetention !== "none") {
+          // Keep the system prompt cacheable on GPT-6.2 and later (codex-leading-instructions.ts).
+          const previousPayload = streamOptions?.onPayload;
+          streamOptions = {
+            ...streamOptions,
+            async onPayload(payload, requestModel) {
+              const wire = (await previousPayload?.(payload, requestModel)) ?? payload;
+              return withLeadingCodexInstructions(wire, model.id) ?? (wire === payload ? undefined : wire);
             },
           };
         }
