@@ -2,9 +2,10 @@
 import { createPrivateKey, hash, X509Certificate } from "node:crypto";
 import { isAbsolute } from "node:path";
 import { z } from "zod";
+import { checkPreOwner } from "./centinela-enrollment.js";
 import { previewOwnerEnrollment, privatePreApprovalRouter } from "./centinela-pre-account.js";
 import { preAccountConfig } from "./centinela-pre-config.js";
-import { checkPreOwner, ownerTarget } from "./centinela-pre-issuer.js";
+import { ownerTarget } from "./centinela-pre-issuer.js";
 import { inheritedOwnerSocket, ownerPortChannel } from "./centinela-pre-owner-channel.js";
 import { listenPreOwner, preOwnerRegistry } from "./centinela-pre-transport.js";
 
