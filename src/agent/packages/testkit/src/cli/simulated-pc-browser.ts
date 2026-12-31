@@ -105,7 +105,7 @@ export async function verifyExample(origin: string, exercise: Exercise) {
         await phase("approval");
         await expect(button("Revocar acceso")).toBeVisible();
         await expect(text("Revisa el cambio en el chat.")).toBeVisible();
-        await expect(screen.getByText(/hasta las \d{2}:\d{2}:\d{2}/)).toBeVisible();
+        await expect(screen.getByText(/hasta las \d{1,2}:\d{2}:\d{2}/)).toBeVisible();
         assert.equal((await state()).state, "active");
       }
       async function review() {
@@ -114,7 +114,7 @@ export async function verifyExample(origin: string, exercise: Exercise) {
         await expect(button("Denegar")).toBeVisible();
         await expect(button("Detener")).toBeVisible();
         await expect(button("Permitir siempre esta herramienta")).toHaveCount(0);
-        await expect(screen.getByText(/hasta las \d{2}:\d{2}:\d{2}/)).toBeVisible();
+        await expect(screen.getByText(/hasta las \d{1,2}:\d{2}:\d{2}/)).toBeVisible();
       }
       return { button, link, editor, text, click, go, capture, send, permit, review };
     }
