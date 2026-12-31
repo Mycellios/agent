@@ -1,5 +1,5 @@
-import { expect, it, vi } from "vitest";
 import { DEFAULT_FOLLOW_UP_SETTINGS, FollowUpProfile } from "@mycellios/contracts";
+import { expect, it, vi } from "vitest";
 import { accountRoutes } from "./routes/account.js";
 
 const actor = { userId: "test-user", spaceId: "test-space" };
