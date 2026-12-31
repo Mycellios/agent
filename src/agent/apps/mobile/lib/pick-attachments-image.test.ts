@@ -235,6 +235,16 @@ describe("image attachment preparation", () => {
     },
   );
 
+  it("keeps a later photo if a previous one cannot be read", async () => {
+    state.assets = [state.asset, { ...state.asset, fileName: "next.jpg" }];
+    state.base64.mockRejectedValueOnce(new Error("unavailable"));
+
+    const result = await pickFromLibrary(ATTACHMENT_MAX_COUNT - 1);
+    expect(result.attachments.map((item) => item.name)).toEqual(["next.jpg"]);
+    expect(result.skipped).toEqual([{ name: "photo.jpg", reason: "read failed" }]);
+    expect(state.base64).toHaveBeenCalledTimes(2);
+  });
+
   it("keeps a later photo when an oversized photo leaves a slot open", async () => {
     state.assets = [
       state.asset,

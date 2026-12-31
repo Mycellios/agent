@@ -65,6 +65,7 @@ import {
 import { resolveBusyBotName, toComputerStatus } from "./computer-status.js";
 import { withResponseLanguage } from "./response-language.js";
 import { withSerializableRetry } from "./serializable-retry.js";
+import { CLOUD_APP_RUN_PREFIX } from "../../../packages/adapters/src/cloud-app-chat.js";
 import { loadMessagePage } from "./thread-message-pages.js";
 
 export type ThreadTarget =
@@ -906,6 +907,8 @@ export async function sendThreadMessage(
      * the turn it starts name them, while `actor` (the Mico's owner) owns and pays for both.
      */
     author?: string;
+    /** Server only, set by threads.send for the private main chat. */
+    nativeComposer?: boolean;
     /** sha256 of the owner's sign-in session that sent it (specs/agent-chrome-tabs). */
     browserSessionKey?: string;
     /** Answer now with the backup model while a native Mico's PC is away (specs/pc-away-work). */
@@ -913,6 +916,11 @@ export async function sendThreadMessage(
   },
   releaseTakeover?: (runId: string) => Promise<void>,
   beforeCommit?: (tx: Prisma.TransactionClient) => Promise<void>,
+  // Server-only capability from the dedicated owner route, never a field in threads.send.
+  appRequest?: {
+    record: (tx: Prisma.TransactionClient, runId: string) => Promise<void>;
+    start: (runId: string, messageId: string) => void;
+  },
 ) {
   const authorUserId = input.author;
   // Never for a Space member's turn, which never uses the owner's PC.
@@ -1016,8 +1024,12 @@ export async function sendThreadMessage(
             // the person's own turn that waits for it: a new message joins that turn.
             ...WAITING_PERSON_TURNS_HOLD,
           },
-          select: { id: true, taskId: true, status: true, trigger: true, waitingForDevice: true, startedAt: true },
+          select: { id: true, taskId: true, status: true, trigger: true, waitingForDevice: true, startedAt: true, clientNonce: true },
         });
+        // No steering, inferred approvals or competing conversation while a PC is shared.
+        if ((appRequest && activeRuns.length) || activeRuns.some(run => run.clientNonce?.startsWith(CLOUD_APP_RUN_PREFIX))) {
+          throw new ORPCError("CONFLICT", { message: "Finish or stop the current request first." });
+        }
         const answered: typeof activeRuns = [];
         for (const run of activeRuns.filter((run) => run.status === "waiting_input")) {
           if (
@@ -1029,6 +1041,9 @@ export async function sendThreadMessage(
               answer: input.text ?? "",
               beforeMessageSeq: message.seq,
               answerMessageId: message.id,
+              ...(input.nativeComposer && !authorUserId && !callId && blocks.length === 1 && blocks[0]?.kind === "text" &&
+                !messageReaction({ role: "user", blocks, replyToMessageId })
+                ? { nativeAnswer: "composer" as const } : {}),
             })
           )
             answered.push({ ...run, status: "queued" });
@@ -1137,10 +1152,11 @@ export async function sendThreadMessage(
             status: "queued",
             trigger: "user",
             ...(pcAwayBackup ? { pcAwayBackup: true } : {}),
-            clientNonce: sendRunClientNonce(input.clientNonce, message.id),
+            clientNonce: appRequest ? CLOUD_APP_RUN_PREFIX + message.id : sendRunClientNonce(input.clientNonce, message.id),
             sourceMessageId: message.id,
           },
         });
+        await appRequest?.record(tx, run.id);
         await tx.message.update({ where: { id: message.id }, data: { runId: run.id } });
         await cancelSupersededQueuedRuns(tx, {
           threadId: target.threadId,
@@ -1361,6 +1377,8 @@ export async function sendThreadMessage(
     throw error;
   });
   if ("replay" in committed) return committed.replay;
+  // Only the original commit can ask the chosen device. A duplicate receipt cannot renew it.
+  if (appRequest && committed.runs.length === 1) appRequest.start(committed.runs[0]!.id, committed.message.id);
   const notification = deps.events.notify(target.threadId, committed.eventSeq).catch((error) => {
     // Subscribers catch up from the durable event cursor after a missed realtime wake.
     getLogger().error("thread send realtime notification", error);

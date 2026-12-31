@@ -2,6 +2,14 @@ package com.mycellios.android;
 import static org.junit.Assert.*;
 import org.junit.Test;
 public class NavigationPolicyTest {
+ @Test public void webAuthnHostOnlyAdmitsFirstPartyHttpsNavigations() {
+  assertTrue(NavigationPolicy.trustedOrigin("https://www.mycellios.com:443/agent/sign-in"));
+  assertTrue(NavigationPolicy.trustedOrigin("https://www.mycellios.com/agent/auth/v1/oauth/authorize"));
+  for(String url:new String[]{"http://www.mycellios.com", "https://mycellios.com",
+    "https://www.mycellios.com.example.org", "https://www.mycellios.com@other.example",
+    "https://other.example@www.mycellios.com", "https://www.mycellios.com:8443", "data:text/html,test"})
+    assertFalse(url, NavigationPolicy.trustedOrigin(url));
+ }
  @Test public void admitsOnlyPackagedChatForMicrophone() {
   assertTrue(NavigationPolicy.mayRecord("https://www.mycellios.com/agent/app?m=owned"));
   for(String s:new String[]{"http://www.mycellios.com/agent/app","https://www.mycellios.com.evil/agent/app","https://evil@www.mycellios.com/agent/app","https://www.mycellios.com:444/agent/app","https://www.mycellios.com/agent/auth/v1/login","https://www.mycellios.com/agent/api/auth","https://www.mycellios.com/agent/%61pp","https://www.mycellios.com/agent/app/../api"}) assertFalse(s,NavigationPolicy.mayRecord(s));

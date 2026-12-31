@@ -7,6 +7,8 @@ import {
   spokenApprovalAction,
 } from "@mycellios/core";
 
+import { claimedCallRun } from "./call-steering.js";
+
 /** The RPCs a realtime call's tools use: the same ones the person's own taps use. */
 export interface RealtimeCallRpc {
   threads: {
@@ -390,24 +392,14 @@ export class RealtimeCallTools {
     this.claims.add(controller);
     const { signal } = controller;
     const timer = setTimeout(() => controller.abort(), Math.max(0, this.expires - this.now()));
-    const aborted = new Promise<undefined>(resolve =>
-      signal.addEventListener("abort", () => resolve(undefined), { once: true }));
-    const listen = async () => {
-      if (!rpc.threads.subscribe || signal.aborted) return;
-      const events = await rpc.threads.subscribe({ botId, cursor: before.cursor }, { signal });
-      for await (const event of events) {
-        if (signal.aborted) return;
-        if (event.type !== "run.steering.claimed" || event.botId !== botId || event.threadId !== before.threadId ||
-            event.seq <= before.cursor || !event.runId) continue;
-        const { steeringIds, nextMessageSeq } = event.payload;
-        if (Array.isArray(steeringIds) && steeringIds.includes(id) &&
-            typeof nextMessageSeq === "number" && Number.isSafeInteger(nextMessageSeq) && nextMessageSeq >= 0)
-          return { runId: event.runId, minSeq: nextMessageSeq };
-      }
-    };
     try {
-      const receive = () => Promise.race([listen().catch(() => undefined), aborted]);
-      return (await receive()) ?? (signal.aborted ? undefined : await receive());
+      return await claimedCallRun(
+        (input, options) => rpc.threads.subscribe!(input, options),
+        botId,
+        before,
+        id,
+        signal,
+      );
     } finally {
       clearTimeout(timer);
       controller.abort();

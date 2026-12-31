@@ -1,5 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
 import path from "node:path";
+import type { CloudAppController } from "../../../packages/adapters/src/cloud-app-session.js";
 import type { DesktopLeaveReason } from "../../../../contracts/desktop-executor.js";
 import { DesktopRelayClient } from "./desktop-relay.js";
 import { readPrivateFile, writePrivateFile } from "./setup-store.js";
@@ -105,6 +106,7 @@ export class AccountComputerConnection {
       nativeVersion?: string;
       agentExecution?: 1;
       nativeScreen?: 1;
+      cloudApps?: CloudAppController;
       pairedAntseed?: ConstructorParameters<typeof DesktopRelayClient>[0]["pairedAntseed"];
       awake?: () => () => void;
       /** The wake timer set for routines, null for none; absent where none can be set. */
@@ -313,7 +315,20 @@ export class AccountComputerConnection {
         if (this.stopped || !this.hasConsent()) break;
         let client = this.clients.get(spaceId);
         if (!client) {
+          const cloudApps = this.options.cloudApps;
+          const deviceKey = createHash("sha256").update(`mycellios-desktop-device-v1\n${this.deviceId}`).digest("hex");
+          const authorized = () => this.signature === signature && !this.stopped && !this.updating && this.options.host.hasRememberedAccess(scope);
           client = new DesktopRelayClient({
+            cloudApps: cloudApps && {
+              available: () => authorized() && cloudApps.available(),
+              handle: (message, signal, revoke) => {
+                if (message.userId !== identity.userId || message.spaceId !== spaceId ||
+                    message.deviceKey !== deviceKey || !authorized()) {
+                  return Promise.resolve({ ok: false, code: "UNAVAILABLE", error: "Desktop authorization ended." });
+                }
+                return cloudApps.handle(message, signal, revoke);
+              },
+            } satisfies CloudAppController,
             base: context.base,
             fetch: transport(spaceId),
             localUrl: this.options.localUrl,

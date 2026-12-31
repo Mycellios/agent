@@ -1,3 +1,4 @@
+import { cloudAppClient } from "../../../packages/adapters/src/cloud-app-chat.js";
 import { withModelCapture } from "../../../scripts/rrhh/worker.mjs";
 import { reconcileLocalMemoryReviews } from "@mycellios/adapters";
 import { modelsDevCatalog, tailnetServiceFromEnv } from "@mycellios/adapters";
@@ -320,6 +321,9 @@ async function main() {
   // models.dev describes models newer than the bundled Pi list; warm it in the background.
   void modelsDevCatalog.read(0);
   const executor = createRunExecutor({
+    cloudApps: process.env.MYCELLIOS_DESKTOP_RELAY_ENABLED === "true" && process.env.AGENT_RUNTIME !== "scripted"
+      ? cloudAppClient(`${desktopUrl}/cloud-apps`, desktopKey)
+      : undefined,
     mcp,
     // Shared Chrome tabs reach the API that holds the side panel's connection.
     chromeTabs: process.env.MYCELLIOS_BROWSER_TABS_ENABLED !== "false" && process.env.AGENT_RUNTIME !== "scripted"

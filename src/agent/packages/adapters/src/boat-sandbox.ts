@@ -33,6 +33,7 @@ import {
 } from "@mycellios/adapter-kit";
 import { boundedSandboxCommandTimeoutMs } from "@mycellios/core";
 import { getLogger } from "@mycellios/logging";
+import { type BoatBudgetApi, BoatBudgetHold, checkBoatBudget } from "./boat-budget.js";
 import { BoatApiError, boatResponseError, callerSignal, wrapBoatCall } from "./boat-errors.js";
 import { boatRestoreBatches, boatRestoreCommand } from "./boat-workspace.js";
 import { normalizeWorkspacePath, shellQuote, workspacePath } from "./computer-support.js";
@@ -91,10 +92,11 @@ export type BoatSandboxSdk = Pick<
   | "stop"
   | "update"
   | "writeFile"
-> & {
-  /** Resolves once the sandbox no longer exists, including when it never did. */
-  deleteSandbox(sandboxId: string): Promise<void>;
-};
+> &
+  BoatBudgetApi & {
+    /** Resolves once the sandbox no longer exists, including when it never did. */
+    deleteSandbox(sandboxId: string): Promise<void>;
+  };
 
 const RUNNABLE_STATES = new Set<SandboxStateEnum>(["ready", "idle", "running"]);
 const BOAT_NOT_RUNNING_CODES = new Set([
@@ -122,6 +124,7 @@ export class BoatSandboxProvider implements SandboxProvider {
   }
 
   private readonly client: BoatSandboxSdk;
+  private readonly checkBudget?: (signal?: AbortSignal) => Promise<void>;
   private readonly desktops = new LinuxDesktop({
     environment: async () => ({
       homeDir: "/home/user",
@@ -167,6 +170,7 @@ export class BoatSandboxProvider implements SandboxProvider {
     },
   });
   private readonly pendingProvisions = new Map<string, Promise<ComputerRef>>();
+  private readonly pendingWakes = new WeakMap<AbortSignal, Map<string, Promise<boolean>>>();
   private readonly prepared = new Set<string>();
   private readonly preparations = new Map<string, Promise<void>>();
   private baseSnapshot?: "ready" | "missing";
@@ -174,10 +178,18 @@ export class BoatSandboxProvider implements SandboxProvider {
   private baseSnapshotRetryAt = 0;
 
   constructor(
-    config: { apiKey: string; apiUrl?: string },
+    config: { apiKey: string; apiUrl?: string; budgetPolicy?: string },
     api: BoatSandboxSdk = createBoatSdk(config),
   ) {
-    this.client = boatClient(api, config.apiKey);
+    const { budgetPolicy } = config;
+    if (budgetPolicy !== undefined) {
+      this.checkBudget = (signal) => checkBoatBudget(api, budgetPolicy, signal);
+    }
+    this.client = boatClient(api, config.apiKey, this.checkBudget);
+  }
+
+  async checkReplacement(_computer: ComputerRef, context: AdapterContext) {
+    await this.checkBudget?.(context.signal);
   }
 
   describe() {
@@ -392,9 +404,9 @@ export class BoatSandboxProvider implements SandboxProvider {
           this.baseSnapshotRetryAt = Date.now() + BOAT_SNAPSHOT_RETRY_MS;
           getLogger().warn("sandbox.base_image", {
             provider: "boat",
-            outcome: "build_failed",
+            outcome: error instanceof BoatBudgetHold ? "budget_hold" : "build_failed",
             name: BOAT_COMPUTER_SNAPSHOT,
-            error,
+            ...(error instanceof BoatBudgetHold ? { reason: error.reason } : { error }),
           });
         },
       )
@@ -802,6 +814,7 @@ export class BoatSandboxProvider implements SandboxProvider {
           throw boatSandboxGone(id);
         }
         // Read just now and still not answering, so the stop cannot cut off live work.
+        await this.checkBudget?.(signal);
         logRecovery("force_stop");
         await this.client.stop({ sandboxId: id, stopRequest: { force: true } }, { signal });
         reconnect.onProgress?.({ step: "recovery" });
@@ -833,10 +846,27 @@ export class BoatSandboxProvider implements SandboxProvider {
       if (!(error instanceof BoatApiError) || !BOAT_NOT_RUNNING_CODES.has(error.code ?? "")) {
         throw error;
       }
-      await this.ensureRunnable(id, signal);
+      await this.wakeForOperation(id, signal);
       signal?.throwIfAborted();
       return call();
     }
+  }
+
+  // A checkpoint reads up to 16 files concurrently. Share only the in-flight wake of the
+  // same machine within that operation. Never share cancellation or a prior budget decision.
+  private wakeForOperation(id: string, signal?: AbortSignal): Promise<boolean> {
+    if (!this.checkBudget || !signal) return this.ensureRunnable(id, signal);
+    signal.throwIfAborted();
+    const wakes = this.pendingWakes.get(signal) ?? new Map<string, Promise<boolean>>();
+    const pending = wakes.get(id);
+    if (pending) return pending;
+    this.pendingWakes.set(signal, wakes);
+    const wake = this.ensureRunnable(id, signal).finally(() => {
+      wakes.delete(id);
+      if (wakes.size === 0) this.pendingWakes.delete(signal);
+    });
+    wakes.set(id, wake);
+    return wake;
   }
 
   private async resume(id: string, signal?: AbortSignal): Promise<void> {
@@ -1252,7 +1282,11 @@ function boatSandboxGone(sandboxId: string, cause?: unknown): Error {
 }
 
 /** Turns raw SDK failures into actionable errors, rate limits, and gone sandboxes. */
-function boatClient(api: BoatSandboxSdk, apiKey: string): BoatSandboxSdk {
+function boatClient(
+  api: BoatSandboxSdk,
+  apiKey: string,
+  checkBudget?: (signal?: AbortSignal) => Promise<void>,
+): BoatSandboxSdk {
   const get = wrapBoatCall(api.get.bind(api), apiKey, true);
   const sandboxCall = <Args extends [{ sandboxId: string }, ...unknown[]], Result>(
     call: (...args: Args) => Promise<Result>,
@@ -1278,6 +1312,17 @@ function boatClient(api: BoatSandboxSdk, apiKey: string): BoatSandboxSdk {
       }
     };
   };
+  // Wrap the actual attempt so even a retry of an unsent request needs a fresh check.
+  const guarded =
+    <Args extends unknown[], Result>(call: (...args: Args) => Promise<Result>) =>
+    async (...args: Args): Promise<Result> => {
+      if (checkBudget) {
+        const signal = callerSignal(args[1]);
+        await checkBudget(signal);
+        signal?.throwIfAborted();
+      }
+      return call(...args);
+    };
   // Observe the provider call itself: provisioning can succeed while later setup fails,
   // and background probes or file operations can resume a provider-expired computer too.
   const startCall =
@@ -1297,6 +1342,10 @@ function boatClient(api: BoatSandboxSdk, apiKey: string): BoatSandboxSdk {
         });
         return result;
       } catch (error) {
+        if (error instanceof BoatBudgetHold) {
+          getLogger().warn("sandbox.budget", { provider: "boat", operation, reason: error.reason });
+          throw error;
+        }
         getLogger().warn("sandbox.start", {
           provider: "boat",
           operation,
@@ -1311,14 +1360,14 @@ function boatClient(api: BoatSandboxSdk, apiKey: string): BoatSandboxSdk {
     artifactRaw: sandboxCall(api.artifactRaw.bind(api), true),
     command: sandboxCall(api.command.bind(api)),
     commandStatus: sandboxCall(api.commandStatus.bind(api), true),
-    create: startCall("create", wrapBoatCall(api.create.bind(api), apiKey)),
+    create: startCall("create", wrapBoatCall(guarded(api.create.bind(api)), apiKey)),
     createDownloadUrl: sandboxCall(api.createDownloadUrl.bind(api), true),
     createUploadUrl: sandboxCall(api.createUploadUrl.bind(api), true),
     get: sandboxCall(api.get.bind(api), true),
     getNamedSnapshot: wrapBoatCall(api.getNamedSnapshot.bind(api), apiKey, true),
     hostPort: sandboxCall(api.hostPort.bind(api), true),
-    recover: startCall("recover", sandboxCall(api.recover.bind(api))),
-    resume: startCall("resume", sandboxCall(api.resume.bind(api))),
+    recover: startCall("recover", sandboxCall(guarded(api.recover.bind(api)))),
+    resume: startCall("resume", sandboxCall(guarded(api.resume.bind(api)))),
     saveNamedSnapshot: wrapBoatCall(api.saveNamedSnapshot.bind(api), apiKey),
     stop: sandboxCall(api.stop.bind(api)),
     update: sandboxCall(api.update.bind(api), true),

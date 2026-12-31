@@ -136,7 +136,25 @@
 .rk-settings-swatches button:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
 .rk-settings-swatches button span { background: var(--swatch-color, var(--primary)); width: 18px; height: 18px; border: 1px solid var(--border); border-radius: 50%; }
 .rk-settings-swatch-default { border: 2px solid var(--background); outline: 1px solid var(--border); }
-[data-theme="light"] .rk-chat-canvas { background-color: color-mix(in srgb, var(--custom-chat-background-light, var(--background)) 24%, var(--background)); }
+[data-theme="light"] .rk-chat-canvas {
+  background-color: color-mix(
+    in srgb,
+    var(--custom-chat-background-light, var(--chat-canvas)) 24%,
+    var(--chat-canvas)
+  );
+}
+[data-theme="light"]
+  .rk-composer
+  :is([data-testid="mention-picker"], [data-testid="slash-picker"]) {
+  background-color: var(--chat-tray);
+}
+[data-theme="light"] .rk-composer-surface:focus-within {
+  --muted-foreground: var(--sidebar-foreground);
+}
+[data-theme="light"] .rk-composer-utility:is(:hover, :focus-visible) {
+  background-color: var(--settings-selection);
+  color: var(--foreground);
+}
 [data-theme="dark"] :is(.rk-chat-canvas, .rk-parallel) {
   --chat-canvas-base: var(--chat-canvas);
   --chat-canvas-fill: color-mix(in srgb, var(--custom-chat-background-dark, var(--chat-canvas-base)) 16%, var(--chat-canvas-base));
@@ -170,7 +188,8 @@
     background-color: var(--chat-composer);
   }
 }
-[data-theme="dark"] :is(.rk-composer-surface, .rk-parallel [data-side-conversation] form) {
+:is([data-theme="light"], [data-theme="dark"])
+  :is(.rk-composer-surface, .rk-parallel [data-side-conversation] form) {
   background-color: var(--chat-composer);
   border-color: var(--chat-composer-border);
 }
@@ -185,7 +204,9 @@
   background-color: var(--primary);
   color: var(--primary-foreground);
 }
-[data-theme="dark"] .rk-composer-primary:hover:not(:disabled) { background-color: var(--primary-hover); }
+:is([data-theme="light"], [data-theme="dark"]) .rk-composer-primary:hover:not(:disabled) {
+  background-color: var(--primary-hover);
+}
 
 .rk-appearance-preview { background-color: var(--background); }
 .rk-appearance-preview code { overflow-wrap: anywhere; }
@@ -213,14 +234,26 @@
 
 /* Give sidebar search a distinct, readable surface in both appearances. */
 .rk-sidebar-search {
-  /* Same warm canvas as the selected Mico and the Credits card, so it sits in the sidebar's palette. */
   background-color: var(--background);
   border-color: transparent;
   transition: background-color 160ms ease;
 }
-.rk-sidebar-search:hover { background-color: color-mix(in srgb, var(--background) 94%, var(--foreground)); }
-[data-theme="light"] .rk-sidebar-search { --muted-foreground: #66635e; }
-[data-theme="light"] .rk-sidebar-search:focus-within { background-color: var(--background); --muted-foreground: #1e2a22; }
+.rk-sidebar-search:hover {
+  background-color: color-mix(in srgb, var(--background) 94%, var(--foreground));
+}
+[data-theme="light"] [data-testid="bots-sidebar"] {
+  background-color: var(--sidebar);
+}
+[data-theme="light"] .rk-sidebar-search {
+  background-color: var(--sidebar-search);
+}
+[data-theme="light"] .rk-sidebar-search:hover {
+  background-color: var(--settings-selection);
+}
+[data-theme="light"] .rk-sidebar-search:focus-within {
+  background-color: var(--background);
+  --muted-foreground: var(--foreground);
+}
 /* Focus shows as the lighter field, never as a ring or border change. */
 .rk-sidebar-search, .rk-sidebar-search:focus-within { box-shadow: none; }
 [data-theme="dark"] .rk-sidebar-search { background-color: var(--sidebar-accent); }
@@ -533,6 +566,53 @@ html[data-theme-sweep]::view-transition-new(rk-theme-spore) {
    window buttons itself (7px inset + 59px group + 12px). */
 @media (max-width: 767px) {
   [data-window-buttons="darwin"] .rk-window-buttons-clear { padding-inline-start: 78px; }
+  /* The system controls stay on the physical left, even in RTL, and do not scale
+     with the app. Keep all three actions in flow, clear of those controls. */
+  [data-window-buttons="darwin"] [data-window-chat] {
+    container: window-chat / inline-size;
+  }
+  [data-window-buttons="darwin"] [data-window-chat] > .rk-conversation-header {
+    padding-left: calc(78px / var(--rk-interface-zoom, 1));
+    padding-right: 16px;
+  }
+  [data-window-buttons="darwin"] [data-window-chat] [data-chat-title] {
+    position: static;
+    translate: none;
+    flex: 0 1 auto;
+    margin-inline-start: auto;
+    min-width: 48px;
+    max-width: 14rem;
+  }
+  [data-window-chat] > .rk-conversation-header button:focus-visible,
+  [data-header-panel-close]:focus-visible {
+    background: var(--foreground);
+    color: var(--background);
+  }
+  [data-chat-title]:focus-visible .text-foreground {
+    color: inherit;
+  }
+  @container window-chat (width < 19rem) {
+    [data-window-buttons="darwin"] [data-window-chat] > .rk-conversation-header {
+      --titlebar: calc(51px / var(--rk-interface-zoom, 1));
+      height: calc(var(--titlebar) + 56px);
+      padding: var(--titlebar) 4px 0;
+      gap: 4px;
+    }
+  }
+  @container window-chat (width < 13rem) {
+    [data-window-buttons="darwin"] [data-window-chat] [data-chat-title="avatar"] {
+      flex: 0 0 48px;
+      gap: 0;
+      padding-inline: 0;
+    }
+    .rk-conversation-header > [data-chat-title="avatar"] > .min-w-0 {
+      position: absolute;
+      clip-path: inset(50%);
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+    }
+  }
 }
 /* Settings covers the whole window: its title takes the 51px top row beside the macOS window
    buttons (7px inset + 59px group + 12px) instead of sitting under them. */
@@ -729,6 +809,106 @@ html[data-theme-sweep]::view-transition-new(rk-theme-spore) {
     align-self: center;
     margin-block: 4px;
     translate: none;
+  }
+}
+/* Zoom can reduce the usable width below that of a phone. The closed roster must
+   never paint over the conversation, even while its toolbar is wrapping. */
+.rk-mobile-roster {
+  container: mobile-roster / inline-size;
+}
+.rk-mobile-roster[aria-hidden="true"] {
+  overflow: clip;
+}
+[data-window-buttons="darwin"] .rk-mobile-topbar {
+  padding-left: calc(78px / var(--rk-interface-zoom, 1));
+  padding-right: 16px;
+}
+@container mobile-roster (width < 19rem) {
+  [data-window-buttons="darwin"] .rk-mobile-topbar {
+    padding: calc(51px / var(--rk-interface-zoom, 1)) 4px 4px;
+  }
+}
+@container mobile-roster (width < 15rem) {
+  .rk-mobile-topbar {
+    padding-inline: 4px;
+  }
+  /* Two 44px actions leave no room for a label beside the avatar at high zoom. */
+  [data-stacked-actions] {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 44px;
+    grid-template-rows: repeat(2, minmax(44px, auto));
+    align-items: center;
+  }
+  [data-stacked-actions] [data-roster-bot-id] {
+    grid-area: 1 / 1 / 3 / 2;
+    align-self: stretch;
+    flex-direction: column;
+    justify-content: center;
+    gap: 4px;
+    padding: 4px;
+    text-align: center;
+  }
+  [data-stacked-actions] [data-roster-bot-id] > .flex-1 {
+    width: 100%;
+    flex: none;
+  }
+  [data-stacked-actions] [data-roster-bot-id] > .flex-1 > div:first-child {
+    flex-direction: column;
+    gap: 2px;
+  }
+  [data-stacked-actions] [data-roster-bot-name] {
+    white-space: normal;
+    overflow-wrap: anywhere;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+  }
+  [data-stacked-actions] :is([data-roster-actions], [data-roster-expand]) {
+    position: static;
+    translate: none;
+    grid-column: 2;
+    width: 44px;
+    height: 44px;
+  }
+  [data-stacked-actions] [data-roster-actions] {
+    grid-row: 1;
+  }
+  [data-stacked-actions] [data-roster-expand] {
+    grid-row: 2;
+  }
+}
+@container chat (width < 15rem) {
+  .rk-transcript-stack:has(> .rk-chat-empty) {
+    padding: 8px;
+  }
+  .rk-chat-empty {
+    min-width: 0;
+    max-width: 100%;
+    padding: 4px 0;
+    gap: 8px;
+    overflow-wrap: anywhere;
+  }
+  .rk-chat-empty h2 {
+    font-size: 1.25rem;
+    line-height: 1.2;
+  }
+  .rk-composer {
+    padding-inline: 8px;
+  }
+  .rk-composer-surface {
+    padding-inline: 4px;
+    column-gap: 0;
+  }
+  .rk-composer-surface textarea {
+    min-width: 0;
+  }
+  .rk-composer-surface .rk-composer-utility {
+    margin-inline-start: 0;
+  }
+}
+@container chat (width < 13rem) {
+  .rk-chat-empty > [aria-hidden="true"] {
+    display: none;
   }
 }
 @container chat (width < 32rem) {

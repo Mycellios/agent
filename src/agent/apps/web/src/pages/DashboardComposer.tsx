@@ -1,21 +1,16 @@
 import { useLingui } from "@lingui/react/macro";
-import {
-  ATTACHMENT_MAX_COUNT,
-  attachmentMaxBytes,
-  type ThreadSnapshot,
-} from "@mycellios/contracts";
-import { inferAttachmentMimeType, isModelRequiredSendError, resolveComposerSendPlan } from "@mycellios/core";
+import { ATTACHMENT_MAX_BYTES, type ThreadSnapshot } from "@mycellios/contracts";
+import { isModelRequiredSendError, resolveComposerSendPlan } from "@mycellios/core";
 import { toast } from "@mycellios/ui-web";
 import { useEffect, useRef, useState } from "react";
-import { newClientId } from "../lib/client-id";
+import { useChatAttachments } from "../lib/chat-attachments";
 import { writeComposerDraft } from "../lib/composer-draft";
 import { sendFirstMessage } from "../lib/new-conversation";
-import { readFileAsBase64 } from "../lib/pending-attachments";
-import { canPrepareImage, prepareImage } from "../lib/prepare-image";
 import type { RpcClient } from "../lib/rpc";
 import { forgetNewConversationRequest, newConversationRequest } from "../lib/thread-tabs";
+import { uploadChatFiles } from "../lib/upload-chat-files";
 import { errorText } from "../lib/user-error";
-import type { DashboardChatTarget, DashboardModelState, DraftAttachments } from "./DashboardChat";
+import type { DashboardChatTarget, DashboardModelState } from "./DashboardChat";
 import { Composer } from "./shell/composer";
 
 export function DashboardComposer({
@@ -23,9 +18,9 @@ export function DashboardComposer({
   name,
   model,
   target,
-  scope,
+  conversationScope,
   draftKey,
-  draftAttachments,
+  maxUploadSizeBytes = ATTACHMENT_MAX_BYTES,
   snapshot,
   running,
   enterToSend = true,
@@ -38,9 +33,9 @@ export function DashboardComposer({
   name: string;
   model: DashboardModelState;
   target: DashboardChatTarget;
-  scope: string;
+  conversationScope: string;
   draftKey: string;
-  draftAttachments: DraftAttachments;
+  maxUploadSizeBytes?: number;
   snapshot: ThreadSnapshot | null;
   running: boolean;
   enterToSend?: boolean;
@@ -53,9 +48,10 @@ export function DashboardComposer({
   const { botId, task, fresh } = target;
   const [dismissed, setDismissed] = useState<string>();
   const [error, setError] = useState<string | null>(null);
-  const attachmentKey = JSON.stringify([scope, botId, task ?? null, snapshot?.threadId ?? null]);
-  const files = draftAttachments.files[attachmentKey] ?? [];
-  const sending = draftAttachments.isSending(attachmentKey);
+  const [stopping, setStopping] = useState(false);
+  const draftAttachments = useChatAttachments();
+  const attachmentKey = JSON.stringify([draftKey, snapshot?.threadId ?? null]);
+  const { files, notice, sending } = draftAttachments.get(attachmentKey);
   const input = useRef<HTMLInputElement>(null);
   const mounted = useRef(false);
   useEffect(() => {
@@ -68,6 +64,7 @@ export function DashboardComposer({
   return (
     <Composer
       draftKey={draftKey}
+      retryKey={attachmentKey}
       activeName={name}
       enterToSend={enterToSend}
       newConversation={fresh}
@@ -77,7 +74,7 @@ export function DashboardComposer({
       approval={
         snapshot ? { botId, taskThreadId: task, mode: snapshot.approvalMode ?? null } : undefined
       }
-      sending={sending}
+      sending={sending || stopping}
       sendBlocked={model.blocked}
       sendError={error}
       onDismissError={() => {
@@ -95,34 +92,23 @@ export function DashboardComposer({
       onRunErrorPresented={() => {}}
       fileInputRef={input}
       pendingAttachments={files}
-      attachmentNotice={null}
+      attachmentNotice={notice}
       onAttachmentPick={(list) => {
-        if (!list?.length || draftAttachments.isSending(attachmentKey)) return false;
-        const next = Array.from(list);
+        if (!list?.length) return false;
+        const { added } = draftAttachments.pick(attachmentKey, list, maxUploadSizeBytes);
         if (input.current) input.current.value = "";
-        if (
-          next.length + files.length > ATTACHMENT_MAX_COUNT ||
-          next.some(
-            (file) =>
-              !inferAttachmentMimeType(file.name, file.type) ||
-              (file.size > attachmentMaxBytes(null) && !canPrepareImage(file)),
-          )
-        ) {
-          setError(t`Skipped ${next.map((file) => file.name).join(", ")}`);
-          return false;
-        }
-        const picked = next.map((file) => ({ id: newClientId(), threadKey: draftKey, file }));
-        draftAttachments.update(attachmentKey, current => [...current, ...picked]);
-        return true;
+        return added > 0;
       }}
-      onRemoveAttachment={(file) =>
-        draftAttachments.update(attachmentKey, current => current.filter(item => item.id !== file.id))
-      }
+      onRemoveAttachment={(file) => draftAttachments.discard(attachmentKey, [file])}
       onStop={async () => {
+        setError(null);
+        setStopping(true);
         try {
           await client.threads.stop({ botId });
         } catch (cause) {
           setError(errorText(cause, t`Could not stop the run.`));
+        } finally {
+          setStopping(false);
         }
       }}
       onSend={async (text, mentions, clientNonce, delivery) => {
@@ -132,19 +118,13 @@ export function DashboardComposer({
         model.onRetry();
         setError(null);
         try {
-          const artifactIds: string[] = [];
-          for (const pending of files) {
-            const mimeType = inferAttachmentMimeType(pending.file.name, pending.file.type);
-            if (!mimeType) throw Error(t`Unsupported file type: ${pending.file.name}`);
-            const file = await prepareImage(pending.file);
-            const artifact = await client.artifacts.create({
-              botId,
-              name: pending.file.name,
-              mimeType,
-              contentBase64: await readFileAsBase64(file),
-            });
-            artifactIds.push(artifact.id);
-          }
+          const artifactIds = await uploadChatFiles(
+            client,
+            { botId },
+            files,
+            clientNonce,
+            maxUploadSizeBytes,
+          );
           const message = {
             clientNonce,
             delivery,
@@ -156,32 +136,38 @@ export function DashboardComposer({
             const sent = await client.threads.send({ botId, ...message });
             if (mounted.current && snapshot) onSent(sent.runId, snapshot.threadId);
           } else {
-            const requestScope = JSON.stringify(["dashboard", scope, botId]);
+            // The full chat may retry an opening whose first response was lost here.
             const result = await sendFirstMessage({
               botId,
               rpc: client,
               bind,
               message,
-              requestKey: newConversationRequest(requestScope, botId),
+              requestKey: newConversationRequest(conversationScope, botId),
             });
             if (result.status === "failed") {
-              if (!result.keepRequest) forgetNewConversationRequest(requestScope);
+              if (!result.keepRequest) forgetNewConversationRequest(conversationScope);
               throw result.error;
             }
-            forgetNewConversationRequest(requestScope);
+            forgetNewConversationRequest(conversationScope);
             if (result.status === "unconfirmed") {
               toast.error(
                 t`Could not confirm the first message. Check the new conversation and send it again if it is missing.`,
               );
-              writeComposerDraft(`bot:${botId}:task:${result.threadId}`, text);
+              const nextKey = `bot:${botId}:task:${result.threadId}`;
+              writeComposerDraft(nextKey, text);
+              draftAttachments.move(
+                attachmentKey,
+                JSON.stringify([nextKey, result.threadId]),
+                files,
+              );
             }
             if (mounted.current) {
               if (result.status === "sent") onSent(result.runId, result.threadId);
               onCreated(result.threadId);
             }
+            if (result.status === "unconfirmed") return true;
           }
-          const sent = new Set(files.map(file => file.id));
-          draftAttachments.update(attachmentKey, current => current.filter(file => !sent.has(file.id)));
+          draftAttachments.discard(attachmentKey, files);
           return true;
         } catch (cause) {
           if (isModelRequiredSendError(cause)) {

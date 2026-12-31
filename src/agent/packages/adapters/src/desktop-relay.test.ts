@@ -926,3 +926,100 @@ it.each(["restart", "API then Desktop", "revoked after API restart", "session", 
     await resumed.text();
   },
 );
+
+describe("one-turn cloud app channel", () => {
+  async function connect() {
+    broker = new DesktopRelayBroker();
+    const signal = new AbortController().signal;
+    const device = { deviceId: "pc", generation: "generation", agentExecution: 1, platform: "windows",
+      deviceName: "Selected", cloudApps: 1, arch: "x64" } as const;
+    const channel = { generation: device.generation, channelId: "channel" };
+    broker.register(owner, device);
+    const reader = broker.attachChannel(owner, device.deviceId, signal, channel).getReader();
+    const read = async () => JSON.parse(new TextDecoder().decode((await reader.read()).value));
+    await read();
+    const scope = { userId: owner.userId, spaceId: owner.spaceId };
+    const grant = { ...scope, deviceKey: desktopDeviceKey("pc"), sessionId: "grant", threadId: "thread",
+      runId: "run", botId: "bot", sourceMessageId: "source", expiresAt: Date.now() + 60_000 };
+    const open = { ...grant, kind: "open", botName: "Mico", deviceName: "Selected", prompt: "Edit" } as const;
+    const ended = vi.fn();
+    const start = () => broker.cloudAppRequest(scope, open, signal, ended);
+    const result = (id: string) => ({ ...channel, id, sessionId: grant.sessionId, deviceId: "pc",
+      connectionId: createHash("sha256").update(owner.sessionId).digest("hex"),
+      reply: { ok: true as const, confirmed: true, data: { active: true } } });
+    return { signal, device, channel, read, reader, scope, grant, open, ended, start, result };
+  }
+  it("keeps two PCs separate, rejects foreign and duplicate receipts and delivers idle revocation", async () => {
+    const { signal, device, channel, read, scope, grant, ended, start, result } = await connect();
+    broker.register(owner, { ...device, deviceId: "other", deviceName: "Other" });
+    const other = broker.attachChannel(owner, "other", signal, { ...channel, channelId: "second" }).getReader();
+    await other.read();
+    expect(broker.cloudAppDevices(scope)).toEqual([{ deviceKey: grant.deviceKey, name: "Selected" },
+      { deviceKey: desktopDeviceKey("other"), name: "Other" }]);
+    expect(broker.cloudAppDevices({ ...scope, spaceId: "elsewhere" })).toEqual([]);
+    const pending = start();
+    const frame = await read();
+    expect(frame.message).toMatchObject({ ...grant, kind: "open" });
+    const receipt = result(frame.id);
+    for (const bad of [{ deviceId: "other" }, { generation: "old" }, { sessionId: "another" }, { channelId: "second" }])
+      expect(broker.cloudAppResult(owner, { ...receipt, ...bad })).toBe(false);
+    expect(broker.cloudAppResult({ ...owner, sessionId: "foreign" }, receipt)).toBe(false);
+    expect(broker.cloudAppResult(owner, receipt)).toBe(true);
+    await expect(pending).resolves.toEqual(receipt.reply);
+    expect(broker.cloudAppResult(owner, receipt)).toBe(false);
+    const { reply, ...route } = receipt;
+    expect(broker.cloudAppResult(owner, { ...route, end: "revoked" })).toBe(true);
+    expect(ended).toHaveBeenCalledExactlyOnceWith("revoked");
+    await expect(start()).resolves.toMatchObject({ ok: false });
+    expect(broker.poll(owner, "pc")).toMatchObject({ bindings: [], operations: [] });
+    broker.closeChannel(owner, "other");
+    expect((await other.read()).done).toBe(true);
+  });
+  it.each(["abort", "close", "replace", "revoke", "legacy"] as const)("ends a pending open on %s and fences late replies", async reason => {
+    const { signal, device, channel, read, scope, grant, open, ended, result } = await connect();
+    const cancel = new AbortController();
+    const pending = broker.cloudAppRequest(scope, open, cancel.signal, ended);
+    const receipt = result((await read()).id);
+    if (reason === "abort") cancel.abort();
+    if (reason === "close") await broker.cloudAppRequest(scope, { ...grant, kind: "close", reason: "stopped" }, signal, ended);
+    if (reason === "replace") broker.attachChannel(owner, "pc", signal, { ...channel, channelId: "replacement" });
+    if (reason === "revoke") broker.revoke(owner, "pc");
+    if (reason === "legacy") broker.register(owner, { ...device, cloudApps: undefined, arch: undefined });
+    await expect(pending).resolves.toMatchObject({ ok: false, retry: "unsafe" });
+    expect(ended).toHaveBeenCalledTimes(1);
+    expect(broker.cloudAppResult(owner, receipt)).toBe(false);
+    if (reason === "legacy") expect(broker.cloudAppDevices(scope)).toEqual([]);
+    if (reason !== "replace") expect((await read()).message).toMatchObject({ ...grant, kind: "close" });
+  });
+  it("expires an idle grant and sends a close even without another request", async () => {
+    vi.useFakeTimers();
+    try {
+      const { read, start, ended, result } = await connect();
+      const pending = start();
+      broker.cloudAppResult(owner, result((await read()).id));
+      await pending;
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(ended).toHaveBeenCalledExactlyOnceWith("expired");
+      let frame = await read();
+      while (frame.keepalive) frame = await read();
+      expect(frame.message).toMatchObject({ kind: "close", reason: "expired" });
+    } finally { broker.close(); vi.useRealTimers(); }
+  });
+  it("aborts a call without replaying it through the poll", async () => {
+    const { scope, grant, read, start, ended, result } = await connect();
+    const pending = start();
+    broker.cloudAppResult(owner, result((await read()).id));
+    await pending;
+    const cancel = new AbortController();
+    const call = { ...grant, kind: "call", call: { op: "windows" } } as const;
+    await expect(broker.cloudAppRequest(scope, { ...call, runId: "other" }, cancel.signal, ended)).resolves.toMatchObject({ ok: false });
+    const running = broker.cloudAppRequest(scope, call, cancel.signal, ended);
+    const frame = await read();
+    expect(frame.message).toEqual(call);
+    cancel.abort();
+    expect((await read()).message).toMatchObject({ kind: "close", reason: "stopped" });
+    await expect(running).resolves.toMatchObject({ ok: false, ended: "stopped" });
+    expect(broker.cloudAppResult(owner, result(frame.id))).toBe(false);
+    expect(broker.poll(owner, "pc").operations).toEqual([]);
+  });
+});

@@ -36,6 +36,7 @@ import {
   promptFocus,
   startOnboarding,
 } from "../onboarding.js";
+import { saveTaskFeedback } from "../task-feedback.js";
 import type { RouterContext } from "./context.js";
 import { computerContext } from "./shared.js";
 
@@ -550,7 +551,10 @@ export function mcpRoutes(ctx: RouterContext) {
           // Assignments cascade; the encrypted credential must go with the server.
           // Cards are closed first, including ones that were never assigned.
           const seqs = await deps.prisma.$transaction((tx) =>
-            removeMcpServerInTransaction(tx, context.actor, server),
+            removeMcpServerInTransaction(tx, context.actor, {
+              ...server,
+              expectedRevision: input.revision,
+            }),
           );
           for (const event of seqs) await deps.events.notify(event.threadId, event.seq);
           return { ok: true as const };
@@ -616,6 +620,7 @@ export function mcpRoutes(ctx: RouterContext) {
                     userId: context.actor.userId,
                     enabled: true,
                     memoryConnection: null,
+                    revision: input.revision,
                   },
                   select: { id: true },
                 }),
@@ -883,6 +888,11 @@ export function mcpRoutes(ctx: RouterContext) {
           // The first save's time keeps a resubmission a duplicate of the same event.
           { id: context.actor.userId, at: saved.createdAt },
         );
+        return { ok: true as const };
+      }),
+      taskFeedback: authed.onboarding.taskFeedback.handler(async ({ context, input }) => {
+        if (!deps.billing) throw new ORPCError("NOT_FOUND");
+        await saveTaskFeedback(deps.prisma, context.actor.userId, input.runId, input.useful);
         return { ok: true as const };
       }),
       start: authed.onboarding.start.handler(async ({ context, input }) => {

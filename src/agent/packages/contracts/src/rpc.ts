@@ -1239,6 +1239,24 @@ export const appContract = {
     branch: oc.input(BranchConversationInputSchema).output(BranchConversationOutputSchema),
   },
   threads: {
+    // A PC request cannot be downgraded to an ordinary send by an older server.
+    cloudAppStatus: oc.input(botId.extend({ threadId: Id }).strict()).output(z.object({
+      available: z.boolean(),
+      devices: z.array(z.object({ deviceKey: z.string(), name: z.string() })),
+      session: z.object({
+        runId: Id, deviceKey: z.string(), deviceName: z.string(), expiresAt: z.number(),
+        prompt: z.string().optional(),
+        state: z.enum(["pending", "active", "revoked", "expired", "stopped", "disconnected", "completed", "declined", "unavailable"]),
+      }).nullable(),
+    })),
+    cloudAppSend: oc.input(botId.extend({
+      threadId: Id,
+      deviceKey: z.string().regex(/^[a-f0-9]{64}$/),
+      text: z.string().trim().min(1).max(4000),
+      previousRunId: Id.optional(),
+      clientNonce: z.uuid(),
+    }).strict()).output(z.object({ runId: Id })),
+    cloudAppStop: oc.input(botId.extend({ threadId: Id, runId: Id }).strict()).output(z.object({ ok: z.literal(true) })),
     pinned: oc.input(threadTarget).output(z.object({threadId:Id,pins:z.array(MessagePinSchema)})),
     setPin: oc.input(threadTarget.safeExtend({messageId:Id,pinned:z.boolean()})).output(z.object({ok:z.literal(true)})),
     /** This conversation's approval mode; null follows the account or Space choice. */
@@ -1940,11 +1958,23 @@ export const appContract = {
         )
         .output(McpServerSchema),
       /** Share the connector with every Mico, or only with those assigned. No restart: the revision stays. */
-      share: oc.input(z.object({
-        id: Id, allMicos: z.boolean(), accountWide: z.boolean().optional(),
-        revision: z.number().int().positive().optional(),
-      }).refine(input => !input.accountWide || (input.allMicos && input.revision !== undefined))).output(McpServerSchema),
-      remove: oc.input(z.object({ id: Id })).output(z.object({ ok: z.literal(true) })),
+      share: oc
+        .input(
+          z
+            .object({
+              id: Id,
+              allMicos: z.boolean(),
+              accountWide: z.boolean().optional(),
+              revision: z.number().int().positive().optional(),
+            })
+            .refine(
+              (input) => !input.accountWide || (input.allMicos && input.revision !== undefined),
+            ),
+        )
+        .output(McpServerSchema),
+      remove: oc
+        .input(z.object({ id: Id, revision: z.number().int().positive().optional() }))
+        .output(z.object({ ok: z.literal(true) })),
       /** Launch the server once (installing a stdio package if needed), list its tools, close it. */
       test: oc.input(z.object({ id: Id })).output(McpServerSchema),
     },
@@ -1956,7 +1986,15 @@ export const appContract = {
       list: oc.input(botId).output(z.array(BotMcpServerSchema)),
       all: oc.output(z.array(BotMcpServerSchema)),
       approve: oc
-        .input(z.object({ botId: Id, serverId: Id, threadId: Id.optional() }))
+        .input(
+          z.object({
+            botId: Id,
+            serverId: Id,
+            threadId: Id.optional(),
+            /** When sign-in just verified an account, approve that configuration only. */
+            revision: z.number().int().positive().optional(),
+          }),
+        )
         .output(BotMcpServerSchema),
       dismiss: oc
         .input(z.object({ botId: Id, serverId: Id, threadId: Id.optional() }))
@@ -1998,6 +2036,10 @@ export const appContract = {
   onboarding: {
     /** Record the optional signup survey; an empty submission marks it skipped. */
     signupSurvey: oc.input(SignupSurveySchema).output(z.object({ ok: z.literal(true) })),
+    /** Whether a finished task of the person helped; null dismisses the question. */
+    taskFeedback: oc
+      .input(z.object({ runId: Id, useful: z.boolean().nullable() }))
+      .output(z.object({ ok: z.literal(true) })),
     /** Seed the first-run greeting into the bot's thread (focus card is separate). */
     start: oc.input(z.object({ botId: Id })).output(z.object({ ok: z.literal(true) })),
     /** Post the focus choice card when the thread is still idle. */
@@ -2042,7 +2084,13 @@ export const appContract = {
           displayName: z.string(),
         }),
       )
-      .output(z.object({ connectionId: Id, authorizationUrl: z.string().nullable() })),
+      .output(
+        z.object({
+          connectionId: Id,
+          authorizationUrl: z.string().nullable(),
+          pending: ConnectionSchema.optional(),
+        }),
+      ),
     complete: oc
       .input(z.object({ connectionId: Id, code: z.string().optional() }))
       .output(ConnectionSchema),
@@ -2054,7 +2102,14 @@ export const appContract = {
         }),
       )
       .output(ConnectionSchema),
-    revoke: oc.input(z.object({ connectionId: Id })).output(z.object({ ok: z.literal(true) })),
+    revoke: oc
+      .input(
+        z.object({
+          connectionId: Id,
+          expectedRevisions: z.array(z.string().length(64)).min(1).optional(),
+        }),
+      )
+      .output(z.object({ ok: z.literal(true) })),
     /** Tools the connected provider exposes. Read-only; no per-tool allowlist yet. */
     tools: oc.input(z.object({ connectorId: z.string(), provider: z.string() })).output(
       z.array(

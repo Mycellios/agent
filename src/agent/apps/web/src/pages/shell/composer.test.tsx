@@ -733,6 +733,102 @@ describe("Composer", () => {
     expect(mentionChips()).toEqual(["Bob"]);
   });
 
+  it("restores the precise group after a failed send, blocking unavailable or ambiguous destinations", async () => {
+    const draftKey = "bot:group-destination";
+    const group: ComposerMention = { kind: "group", id: "team-b", name: "Team" };
+    const send = vi.fn().mockResolvedValueOnce(false).mockResolvedValue(true);
+    const props = { draftKey, mentionTargets: [group] };
+    const textarea = renderComposer(send, props);
+    type(textarea, "@Te");
+    pressEnter(textarea);
+    type(textarea, "private message");
+    pressEnter(textarea);
+    await act(async () => {});
+    expect(send).toHaveBeenLastCalledWith("@Team private message", [group], expect.any(String));
+    act(() => root?.unmount());
+    container?.remove();
+
+    // The dashboard cannot resolve groups. A different group with the same name is not a match.
+    const restored = renderComposer(send, { draftKey, mentionTargets: undefined });
+    expect(restored.value).toBe("private message");
+    expect(container?.querySelector('[data-testid="mention-chip"] [dir="auto"]')?.textContent).toBe(
+      "Team",
+    );
+    expect(container?.querySelector('[role="alert"]')?.textContent).toMatch(/mention/);
+    pressEnter(restored);
+    rerenderComposer({ mentionTargets: [{ ...group, id: "team-c" }] });
+    pressEnter(restored);
+    await act(async () => {});
+    expect(send).toHaveBeenCalledOnce();
+    rerenderComposer(props);
+    pressEnter(restored);
+    await act(async () => {});
+    expect(send).toHaveBeenCalledTimes(2);
+    expect(send).toHaveBeenLastCalledWith("@Team private message", [group], expect.any(String));
+    act(() => root?.unmount());
+    container?.remove();
+    expect(renderComposer(send, props).value).toBe("");
+    expect(container?.querySelector('[data-testid="mention-chip"]')).toBeNull();
+  });
+
+  it("keeps a pending attachment addressed to its group when the next text changes", async () => {
+    const group: ComposerMention = { kind: "group", id: "team-b", name: "Team" };
+    let finish = (_sent: boolean) => {};
+    const send = vi
+      .fn()
+      .mockImplementationOnce(
+        () =>
+          new Promise<boolean>((resolve) => {
+            finish = resolve;
+          }),
+      )
+      .mockResolvedValue(true);
+    const textarea = renderComposer(send, {
+      mentionTargets: [group],
+      pendingAttachments: [
+        { id: "file", file: new File(["private"], "team.txt"), threadKey: "bot:bot-1" },
+      ],
+    });
+    type(textarea, "@Te");
+    pressEnter(textarea);
+    type(textarea, "one");
+    pressEnter(textarea);
+    type(textarea, "two");
+    await act(async () => finish(false));
+    expect(textarea.value).toBe("two");
+    expect(container?.querySelector('[data-testid="mention-chip"] [dir="auto"]')?.textContent).toBe(
+      "Team",
+    );
+    pressEnter(textarea);
+    await act(async () => {});
+    expect(send).toHaveBeenLastCalledWith("@Team two", [group], expect.any(String));
+    expect(send.mock.calls[1]?.[2]).not.toBe(send.mock.calls[0]?.[2]);
+  });
+
+  it("keeps the original receipt if the next draft is edited while its answer is in flight", async () => {
+    let finish = (_sent: boolean) => {};
+    const send = vi
+      .fn()
+      .mockImplementationOnce(
+        () =>
+          new Promise<boolean>((resolve) => {
+            finish = resolve;
+          }),
+      )
+      .mockResolvedValue(true);
+    const textarea = renderComposer(send);
+    type(textarea, "first");
+    pressEnter(textarea);
+    type(textarea, "newer text");
+    await act(async () => finish(false));
+    expect(textarea.value).toBe("newer text");
+    type(textarea, "first");
+    pressEnter(textarea);
+    await act(async () => {});
+    expect(send).toHaveBeenCalledTimes(2);
+    expect(send.mock.calls[1]?.[2]).toBe(send.mock.calls[0]?.[2]);
+  });
+
   it("restores the chosen skill when the send fails", async () => {
     let finishSend = (_sent: boolean) => {};
     const onSend = vi.fn(
@@ -754,6 +850,28 @@ describe("Composer", () => {
     await act(async () => finishSend(false));
     expect(textarea.value).toBe("the notes");
     expect(skillChip()).toBe("summarize");
+  });
+
+  it("keeps a chosen skill with the unsent text across a remount and checks its identity", async () => {
+    const send = vi.fn().mockResolvedValue(true);
+    const first = renderComposer(send);
+    type(first, "/sum");
+    act(() =>
+      container?.querySelector<HTMLButtonElement>("button[aria-label='Skill summarize']")?.click(),
+    );
+    type(first, "the notes");
+    act(() => root?.unmount());
+    container?.remove();
+    const restored = renderComposer(send, { agentSkills: [{ ...summarize, id: "different" }] });
+    expect(restored.value).toBe("the notes");
+    expect(container?.querySelector("[data-testid='skill-chip']")?.textContent).toBe("summarize");
+    pressEnter(restored);
+    expect(send).not.toHaveBeenCalled();
+    rerenderComposer({ agentSkills: [summarize] });
+    pressEnter(restored);
+    await act(async () => {});
+    expect(send).toHaveBeenCalledExactlyOnceWith("/summarize\nthe notes", [], expect.any(String));
+    expect(container?.querySelector("[data-testid='skill-chip']")).toBeNull();
   });
 
   it("keeps a newer draft when an earlier send fails", async () => {
@@ -1385,6 +1503,30 @@ it("separates microphone dictation from the voice conversation control", () => {
   expect(container!.querySelector('[aria-label="Send"]')).toBeNull();
   act(() => voice.click()); expect(open).toHaveBeenCalledOnce(); expect(send).not.toHaveBeenCalled();
 });
+it("opens the group voice target without enabling a private side question", async () => {
+  const open = vi.fn();
+  const send = vi.fn();
+  renderComposer(send, {
+    artifactTarget: { groupId: "team" },
+    draftKey: "group:team",
+    onOpenVoice: open,
+  });
+  act(() =>
+    container!.querySelector<HTMLButtonElement>('[aria-label="Start voice conversation"]')!.click(),
+  );
+  expect(open).toHaveBeenCalledOnce();
+  await act(async () =>
+    container!.querySelector<HTMLButtonElement>('[aria-label="Add to message"]')!.click(),
+  );
+  const items = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')];
+  expect(
+    items.find((item) => item.textContent?.trim() === "Ask aside")?.getAttribute("aria-disabled"),
+  ).toBe("true");
+  await act(async () => items.find((item) => item.textContent?.trim() === "Voice")!.click());
+  expect(open).toHaveBeenCalledTimes(2);
+  expect(send).not.toHaveBeenCalled();
+});
+
 it("uses Send for text and attachments and returns to Voice when the draft is empty", () => {
   const field = renderComposer(vi.fn(), { onOpenVoice: vi.fn() });
   type(field, "A written instruction");
@@ -1403,6 +1545,27 @@ it("ends an active voice conversation through its owner and blocks the dictation
   act(() => container!.querySelector<HTMLButtonElement>('[aria-label="End voice conversation"]')!.click());
   expect(close).toHaveBeenCalledOnce(); expect(open).not.toHaveBeenCalled();
 });
+it("accepts one Stop at a time and allows a later retry", async () => {
+  let release!: () => void;
+  const pending = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const stop = vi.fn(() => pending);
+  renderComposer(vi.fn(), { running: true, busyMessages: true, onStop: stop });
+  const button = container!.querySelector<HTMLButtonElement>('[aria-label="Stop"]')!;
+  act(() => {
+    button.click();
+    button.click();
+  });
+  expect(stop).toHaveBeenCalledOnce();
+  await act(async () => {
+    release();
+    await pending;
+  });
+  await act(async () => button.click());
+  expect(stop).toHaveBeenCalledTimes(2);
+});
+
 it("gives Stop priority when the Mico is working and the draft is empty", () => {
   const stop = vi.fn(async () => {}), open = vi.fn();
   renderComposer(vi.fn(), { running: true, busyMessages: true, onStop: stop, onOpenVoice: open });

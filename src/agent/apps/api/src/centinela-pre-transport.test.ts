@@ -15,9 +15,17 @@ import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { expect, it, onTestFinished, vi } from "vitest";
+import * as accountConfig from "./centinela-pre-config.js";
 import type { Claim } from "./centinela-pre-identity.js";
-import { enrollmentOwner, type SplitHost, splitPreIssuer } from "./centinela-pre-issuer.js";
+import {
+  enrollmentOwner,
+  type PreIssuerHost,
+  type SplitHost,
+  splitPreIssuer,
+} from "./centinela-pre-issuer.js";
 import { mountPreIdentity } from "./centinela-pre-mount.js";
+import { mountPreOwnerAccounts, mountPreOwnerSource } from "./centinela-pre-owner-mount.js";
+import * as transport from "./centinela-pre-transport.js";
 import { listenPreIdentity, listenPreOwner, preOwnerRegistry } from "./centinela-pre-transport.js";
 
 const nonce = () => randomBytes(32).toString("hex");
@@ -164,7 +172,7 @@ async function setup(dropProof = false, start = true) {
     ledger,
     grantPath,
     grantDigest: hash("sha256", grant),
-    prisma: { bot: { findFirst } } as unknown as SplitHost["prisma"],
+    prisma: { bot: { findFirst } } as unknown as PreIssuerHost["prisma"],
     stop: stop.signal,
     certify: vi.fn((c: Claim, s: AbortSignal) => issuer.sign(c, null, s)),
     prove: vi.fn<SplitHost["prove"]>(async (c, signature, s) => {
@@ -310,6 +318,48 @@ it("PRE mount rechecks custody on lookup and withdraws the channel on revocation
   await expect(query()).rejects.toMatchObject({ code: "ECONNREFUSED" });
   const nonces = s.current.mock.calls.map(([, n]) => n);
   expect(new Set(nonces).size).toBe(nonces.length);
+});
+
+it("withdraws the private identity listener if the signed registry revokes the owner", async () => {
+  const { binding, supervisor, post } = await mountFixture();
+  const { prisma, ...isolated } = supervisor;
+  const { server, client } = await certificates(await mkdtemp(join(isolated.ledger, "owner-")));
+  const grant = JSON.parse(await readFile(isolated.grantPath, "utf8"));
+  const issuer = generateKeyPairSync("ed25519");
+  grant.issuerKey = issuer.publicKey.export({ format: "pem", type: "spki" }).toString();
+  binding.reservation.issuerKey = grant.issuerKey;
+  binding.grantDigest = hash("sha256", JSON.stringify(grant));
+  await writeFile(isolated.grantPath, JSON.stringify(grant));
+  const active = vi.fn(async () => true);
+  const source = await listenPreOwner(
+    {
+      issuerKey: grant.issuerKey,
+      reviewerKey: binding.reviewerKey,
+      grantDigest: binding.grantDigest,
+      stop: isolated.stop,
+      prisma,
+      active,
+      signOwner: async (bytes) => sign(null, bytes, issuer.privateKey).toString("base64"),
+    },
+    grant,
+    { ...server, clientFingerprint: fingerprint(client.cert) },
+  );
+  onTestFinished(source.close);
+  const registry = preOwnerRegistry({
+    ...client,
+    port: source.port,
+    grantDigest: binding.grantDigest,
+    serverFingerprint: fingerprint(server.cert),
+  });
+  const { port, close } = await mountPreIdentity({ ...isolated, registry }, binding);
+  onTestFinished(close);
+  expect(active).toHaveBeenCalledTimes(2);
+  active.mockResolvedValue(false);
+  const issue = () => post("issue", { requestId: binding.requestId, nonce: nonce() }, port);
+  await expect(issue()).rejects.toMatchObject({ code: "ECONNRESET" });
+  await expect(issue()).rejects.toMatchObject({ code: "ECONNREFUSED" });
+  expect(isolated.issuer.certify).not.toHaveBeenCalled();
+  expect(isolated.mico.prove).not.toHaveBeenCalled();
 });
 
 it("binds mTLS, reservation and nonce, then checks live identity and revocation", async () => {
@@ -467,4 +517,137 @@ it("binds ownership checks to the isolated registry over mutual TLS", async () =
   await expect(read()).rejects.toThrow();
   stop.abort();
   await expect(read()).rejects.toThrow();
+});
+
+it("wires private owner mounts independently and closes on Stop without issuing evidence", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "owner-mount-"));
+  onTestFinished(() => rm(dir, { recursive: true, force: true }));
+  const { server, client } = await certificates(dir);
+  const key = () =>
+    generateKeyPairSync("ed25519").publicKey.export({ type: "spki", format: "pem" }).toString();
+  const now = Date.now();
+  const grant = {
+    environment: "PRE",
+    userId: "owner",
+    spaceId: "space",
+    reviewer: "cmy4zjjjfpbqaqn1vlt4ehyxu",
+    reviewerKey: key(),
+    expiresAt: new Date(now + 60000).toISOString(),
+    botCreatedAt: new Date(now - 5000).toISOString(),
+    notBefore: new Date(now - 1000).toISOString(),
+    issuerKey: key(),
+    generation: randomUUID(),
+  };
+  const binding = {
+    environment: "PRE",
+    issuerKey: grant.issuerKey,
+    reviewerKey: grant.reviewerKey,
+    grantDigest: hash("sha256", JSON.stringify(grant)),
+    serverFingerprint: fingerprint(server.cert),
+    clientFingerprint: fingerprint(client.cert),
+  };
+  const stop = new AbortController();
+  onTestFinished(() => stop.abort());
+  const signOwner = vi.fn(async (): Promise<string> => {
+    throw Error("no signing");
+  });
+  const findFirst = vi.fn(async () => ({
+    id: grant.reviewer,
+    userId: grant.userId,
+    spaceId: grant.spaceId,
+    createdAt: new Date(grant.botCreatedAt),
+  }));
+  const source = {
+    stop: stop.signal,
+    tls: server,
+    prisma: { bot: { findFirst } } as unknown as PreIssuerHost["prisma"],
+    active: vi.fn(async () => true),
+    signOwner,
+  };
+  const listener = vi.spyOn(transport, "listenPreOwner").mockImplementation(async (host) => {
+    const close = vi.fn();
+    host.stop.addEventListener("abort", close, { once: true });
+    return { port: 7443, close };
+  });
+  const config = vi.spyOn(accountConfig, "preAccountConfig");
+  onTestFinished(() => {
+    listener.mockRestore();
+    config.mockRestore();
+  });
+  await expect(
+    mountPreOwnerSource(source, { ...binding, environment: "LIVE" }, grant),
+  ).rejects.toThrow();
+  await expect(
+    mountPreOwnerSource(
+      source,
+      { ...binding, clientFingerprint: binding.serverFingerprint },
+      grant,
+    ),
+  ).rejects.toThrow();
+  await expect(
+    mountPreOwnerSource({ ...source, tls: { ...server, key: client.key } }, binding, grant),
+  ).rejects.toThrow();
+  await expect(
+    mountPreOwnerSource(source, binding, { ...grant, userId: "other" }),
+  ).rejects.toThrow();
+  expect(findFirst).not.toHaveBeenCalled();
+  const interrupted = new AbortController();
+  const pending = mountPreOwnerSource(
+    {
+      ...source,
+      stop: interrupted.signal,
+      active: async () => {
+        queueMicrotask(() => interrupted.abort());
+        return new Promise<boolean>(() => {});
+      },
+    },
+    binding,
+    grant,
+  );
+  await expect(pending).rejects.toThrow("PRE owner mount stopped");
+  source.active.mockResolvedValueOnce(false);
+  await expect(mountPreOwnerSource(source, binding, grant)).rejects.toThrow();
+  expect(listener).not.toHaveBeenCalled();
+  const mounted = await mountPreOwnerSource(source, binding, grant);
+  const sourceHost = listener.mock.calls[0][0];
+  expect(sourceHost.prisma).toBe(source.prisma);
+  const options = { ...binding, port: mounted.port };
+  const origin = "https://127.0.0.1:18443";
+  const host = {
+    tls: client,
+    stop: stop.signal,
+    ledger: dir,
+    retain: vi.fn(),
+    auth: {
+      $context: Promise.resolve({
+        baseURL: `${origin}/api/auth`,
+        isTrustedOrigin: (o: string) => o === origin,
+      }),
+      api: { getSession: vi.fn() },
+    },
+  } as unknown as Parameters<typeof mountPreOwnerAccounts>[0];
+  await expect(
+    mountPreOwnerAccounts({ ...host, ...{ prisma: source.prisma } }, options, grant, {}),
+  ).rejects.toThrow();
+  await expect(mountPreOwnerAccounts(host, { ...options, port: 0 }, grant, {})).rejects.toThrow();
+  await expect(mountPreOwnerAccounts(host, options, grant, {})).rejects.toThrow();
+  expect(config.mock.calls[0][0].stop.aborted).toBe(true);
+  config.mockResolvedValueOnce({ origin, ownerId: grant.userId } as Awaited<
+    ReturnType<typeof accountConfig.preAccountConfig>
+  >);
+  const accounts = await mountPreOwnerAccounts(host, options, grant, {});
+  const reader = config.mock.calls[1][0];
+  expect(reader.registry?.grantDigest).toBe(binding.grantDigest);
+  expect(reader).not.toHaveProperty("prisma");
+  expect(reader).not.toHaveProperty("signOwner");
+  stop.abort();
+  expect(reader.stop.aborted).toBe(true);
+  expect(sourceHost.stop.aborted).toBe(true);
+  expect(() => accounts.preview(new Request(origin))).toThrow();
+  expect(
+    (await accounts.router.request(`${origin}/private/centinela-pre/enroll`, { method: "POST" }))
+      .status,
+  ).toBe(403);
+  expect(signOwner).not.toHaveBeenCalled();
+  expect(host.retain).not.toHaveBeenCalled();
 });

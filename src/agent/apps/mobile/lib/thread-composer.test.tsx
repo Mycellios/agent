@@ -210,6 +210,24 @@ describe("thread composer isolation", () => {
     vi.unstubAllGlobals();
   });
 
+  it("accepts one Stop at a time and allows a later retry", async () => {
+    let release!: () => void;
+    const pending = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const stop = vi.fn(() => pending);
+    render({ working: true, stop });
+    press("Stop");
+    press("Stop");
+    expect(stop).toHaveBeenCalledOnce();
+    await act(async () => {
+      release();
+      await pending;
+    });
+    press("Stop");
+    expect(stop).toHaveBeenCalledTimes(2);
+  });
+
   it("types 20 characters without rendering the parent and sends the latest ref snapshot", () => {
     const mounted = threadRenders;
     const text = "abcdefghijklmnopqrst";

@@ -19,6 +19,23 @@ public final class NotificationPolicy {
     return "https://www.mycellios.com"+path+"?noticeSpace="+data.get("spaceId")
       +(group==null && task!=null?"&task="+task:"")+(look!=null?"&look="+look:"");
   }
+  /** Only a fixed-length digest can reach the private cache as a filename. */
+  static String avatarKey(String account, long epoch, String space, String bot, String version) {
+    if (!id(account) || epoch <= 0 || !id(space) || !id(bot) ||
+        version == null || !version.matches("[a-f0-9]{64}")) return null;
+    String key = account + ":" + epoch + ":" + space + ":" + bot + ":" + version;
+    try {
+      byte[] hash = java.security.MessageDigest.getInstance("SHA-256")
+          .digest(key.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+      return java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(hash);
+    } catch (java.security.NoSuchAlgorithmException ignored) { return null; }
+  }
+
+  static String previewKey(Map<String, String> data, String owner, long epoch, boolean preview) {
+    if (!preview || owner == null || !owner.equals(data.get("accountId")) || data.containsKey("groupId")) return null;
+    return avatarKey(owner, epoch, data.get("spaceId"), data.get("botId"), data.get("avatarVersion"));
+  }
+
   static String group(Map<String, String> data) {
     String group = data.get("groupId");
     return "mico:" + data.get("spaceId") + (group == null ? ":bot:" + data.get("botId") : ":group:" + group);

@@ -23,13 +23,15 @@ import {
 } from "@mycellios/ui-web";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, Check, ChevronDown, PanelRightClose, SquarePen } from "lucide-react";
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { SideMessages } from "../components/SideConversationView";
-import { appendComposerDraft, readComposerDraft, setComposerUnsavedWork } from "../lib/composer-draft";
+import { useChatAttachments } from "../lib/chat-attachments";
+import { appendComposerDraft, readComposerContent } from "../lib/composer-draft";
 import { fetchFresh, spaceQueries } from "../lib/query";
 import { getResponseStreamingEnabled } from "../lib/response-streaming";
 import { ReviewWorkspaceProvider } from "../lib/review-workspace";
 import { createSpaceRpc, type RpcClient } from "../lib/rpc";
+import { micoConversationScope } from "../lib/sidebar-conversations";
 import { SpaceRpcProvider } from "../lib/space-rpc";
 import { TaskThreadMismatch } from "../lib/task-thread-scope";
 import {
@@ -44,7 +46,6 @@ import { DashboardComposer } from "./DashboardComposer";
 import { ResizableSidePanel } from "./ResizableSidePanel";
 import { ChatHeaderModel, type ChatModelPatch } from "./shell/chat-header-model";
 import { usesMainModel } from "./shell/free-setup";
-import type { PendingAttachment } from "./shell/chat-shared";
 
 export type DashboardChatTarget = {
   botId: string;
@@ -54,6 +55,7 @@ export type DashboardChatTarget = {
   fresh?: boolean;
 };
 export type DashboardChatProps = {
+  /** Resolved by the shell, including when no Space was explicitly selected. */
   spaceId: string;
   bots: (Bot | { id: string; name: string; color?: string; archivedAt?: string | null })[];
   bootstrapMe?: Me | null;
@@ -61,7 +63,9 @@ export type DashboardChatProps = {
   settingsVisits?: number;
   onSaveModel?: (botId: string, patch: ChatModelPatch) => Promise<void>;
   owner?: string;
+  implicitPersonalSpaceId?: string | null;
   enterToSend?: boolean;
+  maxUploadSizeBytes?: number;
   onSettings?: () => void;
   bindChat?: (botId: string, task?: string) => RpcClient;
 };
@@ -80,7 +84,6 @@ export function DashboardChat(props: Props) {
   const { t } = useLingui();
   const { target, open, onSelect, onClose, scope, client, bindChat } = props;
   const { botId, task, fresh } = target;
-  // The personal Space is resolved by Shell even when the window has no pinned Space.
   const space = props.spaceId;
   const bots = props.bots.filter((bot) => !bot.archivedAt);
   const bot = bots.find((item) => item.id === botId);
@@ -131,39 +134,6 @@ export function DashboardChat(props: Props) {
     () => (bindChat ? bindChat(botId, task) : createSpaceRpc(space, taskScope)),
     [space, botId, task, taskScope, bindChat],
   );
-  const [attachments, setAttachments] = useState<Record<string, PendingAttachment[]>>({});
-  const sends = useRef(new Set<string>());
-  const [sendingCount, setSendingCount] = useState(0);
-  const workGuard = useId();
-  const unsavedWork = sendingCount > 0 || Object.keys(attachments).length > 0;
-  useEffect(() => {
-    setComposerUnsavedWork(unsavedWork, workGuard);
-    return () => setComposerUnsavedWork(false, workGuard);
-  }, [unsavedWork, workGuard]);
-
-  const draftAttachments: DraftAttachments = {
-    files: attachments,
-    update(key, update) {
-      setAttachments(current => {
-        const next = { ...current };
-        const files = update(current[key] ?? []);
-        if (files.length) next[key] = files;
-        else delete next[key];
-        return next;
-      });
-    },
-    isSending: key => sends.current.has(key),
-    beginSend(key) {
-      if (sends.current.has(key)) return false;
-      sends.current.add(key);
-      setSendingCount(sends.current.size);
-      return true;
-    },
-    endSend(key) {
-      sends.current.delete(key);
-      setSendingCount(sends.current.size);
-    },
-  };
   const close = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     if (!open) return;
@@ -302,7 +272,6 @@ export function DashboardChat(props: Props) {
                   },
                   onRetry: () => setRefusedBot(undefined),
                 }}
-                draftAttachments={draftAttachments}
                 client={bound}
                 bind={(thread) =>
                   bindChat
@@ -329,25 +298,17 @@ export type DashboardModelState = {
   onRetry: () => void;
 };
 
-export type DraftAttachments = {
-  files: Record<string, PendingAttachment[]>;
-  update: (key: string, update: (files: PendingAttachment[]) => PendingAttachment[]) => void;
-  isSending: (key: string) => boolean;
-  beginSend: (key: string) => boolean;
-  endSend: (key: string) => void;
-};
-
 function Conversation(
   props: Props & {
     name: string;
     model: DashboardModelState;
-    draftAttachments: DraftAttachments;
     bind: (thread: string) => RpcClient;
     onCreated: (thread: string) => void;
   },
 ) {
   const { t } = useLingui();
   const { target, client, name, open, owner } = props;
+  const { scope: draftScope } = useChatAttachments();
   const { botId, task, fresh, source } = target;
   const draftKey = `bot:${botId}${task ? `:task:${task}` : fresh ? ":new-conversation" : ""}`;
   const [snapshot, setSnapshot] = useState<ThreadSnapshot | null>(null);
@@ -372,11 +333,11 @@ function Conversation(
     consumed.current = target;
     // Reopening a suggestion must not duplicate it or replace the user's topic.
     const prompt = target.prompt.trim();
-    const draft = readComposerDraft(draftKey);
+    const draft = readComposerContent(draftKey, draftScope).text;
     if (!draft.split("\n\n").some((paragraph) => paragraph.startsWith(prompt))) {
-      appendComposerDraft(draftKey, prompt);
+      appendComposerDraft(draftKey, prompt, draftScope);
     }
-  }, [ready, failed, target, draftKey]);
+  }, [ready, failed, target, draftKey, draftScope]);
   useEffect(() => {
     if (fresh) return;
     const abort = new AbortController();
@@ -618,7 +579,18 @@ function Conversation(
               )}
             </div>
           )}
-          <DashboardComposer {...props} snapshot={snapshot} draftKey={draftKey} running={working} />
+          <DashboardComposer
+            {...props}
+            snapshot={snapshot}
+            draftKey={draftKey}
+            conversationScope={micoConversationScope(
+              owner,
+              props.spaceId,
+              botId,
+              props.implicitPersonalSpaceId,
+            )}
+            running={working}
+          />
         </>
       )}
     </div>

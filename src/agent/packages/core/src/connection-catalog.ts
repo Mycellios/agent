@@ -7,6 +7,19 @@ export function catalogItemKey(item: CatalogRef) {
   return `${item.connectorId}:${item.slug}`;
 }
 
+export type CatalogAttempt = { key: string; controller: AbortController };
+
+/** Ignore repeated activation before render. Another app supersedes the previous browser flow. */
+export function startCatalogAttempt(
+  current: CatalogAttempt | null,
+  item: CatalogRef,
+): CatalogAttempt | null {
+  const key = catalogItemKey(item);
+  if (current?.key === key && !current.controller.signal.aborted) return null;
+  current?.controller.abort();
+  return { key, controller: new AbortController() };
+}
+
 /** Connected or still-authorizing accounts for one catalog app. */
 export function catalogItemAccounts(connections: readonly Connection[], item: CatalogRef) {
   return connections.filter(

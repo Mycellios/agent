@@ -1,4 +1,5 @@
 import { appPath } from "./app-path";
+import { microphoneAccessDenied } from "./microphone-access.js";
 import { type RealtimeCallRpc, RealtimeCallTools, type RealtimeWorkState } from "./realtime-call-tools";
 import { withSpaceHeaders } from "./rpc.js";
 
@@ -136,8 +137,10 @@ export async function connectRealtimeCall(options: {
       void request.then(late => late.getTracks().forEach(track => { track.stop(); }), () => {});
       throw error;
     }
-  } catch {
+  } catch (error) {
     signal?.throwIfAborted();
+    // Only a fresh user action may retry capture after a permission denial.
+    if (microphoneAccessDenied(error)) throw error;
     throw new RealtimeUnavailableError("Could not use the microphone.", 0);
   }
   const stopTracks = () => {

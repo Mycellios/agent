@@ -12,18 +12,15 @@ const RESTART_MIN_MS = 250;
 const RESTART_MAX_MS = 2_000;
 /** Restarts in a row that hear nothing: the recognizer is wedged, stop churning the mic. */
 const MAX_DEAD_RESTARTS = 5;
-/** Errors that mean this turn cannot recover; the rest are routine and `end` restarts. */
-const FATAL_ERRORS = new Set([
-  "not-allowed",
-  "service-not-allowed",
-  "audio-capture",
-  "language-not-supported",
-  "bad-grammar",
-]);
+/** Losing the microphone or its permission must not start another capture. */
+const PERMISSION_ERRORS = new Set(["not-allowed", "service-not-allowed"]);
+const CAPTURE_ERRORS = new Set(["audio-capture", "interrupted", "aborted"]);
+const UNSUPPORTED_ERRORS = new Set(["language-not-supported", "bad-grammar"]);
 /** Recoverable errors that indicate failure if the last empty attempt still has one. */
 const TRANSIENT_ERRORS = new Set(["client", "busy", "network", "unknown", "too-many-requests"]);
 
-export type DictationGiveUp = "idle" | "failed";
+/** Only an unavailable recognizer with no pending words permits recorder fallback. */
+export type DictationGiveUp = "idle" | "unavailable" | "failed" | "denied";
 
 type ResultEvent = { isFinal: boolean; results: { transcript: string }[] };
 type ErrorEvent = { error?: string };
@@ -79,12 +76,22 @@ let active: Session | null = null;
 
 /** True when the device can recognise speech itself and the caller allowed it. */
 export async function available(): Promise<boolean> {
+  return (await availability()) === "available";
+}
+
+/** A missing recognizer can use another input. A denied permission cannot. */
+export async function availability(): Promise<"available" | "unavailable" | "denied"> {
+  let recognizer: SpeechRecognizer;
   try {
-    const recognizer = await load();
-    if (!recognizer.isRecognitionAvailable()) return false;
-    return (await recognizer.requestPermissionsAsync()).granted;
+    recognizer = await load();
+    if (!recognizer.isRecognitionAvailable()) return "unavailable";
   } catch {
-    return false;
+    return "unavailable";
+  }
+  try {
+    return (await recognizer.requestPermissionsAsync()).granted ? "available" : "denied";
+  } catch {
+    return "denied";
   }
 }
 
@@ -147,7 +154,7 @@ export async function listen(opts: {
   try {
     start(session);
   } catch {
-    giveUp(session, "failed", "start-failed");
+    giveUp(session, "unavailable", "start-failed");
   }
 }
 
@@ -181,17 +188,23 @@ function onResult(session: Session, event: ResultEvent): void {
 
 function onEnd(session: Session): void {
   if (active !== session) return;
-  // iOS ends a session on its own — on a pause, an interruption, or its own cap — and that
-  // says nothing about whether the caller finished. Pick the microphone straight back up.
+  // A routine pause or OS timeout can end recognition mid-sentence. A capture error
+  // already retired its session, so its subsequent end cannot restart the microphone.
   session.carried = join(session.carried, session.heard);
   session.heard = "";
   session.deadRestarts += 1;
+  clearTimeout(session.restart);
   if (session.deadRestarts > MAX_DEAD_RESTARTS) {
-    const failed = session.transientError && !session.carried;
-    giveUp(session, failed ? "failed" : "idle", failed ? "transient-restarts" : "empty-restarts");
+    // A pending quiet gap still owns these words, even after duplicate end events.
+    if (session.carried) return;
+    if (session.transientError) {
+      giveUp(session, "unavailable", "transient-restarts");
+    } else {
+      stop();
+      session.onGiveUp?.("idle");
+    }
     return;
   }
-  clearTimeout(session.restart);
   const delay = session.backoff;
   session.backoff = Math.min(RESTART_MAX_MS, session.backoff * 2);
   session.restart = setTimeout(() => {
@@ -199,7 +212,7 @@ function onEnd(session: Session): void {
     try {
       start(session);
     } catch {
-      giveUp(session, "failed", "start-failed");
+      giveUp(session, "unavailable", "start-failed");
     }
   }, delay);
 }
@@ -208,26 +221,30 @@ function onError(session: Session, event: ErrorEvent): void {
   if (active !== session) return;
   if (!event?.error) return;
   if (TRANSIENT_ERRORS.has(event.error)) session.transientError = true;
-  if (FATAL_ERRORS.has(event.error)) giveUp(session, "failed", event.error);
+  if (PERMISSION_ERRORS.has(event.error)) giveUp(session, "denied", event.error);
+  else if (CAPTURE_ERRORS.has(event.error)) giveUp(session, "failed", event.error);
+  else if (UNSUPPORTED_ERRORS.has(event.error)) giveUp(session, "unavailable", event.error);
 }
 
-function giveUp(session: Session, reason: DictationGiveUp, code: string): void {
+function giveUp(session: Session, reason: Exclude<DictationGiveUp, "idle">, code: string): void {
   if (active !== session) return;
-  if (reason === "failed") {
-    reportMobileError(new Error(`Speech recognition stopped: ${code}`), "voice.microphone", {
-      source: "dictation",
-    });
-  }
-  finish(session, reason);
+  reportMobileError(new Error(`Speech recognition stopped: ${code}`), "voice.microphone", {
+    source: "dictation",
+  });
+  // Even a native final is only part of the utterance until the quiet gap.
+  stop();
+  session.onGiveUp?.(
+    reason === "unavailable" && (session.carried || session.heard) ? "failed" : reason,
+  );
 }
 
-function finish(session: Session, reason?: DictationGiveUp): void {
+function finish(session: Session): void {
   if (active !== session) return;
   const text = join(session.carried, session.heard).trim();
   const { onFinal } = session;
   stop();
   if (text) onFinal(text);
-  else if (reason) session.onGiveUp?.(reason);
+  else session.onGiveUp?.("idle");
 }
 
 function join(left: string, right: string): string {

@@ -7,8 +7,8 @@ afterEach(() => { delete window.MycelliosNative; });
 it("returns only validated notification status without native credentials",async()=>{
  const pending=module.androidNotificationRequest("status",{accountId:"owner"});
  const {id,type}=JSON.parse(port.postMessage.mock.lastCall![0]);expect(type).toBe("notification-status");
- reply({type:"notification-result",id,text:JSON.stringify({supported:true,configured:true,registered:true,permission:"granted",token:"must-not-pass"})});
- await expect(pending).resolves.toEqual({supported:true,configured:true,registered:true,permission:"granted"});
+ reply({type:"notification-result",id,text:JSON.stringify({supported:true,configured:true,registered:true,permission:"granted",epoch:12,token:"must-not-pass"})});
+ await expect(pending).resolves.toEqual({supported:true,configured:true,registered:true,permission:"granted",epoch:12});
 });
 it("rejects malformed native notification status",async()=>{
  const pending=module.androidNotificationRequest("enable",{accountId:"owner"});
@@ -89,4 +89,77 @@ it("never reopens Android capture after cancellation or repeated immediate failu
     expect(dictation.state.error).toBeTruthy();
     expect(onFinal).not.toHaveBeenCalled();
   } finally { dictation.stop(); vi.useRealTimers(); }
+});
+
+it("binds a local snapshot to the registered epoch and discards changed roster identities", async () => {
+  const { createHash, webcrypto } = await import("node:crypto");
+  const { act, createElement } = await import("react");
+  const { createRoot } = await import("react-dom/client");
+  const { useNotificationIcons, pageNotificationIcon } = await import("./use-notification-icons");
+  const png = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGAAAABgAAAA";
+  const renderNotificationAvatar = vi.fn(async () => png);
+  vi.doMock("./notification-avatar", () => ({ renderNotificationAvatar }));
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  vi.stubGlobal("crypto", webcrypto);
+  const root = createRoot(document.createElement("div"));
+  function Roster({ color }: { color: string }) {
+    useNotificationIcons("owner", "space", [{ id: "mico", spaceId: "space", color } as import("@mycellios/contracts").Bot]);
+    return null;
+  }
+  try {
+    const color = "#123456::shape_1001";
+    await act(async () => root.render(createElement(Roster, { color })));
+    const request = () => JSON.parse(port.postMessage.mock.lastCall![0]);
+    expect(request().type).toBe("notification-status");
+    reply({ type: "notification-result", id: request().id, text: JSON.stringify({
+      supported: true, configured: true, registered: true, permission: "granted", epoch: 7,
+    }) });
+    await vi.waitFor(() => expect(request().type).toBe("notification-avatar"));
+    expect(request()).toMatchObject({ accountId: "owner", epoch: 7, spaceId: "space", botId: "mico", png,
+      avatarVersion: createHash("sha256").update(color).digest("hex") });
+    reply({ type: "notification-result", id: request().id, text: "{}" });
+    expect(pageNotificationIcon("owner", "space", "mico", color)).toBe(png);
+    expect(pageNotificationIcon("other", "space", "mico", color)).toBeUndefined();
+    expect(pageNotificationIcon("owner", "space", "mico", "#112233")).toBeUndefined();
+    await act(async () => root.render(createElement(Roster, { color: "data:image/png;base64,AAAA" })));
+    expect(pageNotificationIcon("owner", "space", "mico")).toBeUndefined();
+    expect(renderNotificationAvatar).toHaveBeenCalledExactlyOnceWith("mico", color);
+  } finally {
+    act(() => root.unmount());
+    vi.doUnmock("./notification-avatar");
+    vi.unstubAllGlobals();
+  }
+});
+
+it("sends the avatar of every Mico in a large roster, with the top of the list last", async () => {
+  const { webcrypto } = await import("node:crypto");
+  const { act, createElement } = await import("react");
+  const { createRoot } = await import("react-dom/client");
+  const { useNotificationIcons } = await import("./use-notification-icons");
+  const png = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGAAAABgAAAA";
+  vi.doMock("./notification-avatar", () => ({ renderNotificationAvatar: async () => png }));
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  vi.stubGlobal("crypto", webcrypto);
+  const bots = Array.from({ length: 70 }, (_, index) => ({ id: `mico-${index}`, spaceId: "space", color: "#123456::shape_1001" }));
+  const sent: string[] = [];
+  port.postMessage.mockImplementation((raw: string) => {
+    const message = JSON.parse(raw);
+    if (message.type === "notification-avatar") sent.push(message.botId);
+    queueMicrotask(() => reply({ type: "notification-result", id: message.id, text: message.type === "notification-status"
+      ? JSON.stringify({ supported: true, configured: true, registered: true, permission: "granted", epoch: 7 }) : "{}" }));
+  });
+  const root = createRoot(document.createElement("div"));
+  function Roster() {
+    useNotificationIcons("owner", "space", bots as import("@mycellios/contracts").Bot[]);
+    return null;
+  }
+  try {
+    await act(async () => root.render(createElement(Roster)));
+    await vi.waitFor(() => expect(sent).toEqual(bots.map((bot) => bot.id).reverse()));
+  } finally {
+    act(() => root.unmount());
+    port.postMessage.mockReset();
+    vi.doUnmock("./notification-avatar");
+    vi.unstubAllGlobals();
+  }
 });

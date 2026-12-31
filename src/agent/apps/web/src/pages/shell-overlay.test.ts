@@ -26,6 +26,7 @@ describe("readShellOverlay", () => {
   });
 
   it("opens a settings section, falling back to general for bare or unknown values", () => {
+    expect(read("?settings=appearance")).toEqual({ kind: "settings", section: "appearance" });
     expect(read("?settings=logs")).toEqual({ kind: "settings", section: "logs" });
     expect(read("?settings=voice")).toEqual({ kind: "settings", section: "voice" });
     expect(read("?settings=archived-chats")).toEqual({ kind: "settings", section: "archived-chats" });

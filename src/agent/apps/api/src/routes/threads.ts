@@ -1,6 +1,7 @@
 import { resetThreadContext, ThreadContextBusyError } from "@mycellios/db";
 import { answerMeeting, answerSideQuestion, predictNextPrompt } from "../side-question.js";
 import { deleteOwnMessage } from "../delete-own-message.js";
+import { isCloudChat } from "../cloud-apps.js";
 import { messagePinRoutes, micoPinRoutes } from "./message-pins.js";
 import { ORPCError } from "@orpc/server";
 import { NativeBotEngineSchema } from "@mycellios/contracts";
@@ -16,6 +17,7 @@ import {
 } from "@mycellios/core";
 import {
   AnswerTooLongError,
+  gymBot,
   appendEventInTransaction,
   createExternalConversationRepos,
   createRepos,
@@ -127,6 +129,31 @@ export function threadsRoutes(ctx: RouterContext) {
   return {
     threads: {
       ...messagePinRoutes(ctx),
+      cloudAppStatus: authed.threads.cloudAppStatus.handler(async ({ context, input }) => {
+        const target = await resolveThreadTarget(deps.prisma, context.actor, { botId: input.botId });
+        if (!context.sessionId || context.spaceRole !== "owner" || !deps.cloudApps ||
+            !isCloudChat(target, context.actor, input.threadId)) return { available: false, devices: [], session: null };
+        return deps.cloudApps.status(context.actor, target);
+      }),
+      cloudAppSend: authed.threads.cloudAppSend.handler(async ({ context, input }) => {
+        const target = await resolveThreadTarget(deps.prisma, context.actor, { botId: input.botId });
+        if (!context.sessionId || context.spaceRole !== "owner" || !deps.cloudApps ||
+            !isCloudChat(target, context.actor, input.threadId)) throw new ORPCError("FORBIDDEN");
+        await assertQueueSendAllowed(target, context.actor);
+        const admission = await deps.cloudApps.admission(context.actor, context.sessionId, target, input.deviceKey, input.text, input.previousRunId);
+        const result = await sendThreadMessage(deps, context.actor, target, {
+          text: input.text, clientNonce: `pc-request:${input.clientNonce}`,
+          responseLocale: context.requestHeaders?.get("x-mycellios-ui-locale") ?? undefined,
+        }, undefined, undefined, admission);
+        return { runId: result.runId };
+      }),
+      cloudAppStop: authed.threads.cloudAppStop.handler(async ({ context, input }) => {
+        const target = await resolveThreadTarget(deps.prisma, context.actor, { botId: input.botId });
+        if (!context.sessionId || context.spaceRole !== "owner" || !deps.cloudApps || target.kind !== "bot" ||
+            target.bot.userId !== context.actor.userId || target.threadId !== input.threadId) throw new ORPCError("FORBIDDEN");
+        await deps.cloudApps.stop(context.actor, target, input.runId);
+        return { ok: true as const };
+      }),
       meeting: authed.threads.meeting.handler(async ({ context, input }) => {
         const { actor, signal } = context;
         if (input.userId !== actor.userId || input.spaceId !== actor.spaceId ||
@@ -423,6 +450,7 @@ export function threadsRoutes(ctx: RouterContext) {
           target,
           {
             ...input,
+            nativeComposer: target.kind === "bot" && target.botId === gymBot && target.threadId === target.bot.thread?.id,
             responseLocale: context.requestHeaders?.get("x-mycellios-ui-locale") ?? undefined,
             browserSessionKey: ownerBrowserSession(context),
           },
@@ -475,6 +503,7 @@ export function threadsRoutes(ctx: RouterContext) {
       }),
       stop: authed.threads.stop.handler(async ({ context, input }) => {
         const target = await resolveThreadTarget(deps.prisma, context.actor, input);
+        if (target.kind === "bot") await deps.cloudApps?.stop(context.actor, target);
         await stopThreadRuns(deps, context.actor, target);
         await stopWorkForThread(deps, context.actor, target.threadId);
         return { ok: true as const };
@@ -848,6 +877,8 @@ export function threadsRoutes(ctx: RouterContext) {
             runId: input.runId,
             messageId: input.messageId,
             answeredByUserId: context.actor.userId,
+            ...(target.kind === "bot" && target.botId === gymBot && target.threadId === target.bot.thread?.id
+              ? { nativeAnswer: "card" as const } : {}),
             answer: input.answer,
             clientNonce: input.clientNonce,
             username: input.username,

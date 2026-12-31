@@ -19,10 +19,19 @@ import {
 } from "@mycellios/db";
 import { getLogger } from "@mycellios/logging";
 import { isRetiredSharedXToolkit, SHARED_X_RETIRED_MESSAGE } from "../../../../../contracts/browser-x.js";
-import { connectionAccountDetails } from "../connection-account-details.js";
+import {
+  connectionAccountDetails,
+  connectionSummary,
+  type RevisionRow,
+  revokeRevision,
+} from "../connection-account-details.js";
 import { rerunRoutinesAfterReconnect } from "../routine-rerun.js";
 import { connectionCreatedEvent } from "../security-audit.js";
 import type { RouterContext } from "./context.js";
+
+function accountsChanged() {
+  return new ORPCError("CONFLICT", { message: "Accounts changed. Review them again." });
+}
 
 async function reconcileConnections(
   prisma: PrismaClient,
@@ -266,13 +275,7 @@ export function connectionsRoutes(ctx: RouterContext) {
           where: { spaceId: context.actor.spaceId, userId: context.actor.userId },
         });
         return rows.map((row) => ({
-          id: row.id,
-          connectorId: row.connectorId,
-          provider: row.provider,
-          displayName: row.displayName,
-          status: row.status as "pending" | "connected" | "revoked" | "error",
-          capabilities: [],
-          createdAt: row.createdAt.toISOString(),
+          ...connectionSummary(row),
           ...(row.connectorId === "composio" && deps.sharedComposioEnabled === false && row.status !== "revoked"
             ? { sharedRetired: true }
             : {}),
@@ -370,22 +373,30 @@ export function connectionsRoutes(ctx: RouterContext) {
           // Re-take the provider lock and only advance still-pending rows so a
           // concurrent revoke cannot be overwritten back to pending/connected.
           let busy = false;
+          let pending: ReturnType<typeof connectionSummary> | undefined;
           const applied = await providerLockTransaction(deps.prisma, async (tx) => {
             await lockProviderConnectionScope(tx, context.actor, input.connectorId, input.provider);
-            const updated = await tx.connection.updateMany({
+            const mutation = {
               where: {
                 id: row.id,
                 spaceId: context.actor.spaceId,
                 userId: context.actor.userId,
                 status: "pending",
+                updatedAt: row.updatedAt,
               },
               data: {
                 status: auth.authorizationUrl ? "pending" : "connected",
                 providerRef: auth.state || null,
                 metadata: { state: auth.state },
               },
-            });
-            return updated.count > 0;
+            };
+            if (auth.authorizationUrl) {
+              // Return the exact pending grant without waiting for a profile lookup.
+              const [saved] = await tx.connection.updateManyAndReturn(mutation);
+              if (saved) pending = connectionSummary(saved);
+              return Boolean(saved);
+            }
+            return (await tx.connection.updateMany(mutation)).count > 0;
           }).catch((error: unknown) => {
             if (!(error instanceof ProviderTransactionBusyError)) throw error;
             busy = true;
@@ -503,7 +514,7 @@ export function connectionsRoutes(ctx: RouterContext) {
             if (busy) throw new ProviderTransactionBusyError();
             throw new IsolationError();
           }
-          return { connectionId: row.id, authorizationUrl: auth.authorizationUrl };
+          return { connectionId: row.id, authorizationUrl: auth.authorizationUrl, pending };
         } catch (error) {
           if (error instanceof IsolationError) throw error;
           await deps.prisma.connection.updateMany({
@@ -512,6 +523,7 @@ export function connectionsRoutes(ctx: RouterContext) {
               spaceId: context.actor.spaceId,
               userId: context.actor.userId,
               status: "pending",
+              updatedAt: row.updatedAt,
             },
             data: { status: "error" },
           });
@@ -862,15 +874,7 @@ export function connectionsRoutes(ctx: RouterContext) {
           );
           await rerunRoutinesWaitingFor(context.actor, row);
         }
-        return {
-          id: row.id,
-          connectorId: row.connectorId,
-          provider: row.provider,
-          displayName: row.displayName,
-          status: row.status as "pending" | "connected" | "revoked" | "error",
-          capabilities: [],
-          createdAt: row.createdAt.toISOString(),
-        };
+        return connectionSummary(row);
       }),
       rename: authed.connections.rename.handler(async ({ context, input }) => {
         const existing = await deps.prisma.connection.findFirst({
@@ -885,15 +889,7 @@ export function connectionsRoutes(ctx: RouterContext) {
           where: { id: existing.id },
           data: { displayName: input.displayName },
         });
-        return {
-          id: row.id,
-          connectorId: row.connectorId,
-          provider: row.provider,
-          displayName: row.displayName,
-          status: row.status as "pending" | "connected" | "revoked" | "error",
-          capabilities: [],
-          createdAt: row.createdAt.toISOString(),
-        };
+        return connectionSummary(row);
       }),
       revoke: authed.connections.revoke.handler(async ({ context, input }) => {
         type RemoteRevoke = {
@@ -908,8 +904,11 @@ export function connectionsRoutes(ctx: RouterContext) {
             userId: context.actor.userId,
           },
         });
+        if (!snapshot) {
+          if (input.expectedRevisions) throw accountsChanged();
+          return { ok: true as const };
+        }
         const needsProvider =
-          snapshot &&
           ["connected", "pending", "error"].includes(snapshot.status) &&
           (!snapshot.providerRef || snapshot.providerRef === snapshot.provider) &&
           (await deps.prisma.connection.count({
@@ -929,11 +928,36 @@ export function connectionsRoutes(ctx: RouterContext) {
           ? await prepareManagedConnectorForTransaction(configured)
           : undefined;
         const outcome = await providerLockTransaction(deps.prisma, async (tx) => {
+          // Advisory lock covers inserts as well as existing rows. Read the grant
+          // only after acquiring both locks, even if the id still looks familiar.
+          const { connectorId, provider } = snapshot;
+          await lockProviderConnectionScope(tx, context.actor, connectorId, provider);
+          const locked = await tx.$queryRaw<RevisionRow[]>`
+              SELECT id, "connectorId", provider, status, "displayName", "providerRef", "createdAt", "updatedAt"
+              FROM connections
+              WHERE "spaceId" = ${context.actor.spaceId}
+                AND "userId" = ${context.actor.userId}
+                AND "connectorId" = ${connectorId}
+                AND provider = ${provider}
+                AND status IN ('connected', 'pending', 'error')
+              FOR UPDATE`;
+          if (input.expectedRevisions) {
+            const expected = new Set(input.expectedRevisions);
+            const active = locked.filter((row) => row.status !== "error");
+            if (
+              !active.some((row) => row.id === input.connectionId) ||
+              active.length !== expected.size ||
+              active.some((row) => !expected.has(revokeRevision(row)))
+            )
+              throw accountsChanged();
+          }
           const row = await tx.connection.findFirst({
             where: {
               id: input.connectionId,
               spaceId: context.actor.spaceId,
               userId: context.actor.userId,
+              connectorId,
+              provider,
             },
           });
           if (!row) {
@@ -942,19 +966,6 @@ export function connectionsRoutes(ctx: RouterContext) {
               previousStatus: null as string | null,
             };
           }
-
-          // Advisory lock covers inserts as well as existing rows. SELECT FOR UPDATE
-          // alone misses a concurrent begin that inserts after the lock query.
-          await lockProviderConnectionScope(tx, context.actor, row.connectorId, row.provider);
-          await tx.$queryRaw`
-              SELECT id
-              FROM connections
-              WHERE "spaceId" = ${context.actor.spaceId}
-                AND "userId" = ${context.actor.userId}
-                AND "connectorId" = ${row.connectorId}
-                AND provider = ${row.provider}
-                AND status IN ('connected', 'pending', 'error')
-              FOR UPDATE`;
 
           const updated = await tx.connection.updateMany({
             where: {
@@ -999,8 +1010,8 @@ export function connectionsRoutes(ctx: RouterContext) {
           if (!accountSpecific) {
             if (
               !needsProvider ||
-              row.connectorId !== snapshot?.connectorId ||
-              row.provider !== snapshot?.provider ||
+              row.connectorId !== snapshot.connectorId ||
+              row.provider !== snapshot.provider ||
               (prepared?.recheck && !(await prepared.recheck(tx)))
             ) {
               throw new ORPCError("CONFLICT", {
@@ -1044,6 +1055,7 @@ export function connectionsRoutes(ctx: RouterContext) {
         });
 
         if (outcome.remote) {
+          const { connectorId, connectionRef } = outcome.remote;
           const restoreLocalStatus = async () => {
             // Local row was marked revoked inside the transaction; restore it so a
             // failed remote disconnect remains retryable instead of orphaned.
@@ -1054,21 +1066,36 @@ export function connectionsRoutes(ctx: RouterContext) {
                 spaceId: context.actor.spaceId,
                 userId: context.actor.userId,
                 status: "revoked",
+                providerRef: connectionRef,
               },
               data: { status: outcome.previousStatus },
             });
           };
           try {
-            const connector = deps.connectors.managed(outcome.remote.connectorId);
+            const cancelling = outcome.previousStatus === "pending";
+            const connector =
+              cancelling && connectorId === "composio" && deps.integrationSettings
+                ? await deps.integrationSettings.resolve(connectorId)
+                : deps.connectors.managed(connectorId);
             if (!connector) {
               throw new ORPCError("BAD_REQUEST", {
-                message: `Connector ${outcome.remote.connectorId} is not configured`,
+                message: `Connector ${connectorId} is not configured`,
               });
             }
-            await connector.revoke(
-              outcome.remote.connectionRef,
-              connectionContext(context.actor, "connections.revoke", context.signal),
+            const adapterContext = connectionContext(
+              context.actor,
+              "connections.revoke",
+              context.signal,
             );
+            if (
+              cancelling &&
+              "cancelAuthorizationRequest" in connector &&
+              typeof connector.cancelAuthorizationRequest === "function"
+            ) {
+              await connector.cancelAuthorizationRequest(connectionRef, adapterContext);
+            } else {
+              await connector.revoke(connectionRef, adapterContext);
+            }
           } catch (error) {
             // Restore when DELETE clearly did not run (including pre-delete list
             // timeouts). Post-delete timeouts stay ambiguous — leave revoked.
@@ -1080,7 +1107,7 @@ export function connectionsRoutes(ctx: RouterContext) {
                 error,
                 {
                   connectionId: input.connectionId,
-                  connectorId: outcome.remote.connectorId,
+                  connectorId,
                 },
               );
             }

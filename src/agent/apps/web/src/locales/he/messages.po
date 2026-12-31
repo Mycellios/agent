@@ -3136,7 +3136,7 @@ msgstr "מאזין"
 
 #: src/components/composer/HoldToTalk.tsx
 msgid "Listening…"
-msgstr ""
+msgstr "בהאזנה…"
 
 #: src/pages/shell/transcript.tsx
 msgid "Load earlier messages"
@@ -5386,7 +5386,7 @@ msgstr ""
 
 #: src/components/composer/HoldToTalk.tsx
 msgid "Transcribing…"
-msgstr ""
+msgstr "בתהליך תמלול…"
 
 #: src/components/call/CallCard.tsx
 msgid "Transcript"
@@ -7377,7 +7377,7 @@ msgstr "הטקסט הערוך שלך"
 
 #: src/pages/shell/queue-panel.tsx
 msgid "Waiting to send"
-msgstr "ממתינות לשליחה"
+msgstr "בהמתנה לשליחה"
 
 #: src/pages/shell/queue-panel.tsx
 msgid "The queue waits until you save or cancel."
@@ -7490,7 +7490,7 @@ msgstr ""
 
 #: src/pages/memory-providers/PersonalMemoryConnections.tsx
 msgid "Unreachable"
-msgstr ""
+msgstr "לא ניתן להתחבר"
 
 #: src/pages/memory-providers/PersonalMemoryConnections.tsx
 msgid "Not checked"
@@ -9451,3 +9451,998 @@ msgstr "במצב מתמשך Codex יכול לעבוד במשך שעות ועשו
 #: src/pages/DashboardChat.tsx
 msgid "Choose a model to send messages."
 msgstr "כדי לשלוח הודעות, יש לבחור מודל."
+
+#: src/pages/SettingsOverlay.tsx
+msgid "Micos and tools"
+msgstr "מיקואים וכלים"
+
+#: src/pages/SettingsOverlay.tsx
+msgid "API"
+msgstr "API"
+
+#: src/pages/settings/SettingsJumpMenu.tsx
+msgid "Jump to…"
+msgstr "מעבר אל…"
+
+#: src/pages/settings/GeneralPreferences.tsx
+msgid "How do I show “Mycellios” in the console?"
+msgstr "איך מציגים את ״Mycellios״ במסוף?"
+
+#: src/pages/settings/section-description.ts
+msgid "Choose your language and how you send and read messages."
+msgstr "בחירת השפה ואופן השליחה והקריאה של הודעות."
+
+#: src/pages/settings/section-description.ts
+msgid "Customize the theme, colors, fonts and interface size."
+msgstr "התאמה של ערכת הנושא, הצבעים, הגופנים וגודל הממשק."
+
+#: src/pages/settings/section-description.ts
+msgid "Choose which alerts you receive and how they sound."
+msgstr "בחירת ההתראות שיתקבלו והצלילים שלהן."
+
+#: src/pages/settings/section-description.ts
+msgid "Set up dictation, spoken replies and voice services."
+msgstr "הגדרת הכתבה, הקראת תשובות ושירותי קול."
+
+#: src/pages/settings/section-description.ts
+msgid "Set instructions and preferences for your Micos."
+msgstr "הגדרת הנחיות והעדפות למיקו שלך."
+
+#: src/pages/settings/section-description.ts
+msgid "Choose what your Micos follow up on and how much they can spend."
+msgstr "בחירת הנושאים למעקב ומגבלת ההוצאות של המיקו שלך."
+
+#: src/pages/settings/section-description.ts
+msgid "Choose how to select a model and connect your providers."
+msgstr "הגדרת אופן בחירת המודל וחיבור ספקים."
+
+#: src/pages/settings/section-description.ts
+msgid "Control what your Micos remember between conversations."
+msgstr "בחירת המידע שיישמר בזיכרון של המיקו בין שיחות."
+
+#: src/pages/settings/section-description.ts
+msgid "Connect MCP servers and manage access to their tools."
+msgstr "חיבור שרתי MCP וניהול הגישה לכלים שלהם."
+
+#: src/pages/settings/section-description.ts
+msgid "Decide when your Micos need to ask for permission."
+msgstr "קביעה מתי המיקו צריכים לבקש אישור."
+
+#: src/pages/settings/section-description.ts
+msgid "Manage your personal details, security and account activity."
+msgstr "ניהול הפרטים האישיים, האבטחה והפעילות בחשבון."
+
+#: src/pages/settings/section-description.ts
+msgid "Find conversations you removed from the chat list."
+msgstr "איתור שיחות שהוסרו מרשימת הצ׳אטים."
+
+#: src/pages/settings/section-description.ts
+msgid "Check your Credit balance and review your payments."
+msgstr "בדיקת יתרת הקרדיטים והתשלומים שלך."
+
+#: src/pages/settings/section-description.ts
+msgid "Import or export Micos and their conversations."
+msgstr "ייבוא או ייצוא של מיקו והשיחות שלהם."
+
+#: src/pages/settings/section-description.ts
+msgid "Add a phone or review connected devices."
+msgstr "הוספת טלפון או בדיקת המכשירים המחוברים."
+
+#: src/pages/settings/section-description.ts
+msgid "Create keys and manage which apps can use the API."
+msgstr "יצירת מפתחות וניהול הגישה של יישומים ל־API."
+
+#: src/pages/settings/section-description.ts
+msgid "Check your plan and the tokens included each month."
+msgstr "בדיקת המסלול ומספר הטוקנים הכלולים בכל חודש."
+
+#: src/pages/settings/section-description.ts
+msgid "Review API requests and token usage."
+msgstr "בדיקת בקשות API וצריכת טוקנים."
+
+#: src/pages/settings/section-description.ts
+msgid "Choose how Mycellios starts and runs in the background."
+msgstr "בחירת אופן ההפעלה של Mycellios והעבודה ברקע."
+
+#: src/pages/settings/section-description.ts
+msgid "Adjust the size of the island and when it appears."
+msgstr "התאמת גודל האי ומועד ההצגה שלו."
+
+#: src/pages/settings/section-description.ts
+msgid "Choose which Micos appear in the dock and where it sits."
+msgstr "בחירת המיקו שיופיעו בסרגל ומיקום הסרגל."
+
+#: src/pages/settings/section-description.ts
+msgid "Manage how your Micos use this computer."
+msgstr "ניהול אופן השימוש של המיקו במחשב הזה."
+
+#: src/pages/settings/section-description.ts
+msgid "Check the installed version and available updates."
+msgstr "בדיקת הגרסה המותקנת והעדכונים הזמינים."
+
+#: src/pages/settings/section-description.ts
+msgid "Inspect recent runs to troubleshoot issues."
+msgstr "בדיקת ההפעלות האחרונות לאיתור תקלות."
+
+#: src/components/composer/AttachmentFeedback.tsx
+msgid "Added {accepted} of {total}."
+msgstr "{accepted, plural, one {נוסף {accepted} מתוך {total}.} other {נוספו {accepted} מתוך {total}.}}"
+
+#: src/components/composer/AttachmentFeedback.tsx
+msgid "{0} (empty file)"
+msgstr "{0} (קובץ ריק)"
+
+#: src/components/composer/AttachmentFeedback.tsx
+msgid "{0} (use a name of 1 to {ARTIFACT_NAME_MAX_LENGTH} characters)"
+msgstr "{0} (יש לבחור שם באורך 1 עד {ARTIFACT_NAME_MAX_LENGTH} תווים)"
+
+#: src/components/composer/AttachmentFeedback.tsx
+msgid "These files were skipped"
+msgstr "המערכת דילגה על הקבצים הבאים"
+
+#: src/pages/tasks/use-task-inbox.ts
+msgid "This browser could not save your draft."
+msgstr "הדפדפן לא הצליח לשמור את הטיוטה."
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "Could not upload the file. Try again."
+msgstr "העלאת הקובץ נכשלה. יש לנסות שוב."
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "This Mico is unavailable."
+msgstr "ה-Mico הזה אינו זמין."
+
+#: src/pages/Onboarding.tsx
+msgid "Could not load your account and Micos. Check your connection and try again."
+msgstr "לא הצלחנו לטעון את החשבון ואת ה-Micos שלך. יש לבדוק את החיבור ולנסות שוב."
+
+#: src/pages/Onboarding.tsx
+msgid "Could not create your team. Try again."
+msgstr "לא הצלחנו ליצור את הצוות שלך. יש לנסות שוב."
+
+#: src/pages/Shell.tsx
+msgid "We could not confirm delivery. Check the conversation before sending the message again."
+msgstr "המסירה לא אושרה. יש לבדוק את השיחה לפני שליחת ההודעה שוב."
+
+#: src/pages/SettingsOverlay.tsx
+msgid "Theme"
+msgstr "ערכת נושא"
+
+#: src/pages/SettingsOverlay.tsx
+msgid "Interface size"
+msgstr "גודל הממשק"
+
+#: src/pages/SettingsOverlay.tsx
+msgid "Send shortcut"
+msgstr "קיצור מקשים לשליחה"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Green"
+msgstr "ירוק"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Orange"
+msgstr "כתום"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Blue"
+msgstr "כחול"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Purple"
+msgstr "סגול"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Red"
+msgstr "אדום"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Grey"
+msgstr "אפור"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Custom"
+msgstr "מותאם אישית"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Server settings"
+msgstr "הגדרות השרת"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Server color"
+msgstr "צבע השרת"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Identity"
+msgstr "זהות"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Search settings"
+msgstr "חיפוש בהגדרות"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "No settings found."
+msgstr "לא נמצאו הגדרות."
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Could not save this preference."
+msgstr "לא ניתן לשמור את ההעדפה הזו."
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "How this connection appears on this device."
+msgstr "כך החיבור מוצג במכשיר הזה."
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Recognize each connection at a glance."
+msgstr "כך קל לזהות כל חיבור במבט אחד."
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Connection names and colors stay on this device."
+msgstr "שמות החיבורים והצבעים שלהם נשמרים רק במכשיר הזה."
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Discard unsaved connection changes?"
+msgstr "למחוק שינויים שלא נשמרו בחיבור?"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Keep editing"
+msgstr "המשך עריכה"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Discard changes"
+msgstr "ביטול השינויים"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Server notifications"
+msgstr "התראות השרת"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Show message previews"
+msgstr "הצגת תצוגה מקדימה של הודעות"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Show push previews"
+msgstr "הצגת תצוגה מקדימה של התראות דחיפה"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Notification sound"
+msgstr "צליל התראה"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Pause on this device"
+msgstr "השהיה במכשיר הזה"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Pause on all devices"
+msgstr "השהיה בכל המכשירים"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Connect to this server to manage notifications."
+msgstr "יש להתחבר לשרת הזה כדי לנהל את ההתראות."
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Current server"
+msgstr "השרת הנוכחי"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Saved server"
+msgstr "שרת שמור"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Manage connection"
+msgstr "ניהול החיבור"
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Each server keeps its own sign-in, conversations and permissions."
+msgstr "לכל שרת יש כניסה, שיחות והרשאות משלו."
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Changing a connection never moves or deletes your conversations."
+msgstr "שינוי חיבור אינו מעביר או מוחק את השיחות שלך."
+
+#: src/components/ServerConnectionSettings.tsx
+msgid "Finish active tasks, save drafts and end calls before changing servers."
+msgstr "לפני מעבר לשרת אחר יש לסיים משימות פעילות, לשמור טיוטות ולסיים שיחות קוליות."
+
+#: src/components/composer/AttachmentFeedback.tsx
+msgid "{0} (max {maxCount} attachments)"
+msgstr "{0} (עד {maxCount} קבצים מצורפים)"
+
+#: src/components/HelpMenu.tsx
+msgid "Mycellios on Telegram"
+msgstr "Mycellios בטלגרם"
+
+#: src/pages/tasks/TaskComposer.tsx
+msgid "Upload files to {target}"
+msgstr "העלאת קבצים עבור {target}"
+
+#: src/pages/tasks/TaskComposer.tsx
+msgid "Attach files"
+msgstr "צירוף קבצים"
+
+#: src/components/composer/AttachmentFeedback.tsx
+msgid "{0} (not uploaded)"
+msgstr "{0} (לא הועלה)"
+
+#: src/lib/tts.ts
+msgid "No device voice is available. You can still read the reply."
+msgstr "אין קול זמין במכשיר הזה. עדיין אפשר לקרוא את התשובה בצ'אט."
+
+#: src/lib/tts.ts
+msgid "The device could not read this reply."
+msgstr "המכשיר לא הצליח להקריא את התשובה הזו."
+
+#: src/pages/Auth.tsx
+msgid "Create your account and get {SPORE_WELCOME_REWARD} Spore and 0.20 Credits."
+msgstr "עם יצירת החשבון יתווספו אליו {SPORE_WELCOME_REWARD} Spore ו־0.20 קרדיטים."
+
+#: src/pages/Auth.tsx
+msgid "Your data is used only to provide Mycellios. We never sell it."
+msgstr "הנתונים שלך משמשים רק למתן שירותי Mycellios. לעולם לא נמכור אותם."
+
+#: src/pages/Auth.tsx
+msgid "By continuing, you accept the <0>Terms of Service</0> and confirm you have read the <1>Privacy Policy</1>."
+msgstr "המשך השימוש מהווה הסכמה ל<0>תנאי השירות</0> ואישור שקראת את <1>מדיניות הפרטיות</1>."
+
+#: src/pages/shell/composer.tsx
+msgid "Check the mentions in the chat or remove them before sending."
+msgstr "יש לבדוק את האזכורים בצ׳אט או להסיר אותם לפני השליחה."
+
+#: src/lib/call-session.ts
+msgid "Review the full request on screen."
+msgstr "יש לבדוק את הבקשה המלאה במסך."
+
+#: src/lib/dictation.ts
+msgid "Dictation stopped. Try again when you’re ready."
+msgstr "ההכתבה הופסקה. אפשר לנסות שוב כשתרצו."
+
+#: src/pages/shell/composer.tsx
+msgid "Check the skill in the chat or remove it before sending."
+msgstr "יש לבדוק את המיומנות בצ׳אט או להסיר אותה לפני השליחה."
+
+#: src/components/SideConversationView.tsx
+msgid "Review this draft in the chat before sending."
+msgstr "יש לבדוק את הטיוטה בצ׳אט לפני השליחה."
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "Delivery unconfirmed"
+msgstr "השליחה לא אושרה"
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "Task sent"
+msgstr "המשימה נשלחה"
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "Retry sending"
+msgstr "ניסיון שליחה נוסף"
+
+#: src/pages/tasks/TaskEmpty.tsx
+msgid "Summarize the open hiring processes for the support position"
+msgstr "סיכום מצב הגיוס למשרת התמיכה בכל התהליכים הפתוחים"
+
+#: src/pages/tasks/TaskEmpty.tsx
+msgid "Reviewing applications"
+msgstr "בדיקת מועמדויות"
+
+#: src/pages/tasks/TaskEmpty.tsx
+msgid "Find recent papers about document retrieval"
+msgstr "חיפוש מאמרים עדכניים על אחזור מסמכים"
+
+#: src/pages/tasks/TaskEmpty.tsx
+msgid "Searching arxiv.org"
+msgstr "חיפוש ב־arxiv.org"
+
+#: src/pages/tasks/TaskEmpty.tsx
+msgid "Prepare the call notes with Northwind Traders"
+msgstr "הכנת סיכום השיחה עם Northwind Traders"
+
+#: src/pages/tasks/TaskEmpty.tsx
+msgid "Preparing notes"
+msgstr "הכנת סיכום"
+
+#: src/pages/tasks/TaskEmpty.tsx
+msgid "Plan the next team offsite"
+msgstr "תכנון המפגש הבא של הצוות מחוץ למשרד"
+
+#: src/pages/tasks/TaskEmpty.tsx
+msgid "Comparing options"
+msgstr "השוואת אפשרויות"
+
+#: src/pages/tasks/TaskEmpty.tsx
+msgid "Review this paper and summarize its findings"
+msgstr "סקירת המאמר וסיכום הממצאים שלו"
+
+#: src/pages/tasks/TaskEmpty.tsx
+msgid "Reading the paper"
+msgstr "קריאת המאמר"
+
+#: src/pages/tasks/TaskEmpty.tsx
+msgid "Organize the contacts from the last meeting"
+msgstr "סידור אנשי הקשר מהפגישה האחרונה"
+
+#: src/pages/tasks/TaskEmpty.tsx
+msgid "Organizing contacts"
+msgstr "סידור אנשי קשר"
+
+#: src/pages/tasks/TaskEmpty.tsx
+msgid "Example tasks — these are not running."
+msgstr "אלו משימות לדוגמה בלבד. הן אינן מתבצעות."
+
+#: src/pages/tasks/TaskEmpty.tsx
+msgid "Waiting"
+msgstr "בהמתנה"
+
+#: src/pages/tasks/TaskComposer.tsx
+msgid "Assign task to Mico"
+msgstr "הקצאת המשימה ל־Mico"
+
+#: src/pages/tasks/TaskComposer.tsx
+msgid "Search Micos"
+msgstr "חיפוש Micos"
+
+#: src/pages/tasks/TaskComposer.tsx
+msgid "Search Micos…"
+msgstr "חיפוש Micos…"
+
+#: src/pages/tasks/TaskComposer.tsx
+msgid "Could not prepare local voice. Try again."
+msgstr "לא ניתן להגדיר את הקול במכשיר. אפשר לנסות שוב."
+
+#: src/pages/tasks/TaskComposer.tsx
+msgid "Cancel recording"
+msgstr "ביטול ההקלטה"
+
+#: src/pages/tasks/TaskComposer.tsx
+msgid "What would you like done?"
+msgstr "מה תרצו שייעשה?"
+
+#: src/pages/tasks/TaskComposer.tsx
+msgid "Finish dictation"
+msgstr "סיום ההכתבה"
+
+#: src/pages/tasks/TaskComposer.tsx
+msgid "Dictate task"
+msgstr "הכתבת משימה"
+
+#: src/pages/tasks/TaskComposer.tsx
+msgid "Send task"
+msgstr "שליחת משימה"
+
+#: src/pages/tasks/TaskComposer.tsx
+msgid "Preparing local voice…"
+msgstr "הגדרת הקול במכשיר…"
+
+#: src/pages/tasks/TaskComposer.tsx
+msgid "Prepare voice on this device without an API key."
+msgstr "אפשר להגדיר קול במכשיר הזה בלי מפתח API."
+
+#: src/pages/tasks/TaskComposer.tsx
+msgid "Prepare local voice"
+msgstr "הגדרת קול במכשיר"
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "Pinned conversations"
+msgstr "שיחות מוצמדות"
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "New replies"
+msgstr "תשובות חדשות"
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "To continue"
+msgstr "להמשך טיפול"
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "Reminder due"
+msgstr "הגיע מועד התזכורת"
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "Needs your answer"
+msgstr "נדרשת תשובה ממך"
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "Stopped"
+msgstr "נעצרה"
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "New reply"
+msgstr "תשובה חדשה"
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "Not started"
+msgstr "טרם התחילה"
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "Mico"
+msgstr "Mico"
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "Tasks"
+msgstr "משימות"
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "Back to chat"
+msgstr "חזרה לצ׳אט"
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "Forward"
+msgstr "קדימה"
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "Hide Micos"
+msgstr "הסתרת Micos"
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "Show Micos"
+msgstr "הצגת Micos"
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "Find tasks"
+msgstr "חיפוש משימות"
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "Find tasks…"
+msgstr "חיפוש משימות…"
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "Task conversations from all your Micos in this view. They stay here until you archive them."
+msgstr "כאן מופיעות שיחות על משימות של כל ה־Micos בתצוגה הזו. הן יישארו כאן עד שיועברו לארכיון."
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "Remove the attachments before changing Mico."
+msgstr "כדי להחליף Mico יש להסיר קודם את הקבצים המצורפים."
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "Uploading…"
+msgstr "בהעלאה…"
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "This server needs the Tasks update. Your draft stays in this browser."
+msgstr "כדי להשתמש במשימות צריך לעדכן את השרת. הטיוטה נשמרת בדפדפן הזה."
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "Could not load tasks"
+msgstr "לא ניתן לטעון את המשימות"
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "Loading tasks…"
+msgstr "טעינת משימות…"
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "Show less"
+msgstr "הצגת פחות"
+
+#: src/pages/tasks/TasksWorkspace.tsx
+msgid "Show all archived tasks"
+msgstr "הצגת כל המשימות שבארכיון"
+
+#: src/pages/tasks/TaskDetail.tsx
+msgid "This browser cannot preserve the message receipt. Retry when storage is available."
+msgstr "הדפדפן הזה לא יכול לשמור את אישור קבלת ההודעה. אפשר לנסות שוב כשהאחסון יהיה זמין."
+
+#: src/pages/tasks/TaskDetail.tsx
+msgid "Task conversation"
+msgstr "שיחת המשימה"
+
+#: src/pages/tasks/TaskDetail.tsx
+msgid "Back to tasks"
+msgstr "חזרה למשימות"
+
+#: src/pages/tasks/TaskDetail.tsx
+msgid "Stop task"
+msgstr "עצירת המשימה"
+
+#: src/pages/tasks/TaskDetail.tsx
+msgid "Restore task"
+msgstr "שחזור המשימה"
+
+#: src/pages/tasks/TaskDetail.tsx
+msgid "Archive task"
+msgstr "העברת המשימה לארכיון"
+
+#: src/pages/tasks/TaskDetail.tsx
+msgid "Expand conversation"
+msgstr "הרחבת השיחה"
+
+#: src/pages/tasks/TaskDetail.tsx
+msgid "Open conversation"
+msgstr "פתיחת השיחה"
+
+#: src/pages/tasks/TaskDetail.tsx
+msgid "Close task"
+msgstr "סגירת המשימה"
+
+#: src/pages/tasks/TaskDetail.tsx
+msgid "Load older messages"
+msgstr "טעינת הודעות קודמות"
+
+#: src/pages/tasks/TaskDetail.tsx
+msgid "This message is awaiting confirmation."
+msgstr "ההודעה הזו ממתינה לאישור."
+
+#: src/pages/tasks/TaskDetail.tsx
+msgid "Check the same message"
+msgstr "בדיקת אותה הודעה"
+
+#: src/pages/tasks/TaskFollowUp.tsx
+msgid "Unpin conversation"
+msgstr "ביטול הצמדת השיחה"
+
+#: src/pages/tasks/TaskFollowUp.tsx
+msgid "Pin conversation"
+msgstr "הצמדת השיחה"
+
+#: src/pages/tasks/TaskFollowUp.tsx
+msgid "Remind me"
+msgstr "להזכיר לי"
+
+#: src/pages/tasks/TaskFollowUp.tsx
+msgid "Time to continue"
+msgstr "הגיע הזמן להמשיך"
+
+#: src/pages/tasks/TaskFollowUp.tsx
+msgid "Reminder set"
+msgstr "התזכורת נקבעה"
+
+#: src/pages/tasks/TaskFollowUp.tsx
+msgid "Dismiss reminder"
+msgstr "הסרת התזכורת"
+
+#: src/pages/tasks/TaskFollowUp.tsx
+msgid "Choose a future date and time."
+msgstr "יש לבחור תאריך ושעה בעתיד."
+
+#: src/pages/tasks/TaskFollowUp.tsx
+msgid "When should we remind you?"
+msgstr "מתי לשלוח לך תזכורת?"
+
+#: src/pages/tasks/TaskFollowUp.tsx
+msgid "In 10 minutes"
+msgstr "בעוד 10 דקות"
+
+#: src/pages/tasks/TaskFollowUp.tsx
+msgid "In 1 hour"
+msgstr "בעוד שעה"
+
+#: src/pages/tasks/TaskFollowUp.tsx
+msgid "Tomorrow at 9"
+msgstr "מחר בשעה 9:00"
+
+#: src/pages/tasks/TaskFollowUp.tsx
+msgid "Or choose a date and time"
+msgstr "או לבחור תאריך ושעה"
+
+#: src/pages/tasks/TaskFollowUp.tsx
+msgid "Save reminder"
+msgstr "שמירת התזכורת"
+
+#: src/pages/tasks/TaskFollowUp.tsx
+msgid "Saved with this conversation. Device alerts follow your notification settings."
+msgstr "התזכורת נשמרה עם השיחה. ההתראות במכשיר תלויות בהגדרות ההתראות שלך."
+
+#: src/pages/marketplace/catalog.ts
+msgid "Repositories and change tracking"
+msgstr "מאגרי קוד ומעקב אחר שינויים"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Projects and issue tracking"
+msgstr "פרויקטים ומעקב אחר כרטיסים"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Application error diagnosis"
+msgstr "אבחון שגיאות באפליקציות"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Repositories, issues, and pipelines"
+msgstr "מאגרי קוד, כרטיסים ופייפליינים"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Projects and documents in Jira and Confluence"
+msgstr "פרויקטים ומסמכים ב-Jira וב-Confluence"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Tasks, lists, and reminders"
+msgstr "משימות, רשימות ותזכורות"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Boards, cards, and projects"
+msgstr "לוחות, כרטיסים ופרויקטים"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Tasks and project tracking"
+msgstr "משימות ומעקב אחר פרויקטים"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Web projects and deployments"
+msgstr "פרויקטים ופריסות של אתרי אינטרנט"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Web services, domains, and storage"
+msgstr "שירותי אינטרנט, דומיינים ואחסון"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Projects, data, and backend services"
+msgstr "פרויקטים, נתונים ושירותי צד שרת"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Projects and Postgres databases"
+msgstr "פרויקטים ומסדי נתונים של Postgres"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Databases and project management"
+msgstr "מסדי נתונים וניהול פרויקטים"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Websites and deployments"
+msgstr "אתרי אינטרנט ופריסות"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Projects, services, and deployments"
+msgstr "פרויקטים, שירותים ופריסות"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Application services and deployments"
+msgstr "שירותים ופריסות של אפליקציות"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Projects, issues, and tasks"
+msgstr "פרויקטים, כרטיסים ומשימות"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Designs and content assets"
+msgstr "עיצובים ומשאבים ליצירת תוכן"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Design files and prototypes"
+msgstr "קובצי עיצוב ואבות טיפוס"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Interface design"
+msgstr "עיצוב ממשקים"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Databases, tables, and records"
+msgstr "מסדי נתונים, טבלאות ורשומות"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Product analytics and events"
+msgstr "ניתוח נתוני מוצר ואירועים"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Spreadsheets and data"
+msgstr "גיליונות אלקטרוניים ונתונים"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Search results"
+msgstr "תוצאות חיפוש"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Gmail messages and conversations"
+msgstr "הודעות דוא״ל ושיחות ב-Gmail"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Calendars, events, and availability"
+msgstr "יומנים, אירועים וזמינות"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Files and documents in Drive"
+msgstr "קבצים ומסמכים ב-Drive"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Google documents"
+msgstr "מסמכי Google"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Conversations and workspaces"
+msgstr "שיחות וסביבות עבודה"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Pages and knowledge bases"
+msgstr "עמודים ומאגרי ידע"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Microsoft email and calendar"
+msgstr "דוא״ל ולוח שנה של Microsoft"
+
+#: src/pages/marketplace/catalog.ts
+msgid "X account and content"
+msgstr "חשבון ותוכן ב-X"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Contacts and sales processes"
+msgstr "אנשי קשר ותהליכי מכירה"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Communities and conversations"
+msgstr "קהילות ושיחות"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Chats and groups"
+msgstr "צ׳אטים וקבוצות"
+
+#: src/pages/marketplace/catalog.ts
+msgid "WhatsApp conversations"
+msgstr "שיחות ב-WhatsApp"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Web content extraction"
+msgstr "חילוץ תוכן מאתרי אינטרנט"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Catalog of tools and connections"
+msgstr "קטלוג כלים וחיבורים"
+
+#: src/pages/marketplace/catalog.ts
+msgid "Over 1,000 apps with your own Composio account"
+msgstr "יותר מ-1,000 אפליקציות עם חשבון Composio משלך"
+
+#: src/components/call/VoiceConversation.tsx
+#: src/lib/call-session.ts
+msgid "Could not follow the Mico’s response. Check the chat."
+msgstr "לא ניתן היה לעקוב אחר התשובה של ה-Mico. בדקו את הצ׳אט."
+
+#: src/pages/tasks/use-task-inbox.ts
+msgid "Could not send the task. You can edit the draft."
+msgstr "לא ניתן לשלוח את המשימה. אפשר לערוך את הטיוטה."
+
+#: src/pages/PluginsOverlay.tsx
+msgid "Connect the tools and services your Micos work with."
+msgstr "חברו את הכלים והשירותים שבהם משתמשים ה-Micos שלכם."
+
+#: src/pages/PluginsOverlay.tsx
+msgid "Add custom"
+msgstr "הוספה מותאמת אישית"
+
+#: src/pages/marketplace/MarketplaceWorkspace.tsx
+msgid "Marketplace sections"
+msgstr "מדורי Marketplace"
+
+#: src/pages/marketplace/MarketplaceWorkspace.tsx
+msgid "Expand Marketplace menu"
+msgstr "הרחבת תפריט Marketplace"
+
+#: src/pages/marketplace/MarketplaceWorkspace.tsx
+msgid "Collapse Marketplace menu"
+msgstr "כיווץ תפריט Marketplace"
+
+#: src/pages/marketplace/MarketplaceWorkspace.tsx
+#: src/pages/PluginsOverlay.tsx
+msgid "Micos"
+msgstr "Micos"
+
+#: src/pages/marketplace/parts.tsx
+msgid "Programming"
+msgstr "תכנות"
+
+#: src/pages/marketplace/parts.tsx
+msgid "Design"
+msgstr "עיצוב"
+
+#: src/pages/marketplace/parts.tsx
+msgid "Data and analytics"
+msgstr "נתונים וניתוחם"
+
+#: src/pages/marketplace/parts.tsx
+msgid "Documents"
+msgstr "מסמכים"
+
+#: src/pages/marketplace/parts.tsx
+msgid "Productivity"
+msgstr "פרודוקטיביות"
+
+#: src/pages/marketplace/parts.tsx
+#: src/pages/XReplies.tsx
+msgid "Other apps"
+msgstr "אפליקציות נוספות"
+
+#: src/pages/XReplies.tsx
+msgid "Could not create Mico"
+msgstr "לא ניתן ליצור את ה-Mico"
+
+#: src/pages/XReplies.tsx
+msgid "Mention @mycellios in a reply on x.com to send that post to your X Mico. It only reads; it never posts for you."
+msgstr "הזכירו את ‎@mycellios בתגובה לפוסט ב-x.com כדי לשלוח אותו ל-Mico שלכם ב-X. הוא רק קורא ולעולם לא מפרסם בשמכם."
+
+#: src/pages/XReplies.tsx
+msgid "Other apps: connect your own Composio"
+msgstr "חיבור חשבון Composio משלכם לאפליקציות נוספות"
+
+#: src/pages/XReplies.tsx
+msgid "Allow x.com in the extension"
+msgstr "אישור x.com בתוסף"
+
+#: src/lib/user-error.ts
+msgid "The connection changed. Check the account and try again."
+msgstr "החיבור השתנה. יש לבדוק את החשבון ולנסות שוב."
+
+#: src/pages/shell/transcript.tsx
+msgid "What shall we work on?"
+msgstr "על מה נעבוד?"
+
+#: src/pages/shell/transcript.tsx
+msgid "Start with a question, an idea, or something you want to get done."
+msgstr "אפשר להתחיל בשאלה, ברעיון או במשימה שתרצו לבצע."
+
+#: src/pages/shell/transcript.tsx
+msgid "The last run failed before saving a message."
+msgstr "הניסיון האחרון נכשל לפני שנשמרה הודעה."
+
+#: src/pages/shell/sidebar-header.tsx
+msgid "Workspace navigation"
+msgstr "ניווט בסביבת העבודה"
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "Checking PC access…"
+msgstr "בודקים את הגישה למחשב…"
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "Allow control on your PC."
+msgstr "אשרו את השליטה במחשב שלכם."
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "Your Mico can use the apps on this PC."
+msgstr "ה-Mico שלכם יכול להשתמש באפליקציות במחשב הזה."
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "Expires"
+msgstr "בתוקף עד"
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "Stop not confirmed. Try again."
+msgstr "העצירה לא אושרה. יש לנסות שוב."
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "Use apps on a PC"
+msgstr "שימוש באפליקציות במחשב"
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "Your Mico stays in the cloud and uses the apps on your PC. Allow it there when asked."
+msgstr "ה-Mico שלכם נשאר בענן ומשתמש באפליקציות במחשב שלכם. אשרו זאת במחשב כשתתבקשו."
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "Windows PC"
+msgstr "מחשב Windows"
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "Choose a PC"
+msgstr "בחירת מחשב"
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "No compatible Windows PC is connected."
+msgstr "אין מחשב Windows תואם מחובר."
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "PC unavailable or request unconfirmed. Check chat and choose a PC again."
+msgstr "המחשב לא זמין או שהבקשה לא אושרה. יש לבדוק את הצ׳אט ולבחור שוב מחשב."
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "What should it do?"
+msgstr "מה עליו לעשות?"
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "PC access ended"
+msgstr "הגישה למחשב הסתיימה"
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "Restore request as draft"
+msgstr "שחזור הבקשה כטיוטה"
+
+#: src/pages/shell/cloud-apps.tsx
+msgid "Send request"
+msgstr "שליחת בקשה"
+
+#: src/components/TaskFeedbackPrompt.tsx
+msgid "Did this help you?"
+msgstr "זה עזר לך?"
+
+#: src/components/TaskFeedbackPrompt.tsx
+msgid "Not yet"
+msgstr "עדיין לא"
+
+#: src/components/TaskFeedbackPrompt.tsx
+msgid "Could not save your answer. Try again."
+msgstr "לא ניתן היה לשמור את התשובה. יש לנסות שוב."
+
+#: src/components/TaskFeedbackPrompt.tsx
+msgid "Yes"
+msgstr "כן"

@@ -34,3 +34,5 @@ run("--test", ...["desktop-release", "linux-installer", "prepare-desktop-version
   "release-notes", "windows-signing", "windows-signed-helpers"].map(name => "apps/desktop/scripts/" + name + ".test.mjs"));
 run("--import", "tsx", "--test", "scripts/rrhh/card.test.mjs", "scripts/rrhh/postgres.test.mjs",
   "scripts/rrhh/recibo.test.mjs", "scripts/rrhh/review.test.mjs", "scripts/rrhh/team.test.mjs");
+run("--import", "tsx", "--test", "scripts/coworkers/cost.test.ts", "scripts/coworkers/pilot.test.ts");
+run("node_modules/typescript/bin/tsc", "--noEmit", "-p", "scripts/coworkers");

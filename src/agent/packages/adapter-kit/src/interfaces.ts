@@ -106,6 +106,8 @@ export interface SandboxProvider {
   commandStatus?(computer: ComputerRef, commandId: string | undefined, context: AdapterContext): Promise<unknown>;
   /** True when every running minute is billed, so the active-lifetime cap applies. */
   billsWhileRunning?(computer: ComputerRef): boolean;
+  /** Check admission before releasing control or discarding the current computer. */
+  checkReplacement?(computer: ComputerRef, context: AdapterContext): Promise<void>;
   describe(): AdapterDescriptor<SandboxCapabilities>;
   /** Workspace directory operations for hosts without the standard Unix command tools. */
   workspaceDirectories?(
@@ -466,6 +468,8 @@ export interface ArtifactStore {
   describe(): AdapterDescriptor<{ stream: boolean }>;
   put(artifact: ArtifactPut, context: AdapterContext): Promise<{ id: string; hash: string }>;
   get(id: string, context: AdapterContext): Promise<Uint8Array>;
+  /** Reject instead of truncating if the plaintext exceeds this positive byte limit. */
+  getBounded?(id: string, context: AdapterContext, maxBytes: number): Promise<Uint8Array>;
   remove(id: string, context: AdapterContext): Promise<void>;
 }
 

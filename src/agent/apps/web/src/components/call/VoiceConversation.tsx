@@ -8,6 +8,8 @@ import { callClientNonce, isEchoOfSpeech, isRunWorking, isSecretAskBlock, normal
 import { BotAvatar, Button } from "@mycellios/ui-web";
 import { LiquidDrop } from "./LiquidDrop";
 import { connectRealtimeCall, type RealtimeCallController } from "../../lib/realtime-call";
+import { claimedCallRun } from "../../lib/call-steering";
+import { microphoneAccessDenied } from "../../lib/microphone-access";
 import type { RealtimeCallRpc, RealtimeWorkState } from "../../lib/realtime-call-tools";
 import { IconTooltip } from "../IconTooltip";
 import { Mic, MicOff, PhoneOff, Settings2, Square, X, Zap } from "lucide-react";
@@ -23,8 +25,18 @@ import { isAndroidHost } from "../../lib/android-host";
 import { translateRunError } from "../../lib/run-error";
 import { errorText } from "../../lib/user-error";
 import { LIVE_TRANSCRIPTION_STOPPED, primeLiveTranscription } from "../../lib/live-transcription";
-import { finishedGroupReplies, groupRepliesBySpeaker, groupVoiceMember, workingRunIds } from "../../lib/group-voice";
-import { followVoiceOpening, firstVoiceSentence, VOICE_REPLY_INSTRUCTIONS } from "../../lib/voice-opening";
+import {
+  finishedGroupReplies,
+  followGroupVoiceRuns,
+  groupRepliesBySpeaker,
+  groupVoiceMember,
+  workingRunIds,
+} from "../../lib/group-voice";
+import {
+  followVoiceOpening,
+  firstVoiceSentence,
+  VOICE_REPLY_INSTRUCTIONS,
+} from "../../lib/voice-opening";
 
 type VoiceMico = { id: string; name: string; color: string; busyMessageMode?: "queue" | "steer" | null };
 export type VoiceGroup = { id: string; name: string; members: GroupMember[]; leadBotId?: string | null };
@@ -70,7 +82,7 @@ export function VoiceConversation({ pickup, reveal = 0, hidden = false, closing 
   const abort = useRef(new AbortController());
   const openingFeed = useRef<AbortController | null>(null);
   const spoken = useRef("");
-  const preparing = useRef(false);
+  const preparing = useRef<Promise<unknown> | null>(null);
   const preparationTimer = useRef<ReturnType<typeof setInterval> | undefined>(undefined);
   const seen = useRef(new Set<string>());
   const native = desktopBridge()?.localVoice;
@@ -153,10 +165,24 @@ export function VoiceConversation({ pickup, reveal = 0, hidden = false, closing 
   const networkReplies = Boolean(accountId && preferences.networkSpeechAccount === accountId);
   const antseedReplies = networkReplies && preferences.networkAntseedSpeechAccount === accountId;
   const localReplies = !networkReplies && preferences.speechEngine === "local";
-  const modelsReady = (status: LocalVoiceStatus | null) => localReplies
-    ? (networkDictation ? Boolean(status?.models?.tts.ready ?? status?.ready) : status?.ready === true)
-    : canCapture || Boolean(status?.models?.asr.ready ?? status?.ready);
-  const refresh = async () => { if (native) { const status = await native.status(); if (alive.current) setModel(status); } };
+  const modelsReady = (status: LocalVoiceStatus | null) =>
+    localReplies
+      ? networkDictation
+        ? Boolean(status?.models?.tts.ready ?? status?.ready)
+        : status?.ready === true
+      : canCapture || Boolean(status?.models?.asr.ready ?? status?.ready);
+  const currentStandard = (own: number) =>
+    alive.current && !wantsLive.current && generation.current === own;
+  const refresh = async (own: number) => {
+    if (!native || !currentStandard(own)) return;
+    const status = await native.status();
+    if (currentStandard(own)) setModel(status);
+    return status;
+  };
+  function stopPreparationPolling() {
+    clearInterval(preparationTimer.current);
+    preparationTimer.current = undefined;
+  }
   useEffect(() => {
     alive.current = true;
     const opener = document.activeElement;
@@ -198,7 +224,7 @@ export function VoiceConversation({ pickup, reveal = 0, hidden = false, closing 
       if (!alive.current) return;
       generation.current++;
       live.current?.close(); live.current = null;
-      clearInterval(preparationTimer.current);
+      stopPreparationPolling();
       clearTimeout(retryTimer.current);
       connecting.current?.abort();
       alive.current = false; enabled.current = false; generation.current++; abort.current.abort(); openingFeed.current?.abort();
@@ -228,11 +254,18 @@ export function VoiceConversation({ pickup, reveal = 0, hidden = false, closing 
     else void startTurnBased();
   }, [realtime]);
   async function startTurnBased() {
+    const own = ++generation.current;
     try {
-      if (native) { const status = await native.status(); if (!alive.current) return; setModel(status); if (modelsReady(status)) await start(); else setPhase("ready"); }
-      else if (canCapture) await start();
+      if (native) {
+        const status = await refresh(own);
+        if (!status || !currentStandard(own)) return;
+        if (modelsReady(status)) await start();
+        else setPhase("ready");
+      } else if (canCapture) await start();
       else setPhase("ready");
-    } catch { if (alive.current) setError(t`Could not check local voice. Try again.`); }
+    } catch {
+      if (currentStandard(own)) setError(t`Could not check local voice. Try again.`);
+    }
   }
   /** The pill's own switch: change between live and standard voice without closing. */
   function toggleLive() {
@@ -253,13 +286,13 @@ export function VoiceConversation({ pickup, reveal = 0, hidden = false, closing 
     setIsLive(false); setLevel(0);
     void startTurnBased();
   }
-  function leaveLive(reason: string) {
+  function leaveLive(reason: string, microphone = false) {
     generation.current++;
     live.current?.close(); live.current = null;
     setIsLive(false); setLevel(0);
     if (!alive.current) return;
-    if (realtime?.qwen) {
-      // A saved standard provider may have different credentials and billing.
+    if (realtime?.qwen || microphone) {
+      // Never retry denied capture. A saved provider may also have different billing.
       setReconnecting(false);
       setCaption("");
       setHint(reason);
@@ -286,6 +319,7 @@ export function VoiceConversation({ pickup, reveal = 0, hidden = false, closing 
     return t`Live voice could not connect.`;
   }
   async function startLive() {
+    stopPreparationPolling();
     setPhase("starting"); setHint(null); setError(null); setReconnecting(false); setNearLimit(false);
     const own = ++generation.current;
     let interruptibleLine = false;
@@ -347,11 +381,22 @@ export function VoiceConversation({ pickup, reveal = 0, hidden = false, closing 
           level: value => { if (current()) { if (!mute.current && value > HEARD_LEVEL) heardSound(); setLevel(mute.current ? 0 : value); } },
           ended: reason => {
             if (!current()) return;
-            if (reason === "hang_up") { generation.current++; live.current = null; setEnding(true); return; }
-            leaveLive(reason === "credits" ? t`Call spending limit reached.`
-              : reason === "duration" ? t`Call time limit reached.`
-              : reason === "microphone" ? t`Could not use the microphone. Check its permission and try again.`
-              : t`The live call was lost.`);
+            if (reason === "hang_up") {
+              generation.current++;
+              live.current = null;
+              setEnding(true);
+              return;
+            }
+            leaveLive(
+              reason === "credits"
+                ? t`Call spending limit reached.`
+                : reason === "duration"
+                  ? t`Call time limit reached.`
+                  : reason === "microphone"
+                    ? t`Could not use the microphone. Check its permission and try again.`
+                    : t`The live call was lost.`,
+              reason === "microphone",
+            );
           },
         },
       });
@@ -361,7 +406,10 @@ export function VoiceConversation({ pickup, reveal = 0, hidden = false, closing 
       controller.setMuted(mute.current);
       setIsLive(true); setPhase(previous => previous === "starting" ? "listening" : previous);
     } catch (failure) {
-      if (alive.current && own === generation.current) leaveLive(liveFailure(failure));
+      if (!current()) return;
+      if (microphoneAccessDenied(failure))
+        leaveLive(t`Could not use the microphone. Check its permission and try again.`, true);
+      else leaveLive(liveFailure(failure));
     }
   }
   function silence() {
@@ -460,7 +508,26 @@ export function VoiceConversation({ pickup, reveal = 0, hidden = false, closing 
     const feed = new AbortController();
     let durableReply = false;
     let wakeSnapshot: (() => void) | undefined;
-    let opening: { text: string; confirm: (value: VoiceOpeningConfirmation) => void; playback: Promise<void> } | undefined;
+    const changed = () => {
+      durableReply = true;
+      wakeSnapshot?.();
+    };
+    const waitForSnapshot = () =>
+      new Promise<void>((resolve) => {
+        const timer = setTimeout(() => wakeSnapshot?.(), 250);
+        wakeSnapshot = () => {
+          clearTimeout(timer);
+          wakeSnapshot = undefined;
+          resolve();
+        };
+      });
+    let opening:
+      | {
+          text: string;
+          confirm: (value: VoiceOpeningConfirmation) => void;
+          playback: Promise<void>;
+        }
+      | undefined;
     const readReply = async (text: string) => {
       if (antseedReplies) feed.abort();
       if (!opening) {
@@ -487,12 +554,15 @@ export function VoiceConversation({ pickup, reveal = 0, hidden = false, closing 
       before.messages.forEach(m => { seen.current.add(m.id); });
       const { busyMessageMode: defaultBusyMessageMode, dictationLanguage } = getGeneralPreferences();
       const busyMessageMode = bot.busyMessageMode ?? defaultBusyMessageMode;
-      const alreadyWorking = workingRunIds([before.run, ...(before.activeRuns ?? [])]).size > 0;
-      const quickReply = !group && !alreadyWorking;
+      const priorRuns = [before.run, ...(before.activeRuns ?? [])];
+      const busy = workingRunIds(priorRuns);
+      for (const run of priorRuns) if (run?.status === "waiting_takeover") busy.add(run.id);
+      const quickReply = !group && !busy.size;
+      const clientNonce = callClientNonce(sessionCallId.current);
       const sent = await rpc.threads.send({
         ...target,
         text,
-        clientNonce: callClientNonce(sessionCallId.current),
+        clientNonce,
         ...(quickReply && taskThreadId ? { taskInstructions: VOICE_REPLY_INSTRUCTIONS } : {}),
         ...(busyMessageMode === "steer" ? { delivery: "steer" } : {}),
       }, {
@@ -500,11 +570,78 @@ export function VoiceConversation({ pickup, reveal = 0, hidden = false, closing 
         context: { responseLocale: dictationLanguage === "auto" ? undefined : dictationLanguage },
       });
       if (!alive.current || own !== generation.current) return;
-      const runIds = new Set([sent.runId, ...(sent.runIds ?? [])]);
       failureMessage = t`Could not follow the Mico’s response. Check the chat.`;
       const deadline = Date.now() + 5 * 60_000;
+      // A group receipt can name a queue holder that wasn't busy at the first read.
+      const runIds = new Set([sent.runId, ...(sent.runIds ?? [])].filter((id) => !busy.has(id)));
+      const groupSpeakers = new Map<string, string>();
+      let groupCursor = before.cursor;
+      let checkingGroup = false;
+      let claim: Awaited<ReturnType<typeof claimedCallRun>>;
+      if (sent.steeringId) {
+        runIds.delete(sent.runId);
+        const memberId = group ? priorRuns.find((run) => run?.id === sent.runId)?.botId : bot.id;
+        if (!memberId) {
+          stopWithError(failureMessage);
+          return;
+        }
+        openingFeed.current = feed;
+        void listen(true);
+        const timer = setTimeout(() => feed.abort(), 15_000);
+        try {
+          claim = await claimedCallRun(
+            ({ cursor }, options) => rpc.threads.subscribe({ ...target, cursor }, options),
+            memberId,
+            before,
+            sent.steeringId,
+            feed.signal,
+          );
+        } finally {
+          clearTimeout(timer);
+        }
+        if (!alive.current || own !== generation.current) return;
+        if (!claim) {
+          stopWithError(failureMessage);
+          return;
+        }
+        if (group) {
+          runIds.clear();
+          groupSpeakers.set(claim.runId, memberId);
+        }
+        runIds.add(claim.runId);
+      }
+      if (!runIds.size) {
+        stopWithError(failureMessage);
+        return;
+      }
+      if (group && !claim) {
+        runIds.clear();
+        checkingGroup = true;
+        openingFeed.current = feed;
+        void followGroupVoiceRuns(
+          () =>
+            rpc.threads.subscribe({ ...target, cursor: before.cursor }, { signal: feed.signal }),
+          {
+            before,
+            sent,
+            clientNonce,
+            signal: feed.signal,
+            read: () => rpc.threads.get(target, { signal: feed.signal }),
+          },
+          (id, botId, cursor) => {
+            if (feed.signal.aborted || !speakers.current.has(botId)) return;
+            groupSpeakers.set(id, botId);
+            groupCursor = Math.max(groupCursor, cursor);
+            runIds.add(id);
+            changed();
+          },
+        ).finally(() => {
+          checkingGroup = false;
+          changed();
+        });
+      }
       let spoke = false;
-      const newRun = sent.runId !== before.run?.id && !before.activeRuns?.some(run => run.id === sent.runId);
+      const newRun = !claim && !priorRuns.some((run) => run?.id === sent.runId);
       if (quickReply && sent.runId && newRun) {
         openingFeed.current = feed;
         void followVoiceOpening(
@@ -517,28 +654,74 @@ export function VoiceConversation({ pickup, reveal = 0, hidden = false, closing 
             const playback = speak(text, own, bot.id, confirmOpening);
             opening = { text, confirm, playback };
           } : undefined,
-          () => {
-            durableReply = true;
-            wakeSnapshot?.();
-          },
+          changed,
         );
       }
-      void listen(true);
+      if (!claim) void listen(true);
       while (alive.current && own === generation.current && Date.now() < deadline) {
         durableReply = false;
+        if (!runIds.size) {
+          if (!checkingGroup || feed.signal.aborted) {
+            stopWithError(failureMessage);
+            return;
+          }
+          await waitForSnapshot();
+          continue;
+        }
         const snapshot = await rpc.threads.get(target, { signal: abort.current.signal });
         if (!alive.current || own !== generation.current) return;
-        const matchesRun = (run: { id: string; taskId: string }) =>
-          runIds.has(run.id) || run.taskId === sent.taskId;
+        if (snapshot.threadId !== before.threadId) {
+          stopWithError(failureMessage);
+          return;
+        }
+        if (group && !claim) {
+          if (snapshot.cursor < groupCursor) {
+            if (!durableReply) await waitForSnapshot();
+            continue;
+          }
+          const accepted = snapshot.messages.some(
+            (m) =>
+              m.role === "user" &&
+              m.threadId === before.threadId &&
+              m.id === sent.messageId &&
+              m.seq === sent.seq &&
+              m.callId === sessionCallId.current &&
+              m.runId === sent.runId,
+          );
+          if (!accepted) {
+            stopWithError(failureMessage);
+            return;
+          }
+        }
+        const matchesRun = (run: { id: string }) => runIds.has(run.id);
         const run = snapshot.run && matchesRun(snapshot.run) ? snapshot.run : null;
         const activeRuns = snapshot.activeRuns?.filter(matchesRun) ?? [];
-        for (const active of activeRuns) runIds.add(active.id);
-        if (run) runIds.add(run.id);
-        const messages = snapshot.messages.filter(m =>
-          m.role === "bot" && !seen.current.has(m.id) && m.runId && runIds.has(m.runId),
+        const messages = snapshot.messages.filter(
+          (m) =>
+            m.role === "bot" &&
+            !seen.current.has(m.id) &&
+            m.runId &&
+            runIds.has(m.runId) &&
+            (!group ||
+              (m.threadId === before.threadId &&
+                m.seq > sent.seq &&
+                m.botId === groupSpeakers.get(m.runId) &&
+                (!m.replyToMessageId || m.replyToMessageId === sent.messageId))) &&
+            !(run?.id === m.runId && (run.status === "cancelled" || run.status === "failed")) &&
+            !m.progress &&
+            !m.interrupted &&
+            !m.id.startsWith("progress:") &&
+            !m.id.startsWith("subagent:") &&
+            (!m.callId || m.callId === sessionCallId.current) &&
+            (!claim || m.runId !== claim.runId || m.seq >= claim.minSeq),
         );
-        const waitingForInput = run?.status === "waiting_input" || activeRuns.some(active => active.status === "waiting_input");
-        const stillWorking = isRunWorking(run?.status) || activeRuns.some(active => isRunWorking(active.status));
+        const waitingForInput =
+          run?.status === "waiting_input" ||
+          activeRuns.some((active) => active.status === "waiting_input");
+        const stillWorking =
+          checkingGroup ||
+          isRunWorking(run?.status) ||
+          activeRuns.some((active) => isRunWorking(active.status));
         // In a group one member can fail while another answers; stop only when nobody did.
         if ((run?.status === "failed" || run?.status === "cancelled") && (!group || (!stillWorking && !spoke && !messages.length))) {
           stopWithError(run.error
@@ -553,7 +736,7 @@ export function VoiceConversation({ pickup, reveal = 0, hidden = false, closing 
             !spoke && !waitingForInput && snapshot.cursor >= sent.seq) {
           // The live projections in this snapshot can be rewritten by model retries.
           // Only synthesize a short, already committed text reply before the run ends.
-          const first = messages.find(message => !message.id.startsWith("progress:") && !message.id.startsWith("subagent:"));
+          const first = messages[0];
           const text = first?.blocks.every(block => block.kind === "text")
             ? speakable(speechFromBlocks(first.blocks)) : "";
           const [clip, ...rest] = toUtterances(text, { maxChars: 160 });
@@ -569,8 +752,15 @@ export function VoiceConversation({ pickup, reveal = 0, hidden = false, closing 
         }
         if (group) {
           // Read each member's answer as soon as its own turn ends, in that member's voice.
-          const ready = finishedGroupReplies(snapshot.messages, runIds, seen.current, workingRunIds([run, ...activeRuns]));
-          ready.forEach(m => { seen.current.add(m.id); });
+          const ready = finishedGroupReplies(
+            messages,
+            runIds,
+            seen.current,
+            workingRunIds([run, ...activeRuns]),
+          );
+          ready.forEach((m) => {
+            seen.current.add(m.id);
+          });
           for (const part of groupRepliesBySpeaker(ready)) {
             showMember(group.members.find(member => member.botId === part.botId));
             failureMessage = t`Could not play the reply. You can read it in the chat.`;
@@ -586,9 +776,29 @@ export function VoiceConversation({ pickup, reveal = 0, hidden = false, closing 
             if (native && localReplies) void listen(true);
           }
         }
-        if (snapshot.cursor >= sent.seq && (waitingForInput || (!stillWorking && (run?.status === "completed" || messages.length || spoke)))) {
-          messages.forEach(m => { seen.current.add(m.id); });
-          const text = group ? "" : messages.map(m => speechFromBlocks(m.blocks)).filter(Boolean).join("\n\n");
+        // Stop removes the run from the snapshot. Only retire an empty turn once
+        // this snapshot actually contains our accepted message or completion.
+        const finished =
+          run?.status === "completed" ||
+          (snapshot.lastCompletedUserRunId && runIds.has(snapshot.lastCompletedUserRunId)) ||
+          (!run &&
+            !activeRuns.length &&
+            sent.messageId &&
+            snapshot.messages.some((m) => m.id === sent.messageId));
+        if (
+          (group ? snapshot.cursor >= groupCursor : snapshot.cursor >= sent.seq) &&
+          !checkingGroup &&
+          (waitingForInput || (!stillWorking && (finished || messages.length || spoke)))
+        ) {
+          messages.forEach((m) => {
+            seen.current.add(m.id);
+          });
+          const text = group
+            ? ""
+            : messages
+                .map((m) => speechFromBlocks(m.blocks))
+                .filter(Boolean)
+                .join("\n\n");
           failureMessage = t`Could not play the reply. You can read it in the chat.`;
           // The Mico hung up (end_call): read its farewell and close, as a call does.
           const farewell = messages.flatMap(m => m.blocks).find(b => b.kind === "voice_call");
@@ -598,14 +808,7 @@ export function VoiceConversation({ pickup, reveal = 0, hidden = false, closing 
           if (own === generation.current) { setCaption(""); setLevel(0); await listen(); }
           return;
         }
-        if (!durableReply) await new Promise<void>(resolve => {
-          const timer = setTimeout(() => wakeSnapshot?.(), 250);
-          wakeSnapshot = () => {
-            clearTimeout(timer);
-            wakeSnapshot = undefined;
-            resolve();
-          };
-        });
+        if (!durableReply) await waitForSnapshot();
       }
       if (alive.current && own === generation.current) stopWithError(failureMessage);
     } catch { if (alive.current && own === generation.current) stopWithError(failureMessage); }
@@ -616,7 +819,7 @@ export function VoiceConversation({ pickup, reveal = 0, hidden = false, closing 
     }
   }
   async function start() {
-    if (!alive.current) return;
+    if (!alive.current || wantsLive.current) return;
     const own = ++generation.current;
     retries.current = 0;
     setError(null); setPhase("starting"); endCall();
@@ -630,31 +833,73 @@ export function VoiceConversation({ pickup, reveal = 0, hidden = false, closing 
     } catch { if (alive.current && own === generation.current) stopWithError(t`Could not open this chat for voice. Try again.`); }
   }
   async function prepare() {
-    if (!native || preparing.current) return;
-    preparing.current = true;
+    if (!native || !alive.current || wantsLive.current || preparationTimer.current !== undefined)
+      return;
+    const own = ++generation.current;
     setPhase("preparing"); setError(null);
-    preparationTimer.current = setInterval(() => void refresh().catch(() => {}), 1000);
+    const timer = setInterval(() => void refresh(own).catch(() => {}), 1000);
+    preparationTimer.current = timer;
     try {
-      if (networkDictation && localReplies && native.prepareModel) await native.prepareModel("tts");
-      else if (!localReplies && native.prepareModel) await native.prepareModel("asr");
-      else await native.prepare();
-      await refresh();
-      if (alive.current) await start();
+      // Returning to standard voice can reuse a download, never its previous permission to listen.
+      preparing.current ??= (
+        networkDictation && localReplies && native.prepareModel
+          ? native.prepareModel("tts")
+          : !localReplies && native.prepareModel
+            ? native.prepareModel("asr")
+            : native.prepare()
+      ).finally(() => {
+        preparing.current = null;
+      });
+      await preparing.current;
+      if (!currentStandard(own)) return;
+      await refresh(own);
+      if (currentStandard(own)) await start();
+    } catch {
+      if (currentStandard(own)) stopWithError(t`Could not prepare local voice. Try again.`);
+    } finally {
+      if (preparationTimer.current === timer) stopPreparationPolling();
     }
-    catch { if (alive.current) stopWithError(t`Could not prepare local voice. Try again.`); }
-    finally { clearInterval(preparationTimer.current); preparationTimer.current = undefined; preparing.current = false; }
   }
   // While live (or connecting to it) nothing on this PC is needed.
   const waitingForStatus = !group && !realtime;
-  const retryLive = liveChosen && realtime?.qwen && phase === "ready" && hint ? () => void startLive() : undefined;
+  const retryLive = liveChosen && phase === "ready" && hint ? () => void startLive() : undefined;
   const turnBased = !retryLive && !waitingForStatus && !isLive && !(wantsLive.current && phase === "starting");
   const needsModels = turnBased && Boolean(native && !modelsReady(model));
   const canStart = native ? modelsReady(model) : canCapture;
   const download = localReplies ? model : model?.models?.asr ?? model;
   const listening = phase === "listening" && !muted;
   const audible = listening || phase === "speaking";
-  function toggleMute() { mute.current = !mute.current; setMuted(mute.current); if (live.current) { live.current.setMuted(mute.current); return; } if (retryLive || waitingForStatus || (wantsLive.current && phase === "starting")) return; silence(); if (!mute.current) void listen(); }
-  const status = phase === "listening" ? (muted ? t`Microphone off` : t`Listening`) : phase === "speaking" ? t`Speaking` : phase === "thinking" ? t`Thinking` : phase === "preparing" ? t`Preparing local voice…` : phase === "starting" ? t`Starting voice…` : t`Voice`;
+  function toggleMute() {
+    mute.current = !mute.current;
+    setMuted(mute.current);
+    if (live.current) {
+      live.current.setMuted(mute.current);
+      return;
+    }
+    if (
+      !enabled.current ||
+      retryLive ||
+      waitingForStatus ||
+      (wantsLive.current && phase === "starting")
+    )
+      return;
+    silence();
+    if (!mute.current) void listen();
+  }
+  const status =
+    phase === "listening"
+      ? muted
+        ? t`Microphone off`
+        : t`Listening`
+      : phase === "speaking"
+        ? t`Speaking`
+        : phase === "thinking"
+          ? t`Thinking`
+          : phase === "preparing"
+            ? t`Preparing local voice…`
+            : phase === "starting"
+              ? t`Starting voice…`
+              : t`Voice`;
   const downloaded = download?.total ? Math.min(1, (download.downloaded ?? 0) / download.total) : 0;
   const note = needsModels && phase !== "preparing"
     ? (localReplies ? t`Parakeet and Supertonic 3. Download once, then process audio on this computer without credits.` : t`Download Parakeet to transcribe on this computer.`)

@@ -4,6 +4,8 @@ import android.app.*;
 import android.content.*;
 import android.content.pm.PackageManager;
 import android.net.Uri;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
@@ -27,6 +29,7 @@ public final class NativePush {
   public static final String CLICK="com.mycellios.android.NOTIFICATION", URL="notificationUrl", OWNER="notificationOwner";
   private static final String CHANNEL="mico-activity", RPC="https://www.mycellios.com/agent/rpc/notifications/registerAndroidPush";
   private static final String THREAD_TAG = "mico-thread:";
+  private static final int MAX_AVATARS = 128; // Keep equal to MAX_ICONS in the web app.
   private static final String SUMMARY_TAG = "mico-summary:";
   private static final String READ_SEQUENCE = "mycellios.readSequence";
   private static final long READ_WINDOW_MS = 10 * 60_000;
@@ -66,6 +69,7 @@ public final class NativePush {
     }
   }
   public static synchronized long begin(Context c,String owner){
+    clearAvatars(c);
     long epoch=prefs(c).getLong("epoch",0)+1;
     if (!owner.equals(owner(c))) {
       PENDING.clear();
@@ -74,7 +78,44 @@ public final class NativePush {
     }
     prefs(c).edit().putLong("epoch",epoch).remove("owner").commit(); return epoch;
   }
+  private static File avatarDirectory(Context c) {
+    return new File(c.getCacheDir(), "notification-avatars-v1");
+  }
+
+  private static void clearAvatars(Context c) {
+    File[] files = avatarDirectory(c).listFiles();
+    if (files != null) for (File file : files) file.delete();
+  }
+
+  static synchronized void saveAvatar(Context c, JSONObject msg) {
+    String account = msg.optString("accountId");
+    long generation = msg.optLong("epoch", -1);
+    if (!account.equals(owner(c)) || generation != epoch(c) || !prefs(c).getBoolean("preview", false)) return;
+    String key = NotificationPolicy.avatarKey(account, generation, msg.optString("spaceId"),
+        msg.optString("botId"), msg.optString("avatarVersion"));
+    String png = msg.optString("png");
+    if (key == null || png.length() > 65536 ||
+        !png.startsWith("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGAAAABg")) return;
+    try {
+      byte[] bytes = Base64.getDecoder().decode(png.substring("data:image/png;base64,".length()));
+      Bitmap bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.length);
+      if (bitmap == null || bitmap.getWidth() != 96 || bitmap.getHeight() != 96) return;
+      File directory = avatarDirectory(c);
+      if (!directory.isDirectory() && !directory.mkdir()) return;
+      File destination = new File(directory, key);
+      try (FileOutputStream stream = new FileOutputStream(destination)) {
+        bitmap.compress(Bitmap.CompressFormat.PNG, 100, stream);
+      }
+      File[] files = directory.listFiles();
+      if (files != null && files.length > MAX_AVATARS) {
+        Arrays.sort(files, Comparator.comparingLong(File::lastModified));
+        for (int i = 0; i < files.length - MAX_AVATARS; i++) files[i].delete();
+      }
+    } catch (IOException | RuntimeException ignored) { /* Optional local artwork. */ }
+  }
+
   public static synchronized void clear(Context c){
+    clearAvatars(c);
     PENDING.clear();
     prefs(c).edit().putLong("epoch",prefs(c).getLong("epoch",0)+1).remove("owner").remove("receipts").remove("requests").remove("closedRequests").remove("reads").commit();
     c.getSystemService(NotificationManager.class).cancelAll();
@@ -82,6 +123,7 @@ public final class NativePush {
     if(configured()) { FirebaseMessaging.getInstance().setAutoInitEnabled(false); FirebaseMessaging.getInstance().deleteToken(); }
   }
   public static synchronized void preferences(Context c,JSONObject value){
+    if (!value.optBoolean("preview", false)) clearAvatars(c);
     long until=NotificationPolicy.pauseUntil(value.optLong("mutedUntil",0),System.currentTimeMillis());
     prefs(c).edit().putBoolean("preview",value.optBoolean("preview",false)).putBoolean("sound",value.optBoolean("sound",true))
       .putBoolean("attention",value.optBoolean("attentionOnly",false)).putLong("mutedUntil",until).commit();
@@ -155,6 +197,14 @@ public final class NativePush {
         .setContentText(body).setStyle(new NotificationCompat.BigTextStyle().bigText(body))
         .setContentIntent(click).setAutoCancel(true).setOnlyAlertOnce(true)
         .setVisibility(Notification.VISIBILITY_PRIVATE).addExtras(metadata);
+      String key = NotificationPolicy.previewKey(data, owner(c), epoch(c), preview && !test);
+      if (key != null) {
+        File file = new File(avatarDirectory(c), key);
+        if (file.isFile()) {
+          Bitmap icon = BitmapFactory.decodeFile(file.getPath());
+          if (icon != null) notice.setLargeIcon(icon);
+        }
+      }
       if (!prefs.getBoolean("sound", true)) notice.setSilent(true);
       if (group != null) notice.setGroup(group).setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_CHILDREN);
       manager.cancel(thread.hashCode()); // Remove the untagged notice from an older app version.

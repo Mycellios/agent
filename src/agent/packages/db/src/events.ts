@@ -75,7 +75,7 @@ import { IsolationError } from "./scope.js";
 import { withTransactionRetry } from "./transaction-retry.js";
 import {
   admitMicoScriptRun, findMicoScriptDelivery, lockMicoScriptCredential, MICO_SCRIPT_DELIVERY_NONCE,
-  currentMicoScriptQuestion,
+  currentMicoScriptQuestion, isOrdinaryMicoScriptQuestion,
   type MicoScriptCredentialScope,
 } from "./mico-script-deliveries.js";
 
@@ -290,7 +290,7 @@ function resumeChoiceLabel(
  * attempt gets just the answer. A background run's prompt never reaches the thread, so it keeps
  * its instructions and every earlier answer; otherwise the resumed attempt forgets them.
  */
-function resumePrompt(
+export function resumePrompt(
   run: { trigger: string; task?: { prompt: string } | null },
   question: string,
   answer: string,
@@ -314,7 +314,11 @@ export interface PauseRunForTakeover {
   computerId: string;
 }
 
+export const gymBot = "cmwt9a3hchxohy4v0wsr14hsx";
+
 export interface AnswerRunInput {
+  /** Set only by the authenticated main-chat handlers, never copied from an RPC body. */
+  nativeAnswer?: "card" | "composer";
   spaceId: string;
   threadId: string;
   runId: string;
@@ -906,6 +910,11 @@ async function commitAnswerRunInput(
       checkpoint: true,
       trigger: true,
       sourceMessageId: true,
+      ...(input.nativeAnswer ? {
+        requestedByUserId: true, routineId: true,
+        thread: { select: { userId: true, spaceId: true, botId: true, memberUserId: true,
+          deleteAfter: true, groupId: true, taskBotId: true, externalConversationId: true } },
+      } : {}),
       task: { select: { prompt: true } },
     },
   });
@@ -1313,13 +1322,24 @@ async function commitAnswerRunInput(
       : block,
   );
   await tx.message.update({ where: { id: message.id }, data: { blocks } });
+  // Only this transaction attests the answering surface. A script can share the owner's user ID.
+  const thread = run.thread;
+  const gymAnswer = run.botId === gymBot && input.nativeAnswer && !input.script && !input.autoStart &&
+    !input.dismiss && !input.clientNonce && !modelSwitch && !run.routineId && !run.requestedByUserId &&
+    run.sourceMessageId && run.trigger === "webhook" &&
+    run.userId === input.answeredByUserId && thread?.userId === run.userId &&
+    thread.spaceId === input.spaceId && thread.botId === gymBot && !thread.memberUserId &&
+    !thread.deleteAfter && !thread.groupId && !thread.taskBotId && !thread.externalConversationId &&
+    (input.nativeAnswer === "composer" ? Boolean(input.answerMessageId) : !input.answerMessageId) &&
+    isOrdinaryMicoScriptQuestion(pendingAsk) && !pendingAsk.media && !pendingAsk.appLaunch &&
+    !pendingAsk.connector ? input.nativeAnswer : undefined;
   const updated = await appendEventInTransaction(tx, {
     spaceId: input.spaceId,
     threadId: input.threadId,
     botId: run.botId,
     type: "thread.message.updated",
     runId: input.runId,
-    payload: { messageId: message.id, role: "bot", blocks },
+    payload: { messageId: message.id, role: "bot", blocks, ...(gymAnswer ? { gymAnswer } : {}) },
   });
   return {
     threadId: updated.threadId,
@@ -1466,6 +1486,7 @@ export async function answerWaitingRunWithTextInTransaction(
     answer: string;
     beforeMessageSeq?: number;
     answerMessageId?: string;
+    nativeAnswer?: "composer";
     /** Explicit reaction target; composer replies must pass the latest-message check. */
     messageId?: string;
   },
@@ -2540,6 +2561,11 @@ function mapProductEvent(event: {
   runId: string | null;
   createdAt: Date;
 }): ProductEvent {
+  let payload = event.payload as Record<string, unknown>;
+  if (event.type === "thread.message.updated" && payload?.gymAnswer) {
+    payload = { ...payload };
+    delete payload.gymAnswer;
+  }
   return {
     id: event.id,
     spaceId: event.spaceId,
@@ -2549,7 +2575,7 @@ function mapProductEvent(event: {
     type: event.type as ProductEvent["type"],
     runId: event.runId ?? undefined,
     createdAt: event.createdAt.toISOString(),
-    payload: event.payload as Record<string, unknown>,
+    payload,
   };
 }
 

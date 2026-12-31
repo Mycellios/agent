@@ -1,5 +1,14 @@
-import { expect, test } from "@playwright/test";
-import { captureScreenshot, completeOnboarding, openUserSettings, rpc, signup } from "./helpers";
+import type { ThreadSnapshot } from "@mycellios/contracts";
+import { expect, type Page, test } from "@playwright/test";
+import {
+  activeBotId,
+  captureScreenshot,
+  completeOnboarding,
+  createNamedBot,
+  openUserSettings,
+  rpc,
+  signup,
+} from "./helpers";
 
 test.use({
   launchOptions: {
@@ -92,6 +101,21 @@ test("mobile voice composer keeps editable dictation and playable audio until Se
   expect(transcriptions).toHaveLength(2);
 });
 
+async function openVoiceServices(page: Page) {
+  const userSettings = await openUserSettings(page, "voice");
+  await userSettings.getByText("Connected voice services", { exact: true }).click();
+  const providers = userSettings.getByTestId("voice-settings");
+  await expect(providers).toBeVisible();
+  return providers;
+}
+
+async function callAction(page: Page, label: "Call" | "Open call") {
+  await page.getByRole("button", { name: "Chat tools", exact: true }).click();
+  const action = page.getByTestId("chat-tools-panel").getByTestId("call-button");
+  await expect(action).toHaveAccessibleName(label);
+  return action;
+}
+
 test("voice settings hide self-hosted speech when the deployment omits it", async ({
   page,
 }, testInfo) => {
@@ -105,15 +129,24 @@ test("voice settings hide self-hosted speech when the deployment omits it", asyn
     body.json = body.json.filter((entry) => entry.id !== "openai-compatible");
     await route.fulfill({ response, json: body });
   });
-  await openUserSettings(page, "voice");
-  const settings = page.getByTestId("voice-settings");
+  const settings = await openVoiceServices(page);
   await expect(settings.getByRole("option", { name: /ElevenLabs/ })).toHaveCount(1);
   await expect(settings.getByRole("option", { name: /Self-hosted/ })).toHaveCount(0);
   await expect(settings.getByLabel("Server URL", { exact: true })).toHaveCount(0);
   await captureScreenshot(page, testInfo, "voice-settings-cloud-providers");
 });
 
-test("voice settings connect a key, speak a reply, and open a call", async ({ page }, testInfo) => {
+async function connectScriptedVoice(page: Page) {
+  await page.getByLabel("Provider", { exact: true }).selectOption({ label: "Scripted" });
+  const apiKeyInput = page.getByPlaceholder(/Paste your API key/);
+  await expect(apiKeyInput).toHaveAttribute("autocomplete", "new-password");
+  await apiKeyInput.fill("fake-scripted-voice-key");
+  await page.getByRole("button", { name: "Connect", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Replace key" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Disconnect", exact: true })).toBeVisible();
+}
+
+test("voice settings connect a key, open a call and disconnect", async ({ page }, testInfo) => {
   await page.addInitScript(() => {
     Object.defineProperty(window, "SpeechRecognition", { value: undefined });
     Object.defineProperty(window, "webkitSpeechRecognition", { value: undefined });
@@ -126,29 +159,24 @@ test("voice settings connect a key, speak a reply, and open a call", async ({ pa
   await expect(
     page.getByTestId("composer-bar").getByRole("button", { name: "Dictate message", exact: true }),
   ).toHaveCount(1);
-  await expect(page.getByTestId("call-button")).toHaveAccessibleName("Call");
   await captureScreenshot(page, testInfo, "voice-composer");
-  await page.getByTestId("call-button").click();
-  await expect(page.getByTestId("voice-settings")).toBeVisible();
-  await expect(page.getByLabel("API key", { exact: true })).toBeVisible();
-  await captureScreenshot(page, testInfo, "voice-settings");
-  await page.getByRole("button", { name: "Close voice settings" }).click();
-  await expect(page.getByTestId("voice-settings")).toHaveCount(0);
+  // No provider yet. The call action opens device voice without a paid connection.
+  await (await callAction(page, "Call")).click();
+  const device = page.getByRole("dialog", { name: "Voice conversation" });
+  await expect(device).toBeVisible();
+  await captureScreenshot(page, testInfo, "device-voice");
+  await device.getByRole("button", { name: "End voice conversation" }).click();
+  await expect(device).toBeHidden();
 
   const preparedOff = await rpc<{ ready: boolean }>(page, "voice/prepare", {
     text: "Hello there.",
   });
   expect(preparedOff.ready).toBe(false);
 
-  await openUserSettings(page, "voice");
-  await expect(page.getByTestId("voice-settings")).toBeVisible();
-  await page.getByLabel("Provider", { exact: true }).selectOption({ label: "Scripted" });
-  const apiKeyInput = page.getByPlaceholder(/Paste your API key/);
-  await expect(apiKeyInput).toHaveAttribute("autocomplete", "new-password");
-  await apiKeyInput.fill("fake-scripted-voice-key");
-  await page.getByRole("button", { name: "Connect", exact: true }).click();
-  await expect(page.getByRole("button", { name: "Replace key" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Disconnect", exact: true })).toBeVisible();
+  const services = await openVoiceServices(page);
+  await expect(services.getByLabel("API key", { exact: true })).toBeVisible();
+  await captureScreenshot(page, testInfo, "voice-settings");
+  await connectScriptedVoice(page);
   await captureScreenshot(page, testInfo, "voice-settings-connected");
 
   const spoken = page.waitForResponse(
@@ -168,39 +196,12 @@ test("voice settings connect a key, speak a reply, and open a call", async ({ pa
 
   await page.getByRole("button", { name: "Close voice settings" }).click();
 
-  const composer = page.getByPlaceholder(/Message/);
-  await composer.fill("say hello");
-  await page.keyboard.press("Enter");
-  // A reply can render more than one text bubble; speak the latest one.
-  const speakReply = page.getByRole("button", { name: "Speak this reply" }).last();
-  await expect(speakReply).toBeVisible({
-    timeout: 30_000,
-  });
-
-  const replySpoken = page.waitForResponse(
-    (response) => response.url().includes("/api/voice/speak") && response.ok(),
-  );
-  await speakReply.click();
-  await replySpoken;
-
-  await page.route("**/api/voice/speak", (route) =>
-    route.fulfill({
-      status: 402,
-      contentType: "application/json",
-      body: JSON.stringify({ error: "Insufficient credit", code: "VOICE_OUT_OF_CREDIT" }),
-    }),
-  );
-  await speakReply.click();
-  await expect(page.getByText("Your voice provider is out of credit.")).toBeVisible();
-  await captureScreenshot(page, testInfo, "read-aloud-out-of-credit");
-  await page.unroute("**/api/voice/speak");
-
-  await openUserSettings(page, "voice");
+  await openVoiceServices(page);
   await expect(page.getByRole("button", { name: "Replace key" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Disconnect", exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Close voice settings" }).click();
 
-  await page.getByTestId("call-button").click();
+  await (await callAction(page, "Call")).click();
   await expect(page.getByTestId("call-view")).toBeVisible();
   await expect(page.getByTestId("call-view").getByText("Calling…")).toBeVisible();
   await expect(page.getByRole("button", { name: "Hang up" })).toBeVisible();
@@ -209,7 +210,8 @@ test("voice settings connect a key, speak a reply, and open a call", async ({ pa
   await captureScreenshot(page, testInfo, "voice-call");
   await page.getByRole("button", { name: "Minimize call" }).click();
   await expect(page.getByTestId("call-view")).toHaveCount(0);
-  await expect(page.getByTestId("call-button")).toHaveAccessibleName("Open call");
+  await callAction(page, "Open call");
+  await page.getByTestId("chat-tools-panel").getByRole("button", { name: "Close tools" }).click();
   await captureScreenshot(page, testInfo, "call-minimized");
   await page.getByTestId("call-return-bar").click();
   await expect(page.getByTestId("call-view")).toBeVisible();
@@ -217,8 +219,6 @@ test("voice settings connect a key, speak a reply, and open a call", async ({ pa
   await expect(page.getByTestId("call-view")).toHaveCount(0);
   await expect(page.getByTestId("call-return-bar")).toHaveCount(0);
 
-  // The out-of-credit toast sits over the mic; let it close so the press reaches the mic.
-  await expect(page.getByText("Your voice provider is out of credit.")).toHaveCount(0);
   const mic = page.getByRole("button", { name: "Dictate message", exact: true });
   await mic.click();
   await expect(page.getByTestId("composer-voice-strip")).toBeVisible();
@@ -226,8 +226,7 @@ test("voice settings connect a key, speak a reply, and open a call", async ({ pa
   await page.getByRole("button", { name: "Discard recording" }).click();
   await expect(page.getByTestId("composer-voice-strip")).toHaveCount(0);
 
-  await openUserSettings(page, "voice");
-  const settings = page.getByTestId("voice-settings");
+  const settings = await openVoiceServices(page);
   await settings.getByPlaceholder(/Paste a replacement key/).fill("leftover-voice-key");
   await settings.getByRole("button", { name: "Disconnect", exact: true }).click();
   await expect(settings.getByRole("button", { name: "Disconnect", exact: true })).toHaveCount(0);
@@ -238,13 +237,193 @@ test("voice settings connect a key, speak a reply, and open a call", async ({ pa
   );
 });
 
+test("a group speaks the reply to its confirmed voice message", async ({ page }, testInfo) => {
+  await page.addInitScript(() => {
+    // Only the two device APIs are simulated. Send, subscribe and read use the real group.
+    Object.defineProperty(window, "SpeechRecognition", {
+      value: class {
+        onstart?: () => void;
+        onresult?: (event: unknown) => void;
+        heard = () => {
+          this.onresult?.({
+            resultIndex: 0,
+            results: [{ isFinal: true, 0: { transcript: "Remember the review is on Tuesday." } }],
+          });
+        };
+        start() {
+          document.documentElement.dataset.listening = "yes";
+          window.addEventListener("voice-input", this.heard);
+          this.onstart?.();
+        }
+        abort() {
+          delete document.documentElement.dataset.listening;
+          window.removeEventListener("voice-input", this.heard);
+        }
+      },
+    });
+    Object.defineProperty(window, "SpeechSynthesisUtterance", {
+      value: class {
+        constructor(public text: string) {}
+      },
+    });
+    Object.defineProperty(window, "speechSynthesis", {
+      value: {
+        getVoices: () => [{ localService: true, lang: "en-US", voiceURI: "installed" }],
+        speak: (utterance: { text: string; onend: (event: { charIndex: number }) => void }) => {
+          const data = document.documentElement.dataset;
+          data.spoken = (data.spoken ?? "") + utterance.text;
+          utterance.onend({ charIndex: utterance.text.length });
+        },
+        cancel: () => {},
+      },
+    });
+  });
+  await signup(page, `group-turn-${Date.now()}@mycellios.test`, "password12", "Group Voice");
+  await completeOnboarding(page);
+  await page.goto("/app");
+  await page.waitForURL(/\/app\/[^/]+$/);
+  const lead = await createNamedBot(page, "Note taker");
+  const second = await createNamedBot(page, "Reviewer");
+  const group = await rpc<{ id: string }>(page, "groups/create", {
+    name: "Team",
+    botIds: [lead, second],
+    leadBotId: lead,
+  });
+  await page.goto(`/app/g/${group.id}`);
+  await page.getByRole("button", { name: "Start voice conversation" }).click();
+  const voice = page.getByRole("dialog", { name: "Voice conversation" });
+  const device = page.locator("html");
+  await expect(device).toHaveAttribute("data-listening", "yes");
+  const accepted = page.waitForResponse("**/rpc/threads/send");
+  await page.evaluate(() => window.dispatchEvent(new Event("voice-input")));
+  const response = await accepted;
+  expect(response.ok()).toBe(true);
+  const { messageId, runId } = (await response.json()).json;
+  await expect(device).toHaveAttribute("data-spoken", /noted.*memory/i);
+  await expect(voice.getByText("Listening", { exact: true })).toBeVisible();
+  await expect(voice.getByRole("alert")).toHaveCount(0);
+  const { messages } = await rpc<ThreadSnapshot>(page, "threads/get", { groupId: group.id });
+  expect(messages.filter((m) => m.role === "user")).toMatchObject([{ id: messageId, runId }]);
+  expect(messages).toContainEqual(expect.objectContaining({ runId, botId: lead, role: "bot" }));
+  await captureScreenshot(page, testInfo, "group-voice-answered");
+  await voice.getByRole("button", { name: "End voice conversation" }).click();
+  await expect(voice).toHaveCount(0);
+  await expect(device).not.toHaveAttribute("data-listening");
+});
+
+async function askForReply(page: Page, touch = false) {
+  const composer = page.getByRole("combobox", { name: /^Message/ });
+  await composer.fill("say hello");
+  if (touch) await page.getByRole("button", { name: "Send", exact: true }).tap();
+  else await composer.press("Enter");
+  const reply = page
+    .getByTestId("transcript")
+    .locator('[data-message-role="bot"]')
+    .filter({
+      hasText: /done\. i handled/i,
+    })
+    .last();
+  await expect(reply).toBeVisible({ timeout: 30_000 });
+  return reply;
+}
+
+test.describe("device read aloud", () => {
+  test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } });
+
+  test("a phone can stop reading a reply without sending it to a provider", async ({
+    page,
+  }, testInfo) => {
+    await page.addInitScript(() => {
+      Object.defineProperty(window, "SpeechSynthesisUtterance", {
+        value: class {
+          constructor(public text: string) {}
+        },
+      });
+      Object.defineProperty(window, "speechSynthesis", {
+        value: {
+          getVoices: () => [{ localService: true, lang: "en-US", voiceURI: "installed" }],
+          speak: (utterance: { text: string }) => {
+            document.documentElement.dataset.reading = utterance.text;
+          },
+          cancel: () => {
+            delete document.documentElement.dataset.reading;
+          },
+        },
+      });
+    });
+    const uploads: string[] = [];
+    page.on("request", (request) => {
+      const path = new URL(request.url()).pathname;
+      if (/\/(rpc\/voice\/prepare|api\/voice\/speak)$/.test(path)) uploads.push(path);
+    });
+    await signup(page, `voice-device-${Date.now()}@mycellios.test`, "password12", "Voice Device");
+    await completeOnboarding(page);
+    const reply = await askForReply(page, true);
+    const actions = reply.getByRole("button", { name: "Message actions" });
+    await actions.press("Enter");
+    const sheet = page.getByRole("dialog", { name: "Message actions" });
+    const read = sheet.getByRole("button", { name: "Speak this reply" });
+    await expect(read).toBeVisible();
+    await captureScreenshot(page, testInfo, "device-read-actions");
+    await read.tap();
+    await expect(page.locator("html")).toHaveAttribute("data-reading", /done\. i handled/i);
+    const stop = page.getByTestId("stop-reading");
+    await expect(stop).toHaveAccessibleName("Stop speaking");
+    expect((await stop.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    await captureScreenshot(page, testInfo, "device-read-stop");
+    await stop.tap();
+    await expect(stop).toBeHidden();
+    await expect(page.locator("html")).not.toHaveAttribute("data-reading");
+    expect(uploads).toEqual([]);
+  });
+});
+
+test("read a reply aloud and report when the provider runs out of credit", async ({
+  page,
+}, testInfo) => {
+  const stamp = Date.now();
+  await signup(page, `voice-reply-${stamp}@mycellios.test`, "password12", `Voice Reply ${stamp}`);
+  await completeOnboarding(page);
+  await openVoiceServices(page);
+  await connectScriptedVoice(page);
+  await page.getByRole("button", { name: "Close voice settings" }).click();
+  const reply = await askForReply(page);
+  const more = reply.getByRole("button", { name: "More", exact: true });
+  const speakReply = page.getByRole("menuitem", { name: "Speak this reply" });
+  await more.press("Enter");
+  await expect(speakReply).toHaveAccessibleDescription(/provider.*may charge/);
+  await speakReply.focus();
+  await expect(speakReply).toBeFocused();
+  await captureScreenshot(page, testInfo, "read-aloud-provider-keyboard");
+
+  const replySpoken = page.waitForResponse(
+    (response) => response.url().includes("/api/voice/speak") && response.ok(),
+  );
+  await speakReply.press("Enter");
+  expect((await replySpoken).request().postDataJSON()).toMatchObject({ botId: activeBotId(page) });
+  await expect(page.getByTestId("stop-reading")).toBeHidden();
+  await expect(more).toBeFocused();
+
+  await page.route("**/api/voice/speak", (route) =>
+    route.fulfill({
+      status: 402,
+      contentType: "application/json",
+      body: JSON.stringify({ error: "Insufficient credit", code: "VOICE_OUT_OF_CREDIT" }),
+    }),
+  );
+  await more.click();
+  await speakReply.click();
+  await expect(page.getByText("Your voice provider is out of credit.")).toBeVisible();
+  await captureScreenshot(page, testInfo, "read-aloud-out-of-credit");
+  await page.unroute("**/api/voice/speak");
+});
+
 test("voice settings take a self-hosted speech server by URL", async ({ page }, testInfo) => {
   const stamp = Date.now();
   await signup(page, `voice-local-${stamp}@mycellios.test`, "password12", `Voice Local ${stamp}`);
   await completeOnboarding(page);
 
-  await openUserSettings(page, "voice");
-  const settings = page.getByTestId("voice-settings");
+  const settings = await openVoiceServices(page);
   await expect(settings).toBeVisible();
   const providerSelect = settings.getByLabel("Provider", { exact: true });
   await expect(providerSelect).toBeVisible();
@@ -269,6 +448,6 @@ test("voice settings take a self-hosted speech server by URL", async ({ page }, 
     settings.getByText("Couldn't reach the speech server at http://127.0.0.1:9."),
   ).toBeVisible();
 
-  const credentials = await rpc<unknown[]>(page, "voice/credentials");
+  const credentials = await rpc<unknown[]>(page, "voice/credentials", {});
   expect(credentials).toEqual([]);
 });

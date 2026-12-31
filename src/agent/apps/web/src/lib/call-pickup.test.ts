@@ -65,3 +65,19 @@ it.each([true, false])("bounds an unanswered microphone probe and releases all l
   await Promise.resolve();
   expect(stop).toHaveBeenCalledTimes(2);
 });
+
+it.each(["NotAllowedError", "SecurityError"])(
+  "returns a confirmed microphone refusal (%s)",
+  async (name) => {
+    const getUserMedia = vi.fn().mockRejectedValue(new DOMException("Blocked", name));
+    vi.stubGlobal("navigator", { mediaDevices: { getUserMedia } });
+    await expect(pickUp(new AbortController().signal, { ring: false })).resolves.toBe("denied");
+    expect(getUserMedia).toHaveBeenCalledOnce();
+  },
+);
+
+it("allows the selected transport to recover a temporary device fault", async () => {
+  const getUserMedia = vi.fn().mockRejectedValue(new DOMException("In use", "NotReadableError"));
+  vi.stubGlobal("navigator", { mediaDevices: { getUserMedia } });
+  await expect(pickUp(new AbortController().signal, { ring: false })).resolves.toBeUndefined();
+});

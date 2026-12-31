@@ -12,9 +12,9 @@ let installed: NativePort | undefined;
 export function isAndroidHost(): boolean {
   return typeof window !== "undefined" && typeof window.MycelliosNative?.postMessage === "function";
 }
-export type AndroidNotificationStatus = { supported: boolean; configured: boolean; permission: "default" | "denied" | "granted"; registered: boolean };
+export type AndroidNotificationStatus = { supported: boolean; configured: boolean; permission: "default" | "denied" | "granted"; registered: boolean; epoch?: number };
 /** Tokens/cookies stay in native code; web receives only status or a bounded error. */
-export function androidNotificationRequest(type: "status" | "enable" | "refresh" | "clear" | "settings" | "test" | "preferences", values: { accountId?: string; preview?: boolean; sound?: boolean; attentionOnly?: boolean; mutedUntil?: number } = {}): Promise<AndroidNotificationStatus> {
+export function androidNotificationRequest(type: "status" | "enable" | "refresh" | "clear" | "settings" | "test" | "preferences" | "avatar", values: { epoch?: number; spaceId?: string; botId?: string; avatarVersion?: string; png?: string; accountId?: string; preview?: boolean; sound?: boolean; attentionOnly?: boolean; mutedUntil?: number } = {}): Promise<AndroidNotificationStatus> {
   if (!isAndroidHost()) return Promise.reject(new Error("Open the native Android app to continue."));
   installAndroidHost();
   const id = crypto.randomUUID();
@@ -30,7 +30,7 @@ export function androidNotificationRequest(type: "status" | "enable" | "refresh"
         if (["status", "enable", "refresh"].includes(type)) {
           if (!status || typeof status.supported !== "boolean" || typeof status.configured !== "boolean" ||
             typeof status.registered !== "boolean" || !["default", "denied", "granted"].includes(status.permission)) throw new Error();
-          resolve({ supported: status.supported, configured: status.configured, registered: status.registered, permission: status.permission });
+          resolve({ supported: status.supported, configured: status.configured, registered: status.registered, permission: status.permission, ...(Number.isSafeInteger(status.epoch) ? { epoch: status.epoch } : {}) });
         } else resolve({} as AndroidNotificationStatus);
       }
       catch { reject(new Error("Android returned an invalid notification status.")); }

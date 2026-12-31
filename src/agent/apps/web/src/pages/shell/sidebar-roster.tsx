@@ -776,6 +776,7 @@ export function SidebarRoster({
                   <Fragment key={`${item.kind}:${item.chat.id}`}>
                   <div
                     className="group/row relative min-w-0 shrink-0"
+                    data-stacked-actions={(expandable && actionsButton) || undefined}
                     style={{
                       opacity: item.kind === "bot" && draggedBotId === item.chat.id ? 0.55 : 1,
                     }}

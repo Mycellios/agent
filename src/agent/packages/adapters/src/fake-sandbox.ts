@@ -24,6 +24,9 @@ import {
 } from "./computer-support.js";
 import { FakeTerminalGateway } from "./fake-terminal.js";
 import { sandboxCommandEnvironment } from "./sandbox-command-environment.js";
+import type { SimulatedPc } from "./simulated-pc.js";
+
+export { SimulatedPc, type SimulatedPcScope } from "./simulated-pc.js";
 
 export interface FakeBox {
   ref: ComputerRef;
@@ -34,6 +37,7 @@ export interface FakeBox {
 }
 
 export class FakeSandboxProvider implements SandboxProvider {
+  simulatedPc?: SimulatedPc;
   readonly boxes = new Map<string, FakeBox>();
   private readonly terminals = new FakeTerminalGateway();
 

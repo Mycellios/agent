@@ -102,6 +102,27 @@ describe("a conversation beside the main chat", () => {
     expect(localStorage.getItem(composerDraftStorageKey("bot:mico:task:side"))).toBeNull();
   });
 
+  it("opens a routed draft in the chat without offering a send to this Mico", async () => {
+    const key = "bot:mico:task:side";
+    writeComposerDraft(key, {
+      text: "Send to team",
+      scope: "owner",
+      mentions: [{ kind: "group", id: "other", name: "Team" }],
+    });
+    const view = render();
+    await view.draw();
+    await flush();
+    expect(view.host.querySelector("textarea")).toBeNull();
+    expect(view.host.querySelector("button[type=submit]")).toBeNull();
+    await act(() =>
+      Array.from(view.host.querySelectorAll<HTMLButtonElement>("button"))
+        .find((button) => button.textContent === "Open in the chat")!
+        .click(),
+    );
+    expect(view.handlers.onOpenInChat).toHaveBeenCalledOnce();
+    expect(view.send).not.toHaveBeenCalled();
+  });
+
   it("clears a draft that another view of the same conversation sent", async () => {
     const key = "bot:mico:task:side";
     writeComposerDraft(key, "Pick the cheaper one");

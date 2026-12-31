@@ -60,7 +60,16 @@ vi.mock("react-native", () => {
     StyleSheet: { create: <T,>(styles: T) => styles, hairlineWidth: 1 },
   };
 });
-vi.mock("../components/glass-icon-button", () => ({ GlassIconButton: () => null }));
+vi.mock("../components/glass-icon-button", () => ({
+  GlassIconButton: ({
+    accessibilityLabel,
+    onPress,
+  }: {
+    accessibilityLabel: string;
+    onPress: () => void;
+  }) =>
+    createElement("button", { type: "button", onClick: onPress, "aria-label": accessibilityLabel }),
+}));
 vi.mock("./api", () => ({
   rpc: vi.fn().mockResolvedValue({ name: "Test" }),
   applyMobileThreadEvent: vi.fn(),
@@ -134,6 +143,29 @@ describe("CallCard background lifetime", () => {
     container.remove();
     activeTags.clear();
     vi.unstubAllGlobals();
+  });
+
+  it("explains denied access outside the transcript and clears it only on an explicit retry", async () => {
+    const dictate = vi.fn<CallDeps["dictate"]>(async () => true);
+    dictate.mockImplementationOnce(async ({ onGiveUp }) => {
+      onGiveUp("denied");
+      return true;
+    });
+    const button = (name: string) =>
+      container.querySelector<HTMLButtonElement>(`button[aria-label="${name}"]`)!;
+    const message = "Allow microphone and speech recognition access in your phone settings.";
+    await act(async () => {
+      root.render(<CallCard />);
+      startCall({ botId: "bot-1", botName: "Ada" }, { ...deps, dictate });
+    });
+    expect(container.textContent).toContain(message);
+    await act(async () => button("Transcript").click());
+    expect(container.textContent?.split(message)).toHaveLength(2);
+    expect(dictate).toHaveBeenCalledOnce();
+    await act(async () => button("Unmute").click());
+    expect(container.textContent).not.toContain(message);
+    expect(dictate).toHaveBeenCalledTimes(2);
+    expect(button("Mute")).not.toBeNull();
   });
 
   it("keeps the screen awake while the native service has not started", async () => {

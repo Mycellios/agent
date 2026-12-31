@@ -5,6 +5,10 @@ import { Phone, PhoneOff } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { startCall, useCallSession } from "../../lib/call-session";
 import { rpc } from "../../lib/rpc";
+import { pageNotificationIcon } from "../../lib/use-notification-icons";
+import { notificationPreferences } from "../../lib/notification-preferences";
+import { accountNotificationSettings } from "../../lib/account-notifications";
+import { appPath } from "../../lib/app-path";
 import { errorText } from "../../lib/user-error";
 
 /** Two short rising tones every two seconds: an incoming ring, unlike the outgoing ringback. */
@@ -52,11 +56,13 @@ function startRingtone(): () => void {
  * the call rings out. Answering hands over to the regular call window.
  */
 export function IncomingCall({
+  accountId,
   bots,
   transcribe,
   onAnswered,
 }: {
   bots: Bot[];
+  accountId?: string;
   transcribe?: boolean;
   onAnswered: (botId: string) => void;
 }) {
@@ -104,17 +110,29 @@ export function IncomingCall({
     if (!bot || !call || notified.current.has(call.callId)) return;
     if (document.visibilityState === "visible" || typeof Notification === "undefined") return;
     if (Notification.permission !== "granted") return;
-    const notice = new Notification(t`${bot.name} is calling you`, {
-      tag: `call:${call.callId}`,
-      requireInteraction: true,
-    });
-    notification.current = notice;
+    const preview = accountId && notificationPreferences(accountId).preview && accountNotificationSettings(accountId)?.previews;
     notified.current.add(call.callId);
+    let notice: Notification;
+    try {
+      notice = new Notification(preview ? t`${bot.name} is calling you` : "Mycellios", {
+        icon:
+          (preview &&
+            accountId &&
+            pageNotificationIcon(accountId, bot.spaceId, bot.id, bot.color)) ||
+          appPath("/mycellios/app-icon-v2-192.png"),
+        tag: `call:${call.callId}`,
+        requireInteraction: true,
+      });
+    } catch {
+      // Some mobile browsers only support service worker notifications. Keep the in-app call.
+      return;
+    }
+    notification.current = notice;
     notice.onclick = () => {
       window.focus();
       notice.close();
     };
-  }, [bot, call, t]);
+  }, [accountId, bot, call, t]);
 
   if (!bot || !call) return null;
 

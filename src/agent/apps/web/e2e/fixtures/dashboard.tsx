@@ -6,6 +6,7 @@ import { bootstrapI18n, i18n } from "../../src/lib/i18n";
 import { SpaceRpcProvider } from "../../src/lib/space-rpc";
 import type { RpcClient } from "../../src/lib/rpc";
 import { applyResolvedAppearance } from "../../src/lib/ui-appearance";
+import { ChatAttachmentProvider } from "../../src/lib/chat-attachments";
 import { DashboardWorkspace } from "../../src/pages/DashboardWorkspace";
 import "../../src/styles.css";
 
@@ -35,6 +36,7 @@ function bindChat(botId: string, taskThreadId?: string) {
   const threadId = taskThreadId ?? "primary";
   let cursor = 1;
   let terminalRefreshFailed = false;
+  const stops: { botId: string; taskThreadId?: string }[] = [];
   let finished = false;
   const newMessages: { id: string; role: string; blocks: { kind: string; text: string }[] }[] = [];
   return {
@@ -61,6 +63,13 @@ function bindChat(botId: string, taskThreadId?: string) {
     },
     threads: {
       queueState: async () => ({ messages: [] }),
+      stop: async ({ botId }: { botId: string }) => {
+        stops.push({ botId, taskThreadId });
+        await new Promise<void>((resolve) => {
+          Object.assign(window, { panelStops: stops, releasePanelStop: resolve });
+        });
+        if (stops.length === 1) throw new TypeError("Fixture connection lost");
+      },
       head: async () => ({ threadId, cursor: 1 }),
       get: async () => {
         if (document.body.dataset.failChatRefresh && finished && !terminalRefreshFailed) {
@@ -98,8 +107,22 @@ function bindChat(botId: string, taskThreadId?: string) {
           Object.assign(window, { streamTurn: resolve });
         });
         if (signal.aborted) return;
-        yield { type: "thread.progress", seq: 2, threadId, payload: { text: "Revisando el boletín…" }, runId: "turn" };
-        await new Promise<void>(resolve => {
+        yield {
+          type: "run.started",
+          seq: 2,
+          threadId,
+          botId,
+          payload: { trigger: "user" },
+          runId: "turn",
+        };
+        yield {
+          type: "thread.progress",
+          seq: 3,
+          threadId,
+          payload: { text: "Revisando el boletín…" },
+          runId: "turn",
+        };
+        await new Promise<void>((resolve) => {
           signal.addEventListener("abort", () => resolve(), { once: true });
           Object.assign(window, { finishTurn: () => {
             if (params.has("createBoard")) {
@@ -112,8 +135,14 @@ function bindChat(botId: string, taskThreadId?: string) {
           } });
         });
         if (signal.aborted) return;
-        yield { type: "agent.tool.completed", seq: 3, threadId, payload: { name: "dashboard", outcome: "succeeded" }, runId: "turn" };
-        cursor = 4;
+        yield {
+          type: "agent.tool.completed",
+          seq: 4,
+          threadId,
+          payload: { name: "dashboard", outcome: "succeeded" },
+          runId: "turn",
+        };
+        cursor = 5;
         finished = true;
         yield { type: "run.completed", seq: cursor, threadId, payload: {}, runId: "turn" };
         for (const text of ["Nuevo mensaje visible.", "Nuevo mensaje al volver."]) {
@@ -138,10 +167,17 @@ function bindChat(botId: string, taskThreadId?: string) {
     },
   } as unknown as RpcClient;
 }
+// A lost open response must deduplicate by the actual request, like the API.
+const opened = new Map<string, string>();
 const client = {
   development: {
     list: async () => [{ threadId: "original", title: "Boletín semanal" }],
-    open: async () => ({ threadId: "created" }),
+    open: async ({ taskKey }: { taskKey: string }) => {
+      if (!taskKey) throw new Error("Missing conversation request");
+      if (!opened.has(taskKey))
+        opened.set(taskKey, opened.size ? `created-${opened.size + 1}` : "created");
+      return { threadId: opened.get(taskKey)! };
+    },
   },
   artifacts: {
     getShare: async () => link,
@@ -235,19 +271,25 @@ void bootstrapI18n(lang).then(() =>
   createRoot(document.getElementById("root")!).render(
     <I18nProvider i18n={i18n}>
       <QueryClientProvider client={cache}>
+        {/* A personal account opens with no explicitly selected Space. */}
         <SpaceRpcProvider client={client} spaceId={null}>
           <BrowserRouter>
+            <ChatAttachmentProvider>
             <main style={{ height: "100dvh" }}>
               <DashboardWorkspace
                 spaceId="fixture"
                 client={client}
                 scope="fixture"
+                owner="fixture-user"
+                implicitPersonalSpaceId="fixture"
+                maxUploadSizeBytes={params.has("smallUploads") ? 1024 ** 2 : undefined}
                 bots={[{ id: "mico", name: "Ada" }, { id: "other", name: "Leo" }]}
                 bindChat={bindChat}
                 onCreateBot={() => {}}
                 onOpenNavigation={() => {}}
               />
             </main>
+            </ChatAttachmentProvider>
           </BrowserRouter>
         </SpaceRpcProvider>
       </QueryClientProvider>

@@ -1,56 +1,760 @@
-.rk-settings-page { --settings-measure: 760px; }
-.rk-settings-page > * { max-width: var(--settings-measure); margin-inline: auto; width: 100%; }
-.rk-settings-page [data-slot="settings-group-content"] { border: 0; background: var(--muted); padding-inline: 16px; }
-.rk-settings-page [data-slot="settings-group-content"] > .rk-settings-row,
-.rk-settings-page [data-slot="settings-group-content"] > form > .rk-settings-row { padding-inline: 0; }
-.rk-settings-page .rk-settings-row > div:first-child { flex-wrap: nowrap; align-items: center; gap: 24px; }
-.rk-settings-page .rk-settings-row > div:first-child > div:first-child { flex: 1; min-width: 0; font-weight: 500; }
-.rk-settings-page .rk-settings-row > div:first-child > div:last-child:not(:first-child) { flex: 0 0 auto; max-width: 260px; }
-/* Each Mico default row has just one action. Keep one button and one keyboard stop. */
-.rk-settings-page .rk-settings-row:has(.rk-mico-default) { position: relative; }
-.rk-settings-page .rk-mico-default:active { translate: none; }
-.rk-settings-page .rk-mico-default::after { content: ""; position: absolute; inset: 0; }
-/* A row of choices needs its whole width: capping it would push the last choice off the card. */
-.rk-settings-page .rk-settings-row > div:first-child > div:last-child:not(:first-child):has([data-slot="toggle-group"]) { max-width: 100%; }
-.rk-settings-page [data-slot="label"] { color: var(--foreground); font-weight: 500; line-height: 1.35; }
-.rk-settings-page .rk-settings-description { font-weight: 400; }
-.rk-settings-value { display: inline-flex; min-height: 32px; min-width: 112px; align-items: center; justify-content: center; border: 1px solid var(--border); border-radius: 8px; padding: 4px 12px; font-size: 13px; }
-.rk-settings-details { margin-top: 24px; }
-.rk-general-settings [data-slot="settings-section"] > div { background: transparent; padding-inline: 0; }
-.rk-settings-page [data-slot="settings-section"] [data-slot="settings-group-content"] { border-radius: 14px; }
-.rk-settings-page .rk-settings-row[data-settings-match] { outline: 2px solid var(--ring); outline-offset: 4px; border-radius: 4px; }
-.rk-settings-shortcuts { display: flex; flex-wrap: wrap; gap: 8px; }
-.rk-settings-shortcuts > button { min-height: 36px; }
-@media (max-width: 767px) {
-  /* The phone's section list: grouped cards of full-width rows, as native settings show them. */
-  .rk-settings-nav-group { overflow: hidden; border-radius: 14px; background: var(--muted); }
-  .rk-settings-nav-group > .rk-settings-nav-item { min-height: 48px; border-radius: 0; color: var(--foreground); }
-  .rk-settings-nav-group > .rk-settings-nav-item { position: relative; }
-  .rk-settings-nav-group > .rk-settings-nav-item + .rk-settings-nav-item::before {
-    content: ""; position: absolute; top: 0; inset-inline: 42px 0; height: 1px; background: var(--border);
+/* The header and independently scrolling form share a measure and symmetric gutters. */
+.rk-settings-detail {
+  --settings-measure: 880px;
+  --settings-gutter: 24px;
+  --settings-switch-on: rgb(47 117 195);
+}
+.rk-settings-intro {
+  max-width: var(--settings-measure);
+  overflow-wrap: anywhere;
+}
+.rk-settings-account {
+  min-height: 64px;
+}
+.rk-settings-page {
+  container: settings / inline-size;
+  overflow-wrap: anywhere;
+}
+.rk-settings-page > * {
+  width: 100%;
+  min-width: 0;
+  max-width: var(--settings-measure);
+  margin-inline: auto;
+}
+@container settings-shell (min-width: 48rem) {
+  .rk-settings-master {
+    background: var(--sidebar);
   }
-  .rk-settings-nav-group > .rk-settings-nav-item:active:not(:disabled) { background: color-mix(in srgb, var(--foreground) 7%, var(--muted)); }
-  .rk-settings-page .rk-settings-row > div:first-child { flex-wrap: wrap; gap: 10px; }
-  .rk-settings-page .rk-settings-row > div:first-child > div:first-child { flex-basis: 100%; }
-  .rk-settings-page .rk-settings-row > div:first-child > div:last-child:not(:first-child) { max-width: 100%; }
-  .rk-settings-page [data-slot="select-trigger"], .rk-settings-page .rk-settings-row button:not([role="switch"]) { min-height: 44px; }
-  /* A lone switch, or a row that asks for it, stays beside its label instead of dropping under it. */
-  .rk-settings-page .rk-settings-row:is([data-layout="inline"], :has(> div:first-child > div:last-child:not(:first-child) > [role="switch"]):not(:has(> div:first-child > div:last-child:not(:first-child) > :is(button, [data-slot="select-trigger"])))) > div:first-child { flex-wrap: nowrap; gap: 16px; }
-  .rk-settings-page .rk-settings-row:is([data-layout="inline"], :has(> div:first-child > div:last-child:not(:first-child) > [role="switch"]):not(:has(> div:first-child > div:last-child:not(:first-child) > :is(button, [data-slot="select-trigger"])))) > div:first-child > div:first-child { flex: 1 1 auto; flex-basis: auto; }
-  .rk-settings-page .rk-settings-row:is([data-layout="inline"], :has(> div:first-child > div:last-child:not(:first-child) > [role="switch"]):not(:has(> div:first-child > div:last-child:not(:first-child) > :is(button, [data-slot="select-trigger"])))) > div:first-child > div:last-child:not(:first-child) { flex: 0 0 auto; flex-basis: auto; max-width: 55%; }
+  .rk-settings-header,
+  .rk-settings-page {
+    scrollbar-gutter: stable both-edges;
+    padding-inline: var(--settings-gutter);
+  }
+  .rk-settings-header .rk-settings-close {
+    position: absolute;
+    inset-inline-end: 14px;
+    top: 14px;
+  }
+  .rk-settings-header .rk-settings-jump {
+    width: 28px;
+    height: 28px;
+  }
+  .rk-settings-header > div {
+    max-width: var(--settings-measure);
+    padding-inline-end: max(0px, 50px - (100% - var(--settings-measure)) / 2);
+  }
+  .rk-settings-master .rk-settings-nav-group {
+    gap: 2px;
+  }
+  .rk-settings-master .rk-settings-nav-item {
+    min-height: 28px;
+    border-radius: 8px;
+    color: var(--sidebar-foreground);
+    font-weight: 400;
+  }
+  .rk-settings-master .rk-settings-nav-item[aria-current] {
+    color: var(--sidebar-accent-foreground);
+    background: var(--sidebar-accent);
+  }
+  .rk-settings-nav-item[aria-current] svg {
+    color: inherit;
+  }
+  .rk-settings-master input {
+    background: var(--secondary);
+    border-color: color-mix(in srgb, var(--foreground) 7%, transparent);
+    box-shadow: none;
+  }
 }
-/* Phones move between the list and a section the way native settings do: forward slides in, Back returns. */
-@media (max-width: 767px) and (prefers-reduced-motion: no-preference) {
-  [data-mobile-motion="push"] > .rk-settings-detail { animation: rk-settings-push 150ms cubic-bezier(0.16, 1, 0.3, 1) backwards; }
-  [data-mobile-motion="pop"] > .rk-settings-master { animation: rk-settings-pop 150ms cubic-bezier(0.16, 1, 0.3, 1) backwards; }
-  .rk-settings-nav-group > .rk-settings-nav-item { transition: background-color 120ms ease-out; }
-  .rk-settings-nav-group > .rk-settings-nav-item > svg:last-child { transition: transform 160ms ease-out; }
-  .rk-settings-nav-group > .rk-settings-nav-item:active:not(:disabled) > svg:last-child { transform: translateX(3px); }
-  .rk-settings-nav-group > .rk-settings-nav-item:active:not(:disabled):dir(rtl) > svg:last-child { transform: translateX(-3px); }
+[data-theme="light"] .rk-settings-master {
+  --sidebar-accent: var(--settings-selection);
+  background: var(--sidebar);
 }
-@keyframes rk-settings-push { from { transform: translateX(12px); } }
-@keyframes rk-settings-pop { from { transform: translateX(-8px); } }
-[dir="rtl"] [data-mobile-motion="push"] > .rk-settings-detail { animation-name: rk-settings-push-rtl; }
-[dir="rtl"] [data-mobile-motion="pop"] > .rk-settings-master { animation-name: rk-settings-pop-rtl; }
-@keyframes rk-settings-push-rtl { from { transform: translateX(-12px); } }
-@keyframes rk-settings-pop-rtl { from { transform: translateX(8px); } }
+[data-theme="light"] .rk-settings-master input:not(:focus-visible) {
+  background: var(--sidebar-search);
+}
+.rk-settings-master [data-settings-group] {
+  flex: none;
+}
+.rk-settings-nav-item {
+  border: none;
+  overflow-wrap: anywhere;
+}
+.rk-settings-nav-item mark {
+  background: transparent;
+  color: inherit;
+  font-weight: 650;
+}
+.rk-settings-master .rk-settings-nav-item:is(:focus-visible, :active):enabled,
+.rk-settings-master button:focus-visible {
+  color: var(--foreground);
+  background: color-mix(in srgb, var(--foreground) 13%, var(--sidebar));
+  box-shadow: none;
+}
+.rk-settings-master input:focus-visible {
+  background: var(--popover);
+  box-shadow: none;
+}
+.rk-settings-page .rk-settings-swatches button:focus-visible {
+  outline: none;
+  background: var(--accent);
+}
+@media (hover: hover) {
+  .rk-settings-nav-item:enabled:hover:not([aria-current]) {
+    background: color-mix(in srgb, var(--foreground) 6%, var(--sidebar));
+  }
+}
+.rk-settings-page
+  :is(
+    [data-slot="settings-group"] > h3,
+    [data-slot="settings-section"] > h3,
+    .rk-settings-heading
+  ) {
+  margin-block: 0 8px;
+  padding: 0;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.4;
+  color: var(--foreground);
+}
+.rk-settings-page [data-slot="settings-group-content"],
+.rk-settings-page .rk-appearance-preview,
+.rk-settings-page [data-testid="model-settings"] :is(ol, ul, section).border {
+  border: 1px solid var(--border);
+  border-radius: 16px;
+}
+.rk-settings-page [data-slot="settings-group-content"] {
+  background: var(--card);
+}
+.rk-settings-page .rk-general-settings [data-slot="settings-group-content"] {
+  padding-inline: 0;
+}
+.rk-settings-page
+  [data-slot="settings-group-content"]
+  > :is(.rk-notification-status, .rk-notification-load) {
+  padding-inline: 12px;
+}
+.rk-settings-page .rk-model-backup > div {
+  min-height: 45px;
+}
+.rk-settings-page .rk-model-backup > div + div,
+.rk-settings-page .rk-model-options > * + * {
+  border-top: 1px solid var(--border);
+}
+.rk-settings-page .rk-model-mode [role="group"] {
+  max-width: 100%;
+  border-radius: 20px;
+  padding: 3px;
+  background: var(--secondary);
+}
+.rk-settings-page .rk-model-mode [aria-pressed] {
+  flex-basis: auto;
+  border-radius: 18px;
+  height: auto;
+  min-height: 26px;
+  padding: 3px 8px;
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 18px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.rk-settings-page .rk-model-mode [aria-pressed="true"] {
+  background: var(--card);
+  color: var(--foreground);
+}
+.rk-settings-page [data-slot="settings-group-content"] > * {
+  min-width: 0;
+  border-color: var(--border);
+}
+.rk-settings-page [data-slot="settings-group-content"] > :first-child {
+  border-start-start-radius: inherit;
+  border-start-end-radius: inherit;
+}
+.rk-settings-page [data-slot="settings-group-content"] > :last-child {
+  border-end-start-radius: inherit;
+  border-end-end-radius: inherit;
+}
+.rk-settings-page .rk-settings-row {
+  padding: 8px 12px;
+}
+.rk-settings-page [data-testid="model-providers"] .rk-settings-heading:has(+ div) {
+  margin-bottom: 0;
+}
+.rk-settings-page [data-testid="model-providers"] li > :is(button, div).min-h-14 {
+  min-height: 52px;
+  border-radius: inherit;
+}
+.rk-settings-page [data-testid="model-providers"] li .block.text-xs.text-muted-foreground {
+  font-size: 13px;
+  line-height: 17px;
+}
+.rk-settings-page [data-testid="model-providers"] input[type="search"] {
+  border-radius: 999px;
+  background: var(--secondary);
+}
+.rk-settings-page .rk-general-settings [data-slot="settings-section"] > div {
+  background: transparent;
+  padding-inline: 0;
+}
+.rk-settings-page .rk-settings-row > .rk-setting-line:first-child {
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 14px;
+  min-height: 28px;
+}
+.rk-settings-page .rk-settings-row > .rk-setting-line > .rk-setting-label:first-child {
+  flex: 1;
+  font-weight: 400;
+  line-height: 20px;
+}
+.rk-settings-page
+  .rk-settings-row
+  > .rk-setting-line
+  > .rk-setting-control:last-child:not(:first-child) {
+  flex: 0 1 auto;
+  max-width: min(55%, 320px);
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+/* Notification levels need the full line even in a wide form. */
+.rk-settings-page
+  .rk-settings-row
+  > .rk-setting-line:has(.rk-level)
+  > .rk-setting-control:last-child:not(:first-child) {
+  flex-basis: 100%;
+  max-width: 100%;
+}
+.rk-settings-page .rk-setting-control > * {
+  min-width: 0;
+  max-width: 100%;
+}
+.rk-settings-page .rk-setting-control > [role="switch"] {
+  flex-shrink: 0;
+}
+.rk-settings-page .rk-setting-control > [data-slot="button"] {
+  white-space: normal;
+  height: auto;
+  min-height: 32px;
+}
+.rk-settings-page [data-slot="label"] {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  color: var(--foreground);
+  font-weight: 400;
+  line-height: 1.35;
+}
+.rk-settings-page .rk-settings-description {
+  margin-top: 2px;
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 17px;
+}
+.rk-settings-page :is([data-slot="select-trigger"], select, button[role="combobox"]) {
+  min-width: min(120px, 100%);
+  max-width: 100%;
+  height: auto;
+  min-height: 28px;
+  border-radius: 999px;
+  border-color: transparent;
+  background: var(--secondary);
+  color: var(--secondary-foreground);
+  padding: 3px 9px;
+  font-size: 14px;
+  line-height: 20px;
+  box-shadow: none;
+}
+.rk-settings-page .rk-setting-control :is([data-slot="select-trigger"], select) {
+  width: fit-content;
+}
+.rk-settings-page [data-slot="select-trigger"] > span:last-child svg {
+  width: 12px;
+  height: 12px;
+}
+.rk-settings-page
+  :is([data-slot="select-trigger"], select, button[role="combobox"]):is(
+    :hover,
+    :focus-visible,
+    [aria-expanded="true"]
+  ):enabled {
+  background: var(--settings-selection, var(--scrollbar-hover));
+  color: var(--foreground);
+}
+.rk-settings-page
+  :is([data-slot="toggle-group"], [data-slot="tabs-list"]):not([data-orientation="vertical"]) {
+  width: fit-content;
+  max-width: 100%;
+  height: auto;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 20px;
+  background: var(--secondary);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--foreground) 6%, transparent);
+}
+.rk-settings-page :is([data-slot="toggle-group-item"], [data-slot="tabs-trigger"]) {
+  white-space: normal;
+  flex-shrink: 1;
+  height: auto;
+  min-height: 26px;
+  min-width: 0;
+  padding: 3px 8px;
+  border-radius: 18px;
+  font-size: 14px;
+  line-height: 18px;
+  font-weight: 400;
+  overflow-wrap: anywhere;
+}
+.rk-settings-page
+  :is(
+    [data-slot="toggle-group-item"][aria-pressed="true"],
+    [data-slot="tabs-trigger"][aria-selected="true"]
+  ) {
+  background: var(--card);
+  color: var(--foreground);
+  box-shadow: 0 1px 3px rgb(0 0 0 / 12%);
+}
+.rk-settings-page [data-slot="switch"] {
+  width: 44px;
+  height: 24px;
+  padding: 4px;
+  border: 0;
+  background: color-mix(in srgb, var(--foreground) 16%, var(--card));
+}
+.rk-settings-page [data-slot="switch"][aria-checked="true"] {
+  background: var(--settings-switch-on);
+}
+.rk-settings-page [data-slot="switch-thumb"] {
+  width: 16px;
+  height: 16px;
+  background: white;
+  translate: 0;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 12%);
+}
+.rk-settings-page [data-slot="switch"][aria-checked="true"] [data-slot="switch-thumb"] {
+  translate: 20px;
+}
+.rk-settings-page [data-slot="switch"][aria-checked="true"]:dir(rtl) [data-slot="switch-thumb"] {
+  translate: -20px;
+}
+.rk-settings-page
+  :is(
+    [data-slot="switch"],
+    [data-slot="toggle-group-item"],
+    [data-slot="tabs-trigger"]
+  ):focus-visible {
+  outline: none;
+  box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--foreground) 40%, transparent);
+}
+.rk-settings-page [data-settings-match] {
+  background: color-mix(in srgb, var(--foreground) 9%, transparent);
+  border-radius: 6px;
+}
+.rk-settings-value {
+  display: inline-flex;
+  min-height: 32px;
+  min-width: 112px;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 4px 12px;
+  font-size: 13px;
+}
+.rk-settings-details {
+  margin-top: 24px;
+}
+.rk-settings-shortcuts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.rk-settings-shortcuts > button {
+  min-height: 36px;
+  white-space: normal;
+  max-width: 100%;
+}
+
+/* Measure the detail column, including when a tablet still has a navigation rail. */
+@container settings (max-width: 560px) {
+  .rk-settings-page .rk-settings-row > .rk-setting-line:first-child {
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+  .rk-settings-page .rk-settings-row > .rk-setting-line > .rk-setting-label:first-child {
+    flex-basis: 100%;
+  }
+  .rk-settings-page
+    .rk-settings-row
+    > .rk-setting-line
+    > .rk-setting-control:last-child:not(:first-child) {
+    flex: 1 1 100%;
+    justify-content: flex-start;
+    max-width: 100%;
+  }
+  .rk-settings-page
+    .rk-settings-row:is(
+      [data-layout="inline"],
+      :has(> .rk-setting-line > .rk-setting-control > [role="switch"]:first-child)
+    )
+    > .rk-setting-line {
+    flex-wrap: nowrap;
+    gap: 14px;
+  }
+
+  .rk-settings-page
+    .rk-settings-row:is(
+      [data-layout="inline"],
+      :has(> .rk-setting-line > .rk-setting-control > [role="switch"]:first-child)
+    )
+    > .rk-setting-line
+    > .rk-setting-control:last-child:not(:first-child) {
+    flex: 0 0 auto;
+    max-width: 55%;
+  }
+  .rk-settings-page .rk-model-mode [role="group"] {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(120px, 100%), 1fr));
+    width: 100%;
+  }
+  .rk-settings-page .rk-settings-swatches {
+    width: 100%;
+    grid-template-columns: repeat(auto-fit, minmax(44px, 1fr));
+    gap: 2px;
+  }
+  .rk-settings-page .rk-settings-swatches button {
+    width: 100%;
+    height: 44px;
+  }
+}
+@media (max-width: 48rem) {
+  .rk-settings-page
+    :is(
+      [data-slot="select-trigger"],
+      [data-slot="toggle-group-item"],
+      .rk-mcp-transport [data-slot="tabs-trigger"],
+      .rk-settings-shortcuts button,
+      .rk-setting-control > [data-slot="button"]
+    ) {
+    min-height: 44px;
+  }
+  .rk-settings-page [role="switch"]::after {
+    inset-block: -14px;
+  }
+}
+@container settings-shell (width < 48rem) {
+  .rk-settings-page
+    :is(
+      [data-slot="toggle-group-item"],
+      [data-slot="tabs-trigger"],
+      .rk-model-mode [aria-pressed],
+      select
+    ) {
+    min-width: 44px;
+    min-height: 44px;
+  }
+  .rk-settings-page .rk-settings-row:has([role="switch"]) {
+    min-height: 46px;
+  }
+  .rk-settings-page [data-slot="switch"]::after {
+    inset-block: -10px;
+  }
+  .rk-settings-nav-group {
+    overflow: hidden;
+    border-radius: 14px;
+    background: var(--muted);
+  }
+  .rk-settings-nav-group > .rk-settings-nav-item {
+    min-height: 48px;
+    border-radius: 0;
+    color: var(--foreground);
+    position: relative;
+  }
+  .rk-settings-nav-item + .rk-settings-nav-item::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    inset-inline: 42px 0;
+    height: 1px;
+    background: var(--border);
+  }
+  [data-window-buttons="darwin"] .rk-settings-header {
+    padding-top: 30px;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .rk-settings-nav-item,
+  .rk-theme-picker [data-slot="toggle-group-item"] {
+    transition:
+      background-color 120ms ease-out,
+      color 120ms ease-out;
+  }
+  .rk-settings-nav-item > svg {
+    transition: transform 150ms ease-out;
+  }
+  .rk-settings-nav-item:active:enabled > svg:first-child {
+    transform: scale(0.94);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  @container settings-shell (width < 48rem) {
+    [data-mobile-view] {
+      --settings-direction: 1;
+      --rk-ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+    }
+    [data-mobile-view]:dir(rtl) {
+      --settings-direction: -1;
+    }
+    [data-mobile-motion="push"] > .rk-settings-detail {
+      animation: rk-settings-push 160ms var(--rk-ease-out) backwards;
+    }
+    [data-mobile-motion="pop"] > .rk-settings-master {
+      animation: rk-settings-pop 160ms var(--rk-ease-out) backwards;
+    }
+    .rk-settings-nav-item:active:enabled > svg:last-child {
+      transform: translateX(calc(3px * var(--settings-direction, 1)));
+    }
+  }
+}
+@keyframes rk-settings-push {
+  from {
+    transform: translateX(calc(12px * var(--settings-direction)));
+  }
+}
+@keyframes rk-settings-pop {
+  from {
+    transform: translateX(calc(-8px * var(--settings-direction)));
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .rk-settings-nav-item,
+  .rk-theme-picker button {
+    transition: none;
+    translate: none;
+  }
+}
+
+.rk-settings-page h3[tabindex="-1"] {
+  scroll-margin-block-start: 16px;
+}
+.rk-settings-page .rk-settings-swatches button span {
+  display: grid;
+  place-items: center;
+  color: var(--swatch-foreground, var(--primary-foreground));
+}
+.rk-mico-count {
+  display: none;
+}
+@container settings (max-width: 560px) {
+  .rk-mico-count-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .rk-mico-count {
+    display: inline;
+    white-space: nowrap;
+  }
+}
+.rk-settings-page h3[tabindex="-1"]:focus-visible {
+  background: var(--accent);
+  border-radius: var(--radius-sm);
+  outline: none;
+}
+
+/* UI zoom changes available space independently of viewport media queries. */
+@container settings-shell (width < 320px) {
+  .rk-settings-header > div {
+    gap: 2px;
+  }
+  .rk-settings-jump {
+    min-width: 44px;
+    padding-inline: 0;
+  }
+  .rk-settings-page,
+  .rk-settings-master > :is(nav, div) {
+    padding-inline: 12px;
+  }
+  .rk-settings-master .rk-settings-nav-item {
+    padding-inline: 10px;
+    gap: 8px;
+  }
+}
+@container settings-shell (width < 244px) {
+  .rk-settings-header > div {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
+  .rk-settings-title-row {
+    display: contents;
+  }
+  .rk-settings-title-row > button {
+    margin-inline-end: auto;
+  }
+  .rk-settings-title-text {
+    order: 1;
+    flex-basis: 100%;
+    padding-inline: 4px;
+  }
+  .rk-settings-master > div > div:first-child > p {
+    font-size: 17px;
+    overflow-wrap: anywhere;
+  }
+}
+@container settings (width < 240px) {
+  .rk-settings-page .rk-settings-row > .rk-setting-line:has(.rk-setting-control) {
+    gap: 6px;
+  }
+  .rk-settings-page [data-slot="button"] {
+    white-space: normal;
+    height: auto;
+    max-width: 100%;
+    overflow-wrap: anywhere;
+  }
+  .rk-settings-page :is(.island-previews, .mobile-device-grid) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .rk-settings-page :is(.mobile-permanent-link, .mobile-device-card) {
+    flex-wrap: wrap;
+  }
+}
+
+/* These rows have exactly one destination, with the same button for touch and keyboard. */
+.rk-settings-row:has(.rk-mico-overrides) {
+  position: relative;
+  border-radius: var(--radius-sm);
+}
+/* A translated button would shrink its ::after hit area while pressed. */
+.rk-settings-row .rk-mico-overrides {
+  position: static;
+  translate: none;
+  transform: none;
+  background: transparent;
+}
+.rk-settings-row .rk-mico-overrides:focus-visible {
+  text-decoration: underline;
+}
+.rk-mico-overrides::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+.rk-settings-row:has(.rk-mico-overrides:enabled:is(:hover, :focus-visible)) {
+  background: color-mix(in srgb, var(--foreground) 4%, transparent);
+}
+.rk-settings-page
+  :is(
+    [data-testid="api-keys-settings"],
+    [data-testid="api-plan-settings"],
+    [data-testid="api-usage-settings"]
+  )
+  > div[role="alert"] {
+  background: var(--muted);
+  color: var(--foreground);
+  border-radius: var(--radius);
+  padding: 14px 16px;
+}
+.rk-settings-page [data-testid="default-provider"] > .grid {
+  grid-template-columns: minmax(0, 1fr);
+}
+.rk-settings-page [data-slot="toggle"] {
+  max-width: 100%;
+  white-space: normal;
+  height: auto;
+  overflow-wrap: anywhere;
+}
+@container settings-shell (width < 48rem) {
+  .rk-settings-page
+    :is(
+      [data-slot="button"]:not(.absolute, .size-6, .size-7, .size-8, .size-9),
+      [data-slot="toggle"],
+      .rk-mcp-transport [data-slot="tabs-trigger"],
+      [data-slot="select-trigger"],
+      input[data-slot="input"]
+    ) {
+    min-height: 44px;
+  }
+  .rk-settings-page [data-slot="button"]:not(.absolute) {
+    white-space: normal;
+    max-width: 100%;
+  }
+  .rk-settings-page .rk-model-mode [role="group"] > button {
+    min-height: 44px;
+    min-width: 0;
+    height: auto;
+    padding-inline: 8px;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .rk-settings-row:has(.rk-mico-overrides) {
+    transition: background-color 120ms ease-out;
+  }
+}
+
+.rk-settings-page .mobile-connection-notice p {
+  min-width: min(180px, 100%);
+}
+.rk-settings-page [data-testid="approval-settings"] [data-slot="toggle-group"] {
+  flex-wrap: wrap;
+  height: auto;
+}
+.rk-settings-page [data-testid="approval-settings"] [data-slot="toggle-group-item"] {
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+@container settings (width < 200px) {
+  .rk-settings-page .rk-mcp-transport [data-slot="tabs-trigger"] {
+    flex-basis: auto;
+    padding-inline: 0;
+  }
+}
+@container settings (width < 300px) {
+  .rk-settings-page [data-testid="approval-settings"] [data-slot="toggle-group"] {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    width: 100%;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .rk-settings-page
+    :is(.rk-settings-swatches button, [data-slot="tabs-trigger"], [data-slot="toggle-group-item"]) {
+    transition: none;
+  }
+}
+
+/* At high zoom, leave enough space to scroll the menu. Profile remains in Account. */
+@container settings-shell (height < 310px) and (width < 48rem) {
+  .rk-settings-account {
+    display: none;
+  }
+  .rk-settings-searchbar {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding-block: 4px;
+  }
+  .rk-settings-searchbar > div:first-child {
+    order: 1;
+    margin: 0;
+  }
+  .rk-settings-searchbar > div:first-child > p {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .rk-settings-searchbar > div:last-child {
+    flex: 1;
+    min-width: 0;
+  }
+}
+@container settings (width < 196px) {
+  .rk-settings-page .rk-theme-picker[data-slot="toggle-group"] {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(44px, 1fr));
+    width: 100%;
+  }
+}

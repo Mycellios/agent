@@ -84,3 +84,10 @@ RUN node -e 'const version = process.env.MYCELLIOS_RELEASE_VERSION; if (version 
 EXPOSE 3100 5173 7091
 USER node
 CMD ["npm", "run", "start", "--workspace", "@mycellios/api"]
+
+# Only the hosted Agent build selects the shared account's reserve.
+FROM runtime AS hosted-boat
+ENV BOAT_BUDGET_POLICY=box_20
+
+# Keep this last. A default build must omit the policy, even as an empty string.
+FROM runtime AS self-host

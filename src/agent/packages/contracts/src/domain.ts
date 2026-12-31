@@ -1114,6 +1114,8 @@ export const ConnectionSchema = z.object({
   capabilities: z.array(z.string()),
   createdAt: z.string(),
   identity: ConnectionIdentitySchema.nullable().optional(),
+  /** Opaque version of the grant, including reconnects that reuse the local row. */
+  revokeRevision: z.string().length(64).optional(),
   /** The deployment's shared Composio account is retired: this connection must be redone with the person's own. */
   sharedRetired: z.boolean().optional(),
 });
@@ -2147,6 +2149,8 @@ export const MeSchema = z.object({
   billingEnabled: z.boolean(),
   /** True until a user of a billing deployment answers or skips the signup survey. Absent from older servers. */
   needsSignupSurvey: z.boolean().optional(),
+  /** True while a new account of a billing deployment has not said whether a finished task helped. */
+  asksTaskFeedback: z.boolean().optional(),
 });
 export type Me = z.infer<typeof MeSchema>;
 

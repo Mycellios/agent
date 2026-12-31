@@ -1,5 +1,10 @@
 import type { AttachmentMimeType } from "@mycellios/contracts";
-import { ATTACHMENT_MAX_BYTES, ATTACHMENT_MAX_COUNT, attachmentSizeLabel } from "@mycellios/contracts";
+import {
+  ARTIFACT_NAME_MAX_LENGTH,
+  ATTACHMENT_MAX_BYTES,
+  ATTACHMENT_MAX_COUNT,
+  attachmentSizeLabel,
+} from "@mycellios/contracts";
 
 export type PickedAttachment = {
   id: string;
@@ -24,7 +29,7 @@ export function attachmentSizeSkipReason(maxBytes: number): string {
  * ask before reading the content, so a rejected file is never loaded.
  */
 export function attachmentSkipReason(
-  candidate: { name: string; size: number; mimeType: string | null },
+  candidate: { name: string; size?: number; mimeType: string | null },
   existingCount: number,
   acceptedCount: number,
   maxBytes = ATTACHMENT_MAX_BYTES,
@@ -32,7 +37,10 @@ export function attachmentSkipReason(
   if (existingCount + acceptedCount >= ATTACHMENT_MAX_COUNT) {
     return attachmentCountSkipReason();
   }
-  if (candidate.size > maxBytes) return attachmentSizeSkipReason(maxBytes);
+  if (!candidate.name || candidate.name.length > ARTIFACT_NAME_MAX_LENGTH) return "invalid name";
+  if (candidate.size === 0) return "empty file";
+  if (candidate.size !== undefined && candidate.size > maxBytes)
+    return attachmentSizeSkipReason(maxBytes);
   if (!candidate.mimeType) return "unsupported type";
   return null;
 }
@@ -59,6 +67,25 @@ export function filterPickedAttachments(
     attachments.push(pickedAttachment(candidate, existingCount + attachments.length));
   }
   return { attachments, skipped };
+}
+
+/** Concurrent picks can finish in either order, or after a draft file was removed. */
+export function settlePickedAttachments(
+  result: { attachments: PickedAttachment[]; skipped: PickSkip[] },
+  currentCount: number,
+  nextId: () => string,
+) {
+  const room = Math.max(0, ATTACHMENT_MAX_COUNT - currentCount);
+  return {
+    attachments: result.attachments.slice(0, room).map((file) => ({ ...file, id: nextId() })),
+    skipped: [
+      ...result.skipped,
+      ...result.attachments.slice(room).map(({ name }) => ({
+        name,
+        reason: attachmentCountSkipReason(),
+      })),
+    ],
+  };
 }
 
 export function pickedAttachment(

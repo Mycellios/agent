@@ -1,0 +1,63 @@
+.exercise {
+  display: flex;
+  flex-direction: column;
+  margin-inline: auto;
+  max-width: 48rem;
+  height: 100%;
+  overflow-wrap: anywhere;
+}
+
+.exercise .row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.625rem;
+  padding: 0.5rem clamp(0.75rem, 3vw, 1rem);
+}
+
+.exercise section .row {
+  padding: 0.75rem 0 0;
+}
+
+.exercise :is(button, textarea, header a) {
+  min-height: 44px;
+  min-width: 44px;
+}
+
+.exercise :is(button, textarea, a):focus-visible {
+  background-image: linear-gradient(currentColor, currentColor);
+  background-position: center bottom 4px;
+  background-repeat: no-repeat;
+  background-size: calc(100% - 1.25rem) 2px;
+}
+
+.conversation {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+
+.conversation [data-side-conversation],
+.conversation [data-message-role] {
+  min-width: 0;
+}
+
+.conversation[data-approval="false"] [data-testid="approval-ask-card"] button {
+  display: none;
+}
+
+.conversation[data-can-send="false"] button[type="submit"] {
+  visibility: hidden;
+}
+
+@media (max-width: 40rem) {
+  .conversation textarea {
+    font-size: 1rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .exercise :is(button, textarea, a) {
+    transition: none;
+  }
+}

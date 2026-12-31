@@ -116,7 +116,7 @@ export function CallCard() {
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [call?.botId, call?.botName, call?.phase]);
+  }, [call?.botId, call?.botName, call?.phase, call?.muted]);
 
   if (!call) return null;
   return (
@@ -146,7 +146,7 @@ export function CallCard() {
             {call.botName}
           </Text>
         </Pressable>
-        <Waveform phase={call.phase} />
+        <Waveform phase={call.phase} muted={call.muted} />
         <View style={[styles.initial, { backgroundColor: tokens.muted }]}>
           <Text style={[styles.initialText, { color: tokens.mutedForeground }]}>{initial}</Text>
         </View>
@@ -188,6 +188,15 @@ export function CallCard() {
           onPress={endCall}
         />
       </View>
+      {call.microphoneError ? (
+        <Text
+          accessibilityRole="alert"
+          accessibilityLiveRegion="polite"
+          style={[styles.line, { marginTop: 10, color: tokens.foreground }]}
+        >
+          {call.microphoneError}
+        </Text>
+      ) : null}
       {call.transcriptOpen ? (
         <View style={[styles.transcript, { borderTopColor: tokens.border }]}>
           {call.exchanges.slice(-TRANSCRIPT_LINES).map((exchange, index) => (
@@ -202,7 +211,7 @@ export function CallCard() {
               {exchange.text}
             </Text>
           ))}
-          {call.caption || call.heard ? (
+          {(call.caption && call.caption !== call.microphoneError) || call.heard ? (
             <Text numberOfLines={1} style={[styles.line, { color: tokens.mutedForeground }]}>
               {call.caption || call.heard}
             </Text>
@@ -250,11 +259,11 @@ function RoundButton({
   );
 }
 
-function Waveform({ phase }: { phase: CallPhase }) {
+function Waveform({ phase, muted }: { phase: CallPhase; muted: boolean }) {
   const tokens = useMobileTokens();
   const reduceMotion = useReducedMotion();
   const values = useRef(BARS.map(() => new Animated.Value(0.35))).current;
-  const still = phase === "thinking" || reduceMotion;
+  const still = phase === "thinking" || (phase === "listening" && muted) || reduceMotion;
 
   useEffect(() => {
     if (still) {

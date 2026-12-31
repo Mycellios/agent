@@ -1,10 +1,19 @@
 import type { Request } from "@playwright/test";
 import { expect, test } from "@playwright/test";
-import { prepareSignedOutEntry, captureScreenshot, completeOnboarding, signup, signupThroughForm } from "./helpers";
+import {
+  captureScreenshot,
+  completeOnboarding,
+  openUserSettings,
+  prepareSignedOutEntry,
+  signup,
+  signupThroughForm,
+  useEnglishLocale,
+} from "./helpers";
 
 test("sign-up stays blank until session and sign-in options are ready", async ({
   page,
 }, testInfo) => {
+  await prepareSignedOutEntry(page);
   let releaseSession = () => {};
   let releaseCapabilities = () => {};
   const sessionReady = new Promise<void>((resolve) => {
@@ -15,7 +24,7 @@ test("sign-up stays blank until session and sign-in options are ready", async ({
   });
   await page.route("**/api/auth/get-session**", async (route) => {
     await sessionReady;
-    await route.fulfill({ json: null });
+    await route.fulfill({ contentType: "application/json", body: "null" });
   });
   await page.route("**/api/auth/capabilities", async (route) => {
     await capabilitiesReady;
@@ -25,7 +34,11 @@ test("sign-up stays blank until session and sign-in options are ready", async ({
   });
 
   await page.goto("/sign-up");
-  await expect(page.locator('[data-rakazo-app-state="session-pending"] .brand-launch-mark')).toBeVisible();
+  await expect(
+    page.locator(
+      '[data-rakazo-app-state="session-pending"]:not([data-startup-base]) .app-loading-mark',
+    ),
+  ).toBeVisible();
   await expect(page.getByRole("heading", { name: "Create account", exact: true })).toHaveCount(0);
   await captureScreenshot(page, testInfo, "signup-session-pending");
 
@@ -40,13 +53,32 @@ test("sign-up stays blank until session and sign-in options are ready", async ({
   await expect(page.getByRole("heading", { name: "Create account", exact: true })).toBeVisible();
   await expect(page.getByLabel("Email", { exact: true })).toBeVisible();
   await captureScreenshot(page, testInfo, "signup-ready");
+
+  const email = page.getByLabel("Email", { exact: true });
+  const password = page.locator('input[autocomplete="new-password"]');
+  const reveal = page.locator('[data-slot="input-reveal"] button');
+  const foreground = await page.locator("form").evaluate((form) => getComputedStyle(form).color);
+  await email.focus();
+  await page.keyboard.press("Tab");
+  await expect(password).toBeFocused();
+  await expect(password).toHaveCSS("border-color", foreground);
+  await page.keyboard.press("Tab");
+  await expect(reveal).toBeFocused();
+  await expect(reveal).toHaveCSS("background-color", foreground);
+  await page.keyboard.press("Space");
+  await expect(password).toHaveAttribute("type", "text");
+  await page.keyboard.press("Enter");
+  await expect(password).toHaveAttribute("type", "password");
+  await page.keyboard.press("Shift+Tab");
+  await expect(password).toBeFocused();
+  await captureScreenshot(page, testInfo, "signup-keyboard");
 });
 
 for (const mode of ["sign-in", "sign-up", "sso-only"] as const) {
   test(`SSO is ${mode === "sso-only" ? "primary" : "secondary"} on ${mode}`, async ({
     page,
   }, testInfo) => {
-    await page.route("**/api/auth/get-session**", (route) => route.fulfill({ json: null }));
+    await prepareSignedOutEntry(page);
     await page.route("**/api/auth/capabilities", (route) =>
       route.fulfill({
         json: {
@@ -75,12 +107,7 @@ for (const mode of ["sign-in", "sign-up", "sso-only"] as const) {
 }
 
 test("restricted signup waits for mailbox verification", async ({ page }, testInfo) => {
-  await page.route("**/api/auth/get-session**", (route) => route.fulfill({ json: null }));
-  await page.route("**/api/auth/capabilities", (route) =>
-    route.fulfill({
-      json: { passwordAuth: true, sso: null, passwordReset: false, resetUrl: null },
-    }),
-  );
+  await prepareSignedOutEntry(page);
   await page.route("**/api/auth/sign-up/email", (route) =>
     route.fulfill({
       json: { token: null, user: { id: "pending-user", emailVerified: false } },
@@ -100,17 +127,130 @@ test("restricted signup waits for mailbox verification", async ({ page }, testIn
   await expect(page.getByRole("heading", { name: "Sign in", exact: true })).toBeVisible();
 });
 
-test("signed-out root goes straight to sign-in on a narrow phone", async ({ page }, testInfo) => {
-  await page.setViewportSize({ width: 320, height: 640 });
-  await prepareSignedOutEntry(page);
-  await page.goto("/");
-  await expect(page).toHaveURL(/\/sign-in$/);
-  await expect(page.getByRole("heading", { name: "Sign in", exact: true })).toBeVisible();
-  await expect(page.locator("body")).toHaveJSProperty("scrollWidth", 320);
-  await captureScreenshot(page, testInfo, "logged-out-sign-in-phone");
-  await page.getByRole("link", { name: "Sign up", exact: true }).click();
-  await expect(page).toHaveURL(/\/sign-up$/);
-  await expect(page.getByRole("heading", { name: "Create account", exact: true })).toBeVisible();
+test.describe("touch sign-in", () => {
+  test.use({ hasTouch: true });
+
+  test("enlarged password field keeps touches outside the reveal button private", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 320, height: 640 });
+    await prepareSignedOutEntry(page);
+    await page.addInitScript(() => localStorage.setItem("mycellios.interfaceSize", "200"));
+    await page.goto("/sign-in");
+    const field = page.locator('input[autocomplete^="current-password"]');
+    const button = page.locator('[data-slot="input-reveal"] button');
+    await expect(button).toBeVisible();
+    await expect(page.locator('label[for="email"]')).toHaveCSS("position", "static");
+    await button.scrollIntoViewIfNeeded();
+    const bounds = await button.boundingBox();
+    if (!bounds) throw new Error("Password toggle has no bounds");
+    expect(bounds.width).toBeCloseTo(88);
+    const x = bounds.x - 5;
+    const y = bounds.y + bounds.height / 2;
+    expect(
+      await field.evaluate((element, p) => document.elementFromPoint(p.x, p.y) === element, {
+        x,
+        y,
+      }),
+    ).toBe(true);
+    await page.touchscreen.tap(x, y);
+    await expect(field).toBeFocused();
+    await field.fill("test-only");
+    await page.touchscreen.tap(x, y);
+    await expect(field).toHaveAttribute("type", "password");
+    await page.touchscreen.tap(bounds.x + 2, y);
+    await expect(field).toHaveAttribute("type", "text");
+    await page.touchscreen.tap(bounds.x + bounds.width - 2, y);
+    await expect(field).toHaveAttribute("type", "password");
+    await expect(field).toHaveValue("test-only");
+  });
+
+  test("enlarged email code keeps all six digits visible after a failed attempt", async ({
+    page,
+  }, testInfo) => {
+    await page.setViewportSize({ width: 320, height: 640 });
+    await prepareSignedOutEntry(page);
+    await page.addInitScript(() => localStorage.setItem("mycellios.interfaceSize", "125"));
+    await page.route("**/api/auth/capabilities", (route) =>
+      route.fulfill({
+        json: {
+          passwordAuth: true,
+          sso: null,
+          emailCode: true,
+          passwordReset: false,
+          resetUrl: null,
+        },
+      }),
+    );
+    await page.route("**/api/auth/email-otp/send-verification-otp", (route) =>
+      route.fulfill({ json: { success: true } }),
+    );
+    let attempts = 0;
+    await page.route("**/api/auth/sign-in/email-otp", (route) => {
+      attempts++;
+      return route.fulfill({ status: 400, json: { code: "INVALID_OTP", message: "INVALID_OTP" } });
+    });
+    await page.goto("/sign-in");
+    const email = page.getByLabel("Email", { exact: true });
+    await email.tap();
+    await email.fill("test@example.test");
+    await page.keyboard.press("Enter");
+    const input = page.locator('input[autocomplete="one-time-code"]');
+    await input.waitFor();
+    await page.evaluate(() => {
+      document.documentElement.dir = "rtl";
+    });
+    await input.pressSequentially("156");
+    await page.keyboard.press("Enter");
+    await expect(page.locator('form button[type="submit"]')).toBeDisabled();
+    expect(attempts).toBe(0);
+    const cells = page.locator('[data-slot="input-otp-slot"]');
+    const checkDigits = async () => {
+      await expect(cells).toHaveCount(6);
+      const edges = await cells.evaluateAll((slots) =>
+        slots.map((cell) => {
+          const { left, right } = cell.getBoundingClientRect();
+          return { left, right };
+        }),
+      );
+      let previous = 0;
+      for (const { left, right } of edges) {
+        expect(left).toBeGreaterThanOrEqual(previous - 0.5);
+        expect(right).toBeGreaterThan(left);
+        expect(right).toBeLessThanOrEqual(320);
+        previous = right;
+      }
+    };
+    await checkDigits();
+    await input.pressSequentially("901");
+    await expect(page.locator('form [role="alert"]')).toBeVisible();
+    expect(attempts).toBe(1);
+    await checkDigits();
+    await captureScreenshot(page, testInfo, "enlarged-email-code-error");
+  });
+
+  test("signed-out root goes straight to sign-in on a narrow phone", async ({ page }, testInfo) => {
+    await page.setViewportSize({ width: 320, height: 640 });
+    await prepareSignedOutEntry(page);
+    await page.goto("/");
+    await expect(page).toHaveURL(/\/sign-in$/);
+    await expect(page.getByRole("heading", { name: "Sign in", exact: true })).toBeVisible();
+    await expect(page.locator("body")).toHaveJSProperty("scrollWidth", 320);
+    const password = page.locator('input[autocomplete^="current-password"]');
+    const reveal = page.locator('[data-slot="input-reveal"] button');
+    await expect(reveal).toHaveCSS("width", "44px");
+    await expect(reveal).toHaveCSS("height", "44px");
+    await reveal.tap({ position: { x: 2, y: 22 } });
+    await expect(password).toHaveAttribute("type", "text");
+    await reveal.tap({ position: { x: 22, y: 41 } });
+    await expect(password).toHaveAttribute("type", "password");
+    await password.tap({ position: { x: 12, y: 20 } });
+    await expect(password).toBeFocused();
+    await captureScreenshot(page, testInfo, "logged-out-sign-in-phone");
+    await page.getByRole("link", { name: "Sign up", exact: true }).click();
+    await expect(page).toHaveURL(/\/sign-up$/);
+    await expect(page.getByRole("heading", { name: "Create account", exact: true })).toBeVisible();
+  });
 });
 
 test("logout protects bot deep links and sign-in restores the session", async ({
@@ -121,6 +261,7 @@ test("logout protects bot deep links and sign-in restores the session", async ({
   const password = "password12";
   const userName = "Auth Lifecycle";
 
+  await useEnglishLocale(page);
   await page.goto("/sign-up");
   await expect(page.getByLabel("Name")).toHaveAttribute("autocomplete", "name");
   await expect(page.getByLabel("Email")).toHaveAttribute("autocomplete", "username");
@@ -134,23 +275,35 @@ test("logout protects bot deep links and sign-in restores the session", async ({
 
   await page.waitForURL(/\/app\/[^/]+$/);
   const protectedBotPath = new URL(page.url()).pathname;
-  await expect(page.getByPlaceholder("Message Chief")).toBeVisible();
-
-  await page.getByRole("button", { name: new RegExp(userName, "i") }).click();
-  await expect(page.getByRole("button", { name: "Settings", exact: true })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Usage", exact: true })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Log out" })).toBeVisible();
+  const composer = page.getByRole("combobox", { name: /^Message .+/ });
+  await expect(composer).toBeVisible();
+  const firstLabel = (await composer.getAttribute("aria-label"))!;
+  const botName = firstLabel.slice("Message ".length);
+  const rail = page.getByTestId("workspace-rail");
+  await expect(rail.getByRole("button", { name: "Usage", exact: true })).toBeVisible();
+  const quota = rail.getByRole("button", { name: "Usage · Subscription quota", exact: true });
+  await quota.press("ArrowDown");
+  await expect(page.getByTestId("provider-quota-panel")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByTestId("provider-quota-panel")).toBeHidden();
+  await expect(quota).toBeFocused();
+  const settings = await openUserSettings(page);
+  await settings.getByTestId("settings-nav-profile").click();
+  const signOut = settings.getByRole("button", { name: "Sign out", exact: true });
+  await expect(signOut).toBeVisible();
+  await expect(settings.getByText(email, { exact: true }).first()).toBeVisible();
   await captureScreenshot(page, testInfo, "36-account-menu");
 
   // A failed sign-out keeps the user in place and says so instead of silently bouncing back.
   await page.route("**/api/auth/sign-out", (route) => route.fulfill({ status: 500, body: "" }), {
     times: 1,
   });
-  await page.getByRole("button", { name: "Log out" }).click();
+  await signOut.click();
   await expect(
-    page.getByRole("alert").filter({ hasText: "Could not log out. Try again." }),
+    settings.getByRole("alert").filter({ hasText: "Could not log out. Try again." }),
   ).toBeVisible();
-  await expect(page.getByPlaceholder("Message Chief")).toBeVisible();
+  await expect(signOut).toBeEnabled();
+  await expect(page.getByPlaceholder(firstLabel)).toBeVisible();
   await captureScreenshot(page, testInfo, "36-account-menu-logout-error");
   await page.unroute("**/api/auth/sign-out");
 
@@ -163,7 +316,7 @@ test("logout protects bot deep links and sign-in restores the session", async ({
     if (request.url().includes("/rpc/spaces/list")) refreshes.push(request.response());
   };
   page.on("request", trackRefresh);
-  await page.getByRole("button", { name: "Log out" }).click();
+  await signOut.click();
   await expect(page.getByRole("heading", { name: "Sign in", exact: true })).toBeVisible();
   page.off("request", trackRefresh);
   await Promise.all(refreshes);
@@ -182,7 +335,7 @@ test("logout protects bot deep links and sign-in restores the session", async ({
   await page.goto(protectedBotPath);
   await page.waitForURL((url) => url.pathname === "/sign-in");
   await expect(page.getByRole("heading", { name: "Sign in", exact: true })).toBeVisible();
-  await expect(page.getByText("Chief", { exact: true })).toHaveCount(0);
+  await expect(page.getByText(botName, { exact: true })).toHaveCount(0);
   await expect(page.getByText(userName, { exact: true })).toHaveCount(0);
   await expect(page.getByLabel("Email")).toHaveAttribute("autocomplete", "username webauthn");
   await expect(page.getByLabel("Password", { exact: true })).toHaveAttribute(
@@ -207,11 +360,12 @@ test("logout protects bot deep links and sign-in restores the session", async ({
   await page.waitForURL((url) => url.pathname === protectedBotPath, {
     timeout: 20_000,
   });
-  const composer = page.getByRole("combobox", { name: "Message Chief" });
   await expect(composer).toHaveAttribute("name", "chat-message");
   await expect(composer).toHaveAttribute("autocomplete", "off");
-  await expect(composer).toHaveAttribute("aria-label", "Message Chief");
-  await expect(page.getByRole("button", { name: new RegExp(userName, "i") })).toBeVisible();
+  await expect(composer).toHaveAttribute("aria-label", firstLabel);
+  await openUserSettings(page);
+  await expect(settings.getByText(userName, { exact: true }).first()).toBeVisible();
+  await settings.getByRole("button", { name: "Close user settings" }).click();
 
   await composer.fill("line one");
   const heightBeforeNewline = await composer.evaluate((el) => el.getBoundingClientRect().height);
@@ -252,15 +406,14 @@ test("changes and recovers an email password", async ({ page }, testInfo) => {
   await completeOnboarding(page);
   await page.waitForURL(/\/app\/[^/]+$/);
 
-  // Search opens in its own window, so the page has no search field for a password manager to fill.
-  await expect(page.getByTestId("sidebar-search-trigger")).toBeVisible();
+  // The desktop trigger opens search in a dialog, outside the credential form.
+  await expect(page.getByTestId("sidebar-search")).toHaveAttribute("aria-haspopup", "dialog");
   await expect(page.locator('input[name="sidebar-search"]')).toHaveCount(0);
 
-  await page.getByTestId("workspace-rail").getByRole("button", { name: "Settings", exact: true }).click();
-  const settings = page.getByTestId("user-settings");
-  await expect(settings).toBeVisible();
+  const settings = await openUserSettings(page);
   await expect(settings.getByLabel("Current password")).toHaveCount(0);
   await captureScreenshot(page, testInfo, "general-settings");
+  await settings.getByTestId("settings-nav-profile").click();
   await settings.getByRole("button", { name: "Change password" }).click();
   await expect(settings.locator('input[name="username"]')).toHaveAttribute(
     "autocomplete",
@@ -285,10 +438,7 @@ test("changes and recovers an email password", async ({ page }, testInfo) => {
   await expect(settings.getByText("Password updated")).toBeVisible();
   await expect(settings.getByLabel("Current password")).toHaveCount(0);
   await captureScreenshot(page, testInfo, "41-password-changed");
-  await settings.getByRole("button", { name: "Close user settings" }).click();
-
-  await page.getByRole("button", { name: new RegExp(userName, "i") }).click();
-  await page.getByRole("button", { name: "Log out" }).click();
+  await settings.getByRole("button", { name: "Sign out", exact: true }).click();
   await expect(page.getByRole("link", { name: "Forgot password?" })).toBeVisible();
   await page.getByRole("link", { name: "Forgot password?" }).click();
   await expect(page.getByRole("heading", { name: "Reset your password" })).toBeVisible();
@@ -367,9 +517,9 @@ test("password-off account settings hide password changes and retain password de
       },
     }),
   );
-  await page.getByTestId("workspace-rail").getByRole("button", { name: "Settings", exact: true }).click();
-  const settings = page.getByTestId("user-settings");
-  await expect(settings).toBeVisible();
+  const settings = await openUserSettings(page);
+  await settings.getByTestId("settings-nav-profile").click();
+  await expect(settings.getByRole("heading", { name: "Account access" })).toBeVisible();
   await expect(settings.getByRole("button", { name: "Change password", exact: true })).toHaveCount(
     0,
   );

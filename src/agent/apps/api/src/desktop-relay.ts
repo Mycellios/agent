@@ -1,3 +1,4 @@
+import { parseCloudAppAccount, parseCloudAppResult } from "../../../packages/adapters/src/cloud-app-session.js";
 import { createHash, randomUUID } from "node:crypto";
 import { hostname } from "node:os";
 import type { Actor } from "@mycellios/contracts";
@@ -8,7 +9,6 @@ import {
   DESKTOP_UPCOMING_RUN_LIMIT,
   type DesktopUpcomingRoutines,
   parseDesktopBindRequest,
-  parseDesktopAccount,
   type DesktopLeaveReason,
   type DesktopPlatform,
   parseDesktopDispatch,
@@ -479,11 +479,16 @@ export function mountDesktopRelay(
         case "spaces":
           return c.json({spaces:deps.spaces ? await deps.spaces(session.actor) : [owner.spaceId]});
         case "account": {
-          const value=parseDesktopAccount(input);
+          const value=parseCloudAppAccount(input);
           assertDeviceMatch(value.deviceId);
+          if (value.cloudApps && (session.deviceKey || session.credentialId)) return c.json({ error: "Account required" }, 403);
           if(value.identity.userId!==identity.userId||value.identity.spaceId!==identity.spaceId||value.identity.connectionId!==identity.connectionId)
             return c.json({error:"The account session changed"},403);
-          if (value.agentExecution === 1 && broker.needsExecutionPreference(owner, value)) await deps.desktopExecution?.(session.actor, true);
+          if (value.agentExecution === 1 && broker.needsExecutionPreference(owner, value)) {
+            // Capability negotiation must never itself turn on account execution.
+            if (value.cloudApps) return c.json({ error: "Register Desktop execution first" }, 409);
+            await deps.desktopExecution?.(session.actor, true);
+          }
           const deviceKey = desktopDeviceKey(value.deviceId);
           // No session of this PC was live here: it came back (or this server restarted), so the
           // work waiting for it can start. Releasing again is harmless.
@@ -505,6 +510,7 @@ export function mountDesktopRelay(
           // upcoming: it lists when the routines of the Micos homed on the PC run next.
           // wake: it keeps the PC's next wake for routines, and accepts `nextWakeAt`.
           return c.json({...await poll(value),identity,ownership:1,agentChannel:1,agentResume:1,pairedAntseed:1,nativeScreen:1,homes:1,presence:1,
+            ...(!session.deviceKey && !session.credentialId ? { cloudApps: 1 } : {}),
             ...(deps.upcomingRoutines ? { upcoming: 1 } : {}),...(deps.devices ? { wake: 1 } : {}),boot:broker.boot});
         }
         case "bind": {
@@ -554,7 +560,12 @@ export function mountDesktopRelay(
           assertDeviceMatch(value.deviceId);
           await recheckBindings(session.actor, owner, value.deviceId);
           const closed = new AbortController();
-          const stream = broker.attachChannel(owner, value.deviceId, AbortSignal.any([c.req.raw.signal, closed.signal]));
+          const channelId = c.req.header("x-mycellios-app-channel");
+          const generation = c.req.header("x-mycellios-app-generation");
+          const apps = channelId && generation && !session.deviceKey && !session.credentialId
+            ? { channelId: parseDesktopPoll({ deviceId: channelId }).deviceId,
+                generation: parseDesktopPoll({ deviceId: generation }).deviceId } : undefined;
+          const stream = broker.attachChannel(owner, value.deviceId, AbortSignal.any([c.req.raw.signal, closed.signal]), apps);
           // Checked when it opens and every minute while it stays open, instead of twice per message.
           const recheck = setInterval(() => void (async () => {
             const current = await deps.authenticate(c.req.raw);
@@ -578,6 +589,12 @@ export function mountDesktopRelay(
           await broker.result(owner, value.deviceId, value.id, value.seq, value.data, value.done, c.req.header("x-mycellios-desktop-resume") === "1");
           return c.json({ ok: true });
         }
+        case "cloud-app-result": {
+          if (session.deviceKey || session.credentialId) return c.json({ error: "Account required" }, 403);
+          const result = parseCloudAppResult(input);
+          if (!broker.cloudAppResult(owner, result)) return c.json({ error: "Desktop app request expired" }, 409);
+          return c.json({ ok: true });
+        }
         case "paired-antseed-result": {
           if (!input || typeof input.id !== "string" || !/^[a-f0-9-]{36}$/.test(input.id))
             return c.json({ error: "Invalid AntSeed result" }, 400);
@@ -595,6 +612,7 @@ export function mountDesktopRelay(
           // A PC going to sleep keeps its lease: one that wakes within it carries on with its runs,
           // and the lease ends the rest as before. Its state says why it went quiet.
           if (value.reason === "sleep") {
+            broker.stopApps(owner, value.deviceId, "disconnected");
             if (wasOnline) recordPresence(owner, deviceKey, "offline", "sleep");
             return c.json({ ok: true });
           }
@@ -679,6 +697,8 @@ export function mountDesktopRelay(
     hasAgentDevice: (scope: { userId: string; spaceId: string }) => broker.hasAgentDevice(scope),
     pairedAntseedDevices: (scope: { userId: string; spaceId: string }) => broker.pairedAntseedDeviceChoices(scope),
     pairedAntseedRequest: broker.pairedAntseedRequest.bind(broker),
+    cloudAppDevices: broker.cloudAppDevices.bind(broker),
+    cloudAppRequest: broker.cloudAppRequest.bind(broker),
     /**
      * The Mico's home PC and the owner's PCs (specs/desktop-mico-ownership/spec.md). The caller
      * has checked that the actor owns the Mico.

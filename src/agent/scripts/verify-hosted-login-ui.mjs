@@ -49,6 +49,58 @@ const server=http.createServer(async(req,res)=>{
   res.writeHead(404);res.end();
 });
 await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+// Let the finite entrance and state transitions finish, so every image shows the resting layout.
+const settled=target=>target.evaluate(()=>Promise.allSettled(document.getAnimations()
+  .filter(item=>Number.isFinite(item.effect?.getComputedTiming().endTime)).map(item=>item.finished)).then(()=>undefined));
+// Continuous animations only: the finite entrance and transitions are left out.
+const motionStates=(target,selector)=>target.locator(selector).evaluateAll(nodes=>nodes.flatMap(node=>node.getAnimations())
+  .filter(item=>item instanceof CSSAnimation&&item.effect.getComputedTiming().iterations===Infinity).map(item=>item.playState));
+const assertMotion=async(target,{blinking=true,glancing=true}={})=>{
+  assert.deepEqual(await motionStates(target,'.login-mico-body'),Array(3).fill('running'));
+  assert.deepEqual(await motionStates(target,'.login-mico-eye'),Array(blinking?6:0).fill('running'));
+  assert.deepEqual(await motionStates(target,'.login-mico-gaze'),Array(glancing?3:0).fill('running'));
+  assert.equal(await target.locator('.login-scene').getAttribute('aria-hidden'),'true');
+  assert.equal(await target.locator('.login-motion, .login-scene :is(button, a, input, [role="button"], [tabindex])').count(),0);
+};
+// Samples both glances of the cycle and restores the clocks, so the check needs no waiting.
+const assertGlances=async target=>{
+  const gaze=await target.locator('.login-mico-gaze').evaluateAll(nodes=>{
+    const looks=nodes.map(node=>node.getAnimations().find(item=>item.animationName==='login-mico-glance'));
+    const times=looks.map(item=>item.currentTime);
+    const at=progress=>looks.map((item,index)=>{
+      const {delay,duration}=item.effect.getTiming();
+      item.currentTime=delay+duration*progress;
+      return Number.parseFloat(getComputedStyle(nodes[index]).translate);
+    });
+    const first=at(0.15),second=at(0.59);
+    looks.forEach((item,index)=>{item.currentTime=times[index];});
+    return {first,second,colors:nodes.map(node=>getComputedStyle(node).fill)};
+  });
+  assert.deepEqual(gaze.colors,Array(3).fill('rgb(13, 15, 13)'));
+  // Mushroom and sprout look one way while the node looks back; then all three swap sides.
+  assert.deepEqual(gaze.first.map(Math.sign),[1,1,-1]);
+  assert.deepEqual(gaze.second.map(Math.sign),[-1,-1,1]);
+  assert.ok([...gaze.first,...gaze.second].every(offset=>Math.abs(offset)<2));
+};
+// The illustration never covers the wordmark, the copy or the actions, and nothing leaves the page.
+const assertMethodsLayout=async target=>{
+  await settled(target);
+  const layout=await target.evaluate(()=>{
+    const box=selector=>{const {left,top,right,bottom}=document.querySelector(selector).getBoundingClientRect();return {left,top,right,bottom};};
+    return {scene:box('.login-scene'),heading:box('.oauth-consent h1'),methods:box('.login-methods'),brand:box('.login-brand > span:last-child'),
+      micos:[...document.querySelectorAll('.login-mico image')].map(node=>{const {left,top,right,bottom}=node.getBoundingClientRect();return {left,top,right,bottom};}),
+      overflow:document.documentElement.scrollWidth>innerWidth,width:innerWidth};
+  });
+  const apart=(a,b)=>a.right<=b.left||b.right<=a.left||a.bottom<=b.top||b.bottom<=a.top;
+  assert.equal(layout.overflow,false);
+  assert.ok(apart(layout.scene,layout.heading)&&apart(layout.scene,layout.methods));
+  assert.ok(layout.methods.left>=0&&layout.methods.right<=layout.width);
+  for(const mico of layout.micos){
+    assert.ok(mico.left>=layout.scene.left&&mico.right<=layout.scene.right);
+    // The crops keep a transparent margin of about 10% above each silhouette.
+    assert.ok(apart({...mico,top:mico.top+(mico.bottom-mico.top)*0.1},layout.brand));
+  }
+};
 let browser;
 try {
   browser=await chromium.launch({headless:true});
@@ -66,17 +118,20 @@ try {
     assert.ok(geometry.y>=0&&geometry.y+geometry.height<=height);
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
     assert.ok(await page.evaluate(()=>document.documentElement.scrollHeight<=innerHeight));
+    await settled(page);
     await page.screenshot({path:path.join(output,name+'.png')});
   }
   await page.getByRole('button',{name:'Create account',exact:true}).click();
   await page.getByRole('heading',{name:'Create your account',exact:true}).waitFor();
   assert.equal(new URL(page.url()).searchParams.get('authorization_id'),'fixture-authorization-12345');
   assert.equal(await page.getByLabel('Password',{exact:true}).getAttribute('autocomplete'),'new-password');
+  await settled(page);
   await page.screenshot({path:path.join(output,'registration-mobile.png')});
   await page.getByRole('button',{name:'Sign in',exact:true}).click();
   await page.getByLabel('Email address',{exact:true}).focus();
   await page.keyboard.press('Tab');
   assert.ok(await page.getByLabel('Password',{exact:true}).evaluate(node=>node===document.activeElement));
+  await assertMotion(page,{blinking:false,glancing:false});
   emailCodeEnabled=true;
   await page.addInitScript(() => {
     window.turnstile = {
@@ -112,12 +167,47 @@ try {
     await page.setViewportSize({width,height:width===390?844:720});
     assert.equal(await page.locator('.login-mico:visible').count(),3);
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+    await assertMethodsLayout(page);
     await page.screenshot({path:path.join(output,'methods-'+width+'.png')});
   }
+  for(const [name,width,height,colorScheme] of [['wide',1920,1080,'light'],['narrow',800,600,'light'],['tablet',768,1024,'light'],['small',320,568,'light'],['phone',375,667,'light'],['dark-1280',1280,720,'dark'],['dark-390',390,844,'dark']]){
+    await page.emulateMedia({colorScheme});
+    await page.setViewportSize({width,height});
+    await assertMethodsLayout(page);
+    await page.screenshot({path:path.join(output,'methods-'+name+'.png')});
+  }
+  await page.emulateMedia({colorScheme:'light'});
+  // The Micos always move, without any control, unless reduced motion is requested.
+  await assertMotion(page);
+  await assertGlances(page);
+  await page.emulateMedia({reducedMotion:'reduce'});
+  assert.deepEqual(await motionStates(page,'.login-mico-body, .login-mico-eye, .login-mico-gaze'),[]);
+  await page.emulateMedia({reducedMotion:'no-preference'});
+  // "Create account" in the app opens the same page worded for a new visitor.
+  await page.evaluate(()=>sessionStorage.setItem('mycellios.auth.signup',String(Date.now())));
+  await page.reload();
+  await page.getByRole('heading',{name:'Crea tu cuenta',exact:true}).waitFor();
+  assert.equal(await methods.count(),2);
+  assert.equal((await methods.first().textContent()).trim(),'Continuar con correo');
+  for(const [name,width,height,colorScheme] of [['1280',1280,720,'light'],['390',390,844,'light'],['small',320,568,'light'],['dark-390',390,844,'dark'],['dark-1280',1280,720,'dark']]){
+    await page.emulateMedia({colorScheme});
+    await page.setViewportSize({width,height});
+    await assertMethodsLayout(page);
+    await page.screenshot({path:path.join(output,'signup-'+name+'.png')});
+  }
+  await page.emulateMedia({colorScheme:'light'});
+  await page.getByRole('button',{name:'Entra',exact:true}).focus();
+  await page.keyboard.press('Enter');
+  await page.getByRole('heading',{name:'Entra en Mycellios',exact:true}).waitFor();
+  assert.equal(await methods.count(),3);
+  assert.equal(await page.evaluate(()=>sessionStorage.getItem('mycellios.auth.signup')),null);
+  assert.ok(await methods.first().evaluate(node=>node===document.activeElement));
+  await page.setViewportSize({width:390,height:844});
   await page.route('**/auth/v1/settings',route=>route.fulfill({json:{}}));
   await page.reload();
   await methods.first().waitFor();
   assert.ok(await methods.first().isDisabled());
+  await settled(page);
   await page.screenshot({path:path.join(output,'methods-unavailable.png')});
   await page.unroute('**/auth/v1/settings');
   await page.evaluate(()=>localStorage.removeItem("mycellios.uiLocale"));
@@ -151,6 +241,10 @@ try {
   await page.getByRole('button',{name:'Back',exact:true}).click();
   await methods.nth(1).click();
   await page.getByRole('heading',{name:'Continue with email',exact:true}).waitFor();
+  await page.getByLabel('Email address',{exact:true}).focus();
+  await settled(page);
+  await assertMotion(page,{glancing:false});
+  assert.notEqual(await page.locator('.login-mico-mushroom .login-mico-gaze').evaluate(node=>getComputedStyle(node).transform),'none');
   assert.equal(await page.getByLabel('Password',{exact:true}).count(),0);
   assert.equal(await page.getByRole('button',{name:/password|create account|google|continue with x/i}).count(),0);
   assert.equal(await page.getByLabel('Email address',{exact:true}).getAttribute('autocomplete'),'username');
@@ -159,6 +253,7 @@ try {
     await page.setViewportSize({width,height});
     assert.equal(await page.locator('.login-mico:visible').count(),visible);
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+    await settled(page);
     await page.screenshot({path:path.join(output,'email-'+width+'.png')});
   }
   await page.getByLabel('Email address',{exact:true}).fill('fixture@example.test');
@@ -168,8 +263,13 @@ try {
   assert.equal(await field.count(),1);
   assert.equal(await field.getAttribute('autocomplete'),'one-time-code');
   assert.ok(await field.evaluate(node=>node===document.activeElement));
+  assert.deepEqual(await motionStates(page,'.login-mico-body, .login-mico-eye, .login-mico-gaze'),[]);
+  await page.emulateMedia({reducedMotion:'no-preference'});
+  await assertMotion(page,{blinking:false,glancing:false});
+  await page.emulateMedia({reducedMotion:'reduce'});
   assert.deepEqual(sent,{email:'fixture@example.test',create_user:true,gotrue_meta_security:{captcha_token:'fixture-token'}});
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  await settled(page);
   await page.screenshot({path:path.join(output,'email-code-mobile.png')});
   assert.equal(await page.locator('.login-captcha').count(),0);
   assert.ok(await page.getByRole('button',{name:/Resend in/}).isDisabled());
@@ -229,6 +329,7 @@ try {
   for(const width of [1280,390]){
     await page.setViewportSize({width,height:width===390?844:720});
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+    await settled(page);
     await page.screenshot({path:path.join(output,'register-'+width+'.png')});
   }
   await create.click();
@@ -239,6 +340,7 @@ try {
   const retry=page.getByRole('button',{name:'Retry without another code',exact:true});
   const restart=page.getByRole('link',{name:'Sign in again',exact:true});
   assert.equal(await restart.getAttribute('href'),'/agent/sign-in');
+  await settled(page);
   await page.screenshot({path:path.join(output,'email-code-recovery-mobile.png'),animations:'disabled'});
   await retry.focus();
   await page.keyboard.press('Tab');
@@ -273,7 +375,8 @@ try {
       onPrepare: listener => { prepare = listener; return () => { prepare = undefined; }; },
       install: async () => {
         window.updateRestartAcknowledged = await prepare?.() === true;
-        return state = { ...state, installPending: window.updateRestartAcknowledged };
+        state = { ...state, installPending: window.updateRestartAcknowledged };
+        return state;
       },
     } };
   });
@@ -294,8 +397,9 @@ try {
   await desktop.getByRole('status').filter({hasText:'Waiting to restart'}).waitFor();
   assert.equal(await desktop.evaluate(() => window.updateRestartAcknowledged),true);
   assert.equal(desktopAuthRequests,0);
+  await settled(desktop);
   await desktop.screenshot({path:path.join(output,'desktop-update-before-sign-in.png'),animations:'disabled'});
-  await writeFile(path.join(output,'receipt.json'),JSON.stringify({ok:true,synthetic:true,productionCredentials:false,standaloneBundle:true,screenshots:['register-1280','register-390','methods-1280','methods-390','methods-unavailable','email-1280','email-390','desktop','reference-620','mobile','registration-mobile','email-code-mobile','email-code-recovery-mobile','desktop-update-before-sign-in'],registrationRetainsAuthorization:true,emailCodeAccessibleField:true,emailCodeOnly:true,emailCodeRetryUsesSameSession:true,desktopUpdateRestartAcknowledgedWithoutSignIn:true,pageErrors:errors,externalRequests:external},null,2));
+  await writeFile(path.join(output,'receipt.json'),JSON.stringify({ok:true,synthetic:true,productionCredentials:false,standaloneBundle:true,screenshots:['register-1280','register-390','methods-1280','methods-390','methods-unavailable','methods-wide','methods-narrow','methods-tablet','methods-small','methods-phone','methods-dark-1280','methods-dark-390','email-1280','email-390','desktop','reference-620','mobile','registration-mobile','email-code-mobile','email-code-recovery-mobile','desktop-update-before-sign-in'],registrationRetainsAuthorization:true,emailCodeAccessibleField:true,emailCodeOnly:true,emailCodeRetryUsesSameSession:true,desktopUpdateRestartAcknowledgedWithoutSignIn:true,pageErrors:errors,externalRequests:external},null,2));
 } finally {
   await browser?.close();
   await new Promise(resolve=>server.close(resolve));
