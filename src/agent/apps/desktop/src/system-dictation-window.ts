@@ -12,7 +12,12 @@ import {
   webContents,
 } from "electron";
 import type { LocalVoice } from "./local-voice.js";
-import { type DictationNotice, type DictationView, SystemDictation } from "./system-dictation.js";
+import {
+  type DictationNotice,
+  type DictationView,
+  EDITABLE_FIELD,
+  SystemDictation,
+} from "./system-dictation.js";
 import { createDictationKeyboard } from "./system-dictation-keyboard.js";
 import { voiceOverlayBounds } from "./voice-overlay.js";
 
@@ -120,17 +125,6 @@ async function saveClipboard(): Promise<() => Promise<void>> {
   }
 }
 
-/** Whether the focused element of a page takes text; frames are asked one by one. */
-const EDITABLE = `(() => {
-  let field = document.activeElement;
-  while (field?.shadowRoot?.activeElement) field = field.shadowRoot.activeElement;
-  if (!field) return false;
-  if (field.isContentEditable) return true;
-  if (field.tagName === "TEXTAREA") return !field.readOnly && !field.disabled;
-  return field.tagName === "INPUT" && !field.readOnly && !field.disabled &&
-    !/^(button|checkbox|color|file|hidden|image|radio|range|reset|submit)$/.test(field.type);
-})()`;
-
 /**
  * Simulated keys do not reliably reach this app's own windows: there it pastes directly, and
  * only into a field, so the words stay on the clipboard when none has the focus.
@@ -145,7 +139,7 @@ function dictationKeyboard() {
       if (!own) return keyboard.paste();
       const contents = webContents.getFocusedWebContents() ?? own.webContents;
       const editable: unknown = await (contents.focusedFrame ?? contents.mainFrame)
-        .executeJavaScript(EDITABLE)
+        .executeJavaScript(EDITABLE_FIELD)
         .catch(() => false);
       if (editable !== true || contents.isDestroyed()) return false;
       // The answer took a moment; WebContents.isFocused() is false here even while the person types.

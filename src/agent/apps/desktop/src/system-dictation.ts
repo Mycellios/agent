@@ -33,6 +33,17 @@ const NOTICE_MS = 3_500;
 const RESTORE_MS = 500;
 const CAPTURE_MS = 15_000;
 
+/** Asks a page of this app whether its focused element takes any text (a date or a number does not). */
+export const EDITABLE_FIELD = `(() => {
+  let field = document.activeElement;
+  while (field?.shadowRoot?.activeElement) field = field.shadowRoot.activeElement;
+  if (!field) return false;
+  if (field.isContentEditable) return true;
+  if (field.readOnly || field.disabled) return false;
+  return field.tagName === "TEXTAREA" || (field.tagName === "INPUT" &&
+    ["text", "search", "url", "tel", "email", "password"].includes(field.type));
+})()`;
+
 export type DictationNotice =
   | "no-speech"
   | "copied"

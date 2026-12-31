@@ -1,6 +1,11 @@
 import { validSystemDictationShortcut } from "@mycellios/contracts";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { type DictationView, SystemDictation, type SystemDictationPorts } from "./system-dictation";
+import {
+  type DictationView,
+  EDITABLE_FIELD,
+  SystemDictation,
+  type SystemDictationPorts,
+} from "./system-dictation";
 import { shortcutGroups, windowsInputCheck } from "./system-dictation-keyboard";
 
 beforeEach(() => {
@@ -359,4 +364,29 @@ it("on Windows types only in windows without a higher integrity level", () => {
   expect([1, 10, 12].map(allows)).toEqual([true, true, true]);
   expect([0, 11, 13].map(allows)).toEqual([false, false, false]);
   expect(open).toBe(0);
+});
+
+it("pastes in this app's own pages only into a field that takes any text", () => {
+  const takes = (activeElement: unknown) =>
+    new Function("document", `return ${EDITABLE_FIELD}`)({ activeElement });
+  const editor = { tagName: "DIV", isContentEditable: true };
+  for (const field of [
+    { tagName: "TEXTAREA" },
+    { tagName: "INPUT", type: "text" },
+    { tagName: "INPUT", type: "search" },
+    editor,
+    { tagName: "X-EDITOR", shadowRoot: { activeElement: editor } },
+  ])
+    expect(takes(field)).toBe(true);
+  for (const field of [
+    null,
+    { tagName: "BODY" },
+    { tagName: "BUTTON", type: "submit" },
+    { tagName: "TEXTAREA", readOnly: true },
+    { tagName: "INPUT", type: "text", disabled: true },
+    { tagName: "INPUT", type: "date" },
+    { tagName: "INPUT", type: "number" },
+    { tagName: "INPUT", type: "checkbox" },
+  ])
+    expect(takes(field)).toBe(false);
 });
