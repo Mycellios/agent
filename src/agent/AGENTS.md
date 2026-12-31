@@ -5154,6 +5154,16 @@ check centinela-pre-transport.test.ts with ephemeral certificates only.
 Use mountPreIdentity only from a private Linux PRE supervisor with authenticated
 peer credentials, a fresh custody source and independent Stop. Keep it out of startup.
 
+Mycellios confirms the Centinela owner itself through centinela-owner-origin.ts.
+It is the only Centinela PRE route in the public API and stays unmounted without a
+valid MYCELLIOS_CENTINELA_OWNER_KEY, a dedicated Ed25519 key. Require a session
+under five minutes old, an exact same-origin decision and current ownership.
+Sign only the grant digest, PRE nonce, loopback audience and times. Never add
+account IDs, email, cookies or tokens to a proof, a URL query or a log.
+In PRE accept it with privateOwnerProof, pin the public key independently and use
+officialOwner for live checks. Never mix it with Prisma or the signed registry.
+Check centinela-owner-origin.test.ts.
+
 ### Private daily summaries
 
 Only an authenticated owner in their personal Space can link a saved private
