@@ -172,6 +172,7 @@ describe("desktop preload bridge", () => {
       "runtime",
       "servers",
       "settings",
+      "systemDictation",
       "turboGpu",
       "update",
       "videoEdit",
@@ -197,6 +198,12 @@ describe("desktop preload bridge", () => {
     expect(Object.keys(bridge.update).sort()).toEqual(["cancelInstall", "cancelRestart", "check", "download", "forceInstall", "install", "onPrepare", "preferences", "relaunchWhenIdle", "restartWhenIdle", "savePreferences", "state"]);
     expect(Object.keys(bridge.runtime!).sort()).toEqual(["enroll", "identify", "repair", "status", "upgrade"]);
 
+    await bridge.systemDictation!.state();
+    await bridge.systemDictation!.update({ enabled: true });
+    await bridge.systemDictation!.capture(true);
+    expect(invoke.mock.calls).toEqual([["desktop.systemDictation.state"], ["desktop.systemDictation.update", { enabled: true }],
+      ["desktop.systemDictation.capture", true]]);
+    invoke.mockClear();
     expect(Object.keys(bridge.localVoice!).sort()).toEqual(["prepare", "prepareModel", "removeModel", "speak", "status", "stop", "transcribe"]);
     await bridge.localVoice!.status();
     await bridge.localVoice!.prepare();

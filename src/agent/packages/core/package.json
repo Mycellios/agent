@@ -10,6 +10,11 @@
       "development": "./src/index.ts",
       "default": "./src/index.ts"
     },
+    "./local-transcription": {
+      "types": "./src/local-transcription.ts",
+      "development": "./src/local-transcription.ts",
+      "default": "./src/local-transcription.ts"
+    },
     "./legacy-env": {
       "types": "./src/legacy-env.ts",
       "development": "./src/legacy-env.ts",

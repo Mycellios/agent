@@ -22567,3 +22567,47 @@ msgstr "Check the installed version and available updates."
 #: src/pages/settings/section-description.ts
 msgid "Inspect recent runs to troubleshoot issues."
 msgstr "Inspect recent runs to troubleshoot issues."
+
+#: src/pages/settings/SystemDictationSettings.tsx
+msgid "Dictate in any app"
+msgstr "Dictate in any app"
+
+#: src/pages/settings/SystemDictationSettings.tsx
+msgid "Write with your voice"
+msgstr "Write with your voice"
+
+#: src/pages/settings/SystemDictationSettings.tsx
+msgid "Hold the shortcut and speak, or tap it to start and again to finish. Transcribed on this computer, no credits."
+msgstr "Hold the shortcut and speak, or tap it to start and again to finish. Transcribed on this computer, no credits."
+
+#: src/pages/settings/SystemDictationSettings.tsx
+msgid "Press the shortcut to start and again to finish. Transcribed on this computer, no credits."
+msgstr "Press the shortcut to start and again to finish. Transcribed on this computer, no credits."
+
+#: src/pages/settings/SystemDictationSettings.tsx
+msgid "Shortcut"
+msgstr "Shortcut"
+
+#: src/pages/settings/SystemDictationSettings.tsx
+msgid "Another app uses this shortcut. Choose a different one."
+msgstr "Another app uses this shortcut. Choose a different one."
+
+#: src/pages/settings/SystemDictationSettings.tsx
+msgid "Press the new shortcut, or Esc to cancel."
+msgstr "Press the new shortcut, or Esc to cancel."
+
+#: src/pages/settings/SystemDictationSettings.tsx
+msgid "Change shortcut"
+msgstr "Change shortcut"
+
+#: src/pages/settings/SystemDictationSettings.tsx
+msgid "Press the keys…"
+msgstr "Press the keys…"
+
+#: src/pages/settings/SystemDictationSettings.tsx
+msgid "To write in other apps, allow Mycellios in System Settings → Privacy & Security → Accessibility. Until then the text is copied."
+msgstr "To write in other apps, allow Mycellios in System Settings → Privacy & Security → Accessibility. Until then the text is copied."
+
+#: src/pages/settings/SystemDictationSettings.tsx
+msgid "This system does not let Mycellios write in other apps. The text is copied so you can paste it."
+msgstr "This system does not let Mycellios write in other apps. The text is copied so you can paste it."

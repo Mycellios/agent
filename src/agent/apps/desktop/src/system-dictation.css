@@ -1,0 +1,46 @@
+/* The dictation pill is the voice pill (voice-overlay.css) with a microphone and its own two buttons. */
+.identity,
+.identity:hover {
+  cursor: default;
+  background: transparent;
+}
+.mic {
+  width: 26px;
+  height: 26px;
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  color: #7cc9aa;
+}
+.mic svg {
+  width: 18px;
+  height: 18px;
+}
+body[data-phase="transcribing"] .mic,
+body[data-phase="notice"] .mic {
+  color: #a8b3ae;
+}
+body[data-phase="transcribing"] .bars {
+  color: #a0a0a0;
+}
+body[data-phase="notice"] .bars,
+body[data-phase="notice"] .round,
+body[data-phase="transcribing"] #finish {
+  display: none;
+}
+body[data-phase="notice"] .status {
+  white-space: normal;
+  color: #f7f6f2;
+}
+#finish {
+  background: #f7f6f2;
+  color: #101714;
+}
+#finish:hover {
+  background: #e6e4dc;
+}
+@media (prefers-reduced-motion: no-preference) {
+  body[data-phase="transcribing"] .bars i {
+    animation: wave 1s ease-in-out infinite alternate;
+  }
+}

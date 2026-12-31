@@ -9758,3 +9758,47 @@ msgstr "インストール済みのバージョンと利用可能な更新を確
 #: src/pages/settings/section-description.ts
 msgid "Inspect recent runs to troubleshoot issues."
 msgstr "最近の実行履歴を調べて問題の原因を探ります。"
+
+#: src/pages/settings/SystemDictationSettings.tsx
+msgid "Dictate in any app"
+msgstr "どのアプリでも音声入力"
+
+#: src/pages/settings/SystemDictationSettings.tsx
+msgid "Write with your voice"
+msgstr "声で入力"
+
+#: src/pages/settings/SystemDictationSettings.tsx
+msgid "Hold the shortcut and speak, or tap it to start and again to finish. Transcribed on this computer, no credits."
+msgstr "ショートカットを押したまま話すか、1回押して開始し、もう1回押して終了します。このコンピューターで文字起こしし、クレジットは使いません。"
+
+#: src/pages/settings/SystemDictationSettings.tsx
+msgid "Press the shortcut to start and again to finish. Transcribed on this computer, no credits."
+msgstr "ショートカットを押して開始し、もう一度押して終了します。このコンピューターで文字起こしし、クレジットは使いません。"
+
+#: src/pages/settings/SystemDictationSettings.tsx
+msgid "Shortcut"
+msgstr "ショートカット"
+
+#: src/pages/settings/SystemDictationSettings.tsx
+msgid "Another app uses this shortcut. Choose a different one."
+msgstr "別のアプリがこのショートカットを使っています。別のものを選んでください。"
+
+#: src/pages/settings/SystemDictationSettings.tsx
+msgid "Press the new shortcut, or Esc to cancel."
+msgstr "新しいショートカットを押すか、Esc でキャンセルします。"
+
+#: src/pages/settings/SystemDictationSettings.tsx
+msgid "Change shortcut"
+msgstr "ショートカットを変更"
+
+#: src/pages/settings/SystemDictationSettings.tsx
+msgid "Press the keys…"
+msgstr "キーを押してください…"
+
+#: src/pages/settings/SystemDictationSettings.tsx
+msgid "To write in other apps, allow Mycellios in System Settings → Privacy & Security → Accessibility. Until then the text is copied."
+msgstr "ほかのアプリに入力するには、「システム設定 → プライバシーとセキュリティ → アクセシビリティ」で Mycellios を許可してください。それまではテキストをコピーします。"
+
+#: src/pages/settings/SystemDictationSettings.tsx
+msgid "This system does not let Mycellios write in other apps. The text is copied so you can paste it."
+msgstr "このシステムでは Mycellios がほかのアプリに入力できません。貼り付けられるようにテキストをコピーします。"

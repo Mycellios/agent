@@ -256,6 +256,33 @@ export type DesktopVoiceOverlayState = {
   labels: { mute: string; unmute: string; end: string; open: string };
 };
 
+/** Dictation into whichever app is in front (Desktop only). The audio and text stay on this PC. */
+export type SystemDictationState = {
+  enabled: boolean;
+  /** Electron accelerator, for example `Control+Alt+D`. */
+  shortcut: string;
+  /** `taken`: the shortcut could not be registered. `permission`: macOS has not allowed typing in other apps. */
+  status: "off" | "ready" | "taken" | "permission";
+  /** The key release is visible, so the shortcut also works while held down. */
+  hold: boolean;
+  /** Text is written at the cursor; otherwise it is left on the clipboard. */
+  inserts: boolean;
+};
+export const DEFAULT_SYSTEM_DICTATION_SHORTCUT = "Control+Alt+D";
+const SHORTCUT_MODIFIERS = ["Control", "Alt", "Shift", "Command", "Super"];
+
+/** A function key, Space with a modifier, or a letter or digit with two: never a key people type or edit with. */
+export function validSystemDictationShortcut(value: unknown): value is string {
+  if (typeof value !== "string" || value.length > 60) return false;
+  const modifiers = value.split("+");
+  const key = modifiers.pop()!;
+  if (new Set(modifiers).size !== modifiers.length || !modifiers.every(name => SHORTCUT_MODIFIERS.includes(name))) return false;
+  if (/^F([1-9]|1[0-9]|2[0-4])$/.test(key)) return true;
+  const strong = modifiers.filter(name => name !== "Shift").length;
+  if (key === "Space") return strong > 0;
+  return /^[A-Z0-9]$/.test(key) && strong > 0 && modifiers.length > 1;
+}
+
 export type TurboGpuStatus = {
   state: "unsupported" | "installable" | "available" | "pending" | "active" | "failed" | "disabling";
   beforeMs?: number;
@@ -307,6 +334,13 @@ export interface MycelliosDesktop {
   voiceOverlay?: {
     update: (state: DesktopVoiceOverlayState | null) => Promise<void>;
     onAction: (listener: (action: "mute" | "end" | "open") => void) => () => void;
+  };
+  /** Main window only. Older releases lack it. */
+  systemDictation?: {
+    state: () => Promise<SystemDictationState>;
+    update: (patch: { enabled?: boolean; shortcut?: string }) => Promise<SystemDictationState>;
+    /** Releases the shortcut for a few seconds while the person records another one. */
+    capture: (on: boolean) => Promise<void>;
   };
   companions?: {
     state: () => Promise<DesktopCompanionPreferences>;

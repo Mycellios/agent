@@ -9560,3 +9560,47 @@ msgstr "설치된 버전과 사용 가능한 업데이트를 확인하세요."
 #: src/pages/settings/section-description.ts
 msgid "Inspect recent runs to troubleshoot issues."
 msgstr "최근 실행 기록을 확인하여 문제를 해결하세요."
+
+#: src/pages/settings/SystemDictationSettings.tsx
+msgid "Dictate in any app"
+msgstr "모든 앱에서 받아쓰기"
+
+#: src/pages/settings/SystemDictationSettings.tsx
+msgid "Write with your voice"
+msgstr "음성으로 쓰기"
+
+#: src/pages/settings/SystemDictationSettings.tsx
+msgid "Hold the shortcut and speak, or tap it to start and again to finish. Transcribed on this computer, no credits."
+msgstr "단축키를 누른 채 말하거나, 한 번 눌러 시작하고 다시 눌러 끝내세요. 이 컴퓨터에서 변환하며 크레딧을 쓰지 않습니다."
+
+#: src/pages/settings/SystemDictationSettings.tsx
+msgid "Press the shortcut to start and again to finish. Transcribed on this computer, no credits."
+msgstr "단축키를 눌러 시작하고 다시 눌러 끝내세요. 이 컴퓨터에서 변환하며 크레딧을 쓰지 않습니다."
+
+#: src/pages/settings/SystemDictationSettings.tsx
+msgid "Shortcut"
+msgstr "단축키"
+
+#: src/pages/settings/SystemDictationSettings.tsx
+msgid "Another app uses this shortcut. Choose a different one."
+msgstr "다른 앱이 이 단축키를 사용합니다. 다른 단축키를 선택하세요."
+
+#: src/pages/settings/SystemDictationSettings.tsx
+msgid "Press the new shortcut, or Esc to cancel."
+msgstr "새 단축키를 누르거나 Esc를 눌러 취소하세요."
+
+#: src/pages/settings/SystemDictationSettings.tsx
+msgid "Change shortcut"
+msgstr "단축키 변경"
+
+#: src/pages/settings/SystemDictationSettings.tsx
+msgid "Press the keys…"
+msgstr "키를 누르세요…"
+
+#: src/pages/settings/SystemDictationSettings.tsx
+msgid "To write in other apps, allow Mycellios in System Settings → Privacy & Security → Accessibility. Until then the text is copied."
+msgstr "다른 앱에 쓰려면 시스템 설정 → 개인정보 보호 및 보안 → 손쉬운 사용에서 Mycellios를 허용하세요. 그때까지는 텍스트를 복사합니다."
+
+#: src/pages/settings/SystemDictationSettings.tsx
+msgid "This system does not let Mycellios write in other apps. The text is copied so you can paste it."
+msgstr "이 시스템에서는 Mycellios가 다른 앱에 쓸 수 없습니다. 붙여넣을 수 있도록 텍스트를 복사합니다."

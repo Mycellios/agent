@@ -2625,6 +2625,19 @@
   throttling until the conversation ends. Only the owned main frame publishes its
   bounded state; the pill sends back only mute, end or open. Verify voice-overlay
   and preload tests.
+- Dictation into any app (Settings → Voice, off by default) lives in Desktop's
+  `system-dictation*.ts`: hold the global shortcut, or tap to start and finish. It uses
+  only the local models of LocalVoice, never a network or paid route, and never stores or
+  logs audio or text. Do not add a key listener: `system-dictation-keyboard.ts` only polls
+  the shortcut's own modifiers while a dictation is held. Paste only into the window that
+  was focused when the person finished; otherwise leave the text on the clipboard, and
+  give the previous clipboard back only while it still holds the dictated text. The pill
+  has its own session with microphone access and never takes focus. Wayland and macOS
+  without Accessibility toggle or copy instead. This is an original implementation: the
+  reference app's PolyForm Noncommercial code must not be copied. Verify system-dictation,
+  preload and SystemDictationSettings tests, `e2e/system-dictation.spec.ts` and, on Linux
+  with the pinned Parakeet files, `node apps/desktop/scripts/verify-system-dictation.mjs
+  <voice-models directory>`. Windows and macOS key access needs a physical PC.
 - Live transcription in turn-based calls (specs/realtime-mico-calls/spec.md) stays off
   unless MYCELLIOS_LIVE_TRANSCRIPTION=gemini. The API relays browser PCM over a same-origin
   WebSocket (/api/voice/live-transcription, exact trusted Origin, session, owned Mico in the
