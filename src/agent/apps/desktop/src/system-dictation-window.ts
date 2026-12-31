@@ -147,7 +147,9 @@ function dictationKeyboard() {
       const editable: unknown = await (contents.focusedFrame ?? contents.mainFrame)
         .executeJavaScript(EDITABLE)
         .catch(() => false);
-      if (editable !== true || contents.isDestroyed() || !contents.isFocused()) return false;
+      if (editable !== true || contents.isDestroyed()) return false;
+      // The answer took a moment; WebContents.isFocused() is false here even while the person types.
+      if (BrowserWindow.getFocusedWindow() !== own) return false;
       contents.paste();
       return true;
     },
