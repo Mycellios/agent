@@ -97,6 +97,15 @@ export function OAuthConsent() {
     }
   }, [busy, codeSent, session, error]);
 
+  const switchedToSignIn = useRef(false);
+  useEffect(() => {
+    // The pressed link is gone: keep keyboard users at the first method.
+    if (!newAccount && switchedToSignIn.current) {
+      switchedToSignIn.current = false;
+      document.querySelector<HTMLButtonElement>(".login-method:enabled")?.focus();
+    }
+  }, [newAccount]);
+
   // The choice belongs to this sign-in only, not to a later one in the same tab.
   useEffect(() => {
     if (session) rememberSignupIntent(false);
@@ -629,6 +638,7 @@ export function OAuthConsent() {
               <span>{text("Already have an account?", "¿Ya tienes cuenta?")}</span>
               <button type="button" className="login-switch" disabled={busy} onClick={() => {
                 rememberSignupIntent(false);
+                switchedToSignIn.current = true;
                 setNewAccount(false);
                 setError("");
               }}>{text("Sign in", "Entra")}</button>

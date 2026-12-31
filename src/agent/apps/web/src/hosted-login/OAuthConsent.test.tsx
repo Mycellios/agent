@@ -688,8 +688,20 @@ it("welcomes a new visitor with the email that creates the account and a way bac
   await click("Sign in");
   expect(host.querySelector("h1")?.textContent).toBe("Sign in to Mycellios");
   expect(host.querySelector(".login-method")?.textContent).toBe("Continue with passkey");
+  // jsdom has no passkeys: focus goes to the first method that can be used.
+  expect(document.activeElement?.textContent).toBe("Continue with email");
   expect(host.textContent).not.toContain("Already have an account?");
   expect(signupIntended()).toBe(false);
+});
+
+it("forgets an abandoned registration after ten minutes", () => {
+  const now = vi.spyOn(Date, "now").mockReturnValue(1_000_000);
+  rememberSignupIntent(true);
+  now.mockReturnValue(1_000_000 + 9 * 60_000);
+  expect(signupIntended()).toBe(true);
+  now.mockReturnValue(1_000_000 + 10 * 60_000);
+  expect(signupIntended()).toBe(false);
+  now.mockRestore();
 });
 
 it("does not carry the new-account wording to a later sign-in in the same tab", async () => {

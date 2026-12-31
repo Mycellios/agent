@@ -184,7 +184,7 @@ try {
   assert.deepEqual(await motionStates(page,'.login-mico-body, .login-mico-eye, .login-mico-gaze'),[]);
   await page.emulateMedia({reducedMotion:'no-preference'});
   // "Create account" in the app opens the same page worded for a new visitor.
-  await page.evaluate(()=>sessionStorage.setItem('mycellios.auth.signup','1'));
+  await page.evaluate(()=>sessionStorage.setItem('mycellios.auth.signup',String(Date.now())));
   await page.reload();
   await page.getByRole('heading',{name:'Crea tu cuenta',exact:true}).waitFor();
   assert.equal(await methods.count(),2);
@@ -201,6 +201,7 @@ try {
   await page.getByRole('heading',{name:'Entra en Mycellios',exact:true}).waitFor();
   assert.equal(await methods.count(),3);
   assert.equal(await page.evaluate(()=>sessionStorage.getItem('mycellios.auth.signup')),null);
+  assert.ok(await methods.first().evaluate(node=>node===document.activeElement));
   await page.setViewportSize({width:390,height:844});
   await page.route('**/auth/v1/settings',route=>route.fulfill({json:{}}));
   await page.reload();
